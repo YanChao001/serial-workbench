@@ -4,7 +4,7 @@ use crate::device::plugin_transport::{PendingPluginTransport, capabilities};
 use serial_workbench_core::*;
 use std::{
     sync::{
-        Arc, Mutex,
+        Arc, Mutex, Weak,
         atomic::{AtomicBool, Ordering},
         mpsc,
     },
@@ -18,6 +18,7 @@ pub(super) struct TransportEndpoint {
 
 #[derive(Clone)]
 pub(crate) struct RegisteredTransport {
+    registration: Weak<()>,
     handler: RegisteredHandler,
     stop: Arc<AtomicBool>,
 }
@@ -31,7 +32,8 @@ impl NodeBackend {
             .registrations
             .transports()?
             .into_iter()
-            .map(|entry| RegisteredTransport {
+            .map(|(entry, registration)| RegisteredTransport {
+                registration,
                 handler: self.bound_handler(entry),
                 stop: self.stop.clone(),
             })
@@ -41,7 +43,9 @@ impl NodeBackend {
 
 impl RegisteredTransport {
     pub(crate) fn owner_accepting(&self) -> bool {
-        !self.stop.load(Ordering::Acquire) && !self.handler.finished.load(Ordering::Acquire)
+        self.registration.strong_count() != 0
+            && !self.stop.load(Ordering::Acquire)
+            && !self.handler.finished.load(Ordering::Acquire)
     }
 
     pub(crate) fn spec(&self) -> &ActionSpec {

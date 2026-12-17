@@ -7,7 +7,7 @@ use serial_workbench_core::{
 };
 use std::{
     collections::BTreeMap,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, Weak},
 };
 
 pub(super) struct Registrations {
@@ -15,6 +15,8 @@ pub(super) struct Registrations {
     changed: tokio::sync::watch::Sender<()>,
 }
 struct Package {
+    // 仅登记表持有强引用，同名包重新激活不会恢复旧设备快照。
+    lifetime: Arc<()>,
     authorize: Authority,
     definitions: definitions::Definitions,
     execution: Arc<PackageExecution>,
@@ -64,6 +66,7 @@ impl Registrations {
         packages.insert(
             execution.id.as_str().to_owned(),
             Package {
+                lifetime: Arc::new(()),
                 authorize,
                 definitions,
                 execution,
@@ -205,7 +208,7 @@ impl Registrations {
         Ok(())
     }
 
-    pub(super) fn transports(&self) -> HostResult<Vec<RegisteredDefinition>> {
+    pub(super) fn transports(&self) -> HostResult<Vec<(RegisteredDefinition, Weak<()>)>> {
         let packages = self
             .packages
             .lock()
@@ -218,10 +221,15 @@ impl Registrations {
                     .definitions()
                     .into_iter()
                     .filter(|definition| definition.is_transport())
-                    .map(|definition| RegisteredDefinition {
-                        authorize: package.authorize.clone(),
-                        definition,
-                        execution: package.execution.clone(),
+                    .map(|definition| {
+                        (
+                            RegisteredDefinition {
+                                authorize: package.authorize.clone(),
+                                definition,
+                                execution: package.execution.clone(),
+                            },
+                            Arc::downgrade(&package.lifetime),
+                        )
                     })
                     .collect::<Vec<_>>()
             })

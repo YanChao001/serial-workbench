@@ -452,7 +452,46 @@ async fn signed_transport(scenario: TransportScenario) {
             return;
         }
         if scenario == TransportScenario::Mqtt {
-            check_mqtt(&client, &auth, &operator, &host_target, &device).await;
+            let installed = enabled.expect("MQTT reference package requires trusted installation");
+            assert!(installed.package.source_verified && installed.package.execution_approved);
+            let session = check_mqtt(&client, &auth, &operator, &host_target, &device).await;
+            if std::env::var("SWB_MQTT_URL")
+                .unwrap()
+                .starts_with("mqtts://")
+            {
+                let revoked = package_change(
+                    &admin,
+                    &host_target,
+                    "node.packages.revokeExecutionTrust",
+                    json!({"id":package_id, "archiveSha256":archive}),
+                    installed.revision,
+                )
+                .await;
+                assert!(!revoked.package.execution_approved && !revoked.package.enabled);
+                let reply = client
+                    .request(RpcRequest::Invoke(tx_call(
+                        &client,
+                        &session,
+                        b"after-revoke",
+                    )))
+                    .await
+                    .unwrap();
+                assert!(
+                    matches!(&reply, RpcReply::Failure { error, .. } if error.code == "EPOCH_MISMATCH"),
+                    "{reply:?}"
+                );
+                assert_provider_removed(&client, &host_target, &device).await;
+                eprintln!(
+                    "mqtt signed_archive={archive} trust_revoked=true stale_tx_denied=true provider_removed=true"
+                );
+            } else {
+                completed(
+                    &client,
+                    &host_target,
+                    call(&client, "session.close", &session, json!({})),
+                )
+                .await;
+            }
             return;
         }
         if scenario == TransportScenario::Messages {
@@ -1159,7 +1198,7 @@ async fn check_mqtt(
     operator: &AuthenticatedActor,
     host: &Target,
     device: &Target,
-) {
+) -> Target {
     let url = std::env::var("SWB_MQTT_URL").expect("Set the loopback broker URL");
     let endpoint: SocketAddr = url
         .strip_prefix("mqtts://")
@@ -1219,12 +1258,7 @@ async fn check_mqtt(
         previous = Some(&message.message_id);
     }
     raw.close().await.unwrap();
-    completed(
-        client,
-        host,
-        call(client, "session.close", &session, json!({})),
-    )
-    .await;
+    session
 }
 
 async fn check_bundled_websocket(
@@ -2605,6 +2639,16 @@ async fn verify_owner_exit(
     .await
     .expect("Host did not observe the provider process exit");
     assert!(stopped.error.is_some(), "{stopped:?}");
+    assert_provider_removed(client, host, device).await;
+    eprintln!(
+        "transport tx={} actual_peer_bytes={} accepted_bytes=0 unknown_bytes={} provider_process_exited=true",
+        operation.operation_id,
+        payload.len(),
+        payload.len(),
+    );
+}
+
+async fn assert_provider_removed(client: &HostClient, host: &Target, device: &Target) {
     for action in ["device.list", "device.refresh"] {
         let RpcResult::Query(QueryResult::Devices(directory)) = success(
             client
@@ -2622,12 +2666,6 @@ async fn verify_owner_exit(
             "Retired provider returned by {action}: {directory:?}"
         );
     }
-    eprintln!(
-        "transport tx={} actual_peer_bytes={} accepted_bytes=0 unknown_bytes={} provider_process_exited=true",
-        operation.operation_id,
-        payload.len(),
-        payload.len(),
-    );
 }
 
 async fn package_list(manager: &HostClient, host: &Target) -> NodePackageListResult {
