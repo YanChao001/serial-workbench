@@ -487,7 +487,12 @@ jobs:
         env:
           NSIS_RUNTIME_SUITE: ${{ inputs.suite }}
         run: |
-          pnpm app:build --target $env:RUNTIME_TARGET --bundles nsis --optimize speed --ci --no-sign
+          $configArgs = @()
+          if ($env:NSIS_RUNTIME_SUITE -eq 'windows-nsis-stage') {
+            $offlineConfig = (Resolve-Path -LiteralPath src-tauri/tauri.offline.conf.json).Path
+            $configArgs = @('--config', $offlineConfig)
+          }
+          pnpm app:build --target $env:RUNTIME_TARGET --bundles nsis --optimize speed --ci --no-sign @configArgs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
           $archive = "artifacts/$version/$env:RUNTIME_TARGET/installers"
@@ -514,6 +519,7 @@ jobs:
           New-Item -ItemType Directory -Path artifacts/windows-nsis-stage | Out-Null
           if ($env:NSIS_RUNTIME_SUITE -eq 'windows-nsis-stage') {
             $env:SWB_TEST_NSIS_REFERENCES = '1'
+            ./scripts/ci-windows-webview.ps1 -Installer $env:SWB_TEST_NSIS_STAGE_INSTALLER -Config $offlineConfig -OutputFile artifacts/windows-nsis-stage/webview2.json
           }
           pnpm test:installer --interactive 2>&1 | Tee-Object -FilePath artifacts/windows-nsis-stage/installer-layout.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -1005,6 +1011,7 @@ jobs:
             artifacts/offline-installer/components.json
             artifacts/offline-installer/reference-*/signed-*.json
             artifacts/windows-nsis-stage/installer-layout.log
+            artifacts/windows-nsis-stage/webview2.json
             artifacts/windows-nsis-stage/reference-*/signed-*.json
             artifacts/windows-nsis-stage/installed-reference.log
             artifacts/windows-nsis-stage/registry-recovery.log

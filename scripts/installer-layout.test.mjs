@@ -20,6 +20,7 @@ import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import test from "node:test";
 import { spawnOwned, stopOwned, waitOwned } from "../e2e/process.mjs";
+import { effectiveConfig, parseBuildArgs } from "./build-lib.mjs";
 import { fileSha256 } from "./artifact-lib.mjs";
 import { bindWindowsUpdaterSignature } from "./hosting/windows-updater-signature.mjs";
 import { loadNodeRuntimeRelease } from "./node-runtime-source.mjs";
@@ -356,6 +357,41 @@ SectionEnd`,
       owned,
     ]);
   });
+});
+
+test("offline Windows builds change only WebView2 delivery and embed the full installer", () => {
+  const root = fileURLToPath(new URL("../", import.meta.url));
+  const version = JSON.parse(
+    readFileSync(join(root, "package.json"), "utf8"),
+  ).version;
+  const options = parseBuildArgs([
+    "--bundles",
+    "nsis",
+    "--config",
+    join(root, "src-tauri", "tauri.offline.conf.json"),
+  ]);
+  const normal = effectiveConfig(root, parseBuildArgs([]), version, "windows");
+  const offline = effectiveConfig(root, options, version, "windows");
+  assert.deepEqual(offline.bundle.windows.webviewInstallMode, {
+    type: "offlineInstaller",
+    silent: true,
+  });
+  assert.equal(offline.bundle.windows.nsis.template, "installer/installer.nsi");
+  delete offline.bundle.windows.webviewInstallMode;
+  assert.deepEqual(offline, normal);
+  const template = readFileSync(
+    join(root, "src-tauri", offline.bundle.windows.nsis.template),
+    "utf8",
+  );
+  const section = template
+    .split('== "offlineInstaller"')[1]
+    ?.split("!endif")[0];
+  assert.ok(
+    section?.includes(
+      'File "/oname=$PLUGINSDIR\\MicrosoftEdgeWebView2RuntimeInstaller.exe" "${WEBVIEW2INSTALLERPATH}"',
+    ),
+  );
+  assert.doesNotMatch(section, /inetc::get|BOOTSTRAPPERPATH/i);
 });
 
 test("NSIS stages the adjacent payload without reaching ordinary install effects", () => {
