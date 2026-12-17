@@ -438,6 +438,8 @@ Float32 写入拒绝溢出和舍入成零的非零输入。核对 `1e-50` 禁用
 
 ## AT 状态回放（PROTO-15）
 
+PROTO-15 软件验收通过。候选 `212e6d3f` 的[Windows、Linux 和 Intel Mac](https://github.com/YanChao001/serial-workbench/actions/runs/50122196254)与[Apple Silicon 补验](https://github.com/YanChao001/serial-workbench/actions/runs/50125497179)均通过 Host 会话授权、分段应答定位和零额外发送。原 Apple Silicon 作业未分配到托管机。[浏览器复验](https://github.com/YanChao001/serial-workbench/pull/983)另覆盖 `NO CARRIER` 在注册查询中的歧义、`+CME ERROR` 错误及详情隐藏。
+
 [AT 状态包](../../packages/plugin-sdk/examples/reference-at-state/)使用已有 AT 文本应答模型。安装并启用后，在工作台工具中输入当前会话已确认的 `AT+CREG?` 发送事件序号。回放只读已记录事件，无需再次查询设备。
 
 - 让受控对端分段返回回显、注册状态和 `OK`，核对默认定位最后一步、前后切换、按行跳转和每行 RX 起止序号。未知行显示未确定，`ERROR` 显示错误，`CONNECT` 后停止解析。
