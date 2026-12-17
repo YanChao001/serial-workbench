@@ -25,7 +25,13 @@ prefer_ubuntu_archive() {
 }
 
 prepare_linux_index() {
-  prefer_ubuntu_archive "${1:-/etc/apt}"
+  # 原生桌面依赖较大。首轮保留托管机的镜像顺序，重跑再切换到主站。
+  if [[ "${2:-}" == native* && "${RUNNER_ENVIRONMENT:-}" == github-hosted && "${GITHUB_RUN_ATTEMPT:-}" == 1 ]]; then
+    echo "APT source: runner defaults"
+  else
+    prefer_ubuntu_archive "${1:-/etc/apt}"
+    echo "APT source: prefer Ubuntu archive"
+  fi
   echo "APT index started: $(date -u +%FT%TZ)"
   # apt update 默认可在索引下载失败时返回成功，不能据此进入旧索引的下载阶段。
   "${ci_apt_command[@]}" update --error-on=any
@@ -62,7 +68,7 @@ install_linux_dependencies() {
   if [[ "$(dpkg-query -W -f='${Status}' libatomic1 2>/dev/null)" != "install ok installed" ]]; then
     packages+=(libatomic1)
   fi
-  prepare_linux_index "$apt_directory"
+  prepare_linux_index "$apt_directory" "$mode"
   echo "APT download started: $(date -u +%FT%TZ)"
   # 只限下载墙钟；失败不进入 dpkg，安装复用已验证归档且不再访问网络。
   sudo env DEBIAN_FRONTEND=noninteractive timeout --signal=TERM --kill-after=10s 480s "${ci_apt_get[@]}" install -y --no-install-recommends --download-only "${packages[@]}"

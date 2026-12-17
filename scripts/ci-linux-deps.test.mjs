@@ -175,7 +175,51 @@ test(
   },
 );
 
-for (const mode of ["rust", "native", "native-wss", "wayland"]) {
+for (const [mode, runner, attempt, preserve] of [
+  ["native-fixture", "github-hosted", "1", true],
+  ["native", "github-hosted", "1", true],
+  ["native-wss", "github-hosted", "1", true],
+  ["native-fixture", "github-hosted", "2", false],
+  ["native-fixture", "self-hosted", "1", false],
+  ["rust", "github-hosted", "1", false],
+]) {
+  test(
+    `${runner} ${mode} attempt ${attempt} selects the expected Ubuntu mirror order`,
+    { skip: skipReason },
+    (t) => {
+      const f = fixture(t);
+      const mirror = join(f.apt, "apt-mirrors.txt");
+      const primary = "https://archive.ubuntu.com/ubuntu/\tpriority:2\n";
+      const original =
+        "https://azure.archive.ubuntu.com/ubuntu/\tpriority:1\n" + primary;
+      writeFileSync(mirror, original);
+      const result = f.run(
+        'install_linux_dependencies "$3" "$4"',
+        [mode, posix(f.apt)],
+        {
+          RUNNER_ENVIRONMENT: runner,
+          GITHUB_RUN_ATTEMPT: attempt,
+        },
+      );
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(
+        readFileSync(mirror, "utf8"),
+        preserve ? original : primary.replace("priority:2", "priority:1"),
+      );
+      assert.ok(f.commands()[0].includes("--error-on=any"));
+      assert.ok(f.commands()[2].includes("--download-only"));
+      assert.ok(f.commands()[3].includes("--no-download"));
+    },
+  );
+}
+
+for (const mode of [
+  "rust",
+  "native",
+  "native-fixture",
+  "native-wss",
+  "wayland",
+]) {
   test(
     `${mode} downloads once before offline installation and preserves required packages`,
     { skip: skipReason },
@@ -234,7 +278,7 @@ for (const mode of ["rust", "native", "native-wss", "wayland"]) {
         ])
           assert.equal(
             command.includes(required),
-            mode === "native" || mode === "native-wss",
+            mode.startsWith("native"),
             required,
           );
         for (const required of [
@@ -243,17 +287,22 @@ for (const mode of ["rust", "native", "native-wss", "wayland"]) {
           "opensc",
           "p11-kit",
           "softhsm2",
-          "gir1.2-atspi-2.0",
         ])
           assert.equal(
             command.includes(required),
             mode === "native-wss",
             required,
           );
+        assert.equal(
+          command.includes("gir1.2-atspi-2.0"),
+          mode === "native-fixture" || mode === "native-wss",
+        );
         for (const shared of ["libglib2.0-bin", "at-spi2-core", "python3-gi"])
           assert.equal(
             command.includes(shared),
-            mode === "native-wss" || mode === "wayland",
+            mode === "native-wss" ||
+              mode === "wayland" ||
+              (mode === "native-fixture" && shared !== "libglib2.0-bin"),
             shared,
           );
         for (const required of ["xvfb", "xauth", "xdotool"])
