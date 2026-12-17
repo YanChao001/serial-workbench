@@ -248,9 +248,9 @@ DTR 和 RTS 分别显示本次面板最近一次手动操作的回执。核对�
 
 - `pnpm plugin-sdk:fixture` 后运行 `node --test scripts/ble-simulator.test.mjs scripts/ble-stream.test.mjs`。检查过期版本、跨服务组合与非法模式被拒绝，20 / 64 字节边界分片回显、短读、满队列恢复、取消、关闭和重开隔离。
 - `pnpm test:ui e2e/browser/ble-simulator.spec.ts` 用工作台夹具核对中英文、窄屏和提交参数。
-- 已准备固定 Node、设置 `SWB_NODE_RUNTIME_TEST_ROOT` 并完成 SDK 打包后，运行 `cargo test --locked -p serial-workbench-host --test client_parity node_transport::native_node_dynamic_transport_ble_simulator -- --ignored --exact --nocapture`。Windows 已通过隔离 Host 安装、目录查询、拒绝旧版本和三次独立连接。每次连续发送两笔跨三片的数据，逐笔核对完整 TX 接纳区间和 Raw 回显。UART A 请求写、UART B 无响应写、UART A 无响应写分别回显 82、258、82 字节，逐次关闭。
+- 已准备固定 Node、设置 `SWB_NODE_RUNTIME_TEST_ROOT` 并完成 SDK 打包后，运行 `cargo test --locked -p serial-workbench-host --test client_parity node_transport::native_node_dynamic_transport_ble_simulator -- --ignored --exact --nocapture`。[四目标 Host](https://github.com/YanChao001/serial-workbench/actions/runs/49972330386)（`5468637d`）均已通过隔离 Host 安装、目录查询、拒绝旧版本和三次独立连接。每次连续发送两笔跨三片的数据，逐笔核对完整 TX 接纳区间和 Raw 回显。UART A 请求写、UART B 无响应写、UART A 无响应写分别回显 82、258、82 字节，逐次关闭。
 
-模拟结果不计入实机验收，后续分平台核对权限、设备身份、实际通知、协商长度、断连重连，并分别验证 SPP 和网络透传。
+NET-12 通过模拟 GATT 软件验收。另在[安装版与暂存版](./extensions.md#签名运行时与-sdk)核对签名包发现、请求写入和 41 字节回环。CONN-13 仍在进行。模拟结果不计入实机验收，后续分平台核对权限、设备身份、实际通知、协商长度、断连重连，并分别验证 SPP 和网络透传。
 
 ## 连接类型与能力（CONN-15）
 
