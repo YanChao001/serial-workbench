@@ -59,6 +59,15 @@ vi.mock("@/routes", async (importOriginal) => ({
   ],
 }));
 
+async function paletteInput() {
+  expect(screen.getByRole("dialog", { name: "快速操作" })).toBeVisible();
+  // 弹窗先挂载，搜索框由按需加载的命令面板提供。
+  await act(async () => {
+    await import("@/components/command-actions");
+  });
+  return screen.findByRole("combobox", { name: "快速操作" });
+}
+
 function RegisteredActions({ items }: { items: readonly AppCommand[] }) {
   useRegisterCommands(items);
   return null;
@@ -188,7 +197,7 @@ describe("unified application commands", () => {
     });
     expect(screen.getByTestId("collapsed")).toHaveTextContent("false");
     fireEvent.keyDown(editor, { key: "k", ctrlKey: true });
-    const input = await screen.findByRole("combobox", { name: "快速操作" });
+    const input = await paletteInput();
     expect(input).toHaveFocus();
     expect(
       screen.queryByRole("option", { name: /最小化/ }),
@@ -297,7 +306,7 @@ describe("unified application commands", () => {
   it("finds the combined recovery destination without exposing the legacy recovery command", async () => {
     render(<Harness />);
     fireEvent.click(screen.getByText("Palette"));
-    const input = await screen.findByRole("combobox", { name: "快速操作" });
+    const input = await paletteInput();
     fireEvent.change(input, { target: { value: "恢复" } });
     const destination = await screen.findByRole("option", {
       name: "诊断与恢复",
