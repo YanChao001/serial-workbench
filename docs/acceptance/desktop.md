@@ -75,6 +75,10 @@ Windows 上使用 `main@1dbb7d1b` 的同源 Host 和工作台、固定 Node 26.1
 
 `cfdb43a0` 的[四目标配对回执](https://github.com/YanChao001/serial-workbench/actions/runs/49805247040)均记录修订从 1 到 2，导出深色与 `#33AADD`。[Windows 原生保存](https://github.com/YanChao001/serial-workbench/actions/runs/49806118333/job/153450589473)另验浅色 `lime`、焦点返回和修订不变。
 
+## 插件声明与入口（AUTO-13）
+
+在插件详情展开“声明的扩展与入口”。按安装清单核对连接、解析器、视图、主题数量和后台、网页入口。未授权时也能查看，展开不得启动后台或打开视图。分别检查有网页视图的终端和仅后台的插件，确认零项、无网页界面、中英文及窄窗布局。声明不代表当前可用，启动仍按执行授权、来源和运行状态判断。
+
 ## 签名主题
 
 按[签名运行时](./extensions.md#签名运行时与-sdk)准备固定 Node，并在独立环境运行 Host 和无头界面检查。
