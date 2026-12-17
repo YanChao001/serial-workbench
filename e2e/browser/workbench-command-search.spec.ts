@@ -9,7 +9,10 @@ async function openAnsiInput(page: Page, multiple = false) {
     language: "en",
     sidebarCollapsed: true,
     shortcutOverrides: multiple
-      ? { "next-view": { key: "F7", primary: false, shift: false, alt: false } }
+      ? {
+          "next-view": { key: "F7", primary: false, shift: false, alt: false },
+          "previous-view": { key: "1", primary: true, shift: true, alt: false },
+        }
       : undefined,
   });
   await page.goto("./#/");
@@ -52,6 +55,33 @@ test("remapped view shortcuts switch from ANSI input without sending or escaping
   await page.keyboard.press("Escape");
   await expect(tabs.first()).toBeFocused();
   await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("a shifted digit switches views from ANSI and conflicts with the same recorded shortcut", async ({
+  page,
+}) => {
+  await openAnsiInput(page, true);
+  const tabs = page.getByRole("tab");
+  await expect(tabs.last()).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Control+Shift+Digit1");
+  await expect(tabs.first()).toBeFocused();
+  await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("F1");
+  const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  const name = "Change shortcut for Next view";
+  await help.getByRole("button", { name }).click();
+  const capture = help.getByRole("textbox", { name });
+  await capture.press("Control+Shift+Digit1");
+  await expect(capture).toHaveValue("Ctrl+Shift+1");
+  await expect(help.getByRole("status")).toContainText(
+    "Already used by Previous view",
+  );
+  await expect(
+    help.getByRole("button", { name: "Save", exact: true }),
+  ).toBeDisabled();
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
     [],
   );

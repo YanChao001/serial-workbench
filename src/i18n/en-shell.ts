@@ -25,7 +25,7 @@ export const enShell = {
   "commands.shortcutEdit": "Change",
   "commands.shortcutChange": "Change shortcut for {name}",
   "commands.shortcutUnsupported":
-    "Unsupported shortcut. Try F1–F12 or a letter with Ctrl (⌘ on Mac) or Alt.",
+    "Unsupported shortcut. Use F1–F12, or Ctrl (⌘ on Mac) or Alt with a letter, digit, comma, period or slash. You can also hold Shift.",
   "commands.shortcutPress": "Press a shortcut",
   "commands.shortcutTaken": "Already used by {name}",
   "commands.shortcutDefault": "Use default",

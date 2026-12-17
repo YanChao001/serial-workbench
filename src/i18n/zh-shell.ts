@@ -21,7 +21,7 @@ export const zhShell = {
   "commands.shortcutEdit": "改键",
   "commands.shortcutChange": "更改{name}的快捷键",
   "commands.shortcutUnsupported":
-    "不支持此组合。请尝试 F1 至 F12，或用 Ctrl（Mac 上为 ⌘）或 Alt 搭配字母。",
+    "不支持此组合。请使用 F1 至 F12，或用 Ctrl（Mac 上为 ⌘）或 Alt 搭配字母、数字、逗号、句点或斜杠。可同时按 Shift。",
   "commands.shortcutPress": "按下快捷键",
   "commands.shortcutTaken": "{name}已使用此快捷键",
   "commands.shortcutDefault": "使用默认键位",
