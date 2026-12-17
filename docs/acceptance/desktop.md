@@ -98,7 +98,7 @@ Windows 上使用 `main@1dbb7d1b` 的同源 Host 和工作台、固定 Node 26.1
 
 在 `e2e/browser/plugins.spec.ts` 的安装用例中，启用已信任插件后暂缓列表刷新，关闭详情并切回工作台。放行旧查询后返回插件页，核对最新卡片已启用、「管理来源」和「安装插件」可用，再撤销信任。切页只停止页面等待，不重发启用请求，也不把未确认的市场安装写成已取消。
 
-返回插件页时让来源列表查询返回 `HOST_BUSY`。在保留的插件详情中应能看到错误和「重新加载插件列表」，管理动作仍禁用。恢复查询后按 Enter 重试，核对原详情仍在、动作恢复且没有执行插件。来源管理弹窗也应能重试。原生签名终端场景只允许在出现该提示时手动重读列表一次，仍须打开真实插件窗口。
+返回插件页时让来源列表查询返回 `HOST_BUSY`。在保留的插件详情中应能看到错误和「重新加载插件列表」，管理动作仍禁用。恢复查询后按 Enter 重试，核对原详情仍在、动作恢复且没有执行插件。来源管理弹窗也应能重试。原生签名终端场景只允许在出现该提示时手动重读列表一次，仍须打开真实插件窗口。[Windows 原生预检](https://github.com/YanChao001/serial-workbench/actions/runs/50146492142)已通过签名终端和录制回读，未观察到列表重试。失败后的弹窗恢复由[浏览器注入错误](https://github.com/YanChao001/serial-workbench/pull/996)验证。
 
 卸载遇到可重试的 `HOST_BUSY` 时，只提示一次并保留详情入口。仅在回执明确返回 `nodePackage` 的 `installationCodeStillLoaded` 时提示停用目标插件、保存工作并重启 Host 后再卸载。普通繁忙只提示稍后重试。用 `pnpm test:ui e2e/browser/plugins.spec.ts --grep uninstall` 核对两类提示。不得自动重试、停止其他插件或重启 Host。[隔离联测](./lan.md#mqtt-发布订阅net-04)
 
