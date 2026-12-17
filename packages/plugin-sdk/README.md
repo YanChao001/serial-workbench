@@ -187,7 +187,7 @@ pnpm exec esbuild packages/plugin-sdk/examples/reference-rule-sqlite/main.ts --b
 
 ### HTTP 单批推送
 
-[MQTT](./examples/reference-mqtt/) 使用 MQTT 3.1.1。运行 `node scripts/build-mqtt-transport.mjs`，从本地安装 `.cache/plugin-sdk/examples/reference-mqtt/mqtt.zip`。启动 Host 前将 `SWB_MQTT_URL` 设为指定的 `mqtts://主机:端口` 或本机测试地址（如 `mqtt://127.0.0.1:1883`）。打开 MQTT 连接，填入相同地址，分别订阅和发布到不同主题，例如 `line/1/rx` 与 `line/1/tx`。选择 QoS 0–2。插件 0.2.0 起可勾选「忽略订阅时的保留消息」（`ignoreRetained: true`），跳过服务器在订阅时下发的保留值。默认接收保留值。过滤依据为投递的 RETAIN 标记，不按内容去重，也不能阻止实时消息回环。可选遗嘱需另设主题，内容会发给订阅者，勿填口令。传输不自动重连、补发或转发其他会话。
+[MQTT](./examples/reference-mqtt/) 使用 MQTT 3.1.1。运行 `node scripts/build-mqtt-transport.mjs`，从本地安装 `.cache/plugin-sdk/examples/reference-mqtt/mqtt.zip`。启动 Host 前将 `SWB_MQTT_URL` 设为指定的 `mqtts://主机:端口` 或本机测试地址（如 `mqtt://127.0.0.1:1883`）。打开 MQTT 连接，填入相同地址，分别订阅和发布到不同主题，例如 `line/1/rx` 与 `line/1/tx`。选择 QoS 0–2。插件 0.2.0 起可勾选「忽略订阅时的保留消息」（`ignoreRetained: true`），跳过服务器在订阅时下发的保留值。0.2.1 起，忽略的旧值不再触发接收队列的大小限制。默认接收保留值。实际接收的每条消息仍限 128 KiB。过滤依据为投递的 RETAIN 标记，不按内容去重，也不能阻止实时消息回环。可选遗嘱需另设主题，内容会发给订阅者，勿填口令。传输不自动重连、补发或转发其他会话。
 
 MQTTS 默认使用 Node 的受信根。私有服务器可在启动 Host 前将 `SWB_MQTT_CA_DER_BASE64` 设为一张 CA 公共证书的 DER 单行标准 Base64，仅该插件的指定服务器改用这张 CA，仍校验主机名。更改后重启 Host。勿填私钥、服务器叶证书或 PEM 文本。使用明文环回时须取消此变量。
 
