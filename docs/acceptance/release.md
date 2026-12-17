@@ -48,7 +48,7 @@ Host 未换代时，收据记录新旧桌面的进程号及 Host 发现代次。
 
 M6 用发行候选在预先未安装 WebView2 Runtime 的独立 Windows x64 环境验证 NSIS。将本轮发行候选的安装包和同源验收材料转移到环境中，记录 WebView2 的系统和当前用户注册信息、网络状态及安装前后的版本。断网状态下实际安装并首次启动，使用已安装的程序运行与暂存预检相同的六个签名参考包和随包分帧器。记录系统版本、安装退出码、组件摘要、首次打开窗口及用例结果。历史 M2 和 M3 证据覆盖固定 Node 安装布局与软件参考场景。M6 离线候选须按运行时契约记录生效的 `offlineInstaller` 配置和安装包 SHA-256，再检查其包含的 WebView2 离线材料和实装结果。最低系统和正式发行签名按 M6 矩阵验收。 [Windows 离线分发契约](../contracts/runtime-distribution.md#全新离线环境与-linux-libatomic) · [Microsoft 离线部署](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution#offline-deployment)
 
-[连接扩展](../../src-tauri/src/host_bridge/node_intents/reference_transport_tests.rs)用签名 BLE 模拟器在安装版 Host 上发现服务和特征，按目录修订建立会话，核对跨通知边界的二进制回环和关闭回执。只连接模拟提供方，无需蓝牙适配器，真实 GATT 另验。
+[连接扩展](../../src-tauri/src/host_bridge/node_intents/reference_transport_tests.rs)用签名 BLE 模拟器在安装版 Host 上发现服务和特征，按目录修订建立会话，核对跨通知边界的二进制回环和关闭回执。随后停用同一归档，核对运行时已停止、设备目录已撤回提供方、原服务发现参数再次查询被拒，检查 `ble_installed` 中的 `disabled=true withdrawn=true`。只连接模拟提供方，无需蓝牙适配器，真实 GATT 另验。
 
 Windows 暂存、Linux 和 macOS 离线安装都直接调用[随包分帧器](../../src-tauri/src/host_bridge/node_intents/reference_framing_tests.rs)。核对内嵌归档摘要和运行代次，分两次发送 Virtual Echo 数据，首段接收完成后再发送余下字节。检查跨段帧和后一帧的正文、会话代次及字节区间，保留 `framing_installed` 记录。
 
