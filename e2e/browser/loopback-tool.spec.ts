@@ -208,6 +208,14 @@ test("a verified bit error stops subsequent rounds and preserves the original po
     complete: false,
     completedRounds: 2,
     plannedRounds: 3,
+    frameCounts: {
+      planned: 12,
+      confirmed: 8,
+      compared: 8,
+      uncompared: 0,
+      unconfirmed: 0,
+      unreported: 4,
+    },
     settings: { stopOnBitError: true },
     stopReason: "bit_errors",
     totals: {
@@ -239,6 +247,11 @@ test("a short response stops the series and exports the interrupted round separa
     "Confirmed frames 1 · Compared 0 · Last response short by 7 B",
   );
   await expect(dialog.getByText("Rounds completed 1 / 3")).toBeVisible();
+  await expect(
+    dialog.getByText(
+      "Frames planned 12 · Confirmed 5 · Compared 4 · Confirmed without comparison 1 · No frame report 7",
+    ),
+  ).toBeVisible();
   await message.scrollIntoViewIfNeeded();
   expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
     true,
@@ -250,6 +263,14 @@ test("a short response stops the series and exports the interrupted round separa
     complete: false,
     completedRounds: 1,
     stopReason: "round_interrupted",
+    frameCounts: {
+      planned: 12,
+      confirmed: 5,
+      compared: 4,
+      uncompared: 1,
+      unconfirmed: 0,
+      unreported: 7,
+    },
     totals: { sentBytes: 256, comparedBits: 1536 },
     interruptedRound: {
       operationId: "fixture-loopback-2",

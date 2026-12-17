@@ -387,6 +387,14 @@ it.each([
       complete: false,
       plannedRounds: 3,
       completedRounds: 0,
+      frameCounts: {
+        planned: 3,
+        confirmed,
+        compared: 0,
+        uncompared: confirmed,
+        unconfirmed: 1 - confirmed,
+        unreported: 2,
+      },
       rounds: [],
       totals: {
         sentBytes: 0,
@@ -799,6 +807,14 @@ it("does not count a repeated operation as another independent round", async () 
   expect(access.readFile).toHaveBeenCalledOnce();
   expect(await exportSeries()).toMatchObject({
     stopReason: "round_unverified",
+    frameCounts: {
+      planned: 3,
+      confirmed: 1,
+      compared: 1,
+      uncompared: 0,
+      unconfirmed: 0,
+      unreported: 2,
+    },
   });
 });
 

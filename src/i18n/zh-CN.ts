@@ -2483,6 +2483,11 @@ export const zhCN = {
   "loopback.seriesHint":
     "逐轮核对报告后再启动下一轮。关闭面板后不再启动新一轮，已受理的任务仍可继续执行。",
   "loopback.roundProgress": "已完成 {done} / {total} 轮",
+  "loopback.frameCounts":
+    "计划 {planned} 帧 · 已确认发送 {confirmed} 帧 · 已比较 {compared} 帧",
+  "loopback.uncompared": " · 已确认但未比较 {count} 帧",
+  "loopback.unconfirmed": " · 发送未确认 {count} 帧",
+  "loopback.unreported": " · 无逐帧报告 {count} 帧",
   "loopback.exportRounds": "导出轮次（JSON）",
   "loopback.exportFailed": "无法导出自检结果。",
   "loopback.frameUnknown": "未知",

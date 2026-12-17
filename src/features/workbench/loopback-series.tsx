@@ -53,6 +53,25 @@ export type LoopbackSeries = {
   };
 };
 
+// Completed rounds have exactly settings.count verified comparisons.
+// Missing reports cannot distinguish unsent frames from unobserved writes.
+export function seriesFrames(series: LoopbackSeries) {
+  const planned = series.total * series.settings.count;
+  const completed = series.rows.length * series.settings.count;
+  const partial = series.interruptedRound;
+  const confirmed = completed + (partial?.confirmedFrames ?? 0);
+  const compared = completed + (partial?.comparedFrames ?? 0);
+  const unconfirmed = partial?.outcome === "transmit_unconfirmed" ? 1 : 0;
+  return {
+    planned,
+    confirmed,
+    compared,
+    uncompared: confirmed - compared,
+    unconfirmed,
+    unreported: planned - confirmed - unconfirmed,
+  };
+}
+
 export function seriesTotals(rows: Round[]) {
   const totals = { sentBytes: 0, comparedBits: 0, bitErrors: 0 };
   let errorRounds = 0;
@@ -209,6 +228,7 @@ export function SeriesExport({
         settings: series.settings,
         stopReason: series.stopReason,
         totals,
+        frameCounts: seriesFrames(series),
         memory,
         interruptedRound: series.interruptedRound,
         rounds: series.rows.map((row) => ({

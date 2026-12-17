@@ -28,6 +28,7 @@ import {
   MemoryTrend,
   SeriesExport,
   seriesMemory,
+  seriesFrames,
   seriesTotals,
   type LoopbackSeries,
 } from "./loopback-series";
@@ -516,6 +517,7 @@ export function LoopbackTool({
     value === null ? t("loopback.notMeasured") : formatter.format(value);
 
   const incompleteSeries = series && series.rows.length < series.total;
+  const frameCounts = series && seriesFrames(series);
   const totals = seriesTotals(series?.rows ?? []);
   const memory = seriesMemory(series?.rows ?? [], samples);
   const delta = memory?.changeBytes;
@@ -821,6 +823,18 @@ export function LoopbackTool({
                 total: series.total,
               })}
             </p>
+            {frameCounts && (
+              <p className="text-xs wrap-anywhere">
+                {t("loopback.frameCounts", frameCounts)}
+                {!!frameCounts.uncompared &&
+                  t("loopback.uncompared", { count: frameCounts.uncompared })}
+                {!!frameCounts.unconfirmed &&
+                  t("loopback.unconfirmed", { count: frameCounts.unconfirmed })}
+                {!busy &&
+                  !!frameCounts.unreported &&
+                  t("loopback.unreported", { count: frameCounts.unreported })}
+              </p>
+            )}
             {!!series.rows.length && (
               <p className="text-xs text-muted-foreground wrap-anywhere">
                 {memory
