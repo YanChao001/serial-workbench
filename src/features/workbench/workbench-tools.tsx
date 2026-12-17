@@ -937,7 +937,13 @@ export function WorkbenchTools({
                   )
                     ? host.metrics
                     : undefined,
-                  instanceEpoch: connection.attachment.instanceEpoch,
+                  origin: {
+                    hostId: access.target.hostId,
+                    instanceEpoch: connection.attachment.instanceEpoch,
+                    sessionId: session.sessionId,
+                    sessionEpoch: session.sessionEpoch,
+                    configurationRevision: session.configurationRevision,
+                  },
                   async prepare(params, signal, continuing) {
                     // 每轮取得、释放事务租约都会更新会话版本。只在同一虚拟设备与配置内续测。
                     const snapshot =

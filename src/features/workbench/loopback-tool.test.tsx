@@ -86,7 +86,13 @@ function setup(
       .fn<(signal: AbortSignal) => Promise<{ rssBytes: string }>>()
       .mockResolvedValue({ rssBytes: "1000000" }),
     target: queued.target,
-    instanceEpoch: "1",
+    origin: {
+      hostId: "host",
+      instanceEpoch: "17",
+      sessionId: "session",
+      sessionEpoch: "1",
+      configurationRevision: "23",
+    },
     source: "virtual_echo" as const,
     port: "echo",
     prepare: async () => ({
@@ -355,6 +361,13 @@ it.each([
     const { access } = seriesSetup(3, { 1: interrupted(outcome, received) });
     expect(await runAndExportSeries()).toMatchObject({
       schemaVersion: 1,
+      origin: {
+        hostId: "host",
+        instanceEpoch: "17",
+        sessionId: "session",
+        sessionEpoch: "1",
+        configurationRevision: "23",
+      },
       complete: false,
       plannedRounds: 3,
       completedRounds: 0,

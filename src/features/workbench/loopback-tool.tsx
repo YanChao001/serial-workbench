@@ -57,7 +57,7 @@ type Access = Pick<
   target: Target;
   port: string;
   source: LoopbackSource;
-  instanceEpoch: string;
+  origin: LoopbackSeries["origin"];
   metrics?: (signal: AbortSignal) => Promise<{ rssBytes: string }>;
   prepare(
     params: Settings & { wired: boolean },
@@ -477,7 +477,7 @@ export function LoopbackTool({
     !durationInvalid &&
     (!physical || wired);
   const report = result?.id === id ? result?.report : undefined;
-  const instanceEpoch = access?.instanceEpoch;
+  const instanceEpoch = access?.origin.instanceEpoch;
   const review = useMemo(
     () =>
       report && sourceItems && instanceEpoch
@@ -516,6 +516,7 @@ export function LoopbackTool({
     setRunning(true);
     const startedAt = performance.now();
     const plan = {
+      origin: access.origin,
       total: rounds,
       settings: { ...settings, intervalSeconds: interval, stopOnBitError },
     };

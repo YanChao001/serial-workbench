@@ -348,6 +348,14 @@ test("virtual loopback runs three independent rounds from one explicit start", a
   );
   const calls = await starts(page);
   expect(calls).toHaveLength(3);
+  const { hostId, sessionId, sessionEpoch } = calls[0]!.target;
+  expect(exported).toHaveProperty("origin", {
+    hostId,
+    instanceEpoch: observations.hostMetrics.instanceEpoch,
+    sessionId,
+    sessionEpoch,
+    configurationRevision: virtualParams.configurationRevision,
+  });
   expect(new Set(calls.map((call) => call.requestId)).size).toBe(3);
   for (const [round, call] of calls.entries()) {
     expect(call.target).toEqual(calls[0]!.target);
