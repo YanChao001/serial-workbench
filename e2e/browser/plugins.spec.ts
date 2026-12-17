@@ -1300,7 +1300,20 @@ test("install, trust and enable a plugin without exposing internal identifiers",
   await expect(
     page.getByRole("dialog", { name: "Serial Monitor" }),
   ).toBeVisible();
+  await page.evaluate(() => {
+    const fixture = window.workbenchFixture;
+    fixture.beforePluginList = () =>
+      new Promise<void>((resolve) => {
+        delete fixture.beforePluginList;
+        fixture.resumePluginList = resolve;
+      });
+  });
   await page.getByRole("button", { name: "Enable", exact: true }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => Boolean(window.workbenchFixture.resumePluginList)),
+    )
+    .toBe(true);
   await expect(
     page.getByRole("menuitem", { name: "Disable", exact: true }),
   ).toHaveCount(0);
@@ -1308,11 +1321,10 @@ test("install, trust and enable a plugin without exposing internal identifiers",
   const enabledCard = page.getByRole("button", {
     name: /Serial Monitor.*Enabled/,
   });
-  await expect(enabledCard).toBeVisible();
-
   await page.locator('a[href="#/"]').click();
   await expect(page).toHaveURL(/#\/$/);
   await page.evaluate(() => {
+    window.workbenchFixture.resumePluginList?.();
     window.workbenchFixture.limitPluginReads = true;
   });
   await page.locator('a[href="#/plugins"]').click();
@@ -1320,6 +1332,10 @@ test("install, trust and enable a plugin without exposing internal identifiers",
   await expect(
     page.getByRole("button", { name: "Install plugin", exact: true }),
   ).toBeEnabled();
+  await expect(
+    page.getByRole("button", { name: "Manage sources" }),
+  ).toBeEnabled();
+  await expect(enabledCard).toBeVisible();
   await enabledCard.click();
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Remove plugin trust" }).click();
