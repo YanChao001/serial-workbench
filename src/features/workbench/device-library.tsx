@@ -143,6 +143,16 @@ type ExpectedWorkspaceReceipt = {
   matches: (workspace: WorkspaceDocumentResult) => boolean;
 };
 
+function plainNavigation(event: React.KeyboardEvent) {
+  return (
+    !event.nativeEvent.isComposing &&
+    !event.altKey &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.shiftKey
+  );
+}
+
 function deviceKey({ hostId, deviceId }: DeviceDescriptor) {
   return JSON.stringify([hostId, deviceId]);
 }
@@ -237,6 +247,7 @@ function LibraryContent({
   const selectedDevice =
     visibleDevices.find((device) => deviceKey(device) === activeDevice) ??
     visibleDevices[0];
+  const currentButton = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const inspectKey = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
@@ -544,6 +555,14 @@ function LibraryContent({
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
               if (
+                event.key === "ArrowDown" &&
+                plainNavigation(event) &&
+                selectedDevice
+              ) {
+                event.preventDefault();
+                currentButton.current?.focus();
+              }
+              if (
                 event.key === "Escape" &&
                 query &&
                 !event.nativeEvent.isComposing
@@ -555,6 +574,8 @@ function LibraryContent({
             }}
           />
           <div
+            role={visibleDevices.length ? "toolbar" : undefined}
+            aria-orientation={visibleDevices.length ? "vertical" : undefined}
             className="workbench-device-list app-scroll-region"
             aria-label={labels.onlineDevices}
           >
@@ -563,7 +584,7 @@ function LibraryContent({
                 {devices.length ? labels.noMatchingDevices : labels.noDevices}
               </p>
             )}
-            {visibleDevices.map((device) => {
+            {visibleDevices.map((device, index) => {
               const source = sourceFor(device);
               return (
                 <Button
@@ -579,6 +600,36 @@ function LibraryContent({
                     source ? device.systemName + " " + source : undefined
                   }
                   aria-pressed={selectedDevice === device}
+                  ref={selectedDevice === device ? currentButton : undefined}
+                  tabIndex={selectedDevice === device ? 0 : -1}
+                  onKeyDown={(event) => {
+                    if (!plainNavigation(event)) return;
+                    let next: number;
+                    switch (event.key) {
+                      case "ArrowDown":
+                        next = index + 1;
+                        break;
+                      case "ArrowUp":
+                        next = index - 1;
+                        break;
+                      case "Home":
+                        next = 0;
+                        break;
+                      case "End":
+                        next = visibleDevices.length - 1;
+                        break;
+                      default:
+                        return;
+                    }
+                    event.preventDefault();
+                    const target = visibleDevices[next];
+                    const button =
+                      event.currentTarget.parentElement?.children.item(next);
+                    if (!target || !(button instanceof HTMLButtonElement))
+                      return;
+                    setActiveDevice(deviceKey(target));
+                    button.focus();
+                  }}
                   onClick={() => setActiveDevice(deviceKey(device))}
                 >
                   <span

@@ -449,10 +449,29 @@ test("the open device library follows unplug, recovery and replug in place", asy
   const search = panel.getByRole("searchbox", {
     name: en["workbench.tools.filterDevices"],
   });
+  await search.press("ArrowDown");
+  await expect(kept).toBeFocused();
+  await kept.press("ArrowUp");
+  await expect(unplugged).toBeFocused();
+  await expect(unplugged).toHaveAttribute("aria-pressed", "true");
+  await unplugged.press("Shift+ArrowDown");
+  await expect(unplugged).toBeFocused();
+  await unplugged.press("Tab");
+  await expect(kept).not.toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(unplugged).toBeFocused();
+  await unplugged.press("End");
+  await expect(kept).toBeFocused();
+  await kept.press("Home");
+  await expect(unplugged).toBeFocused();
+  await unplugged.press("ArrowDown");
+  await expect(kept).toBeFocused();
   await search.fill("com4");
   await expect(kept).toHaveCount(0);
   await expect(unplugged).toHaveAttribute("aria-pressed", "true");
   await search.fill("COM404");
+  await search.press("ArrowDown");
+  await expect(search).toBeFocused();
   await expect(
     panel.getByText(en["workbench.tools.noMatchingDevices"]),
   ).toBeVisible();
@@ -518,6 +537,12 @@ test("the open device library follows unplug, recovery and replug in place", asy
     name: "COM5 " + duplicate.deviceId,
     exact: true,
   });
+  await samePort.press("Home");
+  await expect(other).toBeFocused();
+  await expect(panel).toContainText("Other adapter");
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectRequests),
+  ).toEqual([]);
   await other.press("Enter");
   await expect(other).toBeFocused();
   expect(
