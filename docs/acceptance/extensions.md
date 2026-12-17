@@ -14,6 +14,17 @@
 
 ## 签名运行时与 SDK
 
+### 四类扩展验收（AUTO-13）
+
+- **连接。** [管道](./connections.md#连接类型与能力conn-15)已验四目标 Host 和 Windows 配对工作台的请求、响应及关闭。Linux 和双架构 macOS 仍需核对相同浏览器路径。安装包使用 BLE 模拟器验连接扩展，另记真实蓝牙结果。
+- **协议。** `cc9bfe0f` 的 [Windows](https://github.com/YanChao001/serial-workbench/actions/runs/50035054159) 与 [Linux](https://github.com/YanChao001/serial-workbench/actions/runs/50035046831) 通过签名分帧联测。撤销远端共享后卸载，动作从目录移除，旧请求被拒，原会话继续发送。同批 `native_node_uninstall_waits_for_other_package_recovery` 验证卸载等另一包恢复后只提交一次，重放取回原回执。该联测远端为 MCP。
+- **控件。** [Windows 原生终端](https://github.com/YanChao001/serial-workbench/actions/runs/50031991292)开窗时读者额度从 8 MiB 增至 12 MiB，关窗后回到 8 MiB。独立回读关窗前、关窗期间及重开后的录制，共 3 次接收、69 字节。配对浏览器和其他平台按[终端验收](#终端参考包验收)核对各自证据。
+- **主题。** [四目标原生与配对浏览器](./desktop.md#签名主题)已验证同一归档的启停、卸载、重装和撤权。崩溃恢复另查 Host 重启测试。
+
+[安装验收](./release.md#安装与发行验收)按候选分别记账。`b3dcf10c` 在 [Debian](https://github.com/YanChao001/serial-workbench/actions/runs/50033675183) 和 [Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/50033683762) 断网运行六项均通过，主题配置可读、停用后撤回、安装版 Host 正常退出。该版不含后加的随包分帧和 BLE 模拟器。核对八项时查 `framing_installed`、`ble_installed` 和测试汇总。Windows 暂存保留网络，正式断网安装另验。
+
+### 运行时准备
+
 先按[资源准备](../../resources/runtime/README.md)准备目标平台的正式资源根，用绝对路径设置 `SWB_NODE_RUNTIME_TEST_ROOT`；macOS 在构建前还须绑定同套 `SWB_NODE_RUNTIME_BUILD_IMAGE`。完整环境及执行顺序以[专项工作流](../../.github/workflows/runtime-preflight.yml)为准。按影响从下列入口选用，默认 workspace 的 ignored 项不计通过：
 
 ```sh
