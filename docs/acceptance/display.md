@@ -171,6 +171,8 @@ pnpm test:ui e2e/browser/ansi-interactions.spec.ts e2e/browser/ansi-screen.spec.
 
 ## 文本高亮规则（DISP-07）
 
+**键盘编辑（UX-02）。** 添加后直接输入表达式。用 Enter 或空格移动规则，焦点跟随同一条规则的方向按钮，到达首尾后转到表达式。移除规则后聚焦下一条表达式，删除末条时回到上一条，清空后回到「添加规则」。全程不发送数据。
+
 [工作台回归](../../e2e/browser/receive-history.spec.ts)在中文深色窄窗检查试样中的「超时」是否加粗，英文窗口核对关键字、正则、颜色与排序。以 `ERROR code=42` 为例，关键字 `ERR` 优先时高亮 `ERR`、`OR`、`42`，正则上移后高亮 `ERROR`、`42`。试样仅用于预览，不写入收发记录。按 Esc 关闭面板，焦点回到显示选项。首个长记录页有 257 段匹配时显示前 256 段，下一页只有 1 段时清除超限提示，保留无效规则提示。
 
 同一包先收到 `ER` 再收到 `R42`，正则 `ERR\d+$` 命中，追加 `X` 后失效。模拟匹配线程不回应，在发起请求后追加 ` ERR`。[客户端](../../src/features/workbench/stream-search-client.test.ts)在 500 ms 超时后终止线程。超时后继续接收 `84`，修改正则后恢复两处匹配，全程单订阅、零发送。[缓存回归](../../src/features/workbench/use-stream-highlights.test.ts)核对翻页后丢弃迟到结果，清空后释放旧正文。

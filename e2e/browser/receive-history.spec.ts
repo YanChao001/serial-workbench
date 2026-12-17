@@ -601,6 +601,47 @@ async function highlightWorkbench(page: Page) {
   return { terminal, log, display, editor, openEditor, rule, add, addText };
 }
 
+test("highlight rule keyboard edits follow the rule through moves and removal", async ({
+  page,
+}) => {
+  const { openEditor, display, rule, add } = await highlightWorkbench(page);
+  await openEditor();
+  const pattern = (n: number) =>
+    rule(n).getByRole("textbox", { name: "Pattern" });
+  const button = (n: number, name: string) =>
+    rule(n).getByRole("button", { name });
+  for (const [i, value] of ["warn", "error", "trace"].entries()) {
+    await add.press("Enter");
+    await expect(pattern(i + 1)).toBeFocused();
+    await page.keyboard.type(value);
+  }
+
+  await button(3, "Move rule up").press("Space");
+  await expect(button(2, "Move rule up")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(pattern(1)).toBeFocused();
+  await expect(pattern(1)).toHaveValue("trace");
+  await button(1, "Move rule down").press("Enter");
+  await expect(button(2, "Move rule down")).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(pattern(3)).toBeFocused();
+  await expect(pattern(3)).toHaveValue("trace");
+
+  await button(2, "Remove rule").press("Enter");
+  await expect(pattern(2)).toBeFocused();
+  await expect(pattern(2)).toHaveValue("trace");
+  await button(2, "Remove rule").press("Space");
+  await expect(pattern(1)).toBeFocused();
+  await expect(pattern(1)).toHaveValue("warn");
+  await button(1, "Remove rule").press("Enter");
+  await expect(add).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(display).toBeFocused();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("highlight controls can load after closing without interrupting RX or taking focus", async ({
   page,
 }) => {

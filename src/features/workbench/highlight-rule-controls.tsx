@@ -1,3 +1,4 @@
+import { useId, useLayoutEffect, useRef } from "react";
 import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,6 +30,33 @@ export default function HighlightRuleControls({
   invalid,
   labels,
 }: HighlightRuleProps) {
+  const id = useId();
+  const focusTarget = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    const target = focusTarget.current;
+    if (!target) return;
+    focusTarget.current = undefined;
+    document.getElementById(target)?.focus();
+  }, [rules]);
+
+  function remove(index: number) {
+    const next = rules.filter((_, position) => position !== index);
+    const neighbor = next[index] ?? next[index - 1];
+    focusTarget.current = neighbor
+      ? `${id}-pattern-${neighbor.id}`
+      : `${id}-add`;
+    onRulesChange(next);
+  }
+
+  function add() {
+    const ruleId = crypto.randomUUID();
+    focusTarget.current = `${id}-pattern-${ruleId}`;
+    onRulesChange([
+      ...rules,
+      { id: ruleId, enabled: true, mode: "keyword", pattern: "", bold: true },
+    ]);
+  }
+
   function patch(index: number, change: Partial<StreamHighlightRule>) {
     onRulesChange(
       rules.map((rule, position) =>
@@ -41,7 +69,15 @@ export default function HighlightRuleControls({
     if (target < 0 || target >= rules.length) return;
     const next = [...rules];
     const [rule] = next.splice(index, 1);
-    next.splice(target, 0, rule!);
+    if (!rule) return;
+    next.splice(target, 0, rule);
+    const control =
+      target === 0 || target === next.length - 1
+        ? "pattern"
+        : target < index
+          ? "up"
+          : "down";
+    focusTarget.current = `${id}-${control}-${rule.id}`;
     onRulesChange(next);
   }
 
@@ -66,6 +102,7 @@ export default function HighlightRuleControls({
                   <Button
                     size="icon-sm"
                     variant="ghost"
+                    id={`${id}-up-${rule.id}`}
                     aria-label={labels.highlightUp}
                     disabled={index === 0}
                     onClick={() => move(index, index - 1)}
@@ -75,6 +112,7 @@ export default function HighlightRuleControls({
                   <Button
                     size="icon-sm"
                     variant="ghost"
+                    id={`${id}-down-${rule.id}`}
                     aria-label={labels.highlightDown}
                     disabled={index === rules.length - 1}
                     onClick={() => move(index, index + 1)}
@@ -85,11 +123,7 @@ export default function HighlightRuleControls({
                     size="icon-sm"
                     variant="ghost"
                     aria-label={labels.highlightRemove}
-                    onClick={() =>
-                      onRulesChange(
-                        rules.filter((_, position) => position !== index),
-                      )
-                    }
+                    onClick={() => remove(index)}
                   >
                     <Trash2 aria-hidden="true" />
                   </Button>
@@ -117,6 +151,7 @@ export default function HighlightRuleControls({
                 </Select>
                 <Input
                   className="min-w-28 flex-1"
+                  id={`${id}-pattern-${rule.id}`}
                   aria-label={labels.highlightPattern}
                   aria-invalid={invalid?.includes(rule.id) || undefined}
                   maxLength={MAX_HIGHLIGHT_PATTERN}
@@ -177,18 +212,8 @@ export default function HighlightRuleControls({
         type="button"
         variant="outline"
         disabled={rules.length >= MAX_HIGHLIGHT_RULES}
-        onClick={() =>
-          onRulesChange([
-            ...rules,
-            {
-              id: crypto.randomUUID(),
-              enabled: true,
-              mode: "keyword",
-              pattern: "",
-              bold: true,
-            },
-          ])
-        }
+        id={`${id}-add`}
+        onClick={add}
       >
         {labels.highlightAdd}
       </Button>
