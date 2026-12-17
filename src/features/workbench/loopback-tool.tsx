@@ -342,6 +342,36 @@ function seriesRound(
 const maxRounds = 100;
 const maxInterval = 3600;
 
+type RoundWait = { round: number; startedAt: number; seconds: number };
+
+// 倒计时仅更新显示。下一轮仍由原来的可取消等待与权限复查决定。
+function RoundCountdown({ wait }: { wait: RoundWait }) {
+  const { t } = useI18n();
+  const [now, setNow] = useState(wait.startedAt);
+  const remaining = Math.max(
+    0,
+    wait.seconds - Math.floor((now - wait.startedAt) / 1000),
+  );
+  useEffect(() => {
+    if (!remaining) return;
+    const next = wait.startedAt + (wait.seconds - remaining + 1) * 1000;
+    const timer = setTimeout(
+      () => setNow(performance.now()),
+      Math.max(1, next - performance.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [remaining, wait, now]);
+
+  return (
+    <p>
+      <span role="status">{t("loopback.waiting", { round: wait.round })}</span>{" "}
+      <span role="timer" className="tabular-nums">
+        {formatElapsedTime(String(remaining * 1000))}
+      </span>
+    </p>
+  );
+}
+
 export function LoopbackTool({
   access,
   operations,
@@ -354,7 +384,7 @@ export function LoopbackTool({
   const { t, language } = useI18n();
   const [draft, setDraft] = useState<Record<Field, string>>(initial);
   const [intervalDraft, setIntervalDraft] = useState("0");
-  const [waitingRound, setWaitingRound] = useState<number>();
+  const [waitingRound, setWaitingRound] = useState<RoundWait>();
   const intervalRequest = useRef<AbortController | null>(null);
   const [stopOnBitError, setStopOnBitError] = useState(false);
   const [roundDraft, setRoundDraft] = useState("1");
@@ -629,7 +659,11 @@ export function LoopbackTool({
           // 只取消轮间等待。已接纳的操作仍按原任务回执结算。
           const pause = new AbortController();
           intervalRequest.current = pause;
-          setWaitingRound(round + 2);
+          setWaitingRound({
+            round: round + 2,
+            startedAt: performance.now(),
+            seconds: interval,
+          });
           try {
             await delayWithSignal(interval * 1000, pause.signal);
           } catch (error) {
@@ -1055,9 +1089,7 @@ export function LoopbackTool({
         )}
       </div>
       {waitingRound && (
-        <p role="status">
-          {t("loopback.waiting", { seconds: interval, round: waitingRound })}
-        </p>
+        <RoundCountdown key={waitingRound.round} wait={waitingRound} />
       )}
       {starting && <p role="status">{t("loopback.starting")}</p>}
       {active && (

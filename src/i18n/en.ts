@@ -2696,7 +2696,7 @@ export const en = {
   "loopback.rounds": "Test rounds",
   "loopback.interval": "Round interval (s)",
   "loopback.waitTotal": "Total wait {time}, excluding test time.",
-  "loopback.waiting": "Waiting {seconds} s before round {round}.",
+  "loopback.waiting": "Time until round {round}",
   "loopback.elapsed": "Elapsed {time}",
   "loopback.seriesHint":
     "Each round starts after the previous report is verified. Closing this panel prevents further rounds. An accepted test can still finish.",

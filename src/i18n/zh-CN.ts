@@ -2481,7 +2481,7 @@ export const zhCN = {
   "loopback.rounds": "测试轮数",
   "loopback.interval": "轮间等待（秒）",
   "loopback.waitTotal": "累计等待 {time}，不含测试用时。",
-  "loopback.waiting": "等待 {seconds} 秒后开始第 {round} 轮。",
+  "loopback.waiting": "距第 {round} 轮还剩",
   "loopback.elapsed": "累计用时 {time}",
   "loopback.seriesHint":
     "逐轮核对报告后再启动下一轮。关闭面板后不再启动新一轮，已受理的任务仍可继续执行。",
