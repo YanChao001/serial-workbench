@@ -123,6 +123,35 @@ async function checkRun(root, run, planSha256, candidate) {
     (Date.parse(result.endedAt) - Date.parse(result.startedAt)) / 1000;
   assert.ok(wallSeconds >= duration, "Wall time shorter than 72h");
   const expectedSamples = count(result.sampleCount, "sample count");
+  const report = await readSamples(root, run, expectedSamples);
+  assert.equal(report.samplesSha256, result.samplesSha256, "Changed samples");
+  assert.ok(
+    report.seconds + Number.EPSILON * report.lastSeconds >= duration &&
+      withinGap(report.lastSeconds, wallSeconds, run.maxGapSeconds),
+    "Expected 72h of continuous monotonic samples matching wall time",
+  );
+  assert.ok(report.rx > 0 && report.tx > 0, "Missing RX or TX activity");
+  assert.ok(!report.exceeded.length, report.exceeded.join("; "));
+  return report;
+}
+
+// 只统计相邻样本间计数不变的区间，不能据此推断丢包。
+function trackIdle() {
+  let start;
+  let longest = null;
+  return (previous, elapsed, unchanged) => {
+    if (!unchanged) start = undefined;
+    else {
+      start ??= previous;
+      const seconds = elapsed - start;
+      if (!longest || seconds > longest.seconds)
+        longest = { start, end: elapsed, seconds };
+    }
+    return longest;
+  };
+}
+
+async function readSamples(root, run, expectedSamples) {
   const input = createReadStream(
     evidencePath(root, run.target + "/samples.jsonl"),
   );
@@ -131,10 +160,15 @@ async function checkRun(root, run, planSha256, candidate) {
   const lines = createInterface({ input, crlfDelay: Infinity });
   const peak = {};
   const latencies = [];
+  const trackRx = trackIdle(),
+    trackTx = trackIdle();
+  let rxIdle = null,
+    txIdle = null;
   let first, last;
   try {
     for await (const line of lines) {
-      assert.ok(latencies.length < expectedSamples, "Invalid sample count");
+      if (expectedSamples !== undefined)
+        assert.ok(latencies.length < expectedSamples, "Invalid sample count");
       const sample = JSON.parse(line);
       assert.equal(sample.target, run.target, "Mismatched sample target");
       const elapsed = measurement(sample.elapsedSeconds, "elapsedSeconds");
@@ -148,6 +182,18 @@ async function checkRun(root, run, planSha256, candidate) {
           count(sample[field], field) >= (last?.[field] ?? 0),
           "Counter reset: " + field,
         );
+      if (last) {
+        rxIdle = trackRx(
+          last.elapsedSeconds,
+          elapsed,
+          sample.bytesObserved === last.bytesObserved,
+        );
+        txIdle = trackTx(
+          last.elapsedSeconds,
+          elapsed,
+          sample.bytesSent === last.bytesSent,
+        );
+      }
       checkProcesses(sample, run.roles);
       for (const key of queues) count(sample[key], key);
       for (const key of [
@@ -169,32 +215,36 @@ async function checkRun(root, run, planSha256, candidate) {
     input.destroy();
   }
   assert.ok(
-    first && latencies.length === expectedSamples,
+    first &&
+      (expectedSamples === undefined || latencies.length === expectedSamples),
     "Invalid sample count",
   );
-  assert.equal(hash.digest("hex"), result.samplesSha256, "Changed samples");
   const seconds = last.elapsedSeconds - first.elapsedSeconds;
-  assert.ok(
-    seconds + Number.EPSILON * last.elapsedSeconds >= duration &&
-      withinGap(last.elapsedSeconds, wallSeconds, run.maxGapSeconds),
-    "Expected 72h of continuous monotonic samples matching wall time",
-  );
   const rx = last.bytesObserved - first.bytesObserved;
   const tx = last.bytesSent - first.bytesSent;
-  assert.ok(rx > 0 && tx > 0, "Missing RX or TX activity");
   const growth = {
     rssGrowthBytes: last.processTreeRssBytes - first.processTreeRssBytes,
     handleGrowth: last.processTreeHandles - first.processTreeHandles,
     controlP95Ms: latencyPercentiles(latencies).p95,
   };
   const observed = { ...peak, ...growth };
-  for (const field of budgets)
-    assert.ok(
-      observed[field] <= run.limits[field],
-      field + " exceeds budget: " + observed[field] + " > " + run.limits[field],
+  const exceeded = budgets
+    .filter((field) => observed[field] > run.limits[field])
+    .map(
+      (field) =>
+        field +
+        " exceeds budget: " +
+        observed[field] +
+        " > " +
+        run.limits[field],
     );
   return {
     target: run.target,
+    samplesSha256: hash.digest("hex"),
+    firstSeconds: first.elapsedSeconds,
+    lastSeconds: last.elapsedSeconds,
+    longestIdle: { rx: rxIdle, tx: txIdle },
+    exceeded,
     seconds,
     samples: latencies.length,
     rx,
@@ -204,7 +254,7 @@ async function checkRun(root, run, planSha256, candidate) {
   };
 }
 
-export async function checkSoak(mode, root) {
+export async function checkSoak(mode, root, target) {
   if (mode === "--t06") {
     const result = json(root, "result.json");
     const summary = json(root, "summary.json");
@@ -255,6 +305,17 @@ export async function checkSoak(mode, root) {
       ...identity,
       targets: plan.runs.map((run) => run.target),
     };
+  if (mode === "--progress") {
+    const run = plan.runs.find((item) => item.target === target);
+    assert.ok(run, "Expected a target registered in plan.json");
+    const report = await readSamples(root, run);
+    return {
+      mode: "progress",
+      ...identity,
+      remainingSeconds: Math.max(0, duration - report.seconds),
+      run: report,
+    };
+  }
   assert.equal(mode, "--release");
   const runs = [];
   for (const run of plan.runs) {
@@ -274,10 +335,16 @@ if (
   try {
     const [mode, root, ...extra] = process.argv.slice(2);
     assert.ok(
-      ["--plan", "--t06", "--release"].includes(mode) && root && !extra.length,
-      "Usage: node scripts/check-soak.mjs --plan|--t06|--release <directory>",
+      root &&
+        (mode === "--progress"
+          ? extra.length === 1
+          : ["--plan", "--t06", "--release"].includes(mode) && !extra.length),
+      "Usage: node scripts/check-soak.mjs --plan|--t06|--release <directory> or --progress <directory> <target>",
     );
-    console.log(JSON.stringify(await checkSoak(mode, root), null, 2));
+    const report = await checkSoak(mode, root, extra[0]);
+    console.log(JSON.stringify(report, null, 2));
+    if (report.mode === "progress" && report.run.exceeded.length)
+      process.exitCode = 1;
   } catch (error) {
     console.error("PERF-08: " + error.message);
     process.exitCode = 1;
