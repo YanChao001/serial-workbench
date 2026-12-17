@@ -35,6 +35,7 @@ import type {
   CaptureTailResult,
   Cursor,
   WorkspaceDocumentResult,
+  WorkspaceStartupScript,
   SessionSnapshot,
   ReplayReadResult,
   ReplaySearchPage,
@@ -288,6 +289,10 @@ export type WorkbenchFixture = {
   attachmentCalls: number;
   clientStateWrites: ClientWindowState[];
   workspaceWrites: WorkspaceDocument[];
+  importWorkspace: (
+    document: WorkspaceDocumentResult,
+    scripts: WorkspaceStartupScript[],
+  ) => void;
   filePickerCalls: {
     role: string;
     generation: string;
@@ -1245,6 +1250,8 @@ export async function seedWorkbenchFixture(
       };
     }
     let pluginRevision = plugin?.initiallyInstalled ? 1 : 0;
+    let sourceRevision = 1;
+    const pluginSources = plugin?.source ? [plugin.source] : [];
     let activePluginReads = 0;
     let marketOperation: Operation | undefined;
     let failedPluginOperation: Operation | undefined;
@@ -1259,6 +1266,7 @@ export async function seedWorkbenchFixture(
       resources: Record<string, FixtureMediaResource>;
       workspace?: WorkspaceDocumentResult;
       workspaces?: WorkspaceDocumentResult[];
+      startupScripts?: WorkspaceStartupScript[];
     } | null;
     let clientSnapshot: ClientStateSnapshot =
       retained?.client ?? initialClientState;
@@ -1266,6 +1274,7 @@ export async function seedWorkbenchFixture(
       retained?.settings ?? settingsState;
     let currentWorkspace: WorkspaceDocumentResult =
       retained?.workspace ?? workspaceState;
+    let startupScripts = retained?.startupScripts ?? [];
     const workspaceDocuments = new Map<string, WorkspaceDocumentResult>([
       [workspaceState.scope.target.id, workspaceState],
       [currentWorkspace.scope.target.id, currentWorkspace],
@@ -1854,6 +1863,12 @@ export async function seedWorkbenchFixture(
       attachmentCalls: 0,
       clientStateWrites: [],
       workspaceWrites: [],
+      importWorkspace(document, scripts) {
+        currentWorkspace = document;
+        workspaceDocuments.set(document.scope.target.id, document);
+        startupScripts = scripts;
+        persist();
+      },
       filePickerCalls: [],
       backgroundRuleAlerts: [],
       backgroundRuleAlertResult: false,
@@ -2084,6 +2099,7 @@ export async function seedWorkbenchFixture(
           settings: currentSettings,
           resources: fixture.mediaResources,
           workspace: currentWorkspace,
+          startupScripts,
           workspaces: [...workspaceDocuments.values()],
         }),
       );
@@ -2372,14 +2388,14 @@ export async function seedWorkbenchFixture(
           }
           if (command === "host_run_confirmed_script") {
             const actionId = "swb.builtin.automation.script";
+            const intent =
+              args.intent as WorkbenchFixture["confirmedScripts"][number];
+            fixture.confirmedScripts.push(intent);
             if (
               automation?.action.actionId !== actionId ||
               args.generation !== hostAttachment.generation
             )
               throw new Error("Unexpected native script intent");
-            const intent =
-              args.intent as WorkbenchFixture["confirmedScripts"][number];
-            fixture.confirmedScripts.push(intent);
             const operationId =
               "fixture-script-" + fixture.confirmedScripts.length;
             scriptDebugSnapshot = intent.debugBreakpoints
@@ -2937,6 +2953,52 @@ export async function seedWorkbenchFixture(
                   message: "private runtime path",
                   retryable: false,
                 };
+              if (
+                intent.kind === "approveSource" ||
+                intent.kind === "revokeSource"
+              ) {
+                if (intent.expectedRevision !== String(sourceRevision))
+                  throw new Error("Unexpected source revision");
+                const { source, keyId, publicKeySha256 } = intent.params;
+                const current = pluginSources.find(
+                  (key) => key.source === source && key.keyId === keyId,
+                );
+                let key: NodePackageSourceKey;
+                if (intent.kind === "approveSource") {
+                  if (current)
+                    throw new Error("Unexpected duplicate test source");
+                  key = { ...intent.params, approved: true };
+                  pluginSources.push(key);
+                } else {
+                  if (
+                    !current?.approved ||
+                    current.publicKeySha256 !== publicKeySha256
+                  )
+                    throw new Error("Unexpected source identity");
+                  current.approved = false;
+                  key = current;
+                }
+                const operationId = "fixture-source-" + ++sourceRevision;
+                const hostId = sentOperation.executionHostId;
+                return {
+                  ...sentOperation,
+                  state: "succeeded",
+                  operationId,
+                  rootOperationId: operationId,
+                  actionId:
+                    intent.kind === "approveSource"
+                      ? "node.sources.approveKey"
+                      : "node.sources.revokeKey",
+                  target: { kind: "host", hostId, id: hostId },
+                  result: {
+                    kind: "node_source_changed",
+                    value: {
+                      revision: String(sourceRevision),
+                      key: { ...key },
+                    },
+                  },
+                } satisfies Operation;
+              }
               if (intent.expectedRevision !== String(pluginRevision))
                 throw new Error("Unexpected plugin revision");
               const { archiveSha256 } = plugin.installation;
@@ -3362,6 +3424,30 @@ export async function seedWorkbenchFixture(
                 fixture.invocations.push(request.params);
               if (request.method === "action.invoke") {
                 const call = request.params;
+                const script = startupScripts.find(
+                  ({ reference }) => reference.actionId === call.actionId,
+                );
+                if (script && call.workspaceStartup) {
+                  const { packageId, version } = script.reference;
+                  const operationId = "fixture-startup-" + call.requestId;
+                  return {
+                    ok: true,
+                    result: {
+                      operation: {
+                        ...sentOperation,
+                        operationId,
+                        rootOperationId: operationId,
+                        result: undefined,
+                        requestId: call.requestId,
+                        actionId: call.actionId,
+                        target: call.target,
+                        executionMode: call.executionMode,
+                        state: "succeeded",
+                        owner: { kind: "plugin", id: packageId, version },
+                      },
+                    },
+                  };
+                }
                 if (call.actionId === "session.break" && observationProfile) {
                   if (
                     currentSession.readOnly ||
@@ -5005,8 +5091,8 @@ export async function seedWorkbenchFixture(
                   result: {
                     kind: "node_package_sources",
                     value: {
-                      revision: "1",
-                      keys: plugin.source ? [plugin.source] : [],
+                      revision: String(sourceRevision),
+                      keys: pluginSources,
                     },
                   },
                 };
@@ -5457,7 +5543,10 @@ export async function seedWorkbenchFixture(
                       value: {
                         scope: document.scope,
                         workspaceRevision: document.document.revision,
-                        scripts: [],
+                        scripts:
+                          query.target.id === currentWorkspace.scope.target.id
+                            ? startupScripts
+                            : [],
                       },
                     },
                   };
