@@ -158,7 +158,7 @@ async function readResult(
     frames.length > limits.count.max
   )
     throw new ContractValidationError("Invalid loopback report");
-  return {
+  const report = {
     target: access.target,
     requestedFrames: value.requestedFrames,
     comparedFrames: value.comparedFrames,
@@ -203,7 +203,7 @@ async function readResult(
           !nonnegative(latencyNs)
         )
           throw new ContractValidationError("Invalid loopback comparison");
-        measurement = { bitErrors, comparedBits, latencyMs: latencyNs / 1e6 };
+        measurement = { bitErrors, comparedBits, latencyNs };
       }
       const source = frame.source;
       if (
@@ -222,6 +222,27 @@ async function readResult(
         source,
       };
     }),
+  };
+  // The plugin withholds the mean for mixed clocks or overlapping frames.
+  let pairs = 0;
+  let totalNs = 0;
+  if (report.latencyMs !== null) {
+    let previous: number | undefined;
+    for (const frame of report.frames) {
+      const current = frame.measurement?.latencyNs;
+      if (previous !== undefined && current !== undefined) {
+        totalNs += Math.abs(current - previous);
+        pairs++;
+      }
+      previous = current;
+    }
+  }
+  return {
+    ...report,
+    roundTripVariation:
+      pairs && Number.isFinite(totalNs)
+        ? { pairs, meanAbsoluteDeltaMs: totalNs / pairs / 1e6 }
+        : null,
   };
 }
 
@@ -291,6 +312,7 @@ function seriesRound(
     comparedBits,
     bitErrors,
     latencyMs,
+    roundTripVariation: report.roundTripVariation,
     throughputBytesPerSecond,
   };
   if (outcome === "completed") return { row };
@@ -936,6 +958,19 @@ export function LoopbackTool({
                     : number(report.latencyMs) + " ms"}
                 </dd>
               </div>
+              <div className="workbench-form-row">
+                <dt>{t("loopback.variation")}</dt>
+                <dd>
+                  {report.roundTripVariation
+                    ? t("loopback.variationValue", {
+                        ms: number(
+                          report.roundTripVariation.meanAbsoluteDeltaMs,
+                        ),
+                        pairs: report.roundTripVariation.pairs,
+                      })
+                    : t("loopback.notMeasured")}
+                </dd>
+              </div>
             </dl>
             {verified.length > 0 && (
               <p>
@@ -973,7 +1008,7 @@ export function LoopbackTool({
                             {t("loopback.measurement", {
                               errors: number(frame.measurement.bitErrors),
                               bits: number(frame.measurement.comparedBits),
-                              ms: number(frame.measurement.latencyMs),
+                              ms: number(frame.measurement.latencyNs / 1e6),
                             })}
                           </div>
                         )}

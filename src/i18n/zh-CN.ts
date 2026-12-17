@@ -2523,6 +2523,8 @@ export const zhCN = {
   "loopback.ber": "误码率",
   "loopback.throughput": "回环吞吐",
   "loopback.latency": "平均往返延迟",
+  "loopback.variation": "相邻帧往返时延平均绝对差",
+  "loopback.variationValue": "{ms} ms（{pairs} 对相邻帧）",
   "loopback.review":
     "已核对 {checked} / {total} 帧原始记录，CRC-32 一致 {matching} 帧，观察到重复回显 {repeated} 帧。",
   "loopback.crc": "回显序号 {sequence} · CRC-32 发送 {tx} / 接收 {rx}",

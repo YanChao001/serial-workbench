@@ -10,6 +10,7 @@ type Round = Totals & {
   runTag: string;
   elapsedMs: number;
   latencyMs: number | null;
+  roundTripVariation: { pairs: number; meanAbsoluteDeltaMs: number } | null;
   throughputBytesPerSecond: number | null;
 };
 
