@@ -68,8 +68,13 @@ export function register(context){{
         mode = serde_json::to_string(&mode).unwrap(),
         release = serde_json::to_string(&release).unwrap(),
     );
-    let fixture =
-        node_host_actions::Fixture::program(node_host_actions::spec(), source.as_bytes()).await;
+    let fixture = node_host_actions::Fixture::program_with_virtual(
+        node_host_actions::spec(),
+        source.as_bytes(),
+    )
+    .await;
+    let mut capture = capture_tests::CaptureProbe::start(&fixture).await;
+    capture.phase(&fixture, b"before-v8-limit").await;
     let pid: u32 = std::fs::read_to_string(&node_pid).unwrap().parse().unwrap();
     let mut node = support::node_owner_exit::ProcessExit::observe(pid);
     let before = runtime(&fixture, "example.terminal").await;
@@ -127,6 +132,7 @@ export function register(context){{
         before.generation
     );
 
+    capture.phase(&fixture, b"after-v8-interruption").await;
     let capacity_call = fixture.call(
         &fixture.client,
         &fixture.target,
@@ -139,6 +145,7 @@ export function register(context){{
     wait_worker_event(&events, "entered:capacity:", 8).await;
     // Node emits the parent worker event on a separate next tick.
     wait_worker_event(&events, "limits:", 9).await;
+    capture.phase(&fixture, b"all-workers-occupied").await;
     let held = read_events(&events);
     // 同时持有全部八席才能发现超额worker退出后仍泄漏一个名额的情况。
     assert_eq!(held.matches("entered:capacity:").count(), 8);
@@ -202,6 +209,8 @@ export function register(context){{
     );
     assert_eq!(std::fs::read_to_string(&node_pid).unwrap(), pid.to_string());
     assert!(!node.exited());
+    capture.phase(&fixture, b"capacity-restored").await;
+    capture.finish(&fixture).await;
     let _profile = fixture.finish().await;
     assert!(
         node.wait(),
@@ -214,6 +223,6 @@ export function register(context){{
     assert_eq!(final_events.matches("call:2\n").count(), 1);
     assert_eq!(final_events.matches("call:0\n").count(), 1);
     eprintln!(
-        "task_worker_v8_limit native_oom_error=true actual_exit_before_interrupted=true original_limits_64_8_4=true capacity_eight_restored=true ninth_rejected=true eight_natural_exits=true same_pid_generation=true replay_no_allocation=true fresh_business_succeeded=true normal_node_exit=true"
+        "task_worker_v8_limit native_oom_error=true actual_exit_before_interrupted=true original_limits_64_8_4=true capacity_eight_restored=true ninth_rejected=true eight_natural_exits=true same_pid_generation=true replay_no_allocation=true fresh_business_succeeded=true capture_verified=true normal_node_exit=true"
     );
 }

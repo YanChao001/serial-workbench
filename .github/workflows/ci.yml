@@ -92,6 +92,7 @@ on:
           - connection-presets
           - firmware-symbols
           - rule-sqlite
+          - worker-isolation
           - credential-sequence
           - macos-signature
           - macos-tool-owner
