@@ -11,15 +11,21 @@ async fn native_signed_ble_simulator_through_installed_host() {
         let bridge = DesktopHostBridge::new(profile);
         let desktop = bridge.attach("main").await.unwrap();
         let client = &desktop.attachment;
-        install_signed_reference(&bridge, &desktop, package, PACKAGE).await;
+        let revision = install_signed_reference(&bridge, &desktop, package, PACKAGE).await;
         verify_formal_runtime(&bridge, client, pid).await;
+        let provider = async || {
+            let request = host_query(client, "device.refresh", json!({}));
+            let RpcResult::Query(QueryResult::Devices(list)) = success(
+                bridge.request("main", RpcRequest::Query(request)).await.unwrap()
+            ) else { panic!("Expected the device directory") };
+            list.devices.into_iter().find(|d| {
+                d.fingerprint.transport == DeviceTransportKind::Plugin
+                    && d.system_name == "swb.market.ble-simulator.transport"
+            })
+        };
         let device = tokio::time::timeout(Duration::from_secs(5), async {
             loop {
-                let request = host_query(client, "device.refresh", json!({}));
-                let RpcResult::Query(QueryResult::Devices(list)) = success(
-                    bridge.request("main", RpcRequest::Query(request)).await.unwrap()
-                ) else {panic!("Expected the device directory")};
-                if let Some(provider) = list.devices.into_iter().find(|d| d.fingerprint.transport == DeviceTransportKind::Plugin && d.system_name == "swb.market.ble-simulator.transport") {
+                if let Some(provider) = provider().await {
                     assert_eq!(provider.driver.as_deref(), Some(PACKAGE));
                     assert_eq!(provider.host_id, client.host_id);
                     break provider.device_id;
@@ -30,7 +36,7 @@ async fn native_signed_ble_simulator_through_installed_host() {
         let mut discover = host_query(client, "swb.market.ble-simulator.discover", json!({}));
         discover.reveal_target.page_id = Id::try_from("workbench").unwrap();
         let RpcResult::Query(QueryResult::Extension(catalog)) = success(
-            bridge.request("main", RpcRequest::Query(discover)).await.unwrap()
+            bridge.request("main", RpcRequest::Query(discover.clone())).await.unwrap()
         ) else {panic!("Expected the simulator services")};
         let catalog = serde_json::to_value(catalog).unwrap();
         let service = &catalog["services"][0];
@@ -63,6 +69,31 @@ async fn native_signed_ble_simulator_through_installed_host() {
         let closing = invoke(&bridge, client, &session, "session.close", json!({}), ExecutionMode::Interactive).await;
         let closed = wait(&bridge, client, closing).await;
         assert_eq!(closed.target, session);
-        eprintln!("ble_installed archive={digest} payload=20 echoed=41 closed=true");
+        let id = NodePackageId::try_from(PACKAGE).unwrap();
+        let ActionResult::NodePackageChanged(disabled) = apply(
+            &bridge,
+            &desktop,
+            LocalNodeIntent::SetEnabled {
+                expected_revision: revision,
+                params: NodePackageSetEnabledParams {
+                    id: id.clone(),
+                    archive_sha256: digest.clone(),
+                    enabled: false,
+                },
+            },
+        ).await else {
+            panic!("Missing BLE simulator disable receipt");
+        };
+        assert_eq!(disabled.package.id, id);
+        assert_eq!(disabled.package.archive_sha256, digest);
+        assert!(!disabled.package.enabled);
+        assert_eq!(runtime(&bridge, client, &id).await.phase, NodePackageRuntimePhase::Inactive);
+        assert!(provider().await.is_none(), "Disabled BLE provider still listed");
+        discover.request_id = local_request_id();
+        assert!(matches!(
+            bridge.request("main", RpcRequest::Query(discover)).await.unwrap(),
+            RpcReply::Failure { .. }
+        ), "Disabled BLE service discovery still available");
+        eprintln!("ble_installed archive={digest} payload=20 echoed=41 closed=true disabled=true withdrawn=true");
     }).await;
 }
