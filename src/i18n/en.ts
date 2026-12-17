@@ -4228,6 +4228,12 @@ export const en = {
     "Select the {field} channel again or choose another monitored field and check the threshold.",
   "workbench.alarm.invalid":
     "Select a field and enter a limit, nonnegative hysteresis and 1–10,000 consecutive samples.",
+  "workbench.alarm.coalesced":
+    "Only the latest alarm in this batch was considered for notification.",
+  "workbench.alarm.pending":
+    "No notification sent. The previous request was still pending.",
+  "workbench.alarm.cooldown":
+    "No notification sent within 5 seconds of the previous request.",
   "workbench.alarm.tray":
     "Tray notification and sound while hidden (once per 5 seconds)",
   "workbench.alarm.sound": "Play a tone while visible (once per 5 seconds)",

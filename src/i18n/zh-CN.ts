@@ -3865,6 +3865,9 @@ export const zhCN = {
     "请重新勾选通道 {field}，或改选监测字段并核对上限。",
   "workbench.alarm.invalid":
     "请选择字段，填写阈值、非负滞回值和 1 至 10,000 的整数样本数。",
+  "workbench.alarm.coalesced": "同批多次报警，仅最后一次参与通知判断。",
+  "workbench.alarm.pending": "上一条通知请求尚未返回，本次未发送。",
+  "workbench.alarm.cooldown": "距上次请求不足 5 秒，本次未发送。",
   "workbench.alarm.tray":
     "隐藏到托盘时发送系统通知并播放提示音（5 秒内最多一次）",
   "workbench.alarm.sound": "窗口可见时播放提示音（每 5 秒最多一次）",

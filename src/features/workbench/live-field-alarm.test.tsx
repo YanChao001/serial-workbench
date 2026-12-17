@@ -7,6 +7,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { useState } from "react";
+import { en } from "@/i18n/en";
 import { DEFAULT_SETTINGS } from "@/lib/settings-model";
 import { SettingsContext } from "@/providers/settings-context";
 import { presentBackgroundRuleAlert, saveTextExport } from "@/lib/tauri";
@@ -20,7 +21,6 @@ vi.mock("@/lib/tauri", () => ({
 }));
 vi.mock("@/providers/i18n", async () => {
   const { createTranslator } = await import("@/i18n/translate");
-  const { en } = await import("@/i18n/en");
   return { useI18n: () => ({ t: createTranslator(en), language: "en" }) };
 });
 afterEach(() => {
@@ -101,7 +101,7 @@ function fixture(background: boolean) {
       rerender(panel(background));
     },
     setBackground: (enabled: boolean) => rerender(panel(enabled)),
-    send(total: number, active: boolean, keepHistory = false) {
+    send(total: number, active: boolean, keepHistory = false, defer = false) {
       retained = [
         {
           source: {
@@ -132,7 +132,7 @@ function fixture(background: boolean) {
         },
         ...(keepHistory ? retained : []),
       ];
-      act(() => publish?.({ active, total, events: retained }));
+      if (!defer) act(() => publish?.({ active, total, events: retained }));
     },
   };
 }
@@ -386,6 +386,64 @@ it("describes the same retained window that the alarm file exports", async () =>
     dropped: 4,
     events: [{ index: 5 }, { index: 6 }],
   });
+});
+
+it("explains unsent tray alerts and preserves their reasons when a receipt arrives", async () => {
+  vi.spyOn(performance, "now").mockReturnValue(1);
+  let resolve!: (value: boolean) => void;
+  const reply = new Promise<boolean>((done) => {
+    resolve = done;
+  });
+  vi.mocked(presentBackgroundRuleAlert).mockReturnValueOnce(reply);
+  vi.mocked(saveTextExport).mockResolvedValueOnce(null);
+  const { start, send } = fixture(true);
+  fireEvent.click(start);
+  send(1, true);
+  fireEvent.click(screen.getByRole("checkbox", { name: /Tray notification/ }));
+  send(2, false, true, true);
+  send(3, true, true, true);
+  send(4, false, true, true);
+  send(5, true, true);
+  send(6, false, true);
+  send(7, true, true);
+  await act(async () => {
+    resolve(true);
+    await reply;
+  });
+  send(8, false, true);
+  send(9, true, true);
+  expect(presentBackgroundRuleAlert).toHaveBeenCalledTimes(1);
+  const rows = screen.getAllByRole("listitem");
+  expect(rows[0]).toHaveTextContent(en["workbench.alarm.cooldown"]);
+  expect(rows[2]).toHaveTextContent(en["workbench.alarm.pending"]);
+  expect(rows[4]).toHaveTextContent(
+    en["ruleTrigger.backgroundAlert.submitted"],
+  );
+  expect(rows[6]).toHaveTextContent(en["workbench.alarm.coalesced"]);
+  await act(async () => {
+    fireEvent.click(
+      screen.getByRole("button", { name: "Export alarm events" }),
+    );
+  });
+  const report: {
+    events: { trayNotification?: string; traySuppression?: string }[];
+  } = JSON.parse(vi.mocked(saveTextExport).mock.lastCall![1]);
+  expect(
+    report.events.map(({ trayNotification, traySuppression }) => [
+      trayNotification,
+      traySuppression,
+    ]),
+  ).toEqual([
+    [undefined, undefined],
+    [undefined, undefined],
+    [undefined, "coalesced"],
+    [undefined, undefined],
+    ["submitted", undefined],
+    [undefined, undefined],
+    [undefined, "pending"],
+    [undefined, undefined],
+    [undefined, "cooldown"],
+  ]);
 });
 
 it("keeps separate tray outcomes on retained events and snapshots them in export order", async () => {
