@@ -4143,6 +4143,8 @@ export const zhCN = {
   "udpConnection.directedInterface": "请输入目标网段上的本机 IPv4 地址。",
   "udpConnection.destinationPortDefault": "默认使用目标端口。",
   "udpConnection.automaticPort": "留空时由系统分配端口。",
+  "udpConnection.macNetwork":
+    "打开 UDP 会话仅表示本机套接字已就绪。若局域网设备未收到数据，请检查这台 Mac 的「系统设置 → 隐私与安全性 → 本地网络」。",
   "udpConnection.open": "打开会话",
   "udpConnection.opening": "正在打开套接字…",
   "websocketConnection.title": "WebSocket 设备",
