@@ -1405,6 +1405,26 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
     ),
   );
   assert.ok(receiveBuild?.includes("inputs.suite == 'firmware-symbols'"));
+  assert.ok(receiveBuild?.includes("inputs.suite == 'rule-sqlite'"));
+  const rules = runtime
+    .split(/^ {6}- name: /m)
+    .find((step) => step.includes("if: inputs.suite == 'rule-sqlite'"));
+  assert.ok(rules);
+  assert.ok(
+    rules.includes(
+      "node --test scripts/rule-condition.test.mjs scripts/rule-trigger.test.mjs scripts/product-automation.test.mjs scripts/rule-sqlite.test.mjs",
+    ),
+  );
+  assert.match(rules, /node scripts\/test-rule-sqlite-host\.mjs/);
+  assert.match(rules, /SQLite journal verified one committed row/);
+  assert.match(
+    rules,
+    /pnpm test:browser e2e\/browser\/rule-trigger\.spec\.ts [\\]\s+--workers=1 --retries=0 --reporter=list/,
+  );
+  assert.doesNotMatch(rules, /pnpm build/);
+  assert.ok(
+    runtime.includes("            artifacts/runtime-preflight/rule-sqlite/"),
+  );
   const symbols = runtime
     .split(/^ {6}- name: /m)
     .find((step) => step.startsWith("验证固件符号、ESP 回执与桌面解码"));
@@ -2038,6 +2058,7 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     "raw-retention",
     "connection-presets",
     "firmware-symbols",
+    "rule-sqlite",
     "sqlite-startup",
     "host-signed-t06",
   ]) {
@@ -2055,6 +2076,7 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
       "raw-retention",
       "connection-presets",
       "firmware-symbols",
+      "rule-sqlite",
       "sqlite-startup",
       "host-signed-t06",
     ].flatMap((suite) =>

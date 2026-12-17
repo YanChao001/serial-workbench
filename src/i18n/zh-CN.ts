@@ -2678,6 +2678,7 @@ export const zhCN = {
   "ruleTrigger.responseHex": "应答字节",
   "ruleTrigger.responseDelay": "应答延时",
   "ruleTrigger.delayValue": "{ms} 毫秒",
+  "ruleTrigger.sqliteExample": "载入 SQLite 示例",
   "ruleTrigger.responseExample": "载入自动应答示例",
   "ruleTrigger.notify": "通知",
   "ruleTrigger.send": "串口发送",

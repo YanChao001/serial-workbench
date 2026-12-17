@@ -2916,6 +2916,7 @@ export const en = {
   "ruleTrigger.responseHex": "Response bytes",
   "ruleTrigger.responseDelay": "Response delay",
   "ruleTrigger.delayValue": "{ms} ms",
+  "ruleTrigger.sqliteExample": "Load SQLite example",
   "ruleTrigger.responseExample": "Load auto-reply example",
   "ruleTrigger.notify": "Notification",
   "ruleTrigger.send": "Serial write",

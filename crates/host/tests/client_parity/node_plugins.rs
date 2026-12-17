@@ -16,6 +16,9 @@ use local_example::{install_local_example, local_action};
 #[path = "http_push.rs"]
 mod http_push;
 
+#[path = "rule_sqlite.rs"]
+mod rule_sqlite;
+
 #[path = "esp_backtrace.rs"]
 mod esp_backtrace;
 

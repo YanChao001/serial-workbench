@@ -175,6 +175,16 @@ await task.streams.followSession(params, {
 
 [签名主题示例](./examples/reference-theme/)通过 `context.configuration.registerQuery` 登记 manifest 声明的配置查询，再选择主题 ID。资源 JSON 只提供 `accent` 的六位十六进制颜色。选择、保存、深浅配色和缺失时回退由工作台处理。验证签名、真实查询及撤权见[专项验收](../../docs/acceptance/desktop.md#签名主题)。
 
+### SQLite 事件记录
+
+[SQLite Rule Journal](./examples/reference-rule-sqlite/) 作为独立插件安装。先为 Host 准备专用可写目录，将 `SWB_RULE_SQLITE_DIR` 设为该目录的绝对路径后启动 Host。执行以下命令构建后台模块，按本地插件流程将产物作为 `dist/main.mjs`，随包提供清单、LICENSE 和 NOTICE。
+
+```sh
+pnpm exec esbuild packages/plugin-sdk/examples/reference-rule-sqlite/main.ts --bundle --platform=node --target=node26 --format=esm --outfile=.cache/plugin-sdk/examples/reference-rule-sqlite/main.mjs
+```
+
+启用后在「规则触发」载入 SQLite 示例。监听动作 `swb.market.rule-sqlite.watch` 接受规则定义和接收游标，只能转交 `swb.market.rule-sqlite.append`。写入参数为 `{"label":"ALARM","value":72}`，标签最多 128 个字符，数值须有限。目录、文件名和 SQL 均不接受规则参数。首次写入创建 `rule-events.sqlite`。表 `rule_events` 记录 UTC 时间、标签、数值、Host、会话、代次、调用者和请求标识。新行返回 `inserted: true`，同请求重复写入返回 `inserted: false`。数据库由操作者保管，卸载插件不清除记录。
+
 ### HTTP 单批推送
 
 [MQTT](./examples/reference-mqtt/) 使用 MQTT 3.1.1。运行 `node scripts/build-mqtt-transport.mjs`，从本地安装 `.cache/plugin-sdk/examples/reference-mqtt/mqtt.zip`。启动 Host 前将 `SWB_MQTT_URL` 设为指定的 `mqtts://主机:端口` 或本机测试地址（如 `mqtt://127.0.0.1:1883`）。打开 MQTT 连接，填入相同地址，分别订阅和发布到不同主题，例如 `line/1/rx` 与 `line/1/tx`。选择 QoS 0–2。插件 0.2.0 起可勾选「忽略订阅时的保留消息」（`ignoreRetained: true`），跳过服务器在订阅时下发的保留值。默认接收保留值。过滤依据为投递的 RETAIN 标记，不按内容去重，也不能阻止实时消息回环。可选遗嘱需另设主题，内容会发给订阅者，勿填口令。传输不自动重连、补发或转发其他会话。

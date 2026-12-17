@@ -38,6 +38,10 @@ import {
   sameRule,
   type RuleActionId,
 } from "./rule-trigger-model";
+import {
+  sqliteAppendAction,
+  sqliteRuleAction,
+} from "../../../packages/plugin-sdk/examples/reference-rule-sqlite/actions.ts";
 import { inspectRuleDefinition, ruleDefinitionLimit } from "./rule-definition";
 
 import {
@@ -52,6 +56,7 @@ type Access = RuleTaskAccess &
     prepare: (
       definition: string,
       signal: AbortSignal,
+      actionId: RuleActionId,
     ) => Promise<HostInvocation>;
     cancel?: (operation: Operation, signal: AbortSignal) => Promise<void>;
   };
@@ -68,6 +73,21 @@ const example = JSON.stringify(
     observationMs: 30_000,
     condition: { kind: "regex", pattern: "^ALARM$" },
     effect: { kind: "notify", message: "ALARM" },
+  },
+  null,
+  2,
+);
+
+const sqliteExample = JSON.stringify(
+  {
+    version: 1,
+    observationMs: 30_000,
+    condition: { kind: "regex", pattern: "^ALARM$" },
+    effect: {
+      kind: "action",
+      actionId: sqliteAppendAction,
+      params: { label: "ALARM", value: 72 },
+    },
   },
   null,
   2,
@@ -96,12 +116,10 @@ const subscribeToNoAlerts = () => () => {};
 
 export function RuleTriggerTool({
   access,
-  actionId,
   operations,
   catalog,
 }: {
   access?: Access;
-  actionId?: RuleActionId;
   operations: readonly Operation[];
   catalog: readonly ActionSpec[];
 }) {
@@ -148,6 +166,18 @@ export function RuleTriggerTool({
   const enableBackgroundAlert =
     offerBackgroundAlert && settings.runInBackground;
   const effect = validated?.effect === "action" ? validated.action : undefined;
+  const registered = (id: string) =>
+    catalog.some(
+      (entry) =>
+        entry.actionId === id &&
+        entry.kind === "action" &&
+        entry.executionLocation === "resource_host" &&
+        entry.targetKinds.includes("session"),
+    );
+  const sqlite = effect?.actionId === sqliteAppendAction;
+  const actionId = ruleActionIds.find(
+    (id) => (id === sqliteRuleAction) === sqlite && registered(id),
+  );
   const spec =
     effect && catalog.find((entry) => entry.actionId === effect.actionId);
   let definitionError: string | undefined;
@@ -263,7 +293,7 @@ export function RuleTriggerTool({
           return;
         }
       }
-      const input = await access.prepare(definition, signal);
+      const input = await access.prepare(definition, signal, actionId);
       signal.throwIfAborted();
       current.phase = "submitting";
       setStarting("submitting");
@@ -544,6 +574,17 @@ export function RuleTriggerTool({
         >
           {t("ruleTrigger.responseExample")}
         </Button>
+        {registered(sqliteRuleAction) && registered(sqliteAppendAction) && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => setDefinition(sqliteExample)}
+            disabled={busy || saving || Boolean(definition.trim())}
+          >
+            {t("ruleTrigger.sqliteExample")}
+          </Button>
+        )}
         <Button
           type="button"
           size="sm"

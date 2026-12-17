@@ -1020,21 +1020,20 @@ export function WorkbenchTools({
     }
     if (tool === "ruleTrigger") {
       const connection = host.connection;
-      const actionId = ruleActionIds.find(registered);
+      const hasRule = ruleActionIds.some(registered);
       return (
         <RuleTriggerTool
           key={key}
-          actionId={actionId}
           catalog={catalog}
           operations={host.state.operations}
           access={
-            access && connection && session && actionId
+            access && connection && session && hasRule
               ? {
                   ...access,
                   scope: key,
                   invoke: host.invoke,
                   checkAction: host.checkAction,
-                  async prepare(definition, signal) {
+                  async prepare(definition, signal, actionId) {
                     const startEventSeq = await readSequenceCursor(
                       connection,
                       access.target,
