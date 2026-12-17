@@ -16,6 +16,7 @@ import { removeProjectPath } from "./fs-utils.mjs";
 import {
   bundledInventory,
   cargoInventory,
+  desktopNotices,
   noticeInventory,
   npmInventory,
   supplementMissing,
@@ -286,6 +287,41 @@ test("notice checks distinguish source, missing and changed web files from untes
     "third-party/one.LICENSE",
   );
   assert.equal(result.get("resources/two.LICENSE").issue, "source-missing");
+});
+
+test("desktop inventory checks both delivered copies and reports missing mappings", (t) => {
+  const { root, write } = fixture(t);
+  write("LICENSE", "license");
+  write("NOTICE", "notice");
+  write("resources/third-party/yaml.LICENSE", "yaml");
+  write("src-tauri/tauri.conf.json", {
+    bundle: {
+      resources: {
+        "../LICENSE": "LICENSE",
+        "../resources/third-party/yaml.LICENSE": "third-party/yaml.LICENSE",
+      },
+    },
+  });
+  write("installed/LICENSE", "license");
+  write("installed/NOTICE", "stale");
+  write("installed/third-party/yaml.LICENSE", "changed");
+  write("installed/browser-workbench/third-party/yaml.LICENSE", "yaml");
+  const rows = desktopNotices(join(root, "installed"), noticeInventory(root));
+  const files = new Map(rows.map((row) => [row.path, row]));
+  assert.equal(files.get("LICENSE").issue, null);
+  assert.equal(files.get("NOTICE").issue, "mapping-missing");
+  assert.equal(files.get("browser-workbench/LICENSE").issue, "desktop-missing");
+  assert.equal(files.get("third-party/yaml.LICENSE").issue, "desktop-changed");
+  const web = files.get("browser-workbench/third-party/yaml.LICENSE");
+  assert.equal(web.issue, null);
+  assert.equal(
+    web.actualSha256,
+    createHash("sha256").update("yaml").digest("hex"),
+  );
+  assert.equal(
+    files.get("browser-workbench/licenses/code-highlighting.txt").issue,
+    "source-missing",
+  );
 });
 
 test("bundled declarations follow the current release list and original archive bytes", (t) => {

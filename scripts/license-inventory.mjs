@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// node scripts/license-inventory.mjs [dist] [--registry] > inventory.json
+// node scripts/license-inventory.mjs [dist | --desktop resources] [--registry] > inventory.json
 // 锁文件包含构建工具及其他平台依赖。声明、随附材料与实际分发范围分别核对。
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
@@ -279,6 +279,36 @@ export function noticeInventory(root, dist) {
   });
 }
 
+// Desktop and embedded browser copies can diverge during packaging.
+export function desktopNotices(resources, notices) {
+  const rows = [];
+  for (const { source, sha256, desktop, web } of notices) {
+    const paths = [];
+    if (desktop) paths.push(desktop);
+    else if (source === "LICENSE" || source === "NOTICE") {
+      rows.push({ source, path: source, issue: "mapping-missing" });
+    }
+    if (web) paths.push(posix.join("browser-workbench", web));
+    for (const path of paths) {
+      const actual = digest(resources, path);
+      rows.push({
+        source,
+        path,
+        expectedSha256: sha256,
+        actualSha256: actual,
+        issue: !sha256
+          ? "source-missing"
+          : !actual
+            ? "desktop-missing"
+            : actual !== sha256
+              ? "desktop-changed"
+              : null,
+      });
+    }
+  }
+  return rows;
+}
+
 function bundledPackage(root, base) {
   const descriptor = base + ".json";
   const archive = base + ".zip";
@@ -460,11 +490,19 @@ if (
   const args = process.argv.slice(2);
   const supplement = args.at(-1) === "--registry";
   if (supplement) args.pop();
-  if (args.length > 1 || args[0]?.startsWith("-"))
+  const desktop = args[0] === "--desktop";
+  if (
+    desktop
+      ? args.length !== 2 || !args[1] || args[1].startsWith("-")
+      : args.length > 1 || args[0]?.startsWith("-")
+  )
     throw new Error(
-      "Usage: node scripts/license-inventory.mjs [dist] [--registry]",
+      "Usage: node scripts/license-inventory.mjs [dist | --desktop resources] [--registry]",
     );
-  const notices = noticeInventory(root, args[0]);
+  const dist = desktop ? undefined : args[0];
+  const notices = noticeInventory(root, dist);
+  const desktopFiles = desktop ? desktopNotices(args[1], notices) : undefined;
+  const desktopIssues = desktopFiles?.filter((row) => row.issue).length;
   const bundledNodePackages = bundledInventory(root);
   const supplemental = supplement
     ? await supplementMissing(pnpm, cargo)
@@ -476,7 +514,8 @@ if (
       pnpm: digest(root, "pnpm-lock.yaml"),
       cargo: digest(root, "Cargo.lock"),
     },
-    webOutputChecked: Boolean(args[0]),
+    webOutputChecked: Boolean(dist),
+    desktopFiles,
     supplemental,
     summary: {
       pnpm: summarize(pnpm),
@@ -490,6 +529,7 @@ if (
         ...summarize(bundledNodePackages),
         issues: bundledNodePackages.filter((item) => item.issue).length,
       },
+      desktopIssues,
       noticeIssues: notices.filter((item) => item.issue).length,
       supplemental: supplemental && {
         pnpm: supplemental.pnpm.length,
@@ -526,4 +566,5 @@ if (
     cargo,
   };
   console.log(JSON.stringify(inventory, null, 2));
+  if (desktopIssues) process.exitCode = 1;
 }
