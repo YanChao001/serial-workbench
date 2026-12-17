@@ -202,8 +202,12 @@ export async function verifyNativeTheme(directory) {
       await button("Enable").waitForEnabled();
       await check("disabled");
       for (const context of web.contexts()) await context.close();
+      // The local service retry control belongs to the workbench toolbar.
+      await navigate("/");
       await restartPluginHost();
+      await navigate("/settings");
       await picker().waitForDisplayed();
+      await configureBrowser().waitForEnabled();
       observe = await pair();
       await check("disabled");
       removed = await removeTheme();
