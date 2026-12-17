@@ -86,7 +86,7 @@ import { builtinConnectionSequenceAction } from "../../../packages/plugin-sdk/ex
 import { TemplateReturn } from "./template-return";
 import type { SessionTemplateConnection } from "./session-template-tool";
 import type { BroadcastMemory } from "./broadcast-send-tool";
-import { getPlatform } from "@/lib/platform";
+import { getPlatform, hostPlatforms } from "@/lib/platform";
 import {
   rfc2217OpenDiagnostic,
   rfc2217OpenDiagnosticText,
@@ -1055,6 +1055,7 @@ export function WorkspaceLayout({
       ? failure
       : undefined;
   const TransportParameters = transportForm?.form ?? PluginTransportParameters;
+  const portPlatform = host.connection?.localHostPlatform;
   const platform = getPlatform();
   const clientIdentityPlatform =
     host.connection &&
@@ -4945,9 +4946,10 @@ export function WorkspaceLayout({
                             ? () => reviewReconnectBinding()
                             : undefined,
                         platform:
-                          device?.fingerprint.transport === "serial" ||
-                          device?.fingerprint.transport === "pty"
-                            ? clientIdentityPlatform
+                          portPlatform &&
+                          (device?.fingerprint.transport === "serial" ||
+                            device?.fingerprint.transport === "pty")
+                            ? hostPlatforms[portPlatform]
                             : undefined,
                         openTarget: {
                           device,

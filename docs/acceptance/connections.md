@@ -332,6 +332,8 @@ Windows 已通过随机命名管道验证。[工作台用例](../../e2e/browser/
 
 在窄窗展开「错误码」，确认弹层和窗口边界、连接栏尺寸及回焦。按「重试连接」时只提交一次原端口，换选端口后原错误不跟随。将焦点放在重试按钮，更新设备目录使原端口消失。即使连接栏选中了其他设备，诊断也不能把重试改为打开新目标。按 Enter 后仍只有原请求。即使设备 ID 相同，换 Host、端口名或指纹时也应撤下打开操作。关闭诊断、明确重选后再试。[浏览器回归](../../e2e/browser/troubleshooting.spec.ts) · [诊断面板](../../src/features/workbench/diagnostic-panel.test.tsx)
 
+端口名无法确定系统时，本机诊断和缺失端口引导都使用 Host 提供的平台。用 Windows 浏览器标识测试 `/dev/ttyS0` 拒绝访问，核对 Linux、macOS 和 Windows Host 分别给出各自步骤。平台未知时显示通用检查方法，不根据浏览器猜测系统，不自动重试。
+
 配对浏览器和 LAN 连接按设备所在系统核对指引。Windows 查看设备管理器，macOS 查看系统信息及适用的扩展设置。Linux 在设备所在电脑核对串口读写权限、所属组和运行 Host 的账号。分别使用全新用户环境和实际硬件核对系统步骤，显式修复后从端口列表复查。诊断过程不执行系统变更。
 
 用 Windows 浏览器配对 Linux Host。打开 [`/dev/ttyUSB0`](https://docs.kernel.org/usb/usb-serial.html)、[`/dev/ttyACM0`](https://docs.kernel.org/usb/acm.html) 或驱动为 `tty0tty` 的 `/dev/tnt0`，系统拒绝访问时显示 Linux 步骤。远端平台未知且只有 `/dev/ttyS0` 或缺少驱动信息的 `/dev/tnt0` 时保留通用提示。应用拒绝授权时只引导恢复授权。打开诊断不应触发第二次连接或回退至本地串口。
