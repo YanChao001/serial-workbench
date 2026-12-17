@@ -1,0 +1,183 @@
+// 可随测试机搬运。只依赖安装版 Node 和与候选同源的验收材料。
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+
+const references = [
+  "terminal",
+  "chart",
+  "automation",
+  "mdf4",
+  "theme",
+  "ble-simulator",
+];
+const programs = {
+  TERMINAL_HOST: "serial-workbench-host.exe",
+  CLI: "serial-workbench-cli.exe",
+  MCP: "serial-workbench-mcp.exe",
+};
+const sha = (file) =>
+  createHash("sha256").update(readFileSync(file)).digest("hex");
+const json = (file) => JSON.parse(readFileSync(file, "utf8"));
+function components(root, nodePath) {
+  return Object.fromEntries(
+    [...Object.values(programs), "serial-workbench.exe", nodePath].map(
+      (name) => [name, sha(join(root, name))],
+    ),
+  );
+}
+function paths(name) {
+  const dir = "reference-" + name;
+  return {
+    dir,
+    receipt: dir + "/signed-" + name + ".json",
+    archive: dir + "/" + dir + ".zip",
+  };
+}
+export function prepareKit({
+  output,
+  testBin,
+  root,
+  installer,
+  source,
+  tests,
+  nodePath = "runtime/node/26.13.0/x86_64-pc-windows-msvc/bin/node.exe",
+}) {
+  assert.match(source, /^[0-9a-f]{40}$/);
+  assert.equal(tests.length, 8);
+  assert.equal(new Set(tests).size, 8);
+  for (const test of tests) assert.match(test, /^native_[a-z0-9_]+$/);
+  const kit = join(output, "kit");
+  mkdirSync(kit);
+  const files = {};
+  function add(from, name) {
+    const target = join(kit, name);
+    copyFileSync(from, target);
+    files[name] = sha(target);
+  }
+  add(import.meta.filename, "run.mjs");
+  add(testBin, "references.exe");
+  for (const name of references) {
+    const { dir, receipt, archive } = paths(name);
+    mkdirSync(join(kit, dir));
+    add(join(output, receipt), receipt);
+    add(join(output, archive), archive);
+    assert.equal(
+      json(join(kit, receipt)).archiveSha256,
+      files[archive],
+      archive,
+    );
+  }
+  const manifest = join(kit, "manifest.json");
+  writeFileSync(
+    manifest,
+    JSON.stringify(
+      {
+        source,
+        installerSha256: sha(installer),
+        nodePath,
+        components: components(root, nodePath),
+        files,
+        tests,
+      },
+      null,
+      2,
+    ),
+  );
+  return sha(manifest);
+}
+
+export function prepareRun({ kit, root, installer, digest, result }) {
+  const manifest = join(kit, "manifest.json");
+  assert.equal(sha(manifest), digest, "manifest.json");
+  const record = json(manifest);
+  assert.equal(sha(installer), record.installerSha256, "installer");
+  assert.deepEqual(components(root, record.nodePath), record.components);
+  for (const [name, hash] of Object.entries(record.files))
+    assert.equal(sha(join(kit, name)), hash, name);
+  mkdirSync(result);
+  const env = {
+    SWB_NODE_RUNTIME_TEST_ROOT: resolve(root),
+    SWB_TEST_MDF4_RESULT: resolve(result, "native-roundtrip.mf4"),
+  };
+  for (const [key, name] of Object.entries(programs))
+    env["SWB_TEST_" + key + "_BIN"] = resolve(root, name);
+  for (const name of references) {
+    const { receipt, archive } = paths(name);
+    const key = name === "ble-simulator" ? "BLE" : name.toUpperCase();
+    const copy = resolve(result, "signed-" + name + ".json");
+    writeFileSync(
+      copy,
+      JSON.stringify({
+        ...json(join(kit, receipt)),
+        archive: resolve(kit, archive),
+      }),
+    );
+    env["SWB_TEST_SIGNED_" + key + "_RECEIPT"] = copy;
+  }
+  return {
+    env,
+    tests: record.tests,
+    executable: resolve(kit, "references.exe"),
+  };
+}
+
+if (import.meta.main) {
+  const [mode, root, installer, folder, arg, ...tests] = process.argv.slice(2);
+  if (mode === "prepare") {
+    const digest = prepareKit({
+      root,
+      installer,
+      output: folder,
+      testBin: arg,
+      source: process.env.GITHUB_SHA,
+      tests,
+      nodePath: process.env.SWB_TEST_NODE_PATH,
+    });
+    console.log(digest);
+  } else {
+    assert.equal(mode, "run");
+    const {
+      env,
+      executable,
+      tests: cases,
+    } = prepareRun({
+      kit: import.meta.dirname,
+      root,
+      installer,
+      result: folder,
+      digest: arg,
+    });
+    const options = {
+      cwd: folder,
+      env: { ...process.env, ...env },
+      windowsHide: true,
+    };
+    const list = spawnSync(executable, ["--list", "--ignored", ...cases], {
+      ...options,
+      encoding: "utf8",
+    });
+    if (list.error) throw list.error;
+    assert.equal(list.status, 0);
+    const names = list.stdout
+      .split(/\r?\n/)
+      .filter((line) => line.endsWith(": test"))
+      .map((line) => line.slice(0, -6));
+    assert.deepEqual(
+      names.map((name) => name.split("::").at(-1)).sort(),
+      cases.toSorted(),
+    );
+    const child = spawnSync(
+      executable,
+      ["--ignored", "--exact", "--test-threads=1", "--nocapture", ...names],
+      {
+        ...options,
+        stdio: "inherit",
+      },
+    );
+    if (child.error) throw child.error;
+    assert.equal(child.status, 0, "Windows reference tests failed");
+  }
+}

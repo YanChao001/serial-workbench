@@ -1038,7 +1038,14 @@ test("the verified NSIS stages pinned components without registering an installa
       join(process.env.ProgramFiles, "Git", "bin", "bash.exe"),
       // Git Bash 会改写 Windows 扩展路径，传入上面已核对的普通绝对路径。
       ["scripts/ci-offline-references.sh", expectedStage.replaceAll("\\", "/")],
-      { stdio: "inherit", windowsHide: true },
+      {
+        stdio: "inherit",
+        windowsHide: true,
+        env: {
+          ...process.env,
+          SWB_TEST_NODE_PATH: node.executable.resourcePath,
+        },
+      },
     );
     if (references.error) throw references.error;
     assert.equal(references.status, 0, "NSIS staged reference checks failed");
