@@ -37,7 +37,7 @@ export const deviceLabels = {
   favorites: "Favorites",
   originalBinding: "Saved device",
   replacementDevice: "New device",
-  rebindTargetChanged: "Device changed. Select it again.",
+  rebindTargetChanged: "Device selection expired. Select the device again.",
   noRecent: "No recent connections",
   noBindings: "No workspace bindings",
   addFavorite: "Add favorite",
