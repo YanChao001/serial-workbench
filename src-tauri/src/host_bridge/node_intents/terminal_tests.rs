@@ -1,6 +1,9 @@
 //! 签名终端包、原生管理意图与真实 Host，文件选择用固定测试输入。
+#[path = "../../../../crates/host/examples/support/package_toggle.rs"]
+mod package_toggle;
 #[path = "../../../../crates/host/tests/support/parity_clients.rs"]
 mod parity_clients;
+
 #[path = "reference_automation_tests.rs"]
 mod reference_automation_tests;
 #[path = "reference_chart_tests.rs"]
@@ -279,6 +282,42 @@ async fn submit_tx(
 async fn tx(bridge: &DesktopHostBridge, attachment: &AttachResult, session: &Target, bytes: &[u8]) {
     let receipt = submit_tx(bridge, attachment, session, bytes).await;
     assert_eq!(receipt.outcome, TxOutcome::Accepted, "{receipt:?}");
+}
+
+async fn toggle_reference(
+    bridge: &DesktopHostBridge,
+    desktop: &super::super::DesktopAttachment,
+    id: &NodePackageId,
+    archive_sha256: &Digest,
+    expected_revision: U64,
+    enabled: bool,
+) -> U64 {
+    let client = &desktop.attachment;
+    let params = NodePackageSetEnabledParams {
+        id: id.clone(),
+        archive_sha256: archive_sha256.clone(),
+        enabled,
+    };
+    package_toggle::set_enabled(
+        &params,
+        expected_revision,
+        || async {
+            let accepted = bridge
+                .apply_node_intent(
+                    "main",
+                    desktop.generation,
+                    LocalNodeIntent::SetEnabled {
+                        expected_revision,
+                        params: params.clone(),
+                    },
+                )
+                .await
+                .unwrap();
+            wait_terminal(bridge, client, &accepted.operation_id).await
+        },
+        || async { list(bridge, client).await.revision },
+    )
+    .await
 }
 
 async fn install_signed_reference(

@@ -1537,6 +1537,23 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
     assert.ok(runner.indexOf("1 passed; 0 failed") > runner.indexOf(enable));
     assert.ok(runner.includes("ble_installed archive="));
   }
+  for (const [runner, log] of [
+    [mac, "installed-reference.log"],
+    [linux, "installed-core.log"],
+    [offlineReferences, "installed-reference.log"],
+  ]) {
+    assert.ok(runner.includes('check_installed_theme "$output" ' + log));
+    assert.ok(
+      !runner.includes(
+        'check_installed_theme "$output" installed-transport.log',
+      ),
+    );
+  }
+  assert.ok(
+    offlineReferences.includes(
+      "theme_installed archive=$digest configuration=true disabled=true stale_denied=true restored=true",
+    ),
+  );
   assert.ok(offlineReferences.includes('loopback) tests=("$ble")'));
   assert.ok(offlineReferences.includes('staged) tests+=("$ble")'));
   assert.match(

@@ -37,38 +37,37 @@ async fn native_signed_theme_uses_installed_runtime_through_formal_host() {
             .expect("Signed Bench Teal");
         assert_eq!(theme.archive_sha256, digest);
         assert_eq!(theme.accent, "#1A6A73");
-        let mut request = host_query(attachment, "swb.reference.theme.configuration", json!({}));
-        request.reveal_target.page_id = Id::try_from("settings").unwrap();
-        assert!(matches!(
-            success(
-                bridge
-                    .request("main", RpcRequest::Query(request))
-                    .await
-                    .unwrap()
-            ),
-            RpcResult::Query(QueryResult::Extension(_))
-        ));
-        let ActionResult::NodePackageChanged(disabled) = apply(
-            &bridge,
-            &desktop,
-            LocalNodeIntent::SetEnabled {
-                expected_revision: revision,
-                params: NodePackageSetEnabledParams {
-                    id: theme.package_id.clone(),
-                    archive_sha256: digest.clone(),
-                    enabled: false,
-                },
-            },
-        )
-        .await
-        else {
-            panic!("Expected theme disable receipt")
+        let configuration = || {
+            let mut request = host_query(attachment, "swb.reference.theme.configuration", json!({}));
+            request.reveal_target.page_id = Id::try_from("settings").unwrap();
+            RpcRequest::Query(request)
         };
-        assert_eq!(disabled.package.id, theme.package_id);
-        assert_eq!(disabled.package.archive_sha256, digest);
-        assert!(!disabled.package.enabled);
+        let check_configuration = async || {
+            let RpcResult::Query(QueryResult::Extension(value)) =
+                success(bridge.request("main", configuration()).await.unwrap())
+            else {
+                panic!("Expected signed theme configuration")
+            };
+            assert_eq!(json!(value), json!({}));
+        };
+        check_configuration().await;
+        let stale = configuration();
+        let disabled = toggle_reference(&bridge, &desktop, &theme.package_id, &digest, revision, false).await;
         assert!(!themes(&bridge, attachment).await.iter().any(present));
-        eprintln!("theme_installed archive={digest} configuration=true disabled=true");
+        assert_error(
+            bridge.request("main", stale).await.unwrap(),
+            "UNSUPPORTED_CAPABILITY",
+        );
+        let restored = toggle_reference(&bridge, &desktop, &theme.package_id, &digest, disabled, true).await;
+        let packages = list(&bridge, attachment).await;
+        assert_eq!(packages.revision, restored);
+        let active = packages.packages.iter().find(|p| p.id == theme.package_id).unwrap();
+        assert!(active.enabled && active.source_verified && active.execution_approved);
+        assert_eq!(active.archive_sha256, digest);
+        let catalog = themes(&bridge, attachment).await;
+        assert_eq!(catalog.iter().filter(|entry| present(entry)).collect::<Vec<_>>(), [theme]);
+        check_configuration().await;
+        eprintln!("theme_installed archive={digest} configuration=true disabled=true stale_denied=true restored=true");
     })
     .await;
 }

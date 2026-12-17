@@ -1,6 +1,4 @@
 use super::*;
-#[path = "../../../../crates/host/examples/support/package_toggle.rs"]
-mod package_toggle;
 use serde_json::{Value, json};
 
 #[tokio::test]
@@ -97,34 +95,15 @@ async fn verify_framing_recovery(profile: PathBuf, pid: u32) {
         params(&page),
         ExecutionMode::Independent,
     );
-    let toggle = async |expected_revision, enabled| {
-        let params = NodePackageSetEnabledParams {
-            id: id.clone(),
-            archive_sha256: package.archive_sha256.clone(),
-            enabled,
-        };
-        package_toggle::set_enabled(
-            &params,
-            expected_revision,
-            || async {
-                let accepted = bridge
-                    .apply_node_intent(
-                        "main",
-                        desktop.generation,
-                        LocalNodeIntent::SetEnabled {
-                            expected_revision,
-                            params: params.clone(),
-                        },
-                    )
-                    .await
-                    .unwrap();
-                wait_terminal(&bridge, client, &accepted.operation_id).await
-            },
-            || async { list(&bridge, client).await.revision },
-        )
-        .await
-    };
-    let revision = toggle(snapshot.revision, false).await;
+    let revision = toggle_reference(
+        &bridge,
+        &desktop,
+        &id,
+        &package.archive_sha256,
+        snapshot.revision,
+        false,
+    )
+    .await;
     let hidden = action_catalog_version(&bridge, client, SCAN, false).await;
     assert!(hidden > visible);
     assert_error(
@@ -138,7 +117,15 @@ async fn verify_framing_recovery(profile: PathBuf, pid: u32) {
     // 解析器停用时 Host 仍须采集，恢复后直接读取同一代次，不重发。
     tx(&bridge, client, &session, &[0xa5, 0x5a, 1, 0x55, 0x0d]).await;
     let captured = wait_reference_rx_end(&bridge, client, &session, 16).await;
-    toggle(revision, true).await;
+    toggle_reference(
+        &bridge,
+        &desktop,
+        &id,
+        &package.archive_sha256,
+        revision,
+        true,
+    )
+    .await;
     assert!(action_catalog_version(&bridge, client, SCAN, true).await > hidden);
     let resumed = invoke(
         &bridge,
