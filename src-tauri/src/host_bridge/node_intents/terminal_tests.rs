@@ -151,6 +151,21 @@ async fn terminal_catalog_version(
     attachment: &AttachResult,
     expected_visible: bool,
 ) -> U64 {
+    action_catalog_version(
+        bridge,
+        attachment,
+        "swb.reference.terminal.open",
+        expected_visible,
+    )
+    .await
+}
+
+async fn action_catalog_version(
+    bridge: &DesktopHostBridge,
+    attachment: &AttachResult,
+    action: &str,
+    expected_visible: bool,
+) -> U64 {
     let mut input = CatalogListParams {
         page_size: 100.into(),
         page_token: None,
@@ -174,9 +189,9 @@ async fn terminal_catalog_version(
         visible |= page
             .items
             .iter()
-            .any(|item| item.action_id.as_str() == "swb.reference.terminal.open");
+            .any(|item| item.action_id.as_str() == action);
         let Some(next) = page.next_page_token else {
-            assert_eq!(visible, expected_visible, "terminal action visibility");
+            assert_eq!(visible, expected_visible, "{action} visibility");
             return page.catalog_version;
         };
         input.page_token = Some(next);
@@ -192,8 +207,27 @@ async fn invoke(
     value: serde_json::Value,
     mode: ExecutionMode,
 ) -> Operation {
+    let call = action_call(attachment, target, action, value, mode);
+    let RpcResult::Operation(receipt) = success(
+        bridge
+            .request("main", RpcRequest::Invoke(call))
+            .await
+            .unwrap(),
+    ) else {
+        panic!("missing receipt for {action}");
+    };
+    receipt.operation
+}
+
+fn action_call(
+    attachment: &AttachResult,
+    target: &Target,
+    action: &str,
+    value: serde_json::Value,
+    mode: ExecutionMode,
+) -> Call {
     let q = host_query(attachment, action, value);
-    let call = Call {
+    Call {
         protocol_version: q.protocol_version,
         host_id: q.host_id,
         instance_epoch: q.instance_epoch,
@@ -208,16 +242,7 @@ async fn invoke(
         lease_id: None,
         execution_mode: Some(mode),
         workspace_startup: None,
-    };
-    let RpcResult::Operation(receipt) = success(
-        bridge
-            .request("main", RpcRequest::Invoke(call))
-            .await
-            .unwrap(),
-    ) else {
-        panic!("missing receipt for {action}");
-    };
-    receipt.operation
+    }
 }
 
 async fn submit_tx(
