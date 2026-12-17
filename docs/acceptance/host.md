@@ -247,7 +247,8 @@ Windows x64、Node 26.13.0 三轮确认阻塞后又送入 355、365、364 批，
 1. **运行前**写入 `plan.json`，用 `node scripts/check-soak.mjs --plan <长稳目录>` 检查，单独留存输出的计划摘要。候选 `candidate` 用完整提交号，`runs` 至少覆盖 Windows、macOS、Linux。每项登记 `target`（Rust 目标）、`artifactSha256`（发行包）、`machine`（机器和系统）、`workload`、`reconnect`、`handleSource`（句柄或描述符统计口径）、`roles`（常驻进程角色）及最大采样间隔 `maxGapSeconds`。
 2. **提前确定预算**。各项 `limits` 填进程树 RSS 和三个队列的峰值上限（沿用下方字节字段名）、同负载首尾净增长上限 `rssGrowthBytes` 和 `handleGrowth`、控制延迟 `controlP95Ms`。
 3. **各目标独立采集** `<target>/samples.jsonl`，每行记录 `target`、从启动起单调递增的 `elapsedSeconds`、累计收发字节 `bytesObserved` 和 `bytesSent`、`cpuPercent`、`controlLatencyMs`、`sourceQueueBytes`、`readerQueueBytes`、`captureQueueBytes`。完整进程树 `ownedProcesses` 按进程记录 `pid`、`role`、`rssBytes`、`handles`，另记合计 `processTreeRssBytes`、`processTreeHandles`。缺测留因，不能补零。
-4. **运行后**在各目标目录保留 `result.json`。写入 `mode: "release"`、`planSha256`、实测候选及从 `target` 至 `handleSource` 的实际信息、带时区的 `startedAt` 与 `endedAt`、`sampleCount`、原始采样文件的 `samplesSha256`。摘要统一用小写十六进制。
+4. **运行中**可用 `node scripts/check-soak.mjs --progress <长稳目录> <target>` 检查单个目标，使用已刷盘且最后一行完整的采样快照。`progress` 列出已覆盖的秒数、距 72 小时还缺的采样跨度、峰值、净增长、P95 和超预算项（有超限则退出码为 1）。`longestIdle` 分别列出收发计数连续不变的最长区间，时间相对启动，空值表示没有观察到这样的区间。结合负载与重连日志核对，不据此判定丢包。此模式不校验结束时间、实际发行包或停采后的空档，即使剩余为零也不能替代正式核验。
+5. **运行后**在各目标目录保留 `result.json`。写入 `mode: "release"`、`planSha256`、实测候选及从 `target` 至 `handleSource` 的实际信息、带时区的 `startedAt` 与 `endedAt`、`sampleCount`、原始采样文件的 `samplesSha256`。摘要统一用小写十六进制。
 
 用 `node scripts/check-soak.mjs --release <长稳目录>` 核对各平台采样时段、收发增量、峰值、增长和 P95。首尾样本须在运行窗口内，至少相隔 72 小时。若启动后 1 小时才开始采样，运行时间至少须达 73 小时。开头、结尾与相邻样本间的空档都不能超过 `maxGapSeconds`。输出 `manual-review` 后，仍须对照事先留存的计划、发行包与运行日志，复核进程树覆盖、吞吐中断、重连、数据缺口和资源趋势。
 

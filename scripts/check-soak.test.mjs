@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { checkSoak } from "./check-soak.mjs";
 
 const sha256 = (data) => createHash("sha256").update(data).digest("hex");
@@ -198,4 +200,85 @@ test("missing data, clock gaps, process totals, queue peaks and resource growth 
   delete plan.runs[0].limits.handleGrowth;
   write();
   await assert.rejects(checkSoak("--plan", root), /handleGrowth/);
+});
+
+test("progress reads only one target before finalization and shows counter stalls", async (t) => {
+  const { root, plan, samples, write } = fixture(t);
+  const target = plan.runs[0].target;
+  samples.length = 6;
+  for (const i of [1, 2, 4])
+    samples[i].bytesObserved = samples[i - 1].bytesObserved;
+  samples[5].bytesSent = samples[4].bytesSent;
+  samples[4].readerQueueBytes = 6;
+  write();
+  rmSync(join(root, target, "result.json"));
+  rmSync(join(root, plan.runs[1].target), { recursive: true });
+  const report = await checkSoak("--progress", root, target);
+  assert.equal(report.mode, "progress");
+  assert.equal(report.remainingSeconds, 67 * 3600);
+  assert.equal(report.run.samples, 6);
+  assert.equal(report.run.rx, 500);
+  assert.equal(report.run.tx, 320);
+  assert.deepEqual(report.run.longestIdle, {
+    rx: { start: 0, end: 7200, seconds: 7200 },
+    tx: { start: 14400, end: 18000, seconds: 3600 },
+  });
+  assert.deepEqual(report.run.exceeded, [
+    "readerQueueBytes exceeds budget: 6 > 5",
+  ]);
+  await assert.rejects(checkSoak("--release", root), /Missing evidence/);
+  await assert.rejects(checkSoak("--progress", root, "other"), /registered/);
+});
+
+test("progress checks raw samples without claiming a complete release", async (t) => {
+  const { root, plan, samples, write } = fixture(t);
+  const target = plan.runs[0].target;
+  write({ mode: "rehearsal" });
+  const report = await checkSoak("--progress", root, target);
+  assert.equal(report.mode, "progress");
+  assert.equal(report.remainingSeconds, 0);
+  assert.deepEqual(report.run.longestIdle, { rx: null, tx: null });
+  assert.deepEqual(report.run.exceeded, []);
+  await assert.rejects(checkSoak("--release", root), /release/);
+  samples[4].elapsedSeconds++;
+  write();
+  await assert.rejects(
+    checkSoak("--progress", root, target),
+    /Sample 5.*out-of-order/,
+  );
+});
+
+test("progress CLI retains the report on a budget breach and rejects an incomplete line", (t) => {
+  const { root, plan, samples, write } = fixture(t);
+  const target = plan.runs[0].target;
+  const inspect = () =>
+    spawnSync(
+      process.execPath,
+      [
+        fileURLToPath(new URL("./check-soak.mjs", import.meta.url)),
+        "--progress",
+        root,
+        target,
+      ],
+      { encoding: "utf8" },
+    );
+  samples.length = 2;
+  write();
+  const first = inspect();
+  assert.equal(first.status, 0, first.stderr);
+  assert.equal(JSON.parse(first.stdout).remainingSeconds, 71 * 3600);
+  samples[1].captureQueueBytes = 8;
+  write();
+  const over = inspect();
+  assert.equal(over.status, 1);
+  assert.deepEqual(JSON.parse(over.stdout).run.exceeded, [
+    "captureQueueBytes exceeds budget: 8 > 5",
+  ]);
+  writeFileSync(join(root, target, "samples.jsonl"), '{"elapsedSeconds":', {
+    flag: "a",
+  });
+  const partial = inspect();
+  assert.equal(partial.status, 1);
+  assert.match(partial.stderr, /Sample 3/);
+  assert.equal(partial.stdout, "");
 });
