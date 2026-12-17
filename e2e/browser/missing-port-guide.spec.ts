@@ -100,21 +100,39 @@ for (const language of ["en", "zh"] as const) {
     await expect(
       dialog.getByText(fixtureDevice.systemName, { exact: true }),
     ).toHaveCount(0);
-    await page.evaluate(
-      (device) => window.workbenchFixture.publishDeviceDirectory([device]),
-      {
-        ...fixtureDevice,
-        deviceId: "test-port",
-        systemName: "/dev/ttyUSB-test",
-        fingerprint: { transport: "serial", evidence: "unreliable" } as const,
-      },
-    );
-    await expect(
-      dialog.getByText(
-        t["workbench.tools.serialFound"].replace("{count}", "1"),
-        { exact: true },
-      ),
-    ).toBeVisible();
+    const publishPort = (deviceId: string, systemName: string) =>
+      page.evaluate(
+        (device) => window.workbenchFixture.publishDeviceDirectory([device]),
+        {
+          ...fixtureDevice,
+          deviceId,
+          systemName,
+          fingerprint: { transport: "serial", evidence: "unreliable" } as const,
+        },
+      );
+    const first = "/dev/ttyUSB-test";
+    await publishPort("test-port", first);
+    const count = t["workbench.tools.serialFound"].replace("{count}", "1");
+    const status = dialog.getByRole("status").filter({ hasText: count });
+    await expect(status.getByText(count, { exact: true })).toBeVisible();
+    const added = t["workbench.tools.portsAdded"];
+    const removed = t["workbench.tools.portsRemoved"];
+    await expect(status).toContainText(added);
+    await expect(status).not.toContainText(removed);
+    await expect(status.locator("bdi")).toHaveText([first]);
+
+    // 复查把当前目录作为新基线。换一个端口时总数不变，仍应显示增减。
+    await refresh.press("Enter");
+    await expect.poll(refreshCount).toBe(before + 2);
+    await expect(status).toHaveText(count);
+    const next =
+      "/dev/serial/by-id/usb-Workbench_Test_Adapter_0123456789ABCDEF-if00-port0";
+    await publishPort("replacement", next);
+    await expect(status).toContainText(added);
+    await expect(status).toContainText(removed);
+    await expect(status.locator("bdi")).toHaveText([next, first]);
+    await status.screenshot({ path: info.outputPath("port-changes.png") });
+    await auditAccessibility(page, info, "port-changes");
     expect(
       await page.evaluate(() => window.workbenchFixture.connectRequests),
     ).toEqual([]);

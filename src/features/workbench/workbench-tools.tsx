@@ -548,11 +548,13 @@ export function WorkbenchTools({
               platform={connection?.localHostPlatform}
               disabled={!ready}
               stale={host.state.devicesStale}
-              ports={
-                host.state.devices.filter(
-                  (device) => device.fingerprint.transport === "serial",
-                ).length
-              }
+              ports={host.state.devices
+                .filter(
+                  (device) =>
+                    device.hostId === connection?.attachment.hostId &&
+                    device.fingerprint.transport === "serial",
+                )
+                .map((device) => device.systemName)}
               onRefresh={() => host.refresh({ enumerateDevices: true })}
             />
           }

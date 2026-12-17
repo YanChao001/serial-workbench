@@ -3861,10 +3861,12 @@ export const zhCN = {
   "workbench.tools.recheckPorts": "刷新设备列表",
   "workbench.tools.checkingPorts": "正在检查串口…",
   "workbench.tools.noSerialFound": "未发现串口，请检查连接线和驱动。",
+  "workbench.tools.portsAdded": "新增端口名",
+  "workbench.tools.portsRemoved": "消失的端口名",
   "workbench.tools.serialFound": "当前有 {count} 个串口，请在连接栏选择设备。",
   "workbench.tools.platformHelp": "选择串口所在电脑的系统，按步骤手动检查。",
   "workbench.tools.platformRefresh":
-    "检查后刷新列表。刷新不会自动连接或更改系统设置。",
+    "刷新后可对照刷新前的串口名称。不会自动连接或更改系统设置。",
   "workbench.tools.windows": "Windows",
   "workbench.tools.windowsDeviceManager":
     "在设备管理器找到对应端口或 USB 设备，查看属性中的设备状态和驱动。",
