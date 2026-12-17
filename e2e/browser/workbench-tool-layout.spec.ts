@@ -168,7 +168,12 @@ for (const { width, language, words } of [
       description: "USB Serial Adapter (COM4)",
       manufacturer: "Vendor example",
       driver: "Driver example 1.2",
-      fingerprint: { transport: "serial", evidence: "topology", topologyPath },
+      fingerprint: {
+        transport: "serial",
+        evidence: "topology",
+        topologyPath,
+        serialNumber: "shared",
+      },
       capabilities: session().capabilities,
     } as const;
     await page.setViewportSize({ width, height: 760 });
@@ -182,7 +187,11 @@ for (const { width, language, words } of [
         description: "USB Serial Adapter (COM5)",
         manufacturer: undefined,
         driver: undefined,
-        fingerprint: { transport: "serial", evidence: "unreliable" },
+        fingerprint: {
+          transport: "serial",
+          evidence: "unreliable",
+          serialNumber: "shared",
+        },
       },
     });
     await page.goto("./#/");
@@ -204,6 +213,9 @@ for (const { width, language, words } of [
     await expect(panel).toContainText(device.description);
     await expect(panel).toContainText(device.manufacturer);
     await expect(panel).toContainText(device.driver);
+    await expect(
+      panel.getByText(words["workbench.tools.duplicatePortSerial"]),
+    ).toBeVisible();
     await expect(
       panel.getByText(words["workbench.tools.deviceSource"], { exact: true }),
     ).toBeVisible();

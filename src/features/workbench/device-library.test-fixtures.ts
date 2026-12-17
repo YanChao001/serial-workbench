@@ -10,6 +10,8 @@ export const deviceLabels = {
   onlineDevices: "Online devices",
   deviceIdentity: "Device identity",
   deviceSource: "Source · Host",
+  duplicatePortSerial:
+    "Multiple ports on this host report the same serial number. Check the port name and path before connecting.",
   portSerialNumber: "Port serial number",
   transportName: (transport: string) => transport,
   offlineDevice: "Offline device",
