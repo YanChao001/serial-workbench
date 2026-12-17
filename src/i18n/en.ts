@@ -2776,6 +2776,19 @@ export const en = {
   "workbench.uart.pending.inspect": "Reading capture channels…",
   "workbench.uart.pending.decode": "Decoding UART…",
   "workbench.uart.timeline": "Source tick timeline",
+  "workbench.uart.align": "Align with serial log",
+  "workbench.uart.alignHelp":
+    "Match two common events from one session and clock. Enter capture ticks and sourceMonoNs. Only event starts between the markers are estimated.",
+  "workbench.uart.clockId": "Clock ID",
+  "workbench.uart.tickA": "Tick A",
+  "workbench.uart.nsA": "Serial ns A",
+  "workbench.uart.tickB": "Tick B",
+  "workbench.uart.nsB": "Serial ns B",
+  "workbench.uart.invalidMarkers":
+    "Use increasing ticks inside the capture and increasing unsigned 64-bit nanoseconds.",
+  "workbench.uart.delta":
+    "Serial duration minus nominal capture duration ≈ {ns} ns",
+  "workbench.uart.estimate": "≈ {ns} ns · {clock}",
   "workbench.uart.clock": "{tick} / {divisor} fs per tick",
   "workbench.uart.anomalyCount": "Anomalies: {count} of {total} events",
   "workbench.uart.onlyAnomalies": "List only anomalies in this segment",
