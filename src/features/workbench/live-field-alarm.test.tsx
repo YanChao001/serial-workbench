@@ -254,6 +254,69 @@ it("keeps local transitions when background alerts are unavailable", () => {
   );
   expect(presentBackgroundRuleAlert).not.toHaveBeenCalled();
 });
+it("switches tray alerts without restarting sampling, replaying events or resetting the cooldown", async () => {
+  const clock = vi.spyOn(performance, "now").mockReturnValue(1);
+  vi.mocked(presentBackgroundRuleAlert)
+    .mockResolvedValueOnce(true)
+    .mockResolvedValueOnce(true);
+  const { start, send } = fixture(true);
+  fireEvent.click(start);
+  const tray = screen.getByRole("checkbox", { name: /Tray notification/ });
+  expect(tray).toBeEnabled();
+  expect(
+    screen.getByRole("spinbutton", { name: "High threshold (V)" }),
+  ).toBeDisabled();
+  send(1, true);
+  fireEvent.click(tray);
+  expect(presentBackgroundRuleAlert).not.toHaveBeenCalled();
+  send(2, false, true);
+  await act(async () => send(3, true, true));
+  expect(presentBackgroundRuleAlert).toHaveBeenCalledTimes(1);
+  fireEvent.click(tray);
+  fireEvent.click(tray);
+  send(4, false, true);
+  send(5, true, true);
+  expect(presentBackgroundRuleAlert).toHaveBeenCalledTimes(1);
+  fireEvent.click(tray);
+  clock.mockReturnValue(6000);
+  send(6, false, true);
+  send(7, true, true);
+  fireEvent.click(tray);
+  expect(presentBackgroundRuleAlert).toHaveBeenCalledTimes(1);
+  send(8, false, true);
+  await act(async () => send(9, true, true));
+  expect(presentBackgroundRuleAlert).toHaveBeenCalledTimes(2);
+  expect(screen.getAllByRole("listitem")).toHaveLength(9);
+});
+
+it("retains an in-flight tray receipt across toggles and avoids a second request", async () => {
+  const clock = vi.spyOn(performance, "now").mockReturnValue(1);
+  let resolve!: (value: boolean) => void;
+  const reply = new Promise<boolean>((done) => {
+    resolve = done;
+  });
+  vi.mocked(presentBackgroundRuleAlert).mockReturnValueOnce(reply);
+  const { start, send } = fixture(true);
+  const tray = screen.getByRole("checkbox", { name: /Tray notification/ });
+  fireEvent.click(tray);
+  fireEvent.click(start);
+  send(1, true);
+  fireEvent.click(tray);
+  clock.mockReturnValue(6000);
+  fireEvent.click(tray);
+  send(2, false, true);
+  send(3, true, true);
+  expect(presentBackgroundRuleAlert).toHaveBeenCalledTimes(1);
+  fireEvent.click(tray);
+  await act(async () => {
+    resolve(true);
+    await reply;
+  });
+  expect(
+    screen.getByText("System notification requested.").closest("li"),
+  ).toHaveTextContent("Frame 2");
+});
+
 it("stops tray requests when background mode is disabled during monitoring", async () => {
   const { start, send, setBackground } = fixture(true);
   fireEvent.click(screen.getByRole("checkbox", { name: /Tray notification/ }));
