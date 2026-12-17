@@ -949,6 +949,69 @@ describe("设置页", () => {
     ).toHaveAttribute("aria-pressed", "true");
   });
 
+  it.each(["preset", "reset"])(
+    "rechecks the new display after a pending %s and coalesces resize events",
+    async (operation) => {
+      vi.mocked(desktop.isTauri).mockReturnValue(true);
+      let moved!: () => void;
+      let resized!: () => void;
+      vi.mocked(desktop.onWindowMoved).mockImplementation(async (handler) => {
+        moved = handler;
+        return vi.fn<() => void>();
+      });
+      vi.mocked(desktop.onWindowResized).mockImplementation(async (handler) => {
+        resized = handler;
+        return vi.fn<() => void>();
+      });
+      let finish!: (value: desktop.WindowGeometry) => void;
+      const pending = new Promise<desktop.WindowGeometry>((resolve) => {
+        finish = resolve;
+      });
+      if (operation === "preset")
+        vi.mocked(desktop.setWindowSize).mockReturnValueOnce(pending);
+      else vi.mocked(desktop.resetWindowGeometry).mockReturnValueOnce(pending);
+      render(<SettingsView />);
+      await screen.findByText("当前尺寸 1120 × 740");
+      const presets = within(screen.getByRole("group", { name: "窗口大小" }));
+      const large = presets.getByRole("button", {
+        name: /^舒适 1280 × 800(?: |$)/,
+      });
+      if (operation === "preset") fireEvent.click(large);
+      else
+        fireEvent.click(
+          confirmReset().getByRole("button", { name: "重置偏好" }),
+        );
+      vi.mocked(desktop.getWindowGeometry).mockResolvedValue({
+        ...geometry,
+        width: 1000,
+        height: 700,
+        maxWidth: 1000,
+        maxHeight: 700,
+      });
+      vi.useFakeTimers();
+      try {
+        act(() => {
+          moved();
+          resized();
+          vi.advanceTimersByTime(250);
+        });
+        expect(desktop.getWindowGeometry).toHaveBeenCalledOnce();
+      } finally {
+        vi.useRealTimers();
+      }
+      await act(async () => finish({ ...geometry, width: 1280, height: 800 }));
+      await screen.findByText("当前尺寸 1000 × 700");
+      expect(large).toBeDisabled();
+      expect(desktop.getWindowGeometry).toHaveBeenCalledTimes(2);
+      expect(desktop.setWindowSize).toHaveBeenCalledTimes(
+        operation === "preset" ? 1 : 0,
+      );
+      expect(desktop.resetWindowGeometry).toHaveBeenCalledTimes(
+        operation === "reset" ? 1 : 0,
+      );
+    },
+  );
+
   it("手动调整窗口后刷新当前尺寸，不自动选择最接近的预设", async () => {
     vi.mocked(desktop.isTauri).mockReturnValue(true);
     let resized!: () => void;

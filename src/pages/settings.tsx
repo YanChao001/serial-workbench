@@ -99,7 +99,7 @@ export default function Settings() {
   const [windowError, setWindowError] = useState<unknown>(null);
   const [pending, setPending] = useState(false);
   const mounted = useRef(false);
-  const running = useRef(false);
+  const running = useRef<"writing" | "refreshDue" | null>(null);
   const geometryGeneration = useRef(0);
   const native = isTauri();
   const invalidateGeometry = useCallback(() => {
@@ -107,7 +107,11 @@ export default function Settings() {
   }, []);
 
   const refreshWindow = useCallback(async () => {
-    if (running.current) return;
+    if (running.current) {
+      // A move or resize settled before the native write finished.
+      running.current = "refreshDue";
+      return;
+    }
     const generation = ++geometryGeneration.current;
     try {
       const geometry = await getWindowGeometry();
@@ -156,6 +160,17 @@ export default function Settings() {
     };
   }, [native, refreshWindow, invalidateGeometry]);
 
+  function finishWindowChange() {
+    const refreshDue = running.current === "refreshDue";
+    running.current = null;
+    if (!mounted.current) return;
+    setPending(false);
+    if (refreshDue) {
+      setGeometry(null);
+      void refreshWindow();
+    }
+  }
+
   function acceptGeometry(geometry: WindowGeometry) {
     geometryGeneration.current++;
     setGeometry(geometry);
@@ -173,7 +188,7 @@ export default function Settings() {
       height > windowGeometry.maxHeight
     )
       return;
-    running.current = true;
+    running.current = "writing";
     geometryGeneration.current++;
     setPending(true);
     setWindowError(null);
@@ -188,14 +203,13 @@ export default function Settings() {
         notifyMessage("error", nativeErrorText(error, translateLatest));
       }
     } finally {
-      running.current = false;
-      if (mounted.current) setPending(false);
+      finishWindowChange();
     }
   }
 
   async function restorePreferences() {
     if (running.current) return;
-    running.current = true;
+    running.current = "writing";
     geometryGeneration.current++;
     setPending(true);
     try {
@@ -209,8 +223,7 @@ export default function Settings() {
       if (mounted.current)
         notifyMessage("error", nativeErrorText(error, translateLatest));
     } finally {
-      running.current = false;
-      if (mounted.current) setPending(false);
+      finishWindowChange();
     }
   }
 
