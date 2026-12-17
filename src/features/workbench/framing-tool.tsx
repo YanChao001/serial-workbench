@@ -55,6 +55,7 @@ import type {
 } from "./stream-chart-selection";
 import type { HostConnection } from "@/lib/host-client";
 import type { ProtocolLearningAccess } from "./protocol-learning-model";
+import type { FrameCodecSpec } from "./framing-action";
 import { FramingHex } from "./framing-hex";
 const FrameCodec = lazy(() => import("./frame-codec"));
 
@@ -73,7 +74,7 @@ export function FramingTool({
   rawSourceKey,
   onReport,
   scriptFrame,
-  codecAvailable,
+  codecs = [],
   connection,
   target,
   sourceName,
@@ -93,7 +94,7 @@ export function FramingTool({
   items: readonly StreamItem[];
   rawSourceKey?: string;
   scriptFrame?: FramingFrame;
-  codecAvailable?: boolean;
+  codecs?: readonly FrameCodecSpec[];
   onReport?: (report: FramingSummary) => void;
   connection?: HostConnection;
   target: Target;
@@ -117,7 +118,10 @@ export function FramingTool({
     initialFramingDraft(selectedFramingRange(items, target, sourceSelection)),
   );
   const [applied, setApplied] = useState(draft);
-  const [codecFrame, setCodecFrame] = useState<FramingFrame>();
+  const [selection, setSelection] = useState<{
+    frame: FramingFrame;
+    codec: FrameCodecSpec;
+  }>();
   const [learningOpened, setLearningOpened] = useState(false);
   const [resolved, setResult] = useState<{
     operationId: string;
@@ -478,6 +482,13 @@ export function FramingTool({
                 BigInt(frame.byteEnd) - BigInt(frame.byteStart),
               );
               const range = t("workbench.framing.range", { ...frame });
+              const selected =
+                selection?.frame === frame &&
+                codecs.includes(selection.codec) &&
+                !action.busy &&
+                !dirty
+                  ? selection.codec
+                  : undefined;
               return (
                 <li key={frame.eventStart + ":" + frame.byteStart}>
                   <FramingHex
@@ -501,24 +512,25 @@ export function FramingTool({
                     ) : (
                       <span>{range}</span>
                     )}
-                    {codecAvailable && connection && rawSourceKey && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={action.busy || dirty}
-                        aria-expanded={
-                          codecFrame === frame && !action.busy && !dirty
-                        }
-                        onClick={() =>
-                          setCodecFrame(
-                            codecFrame === frame ? undefined : frame,
-                          )
-                        }
-                      >
-                        {t("frameCodec.title")}
-                      </Button>
-                    )}
+                    {connection &&
+                      rawSourceKey &&
+                      codecs.map((codec) => (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={action.busy || dirty}
+                          key={codec.packageId}
+                          aria-expanded={selected === codec}
+                          onClick={() =>
+                            setSelection(
+                              selected === codec ? undefined : { frame, codec },
+                            )
+                          }
+                        >
+                          {t("frameCodec.title", { language: codec.language })}
+                        </Button>
+                      ))}
                     {onReport && (
                       <Button
                         size="sm"
@@ -536,28 +548,25 @@ export function FramingTool({
                       </Button>
                     )}
                   </div>
-                  {codecAvailable &&
-                    connection &&
-                    rawSourceKey &&
-                    codecFrame === frame &&
-                    !dirty &&
-                    !action.busy && (
-                      <Suspense fallback={null}>
-                        <FrameCodec
-                          access={{
-                            connection,
-                            host: { invoke, waitForOperation, readFile },
-                            readSource: () =>
-                              latest.current.result === result
-                                ? frameSources(
-                                    target,
-                                    latest.current.items,
-                                  )(frame)?.bytes
-                                : undefined,
-                          }}
-                        />
-                      </Suspense>
-                    )}
+                  {selected && connection && rawSourceKey && (
+                    <Suspense fallback={null}>
+                      <FrameCodec
+                        key={selected.packageId}
+                        access={{
+                          codec: selected,
+                          connection,
+                          host: { invoke, waitForOperation, readFile },
+                          readSource: () =>
+                            latest.current.result === result
+                              ? frameSources(
+                                  target,
+                                  latest.current.items,
+                                )(frame)?.bytes
+                              : undefined,
+                        }}
+                      />
+                    </Suspense>
+                  )}
                 </li>
               );
             })}

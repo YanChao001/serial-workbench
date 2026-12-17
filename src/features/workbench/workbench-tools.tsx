@@ -70,7 +70,7 @@ import { CalendarTaskMemoryContext } from "./calendar-task-memory";
 import { builtinRepeatSendAction, repeatSendAction } from "./repeat-send-model";
 import { ProtocolFieldsTool } from "./protocol-fields-tool";
 import {
-  frameCodecAction,
+  frameCodecsFor,
   protocolLearningActionFor,
   supportsFraming,
   supportsModbusSlave,
@@ -1331,11 +1331,7 @@ export function WorkbenchTools({
       <FramingTool
         {...draftProps}
         key={key}
-        codecAvailable={catalog.some(
-          (spec) =>
-            spec.actionId === frameCodecAction &&
-            spec.targetKinds.includes("host"),
-        )}
+        codecs={frameCodecsFor(catalog)}
         onReport={context.framingSummary?.publish}
         scriptFrame={context.framingSummary?.value?.scriptFrame}
         target={target}

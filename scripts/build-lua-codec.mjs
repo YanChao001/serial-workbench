@@ -1,7 +1,6 @@
 import { build } from "esbuild";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { createHash } from "node:crypto";
-import JSZip from "jszip";
+import { readFile } from "node:fs/promises";
+import { packageCodec, buildArchive } from "./frame-codec-package.mjs";
 import { createRequire } from "node:module";
 import { resolve, dirname } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -66,55 +65,12 @@ export async function buildLuaCodec(path = root + "/codec.lua") {
 }
 
 export async function packageLuaCodec(path) {
-  const module = await buildLuaCodec(path);
-  const manifest = await readFile(root + "/manifest.json");
-  const { id, version, main } = JSON.parse(manifest);
-  const zip = new JSZip();
-  const date = new Date("2000-01-01T00:00:00Z");
-  const add = (name, bytes) =>
-    zip.file(name, bytes, { date, createFolders: false });
-  const entries = [
-    ["LICENSE", await readFile("LICENSE")],
-    ["NOTICE", await readFile("NOTICE")],
-    [main, module],
-    ["manifest.json", manifest],
-  ];
-  const files = entries.map(([path, bytes]) => {
-    add(path, bytes);
-    return {
-      path,
-      size: String(bytes.length),
-      sha256: createHash("sha256").update(bytes).digest("hex"),
-    };
-  });
-  add(
-    "integrity.json",
-    JSON.stringify({
-      schemaVersion: "0.1",
-      id,
-      version,
-      source: "local",
-      keyId: "local-unverified",
-      files,
-    }),
-  );
-  return zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+  return packageCodec(root, await buildLuaCodec(path));
 }
 
 if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(resolve(process.argv[1])).href
 ) {
-  const [path, out, ...extra] = process.argv.slice(2);
-  if (extra.length || (path && !out))
-    throw new Error(
-      "Usage: node scripts/build-lua-codec.mjs [codec.lua output.zip]",
-    );
-  const dir = ".cache/plugin-sdk/examples/reference-lua-codec";
-  if (!path) await mkdir(dir, { recursive: true });
-  const file = out ?? dir + "/lua-codec.zip";
-  await writeFile(file, await packageLuaCodec(path), {
-    flag: out ? "wx" : "w",
-  });
-  console.log("Local Lua codec:", file);
+  await buildArchive("lua", "lua", packageLuaCodec);
 }

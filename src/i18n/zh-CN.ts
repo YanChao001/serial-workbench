@@ -3032,19 +3032,20 @@ export const zhCN = {
   "workbench.framing.resume":
     "请求事件范围 [{start}, {end}) · 从字节 {byte} 开始",
   "workbench.framing.summary": "帧数 {frames} · 未成帧字节 {bytes} · 本页",
-  "frameCodec.title": "Lua 编解码",
-  "frameCodec.hint": "使用当前已激活的 Lua 插件转换此帧，不向设备发送数据。",
+  "frameCodec.title": "{language} 编解码",
+  "frameCodec.hint":
+    "使用当前已激活的 {runtime} 插件转换此帧，不向设备发送数据。",
   "frameCodec.encode": "编码",
   "frameCodec.decode": "解码",
   "frameCodec.encoded": "编码结果",
   "frameCodec.decoded": "解码结果",
   "frameCodec.busy": "正在转换此帧…",
   "frameCodec.copy": "复制 HEX",
-  "frameCodec.scriptError": "请检查帧格式与已安装包中的 Lua 函数。",
+  "frameCodec.scriptError": "请检查帧格式与已安装包中的编解码函数。",
   "frameCodec.invalid": "插件拒绝了输入的帧字节。",
-  "frameCodec.timeout": "Lua 编解码超时。",
+  "frameCodec.timeout": "编解码超时。",
   "frameCodec.expired": "原始帧已不可用，请重新扫描。",
-  "frameCodec.unavailable": "Lua 插件已变化或未激活，请核对安装包。",
+  "frameCodec.unavailable": "编解码插件已变化或未激活，请核对安装包。",
   "workbench.framing.sourceUnavailable":
     "当前接收记录中找不到与此帧一致的原文，请重新扫描。",
   "workbench.framing.range":

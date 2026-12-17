@@ -3318,9 +3318,9 @@ export const en = {
     "Requested events [{start}, {end}) · From byte {byte}",
   "workbench.framing.summary":
     "Frames {frames} · Unframed bytes {bytes} · This page",
-  "frameCodec.title": "Lua codec",
+  "frameCodec.title": "{language} codec",
   "frameCodec.hint":
-    "Process this frame with the active Lua plugin. No bytes are sent to the device.",
+    "Process this frame with the active {runtime} plugin. No bytes are sent to the device.",
   "frameCodec.encode": "Encode",
   "frameCodec.decode": "Decode",
   "frameCodec.encoded": "Encoded",
@@ -3328,13 +3328,13 @@ export const en = {
   "frameCodec.busy": "Processing frame…",
   "frameCodec.copy": "Copy HEX",
   "frameCodec.scriptError":
-    "Check the frame format and the Lua function in the installed package.",
+    "Check the frame format and the codec function in the installed package.",
   "frameCodec.invalid": "The plugin rejected the frame bytes.",
-  "frameCodec.timeout": "The Lua codec timed out.",
+  "frameCodec.timeout": "The codec timed out.",
   "frameCodec.expired":
     "The original frame is no longer available. Scan again.",
   "frameCodec.unavailable":
-    "The Lua plugin changed or is inactive. Check the installed package.",
+    "The codec plugin changed or is inactive. Check the installed package.",
   "workbench.framing.sourceUnavailable":
     "This frame no longer matches the retained receive data. Scan the current range again.",
   "workbench.framing.range":
