@@ -317,6 +317,7 @@ SEC-05 的候选 `90ade42b` 在 Windows x64、Linux x64、macOS arm64 和 macOS 
 2. 用 Virtual Echo 发送 `A5 01 1E FB E4 0C A9`。在「协议分帧」按 7 字节定长扫描，选择该行解码。前两字节为帧头和版本，接着是小端有符号温度（0.01 °C）及小端无符号电压（mV），各占两字节。末字节为前六字节异或。ASCII 应显示 `-1250,3300`，即 −12.50 °C 和 3300 mV。修改末字节为 `A8` 时报告脚本错误并清除旧结果。
 3. 反向测试使用新接收的 ASCII `-1250,3300`（不加行尾），按 10 字节扫描后编码，核对原始七字节。两个方向都只处理选中帧。解码输出全为可打印 ASCII 时并列显示文本与 HEX，「复制 HEX」仍复制原字节的十六进制表示。
 4. `node --test scripts/lua-codec.test.mjs` 核对边界和错误样本，`pnpm test:ui e2e/browser/lua-codec.spec.ts --workers=1` 核对实际包内 worker 与工作台。隔离 Host 设置 `SWB_NODE_RUNTIME_TEST_ROOT` 后运行 `cargo test --locked -p serial-workbench-host --test client_parity native_node_dynamic_sensor_scripts -- --ignored --nocapture`，分别核对坏帧拒绝后继续解码和编码的回执。
+5. 四目标 `worker-isolation` 预检按 `source.txt` 核对提交和平台。`scripts.log` 记录脚本回归，`trusted-script.log` 验证操作者、源码和会话绑定，`sensors.log` 须同时包含 Lua 和 MicroPython 的成功回执，归档摘要须与各自构建的 `sensor.zip` 一致。
 
 ### 内置 JS 与 TS
 
