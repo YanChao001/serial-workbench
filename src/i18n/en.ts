@@ -690,6 +690,21 @@ export const en = {
   "workbench.diagnostics.port": "Port",
   "workbench.scpi.missing":
     "No accepted TX is available in the current history.",
+  "workbench.atTrace.summary": "AT state replay",
+  "workbench.atTrace.help":
+    "Select a recorded AT command with text results (ATV1). Replay reads history only.",
+  "workbench.atTrace.title": "AT state transitions",
+  "workbench.atTrace.unavailable":
+    "No complete AT reply lines found. Check the TX event and gaps in the recording.",
+  "workbench.atTrace.waiting": "Waiting",
+  "workbench.atTrace.complete": "Complete",
+  "workbench.atTrace.error": "Error",
+  "workbench.atTrace.data-mode": "Data mode",
+  "workbench.atTrace.uncertain": "Uncertain",
+  "workbench.atTrace.source": "Line {line} · RX #{first}–#{last}",
+  "workbench.atTrace.line": "Line {line}",
+  "workbench.atTrace.prev": "Previous event",
+  "workbench.atTrace.next": "Next event",
   "workbench.scpi.title": "SCPI identification",
   "workbench.scpi.help":
     "Enter the TX receipt number of a recorded *IDN? query. Reads the next reply without sending anything. Check the source before relying on these fields.",

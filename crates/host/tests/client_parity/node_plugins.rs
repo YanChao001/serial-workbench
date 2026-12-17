@@ -13,8 +13,12 @@ mod reference_statistics;
 #[path = "local_example.rs"]
 mod local_example;
 use local_example::{install_local_example, local_action};
+#[path = "at_state.rs"]
+mod at_state;
 #[path = "http_push.rs"]
 mod http_push;
+#[path = "recorded_exchange.rs"]
+mod recorded_exchange;
 #[path = "scpi_identity.rs"]
 mod scpi_identity;
 

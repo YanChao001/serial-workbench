@@ -20,6 +20,8 @@ import { readPluginResult } from "./plugin-result";
 import { useToolAction } from "./transfer-capture-actions";
 import { useObservedActions } from "./use-tool-action-availability";
 
+import { AtStateReplay, readAtSteps } from "./at-state-replay";
+export const atStateAction = "swb.market.at-state.inspect";
 export const scpiIdentityAction = "swb.market.scpi-identity.inspect";
 type Access = Pick<
   HostContextValue,
@@ -58,13 +60,15 @@ function identity(value: unknown, start: string) {
   };
 }
 
-export function InstrumentIdentity({
+export function RecordedReply({
+  actionId,
   target,
   configurationRevision,
   instanceEpoch,
   items,
   access,
 }: {
+  actionId: typeof scpiIdentityAction | typeof atStateAction;
   target: Target;
   configurationRevision: string;
   instanceEpoch: string;
@@ -72,6 +76,7 @@ export function InstrumentIdentity({
   access: Access;
 }) {
   const { t } = useI18n();
+  const at = actionId === atStateAction;
   const [start, setStart] = useState("");
   const [open, setOpen] = useState(false);
   const inputs = useMemo(
@@ -79,13 +84,13 @@ export function InstrumentIdentity({
       open && parseU64(start)
         ? [
             {
-              actionId: scpiIdentityAction,
+              actionId,
               target,
               params: { startEventSeq: start, configurationRevision },
             },
           ]
         : [],
-    [open, start, target, configurationRevision],
+    [open, start, target, configurationRevision, actionId],
   );
   const [check] = useObservedActions(inputs, access.watchActions);
   const allowed = check?.result?.allowed === true && !check.error;
@@ -113,8 +118,12 @@ export function InstrumentIdentity({
       className="min-w-0 space-y-2 text-sm"
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary className="cursor-pointer">{t("workbench.scpi.title")}</summary>
-      <p className="text-muted-foreground">{t("workbench.scpi.help")}</p>
+      <summary className="cursor-pointer">
+        {t(at ? "workbench.atTrace.summary" : "workbench.scpi.title")}
+      </summary>
+      <p className="text-muted-foreground">
+        {t(at ? "workbench.atTrace.help" : "workbench.scpi.help")}
+      </p>
       <div className="flex flex-wrap items-end gap-2">
         <label className="grid min-w-0 flex-1 gap-1">
           {t("workbench.scpi.start")}
@@ -166,7 +175,9 @@ function Reply({
 }) {
   const { t } = useI18n();
   const action = useToolAction((error) => nativeErrorText(error, t));
-  const [result, setResult] = useState<ReturnType<typeof identity>>();
+  const [result, setResult] = useState<
+    ReturnType<typeof identity> | ReturnType<typeof readAtSteps>
+  >();
   function inspect() {
     if (!allowed || action.busy) return;
     void action.run(async (signal) => {
@@ -183,7 +194,8 @@ function Reply({
         signal,
       );
       signal.throwIfAborted();
-      setResult(identity(reply, String(input.params.startEventSeq)));
+      const read = input.actionId === atStateAction ? readAtSteps : identity;
+      setResult(read(reply, String(input.params.startEventSeq)));
     });
   }
   return (
@@ -197,26 +209,36 @@ function Reply({
       </Button>
       {action.error && <p role="alert">{action.error}</p>}
       {allowed && result === null && (
-        <p role="status">{t("workbench.scpi.unavailable")}</p>
+        <p role="status">
+          {t(
+            input.actionId === atStateAction
+              ? "workbench.atTrace.unavailable"
+              : "workbench.scpi.unavailable",
+          )}
+        </p>
       )}
-      {allowed && result && (
-        <div className="space-y-2">
-          <p role="status">
-            {t("workbench.scpi.source", {
-              first: result.first,
-              last: result.last,
-            })}
-          </p>
-          <DeviceFacts
-            rows={[
-              [t("workbench.tools.manufacturer"), result.manufacturer],
-              [t("workbench.scpi.model"), result.model],
-              [t("workbench.scpi.serial"), result.serial],
-              [t("workbench.scpi.firmware"), result.firmware],
-            ]}
-          />
-        </div>
-      )}
+      {allowed &&
+        result &&
+        (Array.isArray(result) ? (
+          <AtStateReplay steps={result} />
+        ) : (
+          <div className="space-y-2">
+            <p role="status">
+              {t("workbench.scpi.source", {
+                first: result.first,
+                last: result.last,
+              })}
+            </p>
+            <DeviceFacts
+              rows={[
+                [t("workbench.tools.manufacturer"), result.manufacturer],
+                [t("workbench.scpi.model"), result.model],
+                [t("workbench.scpi.serial"), result.serial],
+                [t("workbench.scpi.firmware"), result.firmware],
+              ]}
+            />
+          </div>
+        ))}
     </>
   );
 }
