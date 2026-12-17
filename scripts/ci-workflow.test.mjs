@@ -1615,6 +1615,8 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
     "node scripts/build-lua-codec.mjs",
     "node scripts/build-python-codec.mjs",
     "node_plugins::lua_codec::native_node_dynamic_sensor_scripts -- --ignored --exact",
+    "native_node_signed_user_script_uses_bundled_tcp_session -- --ignored",
+    "script_debug_tcp paused_line=3 fresh_rx=a5 same_revision=true cancelled_live_workers=0 extra_tx=0",
     "for language in lua python; do",
     "reference-$language-codec/sensor.zip",
     "sensor_script package=swb.market.$language-codec archive=$digest damaged_rejected=true roundtrip=true",

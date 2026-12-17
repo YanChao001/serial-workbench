@@ -349,6 +349,8 @@ AUTO-01 软件验收通过。[`e5fb052e` 四目标预检](https://github.com/Yan
 
 ## 用户脚本调试（AUTO-03）
 
+在四目标 `worker-isolation` 预检中核对 `debug-tcp.log`。受控 TCP 对端先回复 `81`，TS 脚本停在第 3 行后再发 `A5`。另一业务身份从暂停后的游标读取新增 RX，复查暂停修订与行号不变。单步到第 4 行后取消，核对 worker 归零、连接关闭前对端未收到额外字节。Virtual Echo 另验撤权与历史回读。
+
 重开运行中的脚本时先立即查询调试器。连续三次收到 `SCRIPT_DEBUG_UNAVAILABLE` 后，每 2 秒复查一次。有效快照或其他响应恢复 200 毫秒间隔，换任务立即重新查询，关闭后停止。用 `pnpm test src/features/workbench/script-debug-panel.test.tsx` 核对虚拟时钟下持续不可用的前 10 秒共 7 次查询，以及迟到快照、换任务和卸载。
 
 [Lua 编解码离线调试](../../packages/plugin-sdk/README.md#lua-和-python-编解码)使用独立 worker。运行 `node --test scripts/debug-lua-codec.test.mjs scripts/lua-codec.test.mjs`，核对传感器断点、嵌套调用、单步、二进制变量预览、取消、超时和归档隔离。此入口供 SDK 开发者使用，不调试已安装的包。MicroPython 通过 `node --test scripts/debug-python-codec.test.mjs` 核对真实 WASM 异常栈、嵌套调用、加载失败和无效输出。固定解释器未提供 `sys.settrace`，断点、单步和局部变量仍待支持。

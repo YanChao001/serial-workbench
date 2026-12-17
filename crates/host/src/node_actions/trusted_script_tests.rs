@@ -492,7 +492,7 @@ async fn check_script_session(mut transport: ScriptPeer) {
             .verify(&host, &actor, &call, &[0, 255], &[0x81])
             .await;
     }
-    if external {
+    if external && peer.is_none() {
         let close = host
             .invoke(&actor, call(&actor, &session, "session.close", json!({})))
             .await
@@ -504,16 +504,6 @@ async fn check_script_session(mut transport: ScriptPeer) {
                 .expect("pipe peer did not close")
                 .unwrap();
             assert!(status.success(), "pipe peer: {status}");
-        }
-        if let Some(peer) = &mut peer {
-            use tokio::io::AsyncReadExt;
-            assert_eq!(
-                tokio::time::timeout(Duration::from_secs(5), peer.read(&mut [0]))
-                    .await
-                    .unwrap()
-                    .unwrap(),
-                0
-            );
         }
         host.shutdown().await.unwrap();
         return;
@@ -631,6 +621,47 @@ async fn check_script_session(mut transport: ScriptPeer) {
             .code,
         "PERMISSION_DENIED"
     );
+    if let Some(socket) = &mut peer {
+        use tokio::io::AsyncWriteExt;
+        // 从暂停后的游标开始，不能用脚本先前收到的 0x81 证明采集仍在推进。
+        let read = |start_event_seq: U64| {
+            host.inner.streams.read_prepared(
+                &debugger_reader,
+                StreamReadParams {
+                    session_id: session.id.clone(),
+                    session_epoch: session.session_epoch.unwrap(),
+                    start_event_seq,
+                    max_events: 32.into(),
+                    max_bytes: 8192.into(),
+                },
+            )
+        };
+        let before = read(1.into()).await.unwrap().into_parts().0;
+        assert!(before.events.iter().any(|event|
+            matches!(&event.payload, RawPayload::Rx(rx) if rx.bytes_base64.as_str() == "gQ==")));
+        let mut cursor = before.next_event_seq;
+        socket.write_all(&[0xa5]).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let page = read(cursor).await.unwrap().into_parts().0;
+                for event in page.events {
+                    if let RawPayload::Rx(rx) = event.payload {
+                        assert_eq!(rx.bytes_base64.as_str(), "pQ==");
+                        return;
+                    }
+                }
+                cursor = page.next_event_seq;
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("Missing new TCP input while paused");
+        let (current, _) = wait_for_pause(debugging.operation_id.clone(), 0.into()).await;
+        assert!(
+            matches!(current, ScriptDebugSnapshot::Paused {revision: same, frames, ..}
+            if same == revision && frames[0].line == 3)
+        );
+    }
     let step = debug_request(
         &debugging.operation_id,
         ScriptDebugIntent::Command {
@@ -709,6 +740,27 @@ async fn check_script_session(mut transport: ScriptPeer) {
         .code,
         "SCRIPT_DEBUG_UNAVAILABLE"
     );
+
+    if let Some(peer) = &mut peer {
+        let close = host
+            .invoke(&actor, call(&actor, &session, "session.close", json!({})))
+            .await
+            .unwrap();
+        assert_eq!(settle(close).await.state, OperationState::Succeeded);
+        use tokio::io::AsyncReadExt;
+        assert_eq!(
+            tokio::time::timeout(Duration::from_secs(5), peer.read(&mut [0]))
+                .await
+                .unwrap()
+                .unwrap(),
+            0
+        );
+        host.shutdown().await.unwrap();
+        println!(
+            "script_debug_tcp paused_line=3 fresh_rx=a5 same_revision=true cancelled_live_workers=0 extra_tx=0"
+        );
+        return;
+    }
 
     let wait_for_worker = |operation: Operation| {
         let store = store.clone();
