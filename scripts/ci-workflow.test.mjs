@@ -701,6 +701,8 @@ test("preflight shares the full native runner and retains successful source rece
   assert.match(chart, /read\(process\.env\.SWB_TEST_SIGNED_THEME_RECEIPT\)/);
   assert.match(chart, /theme\.archiveSha256 !== input\.archiveSha256/);
   assert.match(chart, /theme\.pairedArchiveSha256 !== input\.archiveSha256/);
+  assert.match(chart, /!theme\.reenabled \|\| !theme\.uninstalled/);
+  assert.match(chart, /!theme\.reinstalledWithoutTrust \|\| !theme\.restored/);
   assert.match(chart, /inputs\.chart_only \|\| inputs\.chart_with_desktop/);
   assert.match(
     chart,
