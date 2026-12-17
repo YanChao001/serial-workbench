@@ -272,6 +272,9 @@ jobs:
           node --test scripts/trusted-script-worker.test.mjs scripts/lua-codec.test.mjs 2>&1 | tee "$output/scripts.log"
           cargo test --locked -p serial-workbench-host --lib native_node_signed_user_script_is_bound_to_operator_source_and_session -- --ignored --test-threads=1 --nocapture 2>&1 | tee "$output/trusted-script.log"
           grep -F 'test result: ok. 1 passed; 0 failed' "$output/trusted-script.log"
+          cargo test --locked -p serial-workbench-host --lib native_node_signed_user_script_uses_bundled_tcp_session -- --ignored --test-threads=1 --nocapture 2>&1 | tee "$output/debug-tcp.log"
+          grep -F 'test result: ok. 1 passed; 0 failed' "$output/debug-tcp.log"
+          grep -F 'script_debug_tcp paused_line=3 fresh_rx=a5 same_revision=true cancelled_live_workers=0 extra_tx=0' "$output/debug-tcp.log"
           node scripts/build-lua-codec.mjs
           node scripts/build-python-codec.mjs
           cargo test --locked -p serial-workbench-host --test client_parity node_plugins::lua_codec::native_node_dynamic_sensor_scripts -- --ignored --exact --nocapture 2>&1 | tee "$output/sensors.log"
