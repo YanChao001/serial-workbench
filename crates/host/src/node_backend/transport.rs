@@ -122,7 +122,22 @@ impl RegisteredTransport {
         } else {
             None
         };
-        Ok((self.handler.normalize_parameters(&params)?, identity))
+        let normalized = self.handler.normalize_parameters(&params)?;
+        // The signed 0.1.1 provider checks a textual "ff" prefix, which also
+        // matches 00ff::/16 after zero compression. Check the actual group before binding.
+        if self.handler.package().as_str() == "swb.builtin.udp"
+            && self.spec().action_id.as_str() == "swb.builtin.udp.transport"
+            && matches!(normalized.get("family"), Some(JsonValue::String(family)) if family == "ipv6")
+            && matches!(normalized.get("mode"), Some(JsonValue::String(mode)) if mode == "multicast")
+            && !matches!(normalized.get("host"), Some(JsonValue::String(address))
+                if address.parse::<std::net::Ipv6Addr>().is_ok_and(|ip| ip.is_multicast()))
+        {
+            return Err(HostError::new(
+                "INVALID_ARGUMENT",
+                "IPv6 multicast requires a group in ff00::/8",
+            ));
+        }
+        Ok((normalized, identity))
     }
 
     pub(crate) fn is_websocket(&self) -> bool {
