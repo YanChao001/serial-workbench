@@ -38,6 +38,7 @@ function paths(name) {
 }
 export function prepareKit({
   output,
+  stagedFiles,
   testBin,
   root,
   installer,
@@ -49,6 +50,31 @@ export function prepareKit({
   assert.equal(tests.length, 8);
   assert.equal(new Set(tests).size, 8);
   for (const test of tests) assert.match(test, /^native_[a-z0-9_]+$/);
+  const installerSha256 = sha(installer);
+  const receipt = json(join(output, "desktop-notices.json"));
+  assert.equal(receipt.source, source, "notice candidate");
+  assert.equal(receipt.target, "x86_64-pc-windows-msvc");
+  assert.equal(receipt.layout, "nsis-staged");
+  assert.equal(receipt.installerSha256, installerSha256, "notice installer");
+  assert.deepEqual(
+    receipt.files,
+    stagedFiles,
+    "incomplete or changed notice inventory",
+  );
+  const notices = stagedFiles.map(
+    ({ path, expectedSha256, actualSha256, issue }) => {
+      assert.equal(issue, null, path);
+      assert.match(expectedSha256, /^[0-9a-f]{64}$/);
+      assert.equal(actualSha256, expectedSha256, path);
+      return { path, expectedSha256 };
+    },
+  );
+  assert.ok(notices.length, "missing notice inventory");
+  assert.equal(
+    new Set(notices.map((item) => item.path)).size,
+    notices.length,
+    "duplicate notice",
+  );
   const kit = join(output, "kit");
   mkdirSync(kit);
   const files = {};
@@ -76,7 +102,8 @@ export function prepareKit({
     JSON.stringify(
       {
         source,
-        installerSha256: sha(installer),
+        installerSha256,
+        notices,
         nodePath,
         components: components(root, nodePath),
         files,
@@ -97,7 +124,26 @@ export function prepareRun({ kit, root, installer, digest, result }) {
   assert.deepEqual(components(root, record.nodePath), record.components);
   for (const [name, hash] of Object.entries(record.files))
     assert.equal(sha(join(kit, name)), hash, name);
+  // Read the destination again. The staging receipt alone cannot verify an installation.
+  const files = record.notices.map(({ path, expectedSha256 }) => {
+    const actualSha256 = sha(join(root, path));
+    assert.equal(actualSha256, expectedSha256, path);
+    return { path, expectedSha256, actualSha256 };
+  });
   mkdirSync(result);
+  writeFileSync(
+    join(result, "verified-notices.json"),
+    JSON.stringify(
+      {
+        source: record.source,
+        installerSha256: record.installerSha256,
+        manifestSha256: digest,
+        files,
+      },
+      null,
+      2,
+    ),
+  );
   const env = {
     SWB_NODE_RUNTIME_TEST_ROOT: resolve(root),
     SWB_TEST_MDF4_RESULT: resolve(result, "native-roundtrip.mf4"),
@@ -127,7 +173,14 @@ export function prepareRun({ kit, root, installer, digest, result }) {
 if (import.meta.main) {
   const [mode, root, installer, folder, arg, ...tests] = process.argv.slice(2);
   if (mode === "prepare") {
+    // Only the build machine has the source inventory. The relocated runner is standalone.
+    const { desktopNotices, noticeInventory } =
+      await import("./license-inventory.mjs");
     const digest = prepareKit({
+      stagedFiles: desktopNotices(
+        root,
+        noticeInventory(resolve(import.meta.dirname, "..")),
+      ),
       root,
       installer,
       output: folder,
