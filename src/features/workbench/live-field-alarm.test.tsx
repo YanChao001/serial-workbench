@@ -33,9 +33,9 @@ it("switches the limit and recovery hint together and locks direction while samp
   const { start } = fixture(false);
   const below = screen.getByRole("checkbox", { name: "Alarm on low values" });
   fireEvent.click(below);
-  expect(screen.getByRole("spinbutton", { name: "Low threshold" })).toHaveValue(
-    10,
-  );
+  expect(
+    screen.getByRole("spinbutton", { name: "Low threshold (V)" }),
+  ).toHaveValue(10);
   expect(screen.getByText(/Trigger at or below/)).toBeVisible();
   fireEvent.click(start);
   expect(below).toBeDisabled();
@@ -84,9 +84,12 @@ function fixture(background: boolean) {
   fireEvent.click(screen.getByRole("checkbox", { name: "Threshold alarm" }));
   const start = screen.getByRole("button", { name: "Start" });
   expect(start).toBeDisabled();
-  fireEvent.change(screen.getByRole("spinbutton", { name: "High threshold" }), {
-    target: { value: "10" },
-  });
+  fireEvent.change(
+    screen.getByRole("spinbutton", { name: "High threshold (V)" }),
+    {
+      target: { value: "10" },
+    },
+  );
   expect(start).toBeEnabled();
   return {
     start,

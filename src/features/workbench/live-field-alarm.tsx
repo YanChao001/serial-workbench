@@ -194,6 +194,7 @@ export function useLiveFieldAlarm(
     };
   }
 
+  const unit = channels.find((channel) => channel.id === rule?.field)?.unit;
   const configuration = (
     <fieldset disabled={running} className="mt-2 grid min-w-0 gap-2 text-sm">
       <label className="flex w-fit items-center gap-2">
@@ -226,7 +227,13 @@ export function useLiveFieldAlarm(
               <Select
                 value={rule.field}
                 onValueChange={(value) => {
-                  if (value) setField(value);
+                  if (!value || value === field) return;
+                  setField(value);
+                  setDraft({
+                    limit: "",
+                    hysteresis: "0",
+                    consecutive: draft.consecutive,
+                  });
                 }}
                 disabled={running || !fields.length}
               >
@@ -252,6 +259,7 @@ export function useLiveFieldAlarm(
                 {key === "limit"
                   ? t(below ? "workbench.alarm.low" : "workbench.alarm.high")
                   : t(`workbench.alarm.${key}`)}
+                {key !== "consecutive" && unit ? ` (${unit})` : null}
                 <Input
                   type="number"
                   step={key === "consecutive" ? 1 : "any"}

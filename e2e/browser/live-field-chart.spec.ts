@@ -565,11 +565,9 @@ test("live field chart rolls two million-point channels under an independent Raw
       await chart
         .getByRole("checkbox", { name: "Alarm on low values" })
         .setChecked(low);
-      await chart
-        .getByRole("spinbutton", {
-          name: low ? "Low threshold" : "High threshold",
-        })
-        .fill("10");
+      const limit = low ? "Low threshold" : "High threshold";
+      const threshold = chart.getByRole("spinbutton", { name: limit + " (V)" });
+      await threshold.fill("10");
       const voltageChannel = chart.getByRole("checkbox", { name: /voltage/ });
       const start = chart.getByRole("button", { name: "Start sampling" });
       await voltageChannel.uncheck();
@@ -583,7 +581,32 @@ test("live field chart rolls two million-point channels under an independent Raw
       const currentChannel = chart.getByRole("checkbox", { name: /current/ });
       await currentChannel.uncheck();
       await currentChannel.check();
-      await chart.getByRole("spinbutton", { name: "Hysteresis" }).fill("3");
+      const monitored = chart.getByRole("combobox", {
+        name: "Monitored field",
+      });
+      const hysteresis = chart.getByRole("spinbutton", {
+        name: "Hysteresis (V)",
+      });
+      await expect(threshold).toHaveValue("10");
+      await hysteresis.fill("3");
+      await monitored.click();
+      await page.getByRole("option", { name: "current", exact: true }).click();
+      const currentLimit = chart.getByRole("spinbutton", {
+        name: limit + " (mA)",
+      });
+      await expect(currentLimit).toHaveValue("");
+      await expect(
+        chart.getByRole("spinbutton", { name: "Hysteresis (mA)" }),
+      ).toHaveValue("0");
+      await expect(start).toBeDisabled();
+      await currentLimit.fill("250");
+      await expect(start).toBeEnabled();
+      await monitored.click();
+      await page.getByRole("option", { name: "voltage", exact: true }).click();
+      await expect(threshold).toHaveValue("");
+      await expect(start).toBeDisabled();
+      await threshold.fill("10");
+      await hysteresis.fill("3");
       await chart
         .getByRole("spinbutton", { name: "Consecutive samples" })
         .fill("2");
