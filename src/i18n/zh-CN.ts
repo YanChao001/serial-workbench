@@ -3679,6 +3679,10 @@ export const zhCN = {
   "workbench.fieldChart.replayTitle": "回放字段曲线",
   "workbench.alarm.enable": "阈值报警",
   "workbench.alarm.field": "监测字段",
+  "workbench.alarm.below": "使用下限报警",
+  "workbench.alarm.low": "报警下限",
+  "workbench.alarm.lowHint":
+    "仅监测启动后的新帧，暂停看图时继续监测。连续达到或低于下限即报警。恢复需连续高于下限且达到下限加滞回值。",
   "workbench.alarm.high": "报警上限",
   "workbench.alarm.hysteresis": "滞回值",
   "workbench.alarm.consecutive": "连续样本数",
@@ -3687,7 +3691,7 @@ export const zhCN = {
   "workbench.alarm.missingField":
     "请重新勾选通道 {field}，或改选监测字段并核对上限。",
   "workbench.alarm.invalid":
-    "请选择字段，填写上限、非负滞回值和 1 至 10,000 的整数样本数。",
+    "请选择字段，填写阈值、非负滞回值和 1 至 10,000 的整数样本数。",
   "workbench.alarm.tray":
     "隐藏到托盘时发送系统通知并播放提示音（5 秒内最多一次）",
   "workbench.alarm.sound": "窗口可见时播放提示音（每 5 秒最多一次）",

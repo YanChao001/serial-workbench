@@ -519,7 +519,7 @@ test("live field chart rolls two million-point channels under an independent Raw
   await expect(dialog).toBeVisible();
   await expect(selected).toHaveCount(0);
   // 后续启动只读回最初两块。等前一次的独立读者释放再重启。
-  async function restartFromHistory(alarm = false) {
+  async function restartFromHistory(direction: "high" | "low") {
     await expect
       .poll(() =>
         page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
@@ -527,10 +527,14 @@ test("live field chart rolls two million-point channels under an independent Raw
       .toBe(1);
     await definitionInput.fill(definition);
     await chart.getByText("Live field chart", { exact: true }).click();
-    if (alarm) {
+    {
       // 历史末尾已有半帧（电压 6001），补齐时不能算作第一个新样本。
       let offset = Number(events[1]!.payload.byteEnd);
-      const pages = [[11], [12, 9, 8], [7, 6]].map((values, index) => {
+      const readings =
+        direction === "low"
+          ? [[10], [9, 11, 12], [13, 14]]
+          : [[11], [12, 9, 8], [7, 6]];
+      const pages = readings.map((values, index) => {
         const start = offset;
         const prefix = (width - (start % width)) % width;
         const bytes = Buffer.alloc(prefix + values.length * width);
@@ -557,8 +561,14 @@ test("live field chart rolls two million-point channels under an independent Raw
       await expect(
         chart.getByRole("checkbox", { name: /Play a tone/ }),
       ).not.toBeChecked();
+      const low = direction === "low";
       await chart
-        .getByRole("spinbutton", { name: "High threshold" })
+        .getByRole("checkbox", { name: "Alarm on low values" })
+        .setChecked(low);
+      await chart
+        .getByRole("spinbutton", {
+          name: low ? "Low threshold" : "High threshold",
+        })
         .fill("10");
       const voltageChannel = chart.getByRole("checkbox", { name: /voltage/ });
       const start = chart.getByRole("button", { name: "Start sampling" });
@@ -590,7 +600,7 @@ test("live field chart rolls two million-point channels under an independent Raw
     await cursor.press("Home");
     await expect(cursor).toHaveValue("0");
   }
-  await restartFromHistory(true);
+  await restartFromHistory("high");
   await expect(expired).toHaveCount(0);
   const alarms = chart
     .getByRole("region", { name: "Alarm events" })
@@ -657,7 +667,17 @@ test("live field chart rolls two million-point channels under an independent Raw
   await expect(selected).toHaveCount(0);
 
   // 有效选区仍可交接，第二帧的字节跨两个接收事件。
-  await restartFromHistory();
+  await restartFromHistory("low");
+  await releaseAlarm(4);
+  await expect(alarms).toHaveCount(1);
+  await expect(alarms.first()).toContainText(/Alarm.*voltage.*\b9\b/);
+  await releaseAlarm(5);
+  await expect(alarms).toHaveCount(2);
+  await expect(alarms.first()).toContainText(/Recovered.*voltage.*\b14\b/);
+  await expect(cursor).toHaveValue("0");
+  await chart
+    .getByRole("region", { name: "Alarm events" })
+    .screenshot({ path: info.outputPath("alarm-low.png") });
   await cursor.press("ArrowRight");
   await expect(cursor).toHaveValue("1");
   await expect(cursor).toHaveAttribute(

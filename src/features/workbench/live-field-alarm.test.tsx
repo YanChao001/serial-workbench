@@ -29,6 +29,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("switches the limit and recovery hint together and locks direction while sampling", () => {
+  const { start } = fixture(false);
+  const below = screen.getByRole("checkbox", { name: "Alarm on low values" });
+  fireEvent.click(below);
+  expect(screen.getByRole("spinbutton", { name: "Low threshold" })).toHaveValue(
+    10,
+  );
+  expect(screen.getByText(/Trigger at or below/)).toBeVisible();
+  fireEvent.click(start);
+  expect(below).toBeDisabled();
+});
+
 function fixture(background: boolean) {
   let fields = ["voltage", "current"];
   const owner = new AbortController();

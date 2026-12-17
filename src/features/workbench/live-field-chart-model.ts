@@ -5,10 +5,7 @@ import {
   compileProtocolFieldDocument,
   type FieldDefinitionFormat,
 } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-field-document";
-import {
-  createThresholdMonitor,
-  type ThresholdRule,
-} from "../../../packages/plugin-sdk/examples/reference-automation/threshold-rule";
+import { createLiveMonitor, type LiveThreshold } from "./live-field-threshold";
 import { compileChartSampler } from "./field-chart-model";
 import { fieldAxis } from "./field-chart-scale";
 import { collectColumnTrace, sampleFieldTrace } from "./field-chart-trace";
@@ -34,7 +31,7 @@ export type AlarmSnapshot = {
 };
 
 export type LiveChartInput = {
-  alarm?: ThresholdRule;
+  alarm?: LiveThreshold;
   sourceKey: string;
   configurationRevision: string;
   clockId: string;
@@ -97,7 +94,7 @@ export function createLiveChart(input: LiveChartInput) {
   )
     throw new Error("Invalid live chart source");
 
-  const monitor = input.alarm && createThresholdMonitor(input.alarm);
+  const monitor = input.alarm && createLiveMonitor(input.alarm);
   const channelIndex = input.alarm ? fields.indexOf(input.alarm.field) : -1;
   if (monitor && channelIndex < 0) throw new Error("Unknown alarm field");
   let head: bigint | undefined;

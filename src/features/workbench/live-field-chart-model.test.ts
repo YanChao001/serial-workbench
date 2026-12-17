@@ -66,6 +66,36 @@ const alarm = { field: "voltage", high: 10, hysteresis: 2, consecutive: 2 };
 const voltages = (...values: number[]) =>
   values.flatMap((value) => [0, value, 0, 0]);
 
+it("keeps original low alarm values and counts consecutive recovery samples", () => {
+  const chart = createLiveChart({
+    ...input,
+    alarm: { field: "voltage", low: 10, hysteresis: 2, consecutive: 2 },
+  });
+  const result = chart.push([rx("8", 0, voltages(10, 9, 12, 11, 13, 12))], 7n);
+  expect(result.alarm).toMatchObject({
+    active: false,
+    total: 2,
+    events: [
+      { active: false, value: 12, index: 5 },
+      { active: true, value: 9, index: 1 },
+    ],
+  });
+});
+
+it("does not clear a low alarm at equality with zero hysteresis", () => {
+  const chart = createLiveChart({
+    ...input,
+    alarm: { field: "voltage", low: 10, hysteresis: 0, consecutive: 1 },
+  });
+  expect(
+    chart.push([rx("8", 0, voltages(10, 10, 10))], 7n).alarm,
+  ).toMatchObject({ active: true, total: 1 });
+  expect(chart.push([rx("9", 12, voltages(11))], 7n).alarm).toMatchObject({
+    active: false,
+    total: 2,
+  });
+});
+
 it("arms after the historical cursor and attributes a split crossing to its exact Raw interval", () => {
   const chart = createLiveChart({ ...input, alarm });
   // 帧首位于历史事件 7，即使末字节随后抵达，也不能用于报警。

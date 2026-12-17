@@ -12,7 +12,7 @@ import {
 import { isTauri, presentBackgroundRuleAlert } from "@/lib/tauri";
 import { SettingsContext } from "@/providers/settings-context";
 import { useI18n } from "@/providers/i18n";
-import { validThreshold } from "../../../packages/plugin-sdk/examples/reference-automation/threshold-rule";
+import { validLiveThreshold } from "./live-field-threshold";
 import type { AlarmSnapshot, AlarmEvent } from "./live-field-chart-model";
 
 import { createAlarmTone } from "./alarm-tone";
@@ -28,8 +28,9 @@ export function useLiveFieldAlarm(
   const id = useId();
   const [enabled, setEnabled] = useState(false);
   const [field, setField] = useState("");
+  const [below, setBelow] = useState(false);
   const [draft, setDraft] = useState({
-    high: "",
+    limit: "",
     hysteresis: "0",
     consecutive: "2",
   });
@@ -70,14 +71,16 @@ export function useLiveFieldAlarm(
   const rule = enabled
     ? {
         field: fields.includes(field) ? field : "",
-        high: Number(draft.high),
+        ...(below
+          ? { low: Number(draft.limit) }
+          : { high: Number(draft.limit) }),
         hysteresis: Number(draft.hysteresis),
         consecutive: Number(draft.consecutive),
       }
     : undefined;
   const invalid =
     !!rule &&
-    (!validThreshold(rule) ||
+    (!validLiveThreshold(rule) ||
       Object.values(draft).some((value) => !value.trim()));
   const title = (active: boolean) =>
     t(active ? "workbench.alarm.active" : "workbench.alarm.recovered");
@@ -164,6 +167,14 @@ export function useLiveFieldAlarm(
       </label>
       {rule && (
         <>
+          <label className="flex w-fit items-center gap-2">
+            <Checkbox
+              checked={below}
+              disabled={running}
+              onCheckedChange={(value) => setBelow(value === true)}
+            />
+            {t("workbench.alarm.below")}
+          </label>
           <div className="grid min-w-0 gap-2 @sm:grid-cols-2 @2xl:grid-cols-4">
             <div className="grid min-w-0 gap-1">
               <label htmlFor={id}>{t("workbench.alarm.field")}</label>
@@ -191,14 +202,16 @@ export function useLiveFieldAlarm(
                 </SelectContent>
               </Select>
             </div>
-            {(["high", "hysteresis", "consecutive"] as const).map((key) => (
+            {(["limit", "hysteresis", "consecutive"] as const).map((key) => (
               <label className="grid min-w-0 gap-1" key={key}>
-                {t(`workbench.alarm.${key}`)}
+                {key === "limit"
+                  ? t(below ? "workbench.alarm.low" : "workbench.alarm.high")
+                  : t(`workbench.alarm.${key}`)}
                 <Input
                   type="number"
                   step={key === "consecutive" ? 1 : "any"}
                   min={
-                    key === "high" ? undefined : key === "hysteresis" ? 0 : 1
+                    key === "limit" ? undefined : key === "hysteresis" ? 0 : 1
                   }
                   max={key === "consecutive" ? 10000 : undefined}
                   value={draft[key]}
@@ -209,7 +222,9 @@ export function useLiveFieldAlarm(
               </label>
             ))}
           </div>
-          <p className="text-muted-foreground">{t("workbench.alarm.hint")}</p>
+          <p className="text-muted-foreground">
+            {t(below ? "workbench.alarm.lowHint" : "workbench.alarm.hint")}
+          </p>
           {invalid && (
             <p id={id + "-error"} role="alert" className="text-destructive">
               {field && !rule.field
