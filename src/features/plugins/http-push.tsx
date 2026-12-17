@@ -61,6 +61,13 @@ export default function HttpPush({ hostId, archiveSha256 }: Props) {
     )
   )
     return null;
+  const schema = state.catalog.find(
+    (a) => a.actionId === httpPreviewAction,
+  )?.inputSchema;
+  const supportsRange =
+    isRecord(schema) &&
+    isRecord(schema.properties) &&
+    isRecord(schema.properties.stopBefore);
   if (!sessions.length) return <p>{t("plugins.noViewSession")}</p>;
   return (
     <section
@@ -85,7 +92,8 @@ export default function HttpPush({ hostId, archiveSha256 }: Props) {
       </Select>
       {current && (
         <PushForm
-          key={current.key}
+          key={JSON.stringify([current.key, supportsRange])}
+          supportsRange={supportsRange}
           target={current.target}
           archiveSha256={archiveSha256}
         />
@@ -106,9 +114,11 @@ type PushReceipt = {
 const receiptLimit = 8;
 
 function PushForm({
+  supportsRange,
   target,
   archiveSha256,
 }: {
+  supportsRange: boolean;
   target: Target;
   archiveSha256: string;
 }) {
@@ -116,6 +126,7 @@ function PushForm({
   const { t } = useI18n();
   const [url, setUrl] = useState("");
   const [cursor, setCursor] = useState("1");
+  const [stopBefore, setStopBefore] = useState("");
   const [retries, setRetries] = useState("0");
   const [confirmed, confirm] = useState(false);
   const [pendingAction, setPendingAction] = useState<"preview" | "post">();
@@ -173,8 +184,14 @@ function PushForm({
   const [message, setMessage] = useState("");
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
+  const start = parseU64(cursor);
+  const end = parseU64(stopBefore);
+  const atEnd = !!start && start === end;
   const ready =
-    validEndpoint(url) && !!parseU64(cursor) && /^[0-3]$/.test(retries);
+    validEndpoint(url) &&
+    !!start &&
+    (!stopBefore || (!!end && start < end)) &&
+    /^[0-3]$/.test(retries);
   function reset() {
     setPreview(undefined);
     confirm(false);
@@ -204,12 +221,13 @@ function PushForm({
               target,
               archiveSha256,
               httpPreviewAction,
-              { url, startEventSeq },
+              { url, startEventSeq, ...(stopBefore ? { stopBefore } : {}) },
               owner.signal,
               httpPushPackage,
             );
           },
           owner.signal,
+          end,
         );
         if (owner.signal.aborted) return;
         if (found.outcome === "preview") {
@@ -288,7 +306,10 @@ function PushForm({
             status,
             attempts,
             next: nextEventSeq,
-          }) + (hasMore ? " " + t("httpPush.more") : ""),
+          }) +
+            (hasMore && nextEventSeq !== stopBefore
+              ? " " + t("httpPush.more")
+              : ""),
         );
       } else if (
         outcome === "failed" &&
@@ -383,7 +404,23 @@ function PushForm({
           />
         </label>
       </div>
-      {url && !ready && (
+      {supportsRange && (
+        <label className="grid min-w-0 gap-1">
+          {t("httpPush.stopBefore")}
+          <Input
+            inputMode="numeric"
+            maxLength={20}
+            disabled={busy}
+            value={stopBefore}
+            onChange={(e) => {
+              reset();
+              setStopBefore(e.currentTarget.value);
+            }}
+          />
+        </label>
+      )}
+      {atEnd && <p>{t("httpPush.atEnd")}</p>}
+      {url && !ready && !atEnd && (
         <p role="alert" className="text-destructive">
           {t("httpPush.invalid")}
         </p>

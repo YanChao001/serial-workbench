@@ -38,6 +38,23 @@ it("stops at the first RX page and binds the batch to its own cursor", async () 
   ]);
 });
 
+it("ends empty scans at the exclusive bound and rejects overshooting reports", async () => {
+  const signal = new AbortController().signal;
+  const read = vi.fn(async () => empty);
+  expect(await findRxBatch("1", read, signal, 17n)).toEqual({
+    outcome: "empty",
+    cursor: "17",
+    hasMore: false,
+  });
+  expect(read).toHaveBeenCalledOnce();
+  await expect(findRxBatch("1", read, signal, 16n)).rejects.toThrow(
+    "Invalid empty page",
+  );
+  await expect(
+    findRxBatch("17", async () => preview, signal, 18n),
+  ).rejects.toThrow("Invalid RX page");
+});
+
 it("bounds a growing backlog and retains exact u64 cursors", async () => {
   const start = 9007199254740993n;
   const read = vi.fn(async (cursor: string) => ({

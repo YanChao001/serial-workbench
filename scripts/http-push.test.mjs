@@ -100,9 +100,11 @@ function adapter(t, endpoint) {
     instanceEpoch = host.instanceEpoch,
     session = target,
     preview = false,
+    stopBefore,
     batch,
   } = {}) => {
     const params = { url, startEventSeq: "1" };
+    if (stopBefore !== undefined) params.stopBefore = stopBefore;
     if (!preview) params.retries = retries;
     if (batch !== undefined) params.batch = batch;
     const result = await (preview ? previewPage : post)(
@@ -158,6 +160,44 @@ test("a changed cursor on a retry cannot silently consume the original page", as
   assert.equal(result.attempts, 1);
   assert.equal(result.nextEventSeq, "1");
   assert.equal(requests.length, 1);
+});
+
+test("a bounded preview and its POST exclude RX at the exclusive end", async (t) => {
+  const { url, requests } = await receiver(t, (res) =>
+    res.writeHead(204).end(),
+  );
+  const push = adapter(t, url);
+  const events = [
+    rx,
+    {
+      ...rx,
+      eventSeq: "2",
+      payload: { byteStart: "3", byteEnd: "6", bytesBase64: "YWJj" },
+    },
+  ];
+  const read = async ({ maxEvents }) => {
+    assert.equal(maxEvents, "1");
+    return {
+      events: events.slice(0, Number(maxEvents)),
+      nextEventSeq: "2",
+      hasMore: true,
+    };
+  };
+  for (const stopBefore of ["1", "0", "02", "18446744073709551616", 2])
+    await assert.rejects(
+      push({ preview: true, stopBefore, read }),
+      /Invalid HTTP push range/,
+    );
+  const result = await push({ preview: true, stopBefore: "2", read });
+  assert.equal(result.hasMore, false);
+  assert.equal(result.batch.endEventSeq, "2");
+  assert.equal(requests.length, 0);
+  const sent = await push({ batch: result.batch, read });
+  assert.equal(sent.outcome, "delivered");
+  assert.equal(requests.length, 1);
+  assert.deepEqual(JSON.parse(requests[0].body).events, [
+    { eventSeq: "1", ...rx.payload },
+  ]);
 });
 
 test("preview does not send and manual retries exclude newly arrived RX", async (t) => {

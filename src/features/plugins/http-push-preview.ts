@@ -31,6 +31,7 @@ export async function findRxBatch(
   cursor: string,
   read: (start: string, page: number) => Promise<unknown>,
   signal: AbortSignal,
+  stopBefore?: bigint,
 ): Promise<ScanResult> {
   for (let page = 1; ; page++) {
     signal.throwIfAborted();
@@ -49,12 +50,14 @@ export async function findRxBatch(
         !next ||
         rxCount !== 0 ||
         batch !== undefined ||
+        (stopBefore !== undefined && next > stopBefore) ||
         next < BigInt(cursor) ||
         next - BigInt(cursor) > BigInt(maxEvents) ||
         (hasMore && nextEventSeq === cursor)
       )
         throw new Error("Invalid empty page");
       cursor = nextEventSeq;
+      if (next === stopBefore) return { outcome, cursor, hasMore: false };
       if (!hasMore || page === previewPages)
         return { outcome, cursor, hasMore };
       continue;
@@ -63,6 +66,7 @@ export async function findRxBatch(
       outcome !== "preview" ||
       nextEventSeq !== cursor ||
       !validBatch(batch, cursor) ||
+      (stopBefore !== undefined && BigInt(batch.endEventSeq) > stopBefore) ||
       typeof rxCount !== "number" ||
       !Number.isInteger(rxCount) ||
       rxCount < 1 ||
@@ -80,7 +84,7 @@ export async function findRxBatch(
           byteCount: batch.byteCount,
         },
         rxCount,
-        hasMore,
+        hasMore: hasMore && BigInt(batch.endEventSeq) !== stopBefore,
       },
       ...(report.retryAfterSeconds === undefined
         ? {}

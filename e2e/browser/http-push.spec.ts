@@ -76,7 +76,7 @@ const pushCalls = (page: Page) =>
     [previewId, actionId],
   );
 
-async function openPush(page: Page, language: "zh" | "en") {
+async function openPush(page: Page, language: "zh" | "en", legacy = false) {
   const manifest: unknown = JSON.parse(
     readFileSync(
       new URL(
@@ -95,7 +95,15 @@ async function openPush(page: Page, language: "zh" | "en") {
     (entry) => entry.actionId === previewId,
   );
   if (!action || !preview) throw new Error("Missing HTTP push actions");
-  expect(manifest.version).toBe("0.5.0");
+  expect(manifest.version).toBe("0.6.0");
+  if (legacy) {
+    manifest.version = "0.5.0";
+    preview.inputSchema = JSON.parse(
+      JSON.stringify(preview.inputSchema, (key, value: unknown) =>
+        key === "stopBefore" ? undefined : value,
+      ),
+    ) as typeof preview.inputSchema;
+  }
   const archiveSha256 = "e".repeat(64);
   const verifiedSource = {
     source: "Workbench",
@@ -214,6 +222,54 @@ test("narrow receipt history evicts older attempts without advancing the cursor"
   ).toBe(true);
   await expect(panel.getByLabel("起始事件序号")).toHaveValue("1");
   expect(await pushCalls(page)).toHaveLength(10);
+});
+
+test("an older preview action still works without range controls", async ({
+  page,
+}) => {
+  const panel = await openPush(page, "en", true);
+  await expect(panel.getByLabel("Stop before event")).toHaveCount(0);
+  await panel.getByLabel("HTTP endpoint").fill("http://127.0.0.1:8765/rx");
+  await panel.getByRole("button", { name: "Preview batch" }).click();
+  await expect(panel.getByRole("checkbox")).toBeEnabled();
+  expect((await pushCalls(page))[0]!.params).not.toHaveProperty("stopBefore");
+});
+
+test("the exclusive end bounds the preview and stops the cursor after delivery", async ({
+  page,
+}) => {
+  const panel = await openPush(page, "en");
+  await panel.getByLabel("HTTP endpoint").fill("http://127.0.0.1:8765/rx");
+  const end = panel.getByLabel("Stop before event");
+  const preview = panel.getByRole("button", { name: "Preview batch" });
+  const consent = panel.getByRole("checkbox");
+  await end.fill("1");
+  await expect(preview).toBeDisabled();
+  await end.fill("4");
+  await preview.click();
+  await consent.check();
+  await end.fill("3");
+  await expect(consent).not.toBeChecked();
+  await expect(consent).toBeDisabled();
+  await preview.click();
+  await expect(consent).toBeEnabled();
+  expect((await pushCalls(page)).at(-1)).toMatchObject({
+    params: { startEventSeq: "1", stopBefore: "3" },
+  });
+  await expect(panel).not.toContainText("More events follow");
+  await page.evaluate(
+    (result) => window.workbenchFixture.setFramingResult(result),
+    receipt("delivered"),
+  );
+  await consent.check();
+  await panel.getByRole("button", { name: "Send RX batch" }).click();
+  await expect(panel.getByLabel("First event")).toHaveValue("3");
+  await expect(panel).toContainText("At the end of the range");
+  await expect(panel).not.toContainText("More events remain");
+  await expect(preview).toBeDisabled();
+  await end.fill("");
+  await expect(preview).toBeEnabled();
+  expect(await pushCalls(page)).toHaveLength(3);
 });
 
 test("editing the first event invalidates the preview even if restored", async ({
