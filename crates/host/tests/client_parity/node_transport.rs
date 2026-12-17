@@ -21,6 +21,9 @@ use tokio::{
 
 use support::node_package::{archive, with_metadata};
 
+#[path = "../../examples/support/package_toggle.rs"]
+mod package_toggle;
+
 #[path = "paired_pipe.rs"]
 mod paired_pipe;
 
@@ -58,13 +61,16 @@ enum TransportScenario {
 }
 
 const EXIT_DURING_WRITE: &str = r#"
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { register as registerTransport } from "./transport.mjs";
 
 const marker = __SWB_TEST_OWNER_EXIT_MARKER__;
 
 export const register = (context) => {
-  if (existsSync(marker)) throw new Error("Fixture refuses recovery after forced owner exit");
+  if (existsSync(marker)) {
+    if (readFileSync(marker, "utf8") === "recovered") return registerTransport(context);
+    throw new Error("Fixture refuses recovery after forced owner exit");
+  }
   return registerTransport({
     ...context,
     transports: {
@@ -325,7 +331,7 @@ async fn signed_transport(scenario: TransportScenario) {
             &host_target,
             &["plugins.manage", "content.read", "metadata.read"],
         );
-        let enabled = if let Some(program) = program {
+        let mut enabled = if let Some(program) = program {
             Some(
                 install_signed_provider(
                     &admin,
@@ -392,6 +398,68 @@ async fn signed_transport(scenario: TransportScenario) {
             ble_simulator::check(&client, &auth, &operator, &host_target, &device).await;
             return;
         }
+        let uninstall = |revision| {
+            let mut request = call(
+                &manager,
+                "node.packages.uninstall",
+                &host_target,
+                json!({"id":package_id,"archiveSha256":archive}),
+            );
+            request.expected_revision = Some(revision);
+            request
+        };
+        let reinstall = async |before: NodePackageListResult| {
+            // Only this isolated test profile may stop other packages to release the shared runtime.
+            let mut revision = before.revision;
+            for package in before.packages.iter().filter(|p| p.enabled) {
+                let params = NodePackageSetEnabledParams {
+                    id: package.id.clone(),
+                    archive_sha256: package.archive_sha256.clone(),
+                    enabled: false,
+                };
+                revision = package_toggle::set_enabled(
+                    &params,
+                    revision,
+                    || async {
+                        let mut stop = call(
+                            &manager,
+                            "node.packages.setEnabled",
+                            &host_target,
+                            json!(params),
+                        );
+                        stop.expected_revision = Some(revision);
+                        let admitted =
+                            success(manager.request(RpcRequest::Invoke(stop)).await.unwrap());
+                        wait_for_terminal(&manager, &host_target, admitted).await
+                    },
+                    || async { package_list(&manager, &host_target).await.revision },
+                )
+                .await;
+            }
+            let removed = completed(&manager, &host_target, uninstall(revision)).await;
+            let Some(ActionResult::NodePackageUninstalled(removed)) = removed.result else {
+                panic!("Expected transport uninstall receipt");
+            };
+            assert_eq!(removed.archive_sha256, archive);
+            if scenario == TransportScenario::OwnerExit {
+                std::fs::write(path.join(OWNER_EXIT_MARKER), "recovered").unwrap();
+            }
+            let restored = install_archive(
+                &admin,
+                &manager,
+                &host_target,
+                &path.join("signed-reference-transport.zip"),
+                package_id,
+            )
+            .await;
+            assert_eq!(restored.package.archive_sha256, archive);
+            let active = active_runtime(&manager, &host_target, package_id).await;
+            assert_eq!(active.archive_sha256.as_ref(), Some(&archive));
+            let restored_device =
+                discover_provider(&client, &host_target, package_id, provider_id).await;
+            assert_eq!(restored_device.id, device.id);
+            (restored_device, restored)
+        };
         if scenario == TransportScenario::Mqtt {
             let installed = enabled.expect("MQTT reference package requires trusted installation");
             assert!(installed.package.source_verified && installed.package.execution_approved);
@@ -411,16 +479,6 @@ async fn signed_transport(scenario: TransportScenario) {
                 assert!(!revoked.package.execution_approved && !revoked.package.enabled);
                 assert_stale_tx(&client, &session).await;
                 assert_provider_removed(&client, &host_target, &device).await;
-                let uninstall = |revision| {
-                    let mut request = call(
-                        &manager,
-                        "node.packages.uninstall",
-                        &host_target,
-                        json!({"id":package_id,"archiveSha256":archive}),
-                    );
-                    request.expected_revision = Some(revision);
-                    request
-                };
                 let before = package_list(&manager, &host_target).await;
                 let admitted = success(
                     manager
@@ -437,32 +495,8 @@ async fn signed_transport(scenario: TransportScenario) {
                     "{busy:?}"
                 );
                 assert_eq!(package_list(&manager, &host_target).await, before);
-                // Only this isolated test profile may stop all other packages to release the shared runtime.
-                let mut revision = revoked.revision;
-                for package in before.packages.iter().filter(|p| p.enabled) {
-                    let stopped = package_change(&manager,&host_target,"node.packages.setEnabled",
-                        json!({"id":package.id,"archiveSha256":package.archive_sha256,"enabled":false}),revision).await;
-                    revision = stopped.revision;
-                }
-                let removed = completed(&manager, &host_target, uninstall(revision)).await;
-                let Some(ActionResult::NodePackageUninstalled(removed)) = removed.result else {
-                    panic!("Expected transport uninstall receipt");
-                };
-                assert_eq!(removed.archive_sha256, archive);
-                let restored = install_archive(
-                    &admin,
-                    &manager,
-                    &host_target,
-                    &path.join("signed-reference-transport.zip"),
-                    package_id,
-                )
-                .await;
-                assert_eq!(restored.package.archive_sha256, archive);
-                let active = active_runtime(&manager, &host_target, package_id).await;
-                assert_eq!(active.archive_sha256.as_ref(), Some(&archive));
-                let restored_device =
-                    discover_provider(&client, &host_target, package_id, provider_id).await;
-                assert_eq!(restored_device.id, device.id);
+                assert_eq!(before.revision, revoked.revision);
+                let (restored_device, _) = reinstall(before).await;
                 let next =
                     check_mqtt(&client, &auth, &operator, &host_target, &restored_device).await;
                 assert_eq!(next.id, session.id);
@@ -591,6 +625,52 @@ async fn signed_transport(scenario: TransportScenario) {
             );
             eprintln!("rfc2217_silent_peer reason=timeout field=options closed=true");
         }
+        let crashed = if scenario == TransportScenario::OwnerExit {
+            let first = open_session(&client, &host_target, &device, open_params.clone()).await;
+            grant(
+                &auth,
+                &operator,
+                &client,
+                &first,
+                &["content.read", "device.modify", "metadata.read"],
+            );
+            let mut peer = connect_peer(listener.as_ref(), endpoint).await;
+            let unknown =
+                verify_owner_exit(&client, &manager, &host_target, &device, &first, &mut peer)
+                    .await;
+            assert!(path.join(OWNER_EXIT_MARKER).is_file());
+            let attempt = client
+                .request(RpcRequest::Invoke(call(
+                    &client,
+                    "device.open",
+                    &device,
+                    open_params.clone(),
+                )))
+                .await
+                .unwrap();
+            let fault = match attempt {
+                RpcReply::Failure { error, .. } => error,
+                reply => wait_for_terminal(&client, &host_target, success(reply))
+                    .await
+                    .error
+                    .expect("Open must fail for a disappeared provider"),
+            };
+            assert_eq!(fault.code, "DEVICE_NOT_FOUND");
+            assert!(
+                timeout(
+                    Duration::from_millis(100),
+                    listener.as_ref().unwrap().accept()
+                )
+                .await
+                .is_err()
+            );
+            let before = package_list(&manager, &host_target).await;
+            let (_, restored) = reinstall(before).await;
+            enabled = Some(restored);
+            Some((first, unknown))
+        } else {
+            None
+        };
         let opening = open_session(&client, &host_target, &device, open_params.clone());
         let (first, configured_peer) = if rfc2217 {
             let (session, peer) =
@@ -599,6 +679,24 @@ async fn signed_transport(scenario: TransportScenario) {
         } else {
             (opening.await, None)
         };
+        if let Some((previous, _)) = &crashed {
+            assert_eq!(first.id, previous.id);
+            assert!(first.session_epoch > previous.session_epoch);
+            assert_stale_tx(&client, previous).await;
+            denied(
+                client
+                    .request(RpcRequest::Invoke(tx_call(
+                        &client,
+                        &first,
+                        b"before-grant",
+                    )))
+                    .await
+                    .unwrap(),
+            );
+            eprintln!(
+                "transport owner_exit signed_archive={archive} status=failed directory_unloaded=true open_rejected=true fixture_reactivation_gated=true reinstall_reapproved=true stale_tx_denied=true new_epoch=true"
+            );
+        }
         let raw = client.connect_raw().await.unwrap();
         let read_params = json!({
             "sessionId":first.session_id, "sessionEpoch":first.session_epoch,
@@ -708,40 +806,6 @@ async fn signed_transport(scenario: TransportScenario) {
             raw.close().await.unwrap();
             return;
         }
-        if scenario == TransportScenario::OwnerExit {
-            verify_owner_exit(&client, &manager, &host_target, &device, &first, &mut peer).await;
-            assert!(path.join(OWNER_EXIT_MARKER).is_file());
-            let attempt = client
-                .request(RpcRequest::Invoke(call(
-                    &client,
-                    "device.open",
-                    &device,
-                    open_params,
-                )))
-                .await
-                .unwrap();
-            let fault = match attempt {
-                RpcReply::Failure { error, .. } => error,
-                reply => wait_for_terminal(&client, &host_target, success(reply))
-                    .await
-                    .error
-                    .expect("Open must fail for a disappeared provider"),
-            };
-            assert_eq!(fault.code, "DEVICE_NOT_FOUND");
-            assert!(
-                timeout(
-                    Duration::from_millis(100),
-                    listener.as_ref().unwrap().accept()
-                )
-                .await
-                .is_err()
-            );
-            eprintln!(
-                "transport owner_exit signed_archive={} status=failed directory_unloaded=true open_rejected=true fixture_reactivation_gated=true",
-                archive,
-            );
-            return;
-        }
         let sent = [0, b'T', 13, 10, 255, 128, b'C'];
         let expected_wire = if rfc2217 {
             vec![0, b'T', 13, 10, 255, 255, 128, b'C']
@@ -824,6 +888,23 @@ async fn signed_transport(scenario: TransportScenario) {
                 |event| matches!(&event.payload, RawPayload::Tx(tx) if tx.as_ref() == &receipt)
             )
         );
+        if let Some((previous, unknown)) = crashed {
+            assert_stale_tx(&client, &previous).await;
+            let reply = client
+                .request(RpcRequest::OperationGet(query(
+                    &client,
+                    "operation.get",
+                    &host_target,
+                    json!({"operationId":unknown.operation_id}),
+                )))
+                .await
+                .unwrap();
+            let RpcResult::Operation(current) = success(reply) else {
+                panic!("Expected the original write receipt after reinstall");
+            };
+            assert_eq!(current.operation.state, OperationState::Unknown);
+            assert_eq!(current.operation.result, unknown.result);
+        }
         if rfc2217 {
             let dtr = |actor: &HostClient| {
                 call(
@@ -2330,7 +2411,16 @@ async fn wait_for_terminal(client: &HostClient, host: &Target, result: RpcResult
         panic!("Expected accepted Operation")
     };
     let operation_id = result.operation.operation_id;
-    timeout(WAIT, async {
+    let action = result.operation.action_id;
+    let mut state = result.operation.state;
+    // 安装与启动恢复共用管理名额，排队也计入 Host 的安装期限。
+    let budget = if action.as_str() == "node.packages.install" {
+        serial_workbench_host::node_packages::NodePackageLimits::default().timeout
+    } else {
+        WAIT
+    };
+    let started = tokio::time::Instant::now();
+    timeout(budget, async {
         loop {
             let reply = client
                 .request(RpcRequest::OperationGet(query(
@@ -2344,14 +2434,18 @@ async fn wait_for_terminal(client: &HostClient, host: &Target, result: RpcResult
             let RpcResult::Operation(result) = success(reply) else {
                 panic!("Expected operation.get receipt")
             };
-            if result.operation.state.is_terminal() {
+            state = result.operation.state;
+            if state.is_terminal() {
+                if action.as_str() == "node.packages.install" {
+                    eprintln!("transport install operation={operation_id} elapsed_ms={} state={state:?}", started.elapsed().as_millis());
+                }
                 break result.operation;
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     })
     .await
-    .expect("Transport Operation did not settle")
+    .unwrap_or_else(|_| panic!("Transport operation {action} ({operation_id}) did not settle within {budget:?}, last state {state:?}"))
 }
 
 async fn completed(client: &HostClient, host: &Target, call: Call) -> Operation {
@@ -2670,7 +2764,7 @@ async fn verify_owner_exit(
     device: &Target,
     session: &Target,
     peer: &mut TcpStream,
-) {
+) -> Operation {
     let payload = [0, 0x7e, 0x80, 0xff];
     let accepted = success(
         client
@@ -2737,6 +2831,7 @@ async fn verify_owner_exit(
         payload.len(),
         payload.len(),
     );
+    operation
 }
 
 async fn assert_provider_removed(client: &HostClient, host: &Target, device: &Target) {
