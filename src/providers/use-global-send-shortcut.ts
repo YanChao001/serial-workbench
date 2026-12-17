@@ -14,6 +14,9 @@ type SendTarget = (signal: AbortSignal) => void;
 
 export function useGlobalSendShortcut(suspended: boolean) {
   const t = useLatestTranslator();
+  // The shortcut dialog can unmount before the desktop answers.
+  const [pending, setPending] = useState(false);
+  const paused = suspended || pending;
   const [binding, setBinding] = useState<{
     requested: ShortcutBinding;
     system?: { trigger: string; canConfigure: boolean };
@@ -24,7 +27,7 @@ export function useGlobalSendShortcut(suspended: boolean) {
     suspended: boolean;
     bound: boolean;
     target?: () => void;
-  }>({ revision: 0, suspended, bound: false });
+  }>({ revision: 0, suspended: paused, bound: false });
   const publishTarget = useCallback(() => {
     const current = state.current;
     const { registration, target, suspended, bound } = current;
@@ -45,9 +48,9 @@ export function useGlobalSendShortcut(suspended: boolean) {
   }, [t]);
 
   useLayoutEffect(() => {
-    state.current.suspended = suspended;
+    state.current.suspended = paused;
     publishTarget();
-  }, [publishTarget, suspended]);
+  }, [publishTarget, paused]);
 
   const registerTarget = useCallback(
     (send: SendTarget) => {
@@ -84,36 +87,41 @@ export function useGlobalSendShortcut(suspended: boolean) {
             : undefined,
         );
       }
-      const response = await configureGlobalSend(
-        next,
-        registration,
-        t("commands.globalSend"),
-        (event) => {
-          const current = state.current;
-          if (event.kind === "binding") {
-            liveTrigger = event.trigger;
-            if (current.registration === registration) {
-              publishBinding(liveTrigger);
-              publishTarget();
+      setPending(true);
+      try {
+        const response = await configureGlobalSend(
+          next,
+          registration,
+          t("commands.globalSend"),
+          (event) => {
+            const current = state.current;
+            if (event.kind === "binding") {
+              liveTrigger = event.trigger;
+              if (current.registration === registration) {
+                publishBinding(liveTrigger);
+                publishTarget();
+              }
+            } else if (
+              current.bound &&
+              !current.suspended &&
+              current.registration === registration &&
+              current.revision === event.revision
+            ) {
+              current.target?.();
             }
-          } else if (
-            current.bound &&
-            !current.suspended &&
-            current.registration === registration &&
-            current.revision === event.revision
-          ) {
-            current.target?.();
-          }
-        },
-      );
-      // 系统撤回可能比命令回执更早到达，保留信道中的最新状态。
-      canConfigure = response.canConfigure;
-      publishBinding(
-        liveTrigger === undefined
-          ? (response.trigger ?? undefined)
-          : liveTrigger,
-      );
-      publishTarget();
+          },
+        );
+        // 系统撤回可能比命令回执更早到达，保留信道中的最新状态。
+        canConfigure = response.canConfigure;
+        publishBinding(
+          liveTrigger === undefined
+            ? (response.trigger ?? undefined)
+            : liveTrigger,
+        );
+        publishTarget();
+      } finally {
+        setPending(false);
+      }
     },
     [publishTarget, t],
   );
@@ -127,6 +135,7 @@ export function useGlobalSendShortcut(suspended: boolean) {
     () =>
       isTauri()
         ? {
+            pending,
             binding: binding?.requested,
             system: binding?.system,
             changeBinding,
@@ -134,6 +143,6 @@ export function useGlobalSendShortcut(suspended: boolean) {
             registerTarget,
           }
         : undefined,
-    [binding, changeBinding, openSystemSettings, registerTarget],
+    [binding, changeBinding, openSystemSettings, pending, registerTarget],
   );
 }

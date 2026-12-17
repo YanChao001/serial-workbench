@@ -13,6 +13,7 @@ import {
   type Shortcut,
 } from "@/commands/shortcuts";
 import type { ShortcutBinding } from "@/lib/generated/bindings";
+import { notifyMessage } from "@/lib/notifications";
 import { nativeErrorCode } from "@/lib/native-error";
 import type { CommandsContextValue } from "@/providers/commands-context";
 import { useI18n, type DictKey } from "@/providers/i18n";
@@ -98,7 +99,9 @@ export default function ShortcutReference({
               (globalSend.binding
                 ? formatShortcut(globalSend.binding)
                 : t("commands.globalSendOff")),
-            note: t("commands.globalSendScope"),
+            note: globalSend.pending
+              ? t("commands.globalSendPending")
+              : t("commands.globalSendScope"),
             editable: true,
           },
         ]
@@ -212,6 +215,7 @@ export default function ShortcutReference({
                       type="button"
                       size="xs"
                       variant="outline"
+                      disabled={globalSend?.pending}
                       aria-label={t("commands.shortcutChange", { name: label })}
                       onClick={(event) => {
                         trigger.current = event.currentTarget;
@@ -298,16 +302,20 @@ function ShortcutEditor({
       await action();
     } catch (reason) {
       const code = nativeErrorCode(reason);
-      setError(
+      const message =
         code === "CONFLICT"
           ? "commands.globalSendConflict"
           : code === "PLATFORM_UNAVAILABLE"
             ? "commands.globalSendUnavailable"
             : code === "USER_CANCELLED"
               ? "commands.globalSendCancelled"
-              : failed,
-      );
-      input.current?.focus();
+              : failed;
+      if (input.current) {
+        setError(message);
+        input.current.focus();
+      } else {
+        notifyMessage("error", t(message));
+      }
     } finally {
       busy.current = false;
       setPending(false);

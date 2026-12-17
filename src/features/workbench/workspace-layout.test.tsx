@@ -3316,6 +3316,7 @@ function globalSendContext() {
   });
   const commands = commandContext(() => () => {});
   commands.globalSend = {
+    pending: false,
     binding: undefined,
     system: undefined,
     changeBinding: vi.fn(),
