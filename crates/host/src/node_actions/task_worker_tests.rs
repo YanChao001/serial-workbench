@@ -20,6 +20,9 @@ mod fault_isolation_tests;
 #[path = "task_worker_tests/node_restart_tests.rs"]
 mod node_restart_tests;
 
+#[path = "task_worker_tests/theme_restart_tests.rs"]
+mod theme_restart_tests;
+
 #[path = "task_worker_tests/resource_limit_tests.rs"]
 mod resource_limit_tests;
 

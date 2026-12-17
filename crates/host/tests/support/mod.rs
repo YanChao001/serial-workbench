@@ -2,6 +2,7 @@
 pub mod node_host_actions;
 pub mod node_owner_exit;
 pub mod node_package;
+pub mod node_theme;
 use serial_workbench_core::*;
 use serial_workbench_host::{
     Host,

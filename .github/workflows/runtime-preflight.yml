@@ -280,6 +280,9 @@ jobs:
           mkdir -p "$output"
           printf 'source=%s\ntarget=%s\n' "$(git rev-parse HEAD)" "$RUNTIME_TARGET" > "$output/source.txt"
           pnpm exec tsc -p packages/plugin-sdk/tsconfig.fixture.json
+          cargo test --locked -p serial-workbench-host --lib native_node_theme_restart_preserves_selection_and_restores_configuration -- --ignored --test-threads=1 --nocapture 2>&1 | tee "$output/restart.log"
+          grep -F 'test result: ok. 1 passed; 0 failed' "$output/restart.log"
+          grep -F 'absent_during_recovery=true settings_unchanged=true query_replayed=false disabled_after_recovery=true' "$output/restart.log"
           cargo test --locked -p serial-workbench-host --test client_parity node_plugins::reference_theme::paired_browser_tracks_signed_theme_lifecycle -- --ignored --exact --nocapture 2>&1 | tee "$output/host.log"
           grep -F 'test result: ok. 1 passed; 0 failed' "$output/host.log"
           grep -F 'paired_theme phase=revoked' "$output/host.log"
