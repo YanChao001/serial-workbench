@@ -283,7 +283,11 @@ function ShortcutEditor({
     names.push(t("commands.shortcutSend"));
   if (draft && sameShortcut(draft, CONTEXT_MENU_SHORTCUT))
     names.push(t("commands.shortcutMenu"));
-  if (draft && globalSend && isEditingShortcut(draft))
+  if (
+    draft &&
+    (globalSend || defaultShortcut?.allowInEditable) &&
+    isEditingShortcut(draft)
+  )
     names.push(t("commands.shortcutEditing"));
   if (draft && globalConflict && sameShortcut(draft, globalConflict))
     names.push(t("commands.globalSend"));

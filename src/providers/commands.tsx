@@ -39,7 +39,11 @@ import {
   shortcutAvailable,
   type AppCommand,
 } from "@/commands/types";
-import { matchesShortcut, sameShortcut } from "@/commands/shortcuts";
+import {
+  isEditingShortcut,
+  matchesShortcut,
+  sameShortcut,
+} from "@/commands/shortcuts";
 import type { ShortcutBinding } from "@/lib/generated/bindings";
 import { SETTINGS_SEARCH_ENTRIES } from "@/commands/settings-search";
 import { SETTINGS_ICONS } from "@/lib/settings-icons";
@@ -303,13 +307,15 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
       const defaultShortcut = command.shortcuts?.[0];
       if (!command.rebindable || !defaultShortcut) return command;
       const binding = settings.shortcutOverrides?.[command.id];
-      return {
-        ...command,
-        defaultShortcut,
-        shortcuts: binding
-          ? [{ ...defaultShortcut, ...binding }]
-          : command.shortcuts,
-      };
+      if (!binding) return { ...command, defaultShortcut };
+      const shortcut = { ...defaultShortcut, ...binding };
+      if (shortcut.allowInEditable && isEditingShortcut(shortcut)) {
+        // Legacy overrides must leave text editing intact without forwarding
+        // formerly reserved keystrokes to a connected ANSI device.
+        shortcut.allowInEditable = false;
+        shortcut.allowInTerminal = true;
+      }
+      return { ...command, defaultShortcut, shortcuts: [shortcut] };
     });
   }, [builtins, registrations, settings.shortcutOverrides]);
 
