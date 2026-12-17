@@ -56,6 +56,7 @@ import {
   transportFormFor,
   hasSerialSettings,
   transportName,
+  wirelessRoutes,
 } from "./connection-transport";
 import {
   Select,
@@ -72,6 +73,11 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
+  DropdownMenuSubContent,
+  DropdownMenuPortal,
+  DropdownMenuLabel,
 } from "@/components/ui/dropdown-menu";
 import type { WorkbenchLabels } from "./labels";
 import {
@@ -278,6 +284,12 @@ export function WorkbenchConnection({
   const reviewDisabled = !toolsAvailable || disabled;
   const restoreDisabled = disabled || opening !== null || devicesStale;
   const openDisabled = restoreDisabled || !device;
+  const wireless = useMemo(() => wirelessRoutes(devices), [devices]);
+  function chooseWireless(target: DeviceDescriptor) {
+    if (restoreDisabled) return;
+    menuViewFocus.current = closeFocusTarget("wireless");
+    if (target.deviceId !== deviceId) onDeviceChange(target.deviceId);
+  }
   const menuLabel = toolLabels?.more ?? labels.expand;
   // 关闭会话已有 Host 目录命令。设备操作只定位按钮，保留显式确认。
   function connectionAction() {
@@ -961,6 +973,53 @@ export function WorkbenchConnection({
             menuOpensDialog.current = false;
           }}
         >
+          {!recordedPeer &&
+            !readOnly &&
+            !disconnecting &&
+            !stopping &&
+            !reviewing &&
+            !recovery &&
+            (wireless.ports.length > 0 || wireless.adapters.length > 0) && (
+              <DropdownMenuSub
+                onOpenChange={(open) => {
+                  if (open && !restoreDisabled) onRefresh();
+                }}
+              >
+                <DropdownMenuSubTrigger disabled={restoreDisabled}>
+                  <Network aria-hidden="true" />
+                  {t("workbench.wireless.title")}
+                </DropdownMenuSubTrigger>
+                <DropdownMenuPortal>
+                  <DropdownMenuSubContent className="max-h-[60vh] max-w-[min(20rem,85vw)] overflow-y-auto">
+                    {wireless.adapters.map(({ device: target, title }) => (
+                      <DropdownMenuItem
+                        key={target.deviceId}
+                        disabled={restoreDisabled}
+                        onSelect={() => chooseWireless(target)}
+                      >
+                        {t(title)}
+                      </DropdownMenuItem>
+                    ))}
+                    {wireless.ports.length > 0 && (
+                      <DropdownMenuLabel className="whitespace-normal text-muted-foreground">
+                        {t("workbench.wireless.spp")}
+                      </DropdownMenuLabel>
+                    )}
+                    {wireless.ports.map((port) => (
+                      <DropdownMenuItem
+                        key={port.deviceId}
+                        disabled={restoreDisabled}
+                        onSelect={() => chooseWireless(port)}
+                      >
+                        <span className="whitespace-normal wrap-anywhere">
+                          {port.systemName}
+                        </span>
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuSubContent>
+                </DropdownMenuPortal>
+              </DropdownMenuSub>
+            )}
           {lanTools.map(({ id, label, icon: Icon, open }) => (
             <DropdownMenuItem
               key={id}

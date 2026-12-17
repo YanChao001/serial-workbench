@@ -1598,6 +1598,10 @@ export const en = {
   "workbench.tools.field": "Field",
   "workbench.tools.status": "Status",
   "workbench.tools.readback": "Driver readback",
+  "workbench.wireless.title": "Wireless serial",
+  "workbench.wireless.tcp": "TCP passthrough",
+  "workbench.wireless.spp":
+    "SPP · Select the paired port from all system serial ports",
   "workbench.transport.serial": "Serial port",
   "workbench.transport.virtual": "Virtual port",
   "workbench.transport.pty": "PTY",

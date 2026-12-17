@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { simulatedCatalog } from "../../packages/plugin-sdk/examples/reference-ble-simulator/catalog";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
-import { device, networkCapabilities } from "./transport.fixture";
+import { builtinTcp, device, networkCapabilities } from "./transport.fixture";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
 const discover = "swb.market.ble-simulator.discover";
@@ -61,6 +61,90 @@ async function openSimulator(page: Page, language: "en" | "zh") {
       page.evaluate(() => window.workbenchFixture.connectRequests),
   };
 }
+
+test("wireless menu selects a mapped port or TCP without opening either", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    device: builtinTcp,
+    secondDevice: {
+      ...device,
+      deviceId: "mapped",
+      systemName: "COM11",
+      fingerprint: { transport: "serial", evidence: "unreliable" },
+    },
+  });
+  await page.goto("./#/");
+  const choose = async (name: string) => {
+    await page
+      .getByRole("button", { name: "Workspace menu", exact: true })
+      .press("ArrowDown");
+    await page
+      .getByRole("menuitem", { name: "Wireless serial" })
+      .press("ArrowRight");
+    await expect(page.getByText(en["workbench.wireless.spp"])).toBeVisible();
+    await page.getByRole("menuitem", { name, exact: true }).press("Enter");
+    await expect(page.locator(".workbench-device-select")).toBeFocused();
+  };
+  await choose("COM11");
+  await expect(
+    page.getByRole("button", { name: "Open COM11", exact: true }),
+  ).toBeVisible();
+  await choose("TCP passthrough");
+  await expect(
+    page.getByRole("button", { name: "Open TCP connection", exact: true }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectRequests),
+  ).toHaveLength(0);
+});
+
+test("Chinese wireless menu identifies the simulator before any connection", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 740 });
+  await seedWorkbenchFixture(page, {
+    language: "zh",
+    device: builtinTcp,
+    secondDevice: {
+      ...device,
+      deviceId: "simulator",
+      driver: "swb.market.ble-simulator",
+      systemName: "swb.market.ble-simulator.transport",
+      capabilities: networkCapabilities,
+    },
+    extensionQueryResults: {
+      [discover]: { kind: "extension", value: catalog },
+    },
+  });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: zhCN["workbench.tools.more"], exact: true })
+    .click();
+  await page
+    .getByRole("menuitem", { name: zhCN["workbench.wireless.title"] })
+    .press("ArrowRight");
+  const item = page.getByRole("menuitem", { name: zhCN["bleSim.title"] });
+  await expect(item).toBeInViewport();
+  await expect(page.getByText(zhCN["workbench.wireless.spp"])).toHaveCount(0);
+  await item.click();
+  await page
+    .getByRole("button", {
+      name: zhCN["workbench.open"] + " " + zhCN["bleSim.title"],
+      exact: true,
+    })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: zhCN["bleSim.title"],
+    exact: true,
+  });
+  await expect(
+    dialog.getByRole("combobox", { name: zhCN["bleSim.service"], exact: true }),
+  ).toHaveText(catalog.services[0]!.name);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectRequests),
+  ).toHaveLength(0);
+});
 
 test("BLE simulator narrows write modes and submits only the selected service's characteristics", async ({
   page,

@@ -5,6 +5,7 @@ import { createTranslator } from "@/i18n/translate";
 import { session } from "./test-fixtures";
 import {
   connectionSummary,
+  wirelessRoutes,
   transportFormFor,
   hasSerialSettings,
 } from "./connection-transport";
@@ -33,6 +34,33 @@ it("does not report placeholder capabilities or reuse another target's session",
     );
   }
 });
+it("keeps mapped ports distinct from verified wireless transport forms", () => {
+  const serial: DeviceDescriptor = {
+    ...device,
+    systemName: "COM11",
+    fingerprint: { transport: "serial", evidence: "unreliable" },
+  };
+  const tcp = {
+    ...device,
+    driver: "swb.builtin.tcp",
+    systemName: "swb.builtin.tcp.transport",
+  };
+  const ble = {
+    ...device,
+    driver: "swb.market.ble-simulator",
+    systemName: "swb.market.ble-simulator.transport",
+  };
+  expect(
+    wirelessRoutes([serial, device, tcp, { ...ble, driver: "other" }, ble]),
+  ).toEqual({
+    ports: [serial],
+    adapters: [
+      { device: tcp, title: "workbench.wireless.tcp" },
+      { device: ble, title: "bleSim.title" },
+    ],
+  });
+});
+
 it("offers MQTT only for its exact plugin identity without serial settings", () => {
   const mqtt = {
     ...device,
