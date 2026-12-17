@@ -1285,6 +1285,18 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
   assert.match(nsisStage, /windows-nsis-switch/);
   assert.match(nsisStage, /pnpm version:set \$nextVersion/);
   assert.match(nsisStage, /pnpm test:installer --interactive/);
+  assert.match(
+    nsisStage,
+    /if \(\$env:NSIS_RUNTIME_SUITE -eq 'windows-nsis-stage'\) \{\s+\$env:SWB_TEST_NSIS_REFERENCES = '1'/,
+  );
+  assert.ok(
+    runtime.includes("artifacts/windows-nsis-stage/installed-reference.log"),
+  );
+  const layout = read("scripts/installer-layout.test.mjs");
+  assert.match(
+    layout,
+    /assert\.equal\(nodeSha256,[\s\S]*SWB_TEST_NSIS_REFERENCES[\s\S]*"scripts\/ci-offline-references\.sh", stage[\s\S]*registry\(\),\s+before/,
+  );
   assert.ok(
     runtime.includes("artifacts/windows-nsis-stage/installer-layout.log"),
   );

@@ -949,6 +949,21 @@ test("the verified NSIS stages pinned components without registering an installa
       registryUnchanged: true,
     }),
   );
+  if (process.env.SWB_TEST_NSIS_REFERENCES === "1") {
+    const references = spawnSync(
+      join(process.env.ProgramFiles, "Git", "bin", "bash.exe"),
+      ["scripts/ci-offline-references.sh", stage],
+      { stdio: "inherit", windowsHide: true },
+    );
+    assert.equal(references.status, 0, references.error?.message);
+    assert.deepEqual(
+      registry(),
+      before,
+      "Running the staged Host changed installation keys",
+    );
+    assert.equal(readFileSync(installed, "utf8"), "original installation");
+    t.diagnostic("staged_references passed=6 registry_unchanged=true");
+  }
   const next = process.env.SWB_TEST_NSIS_NEXT_INSTALLER;
   if (next) {
     const nextVersion = process.env.SWB_TEST_NSIS_NEXT_VERSION;
