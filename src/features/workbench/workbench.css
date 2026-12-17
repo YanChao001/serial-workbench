@@ -1423,6 +1423,7 @@
 }
 .workbench-device-browser {
   display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
   grid-template-columns: minmax(7rem, 10rem) minmax(0, 1fr);
   min-height: 0;
   overflow: hidden;

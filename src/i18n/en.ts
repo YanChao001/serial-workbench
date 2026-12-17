@@ -1614,6 +1614,9 @@ export const en = {
   "virtualPairs.windowsHelp":
     "Create two COM ports with the com0com setup tool, then refresh the Online tab and select a port.",
   "virtualPairs.unavailable": "This Host cannot create PTYs.",
+  "workbench.tools.filterDevices":
+    "Filter by port, VID:PID, serial number or driver",
+  "workbench.tools.noMatchingDevices": "No matching devices",
   "workbench.tools.onlineDevices": "Online devices",
   "workbench.tools.offlineDevice": "Offline device",
   "workbench.tools.serialIdentity": "Device serial number",

@@ -16,6 +16,7 @@ import type {
 } from "@serial-workbench/contracts";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import { stateScopeKey } from "@/lib/host-scope";
+import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -42,6 +43,7 @@ import {
   workspaceViewNames,
 } from "./workspace-model";
 import { resolveRecentDevice } from "./connection-presets";
+import { dismissWorkbenchPopup } from "./workbench-dialog-exit";
 import { SerialTopology } from "./serial-topology";
 import { formatSerialLine } from "./serial-configuration";
 
@@ -78,6 +80,8 @@ export type DeviceLibraryLabels = Record<
   replacementDevice: string;
   rebindTargetChanged: string;
   onlineDevices: string;
+  filterDevices: string;
+  noMatchingDevices: string;
   deviceIdentity: string;
   transportName: (transport: DeviceFingerprint["transport"]) => string;
   offlineDevice: string;
@@ -142,6 +146,55 @@ function deviceKey({ hostId, deviceId }: DeviceDescriptor) {
   return JSON.stringify([hostId, deviceId]);
 }
 
+// 对话框在捕获阶段先处理 Esc，有筛选词时留给输入框清空。
+function keepFilterOpen(input: HTMLInputElement | null) {
+  if (!input) return;
+  function dismiss(event: Event) {
+    if (input?.value) event.preventDefault();
+  }
+  input.addEventListener(dismissWorkbenchPopup, dismiss);
+  return () => input.removeEventListener(dismissWorkbenchPopup, dismiss);
+}
+
+function usbHex(value: number | undefined) {
+  return value?.toString(16).padStart(4, "0");
+}
+
+function filterDevices(devices: readonly DeviceDescriptor[], query: string) {
+  const search = query.trim().toLowerCase();
+  if (!search) return devices;
+  const words = search.split(/\s+/);
+  return devices.filter(
+    ({
+      systemName,
+      hostId,
+      deviceId,
+      manufacturer,
+      driver,
+      description,
+      fingerprint,
+    }) => {
+      const { vid, pid, serialNumber, topologyPath, transport } = fingerprint;
+      const usb = [usbHex(vid), usbHex(pid)].filter(Boolean).join(":");
+      const fields = [
+        systemName,
+        hostId,
+        deviceId,
+        manufacturer,
+        driver,
+        description,
+        transport,
+        serialNumber,
+        topologyPath,
+        usb,
+      ]
+        .join(" ")
+        .toLowerCase();
+      return words.every((word) => fields.includes(word));
+    },
+  );
+}
+
 function deviceSources(devices: readonly DeviceDescriptor[]) {
   const hosts = new Map<string, Map<string, number>>();
   for (const { systemName, hostId } of devices) {
@@ -179,8 +232,14 @@ function LibraryContent({
 }: DeviceLibraryProps) {
   const [activeDevice, setActiveDevice] = useState<string>();
   const sourceFor = useMemo(() => deviceSources(devices), [devices]);
+  const [query, setQuery] = useState("");
+  const visibleDevices = useMemo(
+    () => filterDevices(devices, query),
+    [devices, query],
+  );
   const selectedDevice =
-    devices.find((device) => deviceKey(device) === activeDevice) ?? devices[0];
+    visibleDevices.find((device) => deviceKey(device) === activeDevice) ??
+    visibleDevices[0];
   const [activeBinding, setActiveBinding] = useState(
     reviewBindingId ?? initialBindingId,
   );
@@ -449,14 +508,36 @@ function LibraryContent({
           </TabsContent>
         )}
         <TabsContent value="online" className="workbench-device-browser">
+          <Input
+            ref={keepFilterOpen}
+            type="search"
+            className="col-span-full"
+            aria-label={labels.filterDevices}
+            placeholder={labels.filterDevices}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (
+                event.key === "Escape" &&
+                query &&
+                !event.nativeEvent.isComposing
+              ) {
+                event.preventDefault();
+                event.stopPropagation();
+                setQuery("");
+              }
+            }}
+          />
           <div
             className="workbench-device-list app-scroll-region"
             aria-label={labels.onlineDevices}
           >
-            {!devices.length && (
-              <p className="text-muted-foreground">{labels.noDevices}</p>
+            {!visibleDevices.length && (
+              <p role="status" className="text-muted-foreground">
+                {devices.length ? labels.noMatchingDevices : labels.noDevices}
+              </p>
             )}
-            {devices.map((device) => {
+            {visibleDevices.map((device) => {
               const source = sourceFor(device);
               return (
                 <Button
@@ -504,7 +585,7 @@ function LibraryContent({
             {selectedDevice && !devicesStale && (
               <SerialTopology
                 key={selectedDevice.hostId}
-                devices={devices}
+                devices={visibleDevices}
                 selected={selectedDevice}
                 label={labels.serialTopology}
                 onSelect={(device) => setActiveDevice(deviceKey(device))}
@@ -834,8 +915,8 @@ function identityRows(
       serial ? labels.portSerialNumber : labels.serialNumber,
       fingerprint.serialNumber,
     ],
-    [labels.usbVid, fingerprint.vid?.toString(16).padStart(4, "0")],
-    [labels.usbPid, fingerprint.pid?.toString(16).padStart(4, "0")],
+    [labels.usbVid, usbHex(fingerprint.vid)],
+    [labels.usbPid, usbHex(fingerprint.pid)],
     [labels.topologyPath, fingerprint.topologyPath],
   ] as const;
 }
