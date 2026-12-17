@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { createHash, createPrivateKey, X509Certificate } from "node:crypto";
+import { loopbackTls } from "./test-fixtures/loopback-tls.mjs";
+import { createHash, X509Certificate } from "node:crypto";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
@@ -84,15 +85,7 @@ test(
   "WSS validates trust and hostname before checking both certificate fingerprints during rotation",
   { timeout: 12_000 },
   async (t) => {
-    // The public test seed matches both fixture leaves and is never used outside loopback.
-    const key = createPrivateKey({
-      key: Buffer.concat([
-        Buffer.from("302e020100300506032b657004220420", "hex"),
-        Buffer.alloc(32, 0x37),
-      ]),
-      format: "der",
-      type: "pkcs8",
-    }).export({ format: "pem", type: "pkcs8" });
+    const { key } = loopbackTls();
     const https = createHttpsServer({ key, cert: certificates.current });
     const server = new WebSocketServer({ server: https });
     let connections = 0;

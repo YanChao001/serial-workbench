@@ -708,14 +708,14 @@ jobs:
           grep -F 'test result: ok. 2 passed; 0 failed' artifacts/runtime-preflight/ser2net-shared.log
           cargo clippy --locked -p serial-workbench-host --all-targets -- -D warnings \
             2>&1 | tee artifacts/runtime-preflight/ser2net-clippy.log
-      - name: 按目标验证 TCP、RFC 2217 和 WebSocket 远程串口
+      - name: 按目标验证 TCP、RFC 2217、WebSocket 和 MQTT 传输
         if: inputs.suite == 'remote-serial'
         shell: bash
         run: |
           mkdir -p artifacts/runtime-preflight
           pnpm plugin-sdk:fixture
           failed=0
-          node --test scripts/reference-transport.test.mjs scripts/rfc2217.test.mjs scripts/websocket-transport.test.mjs \
+          node --test scripts/reference-transport.test.mjs scripts/rfc2217.test.mjs scripts/websocket-transport.test.mjs scripts/mqtt-transport.test.mjs \
             2>&1 | tee artifacts/runtime-preflight/remote-serial-protocols.log || failed=1
           check_case() {
             local name="$1" test_name="$2"
@@ -725,6 +725,7 @@ jobs:
               -- --ignored --exact --test-threads=1 --nocapture 2>&1 | tee "$log" || return 1
             grep -F 'test result: ok. 1 passed; 0 failed' "$log"
           }
+          node scripts/test-mqtt-host.mjs 2>&1 | tee artifacts/runtime-preflight/remote-serial-mqtt.log || failed=1
           check_case tcp dispatch::tests::native_node_bundled_tcp_opens_both_roles_and_sends_exact_bytes --lib || failed=1
           check_case tcp-listen node_transport::native_node_dynamic_transport_listens_for_one_peer_per_generation --test client_parity || failed=1
           check_case rfc2217 node_transport::native_node_dynamic_transport_bundled_rfc2217_requires_confirmed_serial_settings --test client_parity || failed=1

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { X509Certificate } from "node:crypto";
 import { once } from "node:events";
 import { createRequire } from "node:module";
 import test from "node:test";
@@ -9,6 +10,8 @@ import { register } from "../packages/plugin-sdk/examples/reference-mqtt/main.ts
 import { validMqttEndpoint } from "../packages/plugin-sdk/examples/reference-mqtt/endpoint.ts";
 import { startBroker } from "./mqtt-broker.mjs";
 
+import { loopbackCaDer, loopbackTls } from "./test-fixtures/loopback-tls.mjs";
+
 const { connectAsync } = createRequire(
   new URL("../packages/plugin-sdk/package.json", import.meta.url),
 )("mqtt");
@@ -17,10 +20,13 @@ const topics = { subscribeTopic: "devices/入", publishTopic: "devices/out" };
 const will = { willTopic: "devices/status", willMessage: "意外掉线" };
 const timeout = { timeout: 15000 };
 
-function adapter(url) {
+function adapter(url, ca) {
+  const previousCa = process.env.SWB_MQTT_CA_DER_BASE64;
   const previous = process.env.SWB_MQTT_URL;
   let open;
   try {
+    if (ca === undefined) delete process.env.SWB_MQTT_CA_DER_BASE64;
+    else process.env.SWB_MQTT_CA_DER_BASE64 = ca;
     if (url === undefined) delete process.env.SWB_MQTT_URL;
     else process.env.SWB_MQTT_URL = url;
     const stop = register({
@@ -34,10 +40,50 @@ function adapter(url) {
     assert.equal(typeof open, "function");
     return { open, stop };
   } finally {
+    if (previousCa === undefined) delete process.env.SWB_MQTT_CA_DER_BASE64;
+    else process.env.SWB_MQTT_CA_DER_BASE64 = previousCa;
     if (previous === undefined) delete process.env.SWB_MQTT_URL;
     else process.env.SWB_MQTT_URL = previous;
   }
 }
+
+test(
+  "MQTTS limits CA trust to the approved broker and checks host identity",
+  timeout,
+  async (t) => {
+    const { url, broker, close } = await startBroker({ tls: true });
+    t.after(close);
+    let sessions = 0;
+    broker.on("client", () => sessions++);
+    async function attempt(address, ca, expected) {
+      const plugin = adapter(address, ca);
+      const params = { url: address, ...topics, qos: 1 };
+      const open = () => plugin.open({ params, signal: t.signal });
+      try {
+        if (expected) await assert.rejects(open, expected);
+        else await (await open()).close();
+      } finally {
+        await plugin.stop();
+      }
+    }
+    const leaf = new X509Certificate(loopbackTls().cert).raw.toString("base64");
+    for (const ca of ["", "invalid", leaf, loopbackCaDer + "!"])
+      await attempt(url, ca, /Invalid MQTT CA/);
+    await attempt(
+      url.replace("mqtts:", "mqtt:"),
+      loopbackCaDer,
+      /Invalid MQTT CA/,
+    );
+    await attempt(url, undefined, /certificate|issuer/i);
+    await attempt(url.replace("127.0.0.1", "localhost"), loopbackCaDer, {
+      code: "ERR_TLS_CERT_ALTNAME_INVALID",
+    });
+    assert.equal(sessions, 0);
+    await attempt(url, loopbackCaDer);
+    await attempt(url, undefined, /certificate|issuer/i);
+    assert.equal(sessions, 1);
+  },
+);
 
 async function fixture(t, qos, extra = {}) {
   const { broker, url, close } = await startBroker();
