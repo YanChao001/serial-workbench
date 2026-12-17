@@ -4784,6 +4784,9 @@ export const en = {
   "workbench.guide.symbolsProblem": "Firmware crash decoder",
   "httpPush.title": "HTTP push",
   "httpPush.url": "HTTP endpoint",
+  "httpPush.stopBefore": "Stop before event (optional)",
+  "httpPush.atEnd":
+    "At the end of the range. Change the range to preview more events.",
   "httpPush.first": "First event",
   "httpPush.retries": "Retries",
   "httpPush.help":
@@ -4815,7 +4818,7 @@ export const en = {
     "Send one batch of RX data from this session (up to 16 events, 64 KiB).",
   "httpPush.send": "Send RX batch",
   "httpPush.invalid":
-    "Use HTTPS or loopback HTTP, a positive event number and 0–3 retries.",
+    "Use HTTPS or loopback HTTP, positive event numbers and 0–3 retries. The optional end must follow the first event.",
   "httpPush.sending":
     "Waiting for the HTTP result. Closing the panel stops waiting only.",
   "httpPush.delivered":

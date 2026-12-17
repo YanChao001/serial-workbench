@@ -38,7 +38,7 @@ export const register: NodeRegister = (context) => {
     async (call, task) => {
       const { target, params, instanceEpoch, hostId } = call;
       const { sessionId, sessionEpoch } = target;
-      const { url, startEventSeq, retries = 0, batch } = params;
+      const { url, startEventSeq, retries = 0, batch, stopBefore } = params;
       task.signal.throwIfAborted();
       if (!endpoint || url !== endpoint || !validEndpoint(url))
         throw new Error("HTTP push destination not approved");
@@ -60,10 +60,26 @@ export const register: NodeRegister = (context) => {
 
       if (batch !== undefined && !validBatch(batch, startEventSeq))
         throw new Error("Invalid HTTP push batch");
+      // The preview bounds the read. Submissions and retries already pin its exact batch.
+      if (
+        stopBefore !== undefined &&
+        (!preview ||
+          batch !== undefined ||
+          typeof stopBefore !== "string" ||
+          !/^[1-9][0-9]{0,19}$/.test(stopBefore) ||
+          BigInt(stopBefore) > 18446744073709551615n ||
+          BigInt(stopBefore) <= BigInt(startEventSeq))
+      )
+        throw new Error("Invalid HTTP push range");
       const limit =
-        batch === undefined
-          ? maxEvents
-          : Number(BigInt(batch.endEventSeq) - BigInt(startEventSeq));
+        batch !== undefined
+          ? Number(BigInt(batch.endEventSeq) - BigInt(startEventSeq))
+          : stopBefore === undefined
+            ? maxEvents
+            : Math.min(
+                maxEvents,
+                Number(BigInt(stopBefore) - BigInt(startEventSeq)),
+              );
 
       // No waiting queue or automatic catch-up. A caller resumes at the confirmed cursor.
       return locks.request(action, { ifAvailable: true }, async (lock) => {
@@ -137,7 +153,7 @@ export const register: NodeRegister = (context) => {
           return gap();
         const consumed = {
           nextEventSeq: page.nextEventSeq,
-          hasMore: page.hasMore,
+          hasMore: page.hasMore && page.nextEventSeq !== stopBefore,
         };
         if (!events.length)
           return batch ? gap() : { ...receipt, ...consumed, outcome: "empty" };
@@ -157,7 +173,7 @@ export const register: NodeRegister = (context) => {
             ...(seconds > 0 ? { retryAfterSeconds: seconds } : {}),
             ...receipt,
             outcome: "preview",
-            hasMore: page.hasMore,
+            hasMore: consumed.hasMore,
             batch: {
               endEventSeq: page.nextEventSeq,
               sha256: key,

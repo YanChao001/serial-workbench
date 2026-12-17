@@ -4368,6 +4368,8 @@ export const zhCN = {
   "workbench.guide.symbolsProblem": "固件崩溃解码",
   "httpPush.title": "HTTP 推送",
   "httpPush.url": "HTTP 接收地址",
+  "httpPush.stopBefore": "结束事件序号（不含，可选）",
+  "httpPush.atEnd": "已到范围末尾。调整范围后可继续预览。",
   "httpPush.first": "起始事件序号",
   "httpPush.retries": "重试次数",
   "httpPush.help":
@@ -4398,7 +4400,7 @@ export const zhCN = {
     "确认向上述地址发送当前会话的一批接收数据，最多 16 个事件、64 KiB。",
   "httpPush.send": "发送本批接收数据",
   "httpPush.invalid":
-    "请使用 HTTPS 或本机回环 HTTP，事件序号为正整数，重试次数为 0 至 3。",
+    "请使用 HTTPS 或本机回环 HTTP，事件序号为正整数，重试次数为 0 至 3。若填写结束序号，需大于起始序号。",
   "httpPush.sending": "正在等待 HTTP 结果。关闭面板只停止等待。",
   "httpPush.delivered":
     "HTTP {status} · 已发送 {rxCount} 个接收事件 · 请求 {attempts} 次 · 下一事件 {next}",
