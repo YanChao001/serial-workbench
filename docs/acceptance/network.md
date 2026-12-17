@@ -60,7 +60,7 @@ node --test scripts/udp-transport.test.mjs scripts/components-build.test.mjs
 cargo test --locked -p serial-workbench-host --lib native_node_bundled_protocol_registers_on_first_start_and_restart -- --ignored --nocapture
 ```
 
-运行 `pnpm test:ui e2e/browser/plugin-transport.spec.ts --grep UDP --workers=1`。打开前核对本机绑定、目标和组播接口。单播与广播未指定本机端口时显示自动，组播默认使用目标端口，手动改端口后仅更新本机一侧。IPv6 组播首段应为四位且以 `ff` 开头，工作台对 `ff::1` 和 `ff1::1` 拒绝提交。内置包 0.1.1 的前缀判断仍需在下次签名更新时同步修正，其他客户端另验。本机 Mac 的打开按钮应能读出本地网络设置路径和交付限制。模拟拒绝后检查原错误和端点仍在，解除拒绝后仅在手动重试时提交同一配置。Linux 表单不显示 Mac 指引。实际系统授权另验。
+运行 `pnpm test:ui e2e/browser/plugin-transport.spec.ts --grep UDP --workers=1`。打开前核对本机绑定、目标和组播接口。单播与广播未指定本机端口时显示自动，组播默认使用目标端口，手动改端口后仅更新本机一侧。IPv6 组播首段应为四位且以 `ff` 开头，工作台对 `ff::1` 和 `ff1::1` 拒绝提交。Host 在打开内置 UDP 会话前按 IPv6 地址位校验组播目标。隔离接口联测从公开客户端提交 `ff::1`、`ff1::1`、`00ff::1` 和 `0FF1::1`，四次均应返回 `INVALID_ARGUMENT`，随后能用同一端口加入有效组。内置包 0.1.1 自身的文本前缀判断仍需在下次签名时同步修正。本机 Mac 的打开按钮应能读出本地网络设置路径和交付限制。模拟拒绝后检查原错误和端点仍在，解除拒绝后仅在手动重试时提交同一配置。Linux 表单不显示 Mac 指引。实际系统授权另验。
 
 独立 UDP 对端核对 IPv4、IPv6 单播收发和错误来源过滤、IPv4 定向回环广播及组播的显式接口。Windows 在回环接口 1 验证 IPv6 组播，其他平台在支持组播的隔离接口上设置 `SWB_UDP_IPV6_MULTICAST_INDEX` 后复验。通过实际签名 Host 分别打开 IPv4 和 IPv6 单播，核对拒绝未授权打开、对端实收、空数据报的事件水位、20,001 字节数据报的同 ID 分片、会话换代和关闭后端口回收。打开表示本机套接字就绪。写入成功表示本机套接字接纳单个数据报，对端收据单独核对。
 

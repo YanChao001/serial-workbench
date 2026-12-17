@@ -1,7 +1,7 @@
 use super::{
     AuthService, AuthenticatedActor, HostClient, Ipv4Addr, Ipv6Addr, SocketAddr, Target, WAIT,
     call, completed, grant, json, open_session, plugin_open_failure, query, query_result, success,
-    tx_call,
+    tx_call, wait_for_terminal,
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Deserialize;
@@ -244,6 +244,21 @@ pub(super) async fn check(
         if case.name == "directed-broadcast" || case.destination.is_ipv6() {
             let mut invalid = params.clone();
             if case.destination.is_ipv6() {
+                for address in ["ff::1", "ff1::1", "00ff::1", "0FF1::1"] {
+                    let mut wrong_group = params.clone();
+                    wrong_group["transportParams"]["host"] = json!(address);
+                    let request = call(client, "device.open", device, wrong_group);
+                    let accepted =
+                        success(client.request(RpcRequest::Invoke(request)).await.unwrap());
+                    let terminal = wait_for_terminal(client, host, accepted).await;
+                    assert_eq!(terminal.state, OperationState::Failed, "{terminal:?}");
+                    assert_eq!(
+                        terminal.error.unwrap().code,
+                        "INVALID_ARGUMENT",
+                        "{address}"
+                    );
+                }
+                eprintln!("udp_ipv6 rejected_non_groups=4");
                 invalid["transportParams"]["multicastInterface"] = json!("2147483647");
             } else {
                 invalid["transportParams"]["host"] = json!(Ipv4Addr::LOCALHOST);
