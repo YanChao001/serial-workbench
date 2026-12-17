@@ -1910,6 +1910,11 @@ export const zhCN = {
   "workbench.readback.deviceDigest": "设备回读文件 · {bytes}",
   "workbench.firmware.mode": "烧录接口",
   "workbench.firmware.serial": "串口",
+  "workbench.firmware.dfuIdentity":
+    "USB 路径 {path} · 设备地址 {address} · 配置 {configuration} · 接口 {interface} · 备用设置 {alternate} · {memory}",
+  "workbench.firmware.dfuDescriptor": "DFU 存储区描述符",
+  "workbench.firmware.dfuDuplicateSerial":
+    "多台设备共用此序列号，请按 USB 路径核对烧录目标。",
   "workbench.firmware.dfuTarget": "USB 目标",
   "workbench.firmware.dfuSelect": "选择设备",
   "workbench.firmware.dfuScan": "扫描 USB",

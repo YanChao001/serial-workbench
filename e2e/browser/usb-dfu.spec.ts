@@ -135,6 +135,9 @@ for (const terminal of ["succeeded", "cancelled", "unknown"] as const) {
                   request === 1 && !narrow
                     ? []
                     : [
+                        ...(request > 1 && terminal !== "unknown"
+                          ? [{ ...device, path: "1-3.5", deviceAddress: 14 }]
+                          : []),
                         request === 1
                           ? { ...device, serialNumber: "OLD-SCAN" }
                           : device,
@@ -252,10 +255,31 @@ for (const terminal of ["succeeded", "cancelled", "unknown"] as const) {
         );
       await expect(choose).toHaveCount(0);
       await target.click();
-      await expect(page.getByRole("option")).toHaveCount(1);
+      const shared = terminal !== "unknown";
+      await expect(page.getByRole("option")).toHaveCount(shared ? 2 : 1);
+      if (shared) {
+        await page
+          .getByRole("option", { name: "0483:DF11 · 1-3.5 · 306E2D5E3137" })
+          .click();
+        await expect(
+          panel.getByText(/1-3\.5 · (设备地址|Address) 14/),
+        ).toBeVisible();
+        await target.click();
+      }
       await page
         .getByRole("option", { name: "0483:DF11 · 1-3.6 · 306E2D5E3137" })
         .click();
+      const location = /1-3\.6 · (设备地址|Address) 15.*Internal Flash/;
+      const warning =
+        /多台设备共用此序列号|Multiple devices share this serial number/;
+      await expect(panel.getByText(location)).toBeVisible();
+      await expect(panel.getByText(warning)).toHaveCount(shared ? 1 : 0);
+      await panel
+        .getByText(label("DFU 存储区描述符", "DFU memory descriptor"))
+        .click();
+      await expect(
+        panel.locator("code").filter({ hasText: "@Internal Flash" }),
+      ).toHaveText(device.alternateName);
       await choose.click();
       const range = "[0x08000000, 0x08020000)";
       const reviewName = label("确认烧录", "Review flash");
@@ -276,6 +300,9 @@ for (const terminal of ["succeeded", "cancelled", "unknown"] as const) {
         }),
       ).toBeFocused();
       await expect(confirm.getByText(range, { exact: true })).toBeVisible();
+      await expect(confirm).toHaveAccessibleDescription(location);
+      await expect(confirm.getByText(warning)).toHaveCount(shared ? 1 : 0);
+      await expect(confirm.getByText(/1-3\.5/)).toHaveCount(0);
       await page.screenshot({ path: info.outputPath("dfu-confirmation.png") });
       await page.keyboard.press("Escape");
       await expect(review).toBeFocused();

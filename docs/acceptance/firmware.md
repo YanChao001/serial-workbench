@@ -277,6 +277,8 @@ Windows 用固定编译器复现原 `bossac.exe`，以 0.2.0 本地签名包通�
 
 ## Windows USB DFU 目标发现（AUTO-18／XFER-07）
 
+用 `pnpm test:ui e2e/browser/usb-dfu.spec.ts --workers=1` 验证两台同序列号设备。按 USB 路径切换后核对设备地址、配置、接口、备用设置和存储区，展开查看扫描返回的原始描述符。确认框须显示所选路径与重复提示，提交目标与所选设备一致。单台设备不提示重复。这里的序列号来自 DFU 接口，不推断应用固件身份。
+
 从官方 `dfu-util-0.11-binaries.tar.xz` 提取 `win64/dfu-util-static.exe` 和归档的 `COPYING`。发布页 SHA-256 为 `6450de30a7dcd8d8c1273f43f0b153f054fd24d85f7f38296b1ad8edbd2ddb25`。把 `SWB_DFU_UTIL_EXE`、`SWB_DFU_UTIL_COPYING` 和 `SWB_DFU_UTIL_LIBUSB_COPYING` 分别指向提取的可执行文件、归档许可及 libusb 1.0.24 的 `COPYING`。打包器核对三个固定摘要。测试用临时种子，保留来源批准与归档摘要 JSON。 [官方归档](https://sourceforge.net/projects/dfu-util/files/dfu-util-0.11-binaries.tar.xz/download) · [libusb 许可](https://github.com/libusb/libusb/blob/v1.0.24/COPYING) · [参考清单](../../packages/plugin-sdk/examples/reference-dfu-util/manifest.json)
 
 ```sh

@@ -2065,6 +2065,11 @@ export const en = {
   "workbench.readback.deviceDigest": "Device readback file · {bytes}",
   "workbench.firmware.mode": "Flash interface",
   "workbench.firmware.serial": "Serial",
+  "workbench.firmware.dfuIdentity":
+    "USB path {path} · Address {address} · Configuration {configuration} · Interface {interface} · Alt {alternate} · {memory}",
+  "workbench.firmware.dfuDescriptor": "DFU memory descriptor",
+  "workbench.firmware.dfuDuplicateSerial":
+    "Multiple devices share this serial number. Check the USB path before flashing.",
   "workbench.firmware.dfuTarget": "USB target",
   "workbench.firmware.dfuSelect": "Choose device",
   "workbench.firmware.dfuScan": "Scan USB",

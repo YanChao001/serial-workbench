@@ -144,6 +144,26 @@ function UsbDfuSelection({
       ? eraseRange(recipe.profile, address, file.length)
       : undefined;
 
+  const duplicateSerial =
+    target &&
+    targets.some(
+      (item) =>
+        item.serialNumber === target.serialNumber && item.path !== target.path,
+    );
+  const identity = target
+    ? t("workbench.firmware.dfuIdentity", {
+        path: target.path,
+        address: target.deviceAddress,
+        configuration: target.configuration,
+        interface: target.interface,
+        alternate: target.alternateSetting,
+        memory: recipe.profile.memoryName,
+      })
+    : "";
+  const notice = duplicateSerial
+    ? t("workbench.firmware.dfuDuplicateSerial")
+    : "";
+
   function scanUsb() {
     setSelected("");
     void scanTargets(() => hostUsbDfuTargets(generation, host, recipe.probe));
@@ -216,23 +236,45 @@ function UsbDfuSelection({
           <p role="status">{t("workbench.firmware.dfuNoTarget")}</p>
         ) : null)}
       {target && (
-        <FirmwareReview
-          t={t}
-          filePicker={filePicker}
-          address={{
-            label: t("workbench.firmware.dfuAddress"),
-            value: address,
-            onChange: setAddress,
-          }}
-          range={range}
-          addressDigits={8}
-          invalidRange={t("workbench.firmware.dfuInvalidRange")}
-          description={t("workbench.firmware.dfuWarning", {
-            device: labelOf(target),
-          })}
-          includeFileLength
-          start={submit}
-        />
+        <>
+          <div className="grid min-w-0 gap-1 wrap-anywhere text-sm">
+            <p>{identity}</p>
+            {notice && (
+              <p role="status" className="font-medium">
+                {notice}
+              </p>
+            )}
+            <details>
+              <summary className="cursor-pointer">
+                {t("workbench.firmware.dfuDescriptor")}
+              </summary>
+              <code>{target.alternateName}</code>
+            </details>
+          </div>
+          <FirmwareReview
+            t={t}
+            filePicker={filePicker}
+            address={{
+              label: t("workbench.firmware.dfuAddress"),
+              value: address,
+              onChange: setAddress,
+            }}
+            range={range}
+            addressDigits={8}
+            invalidRange={t("workbench.firmware.dfuInvalidRange")}
+            description={[
+              notice,
+              t("workbench.firmware.dfuWarning", {
+                device: labelOf(target),
+              }),
+              identity,
+            ]
+              .filter(Boolean)
+              .join(" ")}
+            includeFileLength
+            start={submit}
+          />
+        </>
       )}
     </div>
   );
