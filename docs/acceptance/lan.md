@@ -18,6 +18,8 @@ Windows 本机验证，Aedes 只监听随机 IPv4 环回端口，未连接真实
 - 0.3.0 起，勾选「使用 SWB v1 来源标记过滤回送」。向发布主题写入 128 KiB，在订阅主题依次回注原消息、两条相同正文但来自另一连接的消息、带对端标记的空正文。应只读到后面三条。无标记、版本错误或正文超限时连接终止。普通模式仍按原始字节收发。
 - 准备受管 Node 和 `SWB_NODE_RUNTIME_TEST_ROOT`，运行 `node scripts/test-mqtt-host.mjs`。隔离 Host 分别使用明文和 TLS，通过插件向 `swb/tx` 发两条二进制消息，对端转发到 `swb/rx`，核对原始字节、消息标识和边界。TLS 用例预置旧值，启用 `ignoreRetained` 后首条 RX 应为本轮对端转发的消息。
 - 同一脚本的第三组为带来源标记的 TLS。代理先原样回送，再以对端标记发送两条相同读数、20,001 字节正文及末条确认样本。每次打开均应读到 4 条消息、5 个 RX 事件和 20,011 字节。重复读数 ID 不同，长消息两片 ID 相同，第二片偏移 16,384。撤权重装后核对新旧连接标记不同，代理日志含 `MQTTS tagged verified connections=2 distinct_origins=2`。[候选 `a46cb84d`](https://github.com/YanChao001/serial-workbench/actions/runs/50165550380) 的 Windows、Linux 和两种 macOS 架构均逐连接通过这些断言，另核对了撤信、旧会话拒写与重新授权。该候选只验证 MQTT 端。
+
+- 双向联测在带标记的 TLS 场景中使用内置 TCP 字节流和本机非回显对端。每次连接先核对上述 20,011 字节完整到达，再从 TCP 送入 `5C`，代理先原样反射再以对端来源回复 `33`。TCP 只能读到 `33`。从 MQTT 端停止后核对 TCP 侧已停止、关会话无尾随字节，重装后重复。日志应含两次 `mqtt bridge stream_received=20011 reverse=1 stopped=true`。此项不覆盖物理串口。
 - `pnpm test:ui e2e/browser/mqtt-transport.spec.ts` 验证中英文表单、窄窗和连接请求。填写 mqtts 地址只验证请求参数。
 
 隔离 Host 使用测试来源签名包，核对安装来源、执行确认、启用和运行时归档摘要一致。TLS 会话收发后撤销该包的执行信任，旧会话再发应返回 `EPOCH_MISMATCH`，缓存与刷新目录均不再列出该设备，代理端在该连接只应收到撤权前的两条消息。[四目标结果](https://github.com/YanChao001/serial-workbench/actions/runs/49982083442)覆盖到此步骤。明文组单独覆盖正常关闭。
