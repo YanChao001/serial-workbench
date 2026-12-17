@@ -1,91 +1,19 @@
 //! 通过隔离 Host 验证本地 ESP 回溯包，原始回执可直接交给桌面解码测试。
 use super::*;
-use std::collections::BTreeMap;
-use support::node_package::{archive, with_metadata};
-
 const PACKAGE: &str = "swb.market.esp-backtrace";
 const ACTION: &str = "swb.market.esp-backtrace.convert";
 const TRACE: &str = "Backtrace: 0x00001014:0x3ffb5030 0x00001040:0x3ffb5050 0x00001054:0x3ffb5070 0x00001014:0x3ffb5090";
 
-async fn install(fixture: &Fixture) -> Digest {
-    let module = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../.cache/plugin-sdk/examples/reference-esp-backtrace/main.js");
-    let files = BTreeMap::from([
-        (
-            "dist/main.mjs".into(),
-            std::fs::read(module).expect("Build the SDK fixture first"),
-        ),
-        (
-            "manifest.json".into(),
-            include_bytes!(
-                "../../../../packages/plugin-sdk/examples/reference-esp-backtrace/manifest.json"
-            )
-            .to_vec(),
-        ),
-        (
-            "LICENSE".into(),
-            include_bytes!("../../../../LICENSE").to_vec(),
-        ),
-        (
-            "NOTICE".into(),
-            include_bytes!("../../../../NOTICE").to_vec(),
-        ),
-    ]);
-    let path = fixture.dir.path().join("esp.zip");
-    std::fs::write(&path, archive(&with_metadata(files, false))).unwrap();
-    let installed = fixture
-        .install_archive(&path, json!({"kind":"local"}))
-        .await;
-    let Some(ActionResult::NodePackageInstalled(receipt)) = installed.result else {
-        panic!("Local installation failed: {installed:?}");
-    };
-    let package = receipt.package;
-    assert_eq!(package.id.as_str(), PACKAGE);
-    assert!(!package.source_verified && !package.enabled && !package.execution_approved);
-    let mut identity = json!({"id":PACKAGE,"archiveSha256":package.archive_sha256});
-    let confirmed = fixture
-        .mutate(
-            &fixture.user,
-            "node.packages.confirmExecutionTrust",
-            identity.clone(),
-            receipt.revision.get(),
-        )
-        .await;
-    let Some(ActionResult::NodePackageChanged(trusted)) = confirmed.result else {
-        panic!("Execution approval failed: {confirmed:?}");
-    };
-    assert!(trusted.package.execution_approved && !trusted.package.enabled);
-    identity["enabled"] = json!(true);
-    let enabled = fixture
-        .mutate(
-            &fixture.client,
-            "node.packages.setEnabled",
-            identity,
-            trusted.revision.get(),
-        )
-        .await;
-    assert_eq!(enabled.state, OperationState::Succeeded, "{enabled:?}");
-    package.archive_sha256
-}
-
 async fn convert(fixture: &Fixture, digest: &Digest, elf: &str, trace: &str) -> Value {
-    let accepted = fixture
-        .invoke(
-            &fixture.client,
-            fixture.call(
-                &fixture.client,
-                &fixture.target,
-                ACTION,
-                json!({"elfSha256":elf,"trace":trace}),
-            ),
-        )
-        .await;
-    let settled = fixture.wait(&fixture.client, &accepted.operation_id).await;
-    assert_eq!(settled.state, OperationState::Succeeded, "{settled:?}");
-    assert!(settled.dependencies.as_ref().is_some_and(|deps| {
-        deps.iter()
-            .any(|dep| dep.id.as_str() == PACKAGE && &dep.digest == digest)
-    }));
+    let settled = local_action(
+        fixture,
+        &fixture.target,
+        PACKAGE,
+        digest,
+        ACTION,
+        json!({"elfSha256":elf,"trace":trace}),
+    )
+    .await;
     fixture.result(&fixture.client, &settled).await
 }
 
@@ -101,7 +29,8 @@ async fn native_node_dynamic_esp_backtrace() {
         serial_workbench_host::device::DeviceService::virtual_opener(),
     )
     .await;
-    let digest = install(&fixture).await;
+    let digest =
+        install_local_example(&fixture, PACKAGE, "reference-esp-backtrace", "main.js").await;
     let mut reports = Vec::new();
     for elf in [
         "96f195b0cb3d0ac9200d054246571787d4ccd2f6e21ce86647904dbfb798bda5",

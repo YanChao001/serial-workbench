@@ -10,6 +10,12 @@ mod reference_theme;
 #[path = "reference_statistics.rs"]
 mod reference_statistics;
 
+#[path = "local_example.rs"]
+mod local_example;
+use local_example::{install_local_example, local_action};
+#[path = "http_push.rs"]
+mod http_push;
+
 #[path = "esp_backtrace.rs"]
 mod esp_backtrace;
 
@@ -427,15 +433,25 @@ async fn dynamic_plugin_parity(definition: ActionSpec) {
 }
 
 async fn visibility(fixture: &Fixture, client: &HostClient, enabled: bool) {
+    target_access(fixture, client, &fixture.target, "content.read", enabled).await;
+}
+
+async fn target_access(
+    fixture: &Fixture,
+    client: &HostClient,
+    target: &Target,
+    permission: &str,
+    enabled: bool,
+) {
     let (action, params) = if enabled {
         (
             "auth.authorize",
-            json!({"clientId":client.attachment().client_id,"permissions":["content.read"],"targets":[fixture.target]}),
+            json!({"clientId":client.attachment().client_id,"permissions":[permission],"targets":[target]}),
         )
     } else {
         (
             "auth.revoke",
-            json!({"actorId":client.attachment().actor_id,"permissions":["content.read"],"targets":[fixture.target]}),
+            json!({"actorId":client.attachment().actor_id,"permissions":[permission],"targets":[target]}),
         )
     };
     let accepted = fixture

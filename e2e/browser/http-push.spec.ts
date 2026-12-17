@@ -9,15 +9,16 @@ const actionId = "swb.market.http-push.post";
 const previewId = "swb.market.http-push.preview";
 const batch = { endEventSeq: "3", sha256: "a".repeat(64), byteCount: 3 };
 
-function receipt(outcome: "preview" | "delivered" | "failed") {
+function receipt(outcome: "preview" | "delivered" | "failed" | "noResponse") {
   const [attempts, status] = {
     preview: [0, 0],
     delivered: [1, 204],
     failed: [2, 503],
+    noResponse: [2, 0],
   }[outcome];
   const bytes = Buffer.from(
     JSON.stringify({
-      outcome,
+      outcome: outcome === "noResponse" ? "failed" : outcome,
       attempts,
       status,
       rxCount: 1,
@@ -126,6 +127,8 @@ test("narrow Chinese push panel rejects an unapproved URL form before dispatch",
   await expect(panel.getByRole("checkbox")).toBeDisabled();
   await preview.click();
   await expect(panel.getByRole("checkbox")).toBeEnabled();
+  await expect(panel).toContainText("本批之后仍有事件");
+  await panel.screenshot({ path: test.info().outputPath("http-backlog.png") });
   await expect(
     panel.getByRole("button", { name: "发送本批接收数据" }),
   ).toBeDisabled();
@@ -213,6 +216,18 @@ test("HTTP push requires consent per batch and advances only after delivery", as
   await expect(consent).toBeEnabled();
   await expect(send).toBeDisabled();
   expect(await calls()).toEqual([preview, post]);
+  await expect(panel).toContainText("More events follow this batch");
+  await page.evaluate(
+    (result) => window.workbenchFixture.setFramingResult(result),
+    receipt("noResponse"),
+  );
+  await consent.check();
+  await send.click();
+  await expect(panel).toContainText("No HTTP response. Attempts: 2");
+  await expect(first).toHaveValue("1");
+  await expect(consent).not.toBeChecked();
+  await expect(send).toBeDisabled();
+  expect(await calls()).toEqual([preview, post, post]);
 
   await page.evaluate(
     (result) => window.workbenchFixture.setFramingResult(result),
@@ -225,5 +240,6 @@ test("HTTP push requires consent per batch and advances only after delivery", as
   await expect(consent).not.toBeChecked();
   await expect(consent).toBeDisabled();
   await expect(send).toBeDisabled();
-  expect(await calls()).toEqual([preview, post, post]);
+  await expect(panel).not.toContainText("More events follow this batch");
+  expect(await calls()).toEqual([preview, post, post, post]);
 });

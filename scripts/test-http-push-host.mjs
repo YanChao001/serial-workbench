@@ -1,0 +1,91 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import { build } from "esbuild";
+
+assert.ok(
+  process.env.SWB_NODE_RUNTIME_TEST_ROOT,
+  "Prepare the fixed Node runtime first",
+);
+
+await build({
+  entryPoints: ["packages/plugin-sdk/examples/reference-http-push/main.ts"],
+  platform: "node",
+  target: "node26",
+  format: "esm",
+  bundle: true,
+  outfile: ".cache/plugin-sdk/examples/reference-http-push/main.mjs",
+});
+
+const requests = [];
+const server = createServer(async (request, response) => {
+  const chunks = [];
+  try {
+    for await (const chunk of request) chunks.push(chunk);
+    requests.push({
+      method: request.method,
+      path: request.url,
+      key: request.headers["idempotency-key"],
+      body: Buffer.concat(chunks),
+    });
+    response.writeHead(requests.length === 1 ? 503 : 204).end();
+  } catch {
+    requests.push(null);
+    response.destroy();
+  }
+});
+server.listen(0, "127.0.0.1");
+await once(server, "listening");
+try {
+  const url = `http://127.0.0.1:${server.address().port}/rx`;
+  const child = spawn(
+    "cargo",
+    [
+      "test",
+      "--locked",
+      "-p",
+      "serial-workbench-host",
+      "--test",
+      "client_parity",
+      "node_plugins::http_push::host_http_push_virtual_rx",
+      "--",
+      "--ignored",
+      "--exact",
+      "--nocapture",
+    ],
+    {
+      env: {
+        ...process.env,
+        SWB_HTTP_PUSH_URL: url,
+        SWB_TEST_HTTP_PUSH_URL: url,
+      },
+      stdio: "inherit",
+      windowsHide: true,
+    },
+  );
+  const [code, signal] = await once(child, "close");
+  assert.equal(code, 0, `HTTP push Host test failed (${signal ?? code})`);
+} finally {
+  const closed = once(server, "close");
+  server.close();
+  server.closeAllConnections();
+  await closed;
+}
+
+assert.equal(requests.length, 2);
+const [first, retry] = requests;
+assert.ok(first);
+assert.deepEqual(retry, first);
+assert.equal(first.method, "POST");
+assert.equal(first.path, "/rx");
+assert.equal(first.key, createHash("sha256").update(first.body).digest("hex"));
+const { events } = JSON.parse(first.body.toString("utf8"));
+const received = Buffer.concat(
+  events.map(({ bytesBase64 }) => Buffer.from(bytesBase64, "base64")),
+);
+assert.deepEqual(received, Buffer.from("SWB-HTTP-test"));
+console.log(
+  "HTTP push verified 503 → 204 with identical body and idempotency key",
+);

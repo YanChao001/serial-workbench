@@ -4593,6 +4593,10 @@ export const en = {
     "HTTP {status} · {rxCount} RX events · {attempts} attempts · Next event {next}",
   "httpPush.empty": "No RX data in this batch. Next event {next}",
   "httpPush.more": "More events remain. Confirm to continue.",
+  "httpPush.backlog":
+    "More events follow this batch. Preview the next batch separately.",
+  "httpPush.noResponse":
+    "No HTTP response. Attempts: {attempts}. Cursor unchanged. Check the receiver before resending.",
   "httpPush.failed":
     "HTTP {status} · {attempts} attempts. Cursor unchanged. Check the receiver before retrying.",
   "httpPush.busy": "Another push is in progress. This batch was not queued.",
