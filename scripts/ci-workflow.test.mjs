@@ -1445,6 +1445,44 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
       "            artifacts/runtime-preflight/worker-isolation/",
     ),
   );
+  assert.ok(ci.includes("          - paired-theme\n"));
+  assert.ok(receiveBuild?.includes("inputs.suite == 'paired-theme'"));
+  const theme = runtime
+    .split(/^ {6}- name: /m)
+    .find((step) => step.includes("if: inputs.suite == 'paired-theme'"));
+  assert.ok(theme);
+  assert.ok(
+    theme.includes(
+      "pnpm exec tsc -p packages/plugin-sdk/tsconfig.fixture.json",
+    ),
+  );
+  assert.doesNotMatch(theme, /pnpm build/);
+  const fullTheme = job("rust")
+    .split("node_transport::paired_browser_opens_installed_pipe")[1]
+    ?.split("native_macos_")[0];
+  assert.ok(fullTheme);
+  for (const [step, directory] of [
+    [theme, "runtime-preflight"],
+    [fullTheme, "node-runtime"],
+  ]) {
+    assert.ok(step.includes("output=artifacts/" + directory + "/paired-theme"));
+    assert.match(step, /git rev-parse HEAD.*source\.txt/);
+    assert.ok(
+      step.includes(
+        "cargo test --locked -p serial-workbench-host --test client_parity node_plugins::reference_theme::paired_browser_tracks_signed_theme_lifecycle -- --ignored --exact --nocapture",
+      ),
+    );
+    for (const marker of [
+      "test result: ok. 1 passed; 0 failed",
+      "paired_theme phase=revoked",
+      "paired_theme phase=restored",
+    ])
+      assert.ok(step.includes("grep -F '" + marker + '\' "$output/host.log"'));
+  }
+  assert.ok(
+    runtime.includes("            artifacts/runtime-preflight/paired-theme/"),
+  );
+  assert.ok(ci.includes("            artifacts/node-runtime/paired-theme/"));
   const rules = runtime
     .split(/^ {6}- name: /m)
     .find((step) => step.includes("if: inputs.suite == 'rule-sqlite'"));
@@ -2098,6 +2136,7 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     "connection-presets",
     "firmware-symbols",
     "rule-sqlite",
+    "paired-theme",
     "worker-isolation",
     "sqlite-startup",
     "host-signed-t06",
@@ -2117,6 +2156,7 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
       "connection-presets",
       "firmware-symbols",
       "rule-sqlite",
+      "paired-theme",
       "worker-isolation",
       "sqlite-startup",
       "host-signed-t06",
