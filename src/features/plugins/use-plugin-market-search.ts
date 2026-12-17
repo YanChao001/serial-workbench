@@ -43,15 +43,11 @@ export function usePluginMarketSearch(generation: string) {
       );
       if (waiting.signal.aborted) return;
       if (continuation && read.catalogDigest !== continuation.catalogDigest) {
-        setPage(undefined);
-        setError(
-          new HostRequestError({
-            code: "REVISION_CONFLICT",
-            message: "Market catalog changed",
-            retryable: true,
-          }),
-        );
-        return;
+        throw new HostRequestError({
+          code: "REVISION_CONFLICT",
+          message: "Market catalog changed",
+          retryable: true,
+        });
       }
       setPage(
         continuation
@@ -62,9 +58,13 @@ export function usePluginMarketSearch(generation: string) {
       if (!waiting.signal.aborted) {
         if (
           reason instanceof HostRequestError &&
-          reason.code === "REVISION_CONFLICT"
-        )
+          (reason.code === "REVISION_CONFLICT" ||
+            reason.code === "INTEGRITY_FAILED" ||
+            reason.code === "INVALID_ARGUMENT")
+        ) {
           setPage(undefined);
+          setOpenId(undefined);
+        }
         setError(reason);
       }
     } finally {

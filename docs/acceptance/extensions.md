@@ -37,6 +37,19 @@ cargo test --locked -p serial-workbench-host --test client_parity native_node_dy
 
 这组通过官方 MCP SDK 和实际 CLI 检查公开目录、动作/查询、重放、结果读取与窄撤权，不替代 GUI、隔离视图或真实 MCP 产品客户端。
 
+### 完整性与认证分离（SEC-10）
+
+Windows x64 使用测试目录、临时身份和回环验证以下三类拒绝，软件验收通过。独立发行签名与真实设备另验。Rust 用例均在根目录执行 `cargo test --locked -p serial-workbench-host` 加表内参数。
+
+| 失败场景                  | 复验入口                                                                                                | 结果                                                                                     |
+| ------------------------- | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| RTU 分片跨页且 CRC 错一位 | `node --test --test-name-pattern "split CRC failure" scripts/modbus-live-slave.test.mjs`                | `frame.crc`，坏帧不改寄存器也不回复，同页下一帧正常                                      |
+| 市场目录签名错一位        | `--test marketplace marketplace_rejects_wrong_signature_identity_invalid_metadata_and_time -- --exact`  | 原文、公钥和编码不变，拒绝原因是 `INTEGRITY_FAILED / catalogSignature`，恢复原签名后通过 |
+| 包来源或公钥不符          | `--test node_packages rejects_unknown_source_wrong_key_missing_signature_and_weak_key -- --exact`       | `PERMISSION_DENIED`，本地导入不能自动获得来源信任                                        |
+| 局域网双向指纹不符        | `--lib lan::tests::wrong_keys_and_incompatible_protocol_are_rejected_before_server_delivery -- --exact` | 交付请求前拒绝，`LAN_AUTHENTICATION_FAILED` 与 `LAN_PROTOCOL_MISMATCH` 分开              |
+
+运行 `pnpm test:ui e2e/browser/plugins.spec.ts -g "market" --workers=1`。首次搜索遇目录标识不符、翻页遇签名错误时显示对应提示，清空旧结果和续页入口，不展示内部错误。修复来源后重新搜索可恢复。
+
 ### 宿主市场目录与归档（FUT-07）
 
 从仓库根运行 `cargo test --locked -p serial-workbench-host --test marketplace`。初始化 `marketplace/` 并将固定 Node 26.13.0 放到 `PATH` 后，用 `-- --include-ignored` 同时运行独立市场签发互通。测试使用隔离 Host 存储和临时目录，不需要公网服务。核对签名覆盖原始字节、目录身份与公钥、有效期、序号并发和重启后的回退拒绝。搜索核对兼容版本顺序、中文与全角检索、评分时间和公开讨论出处。

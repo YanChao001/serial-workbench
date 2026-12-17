@@ -14,6 +14,16 @@ export const zhCN = {
   "plugins.market.searching": "正在搜索插件市场…",
   "plugins.noMatches": "没有符合条件的插件。",
   "plugins.market.unconfigured": "此 Host 尚未配置市场来源。",
+  "plugins.market.badSignature": "市场目录签名验证失败，请核对来源及其公钥。",
+  "plugins.market.wrongCatalog":
+    "市场目录标识与配置的来源不符，请核对目录地址。",
+  "plugins.market.invalidTime":
+    "市场目录未生效或已过期，请核对系统时间或更新目录。",
+  "plugins.market.rollback":
+    "市场目录与已验证的版本冲突，请确认来源提供的是最新目录。",
+  "plugins.market.wrongPackage":
+    "下载的插件包与市场目录不符，请刷新目录后再安装。",
+  "plugins.market.verificationFailed": "市场校验失败，请核对已配置的来源。",
   "plugins.market.searchError": "无法读取市场，请重新搜索。",
   "plugins.market.changed": "目录已变更，请重新搜索以获取当前版本。",
   "plugins.market.rating": "{score} / 5（{count}）",

@@ -587,6 +587,7 @@ export async function seedWorkbenchFixture(
       market?: {
         first: NodeMarketSearchResult;
         next: NodeMarketSearchResult;
+        searchFailure?: { onRead: number; error: HostError };
         holdInstall?: boolean;
       };
     };
@@ -2833,6 +2834,8 @@ export async function seedWorkbenchFixture(
                 };
               const params = args.params as NodeMarketSearchParams;
               fixture.marketReads.push(params);
+              if (market.searchFailure?.onRead === fixture.marketReads.length)
+                throw market.searchFailure.error;
               if (params.after) {
                 if (
                   params.after !== market.first.nextAfter ||

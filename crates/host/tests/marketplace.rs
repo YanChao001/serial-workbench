@@ -471,6 +471,23 @@ fn marketplace_rejects_wrong_signature_identity_invalid_metadata_and_time() {
     let baseline = document("1", releases());
     let bytes = serde_json::to_vec(&baseline).unwrap();
     let signature = proof(&key, &bytes);
+    // 保持目录原文、公钥和签名编码不变，仅破坏签名字节。
+    let mut altered = STANDARD.decode(&signature).unwrap();
+    altered[0] ^= 1;
+    let rejected = VerifiedMarketCatalog::accept(
+        &store,
+        &trust(&key),
+        &bytes,
+        &STANDARD.encode(altered),
+        time(NOW),
+    )
+    .unwrap_err();
+    assert_eq!(rejected.code, "INTEGRITY_FAILED");
+    let details = serde_json::to_value(rejected.details).unwrap();
+    assert_eq!(details["component"], "marketplace");
+    assert_eq!(details["reason"], "catalogSignature");
+    VerifiedMarketCatalog::accept(&store, &trust(&key), &bytes, &signature, time(NOW)).unwrap();
+
     let mut changed = bytes.clone();
     changed.push(b'\n');
     let foreign_key = SigningKey::from_bytes(&[34; 32]);

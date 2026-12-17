@@ -224,6 +224,73 @@ for (const language of ["en", "zh"] as const) {
   });
 }
 
+for (const [reason, message] of [
+  ["catalogSignature", "The market catalog signature could not be verified."],
+  ["catalogIdentity", "The market catalog ID does not match"],
+] as const) {
+  test(`market verification explains ${reason} and recovers on retry`, async ({
+    page,
+  }) => {
+    const plugin = terminalMarket();
+    const continuation = reason === "catalogSignature";
+    const diagnostic = "Internal market verification diagnostic";
+    await seedWorkbenchFixture(page, {
+      backgroundIntensity: 0,
+      plugin: {
+        ...plugin,
+        market: {
+          ...plugin.market,
+          searchFailure: {
+            onRead: continuation ? 2 : 1,
+            error: {
+              code: "INTEGRITY_FAILED",
+              message: diagnostic,
+              retryable: false,
+              details: { component: "marketplace", reason },
+            },
+          },
+        },
+      },
+    });
+    await page.goto("./#/plugins");
+    await page.getByRole("tab", { name: "Plugin market" }).click();
+    const input = page.getByRole("searchbox", { name: "Search plugins" });
+    const card = page.getByRole("button", { name: /Serial Terminal Market/ });
+    const notice = page.getByText(message);
+    await input.fill("terminal");
+    await input.press("Enter");
+    if (continuation) {
+      await expect(card).toBeVisible();
+      await page.getByRole("button", { name: "Load more" }).click();
+    }
+    await expect(notice).toBeVisible();
+    await expect(page.getByText(diagnostic)).toHaveCount(0);
+    await expect(page.getByText(reason)).toHaveCount(0);
+    await expect(card).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(
+      0,
+    );
+    await input.press("Enter");
+    await expect(card).toBeVisible();
+    await expect(notice).toHaveCount(0);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.marketReads),
+    ).toEqual([
+      { text: "terminal" },
+      ...(continuation
+        ? [
+            {
+              text: "terminal",
+              after: terminalManifest.id,
+              catalogDigest: plugin.market.first.catalogDigest,
+            },
+          ]
+        : []),
+      { text: "terminal" },
+    ]);
+  });
+}
+
 test("market searches, cites ratings, binds pagination and installs the selected release", async ({
   page,
 }, testInfo) => {
