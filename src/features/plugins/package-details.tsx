@@ -22,12 +22,12 @@ import { useNativeResource } from "@/hooks/use-native-resource";
 import { useI18n } from "@/providers/i18n";
 import type { HostConnection } from "@/lib/host-client";
 import type { LocalNodeIntent } from "@/lib/tauri";
+import { PermissionDetails } from "./permission-details";
 import { PluginNotice } from "./plugin-error";
 import { pluginDescription, pluginName } from "./plugin-card";
 import { PluginViewLauncher } from "./plugin-view-launcher";
 import { alignXyAction, statisticsPackage } from "./xy-analysis-model";
 import {
-  permissionLabels,
   queryNode,
   readNodeInstallation,
   type Confirmation,
@@ -220,7 +220,10 @@ export function PackageDetails({
         </p>
       ) : null}
       {manifest && !error ? (
-        <ExtensionSummary key={archiveSha256} manifest={manifest} />
+        <div className="space-y-2" key={archiveSha256}>
+          <ExtensionSummary manifest={manifest} />
+          <PermissionDetails permissions={manifest.permissions} />
+        </div>
       ) : null}
       {!data && loading ? (
         <p role="status" className="text-sm text-muted-foreground">
@@ -382,7 +385,7 @@ export function PackageDetails({
                   description: "plugins.confirmExecutionDescription",
                   identity,
                   source: sourceLabel,
-                  permissions: permissionLabels(manifest.permissions),
+                  permissions: manifest.permissions,
                   intent: {
                     kind: "confirmExecutionTrust",
                     expectedRevision: revision,

@@ -70,6 +70,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PluginMarket } from "@/features/plugins/plugin-market";
 import { usePluginMarketSearch } from "@/features/plugins/use-plugin-market-search";
+import { PermissionReview } from "@/features/plugins/permission-details";
 import { PackageDetails } from "@/features/plugins/package-details";
 import { SourceForm } from "@/features/plugins/source-form";
 import {
@@ -887,15 +888,8 @@ const PluginManager = memo(function PluginManager({
                 {t(confirmation.description)}
               </DialogDescription>
             </DialogHeader>
-            {confirmation.permissions?.length ? (
-              <div className="space-y-2 rounded-lg bg-muted/60 p-3 text-sm">
-                <p className="font-medium">{t("plugins.permissions")}</p>
-                <ul className="list-disc space-y-1 ps-4 text-muted-foreground">
-                  {confirmation.permissions.map((key) => (
-                    <li key={key}>{t(key)}</li>
-                  ))}
-                </ul>
-              </div>
+            {confirmation.permissions ? (
+              <PermissionReview permissions={confirmation.permissions} />
             ) : null}
             <DialogFooter>
               <DialogCancel>{t("common.cancel")}</DialogCancel>

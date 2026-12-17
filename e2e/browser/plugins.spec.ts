@@ -773,6 +773,80 @@ test("a denied package query leaves built-in commands usable and drops previous 
   ).toBeVisible();
 });
 
+async function checkPermissionDetails(
+  dialog: Locator,
+  label: string,
+  permissions: NodePackageInstallation["manifest"]["permissions"],
+) {
+  const details = dialog.locator("details").filter({
+    has: dialog.page().getByText(label, { exact: true }),
+  });
+  const summary = details.locator(":scope > summary");
+  await expect(summary).toHaveText(label);
+  await expect(details.locator("code")).toHaveCount(0);
+  await summary.press("Enter");
+  for (const group of permissions.hostApi) {
+    const targets = group.targetKinds.join(", ");
+    const grants = group.permissions.join(", ");
+    const scope = details.locator("dd").filter({ hasText: grants });
+    await expect(scope.locator("code")).toHaveText([targets, grants]);
+    await expect(scope).toBeVisible();
+  }
+  for (const values of [
+    permissions.executionPurposes,
+    permissions.externalTools,
+  ]) {
+    if (values.length)
+      await expect(
+        details.getByText(values.join(", "), { exact: true }),
+      ).toBeVisible();
+  }
+  expect(
+    await details.evaluate(
+      (element) => element.scrollWidth - element.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(1);
+  await summary.press("Space");
+  await expect(summary).toBeFocused();
+  await expect(details.locator("code")).toHaveCount(0);
+}
+
+test("permission details show the external tool before plugin trust", async ({
+  page,
+}) => {
+  const manifest: unknown = JSON.parse(
+    readFileSync(
+      new URL(
+        "../../packages/plugin-sdk/examples/reference-esptool/manifest.json",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  );
+  if (!validateNodePackageManifest(manifest))
+    throw new Error("Invalid esptool manifest");
+  const plugin = terminalPlugin();
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    plugin: {
+      ...plugin,
+      initiallyInstalled: true,
+      installation: { ...plugin.installation, manifest },
+    },
+  });
+  await page.goto("./#/plugins");
+  await page.getByRole("button", { name: /Espressif Firmware Flash/ }).click();
+  const dialog = page.getByRole("dialog", { name: manifest.displayName });
+  await checkPermissionDetails(
+    dialog,
+    "Permission details",
+    manifest.permissions,
+  );
+  await expect(
+    dialog.getByRole("button", { name: "Trust this plugin" }),
+  ).toBeVisible();
+});
+
 test("declared view and backend stay read-only on a narrow untrusted plugin card", async ({
   page,
 }, info) => {
@@ -785,6 +859,11 @@ test("declared view and backend stay read-only on a narrow untrusted plugin card
   await page.goto("./#/plugins");
   await page.getByRole("button", { name: /Serial Monitor/ }).click();
   const dialog = page.getByRole("dialog", { name: /Serial Monitor/ });
+  await checkPermissionDetails(
+    dialog,
+    "权限声明明细",
+    terminalManifest.permissions,
+  );
   const details = dialog
     .locator("details")
     .filter({ hasText: "声明的扩展与入口" });
@@ -945,6 +1024,11 @@ test("install, trust and enable a plugin without exposing internal identifiers",
   await expect(
     trust.getByText(/access files and the network and start programs/),
   ).toBeVisible();
+  await checkPermissionDetails(
+    trust,
+    "Permission details",
+    terminalManifest.permissions,
+  );
   for (const technicalText of [
     archiveSha256,
     publicKeySha256,
