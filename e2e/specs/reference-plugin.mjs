@@ -3,6 +3,8 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { browser, $ } from "@wdio/globals";
 import { navigate } from "../helpers.mjs";
+import { nativeValue } from "../settings.mjs";
+import { hostRetry, listRetry } from "../plugin-recovery-locators.ts";
 
 const execute = promisify(execFile);
 
@@ -91,20 +93,35 @@ export async function showPluginDetails(name) {
 export async function installPlugin(
   fixture,
   selectFile = click,
-  { opensView = true, permission } = {},
+  { opensView = true, permission, expectedHost } = {},
 ) {
   const field = (suffix) => $(`[role='dialog'] input[id$='-${suffix}']`);
   await navigate("/plugins");
-  const manage = button("Manage sources");
-  const retry = $("button[aria-label='Retry']");
+  // Reconnecting the Host and refreshing its plugin catalog have distinct retry controls.
+  const ready = async () => {
+    const manage = button("Manage sources");
+    return (await manage.isDisplayed()) && (await manage.isEnabled());
+  };
   await browser.waitUntil(
     async () =>
-      (await retry.isDisplayed()) ||
-      ((await manage.isDisplayed()) && (await manage.isEnabled())),
-    { timeoutMsg: "The plugin list did not settle before source management" },
+      (await $(hostRetry).isDisplayed()) ||
+      (await $(listRetry).isDisplayed()) ||
+      ready(),
+    { timeoutMsg: "The plugin page did not settle after Host attachment" },
   );
-  if (await retry.isDisplayed()) await click(retry);
-  await click(manage);
+  if (await $(hostRetry).isDisplayed()) await click($(hostRetry));
+  await browser.waitUntil(
+    async () => (await $(listRetry).isDisplayed()) || ready(),
+    { timeoutMsg: "The plugin list did not settle after reconnecting" },
+  );
+  if (await $(listRetry).isDisplayed()) await click($(listRetry));
+  await button("Manage sources").waitForEnabled();
+  if (expectedHost) {
+    const { attachment } = await nativeValue("host_attachment");
+    assert.equal(attachment.hostId, expectedHost.hostId);
+    assert.equal(attachment.instanceEpoch, expectedHost.instanceEpoch);
+  }
+  await click(button("Manage sources"));
   await field("source").setValue(fixture.source);
   await field("key").setValue(fixture.keyId);
   await field("public").setValue(fixture.publicKeyHex);

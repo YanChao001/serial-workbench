@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { $, browser } from "@wdio/globals";
 import { fileSha256 } from "../../scripts/artifact-lib.mjs";
 import { navigate, ready } from "../helpers.mjs";
-import { hostQuery, nativeValue } from "../settings.mjs";
+import { hostQuery } from "../settings.mjs";
 import { selectNativeFile } from "./native-file-picker.mjs";
 import { byText, click, installPlugin } from "./reference-plugin.mjs";
 import { openWorkspaceMenuItem } from "./workbench.mjs";
@@ -69,10 +69,10 @@ export async function saveReplayMdf4(directory) {
   const { restart } = JSON.parse(
     readFileSync(join(directory, "chart-window.json"), "utf8"),
   );
-  const { attachment } = await nativeValue("host_attachment");
-  assert.equal(attachment.hostId, restart.hostId);
-  assert.equal(attachment.instanceEpoch, restart.instanceEpoch);
-  await installPlugin(fixture, selectNativeFile, { opensView: false });
+  await installPlugin(fixture, selectNativeFile, {
+    opensView: false,
+    expectedHost: restart,
+  });
   await navigate("/");
   const opened = await selectNativeFile(
     await openWorkspaceMenuItem("Open replay"),
