@@ -5,12 +5,35 @@ import { seedWorkbenchFixture } from "./workbench.fixture";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 
+function sha256(image: Buffer) {
+  return createHash("sha256").update(image).digest("hex");
+}
+
 async function firmwareImage(sample: string) {
   const image = Buffer.from(
     await readFile(`scripts/fixtures/${sample}.base64`, "utf8"),
     "base64",
   );
-  return { image, digest: createHash("sha256").update(image).digest("hex") };
+  return { image, digest: sha256(image) };
+}
+
+function markLineTableCompressed(image: Buffer) {
+  const copy = Buffer.from(image);
+  // symbol-demo is ELF32 little-endian. Resolve the section by its name.
+  const sections = copy.readUInt32LE(32);
+  const stride = copy.readUInt16LE(46);
+  const count = copy.readUInt16LE(48);
+  const names = copy.readUInt32LE(
+    sections + copy.readUInt16LE(50) * stride + 16,
+  );
+  for (let i = 0; i < count; i++) {
+    const header = sections + i * stride;
+    const name = names + copy.readUInt32LE(header);
+    if (copy.toString("ascii", name, name + 12) !== ".debug_line\0") continue;
+    copy.writeUInt32LE(copy.readUInt32LE(header + 8) | 0x800, header + 8);
+    return copy;
+  }
+  throw new Error("Missing .debug_line in symbol-demo");
 }
 
 for (const [language, sample] of [
@@ -140,6 +163,32 @@ for (const [language, sample] of [
     await decode.click();
     await expect(rows).toHaveCount(fromFile.length);
     expect(await rows.allTextContents()).toEqual(fromFile);
+
+    if (language === "zh") {
+      const compressed = markLineTableCompressed(image);
+      await (
+        await choose(t["symbols.elf"])
+      ).setFiles({
+        name: "compressed.elf",
+        mimeType: "application/octet-stream",
+        buffer: compressed,
+      });
+      await expect(rows).toHaveCount(0);
+      await decode.click();
+      await expect(alert).toContainText(t["symbols.mismatch"]);
+      await expect(rows).toHaveCount(0);
+      await decodeRecord(sha256(compressed));
+      await expect(dialog.getByText(t["symbols.unsupported"])).toBeVisible();
+      await expect(rows).toHaveCount(fromFile.length);
+      await expect(rows.nth(1)).toContainText("increment +0x14");
+      await expect(rows.nth(1).getByRole("cell").last()).toHaveText(
+        t["symbols.unknown"],
+      );
+      await expect(dialog).not.toContainText("symbol-demo.c:");
+      await dialog.screenshot({
+        path: info.outputPath("symbols-fallback.png"),
+      });
+    }
 
     await (
       await choose(t["symbols.elf"])

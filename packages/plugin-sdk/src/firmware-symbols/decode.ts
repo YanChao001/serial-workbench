@@ -3,7 +3,7 @@ import { sourceLines } from "./dwarf-lines.ts";
 
 export const imageLimit = 64 * 1024 * 1024;
 export const reportLimit = 16 * 1024;
-export const decoderVersion = "ELF32 / DWARF 2–5 · v2";
+export const decoderVersion = "ELF32 / DWARF 2–5 · v3";
 
 export type DecodedAddress = {
   address: string;
@@ -78,7 +78,11 @@ export async function decodeFirmware(
   return {
     actual,
     version: decoderVersion,
-    lines: locations ? "ok" : elf.debugLine ? "unsupported" : "missing",
+    lines: locations
+      ? "ok"
+      : elf.debugLine === undefined
+        ? "missing"
+        : "unsupported",
     rows: input.addresses.map((address, index) => {
       const pc = addresses[index]!;
       return {

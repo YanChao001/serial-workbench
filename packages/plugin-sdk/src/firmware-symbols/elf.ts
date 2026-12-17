@@ -14,7 +14,8 @@ export function readElf(
   addresses: readonly number[],
 ): StringSections & {
   symbols: Map<number, Match>;
-  debugLine?: Uint8Array;
+  // undefined 表示没有行表，null 表示存在但不能可靠读取。
+  debugLine?: Uint8Array | null;
 } {
   const data = new DataView(image.buffer, image.byteOffset, image.byteLength);
   const u16 = (at: number) => data.getUint16(at, true);
@@ -78,20 +79,21 @@ export function readElf(
   check(pcs.every((pc) => Number.isInteger(pc) && pc >= 0 && pc <= 0xffffffff));
   const symbols = new Map<number, Match>();
   const sectionName = strings(u16(50));
-  let debugLine: Uint8Array | undefined;
+  let debugLine: Uint8Array | null | undefined;
   const stringsByName: StringSections = {};
   let remaining = 500_000;
   let hits = 65_536;
   for (const section of sections) {
     const name = sectionName(section.name);
     if (name === ".debug_line" || name === ".zdebug_line") {
-      check(
-        !debugLine &&
-          name === ".debug_line" &&
-          section.kind === 1 &&
-          !(section.flags & 0x800),
-      );
-      debugLine = image.subarray(section.offset, section.offset + section.size);
+      debugLine =
+        debugLine === undefined &&
+        name === ".debug_line" &&
+        section.kind === 1 &&
+        section.size > 0 &&
+        !(section.flags & 0x800)
+          ? image.subarray(section.offset, section.offset + section.size)
+          : null;
     }
     if (
       (name === ".debug_line_str" || name === ".debug_str") &&
@@ -153,5 +155,5 @@ export function readElf(
       }
     }
   }
-  return debugLine ? { symbols, debugLine, ...stringsByName } : { symbols };
+  return { symbols, debugLine, ...stringsByName };
 }
