@@ -98,6 +98,7 @@ function adapter(t, endpoint) {
     signal = t.signal,
     retries = 1,
     instanceEpoch = host.instanceEpoch,
+    session = target,
     preview = false,
     batch,
   } = {}) => {
@@ -105,7 +106,7 @@ function adapter(t, endpoint) {
     if (!preview) params.retries = retries;
     if (batch !== undefined) params.batch = batch;
     const result = await (preview ? previewPage : post)(
-      { ...host, instanceEpoch, target, params },
+      { ...host, instanceEpoch, target: session, params },
       { streams: { read }, signal },
     );
     const validate = preview ? validPreview : validOutput;
@@ -363,37 +364,89 @@ test("missing or different HTTP destinations are rejected before reading RX", as
   assert.deepEqual(requests, []);
 });
 
-test("receiver backpressure stops retries without advancing the confirmed batch or holding the lock", async (t) => {
+for (const status of [429, 503]) {
+  test(`HTTP ${status} pauses posts across sessions while previews remain available`, async (t) => {
+    const { url, requests } = await receiver(t, (res) => {
+      const wait =
+        status === 429 ? "60" : new Date(Date.now() + 60000).toUTCString();
+      res.writeHead(status, { "Retry-After": wait }).end();
+    });
+    const push = adapter(t, url);
+    const { batch } = await push({ preview: true });
+    const failed = await push({ batch, retries: 3 });
+    assert.equal(failed.outcome, "failed");
+    assert.equal(failed.attempts, 1);
+    assert.equal(failed.status, status);
+    assert.equal(failed.nextEventSeq, "1");
+    assert.ok(failed.retryAfterSeconds > 0 && failed.retryAfterSeconds <= 60);
+    if (status === 429) assert.equal(failed.retryAfterSeconds, 60);
+    const session = { ...target, id: "other", sessionId: "other" };
+    const read = async () => ({
+      ...page,
+      events: page.events.map((event) => ({
+        ...event,
+        sessionId: session.sessionId,
+      })),
+    });
+    const preview = await push({ preview: true, session, read });
+    assert.equal(preview.outcome, "preview");
+    assert.notEqual(preview.batch.sha256, batch.sha256);
+    assert.ok(
+      preview.retryAfterSeconds > 0 &&
+        preview.retryAfterSeconds <= failed.retryAfterSeconds,
+    );
+    for (const input of [{ batch }, { session, read, batch: preview.batch }]) {
+      const blocked = await push({ ...input, retries: 0 });
+      assert.equal(blocked.outcome, "cooldown");
+      assert.equal(blocked.status, 0);
+      assert.equal(blocked.attempts, 0);
+      assert.equal(blocked.rxCount, 0);
+      assert.equal(blocked.nextEventSeq, "1");
+      assert.ok(
+        blocked.retryAfterSeconds > 0 &&
+          blocked.retryAfterSeconds <= preview.retryAfterSeconds,
+      );
+    }
+    assert.equal(requests.length, 1);
+  });
+}
+
+test("expiry does not enqueue a POST and allows an explicit retry of the same batch", async (t) => {
   const { url, requests } = await receiver(t, (res, count) => {
-    if (count === 1) res.writeHead(429, { "Retry-After": "60" }).end();
-    else if (count === 2)
-      res
-        .writeHead(503, {
-          "Retry-After": new Date(Date.now() + 60000).toUTCString(),
-        })
-        .end();
-    else if (count === 3)
-      res.writeHead(503, { "Retry-After": "invalid" }).end();
-    else if (count === 4) res.writeHead(503, { "Retry-After": "0" }).end();
+    if (count === 1) res.writeHead(429, { "Retry-After": "1" }).end();
     else res.writeHead(204).end();
   });
   const push = adapter(t, url);
-  const { batch } = await push({ preview: true, retries: 0 });
-  for (const status of [429, 503, 503]) {
-    const result = await push({ batch, retries: 3 });
-    assert.equal(result.outcome, "failed");
-    assert.equal(result.attempts, 1);
-    assert.equal(result.status, status);
-    assert.equal(result.nextEventSeq, "1");
-    if (requests.length === 1) assert.equal(result.retryAfterSeconds, 60);
-    else if (requests.length === 2)
-      assert.ok(result.retryAfterSeconds > 0 && result.retryAfterSeconds <= 60);
-    else assert.equal(result.retryAfterSeconds, undefined);
-  }
+  const { batch } = await push({ preview: true });
+  assert.equal((await push({ batch, retries: 0 })).retryAfterSeconds, 1);
+  await new Promise((resolve) => setTimeout(resolve, 1100));
+  const preview = await push({ preview: true });
+  assert.equal(preview.retryAfterSeconds, undefined);
+  assert.deepEqual(preview.batch, batch);
+  assert.equal(requests.length, 1);
+  const delivered = await push({ batch });
+  assert.equal(delivered.outcome, "delivered");
+  assert.equal(delivered.nextEventSeq, "3");
+  assert.equal(requests.length, 2);
+  assert.deepEqual(requests[1], requests[0]);
+});
+
+test("invalid Retry-After stops automatic retries but zero permits normal backoff", async (t) => {
+  const { url, requests } = await receiver(t, (res, count) => {
+    if (count === 1) res.writeHead(503, { "Retry-After": "invalid" }).end();
+    else if (count === 2) res.writeHead(503, { "Retry-After": "0" }).end();
+    else res.writeHead(204).end();
+  });
+  const push = adapter(t, url);
+  const { batch } = await push({ preview: true });
+  const failed = await push({ batch, retries: 3 });
+  assert.equal(failed.outcome, "failed");
+  assert.equal(failed.attempts, 1);
+  assert.equal(failed.retryAfterSeconds, undefined);
   const result = await push({ batch, retries: 1 });
   assert.equal(result.outcome, "delivered");
   assert.equal(result.attempts, 2);
-  assert.equal(requests.length, 5);
+  assert.equal(requests.length, 3);
   for (const request of requests) assert.deepEqual(request, requests[0]);
 });
 

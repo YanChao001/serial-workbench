@@ -22,7 +22,12 @@ import {
   maxEvents,
   validEndpoint,
 } from "../../../packages/plugin-sdk/examples/reference-http-push/endpoint.ts";
-import { findRxBatch, previewPages, type RxPreview } from "./http-push-preview";
+import {
+  retrySeconds,
+  findRxBatch,
+  previewPages,
+  type RxPreview,
+} from "./http-push-preview";
 import { readAnalysisReport } from "./analysis-report";
 
 type Props = { hostId: string; archiveSha256: string };
@@ -129,6 +134,10 @@ function PushForm({
     confirm(false);
     setMessage("");
   }
+  function waitForReceiver(seconds: number) {
+    setRetry({ url, until: performance.now() + seconds * 1000 });
+    setRemaining(seconds);
+  }
   async function submit() {
     if (!ready || (preview && (!confirmed || waiting)) || pending.current)
       return;
@@ -160,6 +169,7 @@ function PushForm({
         if (found.outcome === "preview") {
           setCursor(found.cursor);
           setPreview(found.preview);
+          if (found.retryAfterSeconds) waitForReceiver(found.retryAfterSeconds);
           if (found.cursor !== cursor)
             setMessage(
               t("httpPush.skipped", { start: cursor, end: found.cursor }),
@@ -240,21 +250,21 @@ function PushForm({
         rxCount === preview.rxCount &&
         (status === 0 || status >= 300 || (status >= 100 && status < 200))
       ) {
-        const seconds = report.retryAfterSeconds;
-        if (
-          status !== 0 &&
-          typeof seconds === "number" &&
-          Number.isSafeInteger(seconds) &&
-          seconds > 0
-        ) {
-          setRetry({ url, until: performance.now() + seconds * 1000 });
-          setRemaining(seconds);
-        }
+        if (status !== 0 && report.retryAfterSeconds !== undefined)
+          waitForReceiver(retrySeconds(report.retryAfterSeconds));
         setMessage(
           status === 0
             ? t("httpPush.noResponse", { attempts })
             : t("httpPush.failed", { status, attempts }),
         );
+      } else if (
+        outcome === "cooldown" &&
+        !attempts &&
+        !status &&
+        !rxCount &&
+        nextEventSeq === cursor
+      ) {
+        waitForReceiver(retrySeconds(report.retryAfterSeconds));
       } else if (outcome === "busy" && !attempts && nextEventSeq === cursor)
         setMessage(t("httpPush.busy"));
       else if (outcome === "gap" && nextEventSeq === cursor) {

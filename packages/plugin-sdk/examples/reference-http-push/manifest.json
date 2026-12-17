@@ -1,7 +1,7 @@
 {
   "schemaVersion": "0.1",
   "id": "swb.market.http-push",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "displayName": "HTTP Push",
   "description": "Post one bounded batch of received serial data to an approved endpoint",
   "license": "Apache-2.0",
@@ -76,7 +76,14 @@
           "properties": {
             "outcome": {
               "type": "string",
-              "enum": ["delivered", "failed", "empty", "busy", "gap"]
+              "enum": [
+                "delivered",
+                "cooldown",
+                "failed",
+                "empty",
+                "busy",
+                "gap"
+              ]
             },
             "retryAfterSeconds": {
               "type": "integer",
@@ -153,6 +160,11 @@
             "outcome": {
               "type": "string",
               "enum": ["preview", "empty", "busy", "gap"]
+            },
+            "retryAfterSeconds": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
             },
             "attempts": {
               "type": "integer",

@@ -36,7 +36,8 @@ async fn exercise(fixture: &Fixture, url: String) {
     let next = wait_for_rx(fixture, &raw, &session, PAYLOAD.len())
         .await
         .next_event_seq;
-    let preview_action = local_action(fixture, &session, PACKAGE, &digest, PREVIEW, params).await;
+    let preview_action =
+        local_action(fixture, &session, PACKAGE, &digest, PREVIEW, params.clone()).await;
     let preview = fixture
         .result_on_raw(&fixture.client, &raw, &preview_action)
         .await;
@@ -50,13 +51,39 @@ async fn exercise(fixture: &Fixture, url: String) {
     target_access(fixture, &fixture.client, &session, "content.read", false).await;
     denied(fixture, &session, POST, post.clone()).await;
     target_access(fixture, &fixture.client, &session, "content.read", true).await;
-    let posted = local_action(fixture, &session, PACKAGE, &digest, POST, post).await;
+    let posted = local_action(fixture, &session, PACKAGE, &digest, POST, post.clone()).await;
     let delivered = fixture.result_on_raw(&fixture.client, &raw, &posted).await;
     assert_eq!(delivered["outcome"], "delivered");
     assert_eq!(delivered["attempts"], 2);
     assert_eq!(delivered["status"], 204);
     assert_eq!(delivered["rxCount"], preview["rxCount"]);
     assert_eq!(delivered["nextEventSeq"], json!(next));
+
+    let limited = local_action(fixture, &session, PACKAGE, &digest, POST, post.clone()).await;
+    let failed = fixture.result_on_raw(&fixture.client, &raw, &limited).await;
+    assert_eq!(failed["outcome"], "failed");
+    assert_eq!(failed["attempts"], 1);
+    assert_eq!(failed["status"], 429);
+    assert_eq!(failed["nextEventSeq"], "1");
+    assert_eq!(failed["retryAfterSeconds"], 60);
+
+    let refreshed = local_action(fixture, &session, PACKAGE, &digest, PREVIEW, params).await;
+    let refreshed = fixture
+        .result_on_raw(&fixture.client, &raw, &refreshed)
+        .await;
+    assert_eq!(refreshed["outcome"], "preview");
+    assert_eq!(refreshed["batch"], preview["batch"]);
+    let remaining = refreshed["retryAfterSeconds"].as_u64().unwrap();
+    assert!((1..=60).contains(&remaining));
+
+    let blocked = local_action(fixture, &session, PACKAGE, &digest, POST, post).await;
+    let blocked = fixture.result_on_raw(&fixture.client, &raw, &blocked).await;
+    assert_eq!(blocked["outcome"], "cooldown");
+    assert_eq!(blocked["nextEventSeq"], "1");
+    assert_eq!(blocked["attempts"], 0);
+    assert_eq!(blocked["status"], 0);
+    assert_eq!(blocked["rxCount"], 0);
+    assert!((1..=remaining).contains(&blocked["retryAfterSeconds"].as_u64().unwrap()));
 }
 
 #[tokio::test]
