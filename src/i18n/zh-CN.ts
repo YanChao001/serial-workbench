@@ -4355,7 +4355,7 @@ export const zhCN = {
   "httpPush.noResponse":
     "已尝试 {attempts} 次，未收到 HTTP 响应。游标未推进，重发前请核对接收端。",
   "httpPush.deferred":
-    "HTTP {status} · 请求 {attempts} 次。接收端要求至少等待 {seconds} 秒后再试。游标未推进。",
+    "接收端要求等待，还剩 {seconds} 秒。到期后需重新确认发送。",
   "httpPush.failed":
     "HTTP {status} · 请求 {attempts} 次。游标未推进，请核对接收端后再重试。",
   "httpPush.busy": "已有推送任务，本批未排队。",

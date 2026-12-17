@@ -106,6 +106,19 @@ function PushForm({
   const busy = !!pendingAction;
   const [preview, setPreview] = useState<RxPreview>();
   const [page, setPage] = useState(1);
+  const [retry, setRetry] = useState<{ url: string; until: number }>();
+  const [remaining, setRemaining] = useState(0);
+  // 同一接收端的等待期跨预览保留，后台计时器恢复时按实际经过时间更新。
+  useEffect(() => {
+    if (!retry) return;
+    const timer = window.setInterval(() => {
+      const seconds = Math.ceil((retry.until - performance.now()) / 1000);
+      if (seconds <= 0) setRetry(undefined);
+      else setRemaining(seconds);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [retry]);
+  const waiting = retry?.url === url;
   const [message, setMessage] = useState("");
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
@@ -117,7 +130,8 @@ function PushForm({
     setMessage("");
   }
   async function submit() {
-    if (!ready || (preview && !confirmed) || pending.current) return;
+    if (!ready || (preview && (!confirmed || waiting)) || pending.current)
+      return;
     const owner = new AbortController();
     pending.current = owner;
     confirm(false);
@@ -227,14 +241,19 @@ function PushForm({
         (status === 0 || status >= 300 || (status >= 100 && status < 200))
       ) {
         const seconds = report.retryAfterSeconds;
+        if (
+          status !== 0 &&
+          typeof seconds === "number" &&
+          Number.isSafeInteger(seconds) &&
+          seconds > 0
+        ) {
+          setRetry({ url, until: performance.now() + seconds * 1000 });
+          setRemaining(seconds);
+        }
         setMessage(
           status === 0
             ? t("httpPush.noResponse", { attempts })
-            : typeof seconds === "number" &&
-                Number.isSafeInteger(seconds) &&
-                seconds > 0
-              ? t("httpPush.deferred", { status, attempts, seconds })
-              : t("httpPush.failed", { status, attempts }),
+            : t("httpPush.failed", { status, attempts }),
         );
       } else if (outcome === "busy" && !attempts && nextEventSeq === cursor)
         setMessage(t("httpPush.busy"));
@@ -360,7 +379,7 @@ function PushForm({
       )}
       <label className="flex items-start gap-2">
         <Checkbox
-          disabled={!ready || busy || !preview}
+          disabled={!ready || busy || !preview || waiting}
           checked={confirmed}
           onCheckedChange={(v) => confirm(v === true)}
         />
@@ -369,11 +388,16 @@ function PushForm({
       <Button
         size="sm"
         className="justify-self-start"
-        disabled={busy || !ready || !confirmed || !preview}
+        disabled={busy || !ready || !confirmed || !preview || waiting}
         onClick={() => void submit()}
       >
         {t("httpPush.send")}
       </Button>
+      {waiting && (
+        <p role="timer" className="tabular-nums">
+          {t("httpPush.deferred", { seconds: remaining })}
+        </p>
+      )}
       <p role="status" className="wrap-anywhere">
         {pendingAction === "preview"
           ? t("httpPush.scanning", { page, limit: previewPages })
