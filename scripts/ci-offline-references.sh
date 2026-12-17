@@ -58,7 +58,13 @@ run_offline_references() {
 # 仅由已核对组件摘要的 Windows 暂存测试直接执行。Linux 和 macOS 在隔离前后分别调用上面的函数。
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
   set -euo pipefail
-  stage=$(cygpath -m "${1:?missing verified NSIS stage}")
+  stage=${1:?missing verified NSIS stage}
+  for entry in serial-workbench-{host,cli,mcp}.exe runtime; do
+    if [[ ! -r "$stage/$entry" ]]; then
+      echo "Missing staged component: $stage/$entry" >&2
+      exit 1
+    fi
+  done
   output=$(cygpath -m "$PWD/artifacts/windows-nsis-stage")
   test_bin=$(prepare_offline_references "$output")
   run_offline_references "$output" "$(cygpath -u "$test_bin")" "$stage" "$stage" .exe \

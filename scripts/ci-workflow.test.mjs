@@ -1293,9 +1293,15 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
     runtime.includes("artifacts/windows-nsis-stage/installed-reference.log"),
   );
   const layout = read("scripts/installer-layout.test.mjs");
+  assert.ok(layout.includes("realpathSync.native(expectedStage)"));
+  assert.ok(
+    read("scripts/ci-offline-references.sh").includes(
+      '[[ ! -r "$stage/$entry" ]]',
+    ),
+  );
   assert.match(
     layout,
-    /assert\.equal\(nodeSha256,[\s\S]*SWB_TEST_NSIS_REFERENCES[\s\S]*"scripts\/ci-offline-references\.sh", stage[\s\S]*registry\(\),\s+before/,
+    /assert\.equal\(nodeSha256,[\s\S]*SWB_TEST_NSIS_REFERENCES[\s\S]*"scripts\/ci-offline-references\.sh",\s*expectedStage\.replaceAll[\s\S]*registry\(\),\s+before/,
   );
   assert.ok(
     runtime.includes("artifacts/windows-nsis-stage/installer-layout.log"),

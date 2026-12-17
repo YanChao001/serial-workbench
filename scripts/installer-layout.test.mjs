@@ -910,10 +910,8 @@ test("the verified NSIS stages pinned components without registering an installa
     operation,
     /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/,
   );
-  assert.equal(
-    realpathSync.native(stage),
-    realpathSync.native(join(fixture, `.swb-stage-${operation}`)),
-  );
+  const expectedStage = join(fixture, `.swb-stage-${operation}`);
+  assert.equal(realpathSync.native(stage), realpathSync.native(expectedStage));
   assert.equal(suiteVerified, true);
   assert.equal(stagedVersion, version);
   assert.ok(!existsSync(join(stage, "serial-workbench-nsis-stage-v1.exe")));
@@ -952,10 +950,12 @@ test("the verified NSIS stages pinned components without registering an installa
   if (process.env.SWB_TEST_NSIS_REFERENCES === "1") {
     const references = spawnSync(
       join(process.env.ProgramFiles, "Git", "bin", "bash.exe"),
-      ["scripts/ci-offline-references.sh", stage],
+      // Git Bash 会改写 Windows 扩展路径，传入上面已核对的普通绝对路径。
+      ["scripts/ci-offline-references.sh", expectedStage.replaceAll("\\", "/")],
       { stdio: "inherit", windowsHide: true },
     );
-    assert.equal(references.status, 0, references.error?.message);
+    if (references.error) throw references.error;
+    assert.equal(references.status, 0, "NSIS staged reference checks failed");
     assert.deepEqual(
       registry(),
       before,
