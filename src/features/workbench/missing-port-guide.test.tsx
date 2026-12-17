@@ -21,6 +21,42 @@ function guide(props: Partial<ComponentProps<typeof MissingPortGuide>>) {
     </I18nContext.Provider>
   );
 }
+function port(systemName: string) {
+  return {
+    systemName,
+    deviceId: systemName,
+    fingerprint: { transport: "serial", evidence: "unreliable" } as const,
+  };
+}
+
+it("compares duplicate names by ID, prioritizes fingerprint changes and resets the baseline", async () => {
+  const a = { ...port("COM5"), driver: "1" };
+  const b = { ...a, deviceId: "second" };
+  const view = render(guide({ ports: [a, b] }));
+  expand();
+  const refresh = screen.getByRole("button", {
+    name: t("workbench.tools.recheckPorts"),
+  });
+  fireEvent.click(refresh);
+  await screen.findByText(t("workbench.tools.serialFound", { count: 2 }));
+  const status = screen.getByRole("status");
+  view.rerender(guide({ ports: [b, a] }));
+  expect(status).not.toHaveTextContent("COM5");
+  const updated = { ...b, driver: "2" };
+  view.rerender(guide({ ports: [updated, a] }));
+  expect(status).toHaveTextContent(t("workbench.tools.portDriverChanged"));
+  const replacement = {
+    ...updated,
+    fingerprint: { ...updated.fingerprint, vid: 123 },
+  };
+  view.rerender(guide({ ports: [replacement, a] }));
+  expect(status).toHaveTextContent(t("workbench.tools.portIdentityChanged"));
+  expect(status).not.toHaveTextContent(t("workbench.tools.portDriverChanged"));
+  fireEvent.click(refresh);
+  await screen.findByText(t("workbench.tools.serialFound", { count: 2 }));
+  expect(screen.getByRole("status")).not.toHaveTextContent("COM5");
+});
+
 function expand() {
   fireEvent.click(screen.getByText(t("workbench.tools.missingPort")));
 }
@@ -45,20 +81,20 @@ it("uses a late Host platform without enumerating", () => {
   expect(screen.getByRole("combobox")).toHaveTextContent("Linux");
 });
 it("compares names until the next check and hides changes while stale", async () => {
-  const view = render(guide({ ports: ["COM1", "COM2"] }));
+  const view = render(guide({ ports: ["COM1", "COM2"].map(port) }));
   expand();
   fireEvent.click(
     screen.getByRole("button", { name: t("workbench.tools.recheckPorts") }),
   );
   await screen.findByText(t("workbench.tools.serialFound", { count: 2 }));
-  view.rerender(guide({ ports: ["COM2", "COM1"] }));
+  view.rerender(guide({ ports: ["COM2", "COM1"].map(port) }));
   expect(screen.queryByText(t("workbench.tools.portsAdded"))).toBeNull();
-  view.rerender(guide({ ports: ["COM2", "COM3"] }));
+  view.rerender(guide({ ports: ["COM2", "COM3"].map(port) }));
   const status = screen.getByRole("status");
   expect(status).toHaveTextContent("COM3");
   expect(status).toHaveTextContent("COM1");
   expect(status).not.toHaveTextContent("COM2");
-  view.rerender(guide({ ports: ["COM2", "COM3"], stale: true }));
+  view.rerender(guide({ ports: ["COM2", "COM3"].map(port), stale: true }));
   expect(status).not.toHaveTextContent("COM3");
   view.rerender(guide({ ports: [] }));
   expect(status).toHaveTextContent(t("workbench.tools.noSerialFound"));
@@ -73,7 +109,11 @@ it("deduplicates pending refresh, avoids stale counts and reports the updated di
       }),
   );
   const view = render(
-    guide({ onRefresh, stale: true, ports: ["COM1", "COM2", "COM3"] }),
+    guide({
+      onRefresh,
+      stale: true,
+      ports: ["COM1", "COM2", "COM3"].map(port),
+    }),
   );
   expand();
   const check = screen.getByRole("button", {
@@ -86,7 +126,7 @@ it("deduplicates pending refresh, avoids stale counts and reports the updated di
   expect(check).toHaveAttribute("aria-busy", "true");
   finish();
   await screen.findByText(t("workbench.tools.deviceListStale"));
-  view.rerender(guide({ onRefresh, ports: ["COM4"] }));
+  view.rerender(guide({ onRefresh, ports: ["COM4"].map(port) }));
   expect(screen.getByRole("status")).toHaveTextContent(
     t("workbench.tools.serialFound", { count: 1 }),
   );
