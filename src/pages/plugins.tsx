@@ -226,11 +226,19 @@ const PluginManager = memo(function PluginManager({
     connection.browser ? true : undefined,
   );
   // 其他客户端撤权会改变动作目录。沿用同一读取代次，避免晚到的旧清单覆盖新状态。
-  const lastCatalog = useRef(catalog);
+  const lastCatalog = useRef<HostState["catalog"] | undefined>(undefined);
+  // useNativeResource already loads on entry and Activity reveal. Only a
+  // subsequent catalog change needs another slot in the Host read budget.
+  useEffect(
+    () => () => {
+      lastCatalog.current = undefined;
+    },
+    [reload],
+  );
   useEffect(() => {
-    if (lastCatalog.current === catalog) return;
+    const previous = lastCatalog.current;
     lastCatalog.current = catalog;
-    void reload();
+    if (previous && previous !== catalog) void reload();
   }, [catalog, reload]);
   const installed = data?.installed;
   const dependency = fromTemplate
@@ -278,6 +286,23 @@ const PluginManager = memo(function PluginManager({
   );
   const sourceUnavailable = sourceChoice !== "local" && !selectedSource;
   const blocked = busy || loading || Boolean(error);
+  const listRecovery = error ? (
+    <div className="mb-3 grid gap-2 text-sm">
+      <p role="alert" className="wrap-anywhere text-destructive">
+        {pluginErrorText(error, "plugins.loadError", t)}
+      </p>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="justify-self-start"
+        disabled={loading || busy}
+        onClick={() => void reload()}
+      >
+        {t("plugins.retryList")}
+      </Button>
+    </div>
+  ) : null;
 
   async function run(
     prepare: (signal: AbortSignal) => Promise<LocalNodeIntent | null>,
@@ -799,6 +824,7 @@ const PluginManager = memo(function PluginManager({
               ) : null}
             </DialogHeader>
             <div className="app-scroll-dialog-body px-0.5">
+              {listRecovery}
               <PackageDetails
                 key={JSON.stringify([
                   installed.revision,
@@ -833,6 +859,7 @@ const PluginManager = memo(function PluginManager({
               <DialogDescription>{t("plugins.sourceHelp")}</DialogDescription>
             </DialogHeader>
             <div className="app-scroll-dialog-body space-y-3 px-0.5">
+              {listRecovery}
               {sources.keys.length ? (
                 <ul className="divide-y divide-border border-b border-border">
                   {sources.keys.map((key) => (

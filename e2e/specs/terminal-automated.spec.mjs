@@ -242,6 +242,21 @@ async function changeTerminalLanguage(locale) {
 
 async function openPlugin(label = "Open plugin") {
   await showTerminalDetails();
+  const retry = dialogButton(
+    label === "打开插件" ? "重新加载插件列表" : "Retry plugin list",
+  );
+  await browser.waitUntil(
+    async () =>
+      (await dialogButton(label).isDisplayed()) || (await retry.isDisplayed()),
+    {
+      timeoutMsg:
+        "Neither the terminal launcher nor list recovery appeared in plugin details",
+    },
+  );
+  if (await retry.isDisplayed()) {
+    console.log("Retrying the plugin list once inside terminal details");
+    await click(retry);
+  }
   const previousViews = new Set(windowEvents().map((entry) => entry.view));
   await click(button(label));
   const { view } = await waitEvent(

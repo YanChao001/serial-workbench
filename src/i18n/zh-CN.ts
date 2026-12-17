@@ -295,6 +295,7 @@ export const zhCN = {
   "plugins.starting": "正在启动插件…",
   "plugins.stopping": "正在停止插件…",
   "plugins.failed": "插件未能启动，可以重试或停用。",
+  "plugins.retryList": "重新加载插件列表",
   "plugins.refreshDetails": "刷新详情",
   "plugins.pending": "正在应用更改…",
   "plugins.moreActions": "更多操作",
