@@ -130,6 +130,21 @@ function PushForm({
         entry.outcome === "delivered" &&
         entry.batch.sha256 === preview.batch.sha256,
     );
+  const overlap =
+    preview &&
+    receipts.find(
+      (entry) =>
+        entry.batch.sha256 !== preview.batch.sha256 &&
+        BigInt(entry.start) < BigInt(preview.batch.endEventSeq) &&
+        BigInt(cursor) < BigInt(entry.batch.endEventSeq),
+    );
+  const unconfirmed =
+    preview &&
+    receipts.some(
+      (entry) =>
+        entry.batch.sha256 === preview.batch.sha256 &&
+        (entry.outcome === "unknown" || entry.status === 0),
+    );
   function remember(outcome: PushReceipt["outcome"], attempts = 0, status = 0) {
     if (!preview) return;
     const entry = {
@@ -402,9 +417,16 @@ function PushForm({
               {t("httpPush.backlog")}
             </p>
           )}
-          {alreadyDelivered && (
+          {(alreadyDelivered || overlap || unconfirmed) && (
             <p role="alert" className="font-medium">
-              {t("httpPush.duplicate")}
+              {alreadyDelivered
+                ? t("httpPush.duplicate")
+                : overlap
+                  ? t("httpPush.overlap", {
+                      start: overlap.start,
+                      end: overlap.batch.endEventSeq,
+                    })
+                  : t("httpPush.unconfirmed")}
             </p>
           )}
           <code className="text-xs">SHA-256 {preview.batch.sha256}</code>

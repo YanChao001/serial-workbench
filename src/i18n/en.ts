@@ -4781,6 +4781,10 @@ export const en = {
   "httpPush.receipts": "Recent submissions ({count})",
   "httpPush.retention":
     "Only the last {limit} results for this session and endpoint are kept. Closing the panel or editing the endpoint clears them.",
+  "httpPush.overlap":
+    "This batch overlaps a previous submission [{start}, {end}) with a different idempotency key. Check the receiver for duplicate events before sending.",
+  "httpPush.unconfirmed":
+    "Delivery of this batch is unconfirmed. Check the receiver before resending.",
   "httpPush.duplicate":
     "This batch already received a successful response. Check that the receiver deduplicates by key before resending.",
   "httpPush.acceptedBatch": "Delivered · Attempts: {attempts}",
