@@ -249,7 +249,17 @@ it("filters the online list by combined identity fields without switching the sa
   });
   const filter = (value: string) =>
     fireEvent.change(search, { target: { value } });
+  search.focus();
+  fireEvent.keyDown(search, { key: "ArrowDown", isComposing: true });
+  expect(search).toHaveFocus();
+  fireEvent.keyDown(search, { key: "ArrowDown", altKey: true });
+  expect(search).toHaveFocus();
   filter("  1234:5678  SERIAL-42 usb/1/2 acme host ");
+  fireEvent.keyDown(search, { key: "ArrowDown" });
+  const match = screen.getByRole("button", { name: "COM9" });
+  expect(match).toHaveFocus();
+  fireEvent.keyDown(match, { key: "ArrowDown" });
+  expect(match).toHaveFocus();
   expect(screen.getByRole("heading", { name: "COM9" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "COM2" })).toBeNull();
   filter("000A:00fF driver-b");
