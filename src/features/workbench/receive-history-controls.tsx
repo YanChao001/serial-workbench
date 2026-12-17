@@ -30,6 +30,15 @@ export function ReceiveHistoryControls({
   labels: WorkbenchLabels;
 }) {
   const id = useId();
+  function evicted(count: number, bytes: number) {
+    if (!count && !bytes) return null;
+    return (
+      <span className="block text-muted-foreground">
+        {labels.historyEvicted} {count.toLocaleString()} ·{" "}
+        {bytes.toLocaleString()} B
+      </span>
+    );
+  }
   const records = [...new Set([...RECORD_OPTIONS, value.maxRecords])].sort(
     (a, b) => a - b,
   );
@@ -87,6 +96,7 @@ export function ReceiveHistoryControls({
               {usage.records.toLocaleString()} /{" "}
               {value.maxRecords.toLocaleString()} ·{" "}
               {usage.displayBytes.toLocaleString()} B
+              {evicted(usage.evictedRecords, usage.evictedDisplayBytes)}
             </dd>
           </div>
           <div className="flex flex-wrap justify-between gap-x-2">
@@ -95,6 +105,7 @@ export function ReceiveHistoryControls({
               {usage.sourceEvents.toLocaleString()} /{" "}
               {MAX_SOURCE_EVENTS.toLocaleString()} ·{" "}
               {usage.sourceBytes.toLocaleString()} B
+              {evicted(usage.evictedSourceEvents, usage.evictedSourceBytes)}
             </dd>
           </div>
         </dl>

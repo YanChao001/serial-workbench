@@ -2567,7 +2567,7 @@ test("source retention warns without dropping merged text and resets on clear", 
     /^1 \/ [\d,]+ · 16,385 B$/,
   );
   await expect(usage.getByRole("definition").last()).toHaveText(
-    "16,384 / 16,384 · 16,384 B",
+    "16,384 / 16,384 · 16,384 B" + en["workbench.historyEvicted"] + " 1 · 1 B",
   );
   await page.keyboard.press("Escape");
   await page
@@ -2805,7 +2805,9 @@ for (const sample of [
     );
     await choose(page, words["workbench.historyRecords"], "100");
     await expect(usage.getByRole("definition").first()).toHaveText(
-      "100 / 100 · 1,200 B",
+      "100 / 100 · 1,200 B" +
+        words["workbench.historyEvicted"] +
+        " 1,410 · 16,920 B",
     );
     await expect(usage.getByRole("definition").last()).toHaveText(
       "1,510 / 16,384 · 18,120 B",

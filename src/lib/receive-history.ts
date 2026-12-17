@@ -289,6 +289,7 @@ export function historyTrimmedAfter(
 class HistoryQueue<T> {
   private values: (T | undefined)[] = [];
   private head = 0;
+  evicted = 0;
 
   get length() {
     return this.values.length - this.head;
@@ -303,6 +304,7 @@ class HistoryQueue<T> {
     this.values.push(item);
   }
   removeFirst() {
+    this.evicted++;
     this.values[this.head++] = undefined;
     if (this.head >= this.length) {
       this.values = this.values.slice(this.head);
@@ -323,6 +325,8 @@ export class ReceiveHistoryBuffer {
   private entries = new HistoryQueue<Entry>();
   private transmissions = new Map<string, Extract<Entry, { kind: "record" }>>();
   private retainedBytes = 0;
+  private evictedDisplayBytes = 0;
+  private evictedSourceBytes = 0;
   private sources = new HistoryQueue<StreamItem>();
   private sourceBytes = 0;
   private receiveIdleMs = DEFAULT_RECEIVE_IDLE_MS;
@@ -413,6 +417,10 @@ export class ReceiveHistoryBuffer {
       displayBytes: this.retainedBytes,
       sourceEvents: this.sources.length,
       sourceBytes: this.sourceBytes,
+      evictedRecords: this.entries.evicted,
+      evictedDisplayBytes: this.evictedDisplayBytes,
+      evictedSourceEvents: this.sources.evicted,
+      evictedSourceBytes: this.evictedSourceBytes,
     };
   }
 
@@ -492,9 +500,11 @@ export class ReceiveHistoryBuffer {
           position.rxEnd,
         );
         this.sources.first = historyAfter([item], position)[0]!;
+        this.evictedSourceBytes += excess;
         this.sourceBytes -= excess;
         break;
       }
+      this.evictedSourceBytes += size;
       this.sourceBytes -= size;
       this.markRemoved(item, this.sourceRemoved);
       this.sources.removeFirst();
@@ -628,6 +638,7 @@ export class ReceiveHistoryBuffer {
       ) {
         let excess = this.retainedBytes - this.limits.maxBytes;
         entry.size -= excess;
+        this.evictedDisplayBytes += excess;
         this.retainedBytes -= excess;
         while (excess > 0) {
           const segment = entry.segments[0]!;
@@ -676,6 +687,7 @@ export class ReceiveHistoryBuffer {
         this.markRemoved(entry.item);
         if (entry.txKey) this.transmissions.delete(entry.txKey);
       }
+      this.evictedDisplayBytes += entry.size;
       this.retainedBytes -= entry.size;
       this.entries.removeFirst();
     }

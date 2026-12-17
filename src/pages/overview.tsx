@@ -857,6 +857,7 @@ export default function Overview({
       historyCapacity: t("workbench.historyCapacity"),
       historyDisplayUsage: t("workbench.historyDisplayUsage"),
       historySourceUsage: t("workbench.historySourceUsage"),
+      historyEvicted: t("workbench.historyEvicted"),
       historyHint: t("workbench.historyHint"),
       historyTrimmed: t("workbench.historyTrimmed"),
       sourceTrimmed: t("workbench.sourceTrimmed"),
