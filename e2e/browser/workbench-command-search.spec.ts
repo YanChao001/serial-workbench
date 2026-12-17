@@ -4,6 +4,43 @@ import { quickActions } from "./quick-actions";
 import { en } from "../../src/i18n/en";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
+test("legacy quick actions override leaves select all in the send draft", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    shortcutOverrides: {
+      "command-palette": { key: "a", primary: true, alt: false, shift: false },
+    },
+  });
+  await page.goto("./#/");
+  const open = page.getByRole("button", { name: "Open Virtual serial" });
+  await open.click();
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  await draft.fill("not sent");
+  await draft.press("Control+a");
+  await expect(draft).toBeFocused();
+  await draft.press("b");
+  await expect(draft).toHaveValue("b");
+  await enableAnsiInput(page);
+  await page.keyboard.press("Control+a");
+  const palette = page.getByRole("dialog", { name: "Quick actions" });
+  await expect(palette.getByRole("combobox")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(palette).toBeHidden();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+  await page
+    .getByRole("button", { name: "Quick actions", exact: true })
+    .first()
+    .focus();
+  await page.keyboard.press("Control+a");
+  await expect(
+    page.getByRole("dialog", { name: "Quick actions" }).getByRole("combobox"),
+  ).toBeFocused();
+});
+
 async function openAnsiInput(page: Page, multiple = false) {
   await seedWorkbenchFixture(page, {
     language: "en",
@@ -23,6 +60,10 @@ async function openAnsiInput(page: Page, multiple = false) {
     )
     .toBe(1);
   if (multiple) await quickActions(page)("New view");
+  return enableAnsiInput(page);
+}
+
+async function enableAnsiInput(page: Page) {
   const receive = page.getByRole("region", { name: "Receive", exact: true });
   await receive.getByRole("button", { name: "Display options" }).click();
   await page.getByRole("button", { name: "ANSI terminal" }).click();
