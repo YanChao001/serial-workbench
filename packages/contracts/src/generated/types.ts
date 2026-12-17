@@ -4164,7 +4164,8 @@ export type NodePackageFile = {
 };
 
 /**  清单保留既有 SDK 兼容标记，签名包的格式与外部 IPC 握手分别演进。 */
-export type NodePackageHostProtocolVersion = "0.1" | "0.2" | "0.3" | "0.4";
+export type NodePackageHostProtocolVersion =
+  "0.1" | "0.2" | "0.3" | "0.4" | "0.5";
 
 export type NodePackageId = string;
 

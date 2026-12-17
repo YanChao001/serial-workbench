@@ -181,6 +181,8 @@ pub enum NodePackageHostProtocolVersion {
     V0_3 = 3,
     #[serde(rename = "0.4")]
     V0_4 = 4,
+    #[serde(rename = "0.5")]
+    V0_5 = 5,
 }
 
 impl NodePackageHostProtocolVersion {
@@ -190,6 +192,7 @@ impl NodePackageHostProtocolVersion {
             "0.2" => Some(Self::V0_2),
             "0.3" => Some(Self::V0_3),
             "0.4" => Some(Self::V0_4),
+            "0.5" => Some(Self::V0_5),
             _ => None,
         }
     }

@@ -201,6 +201,14 @@ export async function locate(elf: Uint8Array, archivedSha256: string) {
 
 传入完整 ELF 的 `ArrayBuffer`、`Uint8Array`（含 Node Buffer 切片）或 `Blob`。可变输入按调用时的范围取快照。记录必须使用故障构建归档的摘要。核对失败时没有地址映射，行表不可读时函数符号仍可能有效。输入限制、样本与复验见[固件解码](../../docs/acceptance/firmware.md#离线固件解码diag-07)。
 
+### Lua 编解码
+
+[Lua Codec](./examples/reference-lua-codec/) 使用 SDK `0.5` 的受管 Worker 消息端口。运行 `node scripts/build-lua-codec.mjs my-codec.lua my-codec.zip` 将可信源码打成未签名本地包。输出文件须是新路径。省略两个参数可构建[默认样本](./examples/reference-lua-codec/codec.lua)。自定义包沿用示例 ID，在独立配置中安装，修改后重新核对归档与执行信任。
+
+提供全局函数 `encode(bytes)` 与 `decode(frame)`，输入和返回值均为 Lua 二进制字符串。UTF-8 源码上限 64 KiB，构建时只检查语法。解释器为 Fengari 0.1.5，使用基础、string、table、math、utf8 库，移除 load、loadfile、dofile 和 print。每次调用新建状态，不提供文件、网络、串口、包加载或跨帧状态。仅使用可信脚本。
+
+Host 动作 `swb.market.lua-codec.convert` 接受 `direction` 和规范的 `bytesBase64`，输入输出各限 16 KiB。成功返回 `ok` 与结果，输入错误返回 `invalid`，执行失败、缺函数、非字符串或超长结果返回 `scriptError`，超过 1.5 秒则停止 Worker 并返回 `timeout`。任务取消按 Host 终态处理。见[安装与调用示例](../../docs/acceptance/protocols.md#脚本帧编解码proto-06)。
+
 ### ESP 回溯转换
 
 [参考包](./examples/reference-esp-backtrace/)注册 Host 动作 `swb.market.esp-backtrace.convert`。输入 `elfSha256` 为原始构建的完整小写 SHA-256，`trace` 为一行 ESP-IDF 回溯。输出为按序的 `pc` 和 `sp` 字符串对及原摘要，不能完整解释时返回 `invalid`。不依赖工具或设备。运行 `pnpm plugin-sdk:fixture` 后以 `.cache/plugin-sdk/examples/reference-esp-backtrace/main.js` 为清单入口 `dist/main.mjs`。组包另含清单和许可材料，按市场流程交付。见[输入样本和验收](../../docs/acceptance/firmware.md#esp-回溯转换diag-07)。

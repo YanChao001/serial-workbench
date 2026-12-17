@@ -1,0 +1,93 @@
+{
+  "schemaVersion": "0.1",
+  "id": "swb.market.lua-codec",
+  "version": "0.1.0",
+  "displayName": "Lua Codec",
+  "description": "Encode or decode binary frames with the Lua script fixed in this package",
+  "license": "Apache-2.0",
+  "notices": ["LICENSE", "NOTICE"],
+  "hostProtocolVersion": "0.5",
+  "runtimeRef": "node-26.13.0",
+  "main": "dist/main.mjs",
+  "dependencies": [],
+  "platformResources": [],
+  "activation": ["startup"],
+  "permissions": {
+    "hostApi": [
+      {
+        "permissions": ["content.read"],
+        "targetKinds": ["host"]
+      }
+    ],
+    "executionPurposes": ["protocol-codec"],
+    "externalTools": []
+  },
+  "contributes": {
+    "actions": [
+      {
+        "actionId": "swb.market.lua-codec.convert",
+        "kind": "action",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "direction": {
+              "type": "string",
+              "enum": ["encode", "decode"]
+            },
+            "bytesBase64": {
+              "type": "string",
+              "maxLength": 21848
+            }
+          },
+          "required": ["direction", "bytesBase64"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "status": {
+                  "const": "ok"
+                },
+                "bytesBase64": {
+                  "type": "string",
+                  "maxLength": 21848
+                }
+              },
+              "required": ["status", "bytesBase64"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "enum": ["invalid", "scriptError", "timeout"]
+                }
+              },
+              "required": ["status"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "targetKinds": ["host"],
+        "executionLocation": "resource_host",
+        "permissions": ["content.read"],
+        "stateScopes": [],
+        "eventTypes": [],
+        "cancellation": "cooperative",
+        "revealTarget": {
+          "pageId": "plugins"
+        }
+      }
+    ],
+    "queries": [],
+    "transports": [],
+    "parsers": [],
+    "views": [],
+    "themes": [],
+    "configuration": []
+  },
+  "dataSchemaVersion": "1"
+}

@@ -306,7 +306,7 @@ fn future_installation_or_journal_keeps_quarantine_untouched() {
                     &document_id(),
                     0.into(),
                     serde_json::from_value(serde_json::json!({
-                        "formatVersion":"5","future":{"preserve":true}
+                        "formatVersion":"6","future":{"preserve":true}
                     }))
                     .unwrap(),
                 )
@@ -478,16 +478,25 @@ fn adaptive_installation_format_preserves_legacy_records_and_recovers_final_remo
     let padded = install(padded_manifest, named.revision);
     assert_eq!(format(), "4");
 
+    let mut worker_manifest = node_package::manifest();
+    worker_manifest["id"] = json!("example.worker");
+    worker_manifest["hostProtocolVersion"] = json!("0.5");
+    let worker = install(worker_manifest, padded.revision);
+    assert_eq!(format(), "5");
+
     let reopened = NodePackageInstaller::new(Store::open(profile.path()).unwrap(), profile.path())
         .unwrap()
         .snapshot()
         .unwrap();
-    assert_eq!(reopened.revision, padded.revision);
-    assert_eq!(reopened.packages.len(), 5);
+    assert_eq!(reopened.revision, worker.revision);
+    assert_eq!(reopened.packages.len(), 6);
+    assert!(reopened.packages.contains(&worker.package));
     assert!(reopened.packages.contains(&padded.package));
+    assert_eq!(format(), "5");
+    let removed = uninstall(&worker, worker.revision);
     assert_eq!(format(), "4");
 
-    let removed = uninstall(&marker, padded.revision);
+    let removed = uninstall(&marker, removed.revision);
     assert_eq!(format(), "4");
     let removed = uninstall(&padded, removed.revision);
     assert_eq!(format(), "3");

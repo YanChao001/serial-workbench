@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { realpathSync } from "node:fs";
 import { registerHooks } from "node:module";
-import { Worker } from "node:worker_threads";
+import { MessagePort, Worker } from "node:worker_threads";
 import { setTimeout as wait } from "node:timers/promises";
 
 // 控制 stdout 独占；插件常规日志走独立的有界 stderr 读者。
@@ -904,6 +904,7 @@ function startManagedWorker(owner, task, url, workerData, name) {
       stderr: true,
       trackUnmanagedFds: true,
       workerData,
+      transferList: workerData.port ? [workerData.port] : [],
       name,
       resourceLimits: {
         maxOldGenerationSizeMb: 64,
@@ -1423,7 +1424,7 @@ async function activate(message) {
         task.scriptStarted = true;
         return runConfirmedScript(owner, task, snapshot, bridge);
       },
-      start(entry) {
+      start(entry, port) {
         const task = taskScope.getStore();
         if (task) {
           // 继承结束任务的晚回调不能降格为包级worker，别包context不能借用本任务。
@@ -1454,9 +1455,12 @@ async function activate(message) {
           inside.startsWith(`..${sep}`)
         )
           throw new Error("Invalid worker entry");
+        if (port !== undefined && !(port instanceof MessagePort))
+          throw new TypeError("Expected a worker MessagePort");
         return startManagedWorker(owner, task, workerBootstrapUrl, {
           root: message.root,
           entry: path,
+          ...(port ? { port } : {}),
         }).handle;
       },
     }),

@@ -302,8 +302,14 @@ export interface NodeWorkers {
     snapshot: ConfirmedScriptSource,
     serial: ScriptSerialBridge,
   ): Promise<ScriptRunResult>;
-  /** entry 相对已验证包根目录；动作异步链内创建的 worker 归属该任务。 */
-  start(entry: NodePackagePath): NodeWorker;
+  /**
+   * entry 相对已验证包根目录。动作异步链内创建的 worker 归属该任务。
+   * 可将 MessageChannel 的一端移交给 workerData.port，两端各自负责关闭。
+   */
+  start(
+    entry: NodePackagePath,
+    port?: import("node:worker_threads").MessagePort,
+  ): NodeWorker;
 }
 
 export type NodeDispose = () => void | PromiseLike<void>;

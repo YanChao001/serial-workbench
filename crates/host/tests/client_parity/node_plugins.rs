@@ -19,6 +19,9 @@ mod http_push;
 #[path = "esp_backtrace.rs"]
 mod esp_backtrace;
 
+#[path = "lua_codec.rs"]
+mod lua_codec;
+
 #[path = "protocol_learning.rs"]
 mod protocol_learning;
 

@@ -61081,7 +61081,7 @@ var validateNodePackageHostProtocolVersion = validate2061;
 var schema539 = {
   description:
     "\u6E05\u5355\u4FDD\u7559\u65E2\u6709 SDK \u517C\u5BB9\u6807\u8BB0\uFF0C\u7B7E\u540D\u5305\u7684\u683C\u5F0F\u4E0E\u5916\u90E8 IPC \u63E1\u624B\u5206\u522B\u6F14\u8FDB\u3002",
-  enum: ["0.1", "0.2", "0.3", "0.4"],
+  enum: ["0.1", "0.2", "0.3", "0.4", "0.5"],
   type: "string",
 };
 function validate2061(
@@ -61094,7 +61094,13 @@ function validate2061(
     vErrors = __swbAdd_type(vErrors, instancePath, "string");
     errors++;
   }
-  if (!(data === "0.1" || data === "0.2" || data === "0.3" || data === "0.4")) {
+  if (!(
+    data === "0.1" ||
+    data === "0.2" ||
+    data === "0.3" ||
+    data === "0.4" ||
+    data === "0.5"
+  )) {
     const err1 = __swbError_enum(instancePath, "#", schema539.enum);
     vErrors = __swbAppend(vErrors, err1);
     errors++;

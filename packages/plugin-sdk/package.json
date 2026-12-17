@@ -14,5 +14,8 @@
   "dependencies": {
     "@serial-workbench/contracts": "workspace:*",
     "yaml": "2.9.1"
+  },
+  "devDependencies": {
+    "fengari": "0.1.5"
   }
 }
