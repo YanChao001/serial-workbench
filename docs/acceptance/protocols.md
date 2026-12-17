@@ -41,7 +41,7 @@ pnpm plugin-sdk:fixture
 cargo test --locked -p serial-workbench-host --test client_parity native_node_dynamic_reference_framing_ -- --ignored --nocapture
 ```
 
-软件测试核对跨页字节、超长帧恢复、转义、缺口与同源静默。原生测试用本轮测试签名的清单安装并启用插件，以 Virtual Echo 返回一段包含无效长度的输入。通过真实 Host IPC 调用解析器，核对两帧的正文及来源和三字节未完成计数。独立设备上的线路静默和正式发行包按各自条件验收。
+软件测试核对跨页字节、超长帧恢复、转义、缺口与同源静默。原生测试用本轮测试签名的清单安装并启用插件，以 Virtual Echo 返回一段包含无效长度的输入。通过真实 Host IPC 调用解析器，核对两帧的正文及来源和三字节未完成计数。撤销远端共享后卸载同一归档，核对回执摘要和修订、分页动作目录移除分帧入口、卸载前准备但未提交的调用返回 `UNSUPPORTED_CAPABILITY`，原代次会话仍能发送。独立设备上的线路静默和正式发行包按各自条件验收。
 
 首方归档使用 `node --test scripts/product-framing.test.mjs` 对照 TypeScript 编译结果、清单和完整 ZIP 摘要。运行 `cargo test --locked -p serial-workbench-host --lib node_packages::product::tests` 核对签名、原子安装后的内容证明和外部安装入口的来源隔离。发行描述的 `bundledNodePackages` 记录包版本、归档摘要及承载它的 Host 组件。
 
