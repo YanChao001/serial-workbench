@@ -7,7 +7,31 @@ import type {
   NodePackageDetailsReadResult,
 } from "@serial-workbench/contracts";
 import { expect, it } from "vitest";
-import { readNodeInstallation } from "./node-management";
+import { permissionLabels, readNodeInstallation } from "./node-management";
+
+it("names execution and management capabilities without hiding unfamiliar permissions", () => {
+  expect(
+    permissionLabels({
+      hostApi: [
+        {
+          targetKinds: ["host"],
+          permissions: ["code.execute", "plugins.manage"],
+        },
+        {
+          targetKinds: ["session"],
+          permissions: ["code.execute", "future.permission"],
+        },
+      ],
+      executionPurposes: ["automation"],
+      externalTools: ["esptool"],
+    }),
+  ).toEqual([
+    "plugins.executeCode",
+    "plugins.managePlugins",
+    "plugins.otherPermissions",
+    "plugins.useExternalTools",
+  ]);
+});
 
 const fixtures: { valid: { name: string; value: unknown }[] } = JSON.parse(
   readFileSync(

@@ -22,7 +22,7 @@ export type Confirmation = {
   description: MessageKey;
   identity: string;
   source?: string;
-  permissions?: MessageKey[];
+  permissions?: NodePackagePermissions;
   intent: LocalNodeIntent;
 };
 
@@ -56,6 +56,12 @@ export function permissionLabels(permissions: NodePackagePermissions) {
           break;
         case "workspace.modify":
           labels.add("plugins.changeWorkspace");
+          break;
+        case "code.execute":
+          labels.add("plugins.executeCode");
+          break;
+        case "plugins.manage":
+          labels.add("plugins.managePlugins");
           break;
         case "settings.modify":
           labels.add("plugins.changeSettings");
