@@ -7,6 +7,8 @@ mod reference_automation_tests;
 mod reference_chart_tests;
 #[path = "reference_mdf4_tests.rs"]
 mod reference_mdf4_tests;
+#[path = "reference_theme_tests.rs"]
+mod reference_theme_tests;
 #[path = "../../../../crates/host/examples/support/terminal_capture.rs"]
 mod terminal_capture;
 #[path = "terminal_parity.rs"]
@@ -245,7 +247,7 @@ async fn install_signed_reference(
     desktop: &super::super::DesktopAttachment,
     package: SignedReference,
     expected_id: &str,
-) {
+) -> U64 {
     let ActionResult::NodeSourceChanged(approved) = apply(
         bridge,
         desktop,
@@ -272,7 +274,7 @@ async fn install_signed_reference(
         bridge,
         desktop,
         LocalNodeIntent::Install {
-            expected_revision: 0.into(),
+            expected_revision: list(bridge, &desktop.attachment).await.revision,
             params: NodePackageInstallParams {
                 archive_ref: file.reference,
                 source: NodePackageInstallSource::Trusted {
@@ -326,6 +328,7 @@ async fn install_signed_reference(
         panic!("Missing reference activation");
     };
     assert!(enabled.package.enabled);
+    enabled.revision
 }
 
 async fn read_reference_raw(
@@ -941,11 +944,21 @@ fn signed_reference(variable: &str) -> SignedReference {
 #[tokio::test]
 #[ignore = "requires SWB_TEST_TERMINAL_HOST_BIN with its prepared runtime and matching CLI/MCP"]
 async fn native_reference_terminal_uses_installed_runtime_through_formal_host() {
+    let terminal = signed_reference("SWB_TEST_SIGNED_TERMINAL_RECEIPT");
+    with_formal_host("terminal", async move |profile, pid| {
+        exercise_terminal(&profile, terminal, Some(pid)).await;
+    })
+    .await;
+}
+
+async fn with_formal_host<F: Future<Output = ()> + Send + 'static>(
+    name: &str,
+    exercise: impl FnOnce(PathBuf, u32) -> F + Send + 'static,
+) {
     use parity_clients::{Cli, binary};
     use std::{fs, process::Stdio};
     use tokio::{process::Command, time::timeout};
 
-    let terminal = signed_reference("SWB_TEST_SIGNED_TERMINAL_RECEIPT");
     let binary_path = PathBuf::from(
         std::env::var_os("SWB_TEST_TERMINAL_HOST_BIN").expect("formal Host executable"),
     );
@@ -957,7 +970,7 @@ async fn native_reference_terminal_uses_installed_runtime_through_formal_host() 
         "Provide both same-source client binaries"
     );
     let dir = tempfile::Builder::new()
-        .prefix("swb-formal-terminal-")
+        .prefix(&format!("swb-formal-{name}-"))
         .tempdir_in(std::env::temp_dir().canonicalize().unwrap())
         .unwrap();
     let profile = dir.path().join("profile");
@@ -998,7 +1011,7 @@ async fn native_reference_terminal_uses_installed_runtime_through_formal_host() 
         .await
         .expect("Formal Host did not become ready");
         available.close().await.unwrap();
-        exercise_terminal(&ready_profile, terminal, Some(host_pid)).await;
+        exercise(ready_profile, host_pid).await;
     })
     .await;
     // 断言失败仍先结算自有 Host，再保留本轮独立 profile 与日志。
@@ -1025,11 +1038,11 @@ async fn native_reference_terminal_uses_installed_runtime_through_formal_host() 
     if verified.is_err() || stopped.is_err() || !clean_exit {
         let evidence = dir.keep();
         panic!(
-            "Formal terminal verification or cleanup failed, evidence at {}: verified={verified:?}, stopped={stopped:?}, exit={exit:?}",
+            "Formal {name} verification or cleanup failed, evidence at {}: verified={verified:?}, stopped={stopped:?}, exit={exit:?}",
             evidence.display()
         );
     }
-    eprintln!("terminal_formal_host exited=true pid={host_pid} path_node_fallback=false");
+    eprintln!("{name}_formal_host exited=true pid={host_pid} path_node_fallback=false");
 }
 
 async fn exercise_terminal(
