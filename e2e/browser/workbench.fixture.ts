@@ -595,7 +595,7 @@ export async function seedWorkbenchFixture(
       installation: NodePackageInstallation;
       source?: NodePackageSourceKey;
       initiallyInstalled?: boolean;
-      uninstallBusy?: boolean;
+      uninstallBusy?: "busy" | "loaded";
       sessionAction?: string;
       additionalInstalled?: NodePackageSummary[];
       market?: {
@@ -2936,6 +2936,14 @@ export async function seedWorkbenchFixture(
                           code: "HOST_BUSY",
                           message: "private package path",
                           retryable: true,
+                          ...(plugin.uninstallBusy === "loaded"
+                            ? {
+                                details: {
+                                  component: "nodePackage",
+                                  reason: "installationCodeStillLoaded",
+                                },
+                              }
+                            : {}),
                         }
                       : {
                           code: "PERMISSION_DENIED",

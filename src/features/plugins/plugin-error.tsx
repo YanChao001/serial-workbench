@@ -32,8 +32,17 @@ export function pluginErrorText(
       action === "uninstall" &&
       hostError.code === "HOST_BUSY" &&
       hostError.retryable === true
-    )
+    ) {
+      const details = hostError.details;
+      if (
+        isRecord(details) &&
+        details.component === "nodePackage" &&
+        details.reason === "installationCodeStillLoaded" &&
+        Object.keys(details).length === 2
+      )
+        return t("plugins.uninstallLoaded");
       return t("plugins.uninstallBusy");
+    }
     if (
       message === "plugins.market.searchError" ||
       message === "plugins.market.installError"

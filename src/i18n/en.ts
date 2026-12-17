@@ -314,8 +314,9 @@ export const en = {
   "plugins.disable": "Disable",
   "plugins.retryActivation": "Restart plugin",
   "plugins.uninstall": "Uninstall",
-  "plugins.uninstallBusy":
-    "Host is busy. Try uninstalling again later. If the plugin is still in use, disable it, save your work and restart the Host before retrying.",
+  "plugins.uninstallBusy": "Host is busy. Try uninstalling again later.",
+  "plugins.uninstallLoaded":
+    "The runtime still has this plugin loaded. Disable the plugin, save your work and restart the Host before retrying.",
   "plugins.uninstallDescription":
     "The plugin will stop and be removed from this computer.",
   "plugins.starting": "Starting plugin…",
