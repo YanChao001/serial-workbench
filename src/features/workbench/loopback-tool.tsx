@@ -333,7 +333,9 @@ export function LoopbackTool({
   const sampleRequest = useRef<AbortController | null>(null);
   const [running, setRunning] = useState(false);
   const [interrupting, setInterrupting] = useState(false);
-  const stopRequested = useRef(false);
+  const stopRequested = useRef<"user_stop" | "access_lost" | undefined>(
+    undefined,
+  );
   const [wired, setWired] = useState(false);
   const [submitted, setSubmitted] = useState<Operation>();
   const [starting, setStarting] = useState(false);
@@ -430,7 +432,7 @@ export function LoopbackTool({
   }, [id, submitted]);
   useEffect(() => {
     if (!access) {
-      stopRequested.current = true;
+      stopRequested.current ??= "access_lost";
       intervalRequest.current?.abort();
     }
   }, [access]);
@@ -502,7 +504,7 @@ export function LoopbackTool({
     stopRequest.current = null;
     setStopping(undefined);
     startRequest.current = request;
-    stopRequested.current = false;
+    stopRequested.current = undefined;
     setNotice(undefined);
     setInterrupting(false);
     setRunning(true);
@@ -512,6 +514,7 @@ export function LoopbackTool({
       settings: { ...settings, intervalSeconds: interval, stopOnBitError },
     };
     const rows: LoopbackSeries["rows"] = [];
+    let reason: LoopbackSeries["stopReason"];
     const ids = new Set<string>();
     let readMetrics = access.metrics;
     // Only one observation in flight. A slow Host must never delay the next write.
@@ -573,6 +576,7 @@ export function LoopbackTool({
             ...plan,
             rows,
             interruptedRound: result.interruptedRound,
+            stopReason: "round_interrupted",
           });
           break;
         }
@@ -606,10 +610,22 @@ export function LoopbackTool({
         }
       }
     } catch (error) {
+      if (nativeErrorCode(error) === "AUTOMATION_SESSION_CHANGED")
+        reason = "session_changed";
       if (!signal.aborted) setNotice({ error, nextRound: rows.length > 0 });
     } finally {
       if (startRequest.current === request) startRequest.current = null;
       if (!signal.aborted) {
+        if (rows.length > 0 && rows.length < rounds) {
+          // 只补记本次已接纳的序列，保留已核验的误码和中断轮结果。
+          const stopReason =
+            stopRequested.current ?? reason ?? "round_unverified";
+          setSeries((current) =>
+            current?.settings === plan.settings && !current.stopReason
+              ? { ...current, stopReason }
+              : current,
+          );
+        }
         setStarting(false);
         setRunning(false);
       }
@@ -624,7 +640,7 @@ export function LoopbackTool({
 
   function stop() {
     if (stopDisabled) return;
-    stopRequested.current = true;
+    stopRequested.current ??= "user_stop";
     setInterrupting(true);
     intervalRequest.current?.abort();
     if (!starting && active && operation) void cancel(operation);

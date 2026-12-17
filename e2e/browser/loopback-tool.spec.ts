@@ -234,6 +234,7 @@ test("a short response stops the series and exports the interrupted round separa
   expect(await downloadSeries(page)).toMatchObject({
     complete: false,
     completedRounds: 1,
+    stopReason: "round_interrupted",
     totals: { sentBytes: 256, comparedBits: 1536 },
     interruptedRound: {
       operationId: "fixture-loopback-2",
@@ -392,6 +393,7 @@ test("virtual loopback stops between rounds and can restart with a shorter inter
     plannedRounds: 2,
     completedRounds: 1,
     complete: false,
+    stopReason: "user_stop",
     settings: { intervalSeconds: 60 },
     totals: { sentBytes: 256, bitErrors: 0, comparedBits: 1536 },
     rounds: [{ operationId: "fixture-loopback", runTag: "ab1234567890cdef" }],
@@ -438,6 +440,10 @@ for (const interrupt of ["stop", "configuration", "revision"] as const) {
       dialog.getByRole("button", { name: "Run self-test" }),
     ).toBeEnabled();
     expect(await starts(page)).toHaveLength(1);
+    expect(await downloadSeries(page)).toMatchObject({
+      completedRounds: 1,
+      stopReason: interrupt === "stop" ? "user_stop" : "session_changed",
+    });
   });
 }
 

@@ -114,11 +114,17 @@ function setup(
   };
   const view = (
     operations: Operation[],
-    source: "virtual_echo" | "serial_loopback" = "virtual_echo",
+    source: "virtual_echo" | "serial_loopback" | "unavailable" = "virtual_echo",
   ) => (
     <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
       <LoopbackTool
-        access={source === "virtual_echo" ? access : { ...access, source }}
+        access={
+          source === "unavailable"
+            ? undefined
+            : source === "virtual_echo"
+              ? access
+              : { ...access, source }
+        }
         operations={operations}
       />
     </I18nContext.Provider>
@@ -261,8 +267,12 @@ function interrupted(outcome: string, receivedBytes: number) {
 }
 
 async function runAndExportSeries() {
-  const save = vi.mocked(saveTextExport).mockResolvedValueOnce(null);
   fireEvent.click(start());
+  return exportSeries();
+}
+
+async function exportSeries() {
+  const save = vi.mocked(saveTextExport).mockResolvedValueOnce(null);
   const button = await screen.findByRole("button", {
     name: en["loopback.exportRounds"],
   });
@@ -310,6 +320,7 @@ it("stops on a short echo and keeps it separate from the completed rounds", asyn
     completedRounds: 1,
     totals: { sentBytes: 64, comparedBits: 384, bitErrors: 4 },
     rounds: [{ operationId: "round-1" }],
+    stopReason: "round_interrupted",
     interruptedRound: {
       operationId: "round-2",
       runTag: "0000000000000002",
@@ -610,6 +621,30 @@ it("stops before the next admission when the first result is still loading", asy
   expect(screen.getByText(/64 B sent · 4 \/ 384 bit errors/)).toBeVisible();
   expect(access.invoke).toHaveBeenCalledOnce();
   expect(access.cancel).not.toHaveBeenCalled();
+  expect(await exportSeries()).toMatchObject({ stopReason: "user_stop" });
+});
+
+it("keeps the access loss reason across a rejected restart", async () => {
+  const { access, view } = setup();
+  const { rerender } = render(view([]));
+  configureSeries();
+  fireEvent.change(screen.getByRole("spinbutton", intervalLabel), {
+    target: { value: "60" },
+  });
+  fireEvent.click(start());
+  await screen.findByText(/Waiting 60 s before round 2/);
+  rerender(view([], "unavailable"));
+  await screen.findByText(en["loopback.seriesEnded"]);
+  rerender(view([]));
+  access.invoke.mockRejectedValueOnce({ code: "PERMISSION_DENIED" });
+  fireEvent.click(start());
+  await screen.findByText(en["nativeError.permissionDenied"]);
+  expect(await exportSeries()).toMatchObject({
+    stopReason: "access_lost",
+    completedRounds: 1,
+    complete: false,
+  });
+  expect(access.invoke).toHaveBeenCalledTimes(2);
 });
 
 it("cancels a late admission and never queues the next round", async () => {
@@ -641,6 +676,9 @@ it("does not count a repeated operation as another independent round", async () 
   expect(screen.getByText("Rounds completed 1 / 3")).toBeVisible();
   expect(access.invoke).toHaveBeenCalledTimes(2);
   expect(access.readFile).toHaveBeenCalledOnce();
+  expect(await exportSeries()).toMatchObject({
+    stopReason: "round_unverified",
+  });
 });
 
 it("rejects fractional or oversized series before invoking the Host", () => {
