@@ -1444,6 +1444,7 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
     "--example sign_reference_theme",
     'SWB_TEST_SIGNED_THEME_RECEIPT="$output/reference-theme/signed-theme.json"',
     "native_signed_theme_uses_installed_runtime_through_formal_host",
+    "native_bundled_framing_scans_installed_host_echo",
   ]) {
     assert.ok(offlineReferences.includes(entry), entry);
   }

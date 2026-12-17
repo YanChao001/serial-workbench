@@ -44,6 +44,7 @@ run_offline_references() {
   "$test_bin" --ignored --test-threads=1 --nocapture \
     native_reference_terminal_uses_installed_runtime_through_formal_host \
     native_signed_theme_uses_installed_runtime_through_formal_host \
+    native_bundled_framing_scans_installed_host_echo \
     native_chart_samples_exact_rx_from_the_signed_reference_package \
     native_mdf4_saved_bytes_match_the_signed_mcp_export \
     native_automation_uses_exact_responses_and_keeps_capture_running \
@@ -58,5 +59,5 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
   test_bin=$(prepare_offline_references "$output")
   run_offline_references "$output" "$(cygpath -u "$test_bin")" "$stage" "$stage" .exe \
     2>&1 | tee "$output/installed-reference.log"
-  grep -F 'test result: ok. 6 passed; 0 failed' "$output/installed-reference.log"
+  grep -F 'test result: ok. 7 passed; 0 failed' "$output/installed-reference.log"
 fi
