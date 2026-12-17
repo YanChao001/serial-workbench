@@ -341,30 +341,7 @@ async fn signed_transport(scenario: TransportScenario) {
         } else {
             None
         };
-        let runtime_status = timeout(Duration::from_secs(25), async {
-            loop {
-                let QueryResult::NodePackageRuntime(status) = query_result(success(
-                    manager
-                        .request(RpcRequest::Query(query(
-                            &manager,
-                            "node.packages.runtime",
-                            &host_target,
-                            json!({"id": package_id}),
-                        )))
-                        .await
-                        .unwrap(),
-                )) else {
-                    panic!("Expected the signed provider runtime status");
-                };
-                assert_ne!(status.phase, NodePackageRuntimePhase::Failed, "{status:?}");
-                if status.phase == NodePackageRuntimePhase::Active {
-                    break status;
-                }
-                tokio::time::sleep(Duration::from_millis(20)).await;
-            }
-        })
-        .await
-        .expect("Signed transport registration");
+        let runtime_status = active_runtime(&manager, &host_target, package_id).await;
         let archive = runtime_status
             .archive_sha256
             .expect("Signed runtime archive");
@@ -372,43 +349,7 @@ async fn signed_transport(scenario: TransportScenario) {
             assert_eq!(archive, enabled.package.archive_sha256);
         }
         grant(&auth, &operator, &client, &host_target, &["metadata.read"]);
-        // Active describes the package; the device becomes observable through discovery.
-        let provider = timeout(WAIT, async {
-            loop {
-                let QueryResult::Devices(devices) = query_result(success(
-                    client
-                        .request(RpcRequest::Query(query(
-                            &client,
-                            "device.refresh",
-                            &host_target,
-                            json!({}),
-                        )))
-                        .await
-                        .unwrap(),
-                )) else {
-                    panic!("Expected the refreshed product device directory");
-                };
-                let mut providers = devices.devices.into_iter().filter(|device| {
-                    device.fingerprint.transport == DeviceTransportKind::Plugin
-                        && device.system_name == provider_id
-                });
-                if let Some(provider) = providers.next() {
-                    assert!(providers.next().is_none(), "Duplicate signed provider");
-                    break provider;
-                }
-                tokio::time::sleep(Duration::from_millis(20)).await;
-            }
-        })
-        .await
-        .unwrap_or_else(|_| panic!("Signed provider {provider_id} was not discovered"));
-        assert_eq!(provider.host_id, host_id);
-        assert_eq!(provider.driver.as_deref(), Some(package_id));
-        assert_eq!(provider.capabilities.semantics, TransportSemantics::Stream);
-        let device = Target {
-            kind: ResourceKind::try_from("device").unwrap(),
-            id: provider.device_id.clone(),
-            ..host_target.clone()
-        };
+        let device = discover_provider(&client, &host_target, package_id, provider_id).await;
         if let Some(descriptor) = bundled_descriptor {
             let descriptor: Value = serde_json::from_str(descriptor).unwrap();
             assert_eq!(
@@ -455,7 +396,7 @@ async fn signed_transport(scenario: TransportScenario) {
             let installed = enabled.expect("MQTT reference package requires trusted installation");
             assert!(installed.package.source_verified && installed.package.execution_approved);
             let session = check_mqtt(&client, &auth, &operator, &host_target, &device).await;
-            if std::env::var("SWB_MQTT_URL")
+            let current = if std::env::var("SWB_MQTT_URL")
                 .unwrap()
                 .starts_with("mqtts://")
             {
@@ -468,30 +409,78 @@ async fn signed_transport(scenario: TransportScenario) {
                 )
                 .await;
                 assert!(!revoked.package.execution_approved && !revoked.package.enabled);
-                let reply = client
-                    .request(RpcRequest::Invoke(tx_call(
-                        &client,
-                        &session,
-                        b"after-revoke",
-                    )))
-                    .await
-                    .unwrap();
-                assert!(
-                    matches!(&reply, RpcReply::Failure { error, .. } if error.code == "EPOCH_MISMATCH"),
-                    "{reply:?}"
-                );
+                assert_stale_tx(&client, &session).await;
                 assert_provider_removed(&client, &host_target, &device).await;
-                eprintln!(
-                    "mqtt signed_archive={archive} trust_revoked=true stale_tx_denied=true provider_removed=true"
+                let uninstall = |revision| {
+                    let mut request = call(
+                        &manager,
+                        "node.packages.uninstall",
+                        &host_target,
+                        json!({"id":package_id,"archiveSha256":archive}),
+                    );
+                    request.expected_revision = Some(revision);
+                    request
+                };
+                let before = package_list(&manager, &host_target).await;
+                let admitted = success(
+                    manager
+                        .request(RpcRequest::Invoke(uninstall(revoked.revision)))
+                        .await
+                        .unwrap(),
                 );
-            } else {
-                completed(
-                    &client,
+                let busy = wait_for_terminal(&manager, &host_target, admitted).await;
+                assert_eq!(busy.state, OperationState::Failed, "{busy:?}");
+                assert!(
+                    busy.error
+                        .as_ref()
+                        .is_some_and(|error| error.code == "HOST_BUSY" && error.retryable),
+                    "{busy:?}"
+                );
+                assert_eq!(package_list(&manager, &host_target).await, before);
+                // Only this isolated test profile may stop all other packages to release the shared runtime.
+                let mut revision = revoked.revision;
+                for package in before.packages.iter().filter(|p| p.enabled) {
+                    let stopped = package_change(&manager,&host_target,"node.packages.setEnabled",
+                        json!({"id":package.id,"archiveSha256":package.archive_sha256,"enabled":false}),revision).await;
+                    revision = stopped.revision;
+                }
+                let removed = completed(&manager, &host_target, uninstall(revision)).await;
+                let Some(ActionResult::NodePackageUninstalled(removed)) = removed.result else {
+                    panic!("Expected transport uninstall receipt");
+                };
+                assert_eq!(removed.archive_sha256, archive);
+                let restored = install_archive(
+                    &admin,
+                    &manager,
                     &host_target,
-                    call(&client, "session.close", &session, json!({})),
+                    &path.join("signed-reference-transport.zip"),
+                    package_id,
                 )
                 .await;
-            }
+                assert_eq!(restored.package.archive_sha256, archive);
+                let active = active_runtime(&manager, &host_target, package_id).await;
+                assert_eq!(active.archive_sha256.as_ref(), Some(&archive));
+                let restored_device =
+                    discover_provider(&client, &host_target, package_id, provider_id).await;
+                assert_eq!(restored_device.id, device.id);
+                let next =
+                    check_mqtt(&client, &auth, &operator, &host_target, &restored_device).await;
+                assert_eq!(next.id, session.id);
+                assert!(next.session_epoch > session.session_epoch);
+                assert_stale_tx(&client, &session).await;
+                eprintln!(
+                    "mqtt signed_archive={archive} trust_revoked=true stale_tx_denied=true provider_removed=true shared_busy_preserved=true reinstall_reapproved=true new_epoch=true before_grant_denied=true"
+                );
+                next
+            } else {
+                session
+            };
+            completed(
+                &client,
+                &host_target,
+                call(&client, "session.close", &current, json!({})),
+            )
+            .await;
             return;
         }
         if scenario == TransportScenario::Messages {
@@ -1192,6 +1181,97 @@ async fn wait_for_rx_chunks(
     .expect("Timed out waiting for RX messages")
 }
 
+async fn active_runtime(
+    manager: &HostClient,
+    host_target: &Target,
+    package_id: &str,
+) -> NodePackageRuntimeStatus {
+    timeout(Duration::from_secs(25), async {
+        loop {
+            let QueryResult::NodePackageRuntime(status) = query_result(success(
+                manager
+                    .request(RpcRequest::Query(query(
+                        manager,
+                        "node.packages.runtime",
+                        host_target,
+                        json!({"id": package_id}),
+                    )))
+                    .await
+                    .unwrap(),
+            )) else {
+                panic!("Expected the signed provider runtime status");
+            };
+            assert_ne!(status.phase, NodePackageRuntimePhase::Failed, "{status:?}");
+            if status.phase == NodePackageRuntimePhase::Active {
+                break status;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("Signed transport registration")
+}
+
+async fn discover_provider(
+    client: &HostClient,
+    host_target: &Target,
+    package_id: &str,
+    provider_id: &str,
+) -> Target {
+    // Active describes the package; the device becomes observable through discovery.
+    let provider = timeout(WAIT, async {
+        loop {
+            let QueryResult::Devices(devices) = query_result(success(
+                client
+                    .request(RpcRequest::Query(query(
+                        client,
+                        "device.refresh",
+                        host_target,
+                        json!({}),
+                    )))
+                    .await
+                    .unwrap(),
+            )) else {
+                panic!("Expected the refreshed product device directory");
+            };
+            let mut providers = devices.devices.into_iter().filter(|device| {
+                device.fingerprint.transport == DeviceTransportKind::Plugin
+                    && device.system_name == provider_id
+            });
+            if let Some(provider) = providers.next() {
+                assert!(providers.next().is_none(), "Duplicate signed provider");
+                break provider;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("Signed provider {provider_id} was not discovered"));
+    assert_eq!(provider.host_id, host_target.host_id);
+    assert_eq!(provider.driver.as_deref(), Some(package_id));
+    assert_eq!(provider.capabilities.semantics, TransportSemantics::Stream);
+    Target {
+        kind: ResourceKind::try_from("device").unwrap(),
+        id: provider.device_id.clone(),
+        ..host_target.clone()
+    }
+}
+
+async fn assert_stale_tx(client: &HostClient, session: &Target) {
+    let reply = client
+        .request(RpcRequest::Invoke(tx_call(
+            client,
+            session,
+            b"after-revoke",
+        )))
+        .await
+        .unwrap();
+    assert!(
+        matches!(&reply, RpcReply::Failure { error, .. } if error.code == "EPOCH_MISMATCH"),
+        "{reply:?}"
+    );
+}
+
 async fn check_mqtt(
     client: &HostClient,
     auth: &AuthService,
@@ -1221,6 +1301,17 @@ async fn check_mqtt(
         }),
     )
     .await;
+    // Device open permission and earlier session grants cannot authorize this epoch.
+    denied(
+        client
+            .request(RpcRequest::Invoke(tx_call(
+                client,
+                &session,
+                b"before-grant",
+            )))
+            .await
+            .unwrap(),
+    );
     grant(
         auth,
         operator,
@@ -2767,6 +2858,16 @@ async fn install_signed_provider(
     }
     let archive_path = profile.join("signed-reference-transport.zip");
     std::fs::write(&archive_path, archive(&with_metadata(payload, true))).unwrap();
+    install_archive(admin, manager, host, &archive_path, package_id).await
+}
+
+async fn install_archive(
+    admin: &HostClient,
+    manager: &HostClient,
+    host: &Target,
+    archive_path: &Path,
+    package_id: &str,
+) -> NodePackageChangeResult {
     let registered = completed(
         admin,
         host,
@@ -2787,6 +2888,7 @@ async fn install_signed_provider(
         package_list(manager,host).await.revision,
     ).await;
     assert!(installed.package.source_verified);
+    assert!(!installed.package.enabled && !installed.package.execution_approved);
     assert_eq!(installed.package.id.as_str(), package_id);
     let trust = package_change(
         admin,

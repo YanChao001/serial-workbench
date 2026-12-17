@@ -811,6 +811,43 @@ async function checkPermissionDetails(
   await expect(details.locator("code")).toHaveCount(0);
 }
 
+test("busy uninstall keeps the plugin and offers recovery without repeating the operation", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    plugin: {
+      ...terminalPlugin(),
+      initiallyInstalled: true,
+      uninstallBusy: true,
+    },
+  });
+  await page.goto("./#/plugins");
+  await page.getByRole("button", { name: /Serial Monitor/ }).click();
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Uninstall" }).click();
+  await page
+    .getByRole("dialog", { name: "Uninstall" })
+    .getByRole("button", { name: "Uninstall" })
+    .click();
+  await expect(
+    page
+      .locator("[data-sonner-toast]")
+      .filter({ hasText: "save your work and restart the Host" }),
+  ).toHaveCount(1);
+  await expect(page.locator("body")).not.toContainText("private package path");
+  await expect(
+    page
+      .getByRole("dialog", { name: /Serial Monitor/ })
+      .getByRole("button", { name: "More actions" }),
+  ).toBeEnabled();
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.pluginIntents.map((i) => i.kind),
+    ),
+  ).toEqual(["uninstall"]);
+});
+
 test("permission details show the external tool before plugin trust", async ({
   page,
 }) => {
