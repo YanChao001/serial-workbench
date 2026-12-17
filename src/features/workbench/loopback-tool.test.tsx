@@ -503,6 +503,7 @@ async function startSpacedSeries(count = 3, seconds = 2) {
 
 it("keeps the full 100-round series bounded across 99 simulated hours", async () => {
   const { access, measured } = await startSpacedSeries(100, 3600);
+  expect(screen.getByRole("timer")).toHaveTextContent("01:00:00");
   expect(
     screen.getByText("Total wait 99:00:00, excluding test time."),
   ).toBeVisible();
@@ -513,6 +514,7 @@ it("keeps the full 100-round series bounded across 99 simulated hours", async ()
     });
   }
   expect(start()).toBeEnabled();
+  expect(screen.queryByRole("timer")).toBeNull();
   expect(access.invoke).toHaveBeenCalledTimes(100);
   expect(screen.getByText(/Elapsed 99:00:00/)).toBeInTheDocument();
   expect(screen.getByText(/100\/100 rounds sampled/)).toBeVisible();
@@ -524,7 +526,9 @@ it("keeps the full 100-round series bounded across 99 simulated hours", async ()
 it("waits before preparing each subsequent round and finishes without a final delay", async () => {
   const { access, prepare, measured } = await startSpacedSeries();
   for (const index of [1, 2]) {
+    expect(screen.getByRole("timer")).toHaveTextContent("00:00:02");
     await act(async () => vi.advanceTimersByTimeAsync(1999));
+    expect(screen.getByRole("timer")).toHaveTextContent("00:00:01");
     expect(prepare).toHaveBeenCalledTimes(index);
     expect(access.invoke).toHaveBeenCalledTimes(index);
     await act(async () => {
@@ -553,6 +557,7 @@ it.each(["stop", "unmount"])(
     } else {
       unmount();
     }
+    expect(screen.queryByRole("timer")).toBeNull();
     await act(async () => vi.advanceTimersByTimeAsync(5000));
     expect(prepare).toHaveBeenCalledOnce();
     expect(access.invoke).toHaveBeenCalledOnce();
@@ -761,9 +766,10 @@ it("keeps the access loss reason across a rejected restart", async () => {
     target: { value: "60" },
   });
   fireEvent.click(start());
-  await screen.findByText(/Waiting 60 s before round 2/);
+  await screen.findByText("Time until round 2");
   rerender(view([], "unavailable"));
   await screen.findByText(en["loopback.seriesEnded"]);
+  expect(screen.queryByRole("timer")).toBeNull();
   rerender(view([]));
   access.invoke.mockRejectedValueOnce({ code: "PERMISSION_DENIED" });
   fireEvent.click(start());

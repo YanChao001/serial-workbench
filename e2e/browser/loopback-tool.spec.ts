@@ -424,9 +424,9 @@ test("virtual loopback stops between rounds and can restart with a shorter inter
   const stop = dialog.getByRole("button", { name: "Stop", exact: true });
   await start.focus();
   await page.keyboard.press("Enter");
-  await expect(
-    dialog.getByText("Waiting 60 s before round 2."),
-  ).toBeInViewport();
+  await expect(dialog.getByText("Time until round 2")).toBeInViewport();
+  const timer = dialog.getByRole("timer");
+  await expect(timer).toHaveText(/00:00:5\d/);
   await expect(exportRounds(page)).toBeHidden();
   await expect(start).toBeFocused();
   await expect(start).toBeDisabled();
@@ -440,6 +440,7 @@ test("virtual loopback stops between rounds and can restart with a shorter inter
   expect(await starts(page)).toHaveLength(1);
   await page.keyboard.press("Enter");
   await expect(start).toBeEnabled({ timeout: 2000 });
+  await expect(timer).toHaveCount(0);
   await expect(stop).toBeFocused();
   await expect(stop).toBeDisabled();
   await page.keyboard.press("Space");
