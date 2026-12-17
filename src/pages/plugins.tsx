@@ -48,7 +48,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useNativeResource } from "@/hooks/use-native-resource";
-import { useHost, type HostContextValue } from "@/providers/host-context";
+import {
+  useHost,
+  type HostContextValue,
+  type HostState,
+} from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
 import {
   hostApplyNodeIntent,
@@ -99,6 +103,7 @@ export default function PluginsPage() {
       {state.status === "ready" && connection ? (
         <PluginManager
           key={connection.generation}
+          catalog={state.catalog}
           fromTemplate={fromTemplate}
           connection={connection}
           pickFile={pickFile}
@@ -147,14 +152,16 @@ type MarketInstallation =
   | { phase: "installed"; name: string; version: string };
 
 const PluginManager = memo(function PluginManager({
+  catalog,
   connection,
   fromTemplate,
   pickFile,
   waitForOperation,
-}: { connection: HostConnection; fromTemplate: boolean } & Pick<
-  HostContextValue,
-  "pickFile" | "waitForOperation"
->) {
+}: {
+  catalog: HostState["catalog"];
+  connection: HostConnection;
+  fromTemplate: boolean;
+} & Pick<HostContextValue, "pickFile" | "waitForOperation">) {
   const { t, language } = useI18n();
   const lifetime = useRef<AbortController | null>(null);
   const running = useRef(false);
@@ -218,6 +225,13 @@ const PluginManager = memo(function PluginManager({
     load,
     connection.browser ? true : undefined,
   );
+  // 其他客户端撤权会改变动作目录。沿用同一读取代次，避免晚到的旧清单覆盖新状态。
+  const lastCatalog = useRef(catalog);
+  useEffect(() => {
+    if (lastCatalog.current === catalog) return;
+    lastCatalog.current = catalog;
+    void reload();
+  }, [catalog, reload]);
   const installed = data?.installed;
   const dependency = fromTemplate
     ? installed?.packages.find((item) => item.id === modbusSlavePackage)

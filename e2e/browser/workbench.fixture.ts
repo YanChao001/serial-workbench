@@ -212,6 +212,7 @@ export type WorkbenchFixture = {
   unexpectedCommands: string[];
   hostQueries: string[];
   pluginIntents: LocalNodeIntent[];
+  revokePluginExternally: () => void;
   marketReads: NodeMarketSearchParams[];
   marketCancels: string[];
   finishMarketCancellation: () => void;
@@ -1798,6 +1799,16 @@ export async function seedWorkbenchFixture(
       unexpectedCommands: [],
       hostQueries: [],
       pluginIntents: [],
+      revokePluginExternally() {
+        if (!pluginSummary?.enabled)
+          throw new Error("Expected an enabled plugin");
+        pluginSummary.enabled = false;
+        pluginSummary.executionApproved = false;
+        pluginRevision++;
+        const catalog = hostQueryResults["catalog.list"].value;
+        catalog.catalogVersion = String(Number(catalog.catalogVersion) + 1);
+        catalogChanged();
+      },
       setExtensionQueryReply: (actionId, reply) => {
         extensionQueryResults[actionId] = reply;
       },
