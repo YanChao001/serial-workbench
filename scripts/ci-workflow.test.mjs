@@ -1421,13 +1421,20 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
   const offlineReferences = read("scripts/ci-offline-references.sh");
   assert.match(
     offlineReferences,
-    /for reference in terminal chart automation mdf4; do/,
+    /for reference in terminal chart automation mdf4 theme; do/,
   );
   assert.ok(
     offlineReferences.includes(
       "native_mdf4_saved_bytes_match_the_signed_mcp_export",
     ),
   );
+  for (const entry of [
+    "--example sign_reference_theme",
+    'SWB_TEST_SIGNED_THEME_RECEIPT="$output/reference-theme/signed-theme.json"',
+    "native_signed_theme_uses_installed_runtime_through_formal_host",
+  ]) {
+    assert.ok(offlineReferences.includes(entry), entry);
+  }
   assert.match(runtime, /name: runtime-preflight-\$\{\{ matrix\.target \}\}/);
   assert.match(runtime, /fail-fast: false/);
   assert.ok(
