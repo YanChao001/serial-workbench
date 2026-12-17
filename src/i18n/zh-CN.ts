@@ -2434,6 +2434,10 @@ export const zhCN = {
   "loopback.memoryRow": "Host 常驻内存 {value}",
   "loopback.roundRow":
     "{tag} · 误码 {errors} / {bits} · 平均延迟（ms）{latency} · 吞吐（B/s）{rate}",
+  "loopback.interrupted":
+    "第 {round} 轮中断 · 已确认发送 {confirmed} 帧 · 已比较 {compared} 帧",
+  "loopback.missingBytes": "末帧应答缺少 {bytes} B",
+  "loopback.lateResponse": "末帧应答完整，但已超时",
   "loopback.seriesEnded": "连续测试提前结束，不再启动后续轮次。",
   "loopback.preview": "将发送 {bytes} B。",
   "baudTrial.title": "在线波特率轮试",

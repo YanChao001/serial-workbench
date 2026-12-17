@@ -578,6 +578,7 @@ export async function seedWorkbenchFixture(
       calendarInitiallyQueued?: boolean;
       firstScriptCompletes?: boolean;
       delayAutomationCheck?: number;
+      shortLoopbackRound?: number;
       sequenceRetry?: boolean;
       sequenceWriteUnconfirmed?: boolean;
       connectionReport?: { steps: unknown[]; [key: string]: unknown };
@@ -4145,6 +4146,23 @@ export async function seedWorkbenchFixture(
                         byteEnd: String(10 + size * (index + 1)),
                       },
                     })),
+                    ...(automation.shortLoopbackRound === loopbackRuns && {
+                      outcome: "missing_bytes",
+                      sentBytes: size,
+                      comparedFrames: 0,
+                      comparedBits: 0,
+                      bitErrorRate: null,
+                      throughputBytesPerSecond: null,
+                      latencyNs: null,
+                      frames: [
+                        {
+                          sequence: 1,
+                          operationId: id + "-tx-1",
+                          outcome: "missing_bytes",
+                          receivedBytes: size - 7,
+                        },
+                      ],
+                    }),
                   });
                 }
                 if (calendar) {

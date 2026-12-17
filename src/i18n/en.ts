@@ -2642,6 +2642,10 @@ export const en = {
   "loopback.memoryRow": "Host RSS {value}",
   "loopback.roundRow":
     "{tag} · {errors} / {bits} · Mean latency (ms) {latency} · Throughput (B/s) {rate}",
+  "loopback.interrupted":
+    "Round {round} interrupted · Confirmed frames {confirmed} · Compared {compared}",
+  "loopback.missingBytes": "Last response short by {bytes} B",
+  "loopback.lateResponse": "Full response received after the deadline",
   "loopback.seriesEnded": "Series ended early. No further rounds will start.",
   "loopback.preview": "The test will send {bytes} B.",
   "baudTrial.title": "Try baud rates",
