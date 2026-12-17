@@ -193,6 +193,7 @@ test("editing the first event invalidates the preview even if restored", async (
 test("HTTP push requires consent per batch and advances only after delivery", async ({
   page,
 }) => {
+  await page.clock.install();
   const panel = await openPush(page, "en");
   const first = panel.getByLabel("First event");
   const consent = panel.getByRole("checkbox");
@@ -228,7 +229,16 @@ test("HTTP push requires consent per batch and advances only after delivery", as
   await consent.check();
   await send.click();
   await expect(panel).toContainText("HTTP 503");
-  await expect(panel).toContainText("Wait at least 60 seconds");
+  const timer = panel.getByRole("timer");
+  await expect(timer).toContainText("Retry available in 60 s");
+  await expect(consent).toBeDisabled();
+  await panel.getByLabel("Retries").fill("0");
+  await page.clock.fastForward(58000);
+  await expect(consent).toBeDisabled();
+  await expect(send).toBeDisabled();
+  await panel.getByLabel("Retries").fill("1");
+  await page.clock.fastForward(3000);
+  await expect(timer).toHaveCount(0);
   await expect(first).toHaveValue("1");
   await expect(consent).not.toBeChecked();
   await expect(consent).toBeEnabled();
