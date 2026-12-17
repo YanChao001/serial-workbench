@@ -1,14 +1,18 @@
 import { expect, test, type Page } from "@playwright/test";
 import { device, networkCapabilities } from "./transport.fixture";
 import { seedWorkbenchFixture } from "./workbench.fixture";
+import { en } from "../../src/i18n/en";
+import { zhCN } from "../../src/i18n/zh-CN";
 
 const topics = {
   subscribeTopic: "line/1/telemetry",
   publishTopic: "line/1/command",
 };
 
-async function openMqtt(page: Page) {
+async function openMqtt(page: Page, language: "en" | "zh" = "en") {
+  const t = language === "zh" ? zhCN : en;
   await seedWorkbenchFixture(page, {
+    language,
     device: {
       ...device,
       driver: "swb.market.mqtt",
@@ -18,26 +22,64 @@ async function openMqtt(page: Page) {
     openedCapabilities: { ...networkCapabilities, semantics: "message" },
   });
   await page.goto("./#/");
-  await page.getByRole("button", { name: "Open MQTT", exact: true }).click();
+  await page
+    .getByRole("button", { name: `${t["workbench.open"]} MQTT`, exact: true })
+    .click();
   const dialog = page.getByRole("dialog", { name: "MQTT", exact: true });
   const field = (name: string) =>
     dialog.getByRole("textbox", { name, exact: true });
-  const subscribe = field("Subscribe topic");
-  const publish = field("Publish topic");
+  const subscribe = field(t["mqttConnection.subscribeTopic"]);
+  const publish = field(t["mqttConnection.publishTopic"]);
+  const ignoreRetained = dialog.getByRole("checkbox", {
+    name: t["mqttConnection.ignoreRetained"],
+    exact: true,
+  });
+  await expect(ignoreRetained).not.toBeChecked();
   await subscribe.fill(topics.subscribeTopic);
   await publish.fill(topics.publishTopic);
   return {
     dialog,
-    url: field("Broker URL"),
+    url: field(t["mqttConnection.url"]),
     subscribe,
     publish,
-    willTopic: field("Will topic"),
-    willMessage: field("Will message"),
-    qos: dialog.getByRole("combobox", { name: "QoS", exact: true }),
-    connect: dialog.getByRole("button", { name: "Connect", exact: true }),
+    ignoreRetained,
+    willTopic: field(t["mqttConnection.willTopic"]),
+    willMessage: field(t["mqttConnection.willMessage"]),
+    qos: dialog.getByRole("combobox", {
+      name: t["mqttConnection.qos"],
+      exact: true,
+    }),
+    connect: dialog.getByRole("button", {
+      name: t["tcpConnection.connect"],
+      exact: true,
+    }),
     requests: () =>
       page.evaluate(() => window.workbenchFixture.connectRequests),
   };
+}
+
+async function verifyConnection(
+  form: Awaited<ReturnType<typeof openMqtt>>,
+  transportParams: Record<string, unknown>,
+  screenshot?: string,
+) {
+  await expect(form.ignoreRetained).toBeChecked({
+    checked: transportParams.ignoreRetained === true,
+  });
+  if (screenshot) {
+    expect(
+      await form.dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    await form.dialog.screenshot({ path: screenshot });
+  }
+  await form.connect.click();
+  await expect(form.dialog).toBeHidden();
+  expect(await form.requests()).toEqual([
+    {
+      deviceId: device.deviceId,
+      params: expect.objectContaining({ transportParams }),
+    },
+  ]);
 }
 
 test("MQTT accepts loopback plaintext and omits an unused will", async ({
@@ -47,16 +89,25 @@ test("MQTT accepts loopback plaintext and omits an unused will", async ({
   const url = "mqtt://127.0.0.1:1883";
   await form.url.fill(url);
   await expect(form.qos).toHaveText("0");
-  await form.connect.click();
-  await expect(form.dialog).toBeHidden();
-  expect(await form.requests()).toEqual([
-    {
-      deviceId: device.deviceId,
-      params: expect.objectContaining({
-        transportParams: { url, ...topics, qos: 0 },
-      }),
-    },
-  ]);
+  await form.ignoreRetained.check();
+  await form.ignoreRetained.uncheck();
+  await verifyConnection(form, { url, ...topics, qos: 0 });
+});
+
+test("Chinese MQTT form can ignore retained messages without a will", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 390, height: 720 });
+  const form = await openMqtt(page, "zh");
+  const url = "mqtts://broker.example:8883";
+  await form.url.fill(url);
+  await form.ignoreRetained.check();
+  await expect(form.ignoreRetained).toBeInViewport();
+  await verifyConnection(
+    form,
+    { url, ...topics, qos: 0, ignoreRetained: true },
+    info.outputPath("mqtt-narrow-zh.png"),
+  );
 });
 
 test("narrow MQTT form blocks unsafe drafts and submits distinct TLS topics, QoS and will", async ({
@@ -80,6 +131,7 @@ test("narrow MQTT form blocks unsafe drafts and submits distinct TLS topics, QoS
     await expect(alert).toContainText("Use different topics");
   }
   await form.subscribe.fill(topics.subscribeTopic);
+  await form.ignoreRetained.check();
   await form.qos.click();
   await page.getByRole("option", { name: "2", exact: true }).click();
   const will = { willTopic: "line/1/status", willMessage: "offline" };
@@ -90,18 +142,9 @@ test("narrow MQTT form blocks unsafe drafts and submits distinct TLS topics, QoS
   );
   expect(await form.requests()).toEqual([]);
   await form.willMessage.fill(will.willMessage);
-  expect(
-    await form.dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
-  ).toBeLessThanOrEqual(1);
-  await form.dialog.screenshot({ path: info.outputPath("mqtt-narrow.png") });
-  await form.connect.click();
-  await expect(form.dialog).toBeHidden();
-  expect(await form.requests()).toEqual([
-    {
-      deviceId: device.deviceId,
-      params: expect.objectContaining({
-        transportParams: { url, ...topics, qos: 2, ...will },
-      }),
-    },
-  ]);
+  await verifyConnection(
+    form,
+    { url, ...topics, qos: 2, ...will, ignoreRetained: true },
+    info.outputPath("mqtt-narrow.png"),
+  );
 });

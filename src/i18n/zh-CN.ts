@@ -4051,6 +4051,7 @@ export const zhCN = {
   "mqttConnection.url": "服务器地址",
   "mqttConnection.subscribeTopic": "订阅主题",
   "mqttConnection.publishTopic": "发布主题",
+  "mqttConnection.ignoreRetained": "忽略订阅时的保留消息",
   "mqttConnection.qos": "服务质量（QoS）",
   "mqttConnection.will": "遗嘱（可选）",
   "mqttConnection.willTopic": "遗嘱主题",

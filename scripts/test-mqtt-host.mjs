@@ -29,6 +29,21 @@ for (const tls of [false, true]) {
     );
   });
   try {
+    if (tls) {
+      await new Promise((resolve, reject) => {
+        broker.publish(
+          {
+            cmd: "publish",
+            topic: "swb/rx",
+            payload: Buffer.from("stale"),
+            qos: 1,
+            dup: false,
+            retain: true,
+          },
+          (error) => (error ? reject(error) : resolve()),
+        );
+      });
+    }
     const env = { ...process.env, SWB_MQTT_URL: url };
     if (tls) env.SWB_MQTT_CA_DER_BASE64 = loopbackCaDer;
     else delete env.SWB_MQTT_CA_DER_BASE64;
