@@ -13,6 +13,8 @@ declare global {
       publishedTargets: number;
       settingsUnavailable: boolean;
       settingsOpened: number;
+      delayNextChange?: boolean;
+      finishChange?: () => void;
       press(revision: number): void;
       changeSystemBinding(trigger: string | null): void;
     };
@@ -55,7 +57,7 @@ test("desktop global send keeps the registered key on conflict and follows autho
       invoke(command: string, args?: Record<string, unknown>): Promise<unknown>;
     };
     const invoke = native.invoke.bind(native);
-    const probe = {
+    const probe: Window["globalSendProbe"] = {
       enabled: false,
       revision: 0,
       allowed: true,
@@ -71,6 +73,13 @@ test("desktop global send keeps the registered key on conflict and follows autho
     native.invoke = async (command, args = {}) => {
       if (command === "configure_global_send") {
         const binding = args.binding as { key: string } | null;
+        if (probe.delayNextChange) {
+          probe.delayNextChange = false;
+          await new Promise<void>((resolve) => {
+            probe.finishChange = resolve;
+          });
+          delete probe.finishChange;
+        }
         if (binding?.key === "F10")
           throw { code: "CONFLICT", message: "Occupied", retryable: false };
         activeRegistration = binding ? args.registration : undefined;
@@ -227,13 +236,55 @@ test("desktop global send keeps the registered key on conflict and follows autho
   };
   const writes = () => page.evaluate(() => window.workbenchFixture.sentBytes);
   await expect.poll(enabled).toBe(true);
+  async function closeDuringRegistration(shortcut: string) {
+    await page.evaluate(() => {
+      window.globalSendProbe.delayNextChange = true;
+    });
+    await page.keyboard.press("F1");
+    await change.click();
+    await capture.press(shortcut);
+    await save.click();
+    await expect
+      .poll(() => page.evaluate(() => !!window.globalSendProbe.finishChange))
+      .toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    expect(await enabled()).toBe(false);
+  }
+  await closeDuringRegistration("Control+Shift+F10");
+  const pendingRevision = await revision();
+  await press(pendingRevision);
+  await page.keyboard.press("F1");
+  await expect(change).toBeDisabled();
+  await expect(
+    dialog.getByRole("button", { name: "Change shortcut for Quick actions" }),
+  ).toBeDisabled();
+  await expect(row).toContainText("Waiting for the system");
+  expect(await writes()).toEqual([]);
+  await page.evaluate(() => window.globalSendProbe.finishChange?.());
+  await expect(change).toBeEnabled();
+  await expect(page.getByText(/Try another combination/)).toBeVisible();
+  await expect(row).toContainText("Ctrl+Shift+F9");
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect.poll(enabled).toBe(true);
+  await press(pendingRevision);
   const firstTarget = await pressLive();
   await expect.poll(writes).toEqual(["QVQ="]);
 
+  await closeDuringRegistration("Control+Shift+F6");
   await page.evaluate(() => {
     window.location.hash = "#/settings";
   });
   await expect(page.locator("#settings-language")).toBeVisible();
+  const beforeReply = await revision();
+  await page.evaluate(() => window.globalSendProbe.finishChange?.());
+  await expect.poll(revision).toBeGreaterThan(beforeReply);
+  await page.keyboard.press("F1");
+  await expect(row).toContainText("Ctrl+Shift+F6");
+  await expect(change).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
   await expect.poll(enabled).toBe(false);
   await press(firstTarget);
   await press(await revision());
