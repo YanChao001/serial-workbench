@@ -159,6 +159,8 @@ async function readResult(
     throw new ContractValidationError("Invalid loopback report");
   return {
     target: access.target,
+    requestedFrames: value.requestedFrames,
+    comparedFrames: value.comparedFrames,
     outcome,
     seed,
     runTag,
@@ -223,6 +225,89 @@ async function readResult(
 }
 
 type Result = Awaited<ReturnType<typeof readResult>>;
+function seriesRound(
+  report: Result,
+  settings: Settings,
+  operationId: string,
+  elapsedMs: number,
+) {
+  const {
+    frames,
+    outcome,
+    runTag,
+    frameBytes,
+    sentBytes,
+    bitErrors,
+    comparedBits,
+    latencyMs,
+    throughputBytesPerSecond,
+  } = report;
+  // A duration limit is checked before sending the next frame.
+  const failedFrame = outcome !== "completed" && outcome !== "duration_limit";
+  const last = failedFrame ? frames.at(-1) : undefined;
+  const compared = failedFrame ? frames.slice(0, -1) : frames;
+  const confirmedFrames =
+    outcome === "transmit_unconfirmed" ? compared.length : frames.length;
+  if (
+    report.seed !== settings.seed ||
+    frameBytes !== settings.frameBytes ||
+    frames.length > settings.count ||
+    (outcome === "completed"
+      ? frames.length !== settings.count
+      : compared.length >= settings.count) ||
+    (failedFrame && last?.state !== outcome) ||
+    (outcome === "missing_bytes" &&
+      (!last?.receivedBytes || last.receivedBytes >= frameBytes)) ||
+    report.requestedFrames !== settings.count ||
+    report.comparedFrames !== compared.length ||
+    compared.some(
+      (frame) =>
+        frame.state !== "compared" || frame.receivedBytes !== frameBytes,
+    ) ||
+    (compared.every((frame) => frame.measurement) &&
+      compared.reduce(
+        (sum, frame) => sum + (frame.measurement?.bitErrors ?? 0),
+        0,
+      ) !== bitErrors) ||
+    (sentBytes !== frameBytes * confirmedFrames &&
+      sentBytes !== frameBytes * frames.length) ||
+    comparedBits !== (frameBytes - 16) * 8 * compared.length ||
+    !Number.isInteger(bitErrors)
+  )
+    throw new ContractValidationError("Inconsistent loopback series report");
+
+  const row = {
+    operationId,
+    elapsedMs,
+    runTag,
+    sentBytes,
+    comparedBits,
+    bitErrors,
+    latencyMs,
+    throughputBytesPerSecond,
+  };
+  if (outcome === "completed") return { row };
+  return {
+    interruptedRound: {
+      ...row,
+      outcome,
+      confirmedFrames,
+      comparedFrames: compared.length,
+      missingBytes:
+        last && (outcome === "response_timeout" || outcome === "missing_bytes")
+          ? frameBytes - last.receivedBytes
+          : null,
+      lastFrame: last
+        ? {
+            sequence: last.sequence,
+            operationId: last.operationId,
+            receivedBytes: last.receivedBytes,
+          }
+        : null,
+    },
+  };
+}
+
 const maxRounds = 100;
 const maxInterval = 3600;
 
@@ -471,50 +556,26 @@ export function LoopbackTool({
         if (stopRequested.current && isOperationActive(accepted.state))
           void cancel(accepted);
         const measured = await settle(access, accepted, signal);
-        if (!measured || rounds === 1 || measured.outcome !== "completed")
+        if (!measured || rounds === 1) break;
+        if (rows.some((row) => row.runTag === measured.runTag))
+          throw new ContractValidationError("Repeated loopback run");
+        const result = seriesRound(
+          measured,
+          settings,
+          accepted.operationId,
+          Math.floor(performance.now() - startedAt),
+        );
+        if (result.interruptedRound) {
+          setSeries({
+            ...plan,
+            rows,
+            interruptedRound: result.interruptedRound,
+          });
           break;
-        const {
-          runTag,
-          sentBytes,
-          comparedBits,
-          bitErrors,
-          latencyMs,
-          throughputBytesPerSecond,
-        } = measured;
-        if (
-          measured.seed !== settings.seed ||
-          measured.frameBytes !== settings.frameBytes ||
-          measured.frames.length !== settings.count ||
-          measured.frames.some(
-            (frame) =>
-              frame.state !== "compared" ||
-              frame.receivedBytes !== settings.frameBytes,
-          ) ||
-          (measured.frames.every((frame) => frame.measurement) &&
-            measured.frames.reduce(
-              (sum, frame) => sum + (frame.measurement?.bitErrors ?? 0),
-              0,
-            ) !== bitErrors) ||
-          sentBytes !== settings.frameBytes * settings.count ||
-          comparedBits !== (settings.frameBytes - 16) * 8 * settings.count ||
-          !Number.isInteger(bitErrors) ||
-          rows.some((row) => row.runTag === runTag)
-        )
-          throw new ContractValidationError(
-            "Inconsistent loopback series report",
-          );
-        rows.push({
-          operationId: accepted.operationId,
-          elapsedMs: Math.floor(performance.now() - startedAt),
-          runTag,
-          sentBytes,
-          comparedBits,
-          bitErrors,
-          latencyMs,
-          throughputBytesPerSecond,
-        });
+        }
+        rows.push(result.row);
         setSeries({ ...plan, rows: [...rows] });
-        void sampleMemory(runTag);
+        void sampleMemory(measured.runTag);
         if (stopRequested.current) break;
         if (interval && round + 1 < rounds) {
           // 只取消轮间等待。已接纳的操作仍按原任务回执结算。
@@ -737,7 +798,27 @@ export function LoopbackTool({
                 </ol>
               </details>
             )}
-            {!busy && series.rows.length > 0 && (
+            {series.interruptedRound && (
+              <p className="text-xs wrap-anywhere">
+                {t("loopback.interrupted", {
+                  round: series.rows.length + 1,
+                  confirmed: series.interruptedRound.confirmedFrames,
+                  compared: series.interruptedRound.comparedFrames,
+                })}
+                {series.interruptedRound.missingBytes !== null && (
+                  <>
+                    {" "}
+                    ·{" "}
+                    {series.interruptedRound.missingBytes === 0
+                      ? t("loopback.lateResponse")
+                      : t("loopback.missingBytes", {
+                          bytes: series.interruptedRound.missingBytes,
+                        })}
+                  </>
+                )}
+              </p>
+            )}
+            {!busy && (series.rows.length > 0 || series.interruptedRound) && (
               <SeriesExport series={series} totals={totals} samples={samples} />
             )}
           </div>

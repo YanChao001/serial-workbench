@@ -74,6 +74,7 @@ const hostSamples = (page: Page) =>
 const openVirtualLoopback = async (
   page: Page,
   delayAutomationCheck?: number,
+  shortLoopbackRound?: number,
 ) => {
   await seedWorkbenchFixture(page, {
     device: {
@@ -84,7 +85,12 @@ const openVirtualLoopback = async (
       capabilities,
     },
     observations,
-    automation: { action: spec, state: "ready", delayAutomationCheck },
+    automation: {
+      action: spec,
+      state: "ready",
+      delayAutomationCheck,
+      shortLoopbackRound,
+    },
   });
   await page.goto("./#/");
   await page
@@ -164,6 +170,43 @@ test("virtual loopback uses shared wide form and renders scoped real-result fiel
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(menu).toBeFocused();
+});
+
+test("a short response stops the series and exports the interrupted round separately", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 390, height: 680 });
+  const { dialog } = await openVirtualLoopback(page, undefined, 2);
+  await dialog.getByRole("spinbutton", { name: "Test rounds" }).fill("3");
+  await dialog.getByRole("button", { name: "Run self-test" }).click();
+  const message = dialog.getByText(/Round 2 interrupted/);
+  await expect(message).toContainText(
+    "Confirmed frames 1 · Compared 0 · Last response short by 7 B",
+  );
+  await expect(dialog.getByText("Rounds completed 1 / 3")).toBeVisible();
+  await message.scrollIntoViewIfNeeded();
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await dialog.screenshot({
+    path: info.outputPath("loopback-interrupted.png"),
+  });
+  expect(await downloadSeries(page)).toMatchObject({
+    complete: false,
+    completedRounds: 1,
+    totals: { sentBytes: 256, comparedBits: 1536 },
+    interruptedRound: {
+      operationId: "fixture-loopback-2",
+      outcome: "missing_bytes",
+      missingBytes: 7,
+      lastFrame: {
+        sequence: 1,
+        operationId: "fixture-loopback-2-tx-1",
+        receivedBytes: 57,
+      },
+    },
+  });
+  expect(await starts(page)).toHaveLength(2);
 });
 
 test("virtual loopback runs three independent rounds from one explicit start", async ({

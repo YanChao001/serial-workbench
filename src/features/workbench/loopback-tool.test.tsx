@@ -47,6 +47,7 @@ function setup(
   includeMeasurements = true,
   runTag = "ab1234567890cdef",
   operationId = queued.operationId,
+  report?: Record<string, unknown>,
 ) {
   vi.stubGlobal("crypto", webcrypto);
   const bytes = Buffer.from(
@@ -56,6 +57,8 @@ function setup(
       seed: 1,
       runTag,
       frameBytes: 64,
+      requestedFrames: 1,
+      comparedFrames: 1,
       sentBytes: 64,
       comparedBits: 384,
       bitErrors: 4,
@@ -73,6 +76,7 @@ function setup(
             : {}),
         },
       ],
+      ...report,
     }),
   );
   const ref = { ...fileRef, id: operationId };
@@ -214,13 +218,17 @@ function configureSeries() {
   });
 }
 
-function seriesSetup(count = 3) {
+function seriesSetup(
+  count = 3,
+  reports: Record<number, Record<string, unknown>> = {},
+) {
   const { access, view } = setup();
   for (let index = 1; index <= count; index++) {
     const round = setup(
       true,
       String(index).padStart(16, "0"),
       "round-" + index,
+      reports[index],
     ).access;
     access.invoke.mockImplementationOnce(round.invoke);
     access.waitForOperation.mockImplementationOnce(round.waitForOperation);
@@ -236,6 +244,98 @@ function seriesSetup(count = 3) {
 }
 
 const intervalLabel = { name: "Round interval (s)" };
+
+function interrupted(outcome: string, receivedBytes: number) {
+  return {
+    outcome,
+    sentBytes: outcome === "transmit_unconfirmed" ? 0 : 64,
+    comparedFrames: 0,
+    comparedBits: 0,
+    bitErrors: 0,
+    bitErrorRate: null,
+    throughputBytesPerSecond: null,
+    latencyNs: null,
+    frames: [{ sequence: 1, outcome, operationId: "tx", receivedBytes }],
+  };
+}
+
+async function exportInterruptedSeries() {
+  const save = vi.mocked(saveTextExport).mockResolvedValueOnce(null);
+  fireEvent.click(start());
+  const button = await screen.findByRole("button", {
+    name: en["loopback.exportRounds"],
+  });
+  await act(async () => {
+    fireEvent.click(button);
+  });
+  expect(save).toHaveBeenCalledOnce();
+  const report: unknown = JSON.parse(save.mock.calls[0]![1]);
+  return report;
+}
+
+it.each([
+  { outcome: "response_timeout", received: 0, missing: 64, confirmed: 1 },
+  { outcome: "response_timeout", received: 64, missing: 0, confirmed: 1 },
+  { outcome: "transmit_unconfirmed", received: 0, missing: null, confirmed: 0 },
+])(
+  "exports a first-round $outcome with $received bytes without inventing loss",
+  async ({ outcome, received, missing, confirmed }) => {
+    const { access } = seriesSetup(3, { 1: interrupted(outcome, received) });
+    expect(await exportInterruptedSeries()).toMatchObject({
+      schemaVersion: 1,
+      complete: false,
+      plannedRounds: 3,
+      completedRounds: 0,
+      rounds: [],
+      totals: { sentBytes: 0, comparedBits: 0, bitErrors: 0 },
+      interruptedRound: {
+        operationId: "round-1",
+        runTag: "0000000000000001",
+        elapsedMs: expect.any(Number),
+        outcome,
+        confirmedFrames: confirmed,
+        comparedFrames: 0,
+        missingBytes: missing,
+      },
+    });
+    expect(access.invoke).toHaveBeenCalledOnce();
+  },
+);
+
+it("stops on a short echo and keeps it separate from the completed rounds", async () => {
+  const { access } = seriesSetup(3, { 2: interrupted("missing_bytes", 41) });
+  expect(await exportInterruptedSeries()).toMatchObject({
+    complete: false,
+    completedRounds: 1,
+    totals: { sentBytes: 64, comparedBits: 384, bitErrors: 4 },
+    rounds: [{ operationId: "round-1" }],
+    interruptedRound: {
+      operationId: "round-2",
+      runTag: "0000000000000002",
+      outcome: "missing_bytes",
+      confirmedFrames: 1,
+      comparedFrames: 0,
+      missingBytes: 23,
+    },
+  });
+  expect(access.invoke).toHaveBeenCalledTimes(2);
+});
+
+it.each([{ sentBytes: 63 }, { comparedFrames: 1 }, { comparedBits: 384 }])(
+  "rejects inconsistent interruption counters %o before export",
+  async (invalid) => {
+    const { access } = seriesSetup(3, {
+      1: { ...interrupted("missing_bytes", 41), ...invalid },
+    });
+    fireEvent.click(start());
+    await waitFor(() => expect(start()).toBeEnabled());
+    expect(access.readFile).toHaveBeenCalledOnce();
+    expect(access.invoke).toHaveBeenCalledOnce();
+    expect(
+      screen.queryByRole("button", { name: en["loopback.exportRounds"] }),
+    ).toBeNull();
+  },
+);
 
 it("only offers whole-second intervals for multiple Virtual Echo rounds", () => {
   const { view } = setup();

@@ -22,6 +22,17 @@ export type LoopbackSeries = {
     intervalSeconds: number;
   };
   rows: Round[];
+  interruptedRound?: Round & {
+    outcome: string;
+    confirmedFrames: number;
+    comparedFrames: number;
+    missingBytes: number | null;
+    lastFrame: {
+      sequence: number;
+      operationId: string;
+      receivedBytes: number;
+    } | null;
+  };
 };
 
 export function seriesTotals(rows: Round[]): Totals {
@@ -56,6 +67,7 @@ export function SeriesExport({
         complete: series.rows.length === series.total,
         settings: series.settings,
         totals,
+        interruptedRound: series.interruptedRound,
         rounds: series.rows.map((row) => ({
           ...row,
           rssBytes: samples[row.runTag] ?? null,
