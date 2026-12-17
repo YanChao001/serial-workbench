@@ -131,6 +131,49 @@ test("paired workbench uses four native targets and a Windows-only companion fro
   ]);
 });
 
+test("paired Host failures retain test names and locations without pairing data", () => {
+  const workflow = read(".github/workflows/paired-workbench.yml");
+  assert.match(
+    workflow,
+    /if ! cargo test .*--test browser_pairing .* > "\$log"; then\n +node scripts\/paired-host-failure\.mjs < "\$log" \| tee artifacts\/fut-08-host\.log\n +exit 1/,
+  );
+  assert.ok(workflow.includes("steps.host-tests.outcome == 'failure'"));
+  const run = (input) => {
+    const result = spawnSync(
+      process.execPath,
+      [resolve(root, "scripts/paired-host-failure.mjs")],
+      { input, encoding: "utf8" },
+    );
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim().split(/\r?\n/);
+  };
+  assert.deepEqual(
+    run(
+      [
+        "test example::paired ... FAILED",
+        "thread 'example::paired' (123) panicked at crates\\host\\tests\\browser_pairing.rs:140:9:",
+        "left: private fixture value",
+        "test other ... ok",
+        "thread 'other' panicked at /home/private/case.rs:4:7:",
+        "test extra ... FAILED private fixture value",
+      ].join("\r\n"),
+    ),
+    [
+      "example::paired crates/host/tests/browser_pairing.rs:140:9",
+      "FAILED example::paired",
+    ],
+  );
+  assert.deepEqual(
+    run(
+      "test example ... FAILED\nthread 'example' panicked at crates/host/src/lib.rs:1:2:\n",
+    ),
+    ["example crates/host/src/lib.rs:1:2", "FAILED example"],
+  );
+  assert.deepEqual(run("unknown failure with private content"), [
+    "No failed test name reported by the Rust harness.",
+  ]);
+});
+
 test("Rust job keeps separate standard and extended budgets on all four runners", () => {
   const rust = job("rust");
   assert.ok(
