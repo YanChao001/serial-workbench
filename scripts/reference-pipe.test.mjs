@@ -1,13 +1,26 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdtemp, rmdir } from "node:fs/promises";
+import { mkdtemp, readFile, rmdir } from "node:fs/promises";
 import { createServer } from "node:net";
 import test from "node:test";
 import { validateNodePackageManifest } from "../packages/contracts/src/generated/validators.mjs";
 import manifest from "../packages/plugin-sdk/examples/reference-pipe/manifest.json" with { type: "json" };
 import { validPipeEndpoint } from "../packages/plugin-sdk/examples/reference-pipe/endpoint.ts";
-import { register } from "../packages/plugin-sdk/examples/reference-pipe/main.ts";
+
+// 隔离加载单文件入口，防止相邻的 TypeScript 编译产物掩盖遗漏的依赖。
+async function loadBundle() {
+  const entry = new URL(
+    "../.cache/plugin-sdk/examples/reference-pipe/main.mjs",
+    import.meta.url,
+  );
+  const source = await readFile(entry, "base64");
+  return import(`data:text/javascript;base64,${source}`);
+}
+
+const { register } = process.argv.includes("--bundle")
+  ? await loadBundle()
+  : await import("../packages/plugin-sdk/examples/reference-pipe/main.ts");
 
 const windows = process.platform === "win32";
 
@@ -31,6 +44,7 @@ test("endpoint validation uses Host platform limits including UTF-8 byte lengths
 
 test("pipe transport declares the local endpoint and device permission", () => {
   assert.ok(validateNodePackageManifest(manifest));
+  assert.equal(manifest.main, "dist/main.mjs");
   const [transport] = manifest.contributes.transports;
   assert.deepEqual(transport.inputSchema.required, ["endpoint"]);
   assert.equal(transport.inputSchema.additionalProperties, false);
