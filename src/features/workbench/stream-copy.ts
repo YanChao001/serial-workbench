@@ -5,8 +5,8 @@ import type {
   TextEncoding,
 } from "@serial-workbench/contracts";
 import { formatHex } from "@serial-workbench/host-client";
-import { bytesToBase64 } from "@/lib/base64";
-import { continuesMessage } from "@/lib/stream-source";
+import { base64ToBytes, bytesToBase64 } from "@/lib/base64";
+import { continuesMessage, streamSourceKey } from "@/lib/stream-source";
 import { createTextDecoder } from "@/lib/text-encoding";
 import type { StreamHexSelection } from "./stream-hex-selection";
 import {
@@ -17,6 +17,77 @@ import { streamEventBookmark, type StreamBookmark } from "./stream-location";
 import type { StreamSourceEvents } from "./stream-record-source";
 
 export const STREAM_COPY_LIMIT = 65_536;
+type Receive = Extract<RawEvent, { kind: "rx" }>;
+
+// Resolve against the current retained source, never against rendered text or a
+// partly evicted display row. Only assemble on an explicit copy request.
+export function readWholeMessage(
+  items: readonly StreamItem[],
+  anchor: Receive,
+) {
+  const message = anchor.payload.message;
+  if (!message) return;
+  const length = BigInt(message.messageLength);
+  if (length === 0n || length > BigInt(STREAM_COPY_LIMIT)) return;
+  const scope = streamSourceKey(anchor);
+  const start = String(
+    BigInt(anchor.payload.byteStart) - BigInt(message.fragmentOffset),
+  );
+  const result = new Uint8Array(Number(length));
+  let previous: Receive | undefined;
+  let found = false;
+  let offset = 0;
+  for (const item of items) {
+    const event = item.event;
+    if (
+      !previous &&
+      (event?.kind !== "rx" ||
+        event.payload.byteStart !== start ||
+        event.payload.message?.messageId !== message.messageId ||
+        streamSourceKey(event) !== scope)
+    )
+      continue;
+    if (
+      event?.kind !== "rx" ||
+      streamSourceKey(event) !== scope ||
+      event.configurationRevision !== anchor.configurationRevision
+    )
+      return;
+    const part = event.payload.message;
+    if (
+      !part ||
+      part.messageType !== message.messageType ||
+      part.messageLength !== message.messageLength ||
+      part.fragmentOffset !== String(offset)
+    )
+      return;
+    if (
+      previous &&
+      (previous.payload.byteEnd !== event.payload.byteStart ||
+        !continuesMessage(previous, event))
+    )
+      return;
+    if (
+      event.eventSeq === anchor.eventSeq &&
+      part.fragmentOffset === message.fragmentOffset
+    ) {
+      if (event.payload.bytesBase64 !== anchor.payload.bytesBase64) return;
+      found = true;
+    }
+    const size =
+      BigInt(event.payload.byteEnd) - BigInt(event.payload.byteStart);
+    if (size <= 0n || BigInt(offset) + size > length) return;
+    if (event.payload.bytesBase64.length !== Math.ceil(Number(size) / 3) * 4)
+      return;
+    const bytes = base64ToBytes(event.payload.bytesBase64);
+    if (bytes.length !== Number(size)) return;
+    result.set(bytes, offset);
+    offset += bytes.length;
+    if (offset === result.length) return found ? result : undefined;
+    previous = event;
+  }
+}
+
 export const STREAM_COPY_FORMATS = [
   "text",
   "hex",

@@ -385,6 +385,8 @@ export const labels: WorkbenchLabels = {
   copyDone: "Copied to clipboard",
   streamLocation: "Record location",
   receiveContext: en["workbench.receiveContext"],
+  messageCopyUnavailable: en["workbench.messageCopyUnavailable"],
+  contextCopyMessage: en["workbench.contextCopyMessage"],
   contextCopyAs: en["workbench.contextCopyAs"],
   contextHexHint: en["workbench.contextHexHint"],
   contextWritableHint: en["workbench.replayTransmit.unwritable"],

@@ -1070,6 +1070,9 @@ export const en = {
   "workbench.copyDone": "Copied to clipboard",
   "workbench.streamLocation": "Record location",
   "workbench.receiveContext": "Receive actions",
+  "workbench.messageCopyUnavailable":
+    "Copy requires a complete retained message of up to 64 KiB. Select a smaller byte range to copy part of it.",
+  "workbench.contextCopyMessage": "Copy whole message as HEX",
   "workbench.contextCopyAs": "Copy as",
   "workbench.contextHexHint":
     "Select bytes in HEX view to preview sending or copy in other formats.",

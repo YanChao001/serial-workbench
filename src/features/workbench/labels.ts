@@ -345,6 +345,8 @@ export type WorkbenchLabels = {
   | "streamLocation"
   | "receiveContext"
   | "contextCopyAs"
+  | "contextCopyMessage"
+  | "messageCopyUnavailable"
   | "contextHexHint"
   | "contextWritableHint"
   | "contextSend"

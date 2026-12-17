@@ -8,7 +8,11 @@ import {
   type RefObject,
 } from "react";
 import { ChevronRight } from "lucide-react";
-import type { Operation, TextEncoding } from "@serial-workbench/contracts";
+import type {
+  Operation,
+  RawEvent,
+  TextEncoding,
+} from "@serial-workbench/contracts";
 import { formatHex } from "@serial-workbench/host-client";
 import { notifyMessage } from "@/lib/notifications";
 import { Button } from "@/components/ui/button";
@@ -58,6 +62,7 @@ export type StreamContextSend = {
 
 export type StreamContextPoint = {
   anchor?: StreamBookmark;
+  message?: Extract<RawEvent, { kind: "rx" }>;
   bytes?: { range: StreamHexSelection; sample: LocatedStreamCopySample };
   text?: string;
 };
@@ -78,6 +83,7 @@ export function StreamContextMenu({
   sourceAvailable,
   read,
   retained,
+  readMessage,
   onCopyFeedback,
   annotations,
   onLocateAnnotation,
@@ -93,6 +99,9 @@ export function StreamContextMenu({
   sourceAvailable: boolean;
   read: (target: EventTarget | null) => StreamContextPoint;
   retained: (range: StreamHexSelection) => LocatedStreamCopySample | undefined;
+  readMessage?: (
+    anchor: NonNullable<StreamContextPoint["message"]>,
+  ) => Uint8Array | undefined;
   onCopyFeedback: (message?: string) => void;
   annotations?: AnnotationSource;
   onLocateAnnotation?: (seq: string, reference?: string) => boolean;
@@ -155,8 +164,7 @@ export function StreamContextMenu({
       return sample;
   }
 
-  async function copy(format: StreamCopyFormat) {
-    const generation = ++copyGeneration.current;
+  function copy(format: StreamCopyFormat) {
     const bytes = exact(context?.bytes);
     const output = bytes
       ? formatStreamCopy(
@@ -168,8 +176,15 @@ export function StreamContextMenu({
       : sourceAvailable && !context?.bytes && format === "text"
         ? context?.text
         : undefined;
+    return writeClipboard(output);
+  }
+  async function writeClipboard(
+    output: string | undefined,
+    unavailable = labels.selectionUnavailable,
+  ) {
+    const generation = ++copyGeneration.current;
     if (output === undefined) {
-      onCopyFeedback(labels.selectionUnavailable);
+      onCopyFeedback(unavailable);
       return;
     }
     try {
@@ -255,6 +270,19 @@ export function StreamContextMenu({
               ))}
             </ContextMenuSubContent>
           </ContextMenuSub>
+          {sourceAvailable && context?.message && readMessage && (
+            <ContextMenuItem
+              onSelect={() => {
+                const bytes = context.message && readMessage(context.message);
+                void writeClipboard(
+                  bytes ? formatHex(bytes) : undefined,
+                  labels.messageCopyUnavailable,
+                );
+              }}
+            >
+              {labels.contextCopyMessage}
+            </ContextMenuItem>
+          )}
           <ContextMenuItem
             disabled={!sendSelection}
             aria-describedby={describedBy}

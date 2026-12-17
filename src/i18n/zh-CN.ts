@@ -982,6 +982,9 @@ export const zhCN = {
   "workbench.copyDone": "已复制到剪贴板",
   "workbench.streamLocation": "记录定位",
   "workbench.receiveContext": "接收区操作",
+  "workbench.messageCopyUnavailable":
+    "只能复制完整留存且不超过 64 KiB 的报文。要复制部分内容，请选择字节范围。",
+  "workbench.contextCopyMessage": "复制整条报文为 HEX",
   "workbench.contextCopyAs": "复制为",
   "workbench.contextHexHint":
     "在 HEX 视图选中字节后可预览发送或复制为其他格式。",

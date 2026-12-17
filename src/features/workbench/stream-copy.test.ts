@@ -4,6 +4,7 @@ import type { StreamHexSelection } from "./stream-hex-selection";
 import {
   formatStreamCopy,
   readStreamCopySample,
+  readWholeMessage,
   STREAM_COPY_LIMIT,
 } from "./stream-copy";
 import {
@@ -57,6 +58,88 @@ const source = [
     },
   },
 ] satisfies StreamItem[];
+it("copies only a complete retained message from any fragment with exact 64-bit byte offsets", () => {
+  const fragment = (index: number) => {
+    const event = source[index]!.event;
+    return {
+      ...event,
+      payload: {
+        ...event.payload,
+        message: {
+          messageId: "one",
+          messageLength: "7",
+          fragmentOffset: index ? "3" : "0",
+          messageType: "binary",
+        },
+      },
+    };
+  };
+  const first = fragment(0);
+  const last = fragment(1);
+  const items = [
+    { kind: "source", event: first },
+    { kind: "source", event: last },
+  ] satisfies StreamItem[];
+  for (const anchor of [first, last])
+    expect(Array.from(readWholeMessage(items, anchor) ?? [])).toEqual([
+      255, 65, 228, 184, 173, 66, 0,
+    ]);
+  expect(
+    readWholeMessage(items, {
+      ...first,
+      payload: { ...first.payload, bytesBase64: "AAAA" },
+    }),
+  ).toBeUndefined();
+  expect(readWholeMessage(items.slice(1), last)).toBeUndefined();
+  expect(readWholeMessage(items.slice(0, 1), first)).toBeUndefined();
+  for (const event of [
+    { ...last, sessionEpoch: "3" },
+    { ...last, configurationRevision: "2" },
+    { ...last, payload: { ...last.payload, byteStart: String(start + 2n) } },
+    {
+      ...last,
+      payload: {
+        ...last.payload,
+        message: { ...last.payload.message, messageId: "two" },
+      },
+    },
+    {
+      ...last,
+      payload: {
+        ...last.payload,
+        message: { ...last.payload.message, fragmentOffset: "4" },
+      },
+    },
+  ])
+    expect(
+      readWholeMessage([items[0]!, { kind: "source", event }], first),
+    ).toBeUndefined();
+});
+
+it.each([STREAM_COPY_LIMIT, STREAM_COPY_LIMIT + 1])(
+  "applies the clipboard budget to a %i-byte message",
+  (length) => {
+    const event = {
+      ...firstEvent,
+      payload: {
+        byteStart: "0",
+        byteEnd: String(length),
+        bytesBase64: btoa("Z".repeat(length)),
+        message: {
+          messageType: "binary",
+          messageId: "large",
+          messageLength: String(length),
+          fragmentOffset: "0",
+        },
+      },
+    };
+    const bytes = readWholeMessage([{ kind: "source", event }], event);
+    expect(bytes?.length).toBe(
+      length === STREAM_COPY_LIMIT ? length : undefined,
+    );
+  },
+);
+
 const projected = source.map((item, itemIndex) => ({ item, itemIndex }));
 const rows = [
   {
