@@ -54,6 +54,38 @@ it("backs off absent debuggers but resumes fast polling as soon as a debugger ap
   expect(rpc).toHaveBeenCalledTimes(9);
 });
 
+it("keeps only watched names across steps and drops them on operation change", async () => {
+  const { rpc, result, rerender } = observe();
+  const paused = {
+    phase: "paused",
+    revision: "2",
+    selectedFrame: 0,
+    frames: [{ name: "run", line: 1, column: 1 }],
+    variables: [{ name: "sum", type: "number", preview: "12" }],
+  } as const;
+  rpc.mockResolvedValue({
+    kind: "snapshot",
+    snapshot: {
+      ...paused,
+      frames: [...paused.frames],
+      variables: [...paused.variables],
+    },
+  });
+  await advance(200);
+  act(() => result.current.toggleName("sum"));
+  const stale = result.current.toggleName;
+  expect(result.current.names).toEqual(["sum"]);
+  rpc.mockResolvedValue({
+    kind: "snapshot",
+    snapshot: { phase: "running", revision: "3" },
+  });
+  await advance(200);
+  expect(result.current.names).toEqual(["sum"]);
+  rerender("another");
+  act(() => stale("sum"));
+  expect(result.current.names).toEqual([]);
+});
+
 it("starts each operation immediately and keeps transient failures responsive", async () => {
   const { rpc, rerender } = observe();
   await advance(400);
