@@ -23,6 +23,7 @@ import { spawnOwned, stopOwned, waitOwned } from "../e2e/process.mjs";
 import { effectiveConfig, parseBuildArgs } from "./build-lib.mjs";
 import { fileSha256 } from "./artifact-lib.mjs";
 import { bindWindowsUpdaterSignature } from "./hosting/windows-updater-signature.mjs";
+import { verifyWebviewReceipt } from "./windows-webview-receipt.mjs";
 import { loadNodeRuntimeRelease } from "./node-runtime-source.mjs";
 
 const args = process.argv.slice(2);
@@ -357,6 +358,41 @@ SectionEnd`,
       owned,
     ]);
   });
+});
+
+test("WebView2 extraction belongs to the same offline NSIS build being staged", () => {
+  const build = {
+    source: "a".repeat(40),
+    target: "x86_64-pc-windows-msvc",
+    installerSha256: "b".repeat(64),
+  };
+  const receipt = {
+    ...build,
+    installerSha256: build.installerSha256.toUpperCase(),
+    webviewInstallMode: { type: "offlineInstaller", silent: true },
+    file: "MicrosoftEdgeWebView2RuntimeInstaller.exe",
+    version: "1.3.327.23",
+    sizeBytes: 295406344,
+    sha256: "C".repeat(64),
+  };
+  assert.deepEqual(verifyWebviewReceipt(receipt, build), {
+    webviewInstallerVersion: receipt.version,
+    webviewInstallerSha256: "c".repeat(64),
+  });
+  for (const mismatch of [
+    { source: "d".repeat(40) },
+    { target: "aarch64-pc-windows-msvc" },
+    { installerSha256: "e".repeat(64) },
+    { webviewInstallMode: { type: "downloadBootstrapper", silent: true } },
+    { file: "MicrosoftEdgeWebview2Setup.exe" },
+    { version: "" },
+    { sizeBytes: 0 },
+    { sha256: "incomplete" },
+  ]) {
+    assert.throws(() =>
+      verifyWebviewReceipt({ ...receipt, ...mismatch }, build),
+    );
+  }
 });
 
 test("offline Windows builds change only WebView2 delivery and embed the full installer", () => {
@@ -930,6 +966,19 @@ test("the verified NSIS stages pinned components without registering an installa
   assert.equal(wrongDigest.stdout, "");
 
   const installerSha256 = fileSha256(packagePath);
+  const webview =
+    process.env.NSIS_RUNTIME_SUITE === "windows-nsis-stage"
+      ? verifyWebviewReceipt(
+          JSON.parse(
+            readFileSync("artifacts/windows-nsis-stage/webview2.json", "utf8"),
+          ),
+          {
+            source: process.env.GITHUB_SHA,
+            target: manifest.target,
+            installerSha256,
+          },
+        )
+      : undefined;
   assert.deepEqual(
     registry(),
     before,
@@ -968,6 +1017,7 @@ test("the verified NSIS stages pinned components without registering an installa
   t.diagnostic(
     JSON.stringify({
       installerSha256,
+      ...webview,
       operation,
       suiteDigest: digest,
       stageVersion: stagedVersion,
