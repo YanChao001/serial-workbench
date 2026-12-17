@@ -32,6 +32,12 @@ const NETWORK_WRITE_WAIT: Duration = Duration::from_secs(5);
 #[path = "serial_bridge_tests.rs"]
 mod tests;
 
+#[path = "serial_bridge/assembly.rs"]
+mod assembly;
+#[path = "serial_bridge/link.rs"]
+mod link;
+use link::Link;
+
 #[derive(Default)]
 pub(super) struct SerialBridges(tokio::sync::Mutex<Bridges>);
 
@@ -39,6 +45,7 @@ pub(super) struct SerialBridges(tokio::sync::Mutex<Bridges>);
 struct Bridges {
     closing: bool,
     listeners: HashMap<Id, Listener>,
+    links: Vec<Link>,
 }
 
 struct Listener {
@@ -70,6 +77,9 @@ impl SerialBridges {
     pub(super) async fn request_shutdown(&self) {
         let mut bridges = self.0.lock().await;
         bridges.closing = true;
+        for link in &bridges.links {
+            link.stop.send_replace(true);
+        }
         for listener in bridges.listeners.values() {
             listener.stop.send_replace(true);
         }
@@ -87,6 +97,7 @@ impl Host {
         blocking(move || auth.require_control(&local)).await?;
         let target = match &params {
             SerialBridgeParams::Status { target }
+            | SerialBridgeParams::Link { target, .. }
             | SerialBridgeParams::Start { target, .. }
             | SerialBridgeParams::Stop { target } => target.clone(),
         };
@@ -103,6 +114,39 @@ impl Host {
 
         let mut bridges = self.inner.serial_bridges.0.lock().await;
         let mut completion = None;
+        if matches!(
+            &params,
+            SerialBridgeParams::Start { .. } | SerialBridgeParams::Link { .. }
+        ) {
+            bridges
+                .listeners
+                .retain(|_, listener| waiting_for_completion(listener));
+            bridges.links.retain(Link::running);
+            if bridges.closing || bridges.listeners.len() + bridges.links.len() >= MAX_BRIDGES {
+                return Err(busy());
+            }
+            let available = |id: &Id| {
+                if bridges.listeners.contains_key(id)
+                    || bridges.links.iter().any(|link| link.contains(id))
+                {
+                    return Err(HostError::new(
+                        "SERIAL_BRIDGE_ACTIVE",
+                        "Stop the existing serial bridge first",
+                    ));
+                }
+                Ok(())
+            };
+            available(&target.id)?;
+            if let SerialBridgeParams::Link { peer, .. } = &params {
+                if peer.id == target.id {
+                    return Err(invalid());
+                }
+                available(&peer.id)?;
+                bridges
+                    .links
+                    .push(Link::start(self, operator, &target, peer).await?);
+            }
+        }
         if let SerialBridgeParams::Start {
             address,
             allowed_peers,
@@ -110,18 +154,6 @@ impl Host {
             ..
         } = params
         {
-            bridges
-                .listeners
-                .retain(|_, listener| waiting_for_completion(listener));
-            if bridges.closing || bridges.listeners.len() >= MAX_BRIDGES {
-                return Err(busy());
-            }
-            if bridges.listeners.contains_key(&target.id) {
-                return Err(HostError::new(
-                    "SERIAL_BRIDGE_ACTIVE",
-                    "Stop the existing serial bridge first",
-                ));
-            }
             let session = self.devices().session(&target)?;
             let snapshot = session.snapshot()?;
             if snapshot.state != SessionState::Open
@@ -179,6 +211,14 @@ impl Host {
                 },
             );
         } else if matches!(params, SerialBridgeParams::Stop { .. })
+            && let Some(link) = bridges
+                .links
+                .iter()
+                .find(|link| link.peer(&target).is_some())
+        {
+            link.stop.send_replace(true);
+            completion = Some(link.done.clone());
+        } else if matches!(params, SerialBridgeParams::Stop { .. })
             && let Some(listener) = bridges
                 .listeners
                 .get(&target.id)
@@ -200,7 +240,14 @@ impl Host {
                 serial_bridge: SerialBridgeState::Stopped {},
             });
         }
-        let serial_bridge = listener_status(&bridges, &target)?;
+        let status = listener_status(&bridges, &target);
+        // Deliver the failure once, then let either panel start a fresh link.
+        if status.is_err() {
+            bridges
+                .links
+                .retain(|link| link.peer(&target).is_none() || link.running());
+        }
+        let serial_bridge = status?;
         Ok(SerialBridgeStatus {
             target,
             serial_bridge,
@@ -213,6 +260,11 @@ fn waiting_for_completion(listener: &Listener) -> bool {
 }
 
 fn listener_status(bridges: &Bridges, target: &Target) -> HostResult<SerialBridgeState> {
+    for link in &bridges.links {
+        if let Some(peer) = link.peer(target) {
+            return link.status(peer);
+        }
+    }
     let Some(listener) = bridges
         .listeners
         .get(&target.id)
@@ -360,20 +412,7 @@ async fn relay(
     address: SocketAddr,
     stopped: watch::Receiver<bool>,
 ) -> HostResult<()> {
-    let after = route.streams.current_cursor(&route.target)?;
-    let reader = route
-        .streams
-        .subscribe(
-            actor,
-            StreamSubscribeParams {
-                scope_id: after.scope_id.clone(),
-                after,
-                queue_bytes: READ_WINDOW.into(),
-                initial_credit_bytes: READ_WINDOW.into(),
-                overflow_policy: OverflowPolicy::Stop,
-            },
-        )
-        .await?;
+    let reader = subscribe(&route.streams, actor, &route.target).await?;
     route.peers.lock().map_err(|_| busy())?.push(ActivePeer {
         actor: actor.clone(),
         address,
@@ -446,7 +485,6 @@ async fn egress(
 ) -> HostResult<()> {
     let mut credit = READ_WINDOW;
     while let Some(batch) = reader.next().await? {
-        let batch_len = batch.encoded_batch_len();
         for item in &batch.batch().items {
             match item {
                 StreamItem::Source { event } => match &event.payload {
@@ -475,19 +513,7 @@ async fn egress(
                 }
             }
         }
-        reader.mark_sent(&batch)?;
-        credit = credit.checked_add(batch_len as u64).ok_or_else(invalid)?;
-        route
-            .streams
-            .credit(
-                actor,
-                StreamCreditParams {
-                    subscription_id: reader.id().clone(),
-                    ack_cursor: batch.batch().cursor.clone(),
-                    granted_bytes_total: credit.into(),
-                },
-            )
-            .await?;
+        acknowledge(&route.streams, actor, reader, &batch, &mut credit).await?;
     }
     Ok(())
 }
@@ -613,4 +639,48 @@ fn socket_closed() -> HostError {
         "SERIAL_BRIDGE_SOCKET",
         "Serial bridge peer disconnected or stopped reading",
     )
+}
+
+async fn subscribe(
+    streams: &StreamHub,
+    actor: &AuthenticatedActor,
+    target: &Target,
+) -> HostResult<crate::stream::RawSubscription> {
+    let after = streams.current_cursor(target)?;
+    streams
+        .subscribe(
+            actor,
+            StreamSubscribeParams {
+                scope_id: after.scope_id.clone(),
+                after,
+                queue_bytes: READ_WINDOW.into(),
+                initial_credit_bytes: READ_WINDOW.into(),
+                overflow_policy: OverflowPolicy::Stop,
+            },
+        )
+        .await
+}
+
+async fn acknowledge(
+    streams: &StreamHub,
+    actor: &AuthenticatedActor,
+    reader: &crate::stream::RawSubscription,
+    batch: &Arc<crate::stream::PreparedRawBatch>,
+    credit: &mut u64,
+) -> HostResult<()> {
+    reader.mark_sent(batch)?;
+    *credit = credit
+        .checked_add(batch.encoded_batch_len() as u64)
+        .ok_or_else(invalid)?;
+    streams
+        .credit(
+            actor,
+            StreamCreditParams {
+                subscription_id: reader.id().clone(),
+                ack_cursor: batch.batch().cursor.clone(),
+                granted_bytes_total: (*credit).into(),
+            },
+        )
+        .await?;
+    Ok(())
 }

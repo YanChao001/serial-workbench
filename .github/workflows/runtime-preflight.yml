@@ -826,6 +826,9 @@ jobs:
               -- --ignored --exact --test-threads=1 --nocapture 2>&1 | tee "$log" || return 1
             grep -F 'test result: ok. 1 passed; 0 failed' "$log"
           }
+          cargo test --locked -p serial-workbench-host --lib dispatch::serial_bridge:: -- --test-threads=1 --nocapture \
+            2>&1 | tee artifacts/runtime-preflight/remote-serial-bridge.log || failed=1
+          grep -Fq 'session_link_forwards_complete_rx_in_both_directions_and_owns_both_endpoints ... ok' artifacts/runtime-preflight/remote-serial-bridge.log || failed=1
           node scripts/test-mqtt-host.mjs 2>&1 | tee artifacts/runtime-preflight/remote-serial-mqtt.log || failed=1
           node scripts/test-http-push-host.mjs 2>&1 | tee artifacts/runtime-preflight/remote-serial-http-push.log || failed=1
           pnpm exec esbuild packages/plugin-sdk/examples/reference-scpi-identity/main.ts --bundle --platform=node --target=node26 --format=esm --outfile=.cache/plugin-sdk/examples/reference-scpi-identity/main.mjs

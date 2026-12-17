@@ -2702,7 +2702,16 @@ export const zhCN = {
   "liveCompare.next": "下一段",
   "connectionSequence.title": "连接时序",
   "serialBridge.title": "串口网络桥",
-  "serialBridge.port": "串口",
+  "serialBridge.destination": "桥接到",
+  "serialBridge.tcp": "TCP 监听",
+  "serialBridge.choose": "选择会话",
+  "serialBridge.needMessage": "打开可写的消息会话后，可与当前字节流双向转发。",
+  "serialBridge.needStream":
+    "打开可写的字节流会话后，可与当前消息会话双向转发。",
+  "serialBridge.confirm":
+    "我确认允许两个会话自动互发。设备回显可能造成循环发送。",
+  "serialBridge.linked": "双向转发中",
+  "serialBridge.port": "当前会话",
   "serialBridge.address": "监听地址",
   "serialBridge.allowedPeers": "允许的 IP",
   "serialBridge.peerExample": "例如 192.168.1.21",

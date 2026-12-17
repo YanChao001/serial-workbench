@@ -3710,8 +3710,7 @@ export function WorkspaceLayout({
           connectionTarget &&
           !disabled &&
           !isCapture &&
-          connectionSession?.state === "open" &&
-          connectionSession.capabilities.semantics === "stream",
+          connectionSession?.state === "open",
         )}
         toolsAvailable={draftsReady && !!renderTool}
         onDeviceChange={(id, preset) => {
@@ -4770,6 +4769,7 @@ export function WorkspaceLayout({
                   ? undefined
                   : dialog === "parameters" ||
                       dialog === "controls" ||
+                      dialog === "serialBridge" ||
                       dialog === "sessionTemplates"
                     ? connectionSession
                     : session,
