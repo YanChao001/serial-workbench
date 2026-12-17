@@ -1249,6 +1249,18 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
     runtime,
     /cargo test --locked -p serial-workbench-host --test node_runtime -- --include-ignored --test-threads=1/,
   );
+  const esp = ci.slice(
+    ci.indexOf("export SWB_TEST_ESP_RECEIPT="),
+    ci.indexOf("unset SWB_TEST_ESP_RECEIPT"),
+  );
+  assert.match(
+    esp,
+    /esp-backtrace\/receipt\.json.*\n.*native_node_dynamic_ .*\n\s+test -s "\$SWB_TEST_ESP_RECEIPT"\s+node e2e\/firmware-symbols-desktop\.mjs/,
+  );
+  assert.ok(ci.includes("artifacts/node-runtime/**/receipt.json"));
+  assert.ok(
+    ci.includes("            artifacts/node-runtime/esp-backtrace/desktop.log"),
+  );
   for (const workflow of [ci, runtime]) {
     assert.match(
       workflow,
