@@ -161,7 +161,7 @@ export default function ConnectionSequenceTool({
   const { t } = useI18n();
   const id = useId();
   const key = useRef(0);
-  const focusStep = useRef<number | undefined>(undefined);
+  const focusTarget = useRef<string | undefined>(undefined);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [confirmedDraft, setConfirmedDraft] = useState<Draft>(emptyDraft);
   const [acceptedId, setAcceptedId] = useState<string>();
@@ -181,10 +181,10 @@ export default function ConnectionSequenceTool({
     [draft, configuration],
   );
   useEffect(() => {
-    if (focusStep.current === undefined) return;
-    document.getElementById(`${id}-${focusStep.current}-kind`)?.focus();
-    focusStep.current = undefined;
-  }, [draft.steps, id]);
+    if (!focusTarget.current) return;
+    document.getElementById(focusTarget.current)?.focus();
+    focusTarget.current = undefined;
+  }, [draft.steps]);
   const definition = input.definition;
   const hostId = device?.hostId;
   const deviceId = device?.deviceId;
@@ -340,13 +340,21 @@ export default function ConnectionSequenceTool({
     }));
   }
   function moveStep(from: number, to: number) {
-    setDraft((current) => {
-      const steps = [...current.steps];
-      const [moving] = steps.splice(from, 1);
-      if (!moving) return current;
-      steps.splice(to, 0, moving);
-      return { ...current, steps };
-    });
+    const steps = [...draft.steps];
+    const [moving] = steps.splice(from, 1);
+    if (!moving) return;
+    steps.splice(to, 0, moving);
+    // 可继续移动时保留方向按钮，到达边界后回到该步骤的类型选择。
+    const control =
+      to === 0 || to === steps.length - 1 ? "kind" : to < from ? "up" : "down";
+    focusTarget.current = `${id}-${moving.key}-${control}`;
+    setDraft({ ...draft, steps });
+  }
+  function removeStep(index: number) {
+    const steps = draft.steps.filter((_, i) => i !== index);
+    const next = steps[index] ?? steps[index - 1];
+    focusTarget.current = next ? `${id}-${next.key}-kind` : `${id}-add`;
+    setDraft({ ...draft, steps });
   }
 
   return (
@@ -421,6 +429,7 @@ export default function ConnectionSequenceTool({
                       size="icon-sm"
                       variant="ghost"
                       type="button"
+                      id={`${id}-${step.key}-up`}
                       aria-label={t("connectionSequence.moveUp")}
                       disabled={busy || index === 0}
                       onClick={() => moveStep(index, index - 1)}
@@ -431,6 +440,7 @@ export default function ConnectionSequenceTool({
                       size="icon-sm"
                       variant="ghost"
                       type="button"
+                      id={`${id}-${step.key}-down`}
                       aria-label={t("connectionSequence.moveDown")}
                       disabled={busy || index === draft.steps.length - 1}
                       onClick={() => moveStep(index, index + 1)}
@@ -443,14 +453,7 @@ export default function ConnectionSequenceTool({
                       type="button"
                       aria-label={t("connectionSequence.remove")}
                       disabled={busy}
-                      onClick={() =>
-                        setDraft({
-                          ...draft,
-                          steps: draft.steps.filter(
-                            (item) => item.key !== step.key,
-                          ),
-                        })
-                      }
+                      onClick={() => removeStep(index)}
                     >
                       <X aria-hidden="true" />
                     </Button>
@@ -656,12 +659,13 @@ export default function ConnectionSequenceTool({
             variant="outline"
             size="sm"
             className="me-auto"
+            id={`${id}-add`}
             disabled={
               busy || draft.steps.length >= connectionSequenceMaximumSteps
             }
             onClick={() => {
               const next = newStep(++key.current, "line");
-              focusStep.current = next.key;
+              focusTarget.current = `${id}-${next.key}-kind`;
               setDraft((current) => ({
                 ...current,
                 steps: [...current.steps, next],
