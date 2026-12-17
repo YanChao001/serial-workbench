@@ -225,6 +225,16 @@ export async function locate(elf: Uint8Array, archivedSha256: string) {
 
 [Lua Codec](./examples/reference-lua-codec/) 使用 SDK `0.5` 的受管 Worker 消息端口。运行 `node scripts/build-lua-codec.mjs my-codec.lua my-codec.zip` 将可信源码打成未签名本地包。输出文件须是新路径。省略两个参数可构建[默认样本](./examples/reference-lua-codec/codec.lua)。自定义包沿用示例 ID，在独立配置中安装，修改后重新核对归档与执行信任。
 
+**离线调试。** 在仓库根目录用与打包相同的解释器检查可信脚本。按顺序给出源码、方向、十六进制输入和逗号分隔的断点行号。调试不会安装包或连接设备。示例用传感器帧核对温度和电压。
+
+```sh
+node scripts/debug-lua-codec.mjs packages/plugin-sdk/examples/reference-lua-codec/sensor.lua decode a5011efbe40ca9 19,21
+```
+
+第 19 行暂停后，输入 `step` 进入校验函数，`next` 步过，`out` 返回调用者，`continue` 继续到下一断点或结束。第 21 行应有 `t=-1250`、`v=3300`。输入 `quit` 或关闭输入可在暂停时取消。断点只在执行到对应源码行时生效。连续运行 5 秒未暂停或结束，控制进程终止 worker。
+
+每行输出一个 JSON 对象。`paused.frames` 按当前帧到调用者排列，最多 24 层，每层最多 24 个局部变量。二进制字符串显示前 64 字节十六进制和完整长度，表及函数仅显示类型。调试器不求值表达式。`result.hex` 为完整输出，取消仅返回 `cancelled`。输入、源码片段和变量可能含敏感内容，请用合成样本。
+
 提供全局函数 `encode(bytes)` 与 `decode(frame)`，输入和返回值均为 Lua 二进制字符串。UTF-8 源码上限 64 KiB，构建时只检查语法。解释器为 Fengari 0.1.5，使用基础、string、table、math、utf8 库，移除 load、loadfile、dofile 和 print。每次调用新建状态，不提供文件、网络、串口、包加载或跨帧状态。仅使用可信脚本。
 
 [Python Codec](./examples/reference-python-codec/) 使用 `node scripts/build-python-codec.mjs my-codec.py my-codec.zip` 打包，省略两个参数构建[默认样本](./examples/reference-python-codec/codec.py)。输出路径、信任、语法检查及源码大小限制同上。两个同名函数接收 `bytes`，返回 `bytes` 或 `bytearray`。每次调用启动独立的 MicroPython 1.29 WebAssembly 实例，离线运行。仅使用 MicroPython 支持的语法和模块，不依赖系统 CPython。解释器具有 JavaScript 桥接能力，Worker 不能隔离不可信脚本。

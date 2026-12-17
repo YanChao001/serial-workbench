@@ -269,7 +269,7 @@ jobs:
           grep -F 'test result: ok. 1 passed; 0 failed' "$output/depth.log"
           node scripts/test-worker-isolation.mjs 2>&1 | tee "$output/host.log"
           grep -F 'Worker isolation verified: 7 native cases' "$output/host.log"
-          node --test scripts/trusted-script-worker.test.mjs scripts/lua-codec.test.mjs 2>&1 | tee "$output/scripts.log"
+          node --test scripts/trusted-script-worker.test.mjs scripts/lua-codec.test.mjs scripts/debug-lua-codec.test.mjs 2>&1 | tee "$output/scripts.log"
           cargo test --locked -p serial-workbench-host --lib native_node_signed_user_script_is_bound_to_operator_source_and_session -- --ignored --test-threads=1 --nocapture 2>&1 | tee "$output/trusted-script.log"
           grep -F 'test result: ok. 1 passed; 0 failed' "$output/trusted-script.log"
           node scripts/build-lua-codec.mjs
