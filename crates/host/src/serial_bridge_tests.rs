@@ -608,3 +608,103 @@ async fn session_link_forwards_complete_rx_in_both_directions_and_owns_both_endp
     assert_eq!(broker.snapshot().unwrap().state, SessionState::Open);
     h.host.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn revoking_one_link_endpoint_fences_both_owners_before_queue_release() {
+    let h = crate::test_support::Harness::new().await;
+    let operator = h
+        .auth
+        .authenticate_user_control(
+            &id("operator"),
+            &ContextToken::try_from("test-user-control").unwrap(),
+        )
+        .unwrap();
+    let stream = h.open("stream-owner").await;
+    let message = h.open("message-owner").await;
+    let [left, right] = h
+        .auth
+        .register_serial_link(&operator, stream.clone(), message.clone())
+        .unwrap();
+    let independent = h
+        .auth
+        .register_serial_bridge_peer(&operator, &stream, true)
+        .unwrap();
+    assert_ne!(left.id(), right.id());
+    assert!(h.auth.require(&left, "device.modify", &message).is_err());
+    assert!(h.auth.require(&right, "content.read", &stream).is_err());
+    let revoke = |actor: &Id, target: &Target| {
+        h.auth.revoke(
+            &operator,
+            RevokeParams {
+                actor_id: actor.clone(),
+                permissions: vec!["device.modify".into()],
+                targets: vec![target.clone()],
+            },
+        )
+    };
+    assert!(revoke(left.id(), &message).is_err());
+    assert!(can_write(&left) && can_write(&right));
+    revoke(left.id(), &stream).unwrap();
+    // No yield or async cancellation between revocation and the opposite owner's begin.
+    for actor in [&left, &right] {
+        assert_eq!(
+            actor
+                .serial_bridge()
+                .unwrap()
+                .begin_write::<()>(|| panic!("revoked write started"))
+                .unwrap_err()
+                .code,
+            "PERMISSION_DENIED"
+        );
+    }
+    assert!(can_write(&independent));
+    h.auth.retire_serial_bridge_peer(&independent).unwrap();
+
+    let devices = h.host.devices();
+    let serial = devices.session(&stream).unwrap();
+    let broker = devices.session(&message).unwrap();
+    broker.snapshot.lock().unwrap().capabilities.semantics = TransportSemantics::Message;
+    let a = acquire(&h.host, &h.store, &h.actor, &stream).await;
+    let b = acquire(&h.host, &h.store, &h.actor, &message).await;
+    h.host
+        .manage_serial_bridge(
+            &operator,
+            SerialBridgeParams::Link {
+                target: stream.clone(),
+                peer: message.clone(),
+            },
+        )
+        .await
+        .unwrap();
+    serial
+        .source
+        .append_rx(devices.meta(&serial).unwrap(), Arc::from([1]), None)
+        .unwrap();
+    broker
+        .source
+        .append_rx(
+            devices.meta(&broker).unwrap(),
+            Arc::from([2]),
+            Some(MessageFragment {
+                message_id: id("queued"),
+                fragment_offset: 0.into(),
+                message_length: 1.into(),
+                message_type: "binary".into(),
+            }),
+        )
+        .unwrap();
+    let one = queued_peer_write(&h.host, &h.store, &operator, &h.actor, &stream, &[2]).await;
+    let two = queued_peer_write(&h.host, &h.store, &operator, &h.actor, &message, &[1]).await;
+    revoke(&two.actor_id, &message).unwrap();
+    release(&h.host, &h.store, &h.actor, &stream, a).await;
+    release(&h.host, &h.store, &h.actor, &message, b).await;
+    for queued in [one, two] {
+        let receipt = settled(&h.store, &operator, &queued.operation_id).await;
+        assert!(
+            matches!(&receipt.result, Some(ActionResult::Tx(tx)) if tx.outcome == TxOutcome::Rejected && tx.accepted_ranges.is_empty() && tx.unknown_ranges.is_empty()),
+            "{receipt:?}"
+        );
+    }
+    assert_eq!(h.write_count(), 0);
+    h.host.shutdown().await.unwrap();
+}

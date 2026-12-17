@@ -1,11 +1,11 @@
 use serial_workbench_core::{HostError, HostResult, Target, U64};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 
-/// In-process authority for one TCP connection and one published session.
+/// One session scope. Linked sessions share the write gate, never their targets.
 #[derive(Debug)]
 pub(crate) struct SerialBridgePeer {
     target: Target,
-    access: Mutex<Access>,
+    access: Arc<Mutex<Access>>,
 }
 
 #[derive(Debug)]
@@ -19,11 +19,18 @@ impl SerialBridgePeer {
     pub(super) fn new(target: Target, writable: bool) -> Self {
         Self {
             target,
-            access: Mutex::new(Access {
+            access: Arc::new(Mutex::new(Access {
                 open: true,
                 writable,
                 revision: 1.into(),
-            }),
+            })),
+        }
+    }
+
+    pub(super) fn paired(&self, target: Target) -> Self {
+        Self {
+            target,
+            access: self.access.clone(),
         }
     }
 
