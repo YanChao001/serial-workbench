@@ -193,6 +193,11 @@ test("a verified bit error stops subsequent rounds and preserves the original po
     "Stopped after round 2 due to bit errors (2).",
   );
   await expect(message).toBeVisible();
+  await expect(
+    dialog.getByText(
+      "Affected rounds 1 · First bit error in round 2 · Frame 1",
+    ),
+  ).toBeVisible();
   await message.scrollIntoViewIfNeeded();
   await dialog.screenshot({
     path: info.outputPath("loopback-stop-on-error.png"),
@@ -205,8 +210,18 @@ test("a verified bit error stops subsequent rounds and preserves the original po
     plannedRounds: 3,
     settings: { stopOnBitError: true },
     stopReason: "bit_errors",
-    totals: { sentBytes: 512, comparedBits: 3072, bitErrors: 2 },
-    rounds: [{ bitErrors: 0 }, { bitErrors: 2 }],
+    totals: {
+      sentBytes: 512,
+      comparedBits: 3072,
+      bitErrors: 2,
+      errorRounds: 1,
+      firstErrorRound: 2,
+      firstErrorSequence: 1,
+    },
+    rounds: [
+      { bitErrors: 0, firstErrorSequence: null },
+      { bitErrors: 2, firstErrorSequence: 1 },
+    ],
   });
   expect(report).not.toHaveProperty("interruptedRound");
   expect(await starts(page)).toHaveLength(2);
@@ -305,7 +320,14 @@ test("virtual loopback runs three independent rounds from one explicit start", a
       intervalSeconds: 0,
     },
     memory: { peak: { round: 1, bytes: observations.hostMetrics.rssBytes } },
-    totals: { sentBytes: 768, bitErrors: 0, comparedBits: 4608 },
+    totals: {
+      sentBytes: 768,
+      bitErrors: 0,
+      comparedBits: 4608,
+      errorRounds: 0,
+      firstErrorRound: null,
+      firstErrorSequence: null,
+    },
     rounds: ["ab1234567890cdef", "ab1234567890cdf0", "ab1234567890cdf1"].map(
       (runTag, index) => ({
         operationId:

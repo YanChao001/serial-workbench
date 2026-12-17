@@ -2456,6 +2456,9 @@ export const zhCN = {
   "loopback.roundProgress": "已完成 {done} / {total} 轮",
   "loopback.exportRounds": "导出轮次（JSON）",
   "loopback.exportFailed": "无法导出自检结果。",
+  "loopback.frameUnknown": "未知",
+  "loopback.firstError":
+    "含误码轮次 {count} · 首次误码在第 {round} 轮 · 帧序号 {frame}",
   "loopback.roundSummary":
     "已完成轮次 · 发送 {bytes} B · 误码 {errors} / {bits} 位",
   "loopback.memoryTrend":

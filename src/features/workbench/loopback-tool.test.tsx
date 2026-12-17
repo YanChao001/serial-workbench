@@ -284,6 +284,67 @@ async function exportSeries() {
   return report;
 }
 
+it("locates the first bad frame using its one-based sequence", async () => {
+  const report = {
+    requestedFrames: 3,
+    comparedFrames: 3,
+    sentBytes: 192,
+    comparedBits: 1152,
+    bitErrors: 4,
+    bitErrorRate: 4 / 1152,
+    frames: [0, 3, 1].map((bitErrors, index) => ({
+      sequence: index + 1,
+      outcome: "compared",
+      operationId: "tx-" + index,
+      receivedBytes: 64,
+      bitErrors,
+      comparedBits: 384,
+      latencyNs: 5000000,
+    })),
+  };
+  seriesSetup(2, { 1: report, 2: report });
+  fireEvent.change(screen.getByLabelText(en["loopback.field.count"]), {
+    target: { value: "3" },
+  });
+  expect(await runAndExportSeries()).toMatchObject({
+    totals: {
+      bitErrors: 8,
+      errorRounds: 2,
+      firstErrorRound: 1,
+      firstErrorSequence: 2,
+    },
+    rounds: [{ firstErrorSequence: 2 }, { firstErrorSequence: 2 }],
+  });
+});
+
+it("keeps the first affected round when only later rounds have frame measurements", async () => {
+  seriesSetup(3, {
+    1: {
+      frames: [
+        {
+          sequence: 1,
+          outcome: "compared",
+          operationId: "tx",
+          receivedBytes: 64,
+        },
+      ],
+    },
+  });
+  expect(await runAndExportSeries()).toMatchObject({
+    totals: { errorRounds: 3, firstErrorRound: 1, firstErrorSequence: null },
+    rounds: [
+      { firstErrorSequence: null },
+      { firstErrorSequence: 1 },
+      { firstErrorSequence: 1 },
+    ],
+  });
+  expect(
+    screen.getByText(
+      "Affected rounds 3 · First bit error in round 1 · Frame unknown",
+    ),
+  ).toBeVisible();
+});
+
 it.each([
   { outcome: "response_timeout", received: 0, missing: 64, confirmed: 1 },
   { outcome: "response_timeout", received: 64, missing: 0, confirmed: 1 },
@@ -298,7 +359,14 @@ it.each([
       plannedRounds: 3,
       completedRounds: 0,
       rounds: [],
-      totals: { sentBytes: 0, comparedBits: 0, bitErrors: 0 },
+      totals: {
+        sentBytes: 0,
+        comparedBits: 0,
+        bitErrors: 0,
+        errorRounds: 0,
+        firstErrorRound: null,
+        firstErrorSequence: null,
+      },
       interruptedRound: {
         operationId: "round-1",
         runTag: "0000000000000001",

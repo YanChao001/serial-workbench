@@ -2668,6 +2668,9 @@ export const en = {
   "loopback.roundProgress": "Rounds completed {done} / {total}",
   "loopback.exportRounds": "Export rounds (JSON)",
   "loopback.exportFailed": "Could not export the test results.",
+  "loopback.frameUnknown": "unknown",
+  "loopback.firstError":
+    "Affected rounds {count} · First bit error in round {round} · Frame {frame}",
   "loopback.roundSummary":
     "Completed rounds · {bytes} B sent · {errors} / {bits} bit errors",
   "loopback.memoryTrend":

@@ -5,6 +5,7 @@ import { useToolAction } from "./transfer-capture-actions";
 
 type Totals = { sentBytes: number; comparedBits: number; bitErrors: number };
 type Round = Totals & {
+  firstErrorSequence: number | null;
   operationId: string;
   runTag: string;
   elapsedMs: number;
@@ -43,14 +44,24 @@ export type LoopbackSeries = {
   };
 };
 
-export function seriesTotals(rows: Round[]): Totals {
+export function seriesTotals(rows: Round[]) {
   const totals = { sentBytes: 0, comparedBits: 0, bitErrors: 0 };
-  for (const row of rows) {
+  let errorRounds = 0;
+  let firstErrorRound: number | null = null;
+  let firstErrorSequence: number | null = null;
+  for (const [index, row] of rows.entries()) {
+    if (row.bitErrors > 0) {
+      errorRounds++;
+      if (firstErrorRound === null) {
+        firstErrorRound = index + 1;
+        firstErrorSequence = row.firstErrorSequence;
+      }
+    }
     totals.sentBytes += row.sentBytes;
     totals.comparedBits += row.comparedBits;
     totals.bitErrors += row.bitErrors;
   }
-  return totals;
+  return { ...totals, errorRounds, firstErrorRound, firstErrorSequence };
 }
 
 export function seriesMemory(
@@ -88,7 +99,7 @@ export function SeriesExport({
   series: LoopbackSeries;
   samples: Record<string, string>;
   memory: ReturnType<typeof seriesMemory>;
-  totals: Totals;
+  totals: ReturnType<typeof seriesTotals>;
 }) {
   const { t } = useI18n();
   const action = useToolAction(() => t("loopback.exportFailed"));
