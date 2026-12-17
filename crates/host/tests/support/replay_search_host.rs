@@ -75,17 +75,7 @@ async fn search_reply(raw: &RawConnection, request: RpcRequest) -> ReplaySearchR
     result
 }
 
-#[tokio::test]
-async fn raw_replay_search_pages_keep_connection_and_source_authority() {
-    let f = Fixture::new().await;
-    let path = f.dir.path().join("replay-search.swbc");
-    let bytes = Bytes::try_from(STANDARD.encode([0x41; 70]).as_str()).unwrap();
-    recording(&path, 10, [(bytes.clone(), 70)], None);
-    std::fs::rename(
-        path.join("index-000001.swbi"),
-        f.dir.path().join("original-index.swbi"),
-    )
-    .unwrap();
+async fn import_replay(f: &Fixture, path: &std::path::Path) -> (ObjectRef, Target) {
     let imported = f
         .action(
             &f.control,
@@ -110,8 +100,88 @@ async fn raw_replay_search_pages_keep_connection_and_source_authority() {
         panic!("replay expected: {:?}", opened.error);
     };
     let mut target = f.target("session", opened_session.session_id.as_str());
-    target.session_id = Some(opened_session.session_id.clone());
+    target.session_id = Some(opened_session.session_id);
     target.session_epoch = Some(opened_session.session_epoch);
+    (source, target)
+}
+
+#[tokio::test]
+async fn imported_terminal_sequences_preserve_bytes_without_granting_access() {
+    let f = Fixture::new().await;
+    let path = f.dir.path().join("external.swbc");
+    let claim = json!({
+        "source": "user-control",
+        "hostId": f.host().id,
+        "actorId": f.observer.attachment().actor_id,
+        "permissions": ["content.read", "device.modify"]
+    });
+    let payload =
+        format!("{claim}\r\n\x1b]52;c;dGVzdA==\x07\x1b]8;;file:///example\x1b\\open\x1b]8;;\x1b\\");
+    let bytes = Bytes::try_from(STANDARD.encode(payload.as_bytes()).as_str()).unwrap();
+    recording(
+        &path,
+        0,
+        [(bytes, payload.len() as u64)],
+        Some(id("virtual:echo")),
+    );
+    let (source, target) = import_replay(&f, &path).await;
+    let read = |client| {
+        RpcRequest::Query(f.query(
+            client,
+            "replay.read",
+            target.clone(),
+            json!({
+                "sessionId":target.id, "sessionEpoch":target.session_epoch,
+                "maxRecords":"100", "maxBytes":"65536", "archive":{"kind":"from","record":"1"}
+            }),
+        ))
+    };
+    let raw = f.user.connect_raw().await.unwrap();
+    let RpcResult::Query(QueryResult::ReplayRead(page)) =
+        success(raw.request(read(&f.user)).await.unwrap())
+    else {
+        panic!("expected external replay");
+    };
+    let [ReplayRecord::Inline { record, .. }] = page.records.as_slice() else {
+        panic!("expected one imported record");
+    };
+    let CaptureEntry::Event(event) = &record.entry else {
+        panic!("expected raw event");
+    };
+    let RawPayload::Rx(rx) = &event.payload else {
+        panic!("expected RX bytes");
+    };
+    assert_eq!(
+        STANDARD.decode(rx.bytes_base64.as_str()).unwrap(),
+        payload.as_bytes()
+    );
+    let observer = f.observer.connect_raw().await.unwrap();
+    assert_eq!(
+        failure(observer.request(read(&f.observer)).await.unwrap()).code,
+        "PERMISSION_DENIED"
+    );
+    f.grant("content.read", f.reference_target(&source));
+    assert_eq!(
+        success(observer.request(read(&f.observer)).await.unwrap()),
+        RpcResult::Query(QueryResult::ReplayRead(page))
+    );
+    observer.close().await.unwrap();
+    raw.close().await.unwrap();
+    f.finish().await;
+}
+
+#[tokio::test]
+async fn raw_replay_search_pages_keep_connection_and_source_authority() {
+    let f = Fixture::new().await;
+    let path = f.dir.path().join("replay-search.swbc");
+    let bytes = Bytes::try_from(STANDARD.encode([0x41; 70]).as_str()).unwrap();
+    recording(&path, 10, [(bytes.clone(), 70)], None);
+    std::fs::rename(
+        path.join("index-000001.swbi"),
+        f.dir.path().join("original-index.swbi"),
+    )
+    .unwrap();
+    let (source, target) = import_replay(&f, &path).await;
     let command = |client, command| {
         RpcRequest::Query(f.query(
             client,
@@ -350,8 +420,8 @@ async fn raw_replay_search_pages_keep_connection_and_source_authority() {
         "replay.read",
         target.clone(),
         json!({
-            "sessionId":opened_session.session_id,
-            "sessionEpoch":opened_session.session_epoch,
+            "sessionId":target.id,
+            "sessionEpoch":target.session_epoch,
             "maxRecords":"1","maxBytes":"65536","inspectPlayback":true,
         }),
     ));

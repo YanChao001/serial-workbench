@@ -1,6 +1,10 @@
 /// <reference lib="dom" />
 import { expect, test, type Page } from "@playwright/test";
 import { spawnSync } from "node:child_process";
+import {
+  observeTerminalEffects,
+  expectNoTerminalEffects,
+} from "./terminal-effects";
 import { startVim, startCurses, startResizableVim } from "./terminal-peer";
 import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -1077,29 +1081,7 @@ test("incoming ANSI control requests leave the clipboard, files and serial write
   await ansi.viewer
     .getByRole("switch", { name: "Send keyboard input" })
     .click();
-  await page.evaluate(() => {
-    const note = () =>
-      window.workbenchFixture.copiedLanInfo.push("browser clipboard");
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: {
-        read: async () => {
-          note();
-          return [];
-        },
-        readText: async () => {
-          note();
-          return "";
-        },
-        write: async () => {
-          note();
-        },
-        writeText: async () => {
-          note();
-        },
-      },
-    });
-  });
+  await observeTerminalEffects(page);
   const clipboardSample = Buffer.from("fixture clipboard").toString("base64");
   const label = "Visible terminal text";
   await ansi.feed("\x1b]52;c;");
@@ -1108,18 +1090,7 @@ test("incoming ANSI control requests leave the clipboard, files and serial write
   await ansi.feed("\x1b]1337;File=inline=0:Zml4dHVyZQ==\x07");
   await ansi.feed("\x1b[32m" + label + "\x1b[0m");
   await expect(ansi.rows.locator(".xterm-fg-2")).toHaveText(label);
-  const effects = await page.evaluate(() => ({
-    clipboard: window.workbenchFixture.copiedLanInfo,
-    exports: window.workbenchFixture.savedTextExports,
-    links: window.workbenchFixture.openedExternalLinks,
-    writes: window.workbenchFixture.sentBytes,
-  }));
-  expect(effects).toEqual({
-    clipboard: [],
-    exports: [],
-    links: [],
-    writes: [],
-  });
+  await expectNoTerminalEffects(page);
 
   await ansi.viewer
     .getByRole("button", { name: "Export ANSI screen with colors" })
@@ -1134,6 +1105,9 @@ test("incoming ANSI control requests leave the clipboard, files and serial write
   expect(content).toContain("\x1b[0;38;2;");
   expect(content).not.toContain("\x1b]");
   expect(content).not.toContain(clipboardSample);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.terminalActions),
+  ).toEqual(["save_text_export"]);
 });
 
 test("ANSI replay follows local sizes and discards events before a receive gap", async ({
