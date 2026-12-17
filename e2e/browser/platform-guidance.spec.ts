@@ -49,6 +49,7 @@ function texts(language: "en" | "zh") {
     open: language === "en" ? "Open Virtual serial" : "打开 Virtual serial",
     menu: messages["workbench.tools.more"],
     tool: messages["workbench.tools.diagnostics"],
+    identity: messages["workbench.tools.deviceIdentity"],
     chooseDevice: messages["workbench.tools.chooseDevice"],
     refresh: messages["workbench.refresh"],
     details: messages["workbench.diagnostics.errorCode"],
@@ -252,7 +253,15 @@ for (const [language, port, system] of [
         deviceId: "device",
         hostId: "workbench-gui-host",
         systemName: port,
-        fingerprint: { transport: "serial", evidence: "unreliable" },
+        manufacturer: "Fixture Instruments",
+        fingerprint: {
+          transport: "serial",
+          evidence: "serialNumber",
+          serialNumber: "USB-SERIAL-214",
+          topologyPath: "fixture/usb/port-14",
+          vid: 0x04ab,
+          pid: 0x00cf,
+        },
         capabilities: session().capabilities,
       },
       connectFailure: {
@@ -307,6 +316,32 @@ for (const [language, port, system] of [
       for (const step of steps)
         if (candidate === system) await expect(dialog).toContainText(step);
         else await expect(dialog).not.toContainText(step);
+    const identity = dialog.getByRole("button", {
+      name: text.identity,
+      exact: true,
+    });
+    await identity.press("Enter");
+    const facts = page.getByRole("dialog", {
+      name: text.identity,
+      exact: true,
+    });
+    await expect(facts).toBeInViewport({ ratio: 1 });
+    await expect(facts).toContainText("workbench-gui-host");
+    for (const value of [
+      "Fixture Instruments",
+      "04ab",
+      "00cf",
+      "USB-SERIAL-214",
+      "fixture/usb/port-14",
+    ])
+      await expect(facts.getByText(value, { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(facts).toHaveCount(0);
+    await expect(identity).toBeFocused();
+    expect(await deviceQueries(page)).toEqual(baseline);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.connectCalls),
+    ).toEqual(["device"]);
     // Simulate restoring access on the device host while the dialog is open.
     if (system === "macos")
       await page.evaluate(() => window.workbenchFixture.clearConnectFailure());

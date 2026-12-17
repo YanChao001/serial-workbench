@@ -1441,6 +1441,14 @@ export function WorkbenchTools({
   return (
     <DiagnosticPanel
       {...context.diagnostic}
+      catalog={
+        host.connection && {
+          hostId: host.connection.attachment.hostId,
+          devices: host.state.devices,
+          labels: labels.devices,
+          stale: !ready || host.state.devicesStale,
+        }
+      }
       framing={context.framingSummary?.value}
       slave={context.slaveSummary?.value}
       sourceHostId={context.target?.hostId}
@@ -1449,8 +1457,10 @@ export function WorkbenchTools({
       latestSourceGap={activeStream?.latestSourceGap}
       device={host.state.devices.find(
         (device) =>
+          device.hostId === host.connection?.attachment.hostId &&
+          (!context.target || context.target.hostId === device.hostId) &&
           device.deviceId ===
-          (context.session?.deviceId ?? context.openError?.deviceId),
+            (context.session?.deviceId ?? context.openError?.deviceId),
       )}
       labels={labels.diagnostics}
       items={context.sourceItems ?? context.items}

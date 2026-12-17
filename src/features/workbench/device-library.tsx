@@ -26,14 +26,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTitle,
-  PopoverTrigger,
-} from "@/components/ui/popover";
-import { Info } from "lucide-react";
-import { WorkbenchIconButton } from "./workbench-icon-button";
 import { operationFailureEventKey, WorkbenchNotice } from "./workbench-notice";
 import { nativeErrorCode } from "@/lib/native-error";
 import {
@@ -44,6 +36,14 @@ import {
 } from "./workspace-model";
 import { resolveRecentDevice } from "./connection-presets";
 import { dismissWorkbenchPopup } from "./workbench-dialog-exit";
+import {
+  DeviceFacts,
+  DeviceIdentity,
+  identityRows,
+  usbHex,
+  hasDuplicatePortSerial,
+  deviceSourceRows,
+} from "./device-identity";
 import { SerialTopology } from "./serial-topology";
 import { formatSerialLine } from "./serial-configuration";
 
@@ -157,10 +157,6 @@ function keepFilterOpen(input: HTMLInputElement | null) {
   return () => input.removeEventListener(dismissWorkbenchPopup, dismiss);
 }
 
-function usbHex(value: number | undefined) {
-  return value?.toString(16).padStart(4, "0");
-}
-
 function filterDevices(devices: readonly DeviceDescriptor[], query: string) {
   const search = query.trim().toLowerCase();
   if (!search) return devices;
@@ -193,21 +189,6 @@ function filterDevices(devices: readonly DeviceDescriptor[], query: string) {
         .toLowerCase();
       return words.every((word) => fields.includes(word));
     },
-  );
-}
-
-function hasDuplicatePortSerial(
-  selected: DeviceDescriptor,
-  devices: readonly DeviceDescriptor[],
-) {
-  const { transport, serialNumber } = selected.fingerprint;
-  if (transport !== "serial" || !serialNumber?.trim()) return false;
-  return devices.some(
-    (other) =>
-      other.hostId === selected.hostId &&
-      other.deviceId !== selected.deviceId &&
-      other.fingerprint.transport === "serial" &&
-      other.fingerprint.serialNumber === serialNumber,
   );
 }
 
@@ -861,89 +842,7 @@ function DeviceSummary({
       {summary && (
         <p className="text-muted-foreground wrap-anywhere">{summary}</p>
       )}
-      <DeviceFacts
-        rows={[
-          [
-            labels.deviceSource,
-            `${labels.transportName(device.fingerprint.transport)} · ${device.hostId}`,
-          ],
-          [labels.manufacturer, device.manufacturer],
-          [labels.driver, device.driver],
-        ]}
-      />
+      <DeviceFacts rows={deviceSourceRows(device, labels)} />
     </section>
   );
-}
-
-function DeviceFacts({
-  rows,
-}: {
-  rows: readonly (readonly [string, string | undefined])[];
-}) {
-  const values = rows.filter(([, value]) => value?.trim());
-  if (!values.length) return null;
-  return (
-    <dl className="workbench-device-facts">
-      {values.map(([label, value]) => (
-        <div key={label} className="contents">
-          <dt className="text-muted-foreground wrap-anywhere">{label}</dt>
-          <dd className="min-w-0 wrap-anywhere">{value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-function DeviceIdentity({
-  fingerprint,
-  labels,
-}: {
-  fingerprint: DeviceFingerprint;
-  labels: DeviceLibraryLabels;
-}) {
-  if (fingerprint.transport === "virtual") return null;
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <WorkbenchIconButton label={labels.deviceIdentity}>
-          <Info aria-hidden="true" />
-        </WorkbenchIconButton>
-      </PopoverTrigger>
-      <PopoverContent
-        className="workbench-detail-popover max-w-xs"
-        aria-label={labels.deviceIdentity}
-        align="end"
-      >
-        <PopoverTitle>{labels.deviceIdentity}</PopoverTitle>
-        <DeviceFacts rows={identityRows(fingerprint, labels)} />
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-function identityRows(
-  fingerprint: DeviceFingerprint,
-  labels: DeviceLibraryLabels,
-) {
-  const serial = fingerprint.transport === "serial";
-  const evidence =
-    fingerprint.transport === "virtual"
-      ? labels.virtualDevice
-      : {
-          serialNumber: serial
-            ? labels.portSerialNumber
-            : labels.serialIdentity,
-          topology: labels.topologyIdentity,
-          unreliable: labels.unknownIdentity,
-        }[fingerprint.evidence];
-  return [
-    [labels.identityEvidence, evidence],
-    [
-      serial ? labels.portSerialNumber : labels.serialNumber,
-      fingerprint.serialNumber,
-    ],
-    [labels.usbVid, usbHex(fingerprint.vid)],
-    [labels.usbPid, usbHex(fingerprint.pid)],
-    [labels.topologyPath, fingerprint.topologyPath],
-  ] as const;
 }

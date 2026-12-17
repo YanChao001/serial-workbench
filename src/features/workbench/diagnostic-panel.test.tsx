@@ -907,3 +907,51 @@ it("retries the selected port separately from the active disconnected session", 
   await user.click(screen.getByRole("button", { name: labels.open }));
   expect(reopenSession).toHaveBeenCalledOnce();
 });
+
+it("scopes port identity and duplicate warnings to the attached host and fresh directory", async () => {
+  const device = {
+    hostId: "host-a",
+    deviceId: "shared-id",
+    systemName: "COM14",
+    driver: "Bridge 2.0",
+    capabilities: session().capabilities,
+    fingerprint: {
+      transport: "serial",
+      evidence: "serialNumber",
+      serialNumber: "ADAPTER-A",
+    },
+  } as const;
+  const retry = vi.fn();
+  const devices = workbenchToolLabels(createTranslator(en)).devices;
+  const panel = (hostId: string, stale = false, otherHost = "host-b") => (
+    <DiagnosticPanel
+      labels={labels}
+      items={[]}
+      openError={failure}
+      openTarget={{ device, retry }}
+      catalog={{
+        hostId,
+        stale,
+        labels: devices,
+        devices: [device, { ...device, hostId: otherHost, deviceId: "other" }],
+      }}
+    />
+  );
+  const view = render(panel("host-a"));
+  const user = userEvent.setup();
+  const identity = { name: devices.deviceIdentity };
+  await user.click(screen.getByRole("button", identity));
+  expect(screen.getByText("ADAPTER-A")).toBeVisible();
+  expect(screen.queryByText(devices.duplicatePortSerial)).toBeNull();
+  view.rerender(panel("host-a", false, "host-a"));
+  expect(screen.getByText(devices.duplicatePortSerial)).toBeVisible();
+  view.rerender(panel("host-a", true));
+  expect(screen.queryByText("ADAPTER-A")).toBeNull();
+  expect(screen.queryByRole("button", identity)).toBeNull();
+  expect(screen.queryByRole("button", { name: labels.retryOpen })).toBeNull();
+  view.rerender(panel("host-b"));
+  expect(screen.queryByText("Bridge 2.0")).toBeNull();
+  expect(screen.queryByRole("button", identity)).toBeNull();
+  expect(screen.queryByRole("button", { name: labels.retryOpen })).toBeNull();
+  expect(retry).not.toHaveBeenCalled();
+});
