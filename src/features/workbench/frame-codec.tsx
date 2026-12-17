@@ -38,10 +38,14 @@ export default function FrameCodec({ access }: { access: CodecAccess }) {
   return (
     <section
       role="group"
-      aria-label={t("frameCodec.title")}
+      aria-label={t("frameCodec.title", { language: access.codec.language })}
       className="grid min-w-0 gap-2 border-t pt-2 text-sm"
     >
-      <p className="text-muted-foreground">{t("frameCodec.hint")}</p>
+      <p className="text-muted-foreground">
+        {t("frameCodec.hint", {
+          runtime: access.codec.language === "Python" ? "MicroPython" : "Lua",
+        })}
+      </p>
       <div className="flex flex-wrap gap-2">
         {(["decode", "encode"] as const).map((direction) => (
           <Button

@@ -12,8 +12,22 @@ export function supportsModbusSlave(catalog: readonly ActionSpec[]) {
   return supportsSessionAction(catalog, modbusSlaveAction);
 }
 
-export const frameCodecPackage = "swb.market.lua-codec";
-export const frameCodecAction = frameCodecPackage + ".convert";
+export const frameCodecs = [
+  { language: "Lua", packageId: "swb.market.lua-codec" },
+  { language: "Python", packageId: "swb.market.python-codec" },
+] as const;
+export type FrameCodecSpec = (typeof frameCodecs)[number];
+
+export function frameCodecsFor(catalog: readonly ActionSpec[]) {
+  return frameCodecs.filter(({ packageId }) =>
+    catalog.some(
+      (spec) =>
+        spec.actionId === packageId + ".convert" &&
+        spec.targetKinds.includes("host"),
+    ),
+  );
+}
+
 export const framingAction = "swb.reference.framing.scan";
 
 function supportsSessionAction(catalog: readonly ActionSpec[], id: string) {

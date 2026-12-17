@@ -10,7 +10,8 @@ import Ajv from "ajv";
 import { validateNodePackageManifest } from "../packages/contracts/src/generated/validators.mjs";
 import manifest from "../packages/plugin-sdk/examples/reference-lua-codec/manifest.json" with { type: "json" };
 import JSZip from "jszip";
-import { buildLuaCodec, packageLuaCodec } from "./build-lua-codec.mjs";
+import { packagePythonCodec } from "./build-python-codec.mjs";
+import { packageLuaCodec } from "./build-lua-codec.mjs";
 
 const action = manifest.contributes.actions[0];
 const ajv = new Ajv();
@@ -37,12 +38,34 @@ test("malformed source fails during packaging", async (t) => {
   await assert.rejects(fixture(t, "function encode("), SyntaxError);
   await assert.rejects(fixture(t, "x".repeat(65537)), /65536/);
 });
-async function fixture(t, source) {
+async function fixture(t, source, pack = packageLuaCodec) {
   const dir = await mkdtemp(join(tmpdir(), "swb-lua-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const path = join(dir, "sample.lua");
   if (source !== undefined) await writeFile(path, source);
-  const bundle = await buildLuaCodec(source === undefined ? undefined : path);
+  const archive = await JSZip.loadAsync(
+    await pack(source === undefined ? undefined : path),
+    { checkCRC32: true },
+  );
+  const info = JSON.parse(await archive.file("manifest.json").async("string"));
+  assert.ok(validateNodePackageManifest(info));
+  const action = info.contributes.actions[0];
+  assert.deepEqual(
+    action.inputSchema,
+    manifest.contributes.actions[0].inputSchema,
+  );
+  assert.deepEqual(
+    action.outputSchema,
+    manifest.contributes.actions[0].outputSchema,
+  );
+  const bundle = await archive.file(info.main).async("nodebuffer");
+  if (pack === packagePythonCodec) {
+    assert.match(bundle.toString(), /Damien P\. George/);
+    await writeFile(
+      join(dir, "micropython.wasm"),
+      await archive.file("dist/micropython.wasm").async("nodebuffer"),
+    );
+  }
   const entry = join(dir, "main.mjs");
   await writeFile(entry, bundle);
   const { register } = await import(pathToFileURL(entry).href);
@@ -95,36 +118,40 @@ async function fixture(t, source) {
   };
 }
 
-test("only package code runs and all binary values round trip", async (t) => {
-  assert.ok(validateNodePackageManifest(manifest));
-  assert.ok(input({ direction: "encode", bytesBase64: "" }));
-  assert.ok(
-    !input({ direction: "encode", bytesBase64: "", source: "return 0" }),
+for (const pack of [packageLuaCodec, packagePythonCodec])
+  test(
+    pack.name + " only package code runs and all binary values round trip",
+    async (t) => {
+      assert.ok(validateNodePackageManifest(manifest));
+      assert.ok(input({ direction: "encode", bytesBase64: "" }));
+      assert.ok(
+        !input({ direction: "encode", bytesBase64: "", source: "return 0" }),
+      );
+      const run = await fixture(t, undefined, pack);
+      const bytes = Buffer.from(
+        Array.from({ length: 256 }, (_, i) => i),
+      ).toString("base64");
+      const frame = await run("encode", bytes);
+      assert.equal(frame.status, "ok");
+      assert.deepEqual(await run("decode", frame.bytesBase64), {
+        status: "ok",
+        bytesBase64: bytes,
+      });
+      assert.deepEqual(await run("decode", "qg=="), {
+        status: "ok",
+        bytesBase64: "",
+      });
+      assert.deepEqual(await run("encode", "/x=="), { status: "invalid" });
+      assert.deepEqual(
+        await run("encode", Buffer.alloc(16385).toString("base64")),
+        { status: "invalid" },
+      );
+      assert.deepEqual(
+        await run("encode", Buffer.alloc(16384).toString("base64")),
+        { status: "scriptError" },
+      );
+    },
   );
-  const run = await fixture(t);
-  const bytes = Buffer.from(Array.from({ length: 256 }, (_, i) => i)).toString(
-    "base64",
-  );
-  const frame = await run("encode", bytes);
-  assert.equal(frame.status, "ok");
-  assert.deepEqual(await run("decode", frame.bytesBase64), {
-    status: "ok",
-    bytesBase64: bytes,
-  });
-  assert.deepEqual(await run("decode", "qg=="), {
-    status: "ok",
-    bytesBase64: "",
-  });
-  assert.deepEqual(await run("encode", "/x=="), { status: "invalid" });
-  assert.deepEqual(
-    await run("encode", Buffer.alloc(16385).toString("base64")),
-    { status: "invalid" },
-  );
-  assert.deepEqual(
-    await run("encode", Buffer.alloc(16384).toString("base64")),
-    { status: "scriptError" },
-  );
-});
 
 test("custom Lua uses a fresh VM, binary strings and selected libraries only", async (t) => {
   const run = await fixture(
@@ -144,18 +171,61 @@ test("custom Lua uses a fresh VM, binary strings and selected libraries only", a
     });
   assert.deepEqual(await run("decode", ""), { status: "scriptError" });
 });
-test("cancel and timeout reclaim a looping codec before settling", async (t) => {
+for (const pack of [packageLuaCodec, packagePythonCodec])
+  test(
+    pack.name + " cancel and timeout reclaim a looping codec before settling",
+    async (t) => {
+      const run = await fixture(
+        t,
+        pack === packageLuaCodec
+          ? "function encode() while true do end end\nfunction decode(s) return s end"
+          : "def encode(s):\n    while True: pass\ndef decode(s): return s",
+        pack,
+      );
+      const controller = new AbortController();
+      const pending = run("encode", "", controller.signal);
+      controller.abort();
+      await assert.rejects(pending, { name: "AbortError" });
+      assert.deepEqual(await run("encode", ""), { status: "timeout" });
+      assert.deepEqual(await run("decode", "/w=="), {
+        status: "ok",
+        bytesBase64: "/w==",
+      });
+    },
+  );
+
+test("MicroPython validates source without executing it and resets globals", async (t) => {
+  await assert.rejects(
+    fixture(t, "def encode(", packagePythonCodec),
+    /SyntaxError/,
+  );
+  await assert.rejects(
+    fixture(t, "x".repeat(65537), packagePythonCodec),
+    /65536/,
+  );
   const run = await fixture(
     t,
-    "function encode() while true do end end\nfunction decode(s) return s end",
+    `
+count=0
+def encode(s):
+    global count
+    count += 1
+    return bytearray([count]) + s
+def decode(s):
+    return "text"
+`,
+    packagePythonCodec,
   );
-  const controller = new AbortController();
-  const pending = run("encode", "", controller.signal);
-  controller.abort();
-  await assert.rejects(pending, { name: "AbortError" });
-  assert.deepEqual(await run("encode", ""), { status: "timeout" });
-  assert.deepEqual(await run("decode", "/w=="), {
-    status: "ok",
-    bytesBase64: "/w==",
-  });
+  for (let i = 0; i < 2; i++)
+    assert.deepEqual(await run("encode", "AP8="), {
+      status: "ok",
+      bytesBase64: "AQD/",
+    });
+  assert.deepEqual(await run("decode", ""), { status: "scriptError" });
+  const broken = await fixture(
+    t,
+    'raise ValueError("bad script")',
+    packagePythonCodec,
+  );
+  assert.deepEqual(await broken("encode", ""), { status: "scriptError" });
 });

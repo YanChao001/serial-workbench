@@ -2,12 +2,17 @@ import { createHash, webcrypto } from "node:crypto";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import type { Operation, Target } from "@serial-workbench/contracts";
 import type { HostConnection } from "@/lib/host-client";
-import { frameCodecAction } from "./framing-action";
-import { operation } from "./test-fixtures";
+import {
+  frameCodecs,
+  frameCodecsFor,
+  type FrameCodecSpec,
+} from "./framing-action";
+import { actionCatalog, operation } from "./test-fixtures";
 import { codecOutput, convertFrame } from "./frame-codec-model";
 
 const hostTarget: Target = { kind: "host", hostId: "host", id: "host" };
-const id = "swb.market.lua-codec";
+const [lua, python] = frameCodecs;
+const id = lua.packageId;
 const digest = "1".repeat(64);
 const query = vi.hoisted(() => vi.fn());
 vi.mock("../plugins/node-management", () => ({ queryNode: query }));
@@ -23,7 +28,11 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-function setup(receiptDigest = digest) {
+function setup(
+  receiptDigest = digest,
+  codec: FrameCodecSpec = lua,
+  receiptId: string = codec.packageId,
+) {
   const fileRef = {
     kind: "plugin_result",
     id: "operation",
@@ -35,14 +44,14 @@ function setup(receiptDigest = digest) {
   );
   const accepted: Operation = {
     ...operation(),
-    actionId: frameCodecAction,
+    actionId: codec.packageId + ".convert",
     target: hostTarget,
     state: "queued",
   };
   const finished: Operation = {
     ...accepted,
     state: "succeeded",
-    dependencies: [{ id, version: "0.1.0", digest: receiptDigest }],
+    dependencies: [{ id: receiptId, version: "0.1.0", digest: receiptDigest }],
     result: { kind: "reference", value: { resultRef: fileRef } },
   };
   const host = {
@@ -63,7 +72,7 @@ function setup(receiptDigest = digest) {
   );
   const run = () =>
     convertFrame(
-      { host, connection, readSource },
+      { host, connection, readSource, codec },
       "decode",
       new AbortController().signal,
     );
@@ -74,13 +83,50 @@ it("delivers only bytes from this operation and active package", async () => {
   expect(await run()).toEqual(Uint8Array.of(0, 255));
   expect(host.invoke).toHaveBeenCalledWith(
     {
-      actionId: frameCodecAction,
+      actionId: "swb.market.lua-codec.convert",
       executionMode: "independent",
       target: hostTarget,
       params: { direction: "decode", bytesBase64: "qgD/" },
     },
     expect.any(AbortSignal),
   );
+});
+it("offers only host codecs and keeps both choices distinct", () => {
+  const spec = { ...actionCatalog[0]!, targetKinds: ["host"] as const };
+  const actions = frameCodecs.map((codec) => ({
+    ...spec,
+    actionId: codec.packageId + ".convert",
+    targetKinds: [...spec.targetKinds],
+  }));
+  expect(frameCodecsFor(actions)).toEqual(frameCodecs);
+  expect(
+    frameCodecsFor([{ ...actions[0]!, targetKinds: ["session"] }, actions[1]!]),
+  ).toEqual([python]);
+});
+it("checks the Python runtime, action and receipt even with a matching Lua digest", async () => {
+  const status = runtime();
+  const pythonRuntime = {
+    ...status,
+    value: { ...status.value, id: python.packageId },
+  };
+  const { host, run } = setup(digest, python);
+  await expect(run()).resolves.toBe("unavailable");
+  expect(host.invoke).not.toHaveBeenCalled();
+  query.mockResolvedValue(pythonRuntime);
+  expect(await run()).toEqual(Uint8Array.of(0, 255));
+  expect(query).toHaveBeenLastCalledWith(
+    connection,
+    "node.packages.runtime",
+    { id: "swb.market.python-codec" },
+    expect.any(AbortSignal),
+  );
+  expect(host.invoke).toHaveBeenCalledWith(
+    expect.objectContaining({ actionId: "swb.market.python-codec.convert" }),
+    expect.any(AbortSignal),
+  );
+  const mismatch = setup(digest, python, lua.packageId);
+  await expect(mismatch.run()).rejects.toThrow();
+  expect(mismatch.host.readFile).not.toHaveBeenCalled();
 });
 it("rejects another package digest before reading a file", async () => {
   const { host, run } = setup("2".repeat(64));

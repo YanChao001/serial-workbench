@@ -5,10 +5,10 @@ type Result =
   | { status: "ok"; bytesBase64: string }
   | { status: "invalid" | "scriptError" | "timeout" };
 
-export const register: NodeRegister = (context) => {
-  context.actions.register<Result>(
-    "swb.market.lua-codec.convert",
-    async ({ params }, task) => {
+export const frameCodec =
+  (actionId: string): NodeRegister =>
+  (context) => {
+    context.actions.register<Result>(actionId, async ({ params }, task) => {
       task.signal.throwIfAborted();
       const { direction, bytesBase64 } = params;
       if (
@@ -51,7 +51,6 @@ export const register: NodeRegister = (context) => {
         port1.close();
         port2.close();
       }
-    },
-  );
-  return () => {};
-};
+    });
+    return () => {};
+  };

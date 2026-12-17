@@ -14,14 +14,14 @@ Session 投影包含 `sessionId,deviceId,sessionEpoch,revision,configurationRevi
 
 `Lease={leaseId,sessionId,sessionEpoch,actorId,ownerOperationId,kind,state,executionMode,expiresAtMonoNs}`，kind 为 `ordinary|transaction|exclusive|file_protocol|configuration_trial`，state 为 `active|revoking|released|expired`。`expiresAtMonoNs` 是资源 Host 的单调时钟 U64，不可拿 A 的时钟比较 B 的期限。Lease 由 Host 创建，不能客户端自造。
 
-| 动作 ID            | params                                                               | 结果/语义                                                                                    |
-| ------------------ | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `device.open`      | `configuration: SerialConfiguration`，可选 `binding,transportParams` | `sessionId,sessionEpoch,revision,reused: boolean,recentError?`；相同资源/config 并发只开一次 |
-| `session.close`    | 空对象                                                               | 等待句柄、在途写入及清线结算后返回最终 session 状态                                          |
-| `lease.acquire`    | `kind: transaction\|exclusive\|file_protocol\|configuration_trial,ttlMs: U64`             | Lease；需要 device.modify；目标 epoch 与 txGate 检查                                         |
-| `lease.renew`      | `leaseId,ttlMs`                                                      | 当前 Lease；只允许同 actor/owner 与 active 租约，不能续活已失效租约                          |
-| `lease.release`    | `leaseId`                                                            | 先结算在途工作，再 released；未完成清线不释放为可写                                          |
-| `session.takeover` | `actorId,reason: user`                                               | 由有控制管理权限的用户操作，撤销指定 actor 对该会话的修改权并返回结算状态                    |
+| 动作 ID            | params                                                                        | 结果/语义                                                                                    |
+| ------------------ | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `device.open`      | `configuration: SerialConfiguration`，可选 `binding,transportParams`          | `sessionId,sessionEpoch,revision,reused: boolean,recentError?`；相同资源/config 并发只开一次 |
+| `session.close`    | 空对象                                                                        | 等待句柄、在途写入及清线结算后返回最终 session 状态                                          |
+| `lease.acquire`    | `kind: transaction\|exclusive\|file_protocol\|configuration_trial,ttlMs: U64` | Lease；需要 device.modify；目标 epoch 与 txGate 检查                                         |
+| `lease.renew`      | `leaseId,ttlMs`                                                               | 当前 Lease；只允许同 actor/owner 与 active 租约，不能续活已失效租约                          |
+| `lease.release`    | `leaseId`                                                                     | 先结算在途工作，再 released；未完成清线不释放为可写                                          |
+| `session.takeover` | `actorId,reason: user`                                                        | 由有控制管理权限的用户操作，撤销指定 actor 对该会话的修改权并返回结算状态                    |
 
 临时配置租约要求 `lease.acquire` 携带当前 `expectedRevision`，仅用于支持在线改参的会话。取得活动租约后重新读取会话修订，每次 `session.configure` 携带该修订与租约 ID。租约不能用于发送。调用方须等待改参终态，按完整字段读回和 `txGate` 判断实际效果。
 

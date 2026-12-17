@@ -419,6 +419,9 @@ importers:
         specifier: 2.9.1
         version: 2.9.1
     devDependencies:
+      '@micropython/micropython-webassembly-pyscript':
+        specifier: 1.29.0-6
+        version: 1.29.0-6
       fengari:
         specifier: 0.1.5
         version: 0.1.5
@@ -1029,6 +1032,9 @@ packages:
 
   '@marijn/find-cluster-break@1.0.4':
     resolution: {integrity: sha512-Wy0V7+SGUjnF9/TkiM1hKVDPj7jKXduPNboMVtHTA8dySMURWqfg/JZ9E2Sq8JgSJmkl7k7Qe9FLeMSrSraWmQ==}
+
+  '@micropython/micropython-webassembly-pyscript@1.29.0-6':
+    resolution: {integrity: sha512-kLwGPJFsLY/2aUPmzZxpvauFSmKc0SlJWVvvEttULR0poVQ6W9HV//1fUJyxrGWAxCVDw9aYqJ0LAog0ZLjYVA==}
 
   '@oxc-project/types@0.154.0':
     resolution: {integrity: sha512-KYOUGQFlLWR+s4QMV2Q9ko38TZm7EdO87Qm7rvZLqk/webse/cDjtyxKhg/47l0byCbs/k46LT8qc4PKjAikzA==}
@@ -5379,6 +5385,8 @@ snapshots:
       '@lezer/common': 1.5.7
 
   '@marijn/find-cluster-break@1.0.4': {}
+
+  '@micropython/micropython-webassembly-pyscript@1.29.0-6': {}
 
   '@oxc-project/types@0.154.0': {}
 

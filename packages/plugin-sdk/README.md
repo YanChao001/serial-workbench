@@ -201,13 +201,15 @@ export async function locate(elf: Uint8Array, archivedSha256: string) {
 
 传入完整 ELF 的 `ArrayBuffer`、`Uint8Array`（含 Node Buffer 切片）或 `Blob`。可变输入按调用时的范围取快照。记录必须使用故障构建归档的摘要。核对失败时没有地址映射，行表不可读时函数符号仍可能有效。输入限制、样本与复验见[固件解码](../../docs/acceptance/firmware.md#离线固件解码diag-07)。
 
-### Lua 编解码
+### Lua 和 Python 编解码
 
 [Lua Codec](./examples/reference-lua-codec/) 使用 SDK `0.5` 的受管 Worker 消息端口。运行 `node scripts/build-lua-codec.mjs my-codec.lua my-codec.zip` 将可信源码打成未签名本地包。输出文件须是新路径。省略两个参数可构建[默认样本](./examples/reference-lua-codec/codec.lua)。自定义包沿用示例 ID，在独立配置中安装，修改后重新核对归档与执行信任。
 
 提供全局函数 `encode(bytes)` 与 `decode(frame)`，输入和返回值均为 Lua 二进制字符串。UTF-8 源码上限 64 KiB，构建时只检查语法。解释器为 Fengari 0.1.5，使用基础、string、table、math、utf8 库，移除 load、loadfile、dofile 和 print。每次调用新建状态，不提供文件、网络、串口、包加载或跨帧状态。仅使用可信脚本。
 
-Host 动作 `swb.market.lua-codec.convert` 接受 `direction` 和规范的 `bytesBase64`，输入输出各限 16 KiB。成功返回 `ok` 与结果，输入错误返回 `invalid`，执行失败、缺函数、非字符串或超长结果返回 `scriptError`，超过 1.5 秒则停止 Worker 并返回 `timeout`。任务取消按 Host 终态处理。见[安装与调用示例](../../docs/acceptance/protocols.md#脚本帧编解码proto-06)。
+[Python Codec](./examples/reference-python-codec/) 使用 `node scripts/build-python-codec.mjs my-codec.py my-codec.zip` 打包，省略两个参数构建[默认样本](./examples/reference-python-codec/codec.py)。输出路径、信任、语法检查及源码大小限制同上。两个同名函数接收 `bytes`，返回 `bytes` 或 `bytearray`。每次调用启动独立的 MicroPython 1.29 WebAssembly 实例，离线运行。仅使用 MicroPython 支持的语法和模块，不依赖系统 CPython。解释器具有 JavaScript 桥接能力，Worker 不能隔离不可信脚本。
+
+Host 动作 `swb.market.lua-codec.convert` 和 `swb.market.python-codec.convert` 接受 `direction` 和规范的 `bytesBase64`，输入输出各限 16 KiB。成功返回 `ok` 与结果，输入错误返回 `invalid`，执行失败、缺函数、返回类型错误或超长结果返回 `scriptError`，超过 1.5 秒则停止 Worker 并返回 `timeout`。任务取消按 Host 终态处理。见[安装与调用示例](../../docs/acceptance/protocols.md#脚本帧编解码proto-06)。
 
 ### ESP 回溯转换
 
