@@ -15,6 +15,8 @@ mod local_example;
 use local_example::{install_local_example, local_action};
 #[path = "http_push.rs"]
 mod http_push;
+#[path = "scpi_identity.rs"]
+mod scpi_identity;
 
 #[path = "rule_sqlite.rs"]
 mod rule_sqlite;
