@@ -204,9 +204,11 @@ test("a new serial view stays visible in an overflowing tab strip without moving
   await connect(page);
   const add = page.getByRole("button", { name: "New view", exact: true });
   await add.focus();
-  for (let i = 0; i < 8; i++) await page.keyboard.press("Enter");
-  await expect(page.getByRole("tab")).toHaveCount(9);
-  await expect(add).toBeFocused();
+  for (let count = 2; count <= 9; count++) {
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("tab")).toHaveCount(count);
+    await expect(add).toBeFocused();
+  }
   const active = page.getByRole("tab", { selected: true });
   await expect(active).toBeInViewport({ ratio: 0.99 });
   await expect(page.getByRole("tab").first()).not.toBeInViewport();

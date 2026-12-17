@@ -260,7 +260,7 @@ export function SessionTabs({
     };
     onClose?.(tabId, neighbor);
   }
-  function duplicate() {
+  function duplicateFromCommand() {
     const id = onDuplicate();
     if (id) pendingFocus.current = { id, palette: !!context?.paletteOpen };
   }
@@ -279,9 +279,9 @@ export function SessionTabs({
   }
   const duplicateEnabled = !!selected && canDuplicate !== false;
   const closeEnabled = !!selected && !!onClose;
-  const actions = useRef({ duplicate, close, navigate });
+  const actions = useRef({ duplicateFromCommand, close, navigate });
   useLayoutEffect(() => {
-    actions.current = { duplicate, close, navigate };
+    actions.current = { duplicateFromCommand, close, navigate };
   });
   useLayoutEffect(() => {
     if (!register || !commandScope || !selected) return;
@@ -297,7 +297,7 @@ export function SessionTabs({
         labelKey: "commands.groupTools",
         label: labels.duplicateView,
         icon: Plus,
-        run: () => actions.current.duplicate(),
+        run: () => actions.current.duplicateFromCommand(),
       });
     if (closeEnabled)
       commands.push({
@@ -423,7 +423,7 @@ export function SessionTabs({
       <WorkbenchIconButton
         label={labels.duplicateView}
         disabled={!duplicateEnabled}
-        onClick={duplicate}
+        onClick={() => onDuplicate()}
       >
         <Plus aria-hidden="true" />
       </WorkbenchIconButton>
