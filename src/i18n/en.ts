@@ -2700,6 +2700,11 @@ export const en = {
     "Completed rounds · {bytes} B sent · {errors} / {bits} bit errors",
   "loopback.memoryTrend":
     "Host RSS · {count}/{total} rounds sampled · First {first} → Last {last} · Sample peak {peak} (round {peakRound}) · Change {change} (rounds {firstRound}–{lastRound})",
+  "loopback.rssCursor": "Host RSS by round",
+  "loopback.rssScale": "Host RSS by round · Scale {min}–{max} B",
+  "loopback.rssRound":
+    "Round {round} · Elapsed {elapsed} ms · Host RSS {value}",
+  "loopback.rssMissing": "Not sampled",
   "loopback.noMemorySamples": "No Host RSS samples available.",
   "loopback.memoryRow": "Host RSS {value}",
   "loopback.roundRow":

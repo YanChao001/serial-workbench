@@ -25,6 +25,7 @@ import type {
 import { useI18n } from "@/providers/i18n";
 import { formatByteSize, formatElapsedTime } from "./metric-format";
 import {
+  MemoryTrend,
   SeriesExport,
   seriesMemory,
   seriesTotals,
@@ -856,6 +857,11 @@ export function LoopbackTool({
                     bits: totals.comparedBits,
                   })}
                 </summary>
+                <MemoryTrend
+                  key={series.rows[0]!.runTag}
+                  rows={series.rows}
+                  samples={samples}
+                />
                 <ol
                   className="max-h-40 list-decimal overflow-auto pl-6 wrap-anywhere"
                   tabIndex={0}

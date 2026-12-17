@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { saveTextExport } from "@/lib/tauri";
 import { useI18n } from "@/providers/i18n";
@@ -96,6 +97,90 @@ export function seriesMemory(
         ? null
         : String(BigInt(last.bytes) - BigInt(first.bytes)),
   };
+}
+
+export function MemoryTrend({
+  rows,
+  samples,
+}: Pick<LoopbackSeries, "rows"> & { samples: Record<string, string> }) {
+  const { t } = useI18n();
+  const [cursor, setCursor] = useState(0);
+  const values = rows.map(({ runTag }) => samples[runTag]);
+  const bytes = values.flatMap((value) =>
+    value === undefined ? [] : [BigInt(value)],
+  );
+  if (rows.length < 2 || !bytes.length) return null;
+  const low = bytes.reduce((a, b) => (a < b ? a : b));
+  const high = bytes.reduce((a, b) => (a > b ? a : b));
+  const x = (index: number) => (index * 1000) / (rows.length - 1);
+  // Subtract before scaling so a small difference between large counters survives.
+  const path = values
+    .map((value, index) => {
+      if (value === undefined) return "";
+      const y =
+        low === high
+          ? 50
+          : 95 - Number(((BigInt(value) - low) * 90n) / (high - low));
+      return (
+        (values[index - 1] === undefined ? "M" : "L") +
+        x(index) +
+        " " +
+        y +
+        "h0"
+      );
+    })
+    .join(" ");
+  const round = cursor + 1;
+  const label = t("loopback.rssRound", {
+    round,
+    elapsed: rows[cursor]!.elapsedMs,
+    value:
+      values[cursor] === undefined
+        ? t("loopback.rssMissing")
+        : values[cursor] + " B",
+  });
+  return (
+    <div className="grid min-w-0 gap-1 py-2 text-xs wrap-anywhere">
+      <span>
+        {t("loopback.rssScale", { min: String(low), max: String(high) })}
+      </span>
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 1000 100"
+        preserveAspectRatio="none"
+        className="h-16 w-full overflow-visible bg-muted/40"
+      >
+        <path
+          d={path}
+          fill="none"
+          stroke="currentColor"
+          className="text-primary"
+          strokeLinecap="round"
+          strokeWidth="3"
+          vectorEffect="non-scaling-stroke"
+        />
+        <line
+          x1={x(cursor)}
+          x2={x(cursor)}
+          y1="0"
+          y2="100"
+          stroke="currentColor"
+          strokeDasharray="4 3"
+          vectorEffect="non-scaling-stroke"
+        />
+      </svg>
+      <input
+        type="range"
+        min={1}
+        max={rows.length}
+        value={round}
+        aria-label={t("loopback.rssCursor")}
+        aria-valuetext={label}
+        onChange={(event) => setCursor(event.currentTarget.valueAsNumber - 1)}
+      />
+      <span>{label}</span>
+    </div>
+  );
 }
 
 export function SeriesExport({
