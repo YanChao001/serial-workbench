@@ -1,13 +1,12 @@
 import {
   ContractValidationError,
-  type Operation,
   type ObjectRef,
   type Target,
 } from "@serial-workbench/contracts";
 import type { MessageKey } from "@/i18n/zh-CN";
 import { bytesToBase64 } from "@/lib/base64";
 import { readVerifiedFile } from "@/lib/host-reader";
-import { sameTarget } from "@/lib/host-target";
+import { readPluginResult } from "./plugin-result";
 import { isRecord } from "@/lib/settings-model";
 import { parseU64 } from "@/lib/u64";
 import type {
@@ -110,35 +109,6 @@ export async function callWaveform(
     signal,
   );
   return readPluginResult(access, operation, target, actionId, signal);
-}
-
-export async function readPluginResult(
-  access: Pick<WaveformAccess, "waitForOperation" | "readFile">,
-  operation: Operation,
-  target: Target,
-  actionId: string,
-  signal: AbortSignal,
-): Promise<unknown> {
-  const result = await access.waitForOperation(operation, signal);
-  const ref =
-    result.result?.kind === "reference" && result.result.value.resultRef;
-  if (
-    !ref ||
-    result.actionId !== actionId ||
-    result.operationId !== operation.operationId ||
-    result.executionHostId !== target.hostId ||
-    !sameTarget(result.target, target) ||
-    ref.hostId !== target.hostId ||
-    ref.kind !== "plugin_result" ||
-    ref.id !== operation.operationId
-  )
-    throw new ContractValidationError(
-      "Plugin result belongs to another operation",
-    );
-
-  const bytes = await readVerifiedFile(ref, access.readFile, signal);
-  signal.throwIfAborted();
-  return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
 }
 
 function invalid(): never {

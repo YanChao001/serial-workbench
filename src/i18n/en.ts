@@ -688,6 +688,21 @@ export const en = {
   "workbench.search": "Search bytes",
   "workbench.searchCase": "Match case",
   "workbench.diagnostics.port": "Port",
+  "workbench.scpi.missing":
+    "No accepted TX is available in the current history.",
+  "workbench.scpi.title": "SCPI identification",
+  "workbench.scpi.help":
+    "Enter the TX receipt number of a recorded *IDN? query. Reads the next reply without sending anything. Check the source before relying on these fields.",
+  "workbench.scpi.start": "Query TX event",
+  "workbench.scpi.latest": "Latest accepted TX",
+  "workbench.scpi.read": "Read reply",
+  "workbench.scpi.denied": "Session read access is required.",
+  "workbench.scpi.unavailable":
+    "No complete four-field reply follows this query in the retained data.",
+  "workbench.scpi.source": "Instrument report · RX #{first}–#{last}",
+  "workbench.scpi.model": "Model",
+  "workbench.scpi.serial": "Instrument serial number",
+  "workbench.scpi.firmware": "Firmware version",
   "workbench.diagnostics.driver": "Driver",
   "workbench.diagnostics.state": "Connection",
   "workbench.diagnostics.errorCode": "Error code",

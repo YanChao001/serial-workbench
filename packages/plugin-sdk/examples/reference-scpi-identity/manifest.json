@@ -1,0 +1,107 @@
+{
+  "schemaVersion": "0.1",
+  "id": "swb.market.scpi-identity",
+  "version": "0.1.0",
+  "displayName": "SCPI Identity",
+  "description": "Inspect a recorded *IDN? transaction without sending commands",
+  "license": "Apache-2.0",
+  "notices": ["LICENSE", "NOTICE"],
+  "hostProtocolVersion": "0.1",
+  "runtimeRef": "node-26.13.0",
+  "main": "dist/main.mjs",
+  "dependencies": [],
+  "platformResources": [],
+  "activation": ["startup"],
+  "permissions": {
+    "hostApi": [
+      {
+        "permissions": ["content.read"],
+        "targetKinds": ["session"]
+      }
+    ],
+    "executionPurposes": ["scpi-identity"],
+    "externalTools": []
+  },
+  "contributes": {
+    "actions": [
+      {
+        "actionId": "swb.market.scpi-identity.inspect",
+        "kind": "action",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "startEventSeq": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,19}$",
+              "maxLength": 20
+            },
+            "configurationRevision": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,19}$",
+              "maxLength": 20
+            }
+          },
+          "required": ["startEventSeq", "configurationRevision"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "outcome": {
+              "type": "string",
+              "enum": ["identified", "unavailable"]
+            },
+            "manufacturer": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "model": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "serialNumber": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "firmware": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "firstRxSeq": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,19}$",
+              "maxLength": 20
+            },
+            "lastRxSeq": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,19}$",
+              "maxLength": 20
+            }
+          },
+          "required": ["outcome"],
+          "additionalProperties": false
+        },
+        "targetKinds": ["session"],
+        "executionLocation": "resource_host",
+        "permissions": ["content.read"],
+        "stateScopes": [],
+        "eventTypes": [],
+        "cancellation": "cooperative",
+        "revealTarget": {
+          "pageId": "plugins"
+        }
+      }
+    ],
+    "queries": [],
+    "transports": [],
+    "parsers": [],
+    "views": [],
+    "themes": [],
+    "configuration": []
+  },
+  "dataSchemaVersion": "1"
+}

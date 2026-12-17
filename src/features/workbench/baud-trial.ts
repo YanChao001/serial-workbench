@@ -13,7 +13,7 @@ import type {
 } from "@/providers/host-context";
 import { validTrialRates } from "./baud-trial-rates";
 import { CONFIG_FIELDS, sameSerialConfiguration } from "./serial-configuration";
-import { readPluginResult } from "./uart-waveform-model";
+import { readPluginResult } from "./plugin-result";
 
 export const baudTrialAction = "swb.market.baud-sync.observe";
 

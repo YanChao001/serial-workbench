@@ -26,6 +26,7 @@ import type {
   HostContextValue,
   HostInvocation,
 } from "@/providers/host-context";
+import { InstrumentIdentity, scpiIdentityAction } from "./instrument-identity";
 import { LogDiagnoses } from "./log-diagnoses";
 import { useI18n } from "@/providers/i18n";
 import { isTauri, saveTextExport } from "@/lib/tauri";
@@ -1438,6 +1439,16 @@ export function WorkbenchTools({
     diagnosticStream?.sourceSubscriptionId
       ? diagnosticStream
       : undefined;
+  const identityAccess =
+    activeStream &&
+    !activeStream.error &&
+    catalog.some(
+      (spec) =>
+        spec.actionId === scpiIdentityAction &&
+        spec.targetKinds.includes("session"),
+    )
+      ? protocolSessionAccess(true)
+      : undefined;
   return (
     <DiagnosticPanel
       {...context.diagnostic}
@@ -1471,6 +1482,22 @@ export function WorkbenchTools({
       onReconnect={context.onReconnect}
       onInspectBytes={context.onInspectBytes}
     >
+      {identityAccess && connection && !context.openError && (
+        <InstrumentIdentity
+          key={JSON.stringify([
+            attachmentKey,
+            sessionId,
+            sessionEpoch,
+            identityAccess.configurationRevision,
+            activeStream?.sourceSubscriptionId,
+          ])}
+          target={identityAccess.target}
+          instanceEpoch={connection.attachment.instanceEpoch}
+          configurationRevision={identityAccess.configurationRevision}
+          items={context.sourceItems ?? []}
+          access={{ ...identityAccess, watchActions }}
+        />
+      )}
       {ready &&
         !context.isReplay &&
         activeStream &&
