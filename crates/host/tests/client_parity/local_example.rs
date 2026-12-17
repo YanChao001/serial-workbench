@@ -38,9 +38,15 @@ pub(super) async fn install_local_example(
     ]);
     let path = fixture.dir.path().join("local-example.zip");
     std::fs::write(&path, archive(&with_metadata(files, false))).unwrap();
-    let installed = fixture
-        .install_archive(&path, json!({"kind":"local"}))
-        .await;
+    install_local_archive(fixture, package_id, &path).await
+}
+
+pub(super) async fn install_local_archive(
+    fixture: &Fixture,
+    package_id: &str,
+    path: &std::path::Path,
+) -> Digest {
+    let installed = fixture.install_archive(path, json!({"kind":"local"})).await;
     let Some(ActionResult::NodePackageInstalled(receipt)) = installed.result else {
         panic!("Local installation failed: {installed:?}");
     };

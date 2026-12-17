@@ -123,6 +123,7 @@ impl InstallDocument {
                     NodePackageHostProtocolVersion::V0_2 => 2,
                     NodePackageHostProtocolVersion::V0_3 => 3,
                     NodePackageHostProtocolVersion::V0_4 => 4,
+                    NodePackageHostProtocolVersion::V0_5 => 5,
                 },
             )
             .max()
@@ -171,7 +172,7 @@ impl NodePackageInstaller {
         let raw = serde_json::to_value(stored.value).map_err(|_| storage())?;
         if !matches!(
             raw.get("formatVersion").and_then(serde_json::Value::as_str),
-            Some("1" | "2" | "3" | "4")
+            Some("1" | "2" | "3" | "4" | "5")
         ) {
             return Err(failure("FUTURE_FORMAT", "installationFormat"));
         }

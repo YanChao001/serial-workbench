@@ -99,6 +99,64 @@ test("configuration handlers must match the signed kind", async (t) => {
   }
 });
 
+test("a managed plugin worker receives its task's port and exits before settlement", (t) => {
+  const id = "example.port";
+  const actionId = id + ".run";
+  return withBackend(
+    t,
+    `
+      import { MessageChannel, workerData } from "node:worker_threads";
+      import { once } from "node:events";
+      import assert from "node:assert/strict";
+      if (workerData?.port) {
+        const port = workerData.port;
+        const [bytes] = await once(port, "message");
+        port.postMessage(Array.from(bytes));
+        port.close();
+      }
+      export function register(context) {
+        context.actions.register("${actionId}", async () => {
+          const { port1, port2 } = new MessageChannel();
+          assert.throws(
+            () => context.workers.start("fixture.mjs", new ArrayBuffer(1)),
+            TypeError,
+          );
+          const worker = context.workers.start("fixture.mjs", port2);
+          port1.postMessage(Uint8Array.of(0, 128, 255));
+          const [result] = await once(port1, "message");
+          port1.close();
+          assert.equal((await worker.finished).exitCode, 0);
+          return result;
+        });
+        return () => {};
+      }`,
+    async ({ root, entry, send, output }) => {
+      for await (const { frame } of output) {
+        if (frame.kind === "ready")
+          send({ kind: "activate", requestId: "1", id, root, entry });
+        else if (frame.requestId === "1") {
+          assert.equal(frame.kind, "registered");
+          send({
+            kind: "invoke",
+            requestId: "2",
+            id,
+            call: { actionId },
+            taskContext: "owned",
+            parentOperationId: "parent",
+          });
+        } else if (frame.requestId === "2") {
+          assert.equal(frame.kind, "action_completed");
+          assert.deepEqual(frame.value, [0, 128, 255]);
+          assert.equal(frame.observation.workerObservation.liveWorkers, "0");
+          assert.equal(frame.observation.workerObservation.peakWorkers, "1");
+          return;
+        }
+      }
+      assert.fail("No worker result");
+    },
+  );
+});
+
 test("a script runs in a managed worker and reads via the parent task lane", (t) =>
   runManagedScript(t, false));
 

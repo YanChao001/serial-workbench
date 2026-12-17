@@ -3808,7 +3808,7 @@ fn future_installation_format_is_preserved_before_any_staging_write() {
         .compare_and_swap_document(
             &document_id,
             0.into(),
-            serde_json::from_value(json!({"formatVersion":"4", "packages":{}})).unwrap(),
+            serde_json::from_value(json!({"formatVersion":"5", "packages":{}})).unwrap(),
         )
         .unwrap();
     let installer = NodePackageInstaller::new(store.clone(), &root).unwrap();
@@ -3821,7 +3821,7 @@ fn future_installation_format_is_preserved_before_any_staging_write() {
             &document_id,
             current.revision,
             serde_json::from_value(json!({
-                "formatVersion":"5", "futureField":{"preserve":"original"}
+                "formatVersion":"6", "futureField":{"preserve":"original"}
             }))
             .unwrap(),
         )

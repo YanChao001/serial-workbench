@@ -4,7 +4,7 @@
 
 ## 1. 协议与类型来源
 
-先区分三个版本。外部 [Host RPC](./host-v0.md#附着版本与目录) 精确协商 `"1.0"`。签名清单的 `hostProtocolVersion` 指 SDK 兼容值，当前支持 `"0.1"` 至 `"0.4"`。清单结构由 manifest schema 定义。插件包和私有数据各自版本化。
+先区分三个版本。外部 [Host RPC](./host-v0.md#附着版本与目录) 精确协商 `"1.0"`。签名清单的 `hostProtocolVersion` 指 SDK 兼容值，当前支持 `"0.1"` 至 `"0.5"`。清单结构由 manifest schema 定义。插件包和私有数据各自版本化。
 
 插件通过公开 SDK 调用宿主会话、动作与查询。Node SDK 和 Web UI 桥共用 Rust DTO 生成的类型与运行时校验。wire 字段采用 camelCase。u64 计数、revision、epoch、seq、offset 和 duration 编码为无符号十进制字符串，避免经 JavaScript number 中转。[信封与权限](./host-v0.md) · [任务终态与数据流](./stream-and-operations-v0.md)
 
@@ -21,7 +21,7 @@
 | `version`                    | 必需，发布包版本；安装同 ID 的升级必须高于当前版本，不借版本号建立信任。                                                                                                                         |
 | `displayName`、`description` | 必需的显示文本，不参与授权。                                                                                                                                                                     |
 | `license`、`notices`         | 必需，许可标识及包内许可／第三方声明路径列表。`notices` 至少含一个路径，路径唯一。                                                                                                               |
-| `hostProtocolVersion`        | 必需，支持 `"0.1"` 至 `"0.4"`。市场包按所用能力声明兼容值。固件首字节限制从 `"0.2"` 起支持，Linux 具名启动从 `"0.3"` 起支持，串口固件补齐从 `"0.4"` 起支持。                                     |
+| `hostProtocolVersion`        | 必需，支持 `"0.1"` 至 `"0.5"`。市场包按所用能力声明兼容值。固件首字节限制从 `"0.2"` 起支持，Linux 具名启动从 `"0.3"` 起支持，串口固件补齐从 `"0.4"` 起支持。                                     |
 | `runtimeRef`                 | 必需，引用应用发行组件清单中的 runtime 身份；精确版本与 ABI 约束按 runtime 分发基线校验。                                                                                                        |
 | `main`                       | 必需，包内预构建 ESM JavaScript 后台入口，导出 `register`。                                                                                                                                      |
 | `webUi`                      | 可选，`{entry}`，指向包内 HTML；其所有执行资源随包提供。                                                                                                                                         |
@@ -120,7 +120,7 @@ Host 对本次暂存的签名工具单独执行固定 `--version`，并在完成
 
 Host 库层实现位于 [`node_packages/install.rs`](../../crates/host/src/node_packages/install.rs)。调用方在有界阻塞任务中消费已验证归档，先读取现有安装文档并检查 revision/格式，再解包至独立暂存目录、分块核对实际字节并同步文件。代码以唯一对象目录无覆盖发布，SQLite 条件提交后才成为可见安装版本；未提交对象不能用于激活。安装不执行后台、依赖钩子或 npm，也不访问插件私有数据。
 
-所属命名空间为 `host-v0/node-packages/`。`objects/<UUID>` 保存已发布代码，`staging/<UUID>` 保留原始输入、安装收据及失败的暂存内容。原子提交使用现有 Store 的 `node-packages:installed` 文档和 revision。按已安装清单所需最高 SDK 代际写入格式 `"1"`、`"2"` 或 `"3"`。旧 Host 遇到未来格式会返回 `FUTURE_FORMAT` 并保留原件。移除最高代际的最后一个包时，同次原子提交按剩余包所需代际写盘。目录操作复用已打开父目录的 PathGuard，拒绝链接、重解析点和路径替换。旧代码对象在升级或失败后保留，后续清理不能连带删除用户数据。文件与目录同步、取消和解压预算由实际安装任务承担。CAS 成功后，迟到的取消和诊断错误不改写已提交结果。
+所属命名空间为 `host-v0/node-packages/`。`objects/<UUID>` 保存已发布代码，`staging/<UUID>` 保留原始输入、安装收据及失败的暂存内容。原子提交使用现有 Store 的 `node-packages:installed` 文档和 revision。按已安装清单所需最高 SDK 代际写入格式 `"1"` 至 `"5"`。旧 Host 遇到未来格式会返回 `FUTURE_FORMAT` 并保留原件。移除最高代际的最后一个包时，同次原子提交按剩余包所需代际写盘。目录操作复用已打开父目录的 PathGuard，拒绝链接、重解析点和路径替换。旧代码对象在升级或失败后保留，后续清理不能连带删除用户数据。文件与目录同步、取消和解压预算由实际安装任务承担。CAS 成功后，迟到的取消和诊断错误不改写已提交结果。
 
 首次安装保持停用、无执行信任，即使来源验签成功。执行信任确认绑定当前归档摘要、权限声明和已验证来源；启停、确认、撤权都要求当前 revision 和摘要。`enabled` 是持久启用意图，不表示后台已经注册成功。只有可信 Host 的本地用户控制身份可确认执行信任，RPC边界见[执行信任确认](#执行信任确认)；确认不授予设备或其他 Host API scope。
 
@@ -146,7 +146,7 @@ Windows 的证明对象持有拒绝写入/删除共享的文件句柄及目录�
 
 `node.market.search` 是 Host 目标的本机用户控制查询。输入为 `{text,after?,catalogDigest?}`，续页同时使用返回的 `nextAfter` 和 `catalogDigest`。每页最多 20 个插件。结果 `node_market_search` 包含当前兼容的正式版本，附签名目录中声明的来源标识、归档摘要与评分出处。目录和签名端点来自当前 Host profile。使用目录时核验签名、有效期和已保存的目录检查点，尚未生效或已过期返回 `INTEGRITY_FAILED`。续页时重新验证目录，摘要变化返回 `REVISION_CONFLICT`。 [目录实现](../../crates/host/src/marketplace.rs) · [本机配置](../development.md#宿主市场来源)
 
-同一签名目录可以保留 `"0.1"` 至 `"0.4"` 的发行项。Host 先按 SDK 兼容值和运行时筛选，再按包版本排序。旧 Host 仍可选择各自支持的发行。下载后，Host 比对签名归档中的 SDK 值与目录项，并确认该值满足清单所用能力。声明不符时拒绝安装。
+同一签名目录可以保留 `"0.1"` 至 `"0.5"` 的发行项。Host 先按 SDK 兼容值和运行时筛选，再按包版本排序。旧 Host 仍可选择各自支持的发行。下载后，Host 比对签名归档中的 SDK 值与目录项，并确认该值满足清单所用能力。声明不符时拒绝安装。
 
 `node.market.install` 是 Host 目标的本机用户控制操作。输入为 `{catalogDigest,packageId,version,archiveSha256}`，调用须提交安装列表的 `expectedRevision`，缺省执行模式为 `independent`。调用不携带下载 URL、文件路径或来源公钥。Host 从重新验证的目录解析位置，确认所选版本和本机已批准的归档签名来源，再下载并验包。成功终态沿用 `node_package_installed` 回执。撤权和取消按原管理操作结算，重复的原请求沿用已接纳操作。 [本机命令](../development.md#宿主市场来源)
 
@@ -253,7 +253,9 @@ dispose 必须可重复调用，覆盖部分 register 失败、停用、升级�
 
 Host 发布前复核源指纹、目标身份、授权与任务状态，将暂存产物复制到目标同目录临时文件并以无覆盖语义发布。结果文件登记与操作证据在同一事务保存，调用方从终态取得结果引用。同一请求沿用原回执。取消、停用、撤权或失败后清理未发布的暂存资源，Host 重启时清理遗留暂存。 [导出实现](../../crates/host/src/capture/node_export.rs) · [SDK 示例](../../packages/plugin-sdk/README.md#录制格式导出) · [专项验收](../acceptance/logging.md#结构化日志log-03)
 
-`context.workers.start` 在动作异步链内创建的worker归属该实际任务，保留既有包/全局计数与V8限额；注册、查询和独立后台链仍按包管理。任务取消只停止所属worker，实际exit后才释放资源和结算；handler早返回只暂存结果并关闭新worker及私有SDK准入，不能靠晚回调转成后台任务。已有worker自然完成后可成功；早返回后实际停止剩余工作则Cancelled，意外worker故障以NODE_WORKER_INTERRUPTED结算所属任务Interrupted，已完成子结果保留、子Unknown仍传播。worker全部退出后handler确认的有效领域结果保留成功，Rust继续校验输出schema。
+使用消息端口的包声明 SDK `"0.5"`。`context.workers.start(entry, port?)` 可将 Node `MessageChannel` 的一端转交给包内 worker。入口从 `workerData.port` 收发包内消息，调用方持有另一端。省略时不传端口。两端分别校验消息并在结束时关闭端口，收件与实际退出分开判断。此通道不授予 Host API 权限。
+
+动作异步链内创建的 worker 归属该实际任务，保留既有包/全局计数与 V8 限额。注册、查询和独立后台链仍按包管理。任务取消只停止所属worker，实际exit后才释放资源和结算；handler早返回只暂存结果并关闭新worker及私有SDK准入，不能靠晚回调转成后台任务。已有worker自然完成后可成功；早返回后实际停止剩余工作则Cancelled，意外worker故障以NODE_WORKER_INTERRUPTED结算所属任务Interrupted，已完成子结果保留、子Unknown仍传播。worker全部退出后handler确认的有效领域结果保留成功，Rust继续校验输出schema。
 
 故障/失败清理的私有action_stopping只启动既有五秒停止期限，独立于Host的取消请求记录，重复通知不续期；未确认实际退出不提前完成或归还名额。主线程仍发心跳但worker卡在原生调用时，超期沿原容器监督回收并按真实不确定性结算。
 
