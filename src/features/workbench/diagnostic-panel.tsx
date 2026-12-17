@@ -30,6 +30,7 @@ import { nativeErrorCode } from "@/lib/native-error";
 import type { WorkbenchFailure } from "./workbench-failure";
 import {
   reconnectBlocksOpen,
+  reconnectPending,
   type reconnectStatusLabels,
 } from "./reconnect-status";
 
@@ -72,6 +73,8 @@ export type DiagnosticLabels = Record<
   | "streamFailed"
   | "gapDetected"
   | "disconnectHelp"
+  | "reconnectPendingHelp"
+  | "reconnectExhausted"
   | "windowsDeviceManager"
   | "windowsFindOwner"
   | "windowsRelease"
@@ -404,9 +407,24 @@ export function DiagnosticPanel({
     session?.state === "open" && reconnect?.state === "stopped"
       ? reconnectCode
       : undefined;
+  function disconnectAdvice() {
+    if (!disconnected) return session ? labels.noDisconnect : labels.noSession;
+    if (reconnect?.state === "requires_rebind") return labels.reviewBindingHelp;
+    if (reconnectPending(reconnect)) return labels.reconnectPendingHelp;
+    if (
+      reconnect?.state === "stopped" &&
+      reconnectCode === "RECONNECT_EXHAUSTED"
+    )
+      return labels.reconnectExhausted;
+    return labels.disconnectHelp;
+  }
   const connectionCode = openError?.code;
   const codes = {
-    overview: [connectionCode, streamCode, onlineReconnectError],
+    overview: [
+      connectionCode,
+      streamCode,
+      disconnected && !retryingOpen ? reconnectCode : onlineReconnectError,
+    ],
     open: [connectionCode],
     encoding: [],
     loss: [streamCode],
@@ -706,15 +724,7 @@ export function DiagnosticPanel({
           {!onlineReconnectError && (
             <>
               <h3>{labels.inspectDisconnect}</h3>
-              <p>
-                {disconnected
-                  ? reconnect?.state === "requires_rebind"
-                    ? labels.reviewBindingHelp
-                    : labels.disconnectHelp
-                  : session
-                    ? labels.noDisconnect
-                    : labels.noSession}
-              </p>
+              <p>{disconnectAdvice()}</p>
             </>
           )}
           {reconnect && (
