@@ -701,6 +701,10 @@ test("preflight shares the full native runner and retains successful source rece
   assert.match(chart, /read\(process\.env\.SWB_TEST_SIGNED_THEME_RECEIPT\)/);
   assert.match(chart, /theme\.archiveSha256 !== input\.archiveSha256/);
   assert.match(chart, /theme\.pairedArchiveSha256 !== input\.archiveSha256/);
+  assert.match(
+    chart,
+    /theme\.busy !== \(theme\.firstUninstall !== theme\.uninstallOperation\)/,
+  );
   assert.match(chart, /!theme\.reenabled \|\| !theme\.uninstalled/);
   assert.match(chart, /!theme\.reinstalledWithoutTrust \|\| !theme\.restored/);
   assert.match(chart, /inputs\.chart_only \|\| inputs\.chart_with_desktop/);
@@ -710,19 +714,19 @@ test("preflight shares the full native runner and retains successful source rece
   );
   assert.match(chart, /SWB_E2E_MACOS_NATIVE_PICKERS: .*runner\.os == 'macOS'/);
   const runner = read("e2e/run.mjs");
-  assert.ok(
-    runner.includes(
-      'prepareSignedReferenceEvidence(themeFixture, artifacts, "theme")',
-    ),
+  assert.match(
+    runner,
+    /prepareSignedReferenceEvidence\(\s*themeFixture,\s*pickerDirectory,\s*"theme"/,
   );
   const pickerInputs = runner.match(
     /macPickers\s*\? join\(artifacts, "([^"]+)"\)/,
   )?.[1];
-  assert.equal(pickerInputs, "mdf4-picker-inputs");
+  assert.equal(pickerInputs, "chart-picker-inputs");
   const macPicker = read("e2e/macos-file-picker.swift");
   assert.match(macPicker, /guard phase == "chart-automated" else/);
   assert.ok(macPicker.includes(`let fixtures = "${pickerInputs}"`));
   assert.match(macPicker, /action == "Open" && name == "reference-mdf4\.zip"/);
+  assert.match(macPicker, /action == "Open" && name == "reference-theme\.zip"/);
   assert.match(macPicker, /action == "Folder" && name == "图表回放"/);
   assert.match(
     macPicker,

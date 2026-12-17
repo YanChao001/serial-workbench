@@ -482,8 +482,9 @@ struct MacFilePicker {
         }
         guard phase == "chart-automated" else { return false }
         guard (action == "Open" && name == "reference-mdf4.zip") ||
+                (action == "Open" && name == "reference-theme.zip") ||
                 (action == "Folder" && name == "图表回放") else { return false }
-        let fixtures = "mdf4-picker-inputs"
+        let fixtures = "chart-picker-inputs"
         return matchesFixture(target, in: directory, fixtures: fixtures)
     }
 

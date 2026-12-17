@@ -16,11 +16,8 @@ import { sessionScopes } from "../session-scopes.mjs";
 import { hostQuery, nativeValue } from "../settings.mjs";
 import { selectNativeFile } from "./native-file-picker.mjs";
 import { byText, click, dialogButton } from "./reference-plugin.mjs";
-import {
-  restartOwnedHost,
-  sendDraft,
-  streamPayloadState,
-} from "./workbench.mjs";
+import { targetOperations, restartPluginHost } from "./plugin-operations.mjs";
+import { sendDraft, streamPayloadState } from "./workbench.mjs";
 
 const dir = process.env.STARTER_E2E_FIRMWARE_DIR;
 const workspace = process.env.STARTER_E2E_DATA_ROOT;
@@ -204,16 +201,7 @@ async function uninstall(fixture) {
   if (sharedNodeBusy) {
     const { packages } = await packageList();
     assert.ok(packages.some((item) => packageMatches(item, fixture)));
-    const { attachment: previous } = await nativeValue("host_attachment");
-    // 重启隔离 Host，清理共享 Node 的旧模块引用，沿用原 profile 和已验证二进制。
-    restarted = await restartOwnedHost();
-    assert.equal(restarted.hostId, previous.hostId);
-    assert.ok(BigInt(restarted.instanceEpoch) > BigInt(previous.instanceEpoch));
-    const retry = $("button[aria-label='Retry local service connection']");
-    await click(retry);
-    await retry.waitForExist({ reverse: true });
-    const { attachment } = await nativeValue("host_attachment");
-    assert.equal(attachment.instanceEpoch, restarted.instanceEpoch);
+    restarted = await restartPluginHost();
     assert.ok(
       (await packageList()).packages.some((item) =>
         packageMatches(item, fixture),
@@ -746,12 +734,12 @@ describeUnixSerial(
         try {
           await peer.event("ready");
           const existing = new Set(
-            (await firmwareOperations("session.toolHandoff", session)).map(
+            (await targetOperations("session.toolHandoff", session)).map(
               (item) => item.operationId,
             ),
           );
           const newOperations = async () =>
-            (await firmwareOperations("session.toolHandoff", session)).filter(
+            (await targetOperations("session.toolHandoff", session)).filter(
               (item) => !existing.has(item.operationId),
             );
           const result = await runFlash({
@@ -1297,20 +1285,6 @@ describeWindows("OpenOCD from the local Windows workbench", () => {
   });
 });
 
-async function firmwareOperations(actionId, target) {
-  const snapshot = await hostQuery("state.snapshot", "host", undefined, {
-    scopeId: "host.operations",
-  });
-  assert.equal(snapshot.kind, "snapshot");
-  return snapshot.value.state.items.filter(
-    (item) =>
-      item.actionId === actionId &&
-      item.target.kind === target.kind &&
-      item.target.id === target.id &&
-      item.target.hostId === target.hostId,
-  );
-}
-
 async function verifyLinuxUsbFlash({
   actionId,
   confirm,
@@ -1325,12 +1299,10 @@ async function verifyLinuxUsbFlash({
     readFileSync(tracePath, "utf8").split(/\r?\n/).filter(Boolean);
   const { target } = await firmwareHostContext();
   const existing = new Set(
-    (await firmwareOperations(actionId, target)).map(
-      (item) => item.operationId,
-    ),
+    (await targetOperations(actionId, target)).map((item) => item.operationId),
   );
   const newOperations = async () =>
-    (await firmwareOperations(actionId, target)).filter(
+    (await targetOperations(actionId, target)).filter(
       (item) => !existing.has(item.operationId),
     );
   const verifiedPicker = await confirm(selection, "verified", async () => {

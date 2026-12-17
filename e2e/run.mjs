@@ -366,12 +366,20 @@ try {
       JSON.stringify(inputs, null, 2),
       { flag: "wx" },
     );
+    // Keep AppKit rows visible as exports and logs accumulate in the root.
+    const pickerDirectory = macPickers
+      ? join(artifacts, "chart-picker-inputs")
+      : artifacts;
+    if (macPickers && (themeFixture || mdf4Fixture)) mkdirSync(pickerDirectory);
     if (themeFixture) {
-      // GTK and AppKit both accept files directly in the chart fixture root.
       writeFileSync(
         join(artifacts, "theme-inputs.json"),
         JSON.stringify(
-          prepareSignedReferenceEvidence(themeFixture, artifacts, "theme"),
+          prepareSignedReferenceEvidence(
+            themeFixture,
+            pickerDirectory,
+            "theme",
+          ),
           null,
           2,
         ),
@@ -379,11 +387,6 @@ try {
       );
     }
     if (mdf4Fixture) {
-      // AppKit can take longer to expose rows while the artifact directory grows.
-      const pickerDirectory = macPickers
-        ? join(artifacts, "mdf4-picker-inputs")
-        : artifacts;
-      if (macPickers) mkdirSync(pickerDirectory);
       const recording = join(pickerDirectory, "图表回放");
       cpSync(chartRecording, recording, {
         recursive: true,
