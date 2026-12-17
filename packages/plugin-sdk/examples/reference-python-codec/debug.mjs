@@ -1,17 +1,21 @@
 import { parentPort, workerData } from "node:worker_threads";
 import { runCodec } from "./engine.mjs";
 
-const { source, direction, bytes } = workerData;
+import { instrument } from "./instrument.mjs";
+import { attach } from "./pause.mjs";
+const { source, direction, bytes, breakpoints } = workerData;
+const debug = breakpoints?.length ? instrument(source, breakpoints) : undefined;
 let phase = "load";
 try {
   const output = await runCodec(
-    source,
+    debug?.source ?? source,
     direction,
     bytes,
     undefined,
     (stage) => {
       phase = stage;
     },
+    debug ? attach : undefined,
   );
   parentPort.postMessage({
     event: "result",
@@ -29,7 +33,9 @@ try {
       trace.shift(),
     );
     if (!match) continue;
-    const line = Number(match[1]);
+    if (debug && match[2] === "_swb_call") continue;
+    const generated = Number(match[1]);
+    const line = debug?.lines[generated - 1] ?? generated;
     frames.push({
       line,
       name: match[2] ?? "<module>",

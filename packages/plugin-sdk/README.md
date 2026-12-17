@@ -237,13 +237,23 @@ node scripts/debug-lua-codec.mjs packages/plugin-sdk/examples/reference-lua-code
 
 提供全局函数 `encode(bytes)` 与 `decode(frame)`，输入和返回值均为 Lua 二进制字符串。UTF-8 源码上限 64 KiB，构建时只检查语法。解释器为 Fengari 0.1.5，使用基础、string、table、math、utf8 库，移除 load、loadfile、dofile 和 print。每次调用新建状态，不提供文件、网络、串口、包加载或跨帧状态。仅使用可信脚本。
 
-**定位 MicroPython 异常。** 在仓库根目录运行以下命令，检查末字节校验失败的合成帧。把最后的 `a8` 改为 `a9` 可核对正常结果。
+**MicroPython 断点和异常定位。** 在仓库根目录运行以下命令，检查末字节校验失败的合成帧。把最后的 `a8` 改为 `a9` 可核对正常结果。
 
 ```sh
 node scripts/debug-python-codec.mjs packages/plugin-sdk/examples/reference-python-codec/sensor.py decode a5011efbe40ca8
 ```
 
-使用与打包相同的 MicroPython WASM 和转换逻辑，仅运行可信脚本。返回 `exception` 时退出码为 1，`phase` 区分加载、调用和输出校验，`frames` 从出错位置向外显示最多 24 层脚本调用，每行截取前 240 个 UTF-16 代码单元。示例应指向 `decode` 第 26 行。输出校验器抛出的错误不归到用户代码行。成功时 `result.hex` 为完整字节。持续运行超过 5 秒会终止。诊断输出可能含源码和异常文本，不向 Host 发送。该入口只复现和定位异常，不支持暂停或单步。
+使用与打包相同的 MicroPython WASM 和转换逻辑，仅运行可信脚本。返回 `exception` 时退出码为 1，`phase` 区分加载、调用和输出校验，`frames` 从出错位置向外显示最多 24 层脚本调用，每行截取前 240 个 UTF-16 代码单元。示例应指向 `decode` 第 26 行。输出校验器抛出的错误不归到用户代码行。成功时 `result.hex` 为完整字节。持续运行超过 5 秒会终止。诊断输出可能含源码和异常文本，不向 Host 发送。省略断点时直接执行原稿。
+
+在十六进制输入后追加逗号分隔的行号进入交互调试。例如：
+
+```sh
+node scripts/debug-python-codec.mjs packages/plugin-sdk/examples/reference-python-codec/sensor.py decode a5011efbe40ca9 25,28
+```
+
+第 25 行暂停后，依次输入 `step` 进入校验、`next` 查看累加器、`out` 回到解码函数、`continue` 停在第 28 行查看温度与电压，再次 `continue` 输出结果。`quit` 或输入结束会取消任务。等候命令时暂停计时。
+
+交互模式在普通顶层同步函数的独立语句前暂停。每帧显示最多 24 个参数及能确定已赋值的局部变量，二进制预览最多 64 字节。分支内新增名称只在分支内展示。请将函数体分行书写，避开 `_swb_` 前缀、装饰器、类、嵌套定义、生成器、异常捕获和动态作用域修改。只在本地可信源码上使用，调试结果可与无断点运行对照。
 
 [Python Codec](./examples/reference-python-codec/) 使用 `node scripts/build-python-codec.mjs my-codec.py my-codec.zip` 打包，省略两个参数构建[默认样本](./examples/reference-python-codec/codec.py)。输出路径、信任、语法检查及源码大小限制同上。两个同名函数接收 `bytes`，返回 `bytes` 或 `bytearray`。每次调用启动独立的 MicroPython 1.29 WebAssembly 实例，离线运行。仅使用 MicroPython 支持的语法和模块，不依赖系统 CPython。解释器具有 JavaScript 桥接能力，Worker 不能隔离不可信脚本。
 
