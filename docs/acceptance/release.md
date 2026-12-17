@@ -48,6 +48,22 @@ Host 未换代时，收据记录新旧桌面的进程号及 Host 发现代次。
 
 隔离 Windows 环境中，准备 Tauri 的 NSIS 编译器缓存后运行 `pnpm test:installer --interactive`。暂存夹具嵌入生产入口，在新目录执行并核对套件文件。已含其他文件和命名不符的目录都必须拒绝，保留原文件和安装器副本。此场景不写入已安装程序和注册信息。
 
+**Windows 跨机复验。** `windows-nsis-stage` 在构建机准备 `artifacts/windows-nsis-stage/离线 验收`。从同一次构建另存原 NSIS 安装包和日志中的 `offline_kit manifest_sha256`，按可信构建记录核对候选提交。CI 的验收材料不含安装包，不可混用另一次构建。隔离机无需源码、Git、pnpm 或 Cargo。将材料目录、已装程序目录、原安装包和新的可写结果目录的绝对路径分别赋给 `$kit`、`$root`、`$installer` 和 `$result`，将独立保存的清单摘要赋给 `$digest`。在 PowerShell 中运行：
+
+```powershell
+$manifest = Join-Path $kit 'manifest.json'
+if ((Get-FileHash $manifest).Hash -ne $digest) { throw 'manifest' }
+$record = Get-Content $manifest -Raw -Encoding UTF8 | ConvertFrom-Json
+$node = Join-Path $root $record.nodePath
+$runner = Join-Path $kit 'run.mjs'
+if ((Get-FileHash $node).Hash -ne $record.components.($record.nodePath)) { throw 'Node' }
+if ((Get-FileHash $runner).Hash -ne $record.files.'run.mjs') { throw 'runner' }
+& $node $runner run $root $installer $result $digest.ToLowerInvariant() 2>&1 | Tee-Object "$result.log"
+if ($LASTEXITCODE -ne 0) { throw 'reference tests' }
+```
+
+核对八项通过、分帧恢复至三帧 16 字节、BLE 隔离回环 41 字节及 MDF4 文件。仅在结果目录改写收据副本的归档路径。暂存 CI 使用同一入口验证搬运，保留网络，不计作断网实装。
+
 M6 用发行候选在预先未安装 WebView2 Runtime 的独立 Windows x64 环境验证 NSIS。将本轮发行候选的安装包和同源验收材料转移到环境中，记录 WebView2 的系统和当前用户注册信息、网络状态及安装前后的版本。断网状态下实际安装并首次启动，使用已安装的程序运行与暂存预检相同的六个签名参考包和随包分帧器。记录系统版本、安装退出码、组件摘要、首次打开窗口及用例结果。历史 M2 和 M3 证据覆盖固定 Node 安装布局与软件参考场景。M6 离线候选须按运行时契约记录生效的 `offlineInstaller` 配置和安装包 SHA-256，再检查其包含的 WebView2 离线材料和实装结果。最低系统和正式发行签名按 M6 矩阵验收。 [Windows 离线分发契约](../contracts/runtime-distribution.md#全新离线环境与-linux-libatomic) · [Microsoft 离线部署](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution#offline-deployment)
 
 [连接扩展](../../src-tauri/src/host_bridge/node_intents/reference_transport_tests.rs)用签名 BLE 模拟器在安装版 Host 上发现服务和特征，按目录修订建立会话，核对跨通知边界的二进制回环和关闭回执。随后停用同一归档，核对运行时已停止、设备目录已撤回提供方、原服务发现参数再次查询被拒，检查 `ble_installed` 中的 `disabled=true withdrawn=true`。只连接模拟提供方，无需蓝牙适配器，真实 GATT 另验。

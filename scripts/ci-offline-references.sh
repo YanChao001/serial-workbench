@@ -46,7 +46,15 @@ run_offline_references() {
   case ${6:?missing network scope} in
     offline) ;;
     loopback) tests=("$ble") ;;
-    staged) tests+=("$ble") ;;
+    staged) tests+=("$ble")
+      local installer digest moved
+      installer=$(cygpath -m "$SWB_TEST_NSIS_STAGE_INSTALLER")
+      digest=$(node scripts/windows-offline-kit.mjs prepare "$programs" "$installer" "$output" "$(cygpath -m "$test_bin")" "${tests[@]}")
+      echo "offline_kit manifest_sha256=$digest"
+      moved="$output/离线 验收"
+      mv "$output/kit" "$moved"
+      "$programs/$SWB_TEST_NODE_PATH" "$moved/run.mjs" run "$programs" "$installer" "$output/results" "$digest"
+      return ;;
     *) return 2 ;;
   esac
   SWB_NODE_RUNTIME_TEST_ROOT="$resources" \
@@ -76,7 +84,7 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
   done
   output=$(cygpath -m "$PWD/artifacts/windows-nsis-stage")
   test_bin=$(prepare_offline_references "$output")
-  run_offline_references "$output" "$(cygpath -u "$test_bin")" "$stage" "$stage" .exe staged \
+  run_offline_references "$output" "$test_bin" "$stage" "$stage" .exe staged \
     2>&1 | tee "$output/installed-reference.log"
   grep -F 'test result: ok. 8 passed; 0 failed' "$output/installed-reference.log"
 fi
