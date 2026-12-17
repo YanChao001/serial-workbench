@@ -105,6 +105,9 @@ export function useLiveFieldAlarm(
       (unit ? " " + unit : "")
     );
   }
+  const dropped = history
+    ? history.alarm.total - history.alarm.events.length
+    : 0;
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   async function exportEvents() {
@@ -121,7 +124,7 @@ export function useLiveFieldAlarm(
             unit,
             threshold,
             total: alarm.total,
-            dropped: alarm.total - alarm.events.length,
+            dropped,
             events: [...alarm.events].reverse().map((event) => ({
               ...event,
               trayNotification: alerts.get(event.index),
@@ -380,12 +383,21 @@ export function useLiveFieldAlarm(
               type="button"
               variant="outline"
               size="sm"
+              aria-describedby={id + "-export-scope"}
               disabled={saving || !running}
               onClick={exportEvents}
             >
               {t("workbench.alarm.export")}
             </Button>
           </div>
+          <p id={id + "-export-scope"} className="text-muted-foreground">
+            {dropped > 0
+              ? t("workbench.alarm.exportPartial", {
+                  retained: history.alarm.events.length,
+                  dropped,
+                })
+              : t("workbench.alarm.exportAll")}
+          </p>
           {saveError && <p role="alert">{saveError}</p>}
           <ol className="max-h-40 overflow-auto wrap-anywhere" tabIndex={0}>
             {history.alarm.events.map((event) => (

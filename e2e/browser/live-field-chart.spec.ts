@@ -660,6 +660,9 @@ test("live field chart rolls two million-point channels under an independent Raw
   await expect(alarms.first()).toContainText(/Recovered.*voltage.*\b6\b/);
   await expect(alarms.last()).toContainText(/Alarm.*voltage.*\b12\b/);
   await expect(cursor).toHaveValue("0");
+  await expect(exportAlarms).toHaveAccessibleDescription(
+    en["workbench.alarm.exportAll"],
+  );
   await exportAlarms.click();
   await expect
     .poll(() =>
