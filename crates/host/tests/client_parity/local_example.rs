@@ -1,0 +1,97 @@
+use super::*;
+use std::collections::BTreeMap;
+use support::node_package::{archive, with_metadata};
+
+pub(super) async fn install_local_example(
+    fixture: &Fixture,
+    package_id: &str,
+    example: &str,
+    entry: &str,
+) -> Digest {
+    let module = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../.cache/plugin-sdk/examples")
+        .join(example)
+        .join(entry);
+    let files = BTreeMap::from([
+        (
+            "dist/main.mjs".into(),
+            std::fs::read(module).expect("Build the SDK fixture first"),
+        ),
+        (
+            "manifest.json".into(),
+            std::fs::read(
+                PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../packages/plugin-sdk/examples")
+                    .join(example)
+                    .join("manifest.json"),
+            )
+            .unwrap(),
+        ),
+        (
+            "LICENSE".into(),
+            include_bytes!("../../../../LICENSE").to_vec(),
+        ),
+        (
+            "NOTICE".into(),
+            include_bytes!("../../../../NOTICE").to_vec(),
+        ),
+    ]);
+    let path = fixture.dir.path().join("local-example.zip");
+    std::fs::write(&path, archive(&with_metadata(files, false))).unwrap();
+    let installed = fixture
+        .install_archive(&path, json!({"kind":"local"}))
+        .await;
+    let Some(ActionResult::NodePackageInstalled(receipt)) = installed.result else {
+        panic!("Local installation failed: {installed:?}");
+    };
+    let package = receipt.package;
+    assert_eq!(package.id.as_str(), package_id);
+    assert!(!package.source_verified && !package.enabled && !package.execution_approved);
+    let mut identity = json!({"id":package_id,"archiveSha256":package.archive_sha256});
+    let confirmed = fixture
+        .mutate(
+            &fixture.user,
+            "node.packages.confirmExecutionTrust",
+            identity.clone(),
+            receipt.revision.get(),
+        )
+        .await;
+    let Some(ActionResult::NodePackageChanged(trusted)) = confirmed.result else {
+        panic!("Execution approval failed: {confirmed:?}");
+    };
+    assert!(trusted.package.execution_approved && !trusted.package.enabled);
+    identity["enabled"] = json!(true);
+    let enabled = fixture
+        .mutate(
+            &fixture.client,
+            "node.packages.setEnabled",
+            identity,
+            trusted.revision.get(),
+        )
+        .await;
+    assert_eq!(enabled.state, OperationState::Succeeded, "{enabled:?}");
+    package.archive_sha256
+}
+
+pub(super) async fn local_action(
+    fixture: &Fixture,
+    target: &Target,
+    package_id: &str,
+    digest: &Digest,
+    action: &str,
+    params: Value,
+) -> Operation {
+    let accepted = fixture
+        .invoke(
+            &fixture.client,
+            fixture.call(&fixture.client, target, action, params),
+        )
+        .await;
+    let settled = fixture.wait(&fixture.client, &accepted.operation_id).await;
+    assert_eq!(settled.state, OperationState::Succeeded, "{settled:?}");
+    assert!(settled.dependencies.as_ref().is_some_and(|deps| {
+        deps.iter()
+            .any(|dep| dep.id.as_str() == package_id && &dep.digest == digest)
+    }));
+    settled
+}

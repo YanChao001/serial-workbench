@@ -107,6 +107,7 @@ function PushForm({
   const [preview, setPreview] = useState<{
     batch: PushBatch;
     rxCount: number;
+    hasMore: boolean;
   }>();
   const [message, setMessage] = useState("");
   const pending = useRef<AbortController | null>(null);
@@ -177,7 +178,7 @@ function PushForm({
           rxCount > batch.byteCount
         )
           throw new Error();
-        setPreview({ batch, rxCount });
+        setPreview({ batch, rxCount, hasMore });
       } else if (outcome === "delivered" || outcome === "empty") {
         const delta = next - BigInt(cursor);
         if (
@@ -208,10 +209,14 @@ function PushForm({
         preview &&
         nextEventSeq === cursor &&
         attempts &&
-        status !== 0 &&
-        (status < 200 || status >= 300)
+        rxCount === preview.rxCount &&
+        (status === 0 || status >= 300 || (status >= 100 && status < 200))
       )
-        setMessage(t("httpPush.failed", { status, attempts }));
+        setMessage(
+          status === 0
+            ? t("httpPush.noResponse", { attempts })
+            : t("httpPush.failed", { status, attempts }),
+        );
       else if (outcome === "busy" || outcome === "gap") {
         if (outcome === "gap") setPreview(undefined);
         setMessage(t(outcome === "busy" ? "httpPush.busy" : "httpPush.gap"));
@@ -285,6 +290,11 @@ function PushForm({
               bytes: preview.batch.byteCount,
             })}
           </p>
+          {preview.hasMore && (
+            <p className="text-xs text-muted-foreground">
+              {t("httpPush.backlog")}
+            </p>
+          )}
           <code className="text-xs">SHA-256 {preview.batch.sha256}</code>
           <Button
             size="sm"

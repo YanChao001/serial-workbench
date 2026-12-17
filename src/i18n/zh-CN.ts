@@ -4192,6 +4192,9 @@ export const zhCN = {
     "HTTP {status} · 已发送 {rxCount} 个接收事件 · 请求 {attempts} 次 · 下一事件 {next}",
   "httpPush.empty": "本批没有接收数据。下一事件 {next}",
   "httpPush.more": "仍有后续事件，确认后继续。",
+  "httpPush.backlog": "本批之后仍有事件，下一批需单独预览。",
+  "httpPush.noResponse":
+    "已尝试 {attempts} 次，未收到 HTTP 响应。游标未推进，重发前请核对接收端。",
   "httpPush.failed":
     "HTTP {status} · 请求 {attempts} 次。游标未推进，请核对接收端后再重试。",
   "httpPush.busy": "已有推送任务，本批未排队。",
