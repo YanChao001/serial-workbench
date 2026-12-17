@@ -788,6 +788,86 @@ test("a palette result cannot select a replaced archive on the open plugins page
   ).toEqual([]);
 });
 
+for (const language of ["en", "zh"] as const) {
+  test(`source approval and removal show the exact signing fingerprint (${language})`, async ({
+    page,
+  }) => {
+    const zh = language === "zh";
+    if (zh) await page.setViewportSize({ width: 390, height: 650 });
+    await seedWorkbenchFixture(page, {
+      plugin: { ...terminalPlugin(), source: undefined },
+      language,
+    });
+    await page.goto("./#/plugins");
+    const manage = zh ? "管理来源" : "Manage sources";
+    await page.getByRole("button", { name: manage }).click();
+    const form = page.getByRole("dialog", { name: manage });
+    const key = Buffer.from(source.publicKey);
+    const digest = createHash("sha256").update(key).digest("hex");
+    const intents = () =>
+      page.evaluate(() => window.workbenchFixture.pluginIntents);
+    await form.getByLabel(zh ? "来源名称" : "Source name").fill(source.source);
+    await form
+      .getByLabel(zh ? "签名密钥名称" : "Signing key name")
+      .fill(source.keyId);
+    await form
+      .getByLabel(zh ? "发布者公钥" : "Publisher’s public key")
+      .fill(key.toString("hex").toUpperCase());
+    const add = form.getByRole("button", {
+      name: zh ? "添加来源" : "Add source",
+    });
+    const trust = zh ? "信任此来源" : "Trust this source";
+    const remove = zh ? "取消来源信任" : "Remove source trust";
+    const review = async (label: string) => {
+      const prompt = page.getByRole("dialog", { name: label, exact: true });
+      await expect(
+        prompt.getByText(`${source.source} / ${source.keyId}`),
+      ).toBeVisible();
+      const code = prompt.locator("code");
+      await expect(code).toHaveText(digest);
+      await expect(code).toBeInViewport();
+      expect(
+        await code.evaluate((el) => el.scrollWidth <= el.clientWidth),
+      ).toBe(true);
+      return prompt;
+    };
+    await add.click();
+    await (
+      await review(trust)
+    )
+      .getByRole("button", { name: zh ? "取消" : "Cancel", exact: true })
+      .click();
+    expect(await intents()).toEqual([]);
+    await add.click();
+    await (await review(trust)).getByRole("button", { name: trust }).click();
+    const revoke = form.getByRole("button", { name: remove });
+    await expect(revoke).toBeEnabled();
+    const identity = {
+      source: source.source,
+      keyId: source.keyId,
+      publicKeySha256: digest,
+    };
+    const approval = {
+      kind: "approveSource",
+      expectedRevision: "1",
+      params: { ...identity, publicKey: source.publicKey },
+    };
+    expect(await intents()).toEqual([approval]);
+    await expect(form).not.toContainText(digest);
+    await revoke.click();
+    const prompt = await review(remove);
+    expect(await intents()).toEqual([approval]);
+    await prompt.getByRole("button", { name: remove, exact: true }).click();
+    await expect(
+      form.getByText(zh ? "已取消信任" : "Trust removed"),
+    ).toBeVisible();
+    expect(await intents()).toEqual([
+      approval,
+      { kind: "revokeSource", expectedRevision: "2", params: identity },
+    ]);
+  });
+}
+
 test("native plugin recovery distinguishes Host reconnect from catalog retry", async ({
   page,
 }) => {

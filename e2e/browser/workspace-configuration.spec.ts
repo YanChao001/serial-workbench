@@ -404,6 +404,7 @@ test("exports a selected command and previews a configuration package before app
       },
     ],
   } satisfies WorkspaceConfiguration;
+  const imported = { ...configuration, scripts: exported.scripts };
   await seedWorkbenchFixture(page, {
     language: "en",
     workspace: exported.workspace,
@@ -433,7 +434,7 @@ test("exports a selected command and previews a configuration package before app
   ).toHaveValue("Existing bench");
 
   await page.evaluate(
-    ({ configuration, receiptJson, packed }) => {
+    ({ configuration, receiptJson, packed, targetKinds }) => {
       const receipt = JSON.parse(receiptJson) as Operation;
       const native: unknown = Reflect.get(window, "__TAURI_INTERNALS__");
       const object = (value: unknown): value is Record<string, unknown> =>
@@ -492,6 +493,21 @@ test("exports a selected command and previews a configuration package before app
               commandRevision = "8";
               throw { code: "REVISION_CONFLICT" };
             }
+            if (
+              !object(intent.params) ||
+              intent.params.json !== JSON.stringify(configuration) ||
+              window.configurationFixture.status !== "matched" ||
+              saved.result?.kind !== "workspace_configuration_import"
+            )
+              throw new Error("Expected a matched configuration import");
+            window.workbenchFixture.importWorkspace(
+              saved.result.value.workspace,
+              configuration.scripts.map((reference) => ({
+                reference,
+                status: "matched",
+                targetKinds,
+              })),
+            );
             return saved;
           }
           const request = args.request;
@@ -577,7 +593,8 @@ test("exports a selected command and previews a configuration package before app
       );
     },
     {
-      configuration,
+      configuration: imported,
+      targetKinds: action.targetKinds,
       packed: JSON.stringify(exported),
       receiptJson: JSON.stringify(operation(crypto.randomUUID())),
     },
@@ -807,10 +824,17 @@ test("exports a selected command and previews a configuration package before app
   await expect(
     workspace.getByRole("button", { name: "Preview changes" }),
   ).toBeDisabled();
+  const executions = () =>
+    page.evaluate(() => {
+      const { confirmedScripts, invocations, pluginIntents } =
+        window.workbenchFixture;
+      return { confirmedScripts, invocations, pluginIntents };
+    });
+  const idle = { confirmedScripts: [], invocations: [], pluginIntents: [] };
   await workspace.locator('input[type="file"]').setInputFiles({
     name: "workspace.swb-config.json",
     mimeType: "application/json",
-    buffer: Buffer.from(JSON.stringify(configuration)),
+    buffer: Buffer.from(JSON.stringify(imported)),
   });
   await workspace.getByRole("button", { name: "Preview changes" }).click();
   await expect(workspace.getByText("Quick commands to add (1)")).toBeVisible();
@@ -845,7 +869,7 @@ test("exports a selected command and previews a configuration package before app
     workspace.getByText("Bind a credential on the current host"),
   ).toBeVisible();
   await checkChart("current, voltage");
-  const dependency = configuration.scripts[0]!;
+  const dependency = imported.scripts[0]!;
   await contents
     .getByText(
       `${dependency.packageId} v${dependency.version} · Package archive SHA-256`,
@@ -894,12 +918,14 @@ test("exports a selected command and previews a configuration package before app
   await expect(
     workspace.getByRole("textbox", { name: "Configuration file" }),
   ).toHaveValue("workspace.swb-config.json");
+  expect(await executions()).toEqual(idle);
   await workspace.getByRole("button", { name: "Preview changes" }).click();
   await expect(workspace.getByText("Quick commands to add (1)")).toBeVisible();
   await workspace.getByRole("button", { name: "Import", exact: true }).click();
   await expect(
     workspace.getByRole("textbox", { name: "Workspace name" }),
   ).toHaveValue("Imported bench");
+  expect(await executions()).toEqual(idle);
   const binding = workspace.getByText("Live chart binding · current, voltage", {
     exact: true,
   });
@@ -940,13 +966,13 @@ test("exports a selected command and previews a configuration package before app
       kind: "workspaceConfigurationImport",
       workspaceId: "default",
       expectedRevision: "1",
-      params: { json: JSON.stringify(configuration), commandRevision: "7" },
+      params: { json: JSON.stringify(imported), commandRevision: "7" },
     },
     {
       kind: "workspaceConfigurationImport",
       workspaceId: "default",
       expectedRevision: "1",
-      params: { json: JSON.stringify(configuration), commandRevision: "8" },
+      params: { json: JSON.stringify(imported), commandRevision: "8" },
     },
   ]);
   expect(
@@ -955,4 +981,60 @@ test("exports a selected command and previews a configuration package before app
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
     [],
   );
+  expect(await executions()).toEqual(idle);
+  await page.reload();
+  await page.getByRole("button", { name: "Workspace", exact: true }).click();
+  await expect(
+    workspace.getByRole("textbox", { name: "Workspace name" }),
+  ).toHaveValue("Imported bench");
+  await workspace
+    .getByRole("button", { name: "Connections & scripts", exact: true })
+    .click();
+  const startup = page.getByRole("dialog", {
+    name: "Connections & scripts",
+    exact: true,
+  });
+  await startup
+    .getByRole("button", { name: `Select script ${dependency.actionId}` })
+    .click();
+  await startup.getByRole("combobox", { name: "Run target" }).click();
+  await page.getByRole("option", { name: "Current Host", exact: true }).click();
+  const series = (sourceId: string) => ({
+    sourceId,
+    clockId: "meter",
+    samples: [{ monoNs: "1", value: "2" }],
+  });
+  const params = {
+    x: series("voltage"),
+    y: series("current"),
+    method: "exact",
+    maxGapNs: "1",
+  };
+  await startup
+    .getByRole("textbox", { name: "Script parameters (JSON object)" })
+    .fill(JSON.stringify(params));
+  const run = startup.getByRole("button", { name: "Run script", exact: true });
+  await expect(run).toBeEnabled();
+  expect(await executions()).toEqual(idle);
+  await run.click();
+  await expect(startup.getByText(/Completed/)).toBeVisible();
+  expect(await executions()).toEqual({
+    ...idle,
+    invocations: [
+      expect.objectContaining({
+        actionId: dependency.actionId,
+        params,
+        target: {
+          kind: "host",
+          hostId: "workbench-gui-host",
+          id: "workbench-gui-host",
+        },
+        workspaceStartup: {
+          workspaceId: "default",
+          workspaceRevision: "2",
+          reference: dependency,
+        },
+      }),
+    ],
+  });
 });

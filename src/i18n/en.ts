@@ -126,6 +126,7 @@ export const en = {
     "Add a trusted source when your team or a publisher gives you signing information.",
   "plugins.sourceId": "Source name",
   "plugins.keyId": "Signing key name",
+  "plugins.keyFingerprint": "Public key fingerprint (SHA-256)",
   "plugins.publicKey": "Publisher’s public key",
   "plugins.publicKeyHint":
     "Paste the 64-character hexadecimal key from the publisher.",
@@ -134,7 +135,7 @@ export const en = {
   "plugins.reviewSource": "Add source",
   "plugins.approveSource": "Trust this source",
   "plugins.approveSourceDescription":
-    "Confirm through a trusted channel that the publisher provided this key. Workbench will use it to verify plugin signatures from this source.",
+    "Check this fingerprint with the publisher through a trusted channel. Trusting the key lets Workbench verify signatures. Running plugin code requires separate approval.",
   "plugins.revokeSource": "Remove source trust",
   "plugins.revokeSourceDescription":
     "Plugins verified with this key will lose source trust.",

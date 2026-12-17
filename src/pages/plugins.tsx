@@ -831,7 +831,7 @@ const PluginManager = memo(function PluginManager({
                             setConfirmation({
                               label: "plugins.revokeSource",
                               description: "plugins.revokeSourceDescription",
-                              identity: sourceLabel(key, sources.keys),
+                              identity: `${key.source} / ${key.keyId}`,
                               intent: {
                                 kind: "revokeSource",
                                 expectedRevision: sources.revision,
@@ -880,6 +880,18 @@ const PluginManager = memo(function PluginManager({
                 <p className="wrap-anywhere text-sm font-medium">
                   {confirmation.identity}
                 </p>
+                {confirmation.intent.kind === "approveSource" ||
+                confirmation.intent.kind === "revokeSource" ? (
+                  <p className="text-xs text-muted-foreground">
+                    {t("plugins.keyFingerprint")}
+                    <code
+                      dir="ltr"
+                      className="mt-1 block select-all break-all text-foreground"
+                    >
+                      {confirmation.intent.params.publicKeySha256}
+                    </code>
+                  </p>
+                ) : null}
                 {confirmation.source ? (
                   <p className="wrap-anywhere text-xs text-muted-foreground">
                     {confirmation.source}

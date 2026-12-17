@@ -32,10 +32,7 @@ mod derived_lane_tests;
 #[path = "task_worker_tests/session_hook_tests.rs"]
 mod session_hook_tests;
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "Requires SWB_NODE_RUNTIME_TEST_ROOT pointing to a prepared native distribution"]
-async fn native_node_task_worker_cancel_preserves_sibling_and_other_package() {
-    let markers = support::Profile::isolated("host-node-backend-task-worker-");
+async fn worker_fixture(markers: &support::Profile) -> node_host_actions::Fixture {
     let events = markers.path().join("worker.events");
     let node_pid = markers.path().join("node.pid");
     let graph_events = markers.path().join("graph.events");
@@ -72,6 +69,93 @@ export function register(context){{
     let mut graph_spec = node_host_actions::spec();
     graph_spec.action_id = id("example.graph.compute");
     install_graph_child(&fixture, graph_spec, graph_source.as_bytes(), &graph_events).await;
+    fixture
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "Requires SWB_NODE_RUNTIME_TEST_ROOT pointing to a prepared native distribution"]
+async fn native_node_task_worker_disable_interrupts_only_the_owning_package() {
+    let markers = support::Profile::isolated("host-node-backend-task-worker-disable-");
+    let fixture = worker_fixture(&markers).await;
+    let events = markers.path().join("worker.events");
+    let graph = runtime(&fixture, "example.graph").await;
+    let call = fixture.call(
+        &fixture.client,
+        &fixture.target,
+        "example.terminal.compute",
+        json!({"value":1}),
+    );
+    let task = fixture.invoke(&fixture.client, call.clone()).await;
+    wait_worker_event(&events, "worker-enter:", 1).await;
+    let current = operation(
+        &fixture.client,
+        &fixture.target,
+        json!({"operationId":task.operation_id}),
+    )
+    .await;
+    assert_eq!(current.state, OperationState::Running, "{current:?}");
+    assert!(!read_events(&events).contains("finished:"));
+
+    let disabled = fixture
+        .mutate(
+            &fixture.client,
+            "node.packages.setEnabled",
+            json!({"id":"example.terminal","archiveSha256":fixture.archive,"enabled":false}),
+            6,
+        )
+        .await;
+    // 在夹具退出前固定停用事实，不能把共享进程关闭当成任务线程回收。
+    let observed = read_events(&events);
+    assert_eq!(disabled.state, OperationState::Succeeded, "{disabled:?}");
+    let Some(ActionResult::NodePackageChanged(change)) = &disabled.result else {
+        panic!("Missing disable receipt: {disabled:?}");
+    };
+    assert_eq!(change.revision, 7.into());
+    assert!(!change.package.enabled && change.package.execution_approved);
+    assert!(
+        observed.ends_with("finished:1:1\ndispose\n"),
+        "{observed:?}"
+    );
+    let settled = worker_terminal(&fixture, &task).await.unwrap();
+    assert_eq!(settled.state, OperationState::Interrupted, "{settled:?}");
+    assert_eq!(settled.error.as_ref().unwrap().code, "CATALOG_CHANGED");
+    let workers = settled.worker_observation.as_ref().unwrap();
+    assert_eq!(workers.live_workers, 0.into());
+    assert_eq!(workers.peak_workers, 1.into());
+    assert_eq!(fixture.invoke(&fixture.client, call).await, settled);
+    assert_eq!(read_events(&events), observed);
+    assert_eq!(
+        runtime(&fixture, "example.terminal").await.phase,
+        NodePackageRuntimePhase::Inactive
+    );
+
+    let probe = fixture
+        .invoke(
+            &fixture.client,
+            fixture.call(
+                &fixture.client,
+                &fixture.target,
+                "example.graph.compute",
+                json!({"value":0}),
+            ),
+        )
+        .await;
+    let probe = fixture.wait(&fixture.client, &probe.operation_id).await;
+    assert_eq!(probe.state, OperationState::Succeeded, "{probe:?}");
+    assert_eq!(
+        runtime(&fixture, "example.graph").await.generation,
+        graph.generation
+    );
+    let _profile = fixture.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "Requires SWB_NODE_RUNTIME_TEST_ROOT pointing to a prepared native distribution"]
+async fn native_node_task_worker_cancel_preserves_sibling_and_other_package() {
+    let markers = support::Profile::isolated("host-node-backend-task-worker-");
+    let events = markers.path().join("worker.events");
+    let node_pid = markers.path().join("node.pid");
+    let fixture = worker_fixture(&markers).await;
     let pid = std::fs::read_to_string(&node_pid).unwrap().parse().unwrap();
     let mut node = support::node_owner_exit::ProcessExit::observe(pid);
     let before = runtime(&fixture, "example.terminal").await;
