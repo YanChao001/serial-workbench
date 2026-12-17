@@ -488,6 +488,14 @@ test("live field chart rolls two million-point channels under an independent Raw
   const windowStart = chart.getByRole("spinbutton", {
     name: en["workbench.fieldChart.liveWindowStart"],
   });
+  await windowStart.fill("");
+  await windowStart.pressSequentially("12");
+  await expect(windowStart).toHaveValue("12");
+  await expect(cursor).toHaveAttribute("min", "11");
+  await windowStart.fill("1");
+  await windowStart.press("Tab");
+  await expect(windowStart).toHaveValue("12");
+  await expect(cursor).toHaveAttribute("min", "11");
   await windowStart.fill(String(tail));
   await expect(cursor).toHaveAttribute("min", String(tail - 1));
   await expect(missing).toHaveCount(0);

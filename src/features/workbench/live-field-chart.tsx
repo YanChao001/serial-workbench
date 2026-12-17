@@ -7,7 +7,7 @@ import { notifyMessage } from "@/lib/notifications";
 import { parseHex } from "@serial-workbench/host-client";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
+import { ChartWindowInput } from "./chart-window-input";
 import type { HostConnection } from "@/lib/host-client";
 import { nativeErrorCode } from "@/lib/native-error";
 import { useI18n } from "@/providers/i18n";
@@ -379,22 +379,13 @@ export function LiveFieldChart({
             </WorkbenchIconButton>
             <label className="ml-1 flex items-center gap-2">
               {t("workbench.fieldChart.liveWindowStart")}
-              <Input
+              <ChartWindowInput
                 className="w-30 tabular-nums"
-                type="number"
                 min={preview.oldest + 1}
                 max={latest + 1}
                 value={preview.start + 1}
                 disabled={!running || following}
-                onChange={(event) => {
-                  const start = event.currentTarget.valueAsNumber - 1;
-                  if (
-                    Number.isInteger(start) &&
-                    start >= preview.oldest &&
-                    start <= latest
-                  )
-                    show(start);
-                }}
+                onSelect={(start) => show(start - 1)}
               />
             </label>
             {preview.checksumFailures > 0 && (
