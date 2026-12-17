@@ -258,13 +258,7 @@ impl NodePackageManager {
         cancel: &AtomicBool,
     ) -> HostResult<()> {
         let installer = NodePackageInstaller::new(self.store.clone(), self.store.profile())?;
-        let mut first_error = None;
-        for bundle in super::product::packages() {
-            if let Err(error) = installer.provision_bundled_package(bundle, limits, cancel) {
-                first_error.get_or_insert(error);
-            }
-        }
-        first_error.map_or(Ok(()), Err)
+        installer.provision_bundles(super::product::packages(), limits, cancel)
     }
 
     #[cfg(test)]

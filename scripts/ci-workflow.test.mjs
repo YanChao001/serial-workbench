@@ -1205,6 +1205,18 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
   assert.ok(hostIpc);
   assert.match(
     hostIpc,
+    /--test ipc_security actual_host_process_holds_profile_and_transfers_bootstrap_only_over_pipe -- --exact/,
+  );
+  assert.match(
+    hostIpc,
+    /--lib node_packages::product::tests::bundled_startup_/,
+  );
+  assert.match(
+    hostIpc,
+    /2 passed; 0 failed' artifacts\/runtime-preflight\/host-bundled-startup\.log/,
+  );
+  assert.match(
+    hostIpc,
     /signed_serial_recipe_discovery_requires_the_same_process_owner_as_execution/,
   );
   assert.match(

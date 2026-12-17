@@ -963,6 +963,72 @@ mod tests {
     }
 
     #[test]
+    fn bundled_startup_snapshot_preserves_all_packages_on_restart() {
+        let profile = tempfile::tempdir().unwrap();
+        let store = Store::open(profile.path()).unwrap();
+        let installer = NodePackageInstaller::new(store, profile.path()).unwrap();
+        let limits = NodePackageLimits::default();
+        let cancel = AtomicBool::new(false);
+        let provision = || {
+            let start = std::time::Instant::now();
+            installer
+                .provision_bundles(packages(), &limits, &cancel)
+                .unwrap();
+            let elapsed = start.elapsed();
+            let snapshot = installer.snapshot().unwrap();
+            assert_eq!(snapshot.packages.len(), packages().len());
+            for bundle in packages() {
+                assert!(
+                    snapshot
+                        .packages
+                        .iter()
+                        .any(|item| &item.manifest.id == bundle.id()
+                            && item.enabled
+                            && has_product_origin(item))
+                );
+            }
+            (elapsed, snapshot.revision)
+        };
+        let (first, revision) = provision();
+        let (restart, unchanged) = provision();
+        assert_eq!(revision, unchanged);
+        eprintln!("bundled startup first={first:?} restart={restart:?}");
+    }
+
+    #[test]
+    fn bundled_startup_discards_uncommitted_package_before_next_install() {
+        let profile = tempfile::tempdir().unwrap();
+        let store = Store::open(profile.path()).unwrap();
+        let installer = NodePackageInstaller::new(store, profile.path()).unwrap();
+        let db = rusqlite::Connection::open(profile.path().join("host-v0/state.sqlite3")).unwrap();
+        db.execute_batch(
+            "CREATE TRIGGER reject_framing_marker BEFORE INSERT ON documents
+             WHEN NEW.id='node-packages:bundled-framing'
+             BEGIN SELECT RAISE(ABORT,'marker fixture'); END;",
+        )
+        .unwrap();
+        let limits = NodePackageLimits::default();
+        let cancel = AtomicBool::new(false);
+        let bundles = &packages()[..2];
+        assert!(
+            installer
+                .provision_bundles(bundles, &limits, &cancel)
+                .is_err()
+        );
+        let partial = installer.snapshot().unwrap();
+        assert_eq!(partial.packages.len(), 1);
+        assert_eq!(&partial.packages[0].manifest.id, bundles[1].id());
+        db.execute_batch("DROP TRIGGER reject_framing_marker")
+            .unwrap();
+        installer
+            .provision_bundles(bundles, &limits, &cancel)
+            .unwrap();
+        let restored = installer.snapshot().unwrap();
+        assert_eq!(restored.packages.len(), 2);
+        assert_eq!(restored.revision.get(), partial.revision.get() + 1);
+    }
+
+    #[test]
     fn product_archives_keep_separate_source_receipts_and_activation() {
         let profile = tempfile::tempdir().unwrap();
         let store = Store::open(profile.path()).unwrap();
