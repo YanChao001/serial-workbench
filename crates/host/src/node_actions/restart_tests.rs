@@ -358,18 +358,7 @@ async fn native_node_explicit_enable_joins_same_package_recovery() {
     );
     request.expected_revision = Some(3.into());
     let accepted = fixture.invoke(&fixture.client, request).await;
-    joined.entered().await;
-    let QueryResult::Operation(waiting) = fixture
-        .query(
-            &fixture.client,
-            &fixture.target,
-            "operation.get",
-            json!({"operationId":accepted.operation_id}),
-        )
-        .await
-    else {
-        panic!("Expected joined operation");
-    };
+    assert_queued_during_recovery(&mut joined, &fixture.client, &fixture.target, &accepted).await;
     joined.release();
     finishing.release();
     let enabled = fixture.wait(&fixture.client, &accepted.operation_id).await;
@@ -379,12 +368,26 @@ async fn native_node_explicit_enable_joins_same_package_recovery() {
         "Previous owner must exit before a recovery join"
     );
     assert_eq!(failed.state, OperationState::Unknown, "{failed:?}");
-    assert_eq!(waiting.operation.state, OperationState::Queued);
     assert_eq!(enabled.state, OperationState::Succeeded, "{enabled:?}");
     assert_eq!(std::fs::read_to_string(calls).unwrap().lines().count(), 2);
     eprintln!(
         "native_recovery_join actual_wait_observed=true queued_before_slot=true operation=succeeded registrations=2"
     );
+}
+
+async fn assert_queued_during_recovery(
+    joined: &mut crate::node_test_gates::Gate,
+    caller: &HostClient,
+    target: &Target,
+    accepted: &Operation,
+) {
+    // 屏障自带超时。先确认操作进入恢复等待，再查队列，避免取消写到一半的 IPC 查询。
+    joined.entered().await;
+    let waiting = operation(caller, target, json!({"operationId":accepted.operation_id})).await;
+    assert_eq!(waiting.operation_id, accepted.operation_id);
+    assert_eq!(waiting.state, OperationState::Queued, "{waiting:?}");
+    assert!(waiting.started_at.is_none());
+    assert!(waiting.result.is_none());
 }
 
 async fn other_package_install_params(fixture: &node_host_actions::Fixture) -> Value {
@@ -456,25 +459,7 @@ async fn native_node_install_waits_for_other_package_recovery() {
     );
     install.expected_revision = Some(3.into());
     let accepted = fixture.invoke(&fixture.client, install).await;
-    tokio::select! {
-        _ = joined.entered() => {}
-        terminal = fixture.wait(&fixture.client, &accepted.operation_id) => {
-            panic!("Install settled before recovery released the work slot: {terminal:?}");
-        }
-    }
-    let QueryResult::Operation(waiting) = fixture
-        .query(
-            &fixture.client,
-            &fixture.target,
-            "operation.get",
-            json!({"operationId":accepted.operation_id}),
-        )
-        .await
-    else {
-        panic!("Expected the queued installation");
-    };
-    assert_eq!(waiting.operation.state, OperationState::Queued);
-    assert!(waiting.operation.started_at.is_none());
+    assert_queued_during_recovery(&mut joined, &fixture.client, &fixture.target, &accepted).await;
     joined.release();
     finishing.release();
     let installed = fixture.wait(&fixture.client, &accepted.operation_id).await;
@@ -552,26 +537,7 @@ async fn check_management_during_recovery(action: &str) {
     );
     request.expected_revision = Some(installed.revision);
     let accepted = fixture.invoke(caller, request.clone()).await;
-    tokio::select! {
-        _ = joined.entered() => {}
-        terminal = fixture.wait(caller, &accepted.operation_id) => {
-            panic!("{action} settled before recovery released the work slot: {terminal:?}");
-        }
-    }
-    let QueryResult::Operation(waiting) = fixture
-        .query(
-            caller,
-            &fixture.target,
-            "operation.get",
-            json!({"operationId":accepted.operation_id}),
-        )
-        .await
-    else {
-        panic!("Expected the queued {action}");
-    };
-    assert_eq!(waiting.operation.state, OperationState::Queued);
-    assert!(waiting.operation.started_at.is_none());
-    assert!(waiting.operation.result.is_none());
+    assert_queued_during_recovery(&mut joined, caller, &fixture.target, &accepted).await;
 
     joined.release();
     finishing.release();
