@@ -1,19 +1,21 @@
 # 安装验收共用签名输入和用例，联网阶段编译，断网阶段运行安装产物。
 prepare_offline_references() (
   set -euo pipefail
-  local output=$1 seed reference dir build_log
+  local output=$1 seed reference dir build_log module
   pnpm plugin-sdk:fixture >&2
   cargo build --locked -p serial-workbench-host \
     --example sign_reference_terminal --example sign_reference_chart --example sign_reference_automation --example sign_reference_mdf4 \
-    --example sign_reference_theme
+    --example sign_reference_theme --example sign_reference_ble_simulator
   seed=$(mktemp)
   trap 'rm -f -- "$seed"' EXIT
   node -e 'require("node:fs").writeFileSync(process.argv[1], require("node:crypto").randomBytes(32))' "$seed"
-  for reference in terminal chart automation mdf4 theme; do
+  for reference in terminal chart automation mdf4 theme ble-simulator; do
     dir="$output/reference-$reference"
     mkdir "$dir"
-    "src-tauri/target/debug/examples/sign_reference_$reference" \
-      ".cache/plugin-sdk/examples/reference-$reference/main.js" "$seed" \
+    module=".cache/plugin-sdk/examples/reference-$reference/main.js"
+    if [[ "$reference" == ble-simulator ]]; then module="${module%.js}.mjs"; fi
+    "src-tauri/target/debug/examples/sign_reference_${reference//-/_}" \
+      "$module" "$seed" \
       "$dir/reference-$reference.zip" "$reference-reference" offline-ci \
       > "$dir/signed-$reference.json"
   done
@@ -36,6 +38,7 @@ run_offline_references() {
   SWB_TEST_CLI_BIN="$programs/serial-workbench-cli$suffix" \
   SWB_TEST_MCP_BIN="$programs/serial-workbench-mcp$suffix" \
   SWB_TEST_SIGNED_TERMINAL_RECEIPT="$output/reference-terminal/signed-terminal.json" \
+  SWB_TEST_SIGNED_BLE_RECEIPT="$output/reference-ble-simulator/signed-ble-simulator.json" \
   SWB_TEST_SIGNED_THEME_RECEIPT="$output/reference-theme/signed-theme.json" \
   SWB_TEST_SIGNED_CHART_RECEIPT="$output/reference-chart/signed-chart.json" \
   SWB_TEST_SIGNED_AUTOMATION_RECEIPT="$output/reference-automation/signed-automation.json" \
@@ -45,6 +48,7 @@ run_offline_references() {
     native_reference_terminal_uses_installed_runtime_through_formal_host \
     native_signed_theme_uses_installed_runtime_through_formal_host \
     native_bundled_framing_scans_installed_host_echo \
+    native_signed_ble_simulator_through_installed_host \
     native_chart_samples_exact_rx_from_the_signed_reference_package \
     native_mdf4_saved_bytes_match_the_signed_mcp_export \
     native_automation_uses_exact_responses_and_keeps_capture_running \
@@ -59,5 +63,5 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
   test_bin=$(prepare_offline_references "$output")
   run_offline_references "$output" "$(cygpath -u "$test_bin")" "$stage" "$stage" .exe \
     2>&1 | tee "$output/installed-reference.log"
-  grep -F 'test result: ok. 7 passed; 0 failed' "$output/installed-reference.log"
+  grep -F 'test result: ok. 8 passed; 0 failed' "$output/installed-reference.log"
 fi

@@ -1433,7 +1433,7 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
   const offlineReferences = read("scripts/ci-offline-references.sh");
   assert.match(
     offlineReferences,
-    /for reference in terminal chart automation mdf4 theme; do/,
+    /for reference in terminal chart automation mdf4 theme ble-simulator; do/,
   );
   assert.ok(
     offlineReferences.includes(
@@ -1445,6 +1445,9 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
     'SWB_TEST_SIGNED_THEME_RECEIPT="$output/reference-theme/signed-theme.json"',
     "native_signed_theme_uses_installed_runtime_through_formal_host",
     "native_bundled_framing_scans_installed_host_echo",
+    "--example sign_reference_ble_simulator",
+    'SWB_TEST_SIGNED_BLE_RECEIPT="$output/reference-ble-simulator/signed-ble-simulator.json"',
+    "native_signed_ble_simulator_through_installed_host",
   ]) {
     assert.ok(offlineReferences.includes(entry), entry);
   }
