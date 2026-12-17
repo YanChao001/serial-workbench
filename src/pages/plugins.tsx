@@ -368,10 +368,17 @@ const PluginManager = memo(function PluginManager({
       }
     } finally {
       if (!signal.aborted && submitted) await reload();
+      // Activity retains the page state when hiding it aborts the list refresh.
+      // No other run can acquire the lock before this one releases it.
       running.current = false;
-      if (!signal.aborted) {
-        setBusy(false);
-        setInstalling(false);
+      setBusy(false);
+      setInstalling(false);
+      if (signal.aborted && purpose === "marketInstall") {
+        setMarketInstallation((current) =>
+          current?.phase === "installed" || current?.phase === "cancelled"
+            ? current
+            : undefined,
+        );
       }
     }
   }

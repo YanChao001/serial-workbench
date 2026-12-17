@@ -218,6 +218,8 @@ export type WorkbenchFixture = {
   pluginInstallFailure: boolean;
   pluginEnableFailure: boolean | "terminal";
   limitPluginReads: boolean;
+  beforePluginList?: () => Promise<void>;
+  resumePluginList?: () => void;
   queryInputs: Query[];
   queueSample?: QueueStatus;
   configureCheckDelayMs: number;
@@ -5071,6 +5073,11 @@ export async function seedWorkbenchFixture(
                 await new Promise((resolve) => setTimeout(resolve, 50));
                 activePluginReads--;
               }
+              if (
+                query.actionId === "node.packages.list" &&
+                fixture.beforePluginList
+              )
+                await fixture.beforePluginList();
               if (plugin && query.actionId === "node.packages.list")
                 return {
                   ok: true,
