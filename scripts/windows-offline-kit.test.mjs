@@ -24,7 +24,7 @@ const packages = [
 const read = (path) => JSON.parse(readFileSync(path, "utf8"));
 const sha = (data) => createHash("sha256").update(data).digest("hex");
 
-function fixture(t) {
+function fixture(t, overrides = {}) {
   const base = mkdtempSync(join(tmpdir(), "swb-kit-"));
   t.after(() => rmSync(base, { recursive: true, force: true }));
   const output = join(base, "build");
@@ -58,7 +58,30 @@ function fixture(t) {
       }),
     );
   }
+  const files = ["LICENSE", "browser-workbench/NOTICE"].map((path) => {
+    const file = join(root, path);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, path);
+    return {
+      path,
+      expectedSha256: sha(path),
+      actualSha256: sha(path),
+      issue: null,
+    };
+  });
+  writeFileSync(
+    join(output, "desktop-notices.json"),
+    JSON.stringify({
+      source: "a".repeat(40),
+      target: "x86_64-pc-windows-msvc",
+      layout: "nsis-staged",
+      installerSha256: sha(readFileSync(installer)),
+      files,
+      ...overrides,
+    }),
+  );
   const digest = prepareKit({
+    stagedFiles: files,
     output,
     testBin,
     root,
@@ -79,6 +102,16 @@ test("relocate all six receipts without changing signed inputs or requiring the 
   assert.equal(digest, sha(readFileSync(join(kit, "manifest.json"))));
   const run = prepareRun(options);
   assert.deepEqual(run.tests, tests);
+  assert.deepEqual(read(join(options.result, "verified-notices.json")), {
+    source: "a".repeat(40),
+    installerSha256: sha(readFileSync(options.installer)),
+    manifestSha256: digest,
+    files: ["LICENSE", "browser-workbench/NOTICE"].map((path) => ({
+      path,
+      expectedSha256: sha(path),
+      actualSha256: sha(path),
+    })),
+  });
   assert.equal(run.executable, join(kit, "references.exe"));
   assert.equal(
     run.env.SWB_TEST_TERMINAL_HOST_BIN,
@@ -99,6 +132,30 @@ test("relocate all six receipts without changing signed inputs or requiring the 
   }
 });
 
+test("reject staging evidence from another build or without files", (t) => {
+  assert.throws(
+    () => fixture(t, { source: "b".repeat(40) }),
+    /notice candidate/,
+  );
+  assert.throws(
+    () => fixture(t, { installerSha256: "c".repeat(64) }),
+    /notice installer/,
+  );
+  assert.throws(
+    () => fixture(t, { files: [] }),
+    /incomplete or changed notice inventory/,
+  );
+});
+
+test("missing workbench notice prevents starting the offline suite", (t) => {
+  const { options } = fixture(t);
+  renameSync(
+    join(options.root, "browser-workbench/NOTICE"),
+    join(options.root, "moved"),
+  );
+  assert.throws(() => prepareRun(options), /ENOENT.*NOTICE/);
+});
+
 test("reject a different candidate or changed kit before running any tests", (t) => {
   const { options, node } = fixture(t);
   const { root, installer, kit } = options;
@@ -107,6 +164,8 @@ test("reject a different candidate or changed kit before running any tests", (t)
     installer,
     node,
     join(root, "serial-workbench-mcp.exe"),
+    join(root, "LICENSE"),
+    join(root, "browser-workbench/NOTICE"),
     join(kit, "references.exe"),
     join(kit, "run.mjs"),
     join(kit, "reference-theme/signed-theme.json"),
