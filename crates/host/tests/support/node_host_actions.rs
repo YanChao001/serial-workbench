@@ -438,6 +438,15 @@ impl Fixture {
         assert_eq!(approved.state, OperationState::Succeeded, "{approved:?}");
     }
     pub(crate) async fn install_archive(&self, path: &std::path::Path, source: Value) -> Operation {
+        self.install_archive_at(path, source, 0).await
+    }
+
+    pub(crate) async fn install_archive_at(
+        &self,
+        path: &std::path::Path,
+        source: Value,
+        revision: u64,
+    ) -> Operation {
         let registered = self
             .invoke(
                 &self.user,
@@ -457,7 +466,7 @@ impl Fixture {
             &self.client,
             "node.packages.install",
             json!({"archiveRef":reference.file_ref,"source":source}),
-            0,
+            revision,
         )
         .await
     }
