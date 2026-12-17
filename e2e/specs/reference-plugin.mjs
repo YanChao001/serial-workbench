@@ -95,7 +95,16 @@ export async function installPlugin(
 ) {
   const field = (suffix) => $(`[role='dialog'] input[id$='-${suffix}']`);
   await navigate("/plugins");
-  await click(button("Manage sources"));
+  const manage = button("Manage sources");
+  const retry = $("button[aria-label='Retry']");
+  await browser.waitUntil(
+    async () =>
+      (await retry.isDisplayed()) ||
+      ((await manage.isDisplayed()) && (await manage.isEnabled())),
+    { timeoutMsg: "The plugin list did not settle before source management" },
+  );
+  if (await retry.isDisplayed()) await click(retry);
+  await click(manage);
   await field("source").setValue(fixture.source);
   await field("key").setValue(fixture.keyId);
   await field("public").setValue(fixture.publicKeyHex);

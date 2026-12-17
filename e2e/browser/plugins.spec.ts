@@ -787,6 +787,38 @@ test("a palette result cannot select a replaced archive on the open plugins page
   ).toEqual([]);
 });
 
+test("source management waits for a successful refresh after returning to plugins", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { plugin: terminalPlugin() });
+  await page.goto("./#/plugins");
+  const manage = page.getByRole("button", { name: "Manage sources" });
+  await expect(manage).toBeEnabled();
+  await page.locator('a[href="#/"]').click();
+  await page.evaluate(() =>
+    window.workbenchFixture.setExtensionQueryReply("node.sources.list", {
+      error: { code: "HOST_BUSY", message: "Busy", retryable: true },
+    }),
+  );
+  await page.locator('a[href="#/plugins"]').click();
+  const retry = page.getByRole("button", { name: "Retry", exact: true });
+  await expect(retry).toBeVisible();
+  await expect(manage).toBeDisabled();
+  await page.evaluate(() =>
+    window.workbenchFixture.setExtensionQueryReply("node.sources.list", {
+      kind: "node_package_sources",
+      value: { revision: "2", keys: [] },
+    }),
+  );
+  await retry.click();
+  await manage.click();
+  await expect(
+    page
+      .getByRole("dialog", { name: "Manage sources" })
+      .getByRole("button", { name: "Add source" }),
+  ).toBeEnabled();
+});
+
 test("a denied package query leaves built-in commands usable and drops previous results", async ({
   page,
 }) => {

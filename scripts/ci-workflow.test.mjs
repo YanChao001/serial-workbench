@@ -681,6 +681,26 @@ test("preflight shares the full native runner and retains successful source rece
     .split("签名图表实际窗口与系统保存（VIZ-13）")[1]
     ?.split(/\n {6}- name: /)[0];
   assert.ok(chart);
+  const prepareBrowser = native
+    .split("准备桌面配对用无头 Chromium")[1]
+    ?.split(/\n {6}- name: /)[0];
+  assert.ok(prepareBrowser);
+  assert.match(
+    prepareBrowser,
+    /inputs\.chart_only \|\| inputs\.chart_with_desktop/,
+  );
+  assert.match(prepareBrowser, /test -s dist\/index\.html/);
+  assert.match(
+    prepareBrowser,
+    /pnpm exec playwright install --with-deps --only-shell chromium/,
+  );
+  assert.match(
+    prepareBrowser,
+    /pnpm exec playwright install --only-shell chromium/,
+  );
+  assert.match(chart, /read\(process\.env\.SWB_TEST_SIGNED_THEME_RECEIPT\)/);
+  assert.match(chart, /theme\.archiveSha256 !== input\.archiveSha256/);
+  assert.match(chart, /theme\.pairedArchiveSha256 !== input\.archiveSha256/);
   assert.match(chart, /inputs\.chart_only \|\| inputs\.chart_with_desktop/);
   assert.match(
     chart,

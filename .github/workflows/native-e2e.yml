@@ -272,11 +272,20 @@ jobs:
         if: ${{ !cancelled() && steps.desktop-build.outcome == 'success' && runner.os != 'Linux' && !inputs.chart_only && !inputs.firmware_only && inputs.recording_suite == '' && !(runner.os == 'Windows' && inputs.windows_reference_only) && !inputs.device_tls_only }}
         run: pnpm test:e2e --interactive --skip-build --script-codec
 
+      - name: 准备桌面配对用无头 Chromium
+        if: inputs.chart_only || inputs.chart_with_desktop || (runner.os == 'Windows' && !inputs.windows_reference_only && !inputs.firmware_only && inputs.recording_suite == '' && !inputs.device_tls_only)
+        shell: bash
+        run: |
+          test -s dist/index.html
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            pnpm exec playwright install --with-deps --only-shell chromium
+          else
+            pnpm exec playwright install --only-shell chromium
+          fi
+
       - name: 桌面配对与浏览器接管（Windows）
         if: runner.os == 'Windows' && !inputs.chart_only && !inputs.windows_reference_only && !inputs.firmware_only && inputs.recording_suite == '' && !inputs.device_tls_only
-        run: |
-          pnpm exec playwright install --only-shell chromium
-          pnpm test:e2e --interactive --skip-build --browser-takeover
+        run: pnpm test:e2e --interactive --skip-build --browser-takeover
 
       - name: 双 Host 串口共享与接管（Windows）
         if: runner.os == 'Windows' && !inputs.chart_only && !inputs.windows_reference_only && !inputs.firmware_only && inputs.recording_suite == '' && !inputs.device_tls_only
@@ -322,6 +331,7 @@ jobs:
             const theme = read(process.argv[1]);
             const input = read(process.env.SWB_TEST_SIGNED_THEME_RECEIPT);
             if (theme.candidate !== process.env.GITHUB_SHA || theme.archiveSha256 !== input.archiveSha256 ||
+                !/^[0-9a-f]{64}$/.test(input.archiveSha256) || theme.pairedArchiveSha256 !== input.archiveSha256 ||
                 !theme.disabled || !theme.restored || !theme.revoked) throw Error("Missing native theme evidence");
           ' "${themes[0]}"
 

@@ -66,18 +66,6 @@ export async function saveReplayMdf4(directory) {
     readFileSync(join(directory, "mdf4-inputs.json"), "utf8"),
   );
   await ready();
-  await navigate("/plugins");
-  const retry = byText("button", "Retry");
-  const manage = byText("button", "Manage sources");
-  await browser.waitUntil(
-    async () => (await retry.isDisplayed()) || (await manage.isDisplayed()),
-    {
-      timeoutMsg:
-        "The plugin page did not settle after the intentional Host restart",
-    },
-  );
-  if (await retry.isDisplayed()) await click(retry);
-  await manage.waitForDisplayed();
   const { restart } = JSON.parse(
     readFileSync(join(directory, "chart-window.json"), "utf8"),
   );
@@ -198,6 +186,8 @@ export async function saveReplayMdf4(directory) {
   }
   assert.equal(exports[0].target.sessionId, exports[1].target.sessionId);
   assert.notEqual(exports[0].operationId, exports[1].operationId);
+  await click($(dialog).$("button[data-slot='dialog-close']"));
+  await $(dialog).waitForExist({ reverse: true });
   writeFileSync(
     join(directory, "native-chart-mdf4.json"),
     JSON.stringify(
