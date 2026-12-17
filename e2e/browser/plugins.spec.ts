@@ -932,6 +932,43 @@ test("native plugin recovery distinguishes Host reconnect from catalog retry", a
   ).resolves.toEqual([]);
 });
 
+test("plugin details recover a failed list refresh without closing or running the plugin", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    plugin: { ...terminalPlugin(), initiallyInstalled: true },
+  });
+  await page.goto("./#/plugins");
+  const card = page.getByRole("button", { name: /Serial Monitor/ });
+  await expect(card).toBeVisible();
+  await page.locator('a[href="#/"]').click();
+  await page.evaluate(() =>
+    window.workbenchFixture.setExtensionQueryReply("node.sources.list", {
+      error: { code: "HOST_BUSY", message: "Busy", retryable: true },
+    }),
+  );
+  await page.locator('a[href="#/plugins"]').click();
+  await expect(page.locator(listRetry)).toBeVisible();
+  await card.click();
+  const dialog = page.getByRole("dialog", { name: "Serial Monitor" });
+  const retry = dialog.getByRole("button", { name: "Retry plugin list" });
+  const actions = dialog.getByRole("button", { name: "More actions" });
+  await expect(actions).toBeDisabled();
+  await expect(retry).toBeVisible();
+  await page.evaluate(() =>
+    window.workbenchFixture.setExtensionQueryReply("node.sources.list", {
+      kind: "node_package_sources",
+      value: { revision: "2", keys: [] },
+    }),
+  );
+  await retry.press("Enter");
+  await expect(actions).toBeEnabled();
+  await expect(retry).toHaveCount(0);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.pluginIntents),
+  ).toEqual([]);
+});
+
 test("source management waits for a successful refresh after returning to plugins", async ({
   page,
 }) => {

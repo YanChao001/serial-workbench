@@ -323,6 +323,7 @@ export const en = {
   "plugins.stopping": "Stopping plugin…",
   "plugins.failed":
     "The plugin couldn’t start. Try restarting it or disable it.",
+  "plugins.retryList": "Retry plugin list",
   "plugins.refreshDetails": "Refresh details",
   "plugins.pending": "Applying changes…",
   "plugins.moreActions": "More actions",
