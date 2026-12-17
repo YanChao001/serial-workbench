@@ -1,3 +1,4 @@
+import { useUnsavedWork } from "@/providers/unsaved-work";
 import { FirmwareSymbols } from "./firmware-symbols";
 import type {
   ReaderGap,
@@ -284,6 +285,14 @@ export function DiagnosticPanel({
   onReviewBinding,
 }: DiagnosticPanelProps) {
   const id = useId();
+  const [recordDraft, setRecordDraft] = useState("");
+  useUnsavedWork({
+    id,
+    label: labels.symbolsProblem,
+    dirty: recordDraft.trim().length > 0,
+    retainAfterUnmount: false,
+    discard: () => setRecordDraft(""),
+  });
   const [mode, setMode] = useState<DiagnosticMode>(
     initialMode ?? (openError ? "open" : "overview"),
   );
@@ -462,7 +471,11 @@ export function DiagnosticPanel({
           ]}
         />
       </div>
-      {mode === "symbols" ? <FirmwareSymbols /> : children}
+      {mode === "symbols" ? (
+        <FirmwareSymbols draft={recordDraft} onDraftChange={setRecordDraft} />
+      ) : (
+        children
+      )}
       {mode !== "symbols" && (focusedDevice || labels.connectionState) && (
         <dl className="workbench-diagnostic-facts">
           {focusedDevice && (
