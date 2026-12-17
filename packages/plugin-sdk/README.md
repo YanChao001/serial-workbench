@@ -235,6 +235,17 @@ Host 动作 `swb.market.lua-codec.convert` 和 `swb.market.python-codec.convert`
 
 [参考包](./examples/reference-esp-backtrace/)注册 Host 动作 `swb.market.esp-backtrace.convert`。输入 `elfSha256` 为原始构建的完整小写 SHA-256，`trace` 为一行 ESP-IDF 回溯。输出为按序的 `pc` 和 `sp` 字符串对及原摘要，不能完整解释时返回 `invalid`。不依赖工具或设备。运行 `pnpm plugin-sdk:fixture` 后以 `.cache/plugin-sdk/examples/reference-esp-backtrace/main.js` 为清单入口 `dist/main.mjs`。组包另含清单和许可材料，按市场流程交付。见[输入样本和验收](../../docs/acceptance/firmware.md#esp-回溯转换diag-07)。
 
+## SCPI 仪器识别
+
+[SCPI Identity](./examples/reference-scpi-identity/) 是按需市场包。动作 `swb.market.scpi-identity.inspect` 在资源 Host 仅用会话 `content.read`。传入十进制字符串 `startEventSeq`（TX 回执）和 `configurationRevision`。最多读取 32 个事件、64 KiB，要求 `*IDN?` 与首个应答都用 LF 或 CRLF 结尾。应答含换行最多 512 字节，四个逗号分隔字段均为可打印 ASCII，去除两端空格后各为 1～128 字节。返回 `identified` 和字段及 RX 事件闭区间，无法识别时返回 `unavailable`。不发送命令。
+
+```sh
+node --test scripts/scpi-identity.test.mjs
+pnpm exec esbuild packages/plugin-sdk/examples/reference-scpi-identity/main.ts --bundle --platform=node --target=node26 --format=esm --outfile=.cache/plugin-sdk/examples/reference-scpi-identity/main.mjs
+```
+
+将产物作为 `dist/main.mjs`，随包提供清单、LICENSE 和 NOTICE，按市场包流程安装。见[诊断步骤](../../docs/acceptance/connections.md#设备信息来源diag-03)。
+
 ## UART 同步串测量
 
 `pnpm plugin-sdk:fixture` 将[可选插件](./examples/reference-baud-sync/)打包到 `.cache/plugin-sdk/examples/reference-baud-sync/main.mjs`，对应清单入口 `dist/main.mjs`。动作 `swb.market.baud-sync.measure` 只读用户选定的波形文件，沿用 UART 波形输入，另传通道名 `channel` 和反相标记 `inverted`。见[测量与验收](../../docs/acceptance/connections.md#同步串波特率测量line-13)。
