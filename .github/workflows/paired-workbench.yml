@@ -101,8 +101,11 @@ jobs:
         run: |
           log="$(mktemp)"
           trap 'rm -f -- "$log"' EXIT
-          cargo test --color never --locked --target "$FUT08_TARGET" --target-dir src-tauri/target/e2e -p serial-workbench-host --test browser_pairing -- --test-threads=1 > "$log"
           mkdir -p artifacts
+          if ! cargo test --color never --locked --target "$FUT08_TARGET" --target-dir src-tauri/target/e2e -p serial-workbench-host --test browser_pairing -- --test-threads=1 > "$log"; then
+            node scripts/paired-host-failure.mjs < "$log" | tee artifacts/fut-08-host.log
+            exit 1
+          fi
           for required_test in \
             explicit_browser_pairing_attaches_to_the_live_host_and_owns_its_raw_connection \
             browser_takeover_requires_live_local_approval_for_the_named_actor_and_port \
@@ -149,7 +152,7 @@ jobs:
           test -s "$SWB_TEST_LOOPBACK_OUTPUT/summary.png"
 
       - name: 保留配对验收收据
-        if: ${{ !cancelled() && (steps.host-tests.outcome == 'success' || steps.browser.outcome == 'failure') }}
+        if: ${{ !cancelled() && (steps.host-tests.outcome == 'success' || steps.host-tests.outcome == 'failure') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: paired-workbench-${{ matrix.target }}-attempt-${{ github.run_attempt }}

@@ -82,6 +82,8 @@ Windows 托管原生作业复用同一 E2E 构建，准备 Chromium headless she
 
 #### 四目标浏览器工作台验收（FUT-08）
 
+配对前置测试失败时先查 `artifacts/fut-08-host.log`。它只记录失败用例名和可识别的仓库内 Rust 源码位置，不保留断言正文、配对信息或原始通信内容。没有用例名时核对 Cargo 编译或进程退出日志。后续浏览器测试未执行时不得计为通过。
+
 在 `ci.yml` 的手动运行中选择 `paired_workbench=true`，一次提交覆盖 Windows x64、Ubuntu x64 和两种架构的 macOS。各作业先执行现有 Host 配对与授权测试，再构建本平台实际使用的桌面和组件。四目标脚本使用 `--manual-recording`，在配对会话内同时复验[手工录制](./automation.md#手工发送录制auto-04)。`paired/receipt.json` 必须包含 `manualRecording`。单独传 `--fut-08` 只测配对链路，不作为录制证据。
 
 首轮 Ubuntu 和 Apple Silicon 在 Host 交接前退出。Unix 上 Node 启动子进程时的默认流基于 socketpair，而 Host 只通过实际继承管道交接凭据。夹具在自己的私有目录创建 FIFO，打开读写句柄后移除路径，再启动 Host。`node --test e2e/host-startup-handoff.test.mjs` 核对 stdout 的实际类型、完整帧交付和提前退出。
