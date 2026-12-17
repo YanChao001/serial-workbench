@@ -24,6 +24,8 @@
 
 ### 接续开发
 
+**传输联测。** `test/scpi-host-session` 的 [#968](https://github.com/YanChao001/serial-workbench/pull/968) 候选 `90f7545d` 已在 Windows、Linux 和 Intel Mac 通过 SCPI 用例。合入前核对 [Mac 补跑](https://github.com/YanChao001/serial-workbench/actions/runs/50086689921)的 MQTT 终态与 Apple Silicon 结果。AUTO-13 在 [#969](https://github.com/YanChao001/serial-workbench/pull/969) 独立复验连接包崩溃重装。
+
 **待验分支。** `test/windows-usb-reconnect` 的 `beb155ed` 已完成 Windows 本地编译、65 项 Host 测试和 31 项工作流测试。待获准推送后在一次性 Windows x64 环境运行 `windows-usb-serial`，核对持口移除、同身份重连和旧代拒发，保留原生与模拟结果的区别。
 
 1. 按[单任务流程](./conventions.md#主工作区与单任务)核对当前分支、未提交改动和 CI 候选。对照[首发范围](#首发范围与平台决策)确定入口、平台和验收条件。

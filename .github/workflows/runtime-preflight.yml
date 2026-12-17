@@ -827,6 +827,7 @@ jobs:
           node scripts/test-http-push-host.mjs 2>&1 | tee artifacts/runtime-preflight/remote-serial-http-push.log || failed=1
           check_case tcp dispatch::tests::native_node_bundled_tcp_opens_both_roles_and_sends_exact_bytes --lib || failed=1
           check_case tcp-listen node_transport::native_node_dynamic_transport_listens_for_one_peer_per_generation --test client_parity || failed=1
+          check_case tcp-owner-exit node_transport::native_node_dynamic_transport_owner_exit_preserves_unknown_tx --test client_parity || failed=1
           check_case rfc2217 node_transport::native_node_dynamic_transport_bundled_rfc2217_requires_confirmed_serial_settings --test client_parity || failed=1
           check_case websocket node_transport::native_node_dynamic_transport_opens_bundled_websocket_and_preserves_frames --test client_parity || failed=1
           cargo clippy --locked -p serial-workbench-host --all-targets -- -D warnings \

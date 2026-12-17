@@ -128,7 +128,9 @@ AUTO-13 的只读视图使用 `pnpm test:ui e2e/browser/plugin-view.spec.ts e2e/
 
 [SDK 异常回收](../../e2e/browser/chart-view.spec.ts)使用只显示错误的第三方视图，先确认它读到 `configuration_trial` 会话快照。分别在空闲时切换语言让回调抛错，以及在派生页确认前让异步回调失败。两种情况都应在确认超时前发出一次 `VIEW_STOPPED`，10.5 秒后不再拉取，仍可查看错误。
 
-[连接扩展断连](../../crates/host/src/capture/final_fix_tests.rs)用 `cargo test --locked -p serial-workbench-host --lib -- plugin_disconnect_during_write backend_fault_ --test-threads=1` 复验。受控对端经插件数据通道收到全部 5 字节后不回执即断开。核对 Host 回执与磁盘回读均为全范围未知，操作去重、旧代拒发、录制失败且前缀可恢复，读取预算归还。重开使用虚拟回环，新代发送成功，原操作仍为未知。另测断连与停录顺序、预留回收及普通订阅立即结束。已安装 Node 包崩溃、卸载与重新激活另验。
+[连接扩展断连](../../crates/host/src/capture/final_fix_tests.rs)用 `cargo test --locked -p serial-workbench-host --lib -- plugin_disconnect_during_write backend_fault_ --test-threads=1` 复验。受控对端经插件数据通道收到全部 5 字节后不回执即断开。核对 Host 回执与磁盘回读均为全范围未知，操作去重、旧代拒发、录制失败且前缀可恢复，读取预算归还。重开使用虚拟回环，新代发送成功，原操作仍为未知。另测断连与停录顺序、预留回收及普通订阅立即结束。已安装包另用 `remote-serial` 的 `tcp-owner-exit` 验证。
+
+[连接包崩溃后重装](../../crates/host/tests/client_parity/node_transport.rs)使用独立测试配置。TCP 对端收到 4 字节后，插件进程在回执前退出。先确认设备消失、旧入口拒绝打开，再停用占用共享运行时的测试包并卸载故障包。仅解除测试故障，重新安装同一摘要的归档，重新确认执行并启用。核对设备和会话 ID 沿用、代次递增，旧代拒发，新代授权前拒读写。授权后核对 7 字节往返、Raw 来源和关闭重开，并回查原操作的未知区间未变。以 `remote-serial-tcp-owner-exit.log` 的单项通过和对端实收为准。
 
 「串口监听」通过公开 SDK 提供所选串口的只读收发视图。以同一候选的桌面、Host、CLI 和 MCP 在独立 profile 验收，真实窗口遵守[桌面边界](../testing.md#桌面边界)。收据记录包摘要、Host、会话代次和 Virtual 输入的字节范围及摘要。
 
