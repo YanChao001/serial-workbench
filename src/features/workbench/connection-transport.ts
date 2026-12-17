@@ -110,6 +110,24 @@ export function transportFormFor(device?: DeviceDescriptor) {
   );
 }
 
+// A mapped SPP port is a normal system serial port. Only the user knows its pairing.
+export function wirelessRoutes(devices: readonly DeviceDescriptor[]) {
+  const ports: DeviceDescriptor[] = [];
+  const adapters: {
+    device: DeviceDescriptor;
+    title: "workbench.wireless.tcp" | "bleSim.title";
+  }[] = [];
+  for (const device of devices) {
+    if (device.fingerprint.transport === "serial") ports.push(device);
+    const provider = transportFormFor(device)?.provider;
+    if (provider === builtinTcpProviderId)
+      adapters.push({ device, title: "workbench.wireless.tcp" });
+    if (provider === bleProviderId)
+      adapters.push({ device, title: "bleSim.title" });
+  }
+  return { ports, adapters };
+}
+
 export function hasSerialSettings(device?: DeviceDescriptor) {
   if (!device) return true;
   const kind = device.fingerprint.transport;
