@@ -390,7 +390,6 @@ try {
     name: packageName,
     exact: true,
   });
-  const details = namedDialogs.filter({ has: open });
   const dialog = namedDialogs.filter({
     has: page.getByRole("combobox", { name: languageLabel }),
   });
@@ -689,24 +688,34 @@ try {
     await expectCommand("CHART_COMPLETED");
   }
   terminal.phase = "read-workbench-after-close";
-  const workbenchReadCount = workbenchReads.length;
-  await details.getByRole("button", { name: /^(Close|关闭)$/ }).click();
-  await expect(details).toHaveCount(0, wait);
-  await expect(open).toHaveCount(0, wait);
-  await installedPackage.click();
-  await expect(open).toBeEnabled(wait);
-  await expect
-    .poll(() => {
-      return (
-        !workbenchSocket.closed &&
-        workbenchReads.slice(workbenchReadCount).includes(workbenchSocket)
+  async function reopenDetails(revoked) {
+    await expect(namedDialogs).toHaveCount(1, wait);
+    await namedDialogs.getByRole("button", { name: /^(Close|关闭)$/ }).click();
+    await expect(namedDialogs).toHaveCount(0, wait);
+    if (revoked)
+      await expect(installedPackage).toContainText(
+        /Needs your approval|等待授权/,
+        wait,
       );
-    }, wait)
-    .toBe(true);
-  terminal.workbenchAfterClose = {
-    actionId: "node.packages.detailsRead",
-    controlSocket: workbenchSocket.id,
-  };
+    const before = workbenchReads.length;
+    await installedPackage.click();
+    await expect(namedDialogs).toHaveCount(1, wait);
+    await expect
+      .poll(
+        () =>
+          !workbenchSocket.closed &&
+          workbenchReads.slice(before).includes(workbenchSocket),
+        wait,
+      )
+      .toBe(true);
+    if (revoked) await expect(open).toHaveCount(0, wait);
+    else await expect(open).toBeEnabled(wait);
+    return {
+      actionId: "node.packages.detailsRead",
+      controlSocket: workbenchSocket.id,
+    };
+  }
+  terminal.workbenchAfterClose = await reopenDetails(false);
   if (!chart) {
     announce("VIEW_CLOSED");
     await expectCommand("SECOND_MARKER_WRITTEN");
@@ -745,10 +754,10 @@ try {
   await expectCommand("EXECUTION_TRUST_REVOKED");
   await expect(iframe).toHaveCount(0, wait);
   await verifyViewCleanup(secondReader);
-  if (chart) {
-    await expect(open).toHaveCount(0, wait);
-    assert.equal(workbenchSocket.closed, false);
-  }
+  await expect(dialog).toHaveCount(0, wait);
+  await expect(open).toHaveCount(0, wait);
+  terminal.phase = "read-workbench-after-revoke";
+  terminal.workbenchAfterRevoke = await reopenDetails(true);
   announce("VIEW_RETIRED");
   terminal.phase = "done";
 } catch (error) {
