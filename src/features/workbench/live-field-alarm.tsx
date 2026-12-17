@@ -386,6 +386,12 @@ export function useLiveFieldAlarm(
                 · RX [{event.byteStart}, {event.byteEnd}) B ·{" "}
                 {t("workbench.alarm.source")} [{event.eventStart},{" "}
                 {event.eventEnd})
+                <span className="block text-muted-foreground">
+                  {t("workbench.captureProvenance.received")}{" "}
+                  <time dateTime={event.source.time.receivedWallTime}>
+                    {event.source.time.receivedWallTime}
+                  </time>
+                </span>
                 {alert?.index === event.index &&
                   (running || alert.status !== "requesting") && (
                     <p>{t(`ruleTrigger.backgroundAlert.${alert.status}`)}</p>

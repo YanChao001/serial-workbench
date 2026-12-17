@@ -106,6 +106,24 @@ function fixture(background: boolean) {
           total,
           events: [
             {
+              source: {
+                hostId: "host",
+                instanceEpoch: "1",
+                sessionId: "session",
+                sessionEpoch: "2",
+                configurationRevision: "1",
+                eventSeq: "2",
+                time: {
+                  clockId: "clock",
+                  sourceMonoNs: "5",
+                  receivedWallTime: "2026-12-01T00:00:00Z",
+                  precision: {
+                    source: "host_read",
+                    resolutionNs: "1",
+                    syncMethod: "none",
+                  },
+                },
+              },
               index: total,
               active,
               value: active ? 12 : 7,

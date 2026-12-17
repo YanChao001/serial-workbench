@@ -651,6 +651,10 @@ test("live field chart rolls two million-point channels under an independent Raw
   const voltage = chart.getByRole("img", { name: "Live trace for voltage" });
   await expect(voltage).toHaveClass(/text-destructive/);
   await expect(alarms.first()).toContainText("RX [24012, 24016) B");
+  await expect(alarms.first().locator("time")).toHaveAttribute(
+    "datetime",
+    anchorEvent.time.receivedWallTime,
+  );
   await releaseAlarm(5);
   await expect(alarms).toHaveCount(2);
   await expect(alarms.first()).toContainText(/Recovered.*voltage.*\b6\b/);
@@ -674,6 +678,15 @@ test("live field chart rolls two million-point channels under an independent Raw
     events: [
       {
         index: 6003,
+        source: {
+          hostId,
+          instanceEpoch: anchorEvent.instanceEpoch,
+          sessionId,
+          sessionEpoch,
+          configurationRevision: anchorEvent.configurationRevision,
+          eventSeq: "6",
+          time: { ...anchorEvent.time, sourceMonoNs: "6" },
+        },
         active: true,
         value: 12,
         byteStart: "24012",
@@ -683,6 +696,7 @@ test("live field chart rolls two million-point channels under an independent Raw
       },
       {
         index: 6007,
+        source: { eventSeq: "7", time: { sourceMonoNs: "7" } },
         active: false,
         value: 6,
         byteStart: "24028",

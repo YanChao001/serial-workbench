@@ -116,9 +116,11 @@ it("arms after the historical cursor and attributes a split crossing to its exac
         byteEnd: String(origin + 20n),
         eventStart: "8",
         eventEnd: "10",
+        source: event("9"),
       },
     ],
   });
+  expect(raised?.events[0]?.source).toEqual(event("9"));
   // 落在滞回区间内的点打断连续恢复。
   expect(
     chart.push([rx("10", 20, voltages(12, 8, 9, 8))], 7n).alarm,
@@ -128,7 +130,7 @@ it("arms after the historical cursor and attributes a split crossing to its exac
     active: false,
     total: 2,
     events: [
-      { active: false, value: 8, index: 9 },
+      { active: false, value: 8, index: 9, source: event("11") },
       { active: true, index: 4 },
     ],
   });

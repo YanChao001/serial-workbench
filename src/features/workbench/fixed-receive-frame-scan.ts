@@ -1,3 +1,4 @@
+import type { RawEvent } from "@serial-workbench/contracts";
 import type { HistoryStreamItem } from "@/lib/receive-history";
 import { streamSourceKey } from "@/lib/stream-source";
 import { parseU64, U64_MAX } from "@/lib/u64";
@@ -32,7 +33,7 @@ export function createFixedReceiveScan(
     byteLimit = Number.MAX_SAFE_INTEGER,
     endByte,
   }: ScanOptions,
-  onFrame: (frame: CompletedReceiveFrame) => void,
+  onFrame: (frame: CompletedReceiveFrame, lastEvent: RawEvent) => void,
 ) {
   const frame = new Uint8Array(width);
   const span = BigInt(width);
@@ -171,15 +172,18 @@ export function createFixedReceiveScan(
       frame[filled++] = data[index]!;
       consumed++;
       if (filled === width) {
-        onFrame({
-          bytes: frame,
-          byteStart,
-          eventStart,
-          eventEnd: seq + 1n,
-          firstRecord,
-          lastRecord: recordOrdinal,
-          breakBefore,
-        });
+        onFrame(
+          {
+            bytes: frame,
+            byteStart,
+            eventStart,
+            eventEnd: seq + 1n,
+            firstRecord,
+            lastRecord: recordOrdinal,
+            breakBefore,
+          },
+          event,
+        );
         filled = 0;
         emitted++;
         breakBefore = false;

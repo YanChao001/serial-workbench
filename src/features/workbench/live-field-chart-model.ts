@@ -16,6 +16,16 @@ export const liveChartChannelLimit = 4;
 export const liveChartWindow = 4096;
 
 export type AlarmEvent = {
+  source: Pick<
+    RawEvent,
+    | "hostId"
+    | "instanceEpoch"
+    | "sessionId"
+    | "sessionEpoch"
+    | "configurationRevision"
+    | "eventSeq"
+    | "time"
+  >;
   active: boolean;
   value: number;
   index: number;
@@ -116,7 +126,7 @@ export function createLiveChart(input: LiveChartInput) {
 
   const scanner = createFixedReceiveScan(
     { sourceKey: input.sourceKey, anchor, width },
-    ({ bytes, byteStart, eventStart, eventEnd, breakBefore }) => {
+    ({ bytes, byteStart, eventStart, eventEnd, breakBefore }, lastEvent) => {
       const slot = total % liveChartCapacity;
       offsets[slot] = byteStart;
       firstEvents[slot] = BigInt(eventStart);
@@ -128,7 +138,26 @@ export function createLiveChart(input: LiveChartInput) {
         const active = monitor(value, breakBefore);
         if (active !== undefined) {
           transitions++;
+          // 同一 RX 可补齐多帧。只保留触发或恢复时的来源，不持有原始数据块。
+          const {
+            hostId,
+            instanceEpoch,
+            sessionId,
+            sessionEpoch,
+            configurationRevision,
+            eventSeq,
+            time,
+          } = lastEvent;
           recent.unshift({
+            source: {
+              hostId,
+              instanceEpoch,
+              sessionId,
+              sessionEpoch,
+              configurationRevision,
+              eventSeq,
+              time,
+            },
             active,
             value,
             index: total,
