@@ -24,6 +24,11 @@ import type {
 } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
 import { formatByteSize, formatElapsedTime } from "./metric-format";
+import {
+  SeriesExport,
+  seriesTotals,
+  type LoopbackSeries,
+} from "./loopback-series";
 import { reviewLoopback } from "./loopback-review";
 
 export const loopbackAction = "swb.builtin.automation.loopback";
@@ -218,15 +223,6 @@ async function readResult(
 }
 
 type Result = Awaited<ReturnType<typeof readResult>>;
-type Round = Pick<
-  Result,
-  | "runTag"
-  | "sentBytes"
-  | "comparedBits"
-  | "bitErrors"
-  | "latencyMs"
-  | "throughputBytesPerSecond"
-> & { elapsedMs: number };
 const maxRounds = 100;
 const maxInterval = 3600;
 
@@ -245,7 +241,7 @@ export function LoopbackTool({
   const [waitingRound, setWaitingRound] = useState<number>();
   const intervalRequest = useRef<AbortController | null>(null);
   const [roundDraft, setRoundDraft] = useState("1");
-  const [series, setSeries] = useState<{ total: number; rows: Round[] }>();
+  const [series, setSeries] = useState<LoopbackSeries>();
   const [samples, setSamples] = useState<Record<string, string>>({});
   const sampleRequest = useRef<AbortController | null>(null);
   const [running, setRunning] = useState(false);
@@ -402,6 +398,7 @@ export function LoopbackTool({
     value === null ? t("loopback.notMeasured") : formatter.format(value);
 
   const incompleteSeries = series && series.rows.length < series.total;
+  const totals = seriesTotals(series?.rows ?? []);
   const readings = Object.values(samples);
   const peak = readings.reduce<string | undefined>(
     (max, value) =>
@@ -422,7 +419,11 @@ export function LoopbackTool({
     setInterrupting(false);
     setRunning(true);
     const startedAt = performance.now();
-    const rows: Round[] = [];
+    const plan = {
+      total: rounds,
+      settings: { ...settings, intervalSeconds: interval },
+    };
+    const rows: LoopbackSeries["rows"] = [];
     const ids = new Set<string>();
     let readMetrics = access.metrics;
     // Only one observation in flight. A slow Host must never delay the next write.
@@ -462,7 +463,7 @@ export function LoopbackTool({
           sampleRequest.current?.abort();
           sampleRequest.current = null;
           setSamples({});
-          setSeries(rounds > 1 ? { total: rounds, rows: [] } : undefined);
+          setSeries(rounds > 1 ? { ...plan, rows: [] } : undefined);
         }
         setResult(undefined);
         setSubmitted(accepted);
@@ -503,6 +504,7 @@ export function LoopbackTool({
             "Inconsistent loopback series report",
           );
         rows.push({
+          operationId: accepted.operationId,
           elapsedMs: Math.floor(performance.now() - startedAt),
           runTag,
           sentBytes,
@@ -511,7 +513,7 @@ export function LoopbackTool({
           latencyMs,
           throughputBytesPerSecond,
         });
-        setSeries({ total: rounds, rows: [...rows] });
+        setSeries({ ...plan, rows: [...rows] });
         void sampleMemory(runTag);
         if (stopRequested.current) break;
         if (interval && round + 1 < rounds) {
@@ -702,15 +704,9 @@ export function LoopbackTool({
               <details>
                 <summary className="cursor-pointer">
                   {t("loopback.roundSummary", {
-                    bytes: series.rows.reduce((n, row) => n + row.sentBytes, 0),
-                    errors: series.rows.reduce(
-                      (n, row) => n + row.bitErrors,
-                      0,
-                    ),
-                    bits: series.rows.reduce(
-                      (n, row) => n + row.comparedBits,
-                      0,
-                    ),
+                    bytes: totals.sentBytes,
+                    errors: totals.bitErrors,
+                    bits: totals.comparedBits,
                   })}
                 </summary>
                 <ol
@@ -740,6 +736,9 @@ export function LoopbackTool({
                   ))}
                 </ol>
               </details>
+            )}
+            {!busy && series.rows.length > 0 && (
+              <SeriesExport series={series} totals={totals} samples={samples} />
             )}
           </div>
         )}

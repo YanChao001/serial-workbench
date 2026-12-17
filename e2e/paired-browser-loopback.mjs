@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { chromium, expect } from "@playwright/test";
@@ -145,6 +145,36 @@ try {
   for (const bytes of memory) {
     if (bytes !== null) assert.ok(BigInt(bytes) > 0n);
   }
+  const download = page.waitForEvent("download");
+  await tool.getByRole("button", { name: "Export rounds (JSON)" }).click();
+  const file = await download;
+  assert.equal(file.suggestedFilename(), "loopback-series.json");
+  const content = await readFile(await file.path(), "utf8");
+  const exported = JSON.parse(content);
+  assert.equal(exported.complete, true);
+  assert.equal(exported.plannedRounds, total);
+  assert.equal(exported.completedRounds, total);
+  assert.equal(exported.settings.intervalSeconds, intervalSeconds);
+  assert.deepEqual(exported.totals, {
+    sentBytes: total * 256,
+    comparedBits: total * 1536,
+    bitErrors: 0,
+  });
+  assert.deepEqual(
+    exported.rounds.map((row) => row.runTag),
+    runTags,
+  );
+  assert.equal(
+    new Set(exported.rounds.map((row) => row.operationId)).size,
+    total,
+  );
+  for (const [index, row] of exported.rounds.entries()) {
+    assert.equal(Math.floor(row.elapsedMs / 1000), elapsedSeconds[index]);
+    if (memory[index] !== null) assert.equal(row.rssBytes, memory[index]);
+  }
+  await writeFile(join(output, "loopback-series.json"), content, {
+    flag: "wx",
+  });
   assert.equal(calls.length, total);
   assert.equal(new Set(calls.map((call) => call.requestId)).size, total);
   let cursor = 0n;

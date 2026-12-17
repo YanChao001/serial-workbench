@@ -2585,6 +2585,8 @@ export const en = {
   "loopback.seriesHint":
     "Each round starts after the previous report is verified. Closing this panel prevents further rounds. An accepted test can still finish.",
   "loopback.roundProgress": "Rounds completed {done} / {total}",
+  "loopback.exportRounds": "Export rounds (JSON)",
+  "loopback.exportFailed": "Could not export the test results.",
   "loopback.roundSummary":
     "Completed rounds · {bytes} B sent · {errors} / {bits} bit errors",
   "loopback.memoryTrend":
