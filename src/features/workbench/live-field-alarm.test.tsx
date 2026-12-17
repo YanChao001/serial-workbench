@@ -9,13 +9,14 @@ import { afterEach, expect, it, vi } from "vitest";
 import { useState } from "react";
 import { DEFAULT_SETTINGS } from "@/lib/settings-model";
 import { SettingsContext } from "@/providers/settings-context";
-import { presentBackgroundRuleAlert } from "@/lib/tauri";
+import { presentBackgroundRuleAlert, saveTextExport } from "@/lib/tauri";
 import { useLiveFieldAlarm } from "./live-field-alarm";
 import type { AlarmSnapshot } from "./live-field-chart-model";
 
 vi.mock("@/lib/tauri", () => ({
   isTauri: () => true,
   presentBackgroundRuleAlert: vi.fn(),
+  saveTextExport: vi.fn(),
 }));
 vi.mock("@/providers/i18n", async () => {
   const { createTranslator } = await import("@/i18n/translate");
@@ -45,6 +46,7 @@ function fixture(background: boolean) {
   let fields = ["voltage", "current"];
   const owner = new AbortController();
   let publish: ((snapshot: AlarmSnapshot) => void) | undefined;
+  let retained: AlarmSnapshot["events"] = [];
   function Panel() {
     const [running, setRunning] = useState(false);
     const alarm = useLiveFieldAlarm(fields, running, [
@@ -99,42 +101,38 @@ function fixture(background: boolean) {
       rerender(panel(background));
     },
     setBackground: (enabled: boolean) => rerender(panel(enabled)),
-    send(total: number, active: boolean) {
-      act(() =>
-        publish?.({
-          active,
-          total,
-          events: [
-            {
-              source: {
-                hostId: "host",
-                instanceEpoch: "1",
-                sessionId: "session",
-                sessionEpoch: "2",
-                configurationRevision: "1",
-                eventSeq: "2",
-                time: {
-                  clockId: "clock",
-                  sourceMonoNs: "5",
-                  receivedWallTime: "2026-12-01T00:00:00Z",
-                  precision: {
-                    source: "host_read",
-                    resolutionNs: "1",
-                    syncMethod: "none",
-                  },
-                },
+    send(total: number, active: boolean, keepHistory = false) {
+      retained = [
+        {
+          source: {
+            hostId: "host",
+            instanceEpoch: "1",
+            sessionId: "session",
+            sessionEpoch: "2",
+            configurationRevision: "1",
+            eventSeq: "2",
+            time: {
+              clockId: "clock",
+              sourceMonoNs: "5",
+              receivedWallTime: "2026-12-01T00:00:00Z",
+              precision: {
+                source: "host_read",
+                resolutionNs: "1",
+                syncMethod: "none",
               },
-              index: total,
-              active,
-              value: active ? 12 : 7,
-              eventStart: "2",
-              eventEnd: "3",
-              byteStart: "10",
-              byteEnd: "12",
             },
-          ],
-        }),
-      );
+          },
+          index: total,
+          active,
+          value: active ? 12 : 7,
+          eventStart: "2",
+          eventEnd: "3",
+          byteStart: "10",
+          byteEnd: "12",
+        },
+        ...(keepHistory ? retained : []),
+      ];
+      act(() => publish?.({ active, total, events: retained }));
     },
   };
 }
@@ -302,6 +300,43 @@ it("uses the sampled event for a single tray request, keeps logging and drops la
   ).not.toBeInTheDocument();
   send(4, false);
   expect(screen.getByRole("listitem")).toHaveTextContent("Frame 4");
+});
+
+it("keeps separate tray outcomes on retained events and snapshots them in export order", async () => {
+  const clock = vi.spyOn(performance, "now").mockReturnValue(1);
+  vi.mocked(presentBackgroundRuleAlert)
+    .mockResolvedValueOnce(true)
+    .mockRejectedValueOnce(new Error("unavailable"));
+  vi.mocked(saveTextExport).mockResolvedValueOnce(null);
+  const { start, send } = fixture(true);
+  fireEvent.click(screen.getByRole("checkbox", { name: /Tray notification/ }));
+  fireEvent.click(start);
+  await act(async () => send(1, true));
+  send(2, false, true);
+  clock.mockReturnValue(5001);
+  await act(async () => send(3, true, true));
+  const rows = screen.getAllByRole("listitem");
+  expect(rows[0]).toHaveTextContent("System notification unavailable.");
+  expect(rows[1]).not.toHaveTextContent("notification");
+  expect(rows[2]).toHaveTextContent("System notification requested.");
+  await act(async () => {
+    fireEvent.click(
+      screen.getByRole("button", { name: "Export alarm events" }),
+    );
+  });
+  const report = JSON.parse(vi.mocked(saveTextExport).mock.calls[0]![1]) as {
+    events: { index: number; trayNotification?: string }[];
+  };
+  expect(
+    report.events.map(({ index, trayNotification }) => [
+      index,
+      trayNotification,
+    ]),
+  ).toEqual([
+    [1, "submitted"],
+    [2, undefined],
+    [3, "unavailable"],
+  ]);
 });
 
 it("attaches the submission result to the triggering sample and limits repeat requests", async () => {
