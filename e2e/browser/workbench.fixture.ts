@@ -183,6 +183,7 @@ export type WorkbenchFixture = {
   setLanCaptureStorage: (
     storage: CaptureStatusResult["summary"]["storage"],
   ) => void;
+  terminalActions?: string[];
   copiedLanInfo: string[];
   emitSharedActivity: (items: unknown[]) => number;
   setSharedConnectionAvailable: (available: boolean) => number;
@@ -2112,6 +2113,14 @@ export async function seedWorkbenchFixture(
         },
         unregisterCallback: (id: number) => callbacks.delete(id),
         async invoke(command: string, args: Record<string, unknown> = {}) {
+          if (
+            fixture.terminalActions &&
+            command !== "save_workspace_route" &&
+            /^(plugin:(clipboard-manager|opener|dialog|fs)\||(?:host_)?(?:save|export)_)/.test(
+              command,
+            )
+          )
+            fixture.terminalActions.push(command);
           if (command === "host_script_debug") {
             const unavailable = {
               code: "SCRIPT_DEBUG_UNAVAILABLE",

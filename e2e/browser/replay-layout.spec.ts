@@ -1,4 +1,9 @@
 /// <reference lib="dom" />
+import {
+  observeTerminalEffects,
+  expectNoTerminalEffects,
+  recordedRequests,
+} from "./terminal-effects";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
@@ -37,7 +42,8 @@ test("replay preserves terminal colors while keeping recorded links in the data 
   const bytes = Buffer.from(
     "\x1b]8;;https://example.invalid/replay\x07\x1b[32m" +
       label +
-      "\x1b[0m\x1b]8;;\x07",
+      "\x1b[0m\x1b]8;;\x07" +
+      recordedRequests,
   );
   await seedWorkbenchFixture(page, {
     language: "en",
@@ -74,6 +80,7 @@ test("replay preserves terminal colors while keeping recorded links in the data 
     },
   });
   await page.goto("./#/");
+  await observeTerminalEffects(page);
   await expect(page.locator(".workbench")).toBeVisible();
   await page.evaluate(() => window.workbenchFixture.releaseHost());
   await page.getByRole("button", { name: "Activity", exact: true }).click();
@@ -103,12 +110,7 @@ test("replay preserves terminal colors while keeping recorded links in the data 
   const bounds = await cell.boundingBox();
   if (!bounds) throw new Error("Missing recorded terminal cell");
   await page.mouse.click(bounds.x + 3, bounds.y + 4);
-  expect(
-    await page.evaluate(() => window.workbenchFixture.openedExternalLinks),
-  ).toEqual([]);
-  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
-    [],
-  );
+  await expectNoTerminalEffects(page);
   await ansi.screenshot({ path: info.outputPath("replay-ansi.png") });
 });
 

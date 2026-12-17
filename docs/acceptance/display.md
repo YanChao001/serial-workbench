@@ -119,13 +119,13 @@ Linux 同一用例通过 [PTY 夹具](../../scripts/fixtures/ansi-size-peer.py)�
 
 实时与历史记录都沿用工作台的 ANSI 和 HEX 入口。夹具使用合成字节，在正常窗口和窄窗口核对显示、滚动范围、可见焦点与原始内容。实时 OSC 8 只在用户主动激活后通过宿主 HTTP(S) 策略。相同记录出现在录制标签和回放时保留文字与颜色，终端链接列表和链接激活动作都关闭。查看录制的 HEX 或原始字节时，控制指令仍可按数据读取。
 
-检查终端收包期间原生或浏览器剪贴板、外链、文件保存和发送都没有新增调用。显式保存彩色快照时只写渲染文字与 SGR 颜色，显式复制继续复用已有剪贴板授权。窗口宽窄验证沿用现有工作台布局与控件，历史标签保持原展示位置。
+在录制尾部和回放中混入 OSC 52 读写、OSC 1337 文件请求和 CSI 查询。与实时接收一样，检查浏览器剪贴板及原生调用测试入口、外链、文件保存和发送均无新增动作。切换标签的路由持久化单独处理。显式保存彩色快照时只写渲染文字与 SGR 颜色，显式复制继续复用已有剪贴板授权。窗口宽窄验证沿用现有工作台布局与控件，历史标签保持原展示位置。
 
 ```sh
 pnpm test:ui e2e/browser/ansi-interactions.spec.ts e2e/browser/ansi-screen.spec.ts e2e/browser/capture-tail.spec.ts e2e/browser/replay-layout.spec.ts --workers=1
 ```
 
-本机无头 Chromium 的 24 项用例通过，包含 420×640 的录制尾部和 1240×760 的录制回放。覆盖生产界面和宿主动作的测试接线。四目标候选、实际 WebView 外链和剪贴板及正式安装另按适用环境复验。 [桌面边界](../testing.md#桌面边界)
+[软件验收](https://github.com/YanChao001/serial-workbench/pull/876)覆盖 Windows 无头 Chromium 420×640 的录制尾部、1240×760 的录制回放和实时终端。主动保存只收到一次文本导出调用。运行 `cargo test --locked -p serial-workbench-host --test capture_api_host replay_search_host::imported_terminal_sequences_preserve_bytes_without_granting_access -- --exact` 验证外部 SWBC。即使 RX 声明本机身份、观察者 ID 和权限，观察者仍需显式获得来源读取权，授权后读出的原始字节与导入内容一致。实际 WebView、四目标和安装环境另按[桌面边界](../testing.md#桌面边界)复验。
 
 ## 状态栏与运行状态（UX-06）
 

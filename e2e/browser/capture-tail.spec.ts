@@ -1,4 +1,9 @@
 /// <reference lib="dom" />
+import {
+  observeTerminalEffects,
+  expectNoTerminalEffects,
+  recordedRequests,
+} from "./terminal-effects";
 import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { defaults } from "./json-fixtures";
 import { readFile, writeFile } from "node:fs/promises";
@@ -402,7 +407,8 @@ test("recording tail renders OSC 8 labels and colors as inert data in a narrow w
   const text =
     "\x1b]8;;https://example.invalid/tail\x07\x1b[32m" +
     label +
-    "\x1b[0m\x1b]8;;\x07";
+    "\x1b[0m\x1b]8;;\x07" +
+    recordedRequests;
   const saved = tail(refA, text);
   saved.records = saved.records.slice(0, 1);
   await seedWorkbenchFixture(page, {
@@ -412,6 +418,7 @@ test("recording tail renders OSC 8 labels and colors as inert data in a narrow w
     captureTails: { results: { [refA.id]: saved } },
   });
   await page.goto("./#/");
+  await observeTerminalEffects(page);
   await recording(page, 1).click();
   const view = panel(page);
   await expect(view.getByRole("log")).toContainText(label);
@@ -459,9 +466,7 @@ test("recording tail renders OSC 8 labels and colors as inert data in a narrow w
   const bounds = await cell.boundingBox();
   if (!bounds) throw new Error("Missing recorded terminal cell");
   await page.mouse.click(bounds.x + 3, bounds.y + 4);
-  expect(
-    await page.evaluate(() => window.workbenchFixture.openedExternalLinks),
-  ).toEqual([]);
+  await expectNoTerminalEffects(page);
   await ansi.screenshot({ path: info.outputPath("recorded-ansi.png") });
 });
 
