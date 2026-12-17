@@ -567,6 +567,30 @@ test("the open device library follows unplug, recovery and replug in place", asy
   await expect(unplugged).toBeVisible();
   await expect(kept).toHaveAttribute("aria-pressed", "true");
   expect(await panel.boundingBox()).toEqual(before);
+  await kept.press("ArrowUp");
+  await expect(unplugged).toBeFocused();
+  await unplugged.press("ArrowDown");
+  await expect(kept).toBeFocused();
+  await page.evaluate(
+    (devices) => window.workbenchFixture.publishDeviceDirectory(devices),
+    [replugged],
+  );
+  await expect(kept).toHaveCount(0);
+  await expect(search).toBeFocused();
+  await search.press("ArrowDown");
+  await expect(unplugged).toBeFocused();
+  await page.evaluate(() => window.workbenchFixture.publishDeviceDirectory([]));
+  await expect(unplugged).toHaveCount(0);
+  await expect(search).toBeFocused();
+  await page.evaluate(
+    (devices) => window.workbenchFixture.publishDeviceDirectory(devices),
+    [second, replugged],
+  );
+  await expect(kept).toBeVisible();
+  await expect(search).toBeFocused();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectRequests),
+  ).toEqual([]);
   const observed = await page.evaluate(() => ({
     enumerations: window.workbenchFixture.hostQueries.filter(
       (action) => action === "device.refresh",

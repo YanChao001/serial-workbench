@@ -231,6 +231,26 @@ it("distinguishes same-name ports across Hosts and preserves the exact selection
   ).toBeVisible();
 });
 
+it("returns focus only when the focused device disappears", () => {
+  const first = device();
+  const second = device("device-b");
+  const panel = (devices: (typeof first)[]) => (
+    <DeviceLibrary devices={devices} labels={deviceLabels} />
+  );
+  const { rerender } = render(panel([first, second]));
+  const search = screen.getByRole("searchbox");
+  const button = screen.getByRole("button", { name: "COM9" });
+  button.focus();
+  rerender(panel([first]));
+  expect(button).toHaveFocus();
+  rerender(panel([second]));
+  expect(search).toHaveFocus();
+  fireEvent.change(search, { target: { value: "COM" } });
+  rerender(panel([first, second]));
+  expect(search).toHaveFocus();
+  expect(search).toHaveValue("COM");
+});
+
 it("filters the online list by combined identity fields without switching the saved selection", () => {
   const other = {
     ...device("device-b"),

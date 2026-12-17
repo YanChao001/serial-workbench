@@ -247,10 +247,20 @@ function LibraryContent({
   const selectedDevice =
     visibleDevices.find((device) => deviceKey(device) === activeDevice) ??
     visibleDevices[0];
+  const online = useRef<HTMLDivElement>(null);
+  const focusedDevice = useRef<HTMLElement | null>(null);
   const currentButton = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const inspectKey = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
+    // 设备消失时只接回已丢失的焦点，避免让下一台设备接收用户按键。
+    if (focusedDevice.current && !focusedDevice.current.isConnected) {
+      focusedDevice.current = null;
+      if (window.document.activeElement === window.document.body)
+        online.current
+          ?.querySelector<HTMLInputElement>('input[type="search"]')
+          ?.focus();
+    }
     if (!inspectKey.current) return;
     if (
       !devicesStale &&
@@ -544,7 +554,18 @@ function LibraryContent({
             {virtualPairs.content}
           </TabsContent>
         )}
-        <TabsContent value="online" className="workbench-device-browser">
+        <TabsContent
+          value="online"
+          className="workbench-device-browser"
+          ref={online}
+          onFocusCapture={({ target }) => {
+            focusedDevice.current =
+              target.closest(".workbench-device-list") ||
+              target === heading.current
+                ? target
+                : null;
+          }}
+        >
           <Input
             ref={keepFilterOpen}
             type="search"
