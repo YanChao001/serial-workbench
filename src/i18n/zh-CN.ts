@@ -2441,6 +2441,10 @@ export const zhCN = {
   "loopback.missingBytes": "末帧应答缺少 {bytes} B",
   "loopback.lateResponse": "末帧应答完整，但已超时",
   "loopback.seriesEnded": "连续测试提前结束，不再启动后续轮次。",
+  "loopback.stopOnBitError": "出现误码时，完成本轮后停止",
+  "loopback.previewLimit": "最多发送 {bytes} B。",
+  "loopback.bitErrorStop":
+    "第 {round} 轮检测到 {errors} 个误码，已停止后续轮次。",
   "loopback.preview": "将发送 {bytes} B。",
   "baudTrial.title": "在线波特率轮试",
   "baudTrial.hint":

@@ -2649,6 +2649,10 @@ export const en = {
   "loopback.missingBytes": "Last response short by {bytes} B",
   "loopback.lateResponse": "Full response received after the deadline",
   "loopback.seriesEnded": "Series ended early. No further rounds will start.",
+  "loopback.stopOnBitError": "Stop after the first round with bit errors",
+  "loopback.previewLimit": "The test will send up to {bytes} B.",
+  "loopback.bitErrorStop":
+    "Stopped after round {round} due to bit errors ({errors}).",
   "loopback.preview": "The test will send {bytes} B.",
   "baudTrial.title": "Try baud rates",
   "baudTrial.hint":

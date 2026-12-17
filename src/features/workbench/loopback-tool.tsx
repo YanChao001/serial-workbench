@@ -325,6 +325,7 @@ export function LoopbackTool({
   const [intervalDraft, setIntervalDraft] = useState("0");
   const [waitingRound, setWaitingRound] = useState<number>();
   const intervalRequest = useRef<AbortController | null>(null);
+  const [stopOnBitError, setStopOnBitError] = useState(false);
   const [roundDraft, setRoundDraft] = useState("1");
   const [series, setSeries] = useState<LoopbackSeries>();
   const [samples, setSamples] = useState<Record<string, string>>({});
@@ -506,7 +507,7 @@ export function LoopbackTool({
     const startedAt = performance.now();
     const plan = {
       total: rounds,
-      settings: { ...settings, intervalSeconds: interval },
+      settings: { ...settings, intervalSeconds: interval, stopOnBitError },
     };
     const rows: LoopbackSeries["rows"] = [];
     const ids = new Set<string>();
@@ -574,9 +575,18 @@ export function LoopbackTool({
           break;
         }
         rows.push(result.row);
-        setSeries({ ...plan, rows: [...rows] });
+        const stopForErrors =
+          !stopRequested.current &&
+          stopOnBitError &&
+          result.row.bitErrors > 0 &&
+          rows.length < rounds;
+        setSeries({
+          ...plan,
+          rows: [...rows],
+          stopReason: stopForErrors ? "bit_errors" : undefined,
+        });
         void sampleMemory(measured.runTag);
-        if (stopRequested.current) break;
+        if (stopRequested.current || stopForErrors) break;
         if (interval && round + 1 < rounds) {
           // 只取消轮间等待。已接纳的操作仍按原任务回执结算。
           const pause = new AbortController();
@@ -698,6 +708,16 @@ export function LoopbackTool({
             </label>
           )}
         </div>
+        {multiRound && (
+          <label className="flex items-start gap-2">
+            <Checkbox
+              checked={stopOnBitError}
+              onCheckedChange={(value) => setStopOnBitError(value === true)}
+              disabled={busy}
+            />
+            <span>{t("loopback.stopOnBitError")}</span>
+          </label>
+        )}
         {physical && (
           <label className="flex items-start gap-2">
             <Checkbox
@@ -727,9 +747,14 @@ export function LoopbackTool({
           <p role="status">{t("loopback.duration")}</p>
         ) : (
           <p>
-            {t("loopback.preview", {
-              bytes: settings.frameBytes * settings.count * rounds,
-            })}
+            {t(
+              multiRound && stopOnBitError
+                ? "loopback.previewLimit"
+                : "loopback.preview",
+              {
+                bytes: settings.frameBytes * settings.count * rounds,
+              },
+            )}
           </p>
         )}
         {multiRound && <p>{t("loopback.seriesHint")}</p>}
@@ -960,7 +985,14 @@ export function LoopbackTool({
         </p>
       )}
       {incompleteSeries && !running && (
-        <p role="status">{t("loopback.seriesEnded")}</p>
+        <p role="status">
+          {series.stopReason === "bit_errors"
+            ? t("loopback.bitErrorStop", {
+                round: series.rows.length,
+                errors: totals.bitErrors,
+              })
+            : t("loopback.seriesEnded")}
+        </p>
       )}
       {report && (!incompleteSeries || report.outcome !== "completed") && (
         <p role="status">{t(`loopback.outcome.${report.outcome}`)}</p>
