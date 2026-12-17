@@ -1,11 +1,12 @@
 import { loadMicroPython } from "@micropython/micropython-webassembly-pyscript";
-export async function runCodec(source, direction, bytes, url, stage) {
+export async function runCodec(source, direction, bytes, url, stage, setup) {
   const mp = await loadMicroPython({
     url,
     stdout: () => {},
     stderr: () => {},
     stdin: () => null,
   });
+  setup?.(mp);
   mp.runPython(source);
   stage?.("invoke");
   mp.globals.set("_input_hex", Buffer.from(bytes).toString("hex"));

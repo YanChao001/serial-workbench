@@ -60,6 +60,10 @@ async function fixture(t, source, pack = packageLuaCodec) {
     manifest.contributes.actions[0].outputSchema,
   );
   const bundle = await archive.file(info.main).async("nodebuffer");
+  assert.doesNotMatch(
+    bundle.toString("utf8"),
+    /_swb_pause|_swb_line|@lezer\/python/,
+  );
   if (pack === packagePythonCodec) {
     assert.match(bundle.toString(), /Damien P\. George/);
     await writeFile(
