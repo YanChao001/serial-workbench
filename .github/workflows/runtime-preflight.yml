@@ -1031,6 +1031,8 @@ jobs:
             artifacts/offline-installer/*.txt
             artifacts/offline-installer/*.sb
             artifacts/offline-installer/components.json
+            artifacts/offline-installer/desktop-notices.json
+            artifacts/windows-nsis-stage/desktop-notices.json
             artifacts/offline-installer/reference-*/signed-*.json
             artifacts/windows-nsis-stage/installer-layout.log
             artifacts/windows-nsis-stage/webview2.json

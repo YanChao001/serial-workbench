@@ -1528,6 +1528,21 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
   const offlineReferences = read("scripts/ci-offline-references.sh");
   const mac = read("scripts/ci-macos-offline-installer.sh");
   const linux = read("scripts/ci-linux-offline-installer.sh");
+  for (const [runner, resources, layout, folder] of [
+    [mac, "$installed/Contents/Resources", "dmg-copied", "offline-installer"],
+    [linux, "/usr/lib/$name", "deb-installed", "offline-installer"],
+    [offlineReferences, "$stage", "nsis-staged", "windows-nsis-stage"],
+  ]) {
+    assert.ok(
+      runner.includes(
+        'node scripts/ci-desktop-notices.mjs "' + resources + '"',
+      ),
+    );
+    assert.ok(runner.includes(layout + ' > "$output/desktop-notices.json"'));
+    assert.ok(
+      runtime.includes("artifacts/" + folder + "/desktop-notices.json"),
+    );
+  }
   for (const [runner, enable] of [
     [mac, '(remote ip4 "localhost:*")'],
     [linux, "ip link set lo up"],
