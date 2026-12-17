@@ -470,7 +470,36 @@ impl AuthService {
         target: &Target,
         writable: bool,
     ) -> HostResult<AuthenticatedActor> {
+        self.register_bridge_scope(
+            operator,
+            super::SerialBridgePeer::new(target.clone(), writable),
+        )
+    }
+
+    pub(crate) fn register_serial_link(
+        &self,
+        operator: &AuthenticatedActor,
+        first: Target,
+        second: Target,
+    ) -> HostResult<[AuthenticatedActor; 2]> {
+        if first.id == second.id {
+            return Err(invalid());
+        }
+        let left = super::SerialBridgePeer::new(first, true);
+        let right = left.paired(second);
+        Ok([
+            self.register_bridge_scope(operator, left)?,
+            self.register_bridge_scope(operator, right)?,
+        ])
+    }
+
+    fn register_bridge_scope(
+        &self,
+        operator: &AuthenticatedActor,
+        peer: super::SerialBridgePeer,
+    ) -> HostResult<AuthenticatedActor> {
         self.require_control(operator)?;
+        let target = peer.target();
         target.validate()?;
         verify_host(&self.store.identity()?, target)?;
         if target.kind.as_str() != "session"
@@ -480,7 +509,7 @@ impl AuthService {
             return Err(invalid());
         }
         let id = Id::try_from(uuid::Uuid::new_v4().to_string().as_str())?;
-        let authority = Arc::new(super::SerialBridgePeer::new(target.clone(), writable));
+        let authority = Arc::new(peer);
         let actor = AuthenticatedActor::for_serial_bridge(id.clone(), authority.clone())?;
         let mut peers = self.serial_bridge_peers.lock().map_err(|_| corrupt())?;
         peers.retain(|_, peer| peer.strong_count() != 0);

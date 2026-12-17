@@ -16,7 +16,7 @@ struct Endpoint {
 }
 
 impl Endpoint {
-    async fn open(host: &Host, operator: &AuthenticatedActor, target: &Target) -> HostResult<Self> {
+    async fn open(host: &Host, actor: AuthenticatedActor, target: &Target) -> HostResult<Self> {
         target.validate()?;
         let session = host.devices().session(target)?;
         let snapshot = session.snapshot()?;
@@ -26,16 +26,6 @@ impl Endpoint {
         {
             return Err(unsupported());
         }
-        let auth = host.inner.auth.clone();
-        let operator = operator.clone();
-        let scope = target.clone();
-        let actor = blocking(move || {
-            let peer = auth.register_serial_bridge_peer(&operator, &scope, true)?;
-            auth.require(&peer, "content.read", &scope)?;
-            auth.require(&peer, "device.modify", &scope)?;
-            Ok(peer)
-        })
-        .await?;
         let reader = subscribe(host.streams(), &actor, target).await?;
         Ok(Self {
             session,
@@ -67,8 +57,21 @@ impl Link {
         target: &Target,
         peer: &Target,
     ) -> HostResult<Self> {
-        let left = Endpoint::open(host, operator, target).await?;
-        let right = Endpoint::open(host, operator, peer).await?;
+        let auth = host.inner.auth.clone();
+        let operator = operator.clone();
+        let scopes = [target.clone(), peer.clone()];
+        let [first, second] = blocking(move || {
+            let actors =
+                auth.register_serial_link(&operator, scopes[0].clone(), scopes[1].clone())?;
+            for (actor, scope) in actors.iter().zip(&scopes) {
+                auth.require(actor, "content.read", scope)?;
+                auth.require(actor, "device.modify", scope)?;
+            }
+            Ok(actors)
+        })
+        .await?;
+        let left = Endpoint::open(host, first, target).await?;
+        let right = Endpoint::open(host, second, peer).await?;
         if left.messages == right.messages {
             return Err(unsupported());
         }
@@ -159,12 +162,9 @@ async fn run(
     cancel.send_replace(true);
     left.reader.close();
     right.reader.close();
-    let actors = [left.actor.clone(), right.actor.clone()];
-    let retired = blocking(move || {
-        let first = auth.retire_serial_bridge_peer(&actors[0]);
-        first.and(auth.retire_serial_bridge_peer(&actors[1]))
-    })
-    .await;
+    // Closing either side fences both owners at begin_write, even before cancellation runs.
+    let actor = left.actor.clone();
+    let retired = blocking(move || auth.retire_serial_bridge_peer(&actor)).await;
     // Do not drop either direction while a write may still be owned by the backend.
     let (a, b) = tokio::join!(
         async { if out_done { Ok(()) } else { outbound.await } },
