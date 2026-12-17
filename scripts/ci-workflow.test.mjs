@@ -1404,6 +1404,28 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
       "VITE_SWB_TRACE_APPEND: ${{ inputs.suite == 'slow-receive' && inputs.target != 'all' && '1' || '0' }}",
     ),
   );
+  assert.ok(receiveBuild?.includes("inputs.suite == 'firmware-symbols'"));
+  const symbols = runtime
+    .split(/^ {6}- name: /m)
+    .find((step) => step.startsWith("验证固件符号、ESP 回执与桌面解码"));
+  assert.ok(symbols);
+  assert.match(
+    symbols,
+    /pnpm build\n\s+export SWB_TEST_ESP_RECEIPT=.*\n\s+cargo test .*native_node_dynamic_esp_backtrace/,
+  );
+  assert.match(
+    symbols,
+    /test -s "\$SWB_TEST_ESP_RECEIPT"\s+node e2e\/firmware-symbols-desktop\.mjs/,
+  );
+  assert.match(
+    symbols,
+    /pnpm test:browser .*firmware-symbols\.spec\.ts .*esp-backtrace\.spec\.ts/,
+  );
+  assert.ok(
+    runtime.includes(
+      "            artifacts/runtime-preflight/firmware-symbols/",
+    ),
+  );
   const receive = runtime
     .split(/^ {6}- name: /m)
     .find((step) => step.startsWith("验证慢视图下的完整录制和中途停录"));
@@ -2015,6 +2037,7 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     "slow-receive",
     "raw-retention",
     "connection-presets",
+    "firmware-symbols",
     "sqlite-startup",
     "host-signed-t06",
   ]) {
@@ -2031,6 +2054,7 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
       "slow-receive",
       "raw-retention",
       "connection-presets",
+      "firmware-symbols",
       "sqlite-startup",
       "host-signed-t06",
     ].flatMap((suite) =>

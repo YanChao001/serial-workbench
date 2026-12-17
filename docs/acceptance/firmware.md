@@ -56,7 +56,7 @@ cargo test --locked -p serial-workbench-host --test client_parity node_plugins::
 node e2e/firmware-symbols-desktop.mjs
 ```
 
-测试只向插件提交构建摘要和模拟回溯行。桌面脚本核对两份回执中四对 PC、SP 的顺序，再将摘要与 PC 交给构建版 Worker。同版样本依次定位第 2 行、第 6 行、未知地址和第 2 行，交叉配对应拒绝。未设置回执路径时两个测试独立运行。完整里程碑 CI 在四个目标的 `native_node_dynamic_` 组生成回执并立即运行桌面交叉配对，缺少回执即失败。核对 `node-runtime-<目标>` 产物中 `esp-backtrace/receipt.json` 与 `desktop.log`，两版样本均应输出 `ESP receipt matched SDK`。单独的 runtime 预检仅覆盖 Host 动作。
+测试只向插件提交构建摘要和模拟回溯行。桌面脚本核对两份回执中四对 PC、SP 的顺序，再将摘要与 PC 交给构建版 Worker。同版样本依次定位第 2 行、第 6 行、未知地址和第 2 行，交叉配对应拒绝。未设置回执路径时两个测试独立运行。完整里程碑 CI 在四个目标的 `native_node_dynamic_` 组生成回执并立即运行桌面交叉配对，缺少回执即失败。核对 `node-runtime-<目标>` 产物中 `esp-backtrace/receipt.json` 与 `desktop.log`，两版样本均应输出 `ESP receipt matched SDK`。定向复验选 `runtime_preflight_suite=firmware-symbols`、目标 `all`。核对每个 `runtime-preflight-<目标>` 的 `firmware-symbols/source.txt` 指向同一提交及对应平台，`host.log` 通过后将 `receipt.json` 交给桌面 Worker，`desktop.log` 应有上述两条匹配结果。`sdk.log` 和 `browser.log` 另验插件、错版拒绝及行表不可读时的函数偏移。默认运行时预检只覆盖 Host 动作。
 
 ## Windows esptool 单固件烧录（XFER-07）
 
