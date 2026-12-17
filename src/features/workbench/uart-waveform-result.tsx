@@ -1,6 +1,13 @@
 import { useId, useState } from "react";
 import { Input } from "@/components/ui/input";
-import { alignWaveform, emptyMarkers } from "./uart-waveform-alignment";
+import { Button } from "@/components/ui/button";
+import { OptionsSelect } from "@/components/options-select";
+import {
+  alignWaveform,
+  emptyMarkers,
+  sessionMarkers,
+  type MarkerSource,
+} from "./uart-waveform-alignment";
 import { Switch } from "@/components/ui/switch";
 import { useI18n } from "@/providers/i18n";
 import type { MessageKey } from "@/i18n/zh-CN";
@@ -32,6 +39,7 @@ function eventColor(event: WaveformEvent) {
 }
 
 export function UartWaveformResult({
+  markerSource,
   clock,
   page,
   rx,
@@ -39,6 +47,7 @@ export function UartWaveformResult({
   dataBits,
   parity,
 }: {
+  markerSource?: MarkerSource;
   clock: WaveformClock;
   page: WaveformPage;
   rx: string | undefined;
@@ -50,7 +59,19 @@ export function UartWaveformResult({
   const label = useId();
   const [onlyAnomalies, setOnlyAnomalies] = useState(false);
   const [markers, setMarkers] = useState(emptyMarkers);
-  const alignment = alignWaveform(clock, markers);
+  const [snapshot, setSnapshot] = useState<ReturnType<typeof sessionMarkers>>();
+  const [selected, setSelected] = useState({ nsA: "", nsB: "" });
+  const alignment = alignWaveform(
+    clock,
+    snapshot
+      ? {
+          ...markers,
+          clockId: snapshot[0]?.clockId ?? "",
+          nsA: snapshot.find((point) => point.seq === selected.nsA)?.ns ?? "",
+          nsB: snapshot.find((point) => point.seq === selected.nsB)?.ns ?? "",
+        }
+      : markers,
+  );
   function estimate(tick: string) {
     const ns = alignment?.estimate(tick);
     if (alignment && ns !== undefined)
@@ -149,25 +170,81 @@ export function UartWaveformResult({
         <p className="text-xs text-muted-foreground">
           {t("workbench.uart.alignHelp")}
         </p>
+        {markerSource && (
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setSnapshot(sessionMarkers(markerSource));
+                setSelected({ nsA: "", nsB: "" });
+              }}
+            >
+              {t("workbench.uart.snapshot")}
+            </Button>
+            {snapshot && (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => setSnapshot(undefined)}
+              >
+                {t("workbench.uart.manual")}
+              </Button>
+            )}
+          </div>
+        )}
+        {snapshot && (
+          <p role="status" className="break-all text-xs">
+            {snapshot.length < 2
+              ? t("workbench.uart.noPair")
+              : t("workbench.uart.frozen", { clock: snapshot[0]!.clockId })}
+          </p>
+        )}
         <div className="grid grid-cols-2 gap-2">
           {(["clockId", "tickA", "nsA", "tickB", "nsB"] as const).map(
-            (field) => (
-              <label
-                key={field}
-                className={field === "clockId" ? "col-span-2" : "min-w-0"}
-              >
-                {t(`workbench.uart.${field}`)}
-                <Input
-                  value={markers[field]}
-                  onChange={(event) =>
-                    setMarkers({ ...markers, [field]: event.target.value })
-                  }
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") event.preventDefault();
-                  }}
-                />
-              </label>
-            ),
+            (field) => {
+              if (snapshot && field === "clockId") return null;
+              if (snapshot && (field === "nsA" || field === "nsB"))
+                return (
+                  <div key={field} className="min-w-0">
+                    <label htmlFor={label + field}>
+                      {t(`workbench.uart.${field}`)}
+                    </label>
+                    <OptionsSelect
+                      id={label + field}
+                      value={selected[field]}
+                      disabled={snapshot.length < 2}
+                      placeholder={t("workbench.uart.pickEvent")}
+                      options={snapshot.map((point) => ({
+                        value: point.seq,
+                        label: `${point.direction} #${point.seq} · ${point.ns} ns`,
+                      }))}
+                      onValueChange={(seq) =>
+                        setSelected({ ...selected, [field]: seq })
+                      }
+                    />
+                  </div>
+                );
+              return (
+                <label
+                  key={field}
+                  className={field === "clockId" ? "col-span-2" : "min-w-0"}
+                >
+                  {t(`workbench.uart.${field}`)}
+                  <Input
+                    value={markers[field]}
+                    onChange={(event) =>
+                      setMarkers({ ...markers, [field]: event.target.value })
+                    }
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") event.preventDefault();
+                    }}
+                  />
+                </label>
+              );
+            },
           )}
         </div>
         <p role="status" className="break-all text-xs">

@@ -8,6 +8,7 @@ import { parseU64 } from "@/lib/u64";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import { useToolAction } from "./transfer-capture-actions";
+import type { MarkerSource } from "./uart-waveform-alignment";
 import { UartWaveformResult } from "./uart-waveform-result";
 import { WorkbenchFileField } from "./workbench-file-field";
 import {
@@ -41,11 +42,13 @@ const parameterGrid =
   "grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-3";
 
 export function UartWaveformTool({
+  markerSource,
   access,
   target,
   actions,
   measureAction,
 }: {
+  markerSource?: MarkerSource;
   access: WaveformAccess;
   target: Target;
   actions: WaveformActions;
@@ -410,6 +413,13 @@ export function UartWaveformTool({
       {clock && result && (
         <>
           <UartWaveformResult
+            key={JSON.stringify([
+              markerSource?.target.hostId,
+              markerSource?.instanceEpoch,
+              markerSource?.target.sessionId,
+              markerSource?.target.sessionEpoch,
+            ])}
+            markerSource={markerSource}
             clock={clock}
             page={result}
             rx={rx}

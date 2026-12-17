@@ -2555,6 +2555,13 @@ export const zhCN = {
   "workbench.uart.pending.inspect": "正在读取采样通道…",
   "workbench.uart.pending.decode": "正在解码 UART…",
   "workbench.uart.timeline": "原始采样时间轴",
+  "workbench.uart.snapshot": "提取会话事件",
+  "workbench.uart.manual": "手动填写",
+  "workbench.uart.noPair":
+    "最近连续区间内的事件不足。收到更多数据或确认发送后再提取。",
+  "workbench.uart.frozen":
+    "事件快照 · {clock}。请选择与波形 tick 对应的事件，Host 时间可能包含缓冲延迟。",
+  "workbench.uart.pickEvent": "选择事件",
   "workbench.uart.align": "与串口日志对齐",
   "workbench.uart.alignHelp":
     "在同一会话、同一时钟下选两个共同事件，填写波形 tick 和日志 sourceMonoNs。只估算两个标记之间的事件起始时间。",

@@ -1224,6 +1224,18 @@ export function WorkbenchTools({
       );
     return (
       <UartWaveformTool
+        markerSource={
+          context.target?.sessionId &&
+          context.target.sessionEpoch &&
+          !context.isReplay &&
+          context.sourceItems
+            ? {
+                target: context.target,
+                instanceEpoch: connection.attachment.instanceEpoch,
+                items: context.sourceItems,
+              }
+            : undefined
+        }
         key={JSON.stringify([attachmentKey, actions.inspect])}
         measureAction={
           catalog.find(
