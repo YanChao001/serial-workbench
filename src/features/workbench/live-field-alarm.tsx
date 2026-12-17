@@ -75,7 +75,9 @@ export function useLiveFieldAlarm(
     threshold: NonNullable<typeof rule>;
     unit?: string;
   }>();
-  const [alert, setAlert] = useState<{ index: number; status: AlertStatus }>();
+  const [alerts, setAlerts] = useState<ReadonlyMap<number, AlertStatus>>(
+    () => new Map(),
+  );
   const rule = enabled
     ? {
         field: fields.includes(field) ? field : "",
@@ -120,7 +122,10 @@ export function useLiveFieldAlarm(
             threshold,
             total: alarm.total,
             dropped: alarm.total - alarm.events.length,
-            events: [...alarm.events].reverse(),
+            events: [...alarm.events].reverse().map((event) => ({
+              ...event,
+              trayNotification: alerts.get(event.index),
+            })),
           },
           null,
           2,
@@ -136,7 +141,7 @@ export function useLiveFieldAlarm(
     setSaving(false);
     setSaveError("");
     setHistory(undefined);
-    setAlert(undefined);
+    setAlerts(new Map());
   }
 
   // 通知与图表共用同一次状态变化。后台只合并提醒，不合并事件计数。
@@ -176,7 +181,17 @@ export function useLiveFieldAlarm(
       pending = true;
       nextNotice = performance.now() + 5000;
       const update = (status: AlertStatus) => {
-        if (!signal.aborted) setAlert({ index: raised.index, status });
+        if (signal.aborted) return;
+        // 同一时刻只允许一条在途请求，下一次请求仅继承仍在事件窗口内的回执。
+        setAlerts((previous) => {
+          const next = new Map<number, AlertStatus>();
+          for (const event of alarm.events) {
+            const prior = previous.get(event.index);
+            if (prior) next.set(event.index, prior);
+          }
+          next.set(raised.index, status);
+          return next;
+        });
       };
       update("requesting");
       void presentBackgroundRuleAlert(label(rule.field, raised))
@@ -330,6 +345,11 @@ export function useLiveFieldAlarm(
       )}
     </>
   );
+  function notificationResult(index: number) {
+    const status = alerts.get(index);
+    if (!status || (!running && status === "requesting")) return null;
+    return <p>{t(`ruleTrigger.backgroundAlert.${status}`)}</p>;
+  }
   const log = (
     oldest: number,
     total: number,
@@ -392,10 +412,7 @@ export function useLiveFieldAlarm(
                     {event.source.time.receivedWallTime}
                   </time>
                 </span>
-                {alert?.index === event.index &&
-                  (running || alert.status !== "requesting") && (
-                    <p>{t(`ruleTrigger.backgroundAlert.${alert.status}`)}</p>
-                  )}
+                {notificationResult(event.index)}
               </li>
             ))}
           </ol>
