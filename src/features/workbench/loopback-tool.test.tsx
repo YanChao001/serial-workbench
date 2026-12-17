@@ -13,6 +13,7 @@ import { en } from "@/i18n/en";
 import { saveTextExport } from "@/lib/tauri";
 import { createTranslator } from "@/i18n/translate";
 import { I18nContext } from "@/providers/i18n-context";
+import { seriesMemory } from "./loopback-series";
 import { loopbackAction, LoopbackTool } from "./loopback-tool";
 import { operation } from "./test-fixtures";
 
@@ -503,9 +504,24 @@ it("shows the sampled peak separately from the first and last completed rounds",
     access.metrics.mockResolvedValueOnce({ rssBytes });
   fireEvent.click(start());
   await screen.findByText(
-    /Host RSS · 3\/3 rounds sampled · First 2.00 MB → Last 3.00 MB · Sample peak 9.00 MB/,
+    /Host RSS · 3\/3 rounds sampled · First 2.00 MB → Last 3.00 MB · Sample peak 9.00 MB \(round 2\) · Change \+1.00 MB \(rounds 1–3\)/,
   );
   expect(access.metrics).toHaveBeenCalledTimes(3);
+});
+
+it("uses sampled round order and exact RSS even for sparse readings", () => {
+  const rows = ["10", "7", "4", "3", "2"].map((runTag) => ({ runTag }));
+  const bytes = "18446744073709551615";
+  expect(seriesMemory(rows, { "7": bytes })?.changeBytes).toBeNull();
+  expect(
+    seriesMemory(rows, { "7": bytes, "3": bytes, "2": "18446744073709551614" }),
+  ).toEqual({
+    count: 3,
+    first: { round: 2, bytes },
+    peak: { round: 2, bytes },
+    last: { round: 5, bytes: "18446744073709551614" },
+    changeBytes: "-1",
+  });
 });
 
 it("keeps the series running after metrics permission is denied without repeating the query", async () => {
@@ -534,6 +550,7 @@ it("exports verified rounds without filling missing RSS or repeating writes on r
   fireEvent.click(button);
   expect(save).toHaveBeenCalledOnce();
   expect(JSON.parse(save.mock.calls[0]![1])).toMatchObject({
+    memory: null,
     totals: { sentBytes: 192, comparedBits: 1152, bitErrors: 12 },
     rounds: [1, 2, 3].map((index) => ({
       operationId: "round-" + index,

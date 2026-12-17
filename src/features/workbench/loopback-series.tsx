@@ -47,13 +47,41 @@ export function seriesTotals(rows: Round[]): Totals {
   return totals;
 }
 
+export function seriesMemory(
+  rows: Pick<Round, "runTag">[],
+  samples: Record<string, string>,
+) {
+  const readings = rows.flatMap(({ runTag }, index) => {
+    const bytes = samples[runTag];
+    return bytes === undefined ? [] : [{ round: index + 1, bytes }];
+  });
+  const first = readings[0];
+  const last = readings.at(-1);
+  if (!first || !last) return null;
+  const peak = readings.reduce((max, entry) =>
+    BigInt(entry.bytes) > BigInt(max.bytes) ? entry : max,
+  );
+  return {
+    count: readings.length,
+    first,
+    last,
+    peak,
+    changeBytes:
+      readings.length < 2
+        ? null
+        : String(BigInt(last.bytes) - BigInt(first.bytes)),
+  };
+}
+
 export function SeriesExport({
   series,
   samples,
+  memory,
   totals,
 }: {
   series: LoopbackSeries;
   samples: Record<string, string>;
+  memory: ReturnType<typeof seriesMemory>;
   totals: Totals;
 }) {
   const { t } = useI18n();
@@ -70,6 +98,7 @@ export function SeriesExport({
         settings: series.settings,
         stopReason: series.stopReason,
         totals,
+        memory,
         interruptedRound: series.interruptedRound,
         rounds: series.rows.map((row) => ({
           ...row,

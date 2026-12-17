@@ -26,6 +26,7 @@ import { useI18n } from "@/providers/i18n";
 import { formatByteSize, formatElapsedTime } from "./metric-format";
 import {
   SeriesExport,
+  seriesMemory,
   seriesTotals,
   type LoopbackSeries,
 } from "./loopback-series";
@@ -485,12 +486,13 @@ export function LoopbackTool({
 
   const incompleteSeries = series && series.rows.length < series.total;
   const totals = seriesTotals(series?.rows ?? []);
-  const readings = Object.values(samples);
-  const peak = readings.reduce<string | undefined>(
-    (max, value) =>
-      max === undefined || BigInt(value) > BigInt(max) ? value : max,
-    undefined,
-  );
+  const memory = seriesMemory(series?.rows ?? [], samples);
+  const delta = memory?.changeBytes;
+  const change = !delta
+    ? t("loopback.notMeasured")
+    : delta.startsWith("-")
+      ? "-" + formatByteSize(delta.slice(1))
+      : (delta === "0" ? "" : "+") + formatByteSize(delta);
 
   async function start() {
     if (!canStart || !access || startRequest.current) return;
@@ -775,13 +777,17 @@ export function LoopbackTool({
             </p>
             {!!series.rows.length && (
               <p className="text-xs text-muted-foreground wrap-anywhere">
-                {readings.length
+                {memory
                   ? t("loopback.memoryTrend", {
-                      count: readings.length,
+                      count: memory.count,
                       total: series.rows.length,
-                      first: formatByteSize(readings[0]),
-                      last: formatByteSize(readings.at(-1)),
-                      peak: formatByteSize(peak),
+                      first: formatByteSize(memory.first.bytes),
+                      last: formatByteSize(memory.last.bytes),
+                      peak: formatByteSize(memory.peak.bytes),
+                      peakRound: memory.peak.round,
+                      firstRound: memory.first.round,
+                      lastRound: memory.last.round,
+                      change,
                     })
                   : t("loopback.noMemorySamples")}
               </p>
@@ -844,7 +850,12 @@ export function LoopbackTool({
               </p>
             )}
             {!busy && (series.rows.length > 0 || series.interruptedRound) && (
-              <SeriesExport series={series} totals={totals} samples={samples} />
+              <SeriesExport
+                memory={memory}
+                series={series}
+                totals={totals}
+                samples={samples}
+              />
             )}
           </div>
         )}

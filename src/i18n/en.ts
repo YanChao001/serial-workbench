@@ -2639,7 +2639,7 @@ export const en = {
   "loopback.roundSummary":
     "Completed rounds · {bytes} B sent · {errors} / {bits} bit errors",
   "loopback.memoryTrend":
-    "Host RSS · {count}/{total} rounds sampled · First {first} → Last {last} · Sample peak {peak}",
+    "Host RSS · {count}/{total} rounds sampled · First {first} → Last {last} · Sample peak {peak} (round {peakRound}) · Change {change} (rounds {firstRound}–{lastRound})",
   "loopback.noMemorySamples": "No Host RSS samples available.",
   "loopback.memoryRow": "Host RSS {value}",
   "loopback.roundRow":

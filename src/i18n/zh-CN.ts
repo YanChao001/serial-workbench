@@ -2431,7 +2431,7 @@ export const zhCN = {
   "loopback.roundSummary":
     "已完成轮次 · 发送 {bytes} B · 误码 {errors} / {bits} 位",
   "loopback.memoryTrend":
-    "Host 常驻内存 · 已采样 {count}/{total} 轮 · 首次 {first} → 末次 {last} · 采样峰值 {peak}",
+    "Host 常驻内存 · 已采样 {count}/{total} 轮 · 首次 {first} → 末次 {last} · 采样峰值 {peak}（第 {peakRound} 轮）· 变化 {change}（第 {firstRound}–{lastRound} 轮）",
   "loopback.noMemorySamples": "暂无 Host 常驻内存样本。",
   "loopback.memoryRow": "Host 常驻内存 {value}",
   "loopback.roundRow":
