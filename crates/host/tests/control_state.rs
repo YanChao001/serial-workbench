@@ -1,11 +1,18 @@
 #[path = "control_state/baud_trial.rs"]
 mod baud_trial;
+#[path = "control_state/rs485.rs"]
+mod rs485;
 mod support;
 use serial_workbench_core::*;
 use std::sync::atomic::Ordering;
 
 #[derive(Default)]
 struct ControlProbe {
+    turnaround: std::sync::Mutex<Vec<rs485::Step>>,
+    rts_unsupported: std::sync::atomic::AtomicBool,
+    drain_unsupported: std::sync::atomic::AtomicBool,
+    clear_rts_unknown: std::sync::atomic::AtomicBool,
+    drain_failed: std::sync::atomic::AtomicBool,
     commands: std::sync::Mutex<Vec<ControlCommand>>,
     writes: std::sync::atomic::AtomicUsize,
     configure_error: std::sync::atomic::AtomicBool,
@@ -36,10 +43,10 @@ impl Transport for ControlTransport {
             semantics: TransportSemantics::Stream,
             configuration: !self.0.configuration_unsupported.load(Ordering::SeqCst),
             dtr: true,
-            rts: true,
+            rts: !self.0.rts_unsupported.load(Ordering::SeqCst),
             finite_break: true,
             queue_status: true,
-            drain: true,
+            drain: !self.0.drain_unsupported.load(Ordering::SeqCst),
             purge_rx: true,
             purge_tx: true,
         }
@@ -58,6 +65,11 @@ impl Transport for ControlTransport {
         _: std::sync::Arc<std::sync::atomic::AtomicBool>,
     ) -> BackendResult<Box<dyn PendingWrite>> {
         self.0.writes.fetch_add(1, Ordering::SeqCst);
+        self.0
+            .turnaround
+            .lock()
+            .unwrap()
+            .push(rs485::Step::Write(bytes.len()));
         self.0
             .pending_bytes
             .store(bytes.len() as u64, Ordering::SeqCst);
@@ -110,7 +122,25 @@ impl Transport for ControlTransport {
                 ranges: self.0.purge_ranges.lock().unwrap().clone(),
                 unknown_extent: true,
             },
-            ControlCommand::SetLine { line, value } => ControlResult::Line { line, value },
+            ControlCommand::SetLine { line, value } => {
+                if line == ControlLine::Rts {
+                    self.0
+                        .turnaround
+                        .lock()
+                        .unwrap()
+                        .push(rs485::Step::Rts(value));
+                    if !value && self.0.clear_rts_unknown.load(Ordering::SeqCst) {
+                        return Ok(ControlResult::LineUnknown {
+                            line,
+                            error: HostError::new(
+                                "CONTROL_UNKNOWN",
+                                "RTS clear acknowledgement lost",
+                            ),
+                        });
+                    }
+                }
+                ControlResult::Line { line, value }
+            }
             ControlCommand::AssertBreak => {
                 if let Some(gate) = self.0.assert_gate.lock().unwrap().take() {
                     gate.hold();
@@ -140,12 +170,8 @@ impl Transport for ControlTransport {
         self.0.unknown_line_close.lock().unwrap().as_ref()?;
         Some(Ok(Box::new(UnknownLine(line))))
     }
-    fn begin_drain(&mut self, request: DrainRequest) -> BackendResult<Box<dyn PendingDrain>> {
-        self.0.pending_bytes.store(0, Ordering::SeqCst);
-        serial_workbench_host::device::virtual_backend::VirtualTransport::new(
-            SerialConfiguration::default(),
-        )
-        .begin_drain(request)
+    fn begin_drain(&mut self, _: DrainRequest) -> BackendResult<Box<dyn PendingDrain>> {
+        Ok(Box::new(ProbeDrain(Some(self.0.clone()), false)))
     }
     fn close(&mut self) -> BackendResult<()> {
         if let Some(gate) = self.0.unknown_line_close.lock().unwrap().take() {
@@ -154,6 +180,29 @@ impl Transport for ControlTransport {
         Ok(())
     }
 }
+struct ProbeDrain(Option<std::sync::Arc<ControlProbe>>, bool);
+
+impl PendingDrain for ProbeDrain {
+    fn poll(&mut self) -> Option<BackendResult<ControlResult>> {
+        if !std::mem::replace(&mut self.1, true) {
+            return None;
+        }
+        let probe = self.0.take()?;
+        probe.turnaround.lock().unwrap().push(rs485::Step::Drain);
+        if probe.drain_failed.load(Ordering::SeqCst) {
+            return Some(Ok(ControlResult::Drained {
+                status: ControlStatus::Failed,
+                error: Some(HostError::new("DRAIN_FAILED", "Drain failed")),
+            }));
+        }
+        probe.pending_bytes.store(0, Ordering::SeqCst);
+        Some(Ok(ControlResult::Drained {
+            status: ControlStatus::Confirmed,
+            error: None,
+        }))
+    }
+}
+
 async fn control_harness() -> (support::Harness, std::sync::Arc<ControlProbe>) {
     let mut h = support::Harness::new().await;
     h.host.shutdown().await.unwrap();

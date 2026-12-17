@@ -7897,6 +7897,32 @@
       }
     },
     {
+      "name": "rs485-over",
+      "schema": "TxParams",
+      "value": {
+        "bytesBase64": "DQo=",
+        "rs485": {
+          "afterMs": "1001",
+          "beforeMs": "1001",
+          "txRts": true
+        },
+        "writeWaitMs": "1"
+      }
+    },
+    {
+      "name": "rs485-leading-zero",
+      "schema": "TxParams",
+      "value": {
+        "bytesBase64": "DQo=",
+        "rs485": {
+          "afterMs": "01",
+          "beforeMs": "01",
+          "txRts": true
+        },
+        "writeWaitMs": "1"
+      }
+    },
+    {
       "name": "credential-tx-params-unknown-field",
       "schema": "CredentialTxParams",
       "value": {
@@ -16892,6 +16918,32 @@
             "version": "1"
           }
         ],
+        "writeWaitMs": "1"
+      }
+    },
+    {
+      "name": "rs485-zero",
+      "schema": "TxParams",
+      "value": {
+        "bytesBase64": "DQo=",
+        "rs485": {
+          "afterMs": "0",
+          "beforeMs": "0",
+          "txRts": true
+        },
+        "writeWaitMs": "1"
+      }
+    },
+    {
+      "name": "rs485-maximum",
+      "schema": "TxParams",
+      "value": {
+        "bytesBase64": "DQo=",
+        "rs485": {
+          "afterMs": "1000",
+          "beforeMs": "1000",
+          "txRts": true
+        },
         "writeWaitMs": "1"
       }
     },

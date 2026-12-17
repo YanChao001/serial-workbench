@@ -312,7 +312,7 @@ enum BackendCommand {
     SampleInputs(InputSample),
     Drain(
         DrainRequest,
-        BackendAdmission,
+        Option<BackendAdmission>,
         oneshot::Sender<BackendResult<ControlResult>>,
     ),
     Write(
@@ -1693,7 +1693,7 @@ impl Session {
             .map(|v| v.clone())
             .map_err(|_| unavailable())
     }
-    // 配置与 BREAK 共用调度器的独占轮次。持快照锁登记，提前返回或取消也释放标记。
+    // 配置、BREAK 与 RS-485 换向共用调度器的独占轮次。持快照锁登记，提前返回或取消也释放标记。
     pub(crate) fn begin_control_change(&self) -> impl Drop + '_ {
         struct Change<'a>(&'a AtomicBool);
         impl Drop for Change<'_> {
@@ -1811,8 +1811,29 @@ impl Session {
     }
     pub async fn drain(
         &self,
-        mut request: DrainRequest,
+        request: DrainRequest,
         admission: BackendAdmission,
+    ) -> BackendResult<ControlResult> {
+        self.enqueue_drain(request, Some(admission)).await
+    }
+
+    // 已提交的字节可能仍在驱动队列。撤权或取消不得让 RTS 提前切回接收。
+    pub(crate) async fn finish_transmission(&self, wait: Duration) -> BackendResult<ControlResult> {
+        self.enqueue_drain(
+            DrainRequest {
+                wait,
+                cancelled: Arc::new(AtomicBool::new(false)),
+                closing: self.closing.clone(),
+            },
+            None,
+        )
+        .await
+    }
+
+    async fn enqueue_drain(
+        &self,
+        mut request: DrainRequest,
+        admission: Option<BackendAdmission>,
     ) -> BackendResult<ControlResult> {
         if self.closing.load(Ordering::SeqCst) {
             return Err(HostError::new("HOST_BUSY", "Session is closing").into());
@@ -2289,7 +2310,9 @@ fn owner_loop(
                     Err(HostError::new("HOST_BUSY", "Drain is already pending").into())
                 } else {
                     admission
-                        .begin(&snapshot, clock.as_ref(), false)
+                        .map_or(Ok(()), |check| {
+                            check.begin(&snapshot, clock.as_ref(), false)
+                        })
                         .map_err(BackendError::from)
                         .and_then(|()| backend.begin_drain(request))
                 };

@@ -6260,6 +6260,21 @@ export type RpcResult_Serialize =
   | StreamReadResult_Serialize
   | StreamCreditResult;
 
+export type Rs485Turnaround =
+  Rs485Turnaround_Serialize | Rs485Turnaround_Deserialize;
+
+export type Rs485Turnaround_Deserialize = {
+  txRts: boolean;
+  beforeMs: U64;
+  afterMs: U64;
+};
+
+export type Rs485Turnaround_Serialize = {
+  txRts: boolean;
+  beforeMs: U64;
+  afterMs: U64;
+};
+
 export type RxPayload = RxPayload_Serialize | RxPayload_Deserialize;
 
 export type RxPayload_Deserialize = {
@@ -7100,6 +7115,7 @@ export type TxOutcome = "accepted" | "partial" | "rejected" | "unknown";
 export type TxParams = TxParams_Serialize | TxParams_Deserialize;
 
 export type TxParams_Deserialize = {
+  rs485?: Rs485Turnaround_Deserialize;
   bytesBase64: Bytes;
   writeWaitMs: DurationMs;
   queueWaitMs?: DurationMs;
@@ -7110,6 +7126,7 @@ export type TxParams_Deserialize = {
 };
 
 export type TxParams_Serialize = {
+  rs485?: Rs485Turnaround_Serialize;
   bytesBase64: Bytes;
   writeWaitMs: DurationMs;
   queueWaitMs?: DurationMs;

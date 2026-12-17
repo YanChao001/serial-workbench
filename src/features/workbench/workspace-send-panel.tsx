@@ -109,6 +109,7 @@ export function CheckedSendPanel({
   const globalSend = useContext(CommandsContext)?.globalSend;
   const bytes = preview?.bytes;
   const configuration = props.session?.configuration;
+  const rs485 = props.turnaround?.params;
   const wait =
     configuration && bytes?.length
       ? sendWaitMs(configuration, bytes.length, writeWaitMode)
@@ -119,10 +120,14 @@ export function CheckedSendPanel({
       {
         actionId: "session.tx",
         target,
-        params: { bytesBase64: bytesToBase64(bytes), writeWaitMs: wait },
+        params: {
+          bytesBase64: bytesToBase64(bytes),
+          writeWaitMs: wait,
+          ...(rs485 && { rs485 }),
+        },
       },
     ];
-  }, [target, wait, bytes]);
+  }, [target, wait, bytes, rs485]);
   const values = useObservedActions(
     inputs,
     watchActions,

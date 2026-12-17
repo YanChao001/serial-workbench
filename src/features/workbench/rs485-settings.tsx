@@ -1,0 +1,130 @@
+import { useState } from "react";
+import type { SessionSnapshot } from "@serial-workbench/contracts";
+import { ArrowLeftRight } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { useI18n } from "@/providers/i18n";
+import type { SendTurnaround } from "@/providers/host-context";
+import { WorkbenchIconButton } from "./workbench-icon-button";
+import { canWriteSession } from "./session-write";
+
+const defaults: SendTurnaround = { txRts: true, beforeMs: "0", afterMs: "0" };
+const delay = /^(?:0|[1-9][0-9]{0,2}|1000)$/;
+
+export function useRs485(
+  session: SessionSnapshot | undefined,
+  owner: string | undefined,
+  writable: boolean,
+) {
+  const { t } = useI18n();
+  const scope = JSON.stringify([
+    owner,
+    session?.sessionId,
+    session?.sessionEpoch,
+  ]);
+  const [draft, setDraft] = useState({
+    scope,
+    enabled: false,
+    params: defaults,
+  });
+  if (draft.scope !== scope)
+    setDraft({ scope, enabled: false, params: defaults });
+  const { enabled, params } = draft;
+  const available =
+    writable &&
+    session &&
+    canWriteSession(session) &&
+    session.capabilities.rts &&
+    session.capabilities.drain &&
+    session.configuration.flowControl !== "rtsCts";
+  const valid = delay.test(params.beforeMs) && delay.test(params.afterMs);
+  const issue = !enabled
+    ? undefined
+    : !available
+      ? t("rs485.unavailable")
+      : !valid
+        ? t("rs485.invalid")
+        : undefined;
+  const trigger = (available || enabled) && (
+    <Popover key={scope}>
+      <PopoverTrigger asChild>
+        <WorkbenchIconButton
+          label="RS-485"
+          tooltip={issue ?? "RS-485"}
+          variant={issue ? "destructive" : enabled ? "secondary" : "ghost"}
+          aria-pressed={enabled}
+        >
+          <ArrowLeftRight aria-hidden="true" />
+        </WorkbenchIconButton>
+      </PopoverTrigger>
+      <PopoverContent
+        aria-label="RS-485"
+        className="workbench-detail-popover workbench-form-popover grid gap-3 text-sm"
+        side="top"
+        align="end"
+      >
+        <label className="flex items-center gap-2">
+          <Checkbox
+            checked={enabled}
+            onCheckedChange={(value) =>
+              setDraft({ ...draft, enabled: value === true })
+            }
+          />
+          {t("rs485.enable")}
+        </label>
+        <p className="text-xs text-muted-foreground">{t("rs485.hint")}</p>
+        {enabled && (
+          <>
+            <label className="flex items-center gap-2">
+              <Checkbox
+                checked={params.txRts}
+                onCheckedChange={(value) =>
+                  setDraft({
+                    ...draft,
+                    params: { ...params, txRts: value === true },
+                  })
+                }
+              />
+              {t("rs485.high")}
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              {(["beforeMs", "afterMs"] as const).map((key) => (
+                <label key={key} className="grid min-w-0 gap-1 text-xs">
+                  {key === "beforeMs" ? t("rs485.before") : t("rs485.after")}
+                  <Input
+                    inputMode="numeric"
+                    value={params[key]}
+                    aria-invalid={!delay.test(params[key])}
+                    onChange={(event) =>
+                      setDraft({
+                        ...draft,
+                        params: { ...params, [key]: event.target.value },
+                      })
+                    }
+                  />
+                </label>
+              ))}
+            </div>
+            {issue && (
+              <p role="alert" className="text-xs text-destructive">
+                {issue}
+              </p>
+            )}
+          </>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+  return {
+    trigger,
+    enabled,
+    issue,
+    // Keep the same permission probe when this request is denied.
+    params: enabled && valid ? params : undefined,
+  };
+}

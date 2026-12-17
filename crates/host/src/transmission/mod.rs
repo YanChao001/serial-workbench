@@ -6,6 +6,7 @@ mod fix_round1_tests;
 mod leases;
 #[cfg(any(windows, target_os = "linux"))]
 pub(crate) mod openocd;
+mod rs485;
 mod scheduler;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod serial_tool_recipe;
@@ -426,6 +427,9 @@ impl TransmissionService {
         let action = call.action_id.as_str();
         let bytes = if action == "session.tx" {
             let params: TxParams = decode(&call.params)?;
+            if params.rs485.is_some() {
+                rs485::validate(&session.as_ref().ok_or_else(invalid)?.snapshot()?)?;
+            }
             if params
                 .dispatch_window
                 .is_some_and(|window| window.earliest_unix_ms > window.latest_unix_ms)
@@ -1121,16 +1125,25 @@ impl TransmissionService {
                     let store = self.devices.inner.store.clone();
                     let id = accepted.operation.operation_id.clone();
                     blocking(move || store.record_result_evidence(&id, &evidence)).await?;
-                    let result = session
-                        .write(
-                            intent.write_payload(),
-                            Duration::from_millis(params.write_wait_ms.get()),
-                            admission,
-                        )
-                        .await;
-                    let settlement = write_settlement(result, bytes.len())?;
-                    let state = written_state(settlement.outcome, token);
-                    (settlement, state)
+                    let wait = Duration::from_millis(params.write_wait_ms.get());
+                    if let Some(direction) = params.rs485 {
+                        rs485::Turnaround {
+                            session,
+                            token,
+                            service: self,
+                            accepted,
+                            runtime,
+                            direction,
+                            wait,
+                        }
+                        .send(intent.write_payload(), admission)
+                        .await?
+                    } else {
+                        let result = session.write(intent.write_payload(), wait, admission).await;
+                        let settlement = write_settlement(result, bytes.len())?;
+                        let state = written_state(settlement.outcome, token);
+                        (settlement, state)
+                    }
                 }
             },
         };

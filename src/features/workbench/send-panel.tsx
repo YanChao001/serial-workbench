@@ -112,6 +112,7 @@ import { canWriteSession, sessionWriteConflict } from "./session-write";
 import type {
   HostContextValue,
   SendSourceMetadata,
+  SendTurnaround,
 } from "@/providers/host-context";
 import { CommandsContext } from "@/providers/commands-context";
 import {
@@ -173,7 +174,9 @@ export type SendPanelProps = {
     signal?: AbortSignal,
     source?: SendSourceMetadata,
     expectedRevision?: string,
+    rs485?: SendTurnaround,
   ) => Promise<Operation>;
+  turnaround?: { enabled: boolean; issue?: string; params?: SendTurnaround };
   viewSend?: ViewSend;
   waitForSend?: HostContextValue["waitForOperation"];
   holdSend?: {
@@ -265,6 +268,7 @@ export function SendPanel({
   onDraftChange,
   labels,
   onSend,
+  turnaround,
   viewSend,
   waitForSend,
   holdSend,
@@ -403,6 +407,8 @@ export function SendPanel({
       : receipt?.state === "unknown"
         ? "unknown"
         : undefined);
+  const controlUnknown =
+    receipt?.state === "unknown" && errorCode === "CONTROL_UNKNOWN";
   const partialOrUnknown = outcome === "partial" || outcome === "unknown";
   const receiptReason =
     error === undefined && errorCode
@@ -413,9 +419,11 @@ export function SendPanel({
     receipt &&
     !isOperationActive(receipt.state) &&
     outcome &&
-    (partialOrUnknown || outcome === "rejected")
-      ? ((txReceipt && partialOrUnknown ? undefined : receiptReason) ??
-        `${labels.send}: ${workbenchStatus(outcome, labels)}`)
+    (controlUnknown || partialOrUnknown || outcome === "rejected")
+      ? controlUnknown
+        ? (receiptReason ?? labels.controlUnknown)
+        : ((txReceipt && partialOrUnknown ? undefined : receiptReason) ??
+          `${labels.send}: ${workbenchStatus(outcome, labels)}`)
       : undefined;
   const noticeMessage = error ?? receiptFault;
   const noticeEventKey = error
@@ -614,12 +622,16 @@ export function SendPanel({
     closing ||
     !session ||
     !canWriteSession(session);
-  const disabled = sessionBlocked || permissionAllowed === false;
+  const rs485 = turnaround?.params;
+  const disabled =
+    sessionBlocked ||
+    permissionAllowed === false ||
+    !!(turnaround?.enabled && (turnaround.issue || !rs485));
   // 映射摘要在接纳前异步计算。门控失效后再恢复，仍须用户重新发起。
   const admissionVersion = useRef(0);
   useLayoutEffect(() => {
     admissionVersion.current++;
-  }, [sessionScope, session?.revision, disabled, lineInput]);
+  }, [sessionScope, session?.revision, disabled, lineInput, rs485]);
   const conflict = session && sessionWriteConflict(session);
   const disabledReason = closing
     ? labels.closing
@@ -641,6 +653,7 @@ export function SendPanel({
                   : undefined;
   const sendHint =
     disabledReason ??
+    turnaround?.issue ??
     (preview.invalid
       ? previewError
       : waitingForPreprocess
@@ -687,8 +700,15 @@ export function SendPanel({
       const source =
         sourceText && transforms ? { sourceText, transforms } : undefined;
       preparing.current = null;
-      admitted =
-        scopeSignal || preprocess.enabled
+      admitted = rs485
+        ? await onSend(
+            bytes,
+            controller.signal,
+            source,
+            session?.revision,
+            rs485,
+          )
+        : scopeSignal || preprocess.enabled
           ? await onSend(bytes, controller.signal, source, session?.revision)
           : source
             ? await onSend(bytes, controller.signal, source)
@@ -736,6 +756,7 @@ export function SendPanel({
     }
   }
   const canHold =
+    !turnaround?.enabled &&
     !!holdSend &&
     !disabled &&
     !preview.invalid &&
@@ -1039,9 +1060,11 @@ export function SendPanel({
             >
               <div role="status" aria-label={labels.receipt}>
                 <p>{receiptStatus}</p>
-                {receipt.state === "cancelled" && txReceipt && (
-                  <p>{workbenchStatus(txReceipt.outcome, labels)}</p>
-                )}
+                {controlUnknown && <p role="alert">{receiptFault}</p>}
+                {(receipt.state === "cancelled" || controlUnknown) &&
+                  txReceipt && (
+                    <p>{workbenchStatus(txReceipt.outcome, labels)}</p>
+                  )}
                 <p className="font-mono">{receiptId}</p>
                 {txReceipt && (
                   <TxReceiptFacts receipt={txReceipt} labels={labels} />
@@ -1115,6 +1138,8 @@ export function SendPanel({
       receipt,
       receiptId,
       receiptStatus,
+      controlUnknown,
+      receiptFault,
       txReceipt,
       labels,
       onOpenTransfer,

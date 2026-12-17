@@ -1176,6 +1176,15 @@ export const en = {
   "workbench.accepted": "Accepted by backend",
   "workbench.partial": "Partially accepted",
   "workbench.rejected": "Rejected",
+  "rs485.enable": "Control RTS for single sends",
+  "rs485.hint":
+    "Use inverse RTS for RX. Hold to repeat, credentials and recording are unavailable while enabled.",
+  "rs485.high": "RTS high during TX",
+  "rs485.before": "Before TX (ms)",
+  "rs485.after": "After drain (ms)",
+  "rs485.invalid": "Enter 0–1000 ms without leading zeros.",
+  "rs485.unavailable":
+    "RS-485 requires a writable session, free RTS and drain support. Restore access or turn off RS-485.",
   "workbench.lineInput": "Line",
   "workbench.lineHint": "Press Enter to send one line.",
   "workbench.lineBreak":

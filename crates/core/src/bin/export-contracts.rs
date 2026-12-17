@@ -1168,6 +1168,18 @@ fn m1_fixtures(f: &mut Fixtures, operation: &Value) -> Result<(), Box<dyn Error>
         json!({"id":"terminal.crlf","version":"1","configurationDigest":"a".repeat(64)});
     f.object::<TransformReference>("transform-reference", transform.clone(), &[])?;
     f.object::<TxParams>("tx-params", json!({"bytesBase64":"DQo=","writeWaitMs":"1","queueWaitMs":"2147483647","sourceInputRef":{"hostId":"host","kind":"file","id":"input"},"transforms":[transform]}), &["queueWaitMs", "sourceInputRef", "transforms"])?;
+    for (name, delay, valid) in [
+        ("rs485-zero", "0", true),
+        ("rs485-maximum", "1000", true),
+        ("rs485-over", "1001", false),
+        ("rs485-leading-zero", "01", false),
+    ] {
+        f.add::<TxParams>(
+            name,
+            json!({"bytesBase64":"DQo=","writeWaitMs":"1","rs485":{"txRts":true,"beforeMs":delay,"afterMs":delay}}),
+            valid,
+        )?;
+    }
     f.object::<CredentialTxParams>(
         "credential-tx-params",
         json!({"credentialRef":{"slot":"login","hostId":"host","referenceId":"binding"},"configurationRevision":"1","writeWaitMs":"100"}),
@@ -2255,6 +2267,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         EsptoolFlashResult,
         TransformReference,
         TxDispatchWindow,
+        Rs485Turnaround,
         TxParams,
         CredentialTxParams,
         CredentialTxReceipt,
