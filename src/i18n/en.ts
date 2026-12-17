@@ -4600,6 +4600,11 @@ export const en = {
   "httpPush.retries": "Retries",
   "httpPush.help":
     "Use the exact URL approved at Host startup. No credentials or query strings. Only retry if the receiver deduplicates requests.",
+  "httpPush.stop": "Stop preview",
+  "httpPush.scanning": "Checking page {page} of {limit} for RX data…",
+  "httpPush.stopped": "Preview stopped. First event unchanged.",
+  "httpPush.limit": "No RX found yet. Preview again from event {next}.",
+  "httpPush.skipped": "Skipped events [{start}, {end}) with no RX data.",
   "httpPush.preview": "Preview batch",
   "httpPush.discard": "Discard preview",
   "httpPush.range": "Events [{start}, {end}) · {count} RX events · {bytes} B",
@@ -4615,7 +4620,7 @@ export const en = {
   "httpPush.delivered":
     "HTTP {status} · {rxCount} RX events · {attempts} attempts · Next event {next}",
   "httpPush.empty": "No RX data in this batch. Next event {next}",
-  "httpPush.more": "More events remain. Confirm to continue.",
+  "httpPush.more": "More events remain. Preview the next batch.",
   "httpPush.backlog":
     "More events follow this batch. Preview the next batch separately.",
   "httpPush.noResponse":

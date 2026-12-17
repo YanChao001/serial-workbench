@@ -310,7 +310,10 @@ export type WorkbenchFixture = {
   releaseAutomationCancelReply: () => void;
   releaseDefinitionRead: () => void;
   holdNextFraming: () => void;
-  setFramingResult: (page: FileReadResult) => void;
+  setFramingResult: (
+    page: FileReadResult,
+    ...following: FileReadResult[]
+  ) => void;
   lastFramingOperation: () => Operation | undefined;
   emitPeerOperations: (operations: Operation[], page: FileReadResult) => number;
   settleFramingCancellation: () => void;
@@ -1089,6 +1092,7 @@ export async function seedWorkbenchFixture(
     let framingOperation: Operation | undefined;
     let holdFraming = false;
     let nextFramingResult = framing?.page;
+    let followingFramingResults: FileReadResult[] = [];
     const framingResults = new Map<string, FileReadResult>();
     let chosenDefinition: DefinitionFileFixture | undefined;
     let releaseDefinitionRead: (() => void) | undefined;
@@ -1937,7 +1941,8 @@ export async function seedWorkbenchFixture(
         framingResults.set(page.fileRef.id, page);
         return broadcastOperation(...operations);
       },
-      setFramingResult(page) {
+      setFramingResult(page, ...following) {
+        followingFramingResults = following;
         nextFramingResult = page;
       },
       settleFramingCancellation() {
@@ -3755,6 +3760,7 @@ export async function seedWorkbenchFixture(
                 const held = holdFraming;
                 holdFraming = false;
                 const page = nextFramingResult;
+                nextFramingResult = followingFramingResults.shift() ?? page;
                 const operationId = held
                   ? "held-framing-operation"
                   : page.fileRef.id;

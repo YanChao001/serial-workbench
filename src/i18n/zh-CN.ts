@@ -4197,6 +4197,11 @@ export const zhCN = {
   "httpPush.retries": "重试次数",
   "httpPush.help":
     "填写 Host 启动时批准的完整地址，不含凭据或查询参数。仅在接收端支持去重时启用重试。",
+  "httpPush.stop": "停止预览",
+  "httpPush.scanning": "正在查找接收数据，第 {page}/{limit} 页…",
+  "httpPush.stopped": "已停止预览，起始事件未变。",
+  "httpPush.limit": "尚未找到接收数据。可从事件 {next} 继续预览。",
+  "httpPush.skipped": "已跳过无接收数据的事件 [{start}, {end})。",
   "httpPush.preview": "预览本批",
   "httpPush.discard": "放弃本次预览",
   "httpPush.range": "事件 [{start}, {end}) · 接收 {count} 条 · {bytes} B",
@@ -4211,7 +4216,7 @@ export const zhCN = {
   "httpPush.delivered":
     "HTTP {status} · 已发送 {rxCount} 个接收事件 · 请求 {attempts} 次 · 下一事件 {next}",
   "httpPush.empty": "本批没有接收数据。下一事件 {next}",
-  "httpPush.more": "仍有后续事件，确认后继续。",
+  "httpPush.more": "仍有后续事件，请预览下一批。",
   "httpPush.backlog": "本批之后仍有事件，下一批需单独预览。",
   "httpPush.noResponse":
     "已尝试 {attempts} 次，未收到 HTTP 响应。游标未推进，重发前请核对接收端。",
