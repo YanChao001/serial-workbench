@@ -46,7 +46,7 @@
 
 **仪器自报信息。** 安装并启用 [SCPI 身份插件](../../packages/plugin-sdk/README.md#scpi-仪器识别)，为当前会话授予读取权限。在已打开的会话里进入「诊断 → SCPI 仪器识别」，输入已有 `*IDN?` 的成功 TX 回执序号，或选择「最近确认的 TX」，再点「读取应答」。后者只选择最后一笔成功写入，仍需核对命令。检查厂商、型号、仪器序列号、固件版本和首末 RX 事件号。输入变更、撤权或换代后不得沿用旧结果。
 
-只解析独立一行查询之后的第一行四字段应答。用 [Node 测试](../../scripts/scpi-identity.test.mjs)验证跨页、断档、配置变化、另一条命令和长度边界，用[模拟工作台](../../e2e/browser/scpi-identity.spec.ts)验证诊断不发送字节。异步上报可能穿插在查询和应答间，结果仅供人工核对，不用于自动重绑或烧录。真实仪器及不同厂商格式另验。
+只解析独立一行查询之后的第一行四字段应答。用 [Node 测试](../../scripts/scpi-identity.test.mjs)验证跨页、断档、配置变化、另一条命令和长度边界，用[模拟工作台](../../e2e/browser/scpi-identity.spec.ts)验证诊断不发送字节。[四目标 `90f7545d`](https://github.com/YanChao001/serial-workbench/actions/runs/50086689921) 的 [Host 联测](../../crates/host/tests/client_parity/scpi_identity.rs)已验证半行拒绝、完整应答和撤权。[Intel Mac `efcf37dd`](https://github.com/YanChao001/serial-workbench/actions/runs/50104350631) 修正安装等待后再次通过。异步上报可能穿插在查询和应答间，结果仅供人工核对，不用于自动重绑或烧录。真实仪器及不同厂商格式另验。
 
 **隔离 Host。** 在 `remote-serial` 专项检查 `remote-serial-scpi-identity.log`。测试使用本地归档，在临时配置中安装、确认执行、启用插件。测试客户端发送一次 `*IDN?` 后撤销写权限。受控对端先返回半行，插件应报告不可识别。补齐后核对四个字段、首末 RX 序号和不变的流游标。撤销读取权限后再调用应被拒绝，对端始终只收到测试客户端的一次写入。
 

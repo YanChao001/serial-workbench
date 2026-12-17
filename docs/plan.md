@@ -1,6 +1,6 @@
 # 路线与进度
 
-**项目开发中（2026-12-17）。** [macOS 仿真对端](https://github.com/YanChao001/serial-workbench/pull/378)、[工作台专项修复](https://github.com/YanChao001/serial-workbench/pull/379)和 [Windows 虚拟 COM 验证](https://github.com/YanChao001/serial-workbench/pull/380)已合入主线。本地验证、CI、主线交付、实机和发行证据分别记录。
+**项目开发中（2026-12-18）。** [macOS 仿真对端](https://github.com/YanChao001/serial-workbench/pull/378)、[工作台专项修复](https://github.com/YanChao001/serial-workbench/pull/379)和 [Windows 虚拟 COM 验证](https://github.com/YanChao001/serial-workbench/pull/380)已合入主线。本地验证、CI、主线交付、实机和发行证据分别记录。
 
 [接续开发](#接续开发) · [当前任务](#当前任务顺序) · [验收统计](#验收统计) · [首发范围](#首发范围与平台决策) · [合并与暂缓](#合并与暂缓) · [发行准备](#发行准备与验收顺序) · [后续功能依赖](#后续功能依赖) · [历史证据](#历史证据与阶段交付)
 
@@ -10,11 +10,11 @@
 
 **以可交付功能和逐项验收推进全部规划。** 每次接续先查[需求账本](./feature-status.json)，选一个能完成的用户操作，写清需求 ID、缺少的行为和通过条件。先修阻塞使用或可能误发、丢数据的故障，再推进下列功能。按依赖并行审查、实现与回归，共用 Rust target 串行使用并检查磁盘余量。
 
-1. **回归统一连接与收发。** CONN-15 [连接类型与能力](./acceptance/connections.md#连接类型与能力conn-15)已通过软件验收。串口、TCP、管道和 PTY 共用流与任务接口，文件回放按只读能力限制写入。四目标已通过安装管道插件后的配对工作台收发与关闭，下一轮核对签名终端和图表的配对浏览器收据。LINE-11 [收发模式独立](./acceptance/connections.md#在线配置恢复conn-16)已通过软件验收，覆盖行输入、映射清空和内置序列重放，原生输入法另验。
+1. **回归统一连接与收发。** CONN-15 [连接类型与能力](./acceptance/connections.md#连接类型与能力conn-15)已通过软件验收。串口、TCP、管道和 PTY 共用流与任务接口，文件回放按只读能力限制写入。四目标已通过安装管道插件后的配对工作台收发与关闭，已核对[签名终端和图表的配对浏览器收据](./acceptance/extensions.md)。下一步补 Windows 断网实装。LINE-11 [收发模式独立](./acceptance/connections.md#在线配置恢复conn-16)已通过软件验收，覆盖行输入、映射清空和内置序列重放，原生输入法另验。
 2. **复验工作台跨平台交互。** VIZ-11 [分页仪表](./acceptance/clients.md#分页仪表viz-11)已通过软件验收。与 UX-05 一起复验原生拖动、键盘移动和布局恢复。DISP-04 与 PERF-11 [时间格式与精度](./acceptance/display.md#时间格式与精度disp-04perf-11)已通过软件验收，真实两机和外部仪器精度留待 T10。
 3. **推进内置功能与插件能力。** VIZ-01 [轮询电压候选](./acceptance/charts.md#有效样本横轴viz-01)已通过单通道及多通道软件验收，签名和随包升级待验。AUTO-14 [有序会话钩子](./acceptance/automation.md#有序会话钩子)已通过后台与用户脚本的软件验收。VIZ-14 [阈值报警](./acceptance/charts.md#阈值报警viz-14)支持实时字段上限或下限监测。[后台单次通知草稿 #639](https://github.com/YanChao001/serial-workbench/pull/639)（`feat/background-threshold`）已通过规则、图表和浏览器测试。获签名授权后更新自动化包，复验 `scripts/product-automation.test.mjs` 与桌面托盘。持续后台监测另验。VIZ-03 [寄存器仪表](./acceptance/protocols.md#寄存器仪表viz-03)已验证统一读写与双客户端只读跟随。PROTO-06 [脚本帧编解码](./acceptance/protocols.md#脚本帧编解码proto-06)已通过软件验收，覆盖 JS/TS 选帧与脚本回执、公开 SDK 类型及 Lua/Python 插件双向转换。VIZ-15 [设备时间轴](./acceptance/charts.md#多设备时间轴viz-15)与 PERF-11 已通过受控 LAN 只读测时和工作台联动的软件验收。两台实机间的时钟漂移与仪器精度留待 T10。VIZ-10 [总线负载](./acceptance/protocols.md#总线负载viz-10)已验证实时和回放趋势，物理线路错误待仪器实测。VIZ-12 [视图图表绑定](./acceptance/clients.md#视图图表绑定viz-12)和 AUTO-16 [跨环境共享](./acceptance/clients.md#跨环境共享与版本恢复auto-16)已通过软件验收。SESS-03 [会话模板](./acceptance/clients.md#会话模板sess-03)已验证缺包恢复与按模板打开。SESS-01 [跨窗查看会话](./acceptance/clients.md#跨窗查看会话sess-01)已通过软件验收，覆盖原生双向拖出、次窗位置恢复和配对浏览器关窗续读。异缩放多屏及移除显示器另验。SESS-08 [布局恢复](./acceptance/clients.md#布局恢复sess-08)已通过软件验收，覆盖侧栏停靠、分隔条、字段表列设置、双窗独立阅读与缺插件恢复。UX-05 [收发区停靠](./acceptance/clients.md#收发区停靠ux-05)已通过软件验收，覆盖侧栏与收发区拖动、键盘替代、折叠和双窗恢复。其余按[后续功能依赖](#后续功能依赖)推进，保留原基座、内置和市场归属。
 
-**四目标里程碑。** [候选 `b7f50a74`](https://github.com/YanChao001/serial-workbench/actions/runs/49662939135) 的四目标 Rust、原生桌面、前端、浏览器、IPC、Linux 签名插件后台与质量门禁通过。后续修改按对应候选独立验收。DIAG-08 [离线 UART 波形](./acceptance/analysis.md#离线-uart-波形包diag-08)已通过软件验收。
+**四目标里程碑。** [候选 `d6328c14`](https://github.com/YanChao001/serial-workbench/actions/runs/50071243520) 的四目标 Rust、原生桌面、前端、浏览器、IPC、Linux 签名插件后台与质量门禁通过。后续修改按对应候选独立验收。DIAG-08 [离线 UART 波形](./acceptance/analysis.md#离线-uart-波形包diag-08)已通过软件验收。[XFER-01](./acceptance/transfer.md#xmodem-收发xfer-01) 的 Host 和原生桌面均已验收。
 
 **原生复验。** `3f3cd7ac` 的 [Windows](https://github.com/YanChao001/serial-workbench/actions/runs/49608098097) 和 [macOS Intel](https://github.com/YanChao001/serial-workbench/actions/runs/49608105673) 已通过 [SESS-01 跨窗查看](./acceptance/clients.md#跨窗查看会话sess-01)和 PROTO-06 脚本编解码，Windows 另通过 WSS 诊断保存。[Windows `7f36cfa0`](https://github.com/YanChao001/serial-workbench/actions/runs/49612785617) 已通过 [SESS-06](./acceptance/logging.md#隔离原生桌面恢复) 录制详情、原始字节和零发送复验。[TERM-04 按键回显](./acceptance/display.md#键盘映射term-04) 已分平台通过。
 
@@ -23,8 +23,6 @@
 **性能作为回归检查。** 首屏、图表、持续接收等专项保留现有预算与证据。只有明确影响使用、违反既定验收条件或出现可复现回归时才优先处理。同一瓶颈先测基线，再做一至两轮定向优化。收益不稳定、代价过高或明显退化时保留较优方案，转回功能队列。硬指标未达标时记录影响与恢复条件，继续保留未通过状态。逐轮数据放在专项验收或 PR。阶段候选集中核验四目标 CI，软件、实机和发行证据分开记账。
 
 ### 接续开发
-
-**传输联测。** `test/scpi-host-session` 的 [#968](https://github.com/YanChao001/serial-workbench/pull/968) 候选 `90f7545d` 四目标已通过 SCPI 用例。[Intel Mac 的 MQTT 明文联测](https://github.com/YanChao001/serial-workbench/actions/runs/50086689921)两次等待超时，合入前需定位并复验。AUTO-13 在 [#969](https://github.com/YanChao001/serial-workbench/pull/969) 独立复验连接包崩溃重装。
 
 **待验分支。** `test/windows-usb-reconnect` 的 `beb155ed` 已完成 Windows 本地编译、65 项 Host 测试和 31 项工作流测试。待获准推送后在一次性 Windows x64 环境运行 `windows-usb-serial`，核对持口移除、同身份重连和旧代拒发，保留原生与模拟结果的区别。
 
@@ -107,8 +105,6 @@ UX-03 [主题](./acceptance/desktop.md#配色导入与导出ux-03)已通过软�
 AUTO-08 [日历定时任务](./acceptance/automation.md#日历定时任务auto-08)已通过软件验收。已验证时区与夏令时预览、受控时钟模拟休眠、派发前过期、正常与异常重启不补发、改参与撤权。物理设备和正式安装环境另验。
 
 UX-09 [示例工程](./acceptance/desktop.md#示例工程ux-09)已通过软件验收。Arduino、AT 和 Modbus RTU 示例可用独立模拟对端完成收发和录制回读，四目标均已验证原生导出。
-
-[四目标完整 CI `1c40f5e2`](https://github.com/YanChao001/serial-workbench/actions/runs/49813896004) 已通过，覆盖 Windows、Linux 和两种架构 macOS。[XFER-01](./acceptance/transfer.md#xmodem-收发xfer-01) 的 Host 和原生桌面均已验收。后续提交按变更范围单独取证。
 
 UX-02 [双 Mac 原生预检](https://github.com/YanChao001/serial-workbench/actions/runs/49716984268)通过。候选 `289f57bb` 在 Apple Silicon 与 Intel 上均验证 ANSI 输入时 F1 聚焦速查搜索框，单次原生 Esc 关闭弹窗，按键未发往串口。[运行状态转入故障排查的焦点修复](https://github.com/YanChao001/serial-workbench/pull/730)已通过本地浏览器复验。[快捷操作](./acceptance/desktop.md#视图切换ux-02)已在[四目标连接预检](https://github.com/YanChao001/serial-workbench/actions/runs/49896703435)验证多视图顺序、草稿保留、新建与关闭后的焦点恢复。
 
