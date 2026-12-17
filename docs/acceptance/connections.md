@@ -44,11 +44,11 @@
 
 ## 设备信息来源（DIAG-03）
 
-**仪器自报信息。** 安装并启用 [SCPI 身份插件](../../packages/plugin-sdk/README.md#scpi-仪器识别与-at-状态回放)，为当前会话授予读取权限。在已打开的会话里进入「诊断 → SCPI 仪器识别」，输入已有 `*IDN?` 的成功 TX 回执序号，或选择「最近确认的 TX」，再点「读取应答」。后者只选择最后一笔成功写入，仍需核对命令。检查厂商、型号、仪器序列号、固件版本和首末 RX 事件号。输入变更、撤权或换代后不得沿用旧结果。
+**仪器自报信息。** 安装并启用 [SCPI 身份插件](../../packages/plugin-sdk/README.md#scpi-仪器识别与-at-状态回放)，为当前会话授予读取权限。在已打开的会话里进入「诊断 → SCPI 仪器识别」，输入已有 `*IDN?` 的成功 TX 回执序号，或选择「最近匹配的查询」，再点「读取应答」。工作台从当前会话、Host 实例和配置的留存记录倒查已确认的 `*IDN?`，跳过后续无关发送。未找到时清空旧序号与结果。检查厂商、型号、仪器序列号、固件版本和首末 RX 事件号。输入变更、撤权或换代后不得沿用旧结果。
 
 只解析独立一行查询之后的第一行四字段应答。用 [Node 测试](../../scripts/scpi-identity.test.mjs)验证跨页、断档、配置变化、另一条命令和长度边界，用[模拟工作台](../../e2e/browser/scpi-identity.spec.ts)验证诊断不发送字节。[四目标 `90f7545d`](https://github.com/YanChao001/serial-workbench/actions/runs/50086689921) 的 [Host 联测](../../crates/host/tests/client_parity/scpi_identity.rs)已验证半行拒绝、完整应答和撤权。[Intel Mac `efcf37dd`](https://github.com/YanChao001/serial-workbench/actions/runs/50104350631) 修正安装等待后再次通过。异步上报可能穿插在查询和应答间，结果仅供人工核对，不用于自动重绑或烧录。真实仪器及不同厂商格式另验。
 
-**仪器直流读数。** SCPI Identity 0.2.0 在「诊断 → SCPI 直流测量」按已确认的 TX 查询留存应答。选择 `MEAS:VOLT:DC?` 或 `:MEASure:CURRent:DC?` 的发送事件。核对电压、电流分别标为 V、A，科学计数法和末位零保持原样。核对首末 RX 序号，修改 TX 或撤权清空旧结果。测量对象取决于仪器接线，不能将仪器历史读数或 USB 描述符认作当前设备的实际供电值。
+**仪器直流读数。** SCPI Identity 0.2.0 在「诊断 → SCPI 直流测量」按已确认的 TX 查询留存应答。选择 `MEAS:VOLT:DC?` 或 `:MEASure:CURRent:DC?` 的发送事件，或用「最近匹配的查询」选择两类直流查询中最新的一笔，跳过身份查询与其他命令。核对电压、电流分别标为 V、A，科学计数法和末位零保持原样。核对首末 RX 序号，修改 TX 或撤权清空旧结果。测量对象取决于仪器接线，不能将仪器历史读数或 USB 描述符认作当前设备的实际供电值。
 
 运行 `node --test scripts/scpi-identity.test.mjs` 和 `pnpm test:ui e2e/browser/scpi-identity.spec.ts`。在 `remote-serial-scpi-measurement.log` 核对隔离 Host 对分段电压应答的先拒后读，写权限已撤回，只有一次测试查询。实机另核对接线、量程、仪器显示和采样时刻。
 
