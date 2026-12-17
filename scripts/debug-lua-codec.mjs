@@ -1,26 +1,15 @@
 // Run from the repository root. Only trusted, local codec sources are supported.
-import { readFile } from "node:fs/promises";
+import { codecInput } from "./codec-debug-input.mjs";
 import { createInterface } from "node:readline";
 import { Worker } from "node:worker_threads";
 
 const [file, direction, hex, points, ...extra] = process.argv.slice(2);
-if (
-  extra.length ||
-  !file ||
-  !["encode", "decode"].includes(direction) ||
-  typeof hex !== "string" ||
-  hex.length > 32768 ||
-  !/^(?:[0-9a-f]{2})*$/i.test(hex) ||
-  !/^[1-9]\d*(?:,[1-9]\d*)*$/.test(points ?? "")
-) {
+if (extra.length || !/^[1-9]\d*(?:,[1-9]\d*)*$/.test(points ?? "")) {
   throw new Error(
     "Usage: node scripts/debug-lua-codec.mjs <file.lua> encode|decode <hex> <line[,line...]>",
   );
 }
-const data = await readFile(file);
-if (!data.length || data.length > 65536)
-  throw new Error("Expected 1–65536 bytes of Lua source");
-const source = new TextDecoder("utf-8", { fatal: true }).decode(data);
+const { source, bytes } = await codecInput(file, direction, hex);
 const breakpoints = points.split(",").map(Number);
 const text = source.split(/\r\n?|\n/);
 if (breakpoints.some((line) => line > text.length))
@@ -36,7 +25,7 @@ const worker = new Worker(
     workerData: {
       source,
       direction,
-      bytes: Buffer.from(hex, "hex"),
+      bytes,
       breakpoints,
       control,
       commands,

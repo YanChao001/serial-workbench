@@ -351,7 +351,7 @@ AUTO-01 软件验收通过。[`e5fb052e` 四目标预检](https://github.com/Yan
 
 重开运行中的脚本时先立即查询调试器。连续三次收到 `SCRIPT_DEBUG_UNAVAILABLE` 后，每 2 秒复查一次。有效快照或其他响应恢复 200 毫秒间隔，换任务立即重新查询，关闭后停止。用 `pnpm test src/features/workbench/script-debug-panel.test.tsx` 核对虚拟时钟下持续不可用的前 10 秒共 7 次查询，以及迟到快照、换任务和卸载。
 
-[Lua 编解码离线调试](../../packages/plugin-sdk/README.md#lua-和-python-编解码)使用独立 worker。运行 `node --test scripts/debug-lua-codec.test.mjs scripts/lua-codec.test.mjs`，核对传感器断点、嵌套调用、单步、二进制变量预览、取消、超时和归档隔离。此入口供 SDK 开发者使用，不调试已安装的包。MicroPython 调试另验。
+[Lua 编解码离线调试](../../packages/plugin-sdk/README.md#lua-和-python-编解码)使用独立 worker。运行 `node --test scripts/debug-lua-codec.test.mjs scripts/lua-codec.test.mjs`，核对传感器断点、嵌套调用、单步、二进制变量预览、取消、超时和归档隔离。此入口供 SDK 开发者使用，不调试已安装的包。MicroPython 通过 `node --test scripts/debug-python-codec.test.mjs` 核对真实 WASM 异常栈、嵌套调用、加载失败和无效输出。固定解释器未提供 `sys.settrace`，断点、单步和局部变量仍待支持。
 
 使用已授权的 Virtual Echo，在同一源码编辑器设定断点并显式调试。选择带类型声明和本地函数的 TS 示例。核对命中行与原稿一致，单步进入后选择调用者栈帧查看变量。状态区同时标明执行暂停行和变量所属调用行，重开工具后仍能区分。调用栈以 `aria-current="location"` 标记执行帧，`aria-pressed` 标记正在查看的帧。切换帧、继续或换代后重发旧指令，检查旧暂停不可修改。普通配对客户端和共享同一串口的其他业务身份不能读取或控制该调试会话。
 
