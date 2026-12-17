@@ -1547,7 +1547,7 @@ export const zhCN = {
   "workbench.tools.favorites": "已保存",
   "workbench.tools.originalBinding": "原绑定",
   "workbench.tools.replacementDevice": "新设备",
-  "workbench.tools.rebindTargetChanged": "设备信息已变化，请重新选择。",
+  "workbench.tools.rebindTargetChanged": "设备选择已失效，请重新选择。",
   "workbench.tools.noRecent": "暂无最近连接",
   "workbench.tools.noBindings": "还没有保存设备绑定。",
   "workbench.tools.addFavorite": "添加收藏",

@@ -86,6 +86,8 @@ Windows 原生枚举测试、39 项 Chromium 用例和 78 项组件用例通过�
 
 ## 设备身份与重绑定（CONN-03／CONN-18）
 
+**重绑选择失效。** 在设备库选择替换端口后让目录过期，保留缓存中的同一条目。核对重绑按钮和离开时的保存均不可用，先前登记的保存回调不能提交。目录恢复后即便端口名、设备 ID 和指纹都相同，也要重新选择。仅调整在线筛选条件不影响候选。用 `pnpm exec vitest run device-library` 复验。
+
 **目录身份。** 用 `cargo test --locked -p serial-workbench-host --test device_identity directory_matches_rows_even_when_provider_ids_collide`。模拟提供方在同一轮给两只设备相同的临时 ID，原设备由 COM7 改为 COM8，另一只出现在 COM1。分别从只认识原设备、已认识两只设备开始，交换枚举顺序。核对唯一指纹对应的原工作台 ID 保持不变，两只设备 ID 不同，仅顺序变化时不发布目录更新。临时 ID 不能作为匹配结果的回填键。此用例只使用模拟描述符。
 
 **打开回执。** [原生桥](../../src-tauri/src/host_bridge/connect_device.rs)和[工作台](../../src/providers/host.test.tsx)核对普通打开与连接序列。让 `session.get` 返回另一设备、另一会话、不同代次或早于打开回执的修订，均不得接入，修正后可重试。延迟回执到达时，若同代会话已变为只读，沿用最新权限；若已换代或关闭，保留当前状态，不显示连接成功。

@@ -475,18 +475,19 @@ it("compares USB locations and requires a fresh choice when the selected device 
   expect(onRebindDevice).not.toHaveBeenCalled();
 });
 
-it.each(["identity change", "removal"])(
+it.each(["identity change", "removal", "stale catalog"])(
   "requires a fresh choice when the original device returns after %s",
   async (event) => {
     const { work, value } = registry();
     const base = props();
     const onRebindDevice = vi.fn().mockResolvedValue(deviceRebound());
-    const content = (devices: DeviceLibraryProps["devices"]) => (
+    const content = (devices: DeviceLibraryProps["devices"], stale = false) => (
       <UnsavedWorkContext.Provider value={value}>
         <DeviceLibrary
           {...base}
           devices={devices}
-          onRebindDevice={onRebindDevice}
+          devicesStale={stale}
+          onRebindDevice={stale ? undefined : onRebindDevice}
         />
       </UnsavedWorkContext.Provider>
     );
@@ -498,7 +499,13 @@ it.each(["identity change", "removal"])(
     const changed = device();
     changed.fingerprint.topologyPath = "usb/2/7";
     const other = device("device-b");
-    view.rerender(content(event === "removal" ? [other] : [changed, other]));
+    if (event === "stale catalog") {
+      view.rerender(content(base.devices, true));
+      await expect(oldSave()).rejects.toThrow(deviceLabels.chooseDevice);
+      expect([...work.values()][0]?.save).toBeUndefined();
+      expect(onRebindDevice).not.toHaveBeenCalled();
+    } else
+      view.rerender(content(event === "removal" ? [other] : [changed, other]));
     expect(action).toBeDisabled();
     expect(screen.getByText(deviceLabels.rebindTargetChanged)).toBeVisible();
 

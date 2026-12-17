@@ -1679,7 +1679,8 @@ export const en = {
   "workbench.tools.favorites": "Saved",
   "workbench.tools.originalBinding": "Saved device",
   "workbench.tools.replacementDevice": "New device",
-  "workbench.tools.rebindTargetChanged": "Device changed. Select it again.",
+  "workbench.tools.rebindTargetChanged":
+    "Device selection expired. Select the device again.",
   "workbench.tools.noRecent": "No recent connections",
   "workbench.tools.noBindings": "No device bindings",
   "workbench.tools.addFavorite": "Add favorite",

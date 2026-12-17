@@ -304,13 +304,15 @@ function LibraryContent({
       device.deviceId === binding.deviceId &&
       device.hostId === binding.hostId,
   );
-  const rebindDevices = devices.filter(
-    (device) =>
-      device.hostId === confirmed?.scope.target.hostId &&
-      device.fingerprint.transport !== "plugin",
-  );
+  const rebindDevices = devicesStale
+    ? []
+    : devices.filter(
+        (device) =>
+          device.hostId === confirmed?.scope.target.hostId &&
+          device.fingerprint.transport !== "plugin",
+      );
   const matchingCandidate = selection && availableCandidate(selection);
-  // 设备消失或证据变化后仅保留提示归属。原信息再次出现也须手动重选。
+  // 目录过期、设备消失或证据变化后仅保留提示归属。原信息再次出现也须手动重选。
   if (selection && !matchingCandidate)
     setChoice({ bindingId: selection.bindingId });
   const currentSelection =
