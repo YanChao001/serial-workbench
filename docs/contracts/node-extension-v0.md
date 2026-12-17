@@ -287,6 +287,8 @@ Host动作的`task.progress.report({completed,unit,total?})`复用Operation进�
 
 ### 协议解析器
 
+解析器与其他动作、查询共用返回通道。完整控制帧最多 1 MiB，结果值最多嵌套 126 层对象或数组，另留一层给帧外壳。键和字符串值必须是有效 Unicode。后台校验 JSON 归一化后的结果，超限或包含孤立代理码元时只报告本次动作或查询失败，避免 Rust 解码失败中断其他任务。
+
 签名清单在 `contributes.parsers` 声明解析器动作。目标限定为 `session`，执行归属为 `resource_host`，声明须包含 `content.read`。后台在 `register` 内调用 `context.parsers.register(id, handler)`。Host 校验已登记 ID 和签名清单，并通过常规 `catalog.list` 公开获准解析器。调用沿用 `action.invoke`、精确会话代次及 Operation 终态，处理器可以从起始游标拉取 Raw，并按上述方式发布派生值。登记随后台运行代次，停用或撤销信任后即从目录退役。图表参考包演示跨事件组帧、来源范围、游标与撤权。 [图表参考包验收](../acceptance/extensions.md#图表参考包后台采样)
 
 页面重开按 [快照与订阅](./host-v0.md#快照与订阅) 先拿快照再接续增量，过期 cursor 走公共恢复流程；不能把上代 instanceEpoch 的增量合入新状态。

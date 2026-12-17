@@ -1262,6 +1262,27 @@ function registerHandler(
   handlers.set(id, handler);
   owner.contributes[category].push(id);
 }
+// Rust 解码整个控制帧时还有一层外壳。只检查 JSON 归一化后的值，
+// 不重复调用插件的 getter，也不把无法解码的结果送上共享通道。
+function checkResultValue(value, depth = 0) {
+  if (typeof value === "string") {
+    if (!value.isWellFormed())
+      throw new Error("Invalid Unicode in handler result");
+    return;
+  }
+  if (value === null || typeof value !== "object") return;
+  if (depth >= 126)
+    throw new Error("Handler result nesting exceeds the control frame");
+  if (Array.isArray(value)) {
+    for (const item of value) checkResultValue(item, depth + 1);
+  } else {
+    for (const key of Object.keys(value)) {
+      if (!key.isWellFormed())
+        throw new Error("Invalid Unicode in handler result key");
+      checkResultValue(value[key], depth + 1);
+    }
+  }
+}
 function resultFrame(kind, requestId, value) {
   const serialized = JSON.stringify(value);
   if (
@@ -1270,6 +1291,7 @@ function resultFrame(kind, requestId, value) {
   )
     throw new Error("Invalid handler result");
   const response = { kind, requestId, value: JSON.parse(serialized) };
+  checkResultValue(response.value);
   if (Buffer.byteLength(JSON.stringify(response)) > MAX_FRAME)
     throw new Error("Handler result exceeds the control frame");
   return response;
