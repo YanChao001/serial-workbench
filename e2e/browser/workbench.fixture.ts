@@ -302,6 +302,7 @@ export type WorkbenchFixture = {
   finishAutomationCancellation: () => void;
   automationRuleReplyHeld: "preflight" | "admission" | "cancelCheck" | null;
   emitRuleOperation: (markMatched?: boolean) => number;
+  emitRulePeer: () => number;
   emitCalendarPeer: () => number;
   automationCheckHeld: boolean;
   releaseAutomationCheck: () => void;
@@ -1041,6 +1042,7 @@ export async function seedWorkbenchFixture(
       deviceFilesReports,
     } = JSON.parse(raw) as typeof fixturePayload;
     let automationOperation: Operation | undefined;
+    let rulePeer: Operation | undefined;
     let connectionOpen: Operation | undefined;
     let manualTxEnd = 0;
     let deferredManualSend: Operation | undefined;
@@ -1867,6 +1869,19 @@ export async function seedWorkbenchFixture(
           };
         }
         return broadcastOperation(automationOperation);
+      },
+      emitRulePeer() {
+        if (
+          automationOperation?.state !== "running" ||
+          !automationOperation.actionId.endsWith(".rule")
+        )
+          throw new Error("Expected an armed rule");
+        rulePeer = {
+          ...automationOperation,
+          operationId: "fixture-rule-peer",
+          rootOperationId: "fixture-rule-peer",
+        };
+        return broadcastOperation(rulePeer);
       },
       emitCalendarPeer() {
         if (!automationOperation?.actionId.endsWith(".calendar"))
@@ -4750,6 +4765,18 @@ export async function seedWorkbenchFixture(
                   result: {
                     kind: "operation",
                     value: { operation: connectionOpen },
+                  },
+                };
+              if (
+                rulePeer &&
+                query.actionId === "operation.get" &&
+                query.params.operationId === rulePeer.operationId
+              )
+                return {
+                  ok: true,
+                  result: {
+                    kind: "operation",
+                    value: { operation: rulePeer },
                   },
                 };
               if (

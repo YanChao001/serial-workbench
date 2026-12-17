@@ -2665,6 +2665,7 @@ export const zhCN = {
   "ruleTrigger.actionTarget":
     "动作 {action} 无法在串口会话中运行。请选择支持会话目标的动作。",
   "ruleTrigger.actionDenied": "当前会话拒绝执行 {action}。请检查授权后重试。",
+  "ruleTrigger.task": "规则任务",
   "ruleTrigger.arm": "武装规则",
   "ruleTrigger.stop": "停止规则",
   "ruleTrigger.plan": "条件 {condition} · 动作 {effect} · 观察 {ms} 毫秒",
