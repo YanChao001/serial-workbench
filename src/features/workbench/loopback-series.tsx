@@ -14,6 +14,13 @@ type Round = Totals & {
 };
 
 export type LoopbackSeries = {
+  origin: {
+    hostId: string;
+    instanceEpoch: string;
+    sessionId: string;
+    sessionEpoch: string;
+    configurationRevision: string;
+  };
   total: number;
   settings: {
     count: number;
@@ -109,6 +116,7 @@ export function SeriesExport({
       const report = {
         schemaVersion: 1,
         source: "virtual_echo",
+        origin: series.origin,
         plannedRounds: series.total,
         completedRounds: series.rows.length,
         complete: series.rows.length === series.total,
