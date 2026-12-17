@@ -17,7 +17,7 @@ Windows 本机验证，Aedes 只监听随机 IPv4 环回端口，未连接真实
 - `node --test scripts/mqtt-transport.test.mjs` 核对未受信证书、错误主机名、仅连接内生效的私有 CA、地址与主题限制、QoS 0/1/2、异常断链遗嘱、读取消及 128 KiB 边界。先发布保留消息再订阅，默认能收到旧值。勾选「忽略订阅时的保留消息」后只跳过带保留标记的投递，两次内容相同的实时更新都应收到。用 128 KiB 加 1 字节的旧值复验。默认拒绝，开启忽略后可读到下一条实时消息。订阅后实时投递的超限消息即使发布时设置保留，也必须拒绝。
 - 0.3.0 起，勾选「使用 SWB v1 来源标记过滤回送」。向发布主题写入 128 KiB，在订阅主题依次回注原消息、两条相同正文但来自另一连接的消息、带对端标记的空正文。应只读到后面三条。无标记、版本错误或正文超限时连接终止。普通模式仍按原始字节收发。
 - 准备受管 Node 和 `SWB_NODE_RUNTIME_TEST_ROOT`，运行 `node scripts/test-mqtt-host.mjs`。隔离 Host 分别使用明文和 TLS，通过插件向 `swb/tx` 发两条二进制消息，对端转发到 `swb/rx`，核对原始字节、消息标识和边界。TLS 用例预置旧值，启用 `ignoreRetained` 后首条 RX 应为本轮对端转发的消息。
-- 同一脚本的第三组为带来源标记的 TLS。代理先原样回送，再以对端标记发送两条相同读数、20,001 字节正文及末条确认样本。每次打开均应读到 4 条消息、5 个 RX 事件和 20,011 字节。重复读数 ID 不同，长消息两片 ID 相同，第二片偏移 16,384。撤权重装后核对新旧连接标记不同，代理日志含 `MQTTS tagged verified connections=2 distinct_origins=2`。这组只验证 MQTT 端，不自动打开串口。
+- 同一脚本的第三组为带来源标记的 TLS。代理先原样回送，再以对端标记发送两条相同读数、20,001 字节正文及末条确认样本。每次打开均应读到 4 条消息、5 个 RX 事件和 20,011 字节。重复读数 ID 不同，长消息两片 ID 相同，第二片偏移 16,384。撤权重装后核对新旧连接标记不同，代理日志含 `MQTTS tagged verified connections=2 distinct_origins=2`。[候选 `a46cb84d`](https://github.com/YanChao001/serial-workbench/actions/runs/50165550380) 的 Windows、Linux 和两种 macOS 架构均逐连接通过这些断言，另核对了撤信、旧会话拒写与重新授权。该候选只验证 MQTT 端。
 - `pnpm test:ui e2e/browser/mqtt-transport.spec.ts` 验证中英文表单、窄窗和连接请求。填写 mqtts 地址只验证请求参数。
 
 隔离 Host 使用测试来源签名包，核对安装来源、执行确认、启用和运行时归档摘要一致。TLS 会话收发后撤销该包的执行信任，旧会话再发应返回 `EPOCH_MISMATCH`，缓存与刷新目录均不再列出该设备，代理端在该连接只应收到撤权前的两条消息。[四目标结果](https://github.com/YanChao001/serial-workbench/actions/runs/49982083442)覆盖到此步骤。明文组单独覆盖正常关闭。
