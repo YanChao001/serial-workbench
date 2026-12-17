@@ -111,6 +111,37 @@ it("makes a purely read-only scroll body a keyboard stop without adding a compet
   await waitFor(() => expect(trigger).toHaveFocus());
 });
 
+it("shows only matching worker observations and distinguishes a missing heap sample from zero", async () => {
+  const user = userEvent.setup();
+  const task = operation();
+  const observed = {
+    ...task,
+    workerObservation: { liveWorkers: "2", peakWorkers: "3" },
+  };
+  const details = (sample: typeof observed) => (
+    <OperationDetails
+      operation={task}
+      observedOperation={sample}
+      label="Task details"
+      text={labels.operationText}
+    />
+  );
+  const view = render(details(observed));
+  await user.click(screen.getByRole("button", { name: "Task details" }));
+  expect(await screen.findByText("No sample yet")).toBeInTheDocument();
+  expect(screen.queryByText("Sampled at")).not.toBeInTheDocument();
+  for (const mismatch of [
+    { executionHostId: "other" },
+    { operationId: "another" },
+    { revision: "9999" },
+  ]) {
+    view.rerender(details({ ...observed, ...mismatch }));
+    expect(screen.queryByText("Live workers")).not.toBeInTheDocument();
+    view.rerender(details(observed));
+    expect(screen.getByText("Live workers")).toBeInTheDocument();
+  }
+});
+
 it("keeps auxiliary details reachable by Tab and shows their tooltip on intentional focus", async () => {
   const user = userEvent.setup();
   render(

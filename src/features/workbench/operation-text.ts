@@ -25,7 +25,17 @@ export type OperationText = {
   otherClient: string;
   details: string;
   detailFields: Record<
-    "status" | "progress" | "accepted" | "started" | "finished",
+    | "status"
+    | "liveWorkers"
+    | "peakWorkers"
+    | "heapSample"
+    | "measuredWorkers"
+    | "sampledAt"
+    | "unsampled"
+    | "progress"
+    | "accepted"
+    | "started"
+    | "finished",
     string
   >;
   background: string;
@@ -142,6 +152,12 @@ export function operationText(
     details: t("common.details"),
     detailFields: {
       status: t("workbench.operation.status"),
+      liveWorkers: t("workbench.operation.liveWorkers"),
+      peakWorkers: t("workbench.operation.peakWorkers"),
+      heapSample: t("workbench.operation.heapSample"),
+      measuredWorkers: t("workbench.operation.measuredWorkers"),
+      sampledAt: t("workbench.operation.sampledAt"),
+      unsampled: t("workbench.operation.unsampled"),
       progress: t("workbench.operation.progress"),
       accepted: t("workbench.operation.acceptedAt"),
       started: t("workbench.operation.startedAt"),

@@ -1,5 +1,6 @@
 import type {
   ActivitySummary,
+  Operation,
   OperationSummary,
 } from "@serial-workbench/contracts";
 import { useState } from "react";
@@ -24,6 +25,7 @@ import {
 } from "./operation-input";
 export function ActivityPanel({
   operations,
+  observedOperations,
   activities,
   includeUnlistedOperations = false,
   mcpClient,
@@ -41,6 +43,7 @@ export function ActivityPanel({
   describeTarget,
 }: {
   operations: readonly OperationSummary[];
+  observedOperations?: readonly Operation[];
   activities?: readonly ActivitySummary[];
   includeUnlistedOperations?: boolean;
   mcpClient?: { actorId: string; name: string };
@@ -65,6 +68,10 @@ export function ActivityPanel({
 }) {
   const [showBackground, setShowBackground] = useState(false);
   const text = labels.operationText;
+  const workerTasks = new Map<string, Operation>();
+  for (const task of observedOperations ?? []) {
+    if (task.workerObservation) workerTasks.set(task.operationId, task);
+  }
   const clients = new Map<string, string>();
   if (mcpClient) clients.set(mcpClient.actorId, mcpClient.name);
   for (const activity of activities ?? []) {
@@ -246,6 +253,7 @@ export function ActivityPanel({
               </Button>
               <OperationDetails
                 operation={operation}
+                observedOperation={workerTasks.get(operation.operationId)}
                 label={text.details}
                 text={text}
               >

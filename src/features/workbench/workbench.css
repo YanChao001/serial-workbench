@@ -1300,6 +1300,8 @@
   overflow: hidden;
 }
 .workbench-operation-details {
+  max-block-size: var(--radix-popover-content-available-height);
+  overflow-y: auto;
   inline-size: min(20rem, calc(100vw - 1rem));
 }
 .workbench-operation-details .workbench-capture-values {
