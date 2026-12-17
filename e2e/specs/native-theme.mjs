@@ -20,7 +20,9 @@ import {
   closePluginDetails,
   dialogButton,
   enablePlugin,
+  installFromTrustedSource,
   installPlugin,
+  trustAndEnablePlugin,
   showPluginDetails,
 } from "./reference-plugin.mjs";
 
@@ -49,10 +51,11 @@ export async function verifyNativeTheme(directory) {
     readFileSync(join(directory, "theme-inputs.json"), "utf8"),
   );
   await ready();
-  await installPlugin(fixture, selectNativeFile, {
+  const themeOptions = {
     opensView: false,
     permission: "Read workbench data",
-  });
+  };
+  await installPlugin(fixture, selectNativeFile, themeOptions);
   await navigate("/settings");
   await picker().waitForDisplayed();
   const base = await appearance();
@@ -99,7 +102,7 @@ export async function verifyNativeTheme(directory) {
     assert.ok(await browser.execute(matchesPrimary, themePalette(true)));
     const pairedArchiveSha256 = await observe("selected");
     async function check(phase) {
-      const active = phase === "reenabled";
+      const active = phase === "reenabled" || phase === "restored";
       await closePluginDetails();
       await navigate("/settings");
       const expected = active ? applied : base;
@@ -132,6 +135,17 @@ export async function verifyNativeTheme(directory) {
     await showPluginDetails(name);
     await enablePlugin();
     await check("reenabled");
+    await more("Uninstall");
+    await click(dialogButton("Uninstall"));
+    await $("[role='dialog']").waitForDisplayed({ reverse: true });
+    await check("uninstalled");
+    await navigate("/plugins");
+    await installFromTrustedSource(fixture, selectNativeFile);
+    await dialogButton("Trust this plugin").waitForEnabled();
+    await check("reinstalled");
+    await showPluginDetails(name);
+    await trustAndEnablePlugin(themeOptions);
+    await check("restored");
     await more("Remove plugin trust");
     await click(dialogButton("Remove plugin trust"));
     await button("Trust this plugin").waitForDisplayed();
@@ -149,6 +163,9 @@ export async function verifyNativeTheme(directory) {
           applied,
           revision: saved.revision,
           disabled: true,
+          reenabled: true,
+          uninstalled: true,
+          reinstalledWithoutTrust: true,
           restored: true,
           revoked: true,
         },

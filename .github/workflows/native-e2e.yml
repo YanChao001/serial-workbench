@@ -332,7 +332,8 @@ jobs:
             const input = read(process.env.SWB_TEST_SIGNED_THEME_RECEIPT);
             if (theme.candidate !== process.env.GITHUB_SHA || theme.archiveSha256 !== input.archiveSha256 ||
                 !/^[0-9a-f]{64}$/.test(input.archiveSha256) || theme.pairedArchiveSha256 !== input.archiveSha256 ||
-                !theme.disabled || !theme.restored || !theme.revoked) throw Error("Missing native theme evidence");
+                !theme.disabled || !theme.reenabled || !theme.uninstalled ||
+                !theme.reinstalledWithoutTrust || !theme.restored || !theme.revoked) throw Error("Missing native theme evidence");
           ' "${themes[0]}"
 
       - name: 桌面 E2E（Linux）

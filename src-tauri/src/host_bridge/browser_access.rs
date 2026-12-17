@@ -51,7 +51,13 @@ pub(crate) async fn host_browser_access(
     let params = match intent {
         LocalBrowserAccess::Status {} => BrowserAccessParams::Status {},
         LocalBrowserAccess::Pair { mode } => {
-            let assets = if tauri::is_dev() {
+            // The unbundled E2E binary lives under target/e2e/<triple>/debug,
+            // outside Tauri's target/<triple>/debug resource layout.
+            let assets = if cfg!(all(feature = "e2e", not(windows))) {
+                std::env::current_exe()
+                    .map_err(|_| missing_assets())?
+                    .with_file_name("browser-workbench")
+            } else if tauri::is_dev() {
                 PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../dist")
             } else {
                 window

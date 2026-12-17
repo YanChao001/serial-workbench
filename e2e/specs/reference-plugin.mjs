@@ -129,6 +129,12 @@ export async function installPlugin(
   await click(dialogButton("Trust this source"));
   await byText("*", fixture.source).waitForDisplayed();
   await closePluginDetails();
+  await installFromTrustedSource(fixture, selectFile);
+  await trustAndEnablePlugin({ opensView, permission });
+  await closePluginDetails();
+}
+
+export async function installFromTrustedSource(fixture, selectFile) {
   await click(button("Install plugin"));
   await click($("[role='dialog'] [role='combobox']"));
   await click(byText("*[@role='option']", fixture.source));
@@ -137,8 +143,6 @@ export async function installPlugin(
     "*",
     `Signature verified · ${fixture.source}`,
   ).waitForDisplayed();
-  await trustAndEnablePlugin({ opensView, permission });
-  await closePluginDetails();
 }
 
 export async function trustAndEnablePlugin({
