@@ -60,13 +60,26 @@ impl Assembly {
         if self.next_byte.is_some_and(|next| next != data.byte_start)
             || messages != data.message.is_some()
             || (!messages && self.pending.is_some())
-            || len == 0
             || len > TX_MAX_BYTES as u64
             || data.bytes_base64.as_str().len() != (len as usize).div_ceil(3) * 4
         {
             return Err(gap());
         }
         self.next_byte = Some(data.byte_end);
+        // A complete empty datagram advances the event sequence but has no
+        // byte-stream representation. Never skip a hole inside a message.
+        if len == 0 {
+            return match &data.message {
+                Some(part)
+                    if self.pending.is_none()
+                        && part.fragment_offset.get() == 0
+                        && part.message_length.get() == 0 =>
+                {
+                    Ok(None)
+                }
+                _ => Err(gap()),
+            };
+        }
         let bytes = STANDARD
             .decode(data.bytes_base64.as_str())
             .map_err(|_| gap())?;
@@ -176,6 +189,33 @@ mod tests {
             reader.push(&source(rx(8, 13, 1, 2)), true).unwrap(),
             Some(b"aa".to_vec())
         );
+    }
+
+    #[test]
+    fn only_complete_empty_messages_advance_without_writing() {
+        let empty = |seq, start, offset, total| {
+            let mut event = rx(seq, start, offset, total);
+            let RawPayload::Rx(data) = &mut event.payload else {
+                unreachable!()
+            };
+            data.byte_end = data.byte_start;
+            data.bytes_base64 = Bytes::try_from("").unwrap();
+            source(event)
+        };
+        let mut reader = Assembly::default();
+        for seq in [1, 2] {
+            assert_eq!(reader.push(&empty(seq, 4, 0, 0), true).unwrap(), None);
+        }
+        assert_eq!(
+            reader.push(&source(rx(3, 4, 0, 1)), true).unwrap(),
+            Some(vec![b'a'])
+        );
+        assert!(reader.push(&empty(4, 6, 0, 0), true).is_err());
+        assert!(Assembly::default().push(&empty(1, 0, 1, 0), true).is_err());
+        assert!(Assembly::default().push(&empty(1, 0, 0, 1), true).is_err());
+        let mut partial = Assembly::default();
+        assert_eq!(partial.push(&source(rx(1, 0, 0, 2)), true).unwrap(), None);
+        assert!(partial.push(&empty(2, 1, 0, 0), true).is_err());
     }
 
     #[test]

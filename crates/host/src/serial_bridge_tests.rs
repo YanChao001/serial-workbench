@@ -537,16 +537,20 @@ async fn session_link_forwards_complete_rx_in_both_directions_and_owns_both_endp
     );
 
     let payload: Arc<[u8]> = vec![0xa5; 20_001].into();
-    for name in ["first", "second"] {
+    for (name, message) in [
+        ("first", payload.clone()),
+        ("empty", Arc::<[u8]>::from([])),
+        ("second", payload.clone()),
+    ] {
         broker
             .source
             .append_rx(
                 devices.meta(&broker).unwrap(),
-                payload.clone(),
+                message.clone(),
                 Some(MessageFragment {
                     message_id: id(name),
                     fragment_offset: 0.into(),
-                    message_length: (payload.len() as u64).into(),
+                    message_length: (message.len() as u64).into(),
                     message_type: "binary".into(),
                 }),
             )
