@@ -2413,7 +2413,14 @@ async fn wait_for_terminal(client: &HostClient, host: &Target, result: RpcResult
     let operation_id = result.operation.operation_id;
     let action = result.operation.action_id;
     let mut state = result.operation.state;
-    timeout(WAIT, async {
+    // 安装与启动恢复共用管理名额，排队也计入 Host 的安装期限。
+    let budget = if action.as_str() == "node.packages.install" {
+        serial_workbench_host::node_packages::NodePackageLimits::default().timeout
+    } else {
+        WAIT
+    };
+    let started = tokio::time::Instant::now();
+    timeout(budget, async {
         loop {
             let reply = client
                 .request(RpcRequest::OperationGet(query(
@@ -2429,13 +2436,16 @@ async fn wait_for_terminal(client: &HostClient, host: &Target, result: RpcResult
             };
             state = result.operation.state;
             if state.is_terminal() {
+                if action.as_str() == "node.packages.install" {
+                    eprintln!("transport install operation={operation_id} elapsed_ms={} state={state:?}", started.elapsed().as_millis());
+                }
                 break result.operation;
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     })
     .await
-    .unwrap_or_else(|_| panic!("Transport operation {action} ({operation_id}) did not settle within {WAIT:?}, last state {state:?}"))
+    .unwrap_or_else(|_| panic!("Transport operation {action} ({operation_id}) did not settle within {budget:?}, last state {state:?}"))
 }
 
 async fn completed(client: &HostClient, host: &Target, call: Call) -> Operation {
