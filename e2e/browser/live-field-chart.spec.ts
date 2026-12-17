@@ -718,7 +718,31 @@ test("live field chart rolls two million-point channels under an independent Raw
     ],
   });
   await expect(cursor).toHaveValue("0");
-  await alarms.last().getByRole("button").click();
+  // Move away before the worker replies. The late preview must not reclaim focus.
+  await alarms
+    .first()
+    .getByRole("button")
+    .evaluate((button) => {
+      if (!(button instanceof HTMLButtonElement))
+        throw new Error("Expected alarm button");
+      button.focus();
+      button.click();
+      button.blur();
+    });
+  await expect(cursor).not.toHaveValue("0");
+  await expect(cursor).not.toBeFocused();
+  const alarmLink = alarms.last().getByRole("button");
+  await alarmLink.press("Enter");
+  await expect(cursor).toHaveValue("6003");
+  await expect(cursor).toBeFocused();
+  await expect(cursor).toHaveAttribute(
+    "aria-valuetext",
+    /^Frame 6004 · voltage 12 V/,
+  );
+  await expect(countText).toHaveAttribute("aria-live", "off");
+  await page.keyboard.press("ArrowLeft");
+  await expect(cursor).toHaveValue("6002");
+  await page.keyboard.press("ArrowRight");
   await expect(cursor).toHaveValue("6003");
   await expect(voltage).not.toHaveClass(/text-destructive/);
   await expect(voltage.locator("circle")).toHaveCount(2);
@@ -739,6 +763,7 @@ test("live field chart rolls two million-point channels under an independent Raw
   await expect(chart.locator('[role="status"]')).toHaveText(
     "Live sampling stopped. Check source access.",
   );
+  await expect(countText).toHaveAttribute("aria-live", "polite");
   await expect(chart.locator('svg[role="img"]')).toHaveCount(0);
   await expect(alarms).toHaveCount(0);
   await expect(exportAlarms).toHaveCount(0);

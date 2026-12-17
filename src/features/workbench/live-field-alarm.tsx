@@ -356,7 +356,7 @@ export function useLiveFieldAlarm(
   const log = (
     oldest: number,
     total: number,
-    locate: (index: number) => void,
+    locate: (index: number, trigger: HTMLButtonElement) => void,
   ) =>
     history && (
       <section
@@ -410,7 +410,7 @@ export function useLiveFieldAlarm(
                   disabled={
                     !running || event.index < oldest || event.index >= total
                   }
-                  onClick={() => locate(event.index)}
+                  onClick={(click) => locate(event.index, click.currentTarget)}
                 >
                   {label(history.field, event)} ·{" "}
                   {t("workbench.fieldChart.frame", { value: event.index + 1 })}
