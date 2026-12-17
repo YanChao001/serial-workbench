@@ -225,13 +225,18 @@ function PushForm({
         attempts &&
         rxCount === preview.rxCount &&
         (status === 0 || status >= 300 || (status >= 100 && status < 200))
-      )
+      ) {
+        const seconds = report.retryAfterSeconds;
         setMessage(
           status === 0
             ? t("httpPush.noResponse", { attempts })
-            : t("httpPush.failed", { status, attempts }),
+            : typeof seconds === "number" &&
+                Number.isSafeInteger(seconds) &&
+                seconds > 0
+              ? t("httpPush.deferred", { status, attempts, seconds })
+              : t("httpPush.failed", { status, attempts }),
         );
-      else if (outcome === "busy" && !attempts && nextEventSeq === cursor)
+      } else if (outcome === "busy" && !attempts && nextEventSeq === cursor)
         setMessage(t("httpPush.busy"));
       else if (outcome === "gap" && nextEventSeq === cursor) {
         setPreview(undefined);

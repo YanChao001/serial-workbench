@@ -363,6 +363,40 @@ test("missing or different HTTP destinations are rejected before reading RX", as
   assert.deepEqual(requests, []);
 });
 
+test("receiver backpressure stops retries without advancing the confirmed batch or holding the lock", async (t) => {
+  const { url, requests } = await receiver(t, (res, count) => {
+    if (count === 1) res.writeHead(429, { "Retry-After": "60" }).end();
+    else if (count === 2)
+      res
+        .writeHead(503, {
+          "Retry-After": new Date(Date.now() + 60000).toUTCString(),
+        })
+        .end();
+    else if (count === 3)
+      res.writeHead(503, { "Retry-After": "invalid" }).end();
+    else if (count === 4) res.writeHead(503, { "Retry-After": "0" }).end();
+    else res.writeHead(204).end();
+  });
+  const push = adapter(t, url);
+  const { batch } = await push({ preview: true, retries: 0 });
+  for (const status of [429, 503, 503]) {
+    const result = await push({ batch, retries: 3 });
+    assert.equal(result.outcome, "failed");
+    assert.equal(result.attempts, 1);
+    assert.equal(result.status, status);
+    assert.equal(result.nextEventSeq, "1");
+    if (requests.length === 1) assert.equal(result.retryAfterSeconds, 60);
+    else if (requests.length === 2)
+      assert.ok(result.retryAfterSeconds > 0 && result.retryAfterSeconds <= 60);
+    else assert.equal(result.retryAfterSeconds, undefined);
+  }
+  const result = await push({ batch, retries: 1 });
+  assert.equal(result.outcome, "delivered");
+  assert.equal(result.attempts, 2);
+  assert.equal(requests.length, 5);
+  for (const request of requests) assert.deepEqual(request, requests[0]);
+});
+
 test("retry exhaustion retains the cursor and does not enqueue more work", async (t) => {
   const { url, requests } = await receiver(t, (res) =>
     res.writeHead(503).end(),

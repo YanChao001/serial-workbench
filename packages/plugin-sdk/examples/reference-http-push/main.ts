@@ -14,6 +14,18 @@ import {
   maxEvents,
   maxBytes,
 } from "./endpoint.ts";
+// Never hold the shared push lock for a receiver-controlled delay.
+// An unrecognised value still stops retries, without exposing raw headers.
+function retryDelay(value: string) {
+  if (/^\d+$/.test(value)) {
+    const seconds = Number(value);
+    return Number.isSafeInteger(seconds) ? seconds : undefined;
+  }
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime()) || date.toUTCString() !== value) return;
+  return Math.max(0, Math.ceil((date.getTime() - Date.now()) / 1000));
+}
+
 export const register: NodeRegister = (context) => {
   // The operator supplies one non-secret endpoint when starting the Host.
   const endpoint = process.env.SWB_HTTP_PUSH_URL;
@@ -161,6 +173,7 @@ export const register: NodeRegister = (context) => {
           }
           receipt.attempts++;
           receipt.status = 0;
+          let retryAfter: string | null = null;
           try {
             const response = await fetch(endpoint, {
               method: "POST",
@@ -173,6 +186,7 @@ export const register: NodeRegister = (context) => {
               signal: AbortSignal.any([task.signal, AbortSignal.timeout(3000)]),
             });
             receipt.status = response.status;
+            retryAfter = response.headers.get("retry-after");
             await response.body?.cancel().catch(() => {});
           } catch {
             task.signal.throwIfAborted();
@@ -182,6 +196,16 @@ export const register: NodeRegister = (context) => {
             return { ...receipt, ...consumed, outcome: "delivered" };
           if (![0, 408, 429, 500, 502, 503, 504].includes(receipt.status))
             break;
+          if (retryAfter !== null) {
+            const seconds = retryDelay(retryAfter);
+            if (seconds === undefined) break;
+            if (seconds > 0)
+              return {
+                ...receipt,
+                outcome: "failed",
+                retryAfterSeconds: seconds,
+              };
+          }
         }
         return { ...receipt, outcome: "failed" };
       });
