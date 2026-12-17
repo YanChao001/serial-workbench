@@ -86,6 +86,8 @@ export function LiveFieldChart({
     ended: boolean;
     oldest: number;
   } | null>(null);
+  const slider = useRef<HTMLInputElement>(null);
+  const focusFrom = useRef<HTMLButtonElement | null>(null);
   const view = useRef<LiveChartView>({ version: 0 });
   const [viewChanges] = useState(() => new EventTarget());
   const { count: number, reading } = useMemo(
@@ -125,13 +127,15 @@ export function LiveFieldChart({
     return [label, ...values].join(" · ");
   }
 
-  function show(start?: number, cursor?: number) {
+  function show(start?: number, cursor?: number, trigger?: HTMLButtonElement) {
+    focusFrom.current = trigger ?? null;
     setFollowing(start === undefined);
     view.current = { start, cursor, version: view.current.version + 1 };
     viewChanges.dispatchEvent(new Event("change"));
   }
 
   function stop() {
+    focusFrom.current = null;
     alarm.clear();
     const run = owner.current;
     if (run) {
@@ -213,6 +217,8 @@ export function LiveFieldChart({
           if (signal.aborted || view.current.version !== version) return;
           run.oldest = next.oldest;
           const requestedStart = view.current.start;
+          const trigger = focusFrom.current;
+          focusFrom.current = null;
           // 读取器已限频。直接提交当前 Worker 预览，减少等待常规调度的时间。
           flushSync(() => {
             setSnapshot({
@@ -223,6 +229,15 @@ export function LiveFieldChart({
                 requestedStart !== undefined && requestedStart < next.oldest,
             });
           });
+          // Only the requested frame may take focus, while the user is still on its alarm.
+          if (
+            trigger &&
+            document.activeElement === trigger &&
+            !signal.aborted &&
+            view.current.version === version &&
+            next.sample?.index === view.current.cursor
+          )
+            slider.current?.focus();
         },
         alarm.observe(signal),
       );
@@ -242,6 +257,7 @@ export function LiveFieldChart({
     } finally {
       controller.abort();
       if (owner.current === run) {
+        focusFrom.current = null;
         owner.current = null;
         setRunning(false);
       }
@@ -324,6 +340,7 @@ export function LiveFieldChart({
         </Button>
         <span
           role="status"
+          aria-live={notice || !retained ? "polite" : "off"}
           className="min-h-5 text-sm text-muted-foreground tabular-nums"
         >
           {notice
@@ -338,16 +355,21 @@ export function LiveFieldChart({
                 : null}
         </span>
       </div>
-      {alarm.log(preview?.oldest ?? 0, preview?.total ?? 0, (index) => {
-        if (preview)
-          show(
-            Math.max(
-              preview.oldest,
-              Math.min(latest, index - Math.floor(liveChartWindow / 2)),
-            ),
-            index,
-          );
-      })}
+      {alarm.log(
+        preview?.oldest ?? 0,
+        preview?.total ?? 0,
+        (index, trigger) => {
+          if (preview)
+            show(
+              Math.max(
+                preview.oldest,
+                Math.min(latest, index - Math.floor(liveChartWindow / 2)),
+              ),
+              index,
+              trigger,
+            );
+        },
+      )}
       {pages && pages.length > 0 && (
         <DashboardView
           pages={pages}
@@ -542,6 +564,7 @@ export function LiveFieldChart({
           <label className="grid gap-1" htmlFor={id + "-cursor"}>
             {t("workbench.fieldChart.cursor")}
             <input
+              ref={slider}
               id={id + "-cursor"}
               type="range"
               min={preview.start}
