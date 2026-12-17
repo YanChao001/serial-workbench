@@ -86,7 +86,7 @@ impl Fixture {
         }
     }
     fn with_running_host() -> Self {
-        let fixture = Self::new(true);
+        let mut fixture = Self::new(true);
         let mut command = Command::new(fixture.directory.path().join(format!(
             "serial-workbench-host{}",
             std::env::consts::EXE_SUFFIX
@@ -97,15 +97,24 @@ impl Fixture {
                 .arg(&fixture.profile)
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
-                .stderr(Stdio::null()),
+                // Only this test-owned Host writes diagnostics to the runner.
+                .stderr(Stdio::inherit()),
         )
         .unwrap();
-        *fixture.owned_host.borrow_mut() = Some(child);
+        let child = fixture.owned_host.get_mut().insert(child);
         let deadline = Instant::now() + Duration::from_secs(10);
-        while DiscoveryRecord::read(&fixture.profile.join("host-v0/discovery.json")).is_err() {
+        let discovery = fixture.profile.join("host-v0/discovery.json");
+        while let Err(error) = DiscoveryRecord::read(&discovery) {
+            if let Some(status) = child.try_wait().unwrap() {
+                panic!(
+                    "owned Host {} exited with {status} before discovery: {error}",
+                    child.id()
+                );
+            }
             assert!(
                 Instant::now() < deadline,
-                "owned Host did not publish discovery"
+                "owned Host {} still running without discovery: {error}",
+                child.id()
             );
             std::thread::sleep(Duration::from_millis(10));
         }
