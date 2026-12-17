@@ -40,6 +40,25 @@ test("hardware flow owns RTS and cancelling a reordered sequence retains its ope
   const tool = page.getByRole("dialog", { name: "Connection sequence" });
   const start = tool.getByRole("button", { name: "Open and run" });
   const add = tool.getByRole("button", { name: "Add step" });
+  const step = (number: number) =>
+    tool.getByRole("combobox", { name: `Step ${number}`, exact: true });
+  const remove = tool.getByRole("button", { name: "Remove step" });
+  for (const number of [1, 2, 3]) {
+    await add.press("Enter");
+    await expect(step(number)).toBeFocused();
+  }
+  const down = tool.getByRole("button", { name: "Move step down" });
+  await down.first().press("Enter");
+  await expect(down.nth(1)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(step(3)).toBeFocused();
+  await remove.nth(1).press("Enter");
+  await expect(step(2)).toBeFocused();
+  await remove.last().press("Enter");
+  await expect(step(1)).toBeFocused();
+  await remove.first().press("Enter");
+  await expect(add).toBeFocused();
+  await expect(start).toBeDisabled();
   await add.click();
   const line = tool.getByRole("combobox", { name: "Control line" });
   await line.click();
@@ -56,7 +75,11 @@ test("hardware flow owns RTS and cancelling a reordered sequence retains its ope
   await page.getByRole("option", { name: "Wait", exact: true }).click();
   const delay = tool.getByRole("textbox", { name: "Wait (ms)" });
   await delay.fill("1250");
-  await tool.getByRole("button", { name: "Move step up" }).last().click();
+  await tool
+    .getByRole("button", { name: "Move step up" })
+    .last()
+    .press("Enter");
+  await expect(step(1)).toBeFocused();
   await expect(
     tool.getByRole("combobox", { name: "Step 1", exact: true }),
   ).toHaveText("Wait");
