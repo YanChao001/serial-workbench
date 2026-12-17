@@ -571,18 +571,24 @@ async fn run_signed_view(reference: &str, package: &str) {
         "after": after,
         "hostExited": true,
     });
+    let chromium: Value = serde_json::from_slice(
+        &std::fs::read(output.join(format!("browser-{reference}-receipt.json"))).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(chromium["phase"], "done");
+    assert_eq!(chromium["archiveSha256"], receipt["archiveSha256"]);
+    assert_eq!(chromium["archiveReceipts"], json!([signed.archive_sha256]));
+    assert_eq!(chromium["target"], receipt["target"]);
+    let after_revoke = &chromium["workbenchAfterRevoke"];
+    assert_eq!(after_revoke["actionId"], "node.packages.detailsRead");
+    assert!(after_revoke["controlSocket"].is_u64());
+    assert_eq!(after_revoke, &chromium["workbenchAfterClose"]);
     if let Some((first, after_locale, second)) = terminal {
         receipt["first"] = json!(first);
         receipt["second"] = json!(second);
         receipt["afterLocale"] = json!(after_locale);
         if let Some(operation) = while_stopped {
-            let chromium: Value = serde_json::from_slice(
-                &std::fs::read(output.join("browser-terminal-receipt.json")).unwrap(),
-            )
-            .unwrap();
             let stopped = &chromium["stoppedReader"];
-            assert_eq!(chromium["archiveSha256"], receipt["archiveSha256"]);
-            assert_eq!(chromium["target"], receipt["target"]);
             assert_eq!(stopped["retained"], true);
             assert_eq!(
                 stopped["replayedRxBase64"],
@@ -598,10 +604,6 @@ async fn run_signed_view(reference: &str, package: &str) {
         writes,
     }) = proof
     {
-        let chromium: Value = serde_json::from_slice(
-            &std::fs::read(output.join("browser-chart-receipt.json")).unwrap(),
-        )
-        .unwrap();
         assert_eq!(chromium["operationId"], json!(operation.operation_id));
         assert_eq!(chromium["liveSamples"], json!(samples[..2]));
         assert_eq!(chromium["retainedSamples"], json!(samples));
