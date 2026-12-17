@@ -556,7 +556,9 @@ jobs:
           test -s "$SWB_TEST_ESP_RECEIPT"
           node e2e/firmware-symbols-desktop.mjs 2>&1 | tee artifacts/node-runtime/esp-backtrace/desktop.log
           unset SWB_TEST_ESP_RECEIPT
-          cargo test --locked -p serial-workbench-host --test client_parity node_transport::paired_browser_opens_installed_pipe -- --ignored --exact --nocapture
+          CARGO_TERM_COLOR=never cargo test --locked -p serial-workbench-host --test client_parity node_transport::paired_browser_opens_installed_pipe -- --ignored --exact --nocapture 2>&1 | tee artifacts/node-runtime/paired-pipe.log
+          grep -F 'test result: ok. 1 passed; 0 failed' artifacts/node-runtime/paired-pipe.log
+          grep -F 'paired_pipe {' artifacts/node-runtime/paired-pipe.log
           output=artifacts/node-runtime/paired-theme
           mkdir -p "$output"
           printf 'source=%s\ntarget=%s\n' "$(git rev-parse HEAD)" '${{ matrix.target }}' > "$output/source.txt"
@@ -601,16 +603,22 @@ jobs:
             | tee artifacts/reference-automation/native-faults.log
           cargo test --locked -p serial-workbench --lib native_automation_long_script_survives_caller_disconnect_and_settles_workers -- --ignored --test-threads=1 --nocapture 2>&1 \
             | tee artifacts/reference-automation/native-long-script.log
-          if [[ "$RUNNER_OS" == "Windows" ]]; then
-            export SWB_TEST_BROWSER_ASSETS="$(node -p 'require("node:path").resolve("dist")')"
-            export SWB_TEST_BROWSER_NODE_BIN="$(node -p 'process.execPath')"
-            export SWB_TEST_BROWSER_TERMINAL_OUTPUT="$(node -p 'require("node:path").resolve("artifacts/reference-terminal/paired-browser")')"
-            cargo test --locked -p serial-workbench-host --test browser_pairing paired_chromium_opens_and_retires_a_signed_terminal_view -- --ignored --test-threads=1 --nocapture 2>&1 \
-              | tee artifacts/reference-terminal/paired-browser.log
-            export SWB_TEST_BROWSER_CHART_OUTPUT="$(node -p 'require("node:path").resolve("artifacts/reference-chart/paired-browser")')"
-            cargo test --locked -p serial-workbench-host --test browser_pairing paired_chromium_reads_and_retires_a_signed_chart_view -- --ignored --test-threads=1 --nocapture 2>&1 \
-              | tee artifacts/reference-chart/paired-browser.log
-          fi
+          export SWB_TEST_BROWSER_ASSETS="$(node -p 'require("node:path").resolve("dist")')"
+          export SWB_TEST_BROWSER_NODE_BIN="$(node -p 'process.execPath')"
+          export SWB_TEST_BROWSER_TERMINAL_OUTPUT="$(node -p 'require("node:path").resolve("artifacts/reference-terminal/paired-browser")')"
+          export SWB_TEST_BROWSER_CHART_OUTPUT="$(node -p 'require("node:path").resolve("artifacts/reference-chart/paired-browser")')"
+          for view in terminal chart; do
+            if [[ "$view" == terminal ]]; then
+              case_name=paired_chromium_opens_and_retires_a_signed_terminal_view
+            else
+              case_name=paired_chromium_reads_and_retires_a_signed_chart_view
+            fi
+            output="artifacts/reference-$view/paired-browser"
+            CARGO_TERM_COLOR=never cargo test --locked -p serial-workbench-host --test browser_pairing "signed_terminal::$case_name" -- --ignored --exact --test-threads=1 --nocapture 2>&1 | tee "$output.log"
+            grep -F 'test result: ok. 1 passed; 0 failed' "$output.log"
+            test -s "$output/browser-$view-receipt.json"
+            test -s "$output/host-$view-receipt.json"
+          done
 
       - name: 验证独立签名协议学习与迁移（PROTO-12、FUT-05）
         if: inputs.marketplace_e2e && steps.node-runtime.outcome == 'success'
@@ -974,6 +982,7 @@ jobs:
             artifacts/node-runtime/**/failure.json
             artifacts/node-runtime/**/receipt.json
             artifacts/node-runtime/esp-backtrace/desktop.log
+            artifacts/node-runtime/paired-pipe.log
             artifacts/node-runtime/paired-theme/
             artifacts/node-runtime/**/command.stdout
             artifacts/node-runtime/**/command.stderr

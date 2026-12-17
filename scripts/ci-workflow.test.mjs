@@ -158,6 +158,40 @@ test("Rust job keeps separate standard and extended budgets on all four runners"
   );
 });
 
+test("the native matrix requires paired pipe, terminal and chart receipts on every target", () => {
+  const rust = job("rust");
+  const step = rust.split("id: node-runtime\n")[1]?.split(/^ {6}- name:/m)[0];
+  assert.ok(step);
+  assert.ok(
+    step.includes(
+      "grep -F 'paired_pipe {' artifacts/node-runtime/paired-pipe.log",
+    ),
+  );
+  assert.ok(
+    step.includes(
+      "grep -F 'test result: ok. 1 passed; 0 failed' artifacts/node-runtime/paired-pipe.log",
+    ),
+  );
+  assert.match(
+    step,
+    /native-long-script\.log\s+export SWB_TEST_BROWSER_ASSETS=/,
+  );
+  for (const token of [
+    "for view in terminal chart; do",
+    "paired_chromium_opens_and_retires_a_signed_terminal_view",
+    "paired_chromium_reads_and_retires_a_signed_chart_view",
+    '--test browser_pairing "signed_terminal::$case_name" -- --ignored --exact',
+    `grep -F 'test result: ok. 1 passed; 0 failed' "$output.log"`,
+    'test -s "$output/browser-$view-receipt.json"',
+    'test -s "$output/host-$view-receipt.json"',
+  ])
+    assert.ok(step.includes(token), token);
+  for (const view of ["terminal", "chart"])
+    assert.ok(
+      rust.includes("artifacts/reference-" + view + "/paired-browser/**"),
+    );
+});
+
 test("the native matrix exercises local pipes on each Host platform", () => {
   assert.match(
     job("rust"),
