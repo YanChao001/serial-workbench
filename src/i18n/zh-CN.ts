@@ -1081,6 +1081,10 @@ export const zhCN = {
   "workbench.rejected": "已拒绝",
   "rs485.enable": "单次发送时控制 RTS",
   "rs485.hint": "接收时 RTS 反相。启用后暂不可长按连发、发送凭据或录制。",
+  "rs485.echo": "折叠 RS-485 本机回显",
+  "rs485.echoHint":
+    "仅在实时文本和 HEX 视图中折叠疑似本机回显。原始字节保留，关闭即可复查。",
+  "rs485.echoCollapsed": "已折叠疑似 RS-485 本机回显",
   "rs485.high": "发送时 RTS 为高电平",
   "rs485.before": "发送前（毫秒）",
   "rs485.after": "排空后（毫秒）",

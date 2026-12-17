@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { SessionSnapshot } from "@serial-workbench/contracts";
 import { ArrowLeftRight } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -22,18 +22,20 @@ export function useRs485(
   writable: boolean,
 ) {
   const { t } = useI18n();
+  const echoHint = useId();
   const scope = JSON.stringify([
     owner,
     session?.sessionId,
     session?.sessionEpoch,
   ]);
-  const [draft, setDraft] = useState({
+  const initial = {
     scope,
     enabled: false,
     params: defaults,
-  });
-  if (draft.scope !== scope)
-    setDraft({ scope, enabled: false, params: defaults });
+    collapseEcho: false,
+  };
+  const [draft, setDraft] = useState(initial);
+  if (draft.scope !== scope) setDraft(initial);
   const { enabled, params } = draft;
   const available =
     writable &&
@@ -72,7 +74,11 @@ export function useRs485(
           <Checkbox
             checked={enabled}
             onCheckedChange={(value) =>
-              setDraft({ ...draft, enabled: value === true })
+              setDraft({
+                ...draft,
+                enabled: value === true,
+                collapseEcho: false,
+              })
             }
           />
           {t("rs485.enable")}
@@ -110,6 +116,21 @@ export function useRs485(
                 </label>
               ))}
             </div>
+            <div className="grid gap-1">
+              <label className="flex items-center gap-2">
+                <Checkbox
+                  checked={draft.collapseEcho}
+                  aria-describedby={echoHint}
+                  onCheckedChange={(value) =>
+                    setDraft({ ...draft, collapseEcho: value === true })
+                  }
+                />
+                {t("rs485.echo")}
+              </label>
+              <p id={echoHint} className="text-xs text-muted-foreground">
+                {t("rs485.echoHint")}
+              </p>
+            </div>
             {issue && (
               <p role="alert" className="text-xs text-destructive">
                 {issue}
@@ -123,6 +144,7 @@ export function useRs485(
   return {
     trigger,
     enabled,
+    collapseEcho: enabled && draft.collapseEcho,
     issue,
     // Keep the same permission probe when this request is denied.
     params: enabled && valid ? params : undefined,

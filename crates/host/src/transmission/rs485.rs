@@ -24,6 +24,20 @@ pub(super) struct Turnaround<'a> {
 }
 
 impl Turnaround<'_> {
+    fn annotate_echo(&self, first: u64, last: u64, bytes: ByteRange) -> HostResult<U64> {
+        self.session.source.append_boundary(
+            self.service.devices.meta(self.session)?,
+            SourceBoundary::Control(object(&serde_json::json!({
+                "kind":"rs485Echo",
+                "operationId": self.accepted.operation.operation_id,
+                "firstEventSeq":first.to_string(),
+                "lastEventSeq":last.to_string(),
+                "byteStart":bytes.start,
+                "byteEnd":bytes.end,
+            }))?),
+        )
+    }
+
     fn deadline(&self, ms: U64) -> u64 {
         self.service.now().saturating_add(ms.get() * 1_000_000)
     }
@@ -51,6 +65,7 @@ impl Turnaround<'_> {
         &self,
         payload: WritePayload,
         assertion: BackendResult<ControlResult>,
+        mark: Arc<OnceLock<u64>>,
         admission: BackendAdmission,
     ) -> HostResult<BackendResult<BackendWrite>> {
         Self::confirm(assertion, self.direction.tx_rts)?;
@@ -65,7 +80,10 @@ impl Turnaround<'_> {
                 .await?;
         }
         // The device owner rechecks cancellation, lease, grants and dispatch window before writing.
-        Ok(self.session.write(payload, self.wait, admission).await)
+        Ok(self
+            .session
+            .write_observed(payload, self.wait, admission, Some(mark))
+            .await)
     }
 
     pub(super) async fn send(
@@ -99,7 +117,10 @@ impl Turnaround<'_> {
                 ));
             }
         };
-        let result = self.transmit(payload, assertion, admission).await;
+        let mark = Arc::new(OnceLock::new());
+        let result = self
+            .transmit(payload.clone(), assertion, mark.clone(), admission)
+            .await;
         let sent = match &result {
             Ok(Ok(write)) => !write.accepted_ranges.is_empty() || !write.unknown_ranges.is_empty(),
             Ok(Err(_)) => true,
@@ -123,6 +144,7 @@ impl Turnaround<'_> {
             .await;
         }
         // Even a failed assertion may have reached the adapter. Always settle the direction first.
+        let end = self.session.source.next_event_seq();
         let receive = !self.direction.tx_rts;
         let restored = Self::confirm(
             self.session.control(Self::rts(receive), None).await,
@@ -146,6 +168,14 @@ impl Turnaround<'_> {
             ));
             OperationState::Unknown
         } else {
+            if settlement.outcome == TxOutcome::Accepted
+                && settlement.backend_error.is_none()
+                && let (Some(&first), Some(end)) = (mark.get(), end)
+                && let Some(range) = self.session.source.rs485_echo_range(first, end, &payload)
+            {
+                // 仅附加显示提示。标记失败不影响原始字节、操作结算及接收方向。
+                let _ = self.annotate_echo(first, end - 1, range);
+            }
             written_state(settlement.outcome, self.token)
         };
         Ok((settlement, state))

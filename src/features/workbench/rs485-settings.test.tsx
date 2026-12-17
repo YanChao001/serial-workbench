@@ -11,6 +11,55 @@ import { labels, operation, session } from "./test-fixtures";
 
 afterEach(cleanup);
 
+it("keeps echo folding local to the current session and out of TX parameters", async () => {
+  const user = userEvent.setup();
+  function View({ epoch }: { epoch: string }) {
+    const turnaround = useRs485(
+      { ...session(), sessionEpoch: epoch },
+      "host",
+      true,
+    );
+    return (
+      <>
+        {turnaround.trigger}
+        <output>{turnaround.collapseEcho ? "fold" : "show"}</output>
+        <code>{JSON.stringify(turnaround.params)}</code>
+      </>
+    );
+  }
+  const { rerender, container } = render(<View epoch="1" />, {
+    wrapper: ({ children }) => (
+      <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
+        {children}
+      </I18nContext.Provider>
+    ),
+  });
+  const enable = () =>
+    screen.getByRole("checkbox", { name: en["rs485.enable"] });
+  const echo = () =>
+    screen.getByRole("checkbox", { name: "Collapse RS-485 echo" });
+  await user.click(screen.getByRole("button", { name: "RS-485" }));
+  expect(screen.queryByRole("checkbox", { name: en["rs485.echo"] })).toBeNull();
+  await user.click(enable());
+  expect(echo()).not.toBeChecked();
+  expect(echo()).toHaveAccessibleDescription(en["rs485.echoHint"]);
+  await user.click(echo());
+  expect(screen.getByRole("status")).toHaveTextContent("fold");
+  expect(container.querySelector("code")).toHaveTextContent(
+    JSON.stringify({ txRts: true, beforeMs: "0", afterMs: "0" }),
+  );
+  await user.click(echo());
+  expect(screen.getByRole("status")).toHaveTextContent("show");
+  await user.click(echo());
+  await user.click(enable());
+  expect(screen.getByRole("status")).toHaveTextContent("show");
+  await user.click(enable());
+  expect(echo()).not.toBeChecked();
+  await user.click(echo());
+  rerender(<View epoch="2" />);
+  expect(screen.getByRole("status")).toHaveTextContent("show");
+});
+
 it("never falls back to ordinary TX for invalid delays or lost RTS ownership, and resets on epoch change", async () => {
   const user = userEvent.setup();
   const send = vi.fn().mockResolvedValue(operation());

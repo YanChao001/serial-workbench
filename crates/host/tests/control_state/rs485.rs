@@ -1,5 +1,6 @@
 use super::*;
 use Step::*;
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 
 #[derive(Debug, PartialEq, Eq)]
@@ -39,6 +40,90 @@ async fn both_polarities_drain_before_receiving_and_do_not_latch_on_normal_tx() 
     );
     assert_eq!(*probe.turnaround.lock().unwrap(), [Write(5)]);
     h.host.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn only_complete_split_echo_is_marked_and_identical_later_reply_stays_visible() {
+    let sent: &[u8] = &[1, 2, 3];
+    let cases: [(bool, &[u8]); 5] = [
+        (true, sent),
+        (true, &[1, 2, 4]),
+        (true, &[1, 2]),
+        (true, &[1, 2, 3, 4]),
+        (false, sent),
+    ];
+    for (turnaround, received) in cases {
+        let (h, probe) = control_harness().await;
+        let target = h.open("rs485-echo").await;
+        *probe.rx_on_write.lock().unwrap() =
+            vec![Arc::from(&received[..1]), Arc::from(&received[1..])];
+        let params = if turnaround {
+            tx(true, "0", "100")
+        } else {
+            json!({"bytesBase64":"AQID","writeWaitMs":"3000"})
+        };
+        let admitted = h.invoke(h.call(&target, "session.tx", params)).await;
+        let end = received.len() as u64;
+        wait_raw(
+            &h,
+            &target,
+            |payload| matches!(payload, RawPayload::Rx(rx) if rx.byte_end.get() == end),
+        )
+        .await;
+        if turnaround {
+            // Freeze the post-drain delay until both original RX events are observable.
+            support::until(|| probe.turnaround.lock().unwrap().contains(&Drain)).await;
+            support::until(|| {
+                h.clock.advance_ms(10);
+                probe.turnaround.lock().unwrap().contains(&Rts(false))
+            })
+            .await;
+        }
+        let done = h.wait(&admitted.operation_id).await;
+        assert_eq!(done.state, OperationState::Succeeded, "{done:?}");
+        probe.next_rx.lock().unwrap().push_back(Arc::from(sent));
+        let events = wait_raw(&h, &target, |payload| {
+            matches!(payload, RawPayload::Rx(rx) if rx.byte_end.get() == end + sent.len() as u64)
+        }).await;
+        let mut rx_events = Vec::new();
+        let mut markers = Vec::new();
+        for event in events {
+            match event.payload {
+                RawPayload::Rx(rx) => rx_events.push((
+                    event.event_seq,
+                    STANDARD.decode(rx.bytes_base64.as_str()).unwrap(),
+                )),
+                RawPayload::Control(control) => {
+                    let marker = json!(control);
+                    if marker["kind"] == "rs485Echo" {
+                        markers.push(marker);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let [first, last, reply] = rx_events.as_slice() else {
+            panic!("expected two preserved RX chunks and one later response: {rx_events:?}");
+        };
+        assert_eq!(first.1, &received[..1]);
+        assert_eq!(last.1, &received[1..]);
+        assert_eq!(reply.1, sent);
+        if turnaround && received == sent {
+            assert_eq!(
+                markers,
+                [json!({
+                    "kind":"rs485Echo", "operationId":done.operation_id,
+                    "firstEventSeq":first.0, "lastEventSeq":last.0, "byteStart":"0","byteEnd":"3"
+                })]
+            );
+        } else {
+            assert!(
+                markers.is_empty(),
+                "turnaround={turnaround} RX={received:?} {markers:?}"
+            );
+        }
+        h.host.shutdown().await.unwrap();
+    }
 }
 
 #[tokio::test]

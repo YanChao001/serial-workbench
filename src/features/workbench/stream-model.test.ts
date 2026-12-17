@@ -12,6 +12,55 @@ import {
 import { searchStream } from "./stream-search";
 import { txItem } from "./test-fixtures";
 
+describe("RS-485 echo display", () => {
+  const one = rx("QQ==", "0", "1", "3");
+  const two = rx("Qg==", "1", "2", "4");
+  if (two.kind !== "source") throw Error("Expected source");
+  const marker: StreamItem = {
+    kind: "source",
+    event: {
+      ...two.event,
+      eventSeq: "5",
+      kind: "control",
+      payload: {
+        kind: "rs485Echo",
+        operationId: "op",
+        firstEventSeq: "3",
+        lastEventSeq: "4",
+        byteStart: "0",
+        byteEnd: "2",
+      },
+    },
+  };
+  const response = rx("QUI=", "2", "4", "6");
+  it("keeps raw indices and identical replies after folding segmented or compacted reads", () => {
+    for (const parts of [[one, two], [rx("QUI=", "0", "2", "4")]]) {
+      const items = [...parts, marker, response];
+      expect(projectStreamItems(items, true)).toEqual([
+        { item: marker, itemIndex: parts.length },
+        { item: response, itemIndex: parts.length + 1 },
+      ]);
+      expect(projectStreamItems(items).map((row) => row.item)).toEqual([
+        ...parts,
+        response,
+      ]);
+    }
+  });
+  it("keeps partial, discontinuous and foreign data visible", () => {
+    if (one.kind !== "source") throw Error("Expected source");
+    for (const parts of [
+      [two],
+      [one],
+      [one, rx("Qg==", "8", "9", "4")],
+      [{ ...one, event: { ...one.event, sessionEpoch: "2" } }, two],
+    ]) {
+      expect(
+        projectStreamItems([...parts, marker], true).map((row) => row.item),
+      ).toEqual(parts);
+    }
+  });
+});
+
 describe("pending stream updates", () => {
   it.each(["hostId", "instanceEpoch", "sessionId", "sessionEpoch"] as const)(
     "distinguishes equal sequences across %s even when sources alternate",

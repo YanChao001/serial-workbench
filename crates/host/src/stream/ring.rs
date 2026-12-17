@@ -440,6 +440,46 @@ impl StreamSource {
             position: position.into(),
         }
     }
+    pub(crate) fn next_event_seq(&self) -> Option<u64> {
+        self.0.state.lock().ok().map(|state| state.next)
+    }
+
+    // 只对照发送窗口内完整保留的一段连续 RX。遇缺口、控制边界、消息或截断就保留显示。
+    pub(crate) fn rs485_echo_range(
+        &self,
+        first: u64,
+        end: u64,
+        mut tx: &[u8],
+    ) -> Option<ByteRange> {
+        let state = self.0.state.lock().ok()?;
+        if first >= end || state.next != end || end - first > tx.len() as u64 {
+            return None;
+        }
+        let mut expected = end;
+        for event in state.ring.iter().rev() {
+            let SourcePayload::Rx {
+                message: None,
+                start,
+                ..
+            } = &event.payload
+            else {
+                return None;
+            };
+            if event.seq != expected - 1 {
+                return None;
+            }
+            tx = tx.strip_suffix(event.payload_bytes())?;
+            expected -= 1;
+            if expected == first {
+                return tx.is_empty().then_some(ByteRange {
+                    start: (*start).into(),
+                    end: state.rx.into(),
+                });
+            }
+        }
+        None
+    }
+
     pub fn append_rx(
         &self,
         meta: SourceMeta,

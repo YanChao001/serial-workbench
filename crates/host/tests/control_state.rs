@@ -4,7 +4,10 @@ mod baud_trial;
 mod rs485;
 mod support;
 use serial_workbench_core::*;
-use std::sync::atomic::Ordering;
+use std::{
+    collections::VecDeque,
+    sync::{Arc, atomic::Ordering},
+};
 
 #[derive(Default)]
 struct ControlProbe {
@@ -22,7 +25,8 @@ struct ControlProbe {
     unknown_line_close: std::sync::Mutex<Option<std::sync::Arc<support::Gate>>>,
     assert_gate: std::sync::Mutex<Option<std::sync::Arc<support::Gate>>>,
     purge_ranges: std::sync::Mutex<Vec<DirectionalRange>>,
-    next_rx: std::sync::Mutex<Option<std::sync::Arc<[u8]>>>,
+    next_rx: std::sync::Mutex<VecDeque<Arc<[u8]>>>,
+    rx_on_write: std::sync::Mutex<Vec<Arc<[u8]>>>,
     pending_bytes: std::sync::atomic::AtomicU64,
 }
 struct UnknownLine(ControlLine);
@@ -53,7 +57,13 @@ impl Transport for ControlTransport {
     }
     fn read(&mut self, _: usize, _: std::time::Duration) -> BackendResult<ReadBlock> {
         Ok(ReadBlock {
-            bytes: self.0.next_rx.lock().unwrap().take().unwrap_or_default(),
+            bytes: self
+                .0
+                .next_rx
+                .lock()
+                .unwrap()
+                .pop_front()
+                .unwrap_or_default(),
             message: None,
         })
     }
@@ -65,6 +75,8 @@ impl Transport for ControlTransport {
         _: std::sync::Arc<std::sync::atomic::AtomicBool>,
     ) -> BackendResult<Box<dyn PendingWrite>> {
         self.0.writes.fetch_add(1, Ordering::SeqCst);
+        let chunks = std::mem::take(&mut *self.0.rx_on_write.lock().unwrap());
+        self.0.next_rx.lock().unwrap().extend(chunks);
         self.0
             .turnaround
             .lock()
@@ -543,7 +555,7 @@ fn assert_purge_boundary(
 async fn application_rx_purge_does_not_clear_driver_buffers() {
     let (h, probe) = control_harness().await;
     let target = h.open("rx-application").await;
-    *probe.next_rx.lock().unwrap() = Some(std::sync::Arc::from([0x41]));
+    probe.next_rx.lock().unwrap().push_back(Arc::from([0x41]));
     let before = wait_raw(&h, &target, |payload| matches!(payload, RawPayload::Rx(_))).await;
     let done = h
         .action(
