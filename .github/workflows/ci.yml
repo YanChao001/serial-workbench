@@ -90,6 +90,7 @@ on:
           - slow-receive
           - raw-retention
           - connection-presets
+          - firmware-symbols
           - credential-sequence
           - macos-signature
           - macos-tool-owner
