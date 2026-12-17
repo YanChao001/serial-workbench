@@ -57,6 +57,53 @@ it("compares duplicate names by ID, prioritizes fingerprint changes and resets t
   expect(screen.getByRole("status")).not.toHaveTextContent("COM5");
 });
 
+it("suggests a changed port only for an unambiguous USB serial in both directories", async () => {
+  const usb = (name: string, serialNumber = "board") => ({
+    ...port(name),
+    fingerprint: {
+      transport: "serial",
+      evidence: "serialNumber",
+      serialNumber,
+      vid: 1,
+      pid: 2,
+    } as const,
+  });
+  const old = usb("COM1");
+  const next = usb("COM9");
+  const view = render(guide({ ports: [old] }));
+  expand();
+  const refresh = screen.getByRole("button", {
+    name: t("workbench.tools.recheckPorts"),
+  });
+  fireEvent.click(refresh);
+  await screen.findByText(t("workbench.tools.serialFound", { count: 1 }));
+  const status = screen.getByRole("status");
+  const hint = t("workbench.tools.portMoves");
+  view.rerender(guide({ ports: [next] }));
+  expect(status).toHaveTextContent(hint);
+  expect(status).toHaveTextContent("COM1 → COM9");
+  for (const ports of [
+    [next, usb("COM3", " board ")],
+    [next, old],
+    [usb("COM9", " ")],
+    [{ ...next, fingerprint: { ...next.fingerprint, pid: 3 } }],
+    [
+      {
+        ...next,
+        fingerprint: { ...next.fingerprint, evidence: "unreliable" as const },
+      },
+    ],
+    [old, usb("COM2")],
+  ]) {
+    view.rerender(guide({ ports }));
+    expect(status).not.toHaveTextContent(hint);
+  }
+  fireEvent.click(refresh);
+  await screen.findByText(t("workbench.tools.serialFound", { count: 2 }));
+  view.rerender(guide({ ports: [next] }));
+  expect(status).not.toHaveTextContent(hint);
+});
+
 function expand() {
   fireEvent.click(screen.getByText(t("workbench.tools.missingPort")));
 }

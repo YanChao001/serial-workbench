@@ -107,7 +107,13 @@ for (const language of ["en", "zh"] as const) {
           ...fixtureDevice,
           deviceId,
           systemName,
-          fingerprint: { transport: "serial", evidence: "unreliable" } as const,
+          fingerprint: {
+            transport: "serial",
+            evidence: "serialNumber",
+            vid: 1,
+            pid: 2,
+            serialNumber: "test-adapter",
+          } as const,
         },
       );
     const first = "/dev/ttyUSB-test";
@@ -137,7 +143,12 @@ for (const language of ["en", "zh"] as const) {
     await publishPort("replacement", next);
     await expect(status).toContainText(added);
     await expect(status).toContainText(removed);
-    await expect(status.locator("bdi")).toHaveText([next, first]);
+    await expect(status).toContainText(t["workbench.tools.portMoves"]);
+    await expect(status.locator("bdi")).toHaveText([
+      next,
+      first,
+      `${first} → ${next}`,
+    ]);
     await status.screenshot({ path: info.outputPath("port-changes.png") });
     await auditAccessibility(page, info, "port-changes");
     expect(

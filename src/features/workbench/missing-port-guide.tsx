@@ -37,6 +37,49 @@ function indexPorts(ports: readonly Port[]) {
 
 type Directory = ReturnType<typeof indexPorts>;
 
+// 重复序列号（包括仍在原位的其他接口）不能用于推测端口改名。
+function uniqueSerials(directory: Directory) {
+  const serials = new Map<string, Port | null>();
+  for (const devices of directory.values()) {
+    for (const port of devices.values()) {
+      const serial = port.fingerprint.serialNumber?.trim();
+      if (!serial) continue;
+      serials.set(
+        serial,
+        serials.has(serial) || devices.size !== 1 ? null : port,
+      );
+    }
+  }
+  return serials;
+}
+
+function portMoves(before: Directory, current: Directory) {
+  const previous = uniqueSerials(before);
+  const moves: string[] = [];
+  for (const [serial, port] of uniqueSerials(current)) {
+    const old = previous.get(serial);
+    if (
+      !old ||
+      !port ||
+      current.has(old.systemName) ||
+      before.has(port.systemName)
+    )
+      continue;
+    const { vid, pid, evidence } = old.fingerprint;
+    const next = port.fingerprint;
+    if (
+      evidence === "serialNumber" &&
+      next.evidence === evidence &&
+      vid !== undefined &&
+      pid !== undefined &&
+      vid === next.vid &&
+      pid === next.pid
+    )
+      moves.push(`${old.systemName} → ${port.systemName}`);
+  }
+  return moves;
+}
+
 function comparePorts(before: Directory, current: Directory) {
   const added: string[] = [];
   const identities: string[] = [];
@@ -62,7 +105,9 @@ function comparePorts(before: Directory, current: Directory) {
     else if (driverChanged) drivers.push(name);
   }
   const removed = [...before.keys()].filter((name) => !current.has(name));
-  return { added, removed, identities, drivers };
+  const moves =
+    added.length && removed.length ? portMoves(before, current) : [];
+  return { added, removed, identities, drivers, moves };
 }
 
 export function MissingPortGuide({
@@ -114,6 +159,7 @@ export function MissingPortGuide({
           <>
             {changes(t("workbench.tools.portsAdded"), diff.added)}
             {changes(t("workbench.tools.portsRemoved"), diff.removed)}
+            {changes(t("workbench.tools.portMoves"), diff.moves)}
             {changes(t("workbench.tools.portIdentityChanged"), diff.identities)}
             {changes(t("workbench.tools.portDriverChanged"), diff.drivers)}
           </>
