@@ -85,7 +85,7 @@ test(
   },
 );
 
-async function fixture(t, qos, extra = {}) {
+async function fixture(t, qos, extra = {}, retained) {
   const { broker, url, close } = await startBroker();
   const cleanup = [close];
   t.after(async () => {
@@ -99,6 +99,11 @@ async function fixture(t, qos, extra = {}) {
   });
   cleanup.push(() => peer.endAsync(true));
   await peer.subscribeAsync([topics.publishTopic, will.willTopic], { qos: 2 });
+  if (retained)
+    await peer.publishAsync(topics.subscribeTopic, retained, {
+      qos: 1,
+      retain: true,
+    });
   const connected = once(broker, "client", { signal: t.signal });
   const params = { ...topics, url, qos, ...extra };
   const connection = await plugin.open({ params, signal: t.signal });
@@ -120,6 +125,13 @@ test(
     t.after(close);
     const params = { url, ...topics, qos: 1, ...will };
     assert.ok(schema(params));
+    for (const ignoreRetained of [true, false]) {
+      const input = { ...params, ignoreRetained };
+      assert.ok(schema(input));
+      assert.ok(validMqttEndpoint(input));
+    }
+    for (const ignoreRetained of ["false", 1, null])
+      assert.equal(schema({ ...params, ignoreRetained }), false);
     assert.ok(validMqttEndpoint(params));
     assert.ok(
       validMqttEndpoint({ ...params, url: "mqtts://example.test:8883" }),
@@ -145,6 +157,9 @@ test(
               { willTopic: topics.publishTopic },
               { willMessage: "" },
               { qos: 3 },
+              { ignoreRetained: "false" },
+              { ignoreRetained: 1 },
+              { ignoreRetained: null },
             ]) {
           const input = { ...params, ...change };
           if (configured === url) assert.equal(validMqttEndpoint(input), false);
@@ -159,6 +174,32 @@ test(
     assert.equal(connections, 0);
   },
 );
+
+for (const options of [{}, { ignoreRetained: false }, { ignoreRetained: true }])
+  test(
+    "MQTT filters only the retained snapshot with ignoreRetained=" +
+      (options.ignoreRetained ?? "default"),
+    timeout,
+    async (t) => {
+      const snapshot = Buffer.from([0, 254]);
+      const repeated = Buffer.from([0, 255, 1]);
+      const next = Buffer.from([2, 0]);
+      const { connection, peer, read } = await fixture(t, 1, options, snapshot);
+      if (!options.ignoreRetained)
+        assert.deepEqual(Buffer.from((await read()).bytes), snapshot);
+
+      // A retained update published after subscription is delivered live.
+      await peer.publishAsync(topics.subscribeTopic, repeated, {
+        qos: 1,
+        retain: true,
+      });
+      await peer.publishAsync(topics.subscribeTopic, repeated, { qos: 1 });
+      await peer.publishAsync(topics.subscribeTopic, next, { qos: 1 });
+      for (const expected of [repeated, repeated, next])
+        assert.deepEqual(Buffer.from((await read()).bytes), expected);
+      await connection.close();
+    },
+  );
 
 for (const qos of [0, 1, 2])
   test(

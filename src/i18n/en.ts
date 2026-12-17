@@ -4441,6 +4441,7 @@ export const en = {
   "mqttConnection.url": "Broker URL",
   "mqttConnection.subscribeTopic": "Subscribe topic",
   "mqttConnection.publishTopic": "Publish topic",
+  "mqttConnection.ignoreRetained": "Ignore retained messages on subscribe",
   "mqttConnection.qos": "QoS",
   "mqttConnection.will": "Last will (optional)",
   "mqttConnection.willTopic": "Will topic",

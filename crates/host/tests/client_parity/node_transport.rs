@@ -1176,7 +1176,8 @@ async fn check_mqtt(
         json!({
             "configuration": SerialConfiguration::default(),
             "transportParams": {
-                "url": url, "subscribeTopic": "swb/rx", "publishTopic": "swb/tx", "qos": 1
+                "url": url, "subscribeTopic": "swb/rx", "publishTopic": "swb/tx", "qos": 1,
+                "ignoreRetained": url.starts_with("mqtts://")
             }
         }),
     )

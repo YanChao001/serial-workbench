@@ -1,7 +1,7 @@
 {
   "schemaVersion": "0.1",
   "id": "swb.market.mqtt",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "displayName": "MQTT",
   "description": "Publish and subscribe to binary MQTT messages on distinct topics.",
   "license": "Apache-2.0",
@@ -52,6 +52,7 @@
               "minimum": 0,
               "maximum": 2
             },
+            "ignoreRetained": { "type": "boolean" },
             "willTopic": {
               "type": "string",
               "minLength": 1,

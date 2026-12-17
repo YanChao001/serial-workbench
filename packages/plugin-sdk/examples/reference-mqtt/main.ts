@@ -98,7 +98,7 @@ async function open(
   }
   client.on("error", fail);
   client.once("close", () => fail(new Error("MQTT broker disconnected")));
-  client.on("message", (topic, payload) => {
+  client.on("message", (topic, payload, packet) => {
     if (ended.signal.aborted) return;
     if (
       topic !== subscribeTopic ||
@@ -109,6 +109,7 @@ async function open(
       fail(new Error("MQTT input outside session limits"));
       return;
     }
+    if (endpoint.ignoreRetained && packet.retain) return;
     incoming.push(payload);
     queued += payload.length;
     events.emit("ready");

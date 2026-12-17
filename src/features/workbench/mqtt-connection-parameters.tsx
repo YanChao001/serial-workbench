@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import type { OpenParams } from "@serial-workbench/contracts";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
@@ -18,6 +19,7 @@ const initial = {
   willTopic: "",
   willMessage: "",
   qos: 0,
+  ignoreRetained: false,
 } satisfies Required<MqttEndpoint>;
 const quality = ["0", "1", "2"].map((value) => ({ value, label: value }));
 
@@ -37,10 +39,14 @@ export function MqttConnectionParameters({
   const [submitted, setSubmitted] = useState(false);
   const { url, subscribeTopic, publishTopic, qos, willTopic, willMessage } =
     draft;
-  const params =
-    willTopic || willMessage
-      ? draft
-      : { url, subscribeTopic, publishTopic, qos };
+  const params = {
+    url,
+    subscribeTopic,
+    publishTopic,
+    qos,
+    ...(willTopic || willMessage ? { willTopic, willMessage } : {}),
+    ...(draft.ignoreRetained ? { ignoreRetained: true } : {}),
+  };
   const invalid = attempted ? mqttEndpointIssue(params) : undefined;
   function edit(next: Required<MqttEndpoint>) {
     setDraft(next);
@@ -56,7 +62,7 @@ export function MqttConnectionParameters({
       setAttempted(false);
     },
   });
-  function field(key: Exclude<keyof MqttEndpoint, "qos">) {
+  function field(key: Exclude<keyof MqttEndpoint, "qos" | "ignoreRetained">) {
     const issue = invalid === key;
     const label = t(`mqttConnection.${key}`);
     const message =
@@ -115,6 +121,16 @@ export function MqttConnectionParameters({
         {t("mqttConnection.hint")}
       </p>
       {field("subscribeTopic")}
+      <label className="flex items-center gap-2 text-sm">
+        <Checkbox
+          checked={draft.ignoreRetained}
+          disabled={opening}
+          onCheckedChange={(value) =>
+            edit({ ...draft, ignoreRetained: value === true })
+          }
+        />
+        {t("mqttConnection.ignoreRetained")}
+      </label>
       {field("publishTopic")}
       <label className="grid min-w-0 gap-1 text-sm">
         {t("mqttConnection.qos")}
