@@ -165,9 +165,76 @@ export function prepareRun({ kit, root, installer, digest, result }) {
   }
   return {
     env,
+    record,
     tests: record.tests,
     executable: resolve(kit, "references.exe"),
   };
+}
+
+// 安装环境由外部验收记录。此收据只证明指定候选的参考测试与落盘结果。
+export function verifyReferences({ record, log, result, digest }) {
+  const names = Array.from(
+    log.matchAll(/^test (\S+) \.\.\. /gm),
+    (match) => match[1],
+  );
+  assert.deepEqual(
+    names.map((name) => name.split("::").at(-1)).sort(),
+    record.tests.toSorted(),
+  );
+  const summaries = log.match(/^test result: .*$/gm) ?? [];
+  assert.equal(summaries.length, 1, "expected one reference suite");
+  assert.match(
+    summaries[0],
+    /^test result: ok\. 8 passed; 0 failed; 0 ignored; 0 measured;/,
+  );
+  const archive = (name) => record.files[paths(name).archive];
+  assert.ok(
+    log.includes(
+      `theme_installed archive=${archive("theme")} configuration=true disabled=true stale_denied=true restored=true`,
+    ),
+    "theme restore",
+  );
+  assert.ok(
+    log.includes(
+      `ble_installed archive=${archive("ble-simulator")} payload=20 echoed=41 closed=true disabled=true withdrawn=true`,
+    ),
+    "BLE loopback",
+  );
+  const framing = log.match(
+    /framing_installed archive=([0-9a-f]{64}) generation=\d+ frames=2 rx_bytes=11 stale_rejected=true restored_frames=3 restored_rx_bytes=16\b/,
+  );
+  assert.ok(framing, "framing recovery");
+  const file = readFileSync(join(result, "native-roundtrip.mf4"));
+  assert.ok(file.length, "empty MDF4 file");
+  const mdf4 = {
+    bytes: file.length,
+    sha256: createHash("sha256").update(file).digest("hex"),
+  };
+  assert.ok(
+    log
+      .split(/\r?\n/)
+      .some(
+        (line) =>
+          line.includes(`reference_mdf4 package=${archive("mdf4")} `) &&
+          line.endsWith(` bytes=${mdf4.bytes} sha256=${mdf4.sha256}`),
+      ),
+    "MDF4 receipt",
+  );
+  writeFileSync(
+    join(result, "verified-references.json"),
+    JSON.stringify(
+      {
+        source: record.source,
+        installerSha256: record.installerSha256,
+        manifestSha256: digest,
+        tests: names,
+        framingArchiveSha256: framing[1],
+        mdf4,
+      },
+      null,
+      2,
+    ),
+  );
 }
 
 if (import.meta.main) {
@@ -196,6 +263,7 @@ if (import.meta.main) {
       env,
       executable,
       tests: cases,
+      record,
     } = prepareRun({
       kit: import.meta.dirname,
       root,
@@ -227,10 +295,18 @@ if (import.meta.main) {
       ["--ignored", "--exact", "--test-threads=1", "--nocapture", ...names],
       {
         ...options,
-        stdio: "inherit",
+        encoding: "utf8",
       },
     );
+    process.stdout.write(child.stdout ?? "");
+    process.stderr.write(child.stderr ?? "");
     if (child.error) throw child.error;
     assert.equal(child.status, 0, "Windows reference tests failed");
+    verifyReferences({
+      record,
+      result: folder,
+      digest: arg,
+      log: child.stdout + "\n" + child.stderr,
+    });
   }
 }

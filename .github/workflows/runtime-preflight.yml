@@ -1041,6 +1041,8 @@ jobs:
             artifacts/windows-nsis-stage/webview2.json
             artifacts/windows-nsis-stage/reference-*/signed-*.json
             artifacts/windows-nsis-stage/installed-reference.log
+            artifacts/windows-nsis-stage/results/verified-*.json
+            artifacts/windows-nsis-stage/results/native-roundtrip.mf4
             artifacts/windows-nsis-stage/离线 验收/**
             artifacts/windows-nsis-stage/registry-recovery.log
             artifacts/windows-desktop-update/receipt.json
