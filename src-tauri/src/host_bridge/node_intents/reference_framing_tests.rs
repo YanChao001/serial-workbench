@@ -1,4 +1,6 @@
 use super::*;
+#[path = "../../../../crates/host/examples/support/package_toggle.rs"]
+mod package_toggle;
 use serde_json::{Value, json};
 
 #[tokio::test]
@@ -96,26 +98,31 @@ async fn verify_framing_recovery(profile: PathBuf, pid: u32) {
         ExecutionMode::Independent,
     );
     let toggle = async |expected_revision, enabled| {
-        let ActionResult::NodePackageChanged(change) = apply(
-            &bridge,
-            &desktop,
-            LocalNodeIntent::SetEnabled {
-                expected_revision,
-                params: NodePackageSetEnabledParams {
-                    id: id.clone(),
-                    archive_sha256: package.archive_sha256.clone(),
-                    enabled,
-                },
+        let params = NodePackageSetEnabledParams {
+            id: id.clone(),
+            archive_sha256: package.archive_sha256.clone(),
+            enabled,
+        };
+        package_toggle::set_enabled(
+            &params,
+            expected_revision,
+            || async {
+                let accepted = bridge
+                    .apply_node_intent(
+                        "main",
+                        desktop.generation,
+                        LocalNodeIntent::SetEnabled {
+                            expected_revision,
+                            params: params.clone(),
+                        },
+                    )
+                    .await
+                    .unwrap();
+                wait_terminal(&bridge, client, &accepted.operation_id).await
             },
+            || async { list(&bridge, client).await.revision },
         )
         .await
-        else {
-            panic!("Missing framing change receipt")
-        };
-        assert_eq!(change.package.id, id);
-        assert_eq!(change.package.archive_sha256, package.archive_sha256);
-        assert_eq!(change.package.enabled, enabled);
-        change.revision
     };
     let revision = toggle(snapshot.revision, false).await;
     let hidden = action_catalog_version(&bridge, client, SCAN, false).await;
