@@ -75,6 +75,14 @@ Windows 上使用 `main@1dbb7d1b` 的同源 Host 和工作台、固定 Node 26.1
 
 `cfdb43a0` 的[四目标配对回执](https://github.com/YanChao001/serial-workbench/actions/runs/49805247040)均记录修订从 1 到 2，导出深色与 `#33AADD`。[Windows 原生保存](https://github.com/YanChao001/serial-workbench/actions/runs/49806118333/job/153450589473)另验浅色 `lime`、焦点返回和修订不变。
 
+## 任务线程与堆采样（SEC-09）
+
+运行带工作线程的 Node 任务，在任务详情中核对进度、当前线程数和峰值。收到内存样本后，核对最近一次 V8 堆用量、参与采样的线程数和采样时间。堆用量只覆盖该次采到的工作线程，不能据此推算整个进程的 RSS。
+
+- 首次采样前显示「暂无样本」。取消后以 Host 回执为准，当前线程数归零时仍保留最后一次采样及峰值。没有线程观测的任务不显示这些字段。
+- 活动列表只有摘要时，须匹配同一 Host、任务 ID 和修订号的完整任务才能显示采样。切换目标或修订变化后不沿用旧样本。
+- [Host 观测用例](../../crates/host/src/node_actions/task_worker_tests/observation_tests.rs)核对进度合并、取消、内存和并行采集。界面回归用 `pnpm test src/features/workbench/workbench-dialog.test.tsx` 和 `pnpm test:ui e2e/browser/workbench-tool-layout.spec.ts -g "task details" --workers=1`。帧、输出和队列限制及失控回收另验。
+
 ## 插件声明与入口（AUTO-13）
 
 卸载遇到可重试的 `HOST_BUSY` 时，只提示一次并保留详情入口。稍后重试，若插件仍被共享进程占用，停用目标插件，保存工作并重启 Host 后再卸载。不得自动重试、停止其他插件或重启 Host。[隔离联测](./lan.md#mqtt-发布订阅net-04)

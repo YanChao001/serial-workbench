@@ -4567,6 +4567,7 @@ export function WorkspaceLayout({
             {dialog === "activity" && (
               <ActivityPanel
                 operations={state.operationSummaries}
+                observedOperations={state.operations}
                 activities={state.activities}
                 includeUnlistedOperations={Boolean(host.connection?.lanRoute)}
                 mcpClient={mcpClient}

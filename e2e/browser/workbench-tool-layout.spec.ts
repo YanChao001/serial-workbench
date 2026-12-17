@@ -884,6 +884,38 @@ for (const { width, height, language, theme, t } of [
     }
     await expect(start).toBeInViewport();
     await dialog.screenshot({ path: info.outputPath("capture-redaction.png") });
+    const sampledAt = "2026-11-08T00:00:00Z";
+    if (language === "en") {
+      await page.evaluate((sampledAt) => {
+        const native = Reflect.get(window, "__TAURI_INTERNALS__") as object;
+        const invoke: unknown = Reflect.get(native, "invoke");
+        if (typeof invoke !== "function")
+          throw new Error("Missing native invoke");
+        Reflect.set(
+          native,
+          "invoke",
+          async (command: string, args: unknown) => {
+            const reply = await Reflect.apply(invoke, native, [command, args]);
+            if (command === "host_request" || command === "host_raw_request") {
+              const task = (reply as { result?: { operation?: Operation } })
+                ?.result?.operation;
+              if (task?.operationId === "fixture-capture-start") {
+                task.workerObservation = {
+                  liveWorkers: "0",
+                  peakWorkers: "3",
+                  lastMemory: {
+                    measuredWorkers: "2",
+                    sampledAt,
+                    v8HeapUsedBytes: "12500000",
+                  },
+                };
+              }
+            }
+            return reply;
+          },
+        );
+      }, sampledAt);
+    }
     await start.click();
     await expect(
       dialog.getByText(t["workbench.operation.succeeded"], { exact: true }),
@@ -974,6 +1006,30 @@ for (const { width, height, language, theme, t } of [
       animation.finish();
     });
     await expect(closingMenu).toHaveCount(0);
+    const workerFields = [
+      [t["workbench.operation.liveWorkers"], "0"],
+      [t["workbench.operation.peakWorkers"], "3"],
+      [t["workbench.operation.heapSample"], "12.50 MB"],
+      [t["workbench.operation.measuredWorkers"], "2"],
+      [t["workbench.operation.sampledAt"], sampledAt],
+    ] as const;
+    for (const [label, value] of workerFields) {
+      const term = receipt.getByText(label, { exact: true });
+      if (language !== "en") {
+        await expect(term).toHaveCount(0);
+        continue;
+      }
+      await expect(term).toBeVisible();
+      const detail = term.locator("xpath=following-sibling::dd");
+      if (value === sampledAt)
+        await expect(detail.locator("time")).toHaveAttribute(
+          "datetime",
+          sampledAt,
+        );
+      else await expect(detail).toHaveText(value);
+    }
+    if (language === "en")
+      await receipt.screenshot({ path: info.outputPath("worker-details.png") });
     await expect(receipt).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(receipt).toBeHidden();
