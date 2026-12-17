@@ -11,6 +11,8 @@
 
 安装专项在 Debian 安装后、macOS 从 DMG 复制后和 Windows NSIS 暂存后核对材料。下载 `desktop-notices.json`，将 `source`、`target`、`installerSha256` 与同一候选的提交、平台和安装包摘要比对，逐项查看 `files`。Windows 的 `nsis-staged` 只覆盖暂存。检查由 runner 在隔离安装步骤之外执行，不能证明应用离线运行。
 
+候选 `c1b3f060` 的[Linux x64](https://github.com/YanChao001/serial-workbench/actions/runs/50150862648)、[Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/50150872025)、[Mac Intel](https://github.com/YanChao001/serial-workbench/actions/runs/50150881653)、[Windows x64](https://github.com/YanChao001/serial-workbench/actions/runs/50150891071)均通过。逐目标核对了 19 份许可材料和安装包摘要，每个目标另通过 8 项参考测试。Windows 断网实装、正式签名和最终发行包仍待验。
+
 **2026-12-18 Windows 调试目录。** `src-tauri/target/debug` 的 11 份桌面材料和 8 份内嵌工作台材料摘要一致。改用仅含前端产物的 `dist` 作桌面目录时报告缺少 12 份材料，退出码为 1。正式安装包另验。
 
 **2026-12-13 Windows 复验。** 904 个 pnpm 条目中，缺清单的 15 个包管理器依赖和 92 个其他平台依赖均匹配公开元数据。697 个 Cargo 条目中，47 个从本机归档取得清单，剩余 4 个经官方归档核对。14 份来源文件可读，8 份对应的前端文件摘要一致。12 个随包插件均声明 Apache-2.0，归档内 26 份许可及通知材料摘要一致。各平台发行包仍需逐项核对。
