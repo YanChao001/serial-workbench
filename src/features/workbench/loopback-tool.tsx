@@ -541,7 +541,14 @@ export function LoopbackTool({
     }
   }
 
+  const stopDisabled =
+    (!active && (!running || rounds === 1 || interrupting)) ||
+    (!access?.cancel && !waitingRound) ||
+    (stopping !== undefined && stopping === id) ||
+    operation?.state === "cancel_requested";
+
   function stop() {
+    if (stopDisabled) return;
     stopRequested.current = true;
     setInterrupting(true);
     intervalRequest.current?.abort();
@@ -879,19 +886,20 @@ export function LoopbackTool({
         <p role="status">{t(`loopback.outcome.${report.outcome}`)}</p>
       )}
       <div className="workbench-tool-footer">
-        <Button type="button" onClick={() => void start()} disabled={!canStart}>
+        <Button
+          type="button"
+          onClick={() => void start()}
+          disabled={!busy && !canStart}
+          aria-disabled={busy || undefined}
+        >
           {t("loopback.start")}
         </Button>
         <Button
           type="button"
           variant="outline"
           onClick={stop}
-          disabled={
-            (!active && (!running || rounds === 1 || interrupting)) ||
-            (!access?.cancel && !waitingRound) ||
-            (stopping !== undefined && stopping === id) ||
-            operation?.state === "cancel_requested"
-          }
+          aria-disabled={stopDisabled || undefined}
+          tabIndex={stopDisabled ? -1 : undefined}
         >
           {t("loopback.stop")}
         </Button>

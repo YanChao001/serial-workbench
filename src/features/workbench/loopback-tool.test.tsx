@@ -172,9 +172,9 @@ it("does not revert to queued when the completed operation leaves the activity l
   rerender(view([completed]));
   rerender(view([]));
   expect(start()).toBeEnabled();
-  expect(
-    screen.getByRole("button", { name: en["loopback.stop"] }),
-  ).toBeDisabled();
+  const stop = screen.getByRole("button", { name: en["loopback.stop"] });
+  expect(stop).toHaveAttribute("aria-disabled", "true");
+  expect(stop.tabIndex).toBe(-1);
   expect(
     screen.getByText(en["loopback.outcome.completed"]),
   ).toBeInTheDocument();
@@ -387,8 +387,12 @@ it("stops before the next admission when the first result is still loading", asy
   configureSeries();
   fireEvent.click(start());
   await waitFor(() => expect(access.readFile).toHaveBeenCalledOnce());
-  expect(start()).toBeDisabled();
-  fireEvent.click(screen.getByRole("button", { name: en["loopback.stop"] }));
+  expect(start()).toHaveAttribute("aria-disabled", "true");
+  fireEvent.click(start());
+  const stop = screen.getByRole("button", { name: en["loopback.stop"] });
+  fireEvent.click(stop);
+  expect(stop).toHaveAttribute("aria-disabled", "true");
+  fireEvent.click(stop);
   pending.resolve();
   await screen.findByText(en["loopback.seriesEnded"]);
   expect(screen.getByText("Rounds completed 1 / 3")).toBeVisible();
