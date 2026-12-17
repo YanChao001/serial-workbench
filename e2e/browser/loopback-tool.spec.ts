@@ -303,6 +303,7 @@ test("virtual loopback runs three independent rounds from one explicit start", a
       timeoutMs: 500,
       intervalSeconds: 0,
     },
+    memory: { peak: { round: 1, bytes: observations.hostMetrics.rssBytes } },
     totals: { sentBytes: 768, bitErrors: 0, comparedBits: 4608 },
     rounds: ["ab1234567890cdef", "ab1234567890cdf0", "ab1234567890cdf1"].map(
       (runTag, index) => ({
