@@ -151,7 +151,15 @@ await task.streams.followSession(params, {
 
 [本机管道参考包](./examples/reference-pipe/)只连接已有对端。加载后在工作台选择「本机管道」，输入 Host 所在计算机的端点，不需要填写 JSON 或串口参数。调用 `reference.pipe.transport` 时仅传 `endpoint`。Windows 填管道短名（如 `swb-demo`），最长 128 个字符，由插件添加本机管道前缀。Linux 和 macOS 填 Unix 域流套接字绝对路径（如 `/tmp/swb-demo/peer`），UTF-8 编码后 Linux 最长 107 字节，macOS 最长 103 字节。使用自己控制的对端。插件不创建监听器，也不删除对端文件。
 
-运行 `pnpm plugin-sdk:fixture` 构建示例。打包时将 `.cache/plugin-sdk/examples/reference-pipe/main.js` 作为清单指定的 `dist/main.mjs`。运行 `node --test scripts/reference-pipe.test.mjs` 可直接验证参考实现，无需安装插件。
+在仓库根目录执行以下命令，可在不安装插件的情况下分别验证源码和独立入口。
+
+```sh
+node --test scripts/reference-pipe.test.mjs
+pnpm plugin-sdk:pipe
+node scripts/reference-pipe.test.mjs --bundle
+```
+
+将 `.cache/plugin-sdk/examples/reference-pipe/main.mjs` 放到[清单](./examples/reference-pipe/manifest.json)指定的 `dist/main.mjs`。`pnpm plugin-sdk:fixture` 也会生成这份独立入口。仅运行 `tsc` 生成的 `main.js` 仍引用其他模块，完整构建才会覆盖它。请使用上述 `.mjs` 入口，避免误取中间产物。组包时附上清单、LICENSE 和 NOTICE。传输提供器还需按[扩展契约](../../docs/contracts/node-extension-v0.md)完成受信签名。
 
 连接可通过可选的 `lineControls` 声明确实支持的 DTR 和 RTS。 `lineControls.set({ line, value, waitMs, signal })` 在对端应答后返回确认的实际布尔值。能证明命令尚未提交时返回 `not_applied`。提交后失去应答时抛出错误，由插件确保旧连接的控制应答无法归给下一条命令。Host 继续管理控制权限、会话代次、读写与关闭。 [RFC 2217 参考包](./examples/reference-rfc2217/)
 

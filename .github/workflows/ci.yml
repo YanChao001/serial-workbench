@@ -549,6 +549,7 @@ jobs:
           cargo test --locked -p serial-workbench-host --lib native_node_ -- --ignored --test-threads=1 --nocapture
           cargo test --locked -p serial-workbench-mcp --test stdio_roundtrip native_node_mcp_protocol_draft_roundtrip -- --ignored
           pnpm plugin-sdk:fixture
+          node scripts/reference-pipe.test.mjs --bundle
           export SWB_TEST_NODE_SDK_FIXTURE="$PWD/.cache/plugin-sdk/examples/native-parity.js"
           mkdir -p artifacts/node-runtime/esp-backtrace
           export SWB_TEST_ESP_RECEIPT="$(node -p 'require("node:path").resolve("artifacts/node-runtime/esp-backtrace/receipt.json")')"

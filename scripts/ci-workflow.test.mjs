@@ -238,7 +238,7 @@ test("the native matrix requires paired pipe, terminal and chart receipts on eve
 test("the native matrix exercises local pipes on each Host platform", () => {
   assert.match(
     job("rust"),
-    /pnpm build:web[\s\S]*?pnpm plugin-sdk:fixture[\s\S]*?--test client_parity node_transport::paired_browser_opens_installed_pipe -- --ignored --exact --nocapture/,
+    /pnpm build:web[\s\S]*?pnpm plugin-sdk:fixture\s+node scripts\/reference-pipe\.test\.mjs --bundle[\s\S]*?--test client_parity node_transport::paired_browser_opens_installed_pipe -- --ignored --exact --nocapture/,
   );
   assert.match(
     job("rust"),
