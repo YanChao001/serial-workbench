@@ -60,6 +60,7 @@ export type DeviceLibraryLabels = Record<
   | "identityEvidence"
   | "deviceSource"
   | "portSerialNumber"
+  | "duplicatePortSerial"
   | "recentConnections"
   | "favorites"
   | "noRecent"
@@ -192,6 +193,21 @@ function filterDevices(devices: readonly DeviceDescriptor[], query: string) {
         .toLowerCase();
       return words.every((word) => fields.includes(word));
     },
+  );
+}
+
+function hasDuplicatePortSerial(
+  selected: DeviceDescriptor,
+  devices: readonly DeviceDescriptor[],
+) {
+  const { transport, serialNumber } = selected.fingerprint;
+  if (transport !== "serial" || !serialNumber?.trim()) return false;
+  return devices.some(
+    (other) =>
+      other.hostId === selected.hostId &&
+      other.deviceId !== selected.deviceId &&
+      other.fingerprint.transport === "serial" &&
+      other.fingerprint.serialNumber === serialNumber,
   );
 }
 
@@ -579,6 +595,10 @@ function LibraryContent({
               <DeviceSummary
                 key={deviceKey(selectedDevice)}
                 device={selectedDevice}
+                duplicateSerial={
+                  !devicesStale &&
+                  hasDuplicatePortSerial(selectedDevice, devices)
+                }
                 labels={labels}
               />
             )}
@@ -811,8 +831,10 @@ function LibraryContent({
 
 function DeviceSummary({
   device,
+  duplicateSerial,
   labels,
 }: {
+  duplicateSerial: boolean;
   device: DeviceDescriptor;
   labels: DeviceLibraryLabels;
 }) {
@@ -831,6 +853,11 @@ function DeviceSummary({
         <span className="workbench-toolbar-spacer" />
         <DeviceIdentity fingerprint={device.fingerprint} labels={labels} />
       </div>
+      {duplicateSerial && (
+        <p role="status" className="text-sm font-medium wrap-anywhere">
+          {labels.duplicatePortSerial}
+        </p>
+      )}
       {summary && (
         <p className="text-muted-foreground wrap-anywhere">{summary}</p>
       )}

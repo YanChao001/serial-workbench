@@ -1624,6 +1624,8 @@ export const en = {
   "workbench.tools.unknownIdentity": "Cannot uniquely identify",
   "workbench.tools.virtualDevice": "Virtual loopback device",
   "workbench.tools.deviceSource": "Source · Host",
+  "workbench.tools.duplicatePortSerial":
+    "Multiple ports on this host report the same serial number. Check the port name and path before connecting.",
   "workbench.tools.portSerialNumber": "Port serial number",
   "workbench.tools.deviceInformation": "Device information",
   "workbench.tools.manufacturer": "Manufacturer",

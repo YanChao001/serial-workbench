@@ -264,6 +264,45 @@ it("filters the online list by combined identity fields without switching the sa
   ).toBeVisible();
 });
 
+it("warns about duplicate serials across hidden ports only in a fresh local directory", () => {
+  const a = device();
+  const b = device("device-b");
+  const view = (other: typeof b, stale = false, first = a) => (
+    <DeviceLibrary
+      devices={[first, other]}
+      devicesStale={stale}
+      labels={deviceLabels}
+    />
+  );
+  const { rerender } = render(view(b));
+  const warning = () => screen.queryByText(deviceLabels.duplicatePortSerial);
+  expect(warning()).toBeVisible();
+  fireEvent.change(screen.getByRole("searchbox"), {
+    target: { value: "COM9" },
+  });
+  expect(screen.queryByRole("button", { name: "COM2" })).toBeNull();
+  expect(warning()).toBeVisible();
+  rerender(view(b, true));
+  expect(warning()).toBeNull();
+  rerender(view({ ...b, hostId: "other-host" }));
+  expect(warning()).toBeNull();
+  rerender(
+    view({ ...b, fingerprint: { ...b.fingerprint, transport: "virtual" } }),
+  );
+  expect(warning()).toBeNull();
+  const blank = { ...b.fingerprint, serialNumber: " " };
+  rerender(
+    view({ ...b, fingerprint: blank }, false, { ...a, fingerprint: blank }),
+  );
+  expect(warning()).toBeNull();
+  rerender(view(b));
+  expect(warning()).toBeVisible();
+  rerender(
+    view({ ...b, fingerprint: { ...b.fingerprint, serialNumber: "unique" } }),
+  );
+  expect(warning()).toBeNull();
+});
+
 it("shows the selected port's friendly name and reported metadata, with readable identity details", () => {
   render(
     <DeviceLibrary

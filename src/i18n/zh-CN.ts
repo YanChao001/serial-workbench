@@ -1494,6 +1494,8 @@ export const zhCN = {
   "workbench.tools.unknownIdentity": "无法唯一识别",
   "workbench.tools.virtualDevice": "虚拟回环设备",
   "workbench.tools.deviceSource": "来源 · 主机",
+  "workbench.tools.duplicatePortSerial":
+    "该主机有多个端口报告相同的序列号。连接前请核对端口名和路径。",
   "workbench.tools.portSerialNumber": "端口序列号",
   "workbench.tools.deviceInformation": "设备信息",
   "workbench.tools.manufacturer": "制造商",

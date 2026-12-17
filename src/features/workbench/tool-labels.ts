@@ -117,6 +117,7 @@ export function workbenchToolLabels(t: Translate) {
     onlineDevices: t("workbench.tools.onlineDevices"),
     deviceIdentity: t("workbench.tools.deviceIdentity"),
     deviceSource: t("workbench.tools.deviceSource"),
+    duplicatePortSerial: t("workbench.tools.duplicatePortSerial"),
     portSerialNumber: t("workbench.tools.portSerialNumber"),
     transportName: (transport) => t(`workbench.transport.${transport}`),
     offlineDevice: t("workbench.tools.offlineDevice"),
