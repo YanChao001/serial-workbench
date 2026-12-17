@@ -478,6 +478,36 @@ test("the open device library follows unplug, recovery and replug in place", asy
   await expect(kept).toHaveAttribute("aria-pressed", "true");
   expect(await panel.boundingBox()).toEqual(before);
 
+  const duplicate = {
+    ...first,
+    systemName: second.systemName,
+    deviceId: "serial-" + "a".repeat(64),
+    driver: "Other adapter",
+  };
+  await page.evaluate(
+    (devices) => window.workbenchFixture.publishDeviceDirectory(devices),
+    [duplicate, second],
+  );
+  const samePort = panel.getByRole("button", { name: "COM5 serial-second" });
+  await expect(samePort).toHaveAttribute("aria-pressed", "true");
+  const other = panel.getByRole("button", {
+    name: "COM5 " + duplicate.deviceId,
+    exact: true,
+  });
+  await other.press("Enter");
+  await expect(other).toBeFocused();
+  expect(
+    await other.evaluate(
+      (button) =>
+        button.scrollWidth <= button.clientWidth &&
+        button.scrollHeight <= button.clientHeight,
+    ),
+  ).toBe(true);
+  await expect(panel).toContainText("Other adapter");
+  await samePort.press("Space");
+  await expect(panel).not.toContainText("Other adapter");
+  expect(await panel.boundingBox()).toEqual(before);
+
   const replugged = { ...first, deviceId: "serial-replugged" };
   expect(
     await page.evaluate(

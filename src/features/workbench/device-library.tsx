@@ -1,6 +1,7 @@
 import {
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -137,6 +138,25 @@ type ExpectedWorkspaceReceipt = {
   matches: (workspace: WorkspaceDocumentResult) => boolean;
 };
 
+function deviceKey({ hostId, deviceId }: DeviceDescriptor) {
+  return JSON.stringify([hostId, deviceId]);
+}
+
+function deviceSources(devices: readonly DeviceDescriptor[]) {
+  const hosts = new Map<string, Map<string, number>>();
+  for (const { systemName, hostId } of devices) {
+    const group = hosts.get(systemName) ?? new Map<string, number>();
+    group.set(hostId, (group.get(hostId) ?? 0) + 1);
+    hosts.set(systemName, group);
+  }
+  return ({ systemName, hostId, deviceId }: DeviceDescriptor) => {
+    const group = hosts.get(systemName)!;
+    if (group.get(hostId)! > 1)
+      return group.size > 1 ? hostId + " · " + deviceId : deviceId;
+    return group.size > 1 ? hostId : undefined;
+  };
+}
+
 function LibraryContent({
   devices,
   workspace,
@@ -158,10 +178,9 @@ function LibraryContent({
   virtualPairs,
 }: DeviceLibraryProps) {
   const [activeDevice, setActiveDevice] = useState<string>();
+  const sourceFor = useMemo(() => deviceSources(devices), [devices]);
   const selectedDevice =
-    devices.find(
-      (device) => `${device.hostId}:${device.deviceId}` === activeDevice,
-    ) ?? devices[0];
+    devices.find((device) => deviceKey(device) === activeDevice) ?? devices[0];
   const [activeBinding, setActiveBinding] = useState(
     reviewBindingId ?? initialBindingId,
   );
@@ -437,21 +456,38 @@ function LibraryContent({
             {!devices.length && (
               <p className="text-muted-foreground">{labels.noDevices}</p>
             )}
-            {devices.map((device) => (
-              <Button
-                key={`${device.hostId}:${device.deviceId}`}
-                size="sm"
-                variant="ghost"
-                aria-pressed={selectedDevice === device}
-                onClick={() =>
-                  setActiveDevice(`${device.hostId}:${device.deviceId}`)
-                }
-              >
-                <span className="min-w-0 truncate" title={device.systemName}>
-                  {device.systemName}
-                </span>
-              </Button>
-            ))}
+            {devices.map((device) => {
+              const source = sourceFor(device);
+              return (
+                <Button
+                  key={deviceKey(device)}
+                  className={
+                    source
+                      ? "h-auto flex-col items-start gap-0 py-1 text-left"
+                      : undefined
+                  }
+                  size="sm"
+                  variant="ghost"
+                  aria-label={
+                    source ? device.systemName + " " + source : undefined
+                  }
+                  aria-pressed={selectedDevice === device}
+                  onClick={() => setActiveDevice(deviceKey(device))}
+                >
+                  <span
+                    className="min-w-0 max-w-full truncate"
+                    title={device.systemName}
+                  >
+                    {device.systemName}
+                  </span>
+                  {source && (
+                    <span className="text-muted-foreground text-xs whitespace-normal wrap-anywhere">
+                      {source}
+                    </span>
+                  )}
+                </Button>
+              );
+            })}
           </div>
           <div
             className="workbench-device-detail app-scroll-region"
@@ -460,7 +496,7 @@ function LibraryContent({
             {portGuide}
             {selectedDevice && (
               <DeviceSummary
-                key={`${selectedDevice.hostId}:${selectedDevice.deviceId}`}
+                key={deviceKey(selectedDevice)}
                 device={selectedDevice}
                 labels={labels}
               />
@@ -471,9 +507,7 @@ function LibraryContent({
                 devices={devices}
                 selected={selectedDevice}
                 label={labels.serialTopology}
-                onSelect={(device) =>
-                  setActiveDevice(`${device.hostId}:${device.deviceId}`)
-                }
+                onSelect={(device) => setActiveDevice(deviceKey(device))}
               />
             )}
           </div>

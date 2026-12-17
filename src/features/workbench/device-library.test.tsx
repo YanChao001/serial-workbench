@@ -200,6 +200,37 @@ it.each([
   },
 );
 
+it("distinguishes same-name ports across Hosts and preserves the exact selection after reorder", () => {
+  const first = {
+    ...device(),
+    hostId: "host:one",
+    deviceId: "port",
+    driver: "driver-A",
+  };
+  const second = {
+    ...device(),
+    hostId: "host",
+    deviceId: "one:port",
+    driver: "driver-B",
+  };
+  const panel = (devices: (typeof first)[]) => (
+    <DeviceLibrary devices={devices} labels={deviceLabels} />
+  );
+  const { rerender } = render(panel([first, second]));
+  fireEvent.click(screen.getByRole("button", { name: "COM9 host" }));
+  expect(screen.getByText("driver-B")).toBeVisible();
+  rerender(panel([second, first]));
+  expect(
+    screen.getByRole("button", { name: "COM9 host", pressed: true }),
+  ).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "COM9 host:one" }));
+  expect(screen.getByText("driver-A")).toBeVisible();
+  rerender(panel([first]));
+  expect(
+    screen.getByRole("button", { name: "COM9", pressed: true }),
+  ).toBeVisible();
+});
+
 it("shows the selected port's friendly name and reported metadata, with readable identity details", () => {
   render(
     <DeviceLibrary
