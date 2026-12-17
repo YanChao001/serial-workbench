@@ -305,21 +305,37 @@ it("locates the first bad frame using its one-based sequence", async () => {
       receivedBytes: 64,
       bitErrors,
       comparedBits: 384,
-      latencyNs: 5000000,
+      latencyNs: [5000000, 7000000, 3000000][index],
     })),
   };
-  seriesSetup(2, { 1: report, 2: report });
+  seriesSetup(3, {
+    1: report,
+    2: { ...report, latencyNs: null },
+    3: {
+      ...report,
+      frames: report.frames.map((frame, index) =>
+        index === 1 ? { ...frame, latencyNs: undefined } : frame,
+      ),
+    },
+  });
   fireEvent.change(screen.getByLabelText(en["loopback.field.count"]), {
     target: { value: "3" },
   });
   expect(await runAndExportSeries()).toMatchObject({
     totals: {
-      bitErrors: 8,
-      errorRounds: 2,
+      bitErrors: 12,
+      errorRounds: 3,
       firstErrorRound: 1,
       firstErrorSequence: 2,
     },
-    rounds: [{ firstErrorSequence: 2 }, { firstErrorSequence: 2 }],
+    rounds: [
+      {
+        firstErrorSequence: 2,
+        roundTripVariation: { pairs: 2, meanAbsoluteDeltaMs: 3 },
+      },
+      { firstErrorSequence: 2, roundTripVariation: null },
+      { firstErrorSequence: null, roundTripVariation: null },
+    ],
   });
 });
 
