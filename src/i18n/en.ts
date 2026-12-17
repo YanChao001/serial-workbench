@@ -4776,6 +4776,15 @@ export const en = {
   "httpPush.preview": "Preview batch",
   "httpPush.discard": "Discard preview",
   "httpPush.range": "Events [{start}, {end}) · {count} RX events · {bytes} B",
+  "httpPush.receipts": "Recent submissions ({count})",
+  "httpPush.retention":
+    "Only the last {limit} results for this session and endpoint are kept. Closing the panel or editing the endpoint clears them.",
+  "httpPush.duplicate":
+    "This batch already received a successful response. Check that the receiver deduplicates by key before resending.",
+  "httpPush.acceptedBatch": "Delivered · Attempts: {attempts}",
+  "httpPush.interruptedBatch":
+    "Source changed, retries stopped · Attempts: {attempts}",
+  "httpPush.failedBatch": "Delivery unconfirmed · Attempts: {attempts}",
   "httpPush.previewError":
     "Could not read the batch. Check the endpoint, session and permissions. No HTTP request was sent.",
   "httpPush.confirm":

@@ -4363,6 +4363,14 @@ export const zhCN = {
   "httpPush.preview": "预览本批",
   "httpPush.discard": "放弃本次预览",
   "httpPush.range": "事件 [{start}, {end}) · 接收 {count} 条 · {bytes} B",
+  "httpPush.receipts": "最近提交（{count}）",
+  "httpPush.retention":
+    "仅保留当前会话和地址最近 {limit} 次提交结果。关闭面板或更改地址会清空记录。",
+  "httpPush.duplicate":
+    "此批次已收到成功响应。再次发送前，请确认接收端按幂等键去重。",
+  "httpPush.acceptedBatch": "已送达 · 尝试 {attempts} 次",
+  "httpPush.interruptedBatch": "来源变化，重试已停止 · 尝试 {attempts} 次",
+  "httpPush.failedBatch": "未确认送达 · 尝试 {attempts} 次",
   "httpPush.previewError":
     "未能读取批次，请核对地址、会话和权限。预览不会发送 HTTP 请求。",
   "httpPush.confirm":

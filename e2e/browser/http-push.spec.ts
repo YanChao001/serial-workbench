@@ -180,6 +180,41 @@ test("narrow Chinese push panel rejects an unapproved URL form before dispatch",
   await expect(panel.getByRole("checkbox")).toBeDisabled();
 });
 
+test("narrow receipt history evicts older attempts without advancing the cursor", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 720 });
+  const panel = await openPush(page, "zh");
+  await panel.getByLabel("HTTP 接收地址").fill("http://127.0.0.1:8765/rx");
+  await panel.getByLabel("重试次数").fill("1");
+  await panel.getByRole("button", { name: "预览本批" }).click();
+  const consent = panel.getByRole("checkbox");
+  const send = panel.getByRole("button", { name: "发送本批接收数据" });
+  await expect(consent).toBeEnabled();
+  for (let i = 0; i < 9; i++) {
+    await page.evaluate(
+      (result) => window.workbenchFixture.setFramingResult(result),
+      receipt(i === 0 ? "failed" : "noResponse"),
+    );
+    await consent.check();
+    await send.click();
+    await expect(
+      panel.getByText("最近提交（" + Math.min(i + 1, 8) + "）"),
+    ).toBeVisible();
+    await expect(consent).toBeEnabled();
+    await expect(consent).not.toBeChecked();
+  }
+  await panel.getByText("最近提交（8）").click();
+  await expect(panel.getByRole("listitem")).toHaveCount(8);
+  await expect(panel).not.toContainText("HTTP 503");
+  await expect(panel.getByRole("listitem").first()).toContainText("未确认送达");
+  expect(
+    await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+  ).toBe(true);
+  await expect(panel.getByLabel("起始事件序号")).toHaveValue("1");
+  expect(await pushCalls(page)).toHaveLength(10);
+});
+
 test("editing the first event invalidates the preview even if restored", async ({
   page,
 }) => {
@@ -279,6 +314,30 @@ test("HTTP push requires consent per batch and advances only after delivery", as
   await expect(send).toBeDisabled();
   await expect(panel).not.toContainText("More events follow this batch");
   expect(await calls()).toEqual([preview, post, post, post]);
+  await panel.getByText("Recent submissions (3)").click();
+  const rows = panel.getByRole("listitem");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toContainText("Delivered · Attempts: 1 · HTTP 204");
+  await expect(rows.nth(0)).toContainText("Events [1, 3)");
+  await expect(rows.nth(0)).toContainText("Idempotency-Key " + batch.sha256);
+  await expect(rows.nth(1)).toContainText("Delivery unconfirmed · Attempts: 2");
+  await expect(rows.nth(1)).not.toContainText("HTTP 0");
+  await expect(rows.nth(2)).toContainText("HTTP 503");
+  await first.fill("1");
+  await page.evaluate(
+    (result) => window.workbenchFixture.setFramingResult(result),
+    receipt("preview"),
+  );
+  await panel.getByRole("button", { name: "Preview batch" }).click();
+  await expect(panel.getByRole("alert")).toContainText(
+    "already received a successful response",
+  );
+  await expect(consent).not.toBeChecked();
+  await expect(send).toBeDisabled();
+  expect(await calls()).toEqual([preview, post, post, post, preview]);
+  await panel.getByLabel("HTTP endpoint").fill(url + "/other");
+  await expect(panel.getByText(/Recent submissions/)).toHaveCount(0);
+  await expect(panel.getByRole("alert")).toHaveCount(0);
 });
 
 test("receiver cooldown survives a fresh preview and a competing send", async ({
@@ -313,6 +372,7 @@ test("receiver cooldown survives a fresh preview and a competing send", async ({
   await consent.check();
   await send.click();
   await expect(timer).toContainText("Retry available in 30 s");
+  await expect(panel.getByText(/Recent submissions/)).toHaveCount(0);
   await expect(consent).not.toBeChecked();
   await expect(consent).toBeDisabled();
   await expect(send).toBeDisabled();

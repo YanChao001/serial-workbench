@@ -73,7 +73,15 @@ export async function findRxBatch(
     return {
       outcome,
       cursor,
-      preview: { batch, rxCount, hasMore },
+      preview: {
+        batch: {
+          endEventSeq: batch.endEventSeq,
+          sha256: batch.sha256,
+          byteCount: batch.byteCount,
+        },
+        rxCount,
+        hasMore,
+      },
       ...(report.retryAfterSeconds === undefined
         ? {}
         : { retryAfterSeconds: retrySeconds(report.retryAfterSeconds) }),

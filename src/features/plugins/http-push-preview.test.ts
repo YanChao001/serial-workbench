@@ -20,7 +20,13 @@ it("stops at the first RX page and binds the batch to its own cursor", async () 
   const read = vi
     .fn()
     .mockResolvedValueOnce(empty)
-    .mockResolvedValueOnce(preview);
+    .mockResolvedValueOnce({
+      ...preview,
+      batch: {
+        ...preview.batch,
+        unexpectedPayload: "omit from receipts and retries",
+      },
+    });
   expect(await findRxBatch("1", read, new AbortController().signal)).toEqual({
     outcome: "preview",
     cursor: "17",

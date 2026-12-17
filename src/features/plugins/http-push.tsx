@@ -94,6 +94,17 @@ export default function HttpPush({ hostId, archiveSha256 }: Props) {
   );
 }
 
+type PushReceipt = {
+  start: string;
+  batch: RxPreview["batch"];
+  count: number;
+  outcome: "delivered" | "failed" | "gap" | "unknown";
+  attempts: number;
+  status: number;
+};
+
+const receiptLimit = 8;
+
 function PushForm({
   target,
   archiveSha256,
@@ -111,6 +122,26 @@ function PushForm({
   const busy = !!pendingAction;
   const [preview, setPreview] = useState<RxPreview>();
   const [page, setPage] = useState(1);
+  const [receipts, setReceipts] = useState<PushReceipt[]>([]);
+  const alreadyDelivered =
+    preview &&
+    receipts.some(
+      (entry) =>
+        entry.outcome === "delivered" &&
+        entry.batch.sha256 === preview.batch.sha256,
+    );
+  function remember(outcome: PushReceipt["outcome"], attempts = 0, status = 0) {
+    if (!preview) return;
+    const entry = {
+      start: cursor,
+      batch: preview.batch,
+      count: preview.rxCount,
+      outcome,
+      attempts,
+      status,
+    };
+    setReceipts((prior) => [entry, ...prior].slice(0, receiptLimit));
+  }
   const [retry, setRetry] = useState<{ url: string; until: number }>();
   const [remaining, setRemaining] = useState(0);
   // 同一接收端的等待期跨预览保留，后台计时器恢复时按实际经过时间更新。
@@ -233,6 +264,7 @@ function PushForm({
           status >= 300
         )
           throw new Error();
+        remember(outcome, attempts, status);
         setPreview(undefined);
         setCursor(nextEventSeq);
         setMessage(
@@ -252,6 +284,7 @@ function PushForm({
       ) {
         if (status !== 0 && report.retryAfterSeconds !== undefined)
           waitForReceiver(retrySeconds(report.retryAfterSeconds));
+        remember(outcome, attempts, status);
         setMessage(
           status === 0
             ? t("httpPush.noResponse", { attempts })
@@ -268,6 +301,7 @@ function PushForm({
       } else if (outcome === "busy" && !attempts && nextEventSeq === cursor)
         setMessage(t("httpPush.busy"));
       else if (outcome === "gap" && nextEventSeq === cursor) {
+        if (attempts) remember(outcome, attempts, status);
         setPreview(undefined);
         setMessage(
           attempts
@@ -276,8 +310,10 @@ function PushForm({
         );
       } else throw new Error();
     } catch {
-      if (!owner.signal.aborted)
+      if (!owner.signal.aborted) {
+        if (preview) remember("unknown");
         setMessage(t(preview ? "httpPush.unknown" : "httpPush.previewError"));
+      }
     } finally {
       if (pending.current === owner) {
         pending.current = null;
@@ -299,6 +335,7 @@ function PushForm({
           autoComplete="off"
           onChange={(e) => {
             reset();
+            setReceipts([]);
             setUrl(e.currentTarget.value);
           }}
         />
@@ -365,6 +402,11 @@ function PushForm({
               {t("httpPush.backlog")}
             </p>
           )}
+          {alreadyDelivered && (
+            <p role="alert" className="font-medium">
+              {t("httpPush.duplicate")}
+            </p>
+          )}
           <code className="text-xs">SHA-256 {preview.batch.sha256}</code>
           <Button
             size="sm"
@@ -415,6 +457,46 @@ function PushForm({
             ? t("httpPush.sending")
             : message}
       </p>
+      {receipts.length > 0 && (
+        <details className="min-w-0 text-xs wrap-anywhere">
+          <summary className="cursor-pointer font-medium">
+            {t("httpPush.receipts", { count: receipts.length })}
+          </summary>
+          <p className="mt-1 text-muted-foreground">
+            {t("httpPush.retention", { limit: receiptLimit })}
+          </p>
+          <ol className="divide-y">
+            {receipts.map(
+              ({ start, batch, count, outcome, attempts, status }, index) => (
+                <li key={index} className="grid gap-1 py-2">
+                  <strong>
+                    {outcome === "unknown"
+                      ? t("httpPush.unknown")
+                      : t(
+                          outcome === "delivered"
+                            ? "httpPush.acceptedBatch"
+                            : outcome === "gap"
+                              ? "httpPush.interruptedBatch"
+                              : "httpPush.failedBatch",
+                          { attempts },
+                        )}
+                    {status > 0 && ` · HTTP ${status}`}
+                  </strong>
+                  <span>
+                    {t("httpPush.range", {
+                      start,
+                      end: batch.endEventSeq,
+                      count,
+                      bytes: batch.byteCount,
+                    })}
+                  </span>
+                  <code>Idempotency-Key {batch.sha256}</code>
+                </li>
+              ),
+            )}
+          </ol>
+        </details>
+      )}
     </>
   );
 }
