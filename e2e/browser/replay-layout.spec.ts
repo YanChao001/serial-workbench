@@ -4,6 +4,7 @@ import {
   expectNoTerminalEffects,
   recordedRequests,
 } from "./terminal-effects";
+import { fieldDraftPrompt } from "../chart-draft-locators";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
@@ -578,7 +579,8 @@ test("replay chart traces a compacted and filtered field to both original captur
   await chart
     .getByRole("button", { name: "Show bytes in receive view" })
     .click();
-  await page
+  const draftPrompt = page.locator(fieldDraftPrompt);
+  await draftPrompt
     .getByRole("button", { name: "Discard and continue", exact: true })
     .click();
   await expect(dialog).toBeHidden();

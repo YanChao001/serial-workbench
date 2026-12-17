@@ -3,6 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { $, browser } from "@wdio/globals";
 import { fileSha256 } from "../../scripts/artifact-lib.mjs";
+import { fieldDraftPrompt } from "../chart-draft-locators.ts";
 import { navigate, ready } from "../helpers.mjs";
 import { hostQuery } from "../settings.mjs";
 import { selectNativeFile } from "./native-file-picker.mjs";
@@ -187,6 +188,8 @@ export async function saveReplayMdf4(directory) {
   assert.equal(exports[0].target.sessionId, exports[1].target.sessionId);
   assert.notEqual(exports[0].operationId, exports[1].operationId);
   await click($(dialog).$("button[data-slot='dialog-close']"));
+  await click(byText("button", "Discard and continue", fieldDraftPrompt));
+  await $(fieldDraftPrompt).waitForExist({ reverse: true });
   await $(dialog).waitForExist({ reverse: true });
   writeFileSync(
     join(directory, "native-chart-mdf4.json"),
