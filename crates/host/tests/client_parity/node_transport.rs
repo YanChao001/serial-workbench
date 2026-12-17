@@ -1361,6 +1361,7 @@ async fn check_mqtt(
     device: &Target,
 ) -> Target {
     let url = std::env::var("SWB_MQTT_URL").expect("Set the loopback broker URL");
+    let tagged = std::env::var("SWB_TEST_MQTT_ORIGIN_TAG").as_deref() == Ok("1");
     let endpoint: SocketAddr = url
         .strip_prefix("mqtts://")
         .or_else(|| url.strip_prefix("mqtt://"))
@@ -1377,7 +1378,7 @@ async fn check_mqtt(
             "configuration": SerialConfiguration::default(),
             "transportParams": {
                 "url": url, "subscribeTopic": "swb/rx", "publishTopic": "swb/tx", "qos": 1,
-                "ignoreRetained": url.starts_with("mqtts://")
+                "ignoreRetained": url.starts_with("mqtts://"), "originTag": tagged
             }
         }),
     )
@@ -1417,18 +1418,41 @@ async fn check_mqtt(
             }]
         );
     }
-    let chunks = wait_for_rx_chunks(client, &raw, &session, messages.len()).await;
-    assert_eq!(chunks.len(), messages.len());
-    let mut previous = None;
-    for (chunk, bytes) in chunks.iter().zip(messages) {
-        assert_eq!(STANDARD.decode(chunk.bytes_base64.as_str()).unwrap(), bytes);
-        let message = chunk.message.as_ref().expect("MQTT message metadata");
-        assert_eq!(message.message_type, "binary");
-        assert_eq!(message.fragment_offset.get(), 0);
-        assert_eq!(message.message_length.get(), bytes.len() as u64);
-        assert_ne!(previous, Some(&message.message_id));
-        previous = Some(&message.message_id);
+    let expected: &[&[u8]] = if tagged {
+        &[messages[0], messages[0], &[0xa7; 20_001], messages[1]]
+    } else {
+        &messages
+    };
+    let chunks = wait_for_rx_chunks(client, &raw, &session, if tagged { 5 } else { 2 }).await;
+    let mut remaining = chunks.iter();
+    let mut ids = Vec::new();
+    let mut offset = 0;
+    for bytes in expected {
+        let mut current = None;
+        for (index, part) in bytes.chunks(16_384).enumerate() {
+            let chunk = remaining.next().expect("missing MQTT fragment");
+            assert_eq!(chunk.byte_start.get(), offset);
+            offset += part.len() as u64;
+            assert_eq!(chunk.byte_end.get(), offset);
+            assert_eq!(STANDARD.decode(chunk.bytes_base64.as_str()).unwrap(), part);
+            let message = chunk.message.as_ref().expect("MQTT message metadata");
+            assert_eq!(message.message_type, "binary");
+            assert_eq!(message.fragment_offset.get(), (index * 16_384) as u64);
+            assert_eq!(message.message_length.get(), bytes.len() as u64);
+            if index == 0 {
+                assert!(!ids.contains(&&message.message_id));
+                ids.push(&message.message_id);
+                current = Some(&message.message_id);
+            }
+            assert_eq!(current, Some(&message.message_id));
+        }
     }
+    assert!(remaining.next().is_none(), "unexpected MQTT echo");
+    eprintln!(
+        "mqtt tagged={tagged} messages={} chunks={} rx_bytes={offset}",
+        ids.len(),
+        chunks.len()
+    );
     raw.close().await.unwrap();
     session
 }
