@@ -41,10 +41,22 @@ for (const [language, extension] of [
           info.outputPath("micropython.wasm"),
           await zip.file("dist/micropython.wasm")!.async("nodebuffer"),
         );
+      const other = language === "Python" ? "Lua" : "Python";
+      const otherManifest: unknown = JSON.parse(
+        readFileSync(
+          "packages/plugin-sdk/examples/reference-" +
+            other.toLowerCase() +
+            "-codec/manifest.json",
+          "utf8",
+        ),
+      );
+      if (!validateNodePackageManifest(otherManifest))
+        throw new Error("Invalid second codec manifest");
       const hostId = "workbench-gui-host";
       const bytes = Buffer.from([0xaa, 0, 255, 128]);
       const { dialog, fileRef } = await openVerifiedFrame(page, [...bytes], {
         fixedOnly: true,
+        additionalActions: otherManifest.contributes.actions,
         plugin: {
           initiallyInstalled: true,
           archive: {
@@ -129,6 +141,36 @@ for (const [language, extension] of [
           )
           .toBe(expected);
       }
+      // Changing selection must not run the other codec or retain a copyable result.
+      const otherName = other + " codec";
+      await dialog
+        .getByRole("button", { name: otherName, exact: true })
+        .click();
+      await expect(group).toHaveCount(0);
+      const second = dialog.getByRole("group", {
+        name: otherName,
+        exact: true,
+      });
+      await expect(second).toBeVisible();
+      await expect(second.getByRole("status")).toBeEmpty();
+      await expect(
+        second.getByRole("button", { name: "Copy HEX" }),
+      ).toHaveCount(0);
+      await toggle.click();
+      await expect(second).toHaveCount(0);
+      await expect(group.getByRole("status")).toBeEmpty();
+      await expect(group.getByRole("button", { name: "Copy HEX" })).toHaveCount(
+        0,
+      );
+      expect(
+        await page.evaluate(
+          (id) =>
+            window.workbenchFixture.invocations.some(
+              (call) => call.actionId === id,
+            ),
+          otherManifest.id + ".convert",
+        ),
+      ).toBe(false);
       const actionId = manifest.id + ".convert";
       const observed = await page.evaluate((id) => {
         const { invocations, sentBytes, hostQueries } = window.workbenchFixture;

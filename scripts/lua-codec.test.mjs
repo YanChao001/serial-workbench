@@ -141,6 +141,16 @@ for (const pack of [packageLuaCodec, packagePythonCodec])
         status: "ok",
         bytesBase64: "",
       });
+      const full = Buffer.alloc(16384, 0xff);
+      full[0] = 0xaa;
+      const payload = full.subarray(1).toString("base64");
+      const wire = full.toString("base64");
+      const encoded = await run("encode", payload);
+      assert.equal(encoded.status, "ok");
+      assert.equal(encoded.bytesBase64, wire);
+      const decoded = await run("decode", wire);
+      assert.equal(decoded.status, "ok");
+      assert.equal(decoded.bytesBase64, payload);
       assert.deepEqual(await run("encode", "/x=="), { status: "invalid" });
       assert.deepEqual(
         await run("encode", Buffer.alloc(16385).toString("base64")),
