@@ -3184,14 +3184,15 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "in-progress",
+        "status": "passed",
         "evidence": [
           "https://github.com/YanChao001/serial-workbench/pull/76",
           "https://github.com/YanChao001/serial-workbench/pull/586",
           "https://github.com/YanChao001/serial-workbench/pull/587",
           "https://github.com/YanChao001/serial-workbench/pull/845",
           "https://github.com/YanChao001/serial-workbench/pull/889",
-          "https://github.com/YanChao001/serial-workbench/pull/890"
+          "https://github.com/YanChao001/serial-workbench/pull/890",
+          "https://github.com/YanChao001/serial-workbench/pull/892"
         ]
       },
       "hardware": {

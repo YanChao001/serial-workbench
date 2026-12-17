@@ -148,6 +148,8 @@ cargo test --locked -p serial-workbench-cli --test commands headless_offline_ --
 
 设置 `SWB_NODE_RUNTIME_TEST_ROOT` 后运行 `node scripts/test-rule-sqlite-host.mjs`。脚本使用临时目录和本地测试包。比对父子操作、插件摘要、调用者、请求、会话代次及 RX 范围。再次武装后撤销写权限，监听中断。保持撤权再从测试客户端启动，命中时不能接纳子动作，直接写入也须被拒绝。关闭 Host 后回读仍为一行。四目标复验选 `runtime_preflight_suite=rule-sqlite` 和目标 `all`。
 
+[四目标专项](https://github.com/YanChao001/serial-workbench/actions/runs/49988217051)在 `9e092b2b` 上通过。Windows x64、Linux x64、macOS Intel 和 Apple Silicon 各通过 34 个 Node 测试、1 个隔离 Host 测试和 21 个浏览器测试。各目标撤权后关闭 Host 回读均只有一行。结合上述条件匹配、去重、防循环、发送、通知及授权命令验证，AUTO-07 软件验收通过。实机和发行包另验。
+
 ## 日历定时任务（AUTO-08）
 
 按工具窗内容宽度分列。定点模式保留时间和字节输入，cron 模式宽窗两列排日期条件，窄窗依序纵排。UTC 预览与有效性提示置于操作之前。cron 的「预览触发时间」按本机当前时间、所选时区和尝试次数列出截至结束时间的前三个时刻，沿用 Host 调度算法。核对夏令时跳跃、回拨、截止点、无匹配和超过 366 天的提示。编辑计划后清除旧预览，预览不提交任务，实际执行以 Host 时钟为准。观察区使用统一反馈和等宽数字，长收据按文字边界换行，在有界列表中可用键盘滚动。显式武装时将初始状态带入可见范围，后续状态更新保持当前滚动位置。
