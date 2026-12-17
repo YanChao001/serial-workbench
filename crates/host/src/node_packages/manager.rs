@@ -948,6 +948,7 @@ impl NodePackageManager {
                     Some(_),
                 ) => true,
                 (NodeMutation::SetEnabled(params), Some(id)) => params.enabled && params.id == id,
+                (NodeMutation::Uninstall(params), Some(id)) => params.id != id,
                 _ => false,
             };
             if !waits_for_recovery {
