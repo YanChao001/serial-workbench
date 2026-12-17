@@ -16,6 +16,18 @@ export const en = {
   "plugins.noMatches": "No matching plugins.",
   "plugins.market.unconfigured":
     "A market source has not been configured for this Host.",
+  "plugins.market.badSignature":
+    "The market catalog signature could not be verified. Check the source and its public key.",
+  "plugins.market.wrongCatalog":
+    "The market catalog ID does not match the configured source. Check the catalog address.",
+  "plugins.market.invalidTime":
+    "The market catalog is outside its validity period. Check the system clock or refresh the catalog.",
+  "plugins.market.rollback":
+    "The catalog conflicts with a previously verified version. Check that the source serves the latest catalog.",
+  "plugins.market.wrongPackage":
+    "The downloaded package does not match the catalog. Refresh the catalog before installing.",
+  "plugins.market.verificationFailed":
+    "Market verification failed. Check the configured source.",
   "plugins.market.searchError":
     "Could not load the market. Try searching again.",
   "plugins.market.changed":
