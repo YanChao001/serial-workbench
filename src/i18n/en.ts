@@ -4027,6 +4027,10 @@ export const en = {
   "workbench.fieldChart.replayTitle": "Replay field chart",
   "workbench.alarm.enable": "Threshold alarm",
   "workbench.alarm.field": "Monitored field",
+  "workbench.alarm.below": "Alarm on low values",
+  "workbench.alarm.low": "Low threshold",
+  "workbench.alarm.lowHint":
+    "Only new frames count, even when the chart is paused. Trigger at or below the limit. Recover above the limit once the increase from the limit reaches the hysteresis value. Both require consecutive valid samples.",
   "workbench.alarm.high": "High threshold",
   "workbench.alarm.hysteresis": "Hysteresis",
   "workbench.alarm.consecutive": "Consecutive samples",
