@@ -11,6 +11,8 @@ mod reference_framing_tests;
 mod reference_mdf4_tests;
 #[path = "reference_theme_tests.rs"]
 mod reference_theme_tests;
+#[path = "reference_transport_tests.rs"]
+mod reference_transport_tests;
 #[path = "../../../../crates/host/examples/support/terminal_capture.rs"]
 mod terminal_capture;
 #[path = "terminal_parity.rs"]
