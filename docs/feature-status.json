@@ -3108,7 +3108,7 @@
       "scope": "included",
       "scopeNote": "M4 本机 JS/TS 暂停和采集隔离可用 Virtual Echo 验证，实机收发归 AUTO-01。M5 外部语言按各运行时另验。",
       "software": {
-        "status": "in-progress",
+        "status": "passed",
         "evidence": [
           "https://github.com/YanChao001/serial-workbench/pull/116",
           "https://github.com/YanChao001/serial-workbench/pull/850",
@@ -3116,6 +3116,7 @@
           "https://github.com/YanChao001/serial-workbench/pull/916",
           "https://github.com/YanChao001/serial-workbench/pull/937",
           "https://github.com/YanChao001/serial-workbench/pull/949",
+          "https://github.com/YanChao001/serial-workbench/pull/979",
           "https://github.com/YanChao001/serial-workbench/pull/980",
           "https://github.com/YanChao001/serial-workbench/pull/981",
           "https://github.com/YanChao001/serial-workbench/pull/985"
