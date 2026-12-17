@@ -75,3 +75,4 @@ run_group loopback 2>&1 | tee "$output/installed-transport.log"
 grep -F 'test result: ok. 1 passed; 0 failed' "$output/installed-transport.log"
 grep -F 'ble_installed archive=' "$output/installed-transport.log"
 OFFLINE
+check_installed_theme "$output" installed-core.log

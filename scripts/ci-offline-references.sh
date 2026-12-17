@@ -72,6 +72,14 @@ run_offline_references() {
     "${tests[@]}"
 }
 
+# 用签名收据核对恢复的主题，不能只看测试总数。
+check_installed_theme() {
+  local digest
+  digest=$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).archiveSha256' "$1/reference-theme/signed-theme.json")
+  [[ $digest =~ ^[0-9a-f]{64}$ ]] || return 1
+  grep -F "theme_installed archive=$digest configuration=true disabled=true stale_denied=true restored=true" "$1/$2"
+}
+
 # 仅由已核对组件摘要的 Windows 暂存测试直接执行。Linux 和 macOS 在隔离前后分别调用上面的函数。
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
   set -euo pipefail
@@ -87,4 +95,5 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
   run_offline_references "$output" "$test_bin" "$stage" "$stage" .exe staged \
     2>&1 | tee "$output/installed-reference.log"
   grep -F 'test result: ok. 8 passed; 0 failed' "$output/installed-reference.log"
+  check_installed_theme "$output" installed-reference.log
 fi
