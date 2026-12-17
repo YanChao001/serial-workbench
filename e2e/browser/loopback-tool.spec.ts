@@ -294,6 +294,17 @@ test("virtual loopback runs three independent rounds from one explicit start", a
     .click();
   const history = dialog.locator("details[open] li");
   await expect(history).toHaveCount(3);
+  const trend = dialog.getByRole("slider", { name: "Host RSS by round" });
+  await expect(trend).toHaveAttribute(
+    "aria-valuetext",
+    /Round 1 .*104857600 B/,
+  );
+  await trend.press("End");
+  await expect(trend).toHaveValue("3");
+  await expect(trend).toHaveAttribute("aria-valuetext", /^Round 3 /);
+  await trend.press("ArrowLeft");
+  await expect(trend).toHaveValue("2");
+  expect(await starts(page)).toHaveLength(3);
   await expect(history.first()).toContainText("ab1234567890cdef");
   await expect(history.first().getByText("Host RSS 104.86 MB")).toHaveAttribute(
     "title",

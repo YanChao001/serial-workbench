@@ -617,6 +617,30 @@ it("shows the sampled peak separately from the first and last completed rounds",
   expect(access.metrics).toHaveBeenCalledTimes(3);
 });
 
+it("keeps missing RSS rounds separate and preserves exact large readings", async () => {
+  const { access } = seriesSetup();
+  access.metrics
+    .mockResolvedValueOnce({ rssBytes: "18446744073709551615" })
+    .mockRejectedValueOnce(new Error("no sample"))
+    .mockResolvedValueOnce({ rssBytes: "18446744073709551614" });
+  fireEvent.click(start());
+  await screen.findByText(/2\/3 rounds sampled/);
+  fireEvent.click(screen.getByText(/Completed rounds ·/));
+  const slider = screen.getByRole("slider", { name: "Host RSS by round" });
+  expect(slider).toHaveAttribute(
+    "aria-valuetext",
+    expect.stringContaining("18446744073709551615 B"),
+  );
+  const path = slider.parentElement?.querySelector("path");
+  expect(path?.getAttribute("d")).toMatch(/^M0 5h0\s+M1000 95h0$/);
+  fireEvent.change(slider, { target: { value: "2" } });
+  expect(slider).toHaveAttribute(
+    "aria-valuetext",
+    expect.stringContaining("Not sampled"),
+  );
+  expect(access.invoke).toHaveBeenCalledTimes(3);
+});
+
 it("uses sampled round order and exact RSS even for sparse readings", () => {
   const rows = ["10", "7", "4", "3", "2"].map((runTag) => ({ runTag }));
   const bytes = "18446744073709551615";
