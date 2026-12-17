@@ -5,6 +5,8 @@ import type {
 import { session } from "./test-fixtures";
 
 export const deviceLabels = {
+  filterDevices: "Filter by port, VID:PID, serial number or driver",
+  noMatchingDevices: "No matching devices",
   onlineDevices: "Online devices",
   deviceIdentity: "Device identity",
   deviceSource: "Source · Host",

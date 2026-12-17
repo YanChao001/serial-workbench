@@ -1485,6 +1485,8 @@ export const zhCN = {
   "virtualPairs.windowsHelp":
     "使用 com0com 的设置工具创建一对 COM 口，然后在「在线」中刷新并选择端口。",
   "virtualPairs.unavailable": "当前 Host 无法创建 PTY。",
+  "workbench.tools.filterDevices": "筛选端口、VID:PID、序列号或驱动",
+  "workbench.tools.noMatchingDevices": "没有匹配的设备",
   "workbench.tools.onlineDevices": "在线设备",
   "workbench.tools.offlineDevice": "离线设备",
   "workbench.tools.serialIdentity": "设备序列号",

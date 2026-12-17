@@ -231,6 +231,39 @@ it("distinguishes same-name ports across Hosts and preserves the exact selection
   ).toBeVisible();
 });
 
+it("filters the online list by combined identity fields without switching the saved selection", () => {
+  const other = {
+    ...device("device-b"),
+    driver: "Driver-B",
+    fingerprint: {
+      ...device().fingerprint,
+      vid: 10,
+      pid: 255,
+      serialNumber: "B-20",
+    },
+  };
+  render(<DeviceLibrary devices={[device(), other]} labels={deviceLabels} />);
+  fireEvent.click(screen.getByRole("button", { name: "COM2" }));
+  const search = screen.getByRole("searchbox", {
+    name: deviceLabels.filterDevices,
+  });
+  const filter = (value: string) =>
+    fireEvent.change(search, { target: { value } });
+  filter("  1234:5678  SERIAL-42 usb/1/2 acme host ");
+  expect(screen.getByRole("heading", { name: "COM9" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "COM2" })).toBeNull();
+  filter("000A:00fF driver-b");
+  expect(screen.getByRole("heading", { name: "COM2" })).toBeVisible();
+  filter("serial-42 Driver-B");
+  expect(screen.getByText(deviceLabels.noMatchingDevices)).toBeVisible();
+  expect(screen.queryByText("Driver-B")).toBeNull();
+  fireEvent.keyDown(search, { key: "Escape" });
+  expect(search).toHaveValue("");
+  expect(
+    screen.getByRole("button", { name: "COM2", pressed: true }),
+  ).toBeVisible();
+});
+
 it("shows the selected port's friendly name and reported metadata, with readable identity details", () => {
   render(
     <DeviceLibrary

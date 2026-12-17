@@ -112,6 +112,8 @@ export function workbenchToolLabels(t: Translate) {
     dsrDtr: t("workbench.tools.dsrDtr"),
   };
   const devices: DeviceLibraryLabels = {
+    filterDevices: t("workbench.tools.filterDevices"),
+    noMatchingDevices: t("workbench.tools.noMatchingDevices"),
     onlineDevices: t("workbench.tools.onlineDevices"),
     deviceIdentity: t("workbench.tools.deviceIdentity"),
     deviceSource: t("workbench.tools.deviceSource"),

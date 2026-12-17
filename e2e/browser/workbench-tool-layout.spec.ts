@@ -434,6 +434,18 @@ test("the open device library follows unplug, recovery and replug in place", asy
   const kept = panel.getByRole("button", { name: "COM5", exact: true });
   const unplugged = panel.getByRole("button", { name: "COM4", exact: true });
   await kept.click();
+  const search = panel.getByRole("searchbox", {
+    name: en["workbench.tools.filterDevices"],
+  });
+  await search.fill("com4");
+  await expect(kept).toHaveCount(0);
+  await expect(unplugged).toHaveAttribute("aria-pressed", "true");
+  await search.fill("COM404");
+  await expect(
+    panel.getByText(en["workbench.tools.noMatchingDevices"]),
+  ).toBeVisible();
+  await search.press("Escape");
+  await expect(search).toHaveValue("");
   await expect(kept).toHaveAttribute("aria-pressed", "true");
   await expect
     .poll(() =>
