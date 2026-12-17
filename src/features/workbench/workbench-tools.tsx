@@ -897,7 +897,8 @@ export function WorkbenchTools({
             revealedOperationId={context.revealedOperationId}
             wait={host.waitForOperation}
             read={host.readFile}
-            cancel={onCancelOperation}
+            cancel={host.stopScript}
+            stops={host.state.scriptStops}
             scriptDebug={
               ready && debuggerRegistered ? host.scriptDebug : undefined
             }

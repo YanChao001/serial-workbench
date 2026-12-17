@@ -193,6 +193,7 @@ export default function TrustedScriptTool({
   wait,
   read,
   cancel,
+  stops,
   scriptDebug,
 }: {
   scriptFrame?: import("./framing-model").FramingFrame;
@@ -205,7 +206,8 @@ export default function TrustedScriptTool({
   wait: HostContextValue["waitForOperation"];
   read: HostContextValue["readFile"];
   scriptDebug?: HostContextValue["scriptDebug"];
-  cancel?: (operation: Operation, signal: AbortSignal) => Promise<void>;
+  cancel?: HostContextValue["stopScript"];
+  stops?: HostContextValue["state"]["scriptStops"];
 }) {
   const { t } = useI18n();
   const id = useId();
@@ -216,18 +218,12 @@ export default function TrustedScriptTool({
   const [operationId, setOperationId] = useState<string>();
   const [debugIntent, setDebugIntent] = useState<LocalScriptIntent>();
   const [busy, setBusy] = useState<"preparing" | "submitting">();
-  const [stopping, setStopping] = useState<string>();
   const [error, setError] = useState<unknown>();
-  const [stopError, setStopError] = useState<{
-    id: string;
-    failure: unknown;
-  }>();
   const sourceField = useRef<ScriptEditorHandle>(null);
   const stopButton = useRef<HTMLButtonElement>(null);
   const statusField = useRef<HTMLParagraphElement>(null);
   const backButton = useRef<HTMLButtonElement>(null);
   const request = useRef<AbortController | null>(null);
-  const stopRequest = useRef<AbortController | null>(null);
   const scopeKey = access
     ? JSON.stringify([
         access.target.hostId,
@@ -296,8 +292,8 @@ export default function TrustedScriptTool({
     draft.language === debugIntent.language;
   const editorLocked =
     debugSource || (busy === "submitting" && debugIntent !== undefined);
-  const debugDisabled =
-    debuggerState.waiting || stopping === operation?.operationId;
+  const stop = operation && stops?.get(operation.operationId);
+  const debugDisabled = debuggerState.waiting || Boolean(stop?.pending);
   const debugStatus = debuggerState.waiting
     ? t("scriptDebug.waiting")
     : pausedFrame
@@ -344,7 +340,6 @@ export default function TrustedScriptTool({
   useEffect(
     () => () => {
       request.current?.abort();
-      stopRequest.current?.abort();
     },
     [],
   );
@@ -496,30 +491,6 @@ export default function TrustedScriptTool({
     }
   }
 
-  async function stop() {
-    if (
-      !cancel ||
-      !operation ||
-      !active ||
-      stopRequest.current ||
-      operation.state === "cancel_requested"
-    )
-      return;
-    const controller = new AbortController();
-    stopRequest.current = controller;
-    setStopping(operation.operationId);
-    setStopError(undefined);
-    try {
-      await cancel(operation, controller.signal);
-    } catch (failure) {
-      if (!controller.signal.aborted)
-        setStopError({ id: operation.operationId, failure });
-    } finally {
-      if (stopRequest.current === controller) stopRequest.current = null;
-      if (!controller.signal.aborted) setStopping(undefined);
-    }
-  }
-
   return (
     <div className="grid min-w-0 gap-4 py-2 @container/script">
       {!historical && (
@@ -648,9 +619,9 @@ export default function TrustedScriptTool({
               })}
             </p>
           )}
-          {stopError?.id === operation.operationId && active && (
+          {stop && !stop.pending && active && (
             <p role="alert" className="wrap-anywhere text-sm text-destructive">
-              {nativeErrorText(stopError.failure, t)}
+              {nativeErrorText(stop.failure, t)}
             </p>
           )}
           {operation.error && operation.state !== "cancelled" && (
@@ -676,11 +647,8 @@ export default function TrustedScriptTool({
           <Button
             ref={stopButton}
             variant="outline"
-            disabled={
-              stopping === operation.operationId ||
-              operation.state === "cancel_requested"
-            }
-            onClick={() => void stop()}
+            disabled={stop?.pending || operation.state === "cancel_requested"}
+            onClick={() => cancel(operation.operationId)}
           >
             {t("trustedScript.stop")}
           </Button>

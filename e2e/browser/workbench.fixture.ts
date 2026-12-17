@@ -5709,7 +5709,9 @@ export async function seedWorkbenchFixture(
                 }
                 if (
                   query.params.actionId === "operation.cancel" &&
-                  automationOperation?.actionId.endsWith(".rule") &&
+                  (automationOperation?.actionId.endsWith(".rule") ||
+                    automationOperation?.actionId ===
+                      "swb.builtin.automation.script") &&
                   query.target.id === automationOperation.operationId
                 )
                   await holdRuleReply("cancelCheck");
