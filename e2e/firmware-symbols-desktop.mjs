@@ -20,6 +20,24 @@ assert.ok(
   "Desktop panel must reference the shipped worker",
 );
 
+const samples = ["symbol-demo", "symbol-demo-v5"];
+const receiptPath = process.env.SWB_TEST_ESP_RECEIPT;
+let records;
+if (receiptPath !== undefined) {
+  const receipts = JSON.parse(await readFile(receiptPath, "utf8"));
+  assert.ok(Array.isArray(receipts) && receipts.length === samples.length);
+  records = receipts.map(({ status, elfSha256, frames }) => {
+    assert.equal(status, "ok");
+    assert.deepEqual(frames, [
+      { pc: "0x00001014", sp: "0x3ffb5030" },
+      { pc: "0x00001040", sp: "0x3ffb5050" },
+      { pc: "0x00001054", sp: "0x3ffb5070" },
+      { pc: "0x00001014", sp: "0x3ffb5090" },
+    ]);
+    return [elfSha256, ...frames.map(({ pc }) => pc), ""].join("\n");
+  });
+}
+
 const body = await readFile(new URL(worker, assets));
 const browser = await chromium.launch({ headless: true });
 try {
@@ -37,7 +55,7 @@ try {
     return route.abort();
   });
   await page.goto(origin);
-  for (const sample of ["symbol-demo", "symbol-demo-v5"]) {
+  for (const [index, sample] of samples.entries()) {
     const image = Buffer.from(
       await readFile(
         new URL("../scripts/fixtures/" + sample + ".base64", import.meta.url),
@@ -46,10 +64,15 @@ try {
       "base64",
     );
     const digest = createHash("sha256").update(image).digest("hex");
-    for (const sha of [digest, "0".repeat(64)]) {
-      const report = sha + " 0x1014 0x1040 0x1054 0x1014";
+    // 实际回执交叉配对两版镜像，不改写插件返回的摘要。
+    const reports = records
+      ? [records[index], records[1 - index]]
+      : [digest, "0".repeat(64)].map(
+          (sha) => sha + " 0x1014 0x1040 0x1054 0x1014",
+        );
+    for (const [pair, report] of reports.entries()) {
       const expected = await decodeFirmware(image, report);
-      if (sha === digest)
+      if (pair === 0)
         assert.deepEqual(
           expected.rows.map((row) => row.source?.line),
           [2, 6, undefined, 2],
@@ -82,7 +105,11 @@ try {
       );
       assert.deepEqual(actual, expected);
     }
-    console.log(sample + " matched SDK for correct and mismatched builds");
+    console.log(
+      sample +
+        (records ? " ESP receipt" : "") +
+        " matched SDK for correct and mismatched builds",
+    );
   }
 } finally {
   await browser.close();

@@ -34,7 +34,7 @@ pnpm test:ui e2e/browser/firmware-symbols.spec.ts
 - [DWARF 5 样本](../../scripts/fixtures/symbol-demo-v5.base64)沿用上方命令，将 `-gdwarf-4` 改为 `-gdwarf-5`。固定镜像 SHA-256 为 `69338506a147a0b739501b6c64570954719651277fa5d3f52e2c8a643af99015`。按相同地址核对行号，使用旧摘要必须拒绝解码。
 - 解析 [DWARF 5 行表](https://dwarfstd.org/doc/DWARF5.pdf)时支持 32 位无分段地址、内联路径及 `.debug_line_str`、`.debug_str` 的直接偏移。引用缺失、越界或表单不支持时不显示源行。仅查镜像内数据，不读取本机源码。
 - 运行 `node --test scripts/firmware-symbols.test.mjs scripts/esp-backtrace.test.mjs`，核对 [SDK 入口](../../packages/plugin-sdk/README.md#离线固件符号)在 Node 插件打包后仍能解码非零偏移的 Buffer 切片。调用后立即复用输入缓冲区，摘要与映射应来自同一快照。
-- 先运行 `pnpm build`，再运行 `node e2e/firmware-symbols-desktop.mjs`。无头 Chromium 只加载桌面面板引用的构建版 Worker。两版样本各用正确与错误摘要，逐项比对 SDK 返回的行号、重复项、未知地址与错版结果。原生 WebView、独立随包 Node 动作与实际设备样本另验。
+- 先运行 `pnpm build`，再运行 `node e2e/firmware-symbols-desktop.mjs`。无头 Chromium 只加载桌面面板引用的构建版 Worker。两版样本各用正确与错误摘要，逐项比对 SDK 返回的行号、重复项、未知地址与错版结果。独立 Node 回执见下节，原生 WebView 与实际设备样本另验。
 
 ### ESP 回溯转换（DIAG-07）
 
@@ -45,6 +45,17 @@ pnpm test:ui e2e/browser/firmware-symbols.spec.ts
 更换 ELF 时应清除旧映射，原始回溯表保留。同名错版文件必须提示摘要不符，重新选择正确文件后可再次解码。修改原始摘要或回溯行会移除两张表，并终止仍在进行的本地解码。
 
 对上方 RISC-V 样本使用模拟行 `Backtrace: 0x00001014:0x3ffb5030 0x00001040:0x3ffb5050`，预期映射到第 2、6 行。运行 `node --test scripts/esp-backtrace.test.mjs scripts/firmware-symbols.test.mjs` 复查实际 SDK 注册与转换，再用 `pnpm test:ui e2e/browser/esp-backtrace.spec.ts e2e/browser/firmware-symbols.spec.ts` 核对中英文面板、同页解码、手动导出与错版拒绝。浏览器用例用实际插件生成回执，由模拟 Host 返回，选取 ELF 和解码不应新增 Host 动作。另验签名安装、真机原始串口记录与对应的 ESP ELF，暂不推断多核日志的任务分组或重定位。
+
+**独立 Node 与桌面解码。** 准备与目标平台一致的固定 Node 运行时，将 `SWB_NODE_RUNTIME_TEST_ROOT` 指向其资源根目录。将 `SWB_TEST_ESP_RECEIPT` 设为已有目录下的新 JSON 文件路径，在同一环境依次执行以下命令。Host 用隔离配置与虚拟设备入口安装未签名的本地样本，核对默认禁用、执行确认、启用及每次操作的包摘要。缺少 SP 的记录应返回无效。
+
+```sh
+pnpm exec tsc -p packages/plugin-sdk/tsconfig.fixture.json
+pnpm build
+cargo test --locked -p serial-workbench-host --test client_parity node_plugins::esp_backtrace::native_node_dynamic_esp_backtrace -- --ignored --exact --nocapture
+node e2e/firmware-symbols-desktop.mjs
+```
+
+测试只向插件提交构建摘要和模拟回溯行。桌面脚本核对两份回执中四对 PC、SP 的顺序，再将摘要与 PC 交给构建版 Worker。同版样本依次定位第 2 行、第 6 行、未知地址和第 2 行，交叉配对应拒绝。未设置回执路径时两个测试独立运行。里程碑 CI 的 `native_node_dynamic_` 组覆盖 Host 动作，桌面交叉配对需单独执行。
 
 ## Windows esptool 单固件烧录（XFER-07）
 
