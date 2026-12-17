@@ -409,15 +409,44 @@ async fn signed_transport(scenario: TransportScenario) {
             // Only this isolated test profile may stop other packages to release the shared runtime.
             let mut revision = before.revision;
             for package in before.packages.iter().filter(|p| p.enabled) {
-                let stopped = package_change(
-                    &manager,
-                    &host_target,
-                    "node.packages.setEnabled",
-                    json!({"id":package.id,"archiveSha256":package.archive_sha256,"enabled":false}),
-                    revision,
-                )
-                .await;
-                revision = stopped.revision;
+                let deadline = tokio::time::Instant::now() + WAIT;
+                loop {
+                    let mut stop = call(
+                        &manager,
+                        "node.packages.setEnabled",
+                        &host_target,
+                        json!({"id":package.id,"archiveSha256":package.archive_sha256,"enabled":false}),
+                    );
+                    stop.expected_revision = Some(revision);
+                    let admitted =
+                        success(manager.request(RpcRequest::Invoke(stop)).await.unwrap());
+                    let result = wait_for_terminal(&manager, &host_target, admitted).await;
+                    // 恢复占用管理名额时停用不排队。只重试尚未开始、明确可重试的停用。
+                    if scenario == TransportScenario::OwnerExit
+                        && result.state == OperationState::Interrupted
+                        && result.started_at.is_none()
+                        && result
+                            .error
+                            .as_ref()
+                            .is_some_and(|e| e.code == "HOST_BUSY" && e.retryable)
+                        && tokio::time::Instant::now() < deadline
+                    {
+                        assert_eq!(
+                            package_list(&manager, &host_target).await.revision,
+                            revision
+                        );
+                        tokio::time::sleep(Duration::from_millis(50)).await;
+                        continue;
+                    }
+                    assert_eq!(result.state, OperationState::Succeeded, "{result:?}");
+                    let Some(ActionResult::NodePackageChanged(stopped)) = result.result else {
+                        panic!("Expected the disabled package");
+                    };
+                    assert_eq!(stopped.package.id, package.id);
+                    assert!(!stopped.package.enabled);
+                    revision = stopped.revision;
+                    break;
+                }
             }
             let removed = completed(&manager, &host_target, uninstall(revision)).await;
             let Some(ActionResult::NodePackageUninstalled(removed)) = removed.result else {
