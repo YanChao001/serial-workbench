@@ -50,7 +50,6 @@ fn sqlite_writer_child() {
         .execute_batch(
             "PRAGMA journal_mode=DELETE;
              PRAGMA synchronous=FULL;
-             PRAGMA cache_size=2;
              BEGIN IMMEDIATE;
              PRAGMA user_version=1;
              UPDATE documents SET revision='2', value_json='{}' WHERE id='settings';
@@ -58,6 +57,10 @@ fn sqlite_writer_child() {
              UPDATE rollback_fixture_spill SET payload=randomblob(4000);",
         )
         .unwrap();
+    // Flush dirty pages together. A two-page cache forces hundreds of FULL
+    // journal syncs on slow CI disks before the crash can be simulated.
+    connection.cache_flush().unwrap();
+    assert!(!connection.is_autocommit());
     fs::write(profile.join(READY), b"uncommitted").unwrap();
     loop {
         std::thread::park();
@@ -65,6 +68,8 @@ fn sqlite_writer_child() {
 }
 
 fn crash_writer(profile: &Path) {
+    let database = profile.join(DATABASE);
+    let committed = fs::read(&database).unwrap();
     let mut child = CrashWriter(
         Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "--ignored", CHILD_TEST, "--nocapture"])
@@ -91,6 +96,10 @@ fn crash_writer(profile: &Path) {
     let status = child.0.wait().expect("reap the killed SQLite writer");
     assert!(!status.success(), "unexpected SQLite writer exit: {status}");
 
+    assert!(
+        fs::read(&database).unwrap() != committed,
+        "uncommitted pages never reached the database"
+    );
     let journal_size = fs::metadata(profile.join(JOURNAL)).unwrap().len();
     assert!(
         journal_size > 512,
@@ -133,7 +142,7 @@ async fn seed_profile(profile: &Path, guarded: bool) -> (Id, StoredDocument) {
     drop(store);
     drop(host);
 
-    // Force ordinary SQLite page spill without relying on page 1 being spilled.
+    // Exercise multi-page rollback without relying on page 1 being flushed.
     Connection::open(profile.join(DATABASE))
         .unwrap()
         .execute_batch(
@@ -243,7 +252,7 @@ async fn startup_preserves_future_database_and_journal_even_with_supported_heade
         .unwrap();
     crash_writer(profile.path());
 
-    // Model interruption after page 1 is written. Cache spill alone may leave it untouched.
+    // Model interruption after page 1 is written. Flushing dirty pages may leave it untouched.
     let mut primary = fs::OpenOptions::new().write(true).open(database).unwrap();
     primary.seek(SeekFrom::Start(VERSION_OFFSET)).unwrap();
     primary.write_all(&1_u32.to_be_bytes()).unwrap();

@@ -253,7 +253,7 @@ Windows x64、Node 26.13.0 三轮确认阻塞后又送入 355、365、364 批，
 
 ## Host 数据库提交中断恢复（SESS-06）
 
-在隔离 profile 中启动独立 SQLite 写入进程。用小页缓存将未提交修改写入主库，强制结束并回收进程，从只读连接得到 `SQLITE_READONLY_ROLLBACK` 后，再启动实际 Host。验证已提交的 v1、v2 文档、Host 身份和原数据恢复，v2 串口预约仍保留，原回滚日志由 SQLite 清理。用同组操作恢复测试核对未知回执和旧请求去重。 [实际子进程用例](../../crates/host/src/storage/hot_rollback_tests.rs) · [复验入口](../testing.md#持续集成)
+在隔离 profile 中启动独立 SQLite 写入进程。在 `synchronous=FULL` 下更新 256 行，用 `cache_flush()` 将未提交页写入主库，确认事务仍打开。强制结束并回收进程，核对主库字节确有变化，从只读连接得到 `SQLITE_READONLY_ROLLBACK` 后，再启动实际 Host。验证已提交的 v1、v2 文档、Host 身份和原数据恢复，v2 串口预约仍保留，原回滚日志由 SQLite 清理。用同组操作恢复测试核对未知回执和旧请求去重。 [实际子进程用例](../../crates/host/src/storage/hot_rollback_tests.rs) · [复验入口](../testing.md#持续集成)
 
 未来格式用例保留真实热日志，另外将主库头改成已支持版本，模拟中断发生在版本页已写出时。Host 以回滚后的已提交版本为准。未来数据库、Host 身份不匹配、外部超级日志引用、零页主库旁的日志和 WAL 边车分别验证拒绝及原件逐字节保留。 [SQLite 回滚错误](https://www.sqlite.org/rescode.html#readonly_rollback)
 
