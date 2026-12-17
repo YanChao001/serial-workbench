@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -162,6 +162,57 @@ for (const pack of [packageLuaCodec, packagePythonCodec])
       );
     },
   );
+
+for (const [lang, ext, pack] of [
+  ["lua", "lua", packageLuaCodec],
+  ["python", "py", packagePythonCodec],
+]) {
+  test(
+    lang + " sensor script converts signed readings and rejects damaged frames",
+    async (t) => {
+      const source = await readFile(
+        `packages/plugin-sdk/examples/reference-${lang}-codec/sensor.${ext}`,
+        "utf8",
+      );
+      const run = await fixture(t, source, pack);
+      for (const [text, hex] of [
+        ["-1250,3300", "a5011efbe40ca9"],
+        ["0,0", "a50100000000a4"],
+        ["-32768,65535", "a5010080ffff24"],
+        ["32767,0", "a501ff7f000024"],
+      ]) {
+        const csv = Buffer.from(text).toString("base64");
+        const wire = Buffer.from(hex, "hex").toString("base64");
+        assert.deepEqual(await run("encode", csv), {
+          status: "ok",
+          bytesBase64: wire,
+        });
+        assert.deepEqual(await run("decode", wire), {
+          status: "ok",
+          bytesBase64: csv,
+        });
+      }
+      for (const hex of ["a5011efbe40ca8", "a50200000000a7", "a50100"]) {
+        assert.deepEqual(
+          await run("decode", Buffer.from(hex, "hex").toString("base64")),
+          { status: "scriptError" },
+        );
+      }
+      for (const text of [
+        "32768,0",
+        "0,65536",
+        "0,-1",
+        "01,2",
+        "4294967296,0",
+      ]) {
+        assert.deepEqual(
+          await run("encode", Buffer.from(text).toString("base64")),
+          { status: "scriptError" },
+        );
+      }
+    },
+  );
+}
 
 test("custom Lua uses a fresh VM, binary strings and selected libraries only", async (t) => {
   const run = await fixture(

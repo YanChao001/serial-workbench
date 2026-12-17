@@ -53,4 +53,12 @@ export async function buildArchive(language, ext, pack) {
     flag: out ? "wx" : "w",
   });
   console.log("Local " + language + " codec:", file);
+  if (!path) {
+    const sensor =
+      "packages/plugin-sdk/examples/reference-" +
+      language +
+      "-codec/sensor." +
+      ext;
+    await writeFile(dir + "/sensor.zip", await pack(sensor));
+  }
 }

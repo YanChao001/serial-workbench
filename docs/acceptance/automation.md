@@ -309,6 +309,17 @@ SEC-05 的候选 `90ade42b` 在 Windows x64、Linux x64、macOS arm64 和 macOS 
 
 ## 用户脚本运行（AUTO-01）
 
+### 按需脚本适配（M5）
+
+[Lua](../../packages/plugin-sdk/examples/reference-lua-codec/sensor.lua) 与 [MicroPython](../../packages/plugin-sdk/examples/reference-python-codec/sensor.py) 提供同一种测试台传感器帧的离线适配。脚本固定在可选包内，复用[选帧与执行授权](./protocols.md#脚本帧编解码proto-06)。不从调用参数接收源码，不调用系统解释器。外部语言断点调试另验。
+
+1. 在项目根目录运行 `pnpm plugin-sdk:fixture`。从 `.cache/plugin-sdk/examples/` 下的 `reference-lua-codec/` 或 `reference-python-codec/` 选择 `sensor.zip`。两者分别共用本语言默认示例的包 ID，使用独立测试配置，按归档摘要核对所选变体，确认执行信任后启用。
+2. 用 Virtual Echo 发送 `A5 01 1E FB E4 0C A9`。在「协议分帧」按 7 字节定长扫描，选择该行解码。前两字节为帧头和版本，接着是小端有符号温度（0.01 °C）及小端无符号电压（mV），各占两字节。末字节为前六字节异或。ASCII 应显示 `-1250,3300`，即 −12.50 °C 和 3300 mV。修改末字节为 `A8` 时报告脚本错误并清除旧结果。
+3. 反向测试使用新接收的 ASCII `-1250,3300`（不加行尾），按 10 字节扫描后编码，核对原始七字节。两个方向都只处理选中帧。解码输出全为可打印 ASCII 时并列显示文本与 HEX，「复制 HEX」仍复制原字节的十六进制表示。
+4. `node --test scripts/lua-codec.test.mjs` 核对边界和错误样本，`pnpm test:ui e2e/browser/lua-codec.spec.ts --workers=1` 核对实际包内 worker 与工作台。隔离 Host 设置 `SWB_NODE_RUNTIME_TEST_ROOT` 后运行 `cargo test --locked -p serial-workbench-host --test client_parity native_node_dynamic_sensor_scripts -- --ignored --nocapture`，分别核对坏帧拒绝后继续解码和编码的回执。
+
+### 内置 JS 与 TS
+
 在本机工作台打开已授权的 Virtual Echo 会话，选「运行脚本」，粘贴 [SDK 示例](../../packages/plugin-sdk/README.md#本机用户脚本)。确认窗核对目标、语言及源码摘要。协议独占期间关闭待确认窗口，释放后保留草稿。同一会话仍可写但修订号变化时，旧确认也应失效。修改一字后重新核对摘要，只有再次确认才能按新修订提交一次。普通配对客户端或未确认的通用动作请求应被拒绝。业务客户端没有当前精确会话读写权时，本机确认仍不能执行。
 
 选择确认后从任务回执核对原始 `00 FF`、TX 操作 ID、日志及真实终态。从独立 Raw 连接对照 TX 回执和 RX。打开另一个会话后提交旧修订，检查拒绝且原会话无新增发送。运行带长延时的脚本，等 worker 已开始后请求停止，等真实退出后核对 `liveWorkers=0` 与零后续写入。撤权后按相同场景核对已有任务收回及后续调用被拒绝。宽窄窗分别验证关闭后草稿与任务归属、待确认的提示、焦点返回和不同会话的晚结果。
