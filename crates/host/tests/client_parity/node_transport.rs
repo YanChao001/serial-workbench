@@ -1388,15 +1388,26 @@ fn mqtt_tagged() -> bool {
 }
 
 async fn bridge_state(admin: &HostClient, params: SerialBridgeParams) -> SerialBridgeState {
-    let RpcResult::SerialBridge(status) = success(
-        admin
-            .request(RpcRequest::SerialBridge(params))
-            .await
-            .unwrap(),
-    ) else {
-        panic!("Expected a session bridge status");
-    };
-    status.serial_bridge
+    bridge_result(admin, params).await.unwrap()
+}
+
+async fn bridge_result(
+    admin: &HostClient,
+    params: SerialBridgeParams,
+) -> Result<SerialBridgeState, HostError> {
+    match admin
+        .request(RpcRequest::SerialBridge(params))
+        .await
+        .unwrap()
+    {
+        RpcReply::Failure { error, .. } => Err(error),
+        reply => {
+            let RpcResult::SerialBridge(status) = success(reply) else {
+                panic!("Expected a session bridge status")
+            };
+            Ok(status.serial_bridge)
+        }
+    }
 }
 
 async fn link_mqtt_stream(
@@ -1446,6 +1457,23 @@ async fn link_mqtt_stream(
         }
     );
     (stream, peer)
+}
+
+async fn session_state(client: &HostClient, session: &Target) -> SessionState {
+    let QueryResult::Session(current) = query_result(success(
+        client
+            .request(RpcRequest::Query(query(
+                client,
+                "session.get",
+                session,
+                json!({}),
+            )))
+            .await
+            .unwrap(),
+    )) else {
+        panic!("Expected session state");
+    };
+    current.state
 }
 
 async fn check_mqtt(
@@ -1596,7 +1624,48 @@ async fn check_mqtt(
             0,
             "unexpected trailing bytes"
         );
-        eprintln!("mqtt bridge stream_received={offset} reverse=1 stopped=true");
+        // A second stream ends remotely, without a bridge stop or a local close.
+        let (stream, mut peer) =
+            link_mqtt_stream(admin, client, auth, operator, host, &session).await;
+        peer.shutdown().await.unwrap();
+        timeout(WAIT, async {
+            while session_state(client, &stream).await != SessionState::Disconnected {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            // The reader can report EOF once before the session termination wins the race.
+            let status = || SerialBridgeParams::Status {
+                target: session.clone(),
+            };
+            loop {
+                match bridge_result(admin, status()).await {
+                    Ok(SerialBridgeState::Linked { peer, .. }) => assert_eq!(peer, stream),
+                    Ok(SerialBridgeState::Stopped {}) => break,
+                    Err(error) if error.code == "BACKEND_DISCONNECTED" => break,
+                    other => panic!("Unexpected bridge state after TCP EOF: {other:?}"),
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            assert_eq!(
+                bridge_state(admin, status()).await,
+                SerialBridgeState::Stopped {}
+            );
+        })
+        .await
+        .expect("TCP EOF must stop the MQTT bridge");
+        assert_eq!(session_state(client, &session).await, SessionState::Open);
+        let sent = completed(client, host, tx_call(client, &session, &[0x6d])).await;
+        let Some(ActionResult::Tx(receipt)) = sent.result else {
+            panic!("Expected MQTT TX after TCP EOF");
+        };
+        assert_eq!(receipt.outcome, TxOutcome::Accepted);
+        assert_eq!(
+            timeout(WAIT, peer.read(&mut reply)).await.unwrap().unwrap(),
+            0,
+            "TCP received data after EOF"
+        );
+        eprintln!(
+            "mqtt bridge stream_received={offset} reverse=1 stopped=true stream_eof=true mqtt_open=true"
+        );
     }
     eprintln!(
         "mqtt tagged={tagged} messages={} chunks={} rx_bytes={offset}",
@@ -2488,27 +2557,11 @@ async fn check_messages(
             if matches!(&record.entry, CaptureEntry::Event(event) if matches!(&event.payload, RawPayload::Rx(rx) if rx == expected)))),
             "Recorded message is missing its original metadata");
     }
-    let session_state = || async {
-        let QueryResult::Session(current) = query_result(success(
-            client
-                .request(RpcRequest::Query(query(
-                    client,
-                    "session.get",
-                    &session,
-                    json!({}),
-                )))
-                .await
-                .unwrap(),
-        )) else {
-            panic!("Expected session state");
-        };
-        current.state
-    };
-    assert_eq!(session_state().await, SessionState::Open);
+    assert_eq!(session_state(client, &session).await, SessionState::Open);
     peer.send_to(&[0xfa, 0xce], address).await.unwrap();
     timeout(WAIT, async {
         loop {
-            if session_state().await == SessionState::Disconnected {
+            if session_state(client, &session).await == SessionState::Disconnected {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(5)).await;

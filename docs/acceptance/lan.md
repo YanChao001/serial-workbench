@@ -26,7 +26,9 @@ Windows 本机验证，Aedes 只监听随机 IPv4 环回端口，未连接真实
 
 在同一隔离配置中继续验证卸载重装。共享进程持有代码时，卸载应返回可重试的 `HOST_BUSY`，安装清单及修订号不变。仅在该临时测试配置中停用其他包释放进程，卸载后重装原归档，须重新确认执行并启用。设备和会话 ID 保持，代次递增。新会话授权前拒发，获得授权后可完整收发，旧会话仍拒发。清理代理前按连接分别核对两条消息及断开事件。
 
-用户服务凭据引用和正式市场分发另验。双向桥接从桌面「串口网络桥」或 CLI `serial-bridge --params-json` 请求 `link`，参数 `target` 和 `peer` 都要带会话代次。用 `cargo test --locked -p serial-workbench-host --lib dispatch::serial_bridge::` 核对分片重组、相同内容重复两次、反向转发、双端状态、自连和重复反向桥拒绝、停止与关会话。[四目标桥接](https://github.com/YanChao001/serial-workbench/actions/runs/50170428707)每目标通过 6 项。后续 Linux 分别通过[撤权](https://github.com/YanChao001/serial-workbench/actions/runs/50173892786)和[空报文](https://github.com/YanChao001/serial-workbench/actions/runs/50177217728)回归。双向排队后撤销一端写权限，两个操作均被拒绝，设备零写入。两条相同的 20,001 字节消息之间插入完整空报文，仍只有两次正向写入，反向收发正常。另验实际串口联动与流中断。
+用户服务凭据引用和正式市场分发另验。双向桥接从桌面「串口网络桥」或 CLI `serial-bridge --params-json` 请求 `link`，参数 `target` 和 `peer` 都要带会话代次。用 `cargo test --locked -p serial-workbench-host --lib dispatch::serial_bridge::` 核对分片重组、相同内容重复两次、反向转发、双端状态、自连和重复反向桥拒绝、停止与关会话。[四目标桥接](https://github.com/YanChao001/serial-workbench/actions/runs/50170428707)每目标通过 6 项。后续 Linux 分别通过[撤权](https://github.com/YanChao001/serial-workbench/actions/runs/50173892786)和[空报文](https://github.com/YanChao001/serial-workbench/actions/runs/50177217728)回归。双向排队后撤销一端写权限，两个操作均被拒绝，设备零写入。两条相同的 20,001 字节消息之间插入完整空报文，仍只有两次正向写入，反向收发正常。实际串口联动另验。
+
+**TCP 对端断流。** Windows x64 隔离 Host 在主动停桥后，将同一 MQTT 会话与第二条 TCP 流桥接。由对端关闭发送方向，确认 TCP 已断开，MQTT 侧桥接自行停止。若读取端先报告 `BACKEND_DISCONNECTED`，下一次状态查询应为已停止。原 MQTT 会话仍可独立发送 `6D`，代理逐连接核对该消息只收到一次，TCP 无尾随数据。重装前后均应出现 `stream_eof=true mqtt_open=true`。
 
 ## 单批 HTTP 推送（NET-05）
 

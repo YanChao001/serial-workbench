@@ -102,7 +102,7 @@ for (const mode of ["MQTT", "MQTTS", "MQTTS tagged"]) {
     const expected = [
       [0, 255, 128],
       [65, 0, 66, 10],
-      ...(tagged ? [[0x5c]] : []),
+      ...(tagged ? [[0x5c], [0x6d]] : []),
     ];
     await pending;
     assert.deepEqual(errors, []);
