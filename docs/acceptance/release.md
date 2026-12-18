@@ -69,7 +69,7 @@ if ((Get-FileHash $runner).Hash -ne $record.files.'run.mjs') { throw 'runner' }
 if ($LASTEXITCODE -ne 0) { throw 'reference tests' }
 ```
 
-[Windows 暂存候选 `f0a9fb59`](https://github.com/YanChao001/serial-workbench/actions/runs/50163369962) 已比对 19 份许可的路径与摘要、NSIS 安装包摘要及离线清单摘要，8 项参考测试通过。暂存环境允许联网，断网实装仍待验。
+[Windows 暂存候选 `8115e9ac`](https://github.com/YanChao001/serial-workbench/actions/runs/50185332757) 的 19 份许可摘要一致，8 项参考测试实跑通过。下载产物后复核两份收据的候选、安装包与清单摘要一致，清单及 1,891 字节 MDF4 实物的 SHA-256 与收据相符。暂存环境允许联网，断网实装仍待验。
 
 运行前工具按清单逐项复核目标目录的桌面和工作台许可文件，缺失或内容变化时不启动测试。核对结果目录的 `verified-notices.json` 与本轮候选、安装包及清单摘要一致。此文件只证明许可副本一致。测试进程正常退出后，工具还要核对八项全部通过、主题恢复、分帧恢复至三帧 16 字节、BLE 隔离回环 41 字节、MDF4 实际长度与摘要。全部相符才写入 `verified-references.json`，其中的候选、安装包和清单摘要应与许可收据一致。暂存作业将两份收据和 `native-roundtrip.mf4` 存入 `results/`。仅在结果目录改写收据副本的归档路径。暂存 CI 使用同一入口验证搬运，保留网络，不计作断网实装。
 
