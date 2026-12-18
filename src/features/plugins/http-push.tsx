@@ -36,7 +36,6 @@ type Props = { hostId: string; archiveSha256: string };
 export default function HttpPush({ hostId, archiveSha256 }: Props) {
   const { t } = useI18n();
   const { state } = useHost();
-  const [selected, select] = useState("");
   const sessions = state.sessions
     .filter((s) => s.state === "open")
     .map((s) => ({
@@ -52,9 +51,12 @@ export default function HttpPush({ hostId, archiveSha256 }: Props) {
         sessionEpoch: s.sessionEpoch,
       },
     }));
-  const current =
-    sessions.find((s) => s.key === selected) ??
-    (!selected && sessions.length === 1 ? sessions[0] : undefined);
+  // Bind the initial choice to its epoch. Opening a second session must not
+  // discard the current batch or silently retarget it when the first closes.
+  const [selected, select] = useState(() =>
+    sessions.length === 1 ? (sessions[0]?.key ?? "") : "",
+  );
+  const current = sessions.find((s) => s.key === selected);
   if (
     ![httpPushAction, httpPreviewAction].every((id) =>
       state.catalog.some(
@@ -183,7 +185,7 @@ function PushForm({
   archiveSha256,
 }: {
   supportsRange: boolean;
-  target: Target;
+  target: Target & { sessionId: string; sessionEpoch: string };
   archiveSha256: string;
 }) {
   const host = useHost();
@@ -505,6 +507,15 @@ function PushForm({
         </Button>
       ) : preview ? (
         <div className="grid gap-1 wrap-anywhere">
+          <p>
+            {t("httpPush.destination", {
+              id: target.sessionId,
+              epoch: target.sessionEpoch,
+            })}{" "}
+            <bdi dir="ltr" className="font-mono">
+              {url}
+            </bdi>
+          </p>
           <p>
             {t("httpPush.range", {
               start: cursor,

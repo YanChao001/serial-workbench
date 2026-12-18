@@ -4418,6 +4418,7 @@ export const zhCN = {
   "httpPush.failedBatch": "未确认送达 · 尝试 {attempts} 次",
   "httpPush.previewError":
     "未能读取批次，请核对地址、会话和权限。预览不会发送 HTTP 请求。",
+  "httpPush.destination": "会话 {id} / {epoch} 发送至",
   "httpPush.confirm":
     "确认向上述地址发送当前会话的一批接收数据，最多 16 个事件、64 KiB。",
   "httpPush.send": "发送本批接收数据",
