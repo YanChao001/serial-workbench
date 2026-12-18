@@ -506,6 +506,8 @@ export const en = {
   "settings.windowSpacious": "Spacious",
   "settings.windowDefaultSize": "Default size",
   "settings.windowSizeFitted": "Adapted to this screen",
+  "settings.windowWatchFailed":
+    "Could not track window moves or resizes. Try again.",
   "settings.windowPresetUnavailable": "Outside this screen's supported range",
   "settings.windowCurrentSize": "Current size {width} × {height}",
   "settings.windowPosition": "Startup position",
