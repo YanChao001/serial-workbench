@@ -308,6 +308,37 @@ test("editing the first event invalidates the preview even if restored", async (
   ).toBeDisabled();
 });
 
+test("show the entire destination and require a fresh preview after editing its path", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 720 });
+  const panel = await openPush(page, "en");
+  const endpoint = panel.getByLabel("HTTP endpoint");
+  const url = "https://receiver.example/" + "a".repeat(128) + "/lab";
+  await endpoint.fill(url);
+  await panel.getByRole("button", { name: "Preview batch" }).click();
+  await expect(
+    panel.getByText(`Session session / 1 sends to ${url}`, { exact: true }),
+  ).toBeVisible();
+  await expect(panel.getByText(url, { exact: true })).toBeVisible();
+  expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  const consent = panel.getByRole("checkbox");
+  await consent.check();
+  await endpoint.fill(url + "2");
+  await endpoint.fill(url);
+  await expect(panel.getByText(url, { exact: true })).toHaveCount(0);
+  await expect(consent).not.toBeChecked();
+  await expect(consent).toBeDisabled();
+  await expect(
+    panel.getByRole("button", { name: "Send RX batch" }),
+  ).toBeDisabled();
+  expect((await pushCalls(page)).map((call) => call.actionId)).toEqual([
+    previewId,
+  ]);
+});
+
 test("HTTP push requires consent per batch and advances only after delivery", async ({
   page,
 }) => {

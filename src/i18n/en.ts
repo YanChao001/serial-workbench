@@ -4841,6 +4841,7 @@ export const en = {
   "httpPush.failedBatch": "Delivery unconfirmed · Attempts: {attempts}",
   "httpPush.previewError":
     "Could not read the batch. Check the endpoint, session and permissions. No HTTP request was sent.",
+  "httpPush.destination": "Session {id} / {epoch} sends to",
   "httpPush.confirm":
     "Send one batch of RX data from this session (up to 16 events, 64 KiB).",
   "httpPush.send": "Send RX batch",
