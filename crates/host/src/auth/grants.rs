@@ -130,6 +130,7 @@ const PERMISSIONS: &[&str] = &[
     "client.clipboard.read",
     "client.clipboard.write",
     "client.system.modify",
+    "http.push",
     "metadata.read",
     "content.read",
     "device.modify",
@@ -936,6 +937,15 @@ impl AuthService {
         let identity = self.store.identity()?;
         for target in targets {
             target.validate()?;
+            // A Host wildcard would silently authorize future receivers and sessions.
+            if permissions.iter().any(|p| p == "http.push")
+                && (target.kind.as_str() != "swb.market.http-push:receiver"
+                    || target.session_id.is_none()
+                    || target.session_epoch.is_none()
+                    || Digest::try_from(target.id.as_str()).is_err())
+            {
+                return Err(invalid());
+            }
             if target.host_id != identity.host_id {
                 return Err(HostError::new(
                     "HOST_ID_MISMATCH",
@@ -1664,6 +1674,72 @@ mod tests {
             .unwrap();
         assert_eq!(again.actor.id(), registered.actor.id());
     }
+    #[test]
+    fn http_push_is_scoped_to_one_client_receiver_and_session_epoch() {
+        let (_directory, auth, host) = setup();
+        let client = auth.authenticate(&id("sender"), None).unwrap().actor;
+        let other = auth.authenticate(&id("observer"), None).unwrap().actor;
+        let control = auth
+            .authenticate_user_control(
+                &id("operator"),
+                &ContextToken::try_from("independent-user-control-secret").unwrap(),
+            )
+            .unwrap();
+        let receiver = Target {
+            kind: ResourceKind::try_from("swb.market.http-push:receiver").unwrap(),
+            id: id(&"a".repeat(64)),
+            session_id: Some(id("source")),
+            session_epoch: Some(1.into()),
+            ..host.clone()
+        };
+        let grant = |target| {
+            auth.authorize(
+                &control,
+                AuthorizeParams {
+                    client_id: client.client_id().clone(),
+                    permissions: vec!["http.push".into()],
+                    targets: vec![target],
+                    expires_at: None,
+                },
+            )
+        };
+        assert!(grant(host).is_err());
+        assert!(
+            grant(Target {
+                session_epoch: None,
+                session_id: None,
+                ..receiver.clone()
+            })
+            .is_err()
+        );
+        assert!(
+            grant(Target {
+                id: id("not-a-digest"),
+                ..receiver.clone()
+            })
+            .is_err()
+        );
+        grant(receiver.clone()).unwrap();
+        auth.require(&client, "http.push", &receiver).unwrap();
+        assert!(auth.require(&other, "http.push", &receiver).is_err());
+        for target in [
+            Target {
+                id: id(&"b".repeat(64)),
+                ..receiver.clone()
+            },
+            Target {
+                session_id: Some(id("other")),
+                ..receiver.clone()
+            },
+            Target {
+                session_epoch: Some(2.into()),
+                ..receiver.clone()
+            },
+        ] {
+            assert!(auth.require(&client, "http.push", &target).is_err());
+        }
+    }
+
     #[test]
     fn revoke_rechecks_old_actor_and_reference_scope() {
         let (_directory, auth, target) = setup();

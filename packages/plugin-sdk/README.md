@@ -203,7 +203,9 @@ MQTTS 默认使用 Node 的受信根。私有服务器可在启动 Host 前将 `
 
 npm 开发依赖 mqtt 5.18.0 与 Aedes 2.1.0 均为 MIT，前者随可选插件打包并附依赖许可，后者仅用于[本机测试](../../docs/acceptance/lan.md#mqtt-发布订阅net-04)。Node 26 构建的本地包约 175 KiB，默认应用不加载。接收队列最多 256 条、合计 1 MiB，单条最多 128 KiB，超限断开。
 
-[HTTP Push](./examples/reference-http-push/) 0.5.0 的 `swb.market.http-push.preview` 接受 `{"url":"http://127.0.0.1:8765/rx","startEventSeq":"1"}`，只读指定会话的一页。若结果为 `preview`，将返回的 `batch` 原样加入相同参数，按需加 `retries` 后调用 `swb.market.http-push.post`。只有发送成功或空页才推进游标。旧客户端省略 `batch` 时仍按调用时的页面发送，不能据此保证多次调用内容一致。
+[HTTP Push](./examples/reference-http-push/) 预览需要会话 `content.read`。提交还需要本机操作者为客户端授予 `http.push`。目标 `kind` 为 `swb.market.http-push:receiver`，保留来源的 `hostId`、`sessionId`、`sessionEpoch`，`id` 为完整规范 URL 的 UTF-8 字节的 SHA-256 小写十六进制。已有读取授权的客户端也需要[单独授权发送](../../docs/acceptance/lan.md#单批-http-推送net-05)。
+
+0.5.0 的 `swb.market.http-push.preview` 接受 `{"url":"http://127.0.0.1:8765/rx","startEventSeq":"1"}`，只读指定会话的一页。若结果为 `preview`，将返回的 `batch` 原样加入相同参数，按需加 `retries` 后调用 `swb.market.http-push.post`。只有发送成功或空页才推进游标。旧客户端省略 `batch` 时仍按调用时的页面发送，不能据此保证多次调用内容一致。
 
 0.5.0 在可重试响应要求等待时返回 `failed` 和可选的 `retryAfterSeconds`。插件接受十进制秒数和标准 GMT 日期，遇到无法解析的等待值时停止重试并省略秒数。同一插件实例的所有会话共用这个期限。等待期间 `preview` 可返回 `retryAfterSeconds`，`post` 返回 `cooldown` 和剩余秒数，尝试次数为零。到期后需手动确认，插件不排队、不持久化期限。
 

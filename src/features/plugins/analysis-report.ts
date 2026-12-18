@@ -34,11 +34,13 @@ export async function readAnalysisReport(
   params: NonNullable<ReturnType<typeof parseAnalysisInput>>,
   signal: AbortSignal,
   packageId = statisticsPackage,
+  onAccepted?: () => void,
 ): Promise<unknown> {
   const accepted = await host.invoke(
     { actionId, target, params, executionMode: "independent" },
     signal,
   );
+  onAccepted?.();
   const finished = await host.waitForOperation(accepted, signal);
   signal.throwIfAborted();
   const file =

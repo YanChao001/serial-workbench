@@ -339,6 +339,78 @@ test("show the entire destination and require a fresh preview after editing its 
   ]);
 });
 
+test("receiver grants bind the client and exact session without sending or authorizing", async ({
+  page,
+}) => {
+  const panel = await openPush(page, "en");
+  const url = "http://127.0.0.1:8765/rx";
+  await panel.getByLabel("HTTP endpoint").fill(url);
+  await panel.getByText("Receiver permission", { exact: true }).click();
+  await panel.getByRole("button", { name: "Export grant parameters" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.savedTextExports.length),
+    )
+    .toBe(1);
+  await panel.getByRole("button", { name: "Export revoke parameters" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.savedTextExports.length),
+    )
+    .toBe(2);
+  const files = await page.evaluate(
+    () => window.workbenchFixture.savedTextExports,
+  );
+  const scope = {
+    permissions: ["http.push"],
+    targets: [
+      {
+        hostId,
+        kind: "swb.market.http-push:receiver",
+        id: createHash("sha256").update(url).digest("hex"),
+        sessionId: "session",
+        sessionEpoch: "1",
+      },
+    ],
+  };
+  expect(files.map((file) => file.name)).toEqual([
+    "http-push-authorize.json",
+    "http-push-revoke.json",
+  ]);
+  expect(files.map((file) => JSON.parse(file.content) as unknown)).toEqual([
+    { clientId: "workbench-gui-client", ...scope },
+    { actorId: "workbench-gui-actor", ...scope },
+  ]);
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.filter(
+        (call) =>
+          call.actionId.startsWith("auth.") ||
+          call.actionId.startsWith("swb.market.http-push."),
+      ),
+    ),
+  ).toEqual([]);
+});
+
+test("permission denied before admission leaves the preview without a submission receipt", async ({
+  page,
+}) => {
+  const panel = await openPush(page, "en");
+  await panel.getByLabel("HTTP endpoint").fill("http://127.0.0.1:8765/rx");
+  await panel.getByRole("button", { name: "Preview batch" }).click();
+  const consent = panel.getByRole("checkbox");
+  await consent.check();
+  await page.evaluate(() => {
+    window.workbenchFixture.denyNextFraming = true;
+  });
+  await panel.getByRole("button", { name: "Send RX batch" }).click();
+  await expect(panel.getByText(/Host declined the submission/)).toBeVisible();
+  await expect(consent).not.toBeChecked();
+  await expect(consent).toBeEnabled();
+  await expect(panel.getByText(/Recent submissions/)).toHaveCount(0);
+  await expect(panel.getByLabel("First event")).toHaveValue("1");
+});
+
 test("HTTP push requires consent per batch and advances only after delivery", async ({
   page,
 }) => {

@@ -4826,6 +4826,12 @@ export const en = {
   "httpPush.range": "Events [{start}, {end}) · {count} RX events · {bytes} B",
   "httpPush.receipts": "Recent submissions ({count})",
   "httpPush.export": "Export recent submissions (JSON)",
+  "httpPush.access": "Receiver permission",
+  "httpPush.accessHelp":
+    "Preview requires session read access. To send, a local operator must grant http.push for this client, session epoch and endpoint using the CLI. Exporting parameters does not change access.",
+  "httpPush.grantFile": "Export grant parameters",
+  "httpPush.revokeFile": "Export revoke parameters",
+  "httpPush.accessFailed": "Could not save permission parameters. Try again.",
   "httpPush.exportFailed": "Could not save the submission history. Try again.",
   "httpPush.retention":
     "Only the last {limit} results for this session and endpoint are kept. Closing the panel or editing the endpoint clears them. Exports omit the endpoint and payload.",
@@ -4864,6 +4870,8 @@ export const en = {
   "httpPush.retryGap":
     "Source changed after a send attempt. Retries stopped and cursor unchanged. Attempts: {attempts}. Check the receiver for Idempotency-Key {key} before previewing again.",
   "httpPush.gap": "Source changed or has a gap. Check the cursor and receiver.",
+  "httpPush.denied":
+    "Host declined the submission. Check session read access and receiver permission.",
   "httpPush.unknown":
     "Delivery unconfirmed. Check the endpoint, permissions and task before resending.",
   "espTrace.title": "ESP crash record",

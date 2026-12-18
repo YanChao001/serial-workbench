@@ -4404,6 +4404,12 @@ export const zhCN = {
   "httpPush.range": "事件 [{start}, {end}) · 接收 {count} 条 · {bytes} B",
   "httpPush.receipts": "最近提交（{count}）",
   "httpPush.export": "导出最近提交（JSON）",
+  "httpPush.access": "接收端发送权限",
+  "httpPush.accessHelp":
+    "预览只需会话读取权。发送还需本机操作者通过 CLI 为当前客户端、会话代次和接收地址授予 http.push。导出参数不会更改权限。",
+  "httpPush.grantFile": "导出授权参数",
+  "httpPush.revokeFile": "导出撤销参数",
+  "httpPush.accessFailed": "权限参数保存失败，请重试。",
   "httpPush.exportFailed": "提交记录保存失败，请重试。",
   "httpPush.retention":
     "仅保留当前会话和地址最近 {limit} 次提交结果。关闭面板或更改地址会清空记录。导出不含接收地址和正文。",
@@ -4440,6 +4446,7 @@ export const zhCN = {
   "httpPush.retryGap":
     "已尝试发送 {attempts} 次，来源变化，已停止重试。游标未变。重新预览前请向接收端核对幂等键 {key}。",
   "httpPush.gap": "来源变化或存在缺口，请核对游标和接收端。",
+  "httpPush.denied": "Host 未接纳提交。请核对会话读取权和接收端发送权限。",
   "httpPush.unknown": "未确认送达。再次发送前请核对目标、权限和任务结果。",
   "espTrace.title": "ESP 崩溃记录",
   "espTrace.help":

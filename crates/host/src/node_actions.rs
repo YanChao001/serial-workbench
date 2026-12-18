@@ -214,15 +214,18 @@ impl Host {
         if binding.spec().kind != ActionKind::Action {
             return Err(invalid());
         }
-        let caller = Arc::new(QueryAuthority::new(
+        let mut caller = QueryAuthority::new(
             self.clone(),
             actor.clone(),
             call.target.clone(),
             binding.clone(),
-        )?);
+        )?;
         call.params = binding.normalize_parameters(&call.params)?;
         binding.validate_call(&call)?;
-        http_push::authorize(binding.package().as_str(), &call)?;
+        if let Some(receiver) = http_push::authorize(binding.package().as_str(), &call)? {
+            caller.bind_http_receiver(receiver)?;
+        }
+        let caller = Arc::new(caller);
         let file_protocol = (call.target.kind.as_str() == "session"
             && (binding
                 .spec()
