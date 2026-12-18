@@ -468,6 +468,7 @@ export const zhCN = {
   "settings.windowSpacious": "宽敞",
   "settings.windowDefaultSize": "默认尺寸",
   "settings.windowSizeFitted": "已适应当前屏幕",
+  "settings.windowWatchFailed": "无法跟踪窗口移动或缩放，请重试。",
   "settings.windowPresetUnavailable": "超出当前屏幕可用范围",
   "settings.windowCurrentSize": "当前尺寸 {width} × {height}",
   "settings.windowPosition": "启动位置",

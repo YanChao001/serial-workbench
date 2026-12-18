@@ -834,6 +834,56 @@ describe("设置页", () => {
     expect(desktop.getWindowGeometry).toHaveBeenCalledOnce();
   });
 
+  it("监听失败后保留重试，重订阅时释放旧监听并读取新屏幕范围", async () => {
+    vi.mocked(desktop.isTauri).mockReturnValue(true);
+    const stop = vi.fn();
+    let resize!: () => void;
+    vi.mocked(desktop.onWindowResized).mockImplementationOnce(
+      async (handler) => {
+        resize = handler;
+        return stop;
+      },
+    );
+    vi.mocked(desktop.onWindowMoved).mockRejectedValueOnce(new Error("move"));
+    render(<SettingsView />);
+    await screen.findByText("无法跟踪窗口移动或缩放，请重试。");
+    act(() => resize());
+    await waitFor(() =>
+      expect(desktop.getWindowGeometry).toHaveBeenCalledOnce(),
+    );
+    const preset = () =>
+      screen.getByRole("button", { name: /^舒适 1280 × 800/ });
+    expect(preset()).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    await screen.findByText("当前尺寸 1120 × 740");
+    expect(stop).toHaveBeenCalledOnce();
+    expect(desktop.onWindowMoved).toHaveBeenCalledTimes(2);
+    expect(desktop.onWindowResized).toHaveBeenCalledTimes(2);
+    expect(preset()).toBeEnabled();
+    expect(desktop.setWindowSize).not.toHaveBeenCalled();
+  });
+
+  it("卸载不等待另一监听，迟到注册也立即释放", async () => {
+    vi.mocked(desktop.isTauri).mockReturnValue(true);
+    const resizeStop = vi.fn();
+    const moveStop = vi.fn();
+    let finish!: (stop: () => void) => void;
+    vi.mocked(desktop.onWindowResized).mockResolvedValueOnce(resizeStop);
+    vi.mocked(desktop.onWindowMoved).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const view = render(<SettingsView />);
+    await act(async () => {});
+    view.unmount();
+    expect(resizeStop).toHaveBeenCalledOnce();
+    await act(async () => finish(moveStop));
+    expect(moveStop).toHaveBeenCalledOnce();
+    expect(desktop.getWindowGeometry).not.toHaveBeenCalled();
+  });
+
   it("禁用超出屏幕范围的固定档位，标准尺寸随屏幕范围适配", async () => {
     vi.mocked(desktop.isTauri).mockReturnValue(true);
     vi.mocked(desktop.getWindowGeometry).mockResolvedValue({

@@ -96,6 +96,8 @@ export default function Settings() {
   const [version, setVersion] = useState("—");
   const [confirmReset, setConfirmReset] = useState(false);
   const [windowGeometry, setGeometry] = useState<WindowGeometry | null>(null);
+  const [watchFailed, setWatchFailed] = useState(false);
+  const [watchAttempt, setWatchAttempt] = useState(0);
   const [windowError, setWindowError] = useState<unknown>(null);
   const [pending, setPending] = useState(false);
   const mounted = useRef(false);
@@ -136,20 +138,22 @@ export default function Settings() {
         clearTimeout(timer);
         timer = setTimeout(() => void refreshWindow(), 200);
       };
-      void Promise.allSettled([
-        onWindowResized(changed),
-        onWindowMoved(changed),
-      ]).then((results) => {
-        for (const result of results) {
-          if (result.status === "fulfilled") {
-            if (stopped) result.value();
-            else unlisten.push(result.value);
-          } else if (!stopped) {
-            setWindowError(result.reason);
-          }
-        }
-        if (!stopped) void refreshWindow();
-      });
+      const register = async (listen: typeof onWindowMoved) => {
+        const stop = await listen(changed);
+        if (stopped) stop();
+        else unlisten.push(stop);
+      };
+      void Promise.all([
+        register(onWindowResized),
+        register(onWindowMoved),
+      ]).then(
+        () => {
+          if (!stopped) void refreshWindow();
+        },
+        () => {
+          if (!stopped) setWatchFailed(true);
+        },
+      );
     }
     return () => {
       mounted.current = false;
@@ -158,7 +162,7 @@ export default function Settings() {
       clearTimeout(timer);
       for (const stop of unlisten) stop();
     };
-  }, [native, refreshWindow, invalidateGeometry]);
+  }, [native, refreshWindow, invalidateGeometry, watchAttempt]);
 
   function finishWindowChange() {
     const refreshDue = running.current === "refreshDue";
@@ -181,6 +185,7 @@ export default function Settings() {
     if (
       !native ||
       running.current ||
+      watchFailed ||
       !windowGeometry ||
       width < windowGeometry.minWidth ||
       width > windowGeometry.maxWidth ||
@@ -577,7 +582,11 @@ export default function Settings() {
                     aria-pressed={active}
                     aria-describedby={unavailable ? reasonId : undefined}
                     disabled={
-                      !native || pending || !windowGeometry || unavailable
+                      !native ||
+                      pending ||
+                      watchFailed ||
+                      !windowGeometry ||
+                      unavailable
                     }
                     onClick={() => {
                       if (preset.width !== null && preset.height !== null)
@@ -635,19 +644,27 @@ export default function Settings() {
             </div>
             {native ? (
               <div className="flex min-h-8 min-w-0 items-center justify-between gap-2 text-xs">
-                {windowError ? (
+                {watchFailed || windowError ? (
                   <>
                     <span
                       role="alert"
                       className="min-w-0 break-words text-destructive"
                     >
-                      {nativeErrorText(windowError, t)}
+                      {watchFailed
+                        ? t("settings.windowWatchFailed")
+                        : nativeErrorText(windowError, t)}
                     </span>
                     <Button
                       variant="outline"
                       size="sm"
                       disabled={pending}
-                      onClick={() => void refreshWindow()}
+                      onClick={() => {
+                        if (!watchFailed) return void refreshWindow();
+                        setGeometry(null);
+                        setWindowError(null);
+                        setWatchFailed(false);
+                        setWatchAttempt((attempt) => attempt + 1);
+                      }}
                     >
                       {t("common.retry")}
                     </Button>
