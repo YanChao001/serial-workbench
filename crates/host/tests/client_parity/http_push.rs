@@ -36,6 +36,14 @@ async fn exercise(fixture: &Fixture, url: String) {
     let next = wait_for_rx(fixture, &raw, &session, PAYLOAD.len())
         .await
         .next_event_seq;
+    // A session read grant does not authorize a different destination.
+    denied(
+        fixture,
+        &session,
+        PREVIEW,
+        json!({"url":format!("{url}/other"),"startEventSeq":"1"}),
+    )
+    .await;
     let preview_action =
         local_action(fixture, &session, PACKAGE, &digest, PREVIEW, params.clone()).await;
     let preview = fixture
@@ -51,6 +59,9 @@ async fn exercise(fixture: &Fixture, url: String) {
     target_access(fixture, &fixture.client, &session, "content.read", false).await;
     denied(fixture, &session, POST, post.clone()).await;
     target_access(fixture, &fixture.client, &session, "content.read", true).await;
+    let mut redirected = post.clone();
+    redirected["url"] = json!(format!("{url}/other"));
+    denied(fixture, &session, POST, redirected).await;
     let posted = local_action(fixture, &session, PACKAGE, &digest, POST, post.clone()).await;
     let delivered = fixture.result_on_raw(&fixture.client, &raw, &posted).await;
     assert_eq!(delivered["outcome"], "delivered");
