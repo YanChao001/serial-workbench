@@ -18,6 +18,9 @@ use serial_workbench_core::{
     NODE_MDF4_RESULT_MAX_BYTES, NODE_PNG_RESULT_MAX_BYTES, PNG_SIGNATURE, SchemaValue,
 };
 
+#[path = "node_actions/http_push.rs"]
+mod http_push;
+
 pub(super) struct ActionAuthority {
     host: Host,
     operation: Id,
@@ -219,6 +222,7 @@ impl Host {
         )?);
         call.params = binding.normalize_parameters(&call.params)?;
         binding.validate_call(&call)?;
+        http_push::authorize(binding.package().as_str(), &call)?;
         let file_protocol = (call.target.kind.as_str() == "session"
             && (binding
                 .spec()

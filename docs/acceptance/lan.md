@@ -32,7 +32,7 @@ Windows 本机验证，Aedes 只监听随机 IPv4 环回端口，未连接真实
 
 ## 单批 HTTP 推送（NET-05）
 
-[HTTP Push](../../packages/plugin-sdk/examples/reference-http-push/) 是按需市场插件。当前用合成字节和本机服务联测，未随应用安装。由操作者在启动 Host 前将 `SWB_HTTP_PUSH_URL` 设为接收地址，例如 `http://127.0.0.1:8765/rx`。只接受规范的 HTTPS 地址或环回 IP 的 HTTP 地址，不带用户信息、查询、片段或密钥。地址必须与配置逐字一致。
+[HTTP Push](../../packages/plugin-sdk/examples/reference-http-push/) 是按需市场插件。当前用合成字节和本机服务联测，未随应用安装。由操作者在启动 Host 前将 `SWB_HTTP_PUSH_URL` 设为接收地址，例如 `http://127.0.0.1:8765/rx`。只接受规范的 HTTPS 地址或环回 IP 的 HTTP 地址，不带用户信息、查询、片段或密钥。地址必须与配置逐字一致。运行 `node scripts/test-http-push-host.mjs`，在已授予会话读取权后分别修改预览地址和已预览批次的提交路径。两次调用均应由 Host 在接纳前返回 `PERMISSION_DENIED`。接收端只收到原路径的三次 POST（503、204、429），三次正文和幂等键一致。
 
 打开面板时若只有一个会话，默认选中该代会话。新增会话不清空当前批次。来源关闭或换代后须重新选择。编辑地址后即使改回原值也要重新预览。
 
