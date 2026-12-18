@@ -173,7 +173,46 @@ for (const language of ["en", "zh"] as const) {
     );
     await expect(filter).toBeFocused();
     await expect(filter).toHaveValue("Workbench_Test");
-    expect(await refreshCount()).toBe(before + 2);
+    const publishPair = (swapped: boolean) =>
+      page.evaluate(
+        (devices) => window.workbenchFixture.publishDeviceDirectory(devices),
+        ["A", "B"].map((serialNumber, index) => ({
+          ...fixtureDevice,
+          deviceId: "adapter-" + serialNumber,
+          systemName: (index === 0) !== swapped ? "COM11" : "COM12",
+          fingerprint: {
+            transport: "serial",
+            evidence: "serialNumber",
+            vid: 1,
+            pid: 2,
+            serialNumber,
+          } as const,
+        })),
+      );
+    await filter.fill("");
+    await publishPair(false);
+    const pairCount = t["workbench.tools.serialFound"].replace("{count}", "2");
+    const pairStatus = dialog
+      .getByRole("status")
+      .filter({ hasText: pairCount });
+    await expect(pairStatus).toContainText(added);
+    await refresh.press("Enter");
+    await expect(pairStatus).toHaveText(pairCount);
+    await publishPair(true);
+    await expect(pairStatus).toContainText("COM11 → COM12");
+    await expect(pairStatus).toContainText("COM12 → COM11");
+    await expect(pairStatus).not.toContainText(added);
+    await expect(pairStatus).not.toContainText(removed);
+    await pairStatus
+      .getByRole("button", {
+        name: t["workbench.tools.inspectPort"].replace("{name}", "COM12"),
+        exact: true,
+      })
+      .press("Enter");
+    await expect(
+      dialog.getByRole("heading", { name: "COM12", exact: true }),
+    ).toBeFocused();
+    expect(await refreshCount()).toBe(before + 3);
     expect(
       await page.evaluate(() => window.workbenchFixture.connectRequests),
     ).toEqual([]);

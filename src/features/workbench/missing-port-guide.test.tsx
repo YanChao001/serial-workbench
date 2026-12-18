@@ -73,17 +73,53 @@ it("compares duplicate names by ID, prioritizes fingerprint changes and resets t
   expect(screen.getByRole("status")).not.toHaveTextContent("COM5");
 });
 
+const usb = (name: string, serialNumber = "board") => ({
+  ...port(name),
+  fingerprint: {
+    transport: "serial",
+    evidence: "serialNumber",
+    serialNumber,
+    vid: 1,
+    pid: 2,
+  } as const,
+});
+it("requires both serials to identify a swap and keeps inspection on the current device", async () => {
+  const a = usb("COM1", "A"),
+    b = usb("COM2", "B");
+  const onInspect = vi.fn();
+  const view = render(guide({ ports: [a, b], onInspect }));
+  expand();
+  fireEvent.click(
+    screen.getByRole("button", { name: t("workbench.tools.recheckPorts") }),
+  );
+  await screen.findByText(t("workbench.tools.serialFound", { count: 2 }));
+  const status = screen.getByRole("status");
+  const movedA = { ...a, systemName: "COM2" },
+    movedB = { ...b, systemName: "COM1" };
+  const hint = t("workbench.tools.portMoves");
+  for (const ports of [
+    [b, a],
+    [movedA, usb("COM1", "C")],
+    [movedA, port("COM1")],
+    [movedA, { ...movedB, fingerprint: { ...movedB.fingerprint, pid: 3 } }],
+    [movedA, movedB, usb("COM3", "B")],
+    [movedA, movedB, { ...usb("COM2", "C"), deviceId: "third" }],
+  ]) {
+    view.rerender(guide({ ports, onInspect }));
+    expect(status).not.toHaveTextContent(hint);
+  }
+  view.rerender(guide({ ports: [movedB, movedA], onInspect }));
+  expect(status).toHaveTextContent("COM1 → COM2");
+  expect(status).toHaveTextContent("COM2 → COM1");
+  expect(status).toHaveTextContent(t("workbench.tools.portIdentityChanged"));
+  expect(status).not.toHaveTextContent(t("workbench.tools.portsAdded"));
+  expect(status).not.toHaveTextContent(t("workbench.tools.portsRemoved"));
+  expect(onInspect).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("COM2"));
+  expect(onInspect).toHaveBeenCalledExactlyOnceWith(a.deviceId);
+});
+
 it("suggests a changed port only for an unambiguous USB serial in both directories", async () => {
-  const usb = (name: string, serialNumber = "board") => ({
-    ...port(name),
-    fingerprint: {
-      transport: "serial",
-      evidence: "serialNumber",
-      serialNumber,
-      vid: 1,
-      pid: 2,
-    } as const,
-  });
   const old = usb("COM1");
   const next = usb("COM9");
   const view = render(guide({ ports: [old] }));
