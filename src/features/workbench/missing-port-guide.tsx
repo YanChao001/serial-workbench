@@ -51,16 +51,10 @@ function uniqueSerials(directory: Directory) {
 
 function portMoves(before: Directory, current: Directory) {
   const previous = uniqueSerials(before);
-  const moves: string[] = [];
+  const destinations = new Map<string, string>();
   for (const [serial, port] of uniqueSerials(current)) {
     const old = previous.get(serial);
-    if (
-      !old ||
-      !port ||
-      current.has(old.systemName) ||
-      before.has(port.systemName)
-    )
-      continue;
+    if (!old || !port || old.systemName === port.systemName) continue;
     const { vid, pid, evidence } = old.fingerprint;
     const next = port.fingerprint;
     if (
@@ -71,7 +65,16 @@ function portMoves(before: Directory, current: Directory) {
       vid === next.vid &&
       pid === next.pid
     )
-      moves.push(`${old.systemName} → ${port.systemName}`);
+      destinations.set(old.systemName, port.systemName);
+  }
+  // 端口名被复用时，仅提示两块板都能反向核实的互换。
+  const moves: string[] = [];
+  for (const [from, to] of destinations) {
+    if (
+      (!current.has(from) && !before.has(to)) ||
+      destinations.get(to) === from
+    )
+      moves.push(`${from} → ${to}`);
   }
   return moves;
 }
@@ -102,7 +105,9 @@ function comparePorts(before: Directory, current: Directory) {
   }
   const removed = [...before.keys()].filter((name) => !current.has(name));
   const moves =
-    added.length && removed.length ? portMoves(before, current) : [];
+    (added.length && removed.length) || identities.length > 1
+      ? portMoves(before, current)
+      : [];
   return { added, removed, identities, drivers, moves };
 }
 
