@@ -11,6 +11,7 @@ type Round = Totals & {
   runTag: string;
   elapsedMs: number;
   latencyMs: number | null;
+  frameLatencyNs: (number | null)[];
   roundTripVariation: { pairs: number; meanAbsoluteDeltaMs: number } | null;
   throughputBytesPerSecond: number | null;
 };
@@ -72,6 +73,35 @@ export function seriesFrames(series: LoopbackSeries) {
   };
 }
 
+// At most 100 rounds of 16 frames. Use the nearest rank without interpolating
+// timings, and keep the first peak when several frames tie.
+export function seriesLatency(rows: readonly Pick<Round, "frameLatencyNs">[]) {
+  const values: number[] = [];
+  let peak: { round: number; sequence: number; ns: number } | null = null;
+  let frames = 0;
+  for (const [index, row] of rows.entries()) {
+    frames += row.frameLatencyNs.length;
+    for (const [frame, ns] of row.frameLatencyNs.entries()) {
+      if (ns === null) continue;
+      values.push(ns);
+      if (!peak || ns > peak.ns)
+        peak = { round: index + 1, sequence: frame + 1, ns };
+    }
+  }
+  if (!peak) return null;
+  values.sort((a, b) => a - b);
+  const rank = (percent: number) =>
+    values[Math.ceil((values.length * percent) / 100) - 1]!;
+  return {
+    frames,
+    samples: values.length,
+    p50Ns: rank(50),
+    p95Ns: rank(95),
+    p99Ns: rank(99),
+    peak,
+  };
+}
+
 export function seriesTotals(rows: Round[]) {
   const totals = { sentBytes: 0, comparedBits: 0, bitErrors: 0 };
   let errorRounds = 0;
@@ -89,7 +119,13 @@ export function seriesTotals(rows: Round[]) {
     totals.comparedBits += row.comparedBits;
     totals.bitErrors += row.bitErrors;
   }
-  return { ...totals, errorRounds, firstErrorRound, firstErrorSequence };
+  return {
+    ...totals,
+    errorRounds,
+    firstErrorRound,
+    firstErrorSequence,
+    latency: seriesLatency(rows),
+  };
 }
 
 export function seriesMemory(

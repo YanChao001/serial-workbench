@@ -13,7 +13,7 @@ import { en } from "@/i18n/en";
 import { saveTextExport } from "@/lib/tauri";
 import { createTranslator } from "@/i18n/translate";
 import { I18nContext } from "@/providers/i18n-context";
-import { seriesMemory } from "./loopback-series";
+import { seriesLatency, seriesMemory } from "./loopback-series";
 import { loopbackAction, LoopbackTool } from "./loopback-tool";
 import { operation } from "./test-fixtures";
 
@@ -290,6 +290,34 @@ async function exportSeries() {
   return report;
 }
 
+it("uses measured nearest ranks and keeps the earliest maximum across rounds", () => {
+  const rows = Array.from({ length: 10 }, (_, round) => ({
+    frameLatencyNs: Array.from(
+      { length: 10 },
+      (_, frame) => round * 10 + frame,
+    ),
+  }));
+  expect(seriesLatency(rows)).toEqual({
+    frames: 100,
+    samples: 100,
+    p50Ns: 49,
+    p95Ns: 94,
+    p99Ns: 98,
+    peak: { round: 10, sequence: 10, ns: 99 },
+  });
+  expect(
+    seriesLatency([{ frameLatencyNs: [null, 0] }, { frameLatencyNs: [0] }]),
+  ).toEqual({
+    frames: 3,
+    samples: 2,
+    p50Ns: 0,
+    p95Ns: 0,
+    p99Ns: 0,
+    peak: { round: 1, sequence: 2, ns: 0 },
+  });
+  expect(seriesLatency([{ frameLatencyNs: [null] }])).toBeNull();
+});
+
 it("locates the first bad frame using its one-based sequence", async () => {
   const report = {
     requestedFrames: 3,
@@ -323,6 +351,14 @@ it("locates the first bad frame using its one-based sequence", async () => {
   });
   expect(await runAndExportSeries()).toMatchObject({
     totals: {
+      latency: {
+        frames: 9,
+        samples: 5,
+        p50Ns: 5000000,
+        p95Ns: 7000000,
+        p99Ns: 7000000,
+        peak: { round: 1, sequence: 2, ns: 7000000 },
+      },
       bitErrors: 12,
       errorRounds: 3,
       firstErrorRound: 1,

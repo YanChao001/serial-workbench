@@ -2497,6 +2497,8 @@ export const zhCN = {
   "loopback.frameUnknown": "未知",
   "loopback.firstError":
     "含误码轮次 {count} · 首次误码在第 {round} 轮 · 帧序号 {frame}",
+  "loopback.frameLatency":
+    "完整轮往返延迟（{samples}/{frames} 帧）· P50 {p50} / P95 {p95} / P99 {p99} ms · 最慢 {peak} ms（第 {round} 轮第 {frame} 帧）",
   "loopback.roundSummary":
     "已完成轮次 · 发送 {bytes} B · 误码 {errors} / {bits} 位",
   "loopback.memoryTrend":
