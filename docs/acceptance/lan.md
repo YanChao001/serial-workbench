@@ -28,11 +28,11 @@ Windows 本机验证，Aedes 只监听随机 IPv4 环回端口，未连接真实
 
 用户服务凭据引用和正式市场分发另验。双向桥接从桌面「串口网络桥」或 CLI `serial-bridge --params-json` 请求 `link`，参数 `target` 和 `peer` 都要带会话代次。用 `cargo test --locked -p serial-workbench-host --lib dispatch::serial_bridge::` 核对分片重组、相同内容重复两次、反向转发、双端状态、自连和重复反向桥拒绝、停止与关会话。[四目标桥接](https://github.com/YanChao001/serial-workbench/actions/runs/50170428707)每目标通过 6 项。后续 Linux 分别通过[撤权](https://github.com/YanChao001/serial-workbench/actions/runs/50173892786)和[空报文](https://github.com/YanChao001/serial-workbench/actions/runs/50177217728)回归。双向排队后撤销一端写权限，两个操作均被拒绝，设备零写入。两条相同的 20,001 字节消息之间插入完整空报文，仍只有两次正向写入，反向收发正常。实际串口联动另验。
 
-**TCP 对端断流。** Windows x64 隔离 Host 在主动停桥后，将同一 MQTT 会话与第二条 TCP 流桥接。由对端关闭发送方向，确认 TCP 已断开，MQTT 侧桥接自行停止。若读取端先报告 `BACKEND_DISCONNECTED`，下一次状态查询应为已停止。原 MQTT 会话仍可独立发送 `6D`，代理逐连接核对该消息只收到一次，TCP 无尾随数据。重装前后均应出现 `stream_eof=true mqtt_open=true`。
+**TCP 对端断流。** [四目标专项 `7cad371b`](https://github.com/YanChao001/serial-workbench/actions/runs/50195938807) 在 Windows x64、Linux x64、macOS Intel 和 Apple Silicon 各通过 8 项桥接测试。每个平台的隔离 Host 在主动停桥后，将同一 MQTT 会话与第二条 TCP 流桥接。由对端关闭发送方向，确认 TCP 已断开，MQTT 侧桥接自行停止。若读取端先报告 `BACKEND_DISCONNECTED`，下一次状态查询应为已停止。原 MQTT 会话仍可独立发送 `6D`，代理逐连接核对该消息只收到一次，TCP 无尾随数据。重装前后均应出现 `stream_eof=true mqtt_open=true`。
 
 ## 单批 HTTP 推送（NET-05）
 
-[HTTP Push](../../packages/plugin-sdk/examples/reference-http-push/) 是按需市场插件。当前用合成字节和本机服务联测，未随应用安装。由操作者在启动 Host 前将 `SWB_HTTP_PUSH_URL` 设为接收地址，例如 `http://127.0.0.1:8765/rx`。只接受规范的 HTTPS 地址或环回 IP 的 HTTP 地址，不带用户信息、查询、片段或密钥。地址必须与配置逐字一致。运行 `node scripts/test-http-push-host.mjs`，在已授予会话读取权后分别修改预览地址和已预览批次的提交路径。两次调用均应由 Host 在接纳前返回 `PERMISSION_DENIED`。接收端只收到原路径的三次 POST（503、204、429），三次正文和幂等键一致。
+[HTTP Push](../../packages/plugin-sdk/examples/reference-http-push/) 是按需市场插件。当前用合成字节和本机服务联测，未随应用安装。由操作者在启动 Host 前将 `SWB_HTTP_PUSH_URL` 设为接收地址，例如 `http://127.0.0.1:8765/rx`。只接受规范的 HTTPS 地址或环回 IP 的 HTTP 地址，不带用户信息、查询、片段或密钥。地址必须与配置逐字一致。
 
 **单独授权发送。** 仅授予 `content.read` 时预览应成功，提交应被拒绝。填写接收地址，展开「接收端发送权限」，导出授权和撤销参数。核对文件中的客户端或操作者、Host、会话、代次及地址摘要。导出不发送请求或更改授权。本机操作者核对后按需执行对应命令，保留撤销文件供后续使用。
 
@@ -54,16 +54,17 @@ serial-workbench-cli --profile <绝对目录> revoke --params-json http-push-rev
 
 清空前可点「导出最近提交（JSON）」。核对 `http-push-receipts.json` 按界面顺序保留最多 8 次结果，包含来源代次、插件归档摘要、事件范围、接收条数、字节数和幂等键，不含地址或正文。未获响应时 `httpStatus` 为 `null`，结果未知时 `attempts` 也为 `null`。保存不改变游标或确认状态，不追加请求。
 
-5. 插件自 0.5.0 起 遇可重试响应中的 `Retry-After` 时，若仍需等待，结束本次发送、释放发送锁并提示等待秒数。用 429 加 60 秒和 503 加未来的 GMT 日期分别核对只有一次请求、原游标和预览保留、确认已取消。当前表单对该地址显示剩余秒数，等待期间无法勾选或发送，调整重试次数或重新预览不清除等待。到期不自动发请求，核对接收端后再手动确认。关闭表单或切换会话后，在同一插件实例中重新预览，核对剩余等待时间。若另一会话在预览后触发限流，提交应返回 `cooldown`，请求数和游标不变。重启插件会清除内存中的期限。无效等待值停止自动重试，零秒或已过期的日期沿用原有退避。
+5. 插件自 0.5.0 起遇可重试响应中的 `Retry-After` 时，若仍需等待，结束本次发送、释放发送锁并提示等待秒数。用 429 加 60 秒和 503 加未来的 GMT 日期分别核对只有一次请求、原游标和预览保留、确认已取消。当前表单对该地址显示剩余秒数，等待期间无法勾选或发送，调整重试次数或重新预览不清除等待。到期不自动发请求，核对接收端后再手动确认。关闭表单或切换会话后，在同一插件实例中重新预览，核对剩余等待时间。若另一会话在预览后触发限流，提交应返回 `cooldown`，请求数和游标不变。重启插件会清除内存中的期限。无效等待值停止自动重试，零秒或已过期的日期沿用原有退避。
 
 6. 从 0.6.0 起可填「结束事件序号（不含，可选）」。起始为 1、结束为 3 时只处理事件 1 和 2。后续事件即使已经到达，也不得进入本批。空页扫描到边界或成功提交到边界后停止预览，修改范围清除确认。留空沿用原行为。旧包未声明该参数时隐藏结束序号，仍可按原方式推送。
 
-运行 `node --test scripts/http-push.test.mjs`，用实际回环 HTTP 服务核对重试、重定向、取消和重复请求。运行 `pnpm test:ui e2e/browser/http-push.spec.ts --workers=1`，以模拟 Host 核对逐批确认、跨页查找、停止后重启和成功及失败游标。
+运行 `node --test scripts/http-push.test.mjs`，用实际回环 HTTP 服务核对重试、重定向、取消和重复请求。运行 `pnpm test:ui e2e/browser/http-push.spec.ts --workers=1`，以模拟 Host 核对授权与撤销参数导出、来源绑定、逐批确认、跨页查找、停止后重启和成功及失败游标。接纳前权限拒绝不新增提交记录，已接纳但无法核实结果则保留未知回执。
 
-**真实 Host 与本机接收端。** 准备固定 Node 运行时，将 `SWB_NODE_RUNTIME_TEST_ROOT` 指向其资源根目录，在仓库根目录运行 `node scripts/test-http-push-host.mjs`。脚本打包当前样本，仅为本次子进程设置环回地址，使用临时配置安装本地未签名包。接收端只监听 `127.0.0.1` 的随机端口。
+**真实 Host 与本机接收端。** [四目标专项 `7cad371b`](https://github.com/YanChao001/serial-workbench/actions/runs/50195938807) 均通过下列读写授权、撤销、重授与限流场景。准备固定 Node 运行时，将 `SWB_NODE_RUNTIME_TEST_ROOT` 指向其资源根目录，在仓库根目录运行 `node scripts/test-http-push-host.mjs`。脚本打包当前样本，仅为本次子进程设置环回地址，使用临时配置安装本地未签名包。接收端只监听 `127.0.0.1` 的随机端口。
 
 - 安装后撤回 Host 级内容读取。确认未授权会话不能预览，授予该会话的 `content.read` 后再测。生成 Virtual Echo 合成回显后撤回写权限，通过同一条 Raw 连接核对数据和结果。
-- 预览后撤回读取权，发送应被拒绝。重新授权后发送原批次，接收端依次返回 503、204。核对只收到两个正文和幂等键完全一致的 POST，解码后恰为 `SWB-HTTP-test`，成功游标与预览末端一致。再提交原批次，让服务返回 429 和 60 秒等待。重新预览后再次提交应为零次尝试，服务总共只收到三次请求。
+- 取得读取权后，改动预览路径应被拒绝。对正确地址预览后撤回读取权，提交应被拒绝。仅恢复读取权仍不能发送。另授予该接收端的 `http.push` 后，改动提交路径仍应返回 `PERMISSION_DENIED`。
+- 向原地址发送，接收端依次返回 503、204。核对只收到两个正文和幂等键完全一致的 POST，解码后恰为 `SWB-HTTP-test`，成功游标与预览末端一致。撤销发送权，确认提交被拒绝而预览仍返回相同批次。重新授予发送权，再提交原批次，让服务返回 429 和 60 秒等待。重新预览后再次提交应为零次尝试，服务总共只收到三次请求。
 - 实际服务的目标授权、凭据引用、签名安装和积压策略另验。
 
 ## 配对浏览器与 LAN
