@@ -11,7 +11,11 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
-import { prepareKit, prepareRun } from "./windows-offline-kit.mjs";
+import {
+  prepareKit,
+  prepareRun,
+  verifyReferences,
+} from "./windows-offline-kit.mjs";
 
 const packages = [
   "terminal",
@@ -177,4 +181,56 @@ test("reject a different candidate or changed kit before running any tests", (t)
     writeFileSync(path, original);
   }
   assert.doesNotThrow(() => prepareRun(options));
+});
+
+test("only issue reference evidence for the full suite and matching outputs", (t) => {
+  const { options, tests } = fixture(t);
+  const { record } = prepareRun(options);
+  const { result, digest } = options;
+  const file = join(result, "native-roundtrip.mf4");
+  const receipt = join(result, "verified-references.json");
+  const names = tests.map((name) => "suite::" + name);
+  const log = [
+    ...names.map((name) => "test " + name + " ... ok"),
+    "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 200 filtered out;",
+    "theme_installed archive=" +
+      sha("theme") +
+      " configuration=true disabled=true stale_denied=true restored=true",
+    "ble_installed archive=" +
+      sha("ble-simulator") +
+      " payload=20 echoed=41 closed=true disabled=true withdrawn=true",
+    "framing_installed archive=" +
+      sha("framing") +
+      " generation=1 frames=2 rx_bytes=11 stale_rejected=true restored_frames=3 restored_rx_bytes=16",
+    "reference_mdf4 package=" +
+      sha("mdf4") +
+      " byte_equal=true bytes=4 sha256=" +
+      sha("data"),
+  ].join("\r\n");
+  const verify = (text) =>
+    verifyReferences({ record, log: text, result, digest });
+  writeFileSync(file, "oops");
+  assert.throws(() => verify(log), /MDF4 receipt/);
+  writeFileSync(file, "data");
+  for (const [from, to] of [
+    [names[0], names[1]],
+    ["8 passed", "0 passed"],
+    ["0 ignored", "1 ignored"],
+    ["echoed=41", "echoed=40"],
+    [sha("theme"), sha("other")],
+    ["restored_frames=3", "restored_frames=2"],
+    [sha("mdf4"), sha("other")],
+  ]) {
+    assert.throws(() => verify(log.replace(from, to)), undefined, from);
+  }
+  assert.throws(() => read(receipt), /ENOENT/);
+  verify(log);
+  assert.deepEqual(read(receipt), {
+    source: record.source,
+    installerSha256: record.installerSha256,
+    manifestSha256: digest,
+    tests: names,
+    framingArchiveSha256: sha("framing"),
+    mdf4: { bytes: 4, sha256: sha("data") },
+  });
 });

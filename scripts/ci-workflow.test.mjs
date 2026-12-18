@@ -1381,6 +1381,8 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
   assert.ok(
     runtime.includes("artifacts/windows-nsis-stage/installed-reference.log"),
   );
+  for (const name of ["verified-*.json", "native-roundtrip.mf4"])
+    assert.ok(runtime.includes("artifacts/windows-nsis-stage/results/" + name));
   const layout = read("scripts/installer-layout.test.mjs");
   assert.ok(layout.includes("realpathSync.native(expectedStage)"));
   assert.ok(
