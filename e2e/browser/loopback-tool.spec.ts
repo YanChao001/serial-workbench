@@ -336,6 +336,11 @@ test("virtual loopback runs three independent rounds from one explicit start", a
     dialog.getByText("Run ab1234567890cdf1 · Seed 1 · 64 B per frame"),
   ).toBeVisible();
   await expect(dialog.getByText("0 ms (3 adjacent frame pairs)")).toBeVisible();
+  await expect(
+    dialog.getByText(
+      "Completed round trips (12/12 frames) · P50 5 / P95 5 / P99 5 ms · Slowest 5 ms (round 1, frame 1)",
+    ),
+  ).toBeVisible();
   await rounds.fill("5");
   await dialog.getByRole("spinbutton", { name: "Frame count" }).fill("2");
   const exported = await downloadSeries(page);
@@ -354,6 +359,14 @@ test("virtual loopback runs three independent rounds from one explicit start", a
     },
     memory: { peak: { round: 1, bytes: observations.hostMetrics.rssBytes } },
     totals: {
+      latency: {
+        samples: 12,
+        frames: 12,
+        p50Ns: 5000000,
+        p95Ns: 5000000,
+        p99Ns: 5000000,
+        peak: { ns: 5000000, round: 1, sequence: 1 },
+      },
       sentBytes: 768,
       bitErrors: 0,
       comparedBits: 4608,
@@ -370,6 +383,7 @@ test("virtual loopback runs three independent rounds from one explicit start", a
         sentBytes: 256,
         bitErrors: 0,
         comparedBits: 1536,
+        frameLatencyNs: [5000000, 5000000, 5000000, 5000000],
         latencyMs: 5,
         roundTripVariation: { pairs: 3, meanAbsoluteDeltaMs: 0 },
         throughputBytesPerSecond: 12800,

@@ -314,6 +314,9 @@ function seriesRound(
     comparedBits,
     bitErrors,
     latencyMs,
+    frameLatencyNs: compared.map((frame) =>
+      latencyMs === null ? null : (frame.measurement?.latencyNs ?? null),
+    ),
     roundTripVariation: report.roundTripVariation,
     throughputBytesPerSecond,
   };
@@ -548,7 +551,11 @@ export function LoopbackTool({
 
   const incompleteSeries = series && series.rows.length < series.total;
   const frameCounts = series && seriesFrames(series);
-  const totals = seriesTotals(series?.rows ?? []);
+  const totals = useMemo(
+    () => seriesTotals(series?.rows ?? []),
+    [series?.rows],
+  );
+  const latency = totals.latency;
   const memory = seriesMemory(series?.rows ?? [], samples);
   const delta = memory?.changeBytes;
   const change = !delta
@@ -884,6 +891,20 @@ export function LoopbackTool({
                       change,
                     })
                   : t("loopback.noMemorySamples")}
+              </p>
+            )}
+            {latency && (
+              <p className="select-text text-xs wrap-anywhere">
+                {t("loopback.frameLatency", {
+                  samples: latency.samples,
+                  frames: latency.frames,
+                  p50: number(latency.p50Ns / 1e6),
+                  p95: number(latency.p95Ns / 1e6),
+                  p99: number(latency.p99Ns / 1e6),
+                  peak: number(latency.peak.ns / 1e6),
+                  round: latency.peak.round,
+                  frame: latency.peak.sequence,
+                })}
               </p>
             )}
             {totals.firstErrorRound !== null && (

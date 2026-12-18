@@ -2713,6 +2713,8 @@ export const en = {
   "loopback.frameUnknown": "unknown",
   "loopback.firstError":
     "Affected rounds {count} · First bit error in round {round} · Frame {frame}",
+  "loopback.frameLatency":
+    "Completed round trips ({samples}/{frames} frames) · P50 {p50} / P95 {p95} / P99 {p99} ms · Slowest {peak} ms (round {round}, frame {frame})",
   "loopback.roundSummary":
     "Completed rounds · {bytes} B sent · {errors} / {bits} bit errors",
   "loopback.memoryTrend":
