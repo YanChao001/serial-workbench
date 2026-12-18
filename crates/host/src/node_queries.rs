@@ -9,6 +9,7 @@ pub(super) struct QueryAuthority {
     target: Target,
     binding: Arc<crate::node_backend::RegisteredHandler>,
     stamp: Option<GrantStamp>,
+    http_receiver: Option<Target>,
     cached: Mutex<(AuthorizationSnapshot, tokio::sync::watch::Receiver<U64>)>,
 }
 impl QueryAuthority {
@@ -28,10 +29,15 @@ impl QueryAuthority {
             target,
             binding,
             stamp,
+            http_receiver: None,
             cached: Mutex::new((snapshot, changes)),
         };
         authority.check()?;
         Ok(authority)
+    }
+    pub(super) fn bind_http_receiver(&mut self, receiver: Target) -> HostResult<()> {
+        self.http_receiver = Some(receiver);
+        self.check()
     }
     pub(super) fn check(&self) -> HostResult<()> {
         self.checked_source().map(|_| ())
@@ -52,6 +58,9 @@ impl QueryAuthority {
         }
         if self.binding.spec().kind == ActionKind::Query {
             cached.0.require("metadata.read", &self.target)?;
+        }
+        if let Some(receiver) = &self.http_receiver {
+            cached.0.require("http.push", receiver)?;
         }
         let permissions = &self.binding.spec().permissions;
         let source = self.source_target(&cached.0)?;

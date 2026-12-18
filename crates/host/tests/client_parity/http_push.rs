@@ -59,6 +59,18 @@ async fn exercise(fixture: &Fixture, url: String) {
     target_access(fixture, &fixture.client, &session, "content.read", false).await;
     denied(fixture, &session, POST, post.clone()).await;
     target_access(fixture, &fixture.client, &session, "content.read", true).await;
+    // Read access alone permits preview but not submitting the batch.
+    denied(fixture, &session, POST, post.clone()).await;
+    use sha2::{Digest as _, Sha256};
+    let receiver = Target {
+        kind: "swb.market.http-push:receiver".try_into().unwrap(),
+        id: format!("{:x}", Sha256::digest(url.as_bytes()))
+            .as_str()
+            .try_into()
+            .unwrap(),
+        ..session.clone()
+    };
+    target_access(fixture, &fixture.client, &receiver, "http.push", true).await;
     let mut redirected = post.clone();
     redirected["url"] = json!(format!("{url}/other"));
     denied(fixture, &session, POST, redirected).await;
@@ -69,6 +81,17 @@ async fn exercise(fixture: &Fixture, url: String) {
     assert_eq!(delivered["status"], 204);
     assert_eq!(delivered["rxCount"], preview["rxCount"]);
     assert_eq!(delivered["nextEventSeq"], json!(next));
+
+    target_access(fixture, &fixture.client, &receiver, "http.push", false).await;
+    denied(fixture, &session, POST, post.clone()).await;
+    let readonly = local_action(fixture, &session, PACKAGE, &digest, PREVIEW, params.clone()).await;
+    assert_eq!(
+        fixture
+            .result_on_raw(&fixture.client, &raw, &readonly)
+            .await["batch"],
+        preview["batch"]
+    );
+    target_access(fixture, &fixture.client, &receiver, "http.push", true).await;
 
     let limited = local_action(fixture, &session, PACKAGE, &digest, POST, post.clone()).await;
     let failed = fixture.result_on_raw(&fixture.client, &raw, &limited).await;

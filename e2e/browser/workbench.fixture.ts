@@ -325,6 +325,7 @@ export type WorkbenchFixture = {
   automationCancelReplyHeld: boolean;
   releaseAutomationCancelReply: () => void;
   releaseDefinitionRead: () => void;
+  denyNextFraming?: boolean;
   holdNextFraming: () => void;
   setFramingResult: (
     page: FileReadResult,
@@ -3916,6 +3917,17 @@ export async function seedWorkbenchFixture(
                     (entry) => entry.actionId === request.params.actionId,
                   ))
               ) {
+                if (fixture.denyNextFraming) {
+                  fixture.denyNextFraming = false;
+                  return {
+                    ok: false,
+                    error: {
+                      code: "PERMISSION_DENIED",
+                      message: "Action denied",
+                      retryable: false,
+                    },
+                  };
+                }
                 const held = holdFraming;
                 holdFraming = false;
                 const page = nextFramingResult;

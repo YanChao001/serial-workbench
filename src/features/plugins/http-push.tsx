@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { HostRequestError } from "@serial-workbench/host-client";
 import type { Target } from "@serial-workbench/contracts";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -30,6 +31,7 @@ import {
   previewPages,
   type RxPreview,
 } from "./http-push-preview";
+import { sha256Hex } from "./node-management";
 import { readAnalysisReport } from "./analysis-report";
 
 type Props = { hostId: string; archiveSha256: string };
@@ -116,6 +118,59 @@ type PushReceipt = {
 };
 
 const receiptLimit = 8;
+
+function ReceiverAccess({ target, url }: { target: Target; url: string }) {
+  const { t } = useI18n();
+  const { connection } = useHost();
+  const action = useToolAction(() => t("httpPush.accessFailed"));
+  function save(mode: "authorize" | "revoke") {
+    if (!connection || action.busy) return;
+    const { clientId, actorId } = connection.attachment;
+    void action.run(async () => {
+      const id = await sha256Hex(new TextEncoder().encode(url));
+      const params = {
+        ...(mode === "authorize" ? { clientId } : { actorId }),
+        permissions: ["http.push"],
+        targets: [{ ...target, kind: "swb.market.http-push:receiver", id }],
+      };
+      await saveTextExport(
+        `http-push-${mode}.json`,
+        JSON.stringify(params, null, 2),
+      );
+    });
+  }
+  return (
+    <details className="min-w-0">
+      <summary className="cursor-pointer">{t("httpPush.access")}</summary>
+      <p className="my-2 text-xs text-muted-foreground">
+        {t("httpPush.accessHelp")}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={!connection}
+          aria-disabled={action.busy || undefined}
+          onClick={() => save("authorize")}
+        >
+          {t("httpPush.grantFile")}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={!connection}
+          aria-disabled={action.busy || undefined}
+          onClick={() => save("revoke")}
+        >
+          {t("httpPush.revokeFile")}
+        </Button>
+      </div>
+      {action.error && <p role="alert">{action.error}</p>}
+    </details>
+  );
+}
 
 function ReceiptExport({
   target,
@@ -276,6 +331,7 @@ function PushForm({
     setMessage("");
     setPage(1);
     setPendingAction(preview ? "post" : "preview");
+    let accepted = false;
     try {
       if (!preview) {
         const found = await findRxBatch(
@@ -330,6 +386,9 @@ function PushForm({
         },
         owner.signal,
         httpPushPackage,
+        () => {
+          accepted = true;
+        },
       );
       if (owner.signal.aborted) return;
       if (!isRecord(report)) throw new Error();
@@ -411,8 +470,18 @@ function PushForm({
             : t("httpPush.gap"),
         );
       } else throw new Error();
-    } catch {
+    } catch (error) {
       if (!owner.signal.aborted) {
+        // Access to a result can also be revoked after the receiver got the batch.
+        if (
+          preview &&
+          !accepted &&
+          error instanceof HostRequestError &&
+          error.code === "PERMISSION_DENIED"
+        ) {
+          setMessage(t("httpPush.denied"));
+          return;
+        }
         if (preview) remember("unknown");
         setMessage(t(preview ? "httpPush.unknown" : "httpPush.previewError"));
       }
@@ -491,6 +560,7 @@ function PushForm({
           {t("httpPush.invalid")}
         </p>
       )}
+      {validEndpoint(url) && <ReceiverAccess target={target} url={url} />}
       {pendingAction === "preview" ? (
         <Button
           size="sm"

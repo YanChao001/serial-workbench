@@ -1,26 +1,32 @@
 //! The HTTP Push operator approves one public receiver URL at Host startup.
 //! Check normalized arguments before admitting work, including non-UI callers.
-use super::{Call, HostError, HostResult, JsonValue};
+use super::{Call, HostError, HostResult, JsonValue, Target};
 
-pub(super) fn authorize(package: &str, call: &Call) -> HostResult<()> {
+pub(super) fn authorize(package: &str, call: &Call) -> HostResult<Option<Target>> {
     if !matches!(
         call.action_id.as_str(),
         "swb.market.http-push.preview" | "swb.market.http-push.post"
     ) {
-        return Ok(());
+        return Ok(None);
     }
     let approved = std::env::var("SWB_HTTP_PUSH_URL").ok();
     let requested = match call.params.get("url") {
         Some(JsonValue::String(value)) => Some(value.as_str()),
         _ => None,
     };
-    if package == "swb.market.http-push" && permits(approved.as_deref(), requested) {
-        return Ok(());
+    let denied = || HostError::new("PERMISSION_DENIED", "HTTP push destination not approved");
+    if package != "swb.market.http-push" || !permits(approved.as_deref(), requested) {
+        return Err(denied());
     }
-    Err(HostError::new(
-        "PERMISSION_DENIED",
-        "HTTP push destination not approved",
-    ))
+    if call.action_id.as_str() == "swb.market.http-push.preview" {
+        return Ok(None);
+    }
+    let digest = crate::auth::hash(requested.ok_or_else(denied)?.as_bytes());
+    Ok(Some(Target {
+        kind: "swb.market.http-push:receiver".try_into()?,
+        id: digest.as_str().try_into()?,
+        ..call.target.clone()
+    }))
 }
 
 fn permits(approved: Option<&str>, requested: Option<&str>) -> bool {
