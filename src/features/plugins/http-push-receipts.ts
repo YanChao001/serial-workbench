@@ -135,7 +135,9 @@ export function savedBatches(
       if (success && !delivered.has(batch.sha256))
         delivered.set(batch.sha256, { start, batch, count });
     }
-    batches.set(batch.sha256, { start, batch, count });
+    // 导出按提交时间倒序排列。跳过非 RX 事件时，不同范围也可能对应相同正文。
+    if (!batches.has(batch.sha256))
+      batches.set(batch.sha256, { start, batch, count });
   }
   return {
     pending: [...batches.values()].filter(

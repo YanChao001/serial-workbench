@@ -59,6 +59,24 @@ it("keeps exact sequence numbers, collapses retries and separates reported deliv
   }
 });
 
+it("keeps the newest unconfirmed range per body in submission order", () => {
+  const earlierStart = { ...range, start: "9007199254740992" };
+  const other = { ...range, batch: { ...range.batch, sha256: "d".repeat(64) } };
+  for (const [latest, older] of [
+    [range, earlierStart],
+    [earlierStart, range],
+  ] as const) {
+    const rows = [latest, other, older].map((entry) => ({
+      ...failed,
+      ...entry,
+    }));
+    expect(savedBatches(receiptReport(origin, rows), origin)).toEqual({
+      pending: [latest, other],
+      delivered: [],
+    });
+  }
+});
+
 it("uses the successful range for warnings when the same body was retried from another starting event", () => {
   const confirmed = { ...failed, status: 204, outcome: "delivered" as const };
   const retry = { ...failed, start: "9007199254740992" };
