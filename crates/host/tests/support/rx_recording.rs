@@ -12,10 +12,23 @@ pub(super) async fn verify(
     target: &Target,
     watermarks: &CaptureWatermarks,
 ) -> (u64, u64, String) {
+    verify_with(path, target, watermarks, (), |_, _| {}).await.0
+}
+
+pub(super) async fn verify_with<T: Send + 'static>(
+    path: PathBuf,
+    target: &Target,
+    watermarks: &CaptureWatermarks,
+    mut state: T,
+    observe: fn(&mut T, &[u8]),
+) -> ((u64, u64, String), T) {
     let session = target.clone();
-    let result = tokio::task::spawn_blocking(move || read_back(path, &session))
-        .await
-        .unwrap();
+    let (result, state) = tokio::task::spawn_blocking(move || {
+        let result = read_back(path, &session, |bytes| observe(&mut state, bytes));
+        (result, state)
+    })
+    .await
+    .unwrap();
     let count = result.0.into();
     assert_eq!(
         watermarks,
@@ -26,10 +39,10 @@ pub(super) async fn verify(
             verified: count
         }
     );
-    result
+    (result, state)
 }
 
-fn read_back(path: PathBuf, target: &Target) -> (u64, u64, String) {
+fn read_back(path: PathBuf, target: &Target, mut observe: impl FnMut(&[u8])) -> (u64, u64, String) {
     let verified = verify_directory(&path).unwrap();
     assert!(verified.report.container_complete && verified.report.source_continuous);
     assert!(verified.report.unsettled_operations.is_empty());
@@ -58,6 +71,7 @@ fn read_back(path: PathBuf, target: &Target) -> (u64, u64, String) {
             assert_eq!(rx.byte_start.get(), bytes);
             bytes += chunk.len() as u64;
             assert_eq!(rx.byte_end.get(), bytes);
+            observe(&chunk);
             digest.update(chunk);
         }
         if page.at_end {
