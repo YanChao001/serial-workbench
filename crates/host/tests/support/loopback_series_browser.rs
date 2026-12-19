@@ -176,6 +176,20 @@ async fn check(host: &Fixture) {
             assert_eq!(&frame[16..], &tx[index * 64 + 16..(index + 1) * 64]);
         }
     }
+    // The UI keeps frame details only for the last round. Derive the reference from Raw.
+    let last_round_frames: Vec<_> = (operations.len() - 4..operations.len())
+        .map(|i| {
+            let range = i * 64..(i + 1) * 64;
+            let echoed = &rx[range.clone()];
+            json!({
+                "sequence": u32::from_le_bytes(echoed[4..8].try_into().unwrap()),
+                "operationId": operations[i],
+                "tx": format!("{:08X}", support::crc32(&tx[range])),
+                "rx": format!("{:08X}", support::crc32(echoed)),
+            })
+        })
+        .collect();
+    assert_eq!(browser["lastRoundFrames"], json!(last_round_frames));
     let closed = host
         .action(&host.user, "session.close", session.clone(), json!({}))
         .await;
@@ -186,6 +200,11 @@ async fn check(host: &Fixture) {
         closed.error
     );
     let after_close = million_row_workload::metrics(host).await;
+    assert_eq!(after_close.reader.used_bytes, before.reader.used_bytes);
+    assert_eq!(
+        after_close.capture_queue.used_bytes,
+        before.capture_queue.used_bytes
+    );
     for sample in [&before, &after_browser, &after_close] {
         assert_eq!(sample.host_id, session.host_id);
         assert_eq!(sample.instance_epoch, host.user.attachment().instance_epoch);
@@ -198,7 +217,7 @@ async fn check(host: &Fixture) {
             "resources":{"before":before,"afterBrowser":after_browser,"afterClose":after_close},
             "target": session, "runTags": tags, "txOperationIds": operations,
             "txBytes": tx.len(), "rxBytes": rx.len(), "comparedBits": operations.len() * 48 * 8,
-            "echoBase64":STANDARD.encode(rx),
+            "echoBase64":STANDARD.encode(rx), "lastRoundFrames":last_round_frames,
         }))
         .unwrap(),
     )

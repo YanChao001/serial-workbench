@@ -783,3 +783,19 @@ impl PendingDrain for ScriptedDrain {
         }))
     }
 }
+
+// Independent CRC-32/ISO-HDLC for checking bytes observed by test peers.
+pub fn crc32(bytes: &[u8]) -> u32 {
+    let mut remainder = u32::MAX;
+    for &byte in bytes {
+        remainder ^= u32::from(byte);
+        for _ in 0..8 {
+            let subtract = remainder & 1 != 0;
+            remainder >>= 1;
+            if subtract {
+                remainder ^= 0xedb8_8320;
+            }
+        }
+    }
+    !remainder
+}

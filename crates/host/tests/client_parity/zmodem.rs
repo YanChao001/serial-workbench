@@ -4,7 +4,7 @@ use super::{
     *,
 };
 use futures_util::FutureExt;
-use support::node_host_actions::Fixture;
+use support::{crc32, node_host_actions::Fixture};
 
 const SEND: &str = "swb.builtin.file-protocol.zmodem-send";
 const RECEIVE: &str = "swb.builtin.file-protocol.zmodem-receive";
@@ -583,19 +583,4 @@ fn crc16(bytes: &[u8]) -> u16 {
         }
     }
     remainder
-}
-
-fn crc32(bytes: &[u8]) -> u32 {
-    let mut remainder = u32::MAX;
-    for &byte in bytes {
-        remainder ^= u32::from(byte);
-        for _ in 0..8 {
-            let subtract = remainder & 1 != 0;
-            remainder >>= 1;
-            if subtract {
-                remainder ^= 0xedb8_8320;
-            }
-        }
-    }
-    !remainder
 }

@@ -145,6 +145,43 @@ try {
   for (const bytes of memory) {
     if (bytes !== null) assert.ok(BigInt(bytes) > 0n);
   }
+  await expect(
+    tool.getByText(`Run ${runTags.at(-1)} · Seed 1 · 64 B per frame`, {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    tool.getByText(
+      "Checked 4 of 4 frames against raw records. CRC-32 matched on 4. Observed 0 repeated echoes.",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  const details = tool.locator("details").filter({
+    has: page.getByText("Show frame details", { exact: true }),
+  });
+  await details.locator("summary").click();
+  const rows = details.getByRole("listitem");
+  await expect(rows).toHaveCount(4);
+  const lastRoundFrames = [];
+  for (let sequence = 1; sequence <= 4; sequence++) {
+    const row = rows.nth(sequence - 1);
+    await expect(row).toBeVisible();
+    const text = await row.innerText();
+    assert.ok(
+      text.startsWith(`Frame ${sequence}, 64 B received, compared`),
+      text,
+    );
+    const match =
+      /RX sequence (\d+) · CRC-32 TX ([\dA-F]{8}) \/ RX ([\dA-F]{8})\s+(\S+)$/.exec(
+        text,
+      );
+    assert.ok(match, text);
+    const [, received, tx, rx, operationId] = match;
+    assert.equal(Number(received), sequence);
+    assert.equal(rx, tx);
+    lastRoundFrames.push({ sequence, operationId, tx, rx });
+  }
+  assert.equal(new Set(lastRoundFrames.map((row) => row.operationId)).size, 4);
   const download = page.waitForEvent("download");
   await tool.getByRole("button", { name: "Export rounds (JSON)" }).click();
   const file = await download;
@@ -242,6 +279,7 @@ try {
         intervalSeconds,
         calls,
         runTags,
+        lastRoundFrames,
         memory,
         elapsedSeconds,
       },
