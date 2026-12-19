@@ -915,9 +915,11 @@ test("an unknown submission can be rechecked only for its receiver after reopeni
     .getByRole("button", { name: "Export recent submissions (JSON)" })
     .click();
   const content = await savedReceipts(page);
-  expect(JSON.parse(content)).toMatchObject({
+  const saved: { submissions: Record<string, unknown>[] } = JSON.parse(content);
+  expect(saved).toMatchObject({
     submissions: [
       {
+        startEventSeq: "1",
         outcome: "unknown",
         attempts: null,
         httpStatus: null,
@@ -937,7 +939,7 @@ test("an unknown submission can be rechecked only for its receiver after reopeni
   });
   const loadHistory = (json = content) => importReceipts(open, json);
   const recheck = panel.getByRole("button", {
-    name: "Preview saved batch [1, 3)",
+    name: /Preview saved batch/,
   });
   await expect(endpoint).toHaveValue("");
   await expect(open).toHaveCount(0);
@@ -963,8 +965,12 @@ test("an unknown submission can be rechecked only for its receiver after reopeni
   );
   await panel.getByRole("button", { name: "Preview batch" }).click();
   await consent.check();
-  await loadHistory();
+  // Skipping TX #1 leaves the same RX body. The newest retry is first.
+  saved.submissions.unshift({ ...saved.submissions[0], startEventSeq: "2" });
+  await loadHistory(JSON.stringify(saved));
+  await expect(recheck).toHaveCount(1);
   await expect(recheck).toBeVisible();
+  await expect(recheck).toHaveText("Preview saved batch [2, 3)");
   await page.setViewportSize({ width: 390, height: 720 });
   await expect
     .poll(() => panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
@@ -978,11 +984,11 @@ test("an unknown submission can be rechecked only for its receiver after reopeni
 
   await page.evaluate(
     (r) => window.workbenchFixture.setFramingResult(r),
-    receipt("preview", "1", 60),
+    receipt("preview", "2", 60),
   );
   await recheck.click();
   await expect(panel.getByRole("status")).toContainText("Nothing sent");
-  await expect(first).toHaveValue("1");
+  await expect(first).toHaveValue("2");
   await expect(panel.getByLabel("Stop before event")).toHaveValue("3");
   await expect(panel.getByRole("timer")).toBeVisible();
   await expect(consent).not.toBeChecked();
@@ -1000,7 +1006,7 @@ test("an unknown submission can be rechecked only for its receiver after reopeni
   ]);
   expect(calls[3]!.params).toEqual({
     url,
-    startEventSeq: "1",
+    startEventSeq: "2",
     stopBefore: "3",
   });
 });
