@@ -73,15 +73,20 @@ export function UartWaveformResult({
         }
       : markers,
   );
-  function pickMarker(point: "A" | "B", tick: string) {
-    const tickField = point === "A" ? "tickA" : "tickB";
-    const timeField = point === "A" ? "nsA" : "nsB";
+  function changeTick(tickField: "tickA" | "tickB", tick: string) {
+    const timeField = tickField === "tickA" ? "nsA" : "nsB";
     if (markers[tickField] !== tick) {
       // Both modes share the tick. A previous serial time must not silently
       // pair with the new edge when switching back to manual entry.
       setMarkers({ ...markers, [tickField]: tick, [timeField]: "" });
       setSelected({ ...selected, [timeField]: "" });
     }
+    return timeField;
+  }
+
+  function pickMarker(point: "A" | "B", tick: string) {
+    const tickField = point === "A" ? "tickA" : "tickB";
+    const timeField = changeTick(tickField, tick);
     const panel = alignmentPanel.current;
     if (!panel) return;
     panel.open = true;
@@ -253,9 +258,12 @@ export function UartWaveformResult({
                   <Input
                     id={label + field}
                     value={markers[field]}
-                    onChange={(event) =>
-                      setMarkers({ ...markers, [field]: event.target.value })
-                    }
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      if (field === "tickA" || field === "tickB")
+                        changeTick(field, value);
+                      else setMarkers({ ...markers, [field]: value });
+                    }}
                     onKeyDown={(event) => {
                       if (event.key === "Enter") event.preventDefault();
                     }}
