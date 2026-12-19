@@ -4888,6 +4888,12 @@ export const en = {
   "httpPush.discard": "Discard preview",
   "httpPush.range": "Events [{start}, {end}) · {count} RX events · {bytes} B",
   "httpPush.receipts": "Recent submissions ({count})",
+  "httpPush.recheck": "Preview original batch",
+  "httpPush.recheckRange": "Preview original batch [{start}, {end})",
+  "httpPush.changedBatch":
+    "The original batch has changed or is incomplete. Preview not restored. Check the receiver’s records.",
+  "httpPush.restoredBatch":
+    "Preview restored for the original range and digest. Nothing sent. Check the receiver’s records first.",
   "httpPush.export": "Export recent submissions (JSON)",
   "httpPush.access": "Receiver permission",
   "httpPush.accessHelp":

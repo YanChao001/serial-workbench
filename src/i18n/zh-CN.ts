@@ -4456,6 +4456,12 @@ export const zhCN = {
   "httpPush.discard": "放弃本次预览",
   "httpPush.range": "事件 [{start}, {end}) · 接收 {count} 条 · {bytes} B",
   "httpPush.receipts": "最近提交（{count}）",
+  "httpPush.recheck": "重新预览原批次",
+  "httpPush.recheckRange": "重新预览原批次 [{start}, {end})",
+  "httpPush.changedBatch":
+    "原批次数据已变化或不完整，未恢复预览。请核对接收端记录。",
+  "httpPush.restoredBatch":
+    "已按原范围和摘要恢复预览。未发送，请先核对接收端记录。",
   "httpPush.export": "导出最近提交（JSON）",
   "httpPush.access": "接收端发送权限",
   "httpPush.accessHelp":
