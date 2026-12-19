@@ -1,12 +1,26 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { session, txItem } from "@/features/workbench/test-fixtures";
 import HttpPush from "./http-push";
+import { isTauri, saveTextExport } from "@/lib/tauri";
+import { readAnalysisReport } from "./analysis-report";
+import { sha256Hex } from "./node-management";
+
 import {
   httpPushAction,
   httpPreviewAction,
 } from "../../../packages/plugin-sdk/examples/reference-http-push/endpoint.ts";
 
+vi.mock("./analysis-report", () => ({ readAnalysisReport: vi.fn() }));
+vi.mock("./node-management", () => ({ sha256Hex: vi.fn() }));
+vi.mock("@/lib/tauri", () => ({ isTauri: vi.fn(), saveTextExport: vi.fn() }));
 let sessions = [session("first")];
 const rawRequest = vi.fn();
 let instanceEpoch = "1";
@@ -37,7 +51,7 @@ vi.mock("@/providers/host-context", () => ({
 afterEach(() => {
   cleanup();
   instanceEpoch = "1";
-  rawRequest.mockReset();
+  vi.resetAllMocks();
   sessions = [session("first")];
 });
 it("checks only the selected event and clears pending recovery on Host or package replacement", async () => {
@@ -96,6 +110,81 @@ it("checks only the selected event and clears pending recovery on Host or packag
   await expire();
   rerender(panel("b"));
   expect(screen.queryByText("httpPush.useStart")).toBeNull();
+});
+
+async function submissionHistory() {
+  render(<HttpPush hostId="host" archiveSha256={"a".repeat(64)} />);
+  const endpoint = screen.getByLabelText("httpPush.url");
+  fireEvent.change(endpoint, {
+    target: { value: "https://receiver.example/rx" },
+  });
+  const batch = { endEventSeq: "3", sha256: "b".repeat(64), byteCount: 3 };
+  const counts = { rxCount: 1, nextEventSeq: "1", hasMore: false, status: 0 };
+  vi.mocked(readAnalysisReport)
+    .mockResolvedValueOnce({
+      ...counts,
+      outcome: "preview",
+      attempts: 0,
+      batch,
+    })
+    .mockResolvedValue({ ...counts, outcome: "failed", attempts: 1 });
+  vi.mocked(sha256Hex).mockResolvedValue("c".repeat(64));
+  fireEvent.click(screen.getByText("httpPush.preview"));
+  await screen.findByText("httpPush.range");
+  const submit = async () => {
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByText("httpPush.send"));
+    await screen.findByText("httpPush.noResponse");
+  };
+  await submit();
+  fireEvent.click(screen.getByText("httpPush.receipts"));
+  return { endpoint, submit, save: screen.getByText("httpPush.export") };
+}
+
+it("counts submissions arriving during export and preserves the previous range on cancellation", async () => {
+  vi.mocked(isTauri).mockReturnValue(true);
+  const { save, submit } = await submissionHistory();
+  let finish!: (path: string) => void;
+  vi.mocked(saveTextExport).mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  fireEvent.click(save);
+  await waitFor(() => expect(saveTextExport).toHaveBeenCalledOnce());
+  await submit();
+  expect(screen.queryByText(/httpPush.savedRange/)).toBeNull();
+  await act(async () => finish("history.json"));
+  expect(screen.getByText(/httpPush.savedRange/)).toHaveTextContent(
+    "httpPush.sinceExport",
+  );
+  vi.mocked(saveTextExport).mockResolvedValueOnce(null);
+  await act(async () => fireEvent.click(save));
+  expect(saveTextExport).toHaveBeenCalledTimes(2);
+  expect(screen.getByText(/httpPush.savedRange/)).toHaveTextContent(
+    "httpPush.sinceExport",
+  );
+});
+
+it("reports only a requested browser download and drops a late digest on address change", async () => {
+  vi.mocked(isTauri).mockReturnValue(false);
+  const { endpoint, save } = await submissionHistory();
+  vi.mocked(saveTextExport).mockResolvedValueOnce("history.json");
+  fireEvent.click(save);
+  await screen.findByText("httpPush.downloadRange");
+  let finish!: (digest: string) => void;
+  vi.mocked(sha256Hex).mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  fireEvent.click(save);
+  fireEvent.change(endpoint, {
+    target: { value: "https://receiver.example/other" },
+  });
+  await act(async () => finish("c".repeat(64)));
+  expect(saveTextExport).toHaveBeenCalledOnce();
+  expect(screen.queryByText("httpPush.downloadRange")).toBeNull();
 });
 
 it("keeps the initial source when another device opens and never follows a replacement", () => {

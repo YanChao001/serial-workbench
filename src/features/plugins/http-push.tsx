@@ -11,7 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { saveTextExport } from "@/lib/tauri";
+import { isTauri, saveTextExport } from "@/lib/tauri";
 import { useToolAction } from "../workbench/transfer-capture-actions";
 import { readNextEventSeq } from "@/lib/host-stream-cursor";
 import { parseU64 } from "@/lib/u64";
@@ -204,19 +204,23 @@ function ReceiptExport({
   target,
   archiveSha256,
   receipts,
+  total,
   url,
 }: {
   url: string;
   target: SessionTarget;
   archiveSha256: string;
   receipts: readonly PushReceipt[];
+  total: number;
 }) {
   const { t } = useI18n();
   const { connection } = useHost();
   const action = useToolAction(() => t("httpPush.exportFailed"));
+  const [exported, setExported] = useState<{ start: number; end: number }>();
+  const removed = total - receipts.length;
   function save() {
     if (!connection) return;
-    void action.run(async () => {
+    void action.run(async (signal) => {
       // 只保留核对送达所需的字段，地址、载荷和插件原始回执均不写入文件。
       const origin = await receiptOrigin(
         target,
@@ -224,15 +228,23 @@ function ReceiptExport({
         archiveSha256,
         url,
       );
+      signal.throwIfAborted();
       const report = receiptReport(origin, receipts);
-      await saveTextExport(
+      const saved = await saveTextExport(
         "http-push-receipts.json",
         JSON.stringify(report, null, 2),
       );
+      if (saved && !signal.aborted)
+        setExported({ start: removed + 1, end: total });
     });
   }
   return (
     <>
+      {removed > 0 && (
+        <p className="my-1 font-medium">
+          {t("httpPush.removed", { start: removed + 1, end: total, removed })}
+        </p>
+      )}
       <Button
         type="button"
         size="sm"
@@ -243,6 +255,16 @@ function ReceiptExport({
       >
         {t("httpPush.export")}
       </Button>
+      <p aria-live="polite">
+        {exported &&
+          t(
+            isTauri() ? "httpPush.savedRange" : "httpPush.downloadRange",
+            exported,
+          )}
+        {exported &&
+          total > exported.end &&
+          " " + t("httpPush.sinceExport", { count: total - exported.end })}
+      </p>
       {action.error && <p role="alert">{action.error}</p>}
     </>
   );
@@ -274,7 +296,10 @@ function PushForm({
   const busy = !!pendingAction;
   const [preview, setPreview] = useState<RxPreview>();
   const [page, setPage] = useState(1);
-  const [receipts, setReceipts] = useState<PushReceipt[]>([]);
+  const [{ receipts, total }, setHistory] = useState<{
+    receipts: PushReceipt[];
+    total: number;
+  }>({ receipts: [], total: 0 });
   const receiptInput = useRef<HTMLInputElement>(null);
   const [imported, setImported] = useState<ReturnType<typeof savedBatches>>();
   const saved = imported?.pending ?? [];
@@ -320,7 +345,10 @@ function PushForm({
             pending: excludeDelivered(prior.pending, [entry]),
           },
       );
-    setReceipts((prior) => [entry, ...prior].slice(0, receiptLimit));
+    setHistory((prior) => ({
+      receipts: [entry, ...prior.receipts].slice(0, receiptLimit),
+      total: prior.total + 1,
+    }));
   }
   const [retry, setRetry] = useState<{ url: string; until: number }>();
   const [remaining, setRemaining] = useState(0);
@@ -666,7 +694,7 @@ function PushForm({
           autoComplete="off"
           onChange={(e) => {
             reset();
-            setReceipts([]);
+            setHistory({ receipts: [], total: 0 });
             setImported(undefined);
             setUrl(e.currentTarget.value);
           }}
@@ -938,6 +966,7 @@ function PushForm({
             target={target}
             archiveSha256={archiveSha256}
             receipts={receipts}
+            total={total}
           />
           <ol className="divide-y">
             {receipts.map(
