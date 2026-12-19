@@ -125,7 +125,7 @@ export function UpdateSettings() {
     focusUpdateStatus.current = true;
     setConfirmInstall(null);
     try {
-      await installUpdate();
+      await installUpdate(confirmInstall);
     } catch (reason) {
       if (mounted.current)
         notifyMessage("error", nativeErrorText(reason, latest));

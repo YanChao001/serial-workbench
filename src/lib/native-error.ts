@@ -109,6 +109,7 @@ const ERROR_KEYS: Record<string, MessageKey> = {
   NATIVE_BUSY: "nativeError.busy",
   AUTOSTART_ERROR: "errors.AUTOSTART_ERROR",
   UPDATE_BUSY: "errors.UPDATE_BUSY",
+  UPDATE_CANDIDATE_CHANGED: "errors.UPDATE_CANDIDATE_CHANGED",
   UPDATE_CHECK_FAILED: "errors.UPDATE",
   UPDATE_CHECK_TIMEOUT: "updates.checkTimeout",
   UPDATE_FEED_UNAVAILABLE: "updates.feedUnavailable",

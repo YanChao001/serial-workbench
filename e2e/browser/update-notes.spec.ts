@@ -423,6 +423,8 @@ async function seedUpdateFixture(
               case "get_update_snapshot":
                 return updateSnapshot;
               case "download_and_install_update":
+                if (args.operationId !== updateSnapshot?.operationId)
+                  throw new Error("Missing or stale update confirmation");
                 fixture.installCalls++;
                 return new Promise<null>((resolve) => {
                   finishInstall = () => resolve(null);

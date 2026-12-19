@@ -162,19 +162,19 @@ export function createUpdatesStore(backend: Backend) {
     }
   }
 
-  async function installUpdate() {
+  async function installUpdate(operationId: number) {
     if (
       request ||
+      operationId !== state.operationId ||
       state.phase !== "ready" ||
       !state.status?.configured ||
       !state.status.available
     )
       return;
     request = true;
-    const operationId = state.operationId;
     update({ phase: "downloading", progress: null, error: null });
     try {
-      await backend.install();
+      await backend.install(operationId);
       if (state.operationId === operationId && stage !== "failed")
         update({ phase: "installed", error: null });
     } catch (error) {

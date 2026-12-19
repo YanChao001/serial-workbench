@@ -342,6 +342,7 @@ fn native_error(value: NativeError) -> HostError {
         ErrorCode::AutostartError => "AUTOSTART_ERROR",
         ErrorCode::UpdateNotConfigured => "UPDATE_NOT_CONFIGURED",
         ErrorCode::UpdateBusy => "UPDATE_BUSY",
+        ErrorCode::UpdateCandidateChanged => "UPDATE_CANDIDATE_CHANGED",
         ErrorCode::UpdateCheckFailed => "UPDATE_CHECK_FAILED",
         ErrorCode::UpdateCheckTimeout => "UPDATE_CHECK_TIMEOUT",
         ErrorCode::UpdateFeedUnavailable => "UPDATE_FEED_UNAVAILABLE",
