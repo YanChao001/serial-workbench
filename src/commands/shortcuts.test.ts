@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  ariaShortcut,
   formatShortcut,
   isContextMenuShortcut,
   isEditingShortcut,
@@ -8,6 +9,15 @@ import {
   shortcutFromEvent,
   shortcutSearch,
 } from "./shortcuts";
+
+it("exposes platform modifier names for assistive technology", () => {
+  const binding = { primary: true, alt: true, shift: true, key: "k" };
+  expect(ariaShortcut(binding, false)).toBe("Control+Alt+Shift+K");
+  expect(ariaShortcut(binding, true)).toBe("Meta+Alt+Shift+K");
+  expect(formatShortcut(binding, true)).toBe("⌥⇧⌘K");
+  expect(ariaShortcut({ key: "F11" }, true)).toBe("F11");
+  expect(ariaShortcut({ key: ",", primary: true }, false)).toBe("Control+,");
+});
 
 describe("shortcut search", () => {
   const find = (query: string, key: string) =>

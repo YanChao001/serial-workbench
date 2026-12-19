@@ -211,17 +211,27 @@ export function shortcutSearch(query: string) {
   };
 }
 
+function keyName({ key }: Shortcut) {
+  return key.length === 1 ? key.toUpperCase() : key;
+}
+
+function namedShortcut(shortcut: Shortcut, primary: string) {
+  return [
+    shortcut.primary && primary,
+    shortcut.alt && "Alt",
+    shortcut.shift && "Shift",
+    keyName(shortcut),
+  ]
+    .filter(Boolean)
+    .join("+");
+}
+
+export function ariaShortcut(shortcut: Shortcut, mac = isMacOS()) {
+  return namedShortcut(shortcut, mac ? "Meta" : "Control");
+}
+
 export function formatShortcut(shortcut: Shortcut, mac = isMacOS()): string {
-  const key =
-    shortcut.key.length === 1 ? shortcut.key.toUpperCase() : shortcut.key;
   return mac
-    ? `${shortcut.alt ? "⌥" : ""}${shortcut.shift ? "⇧" : ""}${shortcut.primary ? "⌘" : ""}${key}`
-    : [
-        shortcut.primary && "Ctrl",
-        shortcut.alt && "Alt",
-        shortcut.shift && "Shift",
-        key,
-      ]
-        .filter(Boolean)
-        .join("+");
+    ? `${shortcut.alt ? "⌥" : ""}${shortcut.shift ? "⇧" : ""}${shortcut.primary ? "⌘" : ""}${keyName(shortcut)}`
+    : namedShortcut(shortcut, "Ctrl");
 }

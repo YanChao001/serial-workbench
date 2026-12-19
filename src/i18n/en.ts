@@ -604,7 +604,8 @@ export const en = {
   "title.showChrome": "Show menu and window controls",
   "title.showNavigation": "Show navigation",
   "title.exitFullscreen": "Exit fullscreen",
-  "title.fullscreenHint": "F11 or Esc exits fullscreen and restores the layout",
+  "title.fullscreenHint":
+    "Press {key} or Esc to exit fullscreen and restore the layout",
   "workbench.title": "Serial Workbench",
   "workbench.devices": "Devices",
   "workbench.refresh": "Refresh",
