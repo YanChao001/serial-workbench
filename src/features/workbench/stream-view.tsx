@@ -11,6 +11,7 @@ import {
   useState,
   useCallback,
   useContext,
+  type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import {
   ArrowDown,
@@ -163,6 +164,7 @@ import { renderStreamHighlights } from "./stream-highlight-text";
 import { useStreamHighlights } from "./use-stream-highlights";
 import {
   readingPosition,
+  visibleAnchor,
   type ReadingPosition,
   useStreamRowWindow,
 } from "./use-stream-row-window";
@@ -1611,6 +1613,45 @@ export function StreamView({
       : content.current?.querySelector<HTMLDivElement>(
           `[data-stream-row-index="${index}"]`,
         );
+  function navigateRecord(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (
+      showMapped ||
+      event.nativeEvent.isComposing ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey
+    )
+      return;
+    const log = event.currentTarget;
+    const target = event.target;
+    let row: HTMLElement | null | undefined;
+    if (target === log && event.key === "Enter" && content.current) {
+      row = visibleAnchor(log, content.current)?.row;
+    } else if (
+      target instanceof HTMLElement &&
+      target.dataset.streamRowIndex !== undefined
+    ) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        log.focus({ preventScroll: true });
+        return;
+      }
+      if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+      event.preventDefault();
+      const index = Number(target.dataset.streamRowIndex);
+      row = mountedRowAt(index + (event.key === "ArrowDown" ? 1 : -1));
+    }
+    if (!row) return;
+    event.preventDefault();
+    scrollIntent.current = null;
+    reviewHistory();
+    row.focus({ preventScroll: true });
+    if (target !== log)
+      row.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+
   const mountedRowForItem = useEffectEvent((itemIndex: number) =>
     mountedRowAt(rowIndexForItem(itemIndex)),
   );
@@ -2889,6 +2930,9 @@ export function StreamView({
             hidden={showAnsi}
             role="log"
             aria-label={labels.terminal}
+            aria-description={
+              !showMapped ? labels.receiveNavigation : undefined
+            }
             aria-live="off"
             tabIndex={0}
             ref={viewport}
@@ -2945,6 +2989,8 @@ export function StreamView({
               if (event.defaultPrevented) return;
               const element = event.currentTarget;
               const target = event.target;
+              navigateRecord(event);
+              if (event.defaultPrevented) return;
               const verticalPayloadKey =
                 target instanceof HTMLElement &&
                 target.matches(

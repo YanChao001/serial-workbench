@@ -21,7 +21,8 @@ export const zhShell = {
   "commands.shortcutConflict": "多个操作使用此快捷键",
   "commands.shortcutSend": "发送草稿",
   "commands.shortcutMenu": "上下文菜单",
-  "commands.shortcutMenuScope": "会话标签和数据区",
+  "commands.shortcutMenuScope":
+    "会话标签和接收区。在接收区按 Enter，再用上下键选择记录。",
   "commands.shortcutEditing": "文本编辑",
   "commands.shortcutSendContext": "发送编辑区的文本或 HEX 模式",
   "commands.shortcutEdit": "改键",

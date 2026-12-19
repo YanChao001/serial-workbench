@@ -262,6 +262,11 @@ test("large receive history keeps offscreen rows out of the DOM and locates reta
   await expect(last).toHaveCount(0);
   const readingOffset = await firstVisibleOffset(log);
   expect(readingOffset).toBeDefined();
+  await log.press("Enter");
+  await expect(log.locator(`[data-offset="${readingOffset}"]`)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(log).toBeFocused();
+  await expect(latest).toBeVisible();
   const rowInset = () =>
     log.evaluate((element, offset) => {
       const row = Array.from(
@@ -299,6 +304,14 @@ test("large receive history keeps offscreen rows out of the DOM and locates reta
   await expect(target).toBeInViewport();
   await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();
+  await log.press("Enter");
+  await expect(target).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(log.locator('[data-offset="48"]')).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(target).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(log).toBeFocused();
   await page.setViewportSize({ width: 420, height: 530 });
   await expect(target).toBeInViewport();
   await page.setViewportSize({ width: 1240, height: 760 });

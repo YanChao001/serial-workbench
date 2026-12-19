@@ -349,6 +349,7 @@ export type WorkbenchLabels = {
   | "copyWorking"
   | "copyDone"
   | "streamLocation"
+  | "receiveNavigation"
   | "receiveContext"
   | "contextCopyAs"
   | "contextCopyMessage"

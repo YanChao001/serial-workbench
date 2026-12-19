@@ -25,7 +25,8 @@ export const enShell = {
   "commands.shortcutConflict": "Shortcut is shared by multiple actions",
   "commands.shortcutSend": "Send draft",
   "commands.shortcutMenu": "Context menu",
-  "commands.shortcutMenuScope": "Session tabs and stream data",
+  "commands.shortcutMenuScope":
+    "Session tabs and receive data. In the log, press Enter and use Up or Down to choose a record.",
   "commands.shortcutEditing": "Text editing",
   "commands.shortcutSendContext": "Send editor in Text or HEX mode",
   "commands.shortcutEdit": "Change",

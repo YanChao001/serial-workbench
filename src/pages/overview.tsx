@@ -746,6 +746,7 @@ export default function Overview({
       copyWorking: t("workbench.copyWorking"),
       copyDone: t("workbench.copyDone"),
       streamLocation: t("workbench.streamLocation"),
+      receiveNavigation: t("workbench.receiveNavigation"),
       receiveContext: t("workbench.receiveContext"),
       messageCopyUnavailable: t("workbench.messageCopyUnavailable"),
       contextCopyMessage: t("workbench.contextCopyMessage"),

@@ -113,6 +113,7 @@ export function StreamContextMenu({
   const [preview, setPreview] = useState<Preview>();
   const hintId = useId();
   const openingPreview = useRef(false);
+  const returnRow = useRef<HTMLElement | null>(null);
   const copyGeneration = useRef(0);
   const canAnnotate = !!annotations;
   useEffect(() => {
@@ -221,9 +222,16 @@ export function StreamContextMenu({
             event.preventDefault();
             if (event.repeat) return;
             const bounds = event.currentTarget.getBoundingClientRect();
+            const selection = event.currentTarget.ownerDocument.getSelection();
             const selected =
-              event.currentTarget.ownerDocument.getSelection()?.anchorNode
-                ?.parentElement;
+              selection && !selection.isCollapsed
+                ? selection.anchorNode?.parentElement
+                : null;
+            returnRow.current =
+              event.target instanceof HTMLElement &&
+              event.target.hasAttribute("data-stream-row-index")
+                ? event.target
+                : null;
             const target =
               selected && event.currentTarget.contains(selected)
                 ? selected
@@ -246,8 +254,13 @@ export function StreamContextMenu({
           aria-describedby={describedBy}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            if (!openingPreview.current)
-              viewport.current?.focus({ preventScroll: true });
+            const row = returnRow.current;
+            returnRow.current = null;
+            if (!openingPreview.current) {
+              const target =
+                row && viewport.current?.contains(row) ? row : viewport.current;
+              target?.focus({ preventScroll: true });
+            }
             openingPreview.current = false;
           }}
         >
