@@ -1968,15 +1968,13 @@ it("does not offer a failed open on a replacement behind the same port ID", asyn
   };
   adapter.state.devices = [port];
   adapter.state.sessions = [];
-  const connect = vi
-    .fn<WorkbenchHost["open"]>()
-    .mockRejectedValue(
-      new HostRequestError({
-        code: "ACCESS_DENIED",
-        message: "Access denied",
-        retryable: false,
-      }),
-    );
+  const connect = vi.fn<WorkbenchHost["open"]>().mockRejectedValue(
+    new HostRequestError({
+      code: "ACCESS_DENIED",
+      message: "Access denied",
+      retryable: false,
+    }),
+  );
   adapter.trustedConnect = connect;
   const { content } = connectionDiagnostic(adapter);
   const user = userEvent.setup();
