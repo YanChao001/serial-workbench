@@ -860,6 +860,8 @@ export default function Overview({
       historyDisplayUsage: t("workbench.historyDisplayUsage"),
       historySourceUsage: t("workbench.historySourceUsage"),
       historyEvicted: t("workbench.historyEvicted"),
+      historyTrimCount: (count) => t("workbench.historyTrimCount", { count }),
+      historyWillTrim: t("workbench.historyWillTrim"),
       historyHint: t("workbench.historyHint"),
       historyTrimmed: t("workbench.historyTrimmed"),
       sourceTrimmed: t("workbench.sourceTrimmed"),

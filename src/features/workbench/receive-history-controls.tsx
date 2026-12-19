@@ -39,6 +39,30 @@ export function ReceiveHistoryControls({
       </span>
     );
   }
+  function limitOption(limit: number, text: string, impact?: string) {
+    const hintId = id + "-trim-" + limit;
+    return (
+      <SelectItem
+        key={limit}
+        value={String(limit)}
+        textValue={text}
+        aria-describedby={impact ? hintId : undefined}
+      >
+        <span className="flex flex-wrap items-baseline gap-x-2">
+          {text}
+          {impact && (
+            <span
+              id={hintId}
+              aria-hidden="true"
+              className="max-w-48 text-xs text-muted-foreground whitespace-normal"
+            >
+              {impact}
+            </span>
+          )}
+        </span>
+      </SelectItem>
+    );
+  }
   const records = [...new Set([...RECORD_OPTIONS, value.maxRecords])].sort(
     (a, b) => a - b,
   );
@@ -60,11 +84,17 @@ export function ReceiveHistoryControls({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {records.map((count) => (
-              <SelectItem key={count} value={String(count)}>
-                {count.toLocaleString()}
-              </SelectItem>
-            ))}
+            {records.map((count) =>
+              limitOption(
+                count,
+                count.toLocaleString(),
+                usage && usage.records > count
+                  ? labels.historyTrimCount(
+                      (usage.records - count).toLocaleString(),
+                    )
+                  : undefined,
+              ),
+            )}
           </SelectContent>
         </Select>
       </div>
@@ -80,11 +110,24 @@ export function ReceiveHistoryControls({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {capacities.map((bytes) => (
-              <SelectItem key={bytes} value={String(bytes)}>
-                {(bytes / MIB).toLocaleString()} MiB
-              </SelectItem>
-            ))}
+            {capacities.map((bytes) =>
+              limitOption(
+                bytes,
+                (bytes / MIB).toLocaleString() + " MiB",
+                usage &&
+                  (usage.displayBytes > bytes || usage.sourceBytes > bytes)
+                  ? labels.historyWillTrim +
+                      " " +
+                      [
+                        usage.displayBytes > bytes &&
+                          labels.historyDisplayUsage,
+                        usage.sourceBytes > bytes && labels.historySourceUsage,
+                      ]
+                        .filter(Boolean)
+                        .join(" / ")
+                  : undefined,
+              ),
+            )}
           </SelectContent>
         </Select>
       </div>

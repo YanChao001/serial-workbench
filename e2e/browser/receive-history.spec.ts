@@ -2803,6 +2803,23 @@ for (const sample of [
     await expect(usage.getByRole("definition").first()).toHaveText(
       "1,510 / 5,000 · 18,120 B",
     );
+    await usage
+      .getByRole("combobox", { name: words["workbench.historyRecords"] })
+      .click();
+    const reduce = page.getByRole("option", { name: "100", exact: true });
+    await expect(reduce).toHaveAccessibleDescription(
+      words["workbench.historyTrimCount"].replace("{count}", "1,410"),
+    );
+    await expect(
+      page.getByRole("option", { name: "5,000", exact: true }),
+    ).toHaveAccessibleDescription("");
+    await page
+      .getByRole("listbox")
+      .screenshot({ path: info.outputPath("cache-impact.png") });
+    await reduce.press("Escape");
+    await expect(usage.getByRole("definition").first()).toHaveText(
+      "1,510 / 5,000 · 18,120 B",
+    );
     await choose(page, words["workbench.historyRecords"], "100");
     await expect(usage.getByRole("definition").first()).toHaveText(
       "100 / 100 · 1,200 B" +
