@@ -4303,10 +4303,15 @@ export const en = {
   "workbench.alarm.downloadRequested":
     "Download requested for {count} events through event #{through}.",
   "workbench.alarm.sinceExport": "New events since that snapshot: {count}.",
-  "workbench.alarm.exportAll":
-    "Export before stopping. Stopping clears the event list.",
+  "workbench.alarm.exportAll": "All events are included.",
+  "workbench.alarm.stopped": "Sampling stopped. Showing the last run.",
+  "workbench.alarm.expires":
+    "Starting again, turning off alarms or collapsing the chart clears this list.",
+  "workbench.alarm.clear": "Clear events",
+  "workbench.alarm.unconfirmed":
+    "Notification not confirmed when sampling stopped.",
   "workbench.alarm.exportPartial":
-    "Export before stopping. Only the latest {retained} events are included. Earlier events omitted: {dropped}.",
+    "Only the latest {retained} events are included. Earlier events omitted: {dropped}.",
   "workbench.alarm.events": "Alarm events",
   "workbench.alarm.active": "Alarm",
   "workbench.alarm.recovered": "Recovered",

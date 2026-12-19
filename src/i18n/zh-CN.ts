@@ -3927,9 +3927,13 @@ export const zhCN = {
   "workbench.alarm.downloadRequested":
     "已请求下载 {count} 条事件，截至第 {through} 条。",
   "workbench.alarm.sinceExport": "此后新增 {count} 条事件。",
-  "workbench.alarm.exportAll": "停止采样会清空事件，请在停止前导出。",
+  "workbench.alarm.exportAll": "导出全部事件。",
+  "workbench.alarm.stopped": "采样已停止，以下为上次采样记录。",
+  "workbench.alarm.expires": "重新采样、关闭报警或折叠图表会清空这些记录。",
+  "workbench.alarm.clear": "清空事件",
+  "workbench.alarm.unconfirmed": "采样停止时尚未收到通知回执。",
   "workbench.alarm.exportPartial":
-    "仅导出最近 {retained} 条事件，较早的 {dropped} 条已移出列表。请在停止前导出。",
+    "仅导出最近 {retained} 条事件，较早的 {dropped} 条已移出列表。",
   "workbench.alarm.events": "报警事件",
   "workbench.alarm.active": "报警",
   "workbench.alarm.recovered": "已恢复",
