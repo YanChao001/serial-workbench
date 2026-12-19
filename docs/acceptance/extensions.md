@@ -16,6 +16,8 @@
 
 ### 四类扩展验收（AUTO-13）
 
+[本地打包](../../packages/plugin-sdk/README.md#打包本地插件)用 `node --test scripts/pack-local-plugin.test.mjs` 核对归档内容、摘要、可重复构建和拒绝覆盖。准备固定 Node 运行时后执行 `node scripts/test-http-push-host.mjs`，核对安装回执与 SDK 输出 ZIP 的 SHA-256 一致，确认执行和启用后再用 Virtual Echo 验证[单批推送](./lan.md#单批-http-推送net-05)。
+
 - **连接。** [管道](./connections.md#连接类型与能力conn-15)已验四目标 Host 和配对工作台的请求、响应及关闭。安装包使用 BLE 模拟器验连接扩展，另记真实蓝牙结果。
 - **协议。** `cc9bfe0f` 的 [Windows](https://github.com/YanChao001/serial-workbench/actions/runs/50035054159) 与 [Linux](https://github.com/YanChao001/serial-workbench/actions/runs/50035046831) 通过签名分帧联测。撤销远端共享后卸载，动作从目录移除，旧请求被拒，原会话继续发送。同批 `native_node_uninstall_waits_for_other_package_recovery` 验证卸载等另一包恢复后只提交一次，重放取回原回执。该联测远端为 MCP。 安装版另验停用恢复。停用分帧后目录撤下动作、旧调用返回 `UNSUPPORTED_CAPABILITY`。同一 Virtual Echo 会话继续接收 5 字节。重新启用后核对原两帧不变，第三帧来自同代次 RX 的 `[11,16)`，`framing_installed` 应包含 `stale_rejected=true restored_frames=3 restored_rx_bytes=16`。
 - **控件。** [Windows 原生终端](https://github.com/YanChao001/serial-workbench/actions/runs/50031991292)开窗时读者额度从 8 MiB 增至 12 MiB，关窗后回到 8 MiB。独立回读关窗前、关窗期间及重开后的录制，共 3 次接收、69 字节。[四目标桌面桥](https://github.com/YanChao001/serial-workbench/actions/runs/49972330386)均记录同代次 69 字节。[四目标完整 CI `d6328c14`](https://github.com/YanChao001/serial-workbench/actions/runs/50071243520) 已逐平台核对终端三次订阅清理、同一图表任务两次清理，以及撤权后沿用原连接读取详情。复验时对照 `artifacts/reference-{terminal,chart}/paired-browser/` 中 Host 与浏览器两份收据。终端和图表撤权后都应关闭视图并撤下打开入口。由另一客户端撤权时，保持插件详情打开，核对已安装列表与详情随目录通知更新，无需手动刷新，工作台不提交管理操作。返回目录核对「等待授权」，再读详情。比较 `workbenchAfterClose` 与 `workbenchAfterRevoke`，两次成功读取应使用同一工作台控制连接。核对浏览器实际收到的归档摘要和 Host 会话身份。详见[终端验收](#终端参考包验收)。

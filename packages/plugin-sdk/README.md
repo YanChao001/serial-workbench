@@ -167,6 +167,20 @@ node scripts/reference-pipe.test.mjs --bundle
 
 消息连接的 Raw 事件保留 Host 分配的消息标识、总长度、偏移和类型。写入一次提交一个完整消息。返回输入长度表示全部接纳，返回零表示未接纳，入口无法确认时抛出错误。取消与关闭沿用同一资源清理约定。
 
+### 打包本地插件
+
+从仓库根目录执行 `pnpm plugin-sdk:pack <暂存目录> <新包.zip> [附加文件...]`。暂存目录内按清单路径放好编译产物和许可文件。以下命令用 HTTP 推送示例生成可本地安装的 ZIP。
+
+```sh
+pnpm exec esbuild packages/plugin-sdk/examples/reference-http-push/main.ts --bundle --platform=node --format=esm --target=node26 --outfile=.cache/http-demo/dist/main.mjs
+node -e "const {copyFileSync:copy}=require('node:fs');for(const f of ['LICENSE','NOTICE'])copy(f,'.cache/http-demo/'+f);copy('packages/plugin-sdk/examples/reference-http-push/manifest.json','.cache/http-demo/manifest.json')"
+pnpm plugin-sdk:pack .cache/http-demo .cache/http-demo.zip
+```
+
+工具读取 `manifest.json`、后台入口、Web UI 入口、声明的许可、单文件依赖、平台资源与主题。HTML 引用的脚本、样式等需逐个追加，例如 `pnpm plugin-sdk:pack stage chart.zip ui/view.js ui/chart.css`。使用相对暂存目录的路径和 `/`，目录依赖请先打包为单文件。未列出的文件不会加入，链接和已有输出会被拒绝。
+
+命令生成 `integrity.json` 并输出整个 ZIP 的 SHA-256。安装时选择本地来源，核对摘要后确认执行并启用。Host 仍会检查权限、清单语义与签名要求，本地包不能替代受信来源。
+
 ### 参考插件
 
 [首方 UDP 传输](./examples/reference-udp/)用同一消息接口实现 IPv4、IPv6 单播和组播以及 IPv4 广播。示例展示按地址族绑定、限制接收队列、交付空数据报和等待套接字释放。 [UDP 专项验收](../../docs/acceptance/network.md#udpnet-02)

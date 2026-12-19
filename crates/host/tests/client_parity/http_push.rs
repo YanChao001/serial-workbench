@@ -1,7 +1,8 @@
 //! HTTP 推送只使用脚本创建的环回接收端及 Virtual Echo 的合成数据。
 use super::*;
 use crate::lan_route::open_virtual_echo;
-use local_example::{denied, wait_for_rx};
+use local_example::{denied, install_local_archive, wait_for_rx};
+use sha2::{Digest as _, Sha256};
 
 const PACKAGE: &str = "swb.market.http-push";
 const PREVIEW: &str = "swb.market.http-push.preview";
@@ -9,7 +10,14 @@ const POST: &str = "swb.market.http-push.post";
 const PAYLOAD: &[u8] = b"SWB-HTTP-test";
 
 async fn exercise(fixture: &Fixture, url: String) {
-    let digest = install_local_example(fixture, PACKAGE, "reference-http-push", "main.mjs").await;
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../.cache/plugin-sdk/examples/reference-http-push/http-push.zip");
+    let bytes = std::fs::read(path).expect("Pack the HTTP Push example first");
+    let expected = Sha256::digest(&bytes);
+    let archive = fixture.dir.path().join("http-push.zip");
+    std::fs::write(&archive, bytes).unwrap();
+    let digest = install_local_archive(fixture, PACKAGE, &archive).await;
+    assert_eq!(digest.as_str(), format!("{expected:x}"));
     // 安装包读取只在建会话前需要，后续单独核对会话授权。
     visibility(fixture, &fixture.client, false).await;
     let session = open_virtual_echo(&fixture.host, fixture.target.host_id.clone()).await;
@@ -61,7 +69,6 @@ async fn exercise(fixture: &Fixture, url: String) {
     target_access(fixture, &fixture.client, &session, "content.read", true).await;
     // Read access alone permits preview but not submitting the batch.
     denied(fixture, &session, POST, post.clone()).await;
-    use sha2::{Digest as _, Sha256};
     let receiver = Target {
         kind: "swb.market.http-push:receiver".try_into().unwrap(),
         id: format!("{:x}", Sha256::digest(url.as_bytes()))

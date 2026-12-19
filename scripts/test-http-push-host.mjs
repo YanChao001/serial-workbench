@@ -3,6 +3,8 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
+import { copyFile, writeFile } from "node:fs/promises";
+import { packLocalPlugin } from "./pack-local-plugin.mjs";
 import { build } from "esbuild";
 
 assert.ok(
@@ -10,14 +12,21 @@ assert.ok(
   "Prepare the fixed Node runtime first",
 );
 
+const source = "packages/plugin-sdk/examples/reference-http-push";
+const output = ".cache/plugin-sdk/examples/reference-http-push";
+const stage = output + "/stage";
 await build({
-  entryPoints: ["packages/plugin-sdk/examples/reference-http-push/main.ts"],
+  entryPoints: [source + "/main.ts"],
   platform: "node",
   target: "node26",
   format: "esm",
   bundle: true,
-  outfile: ".cache/plugin-sdk/examples/reference-http-push/main.mjs",
+  outfile: stage + "/dist/main.mjs",
 });
+await copyFile(source + "/manifest.json", stage + "/manifest.json");
+for (const name of ["LICENSE", "NOTICE"])
+  await copyFile(name, stage + "/" + name);
+await writeFile(output + "/http-push.zip", await packLocalPlugin(stage));
 
 const requests = [];
 const server = createServer(async (request, response) => {
