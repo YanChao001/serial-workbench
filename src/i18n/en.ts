@@ -3133,6 +3133,9 @@ export const en = {
     "Use the system notification and sound when this rule matches while its window is hidden in the tray.",
   "ruleTrigger.backgroundAlertEnable":
     "Enable Run in background in Desktop settings to use tray alerts.",
+  "ruleTrigger.muteAlert": "Turn off this tray alert",
+  "ruleTrigger.backgroundAlert.muted":
+    "Tray alert turned off for this run. Rule results are still recorded.",
   "ruleTrigger.backgroundAlert.armed": "Tray alert armed for this rule.",
   "ruleTrigger.backgroundAlert.requesting":
     "Requesting the system notification…",

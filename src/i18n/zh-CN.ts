@@ -2874,6 +2874,8 @@ export const zhCN = {
     "窗口隐藏到托盘后，本次规则命中会请求系统通知和铃声。",
   "ruleTrigger.backgroundAlertEnable":
     "在桌面偏好中开启后台运行即可使用托盘提醒。",
+  "ruleTrigger.muteAlert": "关闭本次托盘提醒",
+  "ruleTrigger.backgroundAlert.muted": "已关闭本次托盘提醒，仍会记录规则结果。",
   "ruleTrigger.backgroundAlert.armed": "本次规则已开启托盘提醒。",
   "ruleTrigger.backgroundAlert.requesting": "正在请求系统通知…",
   "ruleTrigger.backgroundAlert.submitted": "已请求系统通知。",

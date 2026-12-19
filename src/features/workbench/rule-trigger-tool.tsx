@@ -495,7 +495,10 @@ export function RuleTriggerTool({
             <Switch
               id={id + "-background-alert"}
               aria-describedby={id + "-background-alert-hint"}
-              checked={enableBackgroundAlert && backgroundAlert}
+              checked={
+                enableBackgroundAlert &&
+                (backgroundAlert || alertStatus === "armed")
+              }
               disabled={!enableBackgroundAlert || busy || saving}
               onCheckedChange={setBackgroundAlert}
             />
@@ -649,6 +652,19 @@ export function RuleTriggerTool({
             {t("ruleTrigger.stop")}
           </Button>
         ) : null}
+        {alertStatus === "armed" && observations && access && watched && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              observations.muteBackgroundAlert(access, watched);
+              statusRegion.current?.focus();
+            }}
+          >
+            {t("ruleTrigger.muteAlert")}
+          </Button>
+        )}
         {finished && "error" in finished && !finished.terminal && watched ? (
           <Button
             type="button"
@@ -665,6 +681,7 @@ export function RuleTriggerTool({
       </div>
       <div
         ref={statusRegion}
+        tabIndex={-1}
         role="status"
         data-surface="reading"
         className="grid min-w-0 gap-1 rounded-md border p-3 text-sm wrap-anywhere empty:hidden"

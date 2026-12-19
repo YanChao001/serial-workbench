@@ -27,7 +27,7 @@ export type RuleTaskAccess = Pick<
 };
 
 type BackgroundAlert =
-  "armed" | "requesting" | BackgroundAlertResult | "unavailable";
+  "armed" | "muted" | "requesting" | BackgroundAlertResult | "unavailable";
 
 type RuleObservation =
   | { id: string; report: RuleResult; terminal: true }
@@ -88,6 +88,14 @@ export function createRuleTaskObservations() {
   let backgroundEnabled = false;
   const entries = new Map<string, Entry>();
   const alertListeners = new Set<() => void>();
+  function alertEntry(access: RuleTaskAccess, operation: Operation) {
+    const entry = entries.get(
+      JSON.stringify([access.scope, operation.operationId]),
+    );
+    return entry && sameRule(entry.operation, access.target)
+      ? entry
+      : undefined;
+  }
   function setAlert(entry: Entry, alert?: BackgroundAlert) {
     if (entry.controller.signal.aborted) return;
     entry.alert = alert;
@@ -163,8 +171,11 @@ export function createRuleTaskObservations() {
       return entry.outcome;
     },
     backgroundAlert(access: RuleTaskAccess, operation: Operation) {
-      const key = JSON.stringify([access.scope, operation.operationId]);
-      return entries.get(key)?.alert;
+      return alertEntry(access, operation)?.alert;
+    },
+    muteBackgroundAlert(access: RuleTaskAccess, operation: Operation) {
+      const entry = alertEntry(access, operation);
+      if (entry?.alert === "armed") setAlert(entry, "muted");
     },
     subscribeBackgroundAlerts(listener: () => void) {
       alertListeners.add(listener);
