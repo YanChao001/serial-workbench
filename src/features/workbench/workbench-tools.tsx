@@ -576,6 +576,7 @@ export function WorkbenchTools({
                   content: (
                     <VirtualSerialPairsPanel
                       key={attachmentKey}
+                      platform={host.connection.localHostPlatform}
                       generation={host.connection.generation}
                     />
                   ),

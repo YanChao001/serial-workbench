@@ -1674,6 +1674,9 @@ export const en = {
   "virtualPairs.refresh": "Refresh virtual ports",
   "virtualPairs.release": "Release",
   "virtualPairs.releaseNamed": "Release the pair for {port}",
+  "virtualPairs.copyEndpoint": "Copy path {port}",
+  "virtualPairs.endpointCopied": "Copied {port}",
+  "virtualPairs.copyBoth": "Copy ports",
   "virtualPairs.copy": "Copy ports for the {port} pair",
   "virtualPairs.readFailed":
     "Could not load the current port pairs. Refresh the list. {reason}",
@@ -1689,7 +1692,7 @@ export const en = {
     "The port pair changed or stopped. Check the updated list. No paths were copied.",
   "virtualPairs.copied": "Both port paths copied.",
   "virtualPairs.windowsHelp":
-    "Create two COM ports with the com0com setup tool, then refresh the Online tab and select a port.",
+    "For a local loopback test, open Virtual Echo from the connection bar. No COM driver is needed. To connect another app, use a COM pair provided by a trusted virtual port driver and refresh the Online tab.",
   "virtualPairs.unavailable": "This Host cannot create PTYs.",
   "workbench.tools.filterDevices":
     "Filter by port, VID:PID, serial number or driver",

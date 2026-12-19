@@ -69,6 +69,40 @@ it.each<[string, VirtualSerialPair[]]>([
   },
 );
 
+it("checks both paths even when copying only the unchanged endpoint", async () => {
+  panel();
+  list.mockResolvedValueOnce({
+    canCreatePty: true,
+    pairs: [{ ...pair, endpoints: [pair.endpoints[0], "/dev/pts/19"] }],
+  });
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: "Copy path " + pair.endpoints[0],
+    }),
+  );
+  await screen.findByText(en["virtualPairs.changed"]);
+  expect(refresh()).toHaveFocus();
+  expect(writeSystemClipboard).not.toHaveBeenCalled();
+});
+
+it.each(["win32", "linux", undefined] as const)(
+  "uses the Host platform %s for driver guidance",
+  async (platform) => {
+    list.mockResolvedValueOnce({ canCreatePty: false, pairs: [] });
+    render(<VirtualSerialPairsPanel generation="11" platform={platform} />);
+    expect(
+      await screen.findByText(
+        platform === "win32"
+          ? en["virtualPairs.windowsHelp"]
+          : en["virtualPairs.unavailable"],
+      ),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: en["virtualPairs.create"] }),
+    ).toBeNull();
+  },
+);
+
 it("clears the old pair when rechecking fails", async () => {
   panel();
   list.mockRejectedValueOnce({ code: "INTERNAL" });

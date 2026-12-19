@@ -143,9 +143,26 @@ for (const { width, language, theme, words } of [
     await expect(dialog.getByRole("status")).toHaveText(
       words["virtualPairs.copied"],
     );
-    expect(
-      await page.evaluate(() => window.workbenchFixture.copiedLanInfo),
-    ).toEqual([pair.endpoints.join("\n")]);
+    const clipboard = () =>
+      page.evaluate(() => window.workbenchFixture.copiedLanInfo);
+    const expected = [pair.endpoints.join("\n")];
+    expect(await clipboard()).toEqual(expected);
+    for (const endpoint of pair.endpoints) {
+      const single = dialog.getByRole("button", {
+        name: words["virtualPairs.copyEndpoint"].replace("{port}", endpoint),
+        exact: true,
+      });
+      await single.press("Enter");
+      await expect(dialog.getByRole("status")).toHaveText(
+        words["virtualPairs.endpointCopied"].replace("{port}", endpoint),
+      );
+      await expect(single).toBeFocused();
+      expected.push(endpoint);
+      expect(await clipboard()).toEqual(expected);
+    }
+    await dialog.screenshot({
+      path: info.outputPath("virtual-ports-endpoint.png"),
+    });
     const reads = () =>
       page.evaluate(
         () =>
@@ -163,9 +180,7 @@ for (const { width, language, theme, words } of [
       words["virtualPairs.changed"],
     );
     await expect(refresh).toBeFocused();
-    expect(
-      await page.evaluate(() => window.workbenchFixture.copiedLanInfo),
-    ).toEqual([pair.endpoints.join("\n")]);
+    expect(await clipboard()).toEqual(expected);
     expect(await dialog.boundingBox()).toEqual(initial);
     await dialog.screenshot({
       path: info.outputPath("virtual-ports-changed.png"),
