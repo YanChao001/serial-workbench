@@ -100,7 +100,7 @@ macOS 候选 `0ddd1e80fc77e9f4d04261554ce5bbab1ed22a3b` 在两种架构各通过
 
 用 `pnpm test:ui e2e/browser/replay-transmit.spec.ts e2e/browser/replay-layout.spec.ts e2e/browser/capture-tail.spec.ts e2e/browser/broadcast-send.spec.ts --workers=1` 检查宽窄窗口、菜单按钮命中、范围和速率更新、源与目标权限变化、确认、关闭回放工具后在任务页查询和重开后恢复回执。独立环境进一步用接线设备和对应捕获样本核对实际方向、分段、限速、取消和换代，再按适用平台和正式安装候选取证。
 
-独立桌面按 [持续集成](../testing.md#持续集成) 运行 `replay-transmit` 原生预检。使用系统目录选择器取消后再选择封存的「示例录制」，核对直接的实时目标、TX 字节 `01 02 03` 和原录制第 1 条。变更速率后应清除旧预览，重新预览后才可确认。用独立 Raw 查询取证确认前零事件、确认后一次 TX 和相同 RX，复算源目录摘要，并从任务列表和重新打开的工具取回同一终态。收据为 `native-replay-transmit.json`。
+独立桌面按 [持续集成](../testing.md#持续集成) 运行 `replay-transmit` 原生预检。使用系统目录选择器取消后再选择封存的「示例录制」，核对取消时文件名为空、选中后显示目录名。两次预览均核对实时目标设备、会话 ID、代次、TX 字节 `01 02 03` 和原录制第 1 条。变更速率后应清除旧预览，重新预览后才可确认。用独立 Raw 查询取证确认前零事件、确认后一次 TX 和相同 RX，复算源目录摘要，并从任务列表和重新打开的工具取回同一终态。收据为 `native-replay-transmit.json`。
 
 候选 `72c5af76` 的四目标原生软件收据已独立核对。各目标的两个对话框均返回原窗口，三个字节一次接纳且无未知字节，任务回执和录制文件保全通过。独立接线设备、已知且获准的请求响应和测试时段待确认。待取得正式签名安装包。 [原生预检](https://github.com/YanChao001/serial-workbench/actions/runs/47010803575) · [Windows x64](https://github.com/YanChao001/serial-workbench/actions/runs/47010803575/artifacts/15674229692) · [Linux x64](https://github.com/YanChao001/serial-workbench/actions/runs/47010803575/artifacts/15673847437) · [macOS ARM64](https://github.com/YanChao001/serial-workbench/actions/runs/47010803575/artifacts/15675321185) · [macOS Intel](https://github.com/YanChao001/serial-workbench/actions/runs/47010803575/artifacts/15673952839)
 
