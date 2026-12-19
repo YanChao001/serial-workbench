@@ -123,7 +123,7 @@ async function openPush(page: Page, language: "zh" | "en", legacy = false) {
     (entry) => entry.actionId === previewId,
   );
   if (!action || !preview) throw new Error("Missing HTTP push actions");
-  expect(manifest.version).toBe("0.6.0");
+  expect(manifest.version).toBe("0.6.1");
   if (legacy) {
     manifest.version = "0.5.0";
     preview.inputSchema = JSON.parse(
@@ -604,6 +604,49 @@ test("permission denied before admission leaves the preview without a submission
   await expect(consent).toBeEnabled();
   await expect(panel.getByText(/Recent submissions/)).toHaveCount(0);
   await expect(panel.getByLabel("First event")).toHaveValue("1");
+});
+
+test("a zero-byte RX batch still needs consent and records delivery", async ({
+  page,
+}) => {
+  const panel = await openPush(page, "en");
+  const zero = { ...batch, byteCount: 0 };
+  await panel.getByLabel("HTTP endpoint").fill("http://127.0.0.1:8765/rx");
+  await panel.getByLabel("First event").fill("1");
+  await page.evaluate(
+    (result) => window.workbenchFixture.setFramingResult(result),
+    receipt("preview", "1", undefined, zero),
+  );
+  await panel.getByRole("button", { name: "Preview batch" }).click();
+  await expect(panel).toContainText("RX events: 1 · 0 B");
+  const send = panel.getByRole("button", { name: "Send RX batch" });
+  await expect(send).toBeDisabled();
+  expect((await pushCalls(page)).map((call) => call.actionId)).toEqual([
+    previewId,
+  ]);
+  await page.evaluate(
+    (result) => window.workbenchFixture.setFramingResult(result),
+    receipt("delivered"),
+  );
+  await panel.getByRole("checkbox").check();
+  await send.click();
+  await expect(panel).toContainText("Next event 3");
+  expect(await pushCalls(page)).toEqual([
+    expect.objectContaining({ actionId: previewId }),
+    expect.objectContaining({
+      actionId,
+      params: expect.objectContaining({ batch: zero }),
+    }),
+  ]);
+  await panel.getByText("Recent submissions (1)").click();
+  await panel
+    .getByRole("button", { name: "Export recent submissions (JSON)" })
+    .click();
+  expect(JSON.parse(await savedReceipts(page))).toMatchObject({
+    submissions: [
+      { rxCount: 1, byteCount: 0, outcome: "delivered", httpStatus: 204 },
+    ],
+  });
 });
 
 test("HTTP push requires consent per batch and advances only after delivery", async ({

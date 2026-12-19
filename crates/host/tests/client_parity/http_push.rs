@@ -1,4 +1,4 @@
-//! HTTP 推送只使用脚本创建的环回接收端及 Virtual Echo 的合成数据。
+//! HTTP 推送只使用脚本创建的环回接收端、合成报文和 Virtual Echo。
 use super::*;
 use crate::lan_route::open_virtual_echo;
 use local_example::{denied, install_local_archive, wait_for_rx};
@@ -9,7 +9,36 @@ const PREVIEW: &str = "swb.market.http-push.preview";
 const POST: &str = "swb.market.http-push.post";
 const PAYLOAD: &[u8] = b"SWB-HTTP-test";
 
-async fn exercise(fixture: &Fixture, url: String) {
+// 只向 Host 注入受控 ReadBlock。末条非空记录让测试确定前两条已入环，并验证预览上界。
+fn empty_messages() -> serial_workbench_host::device::TransportOpener {
+    let packets = std::sync::Mutex::new(["empty-a", "empty-b", "tail"].into_iter());
+    let probe = support::Probe {
+        read_source: Some(Box::new(move |_, wait| {
+            let packet = packets.lock().unwrap().next();
+            if packet.is_none() {
+                std::thread::sleep(wait);
+            }
+            let bytes: Arc<[u8]> = if packet == Some("tail") {
+                Arc::from([1])
+            } else {
+                Arc::from([])
+            };
+            Ok(ReadBlock {
+                message: packet.map(|name| MessageFragment {
+                    message_id: id(name),
+                    fragment_offset: 0.into(),
+                    message_length: (bytes.len() as u64).into(),
+                    message_type: "datagram".into(),
+                }),
+                bytes,
+            })
+        })),
+        ..support::Probe::default()
+    };
+    support::scripted_opener(Arc::new(probe), Arc::new(support::ManualClock(0.into())))
+}
+
+async fn exercise(fixture: &Fixture, url: &str, empty: bool) {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../.cache/plugin-sdk/examples/reference-http-push/http-push.zip");
     let bytes = std::fs::read(path).expect("Pack the HTTP Push example first");
@@ -24,6 +53,58 @@ async fn exercise(fixture: &Fixture, url: String) {
     let params = json!({"url":url,"startEventSeq":"1"});
     denied(fixture, &session, PREVIEW, params.clone()).await;
     target_access(fixture, &fixture.client, &session, "content.read", true).await;
+
+    let receiver = Target {
+        kind: "swb.market.http-push:receiver".try_into().unwrap(),
+        id: format!("{:x}", Sha256::digest(url.as_bytes()))
+            .as_str()
+            .try_into()
+            .unwrap(),
+        ..session.clone()
+    };
+    if empty {
+        let raw = fixture.client.connect_raw().await.unwrap();
+        let page = wait_for_rx(fixture, &raw, &session, 1).await;
+        let rx: Vec<_> = page
+            .events
+            .iter()
+            .filter_map(|event| match &event.payload {
+                RawPayload::Rx(data) => Some((event.event_seq, data)),
+                _ => None,
+            })
+            .collect();
+        let [(start, first), (_, second), (end, _)] = rx.as_slice() else {
+            panic!("Expected two empty messages and the excluded tail");
+        };
+        assert_eq!(first.message.as_ref().unwrap().message_id, id("empty-a"));
+        assert_eq!(second.message.as_ref().unwrap().message_id, id("empty-b"));
+        let preview = local_action(
+            fixture,
+            &session,
+            PACKAGE,
+            &digest,
+            PREVIEW,
+            json!({"url":url,"startEventSeq":start,"stopBefore":end}),
+        )
+        .await;
+        let preview = fixture.result_on_raw(&fixture.client, &raw, &preview).await;
+        assert_eq!(preview["outcome"], "preview");
+        assert_eq!(preview["attempts"], 0);
+        assert_eq!(preview["rxCount"], 2);
+        assert_eq!(preview["batch"]["byteCount"], 0);
+        assert_eq!(preview["batch"]["endEventSeq"], json!(end));
+        let post = json!({"url":url,"startEventSeq":start,"batch":preview["batch"]});
+        denied(fixture, &session, POST, post.clone()).await;
+        target_access(fixture, &fixture.client, &receiver, "http.push", true).await;
+        let posted = local_action(fixture, &session, PACKAGE, &digest, POST, post).await;
+        let delivered = fixture.result_on_raw(&fixture.client, &raw, &posted).await;
+        assert_eq!(delivered["outcome"], "delivered");
+        assert_eq!(delivered["attempts"], 1);
+        assert_eq!(delivered["status"], 204);
+        assert_eq!(delivered["rxCount"], 2);
+        assert_eq!(delivered["nextEventSeq"], json!(end));
+        return;
+    }
 
     target_access(fixture, &fixture.client, &session, "device.modify", true).await;
     let sent = fixture
@@ -69,14 +150,6 @@ async fn exercise(fixture: &Fixture, url: String) {
     target_access(fixture, &fixture.client, &session, "content.read", true).await;
     // Read access alone permits preview but not submitting the batch.
     denied(fixture, &session, POST, post.clone()).await;
-    let receiver = Target {
-        kind: "swb.market.http-push:receiver".try_into().unwrap(),
-        id: format!("{:x}", Sha256::digest(url.as_bytes()))
-            .as_str()
-            .try_into()
-            .unwrap(),
-        ..session.clone()
-    };
     target_access(fixture, &fixture.client, &receiver, "http.push", true).await;
     let mut redirected = post.clone();
     redirected["url"] = json!(format!("{url}/other"));
@@ -141,20 +214,29 @@ async fn host_http_push_virtual_rx() {
         .unwrap();
     assert_eq!(url, format!("http://127.0.0.1:{port}/rx"));
     assert_eq!(std::env::var("SWB_HTTP_PUSH_URL").unwrap(), url);
-    let fixture = Fixture::connected(
-        vec![
-            "plugins.manage".into(),
-            "metadata.read".into(),
-            "content.read".into(),
-        ],
-        serial_workbench_host::device::DeviceService::virtual_opener(),
-    )
-    .await;
-    let result = std::panic::AssertUnwindSafe(exercise(&fixture, url))
-        .catch_unwind()
+    // 独立配置隔离限流状态，原回显场景仍以 429 和禁止重发收尾。
+    for (opener, empty) in [
+        (empty_messages(), true),
+        (
+            serial_workbench_host::device::DeviceService::virtual_opener(),
+            false,
+        ),
+    ] {
+        let fixture = Fixture::connected(
+            vec![
+                "plugins.manage".into(),
+                "metadata.read".into(),
+                "content.read".into(),
+            ],
+            opener,
+        )
         .await;
-    fixture.finish().await;
-    if let Err(error) = result {
-        std::panic::resume_unwind(error);
+        let result = std::panic::AssertUnwindSafe(exercise(&fixture, &url, empty))
+            .catch_unwind()
+            .await;
+        fixture.finish().await;
+        if let Err(error) = result {
+            std::panic::resume_unwind(error);
+        }
     }
 }

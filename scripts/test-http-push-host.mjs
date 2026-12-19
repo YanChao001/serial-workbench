@@ -39,9 +39,9 @@ const server = createServer(async (request, response) => {
       key: request.headers["idempotency-key"],
       body: Buffer.concat(chunks),
     });
-    if (requests.length >= 3)
+    if (requests.length >= 4)
       response.writeHead(429, { "Retry-After": "60" }).end();
-    else response.writeHead(requests.length === 1 ? 503 : 204).end();
+    else response.writeHead(requests.length === 2 ? 503 : 204).end();
   } catch {
     requests.push(null);
     response.destroy();
@@ -85,14 +85,29 @@ try {
   await closed;
 }
 
-assert.equal(requests.length, 3);
-const [first, retry, limited] = requests;
-assert.ok(first);
+assert.equal(requests.length, 4);
+const [empty, first, retry, limited] = requests;
+for (const request of [empty, first]) {
+  assert.ok(request);
+  assert.equal(request.method, "POST");
+  assert.equal(request.path, "/rx");
+  assert.equal(
+    request.key,
+    createHash("sha256").update(request.body).digest("hex"),
+  );
+}
+const packets = JSON.parse(empty.body.toString("utf8")).events;
+assert.equal(packets.length, 2);
+assert.equal(BigInt(packets[1].eventSeq), BigInt(packets[0].eventSeq) + 1n);
+for (const packet of packets) {
+  assert.equal(packet.byteStart, "0");
+  assert.equal(packet.byteEnd, "0");
+  assert.equal(packet.bytesBase64, "");
+}
+console.log("HTTP push verified two empty RX messages at byte offset zero");
 assert.deepEqual(retry, first);
 assert.deepEqual(limited, first);
-assert.equal(first.method, "POST");
-assert.equal(first.path, "/rx");
-assert.equal(first.key, createHash("sha256").update(first.body).digest("hex"));
+
 const { events, instanceEpoch } = JSON.parse(first.body.toString("utf8"));
 assert.equal(typeof instanceEpoch, "string");
 assert.match(instanceEpoch, /^[0-9]+$/);

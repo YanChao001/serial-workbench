@@ -27,7 +27,7 @@ export function validBatch(value: unknown, start: string): value is PushBatch {
     !/^[0-9a-f]{64}$/.test(sha256) ||
     typeof byteCount !== "number" ||
     !Number.isInteger(byteCount) ||
-    byteCount < 1 ||
+    byteCount < 0 ||
     byteCount > maxBytes
   )
     return false;

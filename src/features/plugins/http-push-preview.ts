@@ -143,8 +143,7 @@ export async function findRxBatch(
       typeof rxCount !== "number" ||
       !Number.isInteger(rxCount) ||
       rxCount < 1 ||
-      BigInt(rxCount) > BigInt(batch.endEventSeq) - BigInt(cursor) ||
-      rxCount > batch.byteCount
+      BigInt(rxCount) > BigInt(batch.endEventSeq) - BigInt(cursor)
     )
       throw new Error("Invalid RX page");
     return {

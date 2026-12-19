@@ -109,6 +109,18 @@ it.each(Object.keys(origin))("rejects a mismatched %s", (key) => {
   ).toBeUndefined();
 });
 
+it.each([0, 1])(
+  "retains two RX events totalling %i bytes in the original receipt range",
+  (byteCount) => {
+    const batch = { ...range.batch, byteCount };
+    const history = receiptReport(origin, [{ ...failed, batch }]);
+    expect(savedBatches(history, origin)).toEqual({
+      pending: [{ ...range, batch }],
+      delivered: [],
+    });
+  },
+);
+
 it("rejects unbound, future, empty and oversized histories", () => {
   for (const input of [
     null,
@@ -127,7 +139,9 @@ it.each([
   { endEventSeq: range.start },
   { endEventSeq: "18446744073709551616" },
   { endEventSeq: "9007199254741010" },
-  { byteCount: 1 },
+  { byteCount: -1 },
+  { byteCount: 65537 },
+  { rxCount: 0 },
   { rxCount: 3 },
   { idempotencyKey: "bad" },
   { outcome: "failed", httpStatus: 204 },
