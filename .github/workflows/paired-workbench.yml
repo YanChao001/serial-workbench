@@ -132,10 +132,11 @@ jobs:
         run: node e2e/paired-workbench-acceptance.mjs "$FUT08_TARGET" "$FUT08_OUTPUT" --verify-native
 
       # 原生候选核对完成后再使用集成测试的 Cargo 特性图。
-      - name: 验证 Virtual Echo 连续三轮原始收发（AUTO-10）
+      - name: 验证 Virtual Echo 按住连发与三轮环回（IO-08、AUTO-10）
         shell: bash
         env:
           SWB_NODE_RUNTIME_TEST_ROOT: ${{ github.workspace }}/src-tauri/target/e2e/${{ matrix.target }}/debug
+          SWB_TEST_HOLD_SEND_OUTPUT: ${{ github.workspace }}/artifacts/hold-send
           SWB_TEST_LOOPBACK_OUTPUT: ${{ github.workspace }}/artifacts/loopback-series
         run: |
           pnpm build:web
@@ -144,8 +145,11 @@ jobs:
           fi
           cargo test --locked --target "$FUT08_TARGET" --target-dir src-tauri/target/e2e \
             -p serial-workbench-host --test capture_api_host \
-            loopback_series_browser::paired_browser_virtual_loopback_series \
-            -- --ignored --exact --test-threads=1
+            -- --ignored --exact --test-threads=1 \
+            hold_send_browser::paired_browser_held_send_settles_two_writes_and_stops_on_release \
+            loopback_series_browser::paired_browser_virtual_loopback_series
+          test -s "$SWB_TEST_HOLD_SEND_OUTPUT/host-receipt.json"
+          test -s "$SWB_TEST_HOLD_SEND_OUTPUT/browser-receipt.json"
           test -s "$SWB_TEST_LOOPBACK_OUTPUT/host-receipt.json"
           test -s "$SWB_TEST_LOOPBACK_OUTPUT/browser-receipt.json"
           test -s "$SWB_TEST_LOOPBACK_OUTPUT/preview.png"
@@ -163,6 +167,8 @@ jobs:
             artifacts/fut-08/paired/wire-metadata.json
             artifacts/fut-08/paired/failure-receipt.json
             artifacts/fut-08/native.json
+            artifacts/hold-send/host-receipt.json
+            artifacts/hold-send/browser-receipt.json
             artifacts/loopback-series/host-receipt.json
             artifacts/loopback-series/browser-receipt.json
             artifacts/loopback-series/preview.png

@@ -107,14 +107,14 @@ test("paired workbench uses four native targets and a Windows-only companion fro
   );
   assert.match(
     loopback,
-    /--test capture_api_host[\s\S]*?loopback_series_browser::paired_browser_virtual_loopback_series[\s\S]*?--ignored --exact/,
+    /--test capture_api_host\s+\\\s+-- --ignored --exact --test-threads=1\s+\\\s+hold_send_browser::paired_browser_held_send_settles_two_writes_and_stops_on_release\s+\\\s+loopback_series_browser::paired_browser_virtual_loopback_series/,
   );
-  const evidence = [
-    "host-receipt.json",
-    "browser-receipt.json",
-    "preview.png",
-    "summary.png",
-  ];
+  const receipts = ["host-receipt.json", "browser-receipt.json"];
+  for (const file of receipts)
+    assert.ok(
+      loopback.includes(`test -s "$SWB_TEST_HOLD_SEND_OUTPUT/${file}"`),
+    );
+  const evidence = [...receipts, "preview.png", "summary.png"];
   for (const file of evidence)
     assert.ok(loopback.includes(`test -s "$SWB_TEST_LOOPBACK_OUTPUT/${file}"`));
   const archived = [...acceptance.matchAll(/^ {12}(artifacts\/\S+)$/gm)].map(
@@ -127,6 +127,7 @@ test("paired workbench uses four native targets and a Windows-only companion fro
     "artifacts/fut-08/paired/wire-metadata.json",
     "artifacts/fut-08/paired/failure-receipt.json",
     "artifacts/fut-08/native.json",
+    ...receipts.map((file) => "artifacts/hold-send/" + file),
     ...evidence.map((file) => "artifacts/loopback-series/" + file),
   ]);
 });
