@@ -21,6 +21,21 @@ import {
   verifyRuntimeLibrarySources,
 } from "./node-runtime-library-source.mjs";
 
+// The signed Jammy index is dated 2026-11-14. The rolling pool removes superseded builds.
+const jammySnapshot = "https://snapshot.ubuntu.com/ubuntu/20261115T000000Z/";
+
+export function runtimeLibrarySource(library, artifact) {
+  const base =
+    library.id === "libatomic1-jammy-12.3.0-22.04.3"
+      ? jammySnapshot
+      : library.upstream.baseUrl;
+  return {
+    ...artifact,
+    name: artifact.filename.split("/").at(-1),
+    url: base + artifact.filename,
+  };
+}
+
 function validateSource(source) {
   const url = new URL(source.url);
   const official =
@@ -28,10 +43,9 @@ function validateSource(source) {
       /^\/download\/release\/v[0-9]+\.[0-9]+\.[0-9]+\/node-v[0-9]+\.[0-9]+\.[0-9]+-(?:win-x64\.zip|darwin-(?:arm64|x64)\.tar\.gz|linux-x64\.tar\.xz)$/.test(
         url.pathname,
       )) ||
-    (url.origin === "https://archive.ubuntu.com" &&
-      /^\/ubuntu\/pool\/main\/g\/gcc-12\/[A-Za-z0-9._~+-]+$/.test(
-        url.pathname,
-      ));
+    ["https://archive.ubuntu.com/ubuntu/", jammySnapshot].some(
+      (base) => url.href === base + "pool/main/g/gcc-12/" + source.name,
+    );
   if (
     !official ||
     url.username ||
@@ -251,11 +265,7 @@ export async function fetchNodeRuntimeSources({
       ...options,
       root,
       cacheDirectory: artifactDirectory,
-      source: {
-        ...artifact,
-        name: artifact.filename.split("/").at(-1),
-        url: library.upstream.baseUrl + artifact.filename,
-      },
+      source: runtimeLibrarySource(library, artifact),
     });
   return { archiveDirectory, artifactDirectory };
 }
