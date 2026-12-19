@@ -62,41 +62,137 @@ async function openSimulator(page: Page, language: "en" | "zh") {
   };
 }
 
+async function openWirelessMenu(page: Page) {
+  await page
+    .getByRole("button", { name: "Workspace menu", exact: true })
+    .press("ArrowDown");
+  await page
+    .getByRole("menuitem", { name: "Wireless serial" })
+    .press("ArrowRight");
+  await expect(page.getByText(en["workbench.wireless.spp"])).toBeVisible();
+}
+
+function mappedPort(deviceId: string) {
+  return {
+    ...device,
+    deviceId,
+    systemName: "COM11",
+    fingerprint: { transport: "serial", evidence: "unreliable" },
+  } as const;
+}
+
 test("wireless menu selects a mapped port or TCP without opening either", async ({
   page,
 }) => {
   await seedWorkbenchFixture(page, {
     device: builtinTcp,
-    secondDevice: {
-      ...device,
-      deviceId: "mapped",
-      systemName: "COM11",
-      fingerprint: { transport: "serial", evidence: "unreliable" },
-    },
+    openedCapabilities: builtinTcp.capabilities,
+    secondDevice: mappedPort("mapped"),
   });
   await page.goto("./#/");
+  const requests = () =>
+    page.evaluate(() => window.workbenchFixture.connectRequests);
   const choose = async (name: string) => {
-    await page
-      .getByRole("button", { name: "Workspace menu", exact: true })
-      .press("ArrowDown");
-    await page
-      .getByRole("menuitem", { name: "Wireless serial" })
-      .press("ArrowRight");
-    await expect(page.getByText(en["workbench.wireless.spp"])).toBeVisible();
+    await openWirelessMenu(page);
     await page.getByRole("menuitem", { name, exact: true }).press("Enter");
     await expect(page.locator(".workbench-device-select")).toBeFocused();
+    expect(await requests()).toEqual([]);
   };
   await choose("COM11");
   await expect(
     page.getByRole("button", { name: "Open COM11", exact: true }),
   ).toBeVisible();
   await choose("TCP passthrough");
+  const open = page.getByRole("button", {
+    name: "Open TCP connection",
+    exact: true,
+  });
+  const dialog = page.getByRole("dialog", {
+    name: en["tcpConnection.title"],
+    exact: true,
+  });
+  await open.press("Enter");
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  expect(await requests()).toEqual([]);
+
+  await open.press("Enter");
+  await dialog
+    .getByRole("textbox", { name: en["tcpConnection.remoteAddress"] })
+    .fill("127.0.0.1");
+  await dialog
+    .getByRole("textbox", { name: en["tcpConnection.port"] })
+    .fill("43210");
+  expect(await requests()).toEqual([]);
+  await dialog
+    .getByRole("button", { name: en["tcpConnection.connect"], exact: true })
+    .press("Enter");
+  await expect(dialog).toBeHidden();
+  expect(await requests()).toEqual([
+    {
+      deviceId: builtinTcp.deviceId,
+      params: expect.objectContaining({
+        transportParams: { role: "client", host: "127.0.0.1", port: 43210 },
+      }),
+    },
+  ]);
+});
+
+test("wireless menu distinguishes mapped ports with the same system name", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, {
+    device: mappedPort("mapped-a"),
+    secondDevice: mappedPort("mapped-b"),
+  });
+  await page.goto("./#/");
+  const selector = page.locator(".workbench-device-select");
+  const first = "COM11 · mapped-a";
+  const second = "COM11 · mapped-b";
+  await expect(selector).toHaveText(first);
   await expect(
-    page.getByRole("button", { name: "Open TCP connection", exact: true }),
+    page.getByRole("button", { name: `Open ${first}`, exact: true }),
   ).toBeVisible();
+  await openWirelessMenu(page);
+  const item = (name: string) =>
+    page.getByRole("menuitem", { name, exact: true });
+  await expect(item(first)).toBeInViewport();
+  await expect(item(second)).toBeInViewport();
+  await page.screenshot({
+    path: info.outputPath("wireless-duplicate-mapped-ports.png"),
+  });
+  await item(second).press("Enter");
+  await expect(selector).toBeFocused();
+  await expect(selector).toHaveText(second);
+  await expect(selector).toHaveAccessibleDescription(second);
+  await expect(selector).toHaveAttribute("title", second);
+  const fits = () =>
+    selector
+      .locator('[data-slot="select-value"]')
+      .evaluate((node) => node.scrollWidth <= node.clientWidth + 1);
+  await expect.poll(fits).toBe(true);
+  await page.setViewportSize({ width: 390, height: 740 });
+  await expect(selector).toBeInViewport();
+  await expect.poll(fits).toBe(true);
+  await expect(
+    page.getByRole("button", { name: "Workspace menu", exact: true }),
+  ).toBeInViewport();
+  await page.screenshot({
+    path: info.outputPath("wireless-selected-narrow.png"),
+  });
+  const open = page.getByRole("button", {
+    name: `Open ${second}`,
+    exact: true,
+  });
+  await expect(open).toBeEnabled();
   expect(
     await page.evaluate(() => window.workbenchFixture.connectRequests),
-  ).toHaveLength(0);
+  ).toEqual([]);
+  await open.press("Enter");
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.connectRequests))
+    .toEqual([expect.objectContaining({ deviceId: "mapped-b" })]);
 });
 
 test("Chinese wireless menu identifies the simulator before any connection", async ({

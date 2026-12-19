@@ -6,7 +6,11 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import type { Operation, SessionSnapshot } from "@serial-workbench/contracts";
+import type {
+  DeviceDescriptor,
+  Operation,
+  SessionSnapshot,
+} from "@serial-workbench/contracts";
 import { LOCALES, type Language } from "@/i18n/registry";
 import { createTranslator } from "@/i18n/translate";
 import type { HostContextValue } from "@/providers/host-context";
@@ -38,7 +42,11 @@ function leased(state: "active" | "revoking"): SessionSnapshot {
   };
 }
 
-function setup(initial: SessionSnapshot[], language: Language = "en") {
+function setup(
+  initial: SessionSnapshot[],
+  language: Language = "en",
+  devices: DeviceDescriptor[] = [],
+) {
   const t = createTranslator(LOCALES[language].messages);
   const memory: BroadcastMemory = new Map();
   const checkAction = vi.fn<HostContextValue["checkAction"]>(async (input) => ({
@@ -67,7 +75,7 @@ function setup(initial: SessionSnapshot[], language: Language = "en") {
         }),
       },
       waitForOperation,
-      state: { status: "ready", sessions, devices: [], catalog: actionCatalog },
+      state: { status: "ready", sessions, devices, catalog: actionCatalog },
       checkAction,
       invoke,
     } as unknown as HostContextValue;
@@ -115,6 +123,26 @@ it.each(["zh", "en"] as const)(
     expect(confirm).toBeDisabled();
   },
 );
+
+it("keeps matching port names distinct when a target temporarily stops accepting writes", () => {
+  const devices = [a, b].map(
+    ({ deviceId, capabilities }): DeviceDescriptor => ({
+      hostId: "host",
+      deviceId,
+      systemName: "COM11",
+      capabilities,
+      fingerprint: { transport: "serial", evidence: "unreliable" },
+    }),
+  );
+  const ui = setup([a, b], "en", devices);
+  expect(screen.getByText("COM11 · Port-A")).toBeVisible();
+  expect(screen.getByText("COM11 · Port-B")).toBeVisible();
+  fireEvent.click(ui.checkbox(b));
+  ui.update([b, { ...a, readOnly: true }]);
+  expect(ui.checkbox(b)).toBeChecked();
+  expect(screen.getByText("COM11 · Port-B")).toBeVisible();
+  expect(ui.invoke).not.toHaveBeenCalled();
+});
 
 it("blocks the entire selection while a port is configuring and uses its restored revision", async () => {
   const ui = setup([a, b]);

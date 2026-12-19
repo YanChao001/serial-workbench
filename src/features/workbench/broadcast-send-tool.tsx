@@ -20,6 +20,7 @@ import {
   type BroadcastDestination,
   type BroadcastRow,
 } from "./broadcast-send";
+import { deviceNames } from "./device-names";
 import { operationStateText } from "./operation-text";
 import { formatSerialLine } from "./serial-configuration";
 import { canWriteSession } from "./session-write";
@@ -61,14 +62,21 @@ export default function BroadcastSendTool({
   );
   const active = rows.some(broadcastActive);
   const connection = host.connection;
+  const labels = useMemo(() => {
+    const names = deviceNames(host.state.devices);
+    return new Map(
+      host.state.devices.map((device) => [
+        device.deviceId,
+        names.label(device),
+      ]),
+    );
+  }, [host.state.devices]);
   const candidates = host.state.sessions
     .filter(canWriteSession)
     .map((session) => ({
       key: JSON.stringify([session.sessionId, session.sessionEpoch]),
       session,
-      name:
-        host.state.devices.find(({ deviceId }) => deviceId === session.deviceId)
-          ?.systemName ?? session.deviceId,
+      name: labels.get(session.deviceId) ?? session.deviceId,
     }));
   const picked = candidates.filter(({ key }) => selected.includes(key));
   const selectionChanged = picked.length !== selected.length;

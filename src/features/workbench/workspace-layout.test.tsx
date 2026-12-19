@@ -543,8 +543,15 @@ it.each([
     });
     expect(unavailable).toHaveAttribute("aria-disabled", "true");
     expect(unavailable).toHaveAttribute("data-state", "checked");
-    for (const candidate of screen.getAllByRole("option", { name: "COM5" }))
-      expect(candidate).toHaveAttribute("data-state", "unchecked");
+    const candidates =
+      mismatch === "ambiguous port name"
+        ? ["COM5 · current-com5", "COM5 · second-com5"]
+        : ["COM5"];
+    for (const name of candidates)
+      expect(screen.getByRole("option", { name })).toHaveAttribute(
+        "data-state",
+        "unchecked",
+      );
     expect(adapter.open).not.toHaveBeenCalled();
     expect(adapter.send).not.toHaveBeenCalled();
   },
