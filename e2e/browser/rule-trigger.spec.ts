@@ -537,6 +537,92 @@ test("a stop during admission waits for and cancels only the returned operation"
   await expect(status).toContainText("Host confirmed that the task stopped.");
 });
 
+for (const { language, granted, runInBackground, width } of [
+  { language: "zh", granted: true, runInBackground: false, width: 390 },
+  { language: "en", granted: false, runInBackground: true, width: 1240 },
+] as const) {
+  test(`desktop notification self-check respects permission and background mode (${language})`, async ({
+    page,
+  }, info) => {
+    const t = language === "zh" ? zhCN : en;
+    await page.setViewportSize({ width, height: 780 });
+    await seedWorkbenchFixture(page, {
+      language,
+      sharedSettings: { runInBackground },
+    });
+    await page.addInitScript((allowed) => {
+      class TestNotification {
+        static permission = allowed ? "granted" : "denied";
+        static requests = 0;
+        static sent: unknown[] = [];
+
+        static requestPermission() {
+          TestNotification.requests++;
+          return Promise.resolve(TestNotification.permission);
+        }
+
+        constructor(title: string, options: NotificationOptions) {
+          TestNotification.sent.push({ title, body: options.body });
+        }
+      }
+      Object.defineProperty(window, "Notification", {
+        value: TestNotification,
+      });
+    }, granted);
+    const probe = () =>
+      page.evaluate(() => {
+        const { requests, sent } =
+          window.Notification as typeof Notification & {
+            requests: number;
+            sent: unknown[];
+          };
+        return { requests, sent };
+      });
+    await page.goto("./#/settings?focus=notifications");
+    const row = page.locator("#settings-notifications");
+    const background = page.getByRole("switch", {
+      name: t["desktop.background"],
+      exact: true,
+    });
+    const send = row.getByRole("button", {
+      name: t["desktop.testNotification"],
+      exact: true,
+    });
+    await expect(row).toBeFocused();
+    await expect(background).toBeChecked({ checked: runInBackground });
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("tooltip")).toContainText(
+      t["desktop.notificationsDescription"],
+    );
+    await page.keyboard.press("Tab");
+    await expect(send).toBeFocused();
+    await expect(send).toBeInViewport({ ratio: 1 });
+    expect(await probe()).toEqual({ requests: 0, sent: [] });
+    if (language === "zh") {
+      await page.screenshot({
+        path: info.outputPath("notifications-zh-390.png"),
+      });
+    }
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByText(
+        granted
+          ? t["desktop.notificationRequested"]
+          : t["desktop.notificationDenied"],
+        { exact: true },
+      ),
+    ).toBeVisible();
+    expect(await probe()).toEqual({
+      requests: granted ? 0 : 1,
+      sent: granted
+        ? [{ title: t["shell.title"], body: t["desktop.testNotificationBody"] }]
+        : [],
+    });
+    await expect(background).toBeChecked({ checked: runInBackground });
+    await expect(send).toBeFocused();
+  });
+}
+
 test("turning off background mode from settings keeps the local result and skips the tray request", async ({
   page,
 }) => {
