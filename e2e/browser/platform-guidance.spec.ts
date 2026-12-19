@@ -342,9 +342,6 @@ for (const [language, port, system] of [
     expect(
       await page.evaluate(() => window.workbenchFixture.connectCalls),
     ).toEqual(["device"]);
-    // Simulate restoring access on the device host while the dialog is open.
-    if (system === "macos")
-      await page.evaluate(() => window.workbenchFixture.clearConnectFailure());
     const details = dialog.getByRole("button", {
       name: text.details,
       exact: true,
@@ -366,61 +363,67 @@ for (const [language, port, system] of [
       name: text.retryOpen,
       exact: true,
     });
-    if (system === "macos") {
-      await retry.focus();
-      await expect(retry).toBeFocused();
-      expect(
-        await page.evaluate(() => ({
-          calls: window.workbenchFixture.connectCalls,
-          readers: window.workbenchFixture.rawSubscriptions,
-        })),
-      ).toEqual({ calls: ["device"], readers: [] });
-      await page.keyboard.press("Enter");
-      await expect(
-        dialog.getByText(text.connected, { exact: true }),
-      ).toBeVisible();
-      await expect(dialog).not.toContainText(text.cause);
-      await expect(retry).toHaveCount(0);
-      await expect(details).toHaveCount(0);
+    const attempts = ["device"];
+    if (system !== "macos") {
+      await retry.click();
+      attempts.push("device");
+      await expect
+        .poll(() => page.evaluate(() => window.workbenchFixture.connectCalls))
+        .toEqual(attempts);
+      await expect(retry).toBeEnabled();
+      await expect(dialog).toContainText(text.cause);
       await dialog.press("Escape");
       await expect(dialog).toHaveCount(0);
-      await expect(failureAction).toHaveCount(0);
-      await expect
-        .poll(() =>
-          page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
-        )
-        .toBe(1);
-      const rx = workbenchStreamItems().find(
-        (item) => item.kind === "source" && item.event.kind === "rx",
-      );
-      if (rx?.kind !== "source") throw new Error("Missing RX sample");
-      rx.event.eventSeq = "1";
-      expect(
-        await page.evaluate<number, unknown>(
-          (item) => window.workbenchFixture.emitRaw([item]),
-          rx,
-        ),
-      ).toBe(1);
-      await expect(
-        page
-          .getByRole("log")
-          .locator('[data-direction="rx"] .workbench-payload'),
-      ).toContainText("OK");
-      expect(
-        await page.evaluate(() => ({
-          calls: window.workbenchFixture.connectCalls,
-          sent: window.workbenchFixture.sentBytes,
-        })),
-      ).toEqual({ calls: ["device", "device"], sent: [] });
-      return;
+      await expect(failureAction).toBeFocused();
+      await refreshFromDevicePicker(page, text.chooseDevice);
+      await failureAction.click();
+      await expect(dialog).toContainText(text.cause);
     }
-    await retry.click();
-    await expect
-      .poll(() => page.evaluate(() => window.workbenchFixture.connectCalls))
-      .toEqual(["device", "device"]);
+
+    // Restoring access must not open the device until the user retries.
+    await page.evaluate(() => window.workbenchFixture.clearConnectFailure());
+    await retry.focus();
+    await expect(retry).toBeFocused();
+    expect(
+      await page.evaluate(() => ({
+        calls: window.workbenchFixture.connectCalls,
+        readers: window.workbenchFixture.rawSubscriptions,
+      })),
+    ).toEqual({ calls: attempts, readers: [] });
+    await page.keyboard.press("Enter");
+    await expect(
+      dialog.getByText(text.connected, { exact: true }),
+    ).toBeVisible();
+    await expect(dialog).not.toContainText(text.cause);
+    await expect(retry).toHaveCount(0);
+    await expect(details).toHaveCount(0);
     await dialog.press("Escape");
     await expect(dialog).toHaveCount(0);
-    await expect(failureAction).toBeFocused();
-    await refreshFromDevicePicker(page, text.chooseDevice);
+    await expect(failureAction).toHaveCount(0);
+    await expect
+      .poll(() =>
+        page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+      )
+      .toBe(1);
+    const rx = workbenchStreamItems().find(
+      (item) => item.kind === "source" && item.event.kind === "rx",
+    );
+    if (rx?.kind !== "source") throw new Error("Missing RX sample");
+    rx.event.eventSeq = "1";
+    expect(
+      await page.evaluate<number, unknown>(
+        (item) => window.workbenchFixture.emitRaw([item]),
+        rx,
+      ),
+    ).toBe(1);
+    await expect(
+      page.getByRole("log").locator('[data-direction="rx"] .workbench-payload'),
+    ).toContainText("OK");
+    expect(
+      await page.evaluate(() => ({
+        calls: window.workbenchFixture.connectCalls,
+        sent: window.workbenchFixture.sentBytes,
+      })),
+    ).toEqual({ calls: [...attempts, "device"], sent: [] });
   });
 }

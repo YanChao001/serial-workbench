@@ -17,7 +17,7 @@ import type { FramingSummary, SlaveSummary } from "./parser-summary";
 import { OptionsSelect } from "@/components/options-select";
 import { useEncodingDetection } from "@/hooks/use-encoding-detection";
 import { ENCODING_NAMES } from "@/lib/text-encoding";
-import { sameJsonValue } from "./workspace-model";
+import { sameOpenDevice } from "./workspace-model";
 import { retainedGapBytes, type GapBytes } from "./gap-bytes";
 import { receiveEncodingSample } from "./encoding-sample";
 import { Button } from "@/components/ui/button";
@@ -469,13 +469,7 @@ export function DiagnosticPanel({
   const sameOpenTarget =
     (!catalog ||
       (!catalog.stale && openTarget?.device?.hostId === catalog.hostId)) &&
-    initialOpenDevice?.hostId === openTarget?.device?.hostId &&
-    initialOpenDevice?.deviceId === openTarget?.device?.deviceId &&
-    initialOpenDevice?.systemName === openTarget?.device?.systemName &&
-    sameJsonValue(
-      initialOpenDevice?.fingerprint,
-      openTarget?.device?.fingerprint,
-    );
+    sameOpenDevice(initialOpenDevice, openTarget?.device);
   const showRetry = retryingOpen
     ? sameOpenTarget && (!!openError || focusedSession?.state !== "open")
     : (mode === "disconnect" && disconnected) ||

@@ -22,6 +22,7 @@ import {
 import { defaults } from "@serial-workbench/contracts";
 import type {
   ActivitySummary,
+  DeviceDescriptor,
   ObjectRef,
   SerialConfiguration,
   Operation,
@@ -130,6 +131,7 @@ import {
   reconcileWorkspaceTabs,
   restorePanelHeight,
   sameJsonValue,
+  sameOpenDevice,
   sameWorkspace,
   type PanelLayout,
   withPanelHeight,
@@ -394,7 +396,7 @@ export type WorkbenchToolContext = {
   workspaceChart?: WorkspaceDocument["views"][number]["chart"];
   session?: SessionSnapshot;
   configuration: SerialConfiguration;
-  connectionDevice?: import("@serial-workbench/contracts").DeviceDescriptor;
+  connectionDevice?: DeviceDescriptor;
   configurationKey: string;
   configurationDisabled?: boolean;
   templateConnection?: SessionTemplateConnection;
@@ -471,6 +473,7 @@ export type WorkbenchToolContext = {
   onRevealChartSource?: ChartSourceReveal;
 };
 type WorkbenchActionFailure = Omit<WorkbenchFailure, "message"> & {
+  failedDevice?: DeviceDescriptor;
   rfc2217?: Rfc2217OpenDiagnostic;
 };
 
@@ -851,7 +854,14 @@ export function WorkspaceLayout({
         message: formatError?.({ code: error.code }) ?? labels.unavailable,
       }
     : undefined;
-  const [openError, setOpenError] = useState(false);
+  const openError =
+    error?.failedDevice &&
+    sameOpenDevice(
+      error.failedDevice,
+      state.devices.find((item) => item.deviceId === error.deviceId),
+    )
+      ? failure
+      : undefined;
   const lanConnection = host.connection?.lanRoute ? host.connection : undefined;
   const lanFollowScope =
     lanConnection &&
@@ -1053,8 +1063,8 @@ export function WorkspaceLayout({
       : undefined;
   const transportForm = transportFormFor(promptDevice);
   const promptFailure =
-    openError && promptDevice && failure?.deviceId === promptDevice.deviceId
-      ? failure
+    promptDevice && openError?.deviceId === promptDevice.deviceId
+      ? openError
       : undefined;
   const TransportParameters = transportForm?.form ?? PluginTransportParameters;
   const portPlatform = host.connection?.localHostPlatform;
@@ -2112,7 +2122,7 @@ export function WorkspaceLayout({
   function actionError(
     reason: unknown,
     module: UserLogModule,
-    failedDeviceId?: string,
+    failedDevice?: DeviceDescriptor,
   ): WorkbenchActionFailure {
     return {
       code: nativeErrorCode(reason),
@@ -2121,9 +2131,9 @@ export function WorkspaceLayout({
       occurrence: ++lastFailure.current,
       module,
       eventKey: operationFailureEventKey(reason),
-      deviceId: failedDeviceId,
-      context: state.devices.find((value) => value.deviceId === failedDeviceId)
-        ?.systemName,
+      failedDevice,
+      deviceId: failedDevice?.deviceId,
+      context: failedDevice?.systemName,
     };
   }
   async function open(
@@ -2178,7 +2188,6 @@ export function WorkspaceLayout({
     pending.current.add(controller);
     setOpening(deviceId);
     setError(undefined);
-    setOpenError(true);
     const configurationKey = configurationKeyFor(deviceId);
     const configurationEdit =
       configurationEdits.current.get(configurationKey) ?? 0;
@@ -2241,8 +2250,7 @@ export function WorkspaceLayout({
         !signal.aborted &&
         (!startup || startup.scope === activeStartupScope.current)
       ) {
-        setOpenError(true);
-        setError(actionError(reason, "connection", deviceId));
+        setError(actionError(reason, "connection", device));
       }
     } finally {
       pending.current.delete(controller);
@@ -2261,7 +2269,6 @@ export function WorkspaceLayout({
       await action(controller.signal);
     } catch (reason) {
       if (!controller.signal.aborted && (ownsFeedback?.() ?? true)) {
-        setOpenError(false);
         setError(actionError(reason, module));
       }
     } finally {
@@ -2402,7 +2409,7 @@ export function WorkspaceLayout({
       fallbackId;
   const device = state.devices.find((value) => value.deviceId === deviceId);
   const selectedOpenFailure =
-    openError && failure?.deviceId === deviceId ? failure : undefined;
+    openError?.deviceId === deviceId ? openError : undefined;
   function openSessionForDevice(id: string) {
     return state.sessions.find(
       (value) => value.deviceId === id && value.state === "open",
@@ -5082,11 +5089,7 @@ export function WorkspaceLayout({
                     setDialog(null);
                   }),
                 openError:
-                  dialog === "diagnostics"
-                    ? selectedOpenFailure
-                    : openError
-                      ? failure
-                      : undefined,
+                  dialog === "diagnostics" ? selectedOpenFailure : openError,
                 onInspectBytes:
                   session && !isReplay && !isCapture
                     ? () => {

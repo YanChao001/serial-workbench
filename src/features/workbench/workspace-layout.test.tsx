@@ -1955,6 +1955,50 @@ function connectionDiagnostic(adapter: WorkbenchHost) {
   return { layout, diagnostics, content };
 }
 
+it("does not offer a failed open on a replacement behind the same port ID", async () => {
+  const adapter = host();
+  const port = {
+    ...adapter.state.devices[0]!,
+    systemName: "COM14",
+    fingerprint: {
+      transport: "serial",
+      evidence: "serialNumber",
+      serialNumber: "A",
+    } as const,
+  };
+  adapter.state.devices = [port];
+  adapter.state.sessions = [];
+  const connect = vi
+    .fn<WorkbenchHost["open"]>()
+    .mockRejectedValue(
+      new HostRequestError({
+        code: "ACCESS_DENIED",
+        message: "Access denied",
+        retryable: false,
+      }),
+    );
+  adapter.trustedConnect = connect;
+  const { content } = connectionDiagnostic(adapter);
+  const user = userEvent.setup();
+  const view = render(content());
+  const inspect = { name: en["workbench.diagnostics.openFailure"] };
+  await user.click(screen.getByRole("button", { name: "Open COM14" }));
+  await screen.findByRole("button", inspect);
+  adapter.state.devices = [{ ...port, manufacturer: "Updated metadata" }];
+  view.rerender(content());
+  expect(screen.getByRole("button", inspect)).toBeEnabled();
+  adapter.state.devices = [
+    { ...port, fingerprint: { ...port.fingerprint, serialNumber: "B" } },
+  ];
+  view.rerender(content());
+  expect(screen.queryByRole("button", inspect)).toBeNull();
+  expect(connect).toHaveBeenCalledOnce();
+  expect(adapter.send).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "Open COM14" }));
+  await screen.findByRole("button", inspect);
+  expect(connect).toHaveBeenCalledTimes(2);
+});
+
 it.each([
   ["linux", ["linuxPermissions", "linuxGroup"]],
   ["darwin", ["macosRelease", "macosAccessory"]],
