@@ -4161,7 +4161,7 @@ export const zhCN = {
   "workbench.tools.windowsRelease":
     "仅在确认自己的终端或串口应用正使用同一端口时，关闭该应用后重试。",
   "workbench.tools.windowsDriver":
-    "设备状态报告驱动错误时，先识别硬件，再通过 Windows Update 或该硬件厂商的正式驱动处理。",
+    "若有驱动错误，先核对设备型号。在 Windows 11 打开「Windows 更新 → 高级选项 → 可选更新」，选择匹配的驱动，或从设备厂商获取。",
   "workbench.tools.macos": "macOS",
   "workbench.tools.macosHardware":
     "打开系统信息，在 USB 中检查硬件是否被识别，再在工作台选择它当前的 /dev/cu.* 设备。",
@@ -4169,10 +4169,10 @@ export const zhCN = {
     "使用 Apple Silicon 笔记本且 macOS 出现配件批准提示时，先解锁 Mac 并允许当前连接的配件。",
   "workbench.tools.macosRelease": "确认自己的其他串口应用已释放该设备后重试。",
   "workbench.tools.macosDriver":
-    "按设备厂商说明确认是否需要驱动。macOS 提示扩展被阻止时，在「系统设置」→「隐私与安全性」核对并允许对应扩展。",
+    "先确认设备是否需要驱动。若扩展被阻止，请在「系统设置」核对厂商和扩展。macOS 15 及以上打开「通用 → 登录项与扩展」，较早版本查看「隐私与安全性」。",
   "workbench.tools.linux": "Linux",
   "workbench.tools.linuxPermissions":
-    "在设备所在电脑上，运行 ls -l <设备路径> 查看串口读写权限和所属组。再以运行 Host 的账号执行 id -nG，核对组列表。",
+    "在设备所在电脑上，用实际端口路径替换示例中的 /dev/ttyUSB0，运行 ls -l /dev/ttyUSB0 查看权限和所属组。再以运行 Host 的账号执行 id -nG 核对组列表。",
   "workbench.tools.linuxGroup":
     "常见串口组有 dialout 和 uucp。需要调整权限时，请管理员按发行版规则为该账号授权，待新权限对 Host 生效后重试。",
   "workbench.tools.linuxMissing":
