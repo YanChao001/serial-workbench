@@ -1,0 +1,66 @@
+import { useState } from "react";
+import { useI18n } from "@/providers/i18n";
+
+type FrameCursorProps = {
+  min: number;
+  max: number;
+  value: number;
+  readout: string;
+  onSelect: (value: number) => void;
+} & ({ mode: "field"; locked: boolean } | { mode: "range"; origin?: string });
+
+export function ChartFrameCursor(props: FrameCursorProps) {
+  const { t } = useI18n();
+  const { min, max, value, readout, onSelect } = props;
+  const [focused, setFocused] = useState(false);
+  const locked = props.mode === "field" && props.locked;
+  // 键盘移动时由滑块报读完整数值。通过图形或翻页选择时由下方文本报读。
+  const live = focused && !locked ? "off" : "polite";
+  return (
+    <>
+      <label className="grid gap-1">
+        {t("workbench.fieldChart.cursor")}
+        <input
+          type="range"
+          min={min}
+          max={max}
+          value={value}
+          disabled={locked}
+          aria-valuetext={readout}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          onChange={(event) => onSelect(event.currentTarget.valueAsNumber)}
+          onPointerUp={(event) => {
+            if (props.mode === "field")
+              onSelect(event.currentTarget.valueAsNumber);
+          }}
+          onKeyDown={(event) => {
+            if (
+              props.mode === "field" &&
+              event.key === "Enter" &&
+              !event.nativeEvent.isComposing
+            )
+              onSelect(value);
+          }}
+        />
+      </label>
+      {locked && (
+        <p className="text-muted-foreground">
+          {t("workbench.fieldChart.selectionLocked")}
+        </p>
+      )}
+      {props.mode === "range" ? (
+        <div className="grid gap-1 break-words tabular-nums" aria-live={live}>
+          <span>{readout}</span>
+          {props.origin && (
+            <span className="text-muted-foreground">{props.origin}</span>
+          )}
+        </div>
+      ) : (
+        <p role="status" aria-live={live} className="wrap-anywhere">
+          {readout}
+        </p>
+      )}
+    </>
+  );
+}

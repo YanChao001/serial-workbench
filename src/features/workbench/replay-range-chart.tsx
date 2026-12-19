@@ -1,4 +1,5 @@
 import { selectPlotFrame } from "@/lib/chart-selection";
+import { ChartFrameCursor } from "./chart-frame-cursor";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -273,39 +274,29 @@ function RangePlot({
         />
         {plot}
       </svg>
-      <label className="grid gap-1">
-        {t("workbench.fieldChart.cursor")}
-        <input
-          type="range"
-          min={windowStart}
-          max={end - 1}
-          value={cursor}
-          aria-valuetext={t("workbench.fieldChart.frame", {
-            value: cursor + 1,
-          })}
-          onChange={(event) => setCursor(event.currentTarget.valueAsNumber)}
-        />
-      </label>
-      <div className="grid gap-1 break-words tabular-nums" aria-live="polite">
-        <span>
-          {t("workbench.fieldChart.frame", {
-            value: format.format(cursor + 1),
-          })}{" "}
-          · {input.field} ·{" "}
-          {Number.isFinite(value)
+      <ChartFrameCursor
+        mode="range"
+        min={windowStart}
+        max={end - 1}
+        value={cursor}
+        onSelect={setCursor}
+        readout={[
+          t("workbench.fieldChart.frame", { value: format.format(cursor + 1) }),
+          input.field,
+          Number.isFinite(value)
             ? reading(value)
-            : t("workbench.fieldChart.gap")}
-        </span>
-        {first > 0n && (
-          <span className="text-muted-foreground">
-            {t("workbench.fieldChart.rangeOrigin", {
-              records: first === last ? String(first) : `${first}–${last}`,
-              start: String(begin),
-              end: String(begin + BigInt(input.width)),
-            })}
-          </span>
-        )}
-      </div>
+            : t("workbench.fieldChart.gap"),
+        ].join(" · ")}
+        origin={
+          first > 0n
+            ? t("workbench.fieldChart.rangeOrigin", {
+                records: first === last ? String(first) : `${first}–${last}`,
+                start: String(begin),
+                end: String(begin + BigInt(input.width)),
+              })
+            : undefined
+        }
+      />
     </div>
   );
 }

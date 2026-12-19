@@ -1,4 +1,5 @@
 import { selectPlotFrame } from "@/lib/chart-selection";
+import { ChartFrameCursor } from "./chart-frame-cursor";
 import { useId, useMemo, useRef, useState, type FormEvent } from "react";
 import type { SessionSnapshot } from "@serial-workbench/contracts";
 import { OptionsSelect } from "@/components/options-select";
@@ -227,6 +228,28 @@ export function FieldChart({
     (reading) => reading.id === paired?.id,
   );
   const yValue = active && paired ? chartValue(active, paired.id) : undefined;
+  const cursorValues = [
+    t("workbench.fieldChart.frame", { value: selected + 1 }),
+  ];
+  if (paired) {
+    cursorValues.push(
+      t("workbench.fieldChart.xValue", { value: displayedValue }),
+      t("workbench.fieldChart.yValue", {
+        value:
+          yValue === undefined
+            ? t("workbench.fieldChart.gap")
+            : `${yReading!.value}${paired.unit ? " " + paired.unit : ""}`,
+      }),
+    );
+  } else cursorValues.push(displayedValue);
+  if (activeReading?.calibration && activeReading.rawValue !== undefined) {
+    cursorValues.push(
+      t("workbench.fields.calibrationOrigin", {
+        revision: activeReading.calibration.revision,
+        raw: activeReading.rawValue,
+      }),
+    );
+  }
   const yReveal =
     active && yReading && onRevealSource
       ? fieldChartSelection(active, yReading)
@@ -491,61 +514,15 @@ export function FieldChart({
                 ) : null}
               </svg>
             )}
-            <label className="grid gap-1">
-              {t("workbench.fieldChart.cursor")}
-              <input
-                type="range"
-                min={start + 1}
-                max={entries.length}
-                value={selected + 1}
-                aria-valuetext={t("workbench.fieldChart.frame", {
-                  value: selected + 1,
-                })}
-                onChange={(event) =>
-                  select(event.currentTarget.valueAsNumber - 1)
-                }
-                disabled={selectionLocked}
-                onPointerUp={(event) =>
-                  select(event.currentTarget.valueAsNumber - 1)
-                }
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") select(selected);
-                }}
-              />
-            </label>
-            {selectionLocked ? (
-              <p className="text-muted-foreground">
-                {t("workbench.fieldChart.selectionLocked")}
-              </p>
-            ) : null}
-            <p role="status" className="wrap-anywhere">
-              {t("workbench.fieldChart.frame", { value: selected + 1 })}
-              {" · "}
-              {paired
-                ? t("workbench.fieldChart.xValue", { value: displayedValue })
-                : displayedValue}
-              {paired ? (
-                <>
-                  {" · "}
-                  {t("workbench.fieldChart.yValue", {
-                    value:
-                      yValue === undefined
-                        ? t("workbench.fieldChart.gap")
-                        : `${yReading!.value}${paired.unit ? " " + paired.unit : ""}`,
-                  })}
-                </>
-              ) : null}
-              {activeReading?.calibration &&
-              activeReading.rawValue !== undefined ? (
-                <>
-                  {" · "}
-                  {t("workbench.fields.calibrationOrigin", {
-                    revision: activeReading.calibration.revision,
-                    raw: activeReading.rawValue,
-                  })}
-                </>
-              ) : null}
-            </p>
+            <ChartFrameCursor
+              mode="field"
+              min={start + 1}
+              max={entries.length}
+              value={selected + 1}
+              readout={cursorValues.join(" · ")}
+              locked={selectionLocked}
+              onSelect={(position) => select(position - 1)}
+            />
             {!paired ? (
               <details>
                 <summary className="cursor-pointer">

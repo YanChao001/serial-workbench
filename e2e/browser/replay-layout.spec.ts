@@ -400,10 +400,16 @@ test("replay chart traces a compacted and filtered field to both original captur
     position,
   );
   await expect(cursor).toHaveValue("15");
+  const readout = chart.getByRole("status");
   await cursor.press("End");
-  await expect(chart.getByRole("status")).toContainText("45 V");
+  await expect(readout).toHaveAttribute("aria-live", "off");
+  await expect(readout).toHaveText("Frame 46 · 45 V");
+  await expect(cursor).toHaveAttribute("aria-valuetext", "Frame 46 · 45 V");
   for (let move = 0; move < 14; move++) await cursor.press("ArrowLeft");
-  await expect(chart.getByRole("status")).toHaveText("Frame 32 · 16 V");
+  await expect(readout).toHaveText("Frame 32 · 16 V");
+  await expect(cursor).toHaveAttribute("aria-valuetext", "Frame 32 · 16 V");
+  await cursor.press("Tab");
+  await expect(readout).toHaveAttribute("aria-live", "polite");
   await expect(chart.getByRole("listitem")).toHaveText([
     /Event 51 · Bytes \[162, 163\) · Capture record 39.*00/,
     /Event 52 · Bytes \[163, 164\) · Capture record 40.*20/,
@@ -559,7 +565,9 @@ test("replay chart traces a compacted and filtered field to both original captur
   const lastPoint = xy.locator("circle").last();
   await cursor.press("Home");
   await checkChartSelection(lastPoint, () => expect(cursor).toHaveValue("15"));
-  await expect(chart.getByRole("status")).toHaveText("Frame 46 · X 45 V · Y 0");
+  const xyReading = "Frame 46 · X 45 V · Y 0";
+  await expect(readout).toHaveText(xyReading);
+  await expect(cursor).toHaveAttribute("aria-valuetext", xyReading);
   await expect(
     chart.getByRole("button", { name: "Show Y field bytes" }),
   ).toBeVisible();
