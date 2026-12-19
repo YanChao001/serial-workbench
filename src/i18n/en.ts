@@ -2207,6 +2207,8 @@ export const en = {
   "workbench.firmware.tab": "Firmware",
   "workbench.firmware.device": "Target",
   "workbench.firmware.recipe": "Flash tool",
+  "workbench.firmware.reselect":
+    "Previous recipe unavailable. Choose a flash tool.",
   "workbench.firmware.file": "Choose firmware",
   "workbench.firmware.fileLabel": "Firmware file",
   "workbench.firmware.offset": "Write offset",
@@ -2222,7 +2224,7 @@ export const en = {
     "Choose an offset aligned to a {size}-byte sector and a nonempty image that fits the tool range.",
   "workbench.firmware.review": "Review flash",
   "workbench.firmware.warning":
-    "Flashing erases the range below and temporarily disconnects {device}.",
+    "{tool} ({recipe}) will erase the range below and temporarily disconnect {device}. Firmware size is {bytes} bytes.",
   "workbench.firmware.start": "Start flash",
   "workbench.firmware.cancelFlash": "Cancel flash",
   "workbench.firmware.cancelPending": "Waiting for flashing to stop…",

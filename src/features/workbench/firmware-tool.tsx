@@ -267,6 +267,20 @@ export function FirmwareTool({
   );
 }
 
+function recipeKey(
+  recipe: Pick<SerialToolRecipeSummary, "packageId" | "recipeId">,
+) {
+  return JSON.stringify([recipe.packageId, recipe.recipeId]);
+}
+
+function recipeName({ packageId, recipeId }: SerialToolRecipeSummary) {
+  return packageId + " / " + recipeId.slice(packageId.length + 1);
+}
+
+function toolLabel(recipe: SerialToolRecipeSummary) {
+  return recipe.displayName + " " + recipe.toolVersion;
+}
+
 function FirmwareForm({
   t,
   generation,
@@ -286,7 +300,9 @@ function FirmwareForm({
   const [refresh, setRefresh] = useState(0);
   const [list, setList] = useState<SerialToolRecipeList>();
   const [listError, setListError] = useState<string>();
-  const [recipeId, setRecipeId] = useState(initialSelection?.recipeId ?? "");
+  const [selected, setSelected] = useState(
+    initialSelection ? recipeKey(initialSelection) : "",
+  );
   const [address, setAddress] = useState(
     formatFlashAddress(initialSelection?.offset ?? 0),
   );
@@ -315,9 +331,9 @@ function FirmwareForm({
     };
   }, [generation, hostId, refresh, sessionEpoch, sessionId]);
 
-  const recipe =
-    list?.recipes.find((item) => item.recipeId === recipeId) ??
-    list?.recipes[0];
+  const recipe = selected
+    ? list?.recipes.find((item) => recipeKey(item) === selected)
+    : list?.recipes[0];
   const range =
     recipe && file ? firmwareRange(recipe, address, file.length) : undefined;
 
@@ -354,7 +370,7 @@ function FirmwareForm({
 
   if (!list && !listError)
     return <p role="status">{t("workbench.firmware.loading")}</p>;
-  if (!recipe || listError)
+  if (!list?.recipes.length || listError)
     return (
       <div className="grid gap-2">
         <p role="status">
@@ -381,6 +397,11 @@ function FirmwareForm({
       </div>
     );
 
+  const counts = new Map<string, number>();
+  for (const item of list.recipes) {
+    const name = toolLabel(item);
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
   return (
     <div className="grid min-w-0 gap-3">
       <div className="workbench-form-fields">
@@ -392,39 +413,63 @@ function FirmwareForm({
         </div>
         <div className="workbench-form-row">
           <label htmlFor={id}>{t("workbench.firmware.recipe")}</label>
-          <Select value={recipe.recipeId} onValueChange={setRecipeId}>
-            <SelectTrigger id={id} className="w-full">
-              <SelectValue />
+          <Select
+            value={recipe ? recipeKey(recipe) : ""}
+            onValueChange={(key) => {
+              if (!key) return;
+              if (!recipe) setAddress(formatFlashAddress(0));
+              setSelected(key);
+            }}
+          >
+            <SelectTrigger
+              id={id}
+              className="w-full"
+              aria-describedby={!recipe ? id + "-unavailable" : undefined}
+            >
+              <SelectValue placeholder="—" />
             </SelectTrigger>
             <SelectContent>
-              {list?.recipes.map((item) => (
-                <SelectItem key={item.recipeId} value={item.recipeId}>
-                  {item.displayName} {item.toolVersion}
+              {list.recipes.map((item) => (
+                <SelectItem key={recipeKey(item)} value={recipeKey(item)}>
+                  {toolLabel(item)}
+                  {counts.get(toolLabel(item)) !== 1 &&
+                    " · " + recipeName(item)}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </div>
       </div>
-      <FirmwareReview
-        t={t}
-        filePicker={filePicker}
-        address={
-          recipe.acceptsOffset
-            ? {
-                label: t("workbench.firmware.offset"),
-                value: address,
-                onChange: setAddress,
-              }
-            : undefined
-        }
-        range={range && { start: range.offset, end: range.end }}
-        invalidRange={t("workbench.firmware.invalidRange", {
-          size: String(recipe.sectorSize),
-        })}
-        description={t("workbench.firmware.warning", { device: deviceName })}
-        start={submit}
-      />
+      {!recipe ? (
+        <p role="status" id={id + "-unavailable"}>
+          {t("workbench.firmware.reselect")}
+        </p>
+      ) : (
+        <FirmwareReview
+          t={t}
+          filePicker={filePicker}
+          address={
+            recipe.acceptsOffset
+              ? {
+                  label: t("workbench.firmware.offset"),
+                  value: address,
+                  onChange: setAddress,
+                }
+              : undefined
+          }
+          range={range && { start: range.offset, end: range.end }}
+          invalidRange={t("workbench.firmware.invalidRange", {
+            size: String(recipe.sectorSize),
+          })}
+          description={t("workbench.firmware.warning", {
+            device: deviceName,
+            tool: recipe.toolId + " " + recipe.toolVersion,
+            recipe: recipeName(recipe),
+            bytes: file?.length ?? "",
+          })}
+          start={submit}
+        />
+      )}
     </div>
   );
 }
