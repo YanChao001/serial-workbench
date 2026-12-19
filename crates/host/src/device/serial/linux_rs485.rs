@@ -24,14 +24,37 @@ impl SerialRs485 {
     }
 }
 
-#[cfg(target_os = "linux")]
-pub(super) fn read(fd: std::os::fd::RawFd) -> Option<DriverRs485> {
+fn query(
+    mut ioctl: impl FnMut(&mut SerialRs485) -> std::io::Result<()>,
+) -> std::io::Result<Option<DriverRs485>> {
     let mut settings = SerialRs485::default();
-    // SAFETY: the port owns fd throughout the call. The kernel writes eight u32 words.
-    if unsafe { libc::ioctl(fd, libc::TIOCGRS485 as _, &mut settings) } != 0 {
-        return None;
+    if let Err(error) = ioctl(&mut settings) {
+        if error.kind() != std::io::ErrorKind::Interrupted {
+            return Err(error);
+        }
+        // Retry once without delaying cancellation on repeated signals.
+        settings = SerialRs485::default();
+        ioctl(&mut settings)?;
     }
-    settings.active()
+    Ok(settings.active())
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn read(fd: std::os::fd::RawFd) -> BackendResult<Option<DriverRs485>> {
+    let result = query(|settings| {
+        // SAFETY: the port owns fd throughout the call. The kernel writes eight u32 words.
+        if unsafe { libc::ioctl(fd, libc::TIOCGRS485 as _, settings as *mut SerialRs485) } < 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        Ok(())
+    });
+    match result {
+        Ok(settings) => Ok(settings),
+        Err(error) => match error.raw_os_error() {
+            Some(libc::ENOTTY | libc::EOPNOTSUPP) => Ok(None),
+            code => Err(super::unix::os_error(code.unwrap_or(libc::EIO))),
+        },
+    }
 }
 
 pub(super) fn apply(caps: &mut TransportCapabilities, settings: Option<DriverRs485>) {
@@ -44,6 +67,45 @@ pub(super) fn apply(caps: &mut TransportCapabilities, settings: Option<DriverRs4
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn retries_an_interrupted_query_once_but_never_assumes_failed_reads_are_inactive() {
+        use std::io::ErrorKind::{Interrupted, PermissionDenied};
+        let mut calls = 0;
+        let active = query(|settings| {
+            calls += 1;
+            if calls == 1 {
+                settings.flags = 0x201;
+                return Err(Interrupted.into());
+            }
+            assert_eq!(settings.flags, 0);
+            settings.flags = 1;
+            Ok(())
+        })
+        .unwrap()
+        .unwrap();
+        assert!(!active.rs422);
+        assert_eq!(calls, 2);
+        for (kind, expected) in [(Interrupted, 2), (PermissionDenied, 1)] {
+            let mut calls = 0;
+            let error = query(|_| {
+                calls += 1;
+                Err(kind.into())
+            })
+            .unwrap_err();
+            assert_eq!(error.kind(), kind);
+            assert_eq!(calls, expected);
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn unsupported_ioctl_and_bad_descriptor_are_distinct() {
+        use std::os::fd::AsRawFd;
+        let file = std::fs::File::open("/dev/null").unwrap();
+        assert!(read(file.as_raw_fd()).unwrap().is_none());
+        assert_eq!(read(-1).unwrap_err().error.code, "BACKEND_DISCONNECTED");
+    }
 
     #[test]
     fn disabled_or_unsupported_ports_keep_existing_capabilities() {
