@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-fn os_error(errno: i32) -> BackendError {
+pub(super) fn os_error(errno: i32) -> BackendError {
     let code = match errno {
         libc::ENOENT => "DEVICE_NOT_FOUND",
         libc::EIO | libc::ENODEV | libc::ENXIO | libc::EBADF => "BACKEND_DISCONNECTED",
@@ -153,7 +153,10 @@ pub(super) fn open(
     };
     #[cfg(target_os = "linux")]
     if !clear_exclusive {
-        super::linux_rs485::apply(&mut port.capabilities, super::linux_rs485::read(fd));
+        // The snapshot is optional for ordinary I/O. RTS changes require a fresh read below.
+        if let Ok(settings) = super::linux_rs485::read(fd) {
+            super::linux_rs485::apply(&mut port.capabilities, settings);
+        }
     }
     let application = super::NativePort::configure(&mut port, config)?;
     super::require_applied(&application)?;
@@ -168,7 +171,7 @@ impl UnixPort {
     #[cfg(target_os = "linux")]
     fn require_free_rts(&self) -> BackendResult<()> {
         if self.capabilities.driver_rs485.is_some()
-            || super::linux_rs485::read(self.fd()?).is_some()
+            || super::linux_rs485::read(self.fd()?)?.is_some()
         {
             return Err(
                 HostError::new("CONTROL_CONFLICT", "Driver manages serial direction").into(),

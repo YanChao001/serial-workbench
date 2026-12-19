@@ -10,6 +10,9 @@ pub(super) fn validate(snapshot: &SessionSnapshot) -> HostResult<()> {
             "RS-485 requires RTS and drain",
         ));
     }
+    if snapshot.capabilities.driver_rs485.is_some() {
+        return Err(HostError::new("CONTROL_CONFLICT", "Driver owns RTS"));
+    }
     Ok(())
 }
 

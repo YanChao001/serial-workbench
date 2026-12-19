@@ -189,7 +189,7 @@ M5 的市场包 `swb.reference.send-preprocess` 在现有会话查询下提供 J
 
 ### RS-485 单次换向（LINE-09）
 
-Linux 原生端口取得独占权后，用 [TIOCGRS485](https://docs.kernel.org/driver-api/serial/serial-rs485.html) 读取已有方向配置。驱动报告已启用时，会话能力带 `driverRs485` 快照并撤下手动 RTS。Host 拒绝单次软件换向、直接置 RTS 和 RTS/CTS 流控，原生端在操作线路前复核。正常写入仍交给驱动。快照记录打开时的设置，不能推断实际总线时序。新代次重新读取。未报告或不支持查询时不推断硬件模式，保持原有操作。此入口不写驱动参数。
+Linux 原生端口取得独占权后，用 [TIOCGRS485](https://docs.kernel.org/driver-api/serial/serial-rs485.html) 读取已有方向配置。驱动报告已启用时，会话能力带 `driverRs485` 快照并撤下手动 RTS。Host 拒绝单次软件换向、直接置 RTS 和 RTS/CTS 流控，原生端在操作线路前复核。正常写入仍交给驱动。快照记录打开时的设置，不能推断实际总线时序。新代次重新读取。打开时的查询失败不阻止普通收发。操作 RTS 或启用 RTS/CTS 前，若快照未显示驱动接管，原生端须重新查询。仅在报告未启用或明确不支持查询（`ENOTTY`、`EOPNOTSUPP`）时放行。中断只重试一次，仍失败则返回原生错误。此入口不写驱动参数。
 
 已签名的只读插件视图严格校验会话字段。桌面和配对浏览器向视图发送快照时保留 `rts: false`，省略工作台专用的 `driverRs485`，保留 Host 原快照。扩展会话字段时用已发包复验首屏和续读。
 

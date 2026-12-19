@@ -49,7 +49,7 @@ impl Transport for ControlTransport {
             semantics: TransportSemantics::Stream,
             configuration: !self.0.configuration_unsupported.load(Ordering::SeqCst),
             dtr: true,
-            rts: !driver && !self.0.rts_unsupported.load(Ordering::SeqCst),
+            rts: !self.0.rts_unsupported.load(Ordering::SeqCst),
             finite_break: true,
             queue_status: true,
             drain: !self.0.drain_unsupported.load(Ordering::SeqCst),

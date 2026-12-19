@@ -20,15 +20,23 @@ fn tx(tx_rts: bool, before: &str, after: &str) -> Value {
 
 #[tokio::test]
 async fn driver_direction_reserves_rts_without_blocking_ordinary_writes() {
+    check_driver_direction(false, "UNSUPPORTED_CAPABILITY").await;
+    check_driver_direction(true, "CONTROL_CONFLICT").await;
+}
+
+async fn check_driver_direction(rts: bool, expected_error: &str) {
     let (h, probe) = control_harness().await;
     probe.driver_direction.store(true, Ordering::SeqCst);
+    probe.rts_unsupported.store(!rts, Ordering::SeqCst);
     let target = h.open("driver-direction").await;
     let snapshot = h.host.devices().snapshot(&target).await.unwrap();
     assert_eq!(snapshot.capabilities.driver_rs485.unwrap().before_ms, 7);
-    assert!(!snapshot.capabilities.rts);
+    assert_eq!(snapshot.capabilities.rts, rts);
     let manual = h.call(&target, "session.tx", tx(true, "0", "0"));
     let error = h.host.invoke(&h.actor, manual).await.unwrap_err();
-    assert_eq!(error.code, "UNSUPPORTED_CAPABILITY");
+    assert_eq!(error.code, expected_error);
+    assert_eq!(probe.writes.load(Ordering::SeqCst), 0);
+    assert!(probe.turnaround.lock().unwrap().is_empty());
     let line = h
         .action(
             &target,
