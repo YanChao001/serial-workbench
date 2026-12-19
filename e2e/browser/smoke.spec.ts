@@ -240,6 +240,15 @@ test("shortcut edits reject conflicts and survive a reload", async ({
 }) => {
   await page.goto("./#/settings");
   await expect(page.getByRole("main")).toBeVisible();
+  const quick = page
+    .locator(".app-title-bar")
+    .getByRole("button", { name: "Quick actions", exact: true });
+  const tooltip = page.getByRole("tooltip");
+  await expect(quick).toHaveAttribute("aria-keyshortcuts", /^Control\+K$/i);
+  await quick.hover();
+  await expect(tooltip).toContainText("Ctrl+K");
+  await page.mouse.move(640, 400);
+  await expect(tooltip).toBeHidden();
   await page.keyboard.press("F1");
   const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
   const change = help.getByRole("button", {
@@ -282,6 +291,18 @@ test("shortcut edits reject conflicts and survive a reload", async ({
   await save.click();
   await expect(change).toBeFocused();
   await page.keyboard.press("Escape");
+  await expect(help).toBeHidden();
+  await expect(quick).toHaveAttribute(
+    "aria-keyshortcuts",
+    /^Control\+Shift\+Y$/i,
+  );
+  await quick.hover();
+  await expect(tooltip).toContainText("Ctrl+Shift+Y");
+  await expect(tooltip).not.toContainText("Ctrl+K");
+  await page.screenshot({
+    path: test.info().outputPath("quick-actions-rebound.png"),
+  });
+  await page.mouse.move(640, 400);
   await page.keyboard.press("Control+Shift+y");
   const palette = page.getByRole("dialog", { name: "Quick actions" });
   await expect(palette.getByRole("combobox")).toBeFocused();
@@ -289,6 +310,47 @@ test("shortcut edits reject conflicts and survive a reload", async ({
   await expect(page.getByRole("main")).toBeVisible();
   await page.keyboard.press("Control+Shift+y");
   await expect(palette.getByRole("combobox")).toBeFocused();
+});
+
+test("the title bar advertises Escape only while the rebound fullscreen command is active", async ({
+  page,
+}, info) => {
+  await page.goto("./#/settings");
+  const title = page.locator(".app-title-bar");
+  const enter = title.getByRole("button", {
+    name: "Immersive fullscreen",
+    exact: true,
+  });
+  await expect(enter).toHaveAttribute("aria-keyshortcuts", "F11");
+  await page.keyboard.press("F1");
+  const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  const name = "Change shortcut for Immersive fullscreen";
+  const binding = "Control+Shift+F7";
+  await help.getByRole("button", { name }).click();
+  await help.getByRole("textbox", { name }).press(binding);
+  await help.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(help.getByRole("button", { name })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(help).toBeHidden();
+  await expect(enter).toHaveAttribute("aria-keyshortcuts", binding);
+  await enter.hover();
+  const tooltip = page.getByRole("tooltip");
+  await expect(tooltip).toContainText("Ctrl+Shift+F7");
+  await expect(tooltip).not.toContainText(/F11|Esc/);
+  await page.screenshot({ path: info.outputPath("fullscreen-rebound.png") });
+  await page.mouse.move(640, 400);
+  await page.keyboard.press(binding);
+  const shell = page.locator(".app-shell");
+  await expect(shell).toHaveClass(/app-shell-immersive/);
+  await page.mouse.move(640, 1);
+  const exit = title.getByRole("button", {
+    name: "Exit fullscreen",
+    exact: true,
+  });
+  await expect(exit).toHaveAttribute("aria-keyshortcuts", binding + " Escape");
+  await page.keyboard.press("Escape");
+  await expect(shell).not.toHaveClass(/app-shell-immersive/);
+  await expect(enter).toHaveAttribute("aria-keyshortcuts", binding);
 });
 
 test("view shortcuts reserve their keys outside the workbench and persist edits", async ({

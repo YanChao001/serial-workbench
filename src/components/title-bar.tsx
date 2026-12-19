@@ -46,7 +46,8 @@ import { useI18n } from "@/providers/i18n";
 import { isMacOS } from "@/lib/platform";
 import { useSettings } from "@/providers/settings";
 import { useCommands } from "@/providers/commands";
-import { formatShortcut } from "@/commands/shortcuts";
+import { ariaShortcut, formatShortcut } from "@/commands/shortcuts";
+import { commandAvailable } from "@/commands/types";
 import { isTauri, isWindowMaximized, onWindowResized } from "@/lib/tauri";
 import { cn } from "@/lib/utils";
 
@@ -72,7 +73,19 @@ export function TitleBar() {
   const { t, language } = useI18n();
   const { settings } = useSettings();
   const { theme } = useThemeSwitch();
-  const { execute, aboutOpen, setAboutOpen, fullscreen } = useCommands();
+  const { commands, execute, aboutOpen, setAboutOpen, fullscreen } =
+    useCommands();
+  function shortcutFor(id: string) {
+    const command = commands.find((item) => item.id === id);
+    return command && commandAvailable(command)
+      ? command.shortcuts?.[0]
+      : undefined;
+  }
+  const quickActions = shortcutFor("command-palette");
+  const toggle = shortcutFor("toggle-fullscreen");
+  const fullscreenLabel = t(
+    fullscreen ? "title.exitFullscreen" : "title.fullscreen",
+  );
   const mac = isMacOS();
 
   const native = isTauri();
@@ -276,6 +289,7 @@ export function TitleBar() {
               size="icon"
               className="app-title-icon-button rounded-none"
               aria-label={t("commands.open")}
+              aria-keyshortcuts={quickActions && ariaShortcut(quickActions)}
               onClick={() => void execute("command-palette")}
             >
               <SearchIcon className="size-4" />
@@ -283,9 +297,11 @@ export function TitleBar() {
           </TooltipTrigger>
           <TooltipContent side="bottom">
             {t("commands.open")}
-            <kbd className="font-mono opacity-75">
-              {formatShortcut({ key: "k", primary: true })}
-            </kbd>
+            {quickActions && (
+              <kbd className="font-mono opacity-75">
+                {formatShortcut(quickActions)}
+              </kbd>
+            )}
           </TooltipContent>
         </Tooltip>
         <Tooltip disableHoverableContent>
@@ -325,17 +341,17 @@ export function TitleBar() {
             </TooltipContent>
           </Tooltip>
         )}
-        {
+        {toggle && (
           <Tooltip disableHoverableContent>
             <TooltipTrigger asChild>
               <Button
                 variant="ghost"
                 size="icon"
                 className="app-title-icon-button rounded-none"
-                aria-label={t(
-                  fullscreen ? "title.exitFullscreen" : "title.fullscreen",
-                )}
-                aria-keyshortcuts="F11 Escape"
+                aria-label={fullscreenLabel}
+                aria-keyshortcuts={
+                  ariaShortcut(toggle) + (fullscreen ? " Escape" : "")
+                }
                 onClick={() => void execute("toggle-fullscreen")}
               >
                 {fullscreen ? (
@@ -346,10 +362,19 @@ export function TitleBar() {
               </Button>
             </TooltipTrigger>
             <TooltipContent side="bottom">
-              {t("title.fullscreenHint")}
+              {fullscreen ? (
+                t("title.fullscreenHint", { key: formatShortcut(toggle) })
+              ) : (
+                <>
+                  {fullscreenLabel}
+                  <kbd className="font-mono opacity-75">
+                    {formatShortcut(toggle)}
+                  </kbd>
+                </>
+              )}
             </TooltipContent>
           </Tooltip>
-        }
+        )}
 
         {native && !mac ? (
           <>

@@ -152,6 +152,18 @@ describe("TitleBar 窗口订阅", () => {
     expect(quitApp).toHaveBeenCalledOnce();
   });
 
+  it("declares only the active title bar shortcuts outside fullscreen", async () => {
+    vi.mocked(onWindowResized).mockResolvedValue(vi.fn());
+    renderTitleBar();
+    await act(async () => {});
+    expect(
+      screen.getByRole("button", { name: "title.fullscreen" }),
+    ).toHaveAttribute("aria-keyshortcuts", "F11");
+    expect(
+      screen.getByRole("button", { name: "commands.open" }),
+    ).toHaveAttribute("aria-keyshortcuts", "Control+K");
+  });
+
   it("keeps File, View and Help menus without the unused Edit menu", () => {
     vi.mocked(onWindowResized).mockResolvedValue(vi.fn());
     renderTitleBar();
