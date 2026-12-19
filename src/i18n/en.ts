@@ -4816,6 +4816,13 @@ export const en = {
   "workbench.guide.symbolsProblem": "Firmware crash decoder",
   "httpPush.title": "HTTP push",
   "httpPush.url": "HTTP endpoint",
+  "httpPush.freeze": "Use current end",
+  "httpPush.readingCursor": "Reading the session cursor…",
+  "httpPush.frozen": "Range ends before event {next}. Preview again to send.",
+  "httpPush.cursorError":
+    "Could not read the session cursor. Range unchanged. Check access and retry.",
+  "httpPush.span":
+    "Remaining range spans {count} event numbers. Only RX data is sent.",
   "httpPush.stopBefore": "Stop before event (optional)",
   "httpPush.atEnd":
     "At the end of the range. Change the range to preview more events.",

@@ -246,10 +246,63 @@ test("an older preview action still works without range controls", async ({
 }) => {
   const panel = await openPush(page, "en", true);
   await expect(panel.getByLabel("Stop before event")).toHaveCount(0);
+  await expect(
+    panel.getByRole("button", { name: "Use current end" }),
+  ).toHaveCount(0);
   await panel.getByLabel("HTTP endpoint").fill("http://127.0.0.1:8765/rx");
   await panel.getByRole("button", { name: "Preview batch" }).click();
   await expect(panel.getByRole("checkbox")).toBeEnabled();
   expect((await pushCalls(page))[0]!.params).not.toHaveProperty("stopBefore");
+});
+
+test("freeze the current session end without reading a batch or carrying over consent", async ({
+  page,
+}) => {
+  const panel = await openPush(page, "en");
+  await panel.getByLabel("HTTP endpoint").fill("http://127.0.0.1:8765/rx");
+  const end = panel.getByLabel("Stop before event");
+  const freeze = panel.getByRole("button", { name: "Use current end" });
+  const preview = panel.getByRole("button", { name: "Preview batch" });
+  const consent = panel.getByRole("checkbox");
+  await freeze.click();
+  await expect(end).toHaveValue("1");
+  await expect(preview).toBeDisabled();
+  expect(await pushCalls(page)).toHaveLength(0);
+  await page.evaluate(() => {
+    window.workbenchFixture.automationCursorPosition = "9007199254740993";
+  });
+  await freeze.click();
+  await expect(end).toHaveValue("9007199254740994");
+  await expect(panel).toContainText(
+    "Remaining range spans 9007199254740993 event numbers",
+  );
+  await preview.click();
+  await consent.check();
+  await page.evaluate(() => {
+    window.workbenchFixture.automationCursorPosition = "8";
+    window.workbenchFixture.automationCursorScope = "raw:other:1";
+  });
+  await freeze.click();
+  await expect(panel).toContainText("Range unchanged");
+  await expect(end).toHaveValue("9007199254740994");
+  await expect(consent).not.toBeChecked();
+  await consent.check();
+  await page.evaluate(() => {
+    window.workbenchFixture.automationCursorScope = undefined;
+  });
+  await freeze.click();
+  await expect(end).toHaveValue("9");
+  await expect(consent).toBeDisabled();
+  await expect(consent).not.toBeChecked();
+  expect(await pushCalls(page)).toHaveLength(1);
+  await page.evaluate(() => {
+    window.workbenchFixture.automationCursorPosition = "11";
+  });
+  await preview.click();
+  await expect(consent).toBeEnabled();
+  expect((await pushCalls(page)).at(-1)).toMatchObject({
+    params: { stopBefore: "9" },
+  });
 });
 
 test("the exclusive end bounds the preview and stops the cursor after delivery", async ({

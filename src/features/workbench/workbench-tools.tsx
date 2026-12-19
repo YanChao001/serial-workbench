@@ -1,3 +1,4 @@
+import { readNextEventSeq } from "@/lib/host-stream-cursor";
 import {
   lazy,
   Suspense,
@@ -64,7 +65,6 @@ import type { CommandSequenceDraft } from "./command-sequence-tool";
 import {
   builtinCommandSequenceAction,
   commandSequenceAction,
-  readSequenceCursor,
   readWritableAutomationSession,
   verifyAutomationSession,
 } from "./sequence-workbench-model";
@@ -963,7 +963,7 @@ export function WorkbenchTools({
                             signal,
                           )
                         : session;
-                    const startEventSeq = await readSequenceCursor(
+                    const startEventSeq = await readNextEventSeq(
                       connection,
                       access.target,
                       signal,
@@ -1048,7 +1048,7 @@ export function WorkbenchTools({
                   invoke: host.invoke,
                   checkAction: host.checkAction,
                   async prepare(definition, signal, actionId) {
-                    const startEventSeq = await readSequenceCursor(
+                    const startEventSeq = await readNextEventSeq(
                       connection,
                       access.target,
                       signal,
@@ -1075,7 +1075,7 @@ export function WorkbenchTools({
           ? {
               ...access,
               async readCursor(signal: AbortSignal, mode?: "upload") {
-                const cursor = await readSequenceCursor(
+                const cursor = await readNextEventSeq(
                   connection,
                   access.target,
                   signal,
@@ -1116,7 +1116,7 @@ export function WorkbenchTools({
                     invoke: host.invoke,
                     cancel: cursorAccess.cancel,
                     async prepareCase(definition, signal) {
-                      const startEventSeq = await readSequenceCursor(
+                      const startEventSeq = await readNextEventSeq(
                         connection,
                         cursorAccess.target,
                         signal,

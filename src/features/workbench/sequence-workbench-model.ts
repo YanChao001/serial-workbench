@@ -1,14 +1,12 @@
 import {
   ContractValidationError,
-  parseReply,
   type Operation,
   type SessionSnapshot,
   type Target,
 } from "@serial-workbench/contracts";
 import { requireNoWriteConflict } from "./session-write";
 import { validateSourceRange } from "../../../packages/contracts/src/generated/validators.mjs";
-import { HostRequestError } from "@serial-workbench/host-client";
-import { matchesSessionOperation, sameTarget } from "@/lib/host-target";
+import { matchesSessionOperation } from "@/lib/host-target";
 import type { HostConnection } from "@/lib/host-client";
 import { readVerifiedFile } from "@/lib/host-reader";
 import { isRecord } from "@/lib/settings-model";
@@ -55,43 +53,6 @@ export function sameSequence(operation: Operation, target: Target) {
       operation.actionId === commandSequenceAction) &&
     matchesSessionOperation(operation, target)
   );
-}
-
-export async function readSequenceCursor(
-  connection: HostConnection,
-  target: Target,
-  signal: AbortSignal,
-) {
-  const reply = parseReply(
-    await connection.transport.rawRequest(
-      {
-        method: "action.query",
-        params: connection.buildQuery("stream.cursor", target),
-      },
-      signal,
-    ),
-  );
-  signal.throwIfAborted();
-  if (!reply.ok) throw new HostRequestError(reply.error);
-  if (
-    !("kind" in reply.result) ||
-    reply.result.kind !== "stream_cursor" ||
-    target.kind !== "session" ||
-    !sameTarget(reply.result.value.target, target) ||
-    connection.attachment.hostId !== target.hostId ||
-    reply.result.value.cursor.hostId !== target.hostId ||
-    reply.result.value.cursor.instanceEpoch !==
-      connection.attachment.instanceEpoch ||
-    reply.result.value.cursor.scopeId !==
-      ["raw", target.sessionId, target.sessionEpoch].join(":")
-  )
-    throw new ContractValidationError(
-      "Sequence cursor belongs to another session",
-    );
-  const next = BigInt(reply.result.value.cursor.position) + 1n;
-  if (next > 18_446_744_073_709_551_615n)
-    throw new ContractValidationError("Sequence cursor is exhausted");
-  return String(next);
 }
 
 // 自动化动作声明了 device.modify，Host 在动作接纳时检查独占，不区分规则的具体效果。

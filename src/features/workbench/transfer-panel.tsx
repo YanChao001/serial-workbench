@@ -1,3 +1,4 @@
+import { readNextEventSeq } from "@/lib/host-stream-cursor";
 import { lazy, Suspense, useMemo } from "react";
 import { defaults, type Operation } from "@serial-workbench/contracts";
 import type { HostContextValue } from "@/providers/host-context";
@@ -7,7 +8,6 @@ import { nativeErrorText } from "@/lib/native-error";
 import { isTauri } from "@/lib/tauri";
 import type { WorkbenchToolContext } from "./workspace-layout";
 import { useWorkbenchToolAccess } from "./use-workbench-tool-access";
-import { readSequenceCursor } from "./sequence-workbench-model";
 import { operationText } from "./operation-text";
 import { canWriteSession } from "./session-write";
 import { sendWaitMs } from "./send-wait";
@@ -126,7 +126,7 @@ export default function TransferPanel({
   const streamWriteDisabled = writeDisabled || streamDisabled;
   const readCursor = (signal: AbortSignal) =>
     connection && target
-      ? readSequenceCursor(connection, target, signal)
+      ? readNextEventSeq(connection, target, signal)
       : Promise.reject(new Error("SESSION_NOT_OPEN"));
   const nativeProtocol: FileProtocolProps | undefined =
     connection && !host.browserFile

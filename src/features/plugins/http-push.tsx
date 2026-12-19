@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/select";
 import { saveTextExport } from "@/lib/tauri";
 import { useToolAction } from "../workbench/transfer-capture-actions";
+import { readNextEventSeq } from "@/lib/host-stream-cursor";
 import { parseU64 } from "@/lib/u64";
 import { isRecord } from "@/lib/settings-model";
 import { useI18n } from "@/providers/i18n";
@@ -250,7 +251,9 @@ function PushForm({
   const [stopBefore, setStopBefore] = useState("");
   const [retries, setRetries] = useState("0");
   const [confirmed, confirm] = useState(false);
-  const [pendingAction, setPendingAction] = useState<"preview" | "post">();
+  const [pendingAction, setPendingAction] = useState<
+    "cursor" | "preview" | "post"
+  >();
   const busy = !!pendingAction;
   const [preview, setPreview] = useState<RxPreview>();
   const [page, setPage] = useState(1);
@@ -317,6 +320,32 @@ function PushForm({
     setPreview(undefined);
     confirm(false);
     setMessage("");
+  }
+  async function freezeRange() {
+    if (!host.connection || pending.current) return;
+    const owner = new AbortController();
+    pending.current = owner;
+    confirm(false);
+    setMessage("");
+    setPendingAction("cursor");
+    try {
+      const next = await readNextEventSeq(
+        host.connection,
+        target,
+        owner.signal,
+      );
+      if (owner.signal.aborted) return;
+      reset();
+      setStopBefore(next);
+      setMessage(t("httpPush.frozen", { next }));
+    } catch {
+      if (!owner.signal.aborted) setMessage(t("httpPush.cursorError"));
+    } finally {
+      if (pending.current === owner) {
+        pending.current = null;
+        if (!owner.signal.aborted) setPendingAction(undefined);
+      }
+    }
   }
   function waitForReceiver(seconds: number) {
     setRetry({ url, until: performance.now() + seconds * 1000 });
@@ -540,20 +569,35 @@ function PushForm({
         </label>
       </div>
       {supportsRange && (
-        <label className="grid min-w-0 gap-1">
-          {t("httpPush.stopBefore")}
-          <Input
-            inputMode="numeric"
-            maxLength={20}
-            disabled={busy}
-            value={stopBefore}
-            onChange={(e) => {
-              reset();
-              setStopBefore(e.currentTarget.value);
-            }}
-          />
-        </label>
+        <div className="flex items-end flex-wrap gap-2">
+          <label className="grid min-w-0 flex-1 basis-44 gap-1">
+            {t("httpPush.stopBefore")}
+            <Input
+              inputMode="numeric"
+              maxLength={20}
+              disabled={busy}
+              value={stopBefore}
+              onChange={(e) => {
+                reset();
+                setStopBefore(e.currentTarget.value);
+              }}
+            />
+          </label>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy || !host.connection}
+            onClick={freezeRange}
+          >
+            {t("httpPush.freeze")}
+          </Button>
+        </div>
       )}
+      {start && end && start < end ? (
+        <p className="text-xs text-muted-foreground wrap-anywhere">
+          {t("httpPush.span", { count: String(end - start) })}
+        </p>
+      ) : null}
       {atEnd && <p>{t("httpPush.atEnd")}</p>}
       {url && !ready && !atEnd && (
         <p role="alert" className="text-destructive">
@@ -655,11 +699,13 @@ function PushForm({
         </p>
       )}
       <p role="status" className="wrap-anywhere">
-        {pendingAction === "preview"
-          ? t("httpPush.scanning", { page, limit: previewPages })
-          : busy
-            ? t("httpPush.sending")
-            : message}
+        {pendingAction === "cursor"
+          ? t("httpPush.readingCursor")
+          : pendingAction === "preview"
+            ? t("httpPush.scanning", { page, limit: previewPages })
+            : busy
+              ? t("httpPush.sending")
+              : message}
       </p>
       {receipts.length > 0 && (
         <details className="min-w-0 text-xs wrap-anywhere">
