@@ -258,6 +258,7 @@ function PushForm({
   const [expiredBefore, setExpiredBefore] = useState<string>();
   const expiryId = useId();
   const startInput = useRef<HTMLInputElement>(null);
+  const feedback = useRef<HTMLParagraphElement>(null);
   const [stopBefore, setStopBefore] = useState("");
   const [retries, setRetries] = useState("0");
   const [confirmed, confirm] = useState(false);
@@ -380,58 +381,92 @@ function PushForm({
     setRetry({ url, until: performance.now() + seconds * 1000 });
     setRemaining(seconds);
   }
+  async function previewBatch(original?: PushReceipt) {
+    if (pending.current || (original ? !supportsRange : !ready)) return;
+    const first = original?.start ?? cursor;
+    const limit = original?.batch.endEventSeq ?? stopBefore;
+    reset();
+    if (original) feedback.current?.focus();
+    const owner = new AbortController();
+    pending.current = owner;
+    setPage(1);
+    setPendingAction("preview");
+    try {
+      const found = await findRxBatch(
+        first,
+        (startEventSeq, index) => {
+          setPage(index);
+          return readAnalysisReport(
+            host,
+            target,
+            archiveSha256,
+            httpPreviewAction,
+            { url, startEventSeq, ...(limit ? { stopBefore: limit } : {}) },
+            owner.signal,
+            httpPushPackage,
+          );
+        },
+        owner.signal,
+        parseU64(limit),
+      );
+      if (owner.signal.aborted) return;
+      if (found.outcome === "busy" || found.outcome === "gap") {
+        setMessage(
+          t(found.outcome === "busy" ? "httpPush.busy" : "httpPush.gap"),
+        );
+        return;
+      }
+      if (found.outcome === "preview" && found.retryAfterSeconds)
+        waitForReceiver(found.retryAfterSeconds);
+      if (original) {
+        if (
+          found.outcome !== "preview" ||
+          found.cursor !== first ||
+          found.preview.batch.endEventSeq !== limit ||
+          found.preview.batch.sha256 !== original.batch.sha256 ||
+          found.preview.batch.byteCount !== original.batch.byteCount ||
+          found.preview.rxCount !== original.count
+        ) {
+          setMessage(t("httpPush.changedBatch"));
+          return;
+        }
+        setStopBefore(limit);
+        setMessage(t("httpPush.restoredBatch"));
+      }
+      if (found.outcome === "preview") {
+        setCursor(found.cursor);
+        setPreview(found.preview);
+        if (found.cursor !== first)
+          setMessage(
+            t("httpPush.skipped", { start: first, end: found.cursor }),
+          );
+      } else if (found.outcome === "empty") {
+        setCursor(found.cursor);
+        setMessage(
+          t(found.hasMore ? "httpPush.limit" : "httpPush.empty", {
+            next: found.cursor,
+          }),
+        );
+      }
+    } catch {
+      if (!owner.signal.aborted) setMessage(t("httpPush.previewError"));
+    } finally {
+      if (pending.current === owner) {
+        pending.current = null;
+        if (!owner.signal.aborted) setPendingAction(undefined);
+      }
+    }
+  }
   async function submit() {
-    if (!ready || (preview && (!confirmed || waiting)) || pending.current)
-      return;
+    if (!ready || !preview || !confirmed || waiting || pending.current) return;
     const owner = new AbortController();
     pending.current = owner;
     confirm(false);
     setMessage("");
     setExpiredBefore(undefined);
-    setPage(1);
-    setPendingAction(preview ? "post" : "preview");
+    setPendingAction("post");
     let accepted = false;
     try {
-      if (!preview) {
-        const found = await findRxBatch(
-          cursor,
-          (startEventSeq, index) => {
-            setPage(index);
-            return readAnalysisReport(
-              host,
-              target,
-              archiveSha256,
-              httpPreviewAction,
-              { url, startEventSeq, ...(stopBefore ? { stopBefore } : {}) },
-              owner.signal,
-              httpPushPackage,
-            );
-          },
-          owner.signal,
-          end,
-        );
-        if (owner.signal.aborted) return;
-        if (found.outcome === "preview") {
-          setCursor(found.cursor);
-          setPreview(found.preview);
-          if (found.retryAfterSeconds) waitForReceiver(found.retryAfterSeconds);
-          if (found.cursor !== cursor)
-            setMessage(
-              t("httpPush.skipped", { start: cursor, end: found.cursor }),
-            );
-        } else if (found.outcome === "empty") {
-          setCursor(found.cursor);
-          setMessage(
-            t(found.hasMore ? "httpPush.limit" : "httpPush.empty", {
-              next: found.cursor,
-            }),
-          );
-        } else
-          setMessage(
-            t(found.outcome === "busy" ? "httpPush.busy" : "httpPush.gap"),
-          );
-        return;
-      }
       const report = await readAnalysisReport(
         host,
         target,
@@ -533,7 +568,6 @@ function PushForm({
       if (!owner.signal.aborted) {
         // Access to a result can also be revoked after the receiver got the batch.
         if (
-          preview &&
           !accepted &&
           error instanceof HostRequestError &&
           error.code === "PERMISSION_DENIED"
@@ -541,8 +575,8 @@ function PushForm({
           setMessage(t("httpPush.denied"));
           return;
         }
-        if (preview) remember("unknown");
-        setMessage(t(preview ? "httpPush.unknown" : "httpPush.previewError"));
+        remember("unknown");
+        setMessage(t("httpPush.unknown"));
       }
     } finally {
       if (pending.current === owner) {
@@ -747,7 +781,7 @@ function PushForm({
           variant="outline"
           className="justify-self-start"
           disabled={!ready || busy}
-          onClick={() => void submit()}
+          onClick={() => void previewBatch()}
         >
           {t("httpPush.preview")}
         </Button>
@@ -773,7 +807,7 @@ function PushForm({
           {t("httpPush.deferred", { seconds: remaining })}
         </p>
       )}
-      <p role="status" className="wrap-anywhere">
+      <p role="status" ref={feedback} tabIndex={-1} className="wrap-anywhere">
         {pendingAction === "cursor"
           ? t("httpPush.readingCursor")
           : pendingAction === "preview"
@@ -821,6 +855,22 @@ function PushForm({
                     })}
                   </span>
                   <code>Idempotency-Key {batch.sha256}</code>
+                  {supportsRange && outcome !== "delivered" && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="justify-self-start"
+                      disabled={busy}
+                      aria-label={t("httpPush.recheckRange", {
+                        start,
+                        end: batch.endEventSeq,
+                      })}
+                      onClick={() => void previewBatch(receipts[index])}
+                    >
+                      {t("httpPush.recheck")}
+                    </Button>
+                  )}
                 </li>
               ),
             )}
