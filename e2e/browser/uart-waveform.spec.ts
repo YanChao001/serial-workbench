@@ -154,11 +154,15 @@ test("imports measured CSV and shows overlapping RX and TX on the same source ti
   await expect(tx.locator("summary")).toHaveCount(7);
   await expect(rx.getByText("1 @ 1781", { exact: true })).toBeVisible();
 
-  await dialog.getByText("Align with serial log", { exact: true }).click();
+  await rx.getByText("58–232", { exact: true }).click();
+  await rx
+    .getByRole("button", { name: "Set start as A, RX tick 58", exact: true })
+    .press("Enter");
   const field = (name: string) =>
     dialog.getByRole("textbox", { name, exact: true });
+  await expect(field("Serial ns A")).toBeFocused();
+  await expect(field("Tick A")).toHaveValue("58");
   await field("Clock ID").fill("host-1");
-  await field("Tick A").fill("58");
   await field("Serial ns A").fill("9007199254740993");
   await field("Tick B").fill("1058");
   await field("Serial ns B").fill("9007199255240993");
@@ -175,6 +179,21 @@ test("imports measured CSV and shows overlapping RX and TX on the same source ti
     ),
   ).toBeLessThanOrEqual(1);
 
+  await tx.getByText("500–674", { exact: true }).click();
+  await tx
+    .getByRole("button", { name: "Set start as B, TX tick 500", exact: true })
+    .click();
+  await expect(field("Serial ns B")).toBeFocused();
+  await expect(field("Tick B")).toHaveValue("500");
+  await expect(field("Serial ns B")).toHaveValue("");
+  await expect(field("Serial ns A")).toHaveValue("9007199254740993");
+  await expect(
+    dialog.locator("summary").filter({ hasText: "host-1" }),
+  ).toHaveCount(0);
+  await dialog
+    .getByText("Align with serial log", { exact: true })
+    .locator("..")
+    .screenshot({ path: test.info().outputPath("uart-picked-markers.png") });
   await field("Serial ns B").fill("9007199254740992");
   await expect(
     dialog.locator("summary").filter({ hasText: "host-1" }),
