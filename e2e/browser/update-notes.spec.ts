@@ -1,4 +1,8 @@
 /// <reference lib="dom" />
+import {
+  reviewActiveInstall,
+  startDesktopInstall,
+} from "../update-workbench-navigation";
 import { defaults, clientDefaults } from "./json-fixtures";
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
@@ -38,7 +42,7 @@ type UpdateNotesFixture = {
   recoveryCalls: number;
   relaunchCalls: number;
   updateProgress(value: UpdateProgress): void;
-  completeInstall(): void;
+  completeInstall(reviewId?: number): void;
 };
 
 declare global {
@@ -331,7 +335,13 @@ async function seedUpdateFixture(
           updateSnapshot = payload;
           emit("app://update-progress", payload);
         },
-        completeInstall() {
+        completeInstall(reviewId) {
+          if (reviewId !== undefined) {
+            emit("app://lifecycle-executing", reviewId);
+            fixture.updateProgress({ ...updateSnapshot, stage: "installing" });
+            emit("app://lifecycle-finished", reviewId);
+            fixture.updateProgress({ ...updateSnapshot, stage: "installed" });
+          }
           finishInstall?.();
           finishInstall = undefined;
         },
@@ -875,71 +885,90 @@ test("narrow updates keep the download stage visible and focus it after confirma
   ).toEqual([]);
 });
 
-test("install later keeps an active session open and allows a fresh confirmation", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 420, height: 620 });
-  await seedUpdateFixture(page, { body: null, activeSession: true });
-  await page.goto("./#/settings?section=updates");
-  await expectNativeFixtureReady(page);
-  await expect
-    .poll(() => page.evaluate(() => window.updateNotesFixture.subscriptions))
-    .toEqual(expect.arrayContaining(["session:session", "host.operations"]));
-  const install = page
-    .getByTestId("updates-actions")
-    .getByRole("button", { name: en["updates.install"] });
-  const confirm = page.getByRole("dialog", {
-    name: en["updates.installConfirmTitle"],
+for (const [language, approve] of [
+  ["en", false],
+  ["zh", true],
+] as const) {
+  test(`install later keeps an active session open and allows a fresh confirmation (${language}, ${approve ? "continue" : "defer again"})`, async ({
+    page,
+  }) => {
+    const messages = language === "en" ? en : zhCN;
+    await page.setViewportSize({ width: 420, height: 620 });
+    await seedUpdateFixture(page, {
+      body: null,
+      activeSession: true,
+      language,
+    });
+    await page.goto("./#/settings?section=updates");
+    await expectNativeFixtureReady(page);
+    await expect
+      .poll(() => page.evaluate(() => window.updateNotesFixture.subscriptions))
+      .toEqual(expect.arrayContaining(["session:session", "host.operations"]));
+    const install = page
+      .getByTestId("updates-actions")
+      .getByRole("button", { name: messages["updates.install"] });
+    const start = async (attempt: number) => {
+      await startDesktopInstall(page);
+      await expect
+        .poll(() => page.evaluate(() => window.updateNotesFixture.installCalls))
+        .toBe(attempt);
+      await page.evaluate(
+        (id) => window.updateNotesFixture.reviewInstall(id),
+        41 + attempt,
+      );
+      return reviewActiveInstall(page);
+    };
+    const replies = () =>
+      page.evaluate(() => window.updateNotesFixture.lifecycleReplies);
+    const initial = await start(1);
+    expect(initial.id).toBe("42");
+    expect(await replies()).toEqual([]);
+    await initial.dialog.screenshot({
+      path: test.info().outputPath("install-activity.png"),
+    });
+    await initial.later.click();
+    await expect(initial.dialog).toBeHidden();
+    expect(await replies()).toEqual([{ id: 42, approved: false }]);
+    await expect(install).toBeEnabled();
+    expect(
+      await page.evaluate(() => window.updateNotesFixture.installCalls),
+    ).toBe(1);
+    const retry = await start(2);
+    expect(retry.id).toBe("43");
+    expect(await replies()).toEqual([{ id: 42, approved: false }]);
+    if (approve) {
+      await retry.proceed.press("Enter");
+      await expect(
+        retry.dialog.getByText(messages["lifecycle.waiting"]),
+      ).toBeVisible();
+      await page.evaluate(() => window.updateNotesFixture.completeInstall(43));
+      await expect(retry.dialog).toBeHidden();
+      await expect(
+        page.getByText(messages["updates.installed"], { exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", {
+          name: messages["updates.restart"],
+          exact: true,
+        }),
+      ).toBeEnabled();
+    } else {
+      await retry.later.click();
+      await expect(retry.dialog).toBeHidden();
+      await expect(install).toBeEnabled();
+    }
+    expect(await replies()).toEqual([
+      { id: 42, approved: false },
+      { id: 43, approved: approve },
+    ]);
+    expect(
+      await page.evaluate(() => window.updateNotesFixture.relaunchCalls),
+    ).toBe(0);
+    expect(
+      await page.evaluate(() => window.updateNotesFixture.unexpectedCommands),
+    ).toEqual([]);
   });
-  const start = async () => {
-    await install.click();
-    await confirm.getByRole("button", { name: en["updates.install"] }).click();
-    await expect(confirm).toBeHidden();
-  };
-  const installs = () =>
-    page.evaluate(() => window.updateNotesFixture.installCalls);
-  await start();
-  await expect.poll(installs).toBe(1);
-  await page.evaluate(() => window.updateNotesFixture.reviewInstall(42));
-
-  const review = page.getByRole("dialog", {
-    name: en["lifecycle.installTitle"],
-  });
-  const activity = en["lifecycle.installActivity"]
-    .replace("{sessions}", "1")
-    .replace("{tasks}", "0");
-  await expect(review.getByRole("status")).toHaveText(activity);
-  const replies = () =>
-    page.evaluate(() => window.updateNotesFixture.lifecycleReplies);
-  expect(await replies()).toEqual([]);
-  await review.screenshot({
-    path: test.info().outputPath("install-activity.png"),
-  });
-  const later = review.getByRole("button", {
-    name: en["lifecycle.installLater"],
-  });
-  await later.click();
-  await expect(review).toBeHidden();
-  expect(await replies()).toEqual([{ id: 42, approved: false }]);
-  await expect(install).toBeEnabled();
-  expect(await installs()).toBe(1);
-  await start();
-  await expect.poll(installs).toBe(2);
-  await page.evaluate(() => window.updateNotesFixture.reviewInstall(43));
-  await expect(review.getByRole("status")).toHaveText(activity);
-  await later.click();
-  await expect(review).toBeHidden();
-  expect(await replies()).toEqual([
-    { id: 42, approved: false },
-    { id: 43, approved: false },
-  ]);
-  expect(
-    await page.evaluate(() => window.updateNotesFixture.relaunchCalls),
-  ).toBe(0);
-  expect(
-    await page.evaluate(() => window.updateNotesFixture.unexpectedCommands),
-  ).toEqual([]);
-});
+}
 
 test("narrow startup recovery shows the error in place and focuses the scheduled restart", async ({
   page,

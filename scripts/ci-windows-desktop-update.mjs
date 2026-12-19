@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { sessionScopes } from "../e2e/session-scopes.mjs";
 import { spawnSync } from "node:child_process";
 import {
   copyFileSync,
@@ -15,7 +17,11 @@ import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "@playwright/test";
 import { spawnOwned, stopOwned } from "../e2e/process.mjs";
-import { showUpgradeWorkbench } from "../e2e/update-workbench-navigation.ts";
+import {
+  reviewActiveInstall,
+  showUpgradeWorkbench,
+  startDesktopInstall,
+} from "../e2e/update-workbench-navigation.ts";
 import { fileSha256 } from "./artifact-lib.mjs";
 import { bindWindowsUpdaterSignature } from "./hosting/windows-updater-signature.mjs";
 
@@ -150,6 +156,69 @@ async function desktopAttachment(page, record, protocol) {
     20_000,
     "the desktop attachment for Host protocol " + protocol,
   );
+}
+
+async function openVirtualEcho(page) {
+  await showUpgradeWorkbench(page);
+  await page
+    .getByRole("combobox", { name: /^(Choose device|选择设备)$/ })
+    .click();
+  await page.getByRole("option", { name: "virtual:echo", exact: true }).click();
+  await page
+    .getByRole("button", { name: /^(Open|打开) virtual:echo$/ })
+    .click();
+  await page
+    .getByRole("tab", { name: "virtual:echo", exact: true })
+    .locator('[data-session-state="connected"]')
+    .waitFor({ timeout: 20_000 });
+}
+
+async function activeEcho(page) {
+  const { attachment, generation } = await page.evaluate(() =>
+    globalThis.__TAURI_INTERNALS__.invoke("host_attachment"),
+  );
+  const { hostId, instanceEpoch, actorId, protocolVersion } = attachment;
+  async function query(actionId, target) {
+    const reply = await page.evaluate(
+      (args) => globalThis.__TAURI_INTERNALS__.invoke("host_request", args),
+      {
+        generation,
+        request: {
+          method: "action.query",
+          params: {
+            protocolVersion,
+            hostId,
+            instanceEpoch,
+            actorId,
+            requestId: randomUUID(),
+            actionId,
+            target,
+            params: {},
+            revealTarget: { pageId: "workbench" },
+          },
+        },
+      },
+    );
+    assert.equal(reply.ok, true, actionId);
+    return reply.result;
+  }
+  const result = await query("state.scopes", {
+    kind: "host",
+    id: hostId,
+    hostId,
+  });
+  const sessions = sessionScopes(result.value.scopes);
+  assert.equal(sessions.length, 1);
+  const { value } = await query("session.get", sessions[0].target);
+  assert.equal(value.deviceId, "virtual:echo");
+  assert.equal(value.state, "open");
+  assert.ok(value.sessionId && value.sessionEpoch);
+  return {
+    hostId,
+    instanceEpoch,
+    sessionId: value.sessionId,
+    sessionEpoch: value.sessionEpoch,
+  };
 }
 
 let observedDesktopVersion;
@@ -359,22 +428,54 @@ try {
     previous,
     oldProtocol,
   );
+  // The pinned legacy build predates the activity review.
+  let echo;
+  if (oldCommit === newCommit) {
+    await openVirtualEcho(first.page);
+    echo = await activeEcho(first.page);
+  }
   await first.page.evaluate(() => {
     location.hash = "/updates";
   });
   if (retiredCli) run(retiredCli, ["catalog", "--profile", profile, "--json"]);
   const check = /^(Check for updates|检查更新)$/;
-  const installLabel = /^(Download and install|下载安装)$/;
   await first.page
     .getByRole("button", { name: check })
     .click({ timeout: 20_000 });
-  await first.page
-    .getByRole("button", { name: installLabel })
-    .click({ timeout: 25_000 });
-  await first.page
-    .getByRole("dialog")
-    .getByRole("button", { name: installLabel })
-    .click({ timeout: 20_000 });
+  await startDesktopInstall(first.page);
+  let activeSessionReview;
+  if (echo) {
+    const initial = await reviewActiveInstall(first.page);
+    assert.equal(installerRequests, 1);
+    await initial.later.click();
+    await initial.dialog.waitFor({ state: "hidden", timeout: 20_000 });
+    await waitFor(
+      async () =>
+        (
+          await first.page.evaluate(() =>
+            globalThis.__TAURI_INTERNALS__.invoke("get_update_snapshot"),
+          )
+        )?.stage === "cancelled",
+      20_000,
+      "deferred install to settle",
+    );
+    assert.equal(registration().DisplayVersion, oldVersion);
+    assert.ok(processIds().includes(previousDesktopPid));
+    assert.equal(discovery().pid, previous.pid);
+    assert.deepEqual(await activeEcho(first.page), echo);
+    await startDesktopInstall(first.page);
+    const retry = await reviewActiveInstall(first.page);
+    assert.notEqual(retry.id, initial.id);
+    assert.equal(installerRequests, 2);
+    assert.deepEqual(await activeEcho(first.page), echo);
+    activeSessionReview = {
+      deferredRequest: initial.id,
+      approvedRequest: retry.id,
+      sessionEpoch: echo.sessionEpoch,
+      sameOpenSession: true,
+    };
+    await retry.proceed.click({ timeout: 20_000 });
+  }
   console.log("desktop update confirmed");
   const oldExit = await waitFor(
     () => {
@@ -442,7 +543,7 @@ try {
   assert.equal(after.hostId, previous.hostId);
   assert.equal(readFileSync(sentinel, "utf8"), "profile retained");
   assert.ok(manifestRequests >= 1);
-  assert.equal(installerRequests, 1);
+  assert.equal(installerRequests, echo ? 2 : 1);
   await second.page.evaluate(() => {
     location.hash = "/updates";
   });
@@ -474,6 +575,7 @@ try {
         suiteDigest: signed.release.digest,
         manifestRequests,
         installerRequests,
+        activeSessionReview,
         workbenchVisible: true,
         registrationPreserved: true,
         profilePreserved: true,
