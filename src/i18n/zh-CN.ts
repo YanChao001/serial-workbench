@@ -1126,9 +1126,11 @@ export const zhCN = {
   "workbench.historyCapacity": "缓存上限",
   "workbench.historyDisplayUsage": "显示记录",
   "workbench.historySourceUsage": "原始事件",
+  "workbench.historyTrimCount": "将移除 {count} 条",
+  "workbench.historyWillTrim": "将裁剪",
   "workbench.historyEvicted": "累计裁剪",
   "workbench.historyHint":
-    "每个会话的两层缓存分别计数，超过条数或字节上限时移除最早内容。仅显示层按静默间隔合并接收，同一笔发送与回执只计一次。清屏保留缓存，完整历史请用录制保存。",
+    "上限对所有会话生效，选项提示当前会话的影响。两层缓存分别计数，超过条数或字节上限时移除最早内容。仅显示层按静默间隔合并接收，同一笔发送与回执只计一次。清屏保留缓存，完整历史请用录制保存。",
   "workbench.sourceTrimmed": "原始事件已裁剪",
   "workbench.sourceTrimmedHint":
     "较早的事件已移出本地缓存，合并后的文本仍可能显示。需要保留原始事件时请开启录制。",

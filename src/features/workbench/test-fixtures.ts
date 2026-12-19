@@ -509,6 +509,8 @@ export const labels: WorkbenchLabels = {
   historyDisplayUsage: "Display records",
   historySourceUsage: "Source events",
   historyEvicted: "Trimmed so far:",
+  historyTrimCount: (count) => "Will remove " + count,
+  historyWillTrim: "Will trim",
   historyHint:
     "Limits apply to each serial port in this window. The oldest records are removed at either limit. Use recording to keep the full history.",
   sourceTrimmed: "Source cache trimmed",
