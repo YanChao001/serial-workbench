@@ -1038,6 +1038,7 @@ export function WorkbenchTools({
       return (
         <RuleTriggerTool
           key={key}
+          chart={context.workspaceChart}
           catalog={catalog}
           operations={host.state.operations}
           access={

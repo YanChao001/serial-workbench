@@ -8,7 +8,9 @@ import type {
 } from "@serial-workbench/contracts";
 import { operation, session } from "../../src/features/workbench/test-fixtures";
 import { en } from "../../src/i18n/en";
-import { defaults } from "./json-fixtures";
+import { defaults, builtinAutomation } from "./json-fixtures";
+import { validateActionSpec } from "../../packages/contracts/src/generated/validators.mjs";
+import { watchRuleCondition } from "../../packages/plugin-sdk/examples/reference-automation/rule-observation";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 import { openVerifiedFrame } from "./verified-frame.fixture";
 import { xyCaptureFixture } from "./xy-capture.fixture";
@@ -101,6 +103,125 @@ const pages = [
   { name: "Supply", widgets: [{ kind: "value", field: "voltage", slot: 6 }] },
   { name: "Page 2", widgets: [{ kind: "trend", field: "current", slot: 0 }] },
 ] satisfies DashboardPage[];
+
+test("workspace chart fields create a one-shot notification only after review", async ({
+  page,
+}, info) => {
+  const ruleId = "swb.builtin.automation.rule";
+  const action = builtinAutomation.contributes.actions.find(
+    (entry) => entry.actionId === ruleId,
+  );
+  if (!validateActionSpec(action)) throw new Error("Missing rule action");
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    workspace: configuration.workspace,
+    automation: { action, state: "ready" },
+  });
+  await page.setViewportSize({ width: 440, height: 780 });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "Open Virtual serial", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Workspace menu", exact: true })
+    .press("ArrowDown");
+  await page
+    .getByRole("menuitem", { name: "Rule triggers", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "Rule triggers",
+    exact: true,
+  });
+  const draft = dialog.getByRole("textbox", {
+    name: en["ruleTrigger.definition"],
+  });
+  const calls = () =>
+    page.evaluate(
+      (id) =>
+        window.workbenchFixture.invocations.filter((i) => i.actionId === id),
+      ruleId,
+    );
+  await dialog.getByText(en["ruleTrigger.chart"], { exact: true }).click();
+  const channel = dialog.getByRole("combobox", {
+    name: en["ruleTrigger.chartField"],
+  });
+  await expect(channel).toHaveText("current");
+  const threshold = dialog.getByRole("textbox", {
+    name: en["ruleTrigger.chartThreshold"],
+  });
+  const create = dialog.getByRole("button", {
+    name: en["ruleTrigger.createNotification"],
+  });
+  await threshold.fill("NaN");
+  await expect(create).toBeDisabled();
+  await threshold.fill("10");
+  await channel.click();
+  await page.getByRole("option", { name: "voltage" }).click();
+  await expect(threshold).toHaveValue("");
+  await expect(create).toBeDisabled();
+  await dialog
+    .getByRole("combobox", { name: en["ruleTrigger.chartDirection"] })
+    .click();
+  await page.getByRole("option", { name: en["ruleTrigger.atMost"] }).click();
+  await threshold.fill("23.999999999999999999");
+  await dialog.screenshot({ path: info.outputPath("field-notification.png") });
+  await create.press("Enter");
+  await expect(draft).toBeFocused();
+  const serialized = await draft.inputValue();
+  const condition = {
+    kind: "field",
+    definition: JSON.parse(definition) as unknown,
+    fieldId: "voltage",
+    operator: "lte",
+    expected: "23.999999999999999999",
+    compare: "decoded",
+  };
+  expect(JSON.parse(serialized)).toEqual({
+    version: 1,
+    startAtBoundary: true,
+    observationMs: 30000,
+    condition,
+    effect: { kind: "notify", message: "voltage ≤ 23.999999999999999999" },
+  });
+  expect(await calls()).toHaveLength(0);
+  await dialog
+    .getByRole("button", { name: en["ruleTrigger.arm"], exact: true })
+    .click();
+  await expect.poll(calls).toHaveLength(1);
+  expect((await calls())[0]).toMatchObject({
+    executionMode: "independent",
+    params: { definition: serialized, startEventSeq: "1" },
+  });
+  const source = { hostId: "host", sessionId: "meter", sessionEpoch: "1" };
+  const watch = watchRuleCondition(condition, source, "1", true);
+  const rx = (seq: string, pos: number, data: number[]) => ({
+    ...source,
+    kind: "rx" as const,
+    instanceEpoch: "1",
+    configurationRevision: "1",
+    eventSeq: seq,
+    time: {
+      clockId: "bench",
+      sourceMonoNs: seq,
+      receivedWallTime: "2026-12-19T00:00:00Z",
+      precision: {
+        source: "host_read" as const,
+        resolutionNs: "1",
+        syncMethod: "none",
+      },
+    },
+    payload: {
+      bytesBase64: Buffer.from(data).toString("base64"),
+      byteStart: String(pos),
+      byteEnd: String(pos + data.length),
+    },
+  });
+  expect(watch.observe(rx("1", 0, [24, 0, 23]))).toBeUndefined();
+  expect(watch.observe(rx("2", 3, [255]))).toMatchObject({
+    kind: "match",
+    source: { byteStart: "2", byteEnd: "4" },
+  });
+});
 
 test("dashboard pages retain bindings after dragging, keyboard movement and reloading", async ({
   page,

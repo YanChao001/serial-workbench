@@ -10,6 +10,7 @@ import {
 import {
   ContractValidationError,
   type ActionSpec,
+  type WorkspaceChartBinding,
   type Operation,
 } from "@serial-workbench/contracts";
 import { isOperationActive } from "@/lib/operation-state";
@@ -42,6 +43,7 @@ import {
   sqliteAppendAction,
   sqliteRuleAction,
 } from "../../../packages/plugin-sdk/examples/reference-rule-sqlite/actions.ts";
+import { ChartFieldRule } from "./chart-field-rule";
 import { inspectRuleDefinition, ruleDefinitionLimit } from "./rule-definition";
 
 import {
@@ -115,10 +117,12 @@ const reservedRuleActions = new Set<string>([
 const subscribeToNoAlerts = () => () => {};
 
 export function RuleTriggerTool({
+  chart,
   access,
   operations,
   catalog,
 }: {
+  chart?: WorkspaceChartBinding;
   access?: Access;
   operations: readonly Operation[];
   catalog: readonly ActionSpec[];
@@ -127,6 +131,7 @@ export function RuleTriggerTool({
   const { settings } = useSettings();
   const observations = useContext(RuleTaskObservationsContext);
   const id = useId();
+  const editor = useRef<HTMLTextAreaElement>(null);
   const [definition, setDraft] = useState("");
   const [backgroundAlert, setBackgroundAlert] = useState(false);
   const [saved, setSaved] = useState("");
@@ -426,9 +431,22 @@ export function RuleTriggerTool({
       {!actionId ? (
         <p className="text-sm">{t("ruleTrigger.unavailable")}</p>
       ) : null}
+      {chart && !definition.trim() && actionId && (
+        <ChartFieldRule
+          key={JSON.stringify([chart.format, chart.definition, chart.fields])}
+          chart={chart}
+          disabled={busy || saving}
+          onCreate={(draft) => {
+            setDefinition(draft);
+            setNotice(undefined);
+            editor.current?.focus();
+          }}
+        />
+      )}
       <label className="grid gap-1 text-sm">
         {t("ruleTrigger.definition")}
         <Textarea
+          ref={editor}
           className="min-h-40 min-w-0 font-mono"
           spellCheck={false}
           value={definition}
