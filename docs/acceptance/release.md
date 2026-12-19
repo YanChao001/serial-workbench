@@ -4,12 +4,14 @@
 
 ## 许可清单（SEC-06）
 
-1. 构建桌面前端后运行 `node scripts/license-inventory.mjs dist`，保存 JSON。默认离线。Cargo 源清单缺失时，用系统 tar 从匹配锁文件 SHA-256 的本机 `.crate` 读取清单，再核对包名和版本。
+1. 构建后运行 `node scripts/license-inventory.mjs dist`，浏览器预览使用 `dist-web`。保存 JSON。默认离线。Cargo 源清单缺失时，用系统 tar 从匹配锁文件 SHA-256 的本机 `.crate` 读取清单，再核对包名和版本。
 2. 可联网时追加 `--registry`。该选项会把缺失项的包名和版本发给 npm 或 crates.io。只补查锁定来源，跳过带补丁及指定其他来源的包。核对 `supplemental` 中的来源、许可与 `issue`。npm 只比对注册表元数据的 `dist.integrity`，Cargo 复核归档字节。原本地统计保留。
 3. 解包或安装后运行 `node scripts/license-inventory.mjs --desktop <资源目录>`。传入同时包含 `NOTICE` 和 `browser-workbench/` 的目录，macOS 使用应用内的 `Contents/Resources`。在 `desktopFiles` 分别核对 Tauri 配置的桌面材料和内嵌工作台副本。缺件、摘要不符或根许可与通知缺少映射时，脚本输出 JSON 后以 1 退出。保存每个目标的清单并关联候选包摘要。
 4. 锁文件包含开发工具和其他平台依赖。以候选实际携带的库、工具、字体、插件和运行时为准，复核版本、来源、许可原文、`NOTICE` 与交付目录。签名真实性由 Host 检查。
 
-安装专项在 Debian 安装后、macOS 从 DMG 复制后和 Windows NSIS 暂存后核对材料。下载 `desktop-notices.json`，将 `source`、`target`、`installerSha256` 与同一候选的提交、平台和安装包摘要比对，逐项查看 `files`。Windows 的 `nsis-staged` 只覆盖暂存。检查由 runner 在隔离安装步骤之外执行，不能证明应用离线运行。
+Vite 将打入前端的依赖名、版本、许可标识和原文写入 `third-party/frontend-licenses.json`。核对 `frontend` 中的文件及原文摘要，按包名和版本关联 `pnpm` 的来源与完整性记录。清单缺失、损坏、条目为空或重复、缺字段或版本未锁定时，构建目录和 `--desktop` 检查均以 1 退出。独立检查安装目录时，另将 `frontend.sha256` 与同次构建的结果比对。字体、独立归档和原生库仍单独核对。
+
+安装专项在 Debian 安装后、macOS 从 DMG 复制后和 Windows NSIS 暂存后核对材料。下载 `desktop-notices.json`，将 `source`、`target`、`installerSha256` 与同一候选的提交、平台和安装包摘要比对，逐项查看 `files`。其中 `browser-workbench/third-party/frontend-licenses.json` 的预期摘要取自同次构建的 `dist`。Windows 跨机工具也复核该副本。Windows 的 `nsis-staged` 只覆盖暂存。检查由 runner 在隔离安装步骤之外执行，不能证明应用离线运行。
 
 候选 `c1b3f060` 的[Linux x64](https://github.com/YanChao001/serial-workbench/actions/runs/50150862648)、[Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/50150872025)、[Mac Intel](https://github.com/YanChao001/serial-workbench/actions/runs/50150881653)、[Windows x64](https://github.com/YanChao001/serial-workbench/actions/runs/50150891071)均通过。逐目标核对了 19 份许可材料和安装包摘要，每个目标另通过 8 项参考测试。Windows 断网实装、正式签名和最终发行包仍待验。
 

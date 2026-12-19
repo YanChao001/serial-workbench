@@ -93,6 +93,7 @@ export default defineConfig(({ mode, command, isPreview }) => {
     base: mode === "web-preview" ? "./" : "/",
     build: {
       outDir: mode === "web-preview" ? "dist-web" : "dist",
+      license: { fileName: "third-party/frontend-licenses.json" },
       // 校验器和语言包独立缓存，切换文案无需重新传输整份 Host 契约。
       rolldownOptions: {
         output: {

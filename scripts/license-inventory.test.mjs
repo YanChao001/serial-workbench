@@ -14,9 +14,11 @@ import { runTar } from "./archive-tool.mjs";
 import { COMPONENTS, inspectComponents } from "./components-build.mjs";
 import { removeProjectPath } from "./fs-utils.mjs";
 import {
+  buildNotices,
   bundledInventory,
   cargoInventory,
   desktopNotices,
+  frontendInventory,
   noticeInventory,
   npmInventory,
   supplementMissing,
@@ -287,6 +289,69 @@ test("notice checks distinguish source, missing and changed web files from untes
     "third-party/one.LICENSE",
   );
   assert.equal(result.get("resources/two.LICENSE").issue, "source-missing");
+});
+
+const bundled = {
+  name: "@scope/ui",
+  version: "1.0.0",
+  identifier: "MIT",
+  text: "original license text",
+};
+const licensePath = "third-party/frontend-licenses.json";
+
+test("frontend licenses require nonempty text and distinct locked workspace packages", (t) => {
+  const { root, write } = fixture(t);
+  const inspect = () =>
+    frontendInventory(root, [
+      { ...bundled, group: "workspace" },
+      { ...bundled, version: "2.0.0", group: "package-manager" },
+    ]);
+  assert.deepEqual(inspect().issues, ["missing"]);
+  for (const input of [
+    "{",
+    {},
+    [],
+    [null],
+    [{ ...bundled, identifier: " " }],
+    [{ ...bundled, text: "" }],
+  ]) {
+    write(licensePath, input);
+    assert.equal(inspect().issues.length, 1);
+  }
+  write(licensePath, [bundled, bundled, { ...bundled, version: "2.0.0" }]);
+  assert.deepEqual(inspect().issues, [
+    "duplicate @scope/ui@1.0.0",
+    "unlocked @scope/ui@2.0.0",
+  ]);
+  write(licensePath, [bundled]);
+  const { packages, issues } = inspect();
+  assert.deepEqual(issues, []);
+  assert.equal(
+    packages[0].textSha256,
+    createHash("sha256").update(bundled.text).digest("hex"),
+  );
+});
+
+test("installer inventory compares the embedded license list with its own build", (t) => {
+  const { root, write } = fixture(t);
+  write(
+    "pnpm-lock.yaml",
+    "lockfileVersion: '9.0'\nimporters: {}\npackages:\n  '@scope/ui@1.0.0': {resolution: {integrity: hash}}\n",
+  );
+  write("NOTICE", "fixture");
+  write("src-tauri/tauri.conf.json", { bundle: { resources: {} } });
+  assert.throws(() => buildNotices(root), /frontend-licenses.json: missing/);
+  write("dist/" + licensePath, [bundled]);
+  const embedded = "browser-workbench/" + licensePath;
+  const check = () =>
+    desktopNotices(join(root, "installed"), buildNotices(root)).find(
+      (row) => row.path === embedded,
+    ).issue;
+  assert.equal(check(), "desktop-missing");
+  write("installed/" + embedded, [{ ...bundled, text: "changed" }]);
+  assert.equal(check(), "desktop-changed");
+  write("installed/" + embedded, [bundled]);
+  assert.equal(check(), null);
 });
 
 test("desktop inventory checks both delivered copies and reports missing mappings", (t) => {
