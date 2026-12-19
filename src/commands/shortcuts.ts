@@ -165,6 +165,52 @@ export function shortcutClaimsKey(
   );
 }
 
+// Keep search aliases separate from the keys accepted by the command dispatcher.
+function searchKeys(value: string) {
+  return value
+    .toLowerCase()
+    .replaceAll("⌘", "cmd+")
+    .replaceAll("⌥", "alt+")
+    .replaceAll("⇧", "shift+")
+    .replace(/\bcommand\b/g, "cmd")
+    .replace(/\boption\b/g, "alt")
+    .replace(/\bcontrol\b/g, "ctrl")
+    .replace(/\s*\+\s*/g, "+");
+}
+
+export function shortcutSearch(query: string) {
+  const terms = query
+    .trim()
+    .toLowerCase()
+    .replace(/\s*\+\s*/g, "+")
+    .split(/\s+/)
+    .map((word) => ({ word, term: searchKeys(word) }));
+  return ({
+    label,
+    key,
+    note,
+  }: {
+    label: string;
+    key: string;
+    note: string;
+  }) => {
+    const chord = searchKeys(key);
+    const parts = chord.split("+");
+    const text = (label + " " + note).toLowerCase();
+    return terms.every(({ word, term }) => {
+      if (/^f\d+$/.test(term)) return parts.includes(term);
+      if (term.includes("+") && !term.endsWith("+")) {
+        const requested = term.split("+");
+        return (
+          requested.length === parts.length &&
+          requested.sort().join("+") === parts.sort().join("+")
+        );
+      }
+      return chord.includes(term) || text.includes(word);
+    });
+  };
+}
+
 export function formatShortcut(shortcut: Shortcut, mac = isMacOS()): string {
   const key =
     shortcut.key.length === 1 ? shortcut.key.toUpperCase() : shortcut.key;

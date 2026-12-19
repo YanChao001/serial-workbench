@@ -9,6 +9,7 @@ import {
   isInitialShortcutPress,
   sameShortcut,
   shortcutFromEvent,
+  shortcutSearch,
   SEND_EDITOR_SHORTCUT,
   type Shortcut,
 } from "@/commands/shortcuts";
@@ -149,11 +150,8 @@ export default function ShortcutReference({
         ]
       : []),
   ];
-  const terms = query.toLowerCase().trim().split(/\s+/);
-  const matches = rows.filter(({ label, key, note }) => {
-    const searchable = `${label} ${key} ${note}`.toLowerCase();
-    return terms.every((term) => searchable.includes(term));
-  });
+  const matches = rows.filter(shortcutSearch(query));
+  const only = matches.length === 1 ? matches[0] : undefined;
 
   return (
     <>
@@ -241,7 +239,27 @@ export default function ShortcutReference({
         />
       )}
       <div className="h-[min(50vh,20rem)] overflow-y-auto p-2">
-        {matches.length ? (
+        <p
+          aria-live="polite"
+          aria-atomic="true"
+          className={
+            matches.length
+              ? "sr-only"
+              : "px-4 py-8 text-center text-muted-foreground"
+          }
+        >
+          {!matches.length
+            ? t("commands.shortcutEmpty")
+            : !query.trim() || editing
+              ? ""
+              : only
+                ? t("commands.shortcutResult", {
+                    name: only.label,
+                    key: only.key,
+                  })
+                : t("commands.shortcutResults", { count: matches.length })}
+        </p>
+        {matches.length > 0 && (
           <ul ref={listRef} onKeyDown={navigate}>
             {matches.map(({ id, key, label, note, editable }) => (
               <li
@@ -257,7 +275,10 @@ export default function ShortcutReference({
                   )}
                 </span>
                 <span className="flex max-w-full min-w-0 items-center gap-2">
-                  <kbd className="font-mono text-xs break-words text-muted-foreground">
+                  <kbd
+                    id={editable ? "shortcut-key-" + id : undefined}
+                    className="font-mono text-xs break-words text-muted-foreground"
+                  >
                     {key}
                   </kbd>
                   {editable && (
@@ -267,6 +288,7 @@ export default function ShortcutReference({
                       variant="outline"
                       disabled={globalSend?.pending}
                       aria-label={t("commands.shortcutChange", { name: label })}
+                      aria-describedby={"shortcut-key-" + id}
                       onClick={(event) => {
                         trigger.current = event.currentTarget;
                         setEditing(id);
@@ -279,13 +301,6 @@ export default function ShortcutReference({
               </li>
             ))}
           </ul>
-        ) : (
-          <p
-            role="status"
-            className="px-4 py-8 text-center text-muted-foreground"
-          >
-            {t("commands.shortcutEmpty")}
-          </p>
         )}
       </div>
     </>

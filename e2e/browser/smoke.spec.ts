@@ -359,6 +359,38 @@ test("AltGr input does not invoke a custom Ctrl+Alt command", async ({
   await expect(palette.getByRole("combobox")).toBeFocused();
 });
 
+test("shortcut search separates F1 from F10 and F11 and describes the current binding", async ({
+  page,
+}) => {
+  await page.goto("./#/settings");
+  await expect(page.getByRole("main")).toBeVisible();
+  await page.keyboard.press("F1");
+  const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  const search = help.getByRole("searchbox");
+  const result = help.locator('[aria-live="polite"]');
+  await search.fill("F1");
+  await expect(help.getByRole("listitem")).toHaveCount(1);
+  await expect(result).toHaveText("One match. Keyboard shortcuts, F1");
+  await search.press("Enter");
+  await expect(search).toBeFocused();
+  await search.fill("F99");
+  await expect(result).toHaveText("No matching shortcuts");
+  await search.fill("quick");
+  const edit = help.getByRole("button", {
+    name: "Change shortcut for Quick actions",
+  });
+  const key = await help
+    .getByRole("listitem")
+    .filter({ hasText: "Quick actions" })
+    .locator("kbd")
+    .innerText();
+  await search.fill(key === "⌘K" ? "Cmd + K" : "Control + K");
+  await expect(result).toHaveText("One match. Quick actions, " + key);
+  await search.press("ArrowDown");
+  await expect(edit).toBeFocused();
+  await expect(edit).toHaveAccessibleDescription(key);
+});
+
 test("shortcut search navigates editable matches and only edits one exact result", async ({
   page,
 }) => {
@@ -415,7 +447,7 @@ test("F1 opens keyboard shortcut help from a focused control", async ({
   });
   await expect(search).toBeFocused();
   await search.fill("enter hex");
-  await expect(dialog.getByText("Send draft")).toBeVisible();
+  await expect(dialog.getByText("Send draft", { exact: true })).toBeVisible();
   await expect(
     dialog.getByText("Send editor in Text or HEX mode"),
   ).toBeVisible();
