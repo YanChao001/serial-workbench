@@ -26,6 +26,8 @@ Windows 本机验证，Aedes 只监听随机 IPv4 环回端口，未连接真实
 
 在同一隔离配置中继续验证卸载重装。共享进程持有代码时，卸载应返回可重试的 `HOST_BUSY`，安装清单及修订号不变。仅在该临时测试配置中停用其他包释放进程，卸载后重装原归档，须重新确认执行并启用。设备和会话 ID 保持，代次递增。新会话授权前拒发，获得授权后可完整收发，旧会话仍拒发。清理代理前按连接分别核对两条消息及断开事件。
 
+在工作台选择消息会话与串口，核对两端会话 ID 和串口参数。确认后只更新普通快照，勾选应保留。将波特率从 115200 改为 9600，或变更任一端设备、会话代次、配置修订号，启动应禁用，切回原设备也须重新确认。以 `serial-bridge-tool.test.tsx` 复验，确认前只允许查询状态。
+
 用户服务凭据引用和正式市场分发另验。双向桥接从桌面「串口网络桥」或 CLI `serial-bridge --params-json` 请求 `link`，参数 `target` 和 `peer` 都要带会话代次。用 `cargo test --locked -p serial-workbench-host --lib dispatch::serial_bridge::` 核对分片重组、相同内容重复两次、反向转发、双端状态、自连和重复反向桥拒绝、停止与关会话。[四目标桥接](https://github.com/YanChao001/serial-workbench/actions/runs/50170428707)每目标通过 6 项。后续 Linux 分别通过[撤权](https://github.com/YanChao001/serial-workbench/actions/runs/50173892786)和[空报文](https://github.com/YanChao001/serial-workbench/actions/runs/50177217728)回归。双向排队后撤销一端写权限，两个操作均被拒绝，设备零写入。两条相同的 20,001 字节消息之间插入完整空报文，仍只有两次正向写入，反向收发正常。实际串口联动另验。
 
 **双向桥接确认。** 用 `serial-bridge-tool.test.tsx` 验证同一会话暂时不可写、状态查询失败或对端重开时清除未使用的确认。查询失败后若恢复转发，清除临时错误。若返回已停止，保留上次错误供查看。连续轮询不启动新桥。
