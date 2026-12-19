@@ -25,8 +25,13 @@ export function parseReceiveHistory(value: unknown): ReceiveHistory {
   const fields = value as Record<string, unknown>;
   if (
     Object.keys(fields).some(
-      (key) => key !== "maxRecords" && key !== "maxBytes",
+      (key) =>
+        key !== "maxRecords" &&
+        key !== "maxBytes" &&
+        key !== "preferWholeRecords",
     ) ||
+    ("preferWholeRecords" in fields &&
+      typeof fields.preferWholeRecords !== "boolean") ||
     typeof fields.maxRecords !== "number" ||
     !Number.isInteger(fields.maxRecords) ||
     fields.maxRecords < 1 ||
@@ -37,7 +42,11 @@ export function parseReceiveHistory(value: unknown): ReceiveHistory {
     fields.maxBytes > 16 * 1024 * 1024
   )
     throw { code: "INVALID_DOCUMENT" };
-  return { maxRecords: fields.maxRecords, maxBytes: fields.maxBytes };
+  return {
+    maxRecords: fields.maxRecords,
+    maxBytes: fields.maxBytes,
+    ...(fields.preferWholeRecords ? { preferWholeRecords: true } : {}),
+  };
 }
 
 let limits = DEFAULT_RECEIVE_HISTORY;
@@ -49,7 +58,8 @@ export function setReceiveHistoryLimits(value: ReceiveHistory) {
   const next = parseReceiveHistory(value);
   if (
     limits.maxRecords === next.maxRecords &&
-    limits.maxBytes === next.maxBytes
+    limits.maxBytes === next.maxBytes &&
+    limits.preferWholeRecords === next.preferWholeRecords
   )
     return;
   limits = next;
@@ -320,8 +330,30 @@ class HistoryQueue<T> {
   }
 }
 
+export type ReceiveSnapshot = {
+  display: readonly HistoryStreamItem[];
+  source: readonly StreamItem[];
+};
+
 /** 连续接收按显示记录保留，物理读块压实为有界段，容量只计实际数据字节。 */
 export class ReceiveHistoryBuffer {
+  static resizeSnapshot(
+    snapshot: ReceiveSnapshot,
+    limits: Readonly<ReceiveHistory>,
+  ): ReceiveSnapshot {
+    const history = new ReceiveHistoryBuffer(limits);
+    history.append(snapshot.display);
+    // 冻结时发送意图与回执在显示层已合并，原始层仍须独立执行预算。
+    for (const item of snapshot.source) history.appendSource(item);
+    const sourceChanged = history.trimSources();
+    if (!history.trimmed && !sourceChanged) return snapshot;
+    const source = history.sourceItems();
+    return {
+      display: history.trimmed ? history.items(source[0]) : snapshot.display,
+      source,
+    };
+  }
+
   private entries = new HistoryQueue<Entry>();
   private transmissions = new Map<string, Extract<Entry, { kind: "record" }>>();
   private retainedBytes = 0;
@@ -356,8 +388,7 @@ export class ReceiveHistoryBuffer {
       }
       if (this.options.preserveSource) {
         if (item.kind === "reader_gap") latestReaderGap = item.gap;
-        this.sources.push(item);
-        this.sourceBytes += dataSize(item);
+        this.appendSource(item);
       }
       let displayItem = item;
       if (item.kind === "source" && item.event.kind === "rx") {
@@ -474,6 +505,16 @@ export class ReceiveHistoryBuffer {
       : this.sources.snapshot();
   }
 
+  private appendSource(item: StreamItem) {
+    this.sources.push(item);
+    this.sourceBytes += dataSize(item);
+  }
+
+  // 单条接收本身超限时保留尾部，持续接收不会反复清空窗口。
+  private canClipPrefix(count: number) {
+    return !this.limits.preferWholeRecords || count === 1;
+  }
+
   private trimSources() {
     let changed = false;
     while (
@@ -486,6 +527,7 @@ export class ReceiveHistoryBuffer {
       const excess = this.sourceBytes - this.limits.maxBytes;
       if (
         this.sources.length <= MAX_SOURCE_EVENTS &&
+        this.canClipPrefix(this.sources.length) &&
         excess > 0 &&
         excess < size &&
         item.kind === "source" &&
@@ -633,6 +675,7 @@ export class ReceiveHistoryBuffer {
       const entry = this.entries.first;
       if (
         this.entries.length <= this.limits.maxRecords &&
+        this.canClipPrefix(this.entries.length) &&
         entry.kind === "rx" &&
         entry.size > this.retainedBytes - this.limits.maxBytes
       ) {

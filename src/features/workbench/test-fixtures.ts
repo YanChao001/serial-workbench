@@ -506,6 +506,11 @@ export const labels: WorkbenchLabels = {
   historyRetention: "Display retention",
   historyRecords: "Maximum raw records",
   historyCapacity: "Cache limit",
+  historyEviction: "Byte limit policy",
+  historyKeepTail: "Keep tail",
+  historyPreferWhole: "Full records",
+  historyWholeHint:
+    "Drop the oldest display record or source event in full. If a single read or record exceeds the limit, keep its tail.",
   historyDisplayUsage: "Display records",
   historySourceUsage: "Source events",
   historyEvicted: "Trimmed so far:",

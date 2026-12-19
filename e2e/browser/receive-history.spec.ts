@@ -2722,6 +2722,56 @@ test("controls have a connected-only entry and leave the parameter dialog focuse
   ).toHaveCount(0);
 });
 
+test("byte eviction policy changes in place at the live cache boundary", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { language: "en", sidebarCollapsed: true });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", {
+      name: `${en["workbench.open"]} Virtual serial`,
+      exact: true,
+    })
+    .click();
+  const readers = () =>
+    page.evaluate(() => window.workbenchFixture.rawSubscriptions.length);
+  await expect.poll(readers).toBe(1);
+  await page
+    .getByRole("button", { name: en["workbench.freeze"], exact: true })
+    .click();
+  await page
+    .getByRole("button", {
+      name: en["workbench.tools.displayOptions"],
+      exact: true,
+    })
+    .click();
+  const usage = page
+    .getByRole("group", { name: en["workbench.historyRetention"] })
+    .getByRole("definition");
+  const emit = (items: unknown[]) =>
+    page.evaluate((batch) => window.workbenchFixture.emitRaw(batch), items);
+  const capacity = 1024 * 1024;
+  for (let start = 1; start <= 64; start += 8)
+    await emit(packets(start, 8, 16384));
+  await emit(packets(65, 1, 12, capacity));
+  const trimmed = en["workbench.historyEvicted"];
+  await expect(usage).toHaveText([
+    `65 / 1,024 · 1,048,576 B${trimmed} 0 · 12 B`,
+    `65 / 16,384 · 1,048,576 B${trimmed} 0 · 12 B`,
+  ]);
+  await choose(
+    page,
+    en["workbench.historyEviction"],
+    en["workbench.historyPreferWhole"],
+  );
+  await emit(packets(66, 1, 12, capacity + 12));
+  await expect(usage).toHaveText([
+    `65 / 1,024 · 1,032,216 B${trimmed} 1 · 16,384 B`,
+    `65 / 16,384 · 1,032,216 B${trimmed} 1 · 16,384 B`,
+  ]);
+  expect(await readers()).toBe(1);
+});
+
 for (const sample of [
   { language: "zh", theme: "dark", width: 1400, height: 925 },
   { language: "en", theme: "light", width: 880, height: 600 },
@@ -2729,7 +2779,7 @@ for (const sample of [
   test(`receive retention saves and resizes live and paused data (${sample.language})`, async ({
     page,
   }, info) => {
-    // 1500 条渲染、冻结、两次保留设置和重载共同验收，保留每步断言的原期限。
+    // 1500 条渲染、冻结、保留设置和重载共同验收，保留每步断言的原期限。
     test.setTimeout(60_000);
     const words = sample.language === "zh" ? zhCN : en;
     const errors: string[] = [];
@@ -2820,6 +2870,21 @@ for (const sample of [
     await expect(usage.getByRole("definition").first()).toHaveText(
       "1,510 / 5,000 · 18,120 B",
     );
+    const policy = usage.getByRole("combobox", {
+      name: words["workbench.historyEviction"],
+    });
+    await expect(policy).toHaveText(words["workbench.historyKeepTail"]);
+    await choose(
+      page,
+      words["workbench.historyEviction"],
+      words["workbench.historyPreferWhole"],
+    );
+    await expect(
+      usage.getByText(words["workbench.historyWholeHint"]),
+    ).toBeVisible();
+    await expect(usage.getByRole("definition").first()).toHaveText(
+      "1,510 / 5,000 · 18,120 B",
+    );
     await choose(page, words["workbench.historyRecords"], "100");
     await expect(usage.getByRole("definition").first()).toHaveText(
       "100 / 100 · 1,200 B" +
@@ -2876,6 +2941,7 @@ for (const sample of [
     await expect(
       page.getByRole("combobox", { name: words["workbench.historyCapacity"] }),
     ).toHaveText("4 MiB");
+    await expect(policy).toHaveText(words["workbench.historyPreferWhole"]);
     expect(errors).toEqual([]);
     await page.screenshot({
       path: info.outputPath("receive-retention-options.png"),

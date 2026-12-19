@@ -191,7 +191,7 @@ import {
   DEFAULT_RECEIVE_HISTORY,
   RECEIVE_IDLE_MS,
   ReceiveHistoryBuffer,
-  historyAfter,
+  type ReceiveSnapshot,
   historyTxRecordKey,
   type ReceiveHistory,
   type ReceiveHistoryUsage,
@@ -305,11 +305,6 @@ const StreamRowMetadata = memo(function StreamRowMetadata({
 });
 
 const AnsiScreen = lazy(() => import("./ansi-screen"));
-
-type ReceiveSnapshot = {
-  display: readonly HistoryStreamItem[];
-  source: readonly StreamItem[];
-};
 
 export type StreamReadings = Map<
   string,
@@ -741,19 +736,17 @@ export function StreamView({
   }, [chartReveal, chartRevealResult, frozen]);
   const historyMaxRecords = historyLimits?.maxRecords;
   const historyMaxBytes = historyLimits?.maxBytes;
+  const preferWholeRecords = historyLimits?.preferWholeRecords ?? false;
   useEffect(() => {
     setFreeze((snapshot) => {
       if (!snapshot) return snapshot;
-      const history = new ReceiveHistoryBuffer({
+      return ReceiveHistoryBuffer.resizeSnapshot(snapshot, {
         maxRecords: historyMaxRecords ?? DEFAULT_RECEIVE_HISTORY.maxRecords,
         maxBytes: historyMaxBytes ?? DEFAULT_RECEIVE_HISTORY.maxBytes,
+        preferWholeRecords,
       });
-      history.append(snapshot.display);
-      if (!history.trimmed) return snapshot;
-      const source = historyAfter(snapshot.source, history.removed);
-      return { display: history.items(source[0]), source };
     });
-  }, [historyMaxRecords, historyMaxBytes]);
+  }, [historyMaxRecords, historyMaxBytes, preferWholeRecords]);
   // 拖动时 scrollTop 可能先于 scroll 事件改变。追加和松手都不能抹掉这次上滚。
   const reviewPendingDrag = useCallback(() => {
     const log = viewport.current;

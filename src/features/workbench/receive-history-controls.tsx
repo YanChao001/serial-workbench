@@ -131,6 +131,28 @@ export function ReceiveHistoryControls({
           </SelectContent>
         </Select>
       </div>
+      <div className="workbench-history-row">
+        <Label htmlFor={`${id}-eviction`}>{labels.historyEviction}</Label>
+        <Select
+          value={value.preferWholeRecords ? "whole" : "tail"}
+          onValueChange={(next) =>
+            onChange({ ...value, preferWholeRecords: next === "whole" })
+          }
+        >
+          <SelectTrigger id={`${id}-eviction`} size="sm">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="tail">{labels.historyKeepTail}</SelectItem>
+            <SelectItem value="whole">{labels.historyPreferWhole}</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      {value.preferWholeRecords && (
+        <p className="text-muted-foreground text-xs">
+          {labels.historyWholeHint}
+        </p>
+      )}
       {usage && (
         <dl className="grid gap-1 text-xs tabular-nums">
           <div className="flex flex-wrap justify-between gap-x-2">

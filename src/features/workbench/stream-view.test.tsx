@@ -859,6 +859,36 @@ it("distinguishes source eviction from display eviction and transport gaps", () 
   expect(screen.queryByText(labels.sourceTrimmed)).not.toBeInTheDocument();
 });
 
+it.each([false, true])(
+  "applies the selected byte policy when shrinking a frozen view (whole=%s)",
+  (preferWholeRecords) => {
+    const items = [
+      first,
+      {
+        ...second,
+        event: {
+          ...second.event,
+          time: { ...second.event.time, sourceMonoNs: "500000000" },
+        },
+      },
+    ];
+    const display = (maxBytes: number) => (
+      <StreamView
+        items={items}
+        labels={labels}
+        historyLimits={{ maxRecords: 2, maxBytes, preferWholeRecords }}
+      />
+    );
+    const view = render(display(10));
+    fireEvent.click(screen.getByRole("button", { name: labels.freeze }));
+    view.rerender(display(7));
+    expect(
+      screen.getByRole("group", { name: labels.displayedRxBytes }),
+    ).toHaveTextContent(preferWholeRecords ? "5 B" : "7 B");
+    expect(screen.getByText("World")).toBeVisible();
+  },
+);
+
 it("applies a reduced retention limit to a paused view and explains normal display eviction", async () => {
   const separated: StreamItem = {
     ...second,

@@ -1226,6 +1226,11 @@ export const en = {
   "workbench.historyRetention": "Display retention",
   "workbench.historyRecords": "Maximum display records",
   "workbench.historyCapacity": "Cache limit",
+  "workbench.historyEviction": "Byte limit policy",
+  "workbench.historyKeepTail": "Keep tail",
+  "workbench.historyPreferWhole": "Full records",
+  "workbench.historyWholeHint":
+    "Drop the oldest display record or source event in full. If a single read or record exceeds the limit, keep its tail.",
   "workbench.historyDisplayUsage": "Display records",
   "workbench.historySourceUsage": "Source events",
   "workbench.historyTrimCount": "Will remove {count}",

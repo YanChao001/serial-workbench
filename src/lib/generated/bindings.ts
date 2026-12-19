@@ -1676,7 +1676,7 @@ export type ClientPreferences_Deserialize = {
   sidebarCollapsed: boolean;
   sidebarWidth: number;
   sidebarWidthCustom?: boolean;
-  receiveHistory?: ReceiveHistory;
+  receiveHistory?: ReceiveHistory_Deserialize;
   ansiScrollbackLines?: number;
   shortcutOverrides?: { [key in string]: ShortcutBinding };
 };
@@ -1687,7 +1687,7 @@ export type ClientPreferences_Serialize = {
   sidebarCollapsed: boolean;
   sidebarWidth: number;
   sidebarWidthCustom?: boolean;
-  receiveHistory?: ReceiveHistory;
+  receiveHistory?: ReceiveHistory_Serialize;
   ansiScrollbackLines?: number;
   shortcutOverrides?: { [key in string]: ShortcutBinding };
 };
@@ -5852,9 +5852,19 @@ export type RebindParams_Serialize = {
   expectedDevice?: RebindDeviceIdentity_Serialize;
 };
 
-export type ReceiveHistory = {
+export type ReceiveHistory =
+  ReceiveHistory_Serialize | ReceiveHistory_Deserialize;
+
+export type ReceiveHistory_Deserialize = {
   maxRecords: number;
   maxBytes: number;
+  preferWholeRecords?: boolean;
+};
+
+export type ReceiveHistory_Serialize = {
+  maxRecords: number;
+  maxBytes: number;
+  preferWholeRecords?: boolean;
 };
 
 export type RecentConnection =
