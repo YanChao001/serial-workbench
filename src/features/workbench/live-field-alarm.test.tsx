@@ -48,6 +48,27 @@ it("switches the limit and recovery hint together and locks direction while samp
   expect(below).toBeDisabled();
 });
 
+it("previews the recovery comparison in channel units without rounding past the boundary", () => {
+  fixture(false);
+  const limit = screen.getByRole("spinbutton", { name: "High threshold (V)" });
+  const hysteresis = screen.getByRole("spinbutton", { name: "Hysteresis (V)" });
+  const fill = (input: HTMLElement, value: string) =>
+    fireEvent.change(input, { target: { value } });
+  fill(limit, "0.3");
+  expect(screen.getByText(/Recovery < 0\.3 V/)).toBeVisible();
+  fill(hysteresis, "0.1");
+  expect(screen.getByText(/Recovery ≤ 0\.2 V/)).toBeVisible();
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: "Alarm on low values" }),
+  );
+  expect(screen.getByText(/Recovery ≥ 0\.4 V/)).toBeVisible();
+  fill(limit, "3e-7");
+  fill(hysteresis, "1e-7");
+  expect(screen.getByText(/Recovery ≥ 4e-7 V/)).toBeVisible();
+  fill(hysteresis, "");
+  expect(screen.queryByText(/Recovery ≥/)).toBeNull();
+});
+
 function pendingReply<T>() {
   let resolve!: (value: T) => void;
   let reject!: (error: unknown) => void;

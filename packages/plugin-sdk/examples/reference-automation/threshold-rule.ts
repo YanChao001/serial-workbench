@@ -18,10 +18,30 @@ export function validThreshold(rule: ThresholdRule) {
   );
 }
 
+// 对齐阈值与滞回的十进制位后再相减，避免 0.3 - 0.1 略小于 0.2。
+// 仅在配置时计算，逐帧比较仍使用图表样本的数值精度。
+export function recoveryBoundary(high: number, hysteresis: number) {
+  if (!hysteresis) return high;
+  function decimal(value: number) {
+    const [coefficient, exponent = "0"] = String(value).split("e");
+    const fraction = coefficient!.split(".")[1] ?? "";
+    return {
+      digits: BigInt(coefficient!.replace(".", "")),
+      power: Number(exponent) - fraction.length,
+    };
+  }
+  const a = decimal(high);
+  const b = decimal(hysteresis);
+  const power = Math.min(a.power, b.power);
+  const aligned = (part: typeof a) =>
+    part.digits * 10n ** BigInt(part.power - power);
+  return Number(`${aligned(a) - aligned(b)}e${power}`);
+}
+
 // 有效样本计数与绘图频率无关。缺样打断连续性，不能作为恢复依据。
 export function createThresholdMonitor(rule: ThresholdRule) {
   if (!validThreshold(rule)) throw new Error("Invalid threshold rule");
-  const low = rule.high - rule.hysteresis;
+  const low = recoveryBoundary(rule.high, rule.hysteresis);
   let active = false;
   let count = 0;
   return (value: number, discontinuity: boolean): boolean | undefined => {

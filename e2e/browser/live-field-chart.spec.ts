@@ -613,6 +613,15 @@ test("live field chart rolls two million-point channels under an independent Raw
       await page.getByRole("option", { name: "voltage", exact: true }).click();
       await expect(threshold).toHaveValue("");
       await expect(start).toBeDisabled();
+      await threshold.fill("0.3");
+      await hysteresis.fill("0.1");
+      const recovery = chart.getByText(
+        low ? /Recovery ≥ 0\.4 V/ : /Recovery ≤ 0\.2 V/,
+      );
+      await expect(recovery).toBeVisible();
+      await recovery.screenshot({
+        path: info.outputPath(low ? "recovery-low.png" : "recovery-high.png"),
+      });
       await threshold.fill("10");
       await hysteresis.fill("3");
       await chart

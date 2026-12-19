@@ -4289,12 +4289,13 @@ export const en = {
   "workbench.alarm.below": "Alarm on low values",
   "workbench.alarm.low": "Low threshold",
   "workbench.alarm.lowHint":
-    "Only new frames count, even when the chart is paused. Trigger at or below the limit. Recover above the limit once the increase from the limit reaches the hysteresis value. Both require consecutive valid samples.",
+    "Only new frames count, even when the chart is paused. Trigger at or below the limit. Both transitions require consecutive valid samples.",
   "workbench.alarm.high": "High threshold",
   "workbench.alarm.hysteresis": "Hysteresis",
   "workbench.alarm.consecutive": "Consecutive samples",
   "workbench.alarm.hint":
-    "Only new frames count, even when the chart is paused. Trigger at or above the limit. Recover below the limit at or below the limit minus hysteresis. Both require consecutive valid samples.",
+    "Only new frames count, even when the chart is paused. Trigger at or above the limit. Both transitions require consecutive valid samples.",
+  "workbench.alarm.recoveryBoundary": "Recovery {comparison} {value}",
   "workbench.alarm.missingField":
     "Select the {field} channel again or choose another monitored field and check the threshold.",
   "workbench.alarm.invalid":
