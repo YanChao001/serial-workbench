@@ -122,6 +122,16 @@ test("one send button handles short presses and repeating in the active workbenc
   const now = Date.now();
   await page.clock.install({ time: now });
   await page.clock.pauseAt(now + 1000);
+  await button.focus();
+  await button.press("Shift+Enter");
+  await button.press("Shift+Space");
+  await page.keyboard.down("Shift");
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.clock.runFor(550);
+  await page.keyboard.up("Enter");
+  await page.keyboard.up("Shift");
+  expect(await written()).toBe(0);
   await expect(button).toHaveAccessibleDescription(/Hold to repeat/);
   await button.click();
   await expect.poll(written).toBe(1);

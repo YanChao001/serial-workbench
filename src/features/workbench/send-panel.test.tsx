@@ -1785,6 +1785,50 @@ function holdSendFixture() {
   };
 }
 
+it.each([true, false])(
+  "guards send button activation but accepts a direct assistive click (hold enabled: %s)",
+  async (canHold) => {
+    vi.useFakeTimers();
+    try {
+      const { props, send } = holdSendFixture();
+      render(
+        <SendPanel
+          {...props}
+          holdSend={canHold ? props.holdSend : undefined}
+        />,
+      );
+      const button = screen.getByRole("button", { name: labels.send });
+      act(() => button.focus());
+      expect(button).toHaveFocus();
+      for (const key of ["Enter", " "]) {
+        for (const extra of [
+          { shiftKey: true },
+          { ctrlKey: true },
+          { altKey: true },
+          { metaKey: true },
+          { isComposing: true },
+          { keyCode: 229 },
+          { repeat: true },
+        ]) {
+          // jsdom 不会自动合成按钮点击，需同时核对浏览器默认激活已被阻止。
+          expect(fireEvent.keyDown(button, { key, ...extra })).toBe(false);
+          await act(() => vi.advanceTimersByTimeAsync(400));
+          fireEvent.keyUp(button, { key });
+          expect(send).not.toHaveBeenCalled();
+        }
+      }
+      await act(async () => {
+        fireEvent.click(button, { detail: 0 });
+      });
+      expect(send).toHaveBeenCalledOnce();
+      expect(send.mock.calls[0]![0]).toEqual(Uint8Array.of(0x41, 0x54));
+    } finally {
+      cleanup();
+      vi.useRealTimers();
+    }
+  },
+);
+
 it("reports unconfirmed direction even if all bytes reached the driver", async () => {
   const { full, wait, props } = holdSendFixture();
   if (full.result?.kind !== "tx") throw new Error("Expected TX receipt");

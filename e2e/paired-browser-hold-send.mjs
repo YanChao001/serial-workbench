@@ -72,6 +72,10 @@ try {
   await expect(hold).toBeEnabled();
   assert.equal(requests.length, 0);
   await hold.focus();
+  await hold.press("Shift+Enter");
+  await hold.press("Shift+Space");
+  await expect(draft).toHaveValue("AT");
+  assert.equal(requests.length, 0);
   await page.keyboard.down("Space");
   await expect.poll(() => requests.length, { intervals: [15, 20, 25] }).toBe(2);
   await page.keyboard.up("Space");
