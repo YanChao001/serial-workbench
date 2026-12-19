@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type {
   SerialBridgeState,
   Target,
@@ -49,8 +49,13 @@ export default function SerialBridgeTool({
 }) {
   const { t } = useI18n();
   const id = useId();
+  const statusRef = useRef<HTMLSpanElement>(null);
   const [state, setState] = useState<SerialBridgeState>();
-  const [loadError, setLoadError] = useState<unknown>();
+  const [statusError, setStatusError] = useState<{
+    cause: unknown;
+    unverified: boolean;
+  }>();
+  const unverified = statusError?.unverified;
   const [draft, setDraft] = useState(defaults);
   const [committed, setCommitted] = useState(defaults);
   const current = sessions.find(
@@ -92,6 +97,20 @@ export default function SerialBridgeTool({
       : nativeErrorText(error, t),
   );
 
+  const acceptState = useCallback((next: SerialBridgeState) => {
+    setState((previous) =>
+      JSON.stringify(previous) === JSON.stringify(next) ? previous : next,
+    );
+    // A failed link can report its error only once before returning stopped.
+    setStatusError((previous) =>
+      next.kind !== "stopped"
+        ? undefined
+        : previous?.unverified
+          ? { ...previous, unverified: false }
+          : previous,
+    );
+  }, []);
+
   useEffect(() => {
     if (action.busy) return;
     const controller = new AbortController();
@@ -103,15 +122,11 @@ export default function SerialBridgeTool({
           controller.signal,
         );
         if (!controller.signal.aborted) {
-          setState((previous) =>
-            JSON.stringify(previous) === JSON.stringify(reply.serialBridge)
-              ? previous
-              : reply.serialBridge,
-          );
-          setLoadError(undefined);
+          acceptState(reply.serialBridge);
         }
       } catch (error: unknown) {
-        if (!controller.signal.aborted) setLoadError(error);
+        if (!controller.signal.aborted)
+          setStatusError({ cause: error, unverified: true });
       } finally {
         if (!controller.signal.aborted)
           timer = window.setTimeout(refresh, 1500);
@@ -122,11 +137,13 @@ export default function SerialBridgeTool({
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [action.busy, manage, target]);
+  }, [acceptState, action.busy, manage, target]);
 
   const active = state?.kind === "listening" ? state : undefined;
   const stopped = state?.kind === "stopped";
   const editable = stopped && !action.busy;
+  const canConfirm = editable && !!selected && !unverified;
+  if (confirmed && !canConfirm) setConfirmed(false);
   useUnsavedWork({
     id,
     label: t("serialBridge.title"),
@@ -139,9 +156,9 @@ export default function SerialBridgeTool({
     setDraft((previous) => ({ ...previous, ...next }));
   }
   function toggle() {
-    if (!state || stopping) return;
+    if (!state || stopping || (stopped && unverified)) return;
     if (stopped && linking) {
-      if (!selected || !confirmed || loadError !== undefined) return;
+      if (!selected || !confirmed) return;
       setConfirmed(false);
       void action.run(async (signal) => {
         const reply = await manage(
@@ -158,7 +175,7 @@ export default function SerialBridgeTool({
           },
           signal,
         );
-        if (!signal.aborted) setState(reply.serialBridge);
+        if (!signal.aborted) acceptState(reply.serialBridge);
       });
       return;
     }
@@ -179,7 +196,7 @@ export default function SerialBridgeTool({
         signal,
       );
       if (signal.aborted) return;
-      setState(reply.serialBridge);
+      acceptState(reply.serialBridge);
       if (state.kind === "stopped") setCommitted(draft);
     });
   }
@@ -189,13 +206,11 @@ export default function SerialBridgeTool({
       const receipt = await takeover(target, actorId, signal);
       if (receipt.state !== "succeeded") throw receipt.error;
       const reply = await manage({ kind: "status", target }, signal);
-      if (!signal.aborted) setState(reply.serialBridge);
+      if (!signal.aborted) acceptState(reply.serialBridge);
     });
   }
 
-  const error =
-    action.error ??
-    (loadError === undefined ? undefined : nativeErrorText(loadError, t));
+  const showPreviousError = statusError && !unverified;
   return (
     <section
       className="workbench-tool-form workbench-tool-form-fixed gap-2 text-sm"
@@ -252,8 +267,8 @@ export default function SerialBridgeTool({
         ) : linking ? (
           <label className="flex min-w-0 items-start gap-2">
             <Checkbox
-              disabled={!editable || !selected}
-              checked={!!selected && confirmed}
+              disabled={!canConfirm}
+              checked={confirmed}
               onCheckedChange={(checked) => setConfirmed(checked === true)}
             />
             {t("serialBridge.confirm")}
@@ -361,24 +376,63 @@ export default function SerialBridgeTool({
             )}
           </p>
         )}
-        {error && (
-          <p role="alert" className="break-words text-destructive">
-            {error}
-          </p>
-        )}
       </div>
+      {(action.error || statusError) && (
+        <div className="grid max-h-24 shrink-0 gap-1 overflow-auto">
+          {action.error && (
+            <p role="alert" className="break-words text-destructive">
+              {action.error}
+            </p>
+          )}
+          {statusError && (
+            <div className="flex items-start gap-2">
+              <p
+                role="alert"
+                className="min-w-0 flex-1 break-words text-destructive"
+              >
+                {showPreviousError && (
+                  <span className="block font-medium">
+                    {t("serialBridge.lastFailure")}
+                  </span>
+                )}
+                {nativeErrorText(statusError.cause, t)}
+              </p>
+              {showPreviousError && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setStatusError(undefined);
+                    statusRef.current?.focus();
+                  }}
+                >
+                  {t("serialBridge.dismiss")}
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
       <footer className="workbench-tool-footer">
-        <span role="status" className="me-auto text-muted-foreground">
+        <span
+          ref={statusRef}
+          tabIndex={-1}
+          role="status"
+          className="me-auto text-muted-foreground"
+        >
           {t(
-            !state
-              ? "common.loading"
-              : stopping
-                ? "serialBridge.stopping"
-                : linked
-                  ? "serialBridge.linked"
-                  : active
-                    ? "serialBridge.listening"
-                    : "serialBridge.stopped",
+            unverified
+              ? "serialBridge.unknown"
+              : !state
+                ? "common.loading"
+                : stopping
+                  ? "serialBridge.stopping"
+                  : linked
+                    ? "serialBridge.linked"
+                    : active
+                      ? "serialBridge.listening"
+                      : "serialBridge.stopped",
           )}
         </span>
         <Button
@@ -390,9 +444,8 @@ export default function SerialBridgeTool({
             action.busy ||
             stopping ||
             (stopped &&
-              (linking
-                ? !selected || !confirmed || loadError !== undefined
-                : !draft.address.trim()))
+              (unverified ||
+                (linking ? !selected || !confirmed : !draft.address.trim())))
           }
           onClick={toggle}
         >

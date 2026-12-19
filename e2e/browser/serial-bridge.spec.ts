@@ -14,6 +14,10 @@ for (const ui of [
     title: "Serial bridge",
     start: "Start bridge",
     stop: "Stop bridge",
+    stopped: "Stopped",
+    unknown: "Status unknown",
+    failed: "Earlier status check failed",
+    dismiss: "Dismiss notice",
   },
   {
     language: "zh",
@@ -24,6 +28,10 @@ for (const ui of [
     title: "串口网络桥",
     start: "启动",
     stop: "停止",
+    stopped: "已停止",
+    unknown: "状态待核实",
+    failed: "此前查询失败",
+    dismiss: "关闭提示",
   },
 ] as const) {
   test(`serial bridge keeps its dialog and controls fixed in ${ui.language} at ${ui.width}px`, async ({
@@ -43,7 +51,7 @@ for (const ui of [
     });
     await page.goto("./#/");
 
-    await page.evaluate(() => {
+    const statusChecks = await page.evaluateHandle(() => {
       const native = (
         window as typeof window & {
           __TAURI_INTERNALS__?: {
@@ -57,6 +65,7 @@ for (const ui of [
       if (!native) throw new Error("Expected the native workbench fixture");
       const invoke = native.invoke.bind(native);
       let serialBridge: SerialBridgeState = { kind: "stopped" };
+      const checks = { fail: false };
       native.invoke = async (command, args) => {
         if (command !== "host_manage_serial_bridge")
           return invoke(command, args);
@@ -68,6 +77,9 @@ for (const ui of [
           !("target" in params)
         ) {
           throw new Error("Expected a target-bound bridge request");
+        }
+        if (params.kind === "status" && checks.fail) {
+          throw { code: "HOST_BUSY", message: "Busy", retryable: true };
         }
         if (params.kind === "start") {
           serialBridge = {
@@ -87,7 +99,12 @@ for (const ui of [
         if (params.kind === "stop") serialBridge = { kind: "stopped" };
         return { target: params.target, serialBridge };
       };
+      return checks;
     });
+    const failStatus = (fail: boolean) =>
+      statusChecks.evaluate((checks, value) => {
+        checks.fail = value;
+      }, fail);
 
     const menu = page.getByRole("button", { name: ui.menu, exact: true });
     await menu.click();
@@ -113,6 +130,39 @@ for (const ui of [
     await stop.press("Enter");
     await expect(start).toBeEnabled();
     expect(await dialog.boundingBox()).toEqual(initial);
+
+    const status = dialog.getByRole("status");
+    const notice = dialog.getByRole("alert");
+    await failStatus(true);
+    await expect(status).toHaveText(ui.unknown);
+    await expect(start).toBeDisabled();
+    await failStatus(false);
+    await expect(start).toBeEnabled();
+    await expect(status).toHaveText(ui.stopped);
+    await expect(notice).toContainText(ui.failed);
+    await expect(notice).toBeInViewport({ ratio: 1 });
+    const dismiss = dialog.getByRole("button", { name: ui.dismiss });
+    await expect(dismiss).toBeInViewport({ ratio: 1 });
+    expect(await start.boundingBox()).toEqual(initialButton);
+    await dialog.screenshot({
+      path: test.info().outputPath("bridge-status.png"),
+    });
+    await dismiss.click();
+    await expect(status).toBeFocused();
+    await expect(notice).toHaveCount(0);
+
+    await start.press("Enter");
+    await expect(dialog.getByText("127.0.0.1:6101")).toBeVisible();
+    await failStatus(true);
+    await expect(status).toHaveText(ui.unknown);
+    await expect(stop).toBeEnabled();
+    await expect(notice).toBeInViewport({ ratio: 1 });
+    await stop.press("Enter");
+    await expect(start).toBeVisible();
+    await failStatus(false);
+    await expect(start).toBeEnabled();
+    await expect(status).toHaveText(ui.stopped);
+    await statusChecks.dispose();
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
     await expect(menu).toBeFocused();
