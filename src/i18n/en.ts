@@ -1672,6 +1672,8 @@ export const en = {
   "virtualPairs.release": "Release",
   "virtualPairs.releaseNamed": "Release the pair for {port}",
   "virtualPairs.copy": "Copy ports for the {port} pair",
+  "virtualPairs.readFailed":
+    "Could not load the current port pairs. Refresh the list. {reason}",
   "virtualPairs.empty": "No virtual serial pairs.",
   "virtualPairs.stopped": "Relay stopped",
   "virtualPairs.portBusy":

@@ -1540,6 +1540,7 @@ export const zhCN = {
   "virtualPairs.release": "释放",
   "virtualPairs.releaseNamed": "释放 {port} 所在串口对",
   "virtualPairs.copy": "复制 {port} 所在串口对的端口",
+  "virtualPairs.readFailed": "无法读取当前串口对，请刷新列表。{reason}",
   "virtualPairs.empty": "暂无虚拟串口对。",
   "virtualPairs.stopped": "转发已停止",
   "virtualPairs.portBusy": "先关闭占用端口的会话，再释放。",

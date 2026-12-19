@@ -408,7 +408,7 @@ Unix 用 `cargo test --locked -p serial-workbench-host --test device_runtime_hos
 
 2026-12-09，Host 候选 `0324d534` 在 Linux x64、macOS arm64 和 macOS x64 各通过四项原生端点用例与一项真实 Host IPC。Windows x64 的真实 IPC 确认普通附着被拒，受控请求得到 Unix PTY 能力不可用的实际任务终态。Linux x64 和 macOS arm64 跨目标严格 Clippy 通过。 [交付 PR #327](https://github.com/YanChao001/serial-workbench/pull/327) · [Linux x64](https://github.com/YanChao001/serial-workbench/actions/runs/48166530248) · [macOS arm64](https://github.com/YanChao001/serial-workbench/actions/runs/48166538923) · [macOS x64](https://github.com/YanChao001/serial-workbench/actions/runs/48166548478)
 
-在桌面工作台打开「设备 → 虚拟串口」，验证新建后两端的系统路径、复制、释放占用提示和成功后键盘焦点回到「创建串口对」。Windows 无头 Chromium 的 12 项设备及工具布局回归通过。补查 420 px 中文浅色与 1,240 px 英文深色，确认剪贴板收到两端路径，窗体位置和尺寸在切换、错误和释放时保持一致。桌面 IPC 绑定由 Windows 构建核对。适用目标真实 WebView、tty0tty、com0com 和正式发行仍按原生范围分别验收。 [界面回归用例](../../e2e/browser/workbench-tool-layout.spec.ts)
+在桌面工作台打开「设备 → 虚拟串口」，验证新建后两端的系统路径、复制、释放占用提示和成功后键盘焦点回到「创建串口对」。释放成功后让列表连续读取失败两次。保留释放回执，旧路径与释放入口消失，按 Enter 只重读列表。恢复后核对空列表与创建焦点。Windows 无头 Chromium 的 12 项设备及工具布局回归通过。补查 420 px 中文浅色与 1,240 px 英文深色，确认剪贴板收到两端路径，窗体位置和尺寸在切换、错误和释放时保持一致。桌面 IPC 绑定由 Windows 构建核对。适用目标真实 WebView、tty0tty、com0com 和正式发行仍按原生范围分别验收。 [界面回归用例](../../e2e/browser/workbench-tool-layout.spec.ts)
 
 本机证据位于 `.cache/conn-11-virtual-pair-20261209-0535/`。原生 Windows `windows-ipc-retry.log` 的 SHA-256 为 `1bf5c4b131840c886f3b645983054c09b6cb4feac9ca78851a7f3eee47fd4a1a`，最终中英 UI `gui-theme-copy-final.log` 为 `01711e5fcc9d9565b6ba6d1addb85ebe33b83f5d2d5b59788654ce970412d81c`，桌面 IPC `desktop-bindings-check.log` 为 `71fd1b626f7f671090c748cd6be78a5035432206c2e2157beb03d0f6431e4693`。
 
