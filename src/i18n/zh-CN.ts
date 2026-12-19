@@ -2540,10 +2540,10 @@ export const zhCN = {
   "loopback.lateResponse": "末帧应答完整，但已超时",
   "loopback.seriesEnded": "连续测试提前结束，不再启动后续轮次。",
   "loopback.stopOnBitError": "出现误码时，完成本轮后停止",
-  "loopback.previewLimit": "最多发送 {bytes} B。",
+  "loopback.previewLimit": "计划最多发送 {bytes} B。",
   "loopback.bitErrorStop":
     "第 {round} 轮检测到 {errors} 个误码，已停止后续轮次。",
-  "loopback.preview": "将发送 {bytes} B。",
+  "loopback.preview": "计划发送 {bytes} B。",
   "baudTrial.title": "在线波特率轮试",
   "baudTrial.hint":
     "请让对端按 8N1 持续发送 0x55（U）。每档监听约 500 毫秒，本机不发送测试字节。",
@@ -2565,6 +2565,8 @@ export const zhCN = {
   "baudTrial.stopped": "轮试已停止。",
   "baudTrial.apply": "填入草稿",
   "baudTrial.restoreFailed": "无法确认原配置已恢复，请核对连接参数后再发送。",
+  "loopback.stopPending": "已请求停止，正在核对任务是否已接纳。",
+  "loopback.notSubmitted": "已在提交自检前停止。",
   "loopback.starting": "正在准备环回自检。",
   "loopback.running": "运行中，已比较 {completed} / {total} 帧。",
   "loopback.stopping": "等待任务停止。",

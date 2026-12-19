@@ -876,25 +876,89 @@ it("keeps the access loss reason across a rejected restart", async () => {
   expect(access.invoke).toHaveBeenCalledTimes(2);
 });
 
-it("cancels a late admission and never queues the next round", async () => {
+const stopButton = () =>
+  screen.getByRole("button", { name: en["loopback.stop"] });
+
+it("stops a single wired test before submission, even when preparation finishes late", async () => {
   const { access, view } = setup();
-  const admission = pendingReply<Operation>();
-  access.invoke.mockReturnValueOnce(admission.promise);
-  access.waitForOperation.mockResolvedValueOnce({
-    ...queued,
-    state: "cancelled",
+  const gate = pendingReply<void>();
+  const prepare = access.prepare;
+  vi.spyOn(access, "prepare").mockImplementationOnce(async () => {
+    await gate.promise;
+    return prepare();
   });
-  render(view([]));
-  configureSeries();
+  render(view([], "serial_loopback"));
+  fireEvent.click(screen.getByRole("checkbox", { name: /wired together/ }));
   fireEvent.click(start());
-  await waitFor(() => expect(access.invoke).toHaveBeenCalledOnce());
-  fireEvent.click(screen.getByRole("button", { name: en["loopback.stop"] }));
-  admission.resolve(queued);
-  await screen.findByText(en["loopback.cancelled"]);
-  expect(access.cancel).toHaveBeenCalledOnce();
-  expect(access.invoke).toHaveBeenCalledOnce();
-  expect(access.readFile).not.toHaveBeenCalled();
+  expect(access.prepare).toHaveBeenCalledOnce();
+  expect(stopButton()).not.toHaveAttribute("aria-disabled", "true");
+  fireEvent.click(stopButton());
+  expect(stopButton()).toHaveAttribute("aria-disabled", "true");
+  await act(async () => gate.resolve());
+  expect(
+    screen.getByText("Stopped before the test was submitted."),
+  ).toBeVisible();
+  expect(access.invoke).not.toHaveBeenCalled();
+  expect(access.cancel).not.toHaveBeenCalled();
+  expect(start()).toBeEnabled();
 });
+
+it.each([
+  ["active", queued],
+  ["finished", completed],
+  ["cancelling", { ...queued, state: "cancel_requested" }],
+  ["other", { ...queued, actionId: "unrelated" }],
+  ["no stop", queued],
+] as const)(
+  "checks the late admission after panel close (%s)",
+  async (outcome, operation) => {
+    const { access, view } = setup();
+    const admission = pendingReply<Operation>();
+    access.invoke.mockReturnValueOnce(admission.promise);
+    const { unmount } = render(view([]));
+    fireEvent.click(start());
+    await waitFor(() => expect(access.invoke).toHaveBeenCalledOnce());
+    if (outcome !== "no stop") fireEvent.click(stopButton());
+    unmount();
+    expect(access.invoke).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ aborted: outcome === "no stop" }),
+    );
+    await act(async () => admission.resolve(operation));
+    if (outcome === "active") {
+      expect(access.cancel).toHaveBeenCalledExactlyOnceWith(
+        queued,
+        expect.objectContaining({ aborted: false }),
+      );
+    } else expect(access.cancel).not.toHaveBeenCalled();
+    expect(access.waitForOperation).not.toHaveBeenCalled();
+  },
+);
+
+it.each([1, 3])(
+  "cancels a late admission and never queues another of %i rounds",
+  async (rounds) => {
+    const { access, view } = setup();
+    const admission = pendingReply<Operation>();
+    access.invoke.mockReturnValueOnce(admission.promise);
+    access.waitForOperation.mockResolvedValueOnce({
+      ...queued,
+      state: "cancelled",
+    });
+    render(view([]));
+    if (rounds > 1) configureSeries();
+    fireEvent.click(start());
+    await waitFor(() => expect(access.invoke).toHaveBeenCalledOnce());
+    fireEvent.click(stopButton());
+    expect(stopButton()).toHaveAttribute("aria-disabled", "true");
+    expect(access.cancel).not.toHaveBeenCalled();
+    admission.resolve(queued);
+    await screen.findByText(en["loopback.cancelled"]);
+    expect(access.cancel).toHaveBeenCalledOnce();
+    expect(access.invoke).toHaveBeenCalledOnce();
+    expect(access.readFile).not.toHaveBeenCalled();
+  },
+);
 
 it("does not count a repeated operation as another independent round", async () => {
   const { access, view } = setup();

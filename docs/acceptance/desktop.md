@@ -183,6 +183,8 @@ Windows 无头 Rust 回归复现了未加引号的分组 HEX 凭据在旧诊断�
 
 ## 环回自检（DIAG-01／LINE-15）
 
+**准备与接纳期间停止。** 在 Virtual Echo 单轮自检中暂缓核权。按 Tab 移到「停止」，按 Enter 后禁止重复停止。释放核权后应提示提交前已停止，Host 未收到自检请求，重新启动才提交一次。已提交但尚未返回标识时，停止后即使关闭面板，也只对同一 Host、会话代次和动作返回的活动任务请求取消。已在取消、已终结或不匹配的回执不再发取消。面板打开时按真实终态显示结果。仅关闭面板不会取消已提交的独立任务。
+
 **连续短测（AUTO-10）。** Virtual Echo 可设 1 至 100 轮，默认一轮。每轮沿用原参数和配置版本，重新读取会话游标。每轮最多 16 帧，按帧数与单帧等待时间核对 15 秒上限。设 3 轮、每轮 4 帧、每帧 64 B，预览 768 B。只点击一次运行，核对三个独立操作、运行标识和累计 4,608 个比较位。展开累计结果，按轮查看误码、平均延迟和吞吐。汇总只计完整轮次，末轮详情单独核对。超时、不完整报告、重复操作或拒绝后不再续发。停止时核对受理中的任务也能按返回标识取消。关闭面板后不再追加轮次，已受理的独立任务仍由 Host 结算。实体串口仍需接线确认，每次只运行一轮。
 
 **首次误码定位。** 多轮汇总显示含误码的完整轮数、首次误码轮次和该轮首个误码帧序号。导出核对 `totals.errorRounds`、`firstErrorRound`、`firstErrorSequence`，轮次和帧序号从 1 开始。各轮另存 `firstErrorSequence`。没有误码时两个位置均为 `null`。首次误码轮缺少逐帧测量时保留轮次，帧序号显示未知并导出 `null`，不使用后续轮次补位。中断轮单列，不计入汇总。
@@ -207,7 +209,7 @@ Windows 无头 Rust 回归复现了未加引号的分组 HEX 凭据在旧诊断�
 
 **真实 Host 三轮复验。** [候选 42e2d1c6 的实测回执](https://github.com/YanChao001/serial-workbench/actions/runs/50107159789)覆盖 Windows x64、Linux x64、macOS ARM64 和 Intel。四组浏览器与 Host 回执均核对到 3 个相同的运行标识、12 笔独立写入、768 B 原样回显和 4,608 个比较位。该候选早于报告新增的 `origin`，来源字段由无头工作台单独验证。长稳和实体线路另验。
 
-[配对工作台四目标 CI](../../.github/workflows/paired-workbench.yml) 在候选核对后使用同源浏览器构建、随包 Node 和空系统设备目录。仅本机复验时先运行 `pnpm build:web`，设置 `SWB_NODE_RUNTIME_TEST_ROOT` 为包含已核验 `runtime/` 的目录，`SWB_TEST_LOOPBACK_OUTPUT` 为新建证据目录的绝对路径，运行 `cargo test --locked -p serial-workbench-host --test capture_api_host loopback_series_browser::paired_browser_virtual_loopback_series -- --ignored --exact`。对照 `browser-receipt.json` 和 `host-receipt.json`，检查三轮间各等待一秒、逐轮累计用时、递增的会话版本和游标、固定的配置版本、三个运行标识、12 笔完整写入和 768 B 原样回显。另在无头夹具暂缓第二轮授权，分别停止、改配置或改变会话版本，确认无第二次提交。
+[配对工作台四目标 CI](../../.github/workflows/paired-workbench.yml) 在候选核对后使用同源浏览器构建、随包 Node 和空系统设备目录。仅本机复验时先运行 `pnpm build:web`，设置 `SWB_NODE_RUNTIME_TEST_ROOT` 为包含已核验 `runtime/` 的目录，`SWB_TEST_LOOPBACK_OUTPUT` 为新建证据目录的绝对路径，运行 `cargo test --locked -p serial-workbench-host --test capture_api_host loopback_series_browser::paired_browser_virtual_loopback_series -- --ignored --exact`。对照 `browser-receipt.json` 和 `host-receipt.json`，检查三轮间各等待一秒、逐轮累计用时、递增的会话版本和游标、固定的配置版本、三个运行标识、12 笔完整写入和 768 B 原样回显。配对脚本按每轮 4 帧核对导出的帧数，并从逐帧往返时间复算有效样本数、P50、P95、P99 和首次峰值位置。另在无头夹具暂缓第二轮授权，分别停止、改配置或改变会话版本，确认无第二次提交。
 
 **真实计时的分时联测（AUTO-10）。** 上述命令默认 3 轮、间隔 1 秒。可在独立测试进程设置 `SWB_TEST_LOOPBACK_ROUNDS`（3–100）和 `SWB_TEST_LOOPBACK_INTERVAL_S`（0–3600），每次使用新的输出目录。百轮复验设为 100 和 1，核对 400 笔独立写入、收发各 25,600 B、153,600 个比较位。Raw 每页最多读取 100 个事件，按下一事件序号续读。任何缺口、重复序号或不一致的字节范围都应使测试失败。
 
