@@ -2718,6 +2718,10 @@ export const en = {
   "loopback.uncompared": " · Confirmed without comparison {count}",
   "loopback.unconfirmed": " · Transmission unconfirmed {count}",
   "loopback.unreported": " · No frame report {count}",
+  "loopback.exportSnapshot": "Export snapshot (JSON)",
+  "loopback.snapshotSaved": "Snapshot saved through round {round}.",
+  "loopback.snapshotRequested":
+    "Snapshot download requested through round {round}.",
   "loopback.exportRounds": "Export rounds (JSON)",
   "loopback.exportFailed": "Could not export the test results.",
   "loopback.frameUnknown": "unknown",

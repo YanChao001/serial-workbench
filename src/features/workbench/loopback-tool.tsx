@@ -979,8 +979,12 @@ export function LoopbackTool({
                 )}
               </p>
             )}
-            {!busy && (series.rows.length > 0 || series.interruptedRound) && (
+            {(series.rows.length > 0 || series.interruptedRound) && (
               <SeriesExport
+                key={
+                  series.rows[0]?.operationId ??
+                  series.interruptedRound?.operationId
+                }
                 memory={memory}
                 series={series}
                 totals={totals}
