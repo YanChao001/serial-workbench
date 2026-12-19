@@ -187,7 +187,26 @@ impl Default for SerialConfiguration {
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DriverRs485 {
+    pub rs422: bool,
+    pub tx_rts: bool,
+    pub after_rts: bool,
+    pub rx_during_tx: bool,
+    pub before_ms: u32,
+    pub after_ms: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TransportCapabilities {
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::identity::non_null_option"
+    )]
+    #[schemars(with = "DriverRs485")]
+    #[specta(type=DriverRs485, optional)]
+    pub driver_rs485: Option<DriverRs485>,
     pub semantics: TransportSemantics,
     pub configuration: bool,
     pub dtr: bool,

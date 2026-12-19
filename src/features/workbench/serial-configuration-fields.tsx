@@ -35,6 +35,7 @@ export type SerialConfigurationFieldsProps = {
   disabled?: boolean;
   mode?: "all" | "timing" | "waitMode";
   showReconnectBackoff?: boolean;
+  driverOwnsRts?: boolean;
   durationUnit?: string;
   writeWaitMode?: WriteWaitMode;
   onWriteWaitModeChange?: (value: WriteWaitMode) => void;
@@ -49,6 +50,7 @@ export function SerialConfigurationFields({
   disabled = false,
   mode = "all",
   showReconnectBackoff = true,
+  driverOwnsRts = false,
   durationUnit,
   writeWaitMode,
   onWriteWaitModeChange,
@@ -140,6 +142,7 @@ export function SerialConfigurationFields({
               onValueChange={(next) => update("flowControl", next)}
               options={(["none", "rtsCts", "xonXoff", "dsrDtr"] as const).map(
                 (option) => ({
+                  disabled: driverOwnsRts && option === "rtsCts",
                   value: option,
                   label: labels[option],
                 }),

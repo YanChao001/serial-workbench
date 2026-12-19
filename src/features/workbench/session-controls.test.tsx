@@ -522,6 +522,33 @@ function setupConfigurationApply(
   };
 }
 
+it("reserves RTS/CTS for the driver-managed session and leaves software flow available", async () => {
+  const current = session();
+  current.capabilities = {
+    ...current.capabilities,
+    rts: false,
+    driverRs485: {
+      rs422: false,
+      txRts: true,
+      afterRts: false,
+      beforeMs: 1,
+      afterMs: 2,
+      rxDuringTx: false,
+    },
+  };
+  setupConfigurationApply(current, current.configuration);
+  const user = userEvent.setup();
+  await user.click(
+    screen.getByRole("combobox", { name: controlLabels.flowControl }),
+  );
+  expect(
+    await screen.findByRole("option", { name: controlLabels.rtsCts }),
+  ).toHaveAttribute("aria-disabled", "true");
+  expect(
+    screen.getByRole("option", { name: controlLabels.xonXoff }),
+  ).not.toHaveAttribute("aria-disabled", "true");
+});
+
 async function pendingConfigurationApply(baudRate = "57600") {
   const current = session();
   const control = setupConfigurationApply(current, {

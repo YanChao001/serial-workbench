@@ -60,6 +60,65 @@ it("keeps echo folding local to the current session and out of TX parameters", a
   expect(screen.getByRole("status")).toHaveTextContent("show");
 });
 
+it("uses the new epoch's driver snapshot and never carries manual direction across a reopen", async () => {
+  const user = userEvent.setup();
+  function View({ current }: { current: SessionSnapshot }) {
+    const mode = useRs485(current, "host", true);
+    return (
+      <>
+        {mode.trigger}
+        <output>{mode.params ? "manual" : "ordinary"}</output>
+      </>
+    );
+  }
+  const first = session();
+  const view = render(<View current={first} />, {
+    wrapper: ({ children }) => (
+      <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
+        {children}
+      </I18nContext.Provider>
+    ),
+  });
+  await user.click(screen.getByRole("button", { name: "RS-485" }));
+  await user.click(screen.getByRole("checkbox", { name: en["rs485.enable"] }));
+  expect(screen.getByRole("status")).toHaveTextContent("manual");
+  view.rerender(
+    <View
+      current={{
+        ...first,
+        sessionEpoch: "42",
+        capabilities: {
+          ...first.capabilities,
+          rts: false,
+          driverRs485: {
+            rs422: false,
+            txRts: false,
+            afterRts: true,
+            beforeMs: 0,
+            afterMs: 5,
+            rxDuringTx: false,
+          },
+        },
+      }}
+    />,
+  );
+  expect(screen.getByRole("status")).toHaveTextContent("ordinary");
+  await user.click(
+    screen.getByRole("button", { name: "RS-485 · Driver control" }),
+  );
+  expect(screen.getByRole("dialog")).toHaveTextContent(
+    "RTS low during TX, high after TX",
+  );
+  expect(screen.getByRole("dialog")).toHaveTextContent(
+    "Receive during TX disabled",
+  );
+  view.rerender(<View current={{ ...first, sessionEpoch: "43" }} />);
+  expect(screen.getByRole("button", { name: "RS-485" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+});
+
 it("never falls back to ordinary TX for invalid delays or lost RTS ownership, and resets on epoch change", async () => {
   const user = userEvent.setup();
   const send = vi.fn().mockResolvedValue(operation());

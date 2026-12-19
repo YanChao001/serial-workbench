@@ -4,16 +4,32 @@ import { session } from "../../src/features/workbench/test-fixtures";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 
-async function openSender(page: Page, missing?: "rts" | "drain" | "rtsCts") {
+async function openSender(
+  page: Page,
+  missing?: "rts" | "drain" | "rtsCts" | "driver" | "rs422",
+) {
   await page.setViewportSize({ width: 420, height: 640 });
   const { capabilities, configuration } = session();
   await seedWorkbenchFixture(page, {
     language: "en",
     sidebarCollapsed: true,
     openedCapabilities:
-      missing && missing !== "rtsCts"
-        ? { ...capabilities, [missing]: false }
-        : capabilities,
+      missing === "driver" || missing === "rs422"
+        ? {
+            ...capabilities,
+            rts: false,
+            driverRs485: {
+              rs422: missing === "rs422",
+              txRts: true,
+              afterRts: false,
+              beforeMs: 7,
+              afterMs: 1500,
+              rxDuringTx: true,
+            },
+          }
+        : missing && missing !== "rtsCts"
+          ? { ...capabilities, [missing]: false }
+          : capabilities,
     openedConfiguration:
       missing === "rtsCts"
         ? { ...configuration, flowControl: "rtsCts" }
@@ -94,6 +110,41 @@ test("RS-485 validates turnaround delays and restores ordinary single sends", as
   expect(both).toHaveLength(2);
   expect(both[1]).not.toHaveProperty("rs485");
 });
+
+for (const mode of ["driver", "rs422"] as const) {
+  test(`driver-managed ${mode} is read-only and sends without manual direction`, async ({
+    page,
+  }, info) => {
+    const { send, writes, sent } = await openSender(page, mode);
+    const name =
+      (mode === "driver" ? "RS-485" : "RS-422") + " · Driver control";
+    const button = page.getByRole("button", { name, exact: true });
+    await button.press("Enter");
+    const dialog = page.getByRole("dialog", { name });
+    await expect(dialog).toContainText(
+      "Manual RTS and RTS/CTS flow control are unavailable",
+    );
+    await expect(dialog.getByRole("checkbox")).toHaveCount(0);
+    if (mode === "driver") {
+      await expect(dialog).toContainText("RTS high during TX, low after TX");
+      await expect(dialog).toContainText(
+        "Delay before TX 7 ms, after TX 1500 ms",
+      );
+      await expect(dialog).toContainText("Receive during TX enabled");
+      await dialog.screenshot({ path: info.outputPath("driver.png") });
+    } else await expect(dialog).not.toContainText("Delay before TX");
+    expect(
+      await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    await page.keyboard.press("Escape");
+    await expect(button).toBeFocused();
+    expect(await writes()).toEqual([]);
+    await send.click();
+    await expect.poll(sent).toEqual(["QQ=="]);
+    expect(await writes()).toHaveLength(1);
+    expect((await writes())[0]).not.toHaveProperty("rs485");
+  });
+}
 
 for (const missing of ["rts", "drain", "rtsCts"] as const) {
   test(`RS-485 stays hidden with ${missing} unavailable or reserved`, async ({

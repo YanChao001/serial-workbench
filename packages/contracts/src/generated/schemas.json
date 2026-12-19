@@ -1510,6 +1510,42 @@
           "required": ["status"],
           "type": "object"
         },
+        "DriverRs485": {
+          "additionalProperties": false,
+          "properties": {
+            "afterMs": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "afterRts": {
+              "type": "boolean"
+            },
+            "beforeMs": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "rs422": {
+              "type": "boolean"
+            },
+            "rxDuringTx": {
+              "type": "boolean"
+            },
+            "txRts": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "rs422",
+            "txRts",
+            "afterRts",
+            "rxDuringTx",
+            "beforeMs",
+            "afterMs"
+          ],
+          "type": "object"
+        },
         "DurationMs": {
           "not": {
             "pattern": "^(?:0|0)$"
@@ -3473,6 +3509,9 @@
             },
             "drain": {
               "type": "boolean"
+            },
+            "driverRs485": {
+              "$ref": "#/definitions/DriverRs485"
             },
             "dtr": {
               "type": "boolean"
@@ -15879,6 +15918,42 @@
           "enum": ["serial", "pty", "virtual", "plugin", "replay"],
           "type": "string"
         },
+        "DriverRs485": {
+          "additionalProperties": false,
+          "properties": {
+            "afterMs": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "afterRts": {
+              "type": "boolean"
+            },
+            "beforeMs": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "rs422": {
+              "type": "boolean"
+            },
+            "rxDuringTx": {
+              "type": "boolean"
+            },
+            "txRts": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "rs422",
+            "txRts",
+            "afterRts",
+            "rxDuringTx",
+            "beforeMs",
+            "afterMs"
+          ],
+          "type": "object"
+        },
         "Id": {
           "pattern": "^[A-Za-z0-9._:-]{1,128}$",
           "type": "string"
@@ -15895,6 +15970,9 @@
             },
             "drain": {
               "type": "boolean"
+            },
+            "driverRs485": {
+              "$ref": "#/definitions/DriverRs485"
             },
             "dtr": {
               "type": "boolean"
@@ -16108,6 +16186,42 @@
           "enum": ["serial", "pty", "virtual", "plugin", "replay"],
           "type": "string"
         },
+        "DriverRs485": {
+          "additionalProperties": false,
+          "properties": {
+            "afterMs": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "afterRts": {
+              "type": "boolean"
+            },
+            "beforeMs": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "rs422": {
+              "type": "boolean"
+            },
+            "rxDuringTx": {
+              "type": "boolean"
+            },
+            "txRts": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "rs422",
+            "txRts",
+            "afterRts",
+            "rxDuringTx",
+            "beforeMs",
+            "afterMs"
+          ],
+          "type": "object"
+        },
         "Id": {
           "pattern": "^[A-Za-z0-9._:-]{1,128}$",
           "type": "string"
@@ -16124,6 +16238,9 @@
             },
             "drain": {
               "type": "boolean"
+            },
+            "driverRs485": {
+              "$ref": "#/definitions/DriverRs485"
             },
             "dtr": {
               "type": "boolean"
@@ -16281,6 +16398,44 @@
       },
       "required": ["status"],
       "title": "DrainReceipt",
+      "type": "object"
+    },
+    "DriverRs485": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "afterMs": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "afterRts": {
+          "type": "boolean"
+        },
+        "beforeMs": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rs422": {
+          "type": "boolean"
+        },
+        "rxDuringTx": {
+          "type": "boolean"
+        },
+        "txRts": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "rs422",
+        "txRts",
+        "afterRts",
+        "rxDuringTx",
+        "beforeMs",
+        "afterMs"
+      ],
+      "title": "DriverRs485",
       "type": "object"
     },
     "DurationMs": {
@@ -25516,6 +25671,42 @@
           "required": ["status"],
           "type": "object"
         },
+        "DriverRs485": {
+          "additionalProperties": false,
+          "properties": {
+            "afterMs": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "afterRts": {
+              "type": "boolean"
+            },
+            "beforeMs": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "rs422": {
+              "type": "boolean"
+            },
+            "rxDuringTx": {
+              "type": "boolean"
+            },
+            "txRts": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "rs422",
+            "txRts",
+            "afterRts",
+            "rxDuringTx",
+            "beforeMs",
+            "afterMs"
+          ],
+          "type": "object"
+        },
         "DurationMs": {
           "not": {
             "pattern": "^(?:0|0)$"
@@ -32057,6 +32248,9 @@
             },
             "drain": {
               "type": "boolean"
+            },
+            "driverRs485": {
+              "$ref": "#/definitions/DriverRs485"
             },
             "dtr": {
               "type": "boolean"
@@ -43899,6 +44093,42 @@
           "required": ["status"],
           "type": "object"
         },
+        "DriverRs485": {
+          "additionalProperties": false,
+          "properties": {
+            "afterMs": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "afterRts": {
+              "type": "boolean"
+            },
+            "beforeMs": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "rs422": {
+              "type": "boolean"
+            },
+            "rxDuringTx": {
+              "type": "boolean"
+            },
+            "txRts": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "rs422",
+            "txRts",
+            "afterRts",
+            "rxDuringTx",
+            "beforeMs",
+            "afterMs"
+          ],
+          "type": "object"
+        },
         "DurationMs": {
           "not": {
             "pattern": "^(?:0|0)$"
@@ -45898,6 +46128,9 @@
             },
             "drain": {
               "type": "boolean"
+            },
+            "driverRs485": {
+              "$ref": "#/definitions/DriverRs485"
             },
             "dtr": {
               "type": "boolean"
@@ -50830,6 +51063,42 @@
           "required": ["status"],
           "type": "object"
         },
+        "DriverRs485": {
+          "additionalProperties": false,
+          "properties": {
+            "afterMs": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "afterRts": {
+              "type": "boolean"
+            },
+            "beforeMs": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "rs422": {
+              "type": "boolean"
+            },
+            "rxDuringTx": {
+              "type": "boolean"
+            },
+            "txRts": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "rs422",
+            "txRts",
+            "afterRts",
+            "rxDuringTx",
+            "beforeMs",
+            "afterMs"
+          ],
+          "type": "object"
+        },
         "DurationMs": {
           "not": {
             "pattern": "^(?:0|0)$"
@@ -52927,6 +53196,9 @@
             },
             "drain": {
               "type": "boolean"
+            },
+            "driverRs485": {
+              "$ref": "#/definitions/DriverRs485"
             },
             "dtr": {
               "type": "boolean"
@@ -57743,6 +58015,42 @@
           "required": ["status"],
           "type": "object"
         },
+        "DriverRs485": {
+          "additionalProperties": false,
+          "properties": {
+            "afterMs": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "afterRts": {
+              "type": "boolean"
+            },
+            "beforeMs": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "rs422": {
+              "type": "boolean"
+            },
+            "rxDuringTx": {
+              "type": "boolean"
+            },
+            "txRts": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "rs422",
+            "txRts",
+            "afterRts",
+            "rxDuringTx",
+            "beforeMs",
+            "afterMs"
+          ],
+          "type": "object"
+        },
         "DurationMs": {
           "not": {
             "pattern": "^(?:0|0)$"
@@ -61986,6 +62294,9 @@
             },
             "drain": {
               "type": "boolean"
+            },
+            "driverRs485": {
+              "$ref": "#/definitions/DriverRs485"
             },
             "dtr": {
               "type": "boolean"
@@ -72974,6 +73285,42 @@
           "required": ["status"],
           "type": "object"
         },
+        "DriverRs485": {
+          "additionalProperties": false,
+          "properties": {
+            "afterMs": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "afterRts": {
+              "type": "boolean"
+            },
+            "beforeMs": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "rs422": {
+              "type": "boolean"
+            },
+            "rxDuringTx": {
+              "type": "boolean"
+            },
+            "txRts": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "rs422",
+            "txRts",
+            "afterRts",
+            "rxDuringTx",
+            "beforeMs",
+            "afterMs"
+          ],
+          "type": "object"
+        },
         "DurationMs": {
           "not": {
             "pattern": "^(?:0|0)$"
@@ -78652,6 +78999,9 @@
             },
             "drain": {
               "type": "boolean"
+            },
+            "driverRs485": {
+              "$ref": "#/definitions/DriverRs485"
             },
             "dtr": {
               "type": "boolean"
@@ -85316,6 +85666,42 @@
           "required": ["status"],
           "type": "object"
         },
+        "DriverRs485": {
+          "additionalProperties": false,
+          "properties": {
+            "afterMs": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "afterRts": {
+              "type": "boolean"
+            },
+            "beforeMs": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "rs422": {
+              "type": "boolean"
+            },
+            "rxDuringTx": {
+              "type": "boolean"
+            },
+            "txRts": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "rs422",
+            "txRts",
+            "afterRts",
+            "rxDuringTx",
+            "beforeMs",
+            "afterMs"
+          ],
+          "type": "object"
+        },
         "DurationMs": {
           "not": {
             "pattern": "^(?:0|0)$"
@@ -90937,6 +91323,9 @@
             "drain": {
               "type": "boolean"
             },
+            "driverRs485": {
+              "$ref": "#/definitions/DriverRs485"
+            },
             "dtr": {
               "type": "boolean"
             },
@@ -92840,6 +93229,42 @@
           "enum": ["5", "6", "7", "8"],
           "type": "string"
         },
+        "DriverRs485": {
+          "additionalProperties": false,
+          "properties": {
+            "afterMs": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "afterRts": {
+              "type": "boolean"
+            },
+            "beforeMs": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "rs422": {
+              "type": "boolean"
+            },
+            "rxDuringTx": {
+              "type": "boolean"
+            },
+            "txRts": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "rs422",
+            "txRts",
+            "afterRts",
+            "rxDuringTx",
+            "beforeMs",
+            "afterMs"
+          ],
+          "type": "object"
+        },
         "DurationMs": {
           "not": {
             "pattern": "^(?:0|0)$"
@@ -93116,6 +93541,9 @@
             },
             "drain": {
               "type": "boolean"
+            },
+            "driverRs485": {
+              "$ref": "#/definitions/DriverRs485"
             },
             "dtr": {
               "type": "boolean"
@@ -98638,6 +99066,42 @@
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false,
       "definitions": {
+        "DriverRs485": {
+          "additionalProperties": false,
+          "properties": {
+            "afterMs": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "afterRts": {
+              "type": "boolean"
+            },
+            "beforeMs": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "rs422": {
+              "type": "boolean"
+            },
+            "rxDuringTx": {
+              "type": "boolean"
+            },
+            "txRts": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "rs422",
+            "txRts",
+            "afterRts",
+            "rxDuringTx",
+            "beforeMs",
+            "afterMs"
+          ],
+          "type": "object"
+        },
         "TransportSemantics": {
           "enum": ["stream", "message"],
           "type": "string"
@@ -98649,6 +99113,9 @@
         },
         "drain": {
           "type": "boolean"
+        },
+        "driverRs485": {
+          "$ref": "#/definitions/DriverRs485"
         },
         "dtr": {
           "type": "boolean"
@@ -104599,6 +105066,42 @@
             }
           },
           "required": ["status"],
+          "type": "object"
+        },
+        "DriverRs485": {
+          "additionalProperties": false,
+          "properties": {
+            "afterMs": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "afterRts": {
+              "type": "boolean"
+            },
+            "beforeMs": {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "rs422": {
+              "type": "boolean"
+            },
+            "rxDuringTx": {
+              "type": "boolean"
+            },
+            "txRts": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "rs422",
+            "txRts",
+            "afterRts",
+            "rxDuringTx",
+            "beforeMs",
+            "afterMs"
+          ],
           "type": "object"
         },
         "DurationMs": {
@@ -111471,6 +111974,9 @@
             },
             "drain": {
               "type": "boolean"
+            },
+            "driverRs485": {
+              "$ref": "#/definitions/DriverRs485"
             },
             "dtr": {
               "type": "boolean"

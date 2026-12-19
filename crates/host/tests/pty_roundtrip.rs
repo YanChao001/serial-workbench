@@ -92,6 +92,7 @@ fn linux_qemu_uart_sends_xoff_and_xon() {
             drain: true,
             purge_rx: true,
             purge_tx: true,
+            driver_rs485: None,
         },
     };
     let configuration = SerialConfiguration {

@@ -109,6 +109,7 @@ import type {
   DocumentJsonResult,
   DrainParams,
   DrainReceipt,
+  DriverRs485,
   DurationMs,
   EmptyParams,
   EsptoolFlashParams,
@@ -738,6 +739,9 @@ export declare function validateDrainParams(
 export declare function validateDrainReceipt(
   value: unknown,
 ): value is DrainReceipt;
+export declare function validateDriverRs485(
+  value: unknown,
+): value is DriverRs485;
 export declare function validateDurationMs(value: unknown): value is DurationMs;
 export declare function validateEmptyParams(
   value: unknown,

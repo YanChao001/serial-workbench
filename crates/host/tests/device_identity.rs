@@ -41,6 +41,7 @@ fn candidate(
             drain: false,
             purge_rx: false,
             purge_tx: false,
+            driver_rs485: None,
         },
     }
 }

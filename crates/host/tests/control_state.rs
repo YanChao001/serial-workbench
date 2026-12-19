@@ -12,6 +12,7 @@ use std::{
 #[derive(Default)]
 struct ControlProbe {
     turnaround: std::sync::Mutex<Vec<rs485::Step>>,
+    driver_direction: std::sync::atomic::AtomicBool,
     rts_unsupported: std::sync::atomic::AtomicBool,
     drain_unsupported: std::sync::atomic::AtomicBool,
     clear_rts_unknown: std::sync::atomic::AtomicBool,
@@ -43,16 +44,25 @@ impl PendingLineControl for UnknownLine {
 struct ControlTransport(std::sync::Arc<ControlProbe>);
 impl Transport for ControlTransport {
     fn capabilities(&self) -> TransportCapabilities {
+        let driver = self.0.driver_direction.load(Ordering::SeqCst);
         TransportCapabilities {
             semantics: TransportSemantics::Stream,
             configuration: !self.0.configuration_unsupported.load(Ordering::SeqCst),
             dtr: true,
-            rts: !self.0.rts_unsupported.load(Ordering::SeqCst),
+            rts: !driver && !self.0.rts_unsupported.load(Ordering::SeqCst),
             finite_break: true,
             queue_status: true,
             drain: !self.0.drain_unsupported.load(Ordering::SeqCst),
             purge_rx: true,
             purge_tx: true,
+            driver_rs485: driver.then_some(DriverRs485 {
+                rs422: false,
+                tx_rts: true,
+                after_rts: false,
+                rx_during_tx: false,
+                before_ms: 7,
+                after_ms: 12,
+            }),
         }
     }
     fn read(&mut self, _: usize, _: std::time::Duration) -> BackendResult<ReadBlock> {
