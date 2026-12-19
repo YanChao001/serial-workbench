@@ -52,7 +52,7 @@ function describe(locked, manifest) {
   return { ...locked, license, licenseFile, missing };
 }
 
-export function npmInventory(lock, store) {
+function npmLocks(lock) {
   // pnpm 12 将包管理器与工作区放在独立的 YAML 文档中。
   const locked = [];
   for (const doc of parseAllDocuments(lock)) {
@@ -82,6 +82,11 @@ export function npmInventory(lock, store) {
     }
   }
 
+  return locked;
+}
+
+export function npmInventory(lock, store) {
+  const locked = npmLocks(lock);
   // 虚拟目录名可能含截断的 peer 摘要。只读包自身目录，按清单的完整名称和版本匹配。
   const names = new Set(locked.map((item) => item.name));
   const manifests = new Map();
@@ -209,6 +214,73 @@ function sha256(bytes) {
 
 function digest(root, path) {
   return optional(() => sha256(readFileSync(projectFile(root, path))));
+}
+
+const frontendPath = "third-party/frontend-licenses.json";
+
+export function frontendInventory(dist, pnpm) {
+  const bytes = optional(() => readFileSync(projectFile(dist, frontendPath)));
+  const result = {
+    path: frontendPath,
+    sha256: bytes && sha256(bytes),
+    packages: [],
+    issues: [],
+  };
+  if (!bytes) return { ...result, issues: ["missing"] };
+  let entries;
+  try {
+    entries = JSON.parse(bytes.toString("utf8"));
+  } catch {
+    return { ...result, issues: ["invalid-json"] };
+  }
+  if (!Array.isArray(entries) || !entries.length)
+    return { ...result, issues: ["expected-packages"] };
+  const locked = new Set(
+    pnpm
+      .filter((item) => item.group === "workspace")
+      .map(({ name, version }) => name + "@" + version),
+  );
+  const seen = new Set();
+  for (const [index, entry] of entries.entries()) {
+    const { name, version, identifier, text } = entry ?? {};
+    if (
+      ![name, version, identifier, text].every(
+        (value) => typeof value === "string" && value.trim(),
+      )
+    ) {
+      result.issues.push("incomplete entry " + index);
+      continue;
+    }
+    const id = name + "@" + version;
+    if (!locked.has(id)) result.issues.push("unlocked " + id);
+    if (seen.has(id)) result.issues.push("duplicate " + id);
+    seen.add(id);
+    result.packages.push({
+      name,
+      version,
+      identifier,
+      textSha256: sha256(text),
+    });
+  }
+  return result;
+}
+
+// Compare generated material with the same build used to assemble the installer.
+export function buildNotices(root) {
+  const frontend = frontendInventory(
+    join(root, "dist"),
+    npmLocks(text(join(root, "pnpm-lock.yaml"))),
+  );
+  if (frontend.issues.length)
+    throw new Error(frontend.path + ": " + frontend.issues.join(", "));
+  return [
+    ...noticeInventory(root),
+    {
+      source: "dist/" + frontend.path,
+      sha256: frontend.sha256,
+      web: frontend.path,
+    },
+  ];
 }
 
 export function noticeInventory(root, dist) {
@@ -500,6 +572,8 @@ if (
       "Usage: node scripts/license-inventory.mjs [dist | --desktop resources] [--registry]",
     );
   const dist = desktop ? undefined : args[0];
+  const webRoot = desktop ? join(args[1], "browser-workbench") : dist;
+  const frontend = webRoot ? frontendInventory(webRoot, pnpm) : undefined;
   const notices = noticeInventory(root, dist);
   const desktopFiles = desktop ? desktopNotices(args[1], notices) : undefined;
   const desktopIssues = desktopFiles?.filter((row) => row.issue).length;
@@ -516,6 +590,7 @@ if (
     },
     webOutputChecked: Boolean(dist),
     desktopFiles,
+    frontend,
     supplemental,
     summary: {
       pnpm: summarize(pnpm),
@@ -530,6 +605,8 @@ if (
         issues: bundledNodePackages.filter((item) => item.issue).length,
       },
       desktopIssues,
+      frontendPackages: frontend?.packages.length,
+      frontendIssues: frontend?.issues.length,
       noticeIssues: notices.filter((item) => item.issue).length,
       supplemental: supplemental && {
         pnpm: supplemental.pnpm.length,
@@ -566,5 +643,5 @@ if (
     cargo,
   };
   console.log(JSON.stringify(inventory, null, 2));
-  if (desktopIssues) process.exitCode = 1;
+  if (desktopIssues || frontend?.issues.length) process.exitCode = 1;
 }

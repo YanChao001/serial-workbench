@@ -6,6 +6,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
@@ -20,7 +21,11 @@ for (const mode of ["production", "web-preview"]) {
     );
     t.after(() => rmSync(temporary, { recursive: true, force: true }));
     const entry = join(temporary, "entry.js");
-    writeFileSync(entry, 'console.log("license distribution fixture");\n');
+    const require = createRequire(import.meta.url);
+    writeFileSync(
+      entry,
+      `import React from ${JSON.stringify(require.resolve("react"))};console.log(React.version);`,
+    );
     const loaded = await loadConfigFromFile(
       { command: "build", mode },
       join(root, "vite.config.ts"),
@@ -40,6 +45,7 @@ for (const mode of ["production", "web-preview"]) {
       ),
       build: {
         outDir: output,
+        license: loaded.config.build.license,
         emptyOutDir: true,
         minify: false,
         rolldownOptions: { input: entry },
@@ -70,5 +76,20 @@ for (const mode of ["production", "web-preview"]) {
       );
     }
     assert.equal(existsSync(join(output, "LICENSES")), false);
+    const packages = JSON.parse(
+      readFileSync(join(output, "third-party/frontend-licenses.json"), "utf8"),
+    );
+    assert.equal(packages.length, 1);
+    const [react] = packages;
+    assert.equal(react.name, "react");
+    assert.equal(react.version, require("react/package.json").version);
+    assert.equal(react.identifier, "MIT");
+    assert.equal(
+      react.text.trim(),
+      readFileSync(
+        resolve(require.resolve("react"), "../LICENSE"),
+        "utf8",
+      ).trim(),
+    );
   });
 }

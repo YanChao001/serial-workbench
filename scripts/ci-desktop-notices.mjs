@@ -1,7 +1,7 @@
 // Inspect only the installed resources, without registry queries or a Cargo cache.
 import { resolve } from "node:path";
 import { fileSha256 } from "./artifact-lib.mjs";
-import { desktopNotices, noticeInventory } from "./license-inventory.mjs";
+import { buildNotices, desktopNotices } from "./license-inventory.mjs";
 
 const [resources, installer, layout] = process.argv.slice(2);
 const { GITHUB_SHA: source, RUNTIME_TARGET: target } = process.env;
@@ -16,7 +16,7 @@ if (
 
 const files = desktopNotices(
   resources,
-  noticeInventory(resolve(import.meta.dirname, "..")),
+  buildNotices(resolve(import.meta.dirname, "..")),
 );
 const issues = files.filter((row) => row.issue);
 console.log(
