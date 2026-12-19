@@ -39,12 +39,21 @@ for (const { width, language, theme, words } of [
           throw new Error("Missing Native invoke");
         let active = false;
         let busy = true;
+        let pendingReadFailures = 0;
         Reflect.set(
           internals,
           "invoke",
           async (command: string, args: Record<string, unknown> = {}) => {
-            if (command === "host_list_virtual_serial_pairs")
+            if (command === "host_list_virtual_serial_pairs") {
+              if (pendingReadFailures > 0) {
+                pendingReadFailures--;
+                throw {
+                  code: "INTERNAL",
+                  message: "fixture private device directory",
+                };
+              }
               return { canCreatePty: true, pairs: active ? [pair] : [] };
+            }
             if (command !== "host_change_virtual_serial_pair")
               return Reflect.apply(invoke, internals, [command, args]);
             const change = args.change;
@@ -75,6 +84,7 @@ for (const { width, language, theme, words } of [
                 };
               }
               active = false;
+              pendingReadFailures = 2;
             } else {
               throw new Error("Unexpected pair change");
             }
@@ -144,6 +154,29 @@ for (const { width, language, theme, words } of [
       path: info.outputPath("virtual-ports-busy.png"),
     });
     await release.click();
+    await expect(dialog.getByRole("status")).toHaveText(
+      words["virtualPairs.released"],
+    );
+    await expect(dialog.getByRole("alert")).toBeVisible();
+    await expect(release).toHaveCount(0);
+    for (const endpoint of pair.endpoints)
+      await expect(dialog.getByText(endpoint, { exact: true })).toHaveCount(0);
+    await expect(create).toHaveCount(0);
+    const refresh = dialog.getByRole("button", {
+      name: words["virtualPairs.refresh"],
+    });
+    await expect(refresh).toBeFocused();
+    await refresh.press("Enter");
+    await expect(refresh).toBeFocused();
+    await expect(dialog.getByRole("alert")).toBeVisible();
+    await expect(dialog.getByRole("status")).toHaveText(
+      words["virtualPairs.released"],
+    );
+    await dialog.screenshot({
+      path: info.outputPath("virtual-ports-retry.png"),
+    });
+    await refresh.press("Enter");
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
     await expect(dialog.getByText(words["virtualPairs.empty"])).toBeVisible();
     await expect(create).toBeFocused();
     expect(await dialog.boundingBox()).toEqual(initial);

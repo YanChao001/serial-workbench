@@ -22,13 +22,17 @@ import { WorkbenchIconButton } from "./workbench-icon-button";
 
 export function VirtualSerialPairsPanel({ generation }: { generation: U64 }) {
   const { t } = useI18n();
-  const [snapshot, setSnapshot] = useState<VirtualSerialPairs>();
-  const [initialError, setInitialError] = useState<unknown>();
+  const [directory, setDirectory] = useState<
+    { snapshot: VirtualSerialPairs } | { error: unknown }
+  >();
+  const snapshot =
+    directory && "snapshot" in directory ? directory.snapshot : undefined;
   const [notice, setNotice] = useState<
     "created" | "released" | "pending" | "copied"
   >();
   const createButton = useRef<HTMLButtonElement>(null);
-  const returnAfterRelease = useRef(false);
+  const refreshButton = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef<"create" | "refresh" | null>(null);
   const action = useToolAction((error) =>
     nativeErrorCode(error) === "DEVICE_BUSY"
       ? t("virtualPairs.portBusy")
@@ -36,25 +40,33 @@ export function VirtualSerialPairsPanel({ generation }: { generation: U64 }) {
   );
   const load = useCallback(
     async (signal: AbortSignal) => {
-      const next = await hostListVirtualSerialPairs(generation);
-      signal.throwIfAborted();
-      setSnapshot(next);
-      setInitialError(undefined);
+      try {
+        const next = await hostListVirtualSerialPairs(generation);
+        if (signal.aborted) return false;
+        setDirectory({ snapshot: next });
+        return true;
+      } catch (error) {
+        // 操作回执仍然有效，但旧路径可能已释放或被其他端口复用。
+        if (!signal.aborted) setDirectory({ error });
+        return false;
+      }
     },
     [generation],
   );
   useEffect(() => {
     const read = new AbortController();
-    void load(read.signal).catch((error: unknown) => {
-      if (!read.signal.aborted) setInitialError(() => error);
-    });
+    void load(read.signal);
     return () => read.abort();
   }, [load]);
   useEffect(() => {
-    if (action.busy || !returnAfterRelease.current) return;
-    returnAfterRelease.current = false;
-    createButton.current?.focus();
-  }, [action.busy]);
+    if (action.busy || !returnFocus.current) return;
+    const button =
+      returnFocus.current === "create"
+        ? createButton.current
+        : refreshButton.current;
+    returnFocus.current = null;
+    (button ?? refreshButton.current)?.focus();
+  }, [action.busy, directory]);
 
   function change(intent: LocalVirtualPairChange) {
     void action.run(async (signal) => {
@@ -71,7 +83,7 @@ export function VirtualSerialPairsPanel({ generation }: { generation: U64 }) {
         ) {
           throw new ContractValidationError();
         }
-        returnAfterRelease.current = intent.kind === "release";
+        if (intent.kind === "release") returnFocus.current = "create";
         setNotice(intent.kind === "create" ? "created" : "released");
       } else if (isOperationActive(operation.state)) {
         setNotice("pending");
@@ -82,14 +94,18 @@ export function VirtualSerialPairsPanel({ generation }: { generation: U64 }) {
           retryable: false,
         });
       }
-      await load(signal);
+      if (!(await load(signal))) returnFocus.current = "refresh";
     });
   }
 
-  const loading = snapshot === undefined && initialError === undefined;
+  const loading = !directory;
   const problem =
     action.error ??
-    (initialError === undefined ? undefined : nativeErrorText(initialError, t));
+    (directory && "error" in directory
+      ? t("virtualPairs.readFailed", {
+          reason: nativeErrorText(directory.error, t),
+        })
+      : undefined);
   return (
     <section
       aria-label={t("virtualPairs.title")}
@@ -108,12 +124,15 @@ export function VirtualSerialPairsPanel({ generation }: { generation: U64 }) {
           </Button>
         )}
         <WorkbenchIconButton
+          ref={refreshButton}
           disabled={loading || action.busy}
           label={t("virtualPairs.refresh")}
           onClick={() =>
             void action.run(async (signal) => {
-              setNotice(undefined);
-              await load(signal);
+              const updated = await load(signal);
+              returnFocus.current =
+                updated && notice === "released" ? "create" : "refresh";
+              if (updated) setNotice(undefined);
             })
           }
         >
