@@ -350,6 +350,9 @@ jobs:
           output=artifacts/runtime-preflight/connection-presets
           mkdir -p "$output"
           printf 'source=%s\ntarget=%s\n' "$(git rev-parse HEAD)" "$RUNTIME_TARGET" > "$output/source.txt"
+          cargo test --locked -p serial-workbench-host --lib device::serial:: \
+            -- --test-threads=1 2>&1 | tee "$output/serial.log"
+          grep -E 'test result: ok\. [1-9][0-9]* passed; 0 failed;' "$output/serial.log"
           cargo test --locked -p serial-workbench-host --test device_identity \
             -- --test-threads=1 2>&1 | tee "$output/identity.log"
           grep -F 'test recent_connections_are_host_global_and_concurrent_writes_preserve_entries ... ok' "$output/identity.log"
@@ -384,11 +387,13 @@ jobs:
           fi
           pnpm test src/features/workbench/connection- src/features/workbench/baud-trial \
             src/features/workbench/view-device.test.ts src/features/workbench/missing-port-guide.test.tsx \
+            src/features/workbench/diagnostic-panel.test.tsx src/providers/host-controller.test.ts \
             src/features/workbench/device-library.test.tsx src/features/workbench/workspace-layout.test.tsx \
             src/features/workbench/workspace-startup.test.tsx "${component_options[@]}" 2>&1 | tee "$output/components.log"
           pnpm test:browser e2e/browser/workspace-workflow.spec.ts e2e/browser/session-reconnect.spec.ts \
             e2e/browser/workbench-startup.spec.ts e2e/browser/connection-sequence.spec.ts \
-            e2e/browser/missing-port-guide.spec.ts e2e/browser/connection-notice.spec.ts e2e/browser/workbench-command-search.spec.ts --workers=1 --retries=0 2>&1 | tee "$output/browser.log"
+            e2e/browser/missing-port-guide.spec.ts e2e/browser/connection-notice.spec.ts e2e/browser/workbench-command-search.spec.ts \
+            e2e/browser/platform-guidance.spec.ts e2e/browser/troubleshooting.spec.ts --workers=1 --retries=0 2>&1 | tee "$output/browser.log"
       - name: 验证原始数据留存、过期恢复和独立录制
         if: inputs.suite == 'raw-retention'
         shell: bash

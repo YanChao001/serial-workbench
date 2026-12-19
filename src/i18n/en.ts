@@ -4572,7 +4572,7 @@ export const en = {
   "workbench.tools.windowsRelease":
     "Close a terminal or serial app only if you have confirmed that your own app is using this same port, then retry.",
   "workbench.tools.windowsDriver":
-    "If device status reports a driver error, identify the hardware and use Windows Update or its manufacturer's official driver for that hardware.",
+    "If there is a driver error, check the device model. On Windows 11, open Windows Update → Advanced options → Optional updates. Choose a matching driver or get it from the manufacturer.",
   "workbench.tools.macos": "macOS",
   "workbench.tools.macosHardware":
     "Open System Information and check USB for the hardware. Select its current /dev/cu.* device in the workbench.",
@@ -4581,10 +4581,10 @@ export const en = {
   "workbench.tools.macosRelease":
     "Confirm that your own other serial apps have released this device before retrying.",
   "workbench.tools.macosDriver":
-    "Check the manufacturer's driver instructions. If macOS blocks an extension, review it under System Settings → Privacy & Security and allow the matching extension.",
+    "Check whether the device needs a driver. If macOS blocks an extension, verify the vendor in System Settings → General → Login Items & Extensions (macOS 15 or later) or Privacy & Security (earlier versions).",
   "workbench.tools.linux": "Linux",
   "workbench.tools.linuxPermissions":
-    "On the device computer, run ls -l <device path> to check the port permissions and group. Run id -nG as the account running Host to compare groups.",
+    "On the device computer, run ls -l /dev/ttyUSB0 with the actual port path to check permissions and group. Run id -nG as the account running Host to compare groups.",
   "workbench.tools.linuxGroup":
     "Common serial groups include dialout and uucp. If the account lacks access, ask an administrator to check your distribution's rules. Retry when Host has the required permissions.",
   "workbench.tools.linuxMissing":

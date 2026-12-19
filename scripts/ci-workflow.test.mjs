@@ -1901,7 +1901,20 @@ test("connection preflight checks reconnect identity and serializes components o
     ),
   );
   assert.ok(step.includes("src/features/workbench/baud-trial"));
-  assert.ok(step.includes("e2e/browser/workbench-command-search.spec.ts"));
+  assert.match(
+    step,
+    /--lib device::serial::[^]*?--test-threads=1.*serial\.log/,
+  );
+  for (const file of [
+    "src/features/workbench/missing-port-guide.test.tsx",
+    "src/features/workbench/diagnostic-panel.test.tsx",
+    "src/providers/host-controller.test.ts",
+    "e2e/browser/missing-port-guide.spec.ts",
+    "e2e/browser/platform-guidance.spec.ts",
+    "e2e/browser/troubleshooting.spec.ts",
+    "e2e/browser/workbench-command-search.spec.ts",
+  ])
+    assert.ok(step.includes(file), file);
   assert.ok(step.includes("component_options=(--maxWorkers=2)"));
   assert.match(
     step,

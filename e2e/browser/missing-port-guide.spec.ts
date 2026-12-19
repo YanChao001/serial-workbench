@@ -58,6 +58,25 @@ for (const language of ["en", "zh"] as const) {
         await expect(
           dialog.getByText(t[`workbench.tools.${key}`], { exact: true }),
         ).toBeVisible();
+      const guide = dialog.locator("details[open] ol");
+      const expected = {
+        Windows:
+          language === "zh"
+            ? ["高级选项", "可选更新"]
+            : ["Advanced options", "Optional updates"],
+        macOS:
+          language === "zh"
+            ? ["macOS 15", "登录项与扩展", "隐私与安全性"]
+            : ["macOS 15", "Login Items & Extensions", "Privacy & Security"],
+        Linux: ["ls -l /dev/ttyUSB0", "id -nG", "dialout", "uucp"],
+      };
+      for (const text of expected[system])
+        await expect(guide).toContainText(text);
+      expect(
+        await guide.evaluate((node) => node.scrollWidth - node.clientWidth),
+      ).toBeLessThanOrEqual(1);
+      if (system === "macOS")
+        await guide.screenshot({ path: info.outputPath("driver-guide.png") });
     }
     const refreshCount = () =>
       page.evaluate(

@@ -564,9 +564,19 @@ export function workbenchChecks() {
       "//*[@role='dialog']//details[summary[normalize-space()='Missing serial port?']]";
     await click($(guide + "/summary"));
     const expected = {
-      win32: ["Windows", "Device Manager", "Windows Update"],
-      darwin: ["macOS", "System Information", "Privacy & Security"],
-      linux: ["Linux", "id -nG", "dialout", "uucp"],
+      win32: [
+        "Windows",
+        "Device Manager",
+        "Windows Update",
+        "Optional updates",
+      ],
+      darwin: [
+        "macOS",
+        "System Information",
+        "Login Items & Extensions",
+        "Privacy & Security",
+      ],
+      linux: ["Linux", "ls -l /dev/ttyUSB0", "id -nG", "dialout", "uucp"],
     }[process.platform];
     assert.ok(expected, process.platform);
     const [system, ...instructions] = expected;
