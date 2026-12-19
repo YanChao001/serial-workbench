@@ -799,6 +799,59 @@ test("live field chart rolls two million-point channels under an independent Raw
   await chart
     .getByRole("region", { name: "Alarm events" })
     .screenshot({ path: info.outputPath("alarm-low.png") });
+  // 手动停止只保留上轮记录。修改下一轮草稿不得改写历史条件或恢复定位。
+  await chart.getByRole("button", { name: "Stop sampling" }).click();
+  const stopped = chart.getByText(en["workbench.alarm.stopped"], {
+    exact: true,
+  });
+  await expect(stopped).toBeVisible();
+  await expect(alarms).toHaveCount(2);
+  await expect(alarmLink).toBeDisabled();
+  await expect(alarms.first().getByRole("button")).toBeDisabled();
+  await expect(exportAlarms).toBeEnabled();
+  await expect(
+    chart.getByRole("button", { name: en["workbench.alarm.clear"] }),
+  ).toBeEnabled();
+  await chart.getByRole("spinbutton", { name: "Low threshold (V)" }).fill("5");
+  await expect(
+    chart.getByText(
+      "Low threshold 10 V · Hysteresis 3 V · Consecutive samples 2",
+    ),
+  ).toBeVisible();
+  await exportAlarms.press("Enter");
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.savedTextExports.length),
+    )
+    .toBe(2);
+  const stoppedReport = await page.evaluate(
+    () => window.workbenchFixture.savedTextExports[1]!,
+  );
+  expect(JSON.parse(stoppedReport.content)).toMatchObject({
+    field: "voltage",
+    unit: "V",
+    threshold: { field: "voltage", low: 10, hysteresis: 3, consecutive: 2 },
+    total: 2,
+    dropped: 0,
+    events: [
+      { index: 6003, active: true, value: 9 },
+      { index: 6007, active: false, value: 14 },
+    ],
+  });
+  await expect(exportAlarms).toHaveAccessibleDescription(
+    /Last save included 2 events through event #2/,
+  );
+  await chart
+    .getByRole("region", { name: "Alarm events" })
+    .screenshot({ path: info.outputPath("alarm-stopped.png") });
+  await chart.getByText("Live field chart", { exact: true }).click();
+  await expect(stopped).toHaveCount(0);
+  await restartFromHistory("low");
+  await expect(alarms).toHaveCount(0);
+  await expect(exportAlarms).toHaveCount(0);
+  await expect(chart.getByText(/Last save included/)).toHaveCount(0);
+  await releaseAlarm(5);
+  await expect(alarms).toHaveCount(2);
   await cursor.press("ArrowRight");
   await expect(cursor).toHaveValue("1");
   await expect(cursor).toHaveAttribute(

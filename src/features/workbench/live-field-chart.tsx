@@ -134,10 +134,17 @@ export function LiveFieldChart({
     viewChanges.dispatchEvent(new Event("change"));
   }
 
-  function stop() {
+  function stop(reason: "manual" | "collapse") {
     focusFrom.current = null;
-    alarm.clear();
     const run = owner.current;
+    if (
+      reason === "manual" &&
+      run &&
+      !run.ended &&
+      !run.controller.signal.aborted
+    )
+      alarm.retainOnStop();
+    else alarm.clear();
     if (run) {
       run.ended = true;
       run.controller.abort();
@@ -270,7 +277,7 @@ export function LiveFieldChart({
     <details
       className="rounded-md border p-3"
       onToggle={(event) => {
-        if (!event.currentTarget.open) stop();
+        if (!event.currentTarget.open) stop("collapse");
       }}
     >
       <summary className="cursor-pointer text-sm font-medium">
@@ -315,7 +322,7 @@ export function LiveFieldChart({
           size="sm"
           variant="outline"
           disabled={!running && (!fields.length || alarm.invalid)}
-          onClick={() => (running ? stop() : void start())}
+          onClick={() => (running ? stop("manual") : void start())}
         >
           {t(
             running

@@ -48,6 +48,16 @@ it("switches the limit and recovery hint together and locks direction while samp
   expect(below).toBeDisabled();
 });
 
+function pendingReply<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((done, fail) => {
+    resolve = done;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
+
 function fixture(background: boolean) {
   let fields = ["voltage", "current"];
   const owner = new AbortController();
@@ -69,6 +79,15 @@ function fixture(background: boolean) {
           }}
         >
           Start
+        </button>
+        <button
+          onClick={() => {
+            alarm.retainOnStop();
+            owner.abort();
+            setRunning(false);
+          }}
+        >
+          Stop
         </button>
         {alarm.log(0, 10, vi.fn())}
       </>
@@ -376,7 +395,7 @@ it("describes the same retained window that the alarm file exports", async () =>
   fireEvent.click(start);
   send(1, true);
   const button = screen.getByRole("button", { name: "Export alarm events" });
-  expect(button).toHaveAccessibleDescription(/Stopping clears/);
+  expect(button).toHaveAccessibleDescription(en["workbench.alarm.exportAll"]);
   send(5, true);
   send(6, false, true);
   expect(button).toHaveAccessibleDescription(/latest 2 events.*omitted: 4/);
@@ -434,6 +453,70 @@ it("keeps the clicked event range when sampling continues during save or a later
   owner.abort();
   await act(async () => complete("alarm-events.json"));
   expect(button).toHaveAccessibleDescription(/through event #7/);
+});
+
+it("retains a stopped run independently of a pending live export and later edits", async () => {
+  const { start, send, owner } = fixture(false);
+  fireEvent.click(start);
+  send(5, true);
+  send(6, false, true);
+  const button = screen.getByRole("button", { name: "Export alarm events" });
+  const live = pendingReply<string>();
+  vi.mocked(saveTextExport).mockReturnValueOnce(live.promise);
+  fireEvent.click(button);
+  send(7, true, true);
+  fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+  expect(owner.signal.aborted).toBe(true);
+  expect(screen.getByText(/High threshold 10 V/)).toBeVisible();
+  expect(button).toBeEnabled();
+  fireEvent.change(
+    screen.getByRole("spinbutton", { name: "High threshold (V)" }),
+    { target: { value: "42" } },
+  );
+  send(8, false, true);
+  const saved = pendingReply<string>();
+  vi.mocked(saveTextExport).mockReturnValueOnce(saved.promise);
+  fireEvent.click(button);
+  await act(async () => live.resolve("old.json"));
+  expect(button).toBeDisabled();
+  expect(button).not.toHaveAccessibleDescription(/Last save/);
+  expect(JSON.parse(vi.mocked(saveTextExport).mock.lastCall![1])).toMatchObject(
+    {
+      field: "voltage",
+      unit: "V",
+      threshold: { high: 10 },
+      total: 7,
+      dropped: 4,
+      events: [{ index: 5 }, { index: 6 }, { index: 7 }],
+    },
+  );
+  await act(async () => saved.resolve("stopped.json"));
+  expect(button).toHaveAccessibleDescription(/3 events through event #7/);
+  fireEvent.click(screen.getByRole("button", { name: "Clear events" }));
+  expect(screen.queryByRole("listitem")).toBeNull();
+  expect(button).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("checkbox", { name: "Threshold alarm" }),
+  ).toHaveFocus();
+});
+
+it("does not accept a late tray result or restore a cleared alarm export", async () => {
+  const tray = pendingReply<BackgroundAlertResult>();
+  vi.mocked(presentBackgroundRuleAlert).mockReturnValueOnce(tray.promise);
+  const { start, send } = fixture(true);
+  fireEvent.click(screen.getByRole("checkbox", { name: /Tray notification/ }));
+  fireEvent.click(start);
+  send(1, true);
+  fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+  await act(async () => tray.resolve("submitted"));
+  expect(screen.getByText(en["workbench.alarm.unconfirmed"])).toBeVisible();
+  const save = pendingReply<string>();
+  vi.mocked(saveTextExport).mockReturnValueOnce(save.promise);
+  fireEvent.click(screen.getByRole("button", { name: "Export alarm events" }));
+  fireEvent.click(screen.getByRole("button", { name: "Clear events" }));
+  await act(async () => save.reject(new Error("stale failure")));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByRole("region", { name: "Alarm events" })).toBeNull();
 });
 
 it("only acknowledges the browser download request", async () => {

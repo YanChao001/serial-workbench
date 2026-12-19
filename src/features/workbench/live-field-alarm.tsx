@@ -38,6 +38,7 @@ export function useLiveFieldAlarm(
 ) {
   const { t } = useI18n();
   const id = useId();
+  const enableControl = useRef<HTMLButtonElement>(null);
   const [enabled, setEnabled] = useState(false);
   const [field, setField] = useState("");
   const [below, setBelow] = useState(false);
@@ -80,6 +81,7 @@ export function useLiveFieldAlarm(
     field: string;
     alarm: AlarmSnapshot;
     signal: AbortSignal;
+    stopped?: boolean;
     threshold: NonNullable<typeof rule>;
     unit?: string;
   }>();
@@ -157,11 +159,32 @@ export function useLiveFieldAlarm(
       if (!signal.aborted) setSaving(false);
     }
   }
-  function clear() {
+  // A manual stop releases the reader. Only the bounded event list can still be exported.
+  const retained = useRef<AbortController | null>(null);
+  useLayoutEffect(() => () => retained.current?.abort(), []);
+  function resetExport() {
     setSaving(false);
     setSaveError("");
-    setHistory(undefined);
     setLastExport(undefined);
+  }
+  function retainOnStop() {
+    const controller = new AbortController();
+    retained.current = controller;
+    resetExport();
+    setHistory(
+      (previous) =>
+        previous && {
+          ...previous,
+          signal: controller.signal,
+          stopped: true,
+        },
+    );
+  }
+  function clear() {
+    retained.current?.abort();
+    retained.current = null;
+    resetExport();
+    setHistory(undefined);
     setAlerts(new Map());
   }
 
@@ -251,6 +274,7 @@ export function useLiveFieldAlarm(
     <fieldset disabled={running} className="mt-2 grid min-w-0 gap-2 text-sm">
       <label className="flex w-fit items-center gap-2">
         <Checkbox
+          ref={enableControl}
           checked={enabled}
           disabled={running}
           onCheckedChange={(checked) => {
@@ -387,7 +411,8 @@ export function useLiveFieldAlarm(
     if (!outcome) return null;
     if ("traySuppression" in outcome)
       return <p>{t(`workbench.alarm.${outcome.traySuppression}`)}</p>;
-    if (!running && outcome.trayNotification === "requesting") return null;
+    if (!running && outcome.trayNotification === "requesting")
+      return <p>{t("workbench.alarm.unconfirmed")}</p>;
     const status =
       outcome.trayNotification === "skipped" && outcome.traySkipReason
         ? outcome.traySkipReason
@@ -407,12 +432,30 @@ export function useLiveFieldAlarm(
         <div
           aria-live="polite"
           className={
-            history.alarm.active
+            running && history.alarm.active
               ? "font-medium text-destructive"
               : "font-medium"
           }
         >
+          {history.stopped && (
+            <span className="block">{t("workbench.alarm.stopped")}</span>
+          )}
           {label(history.field, history.alarm.events[0]!)}
+          {history.stopped && (
+            <span className="block font-normal text-muted-foreground">
+              {t(
+                "low" in history.threshold
+                  ? "workbench.alarm.low"
+                  : "workbench.alarm.high",
+              )}{" "}
+              {"low" in history.threshold
+                ? history.threshold.low
+                : history.threshold.high}{" "}
+              {history.unit} · {t("workbench.alarm.hysteresis")}{" "}
+              {history.threshold.hysteresis} {history.unit} ·{" "}
+              {t("workbench.alarm.consecutive")} {history.threshold.consecutive}
+            </span>
+          )}
         </div>
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -425,11 +468,24 @@ export function useLiveFieldAlarm(
               variant="outline"
               size="sm"
               aria-describedby={id + "-export-scope"}
-              disabled={saving || !running}
+              disabled={saving || (!running && !history.stopped)}
               onClick={exportEvents}
             >
               {t("workbench.alarm.export")}
             </Button>
+            {history.stopped && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  clear();
+                  enableControl.current?.focus();
+                }}
+              >
+                {t("workbench.alarm.clear")}
+              </Button>
+            )}
           </div>
           <p id={id + "-export-scope"} className="text-muted-foreground">
             {dropped > 0
@@ -438,6 +494,9 @@ export function useLiveFieldAlarm(
                   dropped,
                 })
               : t("workbench.alarm.exportAll")}
+            {history.stopped && (
+              <span className="block">{t("workbench.alarm.expires")}</span>
+            )}
             <span aria-live="polite" className="block">
               {lastExport &&
                 t(
@@ -461,7 +520,7 @@ export function useLiveFieldAlarm(
                   type="button"
                   size="sm"
                   variant="link"
-                  className="h-auto max-w-full px-0 text-left whitespace-normal"
+                  className="h-auto max-w-full px-0 text-left whitespace-normal disabled:text-foreground disabled:opacity-100"
                   disabled={
                     !running || event.index < oldest || event.index >= total
                   }
@@ -492,6 +551,7 @@ export function useLiveFieldAlarm(
     controls,
     log,
     observe,
+    retainOnStop,
     clear,
     history,
     activeField: history?.alarm.active ? history.field : undefined,
