@@ -14,6 +14,7 @@ export type WorkbenchLabels = {
   replayArchiveRange: (first: string, last: string, total: string) => string;
   captureRedactionOmitted: Record<CaptureRedactionOmission, string>;
   captureStorage: {
+    exact: string;
     available: string;
     capacity: string;
     lowSpace: string;
