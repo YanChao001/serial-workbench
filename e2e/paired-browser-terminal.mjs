@@ -18,6 +18,7 @@ assert.ok(
 const chart = scenario === "chart";
 const packageName = chart ? "Serial Workbench Chart" : "Serial Monitor";
 const sampleAction = "swb.reference.chart.sample";
+const launchAction = chart ? sampleAction : "swb.reference.terminal.open";
 const output = resolve(outputPath);
 const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
 const commands = input[Symbol.asyncIterator]();
@@ -53,6 +54,8 @@ const terminal = {
   diagnostics: {
     browser: [],
     frameStatuses: [],
+    launchRequests: 0,
+    launchAdmitted: 0,
     assetRequests: 0,
     assetReplies: 0,
     rawBatches: 0,
@@ -95,7 +98,7 @@ function observeWire(socket) {
   const observed = { id: ++socketNumber, control: undefined, closed: false };
   const assets = new Set();
   const details = new Set();
-  const samples = new Set();
+  const launches = new Set();
   const derived = new Map();
   const subscribing = new Set();
   const credits = new Map();
@@ -120,16 +123,18 @@ function observeWire(socket) {
     const request = body.request;
     if (!request) return;
     if (
-      chart &&
       channel === "control" &&
       request.method === "action.invoke" &&
-      request.params.actionId === sampleAction
+      request.params.actionId === launchAction
     ) {
-      samplingCalls.push({
-        target: request.params.target,
-        executionMode: request.params.executionMode,
-      });
-      samples.add(requestId);
+      terminal.diagnostics.launchRequests++;
+      launches.add(requestId);
+      if (chart) {
+        samplingCalls.push({
+          target: request.params.target,
+          executionMode: request.params.executionMode,
+        });
+      }
     } else if (
       chart &&
       channel === "raw" &&
@@ -183,9 +188,10 @@ function observeWire(socket) {
         receivedArchives.add(result.value.archiveSha256);
       }
     }
-    if (samples.delete(requestId) && body.reply?.ok) {
+    if (launches.delete(requestId) && body.reply?.ok) {
       const operationId = body.reply.result.operation?.operationId;
-      if (operationId && !terminal.operationId) {
+      if (operationId) terminal.diagnostics.launchAdmitted++;
+      if (chart && operationId && !terminal.operationId) {
         terminal.operationId = operationId;
         announce("CHART_STARTED " + operationId);
       }
@@ -468,6 +474,19 @@ try {
       .toBe(true);
   };
 
+  // Wait for the details dialog itself to settle before targeting its button.
+  // A click that already reached the Host must never be repeated on timeout.
+  const openFromDetails = async () => {
+    await expect(namedDialogs).toHaveCount(1, wait);
+    await expect(open).toBeEnabled(wait);
+    await namedDialogs.evaluate(async (element) => {
+      await document.fonts.ready;
+      await Promise.allSettled(
+        element.getAnimations().map((animation) => animation.finished),
+      );
+    });
+    await open.click();
+  };
   await expect(open).toBeEnabled(wait);
   const workbenchSocket = workbenchReads.at(-1);
   assert.ok(
@@ -508,8 +527,10 @@ try {
   );
   let originalUrl;
   try {
-    await open.click();
+    await openFromDetails();
     await expect(dialog).toBeVisible(wait);
+    assert.equal(terminal.diagnostics.launchRequests, 1);
+    assert.equal(terminal.diagnostics.launchAdmitted, 1);
     await expect.poll(() => heldFrame, wait).toBe(true);
     originalUrl = await iframe.getAttribute("src");
     assert.ok(originalUrl?.includes(`.${openingLocale}.`));
@@ -661,7 +682,7 @@ try {
     await closeView();
     terminal.phase = "reopen-after-reader-stop";
     const beforeResume = new Set(subscriptions.keys());
-    await open.click();
+    await openFromDetails();
     await checkDisplay(fixture.whileStopped);
     activeReader = readerFor(
       fixture.whileStopped,
@@ -724,7 +745,7 @@ try {
   terminal.phase = "reopen-view";
   const beforeReopen = new Set(subscriptions.keys());
   const beforeChartReopen = derivedReads.length;
-  await open.click();
+  await openFromDetails();
   if (chart) {
     await checkChart([1.25, -2, 3.5]);
   } else {
@@ -769,6 +790,10 @@ try {
       .locator("main")
       .innerText({ timeout: 1_000 })
       .catch(() => "");
+    terminal.diagnostics.dialogs = await page
+      .getByRole("dialog")
+      .count()
+      .catch(() => null);
     terminal.diagnostics.route = new URL(page.url()).hash;
     terminal.diagnostics.content = sanitized(content).slice(0, 900);
   }
