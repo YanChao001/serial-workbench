@@ -332,6 +332,30 @@ test("preview returns no confirmation for empty or TX-only pages", async (t) => 
   assert.deepEqual(requests, []);
 });
 
+test("a receiver can commit once when the first acknowledgement is lost", async (t) => {
+  const stored = new Map();
+  const { url, requests } = await receiver(t, (response, count) => {
+    const { key, body } = requests[count - 1];
+    if (!stored.has(key)) {
+      stored.set(key, body);
+      response.destroy();
+      return;
+    }
+    response.writeHead(stored.get(key) === body ? 204 : 409).end();
+  });
+  const push = adapter(t, url);
+  const { batch } = await push({ preview: true });
+  assert.equal(requests.length, 0);
+  const result = await push({ batch, retries: 1 });
+  assert.equal(result.outcome, "delivered");
+  assert.equal(result.attempts, 2);
+  assert.equal(result.nextEventSeq, batch.endEventSeq);
+  assert.equal(requests.length, 2);
+  assert.deepEqual(requests[1], requests[0]);
+  assert.equal(stored.size, 1);
+  assert.equal(stored.get(batch.sha256), requests[0].body);
+});
+
 test("HTTP push retries the same RX-only batch and key after a 503", async (t) => {
   assert.equal(validateNodePackageManifest(manifest), true);
   assert.deepEqual(descriptor.permissions, ["content.read"]);
