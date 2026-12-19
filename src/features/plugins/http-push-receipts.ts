@@ -107,7 +107,6 @@ export function savedBatches(
       typeof count !== "number" ||
       !Number.isInteger(count) ||
       count < 1 ||
-      count > batch.byteCount ||
       BigInt(count) > BigInt(batch.endEventSeq) - BigInt(start)
     )
       return;

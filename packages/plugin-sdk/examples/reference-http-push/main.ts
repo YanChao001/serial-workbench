@@ -127,11 +127,14 @@ export const register: NodeRegister = (context) => {
             return gap();
           cursor++;
           if (event.kind !== "rx") continue;
-          const { byteStart, byteEnd, bytesBase64 } = event.payload;
+          const { byteStart, byteEnd, bytesBase64, message } = event.payload;
           const bytes = Buffer.from(bytesBase64, "base64");
           size += bytes.length;
           if (
-            !bytes.length ||
+            // Empty datagrams have their own event sequence but consume no bytes.
+            (!bytes.length &&
+              (message?.messageLength !== "0" ||
+                message.fragmentOffset !== "0")) ||
             size > maxBytes ||
             bytes.toString("base64") !== bytesBase64 ||
             (offset !== undefined && BigInt(byteStart) !== offset) ||

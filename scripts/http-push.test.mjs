@@ -309,6 +309,100 @@ test("a confirmed page cannot be shortened, replaced or redirected", async (t) =
   assert.deepEqual(requests, []);
 });
 
+function emptyMessage(eventSeq, byteOffset) {
+  return {
+    ...rx,
+    eventSeq,
+    payload: {
+      byteStart: byteOffset,
+      byteEnd: byteOffset,
+      bytesBase64: "",
+      message: {
+        messageId: "msg-" + eventSeq,
+        fragmentOffset: "0",
+        messageLength: "0",
+        messageType: "binary",
+      },
+    },
+  };
+}
+
+test("empty RX messages at the same offset keep their sequence and retry key", async (t) => {
+  const { url, requests } = await receiver(t, (response, count) => {
+    response.writeHead(count === 1 ? 503 : 204).end();
+  });
+  const push = adapter(t, url);
+  const read = async () => ({
+    events: [emptyMessage("1", "0"), emptyMessage("2", "0")],
+    nextEventSeq: "3",
+    hasMore: false,
+  });
+  const result = await push({ preview: true, read });
+  assert.equal(result.outcome, "preview");
+  assert.equal(result.rxCount, 2);
+  assert.equal(result.batch.byteCount, 0);
+  assert.equal(result.nextEventSeq, "1");
+  assert.equal(requests.length, 0);
+  const { batch } = result;
+  const validate = new Ajv({ strict: false }).compile(descriptor.inputSchema);
+  assert.ok(
+    validate({ url, startEventSeq: "1", retries: 1, batch }),
+    JSON.stringify(validate.errors),
+  );
+  const delivered = await push({ batch, read });
+  assert.equal(delivered.outcome, "delivered");
+  assert.equal(delivered.nextEventSeq, "3");
+  assert.equal(requests.length, 2);
+  assert.deepEqual(requests[0], requests[1]);
+  assert.equal(requests[0].key, batch.sha256);
+  assert.deepEqual(
+    JSON.parse(requests[0].body).events,
+    ["1", "2"].map((eventSeq) => ({
+      eventSeq,
+      byteStart: "0",
+      byteEnd: "0",
+      bytesBase64: "",
+    })),
+  );
+});
+
+test("empty RX messages preserve subsequent bytes but incomplete empty fragments block POST", async (t) => {
+  const { url, requests } = await receiver(t, (response) =>
+    response.writeHead(204).end(),
+  );
+  const push = adapter(t, url);
+  const middle = emptyMessage("2", "3");
+  const last = {
+    ...rx,
+    eventSeq: "3",
+    payload: { byteStart: "3", byteEnd: "4", bytesBase64: "/w==" },
+  };
+  const read = async () => ({
+    events: [rx, middle, last],
+    nextEventSeq: "4",
+    hasMore: false,
+  });
+  const { batch, rxCount } = await push({ preview: true, read });
+  assert.equal(rxCount, 3);
+  assert.equal(batch.byteCount, 4);
+  const original = middle.payload.message;
+  for (const message of [
+    undefined,
+    { ...original, fragmentOffset: "1" },
+    { ...original, messageLength: "1" },
+  ]) {
+    middle.payload.message = message;
+    assert.equal((await push({ read, batch })).outcome, "gap");
+  }
+  assert.equal(requests.length, 0);
+  middle.payload.message = original;
+  assert.equal((await push({ read, batch })).nextEventSeq, "4");
+  assert.deepEqual(
+    JSON.parse(requests[0].body).events.map((event) => event.bytesBase64),
+    ["AP8K", "", "/w=="],
+  );
+});
+
 test("preview returns no confirmation for empty or TX-only pages", async (t) => {
   const { url, requests } = await receiver(t, (res) =>
     res.writeHead(204).end(),
