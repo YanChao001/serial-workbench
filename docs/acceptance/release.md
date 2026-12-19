@@ -15,7 +15,7 @@ Vite 将打入前端的依赖名、版本、许可标识和原文写入 `third-p
 
 候选 `c1b3f060` 的[Linux x64](https://github.com/YanChao001/serial-workbench/actions/runs/50150862648)、[Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/50150872025)、[Mac Intel](https://github.com/YanChao001/serial-workbench/actions/runs/50150881653)、[Windows x64](https://github.com/YanChao001/serial-workbench/actions/runs/50150891071)均通过。逐目标核对了 19 份许可材料和安装包摘要，每个目标另通过 8 项参考测试。Windows 断网实装、正式签名和最终发行包仍待验。
 
-**2026-12-20 Windows 构建。** 主线 `c82195ec` 的桌面和预览各有 166 个前端依赖，清单 SHA-256 均为 `90e7b7e8493d4820ef94b4e9292758b95377ef2d47b83348e9befbbfeffb2295`，两份前端检查均无异常。此前 [#1073](https://github.com/YanChao001/serial-workbench/pull/1073) 已用临时副本验证 20 份材料和清单改动检测。上轮四平台核对的 19 份材料未包含新增清单，仍须对同次安装候选复验。
+**2026-12-20 Windows 构建。** [集成候选 #1106](https://github.com/YanChao001/serial-workbench/pull/1106) 的桌面和预览各有 166 个前端依赖，清单 SHA-256 均为 `90e7b7e8493d4820ef94b4e9292758b95377ef2d47b83348e9befbbfeffb2295`，两份前端检查均无异常。此前 [#1073](https://github.com/YanChao001/serial-workbench/pull/1073) 已用临时副本验证 20 份材料和清单改动检测。上轮四平台核对的 19 份材料未包含新增清单，仍须对同次安装候选复验。
 
 **2026-12-18 Windows 调试目录。** `src-tauri/target/debug` 的 11 份桌面材料和 8 份内嵌工作台材料摘要一致。改用仅含前端产物的 `dist` 作桌面目录时报告缺少 12 份材料，退出码为 1。正式安装包另验。
 

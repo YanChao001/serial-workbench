@@ -217,7 +217,9 @@ Windows 无头 Rust 回归复现了未加引号的分组 HEX 凭据在旧诊断�
 
 [配对工作台四目标 CI](../../.github/workflows/paired-workbench.yml) 在候选核对后使用同源浏览器构建、随包 Node 和空系统设备目录。仅本机复验时先运行 `pnpm build:web`，设置 `SWB_NODE_RUNTIME_TEST_ROOT` 为包含已核验 `runtime/` 的目录，`SWB_TEST_LOOPBACK_OUTPUT` 为新建证据目录的绝对路径，运行 `cargo test --locked -p serial-workbench-host --test capture_api_host loopback_series_browser::paired_browser_virtual_loopback_series -- --ignored --exact`。对照 `browser-receipt.json` 和 `host-receipt.json`，检查三轮间各等待一秒、逐轮累计用时、递增的会话版本和游标、固定的配置版本、三个运行标识、12 笔完整写入和 768 B 原样回显。比较两份收据的 `lastRoundFrames`。浏览器从末轮详情读取 4 个实际写操作 ID、接收序号和收发 CRC-32，Host 从独立读取的原始收发记录按 64 B 分帧复算。两侧逐帧一致，且界面显示无重复回显。配对脚本按每轮 4 帧核对导出的帧数，并从逐帧往返时间复算有效样本数、P50、P95、P99 和首次峰值位置。另在无头夹具暂缓第二轮授权，分别停止、改配置或改变会话版本，确认无第二次提交。
 
-**软件验收（AUTO-10）。** [Windows x64 受控复验](https://github.com/YanChao001/serial-workbench/pull/1098)通过 3 轮分时和 100 轮零间隔测试。百轮从 13 页原始记录核对 400 笔写入、收发各 25,600 B、153,600 个比较位和零误码，100 轮均取得 Host RSS 样本。两次末轮的 4 帧均逐帧匹配。已核对预览与汇总自动截图。百轮关闭后读队列、采集队列和活动 Worker 归零，来源缓存仍占 9,698,528 B。实体接线、原生保存和固定候选的 72 小时长稳另验。
+**软件验收（AUTO-10）。** [四目标配对](https://github.com/YanChao001/serial-workbench/actions/runs/50537917223)用同一候选 `ac45df7a` 验证每目标 3 轮、12 笔写入、收发各 768 B 和 4,608 个比较位。逐一核对两端收据的运行标识与 `lastRoundFrames`，并从原始回显按 64 B 复算末轮 4 帧 CRC-32，均与浏览器及 Host 一致。macOS Intel 首轮下载工具链时域名解析失败，原提交单独重跑通过。
+
+[Windows x64 受控复验](https://github.com/YanChao001/serial-workbench/pull/1098)通过 3 轮分时和 100 轮零间隔测试。百轮从 13 页原始记录核对 400 笔写入、收发各 25,600 B、153,600 个比较位和零误码，100 轮均取得 Host RSS 样本。两次末轮的 4 帧均逐帧匹配。已核对预览与汇总自动截图。百轮关闭后读队列、采集队列和活动 Worker 归零，来源缓存仍占 9,698,528 B。实体接线、原生保存和固定候选的 72 小时长稳另验。
 
 **真实计时的分时联测（AUTO-10）。** 上述命令默认 3 轮、间隔 1 秒。可在独立测试进程设置 `SWB_TEST_LOOPBACK_ROUNDS`（3–100）和 `SWB_TEST_LOOPBACK_INTERVAL_S`（0–3600），每次使用新的输出目录。百轮复验设为 100 和 1，核对 400 笔独立写入、收发各 25,600 B、153,600 个比较位。Raw 每页最多读取 100 个事件，按下一事件序号续读。任何缺口、重复序号或不一致的字节范围都应使测试失败。
 
