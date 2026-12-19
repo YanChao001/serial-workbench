@@ -58,24 +58,32 @@ describe(`${nativeFilePickerPlatform} native TX replay`, () => {
     const targetLabel = `${session.deviceId} · ${baudRate} / ${dataBits}${parityCode}${stopBitCount}`;
 
     await openTool(title);
-    const choose = byText("button", "Choose recording", tool);
+    const choose = $(`${tool}//button[@aria-label='Choose recording']`);
+    const source = $(
+      `${tool}//input[@readonly][@id=//label[normalize-space()='Recording']/@for]`,
+    );
     const preview = byText("button", "Generate preview", tool);
     const confirm = byText("button", "Confirm and transmit", tool);
     await confirm.waitForEnabled({ reverse: true });
 
-    const cancelled = await selectNativeFile(choose, "Cancel", "");
+    await choose.waitForDisplayed();
     await choose.waitForEnabled();
-    assert.equal(
-      await byText("span", basename(recording), tool).isExisting(),
-      false,
+    const cancelled = await selectNativeFile(await choose, "Cancel", "");
+    await choose.waitForEnabled();
+    await source.waitForDisplayed();
+    assert.equal(await source.getValue(), "");
+    const picked = await selectNativeFile(await choose, "Folder", recording);
+    await browser.waitUntil(
+      async () => (await source.getValue()) === basename(recording),
+      {
+        timeoutMsg: "The selected recording was not shown in the file field",
+      },
     );
-    const picked = await selectNativeFile(choose, "Folder", recording);
-    await byText("span", basename(recording), tool).waitForDisplayed();
     assert.equal(cancelled.owner, picked.owner);
     assert.ok(cancelled.returnedFocus && picked.returnedFocus);
 
     const target = $(
-      `${tool}//button[@role='combobox'][@aria-labelledby=//span[normalize-space()='Writable session']/@id]`,
+      `${tool}//button[@role='combobox'][@id=//label[normalize-space()='Writable session']/@for]`,
     );
     await click(target);
     const liveTarget = byText("*[@role='option']", targetLabel);
@@ -88,24 +96,32 @@ describe(`${nativeFilePickerPlatform} native TX replay`, () => {
       },
     );
 
-    await click(preview);
-    await byText(
-      "p",
-      "TX · 3 bytes at 1024 B/s",
-      finalBytes,
-    ).waitForDisplayed();
-    await byText("code", "01 02 03", finalBytes).waitForDisplayed();
+    async function checkPreview(rate) {
+      await click(preview);
+      await byText(
+        "p",
+        `Target · ${session.deviceId} · Session ${session.sessionId} · Epoch ${session.sessionEpoch}`,
+        finalBytes,
+      ).waitForDisplayed();
+      await byText(
+        "p",
+        `TX · 3 bytes at ${rate} B/s`,
+        finalBytes,
+      ).waitForDisplayed();
+      await byText("code", "01 02 03", finalBytes).waitForDisplayed();
+      await confirm.waitForEnabled();
+    }
+    await checkPreview(1024);
     await byText(
       "li",
       "Record 1 · source bytes [0, 3)",
       finalBytes,
     ).waitForDisplayed();
-    await confirm.waitForEnabled();
     const afterFirstPreview = await readRaw();
     assert.deepEqual(afterFirstPreview.events, []);
 
     const rate = $(
-      `${tool}//input[@id=//label[normalize-space()='Speed (bytes/s)']/@for]`,
+      `${tool}//label[span[normalize-space()='Speed (bytes/s)']]/input`,
     );
     await rate.setValue("2048");
     await $(finalBytes).waitForDisplayed({ reverse: true });
@@ -113,14 +129,7 @@ describe(`${nativeFilePickerPlatform} native TX replay`, () => {
     const afterEdit = await readRaw();
     assert.deepEqual(afterEdit.events, []);
 
-    await click(preview);
-    await byText(
-      "p",
-      "TX · 3 bytes at 2048 B/s",
-      finalBytes,
-    ).waitForDisplayed();
-    await byText("code", "01 02 03", finalBytes).waitForDisplayed();
-    await confirm.waitForEnabled();
+    await checkPreview(2048);
     const beforeConfirmation = await readRaw();
     assert.deepEqual(beforeConfirmation.events, []);
 
