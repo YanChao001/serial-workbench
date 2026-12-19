@@ -17,7 +17,10 @@ import { seriesLatency, seriesMemory } from "./loopback-series";
 import { loopbackAction, LoopbackTool } from "./loopback-tool";
 import { operation } from "./test-fixtures";
 
-vi.mock("@/lib/tauri", () => ({ saveTextExport: vi.fn() }));
+vi.mock("@/lib/tauri", () => ({
+  saveTextExport: vi.fn(),
+  isTauri: () => false,
+}));
 
 const queued: Operation = {
   ...operation(),
@@ -536,6 +539,61 @@ async function startSpacedSeries(count = 3, seconds = 2) {
   expect(screen.getByText("Rounds completed 1 / " + count)).toBeVisible();
   return { access, prepare, measured, unmount };
 }
+
+it("exports a fixed set of verified rounds without delaying the next one", async () => {
+  const { access, measured } = await startSpacedSeries();
+  const pending = pendingReply<string | null>();
+  const save = vi
+    .mocked(saveTextExport)
+    .mockReturnValueOnce(pending.promise)
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce("loopback-series.json");
+  const snapshot = screen.getByRole("button", {
+    name: en["loopback.exportSnapshot"],
+  });
+  fireEvent.click(snapshot);
+  expect(save.mock.calls[0]![0]).toBe("loopback-snapshot-1.json");
+  const file: unknown = JSON.parse(save.mock.calls[0]![1]);
+  expect(file).toMatchObject({
+    inProgress: true,
+    complete: false,
+    completedRounds: 1,
+    plannedRounds: 3,
+    totals: { sentBytes: 64, comparedBits: 384, bitErrors: 4 },
+    rounds: [{ operationId: "round-1", rssBytes: "1000000" }],
+  });
+  expect(file).not.toHaveProperty("stopReason");
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(2000);
+    await measured[1]!.promise;
+  });
+  expect(access.invoke).toHaveBeenCalledTimes(2);
+  fireEvent.click(snapshot);
+  expect(save).toHaveBeenCalledOnce();
+  await act(async () => pending.resolve("loopback-snapshot-1.json"));
+  const notice = "Snapshot download requested through round 1.";
+  expect(screen.getByText(notice)).toBeVisible();
+  await act(async () => {
+    fireEvent.click(snapshot);
+  });
+  expect(save.mock.calls[1]![0]).toBe("loopback-snapshot-2.json");
+  expect(screen.getByText(notice)).toBeVisible();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(2000);
+    await measured[2]!.promise;
+  });
+  await act(async () => {
+    fireEvent.click(
+      screen.getByRole("button", { name: en["loopback.exportRounds"] }),
+    );
+  });
+  expect(screen.queryByText(notice)).toBeNull();
+  const final: unknown = JSON.parse(save.mock.calls[2]![1]);
+  expect(final).toMatchObject({ complete: true, completedRounds: 3 });
+  expect(final).not.toHaveProperty("inProgress");
+  expect(access.invoke).toHaveBeenCalledTimes(3);
+  expect(access.cancel).not.toHaveBeenCalled();
+});
 
 it("keeps the full 100-round series bounded across 99 simulated hours", async () => {
   const { access, measured } = await startSpacedSeries(100, 3600);

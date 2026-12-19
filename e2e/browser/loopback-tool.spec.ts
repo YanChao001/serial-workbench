@@ -415,6 +415,48 @@ test("virtual loopback runs three independent rounds from one explicit start", a
   }
 });
 
+test("saving a loopback snapshot leaves the interval and stop control active", async ({
+  page,
+}, info) => {
+  const { dialog } = await openVirtualLoopback(page);
+  await page.setViewportSize({ width: 420, height: 570 });
+  await dialog.getByRole("spinbutton", { name: "Test rounds" }).fill("3");
+  await dialog
+    .getByRole("spinbutton", { name: "Round interval (s)" })
+    .fill("60");
+  await dialog.getByRole("button", { name: "Run self-test" }).click();
+  const snapshot = dialog.getByRole("button", {
+    name: "Export snapshot (JSON)",
+  });
+  await snapshot.press("Enter");
+  const receipt = dialog.getByText("Snapshot saved through round 1.");
+  await expect(receipt).toBeVisible();
+  await expect(dialog.getByRole("timer")).toBeVisible();
+  const stop = dialog.getByRole("button", { name: "Stop", exact: true });
+  await expect(stop).toBeEnabled();
+  const files = await page.evaluate(
+    () => window.workbenchFixture.savedTextExports,
+  );
+  expect(files).toHaveLength(1);
+  expect(files[0]!.name).toBe("loopback-snapshot-1.json");
+  const report: unknown = JSON.parse(files[0]!.content);
+  expect(report).toMatchObject({
+    inProgress: true,
+    complete: false,
+    plannedRounds: 3,
+    completedRounds: 1,
+    rounds: [{ operationId: "fixture-loopback" }],
+    totals: { sentBytes: 256, comparedBits: 1536 },
+  });
+  expect(report).not.toHaveProperty("stopReason");
+  await receipt.scrollIntoViewIfNeeded();
+  await dialog.screenshot({ path: info.outputPath("progress-export.png") });
+  await stop.click();
+  await expect(snapshot).toHaveCount(0);
+  await expect(exportRounds(page)).toBeEnabled();
+  expect(await starts(page)).toHaveLength(1);
+});
+
 test("virtual loopback stops between rounds and can restart with a shorter interval", async ({
   page,
 }, info) => {

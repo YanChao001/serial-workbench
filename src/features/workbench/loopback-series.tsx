@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { saveTextExport } from "@/lib/tauri";
+import { isTauri, saveTextExport } from "@/lib/tauri";
 import { useI18n } from "@/providers/i18n";
 import { useToolAction } from "./transfer-capture-actions";
 
@@ -251,16 +251,20 @@ export function SeriesExport({
 }) {
   const { t } = useI18n();
   const action = useToolAction(() => t("loopback.exportFailed"));
+  const [savedThrough, setSavedThrough] = useState<number>();
+  const count = series.rows.length;
+  const inProgress = count < series.total && !series.stopReason;
   function save() {
-    void action.run(async () => {
+    void action.run(async (signal) => {
       // 只导出本次核验过的轮次，不等待迟到的内存样本。
       const report = {
         schemaVersion: 1,
         source: "virtual_echo",
         origin: series.origin,
         plannedRounds: series.total,
-        completedRounds: series.rows.length,
-        complete: series.rows.length === series.total,
+        completedRounds: count,
+        complete: count === series.total,
+        inProgress: inProgress || undefined,
         settings: series.settings,
         stopReason: series.stopReason,
         totals,
@@ -272,10 +276,12 @@ export function SeriesExport({
           rssBytes: samples[row.runTag] ?? null,
         })),
       };
-      await saveTextExport(
-        "loopback-series.json",
+      const saved = await saveTextExport(
+        inProgress ? `loopback-snapshot-${count}.json` : "loopback-series.json",
         JSON.stringify(report, null, 2),
       );
+      if (saved && !signal.aborted)
+        setSavedThrough(inProgress ? count : undefined);
     });
   }
   return (
@@ -287,8 +293,18 @@ export function SeriesExport({
         aria-disabled={action.busy || undefined}
         onClick={save}
       >
-        {t("loopback.exportRounds")}
+        {t(inProgress ? "loopback.exportSnapshot" : "loopback.exportRounds")}
       </Button>
+      {savedThrough !== undefined && (
+        <p role="status" className="text-xs wrap-anywhere">
+          {t(
+            isTauri() ? "loopback.snapshotSaved" : "loopback.snapshotRequested",
+            {
+              round: savedThrough,
+            },
+          )}
+        </p>
+      )}
       {action.error && <p role="alert">{action.error}</p>}
     </div>
   );
