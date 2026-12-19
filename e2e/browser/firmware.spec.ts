@@ -173,7 +173,29 @@ for (const scenario of [
           Reflect.set(window, "firmwareFixture", fixture);
           let admitted: Operation | undefined;
           let firmware: ToolHandoffParams | undefined;
+          let picks = 0;
           api.invoke = async (command, args = {}) => {
+            if (scenario === "wide" && command === "choose_file_resource") {
+              picks++;
+              if (picks === 2) return null;
+              if (picks === 5)
+                return {
+                  reference: {
+                    hostId: "other-host",
+                    kind: "file",
+                    id: "wrong",
+                  },
+                  name: "wrong.bin",
+                  length: "4",
+                  mime: "application/octet-stream",
+                };
+              if (picks === 3)
+                throw {
+                  code: "ACCESS_DENIED",
+                  message: "Fixture denied the replacement file",
+                  retryable: false,
+                };
+            }
             if (command === "host_firmware_recipes") {
               calls.push(args);
               if (scenario === "removed-recipe" && fixture.starts)
@@ -374,6 +396,30 @@ for (const scenario of [
       });
       await expect(filename).toHaveValue(file.name);
       await expect(choose).toBeFocused();
+      if (scenario === "wide") {
+        await choose.click();
+        await expect(filename).toHaveValue(file.name);
+        await expect(review).toBeEnabled();
+        await choose.click();
+        await expect(panel.getByRole("alert")).toContainText("ACCESS_DENIED");
+        await expect(review).toBeDisabled();
+        await expect(filename).toHaveValue("");
+        expect(
+          await page.evaluate(
+            () => Reflect.get(window, "firmwareFixture").starts,
+          ),
+        ).toBe(0);
+        await choose.click();
+        await expect(filename).toHaveValue(file.name);
+        await expect(panel.getByRole("alert")).toHaveCount(0);
+        await choose.click();
+        await expect(panel.getByRole("alert")).toContainText("HOST_MISMATCH");
+        await expect(review).toBeDisabled();
+        await expect(filename).toHaveValue("");
+        await choose.click();
+        await expect(filename).toHaveValue(file.name);
+        await expect(panel.getByRole("alert")).toHaveCount(0);
+      }
       const [fileBox, recipeBox] = await Promise.all([
         filename.locator("..").boundingBox(),
         panel

@@ -15,6 +15,7 @@ import {
 } from "@/lib/tauri";
 import {
   FirmwareProfiles,
+  profileLabel,
   formatFlashAddress,
   readFlashAddress,
   useFirmwareFile,
@@ -213,6 +214,7 @@ function OpenOcdProbeSelect({
         <OpenOcdConfirmedChip
           {...{ t, generation, host, task }}
           observed={chip.value}
+          tool={profileLabel(recipe)}
           target={{ probe: recipe.probe, adapter: chip.value.adapter }}
         />
       )}
@@ -225,6 +227,7 @@ function OpenOcdConfirmedChip({
   generation,
   host,
   observed,
+  tool,
   target,
   task,
 }: {
@@ -232,6 +235,7 @@ function OpenOcdConfirmedChip({
   generation: string;
   host: Target;
   observed: OpenOcdTargetResult;
+  tool: string;
   target: OpenOcdTargetParams;
   task: FirmwareTask;
 }) {
@@ -282,6 +286,7 @@ function OpenOcdConfirmedChip({
       </div>
       <FirmwareReview
         t={t}
+        tool={tool}
         filePicker={filePicker}
         address={{
           label: t("workbench.firmware.dfuAddress"),

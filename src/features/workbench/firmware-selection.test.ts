@@ -3,6 +3,10 @@ import type { Operation, Target } from "@serial-workbench/contracts";
 import { operation } from "./test-fixtures";
 import {
   captureFirmwareSelection,
+  duplicateToolLabels,
+  toolIdentity,
+  refreshedProfileKey,
+  profileKey,
   firmwareSelectionForTarget,
   type FirmwareInput,
 } from "./firmware-selection";
@@ -15,6 +19,32 @@ const probe = {
   toolId: "flash",
   probeId: "flash.profile",
 };
+it("keeps the initial profile through reorder and requires a choice after removal", () => {
+  const a = { probe };
+  const b = { probe: { ...probe, packageId: "other" } };
+  const key = profileKey(probe);
+  expect(refreshedProfileKey(undefined, [])).toBeUndefined();
+  expect(refreshedProfileKey(undefined, [a, b])).toBe(key);
+  expect(refreshedProfileKey(key, [b, a])).toBe(key);
+  const missing = refreshedProfileKey(key, [b]);
+  expect(missing).toBe("");
+  expect(refreshedProfileKey(missing, [a, b])).toBe("");
+  expect(refreshedProfileKey(profileKey(b.probe), [a, b])).toBe(
+    profileKey(b.probe),
+  );
+});
+
+it("qualifies only duplicate tool labels and keeps IDs outside a package prefix", () => {
+  const tool = { displayName: "Flash", toolVersion: "1" };
+  expect(
+    duplicateToolLabels([tool, { ...tool, toolVersion: "2" }, tool]),
+  ).toEqual(new Set(["Flash 1"]));
+  expect(toolIdentity("swb.abc", "swb.abc.profile")).toBe("swb.abc / profile");
+  expect(toolIdentity("swb.abc", "swb.abcd.profile")).toBe(
+    "swb.abc / swb.abcd.profile",
+  );
+});
+
 const target: Target = {
   hostId: "host",
   kind: "session",
