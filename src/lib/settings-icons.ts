@@ -1,6 +1,7 @@
 import {
   ActivityIcon,
   ALargeSmallIcon,
+  BellIcon,
   BlendIcon,
   DownloadIcon,
   GlobeIcon,
@@ -44,6 +45,7 @@ export const SETTINGS_ICONS = {
   windowPosition: LocateIcon,
   autostart: PowerIcon,
   background: PanelTopIcon,
+  notifications: BellIcon,
   windows: MonitorIcon,
   browserAccess: GlobeIcon,
   lanAccess: NetworkIcon,

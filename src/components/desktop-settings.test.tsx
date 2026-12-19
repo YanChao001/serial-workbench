@@ -18,6 +18,7 @@ vi.mock("@/lib/tauri", () => ({
   getAutostartEnabled: vi.fn(),
   setAutostartEnabled: vi.fn(),
   openSecondaryWindow: vi.fn(),
+  sendSystemNotification: vi.fn(),
 }));
 vi.mock("@/providers/i18n", async () => {
   const { createTranslator } = await import("@/i18n/translate");
@@ -30,7 +31,9 @@ vi.mock("@/providers/settings", () => ({
 vi.mock("@/components/settings-persistence", () => ({
   SettingsPersistence: () => null,
 }));
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("sonner", () => ({
+  toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
+}));
 function deferred<T>() {
   let resolve!: (value: T) => void;
   let reject!: (error: unknown) => void;
@@ -69,6 +72,61 @@ describe("desktop controls", () => {
     fireEvent.click(toggle);
     await waitFor(() => expect(toggle).toHaveAttribute("aria-checked", "true"));
     expect(native.setAutostartEnabled).toHaveBeenCalledTimes(2);
+  });
+  it("only requests a test notification on explicit action and permits retry after denial", async () => {
+    const send = vi.mocked(native.sendSystemNotification);
+    const result = deferred<boolean>();
+    send.mockReturnValueOnce(result.promise).mockResolvedValueOnce(true);
+    render(<DesktopSettings />);
+    const button = screen.getByRole("button", {
+      name: "Send test notification",
+    });
+    expect(send).not.toHaveBeenCalled();
+    button.focus();
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(button).toHaveFocus();
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(send).toHaveBeenCalledOnce();
+    expect(send).toHaveBeenCalledWith(
+      "Serial Workbench",
+      "This is a test notification.",
+      true,
+    );
+    await act(async () => result.resolve(false));
+    expect(toast.warning).toHaveBeenCalledWith(
+      expect.stringContaining("Allow notifications"),
+      { id: "desktop-notification-test" },
+    );
+    expect(toast.info).not.toHaveBeenCalled();
+    expect(button).toHaveAttribute("aria-disabled", "false");
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(toast.info).toHaveBeenCalledWith(
+        expect.stringContaining("Test notification requested"),
+        { id: "desktop-notification-test" },
+      ),
+    );
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(update).not.toHaveBeenCalled();
+  });
+  it("reports a notification error but ignores the result of a retry after navigation", async () => {
+    const result = deferred<boolean>();
+    const send = vi.mocked(native.sendSystemNotification);
+    send
+      .mockRejectedValueOnce(new Error("private detail"))
+      .mockReturnValueOnce(result.promise);
+    const view = render(<DesktopSettings />);
+    const button = screen.getByRole("button", {
+      name: "Send test notification",
+    });
+    fireEvent.click(button);
+    await waitFor(() => expect(toast.error).toHaveBeenCalledOnce());
+    fireEvent.click(button);
+    expect(send).toHaveBeenCalledTimes(2);
+    view.unmount();
+    await act(async () => result.resolve(true));
+    expect(toast.info).not.toHaveBeenCalled();
   });
   it("deduplicates opening windows and suppresses late notifications after navigation", async () => {
     const opening = deferred<void>();
@@ -125,6 +183,10 @@ describe("desktop controls", () => {
     fireEvent.click(background);
     fireEvent.click(open);
     await act(async () => {});
+    expect(
+      screen.queryByRole("button", { name: "Send test notification" }),
+    ).not.toBeInTheDocument();
+    expect(native.sendSystemNotification).not.toHaveBeenCalled();
     expect(native.getDesktopStatus).not.toHaveBeenCalled();
     expect(native.setAutostartEnabled).not.toHaveBeenCalled();
     expect(native.openSecondaryWindow).not.toHaveBeenCalled();

@@ -264,6 +264,15 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
     ],
   },
   {
+    id: "notifications",
+    anchor: "settings-notifications",
+    labelKey: "desktop.notifications",
+    descriptionKey: "desktop.notificationsDescription",
+    searchKeys: ["desktop.testNotification"],
+    keywords: ["notifications", "permission", "alerts", "通知", "权限", "提醒"],
+    desktopOnly: true,
+  },
+  {
     id: "windows",
     anchor: "settings-windows",
     labelKey: "desktop.windows",

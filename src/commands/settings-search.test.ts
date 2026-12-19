@@ -184,6 +184,20 @@ describe("settings search metadata", () => {
     });
     expect(target).toHaveFocus();
   });
+  it("finds the notification test in desktop settings only", () => {
+    for (const [query, dict] of [
+      ["发送测试通知", zhCN],
+      ["notification permission", en],
+    ] as const) {
+      const t = createTranslator(dict);
+      const entry = expect.objectContaining({
+        id: "notifications",
+        anchor: "settings-notifications",
+      });
+      expect(searchSettings(query, t, true)).toContainEqual(entry);
+      expect(searchSettings(query, t, false)).not.toContainEqual(entry);
+    }
+  });
   it("finds update checks, the startup preference and current version in both languages", () => {
     for (const [query, id, anchor] of [
       ["检查更新", "updates", "settings-updates-check"],

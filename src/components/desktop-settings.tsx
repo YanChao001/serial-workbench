@@ -14,6 +14,7 @@ import {
   getAutostartEnabled,
   setAutostartEnabled,
   openSecondaryWindow,
+  sendSystemNotification,
   isTauri,
 } from "@/lib/tauri";
 import { nativeErrorText } from "@/lib/native-error";
@@ -49,15 +50,12 @@ export function DesktopSettings() {
       mounted.current = false;
     };
   }, []);
-  async function changeAutostart(enabled: boolean) {
+  async function runDesktop(action: () => Promise<void>) {
     if (!native || running.current) return;
     running.current = true;
     setPending(true);
     try {
-      await setAutostartEnabled(enabled);
-      if (mounted.current) {
-        await reload();
-      }
+      await action();
     } catch (reason) {
       if (mounted.current)
         notifyMessage("error", nativeErrorText(reason, latest));
@@ -66,22 +64,28 @@ export function DesktopSettings() {
       if (mounted.current) setPending(false);
     }
   }
-  async function openWindow() {
-    if (!native || running.current) return;
-    running.current = true;
-    setPending(true);
-    try {
-      await openSecondaryWindow();
-      if (mounted.current) {
-        await reload();
-      }
-    } catch (reason) {
-      if (mounted.current)
-        notifyMessage("error", nativeErrorText(reason, latest));
-    } finally {
-      running.current = false;
-      if (mounted.current) setPending(false);
-    }
+  function changeDesktop(change: () => Promise<unknown>) {
+    void runDesktop(async () => {
+      await change();
+      if (mounted.current) await reload();
+    });
+  }
+  async function testNotification() {
+    const granted = await sendSystemNotification(
+      t("shell.title"),
+      t("desktop.testNotificationBody"),
+      true,
+    );
+    if (!mounted.current) return;
+    notifyMessage(
+      granted ? "info" : "warning",
+      latest(
+        granted
+          ? "desktop.notificationRequested"
+          : "desktop.notificationDenied",
+      ),
+      { id: "desktop-notification-test" },
+    );
   }
   return (
     <section
@@ -107,7 +111,9 @@ export function DesktopSettings() {
             disabled={
               !native || loading || pending || !data?.autostartSupported
             }
-            onCheckedChange={(value) => void changeAutostart(value)}
+            onCheckedChange={(value) =>
+              changeDesktop(() => setAutostartEnabled(value))
+            }
             aria-label={t("desktop.autostart")}
           />
         </SettingRow>
@@ -134,13 +140,29 @@ export function DesktopSettings() {
             aria-label={t("desktop.background")}
           />
         </SettingRow>
+        {native && (
+          <SettingRow
+            id="settings-notifications"
+            icon={SETTINGS_ICONS.notifications}
+            label={t("desktop.notifications")}
+            hint={t("desktop.notificationsDescription")}
+          >
+            <Button
+              variant="outline"
+              aria-disabled={pending}
+              onClick={() => void runDesktop(testNotification)}
+            >
+              {t("desktop.testNotification")}
+            </Button>
+          </SettingRow>
+        )}
         <SettingRow
           id="settings-windows"
           icon={SETTINGS_ICONS.windows}
           label={t("desktop.windows")}
         >
           <Button
-            onClick={() => void openWindow()}
+            onClick={() => changeDesktop(openSecondaryWindow)}
             disabled={!native || loading || pending}
             data-testid="open-secondary-window"
           >
