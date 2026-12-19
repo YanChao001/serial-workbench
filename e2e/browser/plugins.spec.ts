@@ -1790,6 +1790,44 @@ for (const { language, theme } of [
     await frequency.click();
     await page.getByRole("option", { name: "125 Hz", exact: true }).click();
     await expect(frequency).toHaveText("125 Hz");
+    await frequency.click();
+    await page.getByRole("option", { name: "250 Hz", exact: true }).click();
+    const cursor = waterfall.getByRole("slider", {
+      name: t("plugins.spectrum.cursor"),
+    });
+    await cursor.focus();
+    await cursor.press("ArrowRight");
+    await expect(cursor).toHaveValue("2");
+    await expect(cursor).toHaveAttribute(
+      "aria-valuetext",
+      /8000000–16000000 ns.*250 Hz · —/,
+    );
+    await expect(frequency).toHaveText("250 Hz");
+    await cursor.press("End");
+    await expect(cursor).toHaveValue("3");
+    await expect(cursor).toBeFocused();
+    await expect(cursor).toHaveAttribute(
+      "aria-valuetext",
+      /16000000–24000000 ns.*250 Hz · —/,
+    );
+    await expect(
+      waterfall.getByRole("img", { name: t("plugins.spectrum.spectrumImage") }),
+    ).toHaveCount(0);
+    await cursor.press("Home");
+    await expect(cursor).toHaveValue("1");
+    await expect(frequency).toHaveText("250 Hz");
+    await expect(cursor).toHaveAttribute(
+      "aria-valuetext",
+      /250 Hz · 6\.021 dB/,
+    );
+    const figure = waterfall.getByRole("figure");
+    await figure.evaluate((element) =>
+      element.scrollIntoView({ block: "center" }),
+    );
+    await figure.screenshot({
+      path: testInfo.outputPath("tracked-spectrum.png"),
+    });
+    await frequency.scrollIntoViewIfNeeded();
     await frequency.press("Enter");
     await page
       .getByRole("option", { name: t("plugins.spectrum.noBin"), exact: true })
