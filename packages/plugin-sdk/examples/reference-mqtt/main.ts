@@ -155,7 +155,8 @@ async function open(
       throw new Error("MQTT subscription or requested QoS not granted");
     opening.throwIfAborted();
   } catch (error) {
-    await close(true);
+    // A refused or cancelled subscription can still send DISCONNECT to suppress the will.
+    await close(!client.connected || fault !== undefined);
     throw fault ?? error;
   }
   return {
