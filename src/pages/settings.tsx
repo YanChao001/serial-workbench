@@ -96,6 +96,7 @@ export default function Settings() {
   const [version, setVersion] = useState("—");
   const [confirmReset, setConfirmReset] = useState(false);
   const [windowGeometry, setGeometry] = useState<WindowGeometry | null>(null);
+  const [rechecking, setRechecking] = useState(false);
   const [watchFailed, setWatchFailed] = useState(false);
   const [watchAttempt, setWatchAttempt] = useState(0);
   const [windowError, setWindowError] = useState<unknown>(null);
@@ -119,10 +120,12 @@ export default function Settings() {
       const geometry = await getWindowGeometry();
       if (!mounted.current || geometryGeneration.current !== generation) return;
       setGeometry(geometry);
+      setRechecking(false);
       setWindowError(null);
     } catch (error) {
       if (mounted.current && geometryGeneration.current === generation) {
         setGeometry(null);
+        setRechecking(false);
         setWindowError(error);
       }
     }
@@ -137,6 +140,8 @@ export default function Settings() {
       const changed = () => {
         if (stopped) return;
         invalidateGeometry();
+        // 保留档位布局，读回当前屏幕范围前不再应用旧尺寸。
+        setRechecking(true);
         clearTimeout(timer);
         timer = setTimeout(() => void refreshWindow(), 200);
       };
@@ -175,14 +180,13 @@ export default function Settings() {
     running.current = null;
     if (!mounted.current) return;
     setPending(false);
-    if (refreshDue) {
-      setGeometry(null);
-      void refreshWindow();
-    }
+    if (refreshDue) void refreshWindow();
   }
 
-  function acceptGeometry(geometry: WindowGeometry) {
+  function acceptGeometry(geometry: WindowGeometry, generation: number) {
+    if (!mounted.current || geometryGeneration.current !== generation) return;
     geometryGeneration.current++;
+    setRechecking(false);
     setGeometry(geometry);
     setWindowError(null);
   }
@@ -192,6 +196,7 @@ export default function Settings() {
       !native ||
       running.current ||
       watchFailed ||
+      rechecking ||
       !windowGeometry ||
       width < windowGeometry.minWidth ||
       width > windowGeometry.maxWidth ||
@@ -200,16 +205,15 @@ export default function Settings() {
     )
       return;
     running.current = "writing";
-    geometryGeneration.current++;
+    const generation = ++geometryGeneration.current;
     setPending(true);
     setWindowError(null);
     try {
       const geometry = await setWindowSize(width, height);
-      if (mounted.current) {
-        acceptGeometry(geometry);
-      }
+      acceptGeometry(geometry, generation);
     } catch (error) {
       if (mounted.current) {
+        setGeometry(null);
         setWindowError(error);
         notifyMessage("error", nativeErrorText(error, translateLatest));
       }
@@ -221,11 +225,11 @@ export default function Settings() {
   async function restorePreferences() {
     if (running.current) return;
     running.current = "writing";
-    geometryGeneration.current++;
+    const generation = geometryGeneration.current;
     setPending(true);
     try {
       const geometry = native ? await resetWindowGeometry(false) : null;
-      if (geometry && mounted.current) acceptGeometry(geometry);
+      if (geometry) acceptGeometry(geometry, generation);
       await reset();
       if (mounted.current) {
         setConfirmReset(false);
@@ -563,6 +567,7 @@ export default function Settings() {
             <div
               role="group"
               aria-label={t("settings.windowSize")}
+              aria-busy={rechecking || pending}
               className="window-preset-grid"
             >
               {visiblePresets.map((preset) => {
@@ -586,6 +591,7 @@ export default function Settings() {
                     data-window-preset={preset.id}
                     type="button"
                     aria-pressed={active}
+                    aria-disabled={rechecking || undefined}
                     aria-describedby={unavailable ? reasonId : undefined}
                     disabled={
                       !native ||
@@ -599,7 +605,7 @@ export default function Settings() {
                         void applyWindowSize(preset.width, preset.height);
                     }}
                     className={cn(
-                      "flex min-w-0 flex-col items-start gap-1 rounded-lg border px-3 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+                      "flex min-w-0 flex-col items-start gap-1 rounded-lg border px-3 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-wait aria-disabled:opacity-50",
                       active
                         ? "border-primary bg-(--surface-state-selected)"
                         : "hover:bg-(--surface-state-hover)",
