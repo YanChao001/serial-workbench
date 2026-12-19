@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { validateNodePackageManifest } from "../../packages/contracts/src/generated/validators.mjs";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
@@ -74,6 +74,18 @@ async function savedReceipts(page: Page) {
   );
   expect(file.name).toBe("http-push-receipts.json");
   return file.content;
+}
+
+async function importReceipts(open: Locator, json: string) {
+  const choosing = open.page().waitForEvent("filechooser");
+  await open.click();
+  await (
+    await choosing
+  ).setFiles({
+    name: "http-push-receipts.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(json),
+  });
 }
 
 const pushCalls = (page: Page) =>
@@ -762,6 +774,81 @@ test("receiver cooldown survives a fresh preview and a competing send", async ({
   ]);
 });
 
+test("imported successful deliveries warn on matching and overlapping previews without resending", async ({
+  page,
+}) => {
+  const panel = await openPush(page, "en");
+  const url = "http://127.0.0.1:8765/rx";
+  const endpoint = panel.getByLabel("HTTP endpoint");
+  const first = panel.getByLabel("First event");
+  const preview = panel.getByRole("button", { name: "Preview batch" });
+  const consent = panel.getByRole("checkbox");
+  const send = panel.getByRole("button", { name: "Send RX batch" });
+  const alert = panel.getByRole("alert");
+  const result = (value: ReturnType<typeof receipt>) =>
+    page.evaluate((r) => window.workbenchFixture.setFramingResult(r), value);
+  await endpoint.fill(url);
+  await preview.click();
+  await consent.check();
+  await result(receipt("delivered"));
+  await send.click();
+  await expect(first).toHaveValue("3");
+  await panel.getByText("Recent submissions (1)").click();
+  await panel
+    .getByRole("button", { name: "Export recent submissions (JSON)" })
+    .click();
+  const content = await savedReceipts(page);
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await page.getByRole("button", { name: /HTTP Push/i }).click();
+  await endpoint.fill(url);
+  await first.fill("10");
+  await importReceipts(
+    panel.getByRole("button", { name: "Open submission history (JSON)" }),
+    content,
+  );
+  await expect(panel).toContainText("No unconfirmed batches to review");
+  await expect(
+    panel.getByRole("button", { name: /Preview (saved|original) batch/ }),
+  ).toHaveCount(0);
+  await expect(first).toHaveValue("10");
+  await expect(consent).not.toBeChecked();
+  await expect(send).toBeDisabled();
+  expect(await pushCalls(page)).toHaveLength(2);
+
+  await first.fill("1");
+  await result(receipt("preview"));
+  await preview.click();
+  await expect(alert).toContainText(
+    "The imported history reports a successful response",
+  );
+  await expect(consent).not.toBeChecked();
+  await expect(send).toBeDisabled();
+  await first.fill("2");
+  await result(
+    receipt("preview", "2", undefined, {
+      ...batch,
+      endEventSeq: "4",
+      sha256: "b".repeat(64),
+    }),
+  );
+  await preview.click();
+  await expect(alert).toContainText("overlaps a previous submission [1, 3)");
+  await expect(consent).not.toBeChecked();
+  await expect(send).toBeDisabled();
+  await endpoint.fill(url + "/other");
+  await preview.click();
+  await expect(consent).toBeEnabled();
+  await expect(alert).toHaveCount(0);
+  expect((await pushCalls(page)).map((call) => call.actionId)).toEqual([
+    previewId,
+    actionId,
+    previewId,
+    previewId,
+    previewId,
+  ]);
+});
+
 test("an unknown submission can be rechecked only for its receiver after reopening the panel", async ({
   page,
 }) => {
@@ -805,17 +892,7 @@ test("an unknown submission can be rechecked only for its receiver after reopeni
   const open = panel.getByRole("button", {
     name: "Open submission history (JSON)",
   });
-  const loadHistory = async (json = content) => {
-    const choosing = page.waitForEvent("filechooser");
-    await open.click();
-    await (
-      await choosing
-    ).setFiles({
-      name: "http-push-receipts.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(json),
-    });
-  };
+  const loadHistory = (json = content) => importReceipts(open, json);
   const recheck = panel.getByRole("button", {
     name: "Preview saved batch [1, 3)",
   });

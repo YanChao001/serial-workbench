@@ -65,11 +65,11 @@ export function receiptReport(
   };
 }
 
-// 文件只能指定复核范围。每个幂等键最多显示一次，任一次已送达就不再建议重查。
+// 文件只用于复核范围和提示重复风险，不能将其中的成功记录当作当前会话的提交回执。
 export function savedBatches(
   input: unknown,
   expected: ReceiptOrigin,
-): SavedBatch[] | undefined {
+): { pending: SavedBatch[]; delivered: SavedBatch[] } | undefined {
   if (
     !isRecord(input) ||
     input.schemaVersion !== 2 ||
@@ -86,7 +86,7 @@ export function savedBatches(
   )
     return;
   const batches = new Map<string, SavedBatch>();
-  const delivered = new Set<string>();
+  const delivered = new Map<string, SavedBatch>();
   for (const row of submissions) {
     if (!isRecord(row)) return;
     const {
@@ -132,11 +132,15 @@ export function savedBatches(
       const success =
         httpStatus !== null && httpStatus >= 200 && httpStatus < 300;
       if (success !== (outcome === "delivered")) return;
-      if (success) delivered.add(batch.sha256);
+      if (success && !delivered.has(batch.sha256))
+        delivered.set(batch.sha256, { start, batch, count });
     }
     batches.set(batch.sha256, { start, batch, count });
   }
-  return [...batches.values()].filter(
-    ({ batch }) => !delivered.has(batch.sha256),
-  );
+  return {
+    pending: [...batches.values()].filter(
+      ({ batch }) => !delivered.has(batch.sha256),
+    ),
+    delivered: [...delivered.values()],
+  };
 }

@@ -276,25 +276,32 @@ function PushForm({
   const [page, setPage] = useState(1);
   const [receipts, setReceipts] = useState<PushReceipt[]>([]);
   const receiptInput = useRef<HTMLInputElement>(null);
-  const [saved, setSaved] = useState<SavedBatch[]>([]);
+  const [imported, setImported] = useState<ReturnType<typeof savedBatches>>();
+  const saved = imported?.pending ?? [];
+  const reported = imported?.delivered ?? [];
   const [importError, setImportError] = useState(false);
-  const history = [...receipts, ...saved];
-  const sameBatch = history.some(
-    (entry) => entry.batch.sha256 === preview?.batch.sha256,
-  );
-  const alreadyDelivered = receipts.some(
-    (entry) =>
-      entry.outcome === "delivered" &&
-      entry.batch.sha256 === preview?.batch.sha256,
-  );
-  const overlap =
-    preview &&
-    history.find(
+  function batchWarning({ batch }: RxPreview) {
+    const matches = (entry: SavedBatch) => entry.batch.sha256 === batch.sha256;
+    if (
+      receipts.some((entry) => entry.outcome === "delivered" && matches(entry))
+    )
+      return t("httpPush.duplicate");
+    if (reported.some(matches)) return t("httpPush.importedDelivery");
+    const history = [...receipts, ...saved, ...reported];
+    const overlap = history.find(
       (entry) =>
-        entry.batch.sha256 !== preview.batch.sha256 &&
-        BigInt(entry.start) < BigInt(preview.batch.endEventSeq) &&
+        !matches(entry) &&
+        BigInt(entry.start) < BigInt(batch.endEventSeq) &&
         BigInt(cursor) < BigInt(entry.batch.endEventSeq),
     );
+    if (overlap)
+      return t("httpPush.overlap", {
+        start: overlap.start,
+        end: overlap.batch.endEventSeq,
+      });
+    if (history.some(matches)) return t("httpPush.unconfirmed");
+  }
+  const warning = preview && batchWarning(preview);
   function remember(outcome: PushReceipt["outcome"], attempts = 0, status = 0) {
     if (!preview) return;
     const entry = {
@@ -306,7 +313,13 @@ function PushForm({
       status,
     };
     if (outcome === "delivered")
-      setSaved((prior) => excludeDelivered(prior, [entry]));
+      setImported(
+        (prior) =>
+          prior && {
+            ...prior,
+            pending: excludeDelivered(prior.pending, [entry]),
+          },
+      );
     setReceipts((prior) => [entry, ...prior].slice(0, receiptLimit));
   }
   const [retry, setRetry] = useState<{ url: string; until: number }>();
@@ -408,7 +421,7 @@ function PushForm({
     pending.current = owner;
     setPendingAction("import");
     reset();
-    setSaved([]);
+    setImported(undefined);
     try {
       if (file.size > receiptFileLimit)
         throw new Error("Receipt file too large");
@@ -422,9 +435,9 @@ function PushForm({
       if (owner.signal.aborted) return;
       if (!batches) setImportError(true);
       else {
-        const pendingBatches = excludeDelivered(batches, receipts);
-        setSaved(pendingBatches);
-        if (!pendingBatches.length) setMessage(t("httpPush.noSavedBatches"));
+        const pending = excludeDelivered(batches.pending, receipts);
+        setImported({ ...batches, pending });
+        if (!pending.length) setMessage(t("httpPush.noSavedBatches"));
       }
     } catch {
       if (!owner.signal.aborted) setImportError(true);
@@ -654,7 +667,7 @@ function PushForm({
           onChange={(e) => {
             reset();
             setReceipts([]);
-            setSaved([]);
+            setImported(undefined);
             setUrl(e.currentTarget.value);
           }}
         />
@@ -855,16 +868,9 @@ function PushForm({
               {t("httpPush.backlog")}
             </p>
           )}
-          {(sameBatch || overlap) && (
+          {warning && (
             <p role="alert" className="font-medium">
-              {alreadyDelivered
-                ? t("httpPush.duplicate")
-                : overlap
-                  ? t("httpPush.overlap", {
-                      start: overlap.start,
-                      end: overlap.batch.endEventSeq,
-                    })
-                  : t("httpPush.unconfirmed")}
+              {warning}
             </p>
           )}
           <code className="text-xs">SHA-256 {preview.batch.sha256}</code>
