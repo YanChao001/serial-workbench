@@ -213,6 +213,9 @@ export const en = {
   "plugins.spectrum.spectrumImage": "Amplitude spectrum for this window",
   "plugins.spectrum.displayRange": "Display {min} to {max} dB re 1 {unit}",
   "plugins.spectrum.inputUnit": "input unit",
+  "plugins.spectrum.cursor": "Window cursor",
+  "plugins.spectrum.tracking":
+    "The selected frequency stays fixed across windows. Choose Automatic peak to follow each window’s peak.",
   "plugins.spectrum.selectWindow": "Time window",
   "plugins.spectrum.selectBin": "Frequency bin",
   "plugins.spectrum.noBin": "Automatic peak",

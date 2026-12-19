@@ -190,6 +190,9 @@ export const zhCN = {
   "plugins.spectrum.spectrumImage": "当前窗口的幅度频谱",
   "plugins.spectrum.displayRange": "显示 {min} 至 {max} dB，参考值为 1 {unit}",
   "plugins.spectrum.inputUnit": "输入单位",
+  "plugins.spectrum.cursor": "时间窗游标",
+  "plugins.spectrum.tracking":
+    "切换时间窗时保持当前频点。选「自动选主峰」可跟随各窗主峰。",
   "plugins.spectrum.selectWindow": "时间窗口",
   "plugins.spectrum.selectBin": "频点",
   "plugins.spectrum.noBin": "自动选主峰",

@@ -36,11 +36,13 @@ function waterfallColor(level: number | null, minimum: number) {
 function Waterfall({
   report,
   selected,
+  checkedBin,
   minimum,
   select,
 }: {
   report: SpectrumReport;
   selected: number;
+  checkedBin?: number;
   minimum: number;
   select: (index: number) => void;
 }) {
@@ -85,6 +87,16 @@ function Waterfall({
           if (index >= 0 && index < report.windows.length) select(index);
         }}
       />
+      {checkedBin !== undefined && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 w-px -translate-x-1/2 bg-white shadow-[0_0_0_1px_#0008]"
+          style={{
+            left:
+              ((checkedBin + 0.5) * 100) / report.frequenciesHz.length + "%",
+          }}
+        />
+      )}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 border border-white"
@@ -98,22 +110,25 @@ function Waterfall({
 }
 
 function SpectrumTrace({
+  checkedBin,
   bins,
   minimum,
 }: {
+  checkedBin?: number;
   bins: NonNullable<SpectrumReport["windows"][number]["amplitudeDb"]>;
   minimum: number;
 }) {
   const { t } = useI18n();
   const points: { x: number; y: number; command: "M" | "L"; index: number }[] =
     [];
+  const xAt = (index: number) => 12 + (index * 616) / (bins.length - 1);
   let previous = false;
   for (const [index, level] of bins.entries()) {
     if (level === null) {
       previous = false;
       continue;
     }
-    const x = 12 + (index * 616) / (bins.length - 1);
+    const x = xAt(index);
     const y =
       126 -
       (Math.max(0, Math.min(displaySpanDb, level - minimum)) * 110) /
@@ -138,6 +153,16 @@ function SpectrumTrace({
         opacity="0.18"
         fill="none"
       />
+      {checkedBin !== undefined && (
+        <line
+          x1={xAt(checkedBin)}
+          x2={xAt(checkedBin)}
+          y1="12"
+          y2="130"
+          stroke="currentColor"
+          strokeDasharray="4 3"
+        />
+      )}
       <path d={path} stroke="currentColor" strokeWidth="2" fill="none" />
       {points
         .filter(
@@ -222,6 +247,7 @@ export function SpectrumResult({ report }: { report: SpectrumReport }) {
   const { t, language } = useI18n();
   const id = useId();
   const [selected, setSelected] = useState(0);
+  const [cursorFocused, setCursorFocused] = useState(false);
   const [checkedBin, setCheckedBin] = useState<number>();
   const row = report.windows[selected];
   const number = new Intl.NumberFormat(language, {
@@ -234,10 +260,20 @@ export function SpectrumResult({ report }: { report: SpectrumReport }) {
     bin === undefined || bin === null ? undefined : report.frequenciesHz[bin];
   const level =
     bin === undefined || bin === null ? undefined : row?.amplitudeDb?.[bin];
-  const select = (index: number) => {
-    setSelected(index);
-    setCheckedBin(undefined);
-  };
+  const reading =
+    frequency === undefined
+      ? undefined
+      : number.format(frequency) +
+        " Hz · " +
+        (level == null ? "—" : db.format(level) + " dB");
+  const windowStatus =
+    row &&
+    t("plugins.spectrum.windowStatus", {
+      state: t(`plugins.spectrum.status.${row.status}`),
+      from: row.fromPosition,
+      to: row.toPosition,
+      missing: row.missingCount,
+    });
   return (
     <section
       aria-labelledby={id + "-title"}
@@ -278,7 +314,8 @@ export function SpectrumResult({ report }: { report: SpectrumReport }) {
                   report={report}
                   selected={selected}
                   minimum={range.minimum}
-                  select={select}
+                  checkedBin={checkedBin}
+                  select={setSelected}
                 />
                 <figcaption className="flex flex-wrap justify-between gap-x-4 gap-y-1 wrap-anywhere text-muted-foreground tabular-nums">
                   <span>
@@ -293,6 +330,42 @@ export function SpectrumResult({ report }: { report: SpectrumReport }) {
                   </span>
                 </figcaption>
               </figure>
+              {report.windows.length > 1 && (
+                <label className="grid min-w-0 gap-1">
+                  <span className="flex justify-between gap-2">
+                    {t("plugins.spectrum.cursor")}
+                    <span aria-hidden="true" className="tabular-nums">
+                      {selected + 1} / {report.windows.length}
+                    </span>
+                  </span>
+                  <input
+                    type="range"
+                    onFocus={() => setCursorFocused(true)}
+                    onBlur={() => setCursorFocused(false)}
+                    min={1}
+                    max={report.windows.length}
+                    value={selected + 1}
+                    aria-valuetext={[
+                      `${row.fromOffsetNs}–${row.toOffsetNs} ns`,
+                      windowStatus,
+                      reading,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    onChange={(event) =>
+                      setSelected(event.currentTarget.valueAsNumber - 1)
+                    }
+                  />
+                </label>
+              )}
+              {reading !== undefined && (
+                <p
+                  aria-live={cursorFocused ? "off" : "polite"}
+                  className="wrap-anywhere font-mono tabular-nums"
+                >
+                  {reading}
+                </p>
+              )}
               <div className="grid min-w-0 gap-1.5">
                 <Label htmlFor={id + "-window"}>
                   {t("plugins.spectrum.selectWindow")}
@@ -300,7 +373,7 @@ export function SpectrumResult({ report }: { report: SpectrumReport }) {
                 <OptionsSelect
                   id={id + "-window"}
                   value={String(selected)}
-                  onValueChange={(value) => select(Number(value))}
+                  onValueChange={(value) => setSelected(Number(value))}
                   options={report.windows.map(
                     ({ fromOffsetNs, toOffsetNs }, i) => ({
                       value: String(i),
@@ -310,20 +383,19 @@ export function SpectrumResult({ report }: { report: SpectrumReport }) {
                 />
               </div>
               <p
-                aria-live="polite"
+                aria-live={cursorFocused ? "off" : "polite"}
                 className="wrap-anywhere text-muted-foreground tabular-nums"
               >
-                {t("plugins.spectrum.windowStatus", {
-                  state: t(`plugins.spectrum.status.${row.status}`),
-                  from: row.fromPosition,
-                  to: row.toPosition,
-                  missing: row.missingCount,
-                })}
+                {windowStatus}
               </p>
               {row.amplitudeDb ? (
-                <SpectrumTrace bins={row.amplitudeDb} minimum={range.minimum} />
+                <SpectrumTrace
+                  checkedBin={checkedBin}
+                  bins={row.amplitudeDb}
+                  minimum={range.minimum}
+                />
               ) : null}
-              {row.amplitudeDb ? (
+              {row.amplitudeDb || checkedBin !== undefined ? (
                 <>
                   <div className="grid min-w-0 gap-1.5">
                     <Label htmlFor={id + "-bin"}>
@@ -346,15 +418,11 @@ export function SpectrumResult({ report }: { report: SpectrumReport }) {
                       ]}
                     />
                   </div>
-                  {frequency !== undefined ? (
-                    <p
-                      aria-live="polite"
-                      className="wrap-anywhere font-mono tabular-nums"
-                    >
-                      {number.format(frequency)} Hz ·{" "}
-                      {level == null ? "—" : db.format(level) + " dB"}
+                  {checkedBin !== undefined && (
+                    <p className="text-muted-foreground">
+                      {t("plugins.spectrum.tracking")}
                     </p>
-                  ) : null}
+                  )}
                 </>
               ) : null}
             </>
