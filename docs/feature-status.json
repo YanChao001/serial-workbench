@@ -210,7 +210,7 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "in-progress",
+        "status": "passed",
         "evidence": [
           "https://github.com/YanChao001/serial-workbench/pull/809",
           "https://github.com/YanChao001/serial-workbench/pull/38",
@@ -4025,7 +4025,8 @@
           "https://github.com/YanChao001/serial-workbench/pull/1108",
           "https://github.com/YanChao001/serial-workbench/pull/1115",
           "https://github.com/YanChao001/serial-workbench/pull/1117",
-          "https://github.com/YanChao001/serial-workbench/pull/1128"
+          "https://github.com/YanChao001/serial-workbench/pull/1128",
+          "https://github.com/YanChao001/serial-workbench/pull/1122"
         ]
       },
       "hardware": {
@@ -4239,7 +4240,8 @@
           "https://github.com/YanChao001/serial-workbench/pull/1099",
           "https://github.com/YanChao001/serial-workbench/pull/1108",
           "https://github.com/YanChao001/serial-workbench/pull/1115",
-          "https://github.com/YanChao001/serial-workbench/pull/1128"
+          "https://github.com/YanChao001/serial-workbench/pull/1128",
+          "https://github.com/YanChao001/serial-workbench/pull/1122"
         ]
       },
       "hardware": {
@@ -4538,7 +4540,7 @@
       "scope": "included",
       "scopeNote": "",
       "software": {
-        "status": "in-progress",
+        "status": "passed",
         "evidence": [
           "https://github.com/YanChao001/serial-workbench/pull/38",
           "https://github.com/YanChao001/serial-workbench/pull/40",
@@ -5467,7 +5469,8 @@
           "https://github.com/YanChao001/serial-workbench/pull/1099",
           "https://github.com/YanChao001/serial-workbench/pull/1108",
           "https://github.com/YanChao001/serial-workbench/pull/1115",
-          "https://github.com/YanChao001/serial-workbench/pull/1128"
+          "https://github.com/YanChao001/serial-workbench/pull/1128",
+          "https://github.com/YanChao001/serial-workbench/pull/1122"
         ]
       },
       "hardware": {
