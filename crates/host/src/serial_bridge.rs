@@ -8,7 +8,7 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serial_workbench_core::*;
 use serial_workbench_ipc::identity::new_request_id;
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{HashMap, HashSet, VecDeque},
     net::{IpAddr, SocketAddr},
     sync::{Arc, Mutex, Weak},
     time::Duration,
@@ -46,6 +46,7 @@ struct Bridges {
     closing: bool,
     listeners: HashMap<Id, Listener>,
     links: Vec<Link>,
+    failures: VecDeque<(Target, HostError)>,
 }
 
 struct Listener {
@@ -113,15 +114,12 @@ impl Host {
         }
 
         let mut bridges = self.inner.serial_bridges.0.lock().await;
+        bridges.collect_finished();
         let mut completion = None;
         if matches!(
             &params,
             SerialBridgeParams::Start { .. } | SerialBridgeParams::Link { .. }
         ) {
-            bridges
-                .listeners
-                .retain(|_, listener| waiting_for_completion(listener));
-            bridges.links.retain(Link::running);
             if bridges.closing || bridges.listeners.len() + bridges.links.len() >= MAX_BRIDGES {
                 return Err(busy());
             }
@@ -142,9 +140,11 @@ impl Host {
                     return Err(invalid());
                 }
                 available(&peer.id)?;
+                let link = Link::start(self, operator, &target, peer).await?;
                 bridges
-                    .links
-                    .push(Link::start(self, operator, &target, peer).await?);
+                    .failures
+                    .retain(|(end, _)| end != &target && end != peer);
+                bridges.links.push(link);
             }
         }
         if let SerialBridgeParams::Start {
@@ -198,6 +198,7 @@ impl Host {
                 handle,
                 operation_id: Arc::default(),
             });
+            bridges.failures.retain(|(end, _)| end != &target);
             bridges.listeners.insert(
                 target.id.clone(),
                 Listener {
@@ -240,14 +241,7 @@ impl Host {
                 serial_bridge: SerialBridgeState::Stopped {},
             });
         }
-        let status = listener_status(&bridges, &target);
-        // Deliver the failure once, then let either panel start a fresh link.
-        if status.is_err() {
-            bridges
-                .links
-                .retain(|link| link.peer(&target).is_none() || link.running());
-        }
-        let serial_bridge = status?;
+        let serial_bridge = bridge_status(&mut bridges, &target)?;
         Ok(SerialBridgeStatus {
             target,
             serial_bridge,
@@ -255,14 +249,44 @@ impl Host {
     }
 }
 
-fn waiting_for_completion(listener: &Listener) -> bool {
-    listener.done.borrow().is_none() && listener.done.has_changed().is_ok()
+impl Bridges {
+    fn collect_finished(&mut self) {
+        // Each endpoint observes its own failure once. Retiring an unrelated bridge must
+        // neither erase that result nor keep old readers, actors or listeners alive.
+        let failures = &mut self.failures;
+        let mut running = |done: &watch::Receiver<Option<HostResult<()>>>, targets: &[Target]| {
+            let closed = done.has_changed().is_err();
+            let receipt = done.borrow();
+            let error = match receipt.as_ref() {
+                None if !closed => return true,
+                None => settlement_error(),
+                Some(Ok(())) => return false,
+                Some(Err(error)) => error.clone(),
+            };
+            for target in targets {
+                if failures.len() == MAX_BRIDGES * 2 {
+                    failures.pop_front();
+                }
+                failures.push_back((target.clone(), error.clone()));
+            }
+            false
+        };
+        self.listeners
+            .retain(|_, listener| running(&listener.done, std::slice::from_ref(&listener.target)));
+        self.links.retain(|link| running(&link.done, &link.targets));
+    }
 }
 
-fn listener_status(bridges: &Bridges, target: &Target) -> HostResult<SerialBridgeState> {
+fn bridge_status(bridges: &mut Bridges, target: &Target) -> HostResult<SerialBridgeState> {
+    if let Some(index) = bridges.failures.iter().position(|(end, _)| end == target) {
+        return Err(bridges.failures.remove(index).expect("matched endpoint").1);
+    }
     for link in &bridges.links {
         if let Some(peer) = link.peer(target) {
-            return link.status(peer);
+            return Ok(SerialBridgeState::Linked {
+                peer: peer.clone(),
+                stopping: *link.stop.borrow(),
+            });
         }
     }
     let Some(listener) = bridges
@@ -272,13 +296,6 @@ fn listener_status(bridges: &Bridges, target: &Target) -> HostResult<SerialBridg
     else {
         return Ok(SerialBridgeState::Stopped {});
     };
-    if let Some(result) = listener.done.borrow().as_ref() {
-        result.clone()?;
-        return Ok(SerialBridgeState::Stopped {});
-    }
-    if listener.done.has_changed().is_err() {
-        return Err(settlement_error());
-    }
     let address = listener.address.to_string();
     if *listener.stop.borrow() {
         return Ok(SerialBridgeState::Stopping { address });
