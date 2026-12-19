@@ -45,7 +45,7 @@ function containingRowKey(node: Node | null, body: HTMLDivElement) {
   return element?.closest<HTMLElement>(STREAM_ROW)?.dataset.streamRowKey;
 }
 
-function visibleAnchor(log: HTMLDivElement, body: HTMLDivElement) {
+export function visibleAnchor(log: HTMLDivElement, body: HTMLDivElement) {
   const top = log.getBoundingClientRect().top + log.clientTop;
   const bottom = top + log.clientHeight;
   const target = body.querySelector<HTMLElement>(

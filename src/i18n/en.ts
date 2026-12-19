@@ -1074,6 +1074,8 @@ export const en = {
   "workbench.copyWorking": "Copying…",
   "workbench.copyDone": "Copied to clipboard",
   "workbench.streamLocation": "Record location",
+  "workbench.receiveNavigation":
+    "Press Enter to review visible records, Up or Down to move, Shift+F10 for actions and Esc to return to the log.",
   "workbench.receiveContext": "Receive actions",
   "workbench.messageCopyUnavailable":
     "Copy requires a complete retained message of up to 64 KiB. Select a smaller byte range to copy part of it.",

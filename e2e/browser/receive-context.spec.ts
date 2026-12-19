@@ -118,6 +118,93 @@ test("a read-only session copies one complete fragmented message without selecti
   );
 });
 
+test("the keyboard copies a read-only fragmented message and returns to the same receive row", async ({
+  page,
+}) => {
+  const { log, menu } = await receive(page, true, "message");
+  const row = log.locator("[data-direction=rx]");
+  await log.press("Enter");
+  await expect(row).toBeFocused();
+  await page.keyboard.press("Shift+F10");
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Home");
+  await expect(
+    menu.getByRole("menuitem", { name: "Copy whole message as HEX" }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(row).toBeFocused();
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.copiedLanInfo))
+    .toEqual(["4F 4B 0D 0A"]);
+  await page.keyboard.press("Escape");
+  await expect(log).toBeFocused();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("receive row navigation targets the focused message despite a stale collapsed caret", async ({
+  page,
+}) => {
+  const { log, menu, hex } = await receive(page, true, "message");
+  const rows = log.locator("[data-direction=rx]");
+  await log.press("Enter");
+  await expect(rows.first()).toBeFocused();
+  const rx = workbenchStreamItems().find(
+    (item) => item.kind === "source" && item.event.kind === "rx",
+  );
+  if (rx?.kind !== "source") throw new Error("Expected the source RX fixture");
+  await page.evaluate(
+    (event) => window.workbenchFixture.emitRaw([{ kind: "source", event }]),
+    {
+      ...rx.event,
+      eventSeq: "5",
+      time: {
+        ...rx.event.time,
+        sourceMonoNs: "1002000",
+        receivedWallTime: "2026-11-10T11:22:33.458Z",
+      },
+      payload: {
+        bytesBase64: "/wA=",
+        byteStart: "4",
+        byteEnd: "6",
+        message: {
+          messageId: "mqtt-2",
+          messageLength: "2",
+          messageType: "binary",
+          fragmentOffset: "0",
+        },
+      },
+    },
+  );
+  await expect(hex).toHaveText(["4F 4B 0D 0A", "FF 00"]);
+  await page.keyboard.press("ArrowDown");
+  await expect(rows.last()).toBeFocused();
+  await hex.first().evaluate((element) => {
+    document.getSelection()?.collapse(element.firstChild, 0);
+  });
+  await expect(rows.last()).toBeFocused();
+  await page.keyboard.press("Shift+F10");
+  await menu
+    .getByRole("menuitem", { name: "Copy whole message as HEX" })
+    .press("Enter");
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.copiedLanInfo))
+    .toEqual(["FF 00"]);
+  await expect(rows.last()).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(rows.first()).toBeFocused();
+  await page.keyboard.press("Shift+F10");
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(rows.first()).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(log).toBeFocused();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("receive context copies, previews exact selected bytes, and locates the original bookmarked record", async ({
   page,
 }, info) => {

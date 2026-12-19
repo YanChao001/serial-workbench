@@ -384,6 +384,7 @@ export const labels: WorkbenchLabels = {
   copyWorking: "Copying…",
   copyDone: "Copied to clipboard",
   streamLocation: "Record location",
+  receiveNavigation: en["workbench.receiveNavigation"],
   receiveContext: en["workbench.receiveContext"],
   messageCopyUnavailable: en["workbench.messageCopyUnavailable"],
   contextCopyMessage: en["workbench.contextCopyMessage"],

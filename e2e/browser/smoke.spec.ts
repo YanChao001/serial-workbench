@@ -373,6 +373,10 @@ test("shortcut search separates F1 from F10 and F11 and describes the current bi
   await expect(result).toHaveText("One match. Keyboard shortcuts, F1");
   await search.press("Enter");
   await expect(search).toBeFocused();
+  await search.fill("F10");
+  await expect(
+    help.getByRole("listitem").filter({ hasText: /(?:Shift\+|⇧)F10/ }),
+  ).toContainText("use Up or Down to choose a record");
   await search.fill("F99");
   await expect(result).toHaveText("No matching shortcuts");
   await search.fill("quick");
