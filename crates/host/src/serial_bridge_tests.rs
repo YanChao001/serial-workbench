@@ -614,6 +614,54 @@ async fn session_link_forwards_complete_rx_in_both_directions_and_owns_both_endp
 }
 
 #[tokio::test]
+async fn session_link_distinguishes_normal_source_end_from_backend_failure_before_owner_exit() {
+    use crate::test_support::Harness;
+
+    for fault in [false, true] {
+        let h = Harness::new().await;
+        let operator = h
+            .auth
+            .authenticate_user_control(
+                &id("operator"),
+                &ContextToken::try_from("test-user-control").unwrap(),
+            )
+            .unwrap();
+        let stream = h.open("stream-end").await;
+        let messages = h.open("message-end").await;
+        let devices = h.host.devices();
+        let source = devices.session(&stream).unwrap();
+        let other = devices.session(&messages).unwrap();
+        other.snapshot.lock().unwrap().capabilities.semantics = TransportSemantics::Message;
+        let link = Link::start(&h.host, &operator, &stream, &messages)
+            .await
+            .unwrap();
+        // End Raw first. Keep both owners live so the termination branch cannot win the race.
+        if fault {
+            source
+                .source
+                .fail_backend(HostError::new("EPOCH_MISMATCH", "Device lost"))
+                .unwrap();
+        } else {
+            source.source.close().unwrap();
+        }
+        let mut done = link.done.clone();
+        timeout(DEADLINE, done.wait_for(Option::is_some))
+            .await
+            .unwrap()
+            .unwrap();
+        let status = link.status(&stream);
+        if fault {
+            assert_eq!(status.unwrap_err().code, "EPOCH_MISMATCH");
+        } else {
+            assert_eq!(status.unwrap(), SerialBridgeState::Stopped {});
+        }
+        assert_eq!(other.snapshot().unwrap().state, SessionState::Open);
+        assert_eq!(h.write_count(), 0);
+        h.host.shutdown().await.unwrap();
+    }
+}
+
+#[tokio::test]
 async fn revoking_one_link_endpoint_fences_both_owners_before_queue_release() {
     let h = crate::test_support::Harness::new().await;
     let operator = h
