@@ -36,6 +36,16 @@ impl Endpoint {
         })
     }
 
+    // Raw may close before the device owner publishes its termination. Only
+    // normalize that endpoint's read/credit result, never a write settlement.
+    fn finish_read(&self, error: HostError) -> HostResult<()> {
+        if error.code == "EPOCH_MISMATCH" && self.session.source.closed_normally() {
+            Ok(())
+        } else {
+            Err(error)
+        }
+    }
+
     fn ready(&self) -> HostResult<()> {
         let snapshot = self.session.snapshot()?;
         if Some(snapshot.session_epoch) != self.target.session_epoch
@@ -186,7 +196,10 @@ async fn forward(
         let batch = tokio::select! {
             biased;
             _ = wait_stop(stopped.clone()) => return Ok(()),
-            batch = from.reader.next() => batch?,
+            batch = from.reader.next() => match batch {
+                Ok(batch) => batch,
+                Err(error) => return from.finish_read(error),
+            },
         };
         let Some(batch) = batch else { return Ok(()) };
         for item in &batch.batch().items {
@@ -212,7 +225,11 @@ async fn forward(
         tokio::select! {
             biased;
             _ = wait_stop(stopped.clone()) => return Ok(()),
-            result = acknowledge(host.streams(), &from.actor, &from.reader, &batch, &mut credit) => result?,
+            result = acknowledge(host.streams(), &from.actor, &from.reader, &batch, &mut credit) => {
+                if let Err(error) = result {
+                    return from.finish_read(error);
+                }
+            },
         }
     }
 }

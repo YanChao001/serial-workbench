@@ -688,6 +688,13 @@ impl StreamSource {
         }));
         Ok(seq)
     }
+    pub(crate) fn closed_normally(&self) -> bool {
+        self.0
+            .state
+            .lock()
+            .is_ok_and(|state| state.closed && matches!(state.end, Some(SessionEndReason::Closed)))
+    }
+
     pub fn close(&self) -> HostResult<()> {
         self.stop(None, Some(SessionEndReason::Closed))
     }
