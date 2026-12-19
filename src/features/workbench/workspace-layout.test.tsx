@@ -288,6 +288,53 @@ it("device selection keeps a confirmed default when discovery inserts another de
   expect(adapter.open).not.toHaveBeenCalled();
 });
 
+it("keeps a selected port unmatched when the same ID moves to another board", async () => {
+  const { adapter, first, second } = deviceSelectionFixture();
+  const port = {
+    ...second,
+    fingerprint: {
+      transport: "serial",
+      evidence: "serialNumber",
+      serialNumber: "A",
+    } as const,
+  };
+  adapter.state.sessions = [];
+  adapter.state.devices = [first, port];
+  const content = () => <WorkspaceLayout host={adapter} labels={labels} />;
+  const mounted = render(content());
+  const user = userEvent.setup();
+  const picker = screen.getByRole("combobox", { name: labels.devices });
+  const selectPort = async () => {
+    await user.click(picker);
+    await user.click(screen.getByRole("option", { name: "COM14" }));
+  };
+  await selectPort();
+  adapter.state.devices = [{ ...port, driver: "updated" }, first];
+  mounted.rerender(content());
+  const open = { name: "Open COM14" };
+  expect(screen.getByRole("button", open)).toBeEnabled();
+  const replacement = {
+    ...port,
+    fingerprint: { ...port.fingerprint, serialNumber: "B" },
+  };
+  adapter.state.devices = [first, replacement];
+  mounted.rerender(content());
+  expect(picker).toHaveTextContent(labels.bindingUnmatched);
+  expect(screen.queryByRole("button", open)).toBeNull();
+  adapter.state.devices = [first];
+  mounted.rerender(content());
+  expect(picker).toHaveTextContent(labels.bindingUnmatched);
+  adapter.state.devices = [first, replacement];
+  mounted.rerender(content());
+  expect(picker).toHaveTextContent(labels.bindingUnmatched);
+  expect(adapter.open).not.toHaveBeenCalled();
+  await selectPort();
+  await user.click(screen.getByRole("button", open));
+  expect(adapter.open).toHaveBeenCalledOnce();
+  expect(vi.mocked(adapter.open).mock.calls[0]?.[0]).toBe(port.deviceId);
+  expect(adapter.send).not.toHaveBeenCalled();
+});
+
 it("device selection drops a closed view's replacement choice when its neighbor becomes active", async () => {
   const { adapter, first, document } = deviceSelectionFixture();
   adapter.state.sessions = [];

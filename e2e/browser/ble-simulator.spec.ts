@@ -139,6 +139,72 @@ test("wireless menu selects a mapped port or TCP without opening either", async 
   ]);
 });
 
+test("wireless choices and the TCP form cannot follow a replacement under the same ID", async ({
+  page,
+}) => {
+  const port = mappedPort("mapped");
+  await seedWorkbenchFixture(page, {
+    device: port,
+    secondDevice: builtinTcp,
+    watchDeviceDirectory: true,
+  });
+  await page.goto("./#/");
+  await openWirelessMenu(page);
+  await page
+    .getByRole("menuitem", { name: "COM11", exact: true })
+    .press("Enter");
+  const open = page.getByRole("button", { name: "Open COM11", exact: true });
+  await expect(page.locator(".workbench-device-select")).toBeFocused();
+  await open.focus();
+  await expect(open).toBeFocused();
+  const replacement = {
+    ...port,
+    fingerprint: {
+      transport: "serial",
+      evidence: "serialNumber",
+      serialNumber: "B",
+    } as const,
+  };
+  expect(
+    await page.evaluate(
+      (devices) => window.workbenchFixture.publishDeviceDirectory(devices),
+      [replacement, builtinTcp],
+    ),
+  ).toBe(1);
+  await expect(page.locator(".workbench-device-select")).toContainText(
+    en["workbench.bindingUnmatched"],
+  );
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.connectRequests))
+    .toEqual([]);
+  await openWirelessMenu(page);
+  await page
+    .getByRole("menuitem", { name: "TCP passthrough", exact: true })
+    .press("Enter");
+  await page
+    .getByRole("button", { name: "Open TCP connection", exact: true })
+    .press("Enter");
+  const dialog = page.getByRole("dialog", {
+    name: en["tcpConnection.title"],
+    exact: true,
+  });
+  await expect(dialog).toBeVisible();
+  expect(
+    await page.evaluate(
+      (devices) => window.workbenchFixture.publishDeviceDirectory(devices),
+      [replacement, { ...builtinTcp, driver: "another.package" }],
+    ),
+  ).toBe(1);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator(".workbench-device-select")).toContainText(
+    en["workbench.bindingUnmatched"],
+  );
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectRequests),
+  ).toEqual([]);
+});
+
 test("wireless menu distinguishes mapped ports with the same system name", async ({
   page,
 }, info) => {

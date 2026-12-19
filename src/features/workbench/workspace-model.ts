@@ -92,6 +92,8 @@ export function sameOpenDevice(
       left.hostId === right.hostId &&
       left.deviceId === right.deviceId &&
       left.systemName === right.systemName &&
+      (left.fingerprint.transport !== "plugin" ||
+        left.driver === right.driver) &&
       sameJsonValue(left.fingerprint, right.fingerprint))
   );
 }

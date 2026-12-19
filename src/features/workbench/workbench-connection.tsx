@@ -188,7 +188,7 @@ export function WorkbenchConnection({
   canConnectionSequence?: boolean;
   canSerialBridge?: boolean;
   toolsAvailable: boolean;
-  onDeviceChange: (id: string, preset?: ConnectionPreset) => void;
+  onDeviceChange: (device: DeviceDescriptor, preset?: ConnectionPreset) => void;
   onTool: (
     tool:
       | WorkbenchTool
@@ -295,7 +295,7 @@ export function WorkbenchConnection({
   function chooseWireless(target: DeviceDescriptor) {
     if (restoreDisabled) return;
     menuViewFocus.current = closeFocusTarget("wireless");
-    if (target.deviceId !== deviceId) onDeviceChange(target.deviceId);
+    if (target.deviceId !== deviceId || !activePreset) onDeviceChange(target);
   }
   const menuLabel = toolLabels?.more ?? labels.expand;
   // 关闭会话已有 Host 目录命令。设备操作只定位按钮，保留显式确认。
@@ -683,9 +683,13 @@ export function WorkbenchConnection({
             value={selectedValue()}
             onValueChange={(value) => {
               const preset = findConnectionPreset(presets, value);
-              if (!preset) onDeviceChange(value);
-              else if (!presetUnavailable(preset))
-                onDeviceChange(preset.device.deviceId, preset);
+              if (preset) {
+                if (!presetUnavailable(preset))
+                  onDeviceChange(preset.device, preset);
+              } else {
+                const target = devices.find((item) => item.deviceId === value);
+                if (target) onDeviceChange(target);
+              }
             }}
             onOpenChange={(open) => {
               onDeviceListOpenChange(open);

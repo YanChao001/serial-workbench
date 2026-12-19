@@ -7,6 +7,7 @@ import type {
 } from "@serial-workbench/contracts";
 import { sameSerialConfiguration } from "./serial-configuration";
 import { resolveViewDevice } from "./view-device";
+import { sameJsonValue } from "./workspace-model";
 
 export type ConnectionPreset = {
   key: string;
@@ -35,6 +36,7 @@ export function currentConnectionPreset(
   if (
     current?.device.hostId === selected.device.hostId &&
     current.device.deviceId === selected.device.deviceId &&
+    sameJsonValue(current.device.fingerprint, selected.device.fingerprint) &&
     sameSerialConfiguration(current.configuration, selected.configuration)
   )
     return current;
