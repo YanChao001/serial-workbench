@@ -4508,6 +4508,11 @@ export const zhCN = {
   "httpPush.revokeFile": "导出撤销参数",
   "httpPush.accessFailed": "权限参数保存失败，请重试。",
   "httpPush.exportFailed": "提交记录保存失败，请重试。",
+  "httpPush.removed":
+    "当前显示第 {start} 至 {end} 次提交，更早的 {removed} 条记录已移出。",
+  "httpPush.savedRange": "已保存第 {start} 至 {end} 次提交记录。",
+  "httpPush.downloadRange": "已请求下载第 {start} 至 {end} 次提交记录。",
+  "httpPush.sinceExport": "导出后新增 {count} 条记录。",
   "httpPush.retention":
     "仅保留当前会话和地址最近 {limit} 次提交结果。关闭面板或更改地址会清空记录。导出含接收地址摘要，省略地址原文和正文。",
   "httpPush.overlap":

@@ -1,3 +1,6 @@
+import { en } from "../../src/i18n/en";
+import { zhCN } from "../../src/i18n/zh-CN";
+import { createTranslator } from "../../src/i18n/translate";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
@@ -214,47 +217,87 @@ test("narrow Chinese push panel rejects an unapproved URL form before dispatch",
   await expect(panel.getByRole("checkbox")).toBeDisabled();
 });
 
-test("narrow receipt history evicts older attempts without advancing the cursor", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 720 });
-  const panel = await openPush(page, "zh");
-  await panel.getByLabel("HTTP 接收地址").fill("http://127.0.0.1:8765/rx");
-  await panel.getByLabel("重试次数").fill("1");
-  await panel.getByRole("button", { name: "预览本批" }).click();
-  const consent = panel.getByRole("checkbox");
-  const send = panel.getByRole("button", { name: "发送本批接收数据" });
-  await expect(consent).toBeEnabled();
-  for (let i = 0; i < 9; i++) {
-    await page.evaluate(
-      (result) => window.workbenchFixture.setFramingResult(result),
-      receipt(i === 0 ? "failed" : "noResponse"),
-    );
-    await consent.check();
-    await send.click();
-    await expect(
-      panel.getByText("最近提交（" + Math.min(i + 1, 8) + "）"),
-    ).toBeVisible();
+for (const language of ["zh", "en"] as const) {
+  test(`narrow receipt history evicts older attempts without advancing the cursor (${language})`, async ({
+    page,
+  }, info) => {
+    const t = createTranslator(language === "zh" ? zhCN : en);
+    await page.setViewportSize({ width: 390, height: 720 });
+    const panel = await openPush(page, language);
+    const endpoint = panel.getByLabel(t("httpPush.url"));
+    await endpoint.fill("http://127.0.0.1:8765/rx");
+    await panel.getByLabel(t("httpPush.retries")).fill("1");
+    await panel.getByRole("button", { name: t("httpPush.preview") }).click();
+    const consent = panel.getByRole("checkbox");
+    const send = panel.getByRole("button", { name: t("httpPush.send") });
+    const summary = (count: number) =>
+      panel.getByText(t("httpPush.receipts", { count }));
     await expect(consent).toBeEnabled();
-    await expect(consent).not.toBeChecked();
-  }
-  await panel.getByText("最近提交（8）").click();
-  await panel.getByRole("button", { name: "导出最近提交（JSON）" }).click();
-  const content = await savedReceipts(page);
-  expect(JSON.parse(content).submissions).toHaveLength(8);
-  expect(content).not.toContain("127.0.0.1");
-  await expect(panel.getByRole("listitem")).toHaveCount(8);
-  await expect(
-    panel.getByRole("button", { name: /重新预览原批次/ }),
-  ).toHaveCount(8);
-  await expect(panel).not.toContainText("HTTP 503");
-  await expect(panel.getByRole("listitem").first()).toContainText("未确认送达");
-  expect(
-    await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
-  ).toBe(true);
-  await expect(panel.getByLabel("起始事件序号")).toHaveValue("1");
-  expect(await pushCalls(page)).toHaveLength(10);
-});
+    const submit = async (n: number) => {
+      await page.evaluate(
+        (result) => window.workbenchFixture.setFramingResult(result),
+        receipt(n === 1 ? "failed" : "noResponse"),
+      );
+      await consent.check();
+      await send.click();
+      await expect(summary(Math.min(n, 8))).toBeVisible();
+      await expect(consent).toBeEnabled();
+      await expect(consent).not.toBeChecked();
+    };
+    for (let n = 1; n <= 9; n++) await submit(n);
+    await summary(8).click();
+    await expect(panel).toContainText(
+      t("httpPush.removed", { start: 2, end: 9, removed: 1 }),
+    );
+    await panel.getByRole("button", { name: t("httpPush.export") }).click();
+    const content = await savedReceipts(page);
+    expect(JSON.parse(content).submissions).toHaveLength(8);
+    expect(content).not.toContain("127.0.0.1");
+    const saved = panel.getByText(
+      t("httpPush.savedRange", { start: 2, end: 9 }),
+    );
+    await expect(saved).toBeVisible();
+    const rows = panel.getByRole("listitem");
+    await expect(rows).toHaveCount(8);
+    await expect(
+      panel.getByRole("button", {
+        name: t("httpPush.recheckRange", { start: 1, end: 3 }),
+      }),
+    ).toHaveCount(8);
+    await expect(panel).not.toContainText("HTTP 503");
+    await expect(rows.first()).toContainText(
+      t("httpPush.failedBatch", { attempts: 2 }),
+    );
+    expect(await pushCalls(page)).toHaveLength(10);
+    await submit(10);
+    await expect(panel).toContainText(t("httpPush.sinceExport", { count: 1 }));
+    await expect(panel).toContainText(
+      t("httpPush.removed", { start: 3, end: 10, removed: 2 }),
+    );
+    await expect(saved).toBeVisible();
+    await expect(rows).toHaveCount(8);
+    await expect(panel.getByLabel(t("httpPush.first"))).toHaveValue("1");
+    expect(
+      await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+    ).toBe(true);
+    const exportButton = panel.getByRole("button", {
+      name: t("httpPush.export"),
+    });
+    await exportButton.scrollIntoViewIfNeeded();
+    await expect(exportButton).toBeInViewport();
+    await expect(exportButton).toBeEnabled();
+    await expect(saved).toBeInViewport();
+    await exportButton.focus();
+    await expect(exportButton).toBeFocused();
+    await page.screenshot({
+      path: info.outputPath("receipt-coverage.png"),
+      animations: "disabled",
+    });
+    await endpoint.fill("http://127.0.0.1:8765/other");
+    await expect(summary(8)).toHaveCount(0);
+    await expect(saved).toHaveCount(0);
+  });
+}
 
 test("an older preview action still works without range controls", async ({
   page,

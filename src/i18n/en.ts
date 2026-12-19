@@ -4922,7 +4922,7 @@ export const en = {
   "httpPush.skipped": "Skipped events [{start}, {end}) with no RX data.",
   "httpPush.preview": "Preview batch",
   "httpPush.discard": "Discard preview",
-  "httpPush.range": "Events [{start}, {end}) · {count} RX events · {bytes} B",
+  "httpPush.range": "Events [{start}, {end}) · RX events: {count} · {bytes} B",
   "httpPush.receipts": "Recent submissions ({count})",
   "httpPush.recheck": "Preview original batch",
   "httpPush.recheckRange": "Preview original batch [{start}, {end})",
@@ -4945,6 +4945,11 @@ export const en = {
   "httpPush.revokeFile": "Export revoke parameters",
   "httpPush.accessFailed": "Could not save permission parameters. Try again.",
   "httpPush.exportFailed": "Could not save the submission history. Try again.",
+  "httpPush.removed":
+    "Showing submissions {start}–{end}. Earlier results removed: {removed}.",
+  "httpPush.savedRange": "Saved submissions {start}–{end}.",
+  "httpPush.downloadRange": "Download requested for submissions {start}–{end}.",
+  "httpPush.sinceExport": "New submissions since export: {count}.",
   "httpPush.retention":
     "Only the last {limit} results for this session and endpoint are kept. Closing the panel or editing the endpoint clears them. Exports include an endpoint digest and omit the address and payload.",
   "httpPush.overlap":
@@ -4970,7 +4975,7 @@ export const en = {
   "httpPush.sending":
     "Waiting for the HTTP result. Closing the panel stops waiting only.",
   "httpPush.delivered":
-    "HTTP {status} · {rxCount} RX events · {attempts} attempts · Next event {next}",
+    "HTTP {status} · RX events: {rxCount} · Attempts: {attempts} · Next event {next}",
   "httpPush.empty": "No RX data in this batch. Next event {next}",
   "httpPush.more": "More events remain. Preview the next batch.",
   "httpPush.backlog":
@@ -4979,7 +4984,7 @@ export const en = {
     "No HTTP response. Attempts: {attempts}. Cursor unchanged. Check the receiver before resending.",
   "httpPush.deferred": "Retry available in {seconds} s. Confirm again to send.",
   "httpPush.failed":
-    "HTTP {status} · {attempts} attempts. Cursor unchanged. Check the receiver before retrying.",
+    "HTTP {status} · Attempts: {attempts}. Cursor unchanged. Check the receiver before retrying.",
   "httpPush.busy": "Another push is in progress. This batch was not queued.",
   "httpPush.retryGap":
     "Source changed after a send attempt. Retries stopped and cursor unchanged. Attempts: {attempts}. Check the receiver for Idempotency-Key {key} before previewing again.",
