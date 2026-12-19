@@ -2190,6 +2190,37 @@ async function layout(page: Page) {
   });
 }
 
+test("window presets keep keyboard focus and reject writes while rechecking the display", async ({
+  page,
+}, testInfo) => {
+  await seedWorkbenchFixture(page, { language: "en", theme: "light" });
+  await page.goto("./#/settings");
+  const presets = page.getByRole("group", { name: "Window size" });
+  const large = presets.getByRole("button", { name: /^Comfortable 1280/ });
+  await expect(large).toBeEnabled();
+  await large.focus();
+  const before = await large.boundingBox();
+  const now = Date.now();
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(now + 1000);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(presets).toHaveAttribute("aria-busy", "true");
+  await expect(large).toBeDisabled();
+  await expect(large).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Space");
+  expect(await large.boundingBox()).toEqual(before);
+  await presets.screenshot({
+    path: testInfo.outputPath("window-rechecking.png"),
+  });
+  await page.clock.runFor(250);
+  await expect(large).toBeEnabled();
+  await expect(large).toBeFocused();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.unexpectedCommands),
+  ).toEqual([]);
+});
+
 test("menus and language selection preserve content geometry and scroll position", async ({
   page,
 }) => {

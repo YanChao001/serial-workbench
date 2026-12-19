@@ -1063,6 +1063,74 @@ describe("设置页", () => {
     },
   );
 
+  it.each(["空闲", "写入"])(
+    "%s时跨屏，从移动到新范围读回前始终禁用尺寸预设",
+    async (phase) => {
+      vi.mocked(desktop.isTauri).mockReturnValue(true);
+      render(<SettingsView />);
+      await screen.findByText("当前尺寸 1120 × 740");
+      const [moved] = vi.mocked(desktop.onWindowMoved).mock.calls.at(-1)!;
+      const presets = within(screen.getByRole("group", { name: "窗口大小" }));
+      const large = () => presets.getByRole("button", { name: /^舒适 1280/ });
+      const expectLocked = () => {
+        for (const button of presets.getAllByRole("button"))
+          expect(button).toHaveAttribute("aria-disabled", "true");
+        fireEvent.click(large());
+        expect(desktop.setWindowSize).toHaveBeenCalledTimes(
+          phase === "写入" ? 1 : 0,
+        );
+      };
+      expect(large()).toBeEnabled();
+      let finishWrite!: (value: desktop.WindowGeometry) => void;
+      if (phase === "写入") {
+        vi.mocked(desktop.setWindowSize).mockReturnValueOnce(
+          new Promise((resolve) => {
+            finishWrite = resolve;
+          }),
+        );
+        fireEvent.click(large());
+      }
+      let finishRead!: (value: desktop.WindowGeometry) => void;
+      vi.mocked(desktop.getWindowGeometry).mockReturnValueOnce(
+        new Promise((resolve) => {
+          finishRead = resolve;
+        }),
+      );
+      vi.useFakeTimers();
+      try {
+        act(() => moved());
+        expectLocked();
+        if (phase === "写入") {
+          // 旧屏写入先于移动防抖结束，不能用旧回执重新启用预设。
+          await act(async () =>
+            finishWrite({ ...geometry, width: 1280, height: 800 }),
+          );
+          expectLocked();
+        }
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(250);
+        });
+        expect(desktop.getWindowGeometry).toHaveBeenCalledTimes(2);
+        expectLocked();
+        await act(async () =>
+          finishRead({
+            ...geometry,
+            width: 1000,
+            height: 700,
+            maxWidth: 1000,
+            maxHeight: 700,
+          }),
+        );
+        expect(large()).toBeDisabled();
+        expect(
+          presets.getByRole("button", { name: /^紧凑 960/ }),
+        ).toBeEnabled();
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it("跨屏读取失败时不沿用上一屏的可用尺寸，重试只读取", async () => {
     vi.mocked(desktop.isTauri).mockReturnValue(true);
     let moved!: () => void;
@@ -1165,6 +1233,8 @@ describe("设置页", () => {
       presets.getByRole("button", { name: /^舒适 1280 × 800(?: |$)/ }),
     ).toBeDisabled();
     await act(async () => rejectSize({ code: "WINDOW_ERROR" }));
+    for (const button of presets.getAllByRole("button"))
+      expect(button).toBeDisabled();
     expect(toast.error).toHaveBeenCalledOnce();
     expect(screen.getByRole("alert")).toBeVisible();
     vi.mocked(desktop.getWindowGeometry).mockResolvedValue({
