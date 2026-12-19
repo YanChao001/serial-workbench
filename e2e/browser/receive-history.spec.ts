@@ -2195,6 +2195,38 @@ test("receive text and HEX line layout preserve the raw bytes and their offset",
   await expect(
     tx.getByRole("button", { name: en["workbench.receipt"] }),
   ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(log).toHaveAttribute("data-following", "true");
+  await expect(options).toBeFocused();
+  await hex.evaluate((element) => element.focus({ preventScroll: true }));
+  await expect(hex).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(log).toHaveAttribute("data-following", "true");
+  const top = () => log.evaluate((element) => element.scrollTop);
+  await expect.poll(top).toBeGreaterThan(50);
+  const bottom = await top();
+  await page.keyboard.press("PageUp");
+  await expect.poll(top).toBeLessThan(bottom - 40);
+  await expect(log).toHaveAttribute("data-following", "false");
+  await page.evaluate(
+    (items: unknown[]) => window.workbenchFixture.emitRaw(items),
+    packets(2, 1, 243),
+  );
+  await expect(
+    log.locator('[data-direction="rx"][data-offset="243"]'),
+  ).toBeVisible();
+  await expect(log).toHaveAttribute("data-following", "false");
+  expect(await top()).toBeLessThan(bottom - 40);
+  const latest = terminal.getByRole("button", {
+    name: en["workbench.returnToLatest"],
+  });
+  await latest.click();
+  await expect(log).toHaveAttribute("data-following", "true");
+  await expect.poll(top).toBeGreaterThan(bottom);
+  await hex.evaluate((element) => element.focus({ preventScroll: true }));
+  await page.keyboard.press("Shift+Space");
+  await expect(latest).toBeVisible();
+  await expect(log).toHaveAttribute("data-following", "false");
 });
 
 test("small upward scrolling keeps the latest button available throughout history review", async ({

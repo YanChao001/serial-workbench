@@ -2947,8 +2947,10 @@ export function StreamView({
               const target = event.target;
               const verticalPayloadKey =
                 target instanceof HTMLElement &&
-                target.matches('span[data-unwrapped="true"]') &&
-                ["ArrowUp", "ArrowDown", "PageUp", "PageDown"].includes(
+                target.matches(
+                  'span[data-unwrapped="true"], span[data-hex-grouped="true"]',
+                ) &&
+                ["ArrowUp", "ArrowDown", "PageUp", "PageDown", " "].includes(
                   event.key,
                 ) &&
                 target.scrollHeight <= target.clientHeight;
