@@ -9,6 +9,7 @@ import type {
 import manifest from "../../packages/plugin-sdk/examples/reference-dfu-util/manifest.json" with { type: "json" };
 import { operation } from "../../src/features/workbench/test-fixtures";
 import { en } from "../../src/i18n/en";
+import { checkReadbackReceipt } from "./firmware-receipt.fixture";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
 const hostId = "workbench-gui-host";
@@ -141,14 +142,21 @@ test("USB DFU preserves tool identity on reorder and requires reselection after 
   await fixture.dispose();
 });
 
-for (const terminal of ["succeeded", "cancelled", "unknown"] as const) {
+for (const terminal of [
+  "succeeded",
+  "cancelled",
+  "unknown",
+  "failed",
+] as const) {
   const narrow = terminal === "cancelled";
   test(
-    terminal === "unknown"
-      ? "USB DFU keeps the USB device reserved when tool exit is unconfirmed"
-      : narrow
-        ? "USB DFU cancels on a narrow layout and discards late scans"
-        : "USB DFU confirms a nonuniform erase range without opening a serial port",
+    terminal === "failed"
+      ? "USB DFU reports a readback mismatch despite two zero exit codes"
+      : terminal === "unknown"
+        ? "USB DFU keeps the USB device reserved when tool exit is unconfirmed"
+        : narrow
+          ? "USB DFU cancels on a narrow layout and discards late scans"
+          : "USB DFU confirms a nonuniform erase range without opening a serial port",
     async ({ page }, info) => {
       const label = (zh: string, en: string) => (narrow ? zh : en);
       const file = {
@@ -273,6 +281,13 @@ for (const terminal of ["succeeded", "cancelled", "unknown"] as const) {
               return {
                 ...admitted,
                 state: terminal,
+                ...(terminal === "failed" && {
+                  error: {
+                    code: "TOOL_WRITE_UNVERIFIED",
+                    message: "The USB DFU readback does not match the firmware",
+                    retryable: false,
+                  },
+                }),
                 result: {
                   kind: "usb_dfu_flash",
                   value: {
@@ -282,9 +297,13 @@ for (const terminal of ["succeeded", "cancelled", "unknown"] as const) {
                     ...(!narrow && {
                       writeExitCode: 0,
                       readbackExitCode: 0,
-                      readbackSha256: "a".repeat(64),
+                      readbackSha256: (terminal === "failed"
+                        ? "b"
+                        : "a"
+                      ).repeat(64),
                     }),
-                    writeVerified: !narrow,
+                    writeVerified:
+                      terminal === "succeeded" || terminal === "unknown",
                     deviceRevalidated: terminal === "succeeded",
                     ownershipUnconfirmed: terminal === "unknown",
                   },
@@ -435,15 +454,25 @@ for (const terminal of ["succeeded", "cancelled", "unknown"] as const) {
         hasText:
           terminal === "unknown"
             ? "Tool exit is unconfirmed. The USB device remains reserved."
-            : label("烧录已取消", "Write verified"),
+            : terminal === "failed"
+              ? en["workbench.firmware.failed"]
+              : label("烧录已取消", "Write verified"),
       });
       await expect(receipt).toBeVisible();
+      if (terminal === "failed") {
+        await expect(receipt).not.toContainText("Write verified");
+        await expect(receipt).toContainText("TOOL_WRITE_UNVERIFIED");
+      }
       if (terminal === "unknown") {
+        await expect(receipt).not.toContainText(
+          en["workbench.firmware.dfuReturnFailed"],
+        );
         await expect(receipt).not.toContainText("Write verified");
         await expect(
           panel.getByText("USB released. Device remains in DFU mode."),
         ).toHaveCount(0);
       }
+      await checkReadbackReceipt(panel, "usb-dfu-receipt", terminal);
       if (terminal === "succeeded")
         await expect(
           panel.getByText("USB released. Device remains in DFU mode."),

@@ -5,7 +5,7 @@ import type { Translate } from "@/i18n/translate";
 import {
   FirmwareConfirmation,
   FirmwareFilePicker,
-  formatFlashAddress,
+  formatFlashRange,
   type useFirmwareFile,
 } from "./firmware-fields";
 
@@ -43,11 +43,7 @@ export function FirmwareReview({
   const [confirming, setConfirming] = useState(false);
   const { file, picking } = filePicker;
   const rangeLabel = range
-    ? "[" +
-      formatFlashAddress(range.start, addressDigits) +
-      ", " +
-      formatFlashAddress(range.end, addressDigits) +
-      ")"
+    ? formatFlashRange(range.start, range.end, addressDigits)
     : "—";
   return (
     <>

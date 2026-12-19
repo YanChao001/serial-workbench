@@ -109,6 +109,7 @@ for (const scenario of [
                 : "wide firmware confirmation submits the selected signed recipe and shows verified return",
     async ({ page }, info) => {
       const label = (zh: string, en: string) => (chinese ? zh : en);
+      const operationId = `firmware-receipt-${scenario}`;
       const file = {
         reference: {
           hostId,
@@ -312,7 +313,7 @@ for (const scenario of [
             bossacSelection,
           ],
           scenario,
-          initialJson: JSON.stringify(operation("firmware-receipt")),
+          initialJson: JSON.stringify(operation(operationId)),
           chinese,
           fileRejection,
           toolVersion: selected.toolVersion,
@@ -540,6 +541,19 @@ for (const scenario of [
       await page.evaluate(() => {
         Reflect.get(window, "firmwareFixture").finish = true;
       });
+      const receipt = panel.locator("details").filter({
+        hasText: label("烧录回执", "Flash receipt"),
+      });
+      const field = (name: string) =>
+        receipt
+          .getByText(name, { exact: true })
+          .locator("xpath=following-sibling::dd[1]");
+      const id = field(label("操作 ID", "Operation ID"));
+      await expect(receipt.locator("summary")).toBeVisible();
+      await expect(id).toBeHidden();
+      await receipt.locator("summary").press("Enter");
+      await expect(id).toBeVisible();
+      await expect(id).toHaveText(operationId);
       if (unknown) {
         const status = panel.getByRole("status").filter({
           hasText:
@@ -551,9 +565,35 @@ for (const scenario of [
         await expect(status).not.toContainText(
           /Write verified|Serial port returned/,
         );
+        await expect(receipt.locator("dt")).toHaveText(["Operation ID"]);
+        await expect(receipt.locator("dd")).toHaveText([operationId]);
+        await expect(receipt).not.toContainText(
+          /Write verified|Serial port returned/,
+        );
         await expect(review).toBeDisabled();
         return;
       }
+      await expect(field(label("固件 SHA-256", "Firmware SHA-256"))).toHaveText(
+        "a".repeat(64),
+      );
+      await expect(field(label("工具", "Tool"))).toHaveText(
+        `${selected.toolId} ${selected.toolVersion}`,
+      );
+      await expect(
+        receipt.locator("dt").filter({ hasText: /Readback|读回/ }),
+      ).toHaveCount(0);
+      const exitCode = label("写入退出码", "Write exit code");
+      if (chinese)
+        await expect(receipt.getByText(exitCode, { exact: true })).toHaveCount(
+          0,
+        );
+      else await expect(field(exitCode)).toHaveText("0");
+      await expect(
+        field(label("重开会话代次", "Reopened session epoch")),
+      ).toHaveText("2");
+      await expect(
+        field(label("确认擦除范围", "Confirmed erase range")),
+      ).toHaveText(range);
       await expect(
         panel.getByText(label("烧录已取消", "Write verified")),
       ).toBeVisible();
@@ -580,10 +620,21 @@ for (const scenario of [
         return;
       }
       await expect(flashTool).toContainText(selectedLabel);
-      if (!wholeFlash)
-        await expect(offset).toHaveValue(chinese ? "0x100" : "0x10000");
       await expect(filename).toHaveValue("");
       await expect(review).toBeDisabled();
+      if (!wholeFlash) {
+        await expect(offset).toHaveValue(chinese ? "0x100" : "0x10000");
+        const previous = await receipt.locator("dd").allTextContents();
+        await offset.fill("0x0");
+        await expect(offset).toHaveValue("0x0");
+        await expect(receipt.locator("dd")).toHaveText(previous);
+      }
+      if (chinese) {
+        await receipt.scrollIntoViewIfNeeded();
+        expect(
+          await receipt.evaluate((el) => el.scrollWidth - el.clientWidth),
+        ).toBeLessThanOrEqual(1);
+      }
       await page.screenshot({ path: info.outputPath("firmware-receipt.png") });
     },
   );
