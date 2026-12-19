@@ -2858,6 +2858,9 @@ export const en = {
   "workbench.uart.alignHelp":
     "Match two common events from one session and clock. Enter capture ticks and sourceMonoNs. Only event starts between the markers are estimated.",
   "workbench.uart.clockId": "Clock ID",
+  "workbench.uart.pickTick": "Set start as {point}",
+  "workbench.uart.pickTickLabel":
+    "Set start as {point}, {direction} tick {tick}",
   "workbench.uart.tickA": "Tick A",
   "workbench.uart.nsA": "Serial ns A",
   "workbench.uart.tickB": "Tick B",

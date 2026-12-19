@@ -2631,6 +2631,8 @@ export const zhCN = {
   "workbench.uart.alignHelp":
     "在同一会话、同一时钟下选两个共同事件，填写波形 tick 和日志 sourceMonoNs。只估算两个标记之间的事件起始时间。",
   "workbench.uart.clockId": "时钟 ID",
+  "workbench.uart.pickTick": "起点标为 {point}",
+  "workbench.uart.pickTickLabel": "起点标为 {point}，{direction} tick {tick}",
   "workbench.uart.tickA": "波形 tick A",
   "workbench.uart.nsA": "串口纳秒 A",
   "workbench.uart.tickB": "波形 tick B",

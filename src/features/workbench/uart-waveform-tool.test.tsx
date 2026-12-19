@@ -84,6 +84,7 @@ const measureAction = "swb.market.baud-sync.measure";
 function fixture(
   measurement?: "detected" | "insufficient" | "ambiguous",
   channels = clock.channels,
+  captureResult = decoded,
 ) {
   const capture = file(source, "Sample,top.rx,top.tx\n9007199254740998,0,1");
   const reference = (id: string): ObjectRef => ({
@@ -145,7 +146,9 @@ function fixture(
         return file(
           fileRef,
           JSON.stringify(
-            fileRef.id === actions.inspect ? { ...clock, channels } : decoded,
+            fileRef.id === actions.inspect
+              ? { ...clock, channels }
+              : captureResult,
           ),
         );
       }),
@@ -219,7 +222,15 @@ it("keeps the capture picker focusable while rejecting a duplicate request and a
 });
 
 it("uses explicit CSV timing, preserves a cancelled selection, and displays exact RX and TX source locations", async () => {
-  const { access, capture } = fixture();
+  const { access, capture } = fixture(undefined, clock.channels, {
+    ...decoded,
+    tx: {
+      events: decoded.tx.events.map((event) => ({
+        ...event,
+        startObserved: false,
+      })),
+    },
+  });
   const choose = screen.getByRole("button", { name: "Choose capture" });
   fireEvent.click(choose);
   const filename = screen.getByRole("textbox", { name: "Capture file" });
@@ -258,6 +269,11 @@ it("uses explicit CSV timing, preserves a cancelled selection, and displays exac
   expect(screen.getByText(`${startTick}–${endTick}`)).toBeInTheDocument();
   expect(screen.getByText("0x53")).toBeInTheDocument();
   expect(screen.getByText("BREAK")).toBeInTheDocument();
+  fireEvent.click(screen.getByText("BREAK"));
+  expect(screen.getByText(en["workbench.uart.breakClipped"])).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: /Set start as [AB], TX tick/ }),
+  ).toBeNull();
   expect(screen.getByText("Start bit")).toBeInTheDocument();
   expect(screen.getByText("Stop bit 1")).toBeInTheDocument();
   fireEvent.click(
@@ -386,7 +402,14 @@ it("uses a frozen session pair, restores manual inputs and forgets old session m
   fireEvent.click(decode);
   fireEvent.click(await screen.findByText("Align with serial log"));
   fill("Clock ID", "manual");
-  fill("Tick A", startTick);
+  fireEvent.click(screen.getByText("0x53"));
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Set start as A, RX tick " + startTick,
+    }),
+  );
+  expect(screen.getByLabelText("Tick A")).toHaveValue(startTick);
+  fill("Serial ns A", "10");
   fill("Tick B", endTick);
   fireEvent.click(
     screen.getByRole("button", { name: "Snapshot session events" }),
@@ -403,7 +426,18 @@ it("uses a frozen session pair, restores manual inputs and forgets old session m
     fireEvent.keyDown(entry, { key: "Enter" });
   }
   expect(screen.getByText("≈ 9007199254740993 ns · clock")).toBeVisible();
+  fireEvent.click(screen.getByText("BREAK"));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Set start as A, TX tick " + endTick }),
+  );
+  expect(screen.getByLabelText("Tick A")).toHaveValue(endTick);
+  expect(screen.getByRole("combobox", { name: "Serial ns A" })).toHaveFocus();
+  expect(
+    screen.getByRole("combobox", { name: "Serial ns B" }),
+  ).toHaveTextContent("TX #3");
+  expect(screen.queryByText(/≈ 9007199254740993/)).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Enter manually" }));
+  expect(screen.getByLabelText("Serial ns A")).toHaveValue("");
   expect(screen.getByLabelText("Clock ID")).toHaveValue("manual");
   expect(screen.queryByText(/≈ 9007199254740993/)).toBeNull();
   view.rerender(panel("2"));

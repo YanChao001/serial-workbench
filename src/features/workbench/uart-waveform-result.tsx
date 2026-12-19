@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { OptionsSelect } from "@/components/options-select";
@@ -58,6 +58,7 @@ export function UartWaveformResult({
   const { t } = useI18n();
   const label = useId();
   const [onlyAnomalies, setOnlyAnomalies] = useState(false);
+  const alignmentPanel = useRef<HTMLDetailsElement>(null);
   const [markers, setMarkers] = useState(emptyMarkers);
   const [snapshot, setSnapshot] = useState<ReturnType<typeof sessionMarkers>>();
   const [selected, setSelected] = useState({ nsA: "", nsB: "" });
@@ -72,6 +73,22 @@ export function UartWaveformResult({
         }
       : markers,
   );
+  function pickMarker(point: "A" | "B", tick: string) {
+    const tickField = point === "A" ? "tickA" : "tickB";
+    const timeField = point === "A" ? "nsA" : "nsB";
+    if (markers[tickField] !== tick) {
+      // Both modes share the tick. A previous serial time must not silently
+      // pair with the new edge when switching back to manual entry.
+      setMarkers({ ...markers, [tickField]: tick, [timeField]: "" });
+      setSelected({ ...selected, [timeField]: "" });
+    }
+    const panel = alignmentPanel.current;
+    if (!panel) return;
+    panel.open = true;
+    const field = snapshot && snapshot.length < 2 ? tickField : timeField;
+    panel.ownerDocument.getElementById(label + field)?.focus();
+  }
+
   function estimate(tick: string) {
     const ns = alignment?.estimate(tick);
     if (alignment && ns !== undefined)
@@ -163,7 +180,7 @@ export function UartWaveformResult({
             ),
         )}
       </div>
-      <details className="space-y-2 text-sm">
+      <details ref={alignmentPanel} className="space-y-2 text-sm">
         <summary className="cursor-pointer">
           {t("workbench.uart.align")}
         </summary>
@@ -234,6 +251,7 @@ export function UartWaveformResult({
                 >
                   {t(`workbench.uart.${field}`)}
                   <Input
+                    id={label + field}
                     value={markers[field]}
                     onChange={(event) =>
                       setMarkers({ ...markers, [field]: event.target.value })
@@ -313,6 +331,28 @@ export function UartWaveformResult({
                               </span>
                             ))}
                         </summary>
+                        {(event.kind !== "break" || event.startObserved) && (
+                          <div className="flex flex-wrap gap-1 py-1">
+                            {(["A", "B"] as const).map((point) => (
+                              <Button
+                                key={point}
+                                type="button"
+                                variant="outline"
+                                size="xs"
+                                aria-label={t("workbench.uart.pickTickLabel", {
+                                  direction,
+                                  tick: event.startTick,
+                                  point,
+                                })}
+                                onClick={() =>
+                                  pickMarker(point, event.startTick)
+                                }
+                              >
+                                {t("workbench.uart.pickTick", { point })}
+                              </Button>
+                            ))}
+                          </div>
+                        )}
                         {event.kind === "frame" && (
                           <>
                             {parity && !event.errors.length && (
