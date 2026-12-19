@@ -312,6 +312,7 @@ const workbenchDialogSizes: Partial<
   controls: "compact",
   serialBridge: "compact",
   capture: "large",
+  replayTransmit: "large",
   activity: "large",
   tasks: "large",
   metrics: "large",

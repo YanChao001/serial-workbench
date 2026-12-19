@@ -26,3 +26,11 @@ export function deviceNames(
   }
   return { source, label };
 }
+
+// 会话和设备来自同一 Host 的当前目录。
+export function deviceLabelsById(devices: readonly DeviceDescriptor[]) {
+  const names = deviceNames(devices);
+  return new Map(
+    devices.map((device) => [device.deviceId, names.label(device)]),
+  );
+}

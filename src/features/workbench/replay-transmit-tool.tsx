@@ -3,6 +3,7 @@ import type {
   OperationSummary,
   ReplayTransmitPreview,
   ReplayTransmitSelection,
+  SessionSnapshot,
   SourceRange,
   Target,
 } from "@serial-workbench/contracts";
@@ -24,6 +25,7 @@ import type { SelectedFileResource } from "@/lib/tauri";
 import { rpcJsonObject } from "@/lib/rpc-json";
 import type { HostContextValue } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
+import { deviceLabelsById } from "./device-names";
 import { formatSerialLine } from "./serial-configuration";
 import { operationText } from "./operation-text";
 import { WorkbenchFileField } from "./workbench-file-field";
@@ -73,7 +75,7 @@ export default function ReplayTransmitTool({
   const { t } = useI18n();
   const id = useId();
   const [resource, setResource] = useState<SelectedFileResource | null>(null);
-  const [selectedId, setSelectedId] = useState("");
+  const [selectedKey, setSelectedKey] = useState("");
   const [rate, setRate] = useState("1024");
   const [sourceFieldsDraft, setSourceFieldsDraft] = useState(emptySource);
   const [preview, setPreview] = useState<{
@@ -95,16 +97,27 @@ export default function ReplayTransmitTool({
   const transmit = useToolAction(formatError);
   const stop = useToolAction(formatError);
   const { devices, sessions, replaySessionEpochs } = host.state;
-  const selected = sessions.find((item) => item.sessionId === selectedId);
+  const attachment = host.connection?.attachment;
+  const labels = useMemo(() => deviceLabelsById(devices), [devices]);
+  function sessionKey(item: SessionSnapshot) {
+    return JSON.stringify([
+      attachment?.hostId,
+      attachment?.instanceEpoch,
+      item.sessionId,
+      item.sessionEpoch,
+      item.deviceId,
+    ]);
+  }
   const candidates = sessions.filter(
     (item) =>
       canWriteSession(item) &&
       item.capabilities.semantics === "stream" &&
       replaySessionEpochs?.get(item.sessionId) !== item.sessionEpoch,
   );
-  const hostId = host.connection?.attachment.hostId;
+  const selected = candidates.find((item) => sessionKey(item) === selectedKey);
+  const hostId = attachment?.hostId;
   const target: Target | undefined =
-    hostId && selected && candidates.includes(selected)
+    hostId && selected
       ? {
           hostId,
           kind: "session",
@@ -127,7 +140,7 @@ export default function ReplayTransmitTool({
       : undefined;
   const key =
     target && selection
-      ? JSON.stringify([target, selected?.revision, selection])
+      ? JSON.stringify([selectedKey, selected?.revision, selection])
       : undefined;
   const prepared = preview?.key === key ? preview : undefined;
   const planned = prepared?.value;
@@ -228,9 +241,9 @@ export default function ReplayTransmitTool({
             {t("workbench.replayTransmit.target")}
           </label>
           <Select
-            value={target ? selectedId : ""}
+            value={target ? selectedKey : ""}
             onValueChange={(value) => {
-              setSelectedId(value);
+              setSelectedKey(value);
               setPreview(undefined);
             }}
             disabled={busy}
@@ -243,12 +256,10 @@ export default function ReplayTransmitTool({
             <SelectContent>
               {candidates.map((candidate) => (
                 <SelectItem
-                  key={candidate.sessionId}
-                  value={candidate.sessionId}
+                  key={sessionKey(candidate)}
+                  value={sessionKey(candidate)}
                 >
-                  {devices.find(
-                    (device) => device.deviceId === candidate.deviceId,
-                  )?.systemName ?? candidate.deviceId}
+                  {labels.get(candidate.deviceId) ?? candidate.deviceId}
                   {" · "}
                   {formatSerialLine(candidate.configuration)}
                 </SelectItem>
@@ -301,11 +312,23 @@ export default function ReplayTransmitTool({
           </p>
         )}
       </details>
-      {visible && planned && bytes && (
+      {selectedKey && !target && !busy && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t("workbench.replayTransmit.reselect")}
+        </p>
+      )}
+      {visible && planned && bytes && selected && (
         <section
           aria-label={t("workbench.replayTransmit.finalBytes")}
           className="grid min-w-0 gap-2 rounded-md border p-3"
         >
+          <p className="wrap-anywhere text-sm">
+            {t("workbench.replayTransmit.destination", {
+              device: labels.get(selected.deviceId) ?? selected.deviceId,
+              session: selected.sessionId,
+              epoch: selected.sessionEpoch,
+            })}
+          </p>
           <p className="text-sm font-medium">
             {t("workbench.replayTransmit.bytesSummary", {
               bytes: bytes.length,
