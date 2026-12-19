@@ -11,10 +11,9 @@ for (const language of ["en", "zh"] as const) {
   }, info) => {
     const t = language === "en" ? en : zhCN;
     const name = t["workbench.tools.devices"];
-    await page.setViewportSize({
-      width: language === "zh" ? 410 : 1240,
-      height: 720,
-    });
+    const narrow = { width: 410, height: 720 };
+    const wide = { width: 1240, height: 720 };
+    await page.setViewportSize(language === "zh" ? narrow : wide);
     await seedWorkbenchFixture(page, {
       language,
       theme: language === "zh" ? "dark" : "light",
@@ -100,13 +99,18 @@ for (const language of ["en", "zh"] as const) {
     await expect(
       dialog.getByText(fixtureDevice.systemName, { exact: true }),
     ).toHaveCount(0);
-    const publishPort = (deviceId: string, systemName: string) =>
+    const publishPort = (
+      deviceId: string,
+      systemName: string,
+      driver = "usbserial-v1",
+    ) =>
       page.evaluate(
         (device) => window.workbenchFixture.publishDeviceDirectory([device]),
         {
           ...fixtureDevice,
           deviceId,
           systemName,
+          driver,
           fingerprint: {
             transport: "serial",
             evidence: "serialNumber",
@@ -131,6 +135,31 @@ for (const language of ["en", "zh"] as const) {
     await refresh.press("Enter");
     await expect.poll(refreshCount).toBe(before + 2);
     await expect(status).toHaveText(count);
+
+    if (language === "en") await page.setViewportSize(narrow);
+    await publishPort("test-port", first, "usbserial-v2");
+    await expect(status).toContainText(t["workbench.tools.portDriverChanged"]);
+    await expect(status).toContainText(/usbserial-v1\s*→\s*usbserial-v2/);
+    await expect(status).not.toContainText(
+      t["workbench.tools.portIdentityChanged"],
+    );
+    await expect(status.getByRole("button")).toBeVisible();
+    for (const region of [dialog, status]) {
+      expect(
+        await region.evaluate((el) => el.scrollWidth - el.clientWidth),
+      ).toBeLessThanOrEqual(1);
+    }
+    await status.screenshot({ path: info.outputPath("driver-changes.png") });
+    await status.getByRole("button").press("Enter");
+    await expect(
+      dialog.getByRole("heading", { name: first, exact: true }),
+    ).toBeFocused();
+    // 查看详情不改变刷新时的对照点，恢复旧驱动后差异应消失。
+    await publishPort("test-port", first);
+    await expect(status).toHaveText(count);
+    expect(await refreshCount()).toBe(before + 2);
+    if (language === "en") await page.setViewportSize(wide);
+
     await publishPort("replacement", first);
     await expect(status).toContainText(
       t["workbench.tools.portIdentityChanged"],
