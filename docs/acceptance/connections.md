@@ -358,7 +358,9 @@ Windows 已通过随机命名管道验证。[工作台用例](../../e2e/browser/
 
 用 Windows 浏览器配对 Linux Host。打开 [`/dev/ttyUSB0`](https://docs.kernel.org/usb/usb-serial.html)、[`/dev/ttyACM0`](https://docs.kernel.org/usb/acm.html) 或驱动为 `tty0tty` 的 `/dev/tnt0`，系统拒绝访问时显示 Linux 步骤。远端平台未知且只有 `/dev/ttyS0` 或缺少驱动信息的 `/dev/tnt0` 时保留通用提示。应用拒绝授权时只引导恢复授权。打开诊断不应触发第二次连接或回退至本地串口。
 
-**设备权限恢复。** [中英文浏览器回归](../../e2e/browser/platform-guidance.spec.ts)用 Windows 浏览器标识访问模拟的 `/dev/cu.usbserial-TEST`，核对 macOS 指引。保持诊断打开，模拟恢复权限。此时只有首次打开请求，尚未订阅读取。按 Enter 重试后，只对原设备新增一次请求，错误提示消失，唯一的订阅收到 `OK`，全程零发送。此用例不涉及真实系统权限变更。
+**设备权限恢复。** [中英文浏览器回归](../../e2e/browser/platform-guidance.spec.ts)覆盖 Windows、Linux 与 macOS 的模拟端口。Windows 和 Linux 先重试失败，按 Esc 回到诊断入口，刷新设备列表后再次打开诊断。三平台均在诊断中模拟权限恢复，不自动打开或订阅。按 Enter 后只对原设备新增一次请求，错误与重试入口消失，唯一的订阅收到 `OK`，全程零发送。全新账户的系统权限另验。
+
+**设备更换。** 打开失败后，在进入诊断前或诊断期间更换同名同 ID 设备。核对 Host、设备 ID、系统名与指纹，序列号不同的设备不能沿用旧失败重试。仅更新厂商描述时保留诊断。
 
 软件验收运行 `cargo test --locked -p serial-workbench-host --lib device::serial::`、`pnpm exec vitest run src/features/workbench/diagnostic-panel.test.tsx src/features/workbench/workspace-layout.test.tsx src/providers/host-controller.test.ts` 和 `pnpm test:ui e2e/browser/platform-guidance.spec.ts e2e/browser/troubleshooting.spec.ts --workers=1`。 [平台与尺寸回归](../../e2e/browser/platform-guidance.spec.ts) · [显式复查](../../e2e/browser/troubleshooting.spec.ts) · [Windows 系统错误](https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--1000-1299-)
 

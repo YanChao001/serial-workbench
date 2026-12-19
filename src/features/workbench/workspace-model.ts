@@ -81,6 +81,21 @@ export function sameWorkspace(
 ): boolean {
   return sameJsonValue(left, right);
 }
+export function sameOpenDevice(
+  left?: DeviceDescriptor,
+  right?: DeviceDescriptor,
+) {
+  return (
+    left === right ||
+    (!!left &&
+      !!right &&
+      left.hostId === right.hostId &&
+      left.deviceId === right.deviceId &&
+      left.systemName === right.systemName &&
+      sameJsonValue(left.fingerprint, right.fingerprint))
+  );
+}
+
 export function sameJsonValue(left: unknown, right: unknown): boolean {
   if (left === right) return true;
   if (!left || !right || typeof left !== "object" || typeof right !== "object")
