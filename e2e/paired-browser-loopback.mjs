@@ -94,7 +94,7 @@ try {
       tool.getByText(`Total wait ${waitTime}, excluding test time.`),
     ).toBeVisible();
   await expect(
-    tool.getByText(`The test will send ${total * 256} B.`),
+    tool.getByText(`Planned transfer of ${total * 256} B.`),
   ).toBeVisible();
   await tool.screenshot({ path: join(output, "preview.png") });
   assert.equal(calls.length, 0);
@@ -155,6 +155,26 @@ try {
   assert.equal(exported.plannedRounds, total);
   assert.equal(exported.completedRounds, total);
   assert.equal(exported.settings.intervalSeconds, intervalSeconds);
+  const frames = total * 4;
+  assert.deepEqual(exported.frameCounts, {
+    planned: frames,
+    confirmed: frames,
+    compared: frames,
+    uncompared: 0,
+    unconfirmed: 0,
+    unreported: 0,
+  });
+  const timings = exported.rounds.flatMap(({ frameLatencyNs }) => {
+    assert.equal(frameLatencyNs.length, 4);
+    for (const ns of frameLatencyNs)
+      assert.ok(ns === null || (Number.isSafeInteger(ns) && ns >= 0));
+    return frameLatencyNs;
+  });
+  const measured = timings.filter((ns) => ns !== null).sort((a, b) => a - b);
+  const quantile = (percent) =>
+    measured[Math.ceil((measured.length * percent) / 100) - 1];
+  const peak = measured.at(-1);
+  const firstPeak = timings.indexOf(peak);
   assert.deepEqual(exported.totals, {
     sentBytes: total * 256,
     comparedBits: total * 1536,
@@ -162,6 +182,20 @@ try {
     errorRounds: 0,
     firstErrorRound: null,
     firstErrorSequence: null,
+    latency: measured.length
+      ? {
+          frames,
+          samples: measured.length,
+          p50Ns: quantile(50),
+          p95Ns: quantile(95),
+          p99Ns: quantile(99),
+          peak: {
+            round: Math.floor(firstPeak / 4) + 1,
+            sequence: (firstPeak % 4) + 1,
+            ns: peak,
+          },
+        }
+      : null,
   });
   assert.deepEqual(
     exported.rounds.map((row) => row.runTag),

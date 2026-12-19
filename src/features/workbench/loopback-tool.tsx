@@ -403,20 +403,28 @@ export function LoopbackTool({
   const [submitted, setSubmitted] = useState<Operation>();
   const [starting, setStarting] = useState(false);
   const [stopping, setStopping] = useState<string>();
-  const [notice, setNotice] = useState<{
-    error: unknown;
-    cancelled?: boolean;
-    nextRound?: boolean;
-  }>();
+  const [notice, setNotice] = useState<
+    | "not_submitted"
+    | {
+        error: unknown;
+        cancelled?: boolean;
+        nextRound?: boolean;
+      }
+  >();
   const [result, setResult] = useState<{ id: string; report: Result }>();
   const startRequest = useRef<AbortController | null>(null);
+  const admissionRequest = useRef<AbortController | null>(null);
   const stopRequest = useRef<AbortController | null>(null);
   useEffect(
     () => () => {
       sampleRequest.current?.abort();
       intervalRequest.current?.abort();
       startRequest.current?.abort();
-      stopRequest.current?.abort();
+      // Closing the panel must not withdraw a stop the user already requested.
+      if (stopRequested.current !== "user_stop") {
+        admissionRequest.current?.abort();
+        stopRequest.current?.abort();
+      }
     },
     [],
   );
@@ -613,11 +621,26 @@ export function LoopbackTool({
           round > 0 || (virtual && submitted !== undefined),
         );
         signal.throwIfAborted();
-        if (stopRequested.current) break;
-        const accepted = await access.invoke(input, signal);
-        signal.throwIfAborted();
+        if (stopRequested.current) {
+          if (!round && stopRequested.current === "user_stop")
+            setNotice("not_submitted");
+          break;
+        }
+        const admission = new AbortController();
+        admissionRequest.current = admission;
+        const accepted = await access.invoke(input, admission.signal);
+        admissionRequest.current = null;
         if (!matches(accepted, access.target) || ids.has(accepted.operationId))
           throw new ContractValidationError("Unexpected loopback admission");
+        const needsCancel =
+          stopRequested.current &&
+          isOperationActive(accepted.state) &&
+          accepted.state !== "cancel_requested";
+        if (signal.aborted) {
+          if (needsCancel && stopRequested.current === "user_stop")
+            await access.cancel?.(accepted, admission.signal);
+          return;
+        }
         ids.add(accepted.operationId);
         if (!round) {
           sampleRequest.current?.abort();
@@ -628,8 +651,7 @@ export function LoopbackTool({
         setResult(undefined);
         setSubmitted(accepted);
         setStarting(false);
-        if (stopRequested.current && isOperationActive(accepted.state))
-          void cancel(accepted);
+        if (needsCancel) void cancel(accepted);
         const measured = await settle(access, accepted, signal);
         if (!measured || rounds === 1) break;
         if (rows.some((row) => row.runTag === measured.runTag))
@@ -687,6 +709,7 @@ export function LoopbackTool({
         reason = "session_changed";
       if (!signal.aborted) setNotice({ error, nextRound: rows.length > 0 });
     } finally {
+      admissionRequest.current = null;
       if (startRequest.current === request) startRequest.current = null;
       if (!signal.aborted) {
         if (rows.length > 0 && rows.length < rounds) {
@@ -706,7 +729,9 @@ export function LoopbackTool({
   }
 
   const stopDisabled =
-    (!active && (!running || rounds === 1 || interrupting)) ||
+    (starting
+      ? interrupting
+      : !active && (!running || rounds === 1 || interrupting)) ||
     (!access?.cancel && !waitingRound) ||
     (stopping !== undefined && stopping === id) ||
     operation?.state === "cancel_requested";
@@ -1116,7 +1141,11 @@ export function LoopbackTool({
       {waitingRound && (
         <RoundCountdown key={waitingRound.round} wait={waitingRound} />
       )}
-      {starting && <p role="status">{t("loopback.starting")}</p>}
+      {starting && (
+        <p role="status">
+          {t(interrupting ? "loopback.stopPending" : "loopback.starting")}
+        </p>
+      )}
       {active && (
         <p role="status">
           {t(
@@ -1132,12 +1161,14 @@ export function LoopbackTool({
       )}
       {notice && (
         <p role="status" className="wrap-anywhere">
-          {notice.cancelled
-            ? t("loopback.cancelled")
-            : notice.nextRound &&
-                nativeErrorCode(notice.error) === "AUTOMATION_SESSION_CHANGED"
-              ? t("loopback.nextRoundChanged")
-              : nativeErrorText(notice.error, t)}
+          {notice === "not_submitted"
+            ? t("loopback.notSubmitted")
+            : notice.cancelled
+              ? t("loopback.cancelled")
+              : notice.nextRound &&
+                  nativeErrorCode(notice.error) === "AUTOMATION_SESSION_CHANGED"
+                ? t("loopback.nextRoundChanged")
+                : nativeErrorText(notice.error, t)}
         </p>
       )}
       {incompleteSeries && !running && (

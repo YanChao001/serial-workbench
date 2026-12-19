@@ -2757,10 +2757,10 @@ export const en = {
   "loopback.lateResponse": "Full response received after the deadline",
   "loopback.seriesEnded": "Series ended early. No further rounds will start.",
   "loopback.stopOnBitError": "Stop after the first round with bit errors",
-  "loopback.previewLimit": "The test will send up to {bytes} B.",
+  "loopback.previewLimit": "Planned transfer of up to {bytes} B.",
   "loopback.bitErrorStop":
     "Stopped after round {round} due to bit errors ({errors}).",
-  "loopback.preview": "The test will send {bytes} B.",
+  "loopback.preview": "Planned transfer of {bytes} B.",
   "baudTrial.title": "Try baud rates",
   "baudTrial.hint":
     "Keep the peer sending 0x55 (U) in 8N1. Each rate is monitored for about 500 ms. No test bytes are sent.",
@@ -2784,6 +2784,9 @@ export const en = {
   "baudTrial.apply": "Copy to draft",
   "baudTrial.restoreFailed":
     "Restoration could not be confirmed. Check the connection settings before sending.",
+  "loopback.stopPending":
+    "Stop requested. Checking whether the test was accepted.",
+  "loopback.notSubmitted": "Stopped before the test was submitted.",
   "loopback.starting": "Preparing the loopback test.",
   "loopback.running": "Running. Compared {completed} / {total} frames.",
   "loopback.stopping": "Waiting for the test to stop.",

@@ -122,7 +122,7 @@ test("virtual loopback uses shared wide form and renders scoped real-result fiel
   const start = dialog.getByRole("button", { name: "Run self-test" });
   await expect(start).toBeDisabled();
   await size.fill("64");
-  await expect(dialog.getByText("The test will send 256 B.")).toBeVisible();
+  await expect(dialog.getByText("Planned transfer of 256 B.")).toBeVisible();
   await page.evaluate(() => {
     window.workbenchFixture.automationProtocolLease = "revoking";
   });
@@ -186,7 +186,7 @@ test("a verified bit error stops subsequent rounds and preserves the original po
   await dialog.getByRole("spinbutton", { name: "Test rounds" }).fill("3");
   await option.press("Space");
   await expect(
-    dialog.getByText("The test will send up to 768 B."),
+    dialog.getByText("Planned transfer of up to 768 B."),
   ).toBeVisible();
   await dialog.getByRole("button", { name: "Run self-test" }).click();
   const message = dialog.getByText(
@@ -293,7 +293,7 @@ test("virtual loopback runs three independent rounds from one explicit start", a
   const rounds = dialog.getByRole("spinbutton", { name: "Test rounds" });
   await expect(rounds).toHaveValue("1");
   await rounds.fill("3");
-  await expect(dialog.getByText("The test will send 768 B.")).toBeVisible();
+  await expect(dialog.getByText("Planned transfer of 768 B.")).toBeVisible();
   expect(await hostSamples(page)).toHaveLength(0);
   expect(await starts(page)).toHaveLength(0);
   await dialog.getByRole("button", { name: "Run self-test" }).click();
@@ -529,6 +529,36 @@ test("virtual loopback stops between rounds and can restart with a shorter inter
       ...virtualParams,
       sessionRevision: String(1 + 3 * index),
     });
+});
+
+test("a single test can stop from the keyboard before the Host permission check completes", async ({
+  page,
+}) => {
+  const { dialog } = await openVirtualLoopback(page, 1);
+  const start = dialog.getByRole("button", { name: "Run self-test" });
+  const stop = dialog.getByRole("button", { name: "Stop", exact: true });
+  await start.press("Enter");
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.automationCheckHeld),
+    )
+    .toBe(true);
+  await page.keyboard.press("Tab");
+  await expect(stop).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(stop).toBeDisabled();
+  await expect(
+    dialog.getByText("Stop requested. Checking whether the test was accepted."),
+  ).toBeInViewport({ ratio: 1 });
+  await dialog.screenshot({ path: test.info().outputPath("stop-pending.png") });
+  await page.evaluate(() => window.workbenchFixture.releaseAutomationCheck());
+  await expect(
+    dialog.getByText("Stopped before the test was submitted."),
+  ).toBeVisible();
+  await expect(start).toBeEnabled();
+  expect(await starts(page)).toHaveLength(0);
+  await start.press("Enter");
+  await expect.poll(() => starts(page)).toHaveLength(1);
 });
 
 for (const interrupt of ["stop", "configuration", "revision"] as const) {
