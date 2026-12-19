@@ -1,18 +1,32 @@
 import { useCallback } from "react";
+import type { Target } from "@serial-workbench/contracts";
 import type {
   HostContextValue,
   HostInvocation,
 } from "@/providers/host-context";
 
+export function toolAttachmentKey(connection: HostContextValue["connection"]) {
+  return JSON.stringify([
+    connection?.attachment.hostId,
+    connection?.attachment.instanceEpoch,
+    connection?.generation,
+  ]);
+}
+
+export function sessionToolKey(attachmentKey: string, target?: Target) {
+  return JSON.stringify([
+    attachmentKey,
+    target?.hostId,
+    target?.id,
+    target?.sessionEpoch,
+  ]);
+}
+
 // 文件传输与其他工具共享同一份动作目录、授权检查和观察规则。
 export function useWorkbenchToolAccess(host: HostContextValue) {
   const catalog = host.state.catalog;
   const watchHostActions = host.watchActions;
-  const attachmentKey = JSON.stringify([
-    host.connection?.attachment.hostId,
-    host.connection?.attachment.instanceEpoch,
-    host.connection?.generation,
-  ]);
+  const attachmentKey = toolAttachmentKey(host.connection);
 
   const supports = useCallback(
     (input: Pick<HostInvocation, "actionId" | "target">) =>

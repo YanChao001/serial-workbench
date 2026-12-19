@@ -103,6 +103,7 @@ import { nativeErrorText } from "@/lib/native-error";
 import { operationFailureEventKey, WorkbenchNotice } from "./workbench-notice";
 import { PanelDockHandle } from "./panel-dock-handle";
 import { WorkbenchIconButton } from "./workbench-icon-button";
+import { ArmedRuleShortcut } from "./armed-rule-shortcut";
 import { Button } from "@/components/ui/button";
 import { supportsFraming, supportsModbusSlave } from "./framing-action";
 import {
@@ -3945,9 +3946,26 @@ export function WorkspaceLayout({
               }
               panelHandle={panelHandle("receive")}
               toolbarStatus={
-                historyScope && (
-                  <>
-                    <span className="workbench-toolbar-spacer" />
+                <>
+                  <span className="workbench-toolbar-spacer" />
+                  {!disabled &&
+                    !isReplay &&
+                    !isCapture &&
+                    renderTool &&
+                    toolLabels?.ruleTrigger &&
+                    session?.state === "open" &&
+                    !session.readOnly &&
+                    !isClosing(session) &&
+                    target && (
+                      <ArmedRuleShortcut
+                        connection={host.connection}
+                        target={target}
+                        onOpen={(trigger, id) =>
+                          showDialog("ruleTrigger", trigger, { id })
+                        }
+                      />
+                    )}
+                  {historyScope && (
                     <WorkbenchIconButton
                       label={t("workbench.reconnect.history")}
                       onClick={(event) => {
@@ -3957,8 +3975,8 @@ export function WorkspaceLayout({
                     >
                       <HistoryIcon aria-hidden="true" />
                     </WorkbenchIconButton>
-                  </>
-                )
+                  )}
+                </>
               }
               mappedReceive={
                 receiveRules && toolLabels?.mappedReceive

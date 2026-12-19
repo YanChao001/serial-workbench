@@ -41,6 +41,13 @@ async function openRuleMenu(page: Page) {
   return page.getByRole("dialog", { name: "Rule triggers", exact: true });
 }
 
+function armedShortcut(page: Page) {
+  return page.getByRole("button", {
+    name: en["ruleTrigger.armedShortcut"],
+    exact: true,
+  });
+}
+
 function invocations(page: Page, actionId = ruleId) {
   return page.evaluate(
     (id) =>
@@ -692,6 +699,7 @@ test("an armed rule notifies after closing the panel and restores its verified r
   );
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
+  await expect(armedShortcut(page)).toHaveCount(0);
   await page.evaluate(() => {
     location.hash = "#/settings";
   });
@@ -781,6 +789,17 @@ test("muting an armed tray alert from the keyboard keeps the rule and its local 
     .getByRole("button", { name: "Arm rule", exact: true })
     .press("Enter");
   await expect(status).toContainText(en["ruleTrigger.backgroundAlert.armed"]);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  const shortcut = armedShortcut(page);
+  await expect(shortcut).toBeInViewport({ ratio: 1 });
+  await expect(shortcut).toBeEnabled();
+  await shortcut.press("Enter");
+  await expect(
+    status.getByText("Task fixture-rule", { exact: true }),
+  ).toBeVisible();
+  await expect(status).toContainText(en["ruleTrigger.backgroundAlert.armed"]);
+  await expect(mute).toBeEnabled();
   await mute.press("Enter");
   await expect(status).toBeFocused();
   await expect(status).toContainText(en["ruleTrigger.backgroundAlert.muted"]);
@@ -789,6 +808,7 @@ test("muting an armed tray alert from the keyboard keeps the rule and its local 
   await page.screenshot({ path: info.outputPath("tray-alert-muted.png") });
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
+  await expect(shortcut).toHaveCount(0);
   await openRuleMenu(page);
   await expect(status).toContainText(en["ruleTrigger.backgroundAlert.muted"]);
   await expect(mute).toHaveCount(0);
@@ -849,6 +869,13 @@ for (const viewport of [
     expect(await alerts()).toEqual([]);
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
+    const shortcut = armedShortcut(page);
+    await expect(shortcut).toBeInViewport({ ratio: 1 });
+    await expect(shortcut).toBeEnabled();
+    await page.screenshot({
+      path: info.outputPath(`armed-shortcut-${viewport.width}.png`),
+    });
+    expect(await alerts()).toEqual([]);
     await page.evaluate((submitted) => {
       window.workbenchFixture.backgroundRuleAlertResult = submitted
         ? "submitted"
@@ -857,6 +884,7 @@ for (const viewport of [
       window.workbenchFixture.finishRuleNotification();
     }, viewport.submitted);
     await expect.poll(alerts).toEqual(["Bench alert received"]);
+    await expect(shortcut).toHaveCount(0);
     const reopened = await openRuleMenu(page);
     const reopenedStatus = reopened.getByRole("status");
     await expect(reopenedStatus).toContainText(
@@ -885,6 +913,8 @@ for (const viewport of [
         `ruleTrigger.backgroundAlert.${viewport.submitted ? "submitted" : "permissionRequired"}`
       ],
     );
+    expect(await invocations(page)).toHaveLength(1);
+    expect(await invocations(page, "operation.cancel")).toHaveLength(0);
     expect(await alerts()).toEqual(["Bench alert received"]);
   });
 }

@@ -33,6 +33,16 @@ it("mutes only the selected local observation without restarting it on reopen", 
     observations.observe(access, second, true),
     observations.observe(other, task, true),
   ];
+  const active = () => observations.armedOperation(access.scope, access.target);
+  expect(active()).toBeUndefined();
+  observations.setBackgroundEnabled(true);
+  expect(active()).toBe(second.operationId);
+  expect(observations.armedOperation(other.scope, other.target)).toBe(
+    task.operationId,
+  );
+  expect(
+    observations.armedOperation(later.scope, later.target),
+  ).toBeUndefined();
   observations.muteBackgroundAlert(later, task);
   expect(observations.backgroundAlert(later, task)).toBeUndefined();
   expect(observations.backgroundAlert(access, task)).toBe("armed");
@@ -41,11 +51,17 @@ it("mutes only the selected local observation without restarting it on reopen", 
   expect(observations.backgroundAlert(access, task)).toBe("muted");
   expect(observations.backgroundAlert(access, second)).toBe("armed");
   expect(observations.backgroundAlert(other, task)).toBe("armed");
+  expect(active()).toBe(second.operationId);
+  observations.setBackgroundEnabled(false);
+  expect(active()).toBeUndefined();
+  observations.setBackgroundEnabled(true);
+  expect(active()).toBe(second.operationId);
   expect(wait).toHaveBeenCalledTimes(3);
   await expect(current).resolves.toMatchObject({
     stopped: true,
     terminal: true,
   });
   await Promise.all(pending);
+  expect(active()).toBeUndefined();
   observations.dispose();
 });

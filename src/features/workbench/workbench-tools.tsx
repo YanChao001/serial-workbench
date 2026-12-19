@@ -58,7 +58,10 @@ import {
 } from "./workspace-model";
 import { resolveViewDevice } from "./view-device";
 import { connectionKey } from "@/lib/client-connection-defaults";
-import { useWorkbenchToolAccess } from "./use-workbench-tool-access";
+import {
+  sessionToolKey,
+  useWorkbenchToolAccess,
+} from "./use-workbench-tool-access";
 import { UartWaveformTool } from "./uart-waveform-tool";
 import { baudSyncAction, waveformActions } from "./uart-waveform-model";
 import type { CommandSequenceDraft } from "./command-sequence-tool";
@@ -858,12 +861,7 @@ export function WorkbenchTools({
             cancel: onCancelOperation,
           }
         : undefined;
-    const key = JSON.stringify([
-      attachmentKey,
-      target?.hostId,
-      target?.id,
-      target?.sessionEpoch,
-    ]);
+    const key = sessionToolKey(attachmentKey, target);
     const registered = (id: string) =>
       catalog.some(
         (spec) => spec.actionId === id && spec.targetKinds.includes("session"),
@@ -1038,7 +1036,8 @@ export function WorkbenchTools({
       const hasRule = ruleActionIds.some(registered);
       return (
         <RuleTriggerTool
-          key={key}
+          key={JSON.stringify([key, context.revealedOperationId])}
+          revealedOperationId={context.revealedOperationId}
           chart={context.workspaceChart}
           catalog={catalog}
           operations={host.state.operations}
