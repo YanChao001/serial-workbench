@@ -72,10 +72,13 @@ globalThis.swbViewReceive = (message) => {
     return;
   }
   if (message.snapshot) {
-    port.postMessage({
-      ok: true,
-      result: { kind: "session", value: message.snapshot },
-    });
+    // 已签名视图严格校验会话字段。保留 RTS 可用性，驱动配置仅供工作台使用。
+    const value = { ...message.snapshot };
+    if (value.capabilities?.driverRs485) {
+      value.capabilities = { ...value.capabilities };
+      delete value.capabilities.driverRs485;
+    }
+    port.postMessage({ ok: true, result: { kind: "session", value } });
     snapshotSent = true;
     if (localeUpdates) port.postMessage({ kind: "viewLocale", locale });
     pull();
