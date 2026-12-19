@@ -2889,6 +2889,7 @@ export const zhCN = {
   "ruleTrigger.stopQueued": "已记录停止请求，正在等待 Host 操作回执…",
   "ruleTrigger.preparing": "正在准备接收范围…",
   "ruleTrigger.armed": "规则已武装，等待匹配。",
+  "ruleTrigger.armedShortcut": "查看已开启托盘提醒的规则",
   "ruleTrigger.backgroundAlert": "托盘提醒",
   "ruleTrigger.backgroundAlertHint":
     "窗口隐藏到托盘后，本次规则命中会请求系统通知和铃声。",

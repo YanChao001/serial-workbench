@@ -96,10 +96,13 @@ export function createRuleTaskObservations() {
       ? entry
       : undefined;
   }
+  function announceChange() {
+    for (const listener of alertListeners) listener();
+  }
   function setAlert(entry: Entry, alert?: BackgroundAlert) {
     if (entry.controller.signal.aborted) return;
     entry.alert = alert;
-    for (const listener of alertListeners) listener();
+    announceChange();
   }
   function requestAlert(entry: Entry, result: RuleObservation) {
     if (
@@ -131,7 +134,23 @@ export function createRuleTaskObservations() {
   };
   return {
     setBackgroundEnabled(enabled: boolean) {
+      if (enabled === backgroundEnabled) return;
       backgroundEnabled = enabled;
+      announceChange();
+    },
+    armedOperation(scope: string, target: Target) {
+      if (!backgroundEnabled) return;
+      let armed: string | undefined;
+      for (const entry of entries.values()) {
+        if (
+          entry.scope === scope &&
+          entry.alert === "armed" &&
+          entry.pending &&
+          sameRule(entry.operation, target)
+        )
+          armed = entry.operation.operationId;
+      }
+      return armed;
     },
     observe(
       access: RuleTaskAccess,
@@ -157,7 +176,10 @@ export function createRuleTaskObservations() {
         ).then((result) => {
           entry.pending = false;
           if (entry.controller.signal.aborted) return result;
-          if (!result.terminal) entry.outcome = undefined;
+          if (!result.terminal) {
+            entry.outcome = undefined;
+            if (entry.alert === "armed") announceChange();
+          }
           if ("report" in result && result.report.outcome === "notification")
             notifyMessage("info", result.report.message, { id: key });
           trim();
@@ -166,6 +188,7 @@ export function createRuleTaskObservations() {
         trim();
       }
       if (backgroundAlert && !entry.alert) setAlert(entry, "armed");
+      else if (entry.alert === "armed") announceChange();
       if (entry.alert === "armed")
         void entry.outcome.then((outcome) => requestAlert(entry, outcome));
       return entry.outcome;

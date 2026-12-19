@@ -117,11 +117,13 @@ const reservedRuleActions = new Set<string>([
 const subscribeToNoAlerts = () => () => {};
 
 export function RuleTriggerTool({
+  revealedOperationId,
   chart,
   access,
   operations,
   catalog,
 }: {
+  revealedOperationId?: string;
   chart?: WorkspaceChartBinding;
   access?: Access;
   operations: readonly Operation[];
@@ -139,7 +141,13 @@ export function RuleTriggerTool({
   const [starting, setStarting] = useState<ArmRequest["phase"]>();
   const [stopQueued, setStopQueued] = useState(false);
   const admitted = useRef<string | undefined>(undefined);
-  const [selected, setSelected] = useState<Operation>();
+  const [selected, setSelected] = useState<Operation | undefined>(() =>
+    access && revealedOperationId
+      ? observations
+          ?.tasks(access, operations)
+          .active.find((task) => task.operationId === revealedOperationId)
+      : undefined,
+  );
   const [result, setResult] = useState<RuleObservation>();
   const [notice, setNotice] = useState<string>();
   const [cancelling, setCancelling] = useState<string>();
