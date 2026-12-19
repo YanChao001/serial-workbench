@@ -700,6 +700,14 @@ jobs:
             grep -F 'test result: ok. 4 passed; 0 failed' artifacts/runtime-preflight/virtual-pair.log
           fi
           if [[ "$RUNNER_OS" == "Linux" ]]; then
+            cargo test --locked -p serial-workbench-host --lib device::serial::linux_rs485::tests:: -- --test-threads=1 \
+              | tee artifacts/runtime-preflight/rs485-driver.log
+            grep -F 'unsupported_ioctl_and_bad_descriptor_are_distinct ... ok' artifacts/runtime-preflight/rs485-driver.log
+            grep -F 'test result: ok. 4 passed; 0 failed' artifacts/runtime-preflight/rs485-driver.log
+            cargo test --locked -p serial-workbench-host --test control_state rs485:: -- --test-threads=1 \
+              | tee artifacts/runtime-preflight/rs485-control.log
+            grep -F 'driver_direction_reserves_rts_without_blocking_ordinary_writes ... ok' artifacts/runtime-preflight/rs485-control.log
+            grep -F 'test result: ok. 9 passed; 0 failed' artifacts/runtime-preflight/rs485-control.log
             cargo test --locked -p serial-workbench-host --lib device::serial::linux::tests::tty0tty_requires_the_registered_driver_node_class_and_range -- --exact \
               | tee artifacts/runtime-preflight/tty0tty-discovery.log
             grep -F 'test result: ok. 1 passed; 0 failed' artifacts/runtime-preflight/tty0tty-discovery.log
@@ -1000,6 +1008,7 @@ jobs:
             artifacts/runtime-preflight/bossac-signing.json
             artifacts/runtime-preflight/virtual-pair*.log
             artifacts/runtime-preflight/tty0tty-*.log
+            artifacts/runtime-preflight/rs485-*.log
             artifacts/runtime-preflight/com0com-native.log
             artifacts/runtime-preflight/windows-usb-serial.log
             artifacts/runtime-preflight/ser2net*.log

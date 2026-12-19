@@ -1327,6 +1327,15 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
   assert.ok(hostIpc);
   assert.match(
     hostIpc,
+    /if \[\[ "\$RUNNER_OS" == "Linux" \]\]; then\s+cargo test [^\n]+ --lib device::serial::linux_rs485::tests:: [\s\S]+?unsupported_ioctl_and_bad_descriptor_are_distinct \.\.\. ok' artifacts\/runtime-preflight\/rs485-driver\.log/,
+  );
+  assert.match(
+    hostIpc,
+    /--test control_state rs485:: [\s\S]+?driver_direction_reserves_rts_without_blocking_ordinary_writes \.\.\. ok' artifacts\/runtime-preflight\/rs485-control\.log/,
+  );
+  assert.match(runtime, /artifacts\/runtime-preflight\/rs485-\*\.log/);
+  assert.match(
+    hostIpc,
     /--test ipc_security actual_host_process_holds_profile_and_transfers_bootstrap_only_over_pipe -- --exact/,
   );
   assert.match(
