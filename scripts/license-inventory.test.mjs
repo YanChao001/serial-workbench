@@ -18,6 +18,7 @@ import {
   bundledInventory,
   cargoInventory,
   desktopNotices,
+  distributionCheck,
   frontendInventory,
   noticeInventory,
   npmInventory,
@@ -267,6 +268,40 @@ test("registry supplements isolate failures and leave local inventory unchanged"
   assert.equal(result.cargo[0].manifestSource, "crate");
 });
 
+test("delivery checks distinguish an unchecked preview from missing or changed copies", (t) => {
+  const { root, write } = fixture(t);
+  write("src-tauri/tauri.conf.json", { bundle: { resources: {} } });
+  const check = (dist, extra = {}) =>
+    distributionCheck({
+      notices: noticeInventory(root, dist),
+      bundledNodePackages: [],
+      ...extra,
+    });
+  assert.equal(check().exitCode, 1);
+  for (const { source, web } of noticeInventory(root)) {
+    write(source, source);
+    if (web && web !== "LICENSE") write("preview/" + web, source);
+  }
+  assert.equal(check().exitCode, 0);
+  const preview = join(root, "preview");
+  const missing = check(preview);
+  assert.equal(missing.summary.noticeIssues, 1);
+  assert.equal(missing.exitCode, 1);
+  write("preview/LICENSE", "LICENSE");
+  assert.equal(check(preview).exitCode, 0);
+  write("preview/NOTICE", "changed");
+  assert.equal(check(preview).exitCode, 1);
+  const desktopFiles = desktopNotices(
+    join(root, "installed"),
+    noticeInventory(root),
+  );
+  assert.equal(check(undefined, { desktopFiles }).exitCode, 1);
+  assert.equal(
+    check(undefined, { frontend: frontendInventory(preview, []) }).exitCode,
+    1,
+  );
+});
+
 test("notice checks distinguish source, missing and changed web files from untested output", (t) => {
   const { root, write } = fixture(t);
   write("LICENSE", "license");
@@ -405,6 +440,10 @@ test("bundled declarations follow the current release list and original archive 
       .map(({ id, version, archiveSha256 }) => [id, version, archiveSha256])
       .sort();
   assert.deepEqual(identities(rows), identities(manifest.bundledNodePackages));
+  assert.equal(
+    distributionCheck({ notices: [], bundledNodePackages: rows }).exitCode,
+    0,
+  );
   for (const row of rows) {
     assert.equal(row.issue, null, row.id);
     assert.equal(row.source, "swb.product");
@@ -442,6 +481,12 @@ test("unmatched bundled metadata or archives cannot inherit a license from refer
   write(base + "manifest.json", { ...chart, manifestSha256: "0".repeat(64) });
   write(base + "manifest.zip", archive);
   const rows = bundledInventory(root);
+  const delivery = distributionCheck({
+    notices: [],
+    bundledNodePackages: rows,
+  });
+  assert.equal(delivery.summary.bundledNodePackages.issues, 5);
+  assert.equal(delivery.exitCode, 1);
   assert.deepEqual(
     rows.map(({ issue }) => issue),
     [

@@ -284,7 +284,7 @@ export function buildNotices(root) {
 }
 
 export function noticeInventory(root, dist) {
-  const notice = text(join(root, "NOTICE"));
+  const notice = optional(() => text(join(root, "NOTICE"))) ?? "";
   const sources = new Set([
     "LICENSE",
     "NOTICE",
@@ -546,6 +546,32 @@ function summarize(packages) {
   };
 }
 
+// 锁文件含其他平台和构建依赖，缺少本机缓存不等于缺少交付材料。
+export function distributionCheck({
+  notices,
+  bundledNodePackages,
+  desktopFiles,
+  frontend,
+}) {
+  const countIssues = (rows) => rows.filter((row) => row.issue).length;
+  const summary = {
+    bundledNodePackages: {
+      ...summarize(bundledNodePackages),
+      issues: countIssues(bundledNodePackages),
+    },
+    desktopIssues: desktopFiles && countIssues(desktopFiles),
+    frontendPackages: frontend?.packages.length,
+    frontendIssues: frontend?.issues.length,
+    noticeIssues: countIssues(notices),
+  };
+  const failed =
+    summary.noticeIssues ||
+    summary.bundledNodePackages.issues ||
+    summary.desktopIssues ||
+    summary.frontendIssues;
+  return { summary, exitCode: failed ? 1 : 0 };
+}
+
 if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(resolve(process.argv[1])).href
@@ -576,8 +602,13 @@ if (
   const frontend = webRoot ? frontendInventory(webRoot, pnpm) : undefined;
   const notices = noticeInventory(root, dist);
   const desktopFiles = desktop ? desktopNotices(args[1], notices) : undefined;
-  const desktopIssues = desktopFiles?.filter((row) => row.issue).length;
   const bundledNodePackages = bundledInventory(root);
+  const distribution = distributionCheck({
+    notices,
+    bundledNodePackages,
+    desktopFiles,
+    frontend,
+  });
   const supplemental = supplement
     ? await supplementMissing(pnpm, cargo)
     : undefined;
@@ -600,14 +631,7 @@ if (
           (item) => item.manifestSource === "crate",
         ).length,
       },
-      bundledNodePackages: {
-        ...summarize(bundledNodePackages),
-        issues: bundledNodePackages.filter((item) => item.issue).length,
-      },
-      desktopIssues,
-      frontendPackages: frontend?.packages.length,
-      frontendIssues: frontend?.issues.length,
-      noticeIssues: notices.filter((item) => item.issue).length,
+      ...distribution.summary,
       supplemental: supplemental && {
         pnpm: supplemental.pnpm.length,
         cargo: supplemental.cargo.length,
@@ -643,5 +667,5 @@ if (
     cargo,
   };
   console.log(JSON.stringify(inventory, null, 2));
-  if (desktopIssues || frontend?.issues.length) process.exitCode = 1;
+  process.exitCode = distribution.exitCode;
 }
