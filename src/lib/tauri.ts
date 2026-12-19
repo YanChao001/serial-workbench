@@ -867,7 +867,11 @@ export function getDesktopStatus(): Promise<DesktopStatus> {
   return callNative((commands) => commands.getDesktopStatus());
 }
 
-export function presentBackgroundRuleAlert(message: string): Promise<boolean> {
+export type BackgroundAlertResult =
+  import("./generated/bindings").BackgroundAlertResult;
+export function presentBackgroundRuleAlert(
+  message: string,
+): Promise<BackgroundAlertResult> {
   return callNative((commands) => commands.presentBackgroundRuleAlert(message));
 }
 

@@ -523,7 +523,7 @@ export const commands = {
       __TAURI_INVOKE("get_desktop_status"),
     ),
   presentBackgroundRuleAlert: (message: string) =>
-    typedError<boolean, NativeError>(
+    typedError<BackgroundAlertResult, NativeError>(
       __TAURI_INVOKE("present_background_rule_alert", { message }),
     ),
   getAutostartEnabled: () =>
@@ -798,6 +798,14 @@ export type AttachResult = {
 export type AuthorizationResult = {
   grantRevision: U64;
 };
+
+export type BackgroundAlertResult =
+  | "submitted"
+  | "backgroundDisabled"
+  | "trayUnavailable"
+  | "windowVisible"
+  | "permissionRequired"
+  | "skipped";
 
 export type BackgroundFit = "cover" | "contain";
 

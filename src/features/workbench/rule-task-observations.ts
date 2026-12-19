@@ -7,7 +7,10 @@ import {
 import { isOperationActive } from "@/lib/operation-state";
 import { notifyMessage } from "@/lib/notifications";
 import { isRecord } from "@/lib/settings-model";
-import { presentBackgroundRuleAlert } from "@/lib/tauri";
+import {
+  presentBackgroundRuleAlert,
+  type BackgroundAlertResult,
+} from "@/lib/tauri";
 import type { HostContextValue } from "@/providers/host-context";
 import {
   readRuleResult,
@@ -24,7 +27,7 @@ export type RuleTaskAccess = Pick<
 };
 
 type BackgroundAlert =
-  "armed" | "requesting" | "submitted" | "skipped" | "unavailable";
+  "armed" | "requesting" | BackgroundAlertResult | "unavailable";
 
 type RuleObservation =
   | { id: string; report: RuleResult; terminal: true }
@@ -103,12 +106,12 @@ export function createRuleTaskObservations() {
     }
     // 任务可在规则面板关闭后结束，提交系统提醒前再核对后台偏好。
     if (!backgroundEnabled) {
-      setAlert(entry, "skipped");
+      setAlert(entry, "backgroundDisabled");
       return;
     }
     setAlert(entry, "requesting");
     void presentBackgroundRuleAlert(result.report.message).then(
-      (submitted) => setAlert(entry, submitted ? "submitted" : "skipped"),
+      (result) => setAlert(entry, result),
       () => setAlert(entry, "unavailable"),
     );
   }

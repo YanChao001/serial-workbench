@@ -2848,6 +2848,12 @@ export const zhCN = {
   "ruleTrigger.backgroundAlert.armed": "本次规则已开启托盘提醒。",
   "ruleTrigger.backgroundAlert.requesting": "正在请求系统通知…",
   "ruleTrigger.backgroundAlert.submitted": "已请求系统通知。",
+  "ruleTrigger.backgroundAlert.backgroundDisabled":
+    "后台运行已关闭，未请求托盘提醒。",
+  "ruleTrigger.backgroundAlert.trayUnavailable": "系统托盘不可用，未请求提醒。",
+  "ruleTrigger.backgroundAlert.windowVisible": "窗口仍可见，未请求托盘提醒。",
+  "ruleTrigger.backgroundAlert.permissionRequired":
+    "未获通知权限，请检查系统通知设置。",
   "ruleTrigger.backgroundAlert.skipped": "已跳过托盘提醒。",
   "ruleTrigger.backgroundAlert.unavailable": "系统通知不可用。",
   "ruleTrigger.effectId": "触发动作回执 {id}",

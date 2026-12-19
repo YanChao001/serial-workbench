@@ -585,7 +585,7 @@ test("turning off background mode from settings keeps the local result and skips
     await page.evaluate(() => window.workbenchFixture.backgroundRuleAlerts),
   ).toEqual([]);
   await expect(reopened.getByRole("status")).toContainText(
-    en["ruleTrigger.backgroundAlert.skipped"],
+    en["ruleTrigger.backgroundAlert.backgroundDisabled"],
   );
 });
 
@@ -711,7 +711,9 @@ for (const viewport of [
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
     await page.evaluate((submitted) => {
-      window.workbenchFixture.backgroundRuleAlertResult = submitted;
+      window.workbenchFixture.backgroundRuleAlertResult = submitted
+        ? "submitted"
+        : "permissionRequired";
       window.workbenchFixture.holdBackgroundRuleAlert = submitted;
       window.workbenchFixture.finishRuleNotification();
     }, viewport.submitted);
@@ -738,7 +740,7 @@ for (const viewport of [
     }
     await expect(reopenedStatus).toContainText(
       en[
-        `ruleTrigger.backgroundAlert.${viewport.submitted ? "submitted" : "skipped"}`
+        `ruleTrigger.backgroundAlert.${viewport.submitted ? "submitted" : "permissionRequired"}`
       ],
     );
     expect(await alerts()).toEqual(["Bench alert received"]);
@@ -781,7 +783,9 @@ test("a late admission receipt preserves the verified result already seen in the
   );
   await expect(arm).toBeEnabled();
   await expect(status).toContainText("[2, 8)");
-  await expect(status).toContainText(en["ruleTrigger.backgroundAlert.skipped"]);
+  await expect(status).toContainText(
+    en["ruleTrigger.backgroundAlert.windowVisible"],
+  );
   expect(await alerts()).toEqual(["Bench alert received"]);
 });
 

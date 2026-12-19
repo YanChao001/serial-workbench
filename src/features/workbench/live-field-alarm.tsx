@@ -13,6 +13,7 @@ import { nativeErrorText } from "@/lib/native-error";
 import {
   isTauri,
   presentBackgroundRuleAlert,
+  type BackgroundAlertResult,
   saveTextExport,
 } from "@/lib/tauri";
 import { SettingsContext } from "@/providers/settings-context";
@@ -22,10 +23,12 @@ import type { AlarmSnapshot, AlarmEvent } from "./live-field-chart-model";
 
 import { createAlarmTone } from "./alarm-tone";
 
-type AlertStatus = "requesting" | "submitted" | "skipped" | "unavailable";
-
 type TrayOutcome =
-  | { trayNotification: AlertStatus }
+  | { trayNotification: "requesting" | "submitted" | "unavailable" }
+  | {
+      trayNotification: "skipped";
+      traySkipReason?: Exclude<BackgroundAlertResult, "submitted" | "skipped">;
+    }
   | { traySuppression: "coalesced" | "pending" | "cooldown" };
 
 export function useLiveFieldAlarm(
@@ -220,24 +223,23 @@ export function useLiveFieldAlarm(
       if (reason) return;
       pending = true;
       nextNotice = now + 5000;
-      const update = (trayNotification: AlertStatus) => {
+      const update = (result: BackgroundAlertResult | "unavailable") => {
         if (signal.aborted) return;
+        const outcome: TrayOutcome =
+          result === "submitted" ||
+          result === "unavailable" ||
+          result === "skipped"
+            ? { trayNotification: result }
+            : { trayNotification: "skipped", traySkipReason: result };
         // 在途期间可能已记录新的报警，只更新仍留存的原帧。
         setAlerts((previous) =>
           previous.has(raised.index)
-            ? new Map(previous).set(raised.index, { trayNotification })
+            ? new Map(previous).set(raised.index, outcome)
             : previous,
         );
       };
       void presentBackgroundRuleAlert(label(rule.field, raised))
-        .then(
-          (submitted) => {
-            update(submitted ? "submitted" : "skipped");
-          },
-          () => {
-            update("unavailable");
-          },
-        )
+        .then(update, () => update("unavailable"))
         .finally(() => {
           pending = false;
         });
@@ -386,9 +388,11 @@ export function useLiveFieldAlarm(
     if ("traySuppression" in outcome)
       return <p>{t(`workbench.alarm.${outcome.traySuppression}`)}</p>;
     if (!running && outcome.trayNotification === "requesting") return null;
-    return (
-      <p>{t(`ruleTrigger.backgroundAlert.${outcome.trayNotification}`)}</p>
-    );
+    const status =
+      outcome.trayNotification === "skipped" && outcome.traySkipReason
+        ? outcome.traySkipReason
+        : outcome.trayNotification;
+    return <p>{t(`ruleTrigger.backgroundAlert.${status}`)}</p>;
   }
   const log = (
     oldest: number,
