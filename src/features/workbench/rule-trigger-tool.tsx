@@ -215,11 +215,17 @@ export function RuleTriggerTool({
       });
   }
   const target = access?.target;
+  useSyncExternalStore(
+    observations?.subscribeBackgroundAlerts ?? subscribeToNoAlerts,
+    () => observations?.revision() ?? 0,
+  );
   const tasks = access && observations?.tasks(access, operations);
   const watched = selected ?? tasks?.recent ?? tasks?.active.at(-1);
-  const alternatives = (tasks?.active ?? []).filter(
-    (item) => item.operationId !== watched?.operationId,
-  );
+  const matches = tasks ? [...tasks.matches.values()].reverse() : [];
+  const alternatives = [
+    ...(tasks?.active ?? []),
+    ...matches.map(({ operation }) => operation),
+  ].filter((item) => item.operationId !== watched?.operationId);
   const shown =
     watched && target
       ? (operations.find(
@@ -227,20 +233,20 @@ export function RuleTriggerTool({
             item.operationId === watched.operationId && sameRule(item, target),
         ) ?? watched)
       : undefined;
-  const finished = result?.id === watched?.operationId ? result : undefined;
+  const matched = watched && tasks?.matches.get(watched.operationId);
+  const finished =
+    matched?.result ??
+    (result?.id === watched?.operationId ? result : undefined);
   const refreshing = watched !== undefined && !finished;
   const busy =
     starting !== undefined ||
     refreshing ||
     (shown ? isOperationActive(shown.state) && !finished?.terminal : false);
   const observedId = watched?.operationId;
-  const alertStatus = useSyncExternalStore(
-    observations?.subscribeBackgroundAlerts ?? subscribeToNoAlerts,
-    () =>
-      access && watched
-        ? observations?.backgroundAlert(access, watched)
-        : undefined,
-  );
+  const alertStatus =
+    access && watched
+      ? observations?.backgroundAlert(access, watched)
+      : undefined;
   const latest = useRef({ access, watched });
   latest.current = { access, watched };
 
@@ -577,7 +583,12 @@ export function RuleTriggerTool({
             {[watched, ...alternatives].map((task) => (
               <SelectItem key={task.operationId} value={task.operationId}>
                 <span className="whitespace-normal wrap-anywhere">
-                  {t("repeatSend.task", { id: task.operationId })}
+                  {t(
+                    tasks?.matches.has(task.operationId)
+                      ? "ruleTrigger.matchedTask"
+                      : "repeatSend.task",
+                    { id: task.operationId },
+                  )}
                 </span>
               </SelectItem>
             ))}

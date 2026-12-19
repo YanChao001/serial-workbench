@@ -41,6 +41,7 @@ type Entry = {
   pending: boolean;
   alert?: BackgroundAlert;
   outcome?: Promise<RuleObservation>;
+  notification?: RuleObservation;
 };
 
 async function observeRule(
@@ -87,6 +88,7 @@ async function observeRule(
 export function createRuleTaskObservations() {
   let backgroundEnabled = false;
   const entries = new Map<string, Entry>();
+  let revision = 0;
   const alertListeners = new Set<() => void>();
   function alertEntry(access: RuleTaskAccess, operation: Operation) {
     const entry = entries.get(
@@ -97,6 +99,7 @@ export function createRuleTaskObservations() {
       : undefined;
   }
   function announceChange() {
+    revision++;
     for (const listener of alertListeners) listener();
   }
   function setAlert(entry: Entry, alert?: BackgroundAlert) {
@@ -129,10 +132,14 @@ export function createRuleTaskObservations() {
   const trim = () => {
     for (const [key, entry] of entries) {
       if (entries.size <= 64) break;
-      if (!entry.pending) entries.delete(key);
+      if (!entry.pending) {
+        entries.delete(key);
+        if (entry.notification) announceChange();
+      }
     }
   };
   return {
+    revision: () => revision,
     setBackgroundEnabled(enabled: boolean) {
       if (enabled === backgroundEnabled) return;
       backgroundEnabled = enabled;
@@ -180,8 +187,11 @@ export function createRuleTaskObservations() {
             entry.outcome = undefined;
             if (entry.alert === "armed") announceChange();
           }
-          if ("report" in result && result.report.outcome === "notification")
+          if ("report" in result && result.report.outcome === "notification") {
+            entry.notification = result;
+            announceChange();
             notifyMessage("info", result.report.message, { id: key });
+          }
           trim();
           return result;
         });
@@ -209,6 +219,10 @@ export function createRuleTaskObservations() {
     tasks(access: RuleTaskAccess, operations: readonly Operation[]) {
       // A local admission can precede the operation stream or outlive its retained window.
       const tasks = new Map<string, Operation>();
+      const matches = new Map<
+        string,
+        { operation: Operation; result: RuleObservation }
+      >();
       let recent: Operation | undefined;
       for (const entry of entries.values()) {
         if (
@@ -217,16 +231,26 @@ export function createRuleTaskObservations() {
         )
           continue;
         recent = entry.operation;
-        if (entry.pending || !entry.outcome)
+        if (entry.notification)
+          matches.set(recent.operationId, {
+            operation: recent,
+            result: entry.notification,
+          });
+        else if (entry.pending || !entry.outcome)
           tasks.set(recent.operationId, recent);
       }
       for (const operation of operations) {
-        if (!sameRule(operation, access.target)) continue;
+        // A verified result takes precedence over a delayed running snapshot.
+        if (
+          matches.has(operation.operationId) ||
+          !sameRule(operation, access.target)
+        )
+          continue;
         if (isOperationActive(operation.state))
           tasks.set(operation.operationId, operation);
         else tasks.delete(operation.operationId);
       }
-      return { recent, active: [...tasks.values()] };
+      return { recent, matches, active: [...tasks.values()] };
     },
     dispose() {
       for (const entry of entries.values()) entry.controller.abort();

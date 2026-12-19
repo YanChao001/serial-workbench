@@ -3117,6 +3117,7 @@ export const en = {
     "Action {action} cannot run in a serial session. Choose a session action.",
   "ruleTrigger.actionDenied":
     "Permission to run {action} in this session was denied. Check access and try again.",
+  "ruleTrigger.matchedTask": "Matched · {id}",
   "ruleTrigger.task": "Rule task",
   "ruleTrigger.arm": "Arm rule",
   "ruleTrigger.stop": "Stop rule",
