@@ -617,6 +617,45 @@ it("keeps the full 100-round series bounded across 99 simulated hours", async ()
   ).toBeVisible();
 });
 
+it("pauses the remaining interval across repeated holds without preparing or duplicating a round", async () => {
+  const { access, prepare, measured } = await startSpacedSeries(2, 2);
+  const pause = () =>
+    fireEvent.click(
+      screen.getByRole("button", { name: en["loopback.pauseWait"] }),
+    );
+  const resume = () =>
+    fireEvent.click(
+      screen.getByRole("button", { name: en["loopback.resumeWait"] }),
+    );
+  await act(async () => vi.advanceTimersByTimeAsync(750));
+  pause();
+  await act(async () => vi.advanceTimersByTimeAsync(60_000));
+  expect(screen.getByRole("timer")).toHaveTextContent("00:00:02");
+  expect(screen.getByText("Countdown paused before round 2")).toBeVisible();
+  expect(prepare).toHaveBeenCalledOnce();
+  resume();
+  await act(async () => vi.advanceTimersByTimeAsync(500));
+  pause();
+  await act(async () => vi.advanceTimersByTimeAsync(30_000));
+  expect(screen.getByRole("timer")).toHaveTextContent("00:00:01");
+  resume();
+  screen.getByRole("button", { name: en["loopback.pauseWait"] }).focus();
+  await act(async () => vi.advanceTimersByTimeAsync(749));
+  expect(prepare).toHaveBeenCalledOnce();
+  expect(access.invoke).toHaveBeenCalledOnce();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1);
+    await measured[1]!.promise;
+  });
+  expect(prepare).toHaveBeenCalledTimes(2);
+  expect(access.invoke).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole("timer")).toBeNull();
+  expect(
+    screen.getByRole("button", { name: en["loopback.stop"] }),
+  ).toHaveFocus();
+  expect(screen.getByText(/Elapsed 00:01:32/)).toBeInTheDocument();
+});
+
 it("waits before preparing each subsequent round and finishes without a final delay", async () => {
   const { access, prepare, measured } = await startSpacedSeries();
   for (const index of [1, 2]) {
@@ -636,12 +675,16 @@ it("waits before preparing each subsequent round and finishes without a final de
   expect(start()).toBeEnabled();
 });
 
-it.each(["stop", "unmount"])(
+it.each(["stop", "unmount", "stop paused", "unmount paused"])(
   "does not resume a waiting series after %s",
   async (action) => {
     const { access, prepare, unmount } = await startSpacedSeries();
     await act(async () => vi.advanceTimersByTimeAsync(1000));
-    if (action === "stop") {
+    if (action.endsWith("paused"))
+      fireEvent.click(
+        screen.getByRole("button", { name: en["loopback.pauseWait"] }),
+      );
+    if (action.startsWith("stop")) {
       fireEvent.click(
         screen.getByRole("button", { name: en["loopback.stop"] }),
       );
@@ -852,29 +895,36 @@ it("stops before the next admission when the first result is still loading", asy
   expect(await exportSeries()).toMatchObject({ stopReason: "user_stop" });
 });
 
-it("keeps the access loss reason across a rejected restart", async () => {
-  const { access, view } = setup();
-  const { rerender } = render(view([]));
-  configureSeries();
-  fireEvent.change(screen.getByRole("spinbutton", intervalLabel), {
-    target: { value: "60" },
-  });
-  fireEvent.click(start());
-  await screen.findByText("Time until round 2");
-  rerender(view([], "unavailable"));
-  await screen.findByText(en["loopback.seriesEnded"]);
-  expect(screen.queryByRole("timer")).toBeNull();
-  rerender(view([]));
-  access.invoke.mockRejectedValueOnce({ code: "PERMISSION_DENIED" });
-  fireEvent.click(start());
-  await screen.findByText(en["nativeError.permissionDenied"]);
-  expect(await exportSeries()).toMatchObject({
-    stopReason: "access_lost",
-    completedRounds: 1,
-    complete: false,
-  });
-  expect(access.invoke).toHaveBeenCalledTimes(2);
-});
+it.each([false, true])(
+  "keeps the access loss reason across a rejected restart (paused %s)",
+  async (paused) => {
+    const { access, view } = setup();
+    const { rerender } = render(view([]));
+    configureSeries();
+    fireEvent.change(screen.getByRole("spinbutton", intervalLabel), {
+      target: { value: "60" },
+    });
+    fireEvent.click(start());
+    await screen.findByText("Time until round 2");
+    if (paused)
+      fireEvent.click(
+        screen.getByRole("button", { name: en["loopback.pauseWait"] }),
+      );
+    rerender(view([], "unavailable"));
+    await screen.findByText(en["loopback.seriesEnded"]);
+    expect(screen.queryByRole("timer")).toBeNull();
+    rerender(view([]));
+    access.invoke.mockRejectedValueOnce({ code: "PERMISSION_DENIED" });
+    fireEvent.click(start());
+    await screen.findByText(en["nativeError.permissionDenied"]);
+    expect(await exportSeries()).toMatchObject({
+      stopReason: "access_lost",
+      completedRounds: 1,
+      complete: false,
+    });
+    expect(access.invoke).toHaveBeenCalledTimes(2);
+  },
+);
 
 const stopButton = () =>
   screen.getByRole("button", { name: en["loopback.stop"] });

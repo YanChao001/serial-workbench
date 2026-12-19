@@ -2509,6 +2509,9 @@ export const zhCN = {
   "loopback.rounds": "测试轮数",
   "loopback.interval": "轮间等待（秒）",
   "loopback.waitTotal": "累计等待 {time}，不含测试用时。",
+  "loopback.pauseWait": "暂停倒计时",
+  "loopback.resumeWait": "继续倒计时",
+  "loopback.paused": "第 {round} 轮开始前已暂停",
   "loopback.waiting": "距第 {round} 轮还剩",
   "loopback.elapsed": "累计用时 {time}",
   "loopback.seriesHint":

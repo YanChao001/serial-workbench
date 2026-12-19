@@ -5,7 +5,11 @@ import {
   type StreamItem,
   type Target,
 } from "@serial-workbench/contracts";
-import { delayWithSignal } from "@serial-workbench/host-client";
+import {
+  RoundCountdown,
+  waitForRound,
+  type RoundWait,
+} from "./loopback-interval";
 import { validateSourceRange } from "../../../packages/contracts/src/generated/validators.mjs";
 import {
   matchesSessionOperation,
@@ -345,36 +349,6 @@ function seriesRound(
 const maxRounds = 100;
 const maxInterval = 3600;
 
-type RoundWait = { round: number; startedAt: number; seconds: number };
-
-// 倒计时仅更新显示。下一轮仍由原来的可取消等待与权限复查决定。
-function RoundCountdown({ wait }: { wait: RoundWait }) {
-  const { t } = useI18n();
-  const [now, setNow] = useState(wait.startedAt);
-  const remaining = Math.max(
-    0,
-    wait.seconds - Math.floor((now - wait.startedAt) / 1000),
-  );
-  useEffect(() => {
-    if (!remaining) return;
-    const next = wait.startedAt + (wait.seconds - remaining + 1) * 1000;
-    const timer = setTimeout(
-      () => setNow(performance.now()),
-      Math.max(1, next - performance.now()),
-    );
-    return () => clearTimeout(timer);
-  }, [remaining, wait, now]);
-
-  return (
-    <p>
-      <span role="status">{t("loopback.waiting", { round: wait.round })}</span>{" "}
-      <span role="timer" className="tabular-nums">
-        {formatElapsedTime(String(remaining * 1000))}
-      </span>
-    </p>
-  );
-}
-
 export function LoopbackTool({
   access,
   operations,
@@ -388,6 +362,8 @@ export function LoopbackTool({
   const [draft, setDraft] = useState<Record<Field, string>>(initial);
   const [intervalDraft, setIntervalDraft] = useState("0");
   const [waitingRound, setWaitingRound] = useState<RoundWait>();
+  const stopButton = useRef<HTMLButtonElement>(null);
+  const pauseButton = useRef<HTMLButtonElement>(null);
   const intervalRequest = useRef<AbortController | null>(null);
   const [stopOnBitError, setStopOnBitError] = useState(false);
   const [roundDraft, setRoundDraft] = useState("1");
@@ -688,18 +664,20 @@ export function LoopbackTool({
           // 只取消轮间等待。已接纳的操作仍按原任务回执结算。
           const pause = new AbortController();
           intervalRequest.current = pause;
-          setWaitingRound({
-            round: round + 2,
-            startedAt: performance.now(),
-            seconds: interval,
-          });
           try {
-            await delayWithSignal(interval * 1000, pause.signal);
-          } catch (error) {
-            if (!pause.signal.aborted) throw error;
+            await waitForRound(
+              round + 2,
+              interval,
+              pause.signal,
+              setWaitingRound,
+            );
           } finally {
             intervalRequest.current = null;
-            if (!signal.aborted) setWaitingRound(undefined);
+            if (!signal.aborted) {
+              if (pauseButton.current === document.activeElement)
+                stopButton.current?.focus();
+              setWaitingRound(undefined);
+            }
           }
           if (stopRequested.current || signal.aborted) break;
         }
@@ -1139,7 +1117,10 @@ export function LoopbackTool({
         )}
       </div>
       {waitingRound && (
-        <RoundCountdown key={waitingRound.round} wait={waitingRound} />
+        <RoundCountdown
+          key={`${waitingRound.round}-${waitingRound.startedAt}-${waitingRound.paused}`}
+          wait={waitingRound}
+        />
       )}
       {starting && (
         <p role="status">
@@ -1184,7 +1165,12 @@ export function LoopbackTool({
       {report && (!incompleteSeries || report.outcome !== "completed") && (
         <p role="status">{t(`loopback.outcome.${report.outcome}`)}</p>
       )}
-      <div className="workbench-tool-footer">
+      <div
+        className="workbench-tool-footer"
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && event.repeat) event.preventDefault();
+        }}
+      >
         <Button
           type="button"
           onClick={() => void start()}
@@ -1196,12 +1182,27 @@ export function LoopbackTool({
         <Button
           type="button"
           variant="outline"
+          ref={stopButton}
           onClick={stop}
           aria-disabled={stopDisabled || undefined}
           tabIndex={stopDisabled ? -1 : undefined}
         >
           {t("loopback.stop")}
         </Button>
+        {waitingRound && (
+          <Button
+            type="button"
+            variant="outline"
+            ref={pauseButton}
+            onClick={waitingRound.toggle}
+          >
+            {t(
+              waitingRound.paused
+                ? "loopback.resumeWait"
+                : "loopback.pauseWait",
+            )}
+          </Button>
+        )}
       </div>
     </section>
   );

@@ -43,6 +43,10 @@ const exportRounds = (page: Page) =>
 
 async function downloadSeries(page: Page) {
   await exportRounds(page).click();
+  return savedSeries(page);
+}
+
+async function savedSeries(page: Page) {
   await expect
     .poll(() =>
       page.evaluate(() => window.workbenchFixture.savedTextExports.length),
@@ -454,6 +458,56 @@ test("saving a loopback snapshot leaves the interval and stop control active", a
   await stop.click();
   await expect(snapshot).toHaveCount(0);
   await expect(exportRounds(page)).toBeEnabled();
+  expect(await starts(page)).toHaveLength(1);
+});
+
+test("virtual loopback pauses the countdown and stops from the keyboard without starting round two", async ({
+  page,
+}, info) => {
+  const { dialog } = await openVirtualLoopback(page);
+  await page.setViewportSize({ width: 420, height: 570 });
+  await dialog.getByRole("spinbutton", { name: "Test rounds" }).fill("2");
+  await dialog
+    .getByRole("spinbutton", { name: "Round interval (s)" })
+    .fill("60");
+  const start = dialog.getByRole("button", { name: "Run self-test" });
+  const stop = dialog.getByRole("button", { name: "Stop", exact: true });
+  const pause = dialog.getByRole("button", { name: "Pause countdown" });
+  const resume = dialog.getByRole("button", { name: "Resume countdown" });
+  const timer = dialog.getByRole("timer");
+  await start.press("Enter");
+  await expect(timer).toBeVisible();
+  await expect(start).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(stop).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(pause).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(resume).toBeFocused();
+  await expect(resume).toBeInViewport();
+  await expect(
+    dialog.getByText("Countdown paused before round 2"),
+  ).toBeVisible();
+  await expect(timer).toHaveText(/00:(01:00|00:\d{2})/);
+  expect(await starts(page)).toHaveLength(1);
+  await dialog.screenshot({ path: info.outputPath("interval-paused.png") });
+
+  await page.keyboard.press("Shift+Tab");
+  await expect(stop).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dialog.getByText(/Series ended early/)).toBeVisible();
+  await expect(stop).toBeFocused();
+  await expect(timer).toHaveCount(0);
+  await expect(resume).toHaveCount(0);
+  await exportRounds(page).press("Enter");
+  expect(await savedSeries(page)).toMatchObject({
+    plannedRounds: 2,
+    completedRounds: 1,
+    complete: false,
+    stopReason: "user_stop",
+    settings: { intervalSeconds: 60 },
+    rounds: [{ operationId: "fixture-loopback", runTag: "ab1234567890cdef" }],
+  });
   expect(await starts(page)).toHaveLength(1);
 });
 
