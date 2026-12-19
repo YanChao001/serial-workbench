@@ -343,30 +343,63 @@ pub fn status(app: &tauri::AppHandle) -> DesktopStatus {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum BackgroundAlertResult {
+    Submitted,
+    BackgroundDisabled,
+    TrayUnavailable,
+    WindowVisible,
+    PermissionRequired,
+    Skipped,
+}
+
+fn alert_suppression(
+    background: bool,
+    tray: bool,
+    visible: impl FnOnce() -> NativeResult<bool>,
+) -> NativeResult<Option<BackgroundAlertResult>> {
+    use BackgroundAlertResult::*;
+    Ok(if !background {
+        Some(BackgroundDisabled)
+    } else if !tray {
+        Some(TrayUnavailable)
+    } else if visible()? {
+        Some(WindowVisible)
+    } else {
+        None
+    })
+}
+
 pub(crate) fn present_background_rule_alert(
     window: &tauri::WebviewWindow,
     instance: u64,
     message: &str,
-) -> NativeResult<bool> {
+) -> NativeResult<BackgroundAlertResult> {
     crate::error::bounded_text(message, 768, "Rule alert message")?;
     let app = window.app_handle();
-    if message.trim().is_empty()
-        || !app.state::<PlatformSettings>().run_in_background()
-        || !app
-            .state::<DesktopState>()
-            .tray_available
-            .load(Ordering::Acquire)
-    {
-        return Ok(false);
+    if message.trim().is_empty() {
+        return Ok(BackgroundAlertResult::Skipped);
     }
-    if window.is_visible().map_err(|error| {
-        NativeError::operation(
-            ErrorCode::WindowError,
-            "Cannot read rule window visibility",
-            error,
+    let suppression = || {
+        alert_suppression(
+            app.state::<PlatformSettings>().run_in_background(),
+            app.state::<DesktopState>()
+                .tray_available
+                .load(Ordering::Acquire),
+            || {
+                window.is_visible().map_err(|error| {
+                    NativeError::operation(
+                        ErrorCode::WindowError,
+                        "Cannot read rule window visibility",
+                        error,
+                    )
+                })
+            },
         )
-    })? {
-        return Ok(false);
+    };
+    if let Some(reason) = suppression()? {
+        return Ok(reason);
     }
     let notification = app.notification();
     let permission = notification.permission_state().map_err(|error| {
@@ -377,7 +410,7 @@ pub(crate) fn present_background_rule_alert(
         )
     })?;
     if permission != tauri::plugin::PermissionState::Granted {
-        return Ok(false);
+        return Ok(BackgroundAlertResult::PermissionRequired);
     }
     let sound = if cfg!(windows) {
         "Default"
@@ -392,7 +425,11 @@ pub(crate) fn present_background_rule_alert(
         .bind_window(window)
         .is_ok_and(|current| current == instance)
     {
-        return Ok(false);
+        return Ok(BackgroundAlertResult::Skipped);
+    }
+    // 查询系统权限期间可能已恢复窗口或关闭后台运行。
+    if let Some(reason) = suppression()? {
+        return Ok(reason);
     }
     notification.show().map_err(|error| {
         NativeError::operation(
@@ -401,7 +438,25 @@ pub(crate) fn present_background_rule_alert(
             error,
         )
     })?;
-    Ok(true)
+    Ok(BackgroundAlertResult::Submitted)
+}
+
+#[test]
+fn background_alert_requires_background_tray_and_hidden_window() {
+    use BackgroundAlertResult::*;
+    assert_eq!(
+        alert_suppression(false, true, || unreachable!()).unwrap(),
+        Some(BackgroundDisabled)
+    );
+    assert_eq!(
+        alert_suppression(true, false, || unreachable!()).unwrap(),
+        Some(TrayUnavailable)
+    );
+    assert_eq!(
+        alert_suppression(true, true, || Ok(true)).unwrap(),
+        Some(WindowVisible)
+    );
+    assert_eq!(alert_suppression(true, true, || Ok(false)).unwrap(), None);
 }
 
 pub fn get_autostart(app: &tauri::AppHandle) -> NativeResult<bool> {

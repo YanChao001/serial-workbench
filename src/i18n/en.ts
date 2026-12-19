@@ -3103,6 +3103,14 @@ export const en = {
   "ruleTrigger.backgroundAlert.requesting":
     "Requesting the system notification…",
   "ruleTrigger.backgroundAlert.submitted": "System notification requested.",
+  "ruleTrigger.backgroundAlert.backgroundDisabled":
+    "Background mode is off. No tray alert was requested.",
+  "ruleTrigger.backgroundAlert.trayUnavailable":
+    "The system tray is unavailable. No alert was requested.",
+  "ruleTrigger.backgroundAlert.windowVisible":
+    "The window is visible. No tray alert was requested.",
+  "ruleTrigger.backgroundAlert.permissionRequired":
+    "Notification permission was not granted. Check system notification settings.",
   "ruleTrigger.backgroundAlert.skipped": "Tray alert skipped.",
   "ruleTrigger.backgroundAlert.unavailable": "System notification unavailable.",
   "ruleTrigger.effectId": "Effect receipt {id}",

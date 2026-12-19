@@ -13,6 +13,7 @@ import { SettingsContext } from "@/providers/settings-context";
 import {
   isTauri,
   presentBackgroundRuleAlert,
+  type BackgroundAlertResult,
   saveTextExport,
 } from "@/lib/tauri";
 import { useLiveFieldAlarm } from "./live-field-alarm";
@@ -262,8 +263,8 @@ it("keeps local transitions when background alerts are unavailable", () => {
 it("switches tray alerts without restarting sampling, replaying events or resetting the cooldown", async () => {
   const clock = vi.spyOn(performance, "now").mockReturnValue(1);
   vi.mocked(presentBackgroundRuleAlert)
-    .mockResolvedValueOnce(true)
-    .mockResolvedValueOnce(true);
+    .mockResolvedValueOnce("submitted")
+    .mockResolvedValueOnce("submitted");
   const { start, send } = fixture(true);
   fireEvent.click(start);
   const tray = screen.getByRole("checkbox", { name: /Tray notification/ });
@@ -296,8 +297,8 @@ it("switches tray alerts without restarting sampling, replaying events or resett
 
 it("retains an in-flight tray receipt across toggles and avoids a second request", async () => {
   const clock = vi.spyOn(performance, "now").mockReturnValue(1);
-  let resolve!: (value: boolean) => void;
-  const reply = new Promise<boolean>((done) => {
+  let resolve!: (value: BackgroundAlertResult) => void;
+  const reply = new Promise<BackgroundAlertResult>((done) => {
     resolve = done;
   });
   vi.mocked(presentBackgroundRuleAlert).mockReturnValueOnce(reply);
@@ -314,7 +315,7 @@ it("retains an in-flight tray receipt across toggles and avoids a second request
   expect(presentBackgroundRuleAlert).toHaveBeenCalledTimes(1);
   fireEvent.click(tray);
   await act(async () => {
-    resolve(true);
+    resolve("submitted");
     await reply;
   });
   expect(
@@ -327,7 +328,7 @@ it("stops tray requests when background mode is disabled during monitoring", asy
   fireEvent.click(screen.getByRole("checkbox", { name: /Tray notification/ }));
   fireEvent.click(start);
   setBackground(false);
-  vi.mocked(presentBackgroundRuleAlert).mockResolvedValueOnce(true);
+  vi.mocked(presentBackgroundRuleAlert).mockResolvedValueOnce("submitted");
   await act(async () => send(1, true));
   expect(presentBackgroundRuleAlert).not.toHaveBeenCalled();
   expect(screen.getByRole("listitem")).toHaveTextContent(
@@ -342,8 +343,8 @@ it("stops tray requests when background mode is disabled during monitoring", asy
   );
 });
 it("uses the sampled event for a single tray request, keeps logging and drops late results", async () => {
-  let resolve!: (value: boolean) => void;
-  const reply = new Promise<boolean>((done) => {
+  let resolve!: (value: BackgroundAlertResult) => void;
+  const reply = new Promise<BackgroundAlertResult>((done) => {
     resolve = done;
   });
   vi.mocked(presentBackgroundRuleAlert).mockReturnValueOnce(reply);
@@ -360,7 +361,7 @@ it("uses the sampled event for a single tray request, keeps logging and drops la
   expect(screen.getByRole("button", { name: /Frame 4/ })).toBeEnabled();
   owner.abort();
   await act(async () => {
-    resolve(true);
+    resolve("submitted");
     await reply;
   });
   expect(
@@ -454,8 +455,8 @@ it("only acknowledges the browser download request", async () => {
 
 it("explains unsent tray alerts and preserves their reasons when a receipt arrives", async () => {
   vi.spyOn(performance, "now").mockReturnValue(1);
-  let resolve!: (value: boolean) => void;
-  const reply = new Promise<boolean>((done) => {
+  let resolve!: (value: BackgroundAlertResult) => void;
+  const reply = new Promise<BackgroundAlertResult>((done) => {
     resolve = done;
   });
   vi.mocked(presentBackgroundRuleAlert).mockReturnValueOnce(reply);
@@ -471,7 +472,7 @@ it("explains unsent tray alerts and preserves their reasons when a receipt arriv
   send(6, false, true);
   send(7, true, true);
   await act(async () => {
-    resolve(true);
+    resolve("submitted");
     await reply;
   });
   send(8, false, true);
@@ -510,10 +511,44 @@ it("explains unsent tray alerts and preserves their reasons when a receipt arriv
   ]);
 });
 
+it.each([
+  "backgroundDisabled",
+  "windowVisible",
+  "trayUnavailable",
+  "permissionRequired",
+] as const)(
+  "explains a skipped notification and exports %s",
+  async (reason) => {
+    vi.mocked(presentBackgroundRuleAlert).mockResolvedValueOnce(reason);
+    vi.mocked(saveTextExport).mockResolvedValueOnce(null);
+    const { start, send } = fixture(true);
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /Tray notification/ }),
+    );
+    fireEvent.click(start);
+    await act(async () => send(1, true));
+    expect(screen.getByRole("listitem")).toHaveTextContent(
+      en[`ruleTrigger.backgroundAlert.${reason}`],
+    );
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Export alarm events" }),
+      );
+    });
+    expect(
+      JSON.parse(vi.mocked(saveTextExport).mock.lastCall![1]),
+    ).toMatchObject({
+      events: [
+        { index: 1, trayNotification: "skipped", traySkipReason: reason },
+      ],
+    });
+  },
+);
+
 it("keeps separate tray outcomes on retained events and snapshots them in export order", async () => {
   const clock = vi.spyOn(performance, "now").mockReturnValue(1);
   vi.mocked(presentBackgroundRuleAlert)
-    .mockResolvedValueOnce(true)
+    .mockResolvedValueOnce("submitted")
     .mockRejectedValueOnce(new Error("unavailable"));
   vi.mocked(saveTextExport).mockResolvedValueOnce(null);
   const { start, send } = fixture(true);
@@ -548,7 +583,7 @@ it("keeps separate tray outcomes on retained events and snapshots them in export
 });
 
 it("attaches the submission result to the triggering sample and limits repeat requests", async () => {
-  vi.mocked(presentBackgroundRuleAlert).mockResolvedValue(true);
+  vi.mocked(presentBackgroundRuleAlert).mockResolvedValue("submitted");
   const { start, send } = fixture(true);
   fireEvent.click(screen.getByRole("checkbox", { name: /Tray notification/ }));
   fireEvent.click(start);

@@ -302,7 +302,7 @@ export type WorkbenchFixture = {
     captureNameHint: CaptureNameHint | null;
   }[];
   backgroundRuleAlerts: string[];
-  backgroundRuleAlertResult: boolean;
+  backgroundRuleAlertResult: import("../../src/lib/tauri").BackgroundAlertResult;
   holdBackgroundRuleAlert: boolean;
   releaseBackgroundRuleAlert: () => void;
   automationCursorPosition: string;
@@ -1887,7 +1887,7 @@ export async function seedWorkbenchFixture(
       },
       filePickerCalls: [],
       backgroundRuleAlerts: [],
-      backgroundRuleAlertResult: false,
+      backgroundRuleAlertResult: "windowVisible",
       holdBackgroundRuleAlert: false,
       releaseBackgroundRuleAlert() {
         if (!releaseBackgroundAlert)

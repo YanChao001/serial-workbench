@@ -212,7 +212,7 @@ pub fn get_desktop_status(app: tauri::AppHandle) -> NativeResult<DesktopStatus> 
 pub async fn present_background_rule_alert(
     window: tauri::WebviewWindow,
     message: String,
-) -> NativeResult<bool> {
+) -> NativeResult<desktop::BackgroundAlertResult> {
     require_host_window(window.label())?;
     let instance = window
         .app_handle()
