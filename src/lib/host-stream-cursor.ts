@@ -1,6 +1,7 @@
 import {
   ContractValidationError,
   parseReply,
+  type Cursor,
   type Target,
 } from "@serial-workbench/contracts";
 import { HostRequestError } from "@serial-workbench/host-client";
@@ -28,19 +29,28 @@ export async function readNextEventSeq(
   if (
     !("kind" in reply.result) ||
     reply.result.kind !== "stream_cursor" ||
+    !sameTarget(reply.result.value.target, target)
+  )
+    throw new ContractValidationError("Stream cursor target changed");
+  return nextEventSeq(connection, target, reply.result.value.cursor);
+}
+
+export function nextEventSeq(
+  connection: HostConnection,
+  target: Target,
+  cursor: Cursor,
+) {
+  if (
     target.kind !== "session" ||
-    !sameTarget(reply.result.value.target, target) ||
     connection.attachment.hostId !== target.hostId ||
-    reply.result.value.cursor.hostId !== target.hostId ||
-    reply.result.value.cursor.instanceEpoch !==
-      connection.attachment.instanceEpoch ||
-    reply.result.value.cursor.scopeId !==
-      ["raw", target.sessionId, target.sessionEpoch].join(":")
+    cursor.hostId !== target.hostId ||
+    cursor.instanceEpoch !== connection.attachment.instanceEpoch ||
+    cursor.scopeId !== ["raw", target.sessionId, target.sessionEpoch].join(":")
   )
     throw new ContractValidationError(
       "Stream cursor belongs to another session",
     );
-  const next = BigInt(reply.result.value.cursor.position) + 1n;
+  const next = BigInt(cursor.position) + 1n;
   if (next > U64_MAX)
     throw new ContractValidationError("Stream cursor is exhausted");
   return String(next);

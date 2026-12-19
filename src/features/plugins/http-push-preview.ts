@@ -1,10 +1,83 @@
+import { validateCursor, type Target } from "@serial-workbench/contracts";
+import { HostRequestError } from "@serial-workbench/host-client";
+import type { HostConnection } from "@/lib/host-client";
+import { nextEventSeq } from "@/lib/host-stream-cursor";
+import { rawQuery } from "./browser-view-raw";
 import { isRecord } from "@/lib/settings-model";
 import { parseU64 } from "@/lib/u64";
 import {
+  maxBytes,
   maxEvents,
   validBatch,
   type PushBatch,
 } from "../../../packages/plugin-sdk/examples/reference-http-push/endpoint.ts";
+
+// A failed plugin operation alone cannot identify a retention gap. Recheck
+// the requested position directly against the authorized Host, without POST.
+export async function checkPushStart(
+  connection: HostConnection,
+  target: Target & { sessionId: string; sessionEpoch: string },
+  start: bigint,
+  signal: AbortSignal,
+) {
+  const { sessionId, sessionEpoch } = target;
+  try {
+    const result = await rawQuery(
+      connection,
+      "stream.read",
+      target,
+      {
+        sessionId,
+        sessionEpoch,
+        startEventSeq: String(start),
+        maxEvents: "1",
+        maxBytes: String(
+          Math.min(
+            maxBytes,
+            Number(connection.attachment.limits.maxBatchBytes),
+          ),
+        ),
+      },
+      signal,
+    );
+    signal.throwIfAborted();
+    if (result.kind !== "stream_read")
+      throw new Error("Unexpected read result");
+    const { events, nextEventSeq, hasMore } = result.value;
+    const event = events[0];
+    if (
+      events.length > 1 ||
+      BigInt(nextEventSeq) !== start + BigInt(events.length) ||
+      (!event && hasMore) ||
+      (event &&
+        (event.hostId !== target.hostId ||
+          event.instanceEpoch !== connection.attachment.instanceEpoch ||
+          event.sessionId !== sessionId ||
+          event.sessionEpoch !== sessionEpoch ||
+          BigInt(event.eventSeq) !== start))
+    )
+      throw new Error("Unexpected event at push start");
+    if (!event) return { kind: "empty" } as const;
+    return event.kind === "gap"
+      ? ({ kind: "gap" } as const)
+      : ({ kind: "available" } as const);
+  } catch (error) {
+    signal.throwIfAborted();
+    if (!(error instanceof HostRequestError) || error.code !== "CURSOR_EXPIRED")
+      throw error;
+    const details = error.details.details;
+    const oldest: unknown = details?.oldestCursor;
+    if (
+      details?.snapshotRequired !== true ||
+      !validateCursor(oldest) ||
+      details.scopeId !== oldest.scopeId
+    )
+      throw error;
+    const next = nextEventSeq(connection, target, oldest);
+    if (BigInt(next) <= start) throw error;
+    return { kind: "expired", next } as const;
+  }
+}
 
 export function retrySeconds(value: unknown) {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0)
