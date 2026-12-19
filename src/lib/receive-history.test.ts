@@ -594,6 +594,86 @@ it("reports independent display and source usage for receipts and live limit cha
   });
 });
 
+it.each([false, true])(
+  "uses the same byte policy live and frozen (whole=%s)",
+  (preferWholeRecords) => {
+    const initial = { maxRecords: 10, maxBytes: 20 };
+    const limits = { ...initial, maxBytes: 7, preferWholeRecords };
+    const items = [record(1, "hello"), record(2, "world")];
+    const live = new ReceiveHistoryBuffer(initial, { preserveSource: true });
+    live.append(items);
+    const snapshot = { display: live.items(), source: live.sourceItems() };
+    const frozen = ReceiveHistoryBuffer.resizeSnapshot(snapshot, limits);
+    expect(live.setLimits(limits)).toBe(true);
+    expect(frozen).toEqual({
+      display: live.items(),
+      source: live.sourceItems(),
+    });
+    const dropped = preferWholeRecords ? 5 : 3;
+    expect(live.usage()).toMatchObject({
+      records: preferWholeRecords ? 1 : 2,
+      sourceEvents: preferWholeRecords ? 1 : 2,
+      evictedRecords: Number(preferWholeRecords),
+      evictedSourceEvents: Number(preferWholeRecords),
+      evictedDisplayBytes: dropped,
+      evictedSourceBytes: dropped,
+    });
+    expect(live.removed.rxEnd).toBe(String(dropped));
+    expect(live.sourceRemoved.rxEnd).toBe(String(dropped));
+    expect(snapshot.source).toEqual([record(1, "hello"), record(2, "world")]);
+    expect(live.setLimits(initial)).toBe(false);
+    expect(live.sourceItems()).toEqual(frozen.source);
+  },
+);
+
+it("keeps the tail of a single oversized receive and evicts an entire merged row when the next row arrives", () => {
+  const history = new ReceiveHistoryBuffer(
+    { maxRecords: 10, maxBytes: 5, preferWholeRecords: true },
+    { preserveSource: true },
+  );
+  history.append([record(1, "abcdefgh", true)]);
+  for (const items of [history.items(), history.sourceItems()]) {
+    expect(items).toMatchObject([
+      { event: { payload: { byteStart: "3", bytesBase64: btoa("defgh") } } },
+    ]);
+  }
+  history.append([record(2, "ij", true, 8)]);
+  expect(history.usage()).toMatchObject({
+    records: 1,
+    displayBytes: 5,
+    sourceEvents: 1,
+    sourceBytes: 2,
+  });
+  history.append([record(3, "k", false, 10)]);
+  expect(history.usage()).toMatchObject({
+    records: 1,
+    displayBytes: 1,
+    evictedRecords: 1,
+    evictedDisplayBytes: 10,
+    sourceBytes: 3,
+    evictedSourceBytes: 8,
+  });
+  expect(history.items()).toMatchObject([
+    { event: { payload: { byteStart: "10", bytesBase64: btoa("k") } } },
+  ]);
+});
+
+it("bounds frozen source events even when the display already merged the receipt", () => {
+  const history = new ReceiveHistoryBuffer(
+    { maxRecords: 10, maxBytes: 20 },
+    { preserveSource: true },
+  );
+  history.append([txItem("tx_intent"), txItem("tx")]);
+  const snapshot = { display: history.items(), source: history.sourceItems() };
+  const resized = ReceiveHistoryBuffer.resizeSnapshot(snapshot, {
+    maxRecords: 10,
+    maxBytes: 6,
+  });
+  expect(resized.display).toBe(snapshot.display);
+  expect(resized.source).toEqual([txItem("tx")]);
+  expect(snapshot.source).toHaveLength(2);
+});
+
 it("publishes only valid changed limits and releases its subscriptions", () => {
   const listener = vi.fn();
   const unsubscribe = subscribeReceiveHistoryLimits(listener);
@@ -602,6 +682,14 @@ it("publishes only valid changed limits and releases its subscriptions", () => {
     expect(receiveHistoryLimits().maxRecords).toBe(5000);
     setReceiveHistoryLimits({ maxRecords: 5000, maxBytes: 4 * 1024 * 1024 });
     expect(listener).toHaveBeenCalledOnce();
+    const current = receiveHistoryLimits();
+    setReceiveHistoryLimits({ ...current, preferWholeRecords: false });
+    expect(listener).toHaveBeenCalledOnce();
+    setReceiveHistoryLimits({ ...current, preferWholeRecords: true });
+    expect(listener).toHaveBeenCalledTimes(2);
+    expect(() =>
+      parseReceiveHistory({ ...current, preferWholeRecords: "true" }),
+    ).toThrow();
     expect(() =>
       parseReceiveHistory({ maxRecords: 0, maxBytes: 1024 * 1024 }),
     ).toThrow();
@@ -613,7 +701,7 @@ it("publishes only valid changed limits and releases its subscriptions", () => {
     unsubscribe();
     setReceiveHistoryLimits(DEFAULT_RECEIVE_HISTORY);
   }
-  expect(listener).toHaveBeenCalledOnce();
+  expect(listener).toHaveBeenCalledTimes(2);
 });
 
 it.each([

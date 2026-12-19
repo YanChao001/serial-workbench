@@ -1124,6 +1124,11 @@ export const zhCN = {
   "workbench.historyRetention": "显示保留",
   "workbench.historyRecords": "最多显示记录",
   "workbench.historyCapacity": "缓存上限",
+  "workbench.historyEviction": "字节超限时",
+  "workbench.historyKeepTail": "保留尾部",
+  "workbench.historyPreferWhole": "优先整条淘汰",
+  "workbench.historyWholeHint":
+    "优先移除最早的整条显示记录或原始事件。单条接收本身超限时保留尾部。",
   "workbench.historyDisplayUsage": "显示记录",
   "workbench.historySourceUsage": "原始事件",
   "workbench.historyTrimCount": "将移除 {count} 条",

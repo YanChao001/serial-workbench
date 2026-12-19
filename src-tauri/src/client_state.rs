@@ -24,12 +24,16 @@ pub enum WindowPosition {
 pub struct ReceiveHistory {
     pub max_records: u32,
     pub max_bytes: u32,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[specta(optional)]
+    pub prefer_whole_records: bool,
 }
 impl Default for ReceiveHistory {
     fn default() -> Self {
         Self {
             max_records: 1024,
             max_bytes: 1024 * 1024,
+            prefer_whole_records: false,
         }
     }
 }
@@ -586,6 +590,12 @@ mod tests {
         value.as_object_mut().unwrap().remove("receiveHistory");
         let restored: ClientPreferences = serde_json::from_value(value).unwrap();
         assert_eq!(restored.receive_history, ReceiveHistory::default());
+        let mut history = serde_json::to_value(ReceiveHistory::default()).unwrap();
+        assert!(history.get("preferWholeRecords").is_none());
+        let legacy: ReceiveHistory = serde_json::from_value(history.clone()).unwrap();
+        assert!(!legacy.prefer_whole_records);
+        history["preferWholeRecords"] = serde_json::json!("true");
+        assert!(serde_json::from_value::<ReceiveHistory>(history).is_err());
         for (records, bytes, valid) in [
             (1, 1024 * 1024, true),
             (20000, 16 * 1024 * 1024, true),
@@ -598,6 +608,7 @@ mod tests {
             state.preferences.receive_history = ReceiveHistory {
                 max_records: records,
                 max_bytes: bytes,
+                ..ReceiveHistory::default()
             };
             assert_eq!(validate_state(&state).is_ok(), valid);
         }
@@ -626,12 +637,14 @@ mod tests {
         state.preferences.receive_history = ReceiveHistory {
             max_records: 5000,
             max_bytes: 4 * 1024 * 1024,
+            prefer_whole_records: true,
         };
         store.save("main", state, 0.into()).unwrap();
         let reopened = ClientStateStore::open(path).unwrap();
         let saved = reopened.snapshot("main").unwrap();
         assert!(!saved.state.preferences.sidebar_collapsed);
         assert_eq!(saved.state.preferences.sidebar_width, 300);
+        assert!(saved.state.preferences.receive_history.prefer_whole_records);
         assert_eq!(saved.state.preferences.receive_history.max_records, 5000);
         assert_eq!(
             saved.state.preferences.receive_history.max_bytes,
