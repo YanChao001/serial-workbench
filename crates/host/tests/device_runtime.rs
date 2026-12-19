@@ -531,6 +531,33 @@ async fn cancelled_open_and_changed_binding_configuration_never_reach_owner() {
     assert_eq!(h.probe.opens.load(Ordering::SeqCst), 0);
     h.host.shutdown().await.unwrap();
 }
+
+async fn assert_stale_tx_rejected(h: &support::Harness, old: &Target) {
+    let writes = h.write_count();
+    let stale = h
+        .host
+        .invoke(
+            &h.actor,
+            h.call(
+                old,
+                "session.tx",
+                serde_json::json!({"bytesBase64":"AQ==","writeWaitMs":"100"}),
+            ),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(stale.code, "EPOCH_MISMATCH");
+    assert_eq!(h.write_count(), writes);
+}
+
+fn same_model_replacement(original: &DeviceDescriptor) -> DeviceDescriptor {
+    let mut other = original.clone();
+    other.device_id = id("other-provider-id");
+    other.fingerprint.serial_number = Some("unit-b".into());
+    other.fingerprint.topology_path = Some("socket-b".into());
+    other
+}
+
 #[tokio::test]
 async fn reconnect_after_settled_disconnect_uses_same_session_new_epoch_and_does_not_replay_tx() {
     let h = support::Harness::new().await;
@@ -565,20 +592,7 @@ async fn reconnect_after_settled_disconnect_uses_same_session_new_epoch_and_does
     };
     await_reconnect_state(&h, &device, &new, "idle").await;
     assert_eq!(h.write_count(), 1);
-    let stale = h
-        .host
-        .invoke(
-            &h.actor,
-            h.call(
-                &old,
-                "session.tx",
-                serde_json::json!({"bytesBase64":"AQ==","writeWaitMs":"100"}),
-            ),
-        )
-        .await
-        .unwrap_err();
-    assert_eq!(stale.code, "EPOCH_MISMATCH");
-    assert_eq!(h.write_count(), 1);
+    assert_stale_tx_rejected(&h, &old).await;
     h.host.shutdown().await.unwrap();
 }
 // 首次轮询可能已经取得操作前的快照，等后续复核也完成再放行后端。
@@ -924,10 +938,7 @@ async fn delayed_reconnect_with_limit(
     stage: ReopenStage,
     max_attempts: PositiveU64,
 ) -> PendingReopen {
-    use serial_workbench_host::{Host, workspace::WorkspaceService};
-
     let mut h = support::Harness::new().await;
-    h.host.shutdown().await.unwrap();
     let gate = Arc::new(Gate::default());
     let delayed = gate.clone();
     let probe = h.probe.clone();
@@ -949,6 +960,29 @@ async fn delayed_reconnect_with_limit(
         }
         Ok(transport)
     }));
+    let (a, device, old) = open_recorded_device(&mut h, &p, max_attempts).await;
+    h.probe.read_fails.store(true, Ordering::SeqCst);
+    await_reconnect_state(&h, &device, &old, "waiting").await;
+    h.probe.read_fails.store(false, Ordering::SeqCst);
+    h.clock.advance_ms(500);
+    gate.entered().await;
+    PendingReopen {
+        h,
+        provider: p,
+        gate,
+        original: a,
+        old,
+    }
+}
+
+async fn open_recorded_device(
+    h: &mut support::Harness,
+    p: &Arc<Provider>,
+    max_attempts: PositiveU64,
+) -> (DeviceDescriptor, Target, Target) {
+    use serial_workbench_host::{Host, workspace::WorkspaceService};
+
+    h.host.shutdown().await.unwrap();
     h.host =
         Host::with_device_provider(h.store.clone(), h.auth.clone(), h.clock.clone(), p.clone())
             .await
@@ -973,20 +1007,82 @@ async fn delayed_reconnect_with_limit(
             },
         )
         .unwrap();
-    let opened = open_bound(&h, &device).await.unwrap();
-    let old = session_target(&h, &opened);
+    let opened = open_bound(h, &device).await.unwrap();
+    (a, device, session_target(h, &opened))
+}
+
+#[tokio::test]
+async fn reconnect_after_long_pause_opens_only_the_renumbered_original_and_never_replays_tx() {
+    let mut h = support::Harness::new().await;
+    let mut p = provider(&h.host_id);
+    Arc::get_mut(&mut p).unwrap().opener =
+        Some(support::scripted_opener(h.probe.clone(), h.clock.clone()));
+    let (mut original, device, old) =
+        open_recorded_device(&mut h, &p, ReconnectPolicy::default().max_attempts).await;
+    assert_eq!(
+        support::receipt(&h.send(&old).await).outcome,
+        TxOutcome::Accepted
+    );
     h.probe.read_fails.store(true, Ordering::SeqCst);
     await_reconnect_state(&h, &device, &old, "waiting").await;
     h.probe.read_fails.store(false, Ordering::SeqCst);
-    h.clock.advance_ms(500);
-    gate.entered().await;
-    PendingReopen {
-        h,
-        provider: p,
-        gate,
-        original: a,
-        old,
-    }
+
+    // 只推进单调时钟。恢复时先看到同型号的 B，原设备 A 尚未出现。
+    let other = same_model_replacement(&original);
+    *p.devices.lock().unwrap() = Ok(vec![other.clone()]);
+    let devices = h.host.devices();
+    devices.refresh().await.unwrap();
+    let scan = Arc::new(Gate::default());
+    *p.publish_gate.lock().unwrap() = Some(scan.clone());
+    h.clock.advance_ms(8 * 60 * 60 * 1000);
+    scan.entered().await;
+    scan.release();
+    let missing = devices.refresh().await.unwrap();
+    assert!(
+        missing
+            .devices
+            .iter()
+            .any(|d| d.system_name == "COM42" && d.device_id != device.id)
+    );
+    assert!(!missing.devices.iter().any(|d| d.device_id == device.id));
+    let disconnected = devices.snapshot(&old).await.unwrap();
+    assert_eq!(disconnected.state, SessionState::Disconnected);
+    assert_eq!(disconnected.reconnect.unwrap().attempts, U64::from(0));
+    assert_eq!(p.opens.lock().unwrap().len(), 1);
+
+    original.system_name = "COM43".into();
+    original.device_id = id("provider-temporary-id");
+    *p.devices.lock().unwrap() = Ok(vec![other, original.clone()]);
+    devices.refresh().await.unwrap();
+    let next = Target {
+        session_epoch: Some(old.session_epoch.unwrap().checked_next().unwrap()),
+        ..old.clone()
+    };
+    await_reconnect_state(&h, &device, &next, "idle").await;
+    let reopened = devices.snapshot(&next).await.unwrap();
+    assert_eq!(reopened.device_id, device.id);
+    assert_eq!(reopened.state, SessionState::Open);
+    let opens = p.opens.lock().unwrap().clone();
+    assert_eq!(opens.len(), 2);
+    assert_eq!(opens[0].system_name, "COM42");
+    assert_eq!(opens[1].system_name, "COM43");
+    assert!(opens.iter().all(|d| d.fingerprint == original.fingerprint));
+    assert_eq!(h.write_count(), 1);
+    assert_stale_tx_rejected(&h, &old).await;
+    let fresh = h
+        .invoke(h.call(
+            &next,
+            "session.tx",
+            serde_json::json!({"bytesBase64":"AP8=","writeWaitMs":"100"}),
+        ))
+        .await;
+    assert_eq!(
+        support::receipt(&h.wait(&fresh.operation_id).await).outcome,
+        TxOutcome::Accepted
+    );
+    assert_eq!(h.write_count(), 2);
+    assert_eq!(h.probe.writes.lock().unwrap()[1].1, [0, 255]);
+    h.host.shutdown().await.unwrap();
 }
 
 impl PendingReopen {
@@ -1135,10 +1231,7 @@ async fn move_port_during_reopen(f: &PendingReopen, restore_original: bool) {
         {
             let mut directory = f.provider.devices.lock().unwrap();
             let ports = directory.as_mut().unwrap();
-            let mut b = ports[0].clone();
-            b.device_id = id("other-provider-id");
-            b.fingerprint.serial_number = Some("unit-b".into());
-            b.fingerprint.topology_path = Some("socket-b".into());
+            let b = same_model_replacement(&ports[0]);
             ports[0].system_name = "COM43".into();
             ports.push(b);
         }
@@ -1593,10 +1686,7 @@ async fn settled_rx_failure_with_old_queued_tx_reconnects_without_replaying_queu
     let before = read_rx(&h, &target, "YmVmb3Jl").await;
     // 同型号的另一只适配器占用旧端口，原设备带着同一份身份依据换号回来。
     let mut original = provider.devices.lock().unwrap().as_ref().unwrap()[0].clone();
-    let mut replacement = original.clone();
-    replacement.device_id = id("replacement");
-    replacement.fingerprint.serial_number = Some("unit-b".into());
-    replacement.fingerprint.topology_path = Some("socket-b".into());
+    let replacement = same_model_replacement(&original);
     *provider.devices.lock().unwrap() = Ok(vec![replacement.clone()]);
     runtime.refresh().await.unwrap();
     original.system_name = "COM43".into();
