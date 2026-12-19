@@ -4760,7 +4760,9 @@ export function WorkspaceLayout({
                   : undefined,
                 selectedViewId: isCapture ? undefined : selectedTab?.id,
                 workspaceChart:
-                  dialog === "framing" && !isCapture && selectedTab
+                  (dialog === "framing" || dialog === "ruleTrigger") &&
+                  !isCapture &&
+                  selectedTab
                     ? savedWorkspace?.views.find(
                         (view) => view.id === selectedTab.id,
                       )?.chart

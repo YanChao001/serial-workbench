@@ -3060,6 +3060,20 @@ export const en = {
   "ruleTrigger.plan":
     "Condition {condition} · Effect {effect} · Observe for {ms} ms",
   "ruleTrigger.regex": "UTF-8 line pattern",
+  "ruleTrigger.chart": "Create a notification from a workspace chart",
+  "ruleTrigger.chartHint":
+    "Uses the saved field definition ({bytes} B per frame). Arm at a frame boundary. The independent task stops on the first match or after 30 seconds.",
+  "ruleTrigger.chartField": "Monitored field",
+  "ruleTrigger.chartDirection": "Comparison",
+  "ruleTrigger.atLeast": "≥ At least",
+  "ruleTrigger.atMost": "≤ At most",
+  "ruleTrigger.chartThreshold": "Decoded threshold",
+  "ruleTrigger.invalidThreshold":
+    "Enter a decimal with up to 18 fractional digits.",
+  "ruleTrigger.chartInvalid": "Check the saved field binding in the workspace.",
+  "ruleTrigger.chartTooLong":
+    "The rule is too long. Shorten the field definition.",
+  "ruleTrigger.createNotification": "Create notification draft",
   "ruleTrigger.field": "Fixed-frame field",
   "ruleTrigger.hex": "Exact HEX request",
   "ruleTrigger.hexBoundary":
