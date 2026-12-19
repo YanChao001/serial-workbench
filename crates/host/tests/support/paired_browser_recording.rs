@@ -14,6 +14,7 @@ pub(super) struct Recording {
     live: ObjectRef,
     baseline: HostMetrics,
     active: HostMetrics,
+    pub(super) sequence_bytes: Option<usize>,
 }
 
 pub(super) async fn metrics(f: &Fixture, control: &HostClient) -> HostMetrics {
@@ -99,6 +100,7 @@ pub(super) async fn start(f: &Fixture, target: &Target, control: &HostClient) ->
         live,
         baseline,
         active,
+        sequence_bytes: None,
     }
 }
 
@@ -330,20 +332,34 @@ impl Recording {
             after.capture_queue.used_bytes,
             self.baseline.capture_queue.used_bytes
         );
-        let (count, bytes, digest) =
-            rx_recording::verify(self.path.clone(), target, &owner.summary.watermarks).await;
-        (
-            json!({
-                "watermarks":owner.summary.watermarks,
-                "rxBytes":bytes, "rawSha256":digest,
-                "stopAdmissionUs":admission_us, "stopTerminalUs":stop_us,"ownerTerminalUs":owner_us,
-                "before":budgets(&self.baseline),"captureOnly":budgets(&self.active),
-                "afterStop":budgets(&after)
-            }),
-            after,
-            count,
-            finished,
-        )
+        let watermarks = &owner.summary.watermarks;
+        let ((count, bytes, digest), sequence) = if let Some(length) = self.sequence_bytes {
+            let (result, audit) = rx_recording::verify_with(
+                self.path.clone(),
+                target,
+                watermarks,
+                sequence_audit::SequenceAudit::new(length),
+                sequence_audit::SequenceAudit::observe,
+            )
+            .await;
+            (result, Some(audit.report()))
+        } else {
+            (
+                rx_recording::verify(self.path.clone(), target, watermarks).await,
+                None,
+            )
+        };
+        let mut receipt = json!({
+            "watermarks":owner.summary.watermarks,
+            "rxBytes":bytes, "rawSha256":digest,
+            "stopAdmissionUs":admission_us, "stopTerminalUs":stop_us,"ownerTerminalUs":owner_us,
+            "before":budgets(&self.baseline),"captureOnly":budgets(&self.active),
+            "afterStop":budgets(&after)
+        });
+        if let Some(sequence) = sequence {
+            receipt["sequence"] = sequence;
+        }
+        (receipt, after, count, finished)
     }
 
     pub(super) async fn after_exit(&self, f: &Fixture, control: &HostClient) -> serde_json::Value {

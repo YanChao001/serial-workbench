@@ -1,4 +1,5 @@
 use super::*;
+use sequence_audit::SequenceAudit;
 use sha2::{Digest, Sha256};
 use std::sync::{LazyLock, OnceLock, mpsc::TrySendError};
 
@@ -249,6 +250,23 @@ async fn capture_control(f: &Fixture) -> HostClient {
     HostClient::connect(options).await.unwrap()
 }
 
+fn first_difference(source: &[u8], offset: usize, bytes: &[u8]) -> Option<usize> {
+    if source.get(offset..offset + bytes.len()) == Some(bytes) {
+        return None;
+    }
+    bytes
+        .iter()
+        .enumerate()
+        .find_map(|(i, byte)| (source.get(offset + i) != Some(byte)).then_some(offset + i))
+}
+
+#[test]
+fn raw_difference_uses_absolute_offsets_including_extra_bytes() {
+    assert_eq!(first_difference(b"1234", 2, b"34"), None);
+    assert_eq!(first_difference(b"1234", 2, b"35"), Some(3));
+    assert_eq!(first_difference(b"1234", 2, b"345"), Some(4));
+}
+
 async fn measure(
     f: &Fixture,
     peer: PeerInput,
@@ -257,9 +275,15 @@ async fn measure(
 ) -> serde_json::Value {
     let source = &SOURCE[..size * CHUNKS];
     let digest = format!("{:x}", Sha256::digest(source));
+    let mut input = SequenceAudit::new(source.len());
+    input.observe(source);
+    let mut received = SequenceAudit::new(source.len());
+    let mut mismatch = None;
+    let mut position = RawPosition::default();
     let target = open_bound_serial(f).await;
     let control = capture_control(f).await;
-    let capture = recording::start(f, &target, &control).await;
+    let mut capture = recording::start(f, &target, &control).await;
+    capture.sequence_bytes = Some(source.len());
     let raw = f.client.connect_raw().await.unwrap();
     let producer_trace = trace.clone();
     let start = Instant::now();
@@ -335,10 +359,22 @@ async fn measure(
     let (sent, counters, raw_digest) = tokio::join!(
         async { producer.await.unwrap() },
         receive::observe(f, &target, start, source.len()),
-        read_raw(&f.client, &target, &raw, source, async |_, _| {}),
+        position.read_checked(
+            &f.client,
+            &target,
+            &raw,
+            source.len(),
+            |offset, bytes| {
+                received.observe(bytes);
+                if mismatch.is_none() {
+                    mismatch = first_difference(source, offset, bytes);
+                }
+            },
+            async |_, _, _| {}
+        ),
     );
     let (elapsed, late, full, wake, first_full) = sent;
-    assert_eq!(digest, raw_digest);
+    // 内容差异等独立封存读回后再判定，避免丢掉故障发生在哪一段的证据。
     let first_full = first_full.map(|(index, late, gap, wait)| {
         json!({
             "batch": index, "wakeLateUs": late.as_micros(),
@@ -353,6 +389,8 @@ async fn measure(
         "cadenceMet": full == 0 && late < PERIOD,
         "maxLateUs": late.as_micros(), "maxWakeLateUs": wake.as_micros(),
         "peerRead": trace.summary(),
+        "sourceSequence": input.report(), "rawSequence": received.report(),
+        "firstMismatchByte": mismatch, "sourceSha256": digest,
         "firstFullSlot": first_full, "rawSha256": raw_digest,
         "receivedBytes": counters["rxBytes"],
         "controlSamples": counters["control"].as_array().unwrap().len(),
@@ -361,7 +399,13 @@ async fn measure(
     // 录制意外终止时，仍保留已完成的供数与 Raw 核对，不把它算作封存成功。
     println!("controlled_source_rate {receipt}");
     let (sealed, _) = capture.stop_and_verify(f, &target, &control, CHUNKS).await;
+    println!("controlled_recording_sequence {}", sealed["sequence"]);
+    assert_eq!(mismatch, None);
+    assert_eq!(digest, raw_digest);
     assert_eq!(sealed["rawSha256"], digest);
+    assert_eq!(receipt["sourceSequence"]["intact"], true);
+    assert_eq!(receipt["rawSequence"], receipt["sourceSequence"]);
+    assert_eq!(sealed["sequence"], receipt["sourceSequence"]);
     assert_eq!(sealed["rxBytes"], source.len());
     drop(raw);
     receipt["afterRelease"] = capture.after_exit(f, &control).await;
@@ -428,13 +472,38 @@ impl RawPosition {
         target: &Target,
         raw: &RawConnection,
         expected: &[u8],
+        observe: impl AsyncFnMut(u64, usize, &str),
+    ) -> String {
+        self.read_checked(
+            client,
+            target,
+            raw,
+            expected.len(),
+            |offset, bytes| {
+                assert!(
+                    expected.get(offset..offset + bytes.len()) == Some(bytes),
+                    "Unexpected RX data at {offset}"
+                );
+            },
+            observe,
+        )
+        .await
+    }
+
+    async fn read_checked(
+        &mut self,
+        client: &HostClient,
+        target: &Target,
+        raw: &RawConnection,
+        expected_len: usize,
+        mut check: impl FnMut(usize, &[u8]),
         mut observe: impl AsyncFnMut(u64, usize, &str),
     ) -> String {
         let base = self.offset;
         let mut offset = 0;
         let mut event_seq = self.seq;
         let mut digest = Sha256::new();
-        while offset < expected.len() {
+        while offset < expected_len {
             let RpcResult::Query(QueryResult::StreamRead(page)) = success(
                 raw.request(raw_page(client, target, event_seq))
                     .await
@@ -453,10 +522,7 @@ impl RawPosition {
                         assert_eq!(rx.byte_start.get(), (base + offset) as u64);
                         let end = offset + bytes.len();
                         assert_eq!(rx.byte_end.get(), (base + end) as u64);
-                        assert!(
-                            bytes == expected[offset..end],
-                            "Unexpected RX data at {offset}"
-                        );
+                        check(offset, &bytes);
                         digest.update(bytes);
                         offset = end;
                         observe(event.event_seq.get(), base + end, rx.bytes_base64.as_str()).await;
@@ -465,7 +531,7 @@ impl RawPosition {
                     _ => {}
                 }
             }
-            if !page.has_more && offset < expected.len() {
+            if !page.has_more && offset < expected_len {
                 tokio::time::sleep(PERIOD).await;
             }
         }

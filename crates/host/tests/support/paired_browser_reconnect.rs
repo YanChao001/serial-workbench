@@ -19,6 +19,8 @@ mod ipc;
 mod receive;
 #[path = "paired_browser_recording.rs"]
 mod recording;
+#[path = "sequence_audit.rs"]
+mod sequence_audit;
 
 #[derive(Clone, Copy)]
 enum Scenario {
