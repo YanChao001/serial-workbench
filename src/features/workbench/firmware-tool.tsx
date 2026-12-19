@@ -25,6 +25,9 @@ import {
 } from "./firmware-fields";
 import {
   firmwareSelectionForTarget,
+  duplicateToolLabels,
+  toolIdentity,
+  toolLabel,
   type SerialFirmwareSelection,
 } from "./firmware-selection";
 import { FirmwareReview } from "./firmware-review";
@@ -274,11 +277,7 @@ function recipeKey(
 }
 
 function recipeName({ packageId, recipeId }: SerialToolRecipeSummary) {
-  return packageId + " / " + recipeId.slice(packageId.length + 1);
-}
-
-function toolLabel(recipe: SerialToolRecipeSummary) {
-  return recipe.displayName + " " + recipe.toolVersion;
+  return toolIdentity(packageId, recipeId);
 }
 
 function FirmwareForm({
@@ -397,11 +396,7 @@ function FirmwareForm({
       </div>
     );
 
-  const counts = new Map<string, number>();
-  for (const item of list.recipes) {
-    const name = toolLabel(item);
-    counts.set(name, (counts.get(name) ?? 0) + 1);
-  }
+  const duplicates = duplicateToolLabels(list.recipes);
   return (
     <div className="grid min-w-0 gap-3">
       <div className="workbench-form-fields">
@@ -432,8 +427,7 @@ function FirmwareForm({
               {list.recipes.map((item) => (
                 <SelectItem key={recipeKey(item)} value={recipeKey(item)}>
                   {toolLabel(item)}
-                  {counts.get(toolLabel(item)) !== 1 &&
-                    " · " + recipeName(item)}
+                  {duplicates.has(toolLabel(item)) && " · " + recipeName(item)}
                 </SelectItem>
               ))}
             </SelectContent>

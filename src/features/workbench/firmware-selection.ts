@@ -23,6 +23,46 @@ export type FirmwareProfileSelection = Pick<
   "packageId" | "probeId"
 >;
 
+type ToolSummary = { displayName: string; toolVersion: string };
+
+export function toolLabel(tool: ToolSummary) {
+  return tool.displayName + " " + tool.toolVersion;
+}
+
+export function toolIdentity(packageId: string, id: string) {
+  const local = id.startsWith(packageId + ".")
+    ? id.slice(packageId.length + 1)
+    : id;
+  return packageId + " / " + local;
+}
+
+export function duplicateToolLabels(tools: readonly ToolSummary[]) {
+  const seen = new Set<string>();
+  const duplicates = new Set<string>();
+  for (const tool of tools) {
+    const label = toolLabel(tool);
+    if (seen.has(label)) duplicates.add(label);
+    seen.add(label);
+  }
+  return duplicates;
+}
+
+export function profileKey(probe: FirmwareProfileSelection) {
+  return JSON.stringify([probe.packageId, probe.probeId]);
+}
+
+// undefined 是首次加载，空值表示工具已移除，必须由操作者重新选择。
+export function refreshedProfileKey(
+  previous: string | undefined,
+  profiles: readonly { probe: FirmwareProfileSelection }[],
+) {
+  if (previous === undefined)
+    return profiles[0] && profileKey(profiles[0].probe);
+  return profiles.some(({ probe }) => profileKey(probe) === previous)
+    ? previous
+    : "";
+}
+
 type FirmwareSelection =
   | ({ kind: "serial" } & SerialFirmwareSelection)
   | ({ kind: "dfu" | "openocd" } & FirmwareProfileSelection);

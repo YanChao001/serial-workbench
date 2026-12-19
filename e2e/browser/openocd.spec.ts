@@ -7,6 +7,7 @@ import type {
   Operation,
   Target,
 } from "@serial-workbench/contracts";
+import { en } from "../../src/i18n/en";
 import { operation } from "../../src/features/workbench/test-fixtures";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
@@ -74,6 +75,7 @@ type Fixture = {
   submissions: { requestId: string; params: OpenOcdFlashParams }[];
   cancels: number;
   finish: boolean;
+  removedProbeId?: string;
   releaseChip?: () => void;
 };
 
@@ -149,22 +151,26 @@ for (const terminal of ["succeeded", "cancelled", "unknown"] as const) {
             }
             switch (command) {
               case "host_open_ocd_profiles":
-                return profiles;
+                return {
+                  profiles: profiles.profiles.filter(
+                    ({ probe }) => probe.probeId !== data.removedProbeId,
+                  ),
+                };
               case "host_open_ocd_adapters":
+                data.scans += 1;
                 check(
                   JSON.stringify(args.params) ===
                     JSON.stringify(profiles.profiles[narrow ? 1 : 0]!.probe),
                 );
-                data.scans += 1;
                 return {
                   installRevision: "9",
                   adapters: [chip.adapter],
                   inaccessible: !narrow && data.scans === 1,
                 };
               case "host_open_ocd_target": {
+                data.inspections += 1;
                 const selection = args.params as { adapter: OpenOcdAdapter };
                 check(selection.adapter.instanceId === chip.adapter.instanceId);
-                data.inspections += 1;
                 if (narrow && data.inspections === 1) {
                   await new Promise<void>((resolve) => {
                     data.releaseChip = resolve;
@@ -340,6 +346,12 @@ for (const terminal of ["succeeded", "cancelled", "unknown"] as const) {
         confirm.getByText("[0x08000000, 0x08020000)", { exact: true }),
       ).toBeVisible();
       await expect(confirm.getByText(/PCIROOT/)).toContainText(chip.siliconUid);
+      const suffix = narrow ? "stlink-v2-1.second" : "stlink-v2-1";
+      await expect(
+        confirm.getByText(`${selectedLabel} · ${probe.packageId} / ${suffix}`, {
+          exact: true,
+        }),
+      ).toBeVisible();
       await expect(confirm.getByText(/65537/)).toBeVisible();
       await expect(confirm).toHaveCSS("opacity", "1");
       await page.screenshot({
@@ -416,6 +428,42 @@ for (const terminal of ["succeeded", "cancelled", "unknown"] as const) {
       await expect(target).toBeDisabled();
       await expect(choose).toHaveCount(0);
       await page.screenshot({ path: info.outputPath("openocd-receipt.png") });
+
+      if (terminal !== "succeeded") return;
+      await page.evaluate((id) => {
+        (Reflect.get(window, "openOcdFixture") as Fixture).removedProbeId = id;
+      }, probe.probeId);
+      await panel
+        .getByRole("button", {
+          name: en["workbench.firmware.refresh"],
+          exact: true,
+        })
+        .press("Enter");
+      const warning = panel.getByText(en["workbench.firmware.reselect"]);
+      await expect(warning).toBeVisible();
+      const replacement = profiles.profiles[1]!;
+      const replacementLabel = `${replacement.displayName} ${replacement.toolVersion}`;
+      await expect(flashTool).not.toContainText(replacementLabel);
+      await expect(scan).toHaveCount(0);
+      await expect(review).toHaveCount(0);
+      await warning.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: info.outputPath("openocd-reselect.png") });
+      await flashTool.press("Enter");
+      await page.getByRole("option", { name: replacementLabel }).click();
+      await expect(warning).toHaveCount(0);
+      await expect(flashTool).toContainText(replacementLabel);
+      await expect(scan).toBeEnabled();
+      await expect(target).toBeDisabled();
+      await expect(choose).toHaveCount(0);
+      expect(
+        await page.evaluate(() => {
+          const { scans, inspections, submissions } = Reflect.get(
+            window,
+            "openOcdFixture",
+          ) as Fixture;
+          return { scans, inspections, submissions };
+        }),
+      ).toEqual({ scans: 2, inspections: 1, submissions: requests });
     },
   );
 }

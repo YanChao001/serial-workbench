@@ -29,7 +29,14 @@ import type { Translate } from "@/i18n/translate";
 import { nativeErrorCode } from "@/lib/native-error";
 import { chooseFileResource, type SelectedFileResource } from "@/lib/tauri";
 import { WorkbenchFileField } from "./workbench-file-field";
-import type { FirmwareProfileSelection } from "./firmware-selection";
+import {
+  duplicateToolLabels,
+  profileKey,
+  refreshedProfileKey,
+  toolIdentity,
+  toolLabel,
+  type FirmwareProfileSelection,
+} from "./firmware-selection";
 
 type FirmwareProfile = {
   probe: FirmwareProfileSelection;
@@ -37,8 +44,9 @@ type FirmwareProfile = {
   toolVersion: string;
 };
 
-function profileKey(probe: FirmwareProfileSelection) {
-  return JSON.stringify([probe.packageId, probe.probeId]);
+export function profileLabel(profile: FirmwareProfile) {
+  const { packageId, probeId } = profile.probe;
+  return toolLabel(profile) + " · " + toolIdentity(packageId, probeId);
 }
 
 export function FirmwareProfiles<Profile extends FirmwareProfile>({
@@ -69,7 +77,7 @@ export function FirmwareProfiles<Profile extends FirmwareProfile>({
     { value: Profile[] } | { error: string }
   >();
   const [selected, setSelected] = useState(
-    initialSelection ? profileKey(initialSelection) : "",
+    initialSelection ? profileKey(initialSelection) : undefined,
   );
   const host: Target = { hostId, kind: "host", id: hostId };
 
@@ -77,7 +85,9 @@ export function FirmwareProfiles<Profile extends FirmwareProfile>({
     let expired = false;
     void load(generation, { hostId, kind: "host", id: hostId })
       .then(({ profiles }) => {
-        if (!expired) setProfiles({ value: profiles });
+        if (expired) return;
+        setSelected((previous) => refreshedProfileKey(previous, profiles));
+        setProfiles({ value: profiles });
       })
       .catch((error: unknown) => {
         if (!expired)
@@ -121,9 +131,9 @@ export function FirmwareProfiles<Profile extends FirmwareProfile>({
   }
 
   const list = profiles.value;
-  const current =
-    list.find((item) => profileKey(item.probe) === selected) ?? list[0];
-  if (!current)
+  const current = list.find((item) => profileKey(item.probe) === selected);
+  const duplicates = duplicateToolLabels(list);
+  if (!list.length)
     return (
       <div className="grid gap-2">
         <p role="status">{empty}</p>
@@ -141,9 +151,18 @@ export function FirmwareProfiles<Profile extends FirmwareProfile>({
       <div className="grid min-w-0 items-end gap-2 @sm:grid-cols-[minmax(0,1fr)_8.5rem]">
         <div className="grid min-w-0 gap-1">
           <label htmlFor={id}>{t("workbench.firmware.recipe")}</label>
-          <Select value={profileKey(current.probe)} onValueChange={setSelected}>
-            <SelectTrigger id={id} className="w-full">
-              <SelectValue />
+          <Select
+            value={selected ?? ""}
+            onValueChange={(key) => {
+              if (key) setSelected(key);
+            }}
+          >
+            <SelectTrigger
+              id={id}
+              className="w-full"
+              aria-describedby={!current ? id + "-unavailable" : undefined}
+            >
+              <SelectValue placeholder="—" />
             </SelectTrigger>
             <SelectContent>
               {list.map((item) => (
@@ -151,7 +170,9 @@ export function FirmwareProfiles<Profile extends FirmwareProfile>({
                   key={profileKey(item.probe)}
                   value={profileKey(item.probe)}
                 >
-                  {item.displayName} {item.toolVersion}
+                  {duplicates.has(toolLabel(item))
+                    ? profileLabel(item)
+                    : toolLabel(item)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -159,7 +180,13 @@ export function FirmwareProfiles<Profile extends FirmwareProfile>({
         </div>
         {refresh}
       </div>
-      {children(current, host)}
+      {current ? (
+        children(current, host)
+      ) : (
+        <p role="status" id={id + "-unavailable"}>
+          {t("workbench.firmware.reselect")}
+        </p>
+      )}
     </div>
   );
 }
@@ -195,10 +222,14 @@ export function useFirmwareFile(generation: string, hostId: string) {
     setPickError(undefined);
     try {
       const selected = await chooseFileResource("source", generation);
-      if (open.current && selected && selected.reference.hostId === hostId)
-        setFile(selected);
+      if (!open.current || !selected) return;
+      if (selected.reference.hostId !== hostId) throw { code: "HOST_MISMATCH" };
+      setFile(selected);
     } catch (error: unknown) {
-      if (open.current) setPickError(nativeErrorCode(error) ?? "INTERNAL");
+      const code = nativeErrorCode(error);
+      if (!open.current || code === "USER_CANCELLED") return;
+      setFile(undefined);
+      setPickError(code ?? "INTERNAL");
     } finally {
       picker.current = false;
       if (open.current) setPicking(false);
@@ -236,6 +267,7 @@ export function FirmwareFilePicker({
 export function FirmwareConfirmation({
   t,
   description,
+  tool,
   fileLabel,
   range,
   trigger,
@@ -244,6 +276,7 @@ export function FirmwareConfirmation({
 }: {
   t: Translate;
   description: string;
+  tool?: string;
   fileLabel: string;
   range: string;
   trigger: RefObject<HTMLButtonElement | null>;
@@ -270,6 +303,7 @@ export function FirmwareConfirmation({
           </DialogDescription>
         </DialogHeader>
         <div className="grid min-w-0 gap-1 wrap-anywhere">
+          {tool && <p>{tool}</p>}
           <p>{fileLabel}</p>
           <p>
             <code>{range}</code>

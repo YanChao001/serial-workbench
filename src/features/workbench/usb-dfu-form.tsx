@@ -10,6 +10,7 @@ import type { Translate } from "@/i18n/translate";
 import { hostUsbDfuProfiles, hostUsbDfuTargets } from "@/lib/tauri";
 import {
   FirmwareProfiles,
+  profileLabel,
   formatFlashAddress,
   readFlashAddress,
   useFirmwareFile,
@@ -253,6 +254,7 @@ function UsbDfuSelection({
           </div>
           <FirmwareReview
             t={t}
+            tool={profileLabel(recipe)}
             filePicker={filePicker}
             address={{
               label: t("workbench.firmware.dfuAddress"),

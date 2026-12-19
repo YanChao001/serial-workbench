@@ -21,6 +21,7 @@ type Props = {
   addressDigits?: number;
   invalidRange: string;
   description: string;
+  tool?: string;
   includeFileLength?: boolean;
   start: () => void;
 };
@@ -33,6 +34,7 @@ export function FirmwareReview({
   addressDigits,
   invalidRange,
   description,
+  tool,
   includeFileLength,
   start,
 }: Props) {
@@ -88,6 +90,7 @@ export function FirmwareReview({
         <FirmwareConfirmation
           t={t}
           description={description}
+          tool={tool}
           fileLabel={
             includeFileLength
               ? t("workbench.firmware.dfuFileLength", {

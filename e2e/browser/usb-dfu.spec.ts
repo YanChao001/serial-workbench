@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import type {
   Operation,
   Target,
@@ -8,6 +8,7 @@ import type {
 } from "@serial-workbench/contracts";
 import manifest from "../../packages/plugin-sdk/examples/reference-dfu-util/manifest.json" with { type: "json" };
 import { operation } from "../../src/features/workbench/test-fixtures";
+import { en } from "../../src/i18n/en";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
 const hostId = "workbench-gui-host";
@@ -47,6 +48,98 @@ const device: UsbDfuTarget = {
   alternateName: "@Internal Flash  /0x08000000/04*016Kg,01*064Kg,07*128Kg",
   serialNumber: "306E2D5E3137",
 };
+
+async function openFirmware(
+  page: Page,
+  label: (zh: string, en: string) => string,
+) {
+  const menu = page.getByRole("button", {
+    name: label("工作区菜单", "Workspace menu"),
+  });
+  await menu.press("ArrowDown");
+  const title = label("文件传输", "File transfer");
+  await page.getByRole("menuitem", { name: title, exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: title, exact: true });
+  const tab = label("固件", "Firmware");
+  await dialog.getByRole("tab", { name: tab }).click();
+  return dialog.getByRole("tabpanel", { name: tab });
+}
+
+test("USB DFU preserves tool identity on reorder and requires reselection after removal", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, { sidebarCollapsed: true });
+  await page.goto("./#/");
+  const tools = [profile, { ...other, displayName: profile.displayName }];
+  const fixture = await page.evaluateHandle((tools) => {
+    const api = Reflect.get(window, "__TAURI_INTERNALS__") as {
+      invoke(command: string, args?: Record<string, unknown>): Promise<unknown>;
+    };
+    const original = api.invoke.bind(api);
+    const scans: unknown[] = [];
+    const state = { tools, scans };
+    api.invoke = async (command, args) => {
+      if (command === "host_usb_dfu_profiles")
+        return { profiles: [...state.tools] };
+      if (command === "host_usb_dfu_targets") {
+        scans.push(args?.params);
+        return { installRevision: "9", targets: [], inaccessible: false };
+      }
+      return original(command, args);
+    };
+    return state;
+  }, tools);
+  const panel = await openFirmware(page, (_, english) => english);
+  const tool = panel.getByRole("combobox", { name: "Flash tool" });
+  const scan = panel.getByRole("button", { name: "Scan USB" });
+  const refresh = panel.getByRole("button", { name: "Refresh", exact: true });
+  const prefix = `${profile.displayName} ${profile.toolVersion} · `;
+  const first = prefix + "swb.reference.dfu-util / stm32-rom";
+  const second = prefix + "swb.test.usb-dfu / flash";
+  async function reorder(expected: string[]) {
+    await fixture.evaluate((state) => {
+      state.tools.reverse();
+    });
+    await refresh.click();
+    await tool.click();
+    await expect(page.getByRole("option")).toHaveText(expected);
+    await page.keyboard.press("Escape");
+    await expect(tool).toBeFocused();
+  }
+
+  await expect(tool).toHaveText(first);
+  await reorder([second, first]);
+  await expect(tool).toHaveText(first);
+  await tool.click();
+  await expect(page.getByRole("listbox")).toBeVisible();
+  await page.screenshot({ path: info.outputPath("dfu-matching-tools.png") });
+  await page.getByRole("option", { name: second, exact: true }).click();
+  await expect(tool).toHaveText(second);
+  await reorder([first, second]);
+  await expect(tool).toHaveText(second);
+
+  await fixture.evaluate((state) => {
+    state.tools.pop();
+  });
+  await refresh.click();
+  const warning = panel.getByRole("status").filter({
+    hasText: en["workbench.firmware.reselect"],
+  });
+  await expect(warning).toBeVisible();
+  await expect(tool).toHaveText("—");
+  await expect(scan).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath("dfu-reselect.png") });
+  await tool.click();
+  await page.getByRole("option", { name: profile.displayName }).click();
+  await expect(warning).toHaveCount(0);
+  await expect(scan).toBeEnabled();
+  expect(await fixture.evaluate((state) => state.scans)).toEqual([]);
+  await scan.click();
+  await expect
+    .poll(() => fixture.evaluate((state) => state.scans))
+    .toEqual([profile.probe]);
+  await fixture.dispose();
+});
 
 for (const terminal of ["succeeded", "cancelled", "unknown"] as const) {
   const narrow = terminal === "cancelled";
@@ -215,16 +308,7 @@ for (const terminal of ["succeeded", "cancelled", "unknown"] as const) {
           expectedHost: hostId,
         },
       );
-      const menu = page.getByRole("button", {
-        name: label("工作区菜单", "Workspace menu"),
-      });
-      await menu.press("ArrowDown");
-      const title = label("文件传输", "File transfer");
-      await page.getByRole("menuitem", { name: title, exact: true }).click();
-      const dialog = page.getByRole("dialog", { name: title, exact: true });
-      const tab = label("固件", "Firmware");
-      await dialog.getByRole("tab", { name: tab }).click();
-      const panel = dialog.getByRole("tabpanel", { name: tab });
+      const panel = await openFirmware(page, label);
       const scan = panel.getByRole("button", {
         name: label("扫描 USB", "Scan USB"),
       });
