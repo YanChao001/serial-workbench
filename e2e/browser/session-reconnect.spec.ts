@@ -344,10 +344,22 @@ test("same-device recovery keeps prior traffic read-only and sends only explicit
   await send.click();
   const first = ["session", "1", "U1RBVFVTPw=="];
   await expect.poll(() => writes(page)).toEqual([first]);
+  const gap = {
+    kind: "reader_gap",
+    gap: {
+      hostId: device.hostId,
+      instanceEpoch: "1",
+      sessionId: "session",
+      sessionEpoch: "1",
+      reason: "reader_overflow",
+      missingEventRange: { start: "4", end: "5" },
+      missingByteRanges: [],
+    },
+  } satisfies StreamItem;
   expect(
     await page.evaluate<number, unknown[]>(
       (items) => window.workbenchFixture.emitRaw(items),
-      workbenchStreamItems(),
+      [...workbenchStreamItems(), gap],
     ),
   ).toBe(1);
   const log = page.getByRole("log");
@@ -357,7 +369,7 @@ test("same-device recovery keeps prior traffic read-only and sends only explicit
     event: {
       ...rxSource(),
       kind: "rx",
-      eventSeq: "4",
+      eventSeq: "5",
       payload: { bytesBase64: "TEFURQ==", byteStart: "4", byteEnd: "8" },
     },
   } satisfies StreamItem;
@@ -435,9 +447,29 @@ test("same-device recovery keeps prior traffic read-only and sends only explicit
   await expect(
     dialog.getByRole("button", { name: "Send", exact: true }),
   ).toHaveCount(0);
+  const exportRx = dialog.getByRole("button", {
+    name: "Export previous RX",
+    exact: true,
+  });
+  await expect(exportRx).toBeEnabled();
+  await dialog.screenshot({ path: test.info().outputPath("previous-rx.png") });
+  await exportRx.click();
+  const savedFiles = () =>
+    page.evaluate(() => window.workbenchFixture.savedTextExports);
+  await expect.poll(savedFiles).toHaveLength(1);
+  const file = (await savedFiles())[0]!;
+  expect(file.name).toBe("previous-rx.json");
+  expect(JSON.parse(file.content)).toEqual({
+    schemaVersion: 1,
+    sessionEpoch: "1",
+    trimmed: false,
+    items: [{ kind: "source", event: rxSource() }, gap],
+  });
+  await expect(exportRx).toBeEnabled();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(history).toBeFocused();
+  expect(await savedFiles()).toHaveLength(1);
   expect(await writes(page)).toEqual([first]);
   expect(
     await page.evaluate(() => window.workbenchFixture.connectCalls),

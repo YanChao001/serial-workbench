@@ -33,6 +33,7 @@ import {
   txItem,
 } from "./test-fixtures";
 import * as streamModel from "./stream-model";
+import * as tauri from "@/lib/tauri";
 import { workbenchToolLabels } from "./tool-labels";
 import { workbenchLayoutLabels } from "./layout-labels";
 import { createTranslator } from "@/i18n/translate";
@@ -3100,6 +3101,23 @@ it("keeps only uncleared history in a read-only dialog after reconnect and close
   });
   expect(within(dialog).getByRole("log")).toHaveTextContent("B");
   expect(within(dialog).getByRole("log")).not.toHaveTextContent(/A|C/);
+  const save = vi.spyOn(tauri, "saveTextExport").mockResolvedValue(null);
+  try {
+    const button = within(dialog).getByRole("button", {
+      name: "Export previous RX",
+    });
+    await act(async () => fireEvent.click(button));
+    expect(save).toHaveBeenCalledOnce();
+    expect(JSON.parse(save.mock.calls[0]![1])).toEqual({
+      schemaVersion: 1,
+      sessionEpoch: "1",
+      trimmed: true,
+      items: [receivedByte("B", "2")],
+    });
+    expect(button).not.toHaveAttribute("aria-disabled");
+  } finally {
+    save.mockRestore();
+  }
   expect(within(dialog).queryByRole("button", { name: "Send" })).toBeNull();
   adapter.state.streams = new Map([
     [
