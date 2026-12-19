@@ -10,7 +10,11 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 import test from "node:test";
-import { cachePinnedRuntimeFile } from "./node-runtime-download.mjs";
+import {
+  cachePinnedRuntimeFile,
+  runtimeLibrarySource,
+} from "./node-runtime-download.mjs";
+import { loadNodeRuntimeLibrary } from "./node-runtime-library-source.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const bytes = Buffer.from("pinned runtime archive");
@@ -25,6 +29,49 @@ function fixture() {
   mkdirSync(parent, { recursive: true });
   return mkdtempSync(join(parent, "case-"));
 }
+
+test("Jammy sources keep the signed artifact identities and use only the pinned Ubuntu snapshot", async () => {
+  const library = loadNodeRuntimeLibrary(root);
+  const base = "https://snapshot.ubuntu.com/ubuntu/20261115T000000Z/";
+  const cacheDirectory = fixture();
+  for (const artifact of library.artifacts) {
+    const item = runtimeLibrarySource(library, artifact);
+    assert.equal(item.url, base + artifact.filename);
+    assert.equal(item.size, artifact.size);
+    assert.equal(item.sha256, artifact.sha256);
+    const probe = { ...item, size: source.size, sha256: source.sha256 };
+    let calls = 0;
+    const fetch = async (url, options) => {
+      calls++;
+      assert.equal(url, item.url);
+      assert.equal(options.redirect, "manual");
+      return new Response(bytes);
+    };
+    for (const url of [
+      item.url.replace("20261115", "20261116"),
+      item.url.replace("gcc-12/", "gcc-13/"),
+      item.url + "?mirror=1",
+    ]) {
+      await assert.rejects(
+        cachePinnedRuntimeFile({
+          root,
+          cacheDirectory,
+          source: { ...probe, url },
+          fetch,
+        }),
+        /Invalid pinned/,
+      );
+    }
+    assert.equal(calls, 0);
+    await cachePinnedRuntimeFile({
+      root,
+      cacheDirectory,
+      source: probe,
+      fetch,
+    });
+    assert.equal(calls, 1);
+  }
+});
 
 test("publishes only complete pinned bytes, reuses verified cache without network and never overwrites a bad cache", async () => {
   const cacheDirectory = fixture();
