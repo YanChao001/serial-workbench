@@ -33,6 +33,15 @@ import {
   previewPages,
   type RxPreview,
 } from "./http-push-preview";
+import {
+  excludeDelivered,
+  receiptFileLimit,
+  receiptLimit,
+  receiptReport,
+  savedBatches,
+  type PushReceipt,
+  type SavedBatch,
+} from "./http-push-receipts";
 import { sha256Hex } from "./node-management";
 import { readAnalysisReport } from "./analysis-report";
 
@@ -116,16 +125,27 @@ export default function HttpPush({ hostId, archiveSha256 }: Props) {
   );
 }
 
-type PushReceipt = {
-  start: string;
-  batch: RxPreview["batch"];
-  count: number;
-  outcome: "delivered" | "failed" | "gap" | "unknown";
-  attempts: number;
-  status: number;
-};
+type SessionTarget = Target & { sessionId: string; sessionEpoch: string };
 
-const receiptLimit = 8;
+function receiverDigest(url: string) {
+  return sha256Hex(new TextEncoder().encode(url));
+}
+
+async function receiptOrigin(
+  target: SessionTarget,
+  instanceEpoch: string,
+  archiveSha256: string,
+  url: string,
+) {
+  return {
+    hostId: target.hostId,
+    instanceEpoch,
+    sessionId: target.sessionId,
+    sessionEpoch: target.sessionEpoch,
+    archiveSha256,
+    receiverSha256: await receiverDigest(url),
+  };
+}
 
 function ReceiverAccess({ target, url }: { target: Target; url: string }) {
   const { t } = useI18n();
@@ -135,7 +155,7 @@ function ReceiverAccess({ target, url }: { target: Target; url: string }) {
     if (!connection || action.busy) return;
     const { clientId, actorId } = connection.attachment;
     void action.run(async () => {
-      const id = await sha256Hex(new TextEncoder().encode(url));
+      const id = await receiverDigest(url);
       const params = {
         ...(mode === "authorize" ? { clientId } : { actorId }),
         permissions: ["http.push"],
@@ -184,8 +204,10 @@ function ReceiptExport({
   target,
   archiveSha256,
   receipts,
+  url,
 }: {
-  target: Target;
+  url: string;
+  target: SessionTarget;
   archiveSha256: string;
   receipts: readonly PushReceipt[];
 }) {
@@ -196,29 +218,13 @@ function ReceiptExport({
     if (!connection) return;
     void action.run(async () => {
       // 只保留核对送达所需的字段，地址、载荷和插件原始回执均不写入文件。
-      const report = {
-        schemaVersion: 1,
-        origin: {
-          hostId: target.hostId,
-          instanceEpoch: connection.attachment.instanceEpoch,
-          sessionId: target.sessionId,
-          sessionEpoch: target.sessionEpoch,
-          archiveSha256,
-        },
-        limit: receiptLimit,
-        submissions: receipts.map(
-          ({ start, batch, count, outcome, attempts, status }) => ({
-            startEventSeq: start,
-            endEventSeq: batch.endEventSeq,
-            rxCount: count,
-            byteCount: batch.byteCount,
-            idempotencyKey: batch.sha256,
-            outcome,
-            attempts: outcome === "unknown" ? null : attempts,
-            httpStatus: status || null,
-          }),
-        ),
-      };
+      const origin = await receiptOrigin(
+        target,
+        connection.attachment.instanceEpoch,
+        archiveSha256,
+        url,
+      );
+      const report = receiptReport(origin, receipts);
       await saveTextExport(
         "http-push-receipts.json",
         JSON.stringify(report, null, 2),
@@ -248,7 +254,7 @@ function PushForm({
   archiveSha256,
 }: {
   supportsRange: boolean;
-  target: Target & { sessionId: string; sessionEpoch: string };
+  target: SessionTarget;
   archiveSha256: string;
 }) {
   const host = useHost();
@@ -263,21 +269,27 @@ function PushForm({
   const [retries, setRetries] = useState("0");
   const [confirmed, confirm] = useState(false);
   const [pendingAction, setPendingAction] = useState<
-    "cursor" | "preview" | "post"
+    "cursor" | "preview" | "post" | "import"
   >();
   const busy = !!pendingAction;
   const [preview, setPreview] = useState<RxPreview>();
   const [page, setPage] = useState(1);
   const [receipts, setReceipts] = useState<PushReceipt[]>([]);
-  const sameBatch = receipts.filter(
+  const receiptInput = useRef<HTMLInputElement>(null);
+  const [saved, setSaved] = useState<SavedBatch[]>([]);
+  const [importError, setImportError] = useState(false);
+  const history = [...receipts, ...saved];
+  const sameBatch = history.some(
     (entry) => entry.batch.sha256 === preview?.batch.sha256,
   );
-  const alreadyDelivered = sameBatch.some(
-    (entry) => entry.outcome === "delivered",
+  const alreadyDelivered = receipts.some(
+    (entry) =>
+      entry.outcome === "delivered" &&
+      entry.batch.sha256 === preview?.batch.sha256,
   );
   const overlap =
     preview &&
-    receipts.find(
+    history.find(
       (entry) =>
         entry.batch.sha256 !== preview.batch.sha256 &&
         BigInt(entry.start) < BigInt(preview.batch.endEventSeq) &&
@@ -293,6 +305,8 @@ function PushForm({
       attempts,
       status,
     };
+    if (outcome === "delivered")
+      setSaved((prior) => excludeDelivered(prior, [entry]));
     setReceipts((prior) => [entry, ...prior].slice(0, receiptLimit));
   }
   const [retry, setRetry] = useState<{ url: string; until: number }>();
@@ -319,6 +333,7 @@ function PushForm({
   const ready = validEndpoint(url) && validRange && /^[0-3]$/.test(retries);
   function reset() {
     setPreview(undefined);
+    setImportError(false);
     setExpiredBefore(undefined);
     confirm(false);
     setMessage("");
@@ -381,7 +396,46 @@ function PushForm({
     setRetry({ url, until: performance.now() + seconds * 1000 });
     setRemaining(seconds);
   }
-  async function previewBatch(original?: PushReceipt) {
+  async function openReceipts(file: File) {
+    if (
+      !host.connection ||
+      !supportsRange ||
+      pending.current ||
+      !validEndpoint(url)
+    )
+      return;
+    const owner = new AbortController();
+    pending.current = owner;
+    setPendingAction("import");
+    reset();
+    setSaved([]);
+    try {
+      if (file.size > receiptFileLimit)
+        throw new Error("Receipt file too large");
+      const origin = await receiptOrigin(
+        target,
+        host.connection.attachment.instanceEpoch,
+        archiveSha256,
+        url,
+      );
+      const batches = savedBatches(JSON.parse(await file.text()), origin);
+      if (owner.signal.aborted) return;
+      if (!batches) setImportError(true);
+      else {
+        const pendingBatches = excludeDelivered(batches, receipts);
+        setSaved(pendingBatches);
+        if (!pendingBatches.length) setMessage(t("httpPush.noSavedBatches"));
+      }
+    } catch {
+      if (!owner.signal.aborted) setImportError(true);
+    } finally {
+      if (pending.current === owner) {
+        pending.current = null;
+        if (!owner.signal.aborted) setPendingAction(undefined);
+      }
+    }
+  }
+  async function previewBatch(original?: SavedBatch) {
     if (pending.current || (original ? !supportsRange : !ready)) return;
     const first = original?.start ?? cursor;
     const limit = original?.batch.endEventSeq ?? stopBefore;
@@ -600,6 +654,7 @@ function PushForm({
           onChange={(e) => {
             reset();
             setReceipts([]);
+            setSaved([]);
             setUrl(e.currentTarget.value);
           }}
         />
@@ -714,6 +769,54 @@ function PushForm({
         </p>
       )}
       {validEndpoint(url) && <ReceiverAccess target={target} url={url} />}
+      {supportsRange && validEndpoint(url) && (
+        <div className="grid min-w-0 gap-1 text-xs wrap-anywhere">
+          <input
+            type="file"
+            hidden
+            accept=".json,application/json"
+            ref={receiptInput}
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = "";
+              if (file) void openReceipts(file);
+            }}
+          />
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-auto justify-self-start whitespace-normal"
+            disabled={!host.connection}
+            aria-disabled={busy}
+            onClick={() => {
+              if (!busy) receiptInput.current?.click();
+            }}
+          >
+            {t("httpPush.openHistory")}
+          </Button>
+          {importError && <p role="alert">{t("httpPush.invalidHistory")}</p>}
+          {saved.length > 0 && <p>{t("httpPush.savedHelp")}</p>}
+          {saved.map((entry) => (
+            <div className="grid min-w-0 gap-1 py-1" key={entry.batch.sha256}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-auto justify-self-start whitespace-normal"
+                disabled={busy}
+                onClick={() => void previewBatch(entry)}
+              >
+                {t("httpPush.previewSaved", {
+                  start: entry.start,
+                  end: entry.batch.endEventSeq,
+                })}
+              </Button>
+              <code>Idempotency-Key {entry.batch.sha256}</code>
+            </div>
+          ))}
+        </div>
+      )}
       {pendingAction === "preview" ? (
         <Button
           size="sm"
@@ -752,7 +855,7 @@ function PushForm({
               {t("httpPush.backlog")}
             </p>
           )}
-          {(sameBatch.length > 0 || overlap) && (
+          {(sameBatch || overlap) && (
             <p role="alert" className="font-medium">
               {alreadyDelivered
                 ? t("httpPush.duplicate")
@@ -812,7 +915,7 @@ function PushForm({
           ? t("httpPush.readingCursor")
           : pendingAction === "preview"
             ? t("httpPush.scanning", { page, limit: previewPages })
-            : busy
+            : pendingAction === "post"
               ? t("httpPush.sending")
               : message}
       </p>
@@ -825,6 +928,7 @@ function PushForm({
             {t("httpPush.retention", { limit: receiptLimit })}
           </p>
           <ReceiptExport
+            url={url}
             target={target}
             archiveSha256={archiveSha256}
             receipts={receipts}

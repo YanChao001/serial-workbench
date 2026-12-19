@@ -4471,6 +4471,13 @@ export const zhCN = {
     "原批次数据已变化或不完整，未恢复预览。请核对接收端记录。",
   "httpPush.restoredBatch":
     "已按原范围和摘要恢复预览。未发送，请先核对接收端记录。",
+  "httpPush.openHistory": "打开提交记录（JSON）",
+  "httpPush.invalidHistory":
+    "无法使用此文件。请核对文件版本、主机、会话、插件和接收地址。",
+  "httpPush.noSavedBatches": "没有待复核的未确认批次。",
+  "httpPush.savedHelp":
+    "以下批次在文件中未确认送达。预览只读取原范围，请向接收端核对幂等键。",
+  "httpPush.previewSaved": "预览文件中的批次 [{start}, {end})",
   "httpPush.export": "导出最近提交（JSON）",
   "httpPush.access": "接收端发送权限",
   "httpPush.accessHelp":
@@ -4480,7 +4487,7 @@ export const zhCN = {
   "httpPush.accessFailed": "权限参数保存失败，请重试。",
   "httpPush.exportFailed": "提交记录保存失败，请重试。",
   "httpPush.retention":
-    "仅保留当前会话和地址最近 {limit} 次提交结果。关闭面板或更改地址会清空记录。导出不含接收地址和正文。",
+    "仅保留当前会话和地址最近 {limit} 次提交结果。关闭面板或更改地址会清空记录。导出含接收地址摘要，省略地址原文和正文。",
   "httpPush.overlap":
     "本批与此前提交的事件范围 [{start}, {end}) 重叠，幂等键不同。发送前请核对接收端是否已有这些事件。",
   "httpPush.unconfirmed":

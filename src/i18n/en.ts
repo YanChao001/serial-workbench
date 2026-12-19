@@ -4903,6 +4903,13 @@ export const en = {
     "The original batch has changed or is incomplete. Preview not restored. Check the receiver’s records.",
   "httpPush.restoredBatch":
     "Preview restored for the original range and digest. Nothing sent. Check the receiver’s records first.",
+  "httpPush.openHistory": "Open submission history (JSON)",
+  "httpPush.invalidHistory":
+    "Cannot use this file. Check the file version, host, session, plugin and endpoint.",
+  "httpPush.noSavedBatches": "No unconfirmed batches to review.",
+  "httpPush.savedHelp":
+    "Unconfirmed batches from the file. Preview reads the original range without sending. Check the key with the receiver.",
+  "httpPush.previewSaved": "Preview saved batch [{start}, {end})",
   "httpPush.export": "Export recent submissions (JSON)",
   "httpPush.access": "Receiver permission",
   "httpPush.accessHelp":
@@ -4912,7 +4919,7 @@ export const en = {
   "httpPush.accessFailed": "Could not save permission parameters. Try again.",
   "httpPush.exportFailed": "Could not save the submission history. Try again.",
   "httpPush.retention":
-    "Only the last {limit} results for this session and endpoint are kept. Closing the panel or editing the endpoint clears them. Exports omit the endpoint and payload.",
+    "Only the last {limit} results for this session and endpoint are kept. Closing the panel or editing the endpoint clears them. Exports include an endpoint digest and omit the address and payload.",
   "httpPush.overlap":
     "This batch overlaps a previous submission [{start}, {end}) with a different idempotency key. Check the receiver for duplicate events before sending.",
   "httpPush.unconfirmed":

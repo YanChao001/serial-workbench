@@ -267,6 +267,9 @@ test("an older preview action still works without range controls", async ({
   await expect(
     panel.getByRole("button", { name: /Preview original batch/ }),
   ).toHaveCount(0);
+  await expect(
+    panel.getByRole("button", { name: "Open submission history (JSON)" }),
+  ).toHaveCount(0);
 });
 
 test("expired push history requires a deliberate new start within the selected range", async ({
@@ -655,13 +658,14 @@ test("HTTP push requires consent per batch and advances only after delivery", as
     idempotencyKey: batch.sha256,
   };
   expect(JSON.parse(content)).toEqual({
-    schemaVersion: 1,
+    schemaVersion: 2,
     origin: {
       hostId,
       instanceEpoch: "1",
       sessionId: "session",
       sessionEpoch: "1",
       archiveSha256: "e".repeat(64),
+      receiverSha256: createHash("sha256").update(url).digest("hex"),
     },
     limit: 8,
     submissions: [
@@ -758,11 +762,13 @@ test("receiver cooldown survives a fresh preview and a competing send", async ({
   ]);
 });
 
-test("exporting an unverifiable result preserves unknown attempts and leaves consent untouched", async ({
+test("an unknown submission can be rechecked only for its receiver after reopening the panel", async ({
   page,
 }) => {
   const panel = await openPush(page, "en");
-  await panel.getByLabel("HTTP endpoint").fill("http://127.0.0.1:8765/rx");
+  const url = "http://127.0.0.1:8765/rx";
+  const endpoint = panel.getByLabel("HTTP endpoint");
+  await endpoint.fill(url);
   await panel.getByRole("button", { name: "Preview batch" }).click();
   const consent = panel.getByRole("checkbox");
   await consent.check();
@@ -792,6 +798,91 @@ test("exporting an unverifiable result preserves unknown attempts and leaves con
   await expect(consent).not.toBeChecked();
   await expect(panel.getByLabel("First event")).toHaveValue("1");
   expect(await pushCalls(page)).toHaveLength(2);
+
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await page.getByRole("button", { name: /HTTP Push/i }).click();
+  const open = panel.getByRole("button", {
+    name: "Open submission history (JSON)",
+  });
+  const loadHistory = async (json = content) => {
+    const choosing = page.waitForEvent("filechooser");
+    await open.click();
+    await (
+      await choosing
+    ).setFiles({
+      name: "http-push-receipts.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(json),
+    });
+  };
+  const recheck = panel.getByRole("button", {
+    name: "Preview saved batch [1, 3)",
+  });
+  await expect(endpoint).toHaveValue("");
+  await expect(open).toHaveCount(0);
+  await endpoint.fill(url + "/other");
+  await loadHistory();
+  await expect(panel.getByRole("alert")).toContainText("Cannot use this file");
+  await expect(recheck).toHaveCount(0);
+  expect(await pushCalls(page)).toHaveLength(2);
+
+  await endpoint.fill(url);
+  await loadHistory(content.padEnd(16 * 1024 + 1));
+  await expect(panel.getByRole("alert")).toContainText("Cannot use this file");
+  await expect(recheck).toHaveCount(0);
+  const first = panel.getByLabel("First event");
+  await first.fill("10");
+  await page.evaluate(
+    (r) => window.workbenchFixture.setFramingResult(r),
+    receipt("preview", "10", undefined, {
+      ...batch,
+      endEventSeq: "12",
+      sha256: "c".repeat(64),
+    }),
+  );
+  await panel.getByRole("button", { name: "Preview batch" }).click();
+  await consent.check();
+  await loadHistory();
+  await expect(recheck).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 720 });
+  await expect
+    .poll(() => panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+    .toBe(true);
+  await recheck.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath("receipt-review.png") });
+  await expect(first).toHaveValue("10");
+  await expect(consent).not.toBeChecked();
+  await expect(consent).toBeDisabled();
+  expect(await pushCalls(page)).toHaveLength(3);
+
+  await page.evaluate(
+    (r) => window.workbenchFixture.setFramingResult(r),
+    receipt("preview", "1", 60),
+  );
+  await recheck.click();
+  await expect(panel.getByRole("status")).toContainText("Nothing sent");
+  await expect(first).toHaveValue("1");
+  await expect(panel.getByLabel("Stop before event")).toHaveValue("3");
+  await expect(panel.getByRole("timer")).toBeVisible();
+  await expect(consent).not.toBeChecked();
+  await expect(consent).toBeDisabled();
+  await expect(
+    panel.getByRole("button", { name: "Send RX batch" }),
+  ).toBeDisabled();
+  await expect(panel.getByText(/Recent submissions \(/)).toHaveCount(0);
+  const calls = await pushCalls(page);
+  expect(calls.map((call) => call.actionId)).toEqual([
+    previewId,
+    actionId,
+    previewId,
+    previewId,
+  ]);
+  expect(calls[3]!.params).toEqual({
+    url,
+    startEventSeq: "1",
+    stopBefore: "3",
+  });
 });
 
 test("a retry gap retires consent but preserves the sent batch key for reconciliation", async ({
