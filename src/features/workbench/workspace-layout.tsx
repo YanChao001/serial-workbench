@@ -910,7 +910,7 @@ export function WorkspaceLayout({
   >({});
   const [deviceSelection, setDeviceChoice] = useState<{
     owner: string;
-    deviceId: string;
+    device: DeviceDescriptor;
     preset?: ConnectionPreset;
   }>();
   const choiceScope = JSON.stringify([
@@ -920,16 +920,6 @@ export function WorkspaceLayout({
   ]);
   const scopedChoice =
     deviceSelection?.owner === choiceScope ? deviceSelection : undefined;
-  useEffect(() => {
-    setDeviceChoice((choice) =>
-      choice &&
-      (choice.owner !== choiceScope ||
-        (!choice.preset &&
-          !state.devices.some((device) => device.deviceId === choice.deviceId)))
-        ? undefined
-        : choice,
-    );
-  }, [choiceScope, state.devices]);
   const [entry, setDialog] = useState<WorkbenchEntry | null>(null);
   const [templateReturn, setTemplateReturn] = useState<{
     key: string;
@@ -970,14 +960,16 @@ export function WorkspaceLayout({
   const activePreset = scopedChoice?.preset
     ? currentConnectionPreset(presets, scopedChoice.preset)
     : undefined;
-  // 已选预设失效时保留未匹配提示，普通端口仍按当前目录选择。
+  // 端口号与设备 ID 都可能被复用。显式选择后只认当时的设备身份。
+  const chosenPort =
+    scopedChoice &&
+    state.devices.find(
+      (device) => device.deviceId === scopedChoice.device.deviceId,
+    );
   const deviceChoice = scopedChoice?.preset
     ? (activePreset?.device.deviceId ?? "")
-    : scopedChoice &&
-        state.devices.some(
-          (device) => device.deviceId === scopedChoice.deviceId,
-        )
-      ? scopedChoice.deviceId
+    : chosenPort && sameOpenDevice(scopedChoice?.device, chosenPort)
+      ? chosenPort.deviceId
       : "";
   const [revealedOperation, setRevealedOperation] =
     useState<RevealedOperation>();
@@ -1005,7 +997,7 @@ export function WorkspaceLayout({
   }>();
   const [transportPrompt, setTransportPrompt] = useState<{
     examplePort?: number;
-    deviceId: string;
+    device: DeviceDescriptor;
     scope: string;
     startup?: StartupConnection;
   }>();
@@ -1041,11 +1033,7 @@ export function WorkspaceLayout({
   }, [startupConnectionScope, stopWorkspaceStartupConnection]);
   const activeStartupScope = useRef(startupConnectionScope);
   activeStartupScope.current = startupConnectionScope;
-  const transportScope = JSON.stringify([
-    nativeOwnershipKey,
-    workspaceKey,
-    selected,
-  ]);
+  const transportScope = choiceScope;
   const promptDevice =
     transportPrompt?.scope === transportScope &&
     (!transportPrompt.startup ||
@@ -1055,7 +1043,7 @@ export function WorkspaceLayout({
     !state.devicesStale
       ? state.devices.find(
           (entry) =>
-            entry.deviceId === transportPrompt.deviceId &&
+            sameOpenDevice(transportPrompt.device, entry) &&
             (transportPrompt.examplePort === undefined ||
               (transportFormFor(entry)?.provider === builtinTcpProviderId &&
                 !openSessionForDevice(entry.deviceId))) &&
@@ -1078,8 +1066,14 @@ export function WorkspaceLayout({
       ? platform
       : undefined;
   useEffect(() => {
-    if (transportPrompt && !promptDevice) setTransportPrompt(undefined);
-  }, [promptDevice, transportPrompt]);
+    if (!transportPrompt || promptDevice) return;
+    if (
+      transportPrompt.startup &&
+      transportPrompt.startup.signal === startupWait.current?.controller.signal
+    )
+      stopWorkspaceStartupConnection();
+    setTransportPrompt(undefined);
+  }, [promptDevice, transportPrompt, stopWorkspaceStartupConnection]);
   const [editing, setEditing] = useState(false);
   const dialogTrigger = useRef<HTMLElement | null>(null);
   const [broadcastMemory] = useState<BroadcastMemory>(() => new Map());
@@ -2173,7 +2167,7 @@ export function WorkspaceLayout({
       if (dialog === null && active instanceof HTMLElement)
         dialogTrigger.current = active;
       setDialog(null);
-      setTransportPrompt({ deviceId, scope: transportScope, startup });
+      setTransportPrompt({ device, scope: transportScope, startup });
       return;
     }
     const revision = focusRevision.current;
@@ -2222,7 +2216,8 @@ export function WorkspaceLayout({
         startupWait.current = undefined;
       if (transportParams !== undefined)
         setTransportPrompt((prompt) =>
-          prompt?.deviceId === deviceId && prompt.scope === transportScope
+          prompt?.device.deviceId === deviceId &&
+          prompt.scope === transportScope
             ? undefined
             : prompt,
         );
@@ -2399,15 +2394,25 @@ export function WorkspaceLayout({
   const fallbackId = viewDevice
     ? (boundDevice?.deviceId ?? "")
     : (state.devices[0]?.deviceId ?? "");
-  const requestedId = deviceChoice || session?.deviceId || fallbackId;
+  const returnToView =
+    !chosenPort && !scopedChoice?.preset && !!(session || viewDevice);
+  useEffect(() => {
+    if (deviceSelection && (!scopedChoice || returnToView))
+      setDeviceChoice(undefined);
+  }, [deviceSelection, scopedChoice, returnToView]);
+  const requestedId =
+    deviceChoice ||
+    scopedChoice?.device.deviceId ||
+    session?.deviceId ||
+    fallbackId;
   const rebind = rebindForDevice(requestedId);
-  const deviceId = scopedChoice?.preset
-    ? deviceChoice
-    : deviceChoice ||
-      rebind?.reboundDevice?.deviceId ||
-      state.devices.find((device) => device.deviceId === session?.deviceId)
-        ?.deviceId ||
-      fallbackId;
+  const deviceId =
+    scopedChoice && !returnToView
+      ? deviceChoice
+      : rebind?.reboundDevice?.deviceId ||
+        state.devices.find((device) => device.deviceId === session?.deviceId)
+          ?.deviceId ||
+        fallbackId;
   const device = state.devices.find((value) => value.deviceId === deviceId);
   const selectedOpenFailure =
     openError?.deviceId === deviceId ? openError : undefined;
@@ -3561,8 +3566,8 @@ export function WorkspaceLayout({
         deviceListOpen={deviceListOpen}
         onDeviceListOpenChange={(open) => {
           // 重选默认项不会触发值变更，展开时先保留本视图的目标，避免刷新重排后指向另一台设备。
-          if (open && deviceId && !scopedChoice && !session && !viewDevice)
-            setDeviceChoice({ owner: choiceScope, deviceId });
+          if (open && device && !scopedChoice && !session && !viewDevice)
+            setDeviceChoice({ owner: choiceScope, device });
           setDeviceListOpen(open);
         }}
         presets={presets}
@@ -3577,7 +3582,7 @@ export function WorkspaceLayout({
         }
         unmatchedDeviceName={
           !deviceId
-            ? (scopedChoice?.preset?.device.systemName ??
+            ? (scopedChoice?.device.systemName ??
               (viewDevice
                 ? (selectedTab?.source?.device.systemName ??
                   selectedTab?.view?.name ??
@@ -3726,11 +3731,11 @@ export function WorkspaceLayout({
           connectionSession?.state === "open",
         )}
         toolsAvailable={draftsReady && !!renderTool}
-        onDeviceChange={(id, preset) => {
+        onDeviceChange={(target, preset) => {
           focusRevision.current++;
           setFollowing(false);
           if (preset) {
-            const key = configurationDraftKeyFor(id, preset);
+            const key = configurationDraftKeyFor(target.deviceId, preset);
             setConnectionConfigurations((current) => {
               if (!(key in current)) return current;
               const next = { ...current };
@@ -3740,7 +3745,7 @@ export function WorkspaceLayout({
           }
           setDeviceChoice({
             owner: choiceScope,
-            deviceId: id,
+            device: target,
             preset,
           });
         }}
@@ -4776,17 +4781,22 @@ export function WorkspaceLayout({
                         scope: selectedRebind.scope,
                         selection,
                       });
+                      const expected = selection.expectedDevice;
                       if (
                         scopedChoice &&
-                        scopedChoice.deviceId !== selection.deviceId
+                        expected &&
+                        scopedChoice.device.deviceId ===
+                          selectedRebind.disconnected.deviceId
                       ) {
                         setDeviceChoice((current) =>
-                          current === scopedChoice &&
-                          current.deviceId ===
-                            selectedRebind.disconnected.deviceId
+                          current === scopedChoice
                             ? {
                                 owner: current.owner,
-                                deviceId: selection.deviceId,
+                                device: {
+                                  ...current.device,
+                                  ...expected,
+                                  deviceId: selection.deviceId,
+                                },
                               }
                             : current,
                         );
@@ -4906,7 +4916,7 @@ export function WorkspaceLayout({
                                   setDialog(null);
                                   setTransportPrompt({
                                     scope: transportScope,
-                                    deviceId: exampleTcp.deviceId,
+                                    device: exampleTcp,
                                     examplePort,
                                   });
                                 },

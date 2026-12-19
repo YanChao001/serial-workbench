@@ -76,6 +76,13 @@ test("a selected history entry follows its Host and device, without silently swi
       [device],
       device.hostId,
     );
+  const replacement = {
+    ...port,
+    fingerprint: { ...port.fingerprint, serialNumber: "other" },
+  };
+  const changed = refreshed(replacement);
+  expect(changed.history).toHaveLength(1);
+  expect(currentConnectionPreset(changed, selected)).toBeUndefined();
   const renamed = { ...port, systemName: "COM12" };
   expect(currentConnectionPreset(refreshed(renamed), selected)?.device).toEqual(
     renamed,
