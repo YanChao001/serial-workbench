@@ -4,41 +4,65 @@ import { quickActions } from "./quick-actions";
 import { en } from "../../src/i18n/en";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
-test("legacy quick actions override leaves select all in the send draft", async ({
-  page,
-}) => {
-  await seedWorkbenchFixture(page, {
-    language: "en",
-    shortcutOverrides: {
-      "command-palette": { key: "a", primary: true, alt: false, shift: false },
-    },
+test.describe("native editing shortcuts", () => {
+  // Desktop Chrome advertises Windows even when Chromium uses macOS editing keys.
+  if (process.platform === "darwin") {
+    test.use({ userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)" });
+  }
+
+  test("legacy quick actions override leaves select all in the send draft", async ({
+    page,
+  }) => {
+    await seedWorkbenchFixture(page, {
+      language: "en",
+      shortcutOverrides: {
+        "command-palette": {
+          key: "a",
+          primary: true,
+          alt: false,
+          shift: false,
+        },
+      },
+    });
+    await page.goto("./#/");
+    const open = page.getByRole("button", { name: "Open Virtual serial" });
+    await open.click();
+    await expect
+      .poll(() =>
+        page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+      )
+      .toBe(1);
+    const draft = page.getByRole("textbox", {
+      name: "Send draft",
+      exact: true,
+    });
+    await draft.fill("not sent");
+    const selectAll = "ControlOrMeta+a";
+    await draft.press(selectAll);
+    await expect(draft).toBeFocused();
+    await expect(draft).toHaveJSProperty("selectionStart", 0);
+    await expect(draft).toHaveJSProperty("selectionEnd", "not sent".length);
+    await draft.press("b");
+    await expect(draft).toHaveValue("b");
+    await enableAnsiInput(page);
+    await page.keyboard.press(selectAll);
+    const palette = page.getByRole("dialog", { name: "Quick actions" });
+    await expect(palette.getByRole("combobox")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(palette).toBeHidden();
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+    await page
+      .getByRole("button", { name: "Quick actions", exact: true })
+      .first()
+      .focus();
+    await page.keyboard.press(selectAll);
+    await expect(palette.getByRole("combobox")).toBeFocused();
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
   });
-  await page.goto("./#/");
-  const open = page.getByRole("button", { name: "Open Virtual serial" });
-  await open.click();
-  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
-  await draft.fill("not sent");
-  await draft.press("Control+a");
-  await expect(draft).toBeFocused();
-  await draft.press("b");
-  await expect(draft).toHaveValue("b");
-  await enableAnsiInput(page);
-  await page.keyboard.press("Control+a");
-  const palette = page.getByRole("dialog", { name: "Quick actions" });
-  await expect(palette.getByRole("combobox")).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(palette).toBeHidden();
-  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
-    [],
-  );
-  await page
-    .getByRole("button", { name: "Quick actions", exact: true })
-    .first()
-    .focus();
-  await page.keyboard.press("Control+a");
-  await expect(
-    page.getByRole("dialog", { name: "Quick actions" }).getByRole("combobox"),
-  ).toBeFocused();
 });
 
 async function openAnsiInput(page: Page, multiple = false) {
