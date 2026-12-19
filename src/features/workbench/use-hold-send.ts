@@ -6,6 +6,7 @@ import {
   useState,
 } from "react";
 import type { KeyboardEvent, MouseEvent, PointerEvent } from "react";
+import { isInitialShortcutPress } from "@/commands/shortcuts";
 import type { TextSendPreview } from "@/lib/text-encoding";
 
 type Gesture = { pointer: number } | { key: string };
@@ -140,18 +141,21 @@ export function useHoldSend(
           stop();
           return;
         }
+        if (event.key !== " " && event.key !== "Enter") return;
         if (
-          (event.key !== " " && event.key !== "Enter") ||
-          event.nativeEvent.isComposing ||
+          !isInitialShortcutPress(event.nativeEvent) ||
           event.altKey ||
           event.ctrlKey ||
           event.metaKey ||
           event.shiftKey
-        )
+        ) {
+          // 直接返回仍会触发原生按钮点击，绕过按住连发的节流。
+          event.preventDefault();
           return;
-        if (!scope && !event.repeat) return;
+        }
+        if (!scope) return;
         event.preventDefault();
-        if (!event.repeat) start({ key: event.key });
+        start({ key: event.key });
       },
       onKeyUp: (event: KeyboardEvent<HTMLButtonElement>) => {
         const current = gesture.current;
