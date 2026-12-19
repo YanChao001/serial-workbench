@@ -1742,6 +1742,10 @@ export const en = {
   "workbench.replayTransmit.rangeInvalid":
     "Enter the source identity and a complete event range, or leave all range fields empty.",
   "workbench.replayTransmit.finalBytes": "Final bytes",
+  "workbench.replayTransmit.reselect":
+    "The selected connection has changed or is unavailable. Select a writable session to generate a new preview.",
+  "workbench.replayTransmit.destination":
+    "Target · {device} · Session {session} · Epoch {epoch}",
   "workbench.replayTransmit.bytesSummary": "TX · {bytes} bytes at {rate} B/s",
   "workbench.replayTransmit.span":
     "Record {record} · source bytes [{from}, {to})",

@@ -1606,6 +1606,10 @@ export const zhCN = {
   "workbench.replayTransmit.rangeInvalid":
     "请填写完整的源身份和事件范围，或留空全部范围字段。",
   "workbench.replayTransmit.finalBytes": "最终字节",
+  "workbench.replayTransmit.reselect":
+    "所选连接已变化或暂不可用。请选择可写会话并重新生成预览。",
+  "workbench.replayTransmit.destination":
+    "目标 · {device} · 会话 {session} · 代次 {epoch}",
   "workbench.replayTransmit.bytesSummary": "TX · {bytes} 字节 · {rate} B/s",
   "workbench.replayTransmit.span": "录制序号 {record} · 源字节 [{from}, {to})",
   "workbench.replayTransmit.preview": "生成预览",

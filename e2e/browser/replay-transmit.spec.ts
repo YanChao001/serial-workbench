@@ -6,7 +6,10 @@ test("previews recorded TX before allowing confirmed transmission to the chosen 
   page,
 }, info) => {
   await page.setViewportSize({ width: 420, height: 660 });
-  await seedWorkbenchFixture(page, { sidebarCollapsed: true });
+  await seedWorkbenchFixture(page, {
+    sidebarCollapsed: true,
+    watchSessionChanges: true,
+  });
   await page.goto("./#/");
   await expect(page.locator(".workbench")).toBeVisible();
   await page
@@ -73,7 +76,8 @@ test("previews recorded TX before allowing confirmed transmission to the chosen 
                     value: {
                       captureRef: source,
                       target,
-                      targetRevision: revision,
+                      targetRevision:
+                        target.sessionEpoch === "2" ? "2" : revision,
                       configuration,
                       direction: "tx",
                       bytesPerSecond: params.bytesPerSecond,
@@ -283,11 +287,13 @@ test("previews recorded TX before allowing confirmed transmission to the chosen 
       ),
     );
   expect(await invocations()).toEqual([]);
+  await expect(send).toBeInViewport({ ratio: 1 });
   await page.screenshot({
     path: info.outputPath("replay-transmit-narrow.png"),
   });
   await page.setViewportSize({ width: 1240, height: 800 });
   await expectAlignedFields();
+  await expect(send).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: info.outputPath("replay-transmit-wide.png") });
 
   await page.evaluate(() =>
@@ -318,6 +324,41 @@ test("previews recorded TX before allowing confirmed transmission to the chosen 
   await expect(send).toBeDisabled();
   await preview.click();
   await expect(send).toBeEnabled();
+  // The same session ID may be reused on reconnect. A matching device name and
+  // line configuration do not carry the user's choice into the next epoch.
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.watchingSession))
+    .toBeTruthy();
+  expect(
+    await page.evaluate(
+      (value) =>
+        window.workbenchFixture.publishSession(
+          JSON.parse(value) as ReturnType<typeof session>,
+        ),
+      JSON.stringify({ ...session(), sessionEpoch: "2", revision: "2" }),
+    ),
+  ).toBe(1);
+  await expect(bytes).toBeHidden();
+  await expect(send).toBeDisabled();
+  await expect(destination).toHaveText("Select a writable session");
+  await expect(tool.getByRole("status")).toContainText(
+    "The selected connection has changed",
+  );
+  await expect(preview).toBeDisabled();
+  await expect(recording).toHaveValue("controller.swbc");
+  await expect(rate).toHaveValue("2048");
+  expect(await invocations()).toEqual([]);
+  await destination.click();
+  await page.getByRole("option").filter({ hasText: "115200" }).first().click();
+  await expect(send).toBeDisabled();
+  await preview.click();
+  await expect(
+    bytes.getByText("Target · Virtual serial · Session session · Epoch 2", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(send).toBeEnabled();
+  expect(await invocations()).toEqual([]);
   await send.click();
   await expect(tool.getByRole("status")).toContainText("Accepted 3 of 3 bytes");
 
@@ -346,7 +387,7 @@ test("previews recorded TX before allowing confirmed transmission to the chosen 
         kind: "session",
         id: "session",
         sessionId: "session",
-        sessionEpoch: "1",
+        sessionEpoch: "2",
       },
       params: {
         selection: {
@@ -361,7 +402,7 @@ test("previews recorded TX before allowing confirmed transmission to the chosen 
         },
         previewDigest: "a".repeat(64),
       },
-      revision: "1",
+      revision: "2",
       mode: "independent",
     },
   ]);
