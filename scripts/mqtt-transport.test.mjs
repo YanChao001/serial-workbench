@@ -388,6 +388,50 @@ for (const qos of [0, 1, 2])
     },
   );
 
+for (const reason of ["denied", "cancelled"])
+  test(
+    "MQTT closes normally without a will when subscription is " + reason,
+    timeout,
+    async (t) => {
+      const { broker, url, close } = await startBroker();
+      const plugin = adapter(url);
+      t.after(async () => {
+        await plugin.stop();
+        await close();
+      });
+      const published = t.mock.method(broker, "publishWill");
+      const opening = new AbortController();
+      const subscribe = t.mock.method(
+        broker,
+        "authorizeSubscribe",
+        (_client, sub, done) => {
+          if (reason === "cancelled") opening.abort();
+          done(null, reason === "denied" ? null : sub);
+        },
+      );
+      const params = { ...topics, url, qos: 1, ...will };
+      const disconnected = once(broker, "clientDisconnect", {
+        signal: t.signal,
+      });
+      await assert.rejects(
+        plugin.open({ params, signal: opening.signal }),
+        reason === "cancelled"
+          ? { name: "AbortError" }
+          : /subscribe|subscription/i,
+      );
+      await disconnected;
+      assert.equal(subscribe.mock.callCount(), 1);
+      assert.equal(
+        subscribe.mock.calls[0].arguments[1].topic,
+        topics.subscribeTopic,
+      );
+      assert.equal(published.mock.callCount(), 0);
+      subscribe.mock.restore();
+      const session = await plugin.open({ params, signal: t.signal });
+      await session.close();
+    },
+  );
+
 test(
   "MQTT broker publishes the configured will after an unexpected link loss",
   timeout,
