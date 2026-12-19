@@ -1,40 +1,14 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { createHash } from "node:crypto";
-import JSZip from "jszip";
+import { localArchive } from "./pack-local-plugin.mjs";
+
 export async function packageCodec(root, module, resources = []) {
   const manifest = await readFile(root + "/manifest.json");
-  const { id, version, main } = JSON.parse(manifest);
-  const zip = new JSZip();
-  const date = new Date("2000-01-01T00:00:00Z");
-  const add = (name, bytes) =>
-    zip.file(name, bytes, { date, createFolders: false });
-  const entries = [
+  return localArchive(manifest, [
     ["LICENSE", await readFile("LICENSE")],
     ["NOTICE", await readFile("NOTICE")],
-    [main, module],
+    [JSON.parse(manifest).main, module],
     ...resources,
-    ["manifest.json", manifest],
-  ];
-  const files = entries.map(([path, bytes]) => {
-    add(path, bytes);
-    return {
-      path,
-      size: String(bytes.length),
-      sha256: createHash("sha256").update(bytes).digest("hex"),
-    };
-  });
-  add(
-    "integrity.json",
-    JSON.stringify({
-      schemaVersion: "0.1",
-      id,
-      version,
-      source: "local",
-      keyId: "local-unverified",
-      files,
-    }),
-  );
-  return zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+  ]);
 }
 export async function buildArchive(language, ext, pack) {
   const [path, out, ...extra] = process.argv.slice(2);

@@ -100,7 +100,7 @@
 
 ### 软件验收进展
 
-AUTO-13 [管道示例](../packages/plugin-sdk/README.md)已在 Windows 验证单文件入口与源码收发。四目标构建已接入同组检查，Windows 断网实装仍待验。
+AUTO-13 [管道示例](../packages/plugin-sdk/README.md)已在 Windows 验证单文件入口与源码收发。四目标构建已接入同组检查。[本地打包命令](../packages/plugin-sdk/README.md#打包本地插件)与 HTTP 推送联测共用归档，Host 核对安装摘要。Windows 断网实装仍待验。
 
 SEC-09 [解析器资源隔离](./acceptance/desktop.md#任务线程与堆采样sec-09)已通过四目标软件验收。随插件生命周期变更回归心跳恢复、任务终态与录制连续性。
 
