@@ -5901,6 +5901,52 @@ export async function seedWorkbenchFixture(
                   },
                 };
               }
+              if (
+                query.actionId === "stream.read" &&
+                query.params.maxEvents === "1" &&
+                fixture.expireRawThrough !== undefined
+              ) {
+                const start = String(query.params.startEventSeq);
+                const position = fixture.expireRawThrough;
+                if (BigInt(start) > BigInt(position))
+                  return {
+                    ok: true,
+                    result: {
+                      kind: "stream_read",
+                      value: {
+                        events: [],
+                        nextEventSeq: start,
+                        hasMore: false,
+                      },
+                    },
+                  };
+                const scopeId =
+                  fixture.automationCursorScope ??
+                  [
+                    "raw",
+                    query.target.sessionId,
+                    query.target.sessionEpoch,
+                  ].join(":");
+                const { hostId, instanceEpoch } = hostAttachment.attachment;
+                return {
+                  ok: false,
+                  error: {
+                    code: "CURSOR_EXPIRED",
+                    message: "History evicted",
+                    retryable: false,
+                    details: {
+                      scopeId,
+                      oldestCursor: {
+                        hostId,
+                        instanceEpoch,
+                        scopeId,
+                        position,
+                      },
+                      snapshotRequired: true,
+                    },
+                  },
+                };
+              }
               if (query.actionId === "stream.cursor") {
                 if (fixture.rawCursorGate) await fixture.rawCursorGate;
                 const sessionScoped =

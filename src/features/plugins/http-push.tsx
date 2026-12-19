@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { HostRequestError } from "@serial-workbench/host-client";
 import type { Target } from "@serial-workbench/contracts";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,7 @@ import {
   validEndpoint,
 } from "../../../packages/plugin-sdk/examples/reference-http-push/endpoint.ts";
 import {
+  checkPushStart,
   retrySeconds,
   findRxBatch,
   previewPages,
@@ -38,7 +39,7 @@ import { readAnalysisReport } from "./analysis-report";
 type Props = { hostId: string; archiveSha256: string };
 export default function HttpPush({ hostId, archiveSha256 }: Props) {
   const { t } = useI18n();
-  const { state } = useHost();
+  const { state, connection } = useHost();
   const sessions = state.sessions
     .filter((s) => s.state === "open")
     .map((s) => ({
@@ -99,7 +100,13 @@ export default function HttpPush({ hostId, archiveSha256 }: Props) {
       </Select>
       {current && (
         <PushForm
-          key={JSON.stringify([current.key, supportsRange])}
+          key={JSON.stringify([
+            hostId,
+            connection?.attachment.instanceEpoch,
+            current.key,
+            archiveSha256,
+            supportsRange,
+          ])}
           supportsRange={supportsRange}
           target={current.target}
           archiveSha256={archiveSha256}
@@ -248,6 +255,9 @@ function PushForm({
   const { t } = useI18n();
   const [url, setUrl] = useState("");
   const [cursor, setCursor] = useState("1");
+  const [expiredBefore, setExpiredBefore] = useState<string>();
+  const expiryId = useId();
+  const startInput = useRef<HTMLInputElement>(null);
   const [stopBefore, setStopBefore] = useState("");
   const [retries, setRetries] = useState("0");
   const [confirmed, confirm] = useState(false);
@@ -311,24 +321,51 @@ function PushForm({
   const start = parseU64(cursor);
   const end = parseU64(stopBefore);
   const atEnd = !!start && start === end;
-  const ready =
-    validEndpoint(url) &&
-    !!start &&
-    (!stopBefore || (!!end && start < end)) &&
-    /^[0-3]$/.test(retries);
+  const rangeExpired = !!expiredBefore && !!end && BigInt(expiredBefore) >= end;
+  const validRange = !!start && (!stopBefore || (!!end && start < end));
+  const ready = validEndpoint(url) && validRange && /^[0-3]$/.test(retries);
   function reset() {
     setPreview(undefined);
+    setExpiredBefore(undefined);
     confirm(false);
     setMessage("");
   }
-  async function freezeRange() {
-    if (!host.connection || pending.current) return;
+  async function inspectRange(boundary: "start" | "end") {
+    if (
+      !host.connection ||
+      pending.current ||
+      (boundary === "start" && !validRange)
+    )
+      return;
     const owner = new AbortController();
     pending.current = owner;
     confirm(false);
     setMessage("");
+    setExpiredBefore(undefined);
     setPendingAction("cursor");
     try {
+      if (boundary === "start" && start) {
+        setPreview(undefined);
+        const result = await checkPushStart(
+          host.connection,
+          target,
+          start,
+          owner.signal,
+        );
+        if (owner.signal.aborted) return;
+        if (result.kind === "expired") setExpiredBefore(result.next);
+        else if (result.kind === "gap") setMessage(t("httpPush.gap"));
+        else
+          setMessage(
+            t(
+              result.kind === "empty"
+                ? "httpPush.noEvent"
+                : "httpPush.available",
+              { start: cursor },
+            ),
+          );
+        return;
+      }
       const next = await readNextEventSeq(
         host.connection,
         target,
@@ -358,6 +395,7 @@ function PushForm({
     pending.current = owner;
     confirm(false);
     setMessage("");
+    setExpiredBefore(undefined);
     setPage(1);
     setPendingAction(preview ? "post" : "preview");
     let accepted = false;
@@ -547,6 +585,7 @@ function PushForm({
             inputMode="numeric"
             maxLength={20}
             disabled={busy}
+            ref={startInput}
             value={cursor}
             onChange={(e) => {
               reset();
@@ -587,12 +626,56 @@ function PushForm({
             type="button"
             variant="outline"
             disabled={busy || !host.connection}
-            onClick={freezeRange}
+            onClick={() => void inspectRange("end")}
           >
             {t("httpPush.freeze")}
           </Button>
         </div>
       )}
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={busy || !host.connection || !validRange}
+          onClick={() => void inspectRange("start")}
+        >
+          {t("httpPush.checkStart")}
+        </Button>
+        {expiredBefore && !rangeExpired && (
+          <Button
+            aria-describedby={expiryId}
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              reset();
+              setCursor(expiredBefore);
+              startInput.current?.focus();
+              setMessage(t("httpPush.resumed", { next: expiredBefore }));
+            }}
+          >
+            {t("httpPush.useStart", { next: expiredBefore })}
+          </Button>
+        )}
+      </div>
+      <div
+        role="status"
+        id={expiryId}
+        className="text-sm wrap-anywhere empty:hidden"
+      >
+        {expiredBefore &&
+          (rangeExpired
+            ? t("httpPush.expiredRange", {
+                start: cursor,
+                end: stopBefore,
+                next: expiredBefore,
+              })
+            : t("httpPush.expiredStart", {
+                start: cursor,
+                next: expiredBefore,
+              }))}
+      </div>
       {start && end && start < end ? (
         <p className="text-xs text-muted-foreground wrap-anywhere">
           {t("httpPush.span", { count: String(end - start) })}

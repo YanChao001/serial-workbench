@@ -255,6 +255,76 @@ test("an older preview action still works without range controls", async ({
   expect((await pushCalls(page))[0]!.params).not.toHaveProperty("stopBefore");
 });
 
+test("expired push history requires a deliberate new start within the selected range", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 780 });
+  const panel = await openPush(page, "en");
+  await panel.getByLabel("HTTP endpoint").fill("http://127.0.0.1:8765/rx");
+  const start = panel.getByLabel("First event", { exact: true });
+  const end = panel.getByLabel("Stop before event");
+  const check = panel.getByRole("button", { name: "Check first event" });
+  const resume = panel.getByRole("button", {
+    name: "Start at 9007199254740994",
+  });
+  const consent = panel.getByRole("checkbox");
+  await panel.getByRole("button", { name: "Preview batch" }).click();
+  await consent.check();
+  await page.evaluate(() => {
+    window.workbenchFixture.expireRawThrough = "9007199254740993";
+    window.workbenchFixture.automationCursorScope = "raw:other:1";
+  });
+  await check.click();
+  await expect(panel).toContainText("Range unchanged");
+  await expect(resume).toHaveCount(0);
+  await expect(consent).not.toBeChecked();
+  await expect(consent).toBeDisabled();
+  await page.evaluate(() => {
+    window.workbenchFixture.automationCursorScope = undefined;
+  });
+  await end.fill("9007199254740994");
+  await check.click();
+  await expect(panel).toContainText(
+    "The entire range [1, 9007199254740994) has expired",
+  );
+  await expect(resume).toHaveCount(0);
+  await end.fill("9007199254740995");
+  await check.click();
+  await expect(panel).toContainText(
+    "Events [1, 9007199254740994) have expired",
+  );
+  await expect(start).toHaveValue("1");
+  await expect(resume).toBeVisible();
+  expect(
+    await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+  ).toBe(true);
+  await panel.screenshot({ path: test.info().outputPath("push-expired.png") });
+  await end.fill("9007199254740996");
+  await expect(resume).toHaveCount(0);
+  await check.click();
+  await resume.click();
+  await expect(start).toBeFocused();
+  await expect(start).toHaveValue("9007199254740994");
+  await expect(end).toHaveValue("9007199254740996");
+  await expect(consent).toBeDisabled();
+  await check.click();
+  await expect(panel).toContainText(
+    "Event 9007199254740994 has not arrived yet",
+  );
+  expect(await pushCalls(page)).toHaveLength(1);
+  const checks = await page.evaluate(() =>
+    window.workbenchFixture.queryInputs.filter(
+      (q) => q.actionId === "stream.read",
+    ),
+  );
+  expect(checks).toHaveLength(5);
+  expect(checks.at(-1)?.params).toMatchObject({
+    startEventSeq: "9007199254740994",
+    maxBytes: "65536",
+    maxEvents: "1",
+  });
+});
+
 test("freeze the current session end without reading a batch or carrying over consent", async ({
   page,
 }) => {

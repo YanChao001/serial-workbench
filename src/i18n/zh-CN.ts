@@ -4403,6 +4403,15 @@ export const zhCN = {
   "workbench.guide.symbolsProblem": "固件崩溃解码",
   "httpPush.title": "HTTP 推送",
   "httpPush.url": "HTTP 接收地址",
+  "httpPush.checkStart": "检查起点",
+  "httpPush.expiredRange":
+    "范围 [{start}, {end}) 已全部过期。当前最早起点为 {next}，请核对来源并重新选定范围。",
+  "httpPush.expiredStart":
+    "事件 [{start}, {next}) 已过期。起点未变，改用新起点会跳过这段历史。",
+  "httpPush.noEvent": "事件 {start} 尚未到达。",
+  "httpPush.available": "事件 {start} 可读取。发送前请重新预览整批。",
+  "httpPush.useStart": "改从 {next} 开始",
+  "httpPush.resumed": "起点已改为 {next}，请重新预览。",
   "httpPush.freeze": "截至当前",
   "httpPush.readingCursor": "正在读取会话游标…",
   "httpPush.frozen": "范围已固定到事件 {next} 之前。发送前请重新预览。",

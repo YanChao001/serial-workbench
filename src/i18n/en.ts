@@ -4826,6 +4826,16 @@ export const en = {
   "workbench.guide.symbolsProblem": "Firmware crash decoder",
   "httpPush.title": "HTTP push",
   "httpPush.url": "HTTP endpoint",
+  "httpPush.checkStart": "Check first event",
+  "httpPush.expiredRange":
+    "The entire range [{start}, {end}) has expired. The earliest start is now {next}. Review the source and choose a new range.",
+  "httpPush.expiredStart":
+    "Events [{start}, {next}) have expired. The start is unchanged. Using the new start skips this history.",
+  "httpPush.noEvent": "Event {start} has not arrived yet.",
+  "httpPush.available":
+    "Event {start} is available. Preview the batch again before sending.",
+  "httpPush.useStart": "Start at {next}",
+  "httpPush.resumed": "Start changed to {next}. Preview the batch again.",
   "httpPush.freeze": "Use current end",
   "httpPush.readingCursor": "Reading the session cursor…",
   "httpPush.frozen": "Range ends before event {next}. Preview again to send.",
