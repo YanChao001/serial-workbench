@@ -20,10 +20,20 @@ import {
 } from "@/components/ui/select";
 import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
 import { useToolAction } from "./transfer-capture-actions";
+import { formatSerialLine } from "./serial-configuration";
 import { canWriteSession } from "./session-write";
 
 function sessionKey(session: SessionSnapshot) {
   return JSON.stringify([session.sessionId, session.sessionEpoch]);
+}
+
+function endpointIdentity(item: SessionSnapshot) {
+  return [
+    item.sessionId,
+    item.sessionEpoch,
+    item.deviceId,
+    item.configurationRevision,
+  ];
 }
 
 const defaults = {
@@ -73,7 +83,7 @@ export default function SerialBridgeTool({
         )
       : [];
   const [destination, setDestination] = useState(message ? "" : "tcp");
-  const [confirmed, setConfirmed] = useState(false);
+  const [confirmation, setConfirmation] = useState<string>();
   const selected = candidates.find((item) => sessionKey(item) === destination);
   const linked = state?.kind === "linked" ? state : undefined;
   const remote =
@@ -87,10 +97,16 @@ export default function SerialBridgeTool({
   const linking =
     !!linked || (state?.kind === "stopped" && destination !== "tcp");
   const label = (item: SessionSnapshot) =>
-    (devices.find((d) => d.deviceId === item.deviceId)?.systemName ??
-      item.deviceId) +
-    " · " +
-    item.sessionId;
+    [
+      devices.find(
+        (d) => d.deviceId === item.deviceId && d.hostId === target.hostId,
+      )?.systemName ?? item.deviceId,
+      item.sessionId,
+      ...(item.capabilities.configuration &&
+      item.capabilities.semantics === "stream"
+        ? [formatSerialLine(item.configuration)]
+        : []),
+    ].join(" · ");
   const action = useToolAction((error) =>
     !linking && nativeErrorCode(error) === "INVALID_ARGUMENT"
       ? t("serialBridge.invalidAddress")
@@ -142,8 +158,16 @@ export default function SerialBridgeTool({
   const active = state?.kind === "listening" ? state : undefined;
   const stopped = state?.kind === "stopped";
   const editable = stopped && !action.busy;
-  const canConfirm = editable && !!selected && !unverified;
-  if (confirmed && !canConfirm) setConfirmed(false);
+  const endpoints =
+    editable && current && selected && !unverified
+      ? JSON.stringify([
+          target.hostId,
+          endpointIdentity(current),
+          endpointIdentity(selected),
+        ])
+      : undefined;
+  const confirmed = !!confirmation && confirmation === endpoints;
+  if (confirmation && !confirmed) setConfirmation(undefined);
   useUnsavedWork({
     id,
     label: t("serialBridge.title"),
@@ -159,7 +183,7 @@ export default function SerialBridgeTool({
     if (!state || stopping || (stopped && unverified)) return;
     if (stopped && linking) {
       if (!selected || !confirmed) return;
-      setConfirmed(false);
+      setConfirmation(undefined);
       void action.run(async (signal) => {
         const reply = await manage(
           {
@@ -235,7 +259,7 @@ export default function SerialBridgeTool({
               disabled={!editable || (message && !candidates.length)}
               onValueChange={(value) => {
                 setDestination(value);
-                setConfirmed(false);
+                setConfirmation(undefined);
               }}
             >
               <SelectTrigger
@@ -267,9 +291,11 @@ export default function SerialBridgeTool({
         ) : linking ? (
           <label className="flex min-w-0 items-start gap-2">
             <Checkbox
-              disabled={!canConfirm}
+              disabled={!endpoints}
               checked={confirmed}
-              onCheckedChange={(checked) => setConfirmed(checked === true)}
+              onCheckedChange={(checked) =>
+                setConfirmation(checked === true ? endpoints : undefined)
+              }
             />
             {t("serialBridge.confirm")}
           </label>

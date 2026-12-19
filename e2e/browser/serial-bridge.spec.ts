@@ -1,8 +1,66 @@
 /// <reference lib="dom" />
-import { expect, test } from "@playwright/test";
-import type { SerialBridgeState } from "@serial-workbench/contracts";
+import { expect, test, type Page } from "@playwright/test";
+import type { SerialBridgeState, Target } from "@serial-workbench/contracts";
 import { session } from "../../src/features/workbench/test-fixtures";
+import { networkCapabilities } from "./transport.fixture";
 import { seedWorkbenchFixture } from "./workbench.fixture";
+
+function interceptBridge(page: Page, messagePeer?: Target) {
+  return page.evaluateHandle((peer) => {
+    const native = (
+      window as typeof window & {
+        __TAURI_INTERNALS__?: {
+          invoke(
+            command: string,
+            args?: Record<string, unknown>,
+          ): Promise<unknown>;
+        };
+      }
+    ).__TAURI_INTERNALS__;
+    if (!native) throw new Error("Expected the native workbench fixture");
+    const invoke = native.invoke.bind(native);
+    let serialBridge: SerialBridgeState = { kind: "stopped" };
+    const actions: unknown[] = [];
+    const checks = { fail: false, actions };
+    native.invoke = async (command, args) => {
+      if (command !== "host_manage_serial_bridge") return invoke(command, args);
+      const params = args?.params;
+      if (
+        !params ||
+        typeof params !== "object" ||
+        !("kind" in params) ||
+        !("target" in params)
+      ) {
+        throw new Error("Expected a target-bound bridge request");
+      }
+      if (params.kind === "status" && checks.fail) {
+        throw { code: "HOST_BUSY", message: "Busy", retryable: true };
+      }
+      if (params.kind !== "status") actions.push(params);
+      if (params.kind === "link" && peer) {
+        serialBridge = { kind: "linked", peer, stopping: false };
+      }
+      if (params.kind === "start") {
+        serialBridge = {
+          kind: "listening",
+          address: "127.0.0.1:7000",
+          allowedPeers: [],
+          allowWrite: false,
+          peers: [
+            {
+              actorId: "internal-bridge-client",
+              address: "127.0.0.1:6101",
+              canWrite: false,
+            },
+          ],
+        };
+      }
+      if (params.kind === "stop") serialBridge = { kind: "stopped" };
+      return { target: params.target, serialBridge };
+    };
+    return checks;
+  }, messagePeer);
+}
 
 for (const ui of [
   {
@@ -51,56 +109,7 @@ for (const ui of [
     });
     await page.goto("./#/");
 
-    const statusChecks = await page.evaluateHandle(() => {
-      const native = (
-        window as typeof window & {
-          __TAURI_INTERNALS__?: {
-            invoke(
-              command: string,
-              args?: Record<string, unknown>,
-            ): Promise<unknown>;
-          };
-        }
-      ).__TAURI_INTERNALS__;
-      if (!native) throw new Error("Expected the native workbench fixture");
-      const invoke = native.invoke.bind(native);
-      let serialBridge: SerialBridgeState = { kind: "stopped" };
-      const checks = { fail: false };
-      native.invoke = async (command, args) => {
-        if (command !== "host_manage_serial_bridge")
-          return invoke(command, args);
-        const params = args?.params;
-        if (
-          !params ||
-          typeof params !== "object" ||
-          !("kind" in params) ||
-          !("target" in params)
-        ) {
-          throw new Error("Expected a target-bound bridge request");
-        }
-        if (params.kind === "status" && checks.fail) {
-          throw { code: "HOST_BUSY", message: "Busy", retryable: true };
-        }
-        if (params.kind === "start") {
-          serialBridge = {
-            kind: "listening",
-            address: "127.0.0.1:7000",
-            allowedPeers: [],
-            allowWrite: false,
-            peers: [
-              {
-                actorId: "internal-bridge-client",
-                address: "127.0.0.1:6101",
-                canWrite: false,
-              },
-            ],
-          };
-        }
-        if (params.kind === "stop") serialBridge = { kind: "stopped" };
-        return { target: params.target, serialBridge };
-      };
-      return checks;
-    });
+    const statusChecks = await interceptBridge(page);
     const failStatus = (fail: boolean) =>
       statusChecks.evaluate((checks, value) => {
         checks.fail = value;
@@ -168,3 +177,76 @@ for (const ui of [
     await expect(menu).toBeFocused();
   });
 }
+
+test("linking a serial port to a message session requires fresh confirmation", async ({
+  page,
+}, info) => {
+  const hostId = "workbench-gui-host";
+  const message = { ...networkCapabilities, semantics: "message" } as const;
+  await seedWorkbenchFixture(page, {
+    device: {
+      deviceId: "device",
+      hostId,
+      systemName: "Message peer",
+      fingerprint: { transport: "virtual", evidence: "unreliable" },
+      capabilities: message,
+    },
+    openedCapabilities: message,
+    secondDevice: {
+      deviceId: "serial-device",
+      hostId,
+      systemName: "COM7",
+      fingerprint: { transport: "serial", evidence: "unreliable" },
+      capabilities: session().capabilities,
+    },
+  });
+  await page.goto("./#/");
+  const endpoint = (id: string) => ({
+    hostId,
+    kind: "session",
+    id,
+    sessionId: id,
+    sessionEpoch: "1",
+  });
+  const bridge = await interceptBridge(page, endpoint("session"));
+  const actions = () => bridge.evaluate((checks) => checks.actions);
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Open Message peer").click();
+  await page.getByRole("combobox", { name: "Choose device" }).click();
+  await page.getByRole("option", { name: "COM7" }).click();
+  await button("Open COM7").click();
+  await expect(page.locator(".workbench-device-action")).toBeEnabled();
+  await button("Workspace menu").click();
+  await page.getByRole("menuitem", { name: "Serial bridge" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Serial bridge" });
+  const serial = "COM7 · second-session · 115200 / 8N1";
+  const destination = dialog.getByRole("combobox", { name: "Destination" });
+  const peer = "Message peer · session";
+  await destination.click();
+  await page.getByRole("option", { name: peer, exact: true }).click();
+  await expect(dialog.getByText(serial, { exact: true })).toBeVisible();
+  await expect(destination).toHaveText(peer);
+  const confirm = dialog.getByRole("checkbox", { name: /I confirm/ });
+  const start = dialog.getByRole("button", { name: "Start bridge" });
+  await expect(confirm).not.toBeChecked();
+  await expect(start).toBeDisabled();
+  await confirm.check();
+  await expect(start).toBeEnabled();
+  expect(await actions()).toEqual([]);
+  await dialog.screenshot({ path: info.outputPath("bridge-confirmation.png") });
+  await start.click();
+  const status = dialog.getByRole("status");
+  await expect(status).toHaveText("Forwarding both ways");
+  const target = endpoint("second-session");
+  const link = { kind: "link", target, peer: endpoint("session") };
+  expect(await actions()).toEqual([link]);
+  await dialog.getByRole("button", { name: "Stop bridge" }).click();
+  await expect(status).toHaveText("Stopped");
+  await expect(confirm).toBeEnabled();
+  await expect(confirm).not.toBeChecked();
+  await expect(start).toBeDisabled();
+  expect(await actions()).toEqual([link, { kind: "stop", target }]);
+  await bridge.dispose();
+});
