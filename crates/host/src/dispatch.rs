@@ -1804,6 +1804,7 @@ impl Host {
                                 drain: true,
                                 purge_rx: true,
                                 purge_tx: true,
+                                driver_rs485: None,
                             },
                         }],
                         stale: false,

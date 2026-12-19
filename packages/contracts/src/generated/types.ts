@@ -1945,7 +1945,7 @@ export type DeviceDescriptor_Deserialize = {
   manufacturer?: string;
   driver?: string;
   fingerprint: DeviceFingerprint_Deserialize;
-  capabilities: TransportCapabilities;
+  capabilities: TransportCapabilities_Deserialize;
 };
 
 export type DeviceDescriptor_Serialize = {
@@ -1956,7 +1956,7 @@ export type DeviceDescriptor_Serialize = {
   manufacturer?: string;
   driver?: string;
   fingerprint: DeviceFingerprint_Serialize;
-  capabilities: TransportCapabilities;
+  capabilities: TransportCapabilities_Serialize;
 };
 
 export type DeviceFingerprint =
@@ -2031,6 +2031,15 @@ export type DrainParams = {
 
 export type DrainReceipt = {
   status: ControlStatus;
+};
+
+export type DriverRs485 = {
+  rs422: boolean;
+  txRts: boolean;
+  afterRts: boolean;
+  rxDuringTx: boolean;
+  beforeMs: number;
+  afterMs: number;
 };
 
 export type DurationMs = U64;
@@ -7188,7 +7197,7 @@ export type SessionSnapshot_Deserialize = {
   readOnly: boolean;
   txGate: TxGate;
   controlState: ControlState;
-  capabilities: TransportCapabilities;
+  capabilities: TransportCapabilities_Deserialize;
   lease?: Lease;
 };
 
@@ -7204,7 +7213,7 @@ export type SessionSnapshot_Serialize = {
   readOnly: boolean;
   txGate: TxGate;
   controlState: ControlState;
-  capabilities: TransportCapabilities;
+  capabilities: TransportCapabilities_Serialize;
   lease?: Lease;
 };
 
@@ -7736,7 +7745,24 @@ export type TransformReference = {
   configurationDigest: Digest;
 };
 
-export type TransportCapabilities = {
+export type TransportCapabilities =
+  TransportCapabilities_Serialize | TransportCapabilities_Deserialize;
+
+export type TransportCapabilities_Deserialize = {
+  driverRs485?: DriverRs485;
+  semantics: TransportSemantics;
+  configuration: boolean;
+  dtr: boolean;
+  rts: boolean;
+  finiteBreak: boolean;
+  queueStatus: boolean;
+  drain: boolean;
+  purgeRx: boolean;
+  purgeTx: boolean;
+};
+
+export type TransportCapabilities_Serialize = {
+  driverRs485?: DriverRs485;
   semantics: TransportSemantics;
   configuration: boolean;
   dtr: boolean;

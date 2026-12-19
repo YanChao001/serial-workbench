@@ -1077,6 +1077,15 @@ fn m1_fixtures(f: &mut Fixtures, operation: &Value) -> Result<(), Box<dyn Error>
     f.add::<SerialConfiguration>("serial-baud-zero", zero, false)?;
     let capabilities = json!({"semantics":"stream","configuration":true,"dtr":true,"rts":true,"finiteBreak":true,"queueStatus":true,"drain":true,"purgeRx":true,"purgeTx":true});
     f.object::<TransportCapabilities>("transport-capabilities", capabilities.clone(), &[])?;
+    let mut automatic = capabilities.clone();
+    automatic["rts"] = json!(false);
+    automatic["driverRs485"] = json!({
+        "rs422":false,"txRts":true,"afterRts":false,"rxDuringTx":true,
+        "beforeMs":0,"afterMs":1500
+    });
+    f.add::<TransportCapabilities>("rs485-driver", automatic.clone(), true)?;
+    automatic["driverRs485"] = Value::Null;
+    f.add::<TransportCapabilities>("rs485-driver-null", automatic, false)?;
     let snapshot = json!({"sessionId":"session","deviceId":"virtual.echo","sessionEpoch":"9007199254740993","revision":"1","configurationRevision":"1","state":"open","configuration":configuration,"readOnly":false,"txGate":"ready","controlState":"clear","capabilities":capabilities});
     f.object::<SessionSnapshot>(
         "session-snapshot",
@@ -2230,6 +2239,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         OperationInputRedaction,
         ProtocolDraftInput,
         OperationInput,
+        DriverRs485,
         TransportCapabilities,
         SessionSnapshot,
         SessionMetrics,

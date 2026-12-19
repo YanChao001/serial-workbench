@@ -19,6 +19,46 @@ fn tx(tx_rts: bool, before: &str, after: &str) -> Value {
 }
 
 #[tokio::test]
+async fn driver_direction_reserves_rts_without_blocking_ordinary_writes() {
+    let (h, probe) = control_harness().await;
+    probe.driver_direction.store(true, Ordering::SeqCst);
+    let target = h.open("driver-direction").await;
+    let snapshot = h.host.devices().snapshot(&target).await.unwrap();
+    assert_eq!(snapshot.capabilities.driver_rs485.unwrap().before_ms, 7);
+    assert!(!snapshot.capabilities.rts);
+    let manual = h.call(&target, "session.tx", tx(true, "0", "0"));
+    let error = h.host.invoke(&h.actor, manual).await.unwrap_err();
+    assert_eq!(error.code, "UNSUPPORTED_CAPABILITY");
+    let line = h
+        .action(
+            &target,
+            "session.control",
+            json!({"line":"rts","value":true}),
+        )
+        .await;
+    assert_eq!(line.error.unwrap().code, "CONTROL_CONFLICT");
+    let requested = SerialConfiguration {
+        flow_control: FlowControl::RtsCts,
+        ..snapshot.configuration
+    };
+    let mut config = h.call(&target, "session.configure", json!({"requested":requested}));
+    config.expected_revision = Some(snapshot.revision);
+    let admitted = h.invoke(config).await;
+    let done = h.wait(&admitted.operation_id).await;
+    assert_eq!(done.error.unwrap().code, "CONTROL_CONFLICT");
+    let current = h.host.devices().snapshot(&target).await.unwrap();
+    assert_eq!(current.revision, snapshot.revision);
+    assert_eq!(current.tx_gate, TxGate::Ready);
+    assert_eq!(
+        support::receipt(&h.send(&target).await).outcome,
+        TxOutcome::Accepted
+    );
+    assert_eq!(*probe.turnaround.lock().unwrap(), [Write(5)]);
+    assert!(probe.commands.lock().unwrap().is_empty());
+    h.host.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn both_polarities_drain_before_receiving_and_do_not_latch_on_normal_tx() {
     let (h, probe) = control_harness().await;
     let target = h.open("rs485").await;

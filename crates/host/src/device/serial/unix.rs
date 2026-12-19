@@ -151,6 +151,10 @@ pub(super) fn open(
         configuration: config.clone(),
         capabilities,
     };
+    #[cfg(target_os = "linux")]
+    if !clear_exclusive {
+        super::linux_rs485::apply(&mut port.capabilities, super::linux_rs485::read(fd));
+    }
     let application = super::NativePort::configure(&mut port, config)?;
     super::require_applied(&application)?;
     #[cfg(target_os = "linux")]
@@ -161,6 +165,17 @@ pub(super) fn open(
     Ok(Box::new(port))
 }
 impl UnixPort {
+    #[cfg(target_os = "linux")]
+    fn require_free_rts(&self) -> BackendResult<()> {
+        if self.capabilities.driver_rs485.is_some()
+            || super::linux_rs485::read(self.fd()?).is_some()
+        {
+            return Err(
+                HostError::new("CONTROL_CONFLICT", "Driver manages serial direction").into(),
+            );
+        }
+        Ok(())
+    }
     fn resource(&self) -> BackendResult<&Arc<PortResource>> {
         self.port
             .as_ref()
@@ -290,6 +305,10 @@ impl super::NativePort for UnixPort {
     }
     fn configure(&mut self, config: &SerialConfiguration) -> BackendResult<ConfigApplication> {
         #[cfg(target_os = "linux")]
+        if config.flow_control == FlowControl::RtsCts {
+            self.require_free_rts()?;
+        }
+        #[cfg(target_os = "linux")]
         let application = super::linux::configure(self.fd()?, config)?;
         #[cfg(target_os = "macos")]
         let application = super::macos::configure(self.fd()?, config)?;
@@ -311,6 +330,10 @@ impl super::NativePort for UnixPort {
                 .map(ControlResult::TerminalSize),
             ControlCommand::SetLine { line, value } => {
                 super::check_line(&self.configuration, line)?;
+                #[cfg(target_os = "linux")]
+                if line == ControlLine::Rts {
+                    self.require_free_rts()?;
+                }
                 let bits = match line {
                     ControlLine::Dtr => libc::TIOCM_DTR,
                     ControlLine::Rts => libc::TIOCM_RTS,

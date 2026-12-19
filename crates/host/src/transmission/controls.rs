@@ -54,13 +54,14 @@ impl TransmissionService {
                 let params: ControlParams = decode(&accepted.call.params)?;
                 let snapshot = session.snapshot()?;
                 if (params.line == ControlLine::Rts
-                    && snapshot.configuration.flow_control == FlowControl::RtsCts)
+                    && (snapshot.configuration.flow_control == FlowControl::RtsCts
+                        || snapshot.capabilities.driver_rs485.is_some()))
                     || (params.line == ControlLine::Dtr
                         && snapshot.configuration.flow_control == FlowControl::DsrDtr)
                 {
                     return Err(HostError::new(
                         "CONTROL_CONFLICT",
-                        "Flow control owns this line",
+                        "Flow control or the serial driver owns this line",
                     ));
                 }
                 match session
@@ -425,6 +426,14 @@ impl TransmissionService {
                 return Err(HostError::new(
                     "UNSUPPORTED_CAPABILITY",
                     "Transport does not support line configuration",
+                ));
+            }
+            if state.capabilities.driver_rs485.is_some()
+                && params.requested.flow_control == FlowControl::RtsCts
+            {
+                return Err(HostError::new(
+                    "CONTROL_CONFLICT",
+                    "Driver manages serial direction",
                 ));
             }
             let paused = state.tx_gate == TxGate::Ready;

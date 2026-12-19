@@ -498,6 +498,7 @@ impl Transport for ScriptedTransport {
             drain: true,
             purge_rx: true,
             purge_tx: true,
+            driver_rs485: None,
         }
     }
     fn read(&mut self, limit: usize, wait: Duration) -> BackendResult<ReadBlock> {

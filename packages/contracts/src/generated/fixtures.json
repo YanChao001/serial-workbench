@@ -6496,6 +6496,22 @@
       }
     },
     {
+      "name": "rs485-driver-null",
+      "schema": "TransportCapabilities",
+      "value": {
+        "configuration": true,
+        "drain": true,
+        "driverRs485": null,
+        "dtr": true,
+        "finiteBreak": true,
+        "purgeRx": true,
+        "purgeTx": true,
+        "queueStatus": true,
+        "rts": false,
+        "semantics": "stream"
+      }
+    },
+    {
       "name": "session-snapshot-unknown-field",
       "schema": "SessionSnapshot",
       "value": {
@@ -16489,6 +16505,29 @@
         "purgeTx": true,
         "queueStatus": true,
         "rts": true,
+        "semantics": "stream"
+      }
+    },
+    {
+      "name": "rs485-driver",
+      "schema": "TransportCapabilities",
+      "value": {
+        "configuration": true,
+        "drain": true,
+        "driverRs485": {
+          "afterMs": 1500,
+          "afterRts": false,
+          "beforeMs": 0,
+          "rs422": false,
+          "rxDuringTx": true,
+          "txRts": true
+        },
+        "dtr": true,
+        "finiteBreak": true,
+        "purgeRx": true,
+        "purgeTx": true,
+        "queueStatus": true,
+        "rts": false,
         "semantics": "stream"
       }
     },

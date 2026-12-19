@@ -1267,6 +1267,15 @@ export const en = {
   "workbench.accepted": "Accepted by backend",
   "workbench.partial": "Partially accepted",
   "workbench.rejected": "Rejected",
+  "rs485.driver": "{mode} · Driver control",
+  "rs485.driverHigh": "high",
+  "rs485.driverLow": "low",
+  "rs485.driverLevels": "RTS {tx} during TX, {after} after TX",
+  "rs485.driverDelays": "Delay before TX {before} ms, after TX {after} ms",
+  "rs485.rxDuringTx": "Receive during TX enabled",
+  "rs485.noRxDuringTx": "Receive during TX disabled",
+  "rs485.driverHint":
+    "Driver settings at port open. Send normally. Manual RTS and RTS/CTS flow control are unavailable.",
   "rs485.enable": "Control RTS for single sends",
   "rs485.hint":
     "Use inverse RTS for RX. Hold to repeat, credentials and recording are unavailable while enabled.",

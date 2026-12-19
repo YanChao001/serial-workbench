@@ -147,6 +147,7 @@ impl Transport for TestTransport {
             drain: true,
             purge_rx: true,
             purge_tx: true,
+            driver_rs485: None,
         }
     }
     fn read(&mut self, _: usize, _: std::time::Duration) -> BackendResult<ReadBlock> {

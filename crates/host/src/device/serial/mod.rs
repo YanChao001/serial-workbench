@@ -5,6 +5,8 @@ mod boot_session;
 mod linux;
 #[cfg(any(target_os = "linux", test))]
 mod linux_line_errors;
+#[cfg(any(target_os = "linux", test))]
+mod linux_rs485;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(all(target_os = "macos", debug_assertions, feature = "firmware-e2e"))]
@@ -2025,6 +2027,7 @@ fn serial_capabilities() -> TransportCapabilities {
         drain: true,
         purge_rx: true,
         purge_tx: true,
+        driver_rs485: None,
     }
 }
 const XON: u8 = 0x11;

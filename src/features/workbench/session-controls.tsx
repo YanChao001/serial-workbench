@@ -746,6 +746,7 @@ function ControlsForm({
             )}
             <SerialConfigurationFields
               mode={configurable ? "all" : "waitMode"}
+              driverOwnsRts={!!session.capabilities.driverRs485}
               id={id}
               value={draft}
               onChange={setDraft}
