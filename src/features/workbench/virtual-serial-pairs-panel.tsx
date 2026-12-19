@@ -9,7 +9,7 @@ import {
 import { HostRequestError } from "@serial-workbench/host-client";
 import { Button } from "@/components/ui/button";
 import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
-import { getPlatform } from "@/lib/platform";
+import type { NodeRuntimePlatform } from "@/lib/generated/bindings";
 import { isOperationActive } from "@/lib/operation-state";
 import {
   hostChangeVirtualSerialPair,
@@ -21,7 +21,13 @@ import { useI18n } from "@/providers/i18n";
 import { useToolAction } from "./transfer-capture-actions";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 
-export function VirtualSerialPairsPanel({ generation }: { generation: U64 }) {
+export function VirtualSerialPairsPanel({
+  generation,
+  platform,
+}: {
+  generation: U64;
+  platform?: NodeRuntimePlatform;
+}) {
   const { t } = useI18n();
   const [directory, setDirectory] = useState<
     { snapshot: VirtualSerialPairs } | { error: unknown }
@@ -29,7 +35,7 @@ export function VirtualSerialPairsPanel({ generation }: { generation: U64 }) {
   const snapshot =
     directory && "snapshot" in directory ? directory.snapshot : undefined;
   const [notice, setNotice] = useState<
-    "created" | "released" | "pending" | "copied" | "changed"
+    "created" | "released" | "pending" | "copied" | "changed" | { port: string }
   >();
   const createButton = useRef<HTMLButtonElement>(null);
   const refreshButton = useRef<HTMLButtonElement>(null);
@@ -69,7 +75,7 @@ export function VirtualSerialPairsPanel({ generation }: { generation: U64 }) {
     (button ?? refreshButton.current)?.focus();
   }, [action.busy, directory]);
 
-  function copy(pair: VirtualSerialPair) {
+  function copy(pair: VirtualSerialPair, port?: string) {
     void action.run(async (signal) => {
       setNotice(undefined);
       const latest = await load(signal);
@@ -89,9 +95,9 @@ export function VirtualSerialPairsPanel({ generation }: { generation: U64 }) {
         setNotice("changed");
         return;
       }
-      await writeSystemClipboard(current.endpoints.join("\n"));
+      await writeSystemClipboard(port ?? current.endpoints.join("\n"));
       signal.throwIfAborted();
-      setNotice("copied");
+      setNotice(port === undefined ? "copied" : { port });
     });
   }
 
@@ -174,13 +180,15 @@ export function VirtualSerialPairsPanel({ generation }: { generation: U64 }) {
       )}
       {notice && (
         <p role="status" className="text-muted-foreground">
-          {t(`virtualPairs.${notice}`)}
+          {typeof notice === "string"
+            ? t(`virtualPairs.${notice}`)
+            : t("virtualPairs.endpointCopied", { port: notice.port })}
         </p>
       )}
       {snapshot && !snapshot.canCreatePty && (
         <p className="text-muted-foreground">
           {t(
-            getPlatform() === "windows"
+            platform === "win32"
               ? "virtualPairs.windowsHelp"
               : "virtualPairs.unavailable",
           )}
@@ -197,12 +205,22 @@ export function VirtualSerialPairsPanel({ generation }: { generation: U64 }) {
               className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-md border px-2 py-1.5"
             >
               <div className="grid min-w-0 gap-1">
-                <code className="select-text wrap-anywhere">
-                  {pair.endpoints[0]}
-                </code>
-                <code className="select-text wrap-anywhere">
-                  {pair.endpoints[1]}
-                </code>
+                {pair.endpoints.map((port) => (
+                  <div
+                    key={port}
+                    className="flex min-w-0 items-center justify-between gap-2"
+                  >
+                    <code className="select-text wrap-anywhere">{port}</code>
+                    <WorkbenchIconButton
+                      label={t("virtualPairs.copyEndpoint", { port })}
+                      disabled={!pair.active}
+                      aria-disabled={action.busy || undefined}
+                      onClick={() => copy(pair, port)}
+                    >
+                      <Copy aria-hidden="true" />
+                    </WorkbenchIconButton>
+                  </div>
+                ))}
                 {!pair.active && (
                   <span className="text-muted-foreground">
                     {t("virtualPairs.stopped")}
@@ -210,14 +228,18 @@ export function VirtualSerialPairsPanel({ generation }: { generation: U64 }) {
                 )}
               </div>
               <div className="workbench-toolbar">
-                <WorkbenchIconButton
+                <Button
+                  size="sm"
+                  variant="outline"
                   disabled={!pair.active}
                   aria-disabled={action.busy || undefined}
-                  label={t("virtualPairs.copy", { port: pair.endpoints[0] })}
+                  aria-label={t("virtualPairs.copy", {
+                    port: pair.endpoints[0],
+                  })}
                   onClick={() => copy(pair)}
                 >
-                  <Copy aria-hidden="true" />
-                </WorkbenchIconButton>
+                  {t("virtualPairs.copyBoth")}
+                </Button>
                 <Button
                   size="sm"
                   variant="outline"
