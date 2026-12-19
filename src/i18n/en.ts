@@ -2908,6 +2908,13 @@ export const en = {
   "workbench.uart.frozen":
     "Frozen events · {clock}. Match event times to capture ticks. Host timestamps may include buffering delays.",
   "workbench.uart.pickEvent": "Choose event",
+  "workbench.uart.exportAlignment": "Export alignment (JSON)",
+  "workbench.uart.exportScope":
+    "File digest, settings and markers only. Snapshots add session and event IDs.",
+  "workbench.uart.completeCheck":
+    "Complete check C or clear both of its fields to export.",
+  "workbench.uart.alignmentSaved": "Alignment saved.",
+  "workbench.uart.alignmentRequested": "Alignment download requested.",
   "workbench.uart.align": "Align with serial log",
   "workbench.uart.alignHelp":
     "Match two common events from one session and clock. Enter capture ticks and sourceMonoNs. Only event starts between the markers are estimated.",

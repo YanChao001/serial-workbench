@@ -2675,6 +2675,13 @@ export const zhCN = {
   "workbench.uart.frozen":
     "事件快照 · {clock}。请选择与波形 tick 对应的事件，Host 时间可能包含缓冲延迟。",
   "workbench.uart.pickEvent": "选择事件",
+  "workbench.uart.exportAlignment": "导出校时记录（JSON）",
+  "workbench.uart.exportScope":
+    "仅含文件摘要、解码参数和标记点。快照另附会话标识和事件序号。",
+  "workbench.uart.completeCheck":
+    "请补全校验点 C，或清空该点的两项输入后导出。",
+  "workbench.uart.alignmentSaved": "已保存校时记录。",
+  "workbench.uart.alignmentRequested": "已请求下载校时记录。",
   "workbench.uart.align": "与串口日志对齐",
   "workbench.uart.alignHelp":
     "在同一会话、同一时钟下选两个共同事件，填写波形 tick 和日志 sourceMonoNs。只估算两个标记之间的事件起始时间。",

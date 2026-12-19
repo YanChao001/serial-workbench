@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { measuredCaptureInputs } from "../../scripts/test-fixtures/uart/capture";
@@ -165,7 +166,12 @@ test("imports measured CSV and shows overlapping RX and TX on the same source ti
   await field("Clock ID").fill("host-1");
   await field("Serial ns A").fill("9007199254740993");
   await field("Tick B").fill("1058");
+  const exportAlignment = dialog.getByRole("button", {
+    name: en["workbench.uart.exportAlignment"],
+  });
+  await expect(exportAlignment).toHaveCount(0);
   await field("Serial ns B").fill("9007199255240993");
+  await expect(exportAlignment).toBeEnabled();
   await expect(rx.locator("summary").first()).toContainText(
     "≈ 9007199254740993 ns · host-1",
   );
@@ -185,15 +191,61 @@ test("imports measured CSV and shows overlapping RX and TX on the same source ti
     .press("Enter");
   await expect(field("Serial ns C")).toBeFocused();
   await expect(field("Tick C")).toHaveValue("500");
+  await expect(exportAlignment).toBeDisabled();
   const check = dialog.getByText(/Check C · observed minus estimated/);
   await field("Serial ns C").fill("9007199254962000");
   await expect(check).toHaveText("Check C · observed minus estimated: +7 ns");
-  await check
-    .locator("xpath=ancestor::details[1]")
-    .screenshot({ path: test.info().outputPath("waveform-check.png") });
+  await exportAlignment.press("Enter");
+  const saved = dialog.getByText(en["workbench.uart.alignmentSaved"]);
+  await expect(saved).toBeVisible();
+  const reports = await page.evaluate(
+    () => window.workbenchFixture.savedTextExports,
+  );
+  expect(reports).toHaveLength(1);
+  expect(reports[0]?.name).toBe("uart-alignment.json");
+  expect(JSON.parse(reports[0]!.content)).toEqual({
+    schemaVersion: 1,
+    waveform: {
+      format: "csv",
+      sha256: createHash("sha256")
+        .update(Buffer.from(capture.captureBase64, "base64"))
+        .digest("hex"),
+      sampleRateHz: capture.sampleRateHz,
+      startTick: "0",
+      endTick: "1786",
+      tickFs: "1000000000000000",
+      tickDivisor: capture.sampleRateHz,
+      rx: "RX",
+      tx: "TX",
+      uart: calls[1]?.params.uart,
+    },
+    clockId: "host-1",
+    mode: "manual",
+    anchors: [
+      { tick: "58", sourceMonoNs: "9007199254740993" },
+      { tick: "1058", sourceMonoNs: "9007199255240993" },
+    ],
+    durationDeltaNs: "0",
+    check: {
+      tick: "500",
+      sourceMonoNs: "9007199254962000",
+      estimatedNs: "9007199254961993",
+      residualNs: "+7",
+    },
+  });
+  const reportPanel = check.locator("xpath=ancestor::details[1]");
+  await reportPanel.evaluate((element) =>
+    element.scrollIntoView({ block: "center" }),
+  );
+  await expect(exportAlignment).toBeInViewport({ ratio: 1 });
+  await reportPanel.screenshot({
+    path: test.info().outputPath("waveform-check.png"),
+  });
   await field("Serial ns C").fill("9007199254961986");
+  await expect(saved).toHaveCount(0);
   await expect(check).toHaveText("Check C · observed minus estimated: -7 ns");
   await field("Serial ns C").fill("9007199255240993");
+  await expect(exportAlignment).toBeDisabled();
   await expect(dialog.getByText(/strictly between A and B/)).toBeVisible();
   await expect(txFrame).toContainText("≈ 9007199254961993 ns · host-1");
   await field("Serial ns C").fill("9007199254961993");
@@ -256,6 +308,7 @@ test("imports measured CSV and shows overlapping RX and TX on the same source ti
     .locator("..")
     .screenshot({ path: test.info().outputPath("uart-picked-markers.png") });
   await field("Serial ns B").fill("9007199254740992");
+  await expect(exportAlignment).toHaveCount(0);
   await expect(estimates).toHaveCount(0);
   expect(
     calls.map(({ actionId, params }) => [actionId, params.sampleRateHz]),

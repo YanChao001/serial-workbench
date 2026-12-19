@@ -13,11 +13,18 @@ import type {
   Target,
 } from "@serial-workbench/contracts";
 import { en } from "@/i18n/en";
+import { saveTextExport } from "@/lib/tauri";
 import { createTranslator } from "@/i18n/translate";
 import { I18nContext } from "@/providers/i18n-context";
 import { operation, txItem } from "./test-fixtures";
 import { UartWaveformTool } from "./uart-waveform-tool";
 import { waveformActions, type WaveformAccess } from "./uart-waveform-model";
+
+vi.mock("@/lib/tauri", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/tauri")>()),
+  saveTextExport: vi.fn(),
+  isTauri: () => true,
+}));
 
 const target: Target = { hostId: "host", id: "host", kind: "host" };
 const actions = waveformActions[0]!;
@@ -453,6 +460,74 @@ it("checks an independent event without carrying it across snapshots or into man
   fill("Tick C", middle);
   fill("Serial ns C", "83");
   expect(screen.getByText(check)).toBeVisible();
+});
+
+it("exports only paired snapshot markers and never credits a late save to new inputs", async () => {
+  const { view, panel, capture } = fixture();
+  view.rerender(panel("1", ["83", "162"]));
+  const fill = await openAlignment();
+  fill("Tick A", startTick);
+  fill("Tick B", endTick);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Snapshot session events" }),
+  );
+  chooseEvent("Serial ns A", /TX #2/);
+  chooseEvent("Serial ns B", /TX #4/);
+  const button = () =>
+    screen.getByRole("button", { name: en["workbench.uart.exportAlignment"] });
+  const saved = en["workbench.uart.alignmentSaved"];
+  let finish!: (result: string) => void;
+  const pending = new Promise<string>((resolve) => {
+    finish = resolve;
+  });
+  const save = vi.mocked(saveTextExport).mockReturnValueOnce(pending);
+  fireEvent.click(button());
+  expect(button()).toBeDisabled();
+  const first = JSON.parse(save.mock.lastCall![1]);
+  expect(first).toMatchObject({
+    mode: "session",
+    clockId: "clock",
+    waveform: { sha256: capture.fingerprint },
+    session: {
+      hostId: "host",
+      instanceEpoch: "1",
+      sessionId: "session",
+      sessionEpoch: "1",
+    },
+    anchors: [
+      { tick: startTick, sourceMonoNs: "2", eventSeq: "2", direction: "TX" },
+      { tick: endTick, sourceMonoNs: "162", eventSeq: "4", direction: "TX" },
+    ],
+  });
+  expect(first.check).toBeUndefined();
+  const tick = String(BigInt(startTick) + 80n);
+  fill("Tick C", tick);
+  expect(button()).toBeDisabled();
+  chooseEvent("Serial ns C", /TX #3/);
+  finish("earlier.json");
+  await pending;
+  expect(screen.queryByText(saved)).toBeNull();
+  save.mockResolvedValueOnce(null).mockResolvedValueOnce("updated.json");
+  fireEvent.click(button());
+  await waitFor(() => expect(button()).toBeEnabled());
+  expect(screen.queryByText(saved)).toBeNull();
+  fireEvent.click(button());
+  await screen.findByText(saved);
+  expect(JSON.parse(save.mock.lastCall![1]).check).toEqual({
+    tick,
+    sourceMonoNs: "83",
+    eventSeq: "3",
+    direction: "TX",
+    estimatedNs: "82",
+    residualNs: "+1",
+  });
+  view.rerender(panel("2"));
+  expect(screen.queryByText(saved)).toBeNull();
+  expect(
+    screen.queryByRole("button", {
+      name: en["workbench.uart.exportAlignment"],
+    }),
+  ).toBeNull();
 });
 
 it("uses a frozen session pair, restores manual inputs and forgets old session markers", async () => {
