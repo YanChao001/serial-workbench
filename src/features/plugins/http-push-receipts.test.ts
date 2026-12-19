@@ -31,7 +31,7 @@ const failed: PushReceipt = {
 };
 const report = receiptReport(origin, [failed]);
 
-it("keeps exact sequence numbers, collapses retries and excludes any key with a delivery", () => {
+it("keeps exact sequence numbers, collapses retries and separates reported deliveries from recheck candidates", () => {
   const unknown: PushReceipt = {
     ...range,
     outcome: "unknown",
@@ -47,12 +47,31 @@ it("keeps exact sequence numbers, collapses retries and excludes any key with a 
   const gap: PushReceipt = { ...failed, outcome: "gap" };
   expect(
     savedBatches(receiptReport(origin, [unknown, gap, failed]), origin),
-  ).toEqual([range]);
+  ).toEqual({ pending: [range], delivered: [] });
   for (const rows of [
     [failed, delivered],
     [delivered, unknown],
   ]) {
-    expect(savedBatches(receiptReport(origin, rows), origin)).toEqual([]);
+    expect(savedBatches(receiptReport(origin, rows), origin)).toEqual({
+      pending: [],
+      delivered: [range],
+    });
+  }
+});
+
+it("uses the successful range for warnings when the same body was retried from another starting event", () => {
+  const confirmed = { ...failed, status: 204, outcome: "delivered" as const };
+  const retry = { ...failed, start: "9007199254740992" };
+  const other = { ...range, batch: { ...range.batch, sha256: "d".repeat(64) } };
+  const pending = { ...failed, ...other };
+  for (const rows of [
+    [confirmed, retry, pending],
+    [retry, confirmed, pending],
+  ]) {
+    expect(savedBatches(receiptReport(origin, rows), origin)).toEqual({
+      pending: [other],
+      delivered: [range],
+    });
   }
 });
 
