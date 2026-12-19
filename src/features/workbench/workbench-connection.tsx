@@ -51,6 +51,7 @@ import {
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import { isTauri } from "@/lib/tauri";
 import { useI18n } from "@/providers/i18n";
+import { deviceNames } from "./device-names";
 import {
   connectionSummary,
   transportFormFor,
@@ -227,10 +228,16 @@ export function WorkbenchConnection({
       ? "workbench.reconnect.stopping"
       : "workbench.reconnect.stop",
   );
-  function deviceName(device: DeviceDescriptor | undefined) {
-    const form = transportFormFor(device);
-    return form ? t(form.title) : device?.systemName;
-  }
+  const names = useMemo(
+    () =>
+      deviceNames(devices, (item) => {
+        const form = transportFormFor(item);
+        return form ? t(form.title) : item.systemName;
+      }),
+    [devices, t],
+  );
+  const selectedName = device && names.label(device);
+  const showSource = !unmatchedDeviceName && device && names.source(device);
   const groups = [
     { label: t("workbench.tools.favorites"), entries: presets.favorites },
     { label: t("workbench.tools.recentConnections"), entries: presets.history },
@@ -278,7 +285,7 @@ export function WorkbenchConnection({
     (session?.state === "open" &&
       session.deviceId === deviceId &&
       session.sessionId === viewSessionId);
-  const openLabel = labels.open + " " + (deviceName(device) ?? "");
+  const openLabel = labels.open + " " + (selectedName ?? "");
   const reviewLabel = t("workbench.reconnect.reviewDevice");
   const stopDisabled = !canStopReconnect || stoppingReconnect;
   const reviewDisabled = !toolsAvailable || disabled;
@@ -689,9 +696,15 @@ export function WorkbenchConnection({
             <SelectTrigger
               size="sm"
               className="workbench-device-select"
+              title={unmatchedDeviceName || selectedName}
+              data-show-source={showSource ? "" : undefined}
               data-lan={lan?.route ? "" : undefined}
               aria-label={toolLabels?.chooseDevice ?? labels.devices}
-              aria-description={lan?.description}
+              aria-description={
+                showSource
+                  ? [selectedName, lan?.description].filter(Boolean).join(" · ")
+                  : lan?.description
+              }
             >
               <SelectValue
                 placeholder={
@@ -702,9 +715,7 @@ export function WorkbenchConnection({
               >
                 {unmatchedDeviceName
                   ? `${unmatchedDeviceName} · ${labels.bindingUnmatched}`
-                  : deviceName(
-                      devices.find((value) => value.deviceId === deviceId),
-                    )}
+                  : selectedName}
               </SelectValue>
               {lan?.route && (
                 <span className="text-xs text-muted-foreground">
@@ -736,7 +747,7 @@ export function WorkbenchConnection({
                     <SelectGroup key={label}>
                       <SelectLabel>{label}</SelectLabel>
                       {entries.map((preset) => {
-                        const port = deviceName(preset.device);
+                        const port = names.label(preset.device);
                         const name =
                           preset.name && preset.name !== port
                             ? `${preset.name} · ${port}`
@@ -785,9 +796,9 @@ export function WorkbenchConnection({
                 >
                   <span
                     className="workbench-port-label"
-                    title={value.systemName}
+                    title={names.label(value)}
                   >
-                    <span>{deviceName(value)}</span>
+                    <span>{names.label(value)}</span>
                   </span>
                 </SelectItem>
               ))}
@@ -997,7 +1008,7 @@ export function WorkbenchConnection({
                         disabled={restoreDisabled}
                         onSelect={() => chooseWireless(target)}
                       >
-                        {t(title)}
+                        {names.label(target, t(title))}
                       </DropdownMenuItem>
                     ))}
                     {wireless.ports.length > 0 && (
@@ -1012,7 +1023,7 @@ export function WorkbenchConnection({
                         onSelect={() => chooseWireless(port)}
                       >
                         <span className="whitespace-normal wrap-anywhere">
-                          {port.systemName}
+                          {names.label(port)}
                         </span>
                       </DropdownMenuItem>
                     ))}

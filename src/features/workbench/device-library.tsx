@@ -1,3 +1,4 @@
+import { deviceNames } from "./device-names";
 import {
   useEffect,
   useLayoutEffect,
@@ -202,21 +203,6 @@ function filterDevices(devices: readonly DeviceDescriptor[], query: string) {
   );
 }
 
-function deviceSources(devices: readonly DeviceDescriptor[]) {
-  const hosts = new Map<string, Map<string, number>>();
-  for (const { systemName, hostId } of devices) {
-    const group = hosts.get(systemName) ?? new Map<string, number>();
-    group.set(hostId, (group.get(hostId) ?? 0) + 1);
-    hosts.set(systemName, group);
-  }
-  return ({ systemName, hostId, deviceId }: DeviceDescriptor) => {
-    const group = hosts.get(systemName)!;
-    if (group.get(hostId)! > 1)
-      return group.size > 1 ? hostId + " · " + deviceId : deviceId;
-    return group.size > 1 ? hostId : undefined;
-  };
-}
-
 function LibraryContent({
   devices,
   workspace,
@@ -238,7 +224,7 @@ function LibraryContent({
   virtualPairs,
 }: DeviceLibraryProps) {
   const [activeDevice, setActiveDevice] = useState<string>();
-  const sourceFor = useMemo(() => deviceSources(devices), [devices]);
+  const { source: sourceFor } = useMemo(() => deviceNames(devices), [devices]);
   const [query, setQuery] = useState("");
   const visibleDevices = useMemo(
     () => filterDevices(devices, query),
