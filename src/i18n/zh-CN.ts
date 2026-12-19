@@ -3876,6 +3876,10 @@ export const zhCN = {
   "workbench.alarm.sound": "窗口可见时播放提示音（每 5 秒最多一次）",
   "workbench.alarm.soundUnavailable": "提示音不可用，报警事件仍会记录。",
   "workbench.alarm.export": "导出报警事件",
+  "workbench.alarm.saved": "上次保存了 {count} 条事件，截至第 {through} 条。",
+  "workbench.alarm.downloadRequested":
+    "已请求下载 {count} 条事件，截至第 {through} 条。",
+  "workbench.alarm.sinceExport": "此后新增 {count} 条事件。",
   "workbench.alarm.exportAll": "停止采样会清空事件，请在停止前导出。",
   "workbench.alarm.exportPartial":
     "仅导出最近 {retained} 条事件，较早的 {dropped} 条已移出列表。请在停止前导出。",

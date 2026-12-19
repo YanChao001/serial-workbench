@@ -114,6 +114,12 @@ export function useLiveFieldAlarm(
     ? history.alarm.total - history.alarm.events.length
     : 0;
   const [saving, setSaving] = useState(false);
+  const [lastExport, setLastExport] = useState<{
+    count: number;
+    through: number;
+  }>();
+  const added =
+    history && lastExport ? history.alarm.total - lastExport.through : 0;
   const [saveError, setSaveError] = useState("");
   async function exportEvents() {
     if (!history || history.signal.aborted || saving) return;
@@ -121,7 +127,7 @@ export function useLiveFieldAlarm(
     setSaving(true);
     setSaveError("");
     try {
-      await saveTextExport(
+      const saved = await saveTextExport(
         "alarm-events.json",
         JSON.stringify(
           {
@@ -139,6 +145,9 @@ export function useLiveFieldAlarm(
           2,
         ),
       );
+      // The save dialog can stay open while new transitions arrive.
+      if (saved && !signal.aborted)
+        setLastExport({ count: alarm.events.length, through: alarm.total });
     } catch (error) {
       if (!signal.aborted) setSaveError(nativeErrorText(error, t));
     } finally {
@@ -149,6 +158,7 @@ export function useLiveFieldAlarm(
     setSaving(false);
     setSaveError("");
     setHistory(undefined);
+    setLastExport(undefined);
     setAlerts(new Map());
   }
 
@@ -424,6 +434,20 @@ export function useLiveFieldAlarm(
                   dropped,
                 })
               : t("workbench.alarm.exportAll")}
+            <span aria-live="polite" className="block">
+              {lastExport &&
+                t(
+                  isTauri()
+                    ? "workbench.alarm.saved"
+                    : "workbench.alarm.downloadRequested",
+                  lastExport,
+                )}
+            </span>
+            {added > 0 && (
+              <span className="block">
+                {t("workbench.alarm.sinceExport", { count: added })}
+              </span>
+            )}
           </p>
           {saveError && <p role="alert">{saveError}</p>}
           <ol className="max-h-40 overflow-auto wrap-anywhere" tabIndex={0}>

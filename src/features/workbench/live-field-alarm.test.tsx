@@ -10,12 +10,16 @@ import { useState } from "react";
 import { en } from "@/i18n/en";
 import { DEFAULT_SETTINGS } from "@/lib/settings-model";
 import { SettingsContext } from "@/providers/settings-context";
-import { presentBackgroundRuleAlert, saveTextExport } from "@/lib/tauri";
+import {
+  isTauri,
+  presentBackgroundRuleAlert,
+  saveTextExport,
+} from "@/lib/tauri";
 import { useLiveFieldAlarm } from "./live-field-alarm";
 import type { AlarmSnapshot } from "./live-field-chart-model";
 
 vi.mock("@/lib/tauri", () => ({
-  isTauri: () => true,
+  isTauri: vi.fn(() => true),
   presentBackgroundRuleAlert: vi.fn(),
   saveTextExport: vi.fn(),
 }));
@@ -25,6 +29,7 @@ vi.mock("@/providers/i18n", async () => {
 });
 afterEach(() => {
   cleanup();
+  vi.mocked(isTauri).mockReset();
   vi.clearAllMocks();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -386,6 +391,65 @@ it("describes the same retained window that the alarm file exports", async () =>
     dropped: 4,
     events: [{ index: 5 }, { index: 6 }],
   });
+});
+
+it("keeps the clicked event range when sampling continues during save or a later export is cancelled", async () => {
+  const { start, send, owner } = fixture(false);
+  fireEvent.click(start);
+  send(5, true);
+  send(6, false, true);
+  let complete!: (name: string) => void;
+  vi.mocked(saveTextExport).mockReturnValueOnce(
+    new Promise((resolve) => {
+      complete = resolve;
+    }),
+  );
+  const button = screen.getByRole("button", { name: "Export alarm events" });
+  fireEvent.click(button);
+  expect(button).toBeDisabled();
+  send(7, true, true);
+  await act(async () => complete("alarm-events.json"));
+  expect(button).toHaveAccessibleDescription(
+    /Last save included 2 events through event #6.*snapshot: 1/,
+  );
+  vi.mocked(saveTextExport).mockResolvedValueOnce(null);
+  await act(async () => {
+    fireEvent.click(button);
+  });
+  expect(button).toHaveAccessibleDescription(/through event #6/);
+  vi.mocked(saveTextExport).mockResolvedValueOnce("alarm-events.json");
+  await act(async () => {
+    fireEvent.click(button);
+  });
+  expect(button).toHaveAccessibleDescription(/3 events through event #7/);
+  expect(button).not.toHaveAccessibleDescription(/since that snapshot/);
+  send(8, false, true);
+  vi.mocked(saveTextExport).mockReturnValueOnce(
+    new Promise((resolve) => {
+      complete = resolve;
+    }),
+  );
+  fireEvent.click(button);
+  owner.abort();
+  await act(async () => complete("alarm-events.json"));
+  expect(button).toHaveAccessibleDescription(/through event #7/);
+});
+
+it("only acknowledges the browser download request", async () => {
+  vi.mocked(isTauri).mockReturnValue(false);
+  vi.mocked(saveTextExport).mockResolvedValueOnce("alarm-events.json");
+  const { start, send } = fixture(false);
+  fireEvent.click(start);
+  send(1, true);
+  send(2, false, true);
+  const button = screen.getByRole("button", { name: "Export alarm events" });
+  await act(async () => {
+    fireEvent.click(button);
+  });
+  expect(button).toHaveAccessibleDescription(
+    /Download requested for 2 events through event #2/,
+  );
+  expect(button).not.toHaveAccessibleDescription(/Last save/);
 });
 
 it("explains unsent tray alerts and preserves their reasons when a receipt arrives", async () => {

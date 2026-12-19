@@ -681,6 +681,9 @@ test("live field chart rolls two million-point channels under an independent Raw
     () => window.workbenchFixture.savedTextExports[0]!,
   );
   expect(report.name).toMatch(/\.json$/);
+  await expect(exportAlarms).toHaveAccessibleDescription(
+    /Last save included 2 events through event #2/,
+  );
   // 页面倒序，文件按发生顺序供离线复盘，保留原始 RX 的左闭右开范围。
   expect(JSON.parse(report.content)).toMatchObject({
     field: "voltage",
@@ -750,7 +753,9 @@ test("live field chart rolls two million-point channels under an independent Raw
     "Recovered · 6",
     "Alarm · 12",
   ]);
-  await chart.screenshot({ path: info.outputPath("alarm-history.png") });
+  await chart
+    .getByRole("region", { name: "Alarm events" })
+    .screenshot({ path: info.outputPath("alarm-history.png") });
   await windowStart.fill("1");
   await expect(cursor).toHaveAttribute("min", "0");
   await cursor.press("Home");
@@ -767,6 +772,7 @@ test("live field chart rolls two million-point channels under an independent Raw
   await expect(chart.locator('svg[role="img"]')).toHaveCount(0);
   await expect(alarms).toHaveCount(0);
   await expect(exportAlarms).toHaveCount(0);
+  await expect(chart.getByText(/Last save included/)).toHaveCount(0);
   await expect(
     chart.getByText(en["workbench.fieldChart.showReceiveBytes"], {
       exact: true,
