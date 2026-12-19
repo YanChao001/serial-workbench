@@ -156,18 +156,8 @@ function fixture(
 
   const tx = txItem("tx");
   if (!tx.event) throw Error("Missing TX");
-  const items = [
-    tx,
-    {
-      kind: "source",
-      event: {
-        ...tx.event,
-        eventSeq: "3",
-        time: { ...tx.event.time, sourceMonoNs: "9007199254740993" },
-      },
-    },
-  ] as const;
-  const panel = (sessionEpoch: string) => (
+  const event = tx.event;
+  const panel = (sessionEpoch: string, times = ["9007199254740993"]) => (
     <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
       <UartWaveformTool
         markerSource={{
@@ -179,7 +169,17 @@ function fixture(
             sessionEpoch,
           },
           instanceEpoch: "1",
-          items,
+          items: [
+            tx,
+            ...times.map((sourceMonoNs, index) => ({
+              kind: "source" as const,
+              event: {
+                ...event,
+                eventSeq: String(index + 3),
+                time: { ...event.time, sourceMonoNs },
+              },
+            })),
+          ],
         }}
         access={access}
         target={target}
@@ -387,8 +387,7 @@ it.each(["insufficient", "ambiguous"] as const)(
   },
 );
 
-it("uses a frozen session pair, restores manual inputs and forgets old session markers", async () => {
-  const { view, panel } = fixture();
+async function openAlignment() {
   fireEvent.click(screen.getByRole("button", { name: "Choose capture" }));
   await waitFor(() =>
     expect(screen.getByLabelText("Capture file")).toHaveValue("logic.csv"),
@@ -401,6 +400,64 @@ it("uses a frozen session pair, restores manual inputs and forgets old session m
   await waitFor(() => expect(decode).toBeEnabled());
   fireEvent.click(decode);
   fireEvent.click(await screen.findByText("Align with serial log"));
+  return fill;
+}
+
+function chooseEvent(name: string, option: RegExp) {
+  const select = screen.getByRole("combobox", { name });
+  select.focus();
+  fireEvent.keyDown(select, { key: "ArrowDown" });
+  const entry = screen.getByRole("option", { name: option });
+  entry.focus();
+  fireEvent.keyDown(entry, { key: "Enter" });
+}
+
+it("checks an independent event without carrying it across snapshots or into manual input", async () => {
+  const { view, panel } = fixture();
+  // A = 2 ns, B = 162 ns. The middle tick estimates 82 ns, C was observed at 83 ns.
+  view.rerender(panel("1", ["83", "162"]));
+  const fill = await openAlignment();
+  fill("Tick A", startTick);
+  fill("Tick B", endTick);
+  const snapshot = screen.getByRole("button", {
+    name: "Snapshot session events",
+  });
+  const check = "Check C · observed minus estimated: +1 ns";
+  const middle = String(BigInt(startTick) + 80n);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    fireEvent.click(snapshot);
+    expect(screen.queryByLabelText("Tick C")).toBeNull();
+    expect(screen.queryByText(check)).toBeNull();
+    chooseEvent("Serial ns A", /TX #2/);
+    chooseEvent("Serial ns B", /TX #4/);
+    fill("Tick C", middle);
+    expect(
+      screen.getByRole("combobox", { name: "Serial ns C" }),
+    ).not.toHaveTextContent("TX #3");
+    expect(screen.queryByText(check)).toBeNull();
+    chooseEvent("Serial ns C", /TX #3/);
+    expect(screen.getByText(check)).toBeVisible();
+  }
+  fireEvent.click(screen.getByRole("button", { name: "Enter manually" }));
+  fill("Clock ID", "manual");
+  fill("Serial ns A", "2");
+  fill("Serial ns B", "162");
+  fill("Tick C", middle);
+  expect(screen.getByLabelText("Serial ns C")).toHaveValue("");
+  expect(screen.queryByText(check)).toBeNull();
+  fill("Serial ns C", "2");
+  expect(screen.getByText(en["workbench.uart.checkInvalid"])).toBeVisible();
+  fill("Tick C", endTick);
+  fill("Serial ns C", "83");
+  expect(screen.getByText(en["workbench.uart.checkInvalid"])).toBeVisible();
+  fill("Tick C", middle);
+  fill("Serial ns C", "83");
+  expect(screen.getByText(check)).toBeVisible();
+});
+
+it("uses a frozen session pair, restores manual inputs and forgets old session markers", async () => {
+  const { view, panel } = fixture();
+  const fill = await openAlignment();
   fill("Clock ID", "manual");
   fireEvent.click(screen.getByText("0x53"));
   fireEvent.click(
@@ -415,16 +472,10 @@ it("uses a frozen session pair, restores manual inputs and forgets old session m
   fireEvent.click(
     screen.getByRole("button", { name: "Snapshot session events" }),
   );
-  function chooseEvent(name: string, option: RegExp) {
-    const select = screen.getByRole("combobox", { name });
-    select.focus();
-    fireEvent.keyDown(select, { key: "ArrowDown" });
-    const entry = screen.getByRole("option", { name: option });
-    entry.focus();
-    fireEvent.keyDown(entry, { key: "Enter" });
-  }
   chooseEvent("Serial ns A", /TX #2/);
   chooseEvent("Serial ns B", /TX #3/);
+  expect(screen.queryByLabelText("Tick C")).toBeNull();
+  expect(screen.queryByLabelText("Serial ns C")).toBeNull();
   const estimate = "≈ 9007199254740993 ns · clock";
   expect(screen.getByText(estimate)).toBeVisible();
   fireEvent.click(

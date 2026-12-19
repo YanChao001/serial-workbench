@@ -17,6 +17,19 @@ import type {
   WaveformPage,
 } from "./uart-waveform-model";
 
+const points = ["A", "B", "C"] as const;
+type MarkerPoint = (typeof points)[number];
+const emptyTimes = { nsA: "", nsB: "", nsC: "" };
+const markerFields = [
+  "clockId",
+  "tickA",
+  "nsA",
+  "tickB",
+  "nsB",
+  "tickC",
+  "nsC",
+] as const;
+
 const frameErrors: Record<string, MessageKey> = {
   parity: "workbench.uart.error.parity",
   framing: "workbench.uart.error.framing",
@@ -59,22 +72,32 @@ export function UartWaveformResult({
   const label = useId();
   const [onlyAnomalies, setOnlyAnomalies] = useState(false);
   const alignmentPanel = useRef<HTMLDetailsElement>(null);
-  const [markers, setMarkers] = useState(emptyMarkers);
+  const [markers, setMarkers] = useState({
+    ...emptyMarkers,
+    tickC: "",
+    nsC: "",
+  });
+  const enteringFirstClock = useRef(false);
   const [snapshot, setSnapshot] = useState<ReturnType<typeof sessionMarkers>>();
-  const [selected, setSelected] = useState({ nsA: "", nsB: "" });
-  const alignment = alignWaveform(
-    clock,
-    snapshot
-      ? {
-          ...markers,
-          clockId: snapshot[0]?.clockId ?? "",
-          nsA: snapshot.find((point) => point.seq === selected.nsA)?.ns ?? "",
-          nsB: snapshot.find((point) => point.seq === selected.nsB)?.ns ?? "",
-        }
-      : markers,
-  );
-  function changeTick(tickField: "tickA" | "tickB", tick: string) {
-    const timeField = tickField === "tickA" ? "nsA" : "nsB";
+  const [selected, setSelected] = useState(emptyTimes);
+  function time(field: keyof typeof emptyTimes) {
+    return snapshot
+      ? (snapshot.find((point) => point.seq === selected[field])?.ns ?? "")
+      : markers[field];
+  }
+  const alignment = alignWaveform(clock, {
+    ...markers,
+    clockId: snapshot ? (snapshot[0]?.clockId ?? "") : markers.clockId,
+    nsA: time("nsA"),
+    nsB: time("nsB"),
+  });
+  const showCheck = !!alignment && (!snapshot || snapshot.length >= 3);
+  const residual = showCheck
+    ? alignment.check(markers.tickC, time("nsC"))
+    : undefined;
+  function changeTick(tickField: `tick${MarkerPoint}`, tick: string) {
+    const timeField =
+      tickField === "tickA" ? "nsA" : tickField === "tickB" ? "nsB" : "nsC";
     if (markers[tickField] !== tick) {
       // Both modes share the tick. A previous serial time must not silently
       // pair with the new edge when switching back to manual entry.
@@ -84,8 +107,8 @@ export function UartWaveformResult({
     return timeField;
   }
 
-  function pickMarker(point: "A" | "B", tick: string) {
-    const tickField = point === "A" ? "tickA" : "tickB";
+  function pickMarker(point: MarkerPoint, tick: string) {
+    const tickField = `tick${point}` as const;
     const timeField = changeTick(tickField, tick);
     const panel = alignmentPanel.current;
     if (!panel) return;
@@ -200,7 +223,7 @@ export function UartWaveformResult({
               variant="outline"
               onClick={() => {
                 setSnapshot(sessionMarkers(markerSource));
-                setSelected({ nsA: "", nsB: "" });
+                setSelected(emptyTimes);
               }}
             >
               {t("workbench.uart.snapshot")}
@@ -225,53 +248,72 @@ export function UartWaveformResult({
           </p>
         )}
         <div className="grid grid-cols-2 gap-2">
-          {(["clockId", "tickA", "nsA", "tickB", "nsB"] as const).map(
-            (field) => {
-              if (snapshot && field === "clockId") return null;
-              if (snapshot && (field === "nsA" || field === "nsB"))
-                return (
-                  <div key={field} className="min-w-0">
-                    <label htmlFor={label + field}>
-                      {t(`workbench.uart.${field}`)}
-                    </label>
-                    <OptionsSelect
-                      id={label + field}
-                      value={selected[field]}
-                      disabled={snapshot.length < 2}
-                      placeholder={t("workbench.uart.pickEvent")}
-                      options={snapshot.map((point) => ({
-                        value: point.seq,
-                        label: `${point.direction} #${point.seq} · ${point.ns} ns`,
-                      }))}
-                      onValueChange={(seq) =>
-                        setSelected({ ...selected, [field]: seq })
-                      }
-                    />
-                  </div>
-                );
+          {markerFields.map((field) => {
+            if (snapshot && field === "clockId") return null;
+            if (!showCheck && (field === "nsC" || field === "tickC"))
+              return null;
+            if (
+              snapshot &&
+              (field === "nsA" || field === "nsB" || field === "nsC")
+            )
               return (
-                <label
-                  key={field}
-                  className={field === "clockId" ? "col-span-2" : "min-w-0"}
-                >
-                  {t(`workbench.uart.${field}`)}
-                  <Input
+                <div key={field} className="min-w-0">
+                  <label htmlFor={label + field}>
+                    {t(`workbench.uart.${field}`)}
+                  </label>
+                  <OptionsSelect
                     id={label + field}
-                    value={markers[field]}
-                    onChange={(event) => {
-                      const value = event.target.value;
-                      if (field === "tickA" || field === "tickB")
-                        changeTick(field, value);
-                      else setMarkers({ ...markers, [field]: value });
-                    }}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") event.preventDefault();
-                    }}
+                    value={selected[field]}
+                    disabled={snapshot.length < 2}
+                    placeholder={t("workbench.uart.pickEvent")}
+                    options={snapshot.map((point) => ({
+                      value: point.seq,
+                      label: `${point.direction} #${point.seq} · ${point.ns} ns`,
+                    }))}
+                    onValueChange={(seq) =>
+                      setSelected({ ...selected, [field]: seq })
+                    }
                   />
-                </label>
+                </div>
               );
-            },
-          )}
+            return (
+              <label
+                key={field}
+                className={field === "clockId" ? "col-span-2" : "min-w-0"}
+              >
+                {t(`workbench.uart.${field}`)}
+                <Input
+                  id={label + field}
+                  value={markers[field]}
+                  onFocus={() => {
+                    // 用户也可以先填时间，再逐字输入首个时钟 ID。
+                    enteringFirstClock.current =
+                      field === "clockId" && !markers.clockId.trim();
+                  }}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    if (
+                      field === "tickA" ||
+                      field === "tickB" ||
+                      field === "tickC"
+                    )
+                      changeTick(field, value);
+                    else if (
+                      field === "clockId" &&
+                      !enteringFirstClock.current &&
+                      markers.clockId.trim() &&
+                      markers.clockId.trim() !== value.trim()
+                    )
+                      setMarkers({ ...markers, ...emptyTimes, clockId: value });
+                    else setMarkers({ ...markers, [field]: value });
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") event.preventDefault();
+                  }}
+                />
+              </label>
+            );
+          })}
         </div>
         <p role="status" className="break-all text-xs">
           {alignment === null ? (
@@ -280,6 +322,17 @@ export function UartWaveformResult({
             </span>
           ) : (
             alignment && t("workbench.uart.delta", { ns: alignment.deltaNs })
+          )}
+          {showCheck && (
+            <span
+              className={residual === null ? "block text-destructive" : "block"}
+            >
+              {residual === null
+                ? t("workbench.uart.checkInvalid")
+                : residual === undefined
+                  ? t("workbench.uart.checkHint")
+                  : t("workbench.uart.checkResult", { ns: residual })}
+            </span>
           )}
         </p>
       </details>
@@ -341,24 +394,29 @@ export function UartWaveformResult({
                         </summary>
                         {(event.kind !== "break" || event.startObserved) && (
                           <div className="flex flex-wrap gap-1 py-1">
-                            {(["A", "B"] as const).map((point) => (
-                              <Button
-                                key={point}
-                                type="button"
-                                variant="outline"
-                                size="xs"
-                                aria-label={t("workbench.uart.pickTickLabel", {
-                                  direction,
-                                  tick: event.startTick,
-                                  point,
-                                })}
-                                onClick={() =>
-                                  pickMarker(point, event.startTick)
-                                }
-                              >
-                                {t("workbench.uart.pickTick", { point })}
-                              </Button>
-                            ))}
+                            {points.map((point) =>
+                              point === "C" && !showCheck ? null : (
+                                <Button
+                                  key={point}
+                                  type="button"
+                                  variant="outline"
+                                  size="xs"
+                                  aria-label={t(
+                                    "workbench.uart.pickTickLabel",
+                                    {
+                                      direction,
+                                      tick: event.startTick,
+                                      point,
+                                    },
+                                  )}
+                                  onClick={() =>
+                                    pickMarker(point, event.startTick)
+                                  }
+                                >
+                                  {t("workbench.uart.pickTick", { point })}
+                                </Button>
+                              ),
+                            )}
                           </div>
                         )}
                         {event.kind === "frame" && (

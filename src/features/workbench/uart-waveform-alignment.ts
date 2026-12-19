@@ -90,13 +90,30 @@ export function alignWaveform(
     ns = b - a;
   const divisor = BigInt(clock.tickDivisor) * 1_000_000n;
   const nominalNs = (ticks * BigInt(clock.tickFs) + divisor / 2n) / divisor;
+  const interpolate = (offset: bigint) =>
+    a + (offset * ns + ticks / 2n) / ticks;
   return {
     clockId,
     deltaNs: String(ns - nominalNs),
     estimate(tick: string) {
       const offset = BigInt(tick) - start;
       if (offset < 0n || offset > ticks) return;
-      return String(a + (offset * ns + ticks / 2n) / ticks);
+      return String(interpolate(offset));
+    },
+    check(tick: string, actualNs: string): string | null | undefined {
+      if (!tick || !actualNs) return;
+      const actual = parseU64(actualNs);
+      if (
+        actual === undefined ||
+        actual <= a ||
+        actual >= b ||
+        !isWaveformTick(tick)
+      )
+        return null;
+      const offset = BigInt(tick) - start;
+      if (offset <= 0n || offset >= ticks) return null;
+      const difference = actual - interpolate(offset);
+      return difference > 0n ? `+${difference}` : String(difference);
     },
   };
 }

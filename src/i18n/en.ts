@@ -2916,6 +2916,13 @@ export const en = {
   "workbench.uart.nsA": "Serial ns A",
   "workbench.uart.tickB": "Tick B",
   "workbench.uart.nsB": "Serial ns B",
+  "workbench.uart.tickC": "Tick C",
+  "workbench.uart.nsC": "Serial ns C",
+  "workbench.uart.checkHint":
+    "Optional check C · Match a third event between A and B.",
+  "workbench.uart.checkInvalid":
+    "Choose a tick and a serial time strictly between A and B.",
+  "workbench.uart.checkResult": "Check C · observed minus estimated: {ns} ns",
   "workbench.uart.invalidMarkers":
     "Use increasing ticks inside the capture and increasing unsigned 64-bit nanoseconds.",
   "workbench.uart.delta":
