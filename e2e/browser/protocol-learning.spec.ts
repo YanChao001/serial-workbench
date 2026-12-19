@@ -285,6 +285,12 @@ for (const { width, height, language, theme, strings, actions, actionId } of [
         exact: true,
       })
       .click();
+    // 扫描结果插在学习入口上方，等三帧显示后再定位入口。
+    const results = dialog.getByRole("region", {
+      name: strings["workbench.framing.results"],
+      exact: true,
+    });
+    await expect(results.getByRole("listitem")).toHaveCount(3);
     await dialog
       .getByText(strings["workbench.learning.title"], { exact: true })
       .click();
