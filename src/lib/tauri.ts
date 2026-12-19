@@ -922,8 +922,12 @@ export function getUpdateSnapshot(): Promise<UpdateProgress | null> {
   return callNative((commands) => commands.getUpdateSnapshot());
 }
 
-export async function downloadAndInstallUpdate(): Promise<void> {
-  await callNative((commands) => commands.downloadAndInstallUpdate());
+export async function downloadAndInstallUpdate(
+  operationId: number,
+): Promise<void> {
+  await callNative((commands) =>
+    commands.downloadAndInstallUpdate(operationId),
+  );
 }
 
 export async function relaunchApp(): Promise<void> {

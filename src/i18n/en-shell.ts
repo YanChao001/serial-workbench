@@ -4,6 +4,8 @@ export const enShell = {
   "errors.INPUT_TOO_LONG": "Input too long. Shorten it and retry.",
   "errors.AUTOSTART_ERROR":
     "Could not change launch-at-login settings. Check system permissions.",
+  "errors.UPDATE_CANDIDATE_CHANGED":
+    "The update has changed. Check again and confirm the version to install.",
   "errors.UPDATE_BUSY": "An update is running. Try again later.",
   "errors.WINDOW_ERROR": "Window operation failed. Retry.",
   "updates.restartDescription":

@@ -285,12 +285,16 @@ pub fn get_update_snapshot(
 #[tauri::command]
 #[specta::specta]
 pub async fn download_and_install_update(
+    operation_id: i32,
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
 ) -> NativeResult<()> {
     require_host_window(window.label())?;
     app.state::<UpdateManager>()
-        .install(&app, crate::updater::InstallOrigin::DesktopSettings)
+        .install(
+            &app,
+            crate::updater::InstallOrigin::DesktopSettings { operation_id },
+        )
         .await
 }
 

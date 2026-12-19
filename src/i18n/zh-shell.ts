@@ -2,6 +2,8 @@
 export const zhShell = {
   "errors.INPUT_TOO_LONG": "输入过长，请缩短后重试",
   "errors.AUTOSTART_ERROR": "无法修改系统登录启动设置，请检查系统权限",
+  "errors.UPDATE_CANDIDATE_CHANGED":
+    "更新结果已变化，请重新检查并确认要安装的版本",
   "errors.UPDATE_BUSY": "更新正在进行，请稍后重试",
   "errors.WINDOW_ERROR": "窗口操作失败，请重试",
   "updates.restartDescription": "重启将关闭所有窗口，请先保存未完成的工作。",

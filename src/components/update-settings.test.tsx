@@ -265,6 +265,7 @@ describe("updater controls", () => {
   it("checks, installs and reports bounded download progress beside the stable action", () => {
     ui.phase = "ready";
     ui.status = available;
+    ui.operationId = available.operationId;
     const view = render(<UpdateSettings />);
     fireEvent.click(screen.getByRole("button", { name: "Check for updates" }));
     fireEvent.click(
@@ -277,7 +278,9 @@ describe("updater controls", () => {
       }),
     );
     expect(checkUpdates).toHaveBeenCalledOnce();
-    expect(installUpdate).toHaveBeenCalledOnce();
+    expect(installUpdate).toHaveBeenCalledExactlyOnceWith(
+      available.operationId,
+    );
     ui.phase = "downloading";
     ui.progress = {
       operationId: 2,

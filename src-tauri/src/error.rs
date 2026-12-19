@@ -17,6 +17,7 @@ pub enum ErrorCode {
     AutostartError,
     UpdateNotConfigured,
     UpdateBusy,
+    UpdateCandidateChanged,
     UpdateCheckFailed,
     UpdateCheckTimeout,
     UpdateFeedUnavailable,

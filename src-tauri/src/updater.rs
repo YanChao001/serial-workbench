@@ -37,7 +37,7 @@ use crate::{
 pub const UPDATE_EVENT: &str = "app://update-progress";
 
 pub(crate) enum InstallOrigin {
-    DesktopSettings,
+    DesktopSettings { operation_id: i32 },
     HostEffect(crate::host_bridge::UpdatePreparation),
 }
 
@@ -293,12 +293,32 @@ impl UpdateManager {
         Ok(status)
     }
 
+    fn enter_install(&self, origin: &InstallOrigin) -> NativeResult<BusyGuard<'_>> {
+        let guard = self.enter()?;
+        if let InstallOrigin::DesktopSettings { operation_id } = origin {
+            let confirmed = self.snapshot()?.is_some_and(|current| {
+                current.operation_id == *operation_id
+                    && matches!(current.stage, UpdateStage::Checked | UpdateStage::Cancelled)
+                    && current
+                        .status
+                        .is_some_and(|status| status.configured && status.available)
+            });
+            if !confirmed {
+                return Err(NativeError::new(
+                    ErrorCode::UpdateCandidateChanged,
+                    "Check for updates again and confirm the current update",
+                ));
+            }
+        }
+        Ok(guard)
+    }
+
     pub(crate) async fn install(
         &self,
         app: &tauri::AppHandle,
         origin: InstallOrigin,
     ) -> NativeResult<()> {
-        let _guard = self.enter()?;
+        let _guard = self.enter_install(&origin)?;
         let operation_id = self.next_operation()?;
         self.event(app, operation_id, UpdateStage::Downloading, None, None);
         let result = self.install_inner(app, operation_id, origin).await;
@@ -457,7 +477,7 @@ impl UpdateManager {
             return Ok(InstallCompletion::Coordinator);
         }
         let host_reservation = match origin {
-            InstallOrigin::DesktopSettings => {
+            InstallOrigin::DesktopSettings { .. } => {
                 let bridge = app.state::<crate::host_bridge::DesktopHostBridge>();
                 let reservation = host::stop_and_reserve(bridge.local_profile())
                     .await
@@ -686,6 +706,57 @@ mod tests {
         assert!(manager.enter().is_ok());
         assert_eq!(manager.next_operation().unwrap(), 2);
         assert!(manager.snapshot().unwrap().is_none());
+    }
+
+    #[test]
+    fn desktop_confirmation_only_accepts_the_current_available_result() {
+        let manager = UpdateManager::default();
+        let first = InstallOrigin::DesktopSettings { operation_id: 1 };
+        let current = InstallOrigin::DesktopSettings { operation_id: 2 };
+        let rejected = |origin| {
+            assert!(matches!(
+                manager.enter_install(origin),
+                Err(NativeError {
+                    code: ErrorCode::UpdateCandidateChanged,
+                    ..
+                })
+            ));
+            assert!(!manager.busy.load(Ordering::Acquire));
+        };
+        rejected(&first);
+        for stage in [UpdateStage::Checked, UpdateStage::Cancelled] {
+            *manager.latest.lock().unwrap() = Some(UpdateProgress {
+                operation_id: 2,
+                stage,
+                downloaded: 0.0,
+                total: None,
+                status: Some(UpdateStatus {
+                    operation_id: 2,
+                    configured: true,
+                    available: true,
+                    current_version: "1.0.0".into(),
+                    version: Some("2.0.0".into()),
+                    endpoint: None,
+                    checked_at: None,
+                    body: None,
+                    date: None,
+                }),
+                error: None,
+            });
+            rejected(&first);
+            let guard = manager.enter_install(&current).unwrap();
+            assert!(manager.enter().is_err());
+            drop(guard);
+        }
+        manager.latest.lock().unwrap().as_mut().unwrap().stage = UpdateStage::Failed;
+        rejected(&current);
+        {
+            let mut snapshot = manager.latest.lock().unwrap();
+            let result = snapshot.as_mut().unwrap();
+            result.stage = UpdateStage::Checked;
+            result.status.as_mut().unwrap().available = false;
+        }
+        rejected(&current);
     }
 
     #[test]

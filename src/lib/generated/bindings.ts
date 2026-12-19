@@ -558,9 +558,9 @@ export const commands = {
       } | null,
       NativeError
     >(__TAURI_INVOKE("get_update_snapshot")),
-  downloadAndInstallUpdate: () =>
+  downloadAndInstallUpdate: (operationId: number) =>
     typedError<null, NativeError>(
-      __TAURI_INVOKE("download_and_install_update"),
+      __TAURI_INVOKE("download_and_install_update", { operationId }),
     ),
   relaunchApp: () =>
     typedError<null, NativeError>(__TAURI_INVOKE("relaunch_app")),
@@ -2568,6 +2568,7 @@ export type ErrorCode =
   | "AUTOSTART_ERROR"
   | "UPDATE_NOT_CONFIGURED"
   | "UPDATE_BUSY"
+  | "UPDATE_CANDIDATE_CHANGED"
   | "UPDATE_CHECK_FAILED"
   | "UPDATE_CHECK_TIMEOUT"
   | "UPDATE_FEED_UNAVAILABLE"

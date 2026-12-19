@@ -73,17 +73,34 @@ describe("multi-window updater state", () => {
     env.send(progress(2, "downloading"));
     expect(env.store.getSnapshot().phase).toBe("ready");
   });
+  it("requires a new confirmation after a recheck or cancellation, even for the same version", async () => {
+    const env = setup();
+    await env.store.attachUpdateEvents();
+    await env.store.checkUpdates();
+    env.send(progress(2, "checked", { status: status(2) }));
+    await env.store.installUpdate(1);
+    expect(env.backend.install).not.toHaveBeenCalled();
+    expect(env.store.getSnapshot()).toMatchObject({
+      phase: "ready",
+      operationId: 2,
+    });
+    env.send(progress(3, "cancelled", { status: status(3) }));
+    await env.store.installUpdate(2);
+    expect(env.backend.install).not.toHaveBeenCalled();
+    await env.store.installUpdate(3);
+    expect(env.backend.install).toHaveBeenCalledExactlyOnceWith(3);
+  });
   it("returns to the available update after the user cancels unsaved-work authorization", async () => {
     const env = setup();
     await env.store.checkUpdates();
     env.backend.install.mockRejectedValueOnce({ code: "USER_CANCELLED" });
-    await env.store.installUpdate();
+    await env.store.installUpdate(1);
     expect(env.store.getSnapshot()).toMatchObject({
       phase: "ready",
       error: null,
       status: { available: true },
     });
-    await env.store.installUpdate();
+    await env.store.installUpdate(1);
     expect(env.backend.install).toHaveBeenCalledTimes(2);
   });
   it("hydrates release metadata during an active download and clears the prior operation's release", async () => {
@@ -113,7 +130,7 @@ describe("multi-window updater state", () => {
     await env.store.checkUpdates();
     const install = deferred<void>();
     env.backend.install.mockReturnValueOnce(install.promise);
-    const pending = env.store.installUpdate();
+    const pending = env.store.installUpdate(1);
     env.send(progress(2, "checked", { status: status(2, false) }));
     install.resolve();
     await pending;
@@ -137,7 +154,7 @@ describe("multi-window updater state", () => {
     });
     check.reject(new Error("offline"));
     await pending;
-    await env.store.installUpdate();
+    await env.store.installUpdate(1);
     expect(env.store.getSnapshot().phase).toBe("error");
     expect(env.backend.install).not.toHaveBeenCalled();
   });
@@ -146,19 +163,19 @@ describe("multi-window updater state", () => {
     const env = setup();
     await env.store.checkUpdates();
     env.backend.install.mockRejectedValueOnce(new Error("download failed"));
-    await env.store.installUpdate();
+    await env.store.installUpdate(1);
     expect(env.store.getSnapshot()).toMatchObject({
       phase: "error",
       status: null,
     });
-    await env.store.installUpdate();
+    await env.store.installUpdate(1);
     expect(env.backend.install).toHaveBeenCalledOnce();
     env.backend.check.mockResolvedValueOnce(status(2));
     await env.store.checkUpdates();
     const install = deferred<void>();
     env.backend.install.mockReturnValueOnce(install.promise);
-    const first = env.store.installUpdate();
-    await env.store.installUpdate();
+    const first = env.store.installUpdate(2);
+    await env.store.installUpdate(2);
     expect(env.backend.install).toHaveBeenCalledTimes(2);
     install.resolve();
     await first;
