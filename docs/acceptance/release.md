@@ -63,23 +63,35 @@ Host 未换代时，收据记录新旧桌面的进程号及 Host 发现代次。
 
 隔离 Windows 环境中，准备 Tauri 的 NSIS 编译器缓存后运行 `pnpm test:installer --interactive`。暂存夹具嵌入生产入口，在新目录执行并核对套件文件。已含其他文件和命名不符的目录都必须拒绝，保留原文件和安装器副本。此场景不写入已安装程序和注册信息。
 
-**Windows 跨机复验。** `windows-nsis-stage` 在构建机准备 `artifacts/windows-nsis-stage/离线 验收`。从同一次构建另存原 NSIS 安装包和日志中的 `offline_kit manifest_sha256`，按可信构建记录核对候选提交。CI 的验收材料不含安装包，不可混用另一次构建。隔离机无需源码、Git、pnpm 或 Cargo。将材料目录、已装程序目录、原安装包和新的可写结果目录的绝对路径分别赋给 `$kit`、`$root`、`$installer` 和 `$result`，将独立保存的清单摘要赋给 `$digest`。在 PowerShell 中运行：
+**Windows 跨机复验。** `windows-nsis-stage` 在构建机准备 `artifacts/windows-nsis-stage/离线 验收`。从同一次构建另存原 NSIS 安装包和日志中的 `offline_kit manifest_sha256`，按可信构建记录核对候选提交。CI 的验收材料不含安装包，不可混用另一次构建。隔离机无需源码、Git、pnpm 或 Cargo。安装前将材料目录和原安装包的绝对路径赋给 `$kit`、`$installer`，从独立保存的构建记录取得完整提交 `$candidate` 和清单摘要 `$digest`。在 PowerShell 中核对安装包、WebView2 提取收据和全部验收文件。缺件或摘要不符时，先从原构建补齐。
 
 ```powershell
 $manifest = Join-Path $kit 'manifest.json'
-if ((Get-FileHash $manifest).Hash -ne $digest) { throw 'manifest' }
-$record = Get-Content $manifest -Raw -Encoding UTF8 | ConvertFrom-Json
+if ((Get-FileHash -LiteralPath $manifest -ErrorAction Stop).Hash -ne $digest) { throw 'manifest' }
+$record = Get-Content -LiteralPath $manifest -Raw -Encoding UTF8 | ConvertFrom-Json
+if ($record.source -ne $candidate) { throw 'candidate' }
+if ((Get-FileHash -LiteralPath $installer -ErrorAction Stop).Hash -ne $record.installerSha256) { throw 'installer' }
+foreach ($entry in $record.files.PSObject.Properties) {
+    $file = Join-Path $kit $entry.Name
+    if ((Get-FileHash -LiteralPath $file -ErrorAction Stop).Hash -ne $entry.Value) { throw $entry.Name }
+}
+$record | Select-Object source, webviewInstallerVersion, webviewInstallerSha256
+```
+
+安装后在同一会话中，将已装程序目录和新的可写结果目录的绝对路径分别赋给 `$root` 和 `$result`。再次核对运行时和脚本后执行参考测试。
+
+```powershell
 $node = Join-Path $root $record.nodePath
 $runner = Join-Path $kit 'run.mjs'
-if ((Get-FileHash $node).Hash -ne $record.components.($record.nodePath)) { throw 'Node' }
-if ((Get-FileHash $runner).Hash -ne $record.files.'run.mjs') { throw 'runner' }
+if ((Get-FileHash -LiteralPath $node -ErrorAction Stop).Hash -ne $record.components.($record.nodePath)) { throw 'Node' }
+if ((Get-FileHash -LiteralPath $runner -ErrorAction Stop).Hash -ne $record.files.'run.mjs') { throw 'runner' }
 & $node $runner run $root $installer $result $digest.ToLowerInvariant() 2>&1 | Tee-Object "$result.log"
 if ($LASTEXITCODE -ne 0) { throw 'reference tests' }
 ```
 
 [Windows 暂存候选 `8115e9ac`](https://github.com/YanChao001/serial-workbench/actions/runs/50185332757) 的 19 份许可摘要一致，8 项参考测试实跑通过。下载产物后复核两份收据的候选、安装包与清单摘要一致，清单及 1,891 字节 MDF4 实物的 SHA-256 与收据相符。暂存环境允许联网，断网实装仍待验。
 
-运行前工具按清单逐项复核目标目录的桌面和工作台许可文件，缺失或内容变化时不启动测试。核对结果目录的 `verified-notices.json` 与本轮候选、安装包及清单摘要一致。此文件只证明许可副本一致。测试进程正常退出后，工具还要核对八项全部通过、主题恢复、分帧恢复至三帧 16 字节、BLE 隔离回环 41 字节、MDF4 实际长度与摘要。全部相符才写入 `verified-references.json`，其中的候选、安装包和清单摘要应与许可收据一致。暂存作业将两份收据和 `native-roundtrip.mf4` 存入 `results/`。仅在结果目录改写收据副本的归档路径。暂存 CI 使用同一入口验证搬运，保留网络，不计作断网实装。
+运行前工具按清单逐项复核目标目录的桌面和工作台许可文件，缺失或内容变化时不启动测试。核对结果目录的 `verified-notices.json` 与本轮候选、安装包及清单摘要一致。此文件只证明许可副本一致。测试进程正常退出后，工具还要核对八项全部通过、主题恢复、分帧恢复至三帧 16 字节、BLE 隔离回环 41 字节、MDF4 实际长度与摘要。全部相符才写入 `verified-references.json`，其中的候选、安装包和清单摘要应与许可收据一致。`webviewInstallerVersion` 和 `webviewInstallerSha256` 来自同一 NSIS 的 `webview2.json`，记录内嵌安装程序。安装后的 WebView2 运行时版本另从目标机读取。暂存作业将两份收据和 `native-roundtrip.mf4` 存入 `results/`。仅在结果目录改写收据副本的归档路径。暂存 CI 使用同一入口验证搬运，保留网络，不计作断网实装。
 
 M6 用发行候选在预先未安装 WebView2 Runtime 的独立 Windows x64 环境验证 NSIS。将本轮发行候选的安装包和同源验收材料转移到环境中，记录 WebView2 的系统和当前用户注册信息、网络状态及安装前后的版本。断网状态下实际安装并首次启动，使用已安装的程序运行与暂存预检相同的六个签名参考包和随包分帧器。记录系统版本、安装退出码、组件摘要、首次打开窗口及用例结果。历史 M2 和 M3 证据覆盖固定 Node 安装布局与软件参考场景。M6 离线候选须按运行时契约记录生效的 `offlineInstaller` 配置和安装包 SHA-256，再检查其包含的 WebView2 离线材料和实装结果。最低系统和正式发行签名按 M6 矩阵验收。 [Windows 离线分发契约](../contracts/runtime-distribution.md#全新离线环境与-linux-libatomic) · [Microsoft 离线部署](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution#offline-deployment)
 
