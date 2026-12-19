@@ -135,6 +135,7 @@ import {
   withPanelHeight,
   workspaceViewNames,
 } from "./workspace-model";
+import { PreviousRxExport } from "./previous-rx-export";
 import { canWriteSession } from "./session-write";
 import { CONFIG_FIELDS, sameSerialConfiguration } from "./serial-configuration";
 import {
@@ -3009,6 +3010,9 @@ export function WorkspaceLayout({
     () => historyAfter(previous?.items ?? [], previousClear?.position),
     [previous?.items, previousClear],
   );
+  const previousTrimmed = previous?.removed
+    ? historyTrimmedAfter(previous.removed, previousClear?.position)
+    : !!previous?.trimmed && !previousClear;
   const historyScope = previousItems.length
     ? JSON.stringify([captureOwnerScope, selected, previousSource])
     : undefined;
@@ -4650,24 +4654,29 @@ export function WorkspaceLayout({
             {dialog === "previousEpoch" &&
               previous &&
               openedHistory === historyScope && (
-                <div className="flex h-full min-h-0">
-                  <StreamView
+                <div className="flex h-full min-h-0 flex-col gap-2">
+                  <PreviousRxExport
+                    key={JSON.stringify([
+                      historyScope,
+                      previous.removed,
+                      previousClear?.position,
+                    ])}
                     items={previousItems}
-                    trimmed={
-                      previous.removed
-                        ? historyTrimmedAfter(
-                            previous.removed,
-                            previousClear?.position,
-                          )
-                        : previous.trimmed && !previousClear
-                    }
-                    encoding={receiveEncoding}
-                    sendEncoding={sendEncoding}
-                    initialMode={selectedTab?.view?.receiveMode}
-                    terminalSettings={terminalSettings}
-                    presentationLabels={presentationLabels}
-                    labels={labels}
+                    sessionEpoch={previous.sessionEpoch}
+                    trimmed={previousTrimmed || !!previousClear}
                   />
+                  <div className="flex min-h-0 flex-1">
+                    <StreamView
+                      items={previousItems}
+                      trimmed={previousTrimmed}
+                      encoding={receiveEncoding}
+                      sendEncoding={sendEncoding}
+                      initialMode={selectedTab?.view?.receiveMode}
+                      terminalSettings={terminalSettings}
+                      presentationLabels={presentationLabels}
+                      labels={labels}
+                    />
+                  </div>
                 </div>
               )}
             {dialog === "liveComparison" && (

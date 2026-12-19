@@ -5071,6 +5071,15 @@ export const en = {
   "workbench.reconnect.stop": "Stop reconnecting",
   "workbench.reconnect.stopping": "Stopping reconnect",
   "workbench.reconnect.reviewDevice": "Review device binding",
+  "workbench.reconnect.exportRx": "Export previous RX",
+  "workbench.reconnect.exportHint":
+    "Session epoch {epoch}. Retained RX and gaps only. Save before the next disconnect.",
+  "workbench.reconnect.exportPart": "Export part",
+  "workbench.reconnect.part": "Part {part} of {total}",
+  "workbench.reconnect.exportSaved": "Saved",
+  "workbench.reconnect.exportRequested": "Download requested",
+  "workbench.reconnect.exportFailed":
+    "Could not export the previous RX history.",
   "workbench.reconnect.history": "History before disconnect",
   "workbench.reconnect.settings": "Auto reconnect",
   "workbench.reconnect.enable": "Enable reconnect",

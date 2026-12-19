@@ -11,6 +11,52 @@ import {
 } from "./stream-model";
 import { searchStream } from "./stream-search";
 import { txItem } from "./test-fixtures";
+import { previousRxParts } from "./previous-rx-export";
+
+it("keeps complete RX segments and gaps in bounded previous-session files", () => {
+  const payload = btoa("a".repeat(65536));
+  const rows = Array.from({ length: 100 }, (_, index) =>
+    rx(
+      payload,
+      String(index * 65536),
+      String((index + 1) * 65536),
+      String(index + 1),
+    ),
+  );
+  const gap: StreamItem = {
+    kind: "reader_gap",
+    gap: {
+      hostId: "host",
+      instanceEpoch: "1",
+      sessionId: "session",
+      sessionEpoch: "1",
+      reason: "reader_overflow",
+      missingEventRange: { start: "101", end: "102" },
+    },
+  };
+  const parts = previousRxParts([
+    txItem("tx_intent"),
+    ...rows,
+    txItem("tx"),
+    gap,
+  ]);
+  expect(parts).toHaveLength(2);
+  expect(parts.flat()).toEqual([...rows, gap]);
+  for (const [index, items] of parts.entries()) {
+    const output = JSON.stringify({
+      schemaVersion: 1,
+      sessionEpoch: "1",
+      trimmed: true,
+      part: index + 1,
+      parts: parts.length,
+      items,
+    });
+    expect(new TextEncoder().encode(output).length).toBeLessThanOrEqual(
+      8 * 1024 * 1024,
+    );
+  }
+  expect(previousRxParts([txItem("tx")])).toEqual([]);
+});
 
 describe("RS-485 echo display", () => {
   const one = rx("QQ==", "0", "1", "3");
