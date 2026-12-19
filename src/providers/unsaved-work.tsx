@@ -7,6 +7,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -23,6 +24,8 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/providers/i18n";
+import { HostContext } from "./host-context";
+import { isOperationActive } from "@/lib/operation-state";
 import { nativeErrorText } from "@/lib/native-error";
 import {
   isTauri,
@@ -82,6 +85,59 @@ export function useUnsavedWork(work: UnsavedWork) {
   useEffect(() => () => registry?.unregister(work.id), [registry, work.id]);
 }
 
+type InstallActivity = {
+  id: number;
+  available: boolean;
+  sessions: number;
+  tasks: number;
+};
+
+// 位于 LAN 路由外层，只在安装确认期间观察本机 Host，避免接收数据触发整个窗口重绘。
+function ObserveInstallActivity({
+  id,
+  report,
+}: {
+  id: number;
+  report: (activity: InstallActivity) => void;
+}) {
+  const host = useContext(HostContext);
+  const state = host?.state;
+  const available =
+    state?.status === "ready" &&
+    !state.error &&
+    state.operationSummariesReady &&
+    !host?.connection?.lanRoute;
+  const sessions =
+    state?.sessions.filter(
+      ({ state, reconnect }) =>
+        state === "open" ||
+        state === "opening" ||
+        state === "closing" ||
+        (state === "disconnected" &&
+          (reconnect?.state === "waiting" ||
+            reconnect?.state === "attempting")),
+    ).length ?? 0;
+  // 操作接纳可先于摘要推送。两个入口按修订合并，终态不能被旧进度覆盖。
+  const tasks = useMemo(() => {
+    const latest = new Map(
+      state?.operationSummaries.map((op) => [op.operationId, op]),
+    );
+    for (const op of state?.operations ?? []) {
+      const known = latest.get(op.operationId);
+      if (!known || BigInt(op.revision) > BigInt(known.revision))
+        latest.set(op.operationId, op);
+    }
+    return [...latest.values()].filter(
+      (op) =>
+        op.actionId !== "client.updater.install" && isOperationActive(op.state),
+    ).length;
+  }, [state?.operationSummaries, state?.operations]);
+  useLayoutEffect(() => {
+    report({ id, available, sessions, tasks });
+  }, [id, available, sessions, tasks, report]);
+  return null;
+}
+
 export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
   const { t } = useI18n();
   const items = useRef(new Map<string, RegisteredWork>());
@@ -91,6 +147,25 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
   const [revision, setRevision] = useState(0);
   const activeRequest = useRef<LeaveRequest | null>(null);
   const [request, setRequest] = useState<LeaveRequest | null>(null);
+  const installId =
+    request?.kind === "native" && request.value.action === "install-update"
+      ? request.value.id
+      : undefined;
+  const [review, setReview] = useState<InstallActivity & { manual: boolean }>();
+  const reportActivity = useCallback((activity: InstallActivity) => {
+    setReview((previous) => ({
+      ...activity,
+      // 曾经要求用户确认的请求不能在任务结束时静默继续。
+      manual:
+        !activity.available ||
+        activity.sessions > 0 ||
+        activity.tasks > 0 ||
+        (previous?.id === activity.id && previous.manual),
+    }));
+  }, []);
+  const install =
+    installId !== undefined && review?.id === installId ? review : undefined;
+  const checkingInstall = installId !== undefined && !install;
   const [busy, setBusy] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [executing, setExecuting] = useState(false);
@@ -340,13 +415,24 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (
       request &&
+      !checkingInstall &&
+      !install?.manual &&
       !busy &&
       !waiting &&
       error === null &&
       ![...items.current.values()].some((entry) => belongsTo(entry, request))
     )
       void answer("save");
-  }, [request, revision, busy, waiting, error, answer]);
+  }, [
+    request,
+    revision,
+    busy,
+    waiting,
+    error,
+    answer,
+    checkingInstall,
+    install?.manual,
+  ]);
   const presented = useRef<
     | {
         request: LeaveRequest;
@@ -364,7 +450,11 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
     const work = [...items.current.values()]
       .filter((entry) => belongsTo(entry, request))
       .map((entry) => entry.work);
-    if (work.length || presented.current?.request !== request)
+    if (
+      work.length ||
+      presented.current?.request !== request ||
+      install?.manual
+    )
       presented.current = {
         request,
         labels: work.map((work) => work.label),
@@ -372,9 +462,14 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
         count: request.kind === "native" ? request.value.windows.length : 1,
       };
   }
+  const installOnly =
+    installId !== undefined && !presented.current?.labels.length;
   return (
     <Context.Provider value={registry}>
       {children}
+      {installId !== undefined && !waiting && !executing && (
+        <ObserveInstallActivity id={installId} report={reportActivity} />
+      )}
       <Dialog open={Boolean(errorText) && request === null} modal={false}>
         <DialogContent
           showCloseButton={false}
@@ -425,22 +520,45 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
           onInteractOutside={(event) => event.preventDefault()}
         >
           <DialogHeader>
-            <DialogTitle>{t("lifecycle.title")}</DialogTitle>
+            <DialogTitle>
+              {t(installOnly ? "lifecycle.installTitle" : "lifecycle.title")}
+            </DialogTitle>
             <DialogDescription>
-              {request?.kind === "scope"
-                ? t("lifecycle.scopeDescription")
-                : t("lifecycle.description", {
-                    count: presented.current?.count ?? 1,
-                  })}
+              {installOnly
+                ? t("lifecycle.installDescription")
+                : request?.kind === "scope"
+                  ? t("lifecycle.scopeDescription")
+                  : t("lifecycle.description", {
+                      count: presented.current?.count ?? 1,
+                    })}
             </DialogDescription>
           </DialogHeader>
-          <ul className="list-inside list-disc text-sm">
-            {presented.current?.labels.map((label, index) => (
-              <li key={`${index}:${label}`}>{label}</li>
-            ))}
-          </ul>
+          {install?.manual && (
+            <div className="space-y-1 text-sm">
+              <p role="status">
+                {install.available
+                  ? t("lifecycle.installActivity", {
+                      sessions: install.sessions,
+                      tasks: install.tasks,
+                    })
+                  : t("lifecycle.installUnavailable")}
+              </p>
+              {!installOnly && <p>{t("lifecycle.installDescription")}</p>}
+            </div>
+          )}
+          {!installOnly && (
+            <ul className="list-inside list-disc text-sm">
+              {presented.current?.labels.map((label, index) => (
+                <li key={`${index}:${label}`}>{label}</li>
+              ))}
+            </ul>
+          )}
           <div
-            className="h-16 overflow-y-auto text-sm"
+            className={
+              installOnly
+                ? "overflow-y-auto text-sm empty:hidden"
+                : "h-16 overflow-y-auto text-sm"
+            }
             tabIndex={errorText ? 0 : undefined}
             data-lifecycle-status
           >
@@ -462,21 +580,27 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
           </div>
           <DialogFooter className="sm:flex-wrap [&>button]:whitespace-normal">
             <DialogCancel disabled={executing}>
-              {t("common.cancel")}
+              {t(installOnly ? "lifecycle.installLater" : "common.cancel")}
             </DialogCancel>
-            <Button
-              variant="secondary"
-              disabled={busy || waiting}
-              onClick={() => void answer("discard")}
-            >
-              {t("lifecycle.discard")}
-            </Button>
+            {!installOnly && (
+              <Button
+                variant="secondary"
+                disabled={busy || waiting || checkingInstall}
+                onClick={() => void answer("discard")}
+              >
+                {t("lifecycle.discard")}
+              </Button>
+            )}
             {presented.current?.canSave && (
               <Button
-                disabled={busy || waiting}
+                disabled={busy || waiting || checkingInstall}
                 onClick={() => void answer("save")}
               >
-                {busy ? t("lifecycle.saving") : t("lifecycle.save")}
+                {installOnly
+                  ? t("lifecycle.continueInstall")
+                  : busy
+                    ? t("lifecycle.saving")
+                    : t("lifecycle.save")}
               </Button>
             )}
           </DialogFooter>

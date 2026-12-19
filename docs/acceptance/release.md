@@ -21,6 +21,10 @@
 
 ## 安装与发行验收
 
+**安装前复核（SEC-04）。** 用 `pnpm exec vitest run src/providers/unsaved-work.test.tsx` 核对本机的活动会话、等待重连、已接纳和取消中的任务。操作详情与摘要按新修订去重。任务已结束或无法核实状态时，已要求的确认仍由用户决定。取消应保留草稿，其他窗口收到同一请求的结束事件后解除等待。没有活动、未保存工作或读取错误时可直接进入后台关停检查。
+
+[更新界面测试](../../e2e/browser/update-notes.spec.ts)用模拟 IPC 在下载后发起窗口确认。核对当前有一个活动会话，点「稍后安装」只拒绝这次请求，再次安装需要新的确认。两次均不发出重启。实际安装器、Host 关停和进程退出证据按下列专项单独核对。
+
 Windows 更新准备的原生测试用 `cargo test --locked -p serial-workbench --lib updater::host::tests -- --test-threads=1 --nocapture`。用例在独立 profile 启动真实旧进程，观察正常退出、已释放锁时的等待和非零退出。关闭进程句柄后重试，检查原代次的失败仍会拒绝准备。
 
 验证同协议的旧版与候选 Host 进程时，把 `SWB_TEST_UPDATER_LEGACY_HOST_BIN` 和 `SWB_TEST_UPDATER_CURRENT_HOST_BIN` 分别设为旧版和候选 Host 程序的绝对路径，选择 `desktop_install_recovers_through_current_host_after_legacy_shutdown` 并加上 `--ignored`。按 [Rust 与生成](../testing.md#rust-与生成)核对两份程序的构建与摘要。用例验证旧程序退出后提示重开工作台，再用候选启动同一 profile，核对新代次和正常关停。锁交接、替换与失败恢复须用两个实际安装包验证。

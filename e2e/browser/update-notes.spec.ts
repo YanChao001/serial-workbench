@@ -4,7 +4,9 @@ import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
+import { session } from "../../src/features/workbench/test-fixtures";
 import type {
+  Query,
   QueryResult,
   RpcRequest,
   SharedSettings,
@@ -28,6 +30,9 @@ type UpdateNotesFixture = {
   unexpectedCommands: string[];
   executedHtml: boolean;
   hostQueries: string[];
+  subscriptions: string[];
+  lifecycleReplies: { id: number; approved: boolean }[];
+  reviewInstall(id: number): void;
   clientStateReads: number;
   installCalls: number;
   recoveryCalls: number;
@@ -101,12 +106,14 @@ async function seedUpdateFixture(
     language = "en",
     theme = "light",
     version = "2.0.0",
+    activeSession = false,
     recovery = { active: false, reason: null, pending: false, archiveId: null },
   }: {
     body: string | null;
     language?: "en" | "zh";
     theme?: "light" | "dark";
     version?: string;
+    activeSession?: boolean;
     recovery?: RecoveryStatus;
   },
 ) {
@@ -212,10 +219,33 @@ async function seedUpdateFixture(
     scope: workspaceScope,
     document: { revision: "1", value: defaults.workspace as WorkspaceDocument },
   };
+  // 传入完整快照，初始化脚本只读取定位作用域所需的字段，避免递归展开整个契约。
+  const current: Pick<
+    ReturnType<typeof session>,
+    "sessionId" | "sessionEpoch" | "revision"
+  > | null = activeSession ? session() : null;
+  const activityScopes = current
+    ? [
+        {
+          scopeId: "session:" + current.sessionId,
+          target: {
+            hostId,
+            kind: "session" as const,
+            id: current.sessionId,
+            sessionId: current.sessionId,
+            sessionEpoch: current.sessionEpoch,
+          },
+        },
+        {
+          scopeId: "host.operations",
+          target: { hostId, kind: "host" as const, id: hostId },
+        },
+      ]
+    : [];
   const queryResults = {
     "state.scopes": {
       kind: "scopes",
-      value: { scopes: [settingsScope, workspaceScope] },
+      value: { scopes: [settingsScope, workspaceScope, ...activityScopes] },
     },
     "catalog.list": {
       kind: "catalog",
@@ -248,6 +278,7 @@ async function seedUpdateFixture(
     ({
       hostAttachment,
       hostQueryResults,
+      currentSession,
       settingsState,
       workspaceState,
       initialClientState,
@@ -262,7 +293,12 @@ async function seedUpdateFixture(
       let clientSnapshot = initialClientState;
       let recoveryState = recoveryStatus;
       let finishInstall: (() => void) | undefined;
-      const updateListeners = new Set<number>();
+      let cancelInstall: (() => void) | undefined;
+      const listeners = new Map<number, string>();
+      function emit(event: string, payload: unknown) {
+        for (const [id, name] of listeners)
+          if (name === event) callbacks.get(id)?.({ event, id, payload });
+      }
       let nextSubscription = 1;
       const callbacks = new Map<number, (value: unknown) => void>();
       let nextCallback = 1;
@@ -271,18 +307,29 @@ async function seedUpdateFixture(
         unexpectedCommands: [],
         executedHtml: false,
         hostQueries: [],
+        subscriptions: [],
+        lifecycleReplies: [],
+        reviewInstall(id) {
+          fixture.updateProgress({
+            ...updateSnapshot,
+            operationId: updateSnapshot.operationId + 1,
+            stage: "downloading",
+            downloaded: 1000,
+            total: 1000,
+          });
+          emit("app://lifecycle-request", {
+            id,
+            action: "install-update",
+            windows: ["main"],
+          });
+        },
         clientStateReads: 0,
         installCalls: 0,
         recoveryCalls: 0,
         relaunchCalls: 0,
         updateProgress(payload) {
-          for (const id of updateListeners) {
-            callbacks.get(id)?.({
-              event: "app://update-progress",
-              id,
-              payload,
-            });
-          }
+          updateSnapshot = payload;
+          emit("app://update-progress", payload);
         },
         completeInstall() {
           finishInstall?.();
@@ -292,8 +339,10 @@ async function seedUpdateFixture(
       Object.assign(window, {
         updateNotesFixture: fixture,
         __TAURI_EVENT_PLUGIN_INTERNALS__: {
-          unregisterListener: (_event: string, id: number) =>
-            callbacks.delete(id),
+          unregisterListener: (_event: string, id: number) => {
+            listeners.delete(id);
+            callbacks.delete(id);
+          },
         },
         __TAURI_INTERNALS__: {
           metadata: {
@@ -310,14 +359,14 @@ async function seedUpdateFixture(
             switch (command) {
               case "plugin:event|listen":
                 if (
-                  args.event === "app://update-progress" &&
+                  typeof args.event === "string" &&
                   typeof args.handler === "number"
                 )
-                  updateListeners.add(args.handler);
+                  listeners.set(args.handler, args.event);
                 return args.handler;
               case "plugin:event|unlisten":
                 if (typeof args.eventId === "number")
-                  updateListeners.delete(args.eventId);
+                  listeners.delete(args.eventId);
                 return null;
               case "plugin:notification|register_listener":
               case "plugin:notification|remove_listener":
@@ -343,13 +392,19 @@ async function seedUpdateFixture(
                 fixture.hostQueries.push(query.actionId);
                 if (query.actionId === "state.snapshot") {
                   const scopeId = query.params.scopeId;
+                  const activity =
+                    currentSession &&
+                    scopeId === "session:" + currentSession.sessionId
+                      ? currentSession
+                      : null;
                   const state =
                     scopeId === settingsState.scope.scopeId
                       ? settingsState
                       : scopeId === workspaceState.scope.scopeId
                         ? workspaceState
                         : null;
-                  if (!state) break;
+                  if (!state && !activity && scopeId !== "host.operations")
+                    break;
                   return {
                     ok: true,
                     result: {
@@ -357,15 +412,16 @@ async function seedUpdateFixture(
                       value: {
                         hostId: hostAttachment.attachment.hostId,
                         instanceEpoch: hostAttachment.attachment.instanceEpoch,
-                        revision: state.document.revision,
+                        revision:
+                          state?.document.revision ?? activity?.revision ?? "1",
                         cursor: {
                           hostId: hostAttachment.attachment.hostId,
                           instanceEpoch:
                             hostAttachment.attachment.instanceEpoch,
                           scopeId,
-                          position: "0",
+                          position: activity?.revision ?? "0",
                         },
-                        state,
+                        state: state ?? activity ?? { items: [] },
                       },
                     },
                   };
@@ -378,6 +434,9 @@ async function seedUpdateFixture(
                 break;
               }
               case "host_subscribe":
+                fixture.subscriptions.push(
+                  String((args.request as Query).params.scopeId),
+                );
                 return `release-notes-subscription-${nextSubscription++}`;
               case "host_unsubscribe":
                 return null;
@@ -426,9 +485,31 @@ async function seedUpdateFixture(
                 if (args.operationId !== updateSnapshot?.operationId)
                   throw new Error("Missing or stale update confirmation");
                 fixture.installCalls++;
-                return new Promise<null>((resolve) => {
+                return new Promise<null>((resolve, reject) => {
                   finishInstall = () => resolve(null);
+                  cancelInstall = () =>
+                    reject({
+                      code: "USER_CANCELLED",
+                      message: "Install later",
+                    });
                 });
+              case "respond_lifecycle": {
+                const { id, approved } = args;
+                if (typeof id !== "number" || typeof approved !== "boolean")
+                  break;
+                fixture.lifecycleReplies.push({ id, approved });
+                if (!approved) {
+                  emit("app://lifecycle-finished", id);
+                  fixture.updateProgress({
+                    ...updateSnapshot,
+                    stage: "cancelled",
+                    downloaded: null,
+                    total: null,
+                  });
+                  cancelInstall?.();
+                }
+                return null;
+              }
               case "plugin:opener|open_url":
                 if (typeof args.url !== "string")
                   throw new Error("Expected an external URL string");
@@ -444,6 +525,7 @@ async function seedUpdateFixture(
     {
       hostAttachment: attachment,
       hostQueryResults: queryResults,
+      currentSession: current,
       settingsState: settingsDocument,
       workspaceState: workspaceDocument,
       initialClientState: clientState,
@@ -788,6 +870,72 @@ test("narrow updates keep the download stage visible and focus it after confirma
   expect(
     await page.evaluate(() => window.updateNotesFixture.installCalls),
   ).toBe(1);
+  expect(
+    await page.evaluate(() => window.updateNotesFixture.unexpectedCommands),
+  ).toEqual([]);
+});
+
+test("install later keeps an active session open and allows a fresh confirmation", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 420, height: 620 });
+  await seedUpdateFixture(page, { body: null, activeSession: true });
+  await page.goto("./#/settings?section=updates");
+  await expectNativeFixtureReady(page);
+  await expect
+    .poll(() => page.evaluate(() => window.updateNotesFixture.subscriptions))
+    .toEqual(expect.arrayContaining(["session:session", "host.operations"]));
+  const install = page
+    .getByTestId("updates-actions")
+    .getByRole("button", { name: en["updates.install"] });
+  const confirm = page.getByRole("dialog", {
+    name: en["updates.installConfirmTitle"],
+  });
+  const start = async () => {
+    await install.click();
+    await confirm.getByRole("button", { name: en["updates.install"] }).click();
+    await expect(confirm).toBeHidden();
+  };
+  const installs = () =>
+    page.evaluate(() => window.updateNotesFixture.installCalls);
+  await start();
+  await expect.poll(installs).toBe(1);
+  await page.evaluate(() => window.updateNotesFixture.reviewInstall(42));
+
+  const review = page.getByRole("dialog", {
+    name: en["lifecycle.installTitle"],
+  });
+  const activity = en["lifecycle.installActivity"]
+    .replace("{sessions}", "1")
+    .replace("{tasks}", "0");
+  await expect(review.getByRole("status")).toHaveText(activity);
+  const replies = () =>
+    page.evaluate(() => window.updateNotesFixture.lifecycleReplies);
+  expect(await replies()).toEqual([]);
+  await review.screenshot({
+    path: test.info().outputPath("install-activity.png"),
+  });
+  const later = review.getByRole("button", {
+    name: en["lifecycle.installLater"],
+  });
+  await later.click();
+  await expect(review).toBeHidden();
+  expect(await replies()).toEqual([{ id: 42, approved: false }]);
+  await expect(install).toBeEnabled();
+  expect(await installs()).toBe(1);
+  await start();
+  await expect.poll(installs).toBe(2);
+  await page.evaluate(() => window.updateNotesFixture.reviewInstall(43));
+  await expect(review.getByRole("status")).toHaveText(activity);
+  await later.click();
+  await expect(review).toBeHidden();
+  expect(await replies()).toEqual([
+    { id: 42, approved: false },
+    { id: 43, approved: false },
+  ]);
+  expect(
+    await page.evaluate(() => window.updateNotesFixture.relaunchCalls),
+  ).toBe(0);
   expect(
     await page.evaluate(() => window.updateNotesFixture.unexpectedCommands),
   ).toEqual([]);
