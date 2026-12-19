@@ -1023,10 +1023,11 @@ describe("设置页", () => {
       render(<SettingsView />);
       await screen.findByText("当前尺寸 1120 × 740");
       const presets = within(screen.getByRole("group", { name: "窗口大小" }));
-      const large = presets.getByRole("button", {
-        name: /^舒适 1280 × 800(?: |$)/,
-      });
-      if (operation === "preset") fireEvent.click(large);
+      const large = () =>
+        presets.getByRole("button", {
+          name: /^舒适 1280 × 800(?: |$)/,
+        });
+      if (operation === "preset") fireEvent.click(large());
       else
         fireEvent.click(
           confirmReset().getByRole("button", { name: "重置偏好" }),
@@ -1051,7 +1052,7 @@ describe("设置页", () => {
       }
       await act(async () => finish({ ...geometry, width: 1280, height: 800 }));
       await screen.findByText("当前尺寸 1000 × 700");
-      expect(large).toBeDisabled();
+      expect(large()).toBeDisabled();
       expect(desktop.getWindowGeometry).toHaveBeenCalledTimes(2);
       expect(desktop.setWindowSize).toHaveBeenCalledTimes(
         operation === "preset" ? 1 : 0,
@@ -1061,6 +1062,59 @@ describe("设置页", () => {
       );
     },
   );
+
+  it("跨屏读取失败时不沿用上一屏的可用尺寸，重试只读取", async () => {
+    vi.mocked(desktop.isTauri).mockReturnValue(true);
+    let moved!: () => void;
+    vi.mocked(desktop.onWindowMoved).mockImplementationOnce(async (handler) => {
+      moved = handler;
+      return vi.fn<() => void>();
+    });
+    render(<SettingsView />);
+    await screen.findByText("当前尺寸 1120 × 740");
+    const presets = within(screen.getByRole("group", { name: "窗口大小" }));
+    vi.mocked(desktop.getWindowGeometry).mockRejectedValueOnce({
+      code: "WINDOW_ERROR",
+    });
+    act(() => moved());
+    await screen.findByRole("alert");
+    for (const button of presets.getAllByRole("button"))
+      expect(button).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    await screen.findByText("当前尺寸 1120 × 740");
+    expect(presets.getByRole("button", { name: /^舒适 1280/ })).toBeEnabled();
+    expect(desktop.setWindowSize).not.toHaveBeenCalled();
+  });
+
+  it("切回窗口时复核可用区域变化，离开设置后不再读取", async () => {
+    vi.mocked(desktop.isTauri).mockReturnValue(true);
+    const view = render(<SettingsView />);
+    await screen.findByText("当前尺寸 1120 × 740");
+    const large = () => screen.getByRole("button", { name: /^舒适 1280/ });
+    expect(large()).toBeEnabled();
+    vi.mocked(desktop.getWindowGeometry).mockResolvedValue({
+      ...geometry,
+      maxHeight: 760,
+    });
+    vi.useFakeTimers();
+    try {
+      await act(async () => {
+        window.dispatchEvent(new Event("focus"));
+        window.dispatchEvent(new Event("focus"));
+        await vi.advanceTimersByTimeAsync(250);
+      });
+      expect(large()).toBeDisabled();
+      expect(desktop.getWindowGeometry).toHaveBeenCalledTimes(2);
+      window.dispatchEvent(new Event("focus"));
+      view.unmount();
+      window.dispatchEvent(new Event("focus"));
+      await vi.advanceTimersByTimeAsync(250);
+      expect(desktop.getWindowGeometry).toHaveBeenCalledTimes(2);
+      expect(desktop.setWindowSize).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it("手动调整窗口后刷新当前尺寸，不自动选择最接近的预设", async () => {
     vi.mocked(desktop.isTauri).mockReturnValue(true);

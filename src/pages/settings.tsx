@@ -121,8 +121,10 @@ export default function Settings() {
       setGeometry(geometry);
       setWindowError(null);
     } catch (error) {
-      if (mounted.current && geometryGeneration.current === generation)
+      if (mounted.current && geometryGeneration.current === generation) {
+        setGeometry(null);
         setWindowError(error);
+      }
     }
   }, []);
 
@@ -148,7 +150,11 @@ export default function Settings() {
         register(onWindowMoved),
       ]).then(
         () => {
-          if (!stopped) void refreshWindow();
+          if (stopped) return;
+          // 切回应用时，系统工作区可能已经变化，窗口本身仍在原位。
+          window.addEventListener("focus", changed);
+          unlisten.push(() => window.removeEventListener("focus", changed));
+          void refreshWindow();
         },
         () => {
           if (!stopped) setWatchFailed(true);
