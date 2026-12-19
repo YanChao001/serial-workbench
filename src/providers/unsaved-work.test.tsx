@@ -10,6 +10,12 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as native from "@/lib/tauri";
 import {
+  HostContext,
+  type HostContextValue,
+  type HostState,
+} from "./host-context";
+import { operation, session } from "@/features/workbench/test-fixtures";
+import {
   UnsavedWorkProvider,
   UnsavedWorkScope,
   useRequestLeave,
@@ -59,6 +65,24 @@ function CloseTool({
     </button>
   );
 }
+function localWindow(patch: Partial<HostState>, work?: UnsavedWork) {
+  const host = {
+    state: {
+      status: "ready",
+      operationSummariesReady: true,
+      sessions: [],
+      operationSummaries: [],
+      operations: [],
+      ...patch,
+    },
+  } as HostContextValue;
+  return (
+    <HostContext value={host}>
+      <UnsavedWorkProvider>{work && <Work work={work} />}</UnsavedWorkProvider>
+    </HostContext>
+  );
+}
+
 describe("unsaved work lifecycle", () => {
   let request: ((value: native.LifecycleRequest) => void) | undefined;
   let finished: ((id: number) => void) | undefined;
@@ -78,6 +102,170 @@ describe("unsaved work lifecycle", () => {
     );
   });
   afterEach(cleanup);
+
+  it("keeps an installation on hold when the last active task settles, then lets this window defer it", async () => {
+    const view = render(
+      localWindow({
+        sessions: [
+          session(),
+          { ...session("closed"), state: "closed" },
+          {
+            ...session("offline"),
+            state: "disconnected",
+            reconnect: { state: "waiting", attempts: "1" },
+          },
+        ],
+        operationSummaries: [
+          { ...operation("pending"), state: "queued" },
+          { ...operation("stopping"), state: "cancel_requested" },
+          {
+            ...operation("recording"),
+            actionId: "capture.start",
+            state: "running",
+          },
+          operation("finished"),
+          {
+            ...operation("install"),
+            actionId: "client.updater.install",
+            state: "running",
+          },
+        ],
+      }),
+    );
+    act(() =>
+      request?.({
+        id: 41,
+        action: "install-update",
+        windows: ["main", "secondary"],
+      }),
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Active sessions 2 · Unfinished tasks 3",
+    );
+    expect(
+      screen.queryByRole("button", { name: "Discard and continue" }),
+    ).toBeNull();
+    view.rerender(localWindow({}));
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Active sessions 0 · Unfinished tasks 0",
+      ),
+    );
+    expect(native.respondLifecycle).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Install later" }));
+    await waitFor(() =>
+      expect(native.respondLifecycle).toHaveBeenCalledWith(41, false),
+    );
+    expect(native.respondLifecycle).toHaveBeenCalledTimes(1);
+    act(() => finished?.(41));
+    act(() =>
+      request?.({ id: 42, action: "install-update", windows: ["main"] }),
+    );
+    await waitFor(() =>
+      expect(native.respondLifecycle).toHaveBeenCalledWith(42, true),
+    );
+  });
+
+  it("counts a newly admitted task before its projection and uses the latest revision only once", () => {
+    const admitted = { ...operation(), state: "running" as const };
+    const settled = { ...operation(), revision: "2" };
+    const view = render(localWindow({ operations: [admitted] }));
+    act(() =>
+      request?.({ id: 49, action: "install-update", windows: ["main"] }),
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Unfinished tasks 1");
+    view.rerender(
+      localWindow({ operations: [admitted], operationSummaries: [admitted] }),
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Unfinished tasks 1");
+    for (const [detail, summary] of [
+      [settled, admitted],
+      [admitted, settled],
+    ] as const) {
+      view.rerender(
+        localWindow({ operations: [detail], operationSummaries: [summary] }),
+      );
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Unfinished tasks 0",
+      );
+    }
+    expect(native.respondLifecycle).not.toHaveBeenCalled();
+  });
+
+  it("holds an install after a projection error even when the last summary was empty", () => {
+    render(localWindow({ error: new Error("Activity disconnected") }));
+    act(() =>
+      request?.({ id: 48, action: "install-update", windows: ["main"] }),
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "could not be verified",
+    );
+    expect(native.respondLifecycle).not.toHaveBeenCalled();
+  });
+
+  it("requests an explicit answer when only a session or only a task is active", async () => {
+    const view = render(localWindow({ sessions: [session()] }));
+    act(() =>
+      request?.({ id: 43, action: "install-update", windows: ["main"] }),
+    );
+    expect(native.respondLifecycle).not.toHaveBeenCalled();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Continue installation" }),
+    );
+    await waitFor(() =>
+      expect(native.respondLifecycle).toHaveBeenCalledWith(43, true),
+    );
+    act(() => finished?.(43));
+    view.rerender(
+      localWindow({
+        operationSummaries: [{ ...operation(), state: "cancel_requested" }],
+      }),
+    );
+    act(() =>
+      request?.({ id: 44, action: "install-update", windows: ["main"] }),
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Unfinished tasks 1");
+    expect(native.respondLifecycle).toHaveBeenCalledOnce();
+    act(() => finished?.(44));
+    act(() => request?.({ id: 45, action: "quit", windows: ["main"] }));
+    await waitFor(() =>
+      expect(native.respondLifecycle).toHaveBeenCalledWith(45, true),
+    );
+  });
+
+  it("does not treat an unverified local activity list as idle or lose dirty work on cancellation", async () => {
+    const work = {
+      id: "script",
+      label: "Test script",
+      dirty: true,
+      save: vi.fn(),
+      discard: vi.fn(),
+    };
+    const view = render(localWindow({ operationSummariesReady: false }, work));
+    act(() =>
+      request?.({ id: 46, action: "install-update", windows: ["main"] }),
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "could not be verified",
+    );
+    expect(screen.getByRole("dialog")).toHaveTextContent(work.label);
+    view.rerender(localWindow({ sessions: [session()] }, work));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(native.respondLifecycle).toHaveBeenCalledWith(46, false),
+    );
+    expect(work.save).not.toHaveBeenCalled();
+    expect(work.discard).not.toHaveBeenCalled();
+    act(() => finished?.(46));
+    act(() =>
+      request?.({ id: 47, action: "install-update", windows: ["main"] }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save and continue" }));
+    await waitFor(() =>
+      expect(native.respondLifecycle).toHaveBeenCalledWith(47, true),
+    );
+    expect(work.save).toHaveBeenCalledOnce();
+  });
   it("updates the native work indicator only when a newly opened tool becomes dirty", async () => {
     const work: UnsavedWork = {
       id: "tool-draft",

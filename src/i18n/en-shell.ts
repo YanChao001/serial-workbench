@@ -107,7 +107,7 @@ export const enShell = {
     "Check for new versions and choose when to download and install.",
   "updates.installConfirmTitle": "Save before installing",
   "updates.installConfirmDescription":
-    "Installation rechecks unsaved work in all windows. The Windows installer closes the app and may restart it; portable apps become installed apps. Download from releases to stay portable.",
+    "Installation rechecks local activity and unsaved work in all windows. The Windows installer closes the app and may restart it. Portable apps become installed apps. Download from releases to stay portable.",
   "updates.check": "Check for updates",
   "updates.checking": "Checking…",
   "updates.latest": "Up to date",
@@ -162,6 +162,15 @@ export const enShell = {
   "nativeError.clipboardWriteFailed": "Could not copy. Try again.",
   "nativeError.busy": "Too many operations are running. Try again shortly.",
   "lifecycle.scopeDescription": "Save or discard changes before continuing.",
+  "lifecycle.installTitle": "Review before installing",
+  "lifecycle.installActivity":
+    "Local activity · Active sessions {sessions} · Unfinished tasks {tasks}",
+  "lifecycle.installUnavailable":
+    "Local session and task status could not be verified.",
+  "lifecycle.installDescription":
+    "Installing closes local sessions and may interrupt recordings, transfers or plugin tasks. Cancel this installation to keep them running.",
+  "lifecycle.installLater": "Install later",
+  "lifecycle.continueInstall": "Continue installation",
   "lifecycle.title": "Save unfinished work",
   "lifecycle.retryTitle": "Window close protection unavailable",
   "lifecycle.description":

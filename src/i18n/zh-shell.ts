@@ -94,7 +94,7 @@ export const zhShell = {
   "updates.description": "检查新版本，自行选择下载和安装时间。",
   "updates.installConfirmTitle": "安装前请保存",
   "updates.installConfirmDescription":
-    "安装前会再次确认所有窗口的未保存工作。Windows 安装器将关闭应用，可能自动重启；便携版会转为安装版，如需保持便携请从发行页手动下载。",
+    "安装前会复查所有窗口的未保存工作和本机活动。Windows 安装器将关闭应用，可能自动重启。便携版会转为安装版，如需保持便携请从发行页手动下载。",
   "updates.check": "检查更新",
   "updates.checking": "检查中…",
   "updates.latest": "已是最新版本",
@@ -143,6 +143,14 @@ export const zhShell = {
   "nativeError.clipboardWriteFailed": "复制失败，请重试。",
   "nativeError.busy": "操作繁忙，请稍后重试。",
   "lifecycle.scopeDescription": "请先保存或放弃修改，再继续。",
+  "lifecycle.installTitle": "安装更新前确认",
+  "lifecycle.installActivity":
+    "本机当前可见的活动会话 {sessions} 个，未结束的任务 {tasks} 个。",
+  "lifecycle.installUnavailable": "暂时无法确认本机的会话和任务状态。",
+  "lifecycle.installDescription":
+    "继续安装将关闭本机会话，并可能中断录制、传输或插件任务。需要保留这些工作时，请取消本次安装。",
+  "lifecycle.installLater": "稍后安装",
+  "lifecycle.continueInstall": "继续安装",
   "lifecycle.title": "保存未完成的工作",
   "lifecycle.retryTitle": "关闭窗口时无法保护未保存的更改",
   "lifecycle.description":
