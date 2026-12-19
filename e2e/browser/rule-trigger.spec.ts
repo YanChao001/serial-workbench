@@ -751,6 +751,59 @@ test("tray permission applies to one accepted rule in an open panel", async ({
   }
 });
 
+test("muting an armed tray alert from the keyboard keeps the rule and its local match", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 550 });
+  await seedWorkbenchFixture(page, {
+    sharedSettings: { runInBackground: true },
+    automation: { action, state: "held" },
+  });
+  const dialog = await openRule(page);
+  const status = dialog.getByRole("status");
+  const mute = dialog.getByRole("button", {
+    name: en["ruleTrigger.muteAlert"],
+    exact: true,
+  });
+  await dialog
+    .getByRole("switch", { name: en["ruleTrigger.backgroundAlert"] })
+    .press("Space");
+  await dialog
+    .getByRole("button", { name: "Save JSON", exact: true })
+    .press("Enter");
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.savedTextExports.length),
+    )
+    .toBe(1);
+  await expect(mute).toHaveCount(0);
+  await dialog
+    .getByRole("button", { name: "Arm rule", exact: true })
+    .press("Enter");
+  await expect(status).toContainText(en["ruleTrigger.backgroundAlert.armed"]);
+  await mute.press("Enter");
+  await expect(status).toBeFocused();
+  await expect(status).toContainText(en["ruleTrigger.backgroundAlert.muted"]);
+  await expect(mute).toHaveCount(0);
+  await expect(status).toBeInViewport();
+  await page.screenshot({ path: info.outputPath("tray-alert-muted.png") });
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await openRuleMenu(page);
+  await expect(status).toContainText(en["ruleTrigger.backgroundAlert.muted"]);
+  await expect(mute).toHaveCount(0);
+  await page.evaluate(() => window.workbenchFixture.finishRuleNotification());
+  await expect(status).toContainText(
+    "Rule matched and returned a notification.",
+  );
+  await expect(status).toContainText("[2, 8)");
+  expect(await invocations(page)).toHaveLength(1);
+  expect(await invocations(page, "operation.cancel")).toHaveLength(0);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.backgroundRuleAlerts),
+  ).toEqual([]);
+});
+
 for (const viewport of [
   { width: 420, height: 550, submitted: true },
   { width: 1240, height: 760, submitted: false },
@@ -814,6 +867,9 @@ for (const viewport of [
       await expect(reopenedStatus).toContainText(
         en["ruleTrigger.backgroundAlert.requesting"],
       );
+      await expect(
+        reopened.getByRole("button", { name: en["ruleTrigger.muteAlert"] }),
+      ).toHaveCount(0);
       await reopened
         .getByRole("button", { name: "Load example", exact: true })
         .click();
