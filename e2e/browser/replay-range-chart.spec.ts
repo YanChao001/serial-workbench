@@ -195,20 +195,36 @@ test("recording range decodes a million paged frames and releases them on revoca
   await expect(cursor).not.toHaveValue("0");
   await cursor.press("Home");
   await cursor.press("ArrowRight");
+  const readout = range.locator("[aria-live]").filter({ hasText: /^Frame / });
+  async function expectReading(expected: string | RegExp) {
+    const reading = readout.locator("span").first();
+    await expect(reading).toHaveText(expected);
+    await expect(cursor).toHaveAttribute(
+      "aria-valuetext",
+      await reading.innerText(),
+    );
+  }
+  await expect(readout).toHaveAttribute("aria-live", "off");
+  await expectReading("Frame 2 · voltage · 1");
   await expect(
     range.getByText(`Record 1–2 · Bytes [${origin + 2n}, ${origin + 4n})`),
   ).toBeVisible();
 
   const plotWindow = range.getByRole("spinbutton", { name: "Plot window" });
   await plotWindow.fill("1.5");
+  await expect(readout).toHaveAttribute("aria-live", "polite");
   await expect(cursor).toHaveValue("1");
   await plotWindow.press("Enter");
   await expect(plotWindow).toHaveValue("1");
   await expect(plotWindow).toBeFocused();
   await plotWindow.fill(String(Math.floor(gapIndex / 4096) + 1));
   await expect(range.getByRole("img").locator("polyline")).toHaveCount(2);
+  await cursor.fill(String(gapIndex));
+  await expectReading(/^Frame 500,001 · voltage · No plotted value/);
   await plotWindow.fill(String(Math.ceil(count / 4096)));
   await cursor.press("End");
+  await expect(readout).toHaveAttribute("aria-live", "off");
+  await expectReading("Frame 1,000,000 · voltage · 16,959");
   await expect(missing).toBeVisible();
   await expect(
     range.getByText(
