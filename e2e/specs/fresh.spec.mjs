@@ -543,17 +543,24 @@ describe("Real Tauri desktop", () => {
     );
     assert.equal(await $("#window-width").isExisting(), false);
     assert.equal(await $("#window-height").isExisting(), false);
-    const preset = await $(
-      `[data-window-preset='${compactFits ? "compact" : "standard"}']`,
-    );
-    await preset.waitForEnabled();
+    // 切屏复核期间按钮保留焦点，原生 enabled 状态不能单独代表可操作。
+    const available = (id) =>
+      `[data-window-preset='${id}']:enabled:not([aria-disabled='true'])`;
+    const chosen = compactFits ? "compact" : "standard";
+    const preset = await $(available(chosen));
+    await preset.waitForDisplayed();
     await preset.click();
-    await browser.waitUntil(async () => {
+    const applied = await browser.waitUntil(async () => {
       const result = await invoke("get_window_geometry");
+      if (
+        !result.ok ||
+        result.value.width !== width ||
+        result.value.height !== height
+      )
+        return false;
       return (
-        result.ok &&
-        result.value.width === width &&
-        result.value.height === height
+        (await $(available(chosen) + "[aria-pressed=true]").isExisting()) &&
+        result.value
       );
     });
     assert.equal(
@@ -597,6 +604,17 @@ describe("Real Tauri desktop", () => {
       Math.abs(position.x - unchanged.x) <= 2 &&
         Math.abs(position.y - unchanged.y) <= 2,
     );
+    await $(available("standard") + "[aria-pressed=true]").waitForExist();
+    recordWindowPlacement("size-presets", {
+      candidate: process.env.GITHUB_SHA,
+      architecture: process.arch,
+      chosen,
+      applied,
+      restored: reset.value,
+      positionBeforeReset: position,
+      positionAfterReset: unchanged,
+      ...(await windowPlacement()),
+    });
     const invalid = await invoke("set_window_size", { width: 1, height: 1 });
     assert.equal(invalid.ok, false);
     assert.equal(invalid.failure.code, "INVALID_ARGUMENT");
