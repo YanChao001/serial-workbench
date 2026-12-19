@@ -439,6 +439,90 @@ test("switching active rules persists across panel closes and stops only the sel
   expect(await invocations(page)).toHaveLength(1);
 });
 
+test("a background match stays readable while another rule is selected", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 640 });
+  await seedWorkbenchFixture(page, {
+    sendHistory: true,
+    sharedSettings: { runInBackground: true },
+    automation: { action, state: "held" },
+  });
+  const dialog = await openRule(page);
+  const status = dialog.getByRole("status");
+  const task = dialog.getByRole("combobox", { name: "Rule task", exact: true });
+  const peer = "Task fixture-rule-peer";
+  const match = "Matched · fixture-rule";
+  await dialog
+    .getByRole("switch", { name: en["ruleTrigger.backgroundAlert"] })
+    .click();
+  await dialog.getByRole("button", { name: "Save JSON", exact: true }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.savedTextExports.length),
+    )
+    .toBe(1);
+  await dialog.getByRole("button", { name: "Arm rule", exact: true }).click();
+  await expect(status).toContainText(en["ruleTrigger.backgroundAlert.armed"]);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.emitRulePeer()),
+  ).toBeGreaterThan(0);
+  await task.click();
+  await page.getByRole("option", { name: peer, exact: true }).click();
+  await expect(status.getByText(peer, { exact: true })).toBeVisible();
+  await page.evaluate(() => {
+    window.workbenchFixture.backgroundRuleAlertResult = "submitted";
+    window.workbenchFixture.finishRuleNotification();
+  });
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.backgroundRuleAlerts),
+    )
+    .toEqual(["Bench alert received"]);
+  await expect(task).toHaveText(peer);
+  await task.press("Enter");
+  await page.getByRole("option", { name: match, exact: true }).press("Enter");
+  const stop = dialog.getByRole("button", { name: "Stop rule", exact: true });
+  await expect(stop).toHaveCount(0);
+  await expect(status).toContainText("Bench alert received");
+  await expect(status).toContainText("[2, 8)");
+  await expect(status).toContainText(
+    en["ruleTrigger.backgroundAlert.submitted"],
+  );
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(armedShortcut(page)).toHaveCount(0);
+  await openRuleMenu(page);
+  await expect(task).toHaveText(match);
+  await expect(status).toContainText("[2, 8)");
+  await expect(stop).toHaveCount(0);
+  await status.scrollIntoViewIfNeeded();
+  expect(
+    await dialog.evaluate((node) => node.scrollWidth - node.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await expect(
+    page
+      .locator("[data-sonner-toast]")
+      .filter({ hasText: "Bench alert received" }),
+  ).toBeHidden();
+  await page.screenshot({ path: info.outputPath("rule-match.png") });
+  await task.click();
+  await page.getByRole("option", { name: peer, exact: true }).click();
+  await expect(stop).toBeEnabled();
+  await expect(status).not.toContainText("Bench alert received");
+  expect(await invocations(page)).toHaveLength(1);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.backgroundRuleAlerts),
+  ).toEqual(["Bench alert received"]);
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.filter(
+        (call) => call.actionId === "operation.cancel",
+      ),
+    ),
+  ).toEqual([]);
+});
+
 test("a delayed stop reply cannot block stopping a newer rule", async ({
   page,
 }) => {

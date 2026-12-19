@@ -1,20 +1,79 @@
 import type { Operation } from "@serial-workbench/contracts";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
+import * as notifications from "@/lib/notifications";
+import * as rules from "./rule-trigger-model";
 import {
   createRuleTaskObservations,
   type RuleTaskAccess,
 } from "./rule-task-observations";
 import { operation } from "./test-fixtures";
 
-it("mutes only the selected local observation without restarting it on reopen", async () => {
-  const observations = createRuleTaskObservations();
-  const task: Operation = {
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+function runningRule(): Operation {
+  return {
     ...operation(),
     actionId: "swb.builtin.automation.rule",
     executionMode: "independent",
     state: "running",
     target: { ...operation().target, sessionId: "session", sessionEpoch: "1" },
   };
+}
+
+it("keeps verified matches in their original session, bounded by the existing observation cache", async () => {
+  const observations = createRuleTaskObservations();
+  const task = runningRule();
+  const access: RuleTaskAccess = {
+    scope: "first",
+    target: task.target,
+    waitForOperation: vi.fn(async (op: Operation): Promise<Operation> => ({
+      ...op,
+      state: "succeeded",
+    })),
+    readFile: vi.fn(),
+  };
+  const read = vi.spyOn(rules, "readRuleResult").mockResolvedValue({
+    outcome: "notification",
+    message: "Alarm",
+    source: { byteStart: "2", byteEnd: "8" },
+  });
+  const notify = vi
+    .spyOn(notifications, "notifyMessage")
+    .mockReturnValue("toast");
+  const first = observations.observe(access, task);
+  await first;
+  const peer = { ...task, operationId: "peer" };
+  const list = observations.tasks(access, [task, peer]);
+  expect(list.active).toEqual([peer]);
+  expect(list.matches.get(task.operationId)?.result).toEqual(await first);
+  expect(
+    observations.tasks({ ...access, scope: "other" }, []).matches.size,
+  ).toBe(0);
+  expect(
+    observations.tasks(
+      { ...access, target: { ...task.target, sessionEpoch: "2" } },
+      [],
+    ).matches.size,
+  ).toBe(0);
+  expect(observations.observe(access, task)).toBe(first);
+  expect(observations.backgroundAlert(access, task)).toBeUndefined();
+  expect(read).toHaveBeenCalledTimes(1);
+  expect(notify).toHaveBeenCalledTimes(1);
+  for (let index = 0; index < 64; index++)
+    await observations.observe(access, {
+      ...task,
+      operationId: "match-" + index,
+    });
+  const retained = observations.tasks(access, []).matches;
+  expect(retained.size).toBe(64);
+  expect(retained.has(task.operationId)).toBe(false);
+  observations.dispose();
+});
+
+it("mutes only the selected local observation without restarting it on reopen", async () => {
+  const observations = createRuleTaskObservations();
+  const task = runningRule();
   const second = { ...task, operationId: "second" };
   const wait = vi.fn(async (op: Operation): Promise<Operation> => ({
     ...op,
