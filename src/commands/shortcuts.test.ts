@@ -6,7 +6,34 @@ import {
   matchesShortcut,
   shortcutClaimsKey,
   shortcutFromEvent,
+  shortcutSearch,
 } from "./shortcuts";
+
+describe("shortcut search", () => {
+  const find = (query: string, key: string) =>
+    shortcutSearch(query)({ key, label: "Quick actions", note: "" });
+  it("distinguishes function keys and preserves text filters", () => {
+    expect(find("F1", "F11")).toBe(false);
+    expect(find("F1", "Shift+F10")).toBe(false);
+    expect(find("f10 quick", "Shift+F10")).toBe(true);
+    expect(find("  ", "F1")).toBe(true);
+    expect(
+      shortcutSearch("command")({
+        label: "Command sequence",
+        key: "F8",
+        note: "",
+      }),
+    ).toBe(true);
+  });
+  it("matches a complete chord with the same modifiers in either order", () => {
+    expect(find("shift + control + K", "Ctrl+Shift+K")).toBe(true);
+    expect(find("Control+K", "Ctrl+Shift+K")).toBe(false);
+    expect(find("command+option+k", "⌥⌘K")).toBe(true);
+    expect(find("cmd+k", "⌘K")).toBe(true);
+    expect(find("ctrl+k", "⌘K")).toBe(false);
+    expect(find("⌘K", "⇧⌘K")).toBe(false);
+  });
+});
 
 describe("application shortcuts", () => {
   it("checks exact menu modifiers and composition", () => {

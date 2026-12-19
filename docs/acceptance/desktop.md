@@ -139,6 +139,8 @@ cargo run --locked -p serial-workbench-host --example sign_reference_theme -- .c
 
 ## 快捷键速查（DIAG-05）
 
+在 F1 速查中搜索 `F1`，结果不含 F10 或 F11。输入 `Control + K`（Mac 用 `Cmd + K`）查默认快速操作，增减修饰键应改变匹配结果。用屏读核对多项数量、单项名称与键位、无结果提示。焦点移到改键按钮时应能读到当前键位。
+
 F1 搜索框按 ↑ 或 ↓ 跳到最后或第一个可改键按钮，越过列表首尾回到搜索框。只匹配一个可改键项目时按 Enter 进入录入，取消后焦点回到对应按钮。多项、只读、组合输入和快捷键修饰键不能触发搜索框改键。
 
 改键（UX-02）用 `pnpm test:ui e2e/browser/smoke.spec.ts e2e/browser/global-send.spec.ts --workers=1` 复验。录入候选后再按不支持的键，候选应清空，保存禁用，读屏可取得错误说明，原绑定仍生效。单按修饰键、输入法组合或长按重复不替换候选。重新录入或选择默认键位后重新检查冲突，保存前不更改注册。
