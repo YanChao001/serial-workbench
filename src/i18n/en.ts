@@ -2727,6 +2727,9 @@ export const en = {
   "loopback.rounds": "Test rounds",
   "loopback.interval": "Round interval (s)",
   "loopback.waitTotal": "Total wait {time}, excluding test time.",
+  "loopback.pauseWait": "Pause countdown",
+  "loopback.resumeWait": "Resume countdown",
+  "loopback.paused": "Countdown paused before round {round}",
   "loopback.waiting": "Time until round {round}",
   "loopback.elapsed": "Elapsed {time}",
   "loopback.seriesHint":
