@@ -862,6 +862,7 @@ export const zhCN = {
   "workbench.captureState.complete": "录制完成",
   "workbench.captureState.incomplete": "录制未完成",
   "workbench.captureState.failed": "录制失败",
+  "workbench.captureStorage.exact": "精确字节数",
   "workbench.captureStorage.available": "磁盘可用空间",
   "workbench.captureStorage.capacity": "录制容量上限",
   "workbench.captureStorage.lowSpace": "录制磁盘空间不足",

@@ -227,6 +227,48 @@ it("warns once outside the status panel and displays the actual protection stop 
   expect(toast.custom).toHaveBeenCalledOnce();
 });
 
+it("keeps exact disk bytes lossless, local and limited to authorized storage readings", () => {
+  const observer = observeControlActions();
+  const value: CaptureStatusResult = {
+    ...status,
+    summary: {
+      ...status.summary,
+      storage: {
+        volumeCount: "1",
+        capacityBytes: "9007199254740993",
+        reserveBytes: "0",
+        lowSpace: false,
+      },
+    },
+  };
+  const read = vi.fn();
+  render(
+    <CaptureStatus
+      value={value}
+      read={read}
+      disabled={false}
+      labels={labels}
+      watchActions={observer.watchActions}
+    />,
+  );
+  const toggle = () =>
+    screen.queryByRole("button", { name: labels.captureStorage.exact });
+  expect(toggle()).toBeNull();
+  const first = observer.subscriptions[0]!;
+  act(() =>
+    observer.publish(first, (input) => input.actionId === "capture.status"),
+  );
+  fireEvent.click(toggle()!);
+  expect(toggle()).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByText("9007199254740993 B")).toBeInTheDocument();
+  expect(screen.getByText("0 B")).toBeInTheDocument();
+  expect(screen.queryByText(labels.captureStorage.available)).toBeNull();
+  expect(read).not.toHaveBeenCalled();
+  act(() => observer.publish(first, () => false));
+  expect(toggle()).toBeNull();
+  expect(screen.queryByText("9007199254740993 B")).toBeNull();
+});
+
 it("observes status and stop independently and rejects an old reference's permission callback", async () => {
   useClock();
   const observer = observeControlActions();

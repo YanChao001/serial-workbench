@@ -419,6 +419,7 @@ export default function Overview({
       captureYes: t("workbench.captureYes"),
       captureNo: t("workbench.captureNo"),
       captureStorage: {
+        exact: t("workbench.captureStorage.exact"),
         available: t("workbench.captureStorage.available"),
         capacity: t("workbench.captureStorage.capacity"),
         lowSpace: t("workbench.captureStorage.lowSpace"),

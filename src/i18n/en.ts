@@ -948,6 +948,7 @@ export const en = {
   "workbench.captureState.complete": "Recording complete",
   "workbench.captureState.incomplete": "Recording incomplete",
   "workbench.captureState.failed": "Recording failed",
+  "workbench.captureStorage.exact": "Exact bytes",
   "workbench.captureStorage.available": "Available disk space",
   "workbench.captureStorage.capacity": "Recording capacity limit",
   "workbench.captureStorage.lowSpace": "Recording disk space is low",

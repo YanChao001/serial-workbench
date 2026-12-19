@@ -1318,7 +1318,7 @@ test("desktop capture starts on the shared Host, resumes tracking and opens the 
       volumeCount: "2",
       capacityBytes: "128000000",
       reserveBytes: "12000000",
-      availableBytes: "16000000",
+      availableBytes: "12000001",
       lowSpace: true,
     }),
   );
@@ -1344,7 +1344,22 @@ test("desktop capture starts on the shared Host, resumes tracking and opens the 
     resumed.getByText("Saved on the connected computer"),
   ).toBeVisible();
   await expect(resumed.getByText("Available disk space")).toBeVisible();
-  await expect(resumed.getByText("16.00 MB")).toBeVisible();
+  await expect(resumed.getByText("12.00 MB", { exact: true })).toHaveCount(2);
+  const bytes = resumed.getByRole("button", {
+    name: "Exact bytes",
+    exact: true,
+  });
+  await bytes.press("Enter");
+  await expect(bytes).toHaveAttribute("aria-pressed", "true");
+  await expect(bytes).toBeFocused();
+  for (const count of ["128000000", "12000000", "12000001"])
+    await expect(
+      resumed.getByText(count + " B", { exact: true }),
+    ).toBeVisible();
+  await page.screenshot({ path: info.outputPath("recording-bytes.png") });
+  await page.keyboard.press("Space");
+  await expect(bytes).toHaveAttribute("aria-pressed", "false");
+  await expect(resumed.getByText("12.00 MB", { exact: true })).toHaveCount(2);
   await expect(resumed.getByText("Recording volumes")).toBeVisible();
   await page.screenshot({
     path: info.outputPath("desktop-lan-recording-running.png"),

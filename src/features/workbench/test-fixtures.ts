@@ -45,6 +45,7 @@ export const labels: WorkbenchLabels = {
   captureYes: "Yes",
   captureNo: "No",
   captureStorage: {
+    exact: en["workbench.captureStorage.exact"],
     available: en["workbench.captureStorage.available"],
     capacity: en["workbench.captureStorage.capacity"],
     lowSpace: en["workbench.captureStorage.lowSpace"],

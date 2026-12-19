@@ -191,10 +191,14 @@ function LiveCaptureStatusView({
 function CaptureStorageValues({
   storage,
   labels,
+  exact,
 }: {
   storage: CaptureStorageStatus;
   labels: WorkbenchLabels["captureStorage"];
+  exact: boolean;
 }) {
+  const size = (bytes: string) =>
+    exact ? `${bytes} B` : formatByteSize(bytes);
   return (
     <>
       <div>
@@ -203,22 +207,16 @@ function CaptureStorageValues({
       </div>
       <div>
         <dt>{labels.capacity}</dt>
-        <dd title={storage.capacityBytes}>
-          {formatByteSize(storage.capacityBytes)}
-        </dd>
+        <dd title={storage.capacityBytes}>{size(storage.capacityBytes)}</dd>
       </div>
       <div>
         <dt>{labels.reserve}</dt>
-        <dd title={storage.reserveBytes}>
-          {formatByteSize(storage.reserveBytes)}
-        </dd>
+        <dd title={storage.reserveBytes}>{size(storage.reserveBytes)}</dd>
       </div>
       {storage.availableBytes !== undefined && (
         <div>
           <dt>{labels.available}</dt>
-          <dd title={storage.availableBytes}>
-            {formatByteSize(storage.availableBytes)}
-          </dd>
+          <dd title={storage.availableBytes}>{size(storage.availableBytes)}</dd>
         </div>
       )}
       {storage.stopReason && (
@@ -326,6 +324,7 @@ function CaptureStatusView({
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const [stopRequested, setStopRequested] = useState(false);
+  const [exactBytes, setExactBytes] = useState(false);
   const pending = useRef<AbortController | null>(null);
   const observed = useRef(fresh);
   const { hostId, kind, id, revision } = status.captureRef;
@@ -458,6 +457,17 @@ function CaptureStatusView({
           {labels.captureStates[summary.state]}
         </span>
         {summary.mode === "redacted" && <span>{labels.captureRedacted}</span>}
+        {storage && (
+          <Button
+            type="button"
+            size="sm"
+            variant={exactBytes ? "secondary" : "outline"}
+            aria-pressed={exactBytes}
+            onClick={() => setExactBytes((current) => !current)}
+          >
+            {labels.captureStorage.exact}
+          </Button>
+        )}
       </div>
       {lowSpace && <p role="status">{warning}</p>}
       <dl className="workbench-capture-values">
@@ -473,6 +483,7 @@ function CaptureStatusView({
         {storage && (
           <CaptureStorageValues
             storage={storage}
+            exact={exactBytes}
             labels={labels.captureStorage}
           />
         )}
