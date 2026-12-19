@@ -507,6 +507,8 @@ macOS 26 的前一轮发现签名预留区残留旧页哈希，已按 SuperBlob 
 
 ## 工作台烧录配方发现与确认（AUTO-18／XFER-07）
 
+**串口烧录前核对。** 用两个显示名称和工具版本相同的包，令包 ID 互为前缀并提供同一完整配方 ID。按包和配方区分选项。确认框核对目标端口、工具 ID 与版本、包与配方、固件文件名与字节数、实际确认的擦除范围。固件大小不等于擦除长度。同名端口须能区分。默认聚焦取消，Esc 返回且不提交。确认后只提交一次所选包的归档与配方。交还后保留同一包的配方和偏移，文件须重选。移除原配方时不得自动改选其他工具，手动选择后偏移从零开始。
+
 **AUTO-18 软件验收通过。** [Windows x64 原生预检](https://github.com/YanChao001/serial-workbench/actions/runs/49840061147)在 `8c570ba9` 使用同一桌面和 Host，核对 [原生收据](https://github.com/YanChao001/serial-workbench/actions/runs/49840061147/artifacts/17019797755)中 `native-firmware-lifecycle.json` 的两个程序摘要与 `candidate.json` 一致。Hex 和 Percent 分属两个签名来源。Hex 1.0.0 校验成功，Percent 1.0.0 返回 `TOOL_FAILED`，同源升级至 2.0.0 后取消。三次交还后均有一条发送和一条接收。停用后只剩升级配方，撤权后列表为空，两包均卸载。
 
 同版 Host 的 `transmission::tool_handoff`、`device::serial::handoff_tests` 和 `storage::serial_tool_guards::tests` 在 Windows 通过 11 项，覆盖写入结算、取消、身份变化、失联隔离和持久预约。进程双故障见下方链接。新增失联提示由 [#813](https://github.com/YanChao001/serial-workbench/pull/813) 的无头用例验证。真实板卡、系统重启和各配方分发另验。

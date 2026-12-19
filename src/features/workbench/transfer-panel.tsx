@@ -9,6 +9,7 @@ import { isTauri } from "@/lib/tauri";
 import type { WorkbenchToolContext } from "./workspace-layout";
 import { useWorkbenchToolAccess } from "./use-workbench-tool-access";
 import { operationText } from "./operation-text";
+import { deviceNames } from "./device-names";
 import { canWriteSession } from "./session-write";
 import { sendWaitMs } from "./send-wait";
 import {
@@ -150,7 +151,11 @@ export default function TransferPanel({
       (item) =>
         item.deviceId === session.deviceId && item.hostId === target?.hostId,
     );
-  const deviceName = device?.systemName ?? session?.deviceId ?? "";
+  const names = useMemo(
+    () => deviceNames(host.state.devices),
+    [host.state.devices],
+  );
+  const deviceName = device ? names.label(device) : (session?.deviceId ?? "");
   const revealedDeviceFile =
     context.revealedOperationId &&
     [...host.state.operations, ...host.state.operationSummaries].find(

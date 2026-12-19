@@ -2038,6 +2038,7 @@ export const zhCN = {
   "workbench.firmware.tab": "固件",
   "workbench.firmware.device": "目标",
   "workbench.firmware.recipe": "烧录工具",
+  "workbench.firmware.reselect": "上次的配方已不可用，请重新选择烧录工具。",
   "workbench.firmware.file": "选择固件",
   "workbench.firmware.fileLabel": "固件文件",
   "workbench.firmware.offset": "写入偏移",
@@ -2053,7 +2054,7 @@ export const zhCN = {
     "请输入以 {size} 字节扇区对齐且在工具范围内的偏移，固件必须非空。",
   "workbench.firmware.review": "确认烧录",
   "workbench.firmware.warning":
-    "烧录将擦除下列范围，{device} 的串口连接会暂时断开。",
+    "{tool}（{recipe}）将擦除下列范围，{device} 的串口连接会暂时断开。固件大小为 {bytes} 字节。",
   "workbench.firmware.start": "开始烧录",
   "workbench.firmware.cancelFlash": "取消烧录",
   "workbench.firmware.cancelPending": "正在等待烧录停止…",

@@ -16,7 +16,8 @@ export type FirmwareInput =
 export type SerialFirmwareSelection = Pick<
   SerialToolRecipeParams,
   "recipeId" | "offset"
->;
+> &
+  Pick<ToolHandoffParams, "packageId">;
 export type FirmwareProfileSelection = Pick<
   UsbDfuTargetsParams,
   "packageId" | "probeId"
@@ -32,7 +33,12 @@ export function captureFirmwareSelection(
   if (input.kind === "serial") {
     const recipe = input.params.recipe;
     return recipe
-      ? { kind: input.kind, recipeId: recipe.recipeId, offset: recipe.offset }
+      ? {
+          kind: input.kind,
+          packageId: input.params.packageId,
+          recipeId: recipe.recipeId,
+          offset: recipe.offset,
+        }
       : undefined;
   }
   const probe =

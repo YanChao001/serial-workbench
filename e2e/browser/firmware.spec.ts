@@ -31,7 +31,7 @@ const recipes: SerialToolRecipeSummary[] = [
     acceptsOffset: true,
   },
   {
-    recipeId: "reference.serial-fixture.flash",
+    recipeId: "reference.serial-fixture.board.flash",
     packageId: "reference.serial-fixture",
     displayName: "Serial Flash Fixture",
     packageVersion: "1.0.0",
@@ -64,6 +64,7 @@ const bossacSelection: SerialToolRecipeSummary = {
 
 for (const scenario of [
   "wide",
+  "removed-recipe",
   "unknown",
   "reserved",
   "narrow",
@@ -73,6 +74,7 @@ for (const scenario of [
 ]) {
   const unknown = scenario === "unknown" || scenario === "reserved";
   const chinese = scenario === "narrow";
+  const removed = scenario === "removed-recipe";
   const wholeFlash = scenario === "whole-flash";
   const binaryRequired = scenario === "binary-required";
   const formatUnsupported = scenario === "format-unsupported";
@@ -92,17 +94,19 @@ for (const scenario of [
     ? bossacSelection
     : recipes[fixtureRecipe ? 1 : 0]!;
   test(
-    unknown
-      ? `serial firmware distinguishes ${scenario} ownership after loss of contact`
-      : wholeFlash
-        ? "BOSSA confirms the whole flash before submitting a four-byte image"
-        : chinese
-          ? "narrow firmware confirmation preserves scope through cancellation"
-          : binaryRequired
-            ? "esptool format rejection tells the user which firmware file to choose"
-            : formatUnsupported
-              ? "a signed recipe format rejection gives a readable file hint"
-              : "wide firmware confirmation submits the selected signed recipe and shows verified return",
+    removed
+      ? "a missing flash recipe requires a new selection without restoring its offset"
+      : unknown
+        ? `serial firmware distinguishes ${scenario} ownership after loss of contact`
+        : wholeFlash
+          ? "BOSSA confirms the whole flash before submitting a four-byte image"
+          : chinese
+            ? "narrow firmware confirmation preserves scope through cancellation"
+            : binaryRequired
+              ? "esptool format rejection tells the user which firmware file to choose"
+              : formatUnsupported
+                ? "a signed recipe format rejection gives a readable file hint"
+                : "wide firmware confirmation submits the selected signed recipe and shows verified return",
     async ({ page }, info) => {
       const label = (zh: string, en: string) => (chinese ? zh : en);
       const file = {
@@ -133,6 +137,15 @@ for (const scenario of [
           fingerprint: { transport: "serial", evidence: "unreliable" },
           capabilities: session().capabilities,
         },
+        secondDevice: chinese
+          ? {
+              deviceId: "other",
+              hostId,
+              systemName: "COM5",
+              fingerprint: { transport: "serial", evidence: "unreliable" },
+              capabilities: session().capabilities,
+            }
+          : undefined,
         transferSource: file,
         extraActions: fileProtocols.contributes.actions,
       });
@@ -163,6 +176,8 @@ for (const scenario of [
           api.invoke = async (command, args = {}) => {
             if (command === "host_firmware_recipes") {
               calls.push(args);
+              if (scenario === "removed-recipe" && fixture.starts)
+                return { installRevision: "10", recipes: recipes.slice(1) };
               return { installRevision: "9", recipes };
             }
             if (command === "host_start_firmware") {
@@ -260,7 +275,20 @@ for (const scenario of [
           };
         },
         {
-          recipes: [...recipes, bossacSelection],
+          recipes: [
+            // Two package prefixes can qualify the same recipe ID.
+            ...(chinese
+              ? [
+                  {
+                    ...selected,
+                    packageId: "reference.serial-fixture.board",
+                    archiveSha256: "d".repeat(64),
+                  },
+                ]
+              : []),
+            ...recipes,
+            bossacSelection,
+          ],
           scenario,
           initialJson: JSON.stringify(operation("firmware-receipt")),
           chinese,
@@ -330,7 +358,9 @@ for (const scenario of [
       const flashTool = panel.getByRole("combobox", {
         name: label("烧录工具", "Flash tool"),
       });
-      const selectedLabel = `${selected.displayName} ${selected.toolVersion}`;
+      const selectedLabel =
+        `${selected.displayName} ${selected.toolVersion}` +
+        (chinese ? " · reference.serial-fixture / board.flash" : "");
       if (fixtureRecipe || wholeFlash) {
         await flashTool.click();
         await page.getByRole("option", { name: selectedLabel }).click();
@@ -382,6 +412,20 @@ for (const scenario of [
         }),
       ).toBeFocused();
       await expect(confirm.getByText(range, { exact: true })).toBeVisible();
+      await expect(confirm).toContainText(chinese ? "COM5 · device" : "COM5");
+      await expect(confirm).toContainText(
+        `${selected.toolId} ${selected.toolVersion}`,
+      );
+      await expect(confirm).toContainText(selected.packageId);
+      await expect(confirm).toContainText(
+        label(file.length + " 字节", file.length + " bytes"),
+      );
+      await expect(confirm).toContainText(file.name);
+      await expect
+        .poll(() =>
+          confirm.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+        )
+        .toBe(true);
       await page.screenshot({
         path: info.outputPath("firmware-confirmation.png"),
       });
@@ -470,6 +514,25 @@ for (const scenario of [
       await expect(
         panel.getByText(label("串口已交还", "Serial port returned")),
       ).toBeVisible();
+      if (removed) {
+        await expect(flashTool).toHaveAccessibleDescription(
+          /Previous recipe unavailable/,
+        );
+        await expect(review).toHaveCount(0);
+        await flashTool.click();
+        await page
+          .getByRole("option", { name: "Serial Flash Fixture 1.0.0" })
+          .click();
+        await expect(offset).toHaveValue("0x0");
+        await expect(filename).toHaveValue("");
+        await expect(review).toBeDisabled();
+        expect(
+          await page.evaluate(
+            () => Reflect.get(window, "firmwareFixture").starts,
+          ),
+        ).toBe(1);
+        return;
+      }
       await expect(flashTool).toContainText(selectedLabel);
       if (!wholeFlash)
         await expect(offset).toHaveValue(chinese ? "0x100" : "0x10000");
