@@ -29,12 +29,15 @@ const readChart = () =>
   readShippedPackage("chart", source + "builtin-manifest.json");
 const read = (path) => readFileSync(new URL(path, root));
 
-// 仅在复现旧包时使用当时的会话租约，当前候选始终编译工作区的完整契约。
+// 仅在复现旧包时还原当时的会话字段和租约，当前候选始终编译工作区的完整契约。
 async function rebuildChart013() {
   const schemas = JSON.parse(
     read("packages/contracts/src/generated/schemas.json"),
   );
-  schemas.schemas.SessionSnapshot.definitions.LeaseKind.enum = [
+  const definitions = schemas.schemas.SessionSnapshot.definitions;
+  delete definitions.TransportCapabilities.properties.driverRs485;
+  delete definitions.DriverRs485;
+  definitions.LeaseKind.enum = [
     "ordinary",
     "transaction",
     "exclusive",

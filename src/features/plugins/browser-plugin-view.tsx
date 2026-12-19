@@ -206,7 +206,13 @@ export function BrowserPluginView({
           void (async () => {
             await prepared.authorize();
             readingSignal.throwIfAborted();
-            opened.postMessage({ ok: true, result: snapshot });
+            // 与桌面视图壳一致，旧版签名视图不接受新增的驱动配置字段。
+            const value = { ...snapshot.value };
+            if (value.capabilities?.driverRs485) {
+              value.capabilities = { ...value.capabilities };
+              delete value.capabilities.driverRs485;
+            }
+            opened.postMessage({ ok: true, result: { ...snapshot, value } });
             if (localeUpdates) {
               localePort.current = opened;
               opened.postMessage({

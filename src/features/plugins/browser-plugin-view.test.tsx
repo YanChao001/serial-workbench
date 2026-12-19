@@ -119,6 +119,18 @@ it.each([undefined, "derived"] as const)(
   async (feed) => {
     const main = new AbortController();
     const unsubscribe = vi.fn();
+    const driverRs485 = {
+      rs422: false,
+      txRts: true,
+      afterRts: false,
+      rxDuringTx: false,
+      beforeMs: 7,
+      afterMs: 1500,
+    };
+    const session = {
+      ...viewFixture.target,
+      capabilities: { rts: false, dtr: true, driverRs485 },
+    };
     const connection = {
       browser: {
         closed: main.signal,
@@ -127,7 +139,7 @@ it.each([undefined, "derived"] as const)(
         }),
       },
       client: {
-        query: async () => ({ kind: "session", value: viewFixture.target }),
+        query: async () => ({ kind: "session", value: session }),
       },
       buildQuery: vi.fn(),
       onCatalogChanged: async () => unsubscribe,
@@ -186,6 +198,17 @@ it.each([undefined, "derived"] as const)(
     send(stop);
     send(frameId, [port]);
     await waitFor(() => expect(read).toHaveBeenCalledOnce());
+    expect(port.postMessage).toHaveBeenCalledWith({
+      ok: true,
+      result: {
+        kind: "session",
+        value: {
+          ...viewFixture.target,
+          capabilities: { rts: false, dtr: true },
+        },
+      },
+    });
+    expect(session.capabilities.driverRs485).toBe(driverRs485);
     const signal = read.mock.calls[0]![5];
     send(stop, [], window);
     send({ ...stop, frameId: "stale" });

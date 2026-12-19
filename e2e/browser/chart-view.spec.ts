@@ -747,10 +747,22 @@ for (const load of [shippedChart, unsignedChart]) {
 test("shipped chart acknowledges both pages and retains a visible sample gap across locales", async ({
   page,
 }) => {
-  const { sample, read, payloads, open, pulls } = await chartFixture(
+  const { session, sample, read, payloads, open, pulls } = await chartFixture(
     page,
     shippedChart,
   );
+  session.capabilities = {
+    ...session.capabilities,
+    rts: false,
+    driverRs485: {
+      rs422: false,
+      txRts: true,
+      afterRts: false,
+      rxDuringTx: false,
+      beforeMs: 7,
+      afterMs: 1500,
+    },
+  };
   const view = await open();
   const path = await recordPlot(view.locator("#plot"));
   payloads.push(
