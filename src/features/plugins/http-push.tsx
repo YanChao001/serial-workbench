@@ -268,13 +268,12 @@ function PushForm({
   const [preview, setPreview] = useState<RxPreview>();
   const [page, setPage] = useState(1);
   const [receipts, setReceipts] = useState<PushReceipt[]>([]);
-  const alreadyDelivered =
-    preview &&
-    receipts.some(
-      (entry) =>
-        entry.outcome === "delivered" &&
-        entry.batch.sha256 === preview.batch.sha256,
-    );
+  const sameBatch = receipts.filter(
+    (entry) => entry.batch.sha256 === preview?.batch.sha256,
+  );
+  const alreadyDelivered = sameBatch.some(
+    (entry) => entry.outcome === "delivered",
+  );
   const overlap =
     preview &&
     receipts.find(
@@ -282,13 +281,6 @@ function PushForm({
         entry.batch.sha256 !== preview.batch.sha256 &&
         BigInt(entry.start) < BigInt(preview.batch.endEventSeq) &&
         BigInt(cursor) < BigInt(entry.batch.endEventSeq),
-    );
-  const unconfirmed =
-    preview &&
-    receipts.some(
-      (entry) =>
-        entry.batch.sha256 === preview.batch.sha256 &&
-        (entry.outcome === "unknown" || entry.status === 0),
     );
   function remember(outcome: PushReceipt["outcome"], attempts = 0, status = 0) {
     if (!preview) return;
@@ -726,7 +718,7 @@ function PushForm({
               {t("httpPush.backlog")}
             </p>
           )}
-          {(alreadyDelivered || overlap || unconfirmed) && (
+          {(sameBatch.length > 0 || overlap) && (
             <p role="alert" className="font-medium">
               {alreadyDelivered
                 ? t("httpPush.duplicate")

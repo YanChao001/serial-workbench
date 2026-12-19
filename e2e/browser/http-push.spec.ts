@@ -573,6 +573,9 @@ test("HTTP push requires consent per batch and advances only after delivery", as
   await consent.check();
   await send.click();
   await expect(panel).toContainText("HTTP 503");
+  await expect(panel.getByRole("alert")).toContainText(
+    "Delivery of this batch is unconfirmed",
+  );
   const timer = panel.getByRole("timer");
   await expect(timer).toContainText("Retry available in 60 s");
   await expect(consent).toBeDisabled();
@@ -802,6 +805,18 @@ test("a retry gap retires consent but preserves the sent batch key for reconcili
   await expect(send).toBeDisabled();
   await expect(preview).toBeEnabled();
   expect(await pushCalls(page)).toHaveLength(2);
+
+  await page.evaluate(
+    (result) => window.workbenchFixture.setFramingResult(result),
+    receipt("preview"),
+  );
+  await preview.click();
+  await expect(panel.getByRole("alert")).toContainText(
+    "Delivery of this batch is unconfirmed",
+  );
+  await expect(consent).not.toBeChecked();
+  await expect(send).toBeDisabled();
+  expect(await pushCalls(page)).toHaveLength(3);
 });
 
 test("preview skips non-RX pages and requires consent for the first RX page", async ({
