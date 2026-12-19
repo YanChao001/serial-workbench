@@ -82,6 +82,50 @@ it("keeps original low alarm values and counts consecutive recovery samples", ()
   });
 });
 
+it.each([
+  { limit: { high: 0.3 }, trigger: 3, recovery: 2 },
+  { limit: { low: 0.7 }, trigger: 7, recovery: 8 },
+  { limit: { low: -0.3 }, trigger: -3, recovery: -2 },
+])(
+  "clears a scaled integer alarm exactly at the decimal recovery boundary for $limit",
+  ({ limit, trigger, recovery }) => {
+    const chart = createLiveChart({
+      ...input,
+      width: 1,
+      fields: ["voltage"],
+      definition: JSON.stringify({
+        version: "1",
+        byteLength: 1,
+        fields: [
+          {
+            id: "voltage",
+            kind: "integer",
+            byteOffset: 0,
+            width: 1,
+            order: "big",
+            signed: true,
+            scale: "0.1",
+          },
+        ],
+      }),
+      alarm: { field: "voltage", ...limit, hysteresis: 0.1, consecutive: 2 },
+    });
+    const first = rx("8", 0, [trigger, trigger, recovery]);
+    expect(chart.push([first], 7n).alarm).toMatchObject({
+      active: true,
+      total: 1,
+    });
+    expect(chart.push([rx("9", 3, [recovery])], 7n).alarm).toMatchObject({
+      active: false,
+      total: 2,
+      events: [
+        { active: false, value: recovery / 10, index: 3 },
+        { active: true, value: trigger / 10, index: 1 },
+      ],
+    });
+  },
+);
+
 it("does not clear a low alarm at equality with zero hysteresis", () => {
   const chart = createLiveChart({
     ...input,

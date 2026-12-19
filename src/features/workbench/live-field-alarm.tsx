@@ -1,4 +1,11 @@
-import { useContext, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  useContext,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -18,7 +25,10 @@ import {
 } from "@/lib/tauri";
 import { SettingsContext } from "@/providers/settings-context";
 import { useI18n } from "@/providers/i18n";
-import { validLiveThreshold } from "./live-field-threshold";
+import {
+  liveRecoveryBoundary,
+  validLiveThreshold,
+} from "./live-field-threshold";
 import type { AlarmSnapshot, AlarmEvent } from "./live-field-chart-model";
 
 import { createAlarmTone } from "./alarm-tone";
@@ -88,20 +98,25 @@ export function useLiveFieldAlarm(
   const [alerts, setAlerts] = useState<ReadonlyMap<number, TrayOutcome>>(
     () => new Map(),
   );
-  const rule = enabled
-    ? {
-        field: fields.includes(field) ? field : "",
-        ...(below
-          ? { low: Number(draft.limit) }
-          : { high: Number(draft.limit) }),
-        hysteresis: Number(draft.hysteresis),
-        consecutive: Number(draft.consecutive),
-      }
-    : undefined;
-  const invalid =
-    !!rule &&
-    (!validLiveThreshold(rule) ||
-      Object.values(draft).some((value) => !value.trim()));
+  const selected = fields.includes(field) ? field : "";
+  const { rule, invalid, recovery } = useMemo(() => {
+    if (!enabled)
+      return { rule: undefined, invalid: false, recovery: undefined };
+    const rule = {
+      field: selected,
+      ...(below ? { low: Number(draft.limit) } : { high: Number(draft.limit) }),
+      hysteresis: Number(draft.hysteresis),
+      consecutive: Number(draft.consecutive),
+    };
+    const invalid =
+      !validLiveThreshold(rule) ||
+      Object.values(draft).some((value) => !value.trim());
+    return {
+      rule,
+      invalid,
+      recovery: invalid ? undefined : liveRecoveryBoundary(rule),
+    };
+  }, [enabled, selected, below, draft]);
   const title = (active: boolean) =>
     t(active ? "workbench.alarm.active" : "workbench.alarm.recovered");
   function label(name: string, event: AlarmEvent) {
@@ -351,8 +366,16 @@ export function useLiveFieldAlarm(
               </label>
             ))}
           </div>
-          <p className="text-muted-foreground">
-            {t(below ? "workbench.alarm.lowHint" : "workbench.alarm.hint")}
+          <p className="text-muted-foreground wrap-anywhere">
+            {t(below ? "workbench.alarm.lowHint" : "workbench.alarm.hint")}{" "}
+            {recovery && (
+              <span className="inline-block max-w-full font-medium text-foreground">
+                {t("workbench.alarm.recoveryBoundary", {
+                  comparison: recovery.comparison,
+                  value: String(recovery.value) + (unit ? " " + unit : ""),
+                })}
+              </span>
+            )}
           </p>
           {invalid && (
             <p id={id + "-error"} role="alert" className="text-destructive">

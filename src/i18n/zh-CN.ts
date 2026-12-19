@@ -3916,14 +3916,15 @@ export const zhCN = {
   "workbench.alarm.below": "使用下限报警",
   "workbench.alarm.low": "报警下限",
   "workbench.alarm.lowHint":
-    "仅监测启动后的新帧，暂停看图时继续监测。连续达到或低于下限即报警。恢复需连续高于下限且达到下限加滞回值。",
+    "仅监测启动后的新帧，暂停看图时继续监测。达到或低于下限时报警。报警和恢复均按连续有效样本判定。",
   "workbench.alarm.high": "报警上限",
   "workbench.alarm.hysteresis": "滞回值",
   "workbench.alarm.consecutive": "连续样本数",
   "workbench.alarm.hint":
-    "仅监测启动后的新帧，暂停看图时继续监测。连续达到上限即报警。恢复需连续低于上限且不高于上限减滞回值。",
+    "仅监测启动后的新帧，暂停看图时继续监测。达到或高于上限时报警。报警和恢复均按连续有效样本判定。",
+  "workbench.alarm.recoveryBoundary": "恢复条件 {comparison} {value}",
   "workbench.alarm.missingField":
-    "请重新勾选通道 {field}，或改选监测字段并核对上限。",
+    "请重新勾选通道 {field}，或改选监测字段并核对阈值。",
   "workbench.alarm.invalid":
     "请选择字段，填写阈值、非负滞回值和 1 至 10,000 的整数样本数。",
   "workbench.alarm.coalesced": "同批多次报警，仅最后一次参与通知判断。",
