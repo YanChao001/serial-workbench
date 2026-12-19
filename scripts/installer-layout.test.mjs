@@ -23,7 +23,7 @@ import { spawnOwned, stopOwned, waitOwned } from "../e2e/process.mjs";
 import { effectiveConfig, parseBuildArgs } from "./build-lib.mjs";
 import { fileSha256 } from "./artifact-lib.mjs";
 import { bindWindowsUpdaterSignature } from "./hosting/windows-updater-signature.mjs";
-import { verifyWebviewReceipt } from "./windows-webview-receipt.mjs";
+import { verifyWebviewReceipt } from "./windows-offline-kit.mjs";
 import { loadNodeRuntimeRelease } from "./node-runtime-source.mjs";
 
 const args = process.argv.slice(2);

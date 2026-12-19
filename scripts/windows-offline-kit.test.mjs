@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
+import { pathToFileURL } from "node:url";
 import {
   prepareKit,
   prepareRun,
@@ -28,7 +29,7 @@ const packages = [
 const read = (path) => JSON.parse(readFileSync(path, "utf8"));
 const sha = (data) => createHash("sha256").update(data).digest("hex");
 
-function fixture(t, overrides = {}) {
+function fixture(t, overrides = {}, webview = {}) {
   const base = mkdtempSync(join(tmpdir(), "swb-kit-"));
   t.after(() => rmSync(base, { recursive: true, force: true }));
   const output = join(base, "build");
@@ -84,6 +85,22 @@ function fixture(t, overrides = {}) {
       ...overrides,
     }),
   );
+  if (webview !== null) {
+    writeFileSync(
+      join(output, "webview2.json"),
+      JSON.stringify({
+        source: "a".repeat(40),
+        target: "x86_64-pc-windows-msvc",
+        installerSha256: sha(readFileSync(installer)).toUpperCase(),
+        webviewInstallMode: { type: "offlineInstaller", silent: true },
+        file: "MicrosoftEdgeWebView2RuntimeInstaller.exe",
+        version: "1.3.327.23",
+        sizeBytes: 295406344,
+        sha256: "C".repeat(64),
+        ...webview,
+      }),
+    );
+  }
   const digest = prepareKit({
     stagedFiles: files,
     output,
@@ -100,11 +117,18 @@ function fixture(t, overrides = {}) {
   return { options: { kit, root, installer, digest, result }, tests, node };
 }
 
-test("relocate all six receipts without changing signed inputs or requiring the build tree", (t) => {
+test("relocate WebView2 and six signed receipts without the build tree", async (t) => {
   const { options, tests } = fixture(t);
   const { kit, root, digest } = options;
   assert.equal(digest, sha(readFileSync(join(kit, "manifest.json"))));
-  const run = prepareRun(options);
+  const relocated = await import(pathToFileURL(join(kit, "run.mjs")).href);
+  const run = relocated.prepareRun(options);
+  assert.equal(
+    run.record.files["webview2.json"],
+    sha(readFileSync(join(kit, "webview2.json"))),
+  );
+  assert.equal(run.record.webviewInstallerVersion, "1.3.327.23");
+  assert.equal(run.record.webviewInstallerSha256, "c".repeat(64));
   assert.deepEqual(run.tests, tests);
   assert.deepEqual(read(join(options.result, "verified-notices.json")), {
     source: "a".repeat(40),
@@ -151,6 +175,18 @@ test("reject staging evidence from another build or without files", (t) => {
   );
 });
 
+test("require the offline WebView2 receipt from this candidate and installer", (t) => {
+  assert.throws(() => fixture(t, {}, null), /ENOENT.*webview2\.json/);
+  for (const mismatch of [
+    { source: "b".repeat(40) },
+    { installerSha256: "d".repeat(64) },
+    { target: "aarch64-pc-windows-msvc" },
+    { webviewInstallMode: { type: "downloadBootstrapper", silent: true } },
+  ]) {
+    assert.throws(() => fixture(t, {}, mismatch), assert.AssertionError);
+  }
+});
+
 test("missing workbench notice prevents starting the offline suite", (t) => {
   const { options } = fixture(t);
   renameSync(
@@ -172,6 +208,7 @@ test("reject a different candidate or changed kit before running any tests", (t)
     join(root, "browser-workbench/NOTICE"),
     join(kit, "references.exe"),
     join(kit, "run.mjs"),
+    join(kit, "webview2.json"),
     join(kit, "reference-theme/signed-theme.json"),
     join(kit, "reference-chart/reference-chart.zip"),
   ]) {
@@ -228,6 +265,8 @@ test("only issue reference evidence for the full suite and matching outputs", (t
   assert.deepEqual(read(receipt), {
     source: record.source,
     installerSha256: record.installerSha256,
+    webviewInstallerVersion: "1.3.327.23",
+    webviewInstallerSha256: "c".repeat(64),
     manifestSha256: digest,
     tests: names,
     framingArchiveSha256: sha("framing"),

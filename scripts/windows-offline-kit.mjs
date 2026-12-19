@@ -36,6 +36,30 @@ function paths(name) {
     archive: dir + "/" + dir + ".zip",
   };
 }
+// 提取阶段由 PowerShell 校验发布者，暂存阶段独立核对输入安装包及构建来源。
+export function verifyWebviewReceipt(
+  receipt,
+  { source, target, installerSha256 },
+) {
+  assert.match(source, /^[0-9a-f]{40}$/);
+  assert.equal(receipt.source, source);
+  assert.equal(receipt.target, target);
+  assert.match(installerSha256, /^[0-9a-f]{64}$/);
+  assert.equal(receipt.installerSha256.toLowerCase(), installerSha256);
+  assert.deepEqual(receipt.webviewInstallMode, {
+    type: "offlineInstaller",
+    silent: true,
+  });
+  assert.equal(receipt.file, "MicrosoftEdgeWebView2RuntimeInstaller.exe");
+  assert.match(receipt.version, /\S/);
+  assert.ok(Number.isSafeInteger(receipt.sizeBytes) && receipt.sizeBytes > 0);
+  assert.match(receipt.sha256, /^[0-9a-f]{64}$/i);
+  return {
+    webviewInstallerVersion: receipt.version,
+    webviewInstallerSha256: receipt.sha256.toLowerCase(),
+  };
+}
+
 export function prepareKit({
   output,
   stagedFiles,
@@ -83,6 +107,12 @@ export function prepareKit({
     copyFileSync(from, target);
     files[name] = sha(target);
   }
+  add(join(output, "webview2.json"), "webview2.json");
+  const webview = verifyWebviewReceipt(json(join(kit, "webview2.json")), {
+    source,
+    target: receipt.target,
+    installerSha256,
+  });
   add(import.meta.filename, "run.mjs");
   add(testBin, "references.exe");
   for (const name of references) {
@@ -103,6 +133,7 @@ export function prepareKit({
       {
         source,
         installerSha256,
+        ...webview,
         notices,
         nodePath,
         components: components(root, nodePath),
@@ -227,6 +258,8 @@ export function verifyReferences({ record, log, result, digest }) {
         source: record.source,
         installerSha256: record.installerSha256,
         manifestSha256: digest,
+        webviewInstallerVersion: record.webviewInstallerVersion,
+        webviewInstallerSha256: record.webviewInstallerSha256,
         tests: names,
         framingArchiveSha256: framing[1],
         mdf4,
