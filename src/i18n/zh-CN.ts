@@ -1549,6 +1549,7 @@ export const zhCN = {
   "virtualPairs.created": "已创建串口对。",
   "virtualPairs.released": "已释放串口对。",
   "virtualPairs.pending": "操作仍在执行。可刷新查看结果。",
+  "virtualPairs.changed": "串口对已变化或停止，未复制路径。请核对最新列表。",
   "virtualPairs.copied": "已复制两端路径。",
   "virtualPairs.windowsHelp":
     "使用 com0com 的设置工具创建一对 COM 口，然后在「在线」中刷新并选择端口。",

@@ -1684,6 +1684,8 @@ export const en = {
   "virtualPairs.released": "Port pair released.",
   "virtualPairs.pending":
     "The operation is still running. Refresh to check the result.",
+  "virtualPairs.changed":
+    "The port pair changed or stopped. Check the updated list. No paths were copied.",
   "virtualPairs.copied": "Both port paths copied.",
   "virtualPairs.windowsHelp":
     "Create two COM ports with the com0com setup tool, then refresh the Online tab and select a port.",

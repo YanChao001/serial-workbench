@@ -29,7 +29,7 @@ for (const { width, language, theme, words } of [
     await expect(workbench).toBeVisible();
     await page.evaluate(
       (serialized) => {
-        const { pair, receipt } = JSON.parse(serialized) as {
+        const { pair: initialPair, receipt } = JSON.parse(serialized) as {
           pair: VirtualSerialPair;
           receipt: Operation;
         };
@@ -37,14 +37,20 @@ for (const { width, language, theme, words } of [
         const invoke: unknown = Reflect.get(internals, "invoke");
         if (typeof invoke !== "function")
           throw new Error("Missing Native invoke");
+        let pair = initialPair;
         let active = false;
         let busy = true;
         let pendingReadFailures = 0;
+        window.addEventListener("fixture-reuse-virtual-ports", () => {
+          // 另一窗口释放旧对，新对重用两个路径。保留界面的旧快照。
+          pair = { ...pair, pairId: "replacement-pair" };
+        });
         Reflect.set(
           internals,
           "invoke",
           async (command: string, args: Record<string, unknown> = {}) => {
             if (command === "host_list_virtual_serial_pairs") {
+              window.workbenchFixture.hostQueries.push(command);
               if (pendingReadFailures > 0) {
                 pendingReadFailures--;
                 throw {
@@ -127,17 +133,43 @@ for (const { width, language, theme, words } of [
     );
     await expect(dialog).not.toContainText(pair.pairId);
     expect(await dialog.boundingBox()).toEqual(initial);
-    await dialog
-      .getByRole("button", {
-        name: words["virtualPairs.copy"].replace("{port}", pair.endpoints[0]),
-      })
-      .click();
+    const copy = dialog.getByRole("button", {
+      name: words["virtualPairs.copy"].replace("{port}", pair.endpoints[0]),
+    });
+    const refresh = dialog.getByRole("button", {
+      name: words["virtualPairs.refresh"],
+    });
+    await copy.click();
     await expect(dialog.getByRole("status")).toHaveText(
       words["virtualPairs.copied"],
     );
     expect(
       await page.evaluate(() => window.workbenchFixture.copiedLanInfo),
     ).toEqual([pair.endpoints.join("\n")]);
+    const reads = () =>
+      page.evaluate(
+        () =>
+          window.workbenchFixture.hostQueries.filter(
+            (command) => command === "host_list_virtual_serial_pairs",
+          ).length,
+      );
+    const before = await reads();
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event("fixture-reuse-virtual-ports")),
+    );
+    await copy.press("Enter");
+    await expect.poll(reads).toBeGreaterThan(before);
+    await expect(dialog.getByRole("status")).toHaveText(
+      words["virtualPairs.changed"],
+    );
+    await expect(refresh).toBeFocused();
+    expect(
+      await page.evaluate(() => window.workbenchFixture.copiedLanInfo),
+    ).toEqual([pair.endpoints.join("\n")]);
+    expect(await dialog.boundingBox()).toEqual(initial);
+    await dialog.screenshot({
+      path: info.outputPath("virtual-ports-changed.png"),
+    });
     const release = dialog.getByRole("button", {
       name: words["virtualPairs.releaseNamed"].replace(
         "{port}",
@@ -162,9 +194,6 @@ for (const { width, language, theme, words } of [
     for (const endpoint of pair.endpoints)
       await expect(dialog.getByText(endpoint, { exact: true })).toHaveCount(0);
     await expect(create).toHaveCount(0);
-    const refresh = dialog.getByRole("button", {
-      name: words["virtualPairs.refresh"],
-    });
     await expect(refresh).toBeFocused();
     await refresh.press("Enter");
     await expect(refresh).toBeFocused();

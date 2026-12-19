@@ -3,6 +3,7 @@ import { Copy, RotateCw } from "lucide-react";
 import {
   ContractValidationError,
   type U64,
+  type VirtualSerialPair,
   type VirtualSerialPairs,
 } from "@serial-workbench/contracts";
 import { HostRequestError } from "@serial-workbench/host-client";
@@ -28,7 +29,7 @@ export function VirtualSerialPairsPanel({ generation }: { generation: U64 }) {
   const snapshot =
     directory && "snapshot" in directory ? directory.snapshot : undefined;
   const [notice, setNotice] = useState<
-    "created" | "released" | "pending" | "copied"
+    "created" | "released" | "pending" | "copied" | "changed"
   >();
   const createButton = useRef<HTMLButtonElement>(null);
   const refreshButton = useRef<HTMLButtonElement>(null);
@@ -44,7 +45,7 @@ export function VirtualSerialPairsPanel({ generation }: { generation: U64 }) {
         const next = await hostListVirtualSerialPairs(generation);
         if (signal.aborted) return false;
         setDirectory({ snapshot: next });
-        return true;
+        return next;
       } catch (error) {
         // 操作回执仍然有效，但旧路径可能已释放或被其他端口复用。
         if (!signal.aborted) setDirectory({ error });
@@ -67,6 +68,32 @@ export function VirtualSerialPairsPanel({ generation }: { generation: U64 }) {
     returnFocus.current = null;
     (button ?? refreshButton.current)?.focus();
   }, [action.busy, directory]);
+
+  function copy(pair: VirtualSerialPair) {
+    void action.run(async (signal) => {
+      setNotice(undefined);
+      const latest = await load(signal);
+      if (signal.aborted) return;
+      if (!latest) {
+        returnFocus.current = "refresh";
+        return;
+      }
+      // 其他窗口可能已释放这对 PTY，甚至已用同名路径创建了另一对。
+      const current = latest.pairs.find((item) => item.pairId === pair.pairId);
+      if (
+        !current?.active ||
+        current.endpoints[0] !== pair.endpoints[0] ||
+        current.endpoints[1] !== pair.endpoints[1]
+      ) {
+        returnFocus.current = "refresh";
+        setNotice("changed");
+        return;
+      }
+      await writeSystemClipboard(current.endpoints.join("\n"));
+      signal.throwIfAborted();
+      setNotice("copied");
+    });
+  }
 
   function change(intent: LocalVirtualPairChange) {
     void action.run(async (signal) => {
@@ -184,15 +211,10 @@ export function VirtualSerialPairsPanel({ generation }: { generation: U64 }) {
               </div>
               <div className="workbench-toolbar">
                 <WorkbenchIconButton
-                  disabled={action.busy}
+                  disabled={!pair.active}
+                  aria-disabled={action.busy || undefined}
                   label={t("virtualPairs.copy", { port: pair.endpoints[0] })}
-                  onClick={() =>
-                    void action.run(async (signal) => {
-                      await writeSystemClipboard(pair.endpoints.join("\n"));
-                      signal.throwIfAborted();
-                      setNotice("copied");
-                    })
-                  }
+                  onClick={() => copy(pair)}
                 >
                   <Copy aria-hidden="true" />
                 </WorkbenchIconButton>
