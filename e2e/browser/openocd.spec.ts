@@ -9,6 +9,7 @@ import type {
 } from "@serial-workbench/contracts";
 import { en } from "../../src/i18n/en";
 import { operation } from "../../src/features/workbench/test-fixtures";
+import { checkReadbackReceipt } from "./firmware-receipt.fixture";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
 const hostId = "workbench-gui-host";
@@ -79,14 +80,21 @@ type Fixture = {
   releaseChip?: () => void;
 };
 
-for (const terminal of ["succeeded", "cancelled", "unknown"] as const) {
+for (const terminal of [
+  "succeeded",
+  "cancelled",
+  "unknown",
+  "failed",
+] as const) {
   const narrow = terminal === "cancelled";
   test(
-    terminal === "unknown"
-      ? "OpenOCD keeps the debug probe reserved when tool exit is unconfirmed"
-      : narrow
-        ? "OpenOCD drops a late chip read and waits for cancellation on a narrow window"
-        : "OpenOCD confirms the exact unprotected erase range and recovers admission",
+    terminal === "failed"
+      ? "OpenOCD reports a readback mismatch despite two zero exit codes"
+      : terminal === "unknown"
+        ? "OpenOCD keeps the debug probe reserved when tool exit is unconfirmed"
+        : narrow
+          ? "OpenOCD drops a late chip read and waits for cancellation on a narrow window"
+          : "OpenOCD confirms the exact unprotected erase range and recovers admission",
     async ({ page }, info) => {
       const label = (zh: string, en: string) => (narrow ? zh : en);
       const file = {
@@ -216,6 +224,13 @@ for (const terminal of ["succeeded", "cancelled", "unknown"] as const) {
                       : "running",
                   progress: { completed: "70", total: "100", unit: "percent" },
                 };
+                if (operation.state === "failed")
+                  operation.error = {
+                    code: "TOOL_WRITE_UNVERIFIED",
+                    message:
+                      "The OpenOCD readback does not match the confirmed firmware",
+                    retryable: false,
+                  };
                 if (data.finish)
                   operation.result = {
                     kind: "open_ocd_flash",
@@ -229,9 +244,13 @@ for (const terminal of ["succeeded", "cancelled", "unknown"] as const) {
                         : {
                             writeExitCode: 0,
                             readbackExitCode: 0,
-                            readbackSha256: "a".repeat(64),
+                            readbackSha256: (terminal === "failed"
+                              ? "b"
+                              : "a"
+                            ).repeat(64),
                           }),
-                      writeVerified: !narrow,
+                      writeVerified:
+                        terminal === "succeeded" || terminal === "unknown",
                       deviceRevalidated: terminal === "succeeded",
                       ownershipUnconfirmed: terminal === "unknown",
                     },
@@ -408,22 +427,30 @@ for (const terminal of ["succeeded", "cancelled", "unknown"] as const) {
         hasText:
           terminal === "unknown"
             ? "Tool exit is unconfirmed. The debug probe remains reserved."
-            : label("烧录已取消", "Write verified"),
+            : terminal === "failed"
+              ? en["workbench.firmware.failed"]
+              : label("烧录已取消", "Write verified"),
       });
       await expect(receipt).toBeVisible();
+      if (terminal === "failed") {
+        await expect(receipt).not.toContainText("Write verified");
+        await expect(receipt).toContainText("TOOL_WRITE_UNVERIFIED");
+      }
       if (terminal === "unknown") {
+        await expect(receipt).not.toContainText(
+          en["workbench.firmware.openOcdReturnFailed"],
+        );
         await expect(receipt).not.toContainText("Write verified");
         await expect(
           panel.getByText("Probe revalidated. Start the chip manually."),
         ).toHaveCount(0);
       }
+      await checkReadbackReceipt(panel, "openocd-receipt", terminal);
       if (terminal === "succeeded")
         await expect(
           panel.getByText("Probe revalidated. Start the chip manually."),
         ).toBeVisible();
-      await expect(
-        panel.getByText("a".repeat(64), { exact: true }),
-      ).toHaveCount(0);
+
       await expect(flashTool).toContainText(selectedLabel);
       await expect(target).toBeDisabled();
       await expect(choose).toHaveCount(0);

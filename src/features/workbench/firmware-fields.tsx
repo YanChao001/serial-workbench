@@ -195,6 +195,16 @@ export function formatFlashAddress(value: number, digits = 1) {
   return "0x" + value.toString(16).toUpperCase().padStart(digits, "0");
 }
 
+export function formatFlashRange(start: number, end: number, digits?: number) {
+  return (
+    "[" +
+    formatFlashAddress(start, digits) +
+    ", " +
+    formatFlashAddress(end, digits) +
+    ")"
+  );
+}
+
 export function readFlashAddress(value: string) {
   return /^(?:0[xX][0-9a-fA-F]{1,8}|[0-9]{1,10})$/.test(value)
     ? Number(value)

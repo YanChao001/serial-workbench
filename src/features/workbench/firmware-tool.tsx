@@ -31,6 +31,7 @@ import {
   type SerialFirmwareSelection,
 } from "./firmware-selection";
 import { FirmwareReview } from "./firmware-review";
+import { FirmwareReceipt } from "./firmware-receipt";
 import { UsbDfuForm } from "./usb-dfu-form";
 import { OpenOcdForm } from "./openocd-form";
 import type { FirmwareTask } from "./use-firmware-task";
@@ -158,23 +159,27 @@ export function FirmwareTool({
               {!unconfirmed && dfu?.deviceRevalidated && (
                 <p>{t("workbench.firmware.dfuReturned")}</p>
               )}
-              {dfu?.writeVerified &&
+              {!unconfirmed &&
+                dfu?.writeVerified &&
                 !dfu.deviceRevalidated &&
                 !task.running && (
                   <p>{t("workbench.firmware.dfuReturnFailed")}</p>
                 )}
-              {openOcdVerified && (
+              {!unconfirmed && openOcdVerified && (
                 <p>{t("workbench.firmware.openOcdReturned")}</p>
               )}
-              {openOcd?.writeCompleted && !openOcdVerified && !task.running && (
-                <p>
-                  {t(
-                    openOcd.writeVerified
-                      ? "workbench.firmware.openOcdReturnFailed"
-                      : "workbench.firmware.openOcdReadbackFailed",
-                  )}
-                </p>
-              )}
+              {!unconfirmed &&
+                openOcd?.writeCompleted &&
+                !openOcdVerified &&
+                !task.running && (
+                  <p>
+                    {t(
+                      openOcd.writeVerified
+                        ? "workbench.firmware.openOcdReturnFailed"
+                        : "workbench.firmware.openOcdReadbackFailed",
+                    )}
+                  </p>
+                )}
               {!unconfirmed && result?.recipe?.reopenErrorCode && (
                 <p>{t("workbench.firmware.returnFailed")}</p>
               )}
@@ -204,6 +209,13 @@ export function FirmwareTool({
               </Button>
             )}
           </div>
+          {!task.running && operation && (
+            <FirmwareReceipt
+              key={operation.operationId}
+              operation={operation}
+              t={t}
+            />
+          )}
           {task.running && progress !== undefined && (
             <Progress
               aria-label={t("workbench.firmware.tab")}

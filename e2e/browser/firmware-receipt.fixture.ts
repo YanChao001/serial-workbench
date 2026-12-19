@@ -1,0 +1,49 @@
+import { expect, test, type Locator } from "@playwright/test";
+
+export async function checkReadbackReceipt(
+  panel: Locator,
+  operationId: string,
+  terminal: "succeeded" | "cancelled" | "failed" | "unknown",
+) {
+  const zh = terminal === "cancelled";
+  const details = panel.locator("details").filter({
+    hasText: zh ? "烧录回执" : "Flash receipt",
+  });
+  const summary = details.locator("summary");
+  const field = (name: string) =>
+    details.locator("dt").and(details.getByText(name, { exact: true }));
+  const value = (name: string) =>
+    field(name).locator("xpath=following-sibling::dd[1]");
+
+  const mismatch = panel.getByText(
+    zh ? "读回内容与固件不符" : "Readback differs from the firmware",
+  );
+  if (terminal === "failed") await expect(mismatch).toBeVisible();
+  else await expect(mismatch).toHaveCount(0);
+  await expect(details.locator("dl")).toBeHidden();
+  await summary.press("Enter");
+  await expect(summary).toBeFocused();
+  await expect(value(zh ? "操作 ID" : "Operation ID")).toHaveText(operationId);
+  const digest = value(zh ? "固件 SHA-256" : "Firmware SHA-256");
+  await expect(digest).toBeVisible();
+  await expect(digest).toHaveText("a".repeat(64));
+  if (terminal === "cancelled") {
+    for (const name of ["写入退出码", "读回退出码", "读回 SHA-256"])
+      await expect(field(name)).toHaveCount(0);
+    for (const row of [panel, details, digest])
+      expect(await row.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+        true,
+      );
+    await details.screenshot({
+      path: test.info().outputPath("flash-receipt-narrow.png"),
+    });
+  } else {
+    await expect(value("Write exit code")).toHaveText("0");
+    await expect(value("Readback exit code")).toHaveText("0");
+    await expect(value("Readback SHA-256")).toHaveText(
+      (terminal === "failed" ? "b" : "a").repeat(64),
+    );
+  }
+  await summary.press("Enter");
+  await expect(digest).toBeHidden();
+}
