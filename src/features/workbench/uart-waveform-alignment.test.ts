@@ -26,6 +26,48 @@ it("interpolates signed capture ticks without rounding u64 anchors or extrapolat
   expect(result?.estimate("5")).toBe(pair.nsB);
   expect(result?.estimate("6")).toBeUndefined();
 });
+it("checks an independent point against the rounded estimate without moving either anchor", () => {
+  const result = alignWaveform(clock, pair);
+  expect(result?.check("0", "18446744073709551614")).toBe("+1");
+  expect(result?.check("0", "18446744073709551613")).toBe("0");
+  expect(result?.check("0", "18446744073709551611")).toBe("-2");
+  expect(result?.check("-4", "18446744073709551611")).toBe("0");
+  expect(result?.estimate(pair.tickA)).toBe(pair.nsA);
+  expect(result?.estimate(pair.tickB)).toBe(pair.nsB);
+  expect(result?.estimate("0")).toBe("18446744073709551613");
+  expect(result?.deltaNs).toBe("2");
+});
+
+it("requires a complete check point strictly inside both marker intervals", () => {
+  const result = alignWaveform(clock, { ...pair, nsA: "10", nsB: "20" });
+  if (!result) throw new Error("Expected a valid alignment");
+  const { check } = result;
+  expect(check("", "")).toBeUndefined();
+  expect(check("0", "")).toBeUndefined();
+  expect(check("", "15")).toBeUndefined();
+  for (const tick of ["-6", "-5", "5", "6", "0.1", " 0", "0".repeat(37)]) {
+    expect(check(tick, "15")).toBeNull();
+  }
+  for (const ns of ["9", "10", "20", "21", "015", "-1", "15.0", "1e1"]) {
+    expect(check("0", ns)).toBeNull();
+  }
+  expect(check("-4", "11")).toBe("0");
+  expect(check("4", "19")).toBe("0");
+});
+
+it("preserves adjacent ticks and signed differences above the safe integer range", () => {
+  const tickA = "9007199254740992";
+  const tickB = "9007199254740994";
+  const result = alignWaveform(
+    { ...clock, startTick: tickA, endTick: tickB },
+    { ...pair, tickA, tickB, nsA: "0" },
+  );
+  expect(result?.check("9007199254740993", "1")).toBe("-9223372036854775807");
+  expect(result?.check("9007199254740993", "18446744073709551614")).toBe(
+    "+9223372036854775806",
+  );
+});
+
 it("distinguishes incomplete markers from invalid capture or clock ranges", () => {
   expect(alignWaveform(clock, { ...pair, clockId: " " })).toBeUndefined();
   for (const changes of [

@@ -179,6 +179,56 @@ test("imports measured CSV and shows overlapping RX and TX on the same source ti
   ).toBeLessThanOrEqual(1);
 
   const estimates = dialog.locator("summary").filter({ hasText: "host-1" });
+  await txFrame.click();
+  await tx
+    .getByRole("button", { name: "Set start as C, TX tick 500", exact: true })
+    .press("Enter");
+  await expect(field("Serial ns C")).toBeFocused();
+  await expect(field("Tick C")).toHaveValue("500");
+  const check = dialog.getByText(/Check C · observed minus estimated/);
+  await field("Serial ns C").fill("9007199254962000");
+  await expect(check).toHaveText("Check C · observed minus estimated: +7 ns");
+  await check
+    .locator("xpath=ancestor::details[1]")
+    .screenshot({ path: test.info().outputPath("waveform-check.png") });
+  await field("Serial ns C").fill("9007199254961986");
+  await expect(check).toHaveText("Check C · observed minus estimated: -7 ns");
+  await field("Serial ns C").fill("9007199255240993");
+  await expect(dialog.getByText(/strictly between A and B/)).toBeVisible();
+  await expect(txFrame).toContainText("≈ 9007199254961993 ns · host-1");
+  await field("Serial ns C").fill("9007199254961993");
+  await expect(check).toHaveText("Check C · observed minus estimated: 0 ns");
+  await txFrame.click();
+  const clockId = field("Clock ID");
+  await clockId.fill(" host-1 ");
+  await expect(check).toHaveText("Check C · observed minus estimated: 0 ns");
+  await expect(txFrame).toContainText("≈ 9007199254961993 ns · host-1");
+  for (const clock of ["host-2", "", "host-1"]) {
+    await clockId.fill(clock);
+    await expect(clockId).toBeFocused();
+    await expect(field("Serial ns A")).toHaveValue("");
+    await expect(field("Serial ns B")).toHaveValue("");
+    await expect(field("Tick A")).toHaveValue("58");
+    await expect(field("Tick B")).toHaveValue("1058");
+    await expect(
+      dialog.locator("summary").filter({ hasText: "≈" }),
+    ).toHaveCount(0);
+  }
+  await field("Serial ns A").fill("9007199254740993");
+  await field("Serial ns B").fill("9007199255240993");
+  await expect(txFrame).toContainText("≈ 9007199254961993 ns · host-1");
+  await clockId.clear();
+  await expect(field("Serial ns A")).toHaveValue("");
+  await expect(field("Serial ns B")).toHaveValue("");
+  await field("Serial ns A").fill("9007199254740993");
+  await field("Serial ns B").fill("9007199255240993");
+  await clockId.pressSequentially("host-1");
+  await clockId.press("Tab");
+  await expect(field("Tick C")).toHaveValue("500");
+  await expect(field("Serial ns C")).toHaveValue("");
+  await expect(check).toHaveCount(0);
+  await expect(txFrame).toContainText("≈ 9007199254961993 ns · host-1");
+
   for (const tick of ["59", "58"]) {
     await field("Tick A").fill(tick);
     await expect(field("Tick A")).toBeFocused();

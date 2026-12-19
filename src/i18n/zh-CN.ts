@@ -2682,6 +2682,12 @@ export const zhCN = {
   "workbench.uart.nsA": "串口纳秒 A",
   "workbench.uart.tickB": "波形 tick B",
   "workbench.uart.nsB": "串口纳秒 B",
+  "workbench.uart.tickC": "波形 tick C",
+  "workbench.uart.nsC": "串口纳秒 C",
+  "workbench.uart.checkHint": "可选校验点 C，在 A、B 之间再选一个共同事件。",
+  "workbench.uart.checkInvalid":
+    "校验点的刻度和串口时间都应在 A、B 之间，不含端点。",
+  "workbench.uart.checkResult": "校验点 C 的串口时间减去估算时间为 {ns} ns",
   "workbench.uart.invalidMarkers":
     "请填写采集范围内递增的 tick 和递增的无符号 64 位整数纳秒值。",
   "workbench.uart.delta": "串口时长减去波形标称时长约为 {ns} ns",
