@@ -169,15 +169,28 @@ test("imports measured CSV and shows overlapping RX and TX on the same source ti
   await expect(rx.locator("summary").first()).toContainText(
     "≈ 9007199254740993 ns · host-1",
   );
-  await expect(
-    tx.locator("summary").filter({ hasText: "500–674" }),
-  ).toContainText("≈ 9007199254961993 ns · host-1");
+  const txFrame = tx.locator("summary").filter({ hasText: "500–674" });
+  await expect(txFrame).toContainText("≈ 9007199254961993 ns · host-1");
   await expect(rx.locator("summary").last()).not.toContainText("host-1");
   expect(
     await dialog.evaluate(
       (element) => element.scrollWidth - element.clientWidth,
     ),
   ).toBeLessThanOrEqual(1);
+
+  const estimates = dialog.locator("summary").filter({ hasText: "host-1" });
+  for (const tick of ["59", "58"]) {
+    await field("Tick A").fill(tick);
+    await expect(field("Tick A")).toBeFocused();
+    await expect(field("Tick A")).toHaveValue(tick);
+    await expect(field("Serial ns A")).toHaveValue("");
+    await expect(field("Tick B")).toHaveValue("1058");
+    await expect(field("Serial ns B")).toHaveValue("9007199255240993");
+    await expect(field("Clock ID")).toHaveValue("host-1");
+    await expect(estimates).toHaveCount(0);
+  }
+  await field("Serial ns A").fill("9007199254740993");
+  await expect(txFrame).toContainText("≈ 9007199254961993 ns · host-1");
 
   await tx.getByText("500–674", { exact: true }).click();
   await tx
@@ -187,17 +200,13 @@ test("imports measured CSV and shows overlapping RX and TX on the same source ti
   await expect(field("Tick B")).toHaveValue("500");
   await expect(field("Serial ns B")).toHaveValue("");
   await expect(field("Serial ns A")).toHaveValue("9007199254740993");
-  await expect(
-    dialog.locator("summary").filter({ hasText: "host-1" }),
-  ).toHaveCount(0);
+  await expect(estimates).toHaveCount(0);
   await dialog
     .getByText("Align with serial log", { exact: true })
     .locator("..")
     .screenshot({ path: test.info().outputPath("uart-picked-markers.png") });
   await field("Serial ns B").fill("9007199254740992");
-  await expect(
-    dialog.locator("summary").filter({ hasText: "host-1" }),
-  ).toHaveCount(0);
+  await expect(estimates).toHaveCount(0);
   expect(
     calls.map(({ actionId, params }) => [actionId, params.sampleRateHz]),
   ).toEqual([

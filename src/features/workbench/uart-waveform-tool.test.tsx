@@ -411,13 +411,11 @@ it("uses a frozen session pair, restores manual inputs and forgets old session m
   expect(screen.getByLabelText("Tick A")).toHaveValue(startTick);
   fill("Serial ns A", "10");
   fill("Tick B", endTick);
+  fill("Serial ns B", "20");
   fireEvent.click(
     screen.getByRole("button", { name: "Snapshot session events" }),
   );
-  for (const [name, option] of [
-    ["Serial ns A", /TX #2/],
-    ["Serial ns B", /TX #3/],
-  ] as const) {
+  function chooseEvent(name: string, option: RegExp) {
     const select = screen.getByRole("combobox", { name });
     select.focus();
     fireEvent.keyDown(select, { key: "ArrowDown" });
@@ -425,7 +423,30 @@ it("uses a frozen session pair, restores manual inputs and forgets old session m
     entry.focus();
     fireEvent.keyDown(entry, { key: "Enter" });
   }
-  expect(screen.getByText("≈ 9007199254740993 ns · clock")).toBeVisible();
+  chooseEvent("Serial ns A", /TX #2/);
+  chooseEvent("Serial ns B", /TX #3/);
+  const estimate = "≈ 9007199254740993 ns · clock";
+  expect(screen.getByText(estimate)).toBeVisible();
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Set start as A, RX tick " + startTick,
+    }),
+  );
+  expect(screen.getByText(estimate)).toBeVisible();
+  const tickB = screen.getByLabelText("Tick B");
+  tickB.focus();
+  fill("Tick B", "");
+  fill("Tick B", endTick);
+  expect(tickB).toHaveFocus();
+  expect(
+    screen.getByRole("combobox", { name: "Serial ns A" }),
+  ).toHaveTextContent("TX #2");
+  expect(
+    screen.getByRole("combobox", { name: "Serial ns B" }),
+  ).not.toHaveTextContent("TX #3");
+  expect(screen.queryByText(estimate)).toBeNull();
+  chooseEvent("Serial ns B", /TX #3/);
+  expect(screen.getByText(estimate)).toBeVisible();
   fireEvent.click(screen.getByText("BREAK"));
   fireEvent.click(
     screen.getByRole("button", { name: "Set start as A, TX tick " + endTick }),
@@ -438,6 +459,7 @@ it("uses a frozen session pair, restores manual inputs and forgets old session m
   expect(screen.queryByText(/≈ 9007199254740993/)).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Enter manually" }));
   expect(screen.getByLabelText("Serial ns A")).toHaveValue("");
+  expect(screen.getByLabelText("Serial ns B")).toHaveValue("");
   expect(screen.getByLabelText("Clock ID")).toHaveValue("manual");
   expect(screen.queryByText(/≈ 9007199254740993/)).toBeNull();
   view.rerender(panel("2"));
