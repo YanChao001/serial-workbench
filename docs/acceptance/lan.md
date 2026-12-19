@@ -62,6 +62,8 @@ serial-workbench-cli --profile <绝对目录> revoke --params-json http-push-rev
 
 运行 `node --test scripts/http-push.test.mjs`，用实际回环 HTTP 服务核对重试、重定向、取消和重复请求。运行 `pnpm test:ui e2e/browser/http-push.spec.ts --workers=1`，以模拟 Host 核对授权与撤销参数导出、来源绑定、逐批确认、跨页查找、停止后重启和成功及失败游标。接纳前权限拒绝不新增提交记录，已接纳但无法核实结果则保留未知回执。
 
+**SDK 本地包。** [候选 `67fa30f9`](https://github.com/YanChao001/serial-workbench/actions/runs/50493706862) 在 Windows x64、Apple Silicon 和 Intel Mac 上安装 SDK 生成的 ZIP，回执摘要与归档一致。三目标均验证 503 后重试正文和幂等键不变，429 后不再提交。Linux 准备固定运行时遇到 Ubuntu 旧包 404，未执行该候选的联测。[修复候选 `5268bd7b`](https://github.com/YanChao001/serial-workbench/actions/runs/50494795310/job/155805190695) 改从 Ubuntu 官方快照获取相同材料，签名索引和摘要不变。Linux 通过同一 ZIP 安装与 HTTP 联测。两次候选在各自通过的平台均记录两条 `mqtt bridge stream_received=20011 reverse=1 stopped=true stream_eof=true mqtt_open=true`。
+
 **真实 Host 与本机接收端。** [四目标专项 `7cad371b`](https://github.com/YanChao001/serial-workbench/actions/runs/50195938807) 均通过下列读写授权、撤销、重授与限流场景。准备固定 Node 运行时，将 `SWB_NODE_RUNTIME_TEST_ROOT` 指向其资源根目录，在仓库根目录运行 `node scripts/test-http-push-host.mjs`。脚本打包当前样本，仅为本次子进程设置环回地址，使用临时配置安装本地未签名包。接收端只监听 `127.0.0.1` 的随机端口。
 
 - 安装后撤回 Host 级内容读取。确认未授权会话不能预览，授予该会话的 `content.read` 后再测。生成 Virtual Echo 合成回显后撤回写权限，通过同一条 Raw 连接核对数据和结果。

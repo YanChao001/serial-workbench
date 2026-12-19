@@ -1,6 +1,6 @@
 # 路线与进度
 
-**项目开发中（2026-12-18）。** [macOS 仿真对端](https://github.com/YanChao001/serial-workbench/pull/378)、[工作台专项修复](https://github.com/YanChao001/serial-workbench/pull/379)和 [Windows 虚拟 COM 验证](https://github.com/YanChao001/serial-workbench/pull/380)已合入主线。本地验证、CI、主线交付、实机和发行证据分别记录。
+**项目开发中（2026-12-19）。** [macOS 仿真对端](https://github.com/YanChao001/serial-workbench/pull/378)、[工作台专项修复](https://github.com/YanChao001/serial-workbench/pull/379)和 [Windows 虚拟 COM 验证](https://github.com/YanChao001/serial-workbench/pull/380)已合入主线。本地验证、CI、主线交付、实机和发行证据分别记录。
 
 [接续开发](#接续开发) · [当前任务](#当前任务顺序) · [验收统计](#验收统计) · [首发范围](#首发范围与平台决策) · [合并与暂缓](#合并与暂缓) · [发行准备](#发行准备与验收顺序) · [后续功能依赖](#后续功能依赖) · [历史证据](#历史证据与阶段交付)
 
@@ -12,7 +12,7 @@
 
 1. **回归统一连接与收发。** CONN-15 [连接类型与能力](./acceptance/connections.md#连接类型与能力conn-15)已通过软件验收。串口、TCP、管道和 PTY 共用流与任务接口，文件回放按只读能力限制写入。四目标已通过安装管道插件后的配对工作台收发与关闭，已核对[签名终端和图表的配对浏览器收据](./acceptance/extensions.md)。下一步补 Windows 断网实装。LINE-11 [收发模式独立](./acceptance/connections.md#在线配置恢复conn-16)已通过软件验收，覆盖行输入、映射清空和内置序列重放，原生输入法另验。
 2. **复验工作台跨平台交互。** VIZ-11 [分页仪表](./acceptance/clients.md#分页仪表viz-11)已通过软件验收。与 UX-05 一起复验原生拖动、键盘移动和布局恢复。DISP-04 与 PERF-11 [时间格式与精度](./acceptance/display.md#时间格式与精度disp-04perf-11)已通过软件验收，真实两机和外部仪器精度留待 T10。
-3. **推进内置功能与插件能力。** VIZ-01 [轮询电压候选](./acceptance/charts.md#有效样本横轴viz-01)已通过单通道及多通道软件验收，签名和随包升级待验。AUTO-14 [有序会话钩子](./acceptance/automation.md#有序会话钩子)已通过后台与用户脚本的软件验收。VIZ-14 [阈值报警](./acceptance/charts.md#阈值报警viz-14)可选上限或下限、键盘定位和采样中切换托盘提醒，导出记录保留未发送原因。待三平台读屏和真实托盘复验。[后台单次通知草稿 #639](https://github.com/YanChao001/serial-workbench/pull/639)（`feat/background-threshold`）已通过规则、图表和浏览器测试。获签名授权后更新自动化包，复验 `scripts/product-automation.test.mjs` 与桌面托盘。持续后台监测另验。VIZ-03 [寄存器仪表](./acceptance/protocols.md#寄存器仪表viz-03)已验证统一读写与双客户端只读跟随。PROTO-06 [脚本帧编解码](./acceptance/protocols.md#脚本帧编解码proto-06)已通过软件验收，覆盖 JS/TS 选帧与脚本回执、公开 SDK 类型及 Lua/Python 插件双向转换。VIZ-15 [设备时间轴](./acceptance/charts.md#多设备时间轴viz-15)与 PERF-11 已通过受控 LAN 只读测时和工作台联动的软件验收。两台实机间的时钟漂移与仪器精度留待 T10。VIZ-10 [总线负载](./acceptance/protocols.md#总线负载viz-10)已验证实时和回放趋势，物理线路错误待仪器实测。VIZ-12 [视图图表绑定](./acceptance/clients.md#视图图表绑定viz-12)和 AUTO-16 [跨环境共享](./acceptance/clients.md#跨环境共享与版本恢复auto-16)已通过软件验收。SESS-03 [会话模板](./acceptance/clients.md#会话模板sess-03)已验证缺包恢复与按模板打开。SESS-01 [跨窗查看会话](./acceptance/clients.md#跨窗查看会话sess-01)已通过软件验收，覆盖原生双向拖出、次窗位置恢复和配对浏览器关窗续读。[窗口监听](./acceptance/desktop.md#跨屏窗口尺寸ux-04)失败后可重试，异缩放多屏及移除显示器另验。SESS-08 [布局恢复](./acceptance/clients.md#布局恢复sess-08)已通过软件验收，覆盖侧栏停靠、分隔条、字段表列设置、双窗独立阅读与缺插件恢复。UX-05 [收发区停靠](./acceptance/clients.md#收发区停靠ux-05)已通过软件验收，覆盖侧栏与收发区拖动、键盘替代、折叠和双窗恢复。其余按[后续功能依赖](#后续功能依赖)推进，保留原基座、内置和市场归属。
+3. **推进内置功能与插件能力。** VIZ-01 [轮询电压候选](./acceptance/charts.md#有效样本横轴viz-01)已通过单通道及多通道软件验收，签名和随包升级待验。AUTO-14 [有序会话钩子](./acceptance/automation.md#有序会话钩子)已通过后台与用户脚本的软件验收。VIZ-14 [阈值报警](./acceptance/charts.md#阈值报警viz-14)可选上限或下限，支持键盘定位和采样中切换托盘提醒。导出记录保留未发送原因，界面显示导出截止序号和后续新增数。待三平台读屏和真实托盘复验。[后台单次通知草稿 #639](https://github.com/YanChao001/serial-workbench/pull/639)（`feat/background-threshold`）已通过规则、图表和浏览器测试。获签名授权后更新自动化包，复验 `scripts/product-automation.test.mjs` 与桌面托盘。持续后台监测另验。VIZ-03 [寄存器仪表](./acceptance/protocols.md#寄存器仪表viz-03)已验证统一读写与双客户端只读跟随。PROTO-06 [脚本帧编解码](./acceptance/protocols.md#脚本帧编解码proto-06)已通过软件验收，覆盖 JS/TS 选帧与脚本回执、公开 SDK 类型及 Lua/Python 插件双向转换。VIZ-15 [设备时间轴](./acceptance/charts.md#多设备时间轴viz-15)与 PERF-11 已通过受控 LAN 只读测时和工作台联动的软件验收。两台实机间的时钟漂移与仪器精度留待 T10。VIZ-10 [总线负载](./acceptance/protocols.md#总线负载viz-10)已验证实时和回放趋势，物理线路错误待仪器实测。VIZ-12 [视图图表绑定](./acceptance/clients.md#视图图表绑定viz-12)和 AUTO-16 [跨环境共享](./acceptance/clients.md#跨环境共享与版本恢复auto-16)已通过软件验收。SESS-03 [会话模板](./acceptance/clients.md#会话模板sess-03)已验证缺包恢复与按模板打开。SESS-01 [跨窗查看会话](./acceptance/clients.md#跨窗查看会话sess-01)已通过软件验收，覆盖原生双向拖出、次窗位置恢复和配对浏览器关窗续读。[窗口监听](./acceptance/desktop.md#跨屏窗口尺寸ux-04)失败后可重试，异缩放多屏及移除显示器另验。SESS-08 [布局恢复](./acceptance/clients.md#布局恢复sess-08)已通过软件验收，覆盖侧栏停靠、分隔条、字段表列设置、双窗独立阅读与缺插件恢复。UX-05 [收发区停靠](./acceptance/clients.md#收发区停靠ux-05)已通过软件验收，覆盖侧栏与收发区拖动、键盘替代、折叠和双窗恢复。其余按[后续功能依赖](#后续功能依赖)推进，保留原基座、内置和市场归属。
 
 **当前复验。** [完整检查 `706dbcbb`](https://github.com/YanChao001/serial-workbench/actions/runs/50131451748) 发现格式和 Windows 并发首次连接失败。[Windows 单项日志](https://github.com/YanChao001/serial-workbench/actions/runs/50139302086/job/154664365475)确认同一客户端并发首次连接复用凭据、不同客户端连接同一存活 Host 均通过。原偶发失败原因未定。
 
@@ -41,6 +41,8 @@
 **手工录制。** [AUTO-04](./acceptance/automation.md#长文件范围的录制和重绑) 已通过四目标软件验收。使用 Virtual Echo 核对确认写入、引用重绑和文件分块回放，实机时序另验。
 
 **当前接续点。** 真实 Host、内存对端与无头浏览器已连通下列流程。
+
+- PERF-07 [接收缓存](./acceptance/display.md#原始事件缓存perf-07)已验证调低上限前提示当前会话的裁剪影响、取消保留和应用后两层用量。已复验 Host 队列、运行状态和插件超长帧重同步。当前按最早内容优先裁剪，仍需核对可选淘汰策略。
 
 - [打开回执](./acceptance/connections.md#设备身份与重绑定conn-03conn-18)按设备、会话、代次和修订核对。目录按本轮指纹匹配重复的临时 ID。目录过期即撤销未提交的重绑选择与旧保存回调，恢复后须重选。晚到的结果不能恢复旧权限或重新接入已关闭的会话。两个设备即使共用同一插件也应持有独立会话，拒绝同代跨设备回执。关闭后保留已收数据，不重开原始流。
 - [重连](./acceptance/connections.md#自动重连conn-07)到期复核身份，打开期间换口又恢复也丢弃旧句柄。[四目标复验](./acceptance/connections.md#收藏与最近连接conn-04)确认，重号消失后即使指纹恢复唯一，设备 ID 改变仍须重绑。等待清理不计尝试次数，[打开期间撤权](https://github.com/YanChao001/serial-workbench/pull/506)后即使立即重授，首条通知也直接报告停止。重开时遇到重号，待句柄关闭成功才提示重绑，关闭失败则报告控制状态未知。重绑从接纳前监视到提交前，期间换口必须重选。诊断、模板、连接序列和[工作区启动](./acceptance/clients.md#工作区打开与恢复sess-02)也遵守重绑限制。启动时按视图核对原会话与候选设备，受限端口不影响另一端连接。确认模板时改变目标或关闭面板会撤销本次打开。
@@ -100,7 +102,7 @@
 
 ### 软件验收进展
 
-AUTO-13 [管道示例](../packages/plugin-sdk/README.md)已在 Windows 验证单文件入口与源码收发。四目标构建已接入同组检查。[本地打包命令](../packages/plugin-sdk/README.md#打包本地插件)与 HTTP 推送联测共用归档，Host 核对安装摘要。Windows 断网实装仍待验。
+AUTO-13 [管道示例](../packages/plugin-sdk/README.md)已在 Windows 验证单文件入口与源码收发。四目标构建已接入同组检查。[本地打包命令](../packages/plugin-sdk/README.md#打包本地插件)已用 HTTP 推送在[分平台候选](./acceptance/lan.md#单批-http-推送net-05)核对 Host 安装摘要。Windows 断网实装仍待验。
 
 SEC-09 [解析器资源隔离](./acceptance/desktop.md#任务线程与堆采样sec-09)已通过四目标软件验收。随插件生命周期变更回归心跳恢复、任务终态与录制连续性。
 
@@ -110,7 +112,7 @@ AUTO-08 [日历定时任务](./acceptance/automation.md#日历定时任务auto-0
 
 UX-09 [示例工程](./acceptance/desktop.md#示例工程ux-09)已通过软件验收。Arduino、AT 和 Modbus RTU 示例可用独立模拟对端完成收发和录制回读，四目标均已验证原生导出。
 
-UX-02 在线设备列表支持方向键切换，聚焦设备移除后回到搜索框，已用受控目录复验。真实拔插随 PERF-09 验收。[双 Mac 原生预检](https://github.com/YanChao001/serial-workbench/actions/runs/49716984268)通过。候选 `289f57bb` 在 Apple Silicon 与 Intel 上均验证 ANSI 输入时 F1 聚焦速查搜索框，单次原生 Esc 关闭弹窗，按键未发往串口。[运行状态转入故障排查的焦点修复](https://github.com/YanChao001/serial-workbench/pull/730)已通过本地浏览器复验。[快捷操作](./acceptance/desktop.md#视图切换ux-02)已在[四目标连接预检](https://github.com/YanChao001/serial-workbench/actions/runs/49896703435)验证多视图顺序、草稿保留、新建与关闭后的焦点恢复。
+UX-02 [F1 速查](./acceptance/desktop.md#快捷键速查diag-05)已验证功能键精确匹配、组合键查找和当前键位说明，实际读屏随 UX-14 复验。在线设备列表支持方向键切换，聚焦设备移除后回到搜索框，已用受控目录复验。真实拔插随 PERF-09 验收。[双 Mac 原生预检](https://github.com/YanChao001/serial-workbench/actions/runs/49716984268)通过。候选 `289f57bb` 在 Apple Silicon 与 Intel 上均验证 ANSI 输入时 F1 聚焦速查搜索框，单次原生 Esc 关闭弹窗，按键未发往串口。[运行状态转入故障排查的焦点修复](https://github.com/YanChao001/serial-workbench/pull/730)已通过本地浏览器复验。[快捷操作](./acceptance/desktop.md#视图切换ux-02)已在[四目标连接预检](https://github.com/YanChao001/serial-workbench/actions/runs/49896703435)验证多视图顺序、草稿保留、新建与关闭后的焦点恢复。
 
 UX-01 [工作台命令搜索](./acceptance/clients.md#工作台命令搜索ux-01)软件验收通过。页面、设置、工作台工具、会话、录制和插件入口共用命令目录，权限或目标变化时撤销旧命令。后续新增入口随功能回归命令检索、焦点和终端零误发。
 
@@ -210,7 +212,7 @@ LOG-03 的独立签名 SQLite 导出已通过四目标软件及 Windows COM5 实
 | 首批内置 | 用 Modbus 对端录制一次问答，核对分帧、字段与折线回指。用命令库和周期发送再次请求，断言应答                                                          | 复用同一组样本和对端。终端、标准传输和诊断按[插件分工](./requirements.md#按场景查插件)分批补验。 |
 | 首批市场 | 先用 LOG-03 的 [SQLite 导出](./acceptance/logging.md#结构化日志log-03)验证受控来源的安装、升级、撤销和离线使用。需要烧录时选 XFER-07 的一个工具试点 | 已有软件与实录证据可复用。用数据导出和独占工具分别检验两类权限，公开上架与正式发行另验。         |
 
-**外部服务适配。** NET-04 MQTT、NET-05 HTTP 推送依赖用户自配服务，按市场插件开发，默认不随包。Host 管理凭据引用、目标授权和任务，协议包负责连接、重试与积压。若本版明确要求开箱可用的网关流程，按[随包条件](./architecture.md#宿主随包和市场插件)重新评估。NET-04 [MQTT 发布订阅](./acceptance/lan.md#mqtt-发布订阅net-04)已用 Aedes [通过四目标专项](https://github.com/YanChao001/serial-workbench/actions/runs/49968585837)，覆盖 QoS、遗嘱、私有 CA、主机名和隔离 Host 明文及 TLS 收发。0.3.0 支持过滤保留值和可选来源标记。[四目标联测](https://github.com/YanChao001/serial-workbench/actions/runs/50165550380)已验原样回送过滤、重复采样、跨片消息及撤信重装。[MQTT 与 TCP 双向桥接](https://github.com/YanChao001/serial-workbench/pull/1018)已在四目标验证重装前后收发和回环抑制。[四目标断流联测](https://github.com/YanChao001/serial-workbench/actions/runs/50195938807)已验自动停桥及 MQTT 独立发送，待接入服务凭据引用。NET-05 [单批 HTTP 推送](./acceptance/lan.md#单批-http-推送net-05)已在四目标隔离 Host 验证会话读取权与接收端发送权分离、撤销及重授、原批次重试与成功游标。0.6.0 可指定不含末端的事件范围，预览最多查 8 页，逐批确认。最近 8 次提交支持重复与重叠检查及回执导出，插件跨会话遵守接收端等待期限。Host 接纳预览和提交前校验启动时指定的唯一接收地址。工作台可导出当前会话和接收端的授权与撤销参数，Host 按调用方复核发送权。下一步接入服务凭据引用，复验签名安装与用户服务的幂等和积压策略。
+**外部服务适配。** NET-04 MQTT、NET-05 HTTP 推送依赖用户自配服务，按市场插件开发，默认不随包。Host 管理凭据引用、目标授权和任务，协议包负责连接、重试与积压。若本版明确要求开箱可用的网关流程，按[随包条件](./architecture.md#宿主随包和市场插件)重新评估。NET-04 [MQTT 发布订阅](./acceptance/lan.md#mqtt-发布订阅net-04)已用 Aedes [通过四目标专项](https://github.com/YanChao001/serial-workbench/actions/runs/49968585837)，覆盖 QoS、遗嘱、私有 CA、主机名和隔离 Host 明文及 TLS 收发。0.3.0 支持过滤保留值和可选来源标记。[四目标联测](https://github.com/YanChao001/serial-workbench/actions/runs/50165550380)已验原样回送过滤、重复采样、跨片消息及撤信重装。[MQTT 与 TCP 双向桥接](https://github.com/YanChao001/serial-workbench/pull/1018)已在四目标验证重装前后收发和回环抑制。[四目标断流联测](https://github.com/YanChao001/serial-workbench/actions/runs/50195938807)已验自动停桥及 MQTT 独立发送，待接入服务凭据引用。NET-05 [单批 HTTP 推送](./acceptance/lan.md#单批-http-推送net-05)已在四目标隔离 Host 验证会话读取权与接收端发送权分离、撤销及重授、原批次重试与成功游标。0.6.0 支持手填范围或按当前会话游标固定终点。预览最多查 8 页，逐批确认。最近 8 次提交支持重复与重叠检查及回执导出，插件跨会话遵守接收端等待期限。Host 接纳预览和提交前校验启动时指定的唯一接收地址。工作台可导出当前会话和接收端的授权与撤销参数，Host 按调用方复核发送权。下一步接入服务凭据引用，复验签名安装与用户服务的幂等和积压策略。
 
 选定首发流程后，按以下条件判断能否对外承诺。
 
