@@ -2,7 +2,7 @@ use super::*;
 use crate::stream::RawSubscription;
 
 pub(super) struct Link {
-    targets: [Target; 2],
+    pub(super) targets: [Target; 2],
     pub(super) stop: watch::Sender<bool>,
     pub(super) done: watch::Receiver<Option<HostResult<()>>>,
 }
@@ -120,24 +120,6 @@ impl Link {
             .iter()
             .position(|t| t == target)
             .map(|i| &self.targets[1 - i])
-    }
-
-    pub(super) fn running(&self) -> bool {
-        self.done.borrow().is_none() && self.done.has_changed().is_ok()
-    }
-
-    pub(super) fn status(&self, peer: &Target) -> HostResult<SerialBridgeState> {
-        if let Some(result) = self.done.borrow().as_ref() {
-            result.clone()?;
-            return Ok(SerialBridgeState::Stopped {});
-        }
-        if self.done.has_changed().is_err() {
-            return Err(settlement_error());
-        }
-        Ok(SerialBridgeState::Linked {
-            peer: peer.clone(),
-            stopping: *self.stop.borrow(),
-        })
     }
 }
 

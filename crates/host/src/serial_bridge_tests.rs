@@ -649,16 +649,128 @@ async fn session_link_distinguishes_normal_source_end_from_backend_failure_befor
             .await
             .unwrap()
             .unwrap();
-        let status = link.status(&stream);
+        let status = done.borrow().clone().unwrap();
         if fault {
             assert_eq!(status.unwrap_err().code, "EPOCH_MISMATCH");
         } else {
-            assert_eq!(status.unwrap(), SerialBridgeState::Stopped {});
+            status.unwrap();
         }
         assert_eq!(other.snapshot().unwrap().state, SessionState::Open);
         assert_eq!(h.write_count(), 0);
         h.host.shutdown().await.unwrap();
     }
+}
+
+#[tokio::test]
+async fn bridge_failure_is_reported_once_to_each_endpoint_even_after_an_unrelated_start() {
+    let h = crate::test_support::Harness::new().await;
+    let operator = h
+        .auth
+        .authenticate_user_control(
+            &id("operator"),
+            &ContextToken::try_from("test-user-control").unwrap(),
+        )
+        .unwrap();
+    let stream = h.open("bridge-wire").await;
+    let messages = h.open("bridge-messages").await;
+    let other = h.open("bridge-other").await;
+    let broker = h.host.devices().session(&messages).unwrap();
+    broker.snapshot.lock().unwrap().capabilities.semantics = TransportSemantics::Message;
+    let manage = |params| h.host.manage_serial_bridge(&operator, params);
+    let status = |target: &Target| SerialBridgeParams::Status {
+        target: target.clone(),
+    };
+    manage(SerialBridgeParams::Link {
+        target: stream.clone(),
+        peer: messages.clone(),
+    })
+    .await
+    .unwrap();
+    let mut done = h.host.inner.serial_bridges.0.lock().await.links[0]
+        .done
+        .clone();
+    broker
+        .source
+        .fail_backend(HostError::new(
+            "BACKEND_DISCONNECTED",
+            "Broker disconnected",
+        ))
+        .unwrap();
+    timeout(DEADLINE, done.wait_for(Option::is_some))
+        .await
+        .unwrap()
+        .unwrap();
+    let start = |target: &Target| SerialBridgeParams::Start {
+        target: target.clone(),
+        address: "127.0.0.1:0".into(),
+        allowed_peers: vec![],
+        allow_write: false,
+    };
+    manage(start(&other)).await.unwrap();
+    let newer = Target {
+        session_epoch: Some((stream.session_epoch.unwrap().get() + 1).into()),
+        ..stream.clone()
+    };
+    assert_eq!(
+        manage(status(&newer)).await.unwrap().serial_bridge,
+        SerialBridgeState::Stopped {}
+    );
+    for target in [&messages, &stream] {
+        assert_eq!(
+            manage(status(target)).await.unwrap_err().code,
+            "BACKEND_DISCONNECTED"
+        );
+        assert_eq!(
+            manage(status(target)).await.unwrap().serial_bridge,
+            SerialBridgeState::Stopped {}
+        );
+    }
+    assert!(matches!(
+        manage(start(&stream)).await.unwrap().serial_bridge,
+        SerialBridgeState::Listening { .. }
+    ));
+    assert_eq!(h.write_count(), 0);
+    h.host.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn bridge_failure_does_not_lock_the_tcp_listener_panel() {
+    let h = crate::test_support::Harness::new().await;
+    let operator = h
+        .auth
+        .authenticate_user_control(
+            &id("operator"),
+            &ContextToken::try_from("test-user-control").unwrap(),
+        )
+        .unwrap();
+    let target = h.open("listener").await;
+    let status = || SerialBridgeParams::Status {
+        target: target.clone(),
+    };
+    let (stop, _) = watch::channel(false);
+    let (_, done) = watch::channel(Some(Err(settlement_error())));
+    h.host.inner.serial_bridges.0.lock().await.listeners.insert(
+        target.id.clone(),
+        Listener {
+            target: target.clone(),
+            address: "127.0.0.1:1".parse().unwrap(),
+            allowed_peers: vec![],
+            allow_write: false,
+            peers: Arc::default(),
+            stop,
+            done,
+        },
+    );
+    let manage = |params| h.host.manage_serial_bridge(&operator, params);
+    assert_eq!(
+        manage(status()).await.unwrap_err().code,
+        "SERIAL_BRIDGE_SETTLEMENT"
+    );
+    assert_eq!(
+        manage(status()).await.unwrap().serial_bridge,
+        SerialBridgeState::Stopped {}
+    );
+    h.host.shutdown().await.unwrap();
 }
 
 #[tokio::test]

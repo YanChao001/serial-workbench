@@ -34,6 +34,8 @@ Windows 本机验证，Aedes 只监听随机 IPv4 环回端口，未连接真实
 
 **桥接端点关闭。** 在设备线程退出前先结束一端的 Raw 数据源。正常关闭时从另一端查询应得到已停止，剩余会话仍打开。再给后端故障注入相同的 `EPOCH_MISMATCH`，应保留失败。两次均不产生写入。写入已接纳时仍须等待真实结算。用 `session_link_distinguishes_normal_source_end_from_backend_failure_before_owner_exit` 固定上述时序，并与双向收发后关口的场景一起复验。
 
+**故障后的两端状态。** 用 `bridge_failure_` 两项 Host 测试模拟消息端断开和监听任务结算失败。消息端结束后，先在无关会话上启动 TCP 监听。用新代次查询不应看到旧错误。原消息端与字节流端各自首次查询均应取得断开错误，再查均为已停止。字节流端仍能独立启动监听，全程无写入。单独的 TCP 监听失败后，第二次查询也应恢复为已停止，面板保留可关闭的故障提示。覆盖临时 Host 与受控数据源，真实代理掉线另验。
+
 **TCP 对端断流。** [四目标专项 `7cad371b`](https://github.com/YanChao001/serial-workbench/actions/runs/50195938807) 在 Windows x64、Linux x64、macOS Intel 和 Apple Silicon 各通过 8 项桥接测试。每个平台的隔离 Host 在主动停桥后，将同一 MQTT 会话与第二条 TCP 流桥接。由对端关闭发送方向，确认 TCP 已断开，MQTT 侧桥接自行停止。若读取端先报告 `BACKEND_DISCONNECTED`，下一次状态查询应为已停止。原 MQTT 会话仍可独立发送 `6D`，代理逐连接核对该消息只收到一次，TCP 无尾随数据。重装前后均应出现 `stream_eof=true mqtt_open=true`。
 
 ## 单批 HTTP 推送（NET-05）
