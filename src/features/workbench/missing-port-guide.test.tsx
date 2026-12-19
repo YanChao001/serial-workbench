@@ -61,6 +61,7 @@ it("compares duplicate names by ID, prioritizes fingerprint changes and resets t
   const updated = { ...b, driver: "2" };
   view.rerender(guide({ ports: [updated, a] }));
   expect(status).toHaveTextContent(t("workbench.tools.portDriverChanged"));
+  expect(status).not.toHaveTextContent("→");
   const replacement = {
     ...updated,
     fingerprint: { ...updated.fingerprint, vid: 123 },
@@ -71,6 +72,32 @@ it("compares duplicate names by ID, prioritizes fingerprint changes and resets t
   fireEvent.click(refresh);
   await screen.findByText(t("workbench.tools.serialFound", { count: 2 }));
   expect(screen.getByRole("status")).not.toHaveTextContent("COM5");
+});
+
+it("shows the before and current driver for the same device only", async () => {
+  const original = port("COM2");
+  const reported = { ...original, driver: "usbserial 1.2" };
+  const view = render(guide({ ports: [original] }));
+  expand();
+  const refresh = screen.getByRole("button", {
+    name: t("workbench.tools.recheckPorts"),
+  });
+  fireEvent.click(refresh);
+  const found = t("workbench.tools.serialFound", { count: 1 });
+  await screen.findByText(found);
+  view.rerender(guide({ ports: [reported] }));
+  const status = () => screen.getByRole("status");
+  expect(status()).toHaveTextContent("Unknown → usbserial 1.2");
+  fireEvent.click(refresh);
+  await screen.findByText(found);
+  expect(status()).not.toHaveTextContent("→");
+  view.rerender(guide({ ports: [original] }));
+  expect(status()).toHaveTextContent("usbserial 1.2 → Unknown");
+  view.rerender(guide({ ports: [original], stale: true }));
+  expect(status()).not.toHaveTextContent("usbserial");
+  view.rerender(guide({ ports: [{ ...original, deviceId: "replacement" }] }));
+  expect(status()).toHaveTextContent(t("workbench.tools.portIdentityChanged"));
+  expect(status()).not.toHaveTextContent("usbserial");
 });
 
 const usb = (name: string, serialNumber = "board") => ({

@@ -137,34 +137,58 @@ export function MissingPortGuide({
     if (!check || disabled) return null;
     if (stale) return t("workbench.tools.deviceListStale");
     const current = indexPorts(ports);
-    const diff = check.before && comparePorts(check.before, current);
-    function changes(label: string, names: string[], inspectable = false) {
+    const before = check.before;
+    const diff = before && comparePorts(before, current);
+    function changes(
+      label: string,
+      names: string[],
+      action?: "inspect" | "driver",
+    ) {
       if (!names.length) return null;
       return (
         <span className="flex flex-wrap gap-x-2">
           <span className="font-medium">{label}</span>
           {names.map((name) => {
-            const entries = inspectable && current.get(name);
+            const entries = action && current.get(name);
             const port =
               entries && entries.size === 1
                 ? entries.values().next().value
                 : undefined;
-            return port && onInspect ? (
-              <Button
+            const control =
+              port && onInspect ? (
+                <Button
+                  key={name}
+                  type="button"
+                  variant="link"
+                  size="sm"
+                  className="h-auto min-w-0 max-w-full px-0 py-0 text-left font-mono whitespace-normal wrap-anywhere"
+                  aria-label={t("workbench.tools.inspectPort", { name })}
+                  onClick={() => onInspect(port.deviceId)}
+                >
+                  <bdi>{name}</bdi>
+                </Button>
+              ) : (
+                <bdi className="min-w-0 font-mono" key={name}>
+                  {name}
+                </bdi>
+              );
+            const old =
+              action === "driver" && port
+                ? before?.get(name)?.get(port.deviceId)
+                : undefined;
+            if (!old || !port) return control;
+            const unknown = t("workbench.tools.unknown");
+            return (
+              <span
                 key={name}
-                type="button"
-                variant="link"
-                size="sm"
-                className="h-auto min-w-0 max-w-full px-0 py-0 text-left font-mono whitespace-normal wrap-anywhere"
-                aria-label={t("workbench.tools.inspectPort", { name })}
-                onClick={() => onInspect(port.deviceId)}
+                className="flex min-w-0 max-w-full flex-wrap items-baseline gap-x-2"
               >
-                <bdi>{name}</bdi>
-              </Button>
-            ) : (
-              <bdi className="min-w-0 font-mono" key={name}>
-                {name}
-              </bdi>
+                {control}
+                <span className="min-w-0 font-mono wrap-anywhere" dir="ltr">
+                  <bdi>{old.driver || unknown}</bdi> →{" "}
+                  <bdi>{port.driver || unknown}</bdi>
+                </span>
+              </span>
             );
           })}
         </span>
@@ -179,18 +203,18 @@ export function MissingPortGuide({
         </span>
         {diff && (
           <>
-            {changes(t("workbench.tools.portsAdded"), diff.added, true)}
+            {changes(t("workbench.tools.portsAdded"), diff.added, "inspect")}
             {changes(t("workbench.tools.portsRemoved"), diff.removed)}
             {changes(t("workbench.tools.portMoves"), diff.moves)}
             {changes(
               t("workbench.tools.portIdentityChanged"),
               diff.identities,
-              true,
+              "inspect",
             )}
             {changes(
               t("workbench.tools.portDriverChanged"),
               diff.drivers,
-              true,
+              "driver",
             )}
           </>
         )}
