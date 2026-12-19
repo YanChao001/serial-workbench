@@ -30,6 +30,7 @@ export type WaveformAccess = Pick<
 >;
 export type WaveformInput = {
   name: string;
+  sha256: string;
   format: "vcd" | "csv";
   sourceRef: ObjectRef;
   captureBase64: string;
@@ -73,6 +74,7 @@ export async function pickWaveform(
     signal.throwIfAborted();
     return {
       name: file.name,
+      sha256: metadata.fingerprint,
       format,
       sourceRef,
       captureBase64: bytesToBase64(bytes),

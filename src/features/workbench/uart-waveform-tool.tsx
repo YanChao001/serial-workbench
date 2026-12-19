@@ -108,6 +108,13 @@ export function UartWaveformTool({
     })),
   ];
   const result = dirty ? undefined : page;
+  const uart = {
+    baud: draft.baud,
+    dataBits: Number(draft.dataBits),
+    parity: draft.parity,
+    stopBits: draft.stopBits,
+    inverted: draft.inverted,
+  };
 
   function update<K extends keyof typeof draft>(
     key: K,
@@ -210,13 +217,7 @@ export function UartWaveformTool({
             ...input,
             ...(receive && { rx: receive, ...(rxAfter && { rxAfter }) }),
             ...(transmit && { tx: transmit, ...(txAfter && { txAfter }) }),
-            uart: {
-              baud: draft.baud,
-              dataBits: Number(draft.dataBits),
-              parity: draft.parity,
-              stopBits: draft.stopBits,
-              inverted: draft.inverted,
-            },
+            uart,
           },
           signal,
         ),
@@ -410,7 +411,7 @@ export function UartWaveformTool({
           {action.error}
         </p>
       )}
-      {clock && result && (
+      {capture && clock && result && (
         <>
           <UartWaveformResult
             key={JSON.stringify([
@@ -422,10 +423,18 @@ export function UartWaveformTool({
             markerSource={markerSource}
             clock={clock}
             page={result}
-            rx={rx}
-            tx={tx}
-            dataBits={Number(draft.dataBits)}
-            parity={draft.parity !== "none"}
+            waveform={{
+              format: capture.format,
+              sha256: capture.sha256,
+              sampleRateHz: input?.sampleRateHz,
+              rx,
+              tx,
+              uart,
+              startTick: clock.startTick,
+              endTick: clock.endTick,
+              tickFs: clock.tickFs,
+              tickDivisor: clock.tickDivisor,
+            }}
           />
           {(result.rx?.nextTick || result.tx?.nextTick) && (
             <Button

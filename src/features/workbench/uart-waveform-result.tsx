@@ -1,4 +1,7 @@
 import { useId, useRef, useState } from "react";
+import { nativeErrorText } from "@/lib/native-error";
+import { isTauri, saveTextExport } from "@/lib/tauri";
+import { useToolAction } from "./transfer-capture-actions";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { OptionsSelect } from "@/components/options-select";
@@ -15,6 +18,7 @@ import type {
   WaveformClock,
   WaveformEvent,
   WaveformPage,
+  WaveformInput,
 } from "./uart-waveform-model";
 
 const points = ["A", "B", "C"] as const;
@@ -51,23 +55,86 @@ function eventColor(event: WaveformEvent) {
   return "bg-primary";
 }
 
+type AlignmentWaveform = Pick<WaveformInput, "format" | "sha256"> &
+  Omit<WaveformClock, "channels"> & {
+    sampleRateHz?: string;
+    rx?: string;
+    tx?: string;
+    uart: {
+      baud: string;
+      dataBits: number;
+      parity: string;
+      stopBits: string;
+      inverted: boolean;
+    };
+  };
+
+function AlignmentExport({ content }: { content?: string }) {
+  const { t } = useI18n();
+  const action = useToolAction((error) => nativeErrorText(error, t));
+  const [saved, setSaved] = useState(false);
+  const hint = useId();
+  function save() {
+    if (!content) return;
+    void action.run(async (signal) => {
+      setSaved(false);
+      const path = await saveTextExport("uart-alignment.json", content);
+      if (path && !signal.aborted) setSaved(true);
+    });
+  }
+  return (
+    <div className="space-y-1">
+      <p id={hint} className="text-xs text-muted-foreground">
+        {t(
+          content
+            ? "workbench.uart.exportScope"
+            : "workbench.uart.completeCheck",
+        )}
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          aria-describedby={hint}
+          disabled={!content || action.busy}
+          onClick={save}
+        >
+          {t("workbench.uart.exportAlignment")}
+        </Button>
+        {saved && (
+          <span role="status" className="text-xs">
+            {t(
+              isTauri()
+                ? "workbench.uart.alignmentSaved"
+                : "workbench.uart.alignmentRequested",
+            )}
+          </span>
+        )}
+        {action.error && (
+          <span role="alert" className="break-all text-xs text-destructive">
+            {action.error}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function UartWaveformResult({
   markerSource,
   clock,
   page,
-  rx,
-  tx,
-  dataBits,
-  parity,
+  waveform,
 }: {
   markerSource?: MarkerSource;
   clock: WaveformClock;
   page: WaveformPage;
-  rx: string | undefined;
-  tx: string | undefined;
-  dataBits: number;
-  parity: boolean;
+  waveform: AlignmentWaveform;
 }) {
+  const { rx, tx, uart } = waveform;
+  const dataBits = uart.dataBits;
+  const parity = uart.parity !== "none";
   const { t } = useI18n();
   const label = useId();
   const [onlyAnomalies, setOnlyAnomalies] = useState(false);
@@ -95,6 +162,51 @@ export function UartWaveformResult({
   const residual = showCheck
     ? alignment.check(markers.tickC, time("nsC"))
     : undefined;
+  function alignmentReport() {
+    if (!alignment) return;
+    const hasCheck = showCheck && (markers.tickC || time("nsC"));
+    if (hasCheck && typeof residual !== "string") return;
+    function point(key: MarkerPoint) {
+      const field = `ns${key}` as const;
+      const event = snapshot?.find((item) => item.seq === selected[field]);
+      return {
+        tick: markers[`tick${key}`],
+        sourceMonoNs: time(field),
+        eventSeq: event?.seq,
+        direction: event?.direction,
+      };
+    }
+    const source = snapshot && markerSource;
+    return JSON.stringify(
+      {
+        schemaVersion: 1,
+        waveform,
+        clockId: alignment.clockId,
+        mode: source ? "session" : "manual",
+        session: source
+          ? {
+              hostId: source.target.hostId,
+              instanceEpoch: source.instanceEpoch,
+              sessionId: source.target.sessionId,
+              sessionEpoch: source.target.sessionEpoch,
+            }
+          : undefined,
+        anchors: [point("A"), point("B")],
+        durationDeltaNs: alignment.deltaNs,
+        check: hasCheck
+          ? {
+              ...point("C"),
+              estimatedNs: alignment.estimate(markers.tickC),
+              residualNs: residual,
+            }
+          : undefined,
+      },
+      null,
+      2,
+    );
+  }
+  const report = alignmentReport();
+
   function changeTick(tickField: `tick${MarkerPoint}`, tick: string) {
     const timeField =
       tickField === "tickA" ? "nsA" : tickField === "tickB" ? "nsB" : "nsC";
@@ -208,7 +320,7 @@ export function UartWaveformResult({
             ),
         )}
       </div>
-      <details ref={alignmentPanel} className="space-y-2 text-sm">
+      <details ref={alignmentPanel} className="space-y-1.5 text-sm">
         <summary className="cursor-pointer">
           {t("workbench.uart.align")}
         </summary>
@@ -247,7 +359,7 @@ export function UartWaveformResult({
               : t("workbench.uart.frozen", { clock: snapshot[0]!.clockId })}
           </p>
         )}
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-x-2 gap-y-1">
           {markerFields.map((field) => {
             if (snapshot && field === "clockId") return null;
             if (!showCheck && (field === "nsC" || field === "tickC"))
@@ -335,6 +447,7 @@ export function UartWaveformResult({
             </span>
           )}
         </p>
+        {alignment && <AlignmentExport key={report} content={report} />}
       </details>
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <label className="flex items-center gap-2">
