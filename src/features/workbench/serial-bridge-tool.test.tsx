@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -25,7 +26,10 @@ const target: Target = {
   sessionEpoch: "1",
 };
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 it("requires explicit consent and never follows a reopened peer automatically", async () => {
   const stream = session("serial");
@@ -39,15 +43,19 @@ it("requires explicit consent and never follows a reopened peer automatically", 
     if (params.kind === "stop") serialBridge = { kind: "stopped" };
     return { target, serialBridge };
   });
-  const view = (epoch: string) => (
+  const view = (epoch: string, writable = true) => (
     <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
       <SerialBridgeTool
-        target={target}
+        target={{ ...target }}
         sessions={[
           stream,
           readOnly,
           session("other"),
-          { ...peer, sessionEpoch: epoch },
+          {
+            ...peer,
+            sessionEpoch: epoch,
+            txGate: writable ? "ready" : "configuration_pending",
+          },
         ]}
         manage={manage}
       />
@@ -67,6 +75,24 @@ it("requires explicit consent and never follows a reopened peer automatically", 
   expect(start()).toBeDisabled();
   fireEvent.click(confirm());
   expect(start()).toBeEnabled();
+  rerender(view("2", false));
+  expect(start()).toBeDisabled();
+  rerender(view("2"));
+  expect(confirm()).not.toBeChecked();
+  expect(start()).toBeDisabled();
+  fireEvent.click(confirm());
+  manage.mockRejectedValueOnce({ code: "HOST_BUSY" });
+  rerender(view("2"));
+  await screen.findByText("Status unknown");
+  expect(confirm()).toBeDisabled();
+  rerender(view("2"));
+  await screen.findByText("Stopped");
+  expect(confirm()).not.toBeChecked();
+  expect(start()).toBeDisabled();
+  expect(manage.mock.calls.every(([params]) => params.kind === "status")).toBe(
+    true,
+  );
+  fireEvent.click(confirm());
   rerender(view("3"));
   expect(start()).toBeDisabled();
   await choose();
@@ -74,6 +100,7 @@ it("requires explicit consent and never follows a reopened peer automatically", 
   fireEvent.click(confirm());
   fireEvent.click(start());
   await screen.findByText("Forwarding both ways");
+  expect(screen.queryByRole("alert")).toBeNull();
   expect(manage).toHaveBeenCalledWith(
     {
       kind: "link",
@@ -86,6 +113,66 @@ it("requires explicit consent and never follows a reopened peer automatically", 
   await screen.findByText("Stopped");
   expect(confirm()).not.toBeChecked();
 });
+
+it.each(["stopped", "linked"] as const)(
+  "reports an unverified bridge and handles a later %s status",
+  async (recovery) => {
+    vi.useFakeTimers();
+    const linked: SerialBridgeState = {
+      kind: "linked",
+      peer: { ...target, id: "mqtt", sessionId: "mqtt" },
+      stopping: false,
+    };
+    let fail = false;
+    let serialBridge: SerialBridgeState = linked;
+    const manage = vi.fn(async (params: SerialBridgeParams) => {
+      if (params.kind !== "status") throw new Error("Unexpected bridge action");
+      if (fail)
+        throw { code: "EPOCH_MISMATCH", message: "bridge endpoint changed" };
+      return { target, serialBridge };
+    });
+    render(
+      <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
+        <SerialBridgeTool target={target} manage={manage} />
+      </I18nContext.Provider>,
+    );
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Forwarding both ways",
+    );
+    fail = true;
+    await act(async () => vi.advanceTimersByTimeAsync(1500));
+    expect(screen.getByRole("status")).toHaveTextContent("Status unknown");
+    expect(screen.getByRole("button", { name: "Stop bridge" })).toBeEnabled();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "bridge endpoint changed",
+    );
+    fail = false;
+    if (recovery === "stopped") serialBridge = { kind: "stopped" };
+    await act(async () => vi.advanceTimersByTimeAsync(3000));
+    if (recovery === "stopped") {
+      expect(screen.getByRole("status")).toHaveTextContent("Stopped");
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Earlier status check failed",
+      );
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "bridge endpoint changed",
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Dismiss notice" }));
+    } else {
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Forwarding both ways",
+      );
+    }
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(manage.mock.calls.map(([params]) => params.kind)).toEqual([
+      "status",
+      "status",
+      "status",
+      "status",
+    ]);
+  },
+);
 
 it("lets the message endpoint stop forwarding even if the peer disappeared", async () => {
   const current = session("mqtt");
@@ -112,6 +199,7 @@ it("lets the message endpoint stop forwarding even if the peer disappeared", asy
     { kind: "stop", target: message },
     expect.any(AbortSignal),
   );
+  expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.queryByLabelText("Listen address")).toBeNull();
   expect(screen.getByRole("button", { name: "Start bridge" })).toBeDisabled();
 });

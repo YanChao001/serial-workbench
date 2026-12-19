@@ -28,6 +28,8 @@ Windows 本机验证，Aedes 只监听随机 IPv4 环回端口，未连接真实
 
 用户服务凭据引用和正式市场分发另验。双向桥接从桌面「串口网络桥」或 CLI `serial-bridge --params-json` 请求 `link`，参数 `target` 和 `peer` 都要带会话代次。用 `cargo test --locked -p serial-workbench-host --lib dispatch::serial_bridge::` 核对分片重组、相同内容重复两次、反向转发、双端状态、自连和重复反向桥拒绝、停止与关会话。[四目标桥接](https://github.com/YanChao001/serial-workbench/actions/runs/50170428707)每目标通过 6 项。后续 Linux 分别通过[撤权](https://github.com/YanChao001/serial-workbench/actions/runs/50173892786)和[空报文](https://github.com/YanChao001/serial-workbench/actions/runs/50177217728)回归。双向排队后撤销一端写权限，两个操作均被拒绝，设备零写入。两条相同的 20,001 字节消息之间插入完整空报文，仍只有两次正向写入，反向收发正常。实际串口联动另验。
 
+**双向桥接确认。** 用 `serial-bridge-tool.test.tsx` 验证同一会话暂时不可写、状态查询失败或对端重开时清除未使用的确认。查询失败后若恢复转发，清除临时错误。若返回已停止，保留上次错误供查看。连续轮询不启动新桥。
+
 **桥接端点关闭。** 在设备线程退出前先结束一端的 Raw 数据源。正常关闭时从另一端查询应得到已停止，剩余会话仍打开。再给后端故障注入相同的 `EPOCH_MISMATCH`，应保留失败。两次均不产生写入。写入已接纳时仍须等待真实结算。用 `session_link_distinguishes_normal_source_end_from_backend_failure_before_owner_exit` 固定上述时序，并与双向收发后关口的场景一起复验。
 
 **TCP 对端断流。** [四目标专项 `7cad371b`](https://github.com/YanChao001/serial-workbench/actions/runs/50195938807) 在 Windows x64、Linux x64、macOS Intel 和 Apple Silicon 各通过 8 项桥接测试。每个平台的隔离 Host 在主动停桥后，将同一 MQTT 会话与第二条 TCP 流桥接。由对端关闭发送方向，确认 TCP 已断开，MQTT 侧桥接自行停止。若读取端先报告 `BACKEND_DISCONNECTED`，下一次状态查询应为已停止。原 MQTT 会话仍可独立发送 `6D`，代理逐连接核对该消息只收到一次，TCP 无尾随数据。重装前后均应出现 `stream_eof=true mqtt_open=true`。
