@@ -4,6 +4,7 @@ import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import {
@@ -68,6 +69,9 @@ export function MqttConnectionParameters({
     key: Exclude<keyof MqttEndpoint, "qos" | "ignoreRetained" | "originTag">,
   ) {
     const issue = invalid === key;
+    const multiline = key === "willMessage";
+    const Control = multiline ? Textarea : Input;
+    const hint = multiline ? id + "-will-hint" : undefined;
     const label = t(`mqttConnection.${key}`);
     const message =
       key === "url"
@@ -78,7 +82,8 @@ export function MqttConnectionParameters({
     return (
       <div className="grid min-w-0 gap-1 text-sm">
         <label htmlFor={id + key}>{label}</label>
-        <Input
+        <Control
+          rows={multiline ? 3 : undefined}
           id={id + key}
           name={key}
           value={draft[key]}
@@ -88,8 +93,13 @@ export function MqttConnectionParameters({
           spellCheck={false}
           onChange={(event) => edit({ ...draft, [key]: event.target.value })}
           aria-invalid={issue || undefined}
-          aria-describedby={issue ? id + "-error" : undefined}
+          aria-describedby={issue ? id + "-error" : hint}
         />
+        {multiline && (
+          <p id={hint} className="text-xs text-muted-foreground tabular-nums">
+            {t("mqttConnection.willHint", { count: willMessage.length })}
+          </p>
+        )}
         {issue && (
           <p
             id={id + "-error"}
@@ -113,7 +123,11 @@ export function MqttConnectionParameters({
         const issue = mqttEndpointIssue(params);
         if (issue) {
           const control = event.currentTarget.elements.namedItem(issue);
-          if (control instanceof HTMLInputElement) control.focus();
+          if (
+            control instanceof HTMLInputElement ||
+            control instanceof HTMLTextAreaElement
+          )
+            control.focus();
           return;
         }
         setSubmitted(true);
