@@ -101,6 +101,7 @@ import { useSessionWindow } from "./session-window";
 import { useI18n } from "@/providers/i18n";
 import { nativeErrorText } from "@/lib/native-error";
 import { operationFailureEventKey, WorkbenchNotice } from "./workbench-notice";
+import { PaneFocus } from "./pane-focus";
 import { PanelDockHandle } from "./panel-dock-handle";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import { ArmedRuleShortcut } from "./armed-rule-shortcut";
@@ -3507,6 +3508,15 @@ export function WorkspaceLayout({
       aria-label={labels.title}
     >
       <h1 className="sr-only">{labels.title}</h1>
+      {!isCapture && !isReplay && !isReplayPeer && (
+        <PaneFocus
+          key={receiveViewKey}
+          root={workbenchRoot}
+          dock={dock}
+          collapsed={collapsed}
+          onChange={changePanels}
+        />
+      )}
       {!disabled && readCaptureStatus && dialog !== "capture" && (
         <CaptureStorageAlerts
           key={host.connection?.generation}

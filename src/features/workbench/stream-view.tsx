@@ -2110,6 +2110,7 @@ export function StreamView({
       aria-label={labels.terminal}
       className="workbench-stream"
       data-panel-id="terminal"
+      tabIndex={showAnsi ? -1 : undefined}
     >
       <div
         className="workbench-toolbar workbench-receive-toolbar"

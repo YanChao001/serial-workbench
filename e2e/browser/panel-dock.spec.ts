@@ -58,6 +58,53 @@ async function expectNoSend(page: Page) {
   );
 }
 
+test("F6 and Quick actions focus collapsed panes without losing the draft selection or sending", async ({
+  page,
+}) => {
+  await openBench(page);
+  await panelButton(page, "Open Virtual serial").press("Enter");
+  await expect(panelButton(page, "Close session")).toBeEnabled();
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  const log = page.getByRole("log", { name: "Receive", exact: true });
+  const expectDraft = async () => {
+    await expect(draft).toBeFocused();
+    await expect(draft).toHaveValue("unsent sample");
+    await expect(draft).toHaveJSProperty("selectionStart", 7);
+    await expect(draft).toHaveJSProperty("selectionEnd", 13);
+  };
+
+  await choose(page, "Receive", "Collapse receive panel");
+  await expect(log).toBeHidden();
+  await draft.fill("unsent sample");
+  await draft.press("End");
+  for (let i = 0; i < "sample".length; i++)
+    await draft.press("Shift+ArrowLeft");
+  await expectDraft();
+  await page.keyboard.press("Shift+F6");
+  await expect(log).toBeFocused();
+  await page.keyboard.press("F6");
+  await expectDraft();
+
+  await choose(page, "Send", "Collapse send panel");
+  await expect(draft).toBeHidden();
+  await page.keyboard.press("F6");
+  await expectDraft();
+  await page.keyboard.press("Shift+F6");
+  await expect(log).toBeFocused();
+  await page.keyboard.press("Control+k");
+  const dialog = page.getByRole("dialog", { name: "Quick actions" });
+  const search = dialog.getByRole("combobox");
+  await expect(search).toBeFocused();
+  await search.fill("Focus send draft");
+  await expect(
+    dialog.getByRole("option", { name: /Focus send draft/ }),
+  ).toHaveAttribute("aria-selected", "true");
+  await search.press("Enter");
+  await expect(dialog).toBeHidden();
+  await expectDraft();
+  await expectNoSend(page);
+});
+
 test("keyboard panel docking restores a saved collapse and reset clears both preferences", async ({
   page,
 }) => {

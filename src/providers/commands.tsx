@@ -33,7 +33,10 @@ import {
 } from "lucide-react";
 import { notifyMessage } from "@/lib/notifications";
 import { APP_CONFIG } from "@/config/app";
-import { viewNavigationCommands } from "@/commands/view-navigation";
+import {
+  paneFocusCommands,
+  viewNavigationCommands,
+} from "@/commands/view-navigation";
 import {
   commandAvailable,
   shortcutAvailable,
@@ -104,6 +107,7 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
   const builtins = useMemo<AppCommand[]>(
     () => [
       ...viewNavigationCommands(),
+      ...paneFocusCommands(),
       ...APP_ROUTES.filter(
         (route) => route.path !== "/settings" && !route.hidden,
       ).map((route) => ({
