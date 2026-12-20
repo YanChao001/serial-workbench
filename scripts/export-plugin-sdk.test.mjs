@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import {
+  appendFile,
+  mkdtemp,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -20,7 +28,7 @@ function run(cwd, ...args) {
   return result;
 }
 
-async function checkRegistration(file, manifest) {
+async function checkRegistration(file, manifest, template) {
   const { register } = await import(pathToFileURL(file).href);
   const handlers = new Map();
   const record = (id, handler) => handlers.set(id, handler);
@@ -50,13 +58,13 @@ async function checkRegistration(file, manifest) {
     ])
       for (const { actionId } of manifest.contributes[key])
         assert.equal(typeof handlers.get(actionId), "function", actionId);
-    if (manifest.id === "swb.reference.chart") {
+    if (template === "chart") {
       const { samples } = await replayChart(register, manifest, {
         sessionId: "offline",
         sessionEpoch: "1",
       });
       assert.equal(samples.length, 4);
-    } else if (manifest.webUi) {
+    } else if (template === "terminal") {
       const open = handlers.get(manifest.contributes.views[0].actionId);
       assert.throws(() => open({ target: {} }), /Edited outside the workspace/);
     }
@@ -75,22 +83,10 @@ test("exported SDK builds five examples across four extension types outside the 
   const result = exportKit(staging);
   assert.equal(result.status, 0, result.stderr);
   await rename(staging, sdk);
-  const terminal = join(sdk, "examples/reference-terminal/main.ts");
-  const edited = (await readFile(terminal, "utf8")).replace(
-    "Session identity required",
-    "Edited outside the workspace",
-  );
-  await writeFile(terminal, edited);
-  assert.notEqual(exportKit(sdk).status, 0);
-  assert.equal(await readFile(terminal, "utf8"), edited);
-
-  const build = (name, output) =>
-    run(
-      sdk,
-      "scripts/build-sdk-plugin.mjs",
-      "examples/reference-" + name,
-      output,
-    );
+  const create = (...args) =>
+    run(sdk, "scripts/create-sdk-plugin.mjs", ...args);
+  const build = (project, output) =>
+    run(sdk, "scripts/build-sdk-plugin.mjs", "examples/" + project, output);
   const assets = {
     terminal: ["ui/index.html", "ui/view.js", "ui/view.css"],
     chart: ["ui/index.html", "ui/view.js", "ui/view.css"],
@@ -98,9 +94,33 @@ test("exported SDK builds five examples across four extension types outside the 
     theme: ["themes/bench-teal.json"],
     framing: [],
   };
-  for (const [name, files] of Object.entries(assets)) {
-    const output = join(root, name + ".zip");
-    const built = build(name, output);
+  const examples = join(sdk, "examples");
+  async function snapshot(project) {
+    const files = new Map();
+    for (const entry of await readdir(join(examples, project), {
+      recursive: true,
+      withFileTypes: true,
+    })) {
+      if (!entry.isFile()) continue;
+      const path = join(entry.parentPath, entry.name);
+      files.set(path, await readFile(path));
+    }
+    return files;
+  }
+  async function editTerminal(project, overwrite) {
+    const entry = join(examples, project, "main.ts");
+    const edited = (await readFile(entry, "utf8")).replace(
+      "Session identity required",
+      "Edited outside the workspace",
+    );
+    await writeFile(entry, edited);
+    assert.notEqual(overwrite().status, 0);
+    assert.equal(await readFile(entry, "utf8"), edited);
+  }
+  async function checkBuild(project, name) {
+    const files = assets[name];
+    const output = join(root, project + ".zip");
+    const built = build(project, output);
     assert.equal(built.status, 0, built.stdout + built.stderr);
     const zip = await JSZip.loadAsync(await readFile(output), {
       checkCRC32: true,
@@ -108,6 +128,11 @@ test("exported SDK builds five examples across four extension types outside the 
     const manifest = JSON.parse(
       await zip.file("manifest.json").async("string"),
     );
+    const integrity = JSON.parse(
+      await zip.file("integrity.json").async("string"),
+    );
+    assert.equal(integrity.id, manifest.id);
+    assert.equal(integrity.version, manifest.version);
     assert.deepEqual(
       Object.keys(zip.files).sort(),
       [
@@ -119,28 +144,73 @@ test("exported SDK builds five examples across four extension types outside the 
         ...files,
       ].sort(),
     );
-    const example = join(sdk, "examples/reference-" + name);
+    const example = join(examples, project);
     for (const path of ["manifest.json", "LICENSE", "NOTICE", ...files]) {
       const content = await zip.file(path).async("nodebuffer");
       if (path === "ui/view.js") assert.ok(content.length > 0);
       else assert.deepEqual(content, await readFile(join(example, path)));
     }
-    const entry = join(root, name + ".mjs");
+    const entry = join(root, project + ".mjs");
     await writeFile(entry, await zip.file(manifest.main).async("nodebuffer"));
-    await checkRegistration(entry, manifest);
+    await checkRegistration(entry, manifest, name);
+    return manifest;
   }
 
-  const existing = join(root, "terminal.zip");
+  await writeFile(
+    join(examples, "reference-terminal/local.txt"),
+    "not a template file",
+  );
+  const initial = (await readdir(examples)).sort();
+  for (const args of [
+    ["terminal", "../escape"],
+    ["terminal", "CON.test"],
+    ["terminal", "lab." + "x".repeat(124)],
+    ["chart", "lab.chart", "   "],
+    ["unknown", "lab.test"],
+    ["terminal", "swb.reference.terminal"],
+  ])
+    assert.notEqual(create(...args).status, 0, args.join(" "));
+  assert.deepEqual((await readdir(examples)).sort(), initial);
+  await assert.rejects(readdir(join(sdk, "escape")), { code: "ENOENT" });
+
+  for (const name of Object.keys(assets)) {
+    const template = "reference-" + name;
+    const before = await snapshot(template);
+    const id = "lab.demo." + name;
+    const display = name === "theme" ? [] : ["Lab " + name];
+    const created = create(name, id, ...display);
+    assert.equal(created.status, 0, created.stdout + created.stderr);
+    if (name === "terminal") {
+      await assert.rejects(readFile(join(examples, id, "local.txt")), {
+        code: "ENOENT",
+      });
+      await editTerminal(id, () => create(name, id));
+    }
+    const custom = await checkBuild(id, name);
+    assert.equal(custom.id, id);
+    assert.equal(custom.version, "0.1.0");
+    assert.equal(custom.displayName, display[0] ?? id);
+    assert.deepEqual(await snapshot(template), before);
+
+    if (name === "terminal") await editTerminal(template, () => exportKit(sdk));
+    const reference = await checkBuild(template, name);
+    assert.deepEqual(
+      custom.contributes,
+      JSON.parse(
+        JSON.stringify(reference.contributes).replaceAll(reference.id, id),
+      ),
+    );
+  }
+
+  const existing = join(root, "reference-terminal.zip");
   const original = await readFile(existing);
-  assert.notEqual(build("terminal", existing).status, 0);
+  assert.notEqual(build("reference-terminal", existing).status, 0);
   assert.deepEqual(await readFile(existing), original);
 
   const invalid = join(root, "invalid.zip");
-  await writeFile(
-    terminal,
-    edited + "\nexport const invalid: NodeRegister = 42;\n",
-  );
-  const rejected = build("terminal", invalid);
+  const terminal = join(examples, "reference-terminal/main.ts");
+  await appendFile(terminal, "\nexport const invalid: NodeRegister = 42;\n");
+  const rejected = build("reference-terminal", invalid);
   assert.notEqual(rejected.status, 0);
   assert.match(rejected.stdout + rejected.stderr, /NodeRegister|TS2322/);
   await assert.rejects(readFile(invalid), { code: "ENOENT" });
