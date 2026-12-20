@@ -16,9 +16,9 @@
 
 **当前复验。** 连接与键盘专项在 [Windows 和 Linux](https://github.com/YanChao001/serial-workbench/actions/runs/50623724298)（`7018e0aa`）、[Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/50625368553) 与 [Intel Mac](https://github.com/YanChao001/serial-workbench/actions/runs/50625861990)（`494c44ff`，修正命令编辑测试的光标定位）通过。各目标零重试完成 81 项连接、31 项键盘操作，生成 16 份自动无障碍报告。[Linux 换向预检](https://github.com/YanChao001/serial-workbench/actions/runs/50566838145)通过，LINE-09 已完成软件验收。
 
-以上预检只覆盖所选场景。市场翻页恢复、自建 BLE 连接、更新偏好保存和失败提示已在 Windows 无头浏览器复验。接续时用独立桌面复验读屏、音频与异缩放双屏，用全新 Windows 环境核对[断网实装和首次启动](./acceptance/release.md#安装与发行验收)。无线重连、真板烧录和仪器触发分别按设备实测。
+以上预检只覆盖所选场景。Windows 无头浏览器另已复验市场翻页恢复、自建 BLE 连接、断线重开时 TCP 监听与客户端地址隔离、图表按起始事件与样本数采样、设置保存失败后的键盘重试。接续时用独立桌面复验读屏、音频与异缩放双屏。无线重连、真板烧录和仪器触发分别按设备实测。
 
-**安装预检。** 候选 `b504a10d` 的[Windows 暂存](https://github.com/YanChao001/serial-workbench/actions/runs/50627574840)、[Debian](https://github.com/YanChao001/serial-workbench/actions/runs/50627580236)、[Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/50627585600)、[Intel Mac](https://github.com/YanChao001/serial-workbench/actions/runs/50627591019)使用未签名构建。接续时核对 `desktop-notices.json` 中的 Node 许可与平台材料，再查安装与参考包日志。Windows 暂存仍保留网络，全新系统断网实装单验。
+**安装预检。** 未签名候选 `b504a10d` 的[四目标安装材料](./acceptance/release.md#许可清单sec-06)与[八项参考测试](./acceptance/extensions.md#四类扩展验收auto-13)已复核。Debian 和两种 Mac 分断网、仅回环两组运行，Windows 只验证允许联网的 NSIS 暂存。下一步用同次构建的安装包、清单摘要和验收目录，在无 WebView2 的全新 Windows 上断网安装并首次启动。
 
 **四目标里程碑。** [候选 `681822cc`](https://github.com/YanChao001/serial-workbench/actions/runs/50511323836) 的四目标 Rust、原生桌面、前端、浏览器、IPC、Linux 签名插件后台与质量门禁通过。范围截至 #1069 与 #1064 的配对检查，后续提交按各自证据验收。DIAG-08 [离线 UART 波形](./acceptance/analysis.md#离线-uart-波形包diag-08)已通过软件验收。[XFER-01](./acceptance/transfer.md#xmodem-收发xfer-01) 的 Host 和原生桌面均已验收。
 
@@ -109,7 +109,7 @@
 
 ### 软件验收进展
 
-AUTO-13 [离线开发目录](../packages/plugin-sdk/README.md#导出离线开发目录)支持从五个模板[创建独立插件](../packages/plugin-sdk/offline.md)。原示例和自建项目共十个包通过[四目标仓库外构建](https://github.com/YanChao001/serial-workbench/actions/runs/50626362680)（`29463fd6`），含 BLE 两种写入模式及分片回显。[插件详情](./acceptance/extensions.md#扩展授权sec-07)按 ID 和归档摘要核对，卸载和跨窗换包后复验键盘焦点。[终端参考包](./acceptance/extensions.md#终端参考包验收)支持暂停显示后继续读取，待按新包复验原生和配对浏览器。[管道示例](../packages/plugin-sdk/README.md)已在 Windows 验证单文件入口与源码收发。[本地打包命令](../packages/plugin-sdk/README.md#打包本地插件)已用 HTTP 推送在[分平台候选](./acceptance/lan.md#单批-http-推送net-05)核对 Host 安装摘要。候选 `0b64d55a` 通过[四目标参考测试](./acceptance/extensions.md#四类扩展验收auto-13)，Windows 只验到 NSIS 暂存，断网实装仍待验。
+AUTO-13 [离线开发目录](../packages/plugin-sdk/README.md#导出离线开发目录)支持从五个模板[创建独立插件](../packages/plugin-sdk/offline.md)。原示例和自建项目共十个包通过[四目标仓库外构建](https://github.com/YanChao001/serial-workbench/actions/runs/50626362680)（`29463fd6`），含 BLE 两种写入模式及分片回显。[插件详情](./acceptance/extensions.md#扩展授权sec-07)按 ID 和归档摘要核对，卸载和跨窗换包后复验键盘焦点。[终端参考包](./acceptance/extensions.md#终端参考包验收)支持暂停显示后继续读取，待按新包复验原生和配对浏览器。[管道示例](../packages/plugin-sdk/README.md)已在 Windows 验证单文件入口与源码收发。[本地打包命令](../packages/plugin-sdk/README.md#打包本地插件)已用 HTTP 推送在[分平台候选](./acceptance/lan.md#单批-http-推送net-05)核对 Host 安装摘要。[自建图表](./acceptance/extensions.md#四类扩展验收auto-13)已验证窄窗键盘取样和跨段数据，导出沿用选定范围。
 
 SEC-09 [解析器资源隔离](./acceptance/desktop.md#任务线程与堆采样sec-09)已通过四目标软件验收。随插件生命周期变更回归心跳恢复、任务终态与录制连续性。
 
