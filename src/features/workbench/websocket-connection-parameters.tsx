@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { OpenParams } from "@serial-workbench/contracts";
 import { OptionsSelect } from "@/components/options-select";
+import { ConnectionForm } from "./connection-form";
 import { Button } from "@/components/ui/button";
 import { WorkbenchFileField } from "./workbench-file-field";
 import { Input } from "@/components/ui/input";
@@ -149,12 +150,11 @@ export function WebsocketConnectionParameters({
     },
   });
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (opening || certificateRequest.current) return;
+  function submit(form: HTMLFormElement) {
+    if (certificateRequest.current) return;
     setAttempted(true);
     if (!endpoint.role || invalid) {
-      const input = event.currentTarget.elements.namedItem(invalid ?? "");
+      const input = form.elements.namedItem(invalid ?? "");
       if (input instanceof HTMLInputElement) input.focus();
       return;
     }
@@ -258,7 +258,11 @@ export function WebsocketConnectionParameters({
   }
 
   return (
-    <form className="grid min-w-0 gap-3" aria-busy={busy} onSubmit={submit}>
+    <ConnectionForm
+      className="grid min-w-0 gap-3"
+      busy={busy}
+      onSubmit={submit}
+    >
       <div className="workbench-form-fields">
         <div className="workbench-form-row">
           <label htmlFor={id + "-role"}>{t("tcpConnection.role")}</label>
@@ -404,12 +408,12 @@ export function WebsocketConnectionParameters({
             {hostError}
           </p>
         ) : null}
-        <Button type="submit" disabled={busy} className="justify-self-end">
+        <Button type="submit" aria-disabled={busy} className="justify-self-end">
           {listening
             ? t(opening ? "tcpConnection.starting" : "tcpConnection.listen")
             : t(opening ? "tcpConnection.connecting" : "tcpConnection.connect")}
         </Button>
       </div>
-    </form>
+    </ConnectionForm>
   );
 }

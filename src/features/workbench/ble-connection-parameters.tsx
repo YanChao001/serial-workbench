@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import type { OpenParams } from "@serial-workbench/contracts";
 import { OptionsSelect } from "@/components/options-select";
+import { ConnectionForm } from "./connection-form";
 import { Button } from "@/components/ui/button";
 import { useHost } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
@@ -136,12 +137,11 @@ export function BleConnectionParameters({
     );
   }
   return (
-    <form
+    <ConnectionForm
       className="grid min-w-0 gap-2"
-      aria-busy={pending || opening}
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!valid || opening) return;
+      busy={pending || opening}
+      onSubmit={() => {
+        if (!valid) return;
         setSubmitted(true);
         onSubmit(params);
       }}
@@ -180,8 +180,10 @@ export function BleConnectionParameters({
         <Button
           type="button"
           variant="outline"
-          disabled={pending || opening || !connection}
+          disabled={!connection}
+          aria-disabled={pending || opening}
           onClick={() => {
+            if (pending || opening || !connection) return;
             setSubmitted(false);
             refresh((n) => n + 1);
           }}
@@ -191,11 +193,12 @@ export function BleConnectionParameters({
         <Button
           type="submit"
           aria-describedby={restored ? id : undefined}
-          disabled={!valid || opening}
+          disabled={!valid}
+          aria-disabled={opening || !valid}
         >
           {t(opening ? "workbench.opening" : "workbench.open")}
         </Button>
       </div>
-    </form>
+    </ConnectionForm>
   );
 }

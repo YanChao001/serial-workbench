@@ -1308,7 +1308,7 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
   const runtime = read(".github/workflows/runtime-preflight.yml");
   assert.ok(
     runtime.includes(
-      "(inputs.suite == 'all' && matrix.target == 'x86_64-apple-darwin')) && 45 || 25",
+      "(inputs.suite == 'all' && matrix.target == 'x86_64-apple-darwin')) && 45 || (inputs.suite == 'connection-presets' && matrix.target == 'x86_64-apple-darwin') && 35 || 25",
     ),
   );
   assert.match(job("runtime-preflight"), /if: inputs\.runtime_preflight/);
@@ -1923,6 +1923,8 @@ test("connection preflight checks reconnect identity and serializes components o
     "e2e/browser/plugins.spec.ts",
     "e2e/browser/workbench-command-search.spec.ts",
     "e2e/browser/ble-simulator.spec.ts",
+    "e2e/browser/mqtt-transport.spec.ts",
+    "e2e/browser/plugin-transport.spec.ts",
     "e2e/browser/composer-input.spec.ts",
     "e2e/browser/uart-waveform.spec.ts",
     "e2e/browser/update-notes.spec.ts",
@@ -1933,12 +1935,18 @@ test("connection preflight checks reconnect identity and serializes components o
   assert.ok(step.includes('tee "$output/keyboard.log"'));
   for (const name of [
     "BLE simulator binds UART B",
+    "narrow Chinese BLE",
+    "Enter in a will preserves lines",
+    "plugin connection sends only valid JSON",
+    "statistics drafts",
+    "installed package shows its own notice paths",
+    "market searches, cites ratings",
     "clearing a send draft",
     "imports measured VCD",
   ])
     assert.ok(step.includes(name), name);
-  assert.ok(step.includes("14 passed "));
-  assert.ok(step.includes("axe-*.json' | wc -l)\" -eq 14"));
+  assert.ok(step.includes("21 passed "));
+  assert.ok(step.includes("axe-*.json' | wc -l)\" -eq 16"));
   assert.ok(step.includes("component_options=(--maxWorkers=2)"));
   assert.match(
     step,

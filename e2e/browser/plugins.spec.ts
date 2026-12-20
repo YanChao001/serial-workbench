@@ -551,6 +551,11 @@ test("market searches, cites ratings, binds pagination and installs the selected
   await card.click();
   const terminal = page.getByRole("dialog", { name: "Serial Terminal Market" });
   await expect(terminal.getByText("4.25 / 5 (12)")).toBeVisible();
+  await terminal.evaluate(async (element) => {
+    await Promise.all(
+      element.getAnimations().map((animation) => animation.finished),
+    );
+  });
   const terminalBox = await terminal.boundingBox();
   await expect(
     terminal.getByText(publicKeySha256, { exact: false }),
@@ -1377,6 +1382,7 @@ test("installed package shows its own notice paths and dependency licenses befor
   ).toBe(true);
   await panel.scrollIntoViewIfNeeded();
   await dialog.screenshot({ path: info.outputPath("plugin-materials.png") });
+  await auditAccessibility(page, info, "package-declarations");
   const exportButton = { name: "Export package declarations", exact: true };
   await dialog.getByRole("button", exportButton).press("Enter");
   const savedExports = () =>

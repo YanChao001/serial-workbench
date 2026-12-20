@@ -1,6 +1,7 @@
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useId, useRef, useState } from "react";
 import type { OpenParams } from "@serial-workbench/contracts";
 import { OptionsSelect } from "@/components/options-select";
+import { ConnectionForm } from "./connection-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/providers/i18n";
@@ -93,9 +94,7 @@ export function TcpConnectionParameters({
     },
   });
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (opening) return;
+  function submit() {
     setAttempted(true);
     if (!hostValid) addressInput.current?.focus();
     else if (port === undefined) portInput.current?.focus();
@@ -103,13 +102,10 @@ export function TcpConnectionParameters({
   }
 
   return (
-    <form
+    <ConnectionForm
       className="grid min-w-0 gap-3"
-      aria-busy={opening}
+      busy={opening}
       onSubmit={submit}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" && event.repeat) event.preventDefault();
-      }}
     >
       <div className="grid min-w-0 gap-1.5">
         <label className="text-sm" htmlFor={id + "-role"}>
@@ -212,7 +208,6 @@ export function TcpConnectionParameters({
           {error}
         </p>
       ) : null}
-      {/* 等待时由 submit 阻止重复提交，保留键盘焦点以便失败后改址。 */}
       <Button
         type="submit"
         aria-disabled={opening}
@@ -221,6 +216,6 @@ export function TcpConnectionParameters({
       >
         {button}
       </Button>
-    </form>
+    </ConnectionForm>
   );
 }

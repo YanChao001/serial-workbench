@@ -1,7 +1,8 @@
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useId, useRef, useState } from "react";
 import type { OpenParams } from "@serial-workbench/contracts";
 import type { NodeRuntimePlatform } from "@/lib/generated/bindings";
 import { Input } from "@/components/ui/input";
+import { ConnectionForm } from "./connection-form";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
@@ -72,9 +73,7 @@ export function PipeConnectionParameters({
       setSubmitted(undefined);
     },
   });
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (opening) return;
+  function submit() {
     setAttempted(true);
     if (!valid) {
       field.current?.focus();
@@ -84,7 +83,11 @@ export function PipeConnectionParameters({
     onSubmit({ endpoint });
   }
   return (
-    <form className="grid min-w-0 gap-3" aria-busy={opening} onSubmit={submit}>
+    <ConnectionForm
+      className="grid min-w-0 gap-3"
+      busy={opening}
+      onSubmit={submit}
+    >
       <label htmlFor={id} className="text-sm">
         {t("pipeConnection.endpoint")}
       </label>
@@ -111,9 +114,13 @@ export function PipeConnectionParameters({
       >
         {issue ?? hint}
       </p>
-      <Button type="submit" disabled={opening} className="justify-self-end">
+      <Button
+        type="submit"
+        aria-disabled={opening}
+        className="justify-self-end"
+      >
         {t(opening ? "workbench.opening" : "workbench.open")}
       </Button>
-    </form>
+    </ConnectionForm>
   );
 }

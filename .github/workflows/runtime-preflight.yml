@@ -78,7 +78,7 @@ jobs:
     name: 运行时预检（${{ matrix.target }}）
     needs: plan
     runs-on: ${{ matrix.platform }}
-    timeout-minutes: ${{ (inputs.suite == 'windows-nsis-switch' || inputs.suite == 'windows-nsis-desktop-update' || inputs.suite == 'windows-nsis-wire-v1') && 75 || (endsWith(inputs.suite, '-offline-installer') || inputs.suite == 'windows-nsis-stage') && 50 || (inputs.suite == 'lan-addresses' || inputs.suite == 'host-signed-t06' || inputs.suite == 'macos-esptool-extension' || (inputs.suite == 'all' && matrix.target == 'x86_64-apple-darwin')) && 45 || 25 }}
+    timeout-minutes: ${{ (inputs.suite == 'windows-nsis-switch' || inputs.suite == 'windows-nsis-desktop-update' || inputs.suite == 'windows-nsis-wire-v1') && 75 || (endsWith(inputs.suite, '-offline-installer') || inputs.suite == 'windows-nsis-stage') && 50 || (inputs.suite == 'lan-addresses' || inputs.suite == 'host-signed-t06' || inputs.suite == 'macos-esptool-extension' || (inputs.suite == 'all' && matrix.target == 'x86_64-apple-darwin')) && 45 || (inputs.suite == 'connection-presets' && matrix.target == 'x86_64-apple-darwin') && 35 || 25 }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
@@ -409,10 +409,11 @@ jobs:
             e2e/browser/http-push.spec.ts e2e/browser/plugins.spec.ts \
             e2e/browser/composer-input.spec.ts e2e/browser/uart-waveform.spec.ts \
             e2e/browser/ble-simulator.spec.ts e2e/browser/update-notes.spec.ts e2e/browser/frontend-licenses.spec.ts \
-            -g 'compact keyboard search|window presets keep keyboard focus|stopping the wait for an accepted POST|plugin keyboard navigation|wireless TCP retries|BLE simulator binds UART B|clearing a send draft|imports measured VCD|refreshing a stalled update|offline frontend licenses' \
+            e2e/browser/mqtt-transport.spec.ts e2e/browser/plugin-transport.spec.ts \
+            -g 'compact keyboard search|window presets keep keyboard focus|stopping the wait for an accepted POST|plugin keyboard navigation|wireless TCP retries|BLE simulator binds UART B|clearing a send draft|imports measured VCD|refreshing a stalled update|offline frontend licenses|narrow Chinese BLE|Enter in a will preserves lines|plugin connection sends only valid JSON|statistics drafts|installed package shows its own notice paths|market searches, cites ratings' \
             --workers=1 --retries=0 --output="$output/keyboard" 2>&1 | tee "$output/keyboard.log"
-          grep -E '^[[:space:]]*14 passed ' "$output/keyboard.log"
-          test "$(find "$output/keyboard" -name 'axe-*.json' | wc -l)" -eq 14
+          grep -E '^[[:space:]]*21 passed ' "$output/keyboard.log"
+          test "$(find "$output/keyboard" -name 'axe-*.json' | wc -l)" -eq 16
       - name: 验证原始数据留存、过期恢复和独立录制
         if: inputs.suite == 'raw-retention'
         shell: bash

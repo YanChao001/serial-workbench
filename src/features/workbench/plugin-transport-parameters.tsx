@@ -1,5 +1,6 @@
-import { useId, useState, type FormEvent } from "react";
+import { useId, useState } from "react";
 import type { OpenParams } from "@serial-workbench/contracts";
+import { ConnectionForm } from "./connection-form";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { rpcJsonObject } from "@/lib/rpc-json";
@@ -30,9 +31,7 @@ export function PluginTransportParameters({
     discard: () => setText("{}"),
   });
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (opening) return;
+  function submit() {
     let params: NonNullable<OpenParams["transportParams"]>;
     try {
       const value: unknown = JSON.parse(text, (_key, part: unknown) => {
@@ -52,7 +51,11 @@ export function PluginTransportParameters({
 
   const problem = invalid ? labels.pluginTransportInvalid : error;
   return (
-    <form className="flex flex-col gap-3" onSubmit={submit}>
+    <ConnectionForm
+      className="flex flex-col gap-3"
+      busy={opening}
+      onSubmit={submit}
+    >
       <label className="text-sm font-medium wrap-anywhere" htmlFor={id}>
         {device}
       </label>
@@ -78,9 +81,9 @@ export function PluginTransportParameters({
           {problem}
         </p>
       )}
-      <Button type="submit" disabled={opening} className="self-end">
+      <Button type="submit" aria-disabled={opening} className="self-end">
         {opening ? labels.opening : labels.open}
       </Button>
-    </form>
+    </ConnectionForm>
   );
 }

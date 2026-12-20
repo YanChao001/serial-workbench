@@ -98,21 +98,37 @@ test("plugin connection sends only valid JSON objects and retains the draft on a
     await page.evaluate(() => window.workbenchFixture.connectRequests),
   ).toEqual([]);
 
-  const draft = '{"port": 43210}';
-  await parameters.fill(draft);
-  await connect.click();
-  await expect(dialog.getByRole("alert")).toHaveText(
-    en["nativeError.deviceBusy"],
-  );
+  const draft = '{\n"port": 43210}';
+  await parameters.fill("{");
+  await parameters.press("Enter");
+  await page.keyboard.insertText('"port": 43210}');
   await expect(parameters).toHaveValue(draft);
-  expect(
-    await page.evaluate(() => window.workbenchFixture.connectRequests),
-  ).toEqual([
+  const requests = () =>
+    page.evaluate(() => window.workbenchFixture.connectRequests);
+  expect(await requests()).toEqual([]);
+  await connect.focus();
+  try {
+    await page.keyboard.down("Enter");
+    await expect(dialog.getByRole("alert")).toHaveText(
+      en["nativeError.deviceBusy"],
+    );
+    await expect(connect).toBeFocused();
+    await page.keyboard.down("Enter");
+  } finally {
+    await page.keyboard.up("Enter");
+  }
+  await expect(parameters).toHaveValue(draft);
+  const first = await requests();
+  expect(first).toEqual([
     {
       deviceId: "device",
       params: expect.objectContaining({ transportParams: { port: 43210 } }),
     },
   ]);
+  await page.keyboard.press("Enter");
+  await expect.poll(requests).toEqual([...first, ...first]);
+  await expect(connect).toBeFocused();
+  await expect(parameters).toHaveValue(draft);
 
   await parameters.press("Escape");
   await page.getByRole("button", { name: en["lifecycle.discard"] }).click();
