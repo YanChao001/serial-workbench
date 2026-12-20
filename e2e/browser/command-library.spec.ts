@@ -1386,7 +1386,19 @@ test("predefined commands expand variables before send and preserve the selected
     .poll(() => page.evaluate(() => window.workbenchFixture.sentBytes))
     .toEqual([expected.toString("base64")]);
 
-  await restore.click();
+  async function restoreEnding(button: typeof restore, key: "Enter" | "Space") {
+    await draft.focus();
+    await draft.press("Home");
+    await draft.press("Shift+ArrowRight");
+    const before = await draft.inputValue();
+    await button.press(key);
+    await expect(button).toHaveCount(0);
+    await expect(draft).toBeFocused();
+    await expect(draft).toHaveValue(before);
+    await expect(draft).toHaveJSProperty("selectionStart", 0);
+    await expect(draft).toHaveJSProperty("selectionEnd", 1);
+  }
+  await restoreEnding(restore, "Enter");
   await expect(
     sender.getByText("Command line ending CRLF", { exact: true }),
   ).toHaveCount(0);
@@ -1454,12 +1466,13 @@ test("predefined commands expand variables before send and preserve the selected
   await expect(endings).toHaveText("LF");
   await page.getByRole("tab").first().click();
   await expect(draft).toHaveValue("41 42");
-  await sender
-    .getByRole("button", {
+  await restoreEnding(
+    sender.getByRole("button", {
       name: "Restore send line ending (Custom line ending (HEX))",
       exact: true,
-    })
-    .click();
+    }),
+    "Space",
+  );
   await configureEnding.click();
   await expect(suffix).toHaveValue("21");
   await suffix.press("Escape");
