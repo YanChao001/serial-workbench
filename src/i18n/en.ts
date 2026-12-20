@@ -2975,6 +2975,8 @@ export const en = {
   "workbench.uart.noAnomalies":
     "No frame errors, BREAKs or glitches in this channel for this segment.",
   "workbench.uart.noEvents": "No UART frames or line events in this channel.",
+  "workbench.uart.previous": "Previous segment",
+  "workbench.uart.segment": "Segment {count}",
   "workbench.uart.next": "Next segment",
   "workbench.uart.frame": "Frame",
   "workbench.uart.glitch": "Glitch",

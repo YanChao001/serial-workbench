@@ -345,7 +345,7 @@ test("imports measured CSV and shows overlapping RX and TX on the same source ti
   expect(calls[1]?.params).toMatchObject({ rx: "RX", tx: "TX" });
 });
 
-test("imports measured VCD and follows the exact continuation after 48 parity-checked frames", async ({
+test("imports measured VCD and preserves alignment when paging through parity-checked frames", async ({
   page,
 }) => {
   const [capture] = measuredCaptureInputs(
@@ -375,6 +375,24 @@ test("imports measured VCD and follows the exact continuation after 48 parity-ch
   ).toBeVisible();
   await expect(firstFrame.getByText("0 @ 1313", { exact: true })).toBeVisible();
 
+  await firstFrame
+    .getByRole("button", { name: /Set start as A/ })
+    .press("Enter");
+  const field = (name: string) =>
+    dialog.getByRole("textbox", { name, exact: true });
+  await field("Clock ID").fill("host-1");
+  await field("Serial ns A").fill("1270000");
+  await field("Tick B").fill("2225");
+  await field("Serial ns B").fill("2225000");
+  const lookup = field("Locate serial time (ns)");
+  await lookup.fill("1270000");
+  const hit = tx.locator('li[aria-current="true"]');
+  await expect(hit).toContainText("1270–2225");
+
+  const previous = dialog.getByRole("button", {
+    name: "Previous segment",
+    exact: true,
+  });
   const next = dialog.getByRole("button", {
     name: "Next segment",
     exact: true,
@@ -385,22 +403,41 @@ test("imports measured VCD and follows the exact continuation after 48 parity-ch
   await filter.click();
   await expect(filter).toHaveAccessibleDescription("Anomalies: 0 of 48 events");
   await expect(tx.locator("summary")).toHaveCount(0);
-  await next.click();
+  await expect(previous).toHaveAttribute("aria-disabled", "true");
+  await previous.press("Enter");
+  await next.press("Enter");
   await expect(filter).toHaveAccessibleDescription("Anomalies: 0 of 8 events");
+  await expect(next).toBeFocused();
+  await expect(next).toHaveAttribute("aria-disabled", "true");
+  await next.dispatchEvent("click");
   await expect(filter).toBeChecked();
   await filter.click();
   await expect(tx.locator("summary")).toHaveCount(8);
   await expect(tx.locator("summary").last()).toContainText("0x0A");
-  await expect(next).toHaveCount(0);
+  await previous.press("Enter");
+  await expect(tx.locator("summary")).toHaveCount(48);
+  await expect(previous).toBeFocused();
+  await expect(lookup).toHaveValue("1270000");
+  await expect(hit).toContainText("1270–2225");
+  await expect(firstFrame.locator("summary")).toContainText(
+    "≈ 1270000 ns · host-1",
+  );
+  await next.press("Enter");
+  await expect(tx.locator("summary")).toHaveCount(8);
+  await expect(next).toBeFocused();
+  await next.scrollIntoViewIfNeeded();
+  await dialog.screenshot({
+    path: test.info().outputPath("uart-segments.png"),
+  });
   expect(calls.map(({ params }) => params.txAfter)).toEqual([
     undefined,
     undefined,
     expect.stringMatching(/^\d+$/),
+    undefined,
+    calls[2]?.params.txAfter,
   ]);
-  expect(calls.slice(1).map(({ params }) => params.uart)).toEqual([
-    expect.objectContaining({ parity: "even" }),
-    expect.objectContaining({ parity: "even" }),
-  ]);
+  for (const { params } of calls.slice(1))
+    expect(params.uart).toMatchObject({ parity: "even" });
   const firstRemainingRange = await tx
     .locator("summary span")
     .nth(1)
