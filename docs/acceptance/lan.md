@@ -85,6 +85,8 @@ serial-workbench-cli --profile <绝对目录> revoke --params-json http-push-rev
 
 6. 从 0.6.0 起可填「结束事件序号（不含，可选）」。起始为 1、结束为 3 时只处理事件 1 和 2。后续事件即使已经到达，也不得进入本批。空页扫描到边界或成功提交到边界后停止预览，修改范围清除确认。留空沿用原行为。旧包未声明该参数时隐藏结束序号，仍可按原方式推送。
 
+**发送前核对。** 在「预览本批」按回车，核对摘要中的接收端、事件范围和发送权限。等待读取期间切到其他控件，结果到达时保留焦点。放弃后应回到预览按钮，游标不变。预览期间撤回发送权，应清除勾选并禁用发送，重授后仍须再次确认。更换地址或会话后旧结果失效。权限状态只反映 Host 对当前批次的授权，不代表接收端可用或已经送达。
+
 运行 `node --test scripts/http-push.test.mjs`，用实际回环 HTTP 服务核对重试、重定向、取消和重复请求。运行 `pnpm test:ui e2e/browser/http-push.spec.ts --workers=1`，以模拟 Host 核对授权与撤销参数导出、来源绑定、逐批确认、跨页查找、停止后重启和成功及失败游标。接纳前权限拒绝不新增提交记录，已接纳但无法核实结果则保留未知回执。
 
 **SDK 本地包。** [候选 `67fa30f9`](https://github.com/YanChao001/serial-workbench/actions/runs/50493706862) 在 Windows x64、Apple Silicon 和 Intel Mac 上安装 SDK 生成的 ZIP，回执摘要与归档一致。三目标均验证 503 后重试正文和幂等键不变，429 后不再提交。Linux 准备固定运行时遇到 Ubuntu 旧包 404，未执行该候选的联测。[修复候选 `5268bd7b`](https://github.com/YanChao001/serial-workbench/actions/runs/50494795310/job/155805190695) 改从 Ubuntu 官方快照获取相同材料，签名索引和摘要不变。Linux 通过同一 ZIP 安装与 HTTP 联测。两次候选在各自通过的平台均记录两条 `mqtt bridge stream_received=20011 reverse=1 stopped=true stream_eof=true mqtt_open=true`。
@@ -94,6 +96,7 @@ serial-workbench-cli --profile <绝对目录> revoke --params-json http-push-rev
 [0.6.1 的 Windows 受控复验](https://github.com/YanChao001/serial-workbench/pull/1119)先由脚本设备向独立 Host 注入两条空报文和一条非空尾标。以尾标序号为结束边界，确认未授权时不能提交，授权后接收端只收到两条同偏移的空报文。核对正文摘要及 204 后的游标。此场景不涉及物理设备或 MQTT、UDP 适配器。另启 Host 验证以下回显流程。
 
 - 安装后撤回 Host 级内容读取。确认未授权会话不能预览，授予该会话的 `content.read` 后再测。生成 Virtual Echo 合成回显后撤回写权限，通过同一条 Raw 连接核对数据和结果。
+- 对以下地址、会话及授权组合先调用 `action.check`，权限不足应返回 `allowed: false`，正确授权返回 `true`。只查不提交，接收端请求计数不变，执行时重新核对。
 - 取得读取权后，改动预览路径应被拒绝。对正确地址预览后撤回读取权，提交应被拒绝。仅恢复读取权仍不能发送。另授予该接收端的 `http.push` 后，改动提交路径仍应返回 `PERMISSION_DENIED`。
 - 向原地址发送，接收端依次返回 503、204。核对只收到两个正文和幂等键完全一致的 POST，解码后恰为 `SWB-HTTP-test`，成功游标与预览末端一致。撤销发送权，确认提交被拒绝而预览仍返回相同批次。重新授予发送权，再提交原批次，让服务返回 429 和 60 秒等待。重新预览后再次提交应为零次尝试，服务总共只收到三次请求。
 - 实际服务的目标授权、凭据引用、签名安装和积压策略另验。

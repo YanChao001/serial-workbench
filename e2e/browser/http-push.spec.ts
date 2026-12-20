@@ -485,6 +485,81 @@ test("the exclusive end bounds the preview and stops the cursor after delivery",
   expect(await pushCalls(page)).toHaveLength(3);
 });
 
+test("keyboard preview and discard return focus without stealing it after a delayed read", async ({
+  page,
+}) => {
+  const panel = await openPush(page, "en");
+  const url = "http://127.0.0.1:8765/rx";
+  await panel.getByLabel("HTTP endpoint").fill(url);
+  const preview = panel.getByRole("button", { name: "Preview batch" });
+  const summary = panel.getByRole("group", { name: "Batch preview" });
+  const discard = panel.getByRole("button", { name: "Discard preview" });
+  const consent = panel.getByRole("checkbox");
+  const send = panel.getByRole("button", { name: "Send RX batch" });
+  await preview.press("Enter");
+  await expect(summary).toBeFocused();
+  await expect(summary).toContainText(url);
+  await expect(summary).toContainText("Events [1, 3)");
+  await expect(summary).toContainText("Permission check passed");
+  await summary.screenshot({
+    path: test.info().outputPath("batch-preview.png"),
+  });
+  await expect(send).toBeDisabled();
+  await page.keyboard.press("Tab");
+  await expect(discard).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(consent).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(send).toBeEnabled();
+  await page.keyboard.press("Shift+Tab");
+  await expect(discard).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(preview).toBeFocused();
+  await expect(panel.getByLabel("First event")).toHaveValue("1");
+  await expect(consent).not.toBeChecked();
+  await expect(send).toBeDisabled();
+
+  await page.evaluate(() => window.workbenchFixture.holdNextFraming());
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => window.workbenchFixture.lastFramingOperation()?.state,
+      ),
+    )
+    .toBe("running");
+  const history = panel.getByRole("button", {
+    name: "Open submission history (JSON)",
+  });
+  await history.focus();
+  await expect(history).toBeFocused();
+  await page.evaluate((file) => {
+    const fixture = window.workbenchFixture;
+    const op = fixture.lastFramingOperation()!;
+    file.fileRef.id = op.operationId;
+    fixture.emitPeerOperations(
+      [
+        {
+          ...op,
+          revision: String(BigInt(op.revision) + 1n),
+          state: "succeeded",
+          settledAt: op.acceptedAt,
+          result: { kind: "reference", value: { resultRef: file.fileRef } },
+        },
+      ],
+      file,
+    );
+  }, receipt("preview"));
+  await expect(summary).toBeVisible();
+  await expect(history).toBeFocused();
+  await expect(consent).not.toBeChecked();
+  await expect(send).toBeDisabled();
+  expect((await pushCalls(page)).map((call) => call.actionId)).toEqual([
+    previewId,
+    previewId,
+  ]);
+});
+
 test("editing the first event invalidates the preview even if restored", async ({
   page,
 }) => {

@@ -4963,6 +4963,14 @@ export const en = {
   "httpPush.stopped": "Preview stopped. First event unchanged.",
   "httpPush.limit": "No RX found yet. Preview again from event {next}.",
   "httpPush.skipped": "Skipped events [{start}, {end}) with no RX data.",
+  "httpPush.summary": "Batch preview",
+  "httpPush.checkDenied":
+    "Sending denied. Check session read access and receiver permission.",
+  "httpPush.allowed":
+    "Permission check passed. The Host will check again when you send.",
+  "httpPush.checkFailed":
+    "Permission check unavailable. The Host will check when you send.",
+  "httpPush.checking": "Checking send permission…",
   "httpPush.preview": "Preview batch",
   "httpPush.discard": "Discard preview",
   "httpPush.range": "Events [{start}, {end}) · RX events: {count} · {bytes} B",

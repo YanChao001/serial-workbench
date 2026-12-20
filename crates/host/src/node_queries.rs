@@ -35,9 +35,18 @@ impl QueryAuthority {
         authority.check()?;
         Ok(authority)
     }
-    pub(super) fn bind_http_receiver(&mut self, receiver: Target) -> HostResult<()> {
-        self.http_receiver = Some(receiver);
-        self.check()
+    // 预检和派发都基于规范化参数。预览核对地址，发送还要求接收端授权。
+    pub(super) fn bind_http_receiver(&mut self, params: &JsonObject) -> HostResult<()> {
+        if let Some(receiver) = super::node_actions::http_push::authorize(
+            self.binding.package().as_str(),
+            self.binding.spec().action_id.as_str(),
+            &self.target,
+            params,
+        )? {
+            self.http_receiver = Some(receiver);
+            self.check()?;
+        }
+        Ok(())
     }
     pub(super) fn check(&self) -> HostResult<()> {
         self.checked_source().map(|_| ())
@@ -276,14 +285,16 @@ impl Host {
             };
             host.extension_identity(&actor, &query)?;
             let authorization =
-                QueryAuthority::new(host.clone(), actor, target.clone(), binding.clone());
+                QueryAuthority::new(host.clone(), actor, target.clone(), binding.clone()).and_then(
+                    |mut authority| {
+                        query.params = binding.normalize_parameters(&query.params)?;
+                        binding.validate_check(&query)?;
+                        authority.bind_http_receiver(&query.params)?;
+                        authority.check()
+                    },
+                );
             let allowed = match authorization {
-                Ok(authority) => {
-                    query.params = binding.normalize_parameters(&query.params)?;
-                    binding.validate_check(&query)?;
-                    authority.check()?;
-                    true
-                }
+                Ok(()) => true,
                 Err(error) if error.code == "PERMISSION_DENIED" => false,
                 Err(error) => return Err(error),
             };
