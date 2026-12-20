@@ -1,3 +1,4 @@
+import { sha256Hex } from "@/lib/sha256";
 import type {
   CaptureRecord,
   FileReadParams,
@@ -84,11 +85,8 @@ export async function readVerifiedFile(
     bytes.set(binary, offset);
     offset = next;
   } while (offset < bytes.length);
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  const fingerprint = await sha256Hex(bytes);
   signal?.throwIfAborted();
-  const fingerprint = Array.from(digest, (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join("");
   if (fingerprint !== metadata.fingerprint)
     throw new ContractValidationError("File result hash changed");
   return bytes;

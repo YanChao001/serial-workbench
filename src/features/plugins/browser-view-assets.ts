@@ -5,7 +5,7 @@ import {
 } from "@serial-workbench/contracts";
 import { base64ToBytes } from "@/lib/base64";
 import type { HostConnection } from "@/lib/host-client";
-import { sha256Hex } from "./node-management";
+import { sha256Hex } from "@/lib/sha256";
 
 const chunkBytes = 32 * 1024;
 const maxAssetBytes = 8 * 1024 * 1024;

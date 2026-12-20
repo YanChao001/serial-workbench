@@ -12,7 +12,7 @@ import type { HostContextValue } from "@/providers/host-context";
 import HttpPush from "./http-push";
 import { isTauri, saveTextExport } from "@/lib/tauri";
 import { readAnalysisReport } from "./analysis-report";
-import { sha256Hex } from "./node-management";
+import { sha256Hex } from "@/lib/sha256";
 
 import {
   httpPushAction,
@@ -20,7 +20,7 @@ import {
 } from "../../../packages/plugin-sdk/examples/reference-http-push/endpoint.ts";
 
 vi.mock("./analysis-report", () => ({ readAnalysisReport: vi.fn() }));
-vi.mock("./node-management", () => ({ sha256Hex: vi.fn() }));
+vi.mock("@/lib/sha256", () => ({ sha256Hex: vi.fn() }));
 vi.mock("@/lib/tauri", () => ({ isTauri: vi.fn(), saveTextExport: vi.fn() }));
 let sessions = [session("first")];
 const rawRequest = vi.fn();

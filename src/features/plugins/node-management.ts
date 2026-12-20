@@ -1,3 +1,4 @@
+import { sha256Hex } from "@/lib/sha256";
 import {
   ContractValidationError,
   validateNodePackageInstallation,
@@ -82,13 +83,6 @@ type PackageIdentity = Pick<
   NodePackageDetailsReadParams,
   "id" | "archiveSha256" | "expectedRevision"
 >;
-
-export async function sha256Hex(bytes: Uint8Array<ArrayBuffer>) {
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return Array.from(new Uint8Array(digest), (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join("");
-}
 
 export async function readNodeInstallation(
   identity: PackageIdentity,
