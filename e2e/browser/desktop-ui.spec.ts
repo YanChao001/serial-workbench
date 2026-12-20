@@ -2233,6 +2233,56 @@ for (const [language, t, command] of [
   });
 }
 
+test("returning to cached settings waits for the current display before applying a window preset", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { language: "en" });
+  await page.goto("./#/settings?section=desktop");
+  const group = page.getByRole("group", { name: "Window size" });
+  const large = group.getByRole("button", { name: /^Comfortable 1280/ });
+  await expect(large).toBeEnabled();
+  await page.evaluate(() => {
+    location.hash = "#/";
+  });
+  await expect(
+    page.getByRole("button", { name: "Open Virtual serial", exact: true }),
+  ).toBeVisible();
+  await page.evaluate(() => {
+    const ready = new Promise<void>((resolve) =>
+      window.addEventListener("display-ready", () => resolve(), { once: true }),
+    );
+    window.workbenchFixture.readWindowGeometry = async (geometry) => {
+      await ready;
+      return {
+        ...geometry,
+        width: 1000,
+        height: 700,
+        maxWidth: 1000,
+        maxHeight: 700,
+      };
+    };
+    location.hash = "#/settings?section=desktop";
+  });
+  await expect(group).toBeVisible();
+  await expect(group).toHaveAttribute("aria-busy", "true");
+  await expect(large).toBeDisabled();
+  await large.focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Space");
+  await page.evaluate(() => window.dispatchEvent(new Event("display-ready")));
+  await expect(group).toHaveAttribute("aria-busy", "false");
+  await expect(large).toBeDisabled();
+  await expect(
+    group.getByRole("button", { name: /^Compact 960/ }),
+  ).toBeEnabled();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.unexpectedCommands),
+  ).toEqual([]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("window presets keep keyboard focus and reject writes while rechecking the display", async ({
   page,
 }, testInfo) => {

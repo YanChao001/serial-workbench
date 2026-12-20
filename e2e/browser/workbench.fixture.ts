@@ -315,6 +315,7 @@ export type WorkbenchFixture = {
   }[];
   backgroundRuleAlerts: string[];
   backgroundRuleAlertResult: import("../../src/lib/tauri").BackgroundAlertResult;
+  readWindowGeometry?: (geometry: WindowGeometry) => Promise<WindowGeometry>;
   holdBackgroundRuleAlert: boolean;
   releaseBackgroundRuleAlert: () => void;
   automationCursorPosition: string;
@@ -6500,7 +6501,9 @@ export async function seedWorkbenchFixture(
               }
               return fixture.backgroundRuleAlertResult;
             case "get_window_geometry":
-              return windowGeometry;
+              return (
+                fixture.readWindowGeometry?.(windowGeometry) ?? windowGeometry
+              );
             case "recovery_status":
               return {
                 active: false,

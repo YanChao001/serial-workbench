@@ -1,3 +1,4 @@
+import { Activity } from "react";
 import { STORAGE_KEY } from "@/lib/settings-model";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -1061,6 +1062,86 @@ describe("设置页", () => {
       expect(desktop.resetWindowGeometry).toHaveBeenCalledTimes(
         operation === "reset" ? 1 : 0,
       );
+    },
+  );
+
+  it.each(["空闲", "写入", "监听失败"])(
+    "%s时隐藏设置，返回后等新屏范围再启用尺寸档位",
+    async (phase) => {
+      vi.mocked(desktop.isTauri).mockReturnValue(true);
+      const page = (mode: "visible" | "hidden") => (
+        <Activity mode={mode}>
+          <SettingsView />
+        </Activity>
+      );
+      const watchFailed = phase === "监听失败";
+      if (watchFailed)
+        vi.mocked(desktop.onWindowMoved).mockRejectedValueOnce(
+          new Error("move"),
+        );
+      const { rerender } = render(page("visible"));
+      await screen.findByText(
+        watchFailed
+          ? "无法跟踪窗口移动或缩放，请重试。"
+          : "当前尺寸 1120 × 740",
+      );
+      const presets = () =>
+        within(screen.getByRole("group", { name: "窗口大小" }));
+      const large = () => presets().getByRole("button", { name: /^舒适 1280/ });
+      const compact = () =>
+        presets().getByRole("button", { name: /^紧凑 960/ });
+      let finishWrite!: (value: desktop.WindowGeometry) => void;
+      if (phase === "写入") {
+        vi.mocked(desktop.setWindowSize).mockReturnValueOnce(
+          new Promise((resolve) => {
+            finishWrite = resolve;
+          }),
+        );
+        fireEvent.click(large());
+        expect(desktop.setWindowSize).toHaveBeenCalledOnce();
+      }
+      rerender(page("hidden"));
+      if (phase === "写入")
+        await act(async () =>
+          finishWrite({ ...geometry, width: 1280, height: 800 }),
+        );
+      let finishRead!: (value: desktop.WindowGeometry) => void;
+      vi.mocked(desktop.getWindowGeometry).mockReturnValueOnce(
+        new Promise((resolve) => {
+          finishRead = resolve;
+        }),
+      );
+      rerender(page("visible"));
+      await waitFor(() =>
+        expect(desktop.getWindowGeometry).toHaveBeenCalledTimes(
+          watchFailed ? 1 : 2,
+        ),
+      );
+      fireEvent.click(large());
+      expect(desktop.setWindowSize).toHaveBeenCalledTimes(
+        phase === "写入" ? 1 : 0,
+      );
+      await act(async () =>
+        finishRead({
+          ...geometry,
+          width: 1000,
+          height: 700,
+          maxWidth: 1000,
+          maxHeight: 700,
+        }),
+      );
+      expect(large()).toBeDisabled();
+      expect(compact()).toBeEnabled();
+      vi.mocked(desktop.setWindowSize).mockResolvedValueOnce({
+        ...geometry,
+        width: 960,
+        height: 640,
+        maxWidth: 1000,
+        maxHeight: 700,
+      });
+      await act(async () => fireEvent.click(compact()));
+      expect(desktop.setWindowSize).toHaveBeenLastCalledWith(960, 640);
+      expect(compact()).toHaveAttribute("aria-pressed", "true");
     },
   );
 
