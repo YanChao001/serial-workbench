@@ -551,6 +551,11 @@ test("market searches, cites ratings, binds pagination and installs the selected
   await card.click();
   const terminal = page.getByRole("dialog", { name: "Serial Terminal Market" });
   await expect(terminal.getByText("4.25 / 5 (12)")).toBeVisible();
+  await terminal.evaluate(async (element) => {
+    await Promise.all(
+      element.getAnimations().map((animation) => animation.finished),
+    );
+  });
   const terminalBox = await terminal.boundingBox();
   await expect(
     terminal.getByText(publicKeySha256, { exact: false }),

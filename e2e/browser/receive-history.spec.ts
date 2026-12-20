@@ -2993,15 +2993,11 @@ for (const sample of [
       path: info.outputPath("receive-retention-options.png"),
     });
   });
-async function moveFocus(
-  page: Page,
-  target: Locator,
-  key: "Tab" | "ArrowDown" = "Tab",
-) {
+async function moveFocus(page: Page, target: Locator) {
   await expect(target).toBeVisible();
   for (let i = 0; i < 40; i++) {
     if (await target.evaluate((el) => el === document.activeElement)) break;
-    await page.keyboard.press(key);
+    await page.keyboard.press("Tab");
   }
   await expect(target).toBeFocused();
   await expect(target).toBeInViewport({ ratio: 1 });
@@ -3039,7 +3035,18 @@ test.describe("compact keyboard search", () => {
       await page.keyboard.press("ArrowDown");
       const guide = t["workbench.tools.diagnostics"];
       const item = page.getByRole("menuitem", { name: guide, exact: true });
-      await moveFocus(page, item, "ArrowDown");
+      const entries = page
+        .getByRole("menu")
+        .getByRole("menuitem", { disabled: false });
+      await expect(entries.first()).toBeFocused();
+      const count = await entries.count();
+      for (let i = 1; i < count; i++) {
+        if (await item.evaluate((el) => el === document.activeElement)) break;
+        await page.keyboard.press("ArrowDown");
+        await expect(entries.nth(i)).toBeFocused();
+      }
+      await expect(item).toBeFocused();
+      await expect(item).toBeInViewport({ ratio: 1 });
       await page.keyboard.press("Enter");
       const dialog = page.getByRole("dialog", { name: guide });
       await expect(dialog).toContainText("Virtual serial");
