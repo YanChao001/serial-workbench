@@ -15,6 +15,7 @@ afterEach(() => {
   cleanup();
   vi.resetAllMocks();
   sessions = [session("first"), session("second")];
+  devices = [];
 });
 
 const packageId = "swb.reference.chart";
@@ -31,6 +32,7 @@ const waitForOperation = vi.fn((accepted: unknown, _signal: AbortSignal) =>
   Promise.resolve(accepted),
 );
 let sessions = [session("first"), session("second")];
+let devices: { deviceId: string; hostId: string; systemName: string }[] = [];
 
 vi.mock("@/lib/tauri", () => ({
   hostSaveChartArtifact: (...args: unknown[]) => saveChart(...args),
@@ -48,7 +50,7 @@ vi.mock("@/providers/host-context", () => ({
         },
       ],
       sessions,
-      devices: [],
+      devices,
     },
     invoke,
     checkAction,
@@ -117,16 +119,72 @@ function mountChart() {
   );
   const { rerender, unmount } = render(chart());
   const open = screen.getByRole("button", { name: "plugins.openView" });
-  async function choose(index: number) {
+  async function choose(id: string) {
     await user.click(screen.getByRole("combobox"));
     await user.click(
       screen.getByRole("option", {
-        name: `plugins.viewSessionNumber ${index}`,
+        name: `device · ${id} / 1`,
       }),
     );
   }
   return { user, open, choose, rerender: () => rerender(chart()), unmount };
 }
+
+it("keeps same-name sources distinguishable through reordering and directory loss", async () => {
+  devices = ["lab-a", "lab-b"].map((deviceId) => ({
+    deviceId,
+    hostId: "host",
+    systemName: "Bench",
+  }));
+  sessions = sessions.map((s, i) => ({ ...s, deviceId: devices[i]!.deviceId }));
+  const { user, open, rerender } = mountChart();
+  const select = screen.getByRole("combobox");
+  await user.click(select);
+  expect(
+    screen.getByRole("option", { name: "Bench · lab-a · first / 1" }),
+  ).toBeVisible();
+  await user.click(
+    screen.getByRole("option", { name: "Bench · lab-b · second / 1" }),
+  );
+  sessions = [...sessions].reverse();
+  devices = [...devices].reverse();
+  rerender();
+  expect(select).toHaveTextContent("Bench · lab-b · second / 1");
+  devices = [];
+  rerender();
+  expect(select).toHaveTextContent("lab-b · second / 1");
+  invoke.mockResolvedValue(sample("second"));
+  await user.click(open);
+  expect(invoke.mock.calls[0]?.[0].target).toMatchObject({
+    sessionId: "second",
+    sessionEpoch: "1",
+  });
+});
+
+it("pins the edited window when a peer opens and requires a choice after replacement", async () => {
+  samplingSchema = chartManifest.contributes.parsers[0]!.inputSchema;
+  sessions = [session("first")];
+  const { user, open, rerender } = mountChart();
+  const start = screen.getByLabelText("plugins.chartStart");
+  await user.clear(start);
+  await user.type(start, "91");
+  sessions = [session("second"), session("first")];
+  rerender();
+  expect(start).toHaveValue("91");
+  expect(open).toBeEnabled();
+  sessions = [session("second")];
+  rerender();
+  expect(open).toBeDisabled();
+  expect(start).toBeDisabled();
+  sessions = [{ ...session("first"), sessionEpoch: "2" }];
+  rerender();
+  expect(open).toBeDisabled();
+  await user.click(screen.getByRole("combobox"));
+  await user.click(screen.getByRole("option", { name: "device · first / 2" }));
+  expect(start).toHaveValue("1");
+  expect(open).toBeEnabled();
+  expect(invoke).not.toHaveBeenCalled();
+});
 
 it("uses the declared sample window, validates it and reuses only identical requests", async () => {
   samplingSchema = chartManifest.contributes.parsers[0]!.inputSchema;
@@ -235,7 +293,7 @@ it.each(["allowed", "retired"])(
 it("retires only the old session's view after a new epoch opens", async () => {
   invoke.mockResolvedValue(sample("first"));
   const { user, open, choose, rerender } = mountChart();
-  await choose(1);
+  await choose("first");
   await user.click(open);
   const view = await screen.findByRole("button", {
     name: "Close sampling-first-1",
@@ -243,9 +301,7 @@ it("retires only the old session's view after a new epoch opens", async () => {
   sessions = [session("first"), { ...session("second"), sessionEpoch: "2" }];
   rerender();
   expect(view).toBeVisible();
-  expect(screen.getByRole("combobox")).toHaveTextContent(
-    "plugins.viewSessionNumber 1",
-  );
+  expect(screen.getByRole("combobox")).toHaveTextContent("device · first / 1");
   sessions = sessions.map((item) => ({ ...item, sessionEpoch: "2" }));
   rerender();
   expect(view).not.toBeInTheDocument();
@@ -287,17 +343,17 @@ it("reuses each open session's chart after switching and after transient view pr
   );
   checkAction.mockResolvedValue({ allowed: true });
   const { user, open, choose } = mountChart();
-  await choose(1);
+  await choose("first");
   await user.click(open);
   await user.click(
     await screen.findByRole("button", { name: "Close sampling-first-1" }),
   );
-  await choose(2);
+  await choose("second");
   await user.click(open);
   await user.click(
     await screen.findByRole("button", { name: "Close sampling-second-1" }),
   );
-  await choose(1);
+  await choose("first");
 
   checkAction.mockRejectedValueOnce(
     new HostRequestError({
@@ -344,9 +400,7 @@ it("saves the settled CSV artifact from the selected session without opening a c
   const save = screen.getByRole("button", { name: "plugins.exportChartCsv" });
   expect(save).toBeDisabled();
   await user.click(screen.getByRole("combobox"));
-  await user.click(
-    screen.getByRole("option", { name: "plugins.viewSessionNumber 2" }),
-  );
+  await user.click(screen.getByRole("option", { name: "device · second / 1" }));
   const start = screen.getByLabelText("plugins.chartStart");
   await user.clear(start);
   expect(save).toBeDisabled();

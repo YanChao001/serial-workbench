@@ -1,21 +1,13 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ContractValidationError } from "@serial-workbench/contracts";
-import type {
-  NodePackageView,
-  SessionSnapshot,
-} from "@serial-workbench/contracts";
+import type { NodePackageView } from "@serial-workbench/contracts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { isRecord } from "@/lib/settings-model";
 import { parseU64 } from "@/lib/u64";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { PluginSessionSelect } from "./plugin-session-select";
+import { usePluginSessions } from "./use-plugin-sessions";
 import { PluginNotice } from "./plugin-error";
 import { BrowserPluginView, type BrowserViewOpen } from "./browser-plugin-view";
 import {
@@ -73,10 +65,6 @@ function retiredFeed(reason: unknown) {
   );
 }
 
-function sessionKey(session: SessionSnapshot) {
-  return JSON.stringify([session.sessionId, session.sessionEpoch]);
-}
-
 export function PluginViewLauncher({
   connection,
   packageId,
@@ -123,17 +111,14 @@ export function PluginViewLauncher({
     [state.catalog],
   );
   const available = views.filter((view) => sessionActions.has(view.actionId));
-  const sessions = useMemo(
-    () => state.sessions.filter((session) => session.state === "open"),
-    [state.sessions],
-  );
+  const sessions = usePluginSessions(connection.hostTarget.hostId);
   const session =
-    sessions.find((session) => sessionKey(session) === selected) ??
+    sessions.find((session) => session.key === selected) ??
     (selected === "" && sessions.length === 1 ? sessions[0] : undefined);
   const active =
     !scope ||
     (scope.connection === connection &&
-      sessions.some((item) => sessionKey(item) === scope.session));
+      sessions.some((item) => item.key === scope.session));
   useLayoutEffect(() => {
     if (active) return;
     // Retire only this view and its waiter. Accepted tasks remain owned by the Host.
@@ -148,7 +133,7 @@ export function PluginViewLauncher({
   useLayoutEffect(() => {
     const feeds = derivedFeeds.get(connection);
     if (!feeds?.size) return;
-    const openSessions = new Set(sessions.map(sessionKey));
+    const openSessions = new Set(sessions.map((s) => s.key));
     for (const [key, feed] of feeds) {
       if (!openSessions.has(feed.session)) feeds.delete(key);
     }
@@ -169,7 +154,7 @@ export function PluginViewLauncher({
       : [];
   if (!available.length && !exports.length) return null;
 
-  const selection = session ? sessionKey(session) : "";
+  const selection = session?.key ?? "";
   const range =
     draft?.connection === connection && draft.session === selection
       ? draft.range
@@ -191,6 +176,8 @@ export function PluginViewLauncher({
     );
   }
   function editRange(change: Partial<typeof defaultRange>) {
+    // 首次编辑即固定隐式选中的会话，其他设备上下线不应更换采样来源。
+    setSelected(selection);
     setDraft({
       connection,
       session: selection,
@@ -215,7 +202,7 @@ export function PluginViewLauncher({
     setBusy(true);
     setError(null);
     setSaved(false);
-    const sessionIdentity = sessionKey(session);
+    const sessionIdentity = session.key;
     setScope({ connection, session: sessionIdentity });
     const feedKey =
       view?.feed === "derived"
@@ -229,13 +216,7 @@ export function PluginViewLauncher({
       remembered.inputs === inputs
         ? remembered.operationId
         : null;
-    const target = {
-      kind: "session",
-      hostId: connection.hostTarget.hostId,
-      id: session.sessionId,
-      sessionId: session.sessionId,
-      sessionEpoch: session.sessionEpoch,
-    };
+    const { target } = session;
     function forgetFeed() {
       const feeds = derivedFeeds.get(connection);
       if (feedKey && feeds?.get(feedKey)?.operationId === operationId)
@@ -374,35 +355,17 @@ export function PluginViewLauncher({
           <Label htmlFor={id} className="text-xs">
             {t("plugins.viewSession")}
           </Label>
-          <Select
+          <PluginSessionSelect
+            id={id}
+            sessions={sessions}
+            current={session}
             disabled={busy}
-            value={session ? sessionKey(session) : ""}
-            onValueChange={(value) => {
+            onChange={(value) => {
               setSelected(value);
               setError(null);
               setSaved(false);
             }}
-          >
-            <SelectTrigger id={id} className="max-w-full">
-              <SelectValue placeholder={t("plugins.selectViewSession")} />
-            </SelectTrigger>
-            <SelectContent>
-              {sessions.map((session, index) => {
-                const device = state.devices.find(
-                  (device) => device.deviceId === session.deviceId,
-                );
-                return (
-                  <SelectItem
-                    key={sessionKey(session)}
-                    value={sessionKey(session)}
-                  >
-                    {device?.systemName ??
-                      t("plugins.viewSessionNumber", { number: index + 1 })}
-                  </SelectItem>
-                );
-              })}
-            </SelectContent>
-          </Select>
+          />
         </div>
         {sampled.size > 0 && (
           <>

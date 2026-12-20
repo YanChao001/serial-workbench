@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { build } from "esbuild";
-import { seedWorkbenchFixture } from "./workbench.fixture";
+import { fixtureDevice, seedWorkbenchFixture } from "./workbench.fixture";
+import { session as fixtureSession } from "../../src/features/workbench/test-fixtures";
 import { en } from "../../src/i18n/en";
 import { readFile } from "node:fs/promises";
 import {
@@ -880,6 +881,22 @@ test("offline SDK chart ZIP plots its own parser output across locales", async (
   await seedWorkbenchFixture(launcher, {
     language: "en",
     existingSessionEpoch: "1",
+    watchDeviceDirectory: true,
+    secondDevice: { ...fixtureDevice, deviceId: "recorded-bench" },
+    replay: {
+      session: {
+        ...fixtureSession("recorded"),
+        deviceId: "recorded-bench",
+        readOnly: true,
+      },
+      files: {},
+      page: {
+        records: [],
+        readerGeneration: "1",
+        nextRecord: "0",
+        atEnd: true,
+      },
+    },
     extraActions: [
       ...manifest.contributes.parsers,
       ...manifest.contributes.actions,
@@ -917,6 +934,27 @@ test("offline SDK chart ZIP plots its own parser output across locales", async (
   const start = launcher.getByRole("textbox", {
     name: en["plugins.chartStart"],
   });
+  const source = launcher.getByRole("combobox", {
+    name: en["plugins.viewSession"],
+  });
+  await expect(start).toBeDisabled();
+  await source.press("Enter");
+  const live = "Virtual serial · device · session / 1";
+  const recorded = "Virtual serial · recorded-bench · recorded / 1";
+  await expect(
+    launcher.getByRole("option", { name: recorded, exact: true }),
+  ).toBeVisible();
+  const option = launcher.getByRole("option", { name: live, exact: true });
+  await expect(option).toBeVisible();
+  await launcher.screenshot({ path: info.outputPath("chart-sources.png") });
+  await launcher.keyboard.press("Home");
+  await expect(launcher.getByRole("option").first()).toBeFocused();
+  if (!(await option.evaluate((node) => node === document.activeElement)))
+    await launcher.keyboard.press("ArrowDown");
+  await expect(option).toBeFocused();
+  await launcher.keyboard.press("Enter");
+  await expect(source).toHaveText(live);
+  await expect(source).toBeFocused();
   await start.fill("11");
   const count = launcher.getByRole("textbox", {
     name: en["plugins.chartCount"],
@@ -928,6 +966,14 @@ test("offline SDK chart ZIP plots its own parser output across locales", async (
     launcher.getByRole("button", { name: en["plugins.exportChartCsv"] }),
   ).toHaveCount(0);
   await count.fill("4");
+  await launcher.evaluate(
+    (device) => window.workbenchFixture.publishDeviceDirectory([device]),
+    fixtureDevice,
+  );
+  await expect(source).toHaveText("Virtual serial · session / 1");
+  await expect(count).toBeFocused();
+  await expect(count).toHaveValue("4");
+  await expect(start).toHaveValue("11");
   await start.press("Tab");
   await expect(count).toBeFocused();
   await count.press("Tab");
@@ -948,6 +994,10 @@ test("offline SDK chart ZIP plots its own parser output across locales", async (
     (item) => item.actionId === assets.parserId,
   );
   expect(samplingCalls).toHaveLength(1);
+  expect(samplingCalls[0]!.target).toMatchObject({
+    sessionId: "session",
+    sessionEpoch: "1",
+  });
   const params = samplingCalls[0]!.params;
   expect(params).toEqual({ startEventSeq: "11", sampleCount: 4 });
   if (

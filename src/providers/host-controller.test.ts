@@ -594,6 +594,62 @@ it("reconciles a device change between the startup read and the subscription sna
   }
 });
 
+it("keeps plugin forms on device-only changes but republishes visibility, versions and explicit invalidations", async () => {
+  const action = catalog.actions.find((item) => item.actionId === "session.tx");
+  if (!validateActionSpec(action)) throw new Error("Invalid action fixture");
+  let version = "1";
+  let items: ActionSpec[] = [action];
+  let notify: ((generation: string) => void) | undefined;
+  let sequence = 1;
+  const native = {
+    ...port(() => [pluginDevice(String(sequence))]),
+    onCatalogChanged: async (listener: (generation: string) => void) => {
+      notify = listener;
+      return () => {};
+    },
+  };
+  const connection = await createHostConnection(native);
+  const directory = watchDeviceDirectory(connection);
+  const query = connection.client.query;
+  vi.spyOn(connection.client, "query").mockImplementation(
+    async (input, signal) => {
+      if (input.actionId === "catalog.list")
+        return {
+          kind: "catalog",
+          value: { catalogVersion: version, items: [...items] },
+        };
+      return query(input, signal);
+    },
+  );
+  const workspace = createHostWorkspace(connection);
+  const current = () => workspace.getSnapshot().state.catalog;
+  async function hotPlug() {
+    const before = workspace.getSnapshot().state.devices;
+    directory.changed(String(++sequence), String(sequence - 1));
+    await vi.waitFor(() =>
+      expect(workspace.getSnapshot().state.devices).not.toBe(before),
+    );
+  }
+  try {
+    await workspace.refresh();
+    const initial = current();
+    await hotPlug();
+    expect(current()).toBe(initial);
+    items = [{ ...action, actionId: "swb.reference.terminal.open" }];
+    await hotPlug();
+    expect(current()).toEqual(items);
+    const changed = current();
+    version = "2";
+    await hotPlug();
+    expect(current()).not.toBe(changed);
+    const latest = current();
+    notify?.("8");
+    await vi.waitFor(() => expect(current()).not.toBe(latest));
+  } finally {
+    workspace.dispose();
+  }
+});
+
 it("coalesces hot-plug updates received after an in-flight device scan collected its result", async () => {
   const initial = { ...pluginDevice("initial"), systemName: "COM4" };
   const replacement = { ...pluginDevice("replacement"), systemName: "COM5" };

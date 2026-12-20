@@ -363,7 +363,6 @@ export const en = {
     "Couldn’t install the plugin. Check the file and selected source, then try again.",
   "plugins.viewError":
     "Couldn’t open the plugin. Check the connection, then try again.",
-  "plugins.viewSessionNumber": "Connection {number}",
   "settings.search": "Search settings",
   "settings.searchPlaceholder": "Language, theme, fonts…",
   "settings.searchEmpty": "No matching settings",

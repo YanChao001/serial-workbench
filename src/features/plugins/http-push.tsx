@@ -13,13 +13,8 @@ import type { Operation, Target } from "@serial-workbench/contracts";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { PluginSessionSelect } from "./plugin-session-select";
+import { usePluginSessions } from "./use-plugin-sessions";
 import { isTauri, saveTextExport } from "@/lib/tauri";
 import { useToolAction } from "../workbench/transfer-capture-actions";
 import { readNextEventSeq } from "@/lib/host-stream-cursor";
@@ -64,21 +59,7 @@ type Props = { hostId: string; archiveSha256: string };
 export default function HttpPush({ hostId, archiveSha256 }: Props) {
   const { t } = useI18n();
   const { state, connection } = useHost();
-  const sessions = state.sessions
-    .filter((s) => s.state === "open")
-    .map((s) => ({
-      key: JSON.stringify([s.sessionId, s.sessionEpoch]),
-      name:
-        state.devices.find((d) => d.deviceId === s.deviceId)?.systemName ??
-        s.deviceId,
-      target: {
-        kind: "session",
-        hostId,
-        id: s.sessionId,
-        sessionId: s.sessionId,
-        sessionEpoch: s.sessionEpoch,
-      },
-    }));
+  const sessions = usePluginSessions(hostId);
   // Bind the initial choice to its epoch. Opening a second session must not
   // discard the current batch or silently retarget it when the first closes.
   const [selected, select] = useState(() =>
@@ -107,21 +88,11 @@ export default function HttpPush({ hostId, archiveSha256 }: Props) {
       className="grid min-w-0 gap-2 text-sm"
     >
       <h3 className="font-medium">{t("httpPush.title")}</h3>
-      <Select value={current?.key ?? ""} onValueChange={select}>
-        <SelectTrigger
-          aria-label={t("plugins.viewSession")}
-          className="max-w-full"
-        >
-          <SelectValue placeholder={t("plugins.selectViewSession")} />
-        </SelectTrigger>
-        <SelectContent>
-          {sessions.map((s) => (
-            <SelectItem key={s.key} value={s.key}>
-              {s.name} · {s.target.sessionId} / {s.target.sessionEpoch}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <PluginSessionSelect
+        sessions={sessions}
+        current={current}
+        onChange={select}
+      />
       {current && (
         <PushForm
           key={JSON.stringify([

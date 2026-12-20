@@ -216,6 +216,7 @@ export function createHostWorkspace(
   let refreshPending: Promise<void> | undefined;
   let catalogPending: Promise<void> | undefined;
   let catalogDirty = false;
+  let publishedCatalogVersion: string | undefined;
   let refreshEnumerating = false;
   let enumerationPending: Promise<void> | undefined;
   let deviceDirectoryDirty = false;
@@ -1459,10 +1460,10 @@ export function createHostWorkspace(
       throw new ContractValidationError();
     return result.value;
   }
-  async function readCatalog(): Promise<ActionSpec[]> {
+  async function readCatalog() {
     const items: ActionSpec[] = [];
     let next: { pageToken: string; catalogVersion: string } | undefined;
-    do {
+    for (;;) {
       const result = await connection.client.query(
         connection.buildQuery("catalog.list", connection.hostTarget, {
           pageSize: "100",
@@ -1473,16 +1474,20 @@ export function createHostWorkspace(
       if (result.kind !== "catalog") throw new ContractValidationError();
       const { catalogVersion, nextPageToken } = result.value;
       items.push(...result.value.items);
-      next = nextPageToken
-        ? { pageToken: nextPageToken, catalogVersion }
-        : undefined;
-    } while (next);
-    return items;
+      if (!nextPageToken) return { catalogVersion, items };
+      next = { pageToken: nextPageToken, catalogVersion };
+    }
   }
 
-  function refreshCatalog(invalidated = false): Promise<void> {
+  function refreshCatalog(
+    cause: "devices" | "refresh" | "notification",
+  ): Promise<void> {
     lifetime.signal.throwIfAborted();
-    if (invalidated) catalogDirty = true;
+    if (cause === "notification") {
+      // 撤权或换包时，即使动作列表未变也须重新查询安装与信任状态。
+      publishedCatalogVersion = undefined;
+      catalogDirty = true;
+    }
     if (catalogPending) return catalogPending;
     catalogDirty = true;
     catalogPending = (async () => {
@@ -1491,8 +1496,20 @@ export function createHostWorkspace(
         while (catalogDirty && !lifetime.signal.aborted) {
           catalogDirty = false;
           try {
-            const catalog = await readCatalog();
-            if (!catalogDirty) change({ catalog });
+            const { catalogVersion, items } = await readCatalog();
+            // 设备上下线不应卸载无关的插件表单。授权可在同一版本内改变可见动作。
+            if (
+              !catalogDirty &&
+              (cause !== "devices" ||
+                publishedCatalogVersion !== catalogVersion ||
+                state.catalog.length !== items.length ||
+                items.some(
+                  (action, i) => state.catalog[i]?.actionId !== action.actionId,
+                ))
+            ) {
+              publishedCatalogVersion = catalogVersion;
+              change({ catalog: items });
+            }
             retries = 0;
           } catch (error) {
             if (catalogDirty) continue;
@@ -1513,13 +1530,16 @@ export function createHostWorkspace(
     return catalogPending;
   }
 
-  function startRefresh(enumerateDevices: boolean) {
+  function startRefresh(
+    enumerateDevices: boolean,
+    cause: "devices" | "refresh" = "refresh",
+  ) {
     // 元数据刷新是一次新的明确尝试；自动投影重建沿用 owner 的剩余预算。
     projectionFailures = 0;
     failedProjectionScopes.clear();
     const pending = (async () => {
       await catalogListener;
-      await refreshCatalog();
+      await refreshCatalog(cause);
       const devices = await connection.client.query(
         connection.buildQuery(
           enumerateDevices && !connection.lanRoute
@@ -1591,7 +1611,7 @@ export function createHostWorkspace(
           continue;
         }
         deviceDirectoryDirty = false;
-        await refresh().catch(() => undefined);
+        await startRefresh(false, "devices").catch(() => undefined);
       }
     } finally {
       deviceDirectoryUpdating = false;
@@ -2908,7 +2928,7 @@ export function createHostWorkspace(
     .onCatalogChanged(() => {
       if (lifetime.signal.aborted) return;
       invalidateActions();
-      void refreshCatalog(true).catch((error: unknown) => {
+      void refreshCatalog("notification").catch((error: unknown) => {
         if (!lifetime.signal.aborted) report(error);
       });
     })
