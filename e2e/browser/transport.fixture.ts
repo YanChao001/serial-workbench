@@ -1,4 +1,8 @@
-import type { DeviceDescriptor } from "@serial-workbench/contracts";
+import { expect, type Page } from "@playwright/test";
+import type {
+  DeviceDescriptor,
+  SessionSnapshot,
+} from "@serial-workbench/contracts";
 import { session } from "../../src/features/workbench/test-fixtures";
 
 export const device = {
@@ -28,3 +32,27 @@ export const builtinTcp = {
   driver: "swb.builtin.tcp",
   capabilities: networkCapabilities,
 } satisfies DeviceDescriptor;
+
+export async function changeSession(page: Page, snapshot: SessionSnapshot) {
+  expect(
+    await page.evaluate(
+      (value) =>
+        window.workbenchFixture.publishSession(
+          JSON.parse(value) as SessionSnapshot,
+        ),
+      JSON.stringify(snapshot),
+    ),
+  ).toBe(1);
+}
+
+export function writes(page: Page) {
+  return page.evaluate(() =>
+    window.workbenchFixture.invocations
+      .filter((entry) => entry.actionId === "session.tx")
+      .map(({ target, params }) => [
+        target.sessionId,
+        target.sessionEpoch,
+        params.bytesBase64,
+      ]),
+  );
+}
