@@ -224,6 +224,8 @@ test("exported SDK builds five examples across four extension types outside the 
       await editTerminal(id, () => create(name, id));
     }
     const custom = await checkBuild(id, name);
+    if (name === "chart")
+      assert.doesNotMatch(custom.description, /export|CSV|SVG|PNG/i);
     assert.equal(custom.id, id);
     assert.equal(custom.version, "0.1.0");
     assert.equal(custom.displayName, display[0] ?? id);

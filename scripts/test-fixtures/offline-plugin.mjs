@@ -31,7 +31,8 @@ export async function withOfflinePlugin(template, id, displayName, check) {
       ["scripts/build-sdk-plugin.mjs", "examples/" + id, archive],
       { cwd: kit, env, windowsHide: true },
     );
-    const zip = await JSZip.loadAsync(readFileSync(archive), {
+    const bytes = readFileSync(archive);
+    const zip = await JSZip.loadAsync(bytes, {
       checkCRC32: true,
     });
     const asset = (name) => zip.file(name).async("string");
@@ -40,6 +41,7 @@ export async function withOfflinePlugin(template, id, displayName, check) {
     const code = await zip.file(manifest.main).async("base64");
     const { register } = await import("data:text/javascript;base64," + code);
     return await check({
+      bytes,
       asset,
       manifest,
       register,

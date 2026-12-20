@@ -79,7 +79,12 @@ export const fileRead = (text, start, sequence) => ({
   },
 });
 
-async function replay(registerChart, { parserId, parserVersion }, target) {
+async function replay(
+  registerChart,
+  { parserId, parserVersion },
+  target,
+  params = { startEventSeq: "11", sampleCount: 4 },
+) {
   const parsers = new Map();
   registerChart({
     parsers: { register: (id, handler) => parsers.set(id, handler) },
@@ -94,7 +99,7 @@ async function replay(registerChart, { parserId, parserVersion }, target) {
   ];
   const samples = [];
   const receipt = await parsers.get(parserId)(
-    { target, params: { startEventSeq: "11", sampleCount: 4 } },
+    { target, params },
     {
       signal: AbortSignal.timeout(2000),
       progress: { report() {} },
@@ -197,7 +202,7 @@ export async function buildOfflineChart() {
     "chart",
     id,
     "Bench voltage",
-    async ({ asset, manifest, register }) => {
+    async ({ asset, manifest, register, bytes }) => {
       assert.equal(parserIdentity(manifest).parserId, id + ".sample");
       assert.equal(manifest.contributes.views[0].id, id + ".view");
       return {
@@ -207,7 +212,16 @@ export async function buildOfflineChart() {
           css: await asset("ui/view.css"),
           script: await asset("ui/view.js"),
         },
-        pageFor: (session) => replayChart(register, manifest, session),
+        manifest,
+        archiveSha256: sha256(bytes),
+        length: String(bytes.length),
+        pageFor: ({ sessionId, sessionEpoch }, params) =>
+          replay(
+            register,
+            parserIdentity(manifest),
+            { hostId: "host", sessionId, sessionEpoch },
+            params,
+          ),
       };
     },
   );

@@ -1,5 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { build } from "esbuild";
+import { seedWorkbenchFixture } from "./workbench.fixture";
+import { en } from "../../src/i18n/en";
 import { readFile } from "node:fs/promises";
 import {
   buildOfflineChart,
@@ -872,12 +874,96 @@ test("offline SDK chart ZIP plots its own parser output across locales", async (
   page,
 }, info) => {
   test.setTimeout(90_000);
-  const { assets, pageFor } = await buildOfflineChart();
+  const { assets, pageFor, manifest, archiveSha256, length } =
+    await buildOfflineChart();
+  const launcher = await page.context().newPage();
+  await seedWorkbenchFixture(launcher, {
+    language: "en",
+    existingSessionEpoch: "1",
+    extraActions: [
+      ...manifest.contributes.parsers,
+      ...manifest.contributes.actions,
+    ],
+    plugin: {
+      archive: {
+        reference: {
+          kind: "file",
+          id: "offline-voltage",
+          hostId: "workbench-gui-host",
+        },
+        name: "voltage.zip",
+        length,
+        mime: "application/zip",
+      },
+      initiallyInstalled: true,
+      installation: {
+        manifest,
+        archiveSha256,
+        enabled: true,
+        verifiedSource: null,
+        executionTrust: {
+          archiveSha256,
+          permissions: manifest.permissions,
+          verifiedSource: null,
+        },
+      },
+    },
+  });
+  await launcher.setViewportSize({ width: 420, height: 760 });
+  await launcher.goto("./#/plugins");
+  await launcher
+    .getByRole("button", { name: /Bench voltage.*Enabled/ })
+    .click();
+  const start = launcher.getByRole("textbox", {
+    name: en["plugins.chartStart"],
+  });
+  await start.fill("11");
+  const count = launcher.getByRole("textbox", {
+    name: en["plugins.chartCount"],
+  });
+  await count.fill("129");
+  const launch = launcher.getByRole("button", { name: en["plugins.openView"] });
+  await expect(launch).toBeDisabled();
+  await expect(
+    launcher.getByRole("button", { name: en["plugins.exportChartCsv"] }),
+  ).toHaveCount(0);
+  await count.fill("4");
+  await start.press("Tab");
+  await expect(count).toBeFocused();
+  await count.press("Tab");
+  await expect(launch).toBeFocused();
+  await expect(launch).toBeInViewport();
+  await expect(start).toBeInViewport();
+  await launcher.screenshot({ path: info.outputPath("chart-sampling.png") });
+  await launcher.keyboard.press("Enter");
+  await expect
+    .poll(() =>
+      launcher.evaluate(() => window.workbenchFixture.openedNodeViews),
+    )
+    .toEqual([manifest.id + ".view"]);
+  const calls = await launcher.evaluate(
+    () => window.workbenchFixture.invocations,
+  );
+  const samplingCalls = calls.filter(
+    (item) => item.actionId === assets.parserId,
+  );
+  expect(samplingCalls).toHaveLength(1);
+  const params = samplingCalls[0]!.params;
+  expect(params).toEqual({ startEventSeq: "11", sampleCount: 4 });
+  if (
+    typeof params.startEventSeq !== "string" ||
+    typeof params.sampleCount !== "number"
+  )
+    throw new Error("Missing sample range");
+  await launcher.close();
   const { session, read, payloads, open } = await chartFixture(
     page,
     () => assets,
   );
-  const { samples } = await pageFor(session);
+  const { samples } = await pageFor(session, {
+    startEventSeq: params.startEventSeq,
+    sampleCount: params.sampleCount,
+  });
   const view = await open();
   const plot = view.locator("#plot");
   const path = await recordPlot(plot);
