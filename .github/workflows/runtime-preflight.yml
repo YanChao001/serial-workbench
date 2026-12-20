@@ -407,11 +407,12 @@ jobs:
           # 独立筛选关键操作，避免拉入整组大历史与桌面外观用例。
           pnpm test:browser e2e/browser/receive-history.spec.ts e2e/browser/desktop-ui.spec.ts \
             e2e/browser/http-push.spec.ts e2e/browser/plugins.spec.ts \
+            e2e/browser/composer-input.spec.ts e2e/browser/uart-waveform.spec.ts \
             e2e/browser/ble-simulator.spec.ts e2e/browser/update-notes.spec.ts e2e/browser/frontend-licenses.spec.ts \
-            -g 'compact keyboard search|window presets keep keyboard focus|stopping the wait for an accepted POST|plugin keyboard navigation|wireless TCP retries|refreshing a stalled update|offline frontend licenses' \
+            -g 'compact keyboard search|window presets keep keyboard focus|stopping the wait for an accepted POST|plugin keyboard navigation|wireless TCP retries|BLE simulator binds UART B|clearing a send draft|imports measured VCD|refreshing a stalled update|offline frontend licenses' \
             --workers=1 --retries=0 --output="$output/keyboard" 2>&1 | tee "$output/keyboard.log"
-          grep -E '^[[:space:]]*10 passed ' "$output/keyboard.log"
-          test "$(find "$output/keyboard" -name 'axe-*.json' | wc -l)" -eq 13
+          grep -E '^[[:space:]]*14 passed ' "$output/keyboard.log"
+          test "$(find "$output/keyboard" -name 'axe-*.json' | wc -l)" -eq 14
       - name: 验证原始数据留存、过期恢复和独立录制
         if: inputs.suite == 'raw-retention'
         shell: bash
