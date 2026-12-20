@@ -628,6 +628,102 @@ test("a stop during admission waits for and cancels only the returned operation"
   await expect(status).toContainText("Host confirmed that the task stopped.");
 });
 
+async function mockNotifications(page: Page, permission: boolean | "delayed") {
+  await page.addInitScript((allowed) => {
+    class TestNotification {
+      // "default" would route the permission check through the native plugin.
+      static permission = allowed === true ? "granted" : "denied";
+      static requests = 0;
+      static sent: unknown[] = [];
+
+      static requestPermission() {
+        TestNotification.requests++;
+        if (allowed !== "delayed")
+          return Promise.resolve(TestNotification.permission);
+        return new Promise<string>((resolve) => {
+          window.addEventListener(
+            "grant-test-notification",
+            () => {
+              TestNotification.permission = "granted";
+              resolve("granted");
+            },
+            { once: true },
+          );
+        });
+      }
+
+      constructor(title: string, options: NotificationOptions) {
+        TestNotification.sent.push({ title, body: options.body });
+      }
+    }
+    Object.defineProperty(window, "Notification", {
+      value: TestNotification,
+    });
+  }, permission);
+  return () =>
+    page.evaluate(() => {
+      const { requests, sent } = window.Notification as typeof Notification & {
+        requests: number;
+        sent: unknown[];
+      };
+      return { requests, sent };
+    });
+}
+
+test("returning to settings does not revive a pending notification self-check", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { language: "en" });
+  const probe = await mockNotifications(page, "delayed");
+  await page.goto("./#/settings?focus=notifications");
+  const row = page.locator("#settings-notifications");
+  const send = row.getByRole("button", {
+    name: en["desktop.testNotification"],
+    exact: true,
+  });
+  const success = page.getByText(en["desktop.notificationRequested"], {
+    exact: true,
+  });
+  await expect(row).toBeFocused();
+  await send.press("Enter");
+  await expect.poll(probe).toEqual({ requests: 1, sent: [] });
+  const pending = row.getByRole("button", {
+    name: en["desktop.notificationPending"],
+    exact: true,
+  });
+  await expect(pending).toBeFocused();
+  await expect(pending).toBeDisabled();
+  await expect(page.getByTestId("open-secondary-window")).toBeEnabled();
+  await page.evaluate(() => {
+    location.hash = "#/";
+  });
+  await expect(
+    page.getByRole("button", { name: "Open Virtual serial", exact: true }),
+  ).toBeVisible();
+  await page.evaluate(() => {
+    location.hash = "#/settings?focus=notifications";
+  });
+  await expect(row).toBeFocused();
+  await expect(send).toBeEnabled();
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("grant-test-notification"));
+    return new Promise<void>((resolve) =>
+      requestAnimationFrame(() => resolve()),
+    );
+  });
+  expect(await probe()).toEqual({ requests: 1, sent: [] });
+  await expect(success).toHaveCount(0);
+
+  await send.press("Enter");
+  await expect(success).toBeVisible();
+  expect(await probe()).toEqual({
+    requests: 1,
+    sent: [
+      { title: en["shell.title"], body: en["desktop.testNotificationBody"] },
+    ],
+  });
+});
+
 for (const { language, granted, runInBackground, width } of [
   { language: "zh", granted: true, runInBackground: false, width: 390 },
   { language: "en", granted: false, runInBackground: true, width: 1240 },
@@ -641,34 +737,7 @@ for (const { language, granted, runInBackground, width } of [
       language,
       sharedSettings: { runInBackground },
     });
-    await page.addInitScript((allowed) => {
-      class TestNotification {
-        static permission = allowed ? "granted" : "denied";
-        static requests = 0;
-        static sent: unknown[] = [];
-
-        static requestPermission() {
-          TestNotification.requests++;
-          return Promise.resolve(TestNotification.permission);
-        }
-
-        constructor(title: string, options: NotificationOptions) {
-          TestNotification.sent.push({ title, body: options.body });
-        }
-      }
-      Object.defineProperty(window, "Notification", {
-        value: TestNotification,
-      });
-    }, granted);
-    const probe = () =>
-      page.evaluate(() => {
-        const { requests, sent } =
-          window.Notification as typeof Notification & {
-            requests: number;
-            sent: unknown[];
-          };
-        return { requests, sent };
-      });
+    const probe = await mockNotifications(page, granted);
     await page.goto("./#/settings?focus=notifications");
     const row = page.locator("#settings-notifications");
     const background = page.getByRole("switch", {

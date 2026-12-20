@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { SETTINGS_ICONS } from "@/lib/settings-icons";
 import { notifyMessage } from "@/lib/notifications";
 import { ResourceError } from "@/components/native-page";
@@ -27,6 +27,66 @@ async function loadDesktop() {
     : false;
   return { ...status, autostart };
 }
+function NotificationTestButton() {
+  const { t } = useI18n();
+  const latest = useLatestTranslator();
+  const active = useRef<AbortController | null>(null);
+  const [pending, setPending] = useState(false);
+  useLayoutEffect(
+    () => () => {
+      if (!active.current) return;
+      active.current.abort();
+      active.current = null;
+      // 缓存路由隐藏时保留组件状态，返回设置后应能重新测试。
+      setPending(false);
+    },
+    [],
+  );
+
+  async function test() {
+    if (active.current) return;
+    const controller = new AbortController();
+    active.current = controller;
+    setPending(true);
+    try {
+      const granted = await sendSystemNotification(
+        t("shell.title"),
+        t("desktop.testNotificationBody"),
+        true,
+        controller.signal,
+      );
+      if (controller.signal.aborted) return;
+      notifyMessage(
+        granted ? "info" : "warning",
+        latest(
+          granted
+            ? "desktop.notificationRequested"
+            : "desktop.notificationDenied",
+        ),
+        { id: "desktop-notification-test" },
+      );
+    } catch (reason) {
+      if (!controller.signal.aborted)
+        notifyMessage("error", nativeErrorText(reason, latest));
+    } finally {
+      if (active.current === controller) {
+        active.current = null;
+        setPending(false);
+      }
+    }
+  }
+  return (
+    <Button
+      variant="outline"
+      aria-disabled={pending}
+      aria-busy={pending}
+      onClick={() => void test()}
+    >
+      {t(pending ? "desktop.notificationPending" : "desktop.testNotification")}
+    </Button>
+  );
+}
+
 export function DesktopSettings() {
   const { t } = useI18n();
   const latest = useLatestTranslator();
@@ -69,23 +129,6 @@ export function DesktopSettings() {
       await change();
       if (mounted.current) await reload();
     });
-  }
-  async function testNotification() {
-    const granted = await sendSystemNotification(
-      t("shell.title"),
-      t("desktop.testNotificationBody"),
-      true,
-    );
-    if (!mounted.current) return;
-    notifyMessage(
-      granted ? "info" : "warning",
-      latest(
-        granted
-          ? "desktop.notificationRequested"
-          : "desktop.notificationDenied",
-      ),
-      { id: "desktop-notification-test" },
-    );
   }
   return (
     <section
@@ -147,13 +190,7 @@ export function DesktopSettings() {
             label={t("desktop.notifications")}
             hint={t("desktop.notificationsDescription")}
           >
-            <Button
-              variant="outline"
-              aria-disabled={pending}
-              onClick={() => void runDesktop(testNotification)}
-            >
-              {t("desktop.testNotification")}
-            </Button>
+            <NotificationTestButton />
           </SettingRow>
         )}
         <SettingRow
