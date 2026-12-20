@@ -212,41 +212,47 @@ export function readFlashAddress(value: string) {
 }
 
 export function useFirmwareFile(generation: string, hostId: string) {
-  const open = useRef(false);
-  const picker = useRef(false);
+  const picker = useRef<"open" | "discard" | undefined>(undefined);
   const [file, setFile] = useState<SelectedFileResource>();
   const [pickError, setPickError] = useState<string>();
   const [picking, setPicking] = useState(false);
 
-  useEffect(() => {
-    open.current = true;
-    return () => {
-      open.current = false;
-    };
-  }, []);
+  useEffect(
+    () => () => {
+      picker.current = undefined;
+    },
+    [],
+  );
+
+  function reset() {
+    // A native picker can outlive its target. Keep it exclusive until it settles.
+    if (picker.current) picker.current = "discard";
+    setFile(undefined);
+    setPickError(undefined);
+  }
 
   async function pick() {
     if (picker.current) return;
-    picker.current = true;
+    picker.current = "open";
     setPicking(true);
     setPickError(undefined);
     try {
       const selected = await chooseFileResource("source", generation);
-      if (!open.current || !selected) return;
+      if (picker.current !== "open" || !selected) return;
       if (selected.reference.hostId !== hostId) throw { code: "HOST_MISMATCH" };
       setFile(selected);
     } catch (error: unknown) {
       const code = nativeErrorCode(error);
-      if (!open.current || code === "USER_CANCELLED") return;
+      if (picker.current !== "open" || code === "USER_CANCELLED") return;
       setFile(undefined);
       setPickError(code ?? "INTERNAL");
     } finally {
-      picker.current = false;
-      if (open.current) setPicking(false);
+      if (picker.current) setPicking(false);
+      picker.current = undefined;
     }
   }
 
-  return { file, picking, pickError, pick };
+  return { file, picking, pickError, pick, reset };
 }
 
 export function FirmwareFilePicker({
