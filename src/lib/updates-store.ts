@@ -56,6 +56,7 @@ export function createUpdatesStore(backend: Backend) {
     error: null,
   };
   let request = false;
+  let refreshing = false;
   let stage: keyof typeof STAGES | null = null;
   const listeners = new Set<() => void>();
   const getSnapshot = () => state;
@@ -205,6 +206,20 @@ export function createUpdatesStore(backend: Backend) {
     }
   }
 
+  // 仅读取本机快照。失去广播的旁观窗口也能恢复，不能再发起检查或安装。
+  async function refreshUpdateStatus() {
+    const before = state;
+    if (refreshing || !before.progress || !running(before.phase)) return true;
+    refreshing = true;
+    try {
+      const latest = await backend.snapshot().catch(() => null);
+      if (latest) accept(latest);
+      return state !== before;
+    } finally {
+      refreshing = false;
+    }
+  }
+
   async function attachUpdateEvents() {
     let stopped = false;
     const stop = await backend.listen((value) => {
@@ -233,6 +248,7 @@ export function createUpdatesStore(backend: Backend) {
     subscribe,
     checkUpdates,
     installUpdate,
+    refreshUpdateStatus,
     attachUpdateEvents,
   };
 }
@@ -245,6 +261,7 @@ const store = createUpdatesStore({
 });
 export const checkUpdates = store.checkUpdates;
 export const installUpdate = store.installUpdate;
+export const refreshUpdateStatus = store.refreshUpdateStatus;
 export const attachUpdateEvents = store.attachUpdateEvents;
 export const getUpdatesSnapshot = store.getSnapshot;
 export function useUpdates() {

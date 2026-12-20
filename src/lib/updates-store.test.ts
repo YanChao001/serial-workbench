@@ -58,6 +58,50 @@ function setup() {
 }
 
 describe("multi-window updater state", () => {
+  it("recovers a stalled install on demand after the first snapshot failed", async () => {
+    const env = setup();
+    await env.store.attachUpdateEvents();
+    await env.store.checkUpdates();
+    const install = deferred<void>();
+    env.backend.install.mockReturnValueOnce(install.promise);
+    const pending = env.store.installUpdate(1);
+    env.send(progress(2, "installing"));
+    env.backend.snapshot.mockRejectedValueOnce(new Error("missing snapshot"));
+    install.resolve();
+    await pending;
+    expect(env.store.getSnapshot().phase).toBe("installing");
+    const read = deferred<UpdateProgress | null>();
+    env.backend.snapshot.mockReturnValueOnce(read.promise);
+    const first = env.store.refreshUpdateStatus();
+    await env.store.refreshUpdateStatus();
+    expect(env.backend.snapshot).toHaveBeenCalledTimes(3);
+    read.resolve(progress(2, "installed"));
+    await first;
+    expect(env.store.getSnapshot().phase).toBe("installed");
+    await env.store.refreshUpdateStatus();
+    expect(env.backend.snapshot).toHaveBeenCalledTimes(3);
+    expect(env.backend.install).toHaveBeenCalledOnce();
+    expect(env.backend.check).toHaveBeenCalledOnce();
+  });
+
+  it("reports missing progress without dropping active state and ignores failures after newer events", async () => {
+    const env = setup();
+    await env.store.attachUpdateEvents();
+    env.send(progress(2, "downloading", { downloaded: 42 }));
+    env.backend.snapshot.mockResolvedValueOnce(progress(1, "checked"));
+    expect(await env.store.refreshUpdateStatus()).toBe(false);
+    expect(env.store.getSnapshot().progress?.downloaded).toBe(42);
+    const read = deferred<UpdateProgress | null>();
+    env.backend.snapshot.mockReturnValueOnce(read.promise);
+    const pending = env.store.refreshUpdateStatus();
+    env.send(progress(2, "cancelled", { status: status(2) }));
+    read.reject(new Error("stale"));
+    expect(await pending).toBe(true);
+    expect(env.store.getSnapshot().phase).toBe("ready");
+    expect(env.backend.install).not.toHaveBeenCalled();
+    expect(env.backend.check).not.toHaveBeenCalled();
+  });
+
   it("recovers a missed install event from the new native operation", async () => {
     const env = setup();
     await env.store.attachUpdateEvents();

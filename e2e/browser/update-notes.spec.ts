@@ -39,6 +39,7 @@ type UpdateNotesFixture = {
   reviewInstall(id: number): void;
   clientStateReads: number;
   updateSnapshotReads: number;
+  failSnapshotReads: number;
   checkCalls: number;
   installCalls: number;
   recoveryCalls: number;
@@ -329,6 +330,7 @@ async function seedUpdateFixture(
         },
         clientStateReads: 0,
         updateSnapshotReads: 0,
+        failSnapshotReads: 0,
         checkCalls: 0,
         installCalls: 0,
         recoveryCalls: 0,
@@ -501,6 +503,10 @@ async function seedUpdateFixture(
                 return [];
               case "get_update_snapshot":
                 fixture.updateSnapshotReads++;
+                if (fixture.failSnapshotReads > 0) {
+                  fixture.failSnapshotReads--;
+                  throw new Error("Snapshot unavailable");
+                }
                 // A checked snapshot would leave idle and suppress the startup check.
                 if (coldStart && fixture.checkCalls === 0) return null;
                 return updateSnapshot;
@@ -845,6 +851,75 @@ for (const fixture of [
     ).toEqual([]);
   });
 }
+
+test("refreshing a stalled update reads only local progress after a lost broadcast and failed snapshots", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 400, height: 510 });
+  await seedUpdateFixture(page, { body: "Changes", language: "zh" });
+  await page.goto("./#/settings?section=updates");
+  await expectNativeFixtureReady(page);
+  const updates = page.locator("#settings-updates");
+  const actions = updates.getByTestId("updates-actions");
+  const status = updates.getByRole("status");
+  const install = actions.getByRole("button", {
+    name: zhCN["updates.install"],
+  });
+  await install.click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: zhCN["updates.install"] })
+    .click();
+  await expect(status).toBeFocused();
+  const reads = await page.evaluate(() => {
+    const fixture = window.updateNotesFixture;
+    fixture.updateProgress({
+      operationId: 2,
+      stage: "installing",
+      downloaded: null,
+      total: null,
+      status: null,
+      error: null,
+    });
+    fixture.failSnapshotReads = 2;
+    fixture.completeInstall();
+    return fixture.updateSnapshotReads;
+  });
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.updateNotesFixture.updateSnapshotReads),
+    )
+    .toBe(reads + 1);
+  await expect(status).toHaveText(zhCN["updates.installing"]);
+  const refresh = actions.getByRole("button", { name: "刷新状态" });
+  await refresh.press("Enter");
+  await expect(
+    updates.getByText("暂时无法读取本机更新状态，请稍后刷新。"),
+  ).toBeVisible();
+  await expect(install).toBeDisabled();
+  await expect(
+    actions.getByRole("button", { name: zhCN["updates.restart"] }),
+  ).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath("update-refresh.png") });
+  await refresh.press("Space");
+  await expect(status).toHaveText(zhCN["updates.installed"]);
+  await expect(status).toBeFocused();
+  await expect(
+    actions.getByRole("button", { name: zhCN["updates.restart"] }),
+  ).toBeEnabled();
+  expect(
+    await page.evaluate(() => {
+      const { installCalls, checkCalls, relaunchCalls, updateSnapshotReads } =
+        window.updateNotesFixture;
+      return { installCalls, checkCalls, relaunchCalls, updateSnapshotReads };
+    }),
+  ).toEqual({
+    installCalls: 1,
+    checkCalls: 0,
+    relaunchCalls: 0,
+    updateSnapshotReads: reads + 3,
+  });
+});
 
 test("narrow updates keep the download stage visible and focus it after confirmation", async ({
   page,

@@ -119,6 +119,9 @@ export const enShell = {
   "updates.installConfirmDescription":
     "Installation rechecks local activity and unsaved work in all windows. The Windows installer closes the app and may restart it. Portable apps become installed apps. Download from releases to stay portable.",
   "updates.check": "Check for updates",
+  "updates.refreshStatus": "Refresh status",
+  "updates.refreshFailed":
+    "Couldn’t read local update status. Try refreshing again later.",
   "updates.checking": "Checking…",
   "updates.latest": "Up to date",
   "updates.available": "Version {version} is available",

@@ -106,6 +106,8 @@ export const zhShell = {
   "updates.installConfirmDescription":
     "安装前会复查所有窗口的未保存工作和本机活动。Windows 安装器将关闭应用，可能自动重启。便携版会转为安装版，如需保持便携请从发行页手动下载。",
   "updates.check": "检查更新",
+  "updates.refreshStatus": "刷新状态",
+  "updates.refreshFailed": "暂时无法读取本机更新状态，请稍后刷新。",
   "updates.checking": "检查中…",
   "updates.latest": "已是最新版本",
   "updates.available": "发现新版本 {version}",

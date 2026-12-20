@@ -23,7 +23,12 @@ import { useSettings } from "@/providers/settings";
 import { getLocale } from "@/i18n/registry";
 import { useLatestTranslator } from "@/hooks/use-latest-translator";
 import { APP_CONFIG } from "@/config/app";
-import { useUpdates, checkUpdates, installUpdate } from "@/lib/updates-store";
+import {
+  useUpdates,
+  checkUpdates,
+  installUpdate,
+  refreshUpdateStatus,
+} from "@/lib/updates-store";
 import { isTauri, relaunchApp, type UpdateStatus } from "@/lib/tauri";
 import { repositoryLink } from "@/config/repository";
 import { nativeErrorText } from "@/lib/native-error";
@@ -79,6 +84,19 @@ export function UpdateSettings() {
     };
   }, []);
   const busy = ["checking", "downloading", "installing"].includes(phase);
+  const canRefresh = native && busy && !!progress;
+  const [refreshFailed, setRefreshFailed] = useState<typeof progress>(null);
+  const [refreshPending, setRefreshPending] = useState(false);
+  async function refresh() {
+    if (refreshPending) return;
+    updateStatus.current?.focus();
+    setRefreshFailed(null);
+    setRefreshPending(true);
+    const received = await refreshUpdateStatus();
+    if (!mounted.current) return;
+    setRefreshPending(false);
+    if (!received) setRefreshFailed(progress);
+  }
   const installActive = phase === "downloading" || phase === "installing";
   const percent = progress?.total
     ? Math.min(
@@ -180,6 +198,11 @@ export function UpdateSettings() {
                 >
                   {statusMessage}
                 </p>
+                {canRefresh && refreshFailed === progress && (
+                  <p role="alert" className="text-sm text-destructive">
+                    {t("updates.refreshFailed")}
+                  </p>
+                )}
                 {native && phase === "downloading" ? (
                   <Progress
                     className="mt-1 max-w-sm"
@@ -208,29 +231,40 @@ export function UpdateSettings() {
                     {t("updates.releaseNotes")}
                   </Button>
                 ) : null}
-                <Button
-                  variant={
-                    status?.available || phase === "installed"
-                      ? "outline"
-                      : "default"
-                  }
-                  onClick={() => {
-                    if (native) {
-                      setEngaged(true);
-                      void checkUpdates();
+                {canRefresh ? (
+                  <Button
+                    variant="outline"
+                    aria-busy={refreshPending}
+                    disabled={refreshPending}
+                    onClick={() => void refresh()}
+                  >
+                    {t("updates.refreshStatus")}
+                  </Button>
+                ) : (
+                  <Button
+                    variant={
+                      status?.available || phase === "installed"
+                        ? "outline"
+                        : "default"
                     }
-                  }}
-                  disabled={!native || busy || phase === "installed"}
-                  data-testid="check-updates"
-                >
-                  {t(
-                    phase === "error"
-                      ? "common.retry"
-                      : phase === "checking"
-                        ? "updates.checking"
-                        : "updates.check",
-                  )}
-                </Button>
+                    onClick={() => {
+                      if (native) {
+                        setEngaged(true);
+                        void checkUpdates();
+                      }
+                    }}
+                    disabled={!native || busy || phase === "installed"}
+                    data-testid="check-updates"
+                  >
+                    {t(
+                      phase === "error"
+                        ? "common.retry"
+                        : phase === "checking"
+                          ? "updates.checking"
+                          : "updates.check",
+                    )}
+                  </Button>
+                )}
                 {native && phase === "installed" ? (
                   <Button onClick={() => setConfirmRestart(true)}>
                     <RotateCcwIcon />
