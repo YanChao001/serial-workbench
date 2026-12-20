@@ -109,7 +109,7 @@ import { operationFailureEventKey, WorkbenchNotice } from "./workbench-notice";
 import { deviceSelector, PaneFocus } from "./pane-focus";
 import { PanelDockHandle } from "./panel-dock-handle";
 import { WorkbenchIconButton } from "./workbench-icon-button";
-import { ArmedRuleShortcut } from "./armed-rule-shortcut";
+import { RuleShortcuts } from "./rule-shortcuts";
 import { Button } from "@/components/ui/button";
 import { supportsFraming, supportsModbusSlave } from "./framing-action";
 import {
@@ -4020,7 +4020,7 @@ export function WorkspaceLayout({
                     !session.readOnly &&
                     !isClosing(session) &&
                     target && (
-                      <ArmedRuleShortcut
+                      <RuleShortcuts
                         connection={host.connection}
                         target={target}
                         onOpen={(trigger, id) =>

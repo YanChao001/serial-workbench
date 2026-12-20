@@ -44,6 +44,15 @@ it("keeps verified matches in their original session, bounded by the existing ob
   const first = observations.observe(access, task);
   await first;
   const peer = { ...task, operationId: "peer" };
+  const latest = () => observations.latestMatch(access.scope, access.target);
+  expect(latest()).toBe(task.operationId);
+  expect(observations.latestMatch("other", access.target)).toBeUndefined();
+  expect(
+    observations.latestMatch(access.scope, {
+      ...task.target,
+      sessionEpoch: "2",
+    }),
+  ).toBeUndefined();
   const list = observations.tasks(access, [task, peer]);
   expect(list.active).toEqual([peer]);
   expect(list.matches.get(task.operationId)?.result).toEqual(await first);
@@ -60,6 +69,15 @@ it("keeps verified matches in their original session, bounded by the existing ob
   expect(observations.backgroundAlert(access, task)).toBeUndefined();
   expect(read).toHaveBeenCalledTimes(1);
   expect(notify).toHaveBeenCalledTimes(1);
+  await observations.observe(access, peer);
+  expect(latest()).toBe("peer");
+  // Revisiting the earlier match only changes the selected task.
+  expect(observations.observe(access, task)).toBe(first);
+  expect(observations.tasks(access, []).recent?.operationId).toBe(
+    task.operationId,
+  );
+  expect(latest()).toBe("peer");
+  expect(notify).toHaveBeenCalledTimes(2);
   for (let index = 0; index < 64; index++)
     await observations.observe(access, {
       ...task,
@@ -68,7 +86,9 @@ it("keeps verified matches in their original session, bounded by the existing ob
   const retained = observations.tasks(access, []).matches;
   expect(retained.size).toBe(64);
   expect(retained.has(task.operationId)).toBe(false);
+  expect(latest()).toBe("match-63");
   observations.dispose();
+  expect(latest()).toBeUndefined();
 });
 
 it("mutes only the selected local observation without restarting it on reopen", async () => {

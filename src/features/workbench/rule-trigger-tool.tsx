@@ -141,13 +141,14 @@ export function RuleTriggerTool({
   const [starting, setStarting] = useState<ArmRequest["phase"]>();
   const [stopQueued, setStopQueued] = useState(false);
   const admitted = useRef<string | undefined>(undefined);
-  const [selected, setSelected] = useState<Operation | undefined>(() =>
-    access && revealedOperationId
-      ? observations
-          ?.tasks(access, operations)
-          .active.find((task) => task.operationId === revealedOperationId)
-      : undefined,
-  );
+  const [selected, setSelected] = useState<Operation | undefined>(() => {
+    if (!access || !revealedOperationId) return;
+    const tasks = observations?.tasks(access, operations);
+    return (
+      tasks?.matches.get(revealedOperationId)?.operation ??
+      tasks?.active.find((task) => task.operationId === revealedOperationId)
+    );
+  });
   const [result, setResult] = useState<RuleObservation>();
   const [notice, setNotice] = useState<string>();
   const [cancelling, setCancelling] = useState<string>();
@@ -700,6 +701,9 @@ export function RuleTriggerTool({
       </div>
       <div
         ref={statusRegion}
+        data-workbench-initial-focus={
+          matched && observedId === revealedOperationId ? "" : undefined
+        }
         tabIndex={-1}
         role="status"
         data-surface="reading"

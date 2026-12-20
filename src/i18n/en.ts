@@ -3189,6 +3189,7 @@ export const en = {
     "Stop requested. Waiting for the Host operation receipt…",
   "ruleTrigger.preparing": "Preparing the receive scope…",
   "ruleTrigger.armed": "Rule armed and waiting for a match.",
+  "ruleTrigger.latestShortcut": "View latest matched notification rule",
   "ruleTrigger.armedShortcut": "View rule waiting for a tray alert",
   "ruleTrigger.backgroundAlert": "Tray alert",
   "ruleTrigger.backgroundAlertHint":
