@@ -1308,7 +1308,7 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
   const runtime = read(".github/workflows/runtime-preflight.yml");
   assert.ok(
     runtime.includes(
-      "(inputs.suite == 'all' && matrix.target == 'x86_64-apple-darwin')) && 45 || 25",
+      "(inputs.suite == 'all' && matrix.target == 'x86_64-apple-darwin')) && 45 || (inputs.suite == 'connection-presets' && matrix.target == 'x86_64-apple-darwin') && 35 || 25",
     ),
   );
   assert.match(job("runtime-preflight"), /if: inputs\.runtime_preflight/);

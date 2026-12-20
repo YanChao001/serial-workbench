@@ -99,10 +99,9 @@ test("plugin connection sends only valid JSON objects and retains the draft on a
   ).toEqual([]);
 
   const draft = '{\n"port": 43210}';
-  await parameters.fill('{"port": 43210}');
-  await parameters.press("Home");
-  await parameters.press("ArrowRight");
+  await parameters.fill("{");
   await parameters.press("Enter");
+  await page.keyboard.insertText('"port": 43210}');
   await expect(parameters).toHaveValue(draft);
   const requests = () =>
     page.evaluate(() => window.workbenchFixture.connectRequests);
