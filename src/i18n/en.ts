@@ -657,6 +657,7 @@ export const en = {
   "workbench.hostWaiting": "Waiting for the local service to respond.",
   "workbench.sessions": "Sessions",
   "workbench.sessionLabel": "Session",
+  "workbench.focusDevice": "Focus device selector",
   "workbench.focusSend": "Focus send draft",
   "workbench.focusReceive": "Focus receive log",
   "workbench.previousView": "Previous view",

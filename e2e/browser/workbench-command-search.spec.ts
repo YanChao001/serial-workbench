@@ -98,10 +98,48 @@ async function enableAnsiInput(page: Page) {
   return terminal;
 }
 
+test("device focus keeps the selected port and waits for an explicit open", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { language: "en" });
+  await page.goto("./#/");
+  const select = page.locator(".workbench-device-select");
+  const open = page.getByRole("button", { name: "Open Virtual serial" });
+  await expect(open).toBeEnabled();
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  await draft.fill("keep this draft");
+  await draft.press("F4");
+  await expect(select).toBeFocused();
+  await expect(select).toHaveAttribute("aria-expanded", "false");
+  await select.press("Enter");
+  const list = page.getByRole("listbox");
+  await expect(list).toBeVisible();
+  await page.keyboard.press("F4");
+  await expect(list).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(select).toBeFocused();
+  await page.keyboard.press("F6");
+  await expect(draft).toBeFocused();
+  await quickActions(page)("Focus device selector", true, "F4");
+  await expect(select).toBeFocused();
+  await expect(select).toHaveAttribute("aria-expanded", "false");
+  await expect(open).toBeEnabled();
+  await expect(draft).toHaveValue("keep this draft");
+  expect(
+    await page.evaluate(() => window.workbenchFixture.rawSubscriptions),
+  ).toEqual([]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("pane shortcuts leave live ANSI safely and may be rebound without interfering with dialogs", async ({
   page,
 }) => {
   await openAnsiInput(page);
+  await page.keyboard.press("F4");
+  await expect(page.locator(".workbench-device-select")).toBeFocused();
+  await page.locator(".xterm-helper-textarea").focus();
   const receive = page.getByRole("region", { name: "Receive", exact: true });
   const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
   await page.keyboard.press("Shift+F6");
@@ -117,6 +155,10 @@ test("pane shortcuts leave live ANSI safely and may be rebound without interferi
   await expect(edit).toBeFocused();
   await edit.click();
   const capture = help.getByRole("textbox", { name });
+  await capture.press("F4");
+  await expect(help.getByRole("status")).toContainText(
+    "Already used by Focus device selector",
+  );
   await capture.press("Shift+F6");
   await expect(help.getByRole("status")).toContainText(
     "Already used by Focus receive log",

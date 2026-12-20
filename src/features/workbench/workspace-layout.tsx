@@ -101,7 +101,7 @@ import { useSessionWindow } from "./session-window";
 import { useI18n } from "@/providers/i18n";
 import { nativeErrorText } from "@/lib/native-error";
 import { operationFailureEventKey, WorkbenchNotice } from "./workbench-notice";
-import { PaneFocus } from "./pane-focus";
+import { deviceSelector, PaneFocus } from "./pane-focus";
 import { PanelDockHandle } from "./panel-dock-handle";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import { ArmedRuleShortcut } from "./armed-rule-shortcut";
@@ -720,9 +720,8 @@ export function WorkspaceLayout({
   const focusConnection = useCallback(() => {
     const root = workbenchRoot.current;
     const control =
-      root?.querySelector<HTMLButtonElement>(
-        ".workbench-device-select:not(:disabled)",
-      ) ?? root?.querySelector<HTMLTextAreaElement>(".workbench-draft");
+      deviceSelector(root) ??
+      root?.querySelector<HTMLTextAreaElement>(".workbench-draft");
     control?.focus();
   }, []);
   const catalog = state.catalog;
@@ -3511,6 +3510,7 @@ export function WorkspaceLayout({
       {!isCapture && !isReplay && !isReplayPeer && (
         <PaneFocus
           key={receiveViewKey}
+          deviceEnabled={!disabled}
           root={workbenchRoot}
           dock={dock}
           collapsed={collapsed}
