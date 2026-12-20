@@ -1,3 +1,4 @@
+import { repeatEnterAfterTab } from "./keyboard";
 import { expect, test } from "@playwright/test";
 import { session } from "../../src/features/workbench/test-fixtures";
 import { seedWorkbenchFixture } from "./workbench.fixture";
@@ -70,7 +71,13 @@ test("broadcast confirms one payload for two ports and restores their independen
   if (!narrowTarget || !narrowEditor)
     throw new Error("Missing narrow broadcast form bounds");
   expect(narrowEditor.y).toBeGreaterThan(narrowTarget.y + narrowTarget.height);
-  await confirm.click();
+  await repeatEnterAfterTab(page, editor, confirm);
+  await expect(editor).toHaveValue(/00 FF\s*$/);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+  await expect(confirm).toBeFocused();
+  await page.keyboard.press("Enter");
 
   const receipts = panel.getByRole("region", { name: "Per-port results" });
   await expect(

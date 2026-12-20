@@ -13,7 +13,6 @@ import { ContractValidationError } from "@serial-workbench/contracts";
 import {
   lazy,
   Suspense,
-  type KeyboardEvent,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -37,6 +36,7 @@ import {
   StepForward,
 } from "lucide-react";
 import { ToolbarStatus } from "@/components/toolbar-status";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -488,9 +488,7 @@ export function ReplayPanel({
     return {
       disabled: !allowed,
       "aria-disabled": busy || undefined,
-      onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
-        if (event.key === "Enter" && event.repeat) event.preventDefault();
-      },
+      onKeyDown: guardActionEnter,
       onClick() {
         if (allowed && !busy) void run();
       },

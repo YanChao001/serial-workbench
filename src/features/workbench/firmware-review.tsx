@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from "react";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { Translate } from "@/i18n/translate";
@@ -6,7 +7,6 @@ import {
   FirmwareConfirmation,
   FirmwareFilePicker,
   formatFlashRange,
-  guardFlashEnter,
   type useFirmwareFile,
 } from "./firmware-fields";
 
@@ -77,7 +77,7 @@ export function FirmwareReview({
         <Button
           type="button"
           ref={review}
-          onKeyDown={guardFlashEnter}
+          onKeyDown={guardActionEnter}
           disabled={!file || !range || picking}
           onClick={() => setConfirming(true)}
         >
