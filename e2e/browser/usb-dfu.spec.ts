@@ -203,6 +203,8 @@ for (const terminal of [
             finish: false,
             submitted: undefined as Record<string, unknown> | undefined,
             releaseScan: undefined as (() => void) | undefined,
+            holdPick: false,
+            releasePick: undefined as (() => void) | undefined,
           };
           Reflect.set(window, "usbDfuFixture", fixture);
           let submitted: UsbDfuFlashParams | undefined;
@@ -218,6 +220,14 @@ for (const terminal of [
             );
           }
           api.invoke = async (command, args = {}) => {
+            if (command === "choose_file_resource" && fixture.holdPick) {
+              fixture.holdPick = false;
+              const result = await original(command, args);
+              await new Promise<void>((resolve) => {
+                fixture.releasePick = resolve;
+              });
+              return result;
+            }
             if (command === "host_usb_dfu_profiles") {
               checkHost(args);
               return profiles;
@@ -337,6 +347,30 @@ for (const terminal of [
       const choose = panel.getByRole("button", {
         name: label("选择固件", "Choose firmware"),
       });
+      const reviewName = label("确认烧录", "Review flash");
+      const review = panel.getByRole("button", { name: reviewName });
+      const startAddress = panel.getByRole("textbox", {
+        name: label("起始地址", "Start address"),
+      });
+      const filename = panel.getByRole("textbox", {
+        name: label("固件文件", "Firmware file"),
+      });
+      async function stageImage() {
+        await choose.click();
+        await expect(filename).toHaveValue(file.name);
+        await startAddress.fill("0x08004000");
+        await expect(review).toBeEnabled();
+      }
+      async function expectFreshTarget() {
+        await expect(filename).toHaveValue("");
+        await expect(startAddress).toHaveValue("0x08000000");
+        await expect(review).toBeDisabled();
+        expect(
+          await page.evaluate(
+            () => Reflect.get(window, "usbDfuFixture").starts,
+          ),
+        ).toBe(0);
+      }
       await expect(target).toBeDisabled();
       await scan.click();
       if (narrow) {
@@ -367,11 +401,38 @@ for (const terminal of [
         await expect(
           panel.getByText(/1-3\.5 · (设备地址|Address) 14/),
         ).toBeVisible();
+        if (terminal === "succeeded") await stageImage();
         await target.click();
       }
-      await page
-        .getByRole("option", { name: "0483:DF11 · 1-3.6 · 306E2D5E3137" })
-        .click();
+      const board = page.getByRole("option", {
+        name: "0483:DF11 · 1-3.6 · 306E2D5E3137",
+      });
+      await board.click();
+      if (terminal === "succeeded") {
+        await expectFreshTarget();
+        await stageImage();
+        await scan.click();
+        await expect(choose).toHaveCount(0);
+        await target.click();
+        await board.click();
+        await expectFreshTarget();
+
+        await page.evaluate(() => {
+          Reflect.get(window, "usbDfuFixture").holdPick = true;
+        });
+        await choose.click();
+        await expect(choose).toBeDisabled();
+        await target.click();
+        await page.getByRole("option", { name: /1-3\.5/ }).click();
+        await page.evaluate(() =>
+          Reflect.get(window, "usbDfuFixture").releasePick(),
+        );
+        await expect(choose).toBeEnabled();
+        await expectFreshTarget();
+        await target.click();
+        await board.click();
+        await expectFreshTarget();
+      }
       const location = /1-3\.6 · (设备地址|Address) 15.*Internal Flash/;
       const warning =
         /多台设备共用此序列号|Multiple devices share this serial number/;
@@ -385,11 +446,6 @@ for (const terminal of [
       ).toHaveText(device.alternateName);
       await choose.click();
       const range = "[0x08000000, 0x08020000)";
-      const reviewName = label("确认烧录", "Review flash");
-      const review = panel.getByRole("button", { name: reviewName });
-      const startAddress = panel.getByRole("textbox", {
-        name: label("起始地址", "Start address"),
-      });
       await startAddress.fill("0x08000001");
       await expect(review).toBeDisabled();
       await startAddress.fill("0x08000000");

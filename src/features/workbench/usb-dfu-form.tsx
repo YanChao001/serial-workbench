@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import type {
   NodeUsbDfuFlashProfile,
   Target,
@@ -165,8 +165,15 @@ function UsbDfuSelection({
     ? t("workbench.firmware.dfuDuplicateSerial")
     : "";
 
+  function selectTarget(value: string) {
+    if (value === selected) return;
+    filePicker.reset();
+    setAddress(formatFlashAddress(recipe.profile.baseAddress, 8));
+    setSelected(value);
+  }
+
   function scanUsb() {
-    setSelected("");
+    selectTarget("");
     void scanTargets(() => hostUsbDfuTargets(generation, host, recipe.probe));
   }
 
@@ -204,7 +211,7 @@ function UsbDfuSelection({
           label: labelOf(item),
         }))}
         value={selected}
-        onChange={setSelected}
+        onChange={selectTarget}
         scanLabel={t("workbench.firmware.dfuScan")}
         scanDisabled={scanning || stale || picking}
         onScan={scanUsb}
@@ -237,7 +244,7 @@ function UsbDfuSelection({
           <p role="status">{t("workbench.firmware.dfuNoTarget")}</p>
         ) : null)}
       {target && (
-        <>
+        <Fragment key={selected}>
           <div className="grid min-w-0 gap-1 wrap-anywhere text-sm">
             <p>{identity}</p>
             {notice && (
@@ -276,7 +283,7 @@ function UsbDfuSelection({
             includeFileLength
             start={submit}
           />
-        </>
+        </Fragment>
       )}
     </div>
   );
