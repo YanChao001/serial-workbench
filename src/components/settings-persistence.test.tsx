@@ -1,6 +1,9 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SettingsPersistence } from "./settings-persistence";
+import {
+  SettingsPersistence,
+  SettingsPersistenceRetry,
+} from "./settings-persistence";
 import { toast } from "sonner";
 import { clearUserLog, getUserLog } from "@/lib/user-log";
 
@@ -74,11 +77,20 @@ describe("设置保存反馈", () => {
     expect(toast.custom).not.toHaveBeenCalled();
     expect(getUserLog()).toHaveLength(0);
   });
-  it("页面实例只提供辅助状态，不重复维护全局toast；卸载不撤销有效通知", () => {
+  it("页面保留重试说明，不重复播报或撤销全局故障", () => {
     state.persistence = "error";
     state.persistenceError = "STORAGE_UNAVAILABLE";
-    const view = render(<SettingsPersistence />);
-    expect(screen.getByRole("status")).toHaveClass("sr-only");
+    const view = render(
+      <>
+        <SettingsPersistence />
+        <SettingsPersistenceRetry />
+      </>,
+    );
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "common.retry" }),
+    ).toHaveAttribute("aria-description", "settings.persistenceError");
     expect(toast.custom).not.toHaveBeenCalled();
     view.unmount();
     expect(toast.dismiss).not.toHaveBeenCalled();
@@ -86,11 +98,17 @@ describe("设置保存反馈", () => {
   it("未来版本拒写仍有紧凑说明，不提供覆盖或普通重试入口", () => {
     state.persistence = "error";
     state.persistenceError = "FUTURE_FORMAT";
-    render(<SettingsPersistence />);
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "settings.persistenceFuture",
+    render(
+      <>
+        <SettingsPersistence />
+        <SettingsPersistenceRetry />
+      </>,
     );
-    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "settings.persistenceFuture" }),
+    ).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "common.retry" })).toBeNull();
   });
   it("全局未来格式故障只浮层通知，保留日志且不增加工作台行高", () => {
     state.persistence = "error";

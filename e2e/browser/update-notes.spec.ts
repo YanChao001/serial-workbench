@@ -637,7 +637,27 @@ test("an unsaved startup preference cannot trigger a background update check", a
       .getByRole("alert")
       .filter({ hasText: en["settings.persistenceError"] }),
   ).toBeVisible();
-  await page.clock.runFor(3500);
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: en["settings.persistenceError"] }),
+  ).toHaveCount(0);
+  const retry = page.getByRole("button", {
+    name: en["common.retry"],
+    exact: true,
+  });
+  await retry.focus();
+  await page.clock.runFor(6000);
+  await expect(
+    page
+      .getByRole("alert")
+      .filter({ hasText: en["settings.persistenceError"] }),
+  ).toHaveCount(0);
+  await expect(retry).toBeFocused();
+  await expect(retry).toHaveAttribute("title", en["settings.persistenceError"]);
+  await expect(retry).toHaveAccessibleDescription(
+    en["settings.persistenceError"],
+  );
   expect(await checks()).toBe(0);
 });
 

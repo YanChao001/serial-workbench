@@ -62,21 +62,16 @@ export function SettingsPersistence({
         ) : null}
       </WorkbenchNotice>
     );
-  if (!failed)
-    return busy ? (
-      <span role="status" className="sr-only">
-        {t(
-          persistence === "loading"
-            ? "settings.persistenceLoading"
-            : "settings.persistenceSaving",
-        )}
-      </span>
-    ) : null;
-  return (
-    <span role={future ? "alert" : "status"} className="sr-only">
-      {t(future ? "settings.persistenceFuture" : "settings.persistenceError")}
+  // 错误由全局通知播报，通知消失后仍可从工具栏查阅。
+  return busy ? (
+    <span role="status" className="sr-only">
+      {t(
+        persistence === "loading"
+          ? "settings.persistenceLoading"
+          : "settings.persistenceSaving",
+      )}
     </span>
-  );
+  ) : null;
 }
 
 /** 设置页工具栏保留固定的恢复位置。 */
@@ -86,7 +81,9 @@ export function SettingsPersistenceRetry() {
   const { t } = useI18n();
   const failed = persistence === "error" && persistenceScope !== "connection";
   const future = failed && persistenceError === "FUTURE_FORMAT";
-  const warning = t("settings.persistenceFuture");
+  const warning = t(
+    future ? "settings.persistenceFuture" : "settings.persistenceError",
+  );
   return (
     <ToolbarActionSlot>
       {future ? (
@@ -114,7 +111,8 @@ export function SettingsPersistenceRetry() {
           size="icon-sm"
           variant="outline"
           aria-label={t("common.retry")}
-          title={t("common.retry")}
+          aria-description={warning}
+          title={warning}
           onClick={retrySave}
         >
           <RotateCwIcon aria-hidden="true" />
