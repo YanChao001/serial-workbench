@@ -1336,6 +1336,103 @@ test("a denied package query leaves built-in commands usable and drops previous 
   ).toBeVisible();
 });
 
+test("installed license inventory retries a failed list check and includes filtered-out packages", async ({
+  page,
+}, info) => {
+  const plugin = terminalMarket();
+  const dependency = {
+    name: "serial-helper",
+    version: "2.0.1",
+    path: "node_modules/serial-helper",
+    license: "MIT",
+  };
+  await page.setViewportSize({ width: 410, height: 580 });
+  await seedWorkbenchFixture(page, {
+    plugin: {
+      ...plugin,
+      initiallyInstalled: true,
+      installation: {
+        ...plugin.installation,
+        manifest: { ...terminalManifest, dependencies: [dependency] },
+      },
+    },
+  });
+  await page.goto("./#/plugins");
+  await expect(
+    page.getByRole("button", { name: /Serial Monitor/ }),
+  ).toBeVisible();
+  await page.getByRole("searchbox", { name: "Search plugins" }).fill("missing");
+  await expect(page.getByText("No matching plugins.")).toBeVisible();
+  const exportAll = page.getByRole("button", {
+    name: "Export all plugin licenses",
+    exact: true,
+  });
+  const savedExports = () =>
+    page.evaluate(() => window.workbenchFixture.savedTextExports);
+  await page.evaluate(() =>
+    window.workbenchFixture.setExtensionQueryReply("node.packages.list", {
+      error: {
+        code: "PERMISSION_DENIED",
+        message: "Not authorized",
+        retryable: false,
+      },
+    }),
+  );
+  await exportAll.press("Enter");
+  await expect(
+    page.getByText("Could not save the list. Try again."),
+  ).toBeVisible();
+  await expect(exportAll).toBeFocused();
+  expect(await savedExports()).toEqual([]);
+
+  const { id, version, displayName, license, notices } = terminalManifest;
+  await page.evaluate(
+    (summary) =>
+      window.workbenchFixture.setExtensionQueryReply("node.packages.list", {
+        kind: "node_packages",
+        value: { revision: "1", packages: [summary] },
+      }),
+    {
+      id,
+      version,
+      displayName,
+      archiveSha256,
+      enabled: false,
+      sourceVerified: true,
+      executionApproved: false,
+    },
+  );
+  await page.keyboard.press("Enter");
+  await expect.poll(savedExports).toHaveLength(1);
+  const [saved] = await savedExports();
+  expect(saved?.name).toBe("installed-plugin-licenses.json");
+  expect(JSON.parse(saved!.content)).toEqual({
+    schemaVersion: 1,
+    kind: "installed-plugin-licenses",
+    revision: "1",
+    packages: [
+      {
+        id,
+        version,
+        archiveSha256,
+        license,
+        notices,
+        dependencies: [dependency],
+      },
+    ],
+  });
+  await expect(exportAll).toBeFocused();
+  await page.screenshot({
+    path: info.outputPath("installed-license-inventory.png"),
+  });
+  expect(
+    await page.evaluate(() => window.workbenchFixture.pluginIntents),
+  ).toEqual([]);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.invocations),
+  ).toEqual([]);
+});
+
 test("installed package shows its own notice paths and dependency licenses before granting access", async ({
   page,
 }, info) => {

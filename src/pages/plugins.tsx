@@ -81,6 +81,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PluginMarket } from "@/features/plugins/plugin-market";
 import { usePluginMarketSearch } from "@/features/plugins/use-plugin-market-search";
 import { PluginConfirmation } from "@/features/plugins/plugin-confirmation";
+import { LicenseExportButton } from "@/components/license-export-button";
+import { installedLicenseInventory } from "@/features/plugins/license-inventory";
 import { PackageDetails } from "@/features/plugins/package-details";
 import { SourceForm } from "@/features/plugins/source-form";
 import {
@@ -707,7 +709,20 @@ const PluginManager = memo(function PluginManager({
               </Button>
             ) : null}
           </form>
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            {!marketSelected &&
+              installed &&
+              installed.packages.length > 0 &&
+              !blocked && (
+                <LicenseExportButton
+                  key={`${connection.generation}:${installed.revision}`}
+                  label={t("plugins.exportAllLicenses")}
+                  name="installed-plugin-licenses.json"
+                  getContent={(signal) =>
+                    installedLicenseInventory(connection, signal)
+                  }
+                />
+              )}
             <ToolbarActionSlot>
               {error ? (
                 <Button

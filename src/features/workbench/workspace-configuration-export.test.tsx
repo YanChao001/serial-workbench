@@ -54,13 +54,16 @@ const scripts = packages.map(({ id, version, archiveSha256 }) => ({
 }));
 vi.mock("@/features/plugins/node-management", () => ({
   loadInstalledPlugins: () => installed(),
-  readNodeInstallation: async ({
-    id,
-    archiveSha256,
-  }: {
-    id: string;
-    archiveSha256: string;
-  }) => ({
+  loadNodeInstallation: async (
+    _connection: unknown,
+    {
+      id,
+      archiveSha256,
+    }: {
+      id: string;
+      archiveSha256: string;
+    },
+  ) => ({
     archiveSha256,
     manifest: {
       id,

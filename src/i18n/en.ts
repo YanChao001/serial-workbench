@@ -117,6 +117,7 @@ export const en = {
   "plugins.unverified": "Unverified source",
   "plugins.market.license": "Catalog license",
   "plugins.packageLicense": "Package license",
+  "plugins.exportAllLicenses": "Export all plugin licenses",
   "plugins.exportDeclarations": "Export package declarations",
   "plugins.declarationsHelp":
     "The JSON lists declared licenses, paths and the archive SHA-256. It does not include file contents.",

@@ -158,6 +158,28 @@ export function queryNode(
   );
 }
 
+export function loadNodeInstallation(
+  connection: HostConnection,
+  identity: PackageIdentity,
+  signal?: AbortSignal,
+) {
+  return readNodeInstallation(
+    identity,
+    async (params, signal) => {
+      const result = await queryNode(
+        connection,
+        "node.packages.detailsRead",
+        { ...params },
+        signal,
+      );
+      if (result.kind !== "node_package_details")
+        throw new ContractValidationError();
+      return result.value;
+    },
+    signal,
+  );
+}
+
 export async function loadInstalledPlugins(
   connection: HostConnection,
   signal?: AbortSignal,

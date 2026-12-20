@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { DownloadIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { isTauri, saveTextExport } from "@/lib/tauri";
@@ -7,7 +7,7 @@ import { useI18n } from "@/providers/i18n";
 type Props = {
   label: string;
   name: string;
-  getContent: () => string;
+  getContent: (signal: AbortSignal) => string | Promise<string>;
 };
 
 export function LicenseExportButton({ label, name, getContent }: Props) {
@@ -20,13 +20,28 @@ export function LicenseExportButton({ label, name, getContent }: Props) {
     | "licenses.exportFailed"
     | null
   >(null);
-  const saving = useRef(false);
+  const saving = useRef<AbortController | null>(null);
+  useLayoutEffect(
+    () => () => {
+      if (saving.current) {
+        saving.current.abort();
+        saving.current = null;
+        setNotice(null);
+      }
+    },
+    [],
+  );
   async function save() {
     if (saving.current) return;
-    saving.current = true;
+    const controller = new AbortController();
+    saving.current = controller;
     setNotice("licenses.saving");
     try {
-      const file = await saveTextExport(name, getContent());
+      const result = getContent(controller.signal);
+      const content = typeof result === "string" ? result : await result;
+      controller.signal.throwIfAborted();
+      const file = await saveTextExport(name, content);
+      if (controller.signal.aborted) return;
       setNotice(
         !file
           ? "licenses.cancelled"
@@ -35,9 +50,9 @@ export function LicenseExportButton({ label, name, getContent }: Props) {
             : "licenses.download",
       );
     } catch {
-      setNotice("licenses.exportFailed");
+      if (!controller.signal.aborted) setNotice("licenses.exportFailed");
     } finally {
-      saving.current = false;
+      if (saving.current === controller) saving.current = null;
     }
   }
   return (
@@ -47,6 +62,9 @@ export function LicenseExportButton({ label, name, getContent }: Props) {
         variant="outline"
         size="sm"
         aria-disabled={notice === "licenses.saving"}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && event.repeat) event.preventDefault();
+        }}
         onClick={() => void save()}
       >
         <DownloadIcon aria-hidden />
