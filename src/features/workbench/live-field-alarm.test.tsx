@@ -16,6 +16,7 @@ import {
   type BackgroundAlertResult,
   saveTextExport,
 } from "@/lib/tauri";
+import { useSessionAnnouncement } from "./use-session-announcement";
 import { useLiveFieldAlarm } from "./live-field-alarm";
 import type { AlarmSnapshot } from "./live-field-chart-model";
 
@@ -86,9 +87,12 @@ function fixture(background: boolean) {
   let retained: AlarmSnapshot["events"] = [];
   function Panel() {
     const [running, setRunning] = useState(false);
-    const alarm = useLiveFieldAlarm(fields, running, [
-      { id: "voltage", unit: "V" },
-    ]);
+    const alarm = useLiveFieldAlarm(
+      fields,
+      running,
+      [{ id: "voltage", unit: "V" }],
+      useSessionAnnouncement(),
+    );
     return (
       <>
         {alarm.controls}
@@ -195,6 +199,31 @@ it("keeps a threshold bound to its original channel across removal and reorderin
   expect(panel.start).toBeEnabled();
 });
 
+it("announces the first change in place and keeps hidden updates readable", () => {
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  const visibility = vi
+    .spyOn(document, "visibilityState", "get")
+    .mockReturnValue("visible");
+  const { start, send } = fixture(false);
+  const status = screen.getByRole("status");
+  expect(status).toBeEmptyDOMElement();
+  fireEvent.click(start);
+  send(1, true);
+  expect(status).toHaveAttribute("aria-live", "polite");
+  expect(status).toHaveAttribute("aria-atomic", "true");
+  expect(status).toHaveTextContent(/Alarm.*voltage 12 V/);
+  visibility.mockReturnValue("hidden");
+  fireEvent(document, new Event("visibilitychange"));
+  send(2, false, true);
+  expect(status).toHaveAttribute("aria-live", "off");
+  expect(status).toHaveTextContent(/Recovered.*voltage 7 V/);
+  visibility.mockReturnValue("visible");
+  fireEvent(document, new Event("visibilitychange"));
+  expect(screen.getByRole("status")).toBe(status);
+  expect(status).toHaveAttribute("aria-live", "polite");
+  expect(screen.getAllByRole("listitem")).toHaveLength(2);
+});
+
 it("sounds only on new visible alarms, rate limits and releases audio on mute or stop", () => {
   const close = vi.fn().mockResolvedValue(undefined);
   const startTone = vi.fn();
@@ -277,9 +306,9 @@ it("keeps recording after the audio device refuses to start", async () => {
   const { start, send, owner } = fixture(false);
   fireEvent.click(screen.getByRole("checkbox", { name: /Play a tone/ }));
   fireEvent.click(start);
-  expect(await screen.findByRole("status")).toHaveTextContent(
-    "Sound unavailable",
-  );
+  expect(
+    await screen.findByText(en["workbench.alarm.soundUnavailable"]),
+  ).toHaveAttribute("role", "status");
   send(1, true);
   expect(screen.getByRole("listitem")).toHaveTextContent(
     "Alarm · voltage 12 V",
