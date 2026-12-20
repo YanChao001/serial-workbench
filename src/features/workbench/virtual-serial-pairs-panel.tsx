@@ -165,6 +165,10 @@ export function VirtualSerialPairsPanel({
     <section
       aria-label={t("virtualPairs.title")}
       aria-busy={loading || action.busy}
+      onKeyDown={(event) => {
+        // 刷新或释放后可能聚焦创建，不能把同一次长按当成新的操作。
+        if (event.key === "Enter" && event.repeat) event.preventDefault();
+      }}
       className="grid min-w-0 gap-2"
     >
       <div className="workbench-toolbar flex-wrap">
@@ -172,7 +176,7 @@ export function VirtualSerialPairsPanel({
           <Button
             ref={createButton}
             size="sm"
-            disabled={action.busy}
+            aria-disabled={action.busy || undefined}
             onClick={() => change({ kind: "create" })}
           >
             {t("virtualPairs.create")}
@@ -180,7 +184,8 @@ export function VirtualSerialPairsPanel({
         )}
         <WorkbenchIconButton
           ref={refreshButton}
-          disabled={loading || action.busy}
+          disabled={loading}
+          aria-disabled={action.busy || undefined}
           label={t("virtualPairs.refresh")}
           onClick={() =>
             void action.run(async (signal) => {
@@ -283,7 +288,7 @@ export function VirtualSerialPairsPanel({
                   aria-label={t("virtualPairs.releaseNamed", {
                     port: pair.endpoints[0],
                   })}
-                  disabled={action.busy}
+                  aria-disabled={action.busy || undefined}
                   onClick={() =>
                     change({ kind: "release", pairId: pair.pairId })
                   }
