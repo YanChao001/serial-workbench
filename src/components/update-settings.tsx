@@ -45,7 +45,8 @@ export function UpdateSettings() {
   const native = isTauri();
   const { settings, update } = useSettings();
   const latest = useLatestTranslator();
-  const { phase, operationId, status, progress, error } = useUpdates();
+  const snapshot = useUpdates();
+  const { phase, operationId, status, progress, error } = snapshot;
   const [confirmInstall, setConfirmInstall] = useState<number | null>(null);
   const installingRef = useRef<number | null>(null);
   const focusUpdateStatus = useRef(false);
@@ -84,8 +85,10 @@ export function UpdateSettings() {
     };
   }, []);
   const busy = ["checking", "downloading", "installing"].includes(phase);
-  const canRefresh = native && busy && !!progress;
-  const [refreshFailed, setRefreshFailed] = useState<typeof progress>(null);
+  const canRefresh = native && busy;
+  const [refreshFailed, setRefreshFailed] = useState<typeof snapshot | null>(
+    null,
+  );
   const [refreshPending, setRefreshPending] = useState(false);
   async function refresh() {
     if (refreshPending) return;
@@ -93,9 +96,9 @@ export function UpdateSettings() {
     setRefreshFailed(null);
     setRefreshPending(true);
     const received = await refreshUpdateStatus();
-    if (!mounted.current) return;
+    // 设置页隐藏时仍保留组件状态，返回后必须能再次刷新。
     setRefreshPending(false);
-    if (!received) setRefreshFailed(progress);
+    if (mounted.current && !received) setRefreshFailed(snapshot);
   }
   const installActive = phase === "downloading" || phase === "installing";
   const percent = progress?.total
@@ -158,12 +161,14 @@ export function UpdateSettings() {
     setRestarting(true);
     try {
       await relaunchApp();
+      // 原生命令只排队，其他窗口仍可取消重启。
+      setConfirmRestart(false);
     } catch (reason) {
-      restartingRef.current = false;
-      if (mounted.current) {
+      if (mounted.current)
         notifyMessage("error", nativeErrorText(reason, latest));
-        setRestarting(false);
-      }
+    } finally {
+      restartingRef.current = false;
+      setRestarting(false);
     }
   }
   return (
@@ -198,7 +203,7 @@ export function UpdateSettings() {
                 >
                   {statusMessage}
                 </p>
-                {canRefresh && refreshFailed === progress && (
+                {canRefresh && refreshFailed === snapshot && (
                   <p role="alert" className="text-sm text-destructive">
                     {t("updates.refreshFailed")}
                   </p>

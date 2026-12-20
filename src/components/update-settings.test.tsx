@@ -8,11 +8,16 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Activity } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import type { UpdateStatus, UpdateProgress } from "@/lib/tauri";
 import { openExternal, relaunchApp } from "@/lib/tauri";
-import { checkUpdates, installUpdate } from "@/lib/updates-store";
+import {
+  checkUpdates,
+  installUpdate,
+  refreshUpdateStatus,
+} from "@/lib/updates-store";
 import { UpdateSettings } from "./update-settings";
 // 交互使用预载的真实 Markdown，浏览器回归覆盖产物的冷加载。
 import "./safe-markdown";
@@ -75,10 +80,12 @@ vi.mock("@/providers/i18n", async () => {
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 function deferred<T>() {
   let reject!: (error: unknown) => void;
-  const promise = new Promise<T>((_, fail) => {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done, fail) => {
+    resolve = done;
     reject = fail;
   });
-  return { promise, reject };
+  return { promise, reject, resolve };
 }
 const available: UpdateStatus = {
   operationId: 1,
@@ -421,6 +428,56 @@ describe("updater controls", () => {
     expect(screen.queryByText("Release notes")).not.toBeInTheDocument();
     fireEvent.click(screen.getByText("Update source"));
     expect(screen.getByRole("link", { name: "Version history" })).toBeVisible();
+  });
+  it("releases refresh while the settings route is hidden without reviving an error", async () => {
+    ui.phase = "installing";
+    ui.progress = {
+      operationId: 2,
+      stage: "installing",
+      total: null,
+      downloaded: null,
+      status: null,
+      error: null,
+    };
+    const read = deferred<boolean>();
+    vi.mocked(refreshUpdateStatus).mockReturnValueOnce(read.promise);
+    const panel = (mode: "hidden" | "visible") => (
+      <Activity mode={mode}>
+        <UpdateSettings />
+      </Activity>
+    );
+    const { rerender } = render(panel("visible"));
+    const refresh = screen.getByRole("button", { name: "Refresh status" });
+    fireEvent.click(refresh);
+    expect(refresh).toBeDisabled();
+    rerender(panel("hidden"));
+    await act(async () => read.resolve(false));
+    rerender(panel("visible"));
+    expect(
+      screen.getByRole("button", { name: "Refresh status" }),
+    ).toBeEnabled();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+  it("accepts a fresh restart confirmation if the queued restart leaves the app running", async () => {
+    ui.phase = "installed";
+    const queued = deferred<void>();
+    vi.mocked(relaunchApp).mockReturnValueOnce(queued.promise);
+    render(<UpdateSettings />);
+    const user = userEvent.setup();
+    async function confirmRestart() {
+      await user.click(screen.getByRole("button", { name: "Restart app" }));
+      await user.click(
+        within(screen.getByRole("dialog")).getByRole("button", {
+          name: "Restart app",
+        }),
+      );
+    }
+    await confirmRestart();
+    expect(relaunchApp).toHaveBeenCalledOnce();
+    await act(async () => queued.resolve());
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await confirmRestart();
+    expect(relaunchApp).toHaveBeenCalledTimes(2);
   });
   it("requires restart confirmation, deduplicates relaunch and makes a failed restart retryable", async () => {
     ui.phase = "installed";

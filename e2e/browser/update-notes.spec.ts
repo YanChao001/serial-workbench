@@ -49,7 +49,7 @@ type UpdateNotesFixture = {
   installCalls: number;
   recoveryCalls: number;
   relaunchCalls: number;
-  updateProgress(value: UpdateProgress): void;
+  updateProgress(value: UpdateProgress, broadcast?: boolean): void;
   completeInstall(reviewId?: number): void;
 };
 
@@ -341,14 +341,14 @@ async function seedUpdateFixture(
         installCalls: 0,
         recoveryCalls: 0,
         relaunchCalls: 0,
-        updateProgress(payload) {
+        updateProgress(payload, broadcast = true) {
           // Rust carries release metadata into install progress under the new ID.
           const release = payload.status ?? updateSnapshot.status;
           updateSnapshot = {
             ...payload,
             status: release && { ...release, operationId: payload.operationId },
           };
-          emit("app://update-progress", updateSnapshot);
+          if (broadcast) emit("app://update-progress", updateSnapshot);
         },
         completeInstall(reviewId) {
           if (reviewId !== undefined) {
@@ -1125,17 +1125,36 @@ test("narrow updates keep the download stage visible and focus it after confirma
   });
   await expect(progress).toBeVisible();
   await expect(progress).not.toHaveAttribute("aria-valuenow");
+  const refresh = actions.getByRole("button", {
+    name: en["updates.refreshStatus"],
+  });
+  await expect(refresh).toBeEnabled();
+  await expect(updates.getByRole("alert")).toHaveCount(0);
+  // 原生尚未分配新的安装编号。上次检查的快照不能恢复成可安装状态。
+  await refresh.press("Enter");
+  await expect(updates.getByText(en["updates.refreshFailed"])).toBeVisible();
+  await expect(install).toBeDisabled();
   await page.evaluate(() =>
-    window.updateNotesFixture.updateProgress({
-      operationId: 2,
-      stage: "downloading",
-      downloaded: 340,
-      total: 1000,
-      status: null,
-      error: null,
-    }),
+    window.updateNotesFixture.updateProgress(
+      {
+        operationId: 2,
+        stage: "downloading",
+        downloaded: 340,
+        total: 1000,
+        status: null,
+        error: null,
+      },
+      false,
+    ),
   );
+  await expect(progress).not.toHaveAttribute("aria-valuenow");
+  await refresh.press("Space");
   await expect(status).toHaveText("Downloading 34%");
+  await expect(status).toBeFocused();
+  await expect(updates.getByText(en["updates.refreshFailed"])).toHaveCount(0);
+  expect(await page.evaluate(() => window.updateNotesFixture.checkCalls)).toBe(
+    0,
+  );
   await expect(progress).toHaveAttribute("aria-valuenow", "34");
   await page.screenshot({
     path: info.outputPath("update-download-narrow.png"),
@@ -1169,6 +1188,22 @@ test("narrow updates keep the download stage visible and focus it after confirma
   expect(
     await page.evaluate(() => window.updateNotesFixture.installCalls),
   ).toBe(1);
+  // 模拟请求被接纳后，另一窗口取消重启，当前窗口仍可重新确认。
+  const restart = actions.getByRole("button", { name: en["updates.restart"] });
+  const restartDialog = page.getByRole("dialog", {
+    name: en["updates.restart"],
+  });
+  for (const attempt of [1, 2]) {
+    await restart.click();
+    await restartDialog
+      .getByRole("button", { name: en["updates.restart"] })
+      .click();
+    await expect(restartDialog).toBeHidden();
+    await expect(restart).toBeEnabled();
+    expect(
+      await page.evaluate(() => window.updateNotesFixture.relaunchCalls),
+    ).toBe(attempt);
+  }
   expect(
     await page.evaluate(() => window.updateNotesFixture.unexpectedCommands),
   ).toEqual([]);
