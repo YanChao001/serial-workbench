@@ -4443,6 +4443,12 @@ export const en = {
   "workbench.alarm.downloadRequested":
     "Download requested for {count} events through event #{through}.",
   "workbench.alarm.sinceExport": "New events since that snapshot: {count}.",
+  "workbench.alarm.receiptChanged":
+    "The notification status for frame {frame} has changed. Export again to include it.",
+  "workbench.alarm.receiptExpired":
+    "The last export had a pending notification. Its status for frame {frame} is no longer available.",
+  "workbench.alarm.expiredSinceExport":
+    "Of those new events, {count} expired before export.",
   "workbench.alarm.exportAll": "All events are included.",
   "workbench.alarm.stopped": "Sampling stopped. Showing the last run.",
   "workbench.alarm.expires":

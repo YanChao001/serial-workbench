@@ -4055,6 +4055,11 @@ export const zhCN = {
   "workbench.alarm.downloadRequested":
     "已请求下载 {count} 条事件，截至第 {through} 条。",
   "workbench.alarm.sinceExport": "此后新增 {count} 条事件。",
+  "workbench.alarm.receiptChanged":
+    "第 {frame} 帧的通知状态已更新，重新导出可保存最新结果。",
+  "workbench.alarm.receiptExpired":
+    "上次导出时第 {frame} 帧的通知尚未确认，该帧已移出列表，无法再核对回执。",
+  "workbench.alarm.expiredSinceExport": "其中 {count} 条在导出前已移出列表。",
   "workbench.alarm.exportAll": "导出全部事件。",
   "workbench.alarm.stopped": "采样已停止，以下为上次采样记录。",
   "workbench.alarm.expires": "重新采样、关闭报警或折叠图表会清空这些记录。",

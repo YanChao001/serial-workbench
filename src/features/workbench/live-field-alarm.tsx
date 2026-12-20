@@ -140,13 +140,38 @@ export function useLiveFieldAlarm(
   const [lastExport, setLastExport] = useState<{
     count: number;
     through: number;
+    pendingIndex: number | undefined;
   }>();
   const added =
     history && lastExport ? history.alarm.total - lastExport.through : 0;
+  const expired = lastExport ? Math.max(0, dropped - lastExport.through) : 0;
+  function receiptChange() {
+    const index = lastExport?.pendingIndex;
+    if (index === undefined || !history) return;
+    const frame = index + 1;
+    if (!history.alarm.events.some((event) => event.index === index))
+      return t("workbench.alarm.receiptExpired", { frame });
+    const outcome = alerts.get(index);
+    if (
+      outcome &&
+      "trayNotification" in outcome &&
+      outcome.trayNotification !== "requesting"
+    )
+      return t("workbench.alarm.receiptChanged", { frame });
+  }
   const [saveError, setSaveError] = useState("");
   async function exportEvents() {
     if (!history || history.signal.aborted || saving) return;
     const { alarm, signal, field, unit, threshold } = history;
+    // 每轮最多一个通知在途。只记下快照中等待回执的帧，不额外留存事件。
+    const pendingIndex = alarm.events.find(({ index }) => {
+      const outcome = alerts.get(index);
+      return (
+        outcome &&
+        "trayNotification" in outcome &&
+        outcome.trayNotification === "requesting"
+      );
+    })?.index;
     setSaving(true);
     setSaveError("");
     try {
@@ -170,7 +195,11 @@ export function useLiveFieldAlarm(
       );
       // The save dialog can stay open while new transitions arrive.
       if (saved && !signal.aborted)
-        setLastExport({ count: alarm.events.length, through: alarm.total });
+        setLastExport({
+          count: alarm.events.length,
+          through: alarm.total,
+          pendingIndex,
+        });
     } catch (error) {
       if (!signal.aborted) setSaveError(nativeErrorText(error, t));
     } finally {
@@ -512,12 +541,18 @@ export function useLiveFieldAlarm(
                 isTauri()
                   ? "workbench.alarm.saved"
                   : "workbench.alarm.downloadRequested",
-                lastExport,
+                { count: lastExport.count, through: lastExport.through },
               )}
+            <span className="block">{receiptChange()}</span>
           </span>
           {added > 0 && (
             <span className="block">
               {t("workbench.alarm.sinceExport", { count: added })}
+            </span>
+          )}
+          {expired > 0 && (
+            <span className="block text-destructive">
+              {t("workbench.alarm.expiredSinceExport", { count: expired })}
             </span>
           )}
         </p>
