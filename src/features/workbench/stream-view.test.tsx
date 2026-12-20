@@ -960,6 +960,35 @@ it("locates HEX matches by original byte offset and displays a real reader gap",
   );
 });
 
+it("does not advance twice when a manual match beats the delayed search", async () => {
+  vi.useFakeTimers();
+  try {
+    render(<StreamView items={[first, second]} labels={labels} />);
+    fireEvent.click(screen.getByRole("button", { name: "Search bytes" }));
+    const input = screen.getByRole("textbox", { name: "Search bytes" });
+    fireEvent.change(input, { target: { value: "l" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Find" }));
+    });
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent("1/3");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    expect(status).toHaveTextContent("1/3");
+    fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
+    expect(status).toHaveTextContent("3/3");
+    fireEvent.keyDown(input, { key: "Enter", repeat: true });
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+    fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
+    expect(status).toHaveTextContent("3/3");
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(status).toHaveTextContent("1/3");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("opens search next to the stream and returns focus to its trigger on Escape", () => {
   render(<StreamView items={[first]} labels={labels} />);
   expect(

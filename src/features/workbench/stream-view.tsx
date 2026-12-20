@@ -63,6 +63,12 @@ import {
   projectMappedReceive,
 } from "./mapped-receive";
 import { MappedReceiveView } from "./mapped-receive-view";
+import {
+  ariaShortcut,
+  formatShortcut,
+  isInitialShortcutPress,
+} from "@/commands/shortcuts";
+import { useByteSearchCommand } from "./use-byte-search-command";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import { WorkbenchNotice } from "./workbench-notice";
 import { useStreamNotices } from "./stream-notices";
@@ -348,6 +354,7 @@ export type StreamViewProps = {
   items: readonly HistoryStreamItem[];
   labels: WorkbenchLabels;
   panelHandle?: ReactNode;
+  onRevealSearch?: () => void;
   toolbarStatus?: ReactNode;
   error?: Error | null;
   trimmed?: boolean;
@@ -384,6 +391,7 @@ export function StreamView({
   items,
   labels,
   panelHandle,
+  onRevealSearch,
   toolbarStatus,
   error,
   trimmed,
@@ -564,6 +572,9 @@ export function StreamView({
   const [searchCount, setSearchCount] = useState(0);
   const [searchIndex, setSearchIndex] = useState(0);
   const searching = useRef<AbortController | null>(null);
+  const delayedSearch = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
   const found = useRef<
     | {
         key: string;
@@ -1251,6 +1262,20 @@ export function StreamView({
     },
     [labels.copyDone, labels.copyFailed],
   );
+  function showSearch(open: boolean) {
+    setUnmappedRules(receiveRules);
+    setShowAnsi(false);
+    setSearchOpen(open);
+  }
+  const searchShortcut = useByteSearchCommand(
+    searchInput,
+    onRevealSearch && !readDenied
+      ? () => {
+          onRevealSearch();
+          showSearch(true);
+        }
+      : undefined,
+  );
   useEffect(() => {
     if (rawSearchOpen) searchInput.current?.focus();
   }, [rawSearchOpen]);
@@ -1370,6 +1395,7 @@ export function StreamView({
       direction = 1,
       anchor?: { source: readonly StreamItem[]; match: StreamMatch },
     ) => {
+      clearTimeout(delayedSearch.current);
       setSearched(true);
       const key = searchKey;
       const cached = found.current;
@@ -1490,9 +1516,12 @@ export function StreamView({
     setSearchRows(undefined);
     setSearched(false);
     if (!rawSearchOpen || !query) return;
-    const timer = setTimeout(() => void latestFind.current(1, anchor), 120);
+    delayedSearch.current = setTimeout(
+      () => void latestFind.current(1, anchor),
+      120,
+    );
     return () => {
-      clearTimeout(timer);
+      clearTimeout(delayedSearch.current);
       searching.current?.abort();
     };
   }, [queryKey, searchKey, rawSearchOpen, query]);
@@ -2202,14 +2231,18 @@ export function StreamView({
         <WorkbenchIconButton
           ref={searchTrigger}
           label={labels.search}
+          aria-keyshortcuts={
+            searchShortcut ? ariaShortcut(searchShortcut) : undefined
+          }
+          tooltip={
+            searchShortcut
+              ? labels.search + " · " + formatShortcut(searchShortcut)
+              : undefined
+          }
           disabled={readDenied}
           aria-expanded={rawSearchOpen}
           aria-controls={`${id}-search`}
-          onClick={() => {
-            setUnmappedRules(receiveRules);
-            setShowAnsi(false);
-            setSearchOpen(showMapped || !searchOpen);
-          }}
+          onClick={() => showSearch(showMapped || !searchOpen)}
         >
           <Search aria-hidden="true" />
         </WorkbenchIconButton>
@@ -2740,11 +2773,30 @@ export function StreamView({
           }}
           onSubmit={(event) => {
             event.preventDefault();
-            void find();
+            if (query && matchVisibility !== "hide") void find();
           }}
         >
           <Input
             ref={searchInput}
+            onKeyDown={(event) => {
+              if (
+                event.key !== "Enter" ||
+                event.nativeEvent.isComposing ||
+                event.nativeEvent.keyCode === 229
+              )
+                return;
+              event.preventDefault();
+              if (
+                !isInitialShortcutPress(event.nativeEvent) ||
+                event.altKey ||
+                event.ctrlKey ||
+                event.metaKey ||
+                !query ||
+                matchVisibility === "hide"
+              )
+                return;
+              void find(event.shiftKey ? -1 : 1);
+            }}
             aria-label={labels.search}
             placeholder={labels.search}
             value={query}
@@ -2831,6 +2883,7 @@ export function StreamView({
           )}
           <WorkbenchIconButton
             label={labels.searchPrevious}
+            aria-keyshortcuts="Shift+Enter"
             disabled={!query || matchVisibility === "hide"}
             onClick={() => void find(-1)}
           >
@@ -2838,6 +2891,7 @@ export function StreamView({
           </WorkbenchIconButton>
           <WorkbenchIconButton
             label={labels.find}
+            aria-keyshortcuts="Enter"
             disabled={!query || matchVisibility === "hide"}
             onClick={() => void find(1)}
           >

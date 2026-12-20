@@ -85,9 +85,19 @@ test("F6 and Quick actions focus collapsed panes without losing the draft select
   await page.keyboard.press("F6");
   await expectDraft();
 
+  // 让 F6 落在菜单退场期间，确认关闭回调没有把焦点抢回布局按钮。
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.addStyleTag({
+    content:
+      '[data-slot="dropdown-menu-content"][data-state="closed"] { animation-duration: 500ms !important; }',
+  });
   await choose(page, "Send", "Collapse send panel");
   await expect(draft).toBeHidden();
+  await expect(panelButton(page, "Expand send panel")).toBeFocused();
   await page.keyboard.press("F6");
+  await expect(page.locator('[data-slot="dropdown-menu-content"]')).toHaveCount(
+    0,
+  );
   await expectDraft();
   await page.keyboard.press("Shift+F6");
   await expect(log).toBeFocused();
@@ -102,6 +112,44 @@ test("F6 and Quick actions focus collapsed panes without losing the draft select
   await search.press("Enter");
   await expect(dialog).toBeHidden();
   await expectDraft();
+  await expectNoSend(page);
+});
+
+test("byte search reveals a collapsed receiver, reselects the query and keeps the send draft", async ({
+  page,
+}) => {
+  await openBench(page);
+  await panelButton(page, "Open Virtual serial").press("Enter");
+  await expect(panelButton(page, "Close session")).toBeEnabled();
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  const input = page.getByRole("textbox", {
+    name: "Search bytes",
+    exact: true,
+  });
+  await choose(page, "Receive", "Collapse receive panel");
+  await draft.fill("keep this unsent");
+  await draft.press("Control+Shift+f");
+  await expect(input).toBeFocused();
+  await input.fill("sample");
+  await page.keyboard.press("F6");
+  await expect(draft).toBeFocused();
+  await page.keyboard.press("Control+Shift+f");
+  await expect(input).toBeFocused();
+  await expect(input).toHaveJSProperty("selectionStart", 0);
+  await expect(input).toHaveJSProperty("selectionEnd", 6);
+  await input.press("Escape");
+  await expect(input).toBeHidden();
+  await expect(panelButton(page, "Search bytes")).toBeFocused();
+  await choose(page, "Receive", "Collapse receive panel");
+  await page.keyboard.press("Control+k");
+  const dialog = page.getByRole("dialog", { name: "Quick actions" });
+  const search = dialog.getByRole("combobox");
+  await search.fill("Search bytes");
+  await search.press("Enter");
+  await expect(dialog).toBeHidden();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("sample");
+  await expect(draft).toHaveValue("keep this unsent");
   await expectNoSend(page);
 });
 

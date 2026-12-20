@@ -34,6 +34,7 @@ import {
 import { notifyMessage } from "@/lib/notifications";
 import { APP_CONFIG } from "@/config/app";
 import {
+  byteSearchCommand,
   paneFocusCommands,
   viewNavigationCommands,
 } from "@/commands/view-navigation";
@@ -108,6 +109,7 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
     () => [
       ...viewNavigationCommands(),
       ...paneFocusCommands(),
+      byteSearchCommand(),
       ...APP_ROUTES.filter(
         (route) => route.path !== "/settings" && !route.hidden,
       ).map((route) => ({
