@@ -1699,10 +1699,49 @@ test("consecutive replay steps complete a split UTF-8 character", async ({
   ]);
   const receive = panel.getByRole("log", { name: "Receive", exact: true });
   const step = panel.getByRole("button", { name: "Step one record" });
-  await step.click();
+  const steps = () =>
+    page.evaluate(
+      () =>
+        window.workbenchFixture.queryInputs.filter(
+          (q) => q.actionId === "replay.read" && q.params.singleStep === true,
+        ).length,
+    );
+  const hold = () =>
+    page.evaluate(() => {
+      window.workbenchFixture.holdReplayStep = true;
+    });
+  const waiting = () =>
+    page.waitForFunction(() => !!window.workbenchFixture.releaseReplayStep);
+  const release = () =>
+    page.evaluate(() => window.workbenchFixture.releaseReplayStep?.());
+  await hold();
+  await step.focus();
+  await page.keyboard.down("Enter");
+  await waiting();
+  await expect(step).toBeDisabled();
+  await expect(step).toBeFocused();
+  await page.keyboard.press("Space");
+  expect(await steps()).toBe(1);
+  await release();
   await expect(receive.locator(".workbench-payload")).toHaveText("A");
-  await step.click();
+  await expect(step).toBeFocused();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  expect(await steps()).toBe(1);
+  await hold();
+  await page.keyboard.press("Enter");
+  await waiting();
+  await page.keyboard.press("Tab");
+  const seek = panel.getByRole("textbox", { name: "Seek to record" });
+  await expect(seek).toBeFocused();
+  await release();
   await expect(receive).toContainText("🚀B");
+  await expect(seek).toBeFocused();
+  await expect(step).toBeDisabled();
+  expect(await steps()).toBe(2);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
   await expect(receive).not.toContainText("\uFFFD");
   const metadata = receive.locator(".workbench-stream-meta");
   await expect(metadata).toContainText(en["workbench.tools.replay"]);

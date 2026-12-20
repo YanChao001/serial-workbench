@@ -245,6 +245,8 @@ export type WorkbenchFixture = {
   rawCursorGate?: Promise<void>;
   releaseRawCursor?: () => void;
   sendHistoryReadable: boolean;
+  holdReplayStep?: boolean;
+  releaseReplayStep?: () => void;
   holdHistoryRead?: boolean;
   releaseHistoryRead?: () => void;
   manualSendRevision: string;
@@ -5542,6 +5544,13 @@ export async function seedWorkbenchFixture(
                     ok: true,
                     result: { kind: "replay_read", value: playbackPage() },
                   };
+                if (singleStep && fixture.holdReplayStep) {
+                  fixture.holdReplayStep = false;
+                  await new Promise<void>((resolve) => {
+                    fixture.releaseReplayStep = resolve;
+                  });
+                  fixture.releaseReplayStep = undefined;
+                }
                 if (singleStep)
                   replayPlayback = { ...replayPlayback, paused: true };
                 const records: ReplayReadResult["records"] = [];
