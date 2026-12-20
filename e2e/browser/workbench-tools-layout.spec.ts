@@ -1366,6 +1366,62 @@ for (const sample of [
   });
 }
 
+test("send history ignores held Enter when resend becomes stop but accepts a fresh press", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { sendHistory: true });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "Open Virtual serial", exact: true })
+    .click();
+  await openTool(page, "Send history");
+  const dialog = page.getByRole("dialog", {
+    name: "Send history",
+    exact: true,
+  });
+  await dialog.getByRole("checkbox", { name: /ui-send/ }).check();
+  const preview = dialog.getByRole("button", {
+    name: en["sendHistory.preview"],
+  });
+  const resend = dialog.getByRole("button", { name: en["sendHistory.resend"] });
+  const stop = dialog.getByRole("button", { name: en["sendHistory.stop"] });
+  const writes = () => page.evaluate(() => window.workbenchFixture.sentBytes);
+  const search = dialog.getByRole("searchbox");
+  for (const action of ["finish", "move", "stop"]) {
+    const cancel = action === "stop";
+    // 勾选后需要 Host 核对历史字节读取权限，press 不会自动等待按钮启用。
+    await expect(preview).toBeEnabled();
+    await preview.press("Enter");
+    await expect(resend).toBeEnabled();
+    await page.evaluate(() => {
+      window.workbenchFixture.holdHistoryRead = true;
+    });
+    await resend.focus();
+    await page.keyboard.down("Enter");
+    await expect
+      .poll(() =>
+        page.evaluate(() => !!window.workbenchFixture.releaseHistoryRead),
+      )
+      .toBe(true);
+    await expect(stop).toBeFocused();
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    if (action === "move") await search.focus();
+    if (cancel) await page.keyboard.press("Enter");
+    await page.evaluate(() => window.workbenchFixture.releaseHistoryRead?.());
+    await expect(dialog.getByRole("status")).toContainText(
+      cancel
+        ? "Batch stopped after 0 confirmed writes"
+        : "All 1 writes confirmed.",
+    );
+    expect(await writes()).toEqual(
+      Array(action === "finish" ? 1 : 2).fill("U1RBVFVTPw=="),
+    );
+    await expect(action === "move" ? search : preview).toBeFocused();
+  }
+  await expect(resend).toHaveCount(0);
+});
+
 test("send history restores pins after page reload and resends only on confirmation", async ({
   page,
 }) => {

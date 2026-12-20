@@ -160,6 +160,8 @@ IO-12 和 TERM-10 共用 Host 的 `transfer.paste`。在可写会话的接收区
 
 在工作台菜单打开「发送历史」，按端口、时间和会话搜索。固定一条留存记录，关闭桌面后重开同一窗口，或重载配对工作台的同一标签页，核对固定记录随窗口存档恢复。旧操作移出当前投影后按 ID 查询，验证撤权清除记录内容。选择多条并预览原请求字节，核对可写目标的端口、会话和代次。浏览记录、固定及预览期间 TX 接纳数应保持为零。重发按选取顺序，每条等待其新操作的完整写入回执。部分写入、未知终态、输入发生变化、撤销权限和停止等待均阻止后续项，已接纳的操作仍可在任务中核对。
 
+**键盘重发。** 按住 Enter 确认重发，按钮切换为“停止”后，按键自动重复不能中断批次。松开再按才停止。复读历史字节时停止应无新增写入，重发前需重新预览。若焦点仍在操作按钮，结束后回到预览；已移到搜索框则保留原位。
+
 **真实 Host 联测。** 运行 `pnpm build:web`，将 `SWB_TEST_HISTORY_BROWSER_OUTPUT` 设为新的收据目录绝对路径。执行 `cargo test --locked -p serial-workbench-host --test device_runtime_host paired_browser_reconnect::paired_browser_resends_history_in_preview_order -- --ignored --exact --test-threads=1`。受控对端只打开一次，不访问系统串口。先发送 FIRST，固定并重载同一标签页，再发送 SECOND。按相反顺序勾选，预览时对端仍只有两笔。确认后按 SECOND、FIRST 重发。独立 Raw 读取核对同一会话代次的四个操作编号及连续字节范围 [0,5)、[5,11)、[11,17)、[17,22)。以 `browser-receipt.json` 和 `host-receipt.json` 交叉核对。Windows 里程碑 CI 归档在 `paired-workbench/history/`。
 
 用 `pnpm exec vitest run send-history` 验证输入撤权、字节变化、部分结算及未知终态。用 `pnpm test:ui e2e/browser/workbench-tools-layout.spec.ts --grep "send history"` 核对完整工作台入口。Rust ClientState 测试核对桌面存档、窗口隔离与无效输入保护。实际串口及发行候选继续验证。
