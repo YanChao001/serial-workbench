@@ -193,6 +193,104 @@ async function holdPlot(plot: Locator) {
   });
 }
 
+test("idle chart follows display density changes at fixed layout size", async ({
+  page,
+}) => {
+  const { sample, read, payloads, open } = await chartFixture(page);
+  const view = await open();
+  const plot = view.locator("#plot");
+  await expect(plot).toBeVisible();
+  payloads.push(read("0", "0", [sample("1", 0.5), sample("2", 1.25)]));
+  const rows = view.locator("#values tr");
+  await expect(rows).toHaveText(["10.5", "21.25"]);
+  const viewport = page.viewportSize();
+  if (!viewport) throw new Error("Expected fixed viewport");
+  const screen = await page.context().newCDPSession(page);
+  const layout = await plot.evaluate((node) => [
+    node.clientWidth,
+    node.clientHeight,
+  ]);
+  const pixels = () =>
+    plot.evaluate((node) => {
+      if (!(node instanceof HTMLCanvasElement)) throw new Error("Missing plot");
+      const { width, height } = node.getBoundingClientRect();
+      return {
+        ratio: devicePixelRatio,
+        layout: [node.clientWidth, node.clientHeight],
+        correct:
+          node.width === Math.ceil(width * devicePixelRatio) &&
+          node.height === Math.ceil(height * devicePixelRatio),
+      };
+    });
+  try {
+    await expect.poll(pixels).toMatchObject({ correct: true });
+    for (const ratio of [1.25, 2, 1]) {
+      await screen.send("Emulation.setDeviceMetricsOverride", {
+        ...viewport,
+        deviceScaleFactor: ratio,
+        mobile: false,
+      });
+      await expect.poll(pixels).toEqual({ ratio, layout, correct: true });
+      if (ratio === 2)
+        await plot.screenshot({ path: test.info().outputPath("chart-2x.png") });
+      await expect(rows).toHaveText(["10.5", "21.25"]);
+    }
+  } finally {
+    await screen.send("Emulation.clearDeviceMetricsOverride");
+    await screen.detach();
+  }
+});
+
+test("hidden and closed charts release the display density check", async ({
+  page,
+}) => {
+  const { open } = await chartFixture(page);
+  const now = Date.now();
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(now + 1000);
+  const view = await open();
+  const plot = view.locator("#plot");
+  await expect(plot).toBeVisible();
+  await page.clock.runFor(100);
+  const probe = await plot.evaluateHandle(() => {
+    let reads = 0;
+    const scale = devicePixelRatio;
+    Object.defineProperty(window, "devicePixelRatio", {
+      get() {
+        reads++;
+        return scale;
+      },
+    });
+    return {
+      reads: () => reads,
+      hide(value: boolean) {
+        Object.defineProperty(document, "hidden", {
+          value,
+          configurable: true,
+        });
+        document.dispatchEvent(new Event("visibilitychange"));
+      },
+      close() {
+        window.dispatchEvent(new Event("pagehide"));
+      },
+    };
+  });
+  await probe.evaluate((p) => p.hide(true));
+  await page.clock.runFor(2100);
+  expect(await probe.evaluate((p) => p.reads())).toBe(0);
+  await probe.evaluate((p) => p.hide(false));
+  await page.clock.runFor(1100);
+  const visible = await probe.evaluate((p) => p.reads());
+  expect(visible).toBeGreaterThan(0);
+  await probe.evaluate((p) => {
+    p.close();
+    p.hide(false);
+  });
+  await page.clock.runFor(2100);
+  expect(await probe.evaluate((p) => p.reads())).toBe(visible);
+  await probe.dispose();
+});
+
 test("derived pages advance while only the latest plot waits for a frame", async ({
   page,
 }) => {

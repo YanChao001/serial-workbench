@@ -111,6 +111,7 @@ function refreshWindow() {
   summary = trace.statistics();
   refreshCycles();
 }
+let drawnScale = devicePixelRatio;
 function draw(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D) {
   const selected = pendingRows ? cycles[cursor.valueAsNumber] : undefined;
   const size = Number(zoom.value) || cycles.length;
@@ -122,6 +123,7 @@ function draw(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D) {
     size < cycles.length ? cycles.slice(start, start + size) : cycles;
   const { width, height } = canvas.getBoundingClientRect();
   const scale = devicePixelRatio || 1;
+  drawnScale = scale;
   const pixelsX = Math.ceil(width * scale);
   const pixelsY = Math.ceil(height * scale);
   if (canvas.width !== pixelsX) canvas.width = pixelsX;
@@ -256,6 +258,8 @@ const render = () => {
 function stopReading() {
   if (state === "stopped") return;
   observer.disconnect();
+  window.clearInterval(scaleCheck);
+  document.removeEventListener("visibilitychange", watchScale);
   if (pendingFrame !== undefined) cancelAnimationFrame(pendingFrame);
   stopViewReading(view);
   state = "stopped";
@@ -513,6 +517,20 @@ function renderLocale(locale: ViewLocale) {
   render();
 }
 
+// 隔离视图跨屏时可能既不改变 CSS 尺寸，也不派发分辨率变化事件。
+// 静止曲线仅在前台低频核对像素比，未变化时不测布局、不申请绘制帧。
+let scaleCheck: number | undefined;
+function checkScale() {
+  if (devicePixelRatio !== drawnScale) render();
+}
+function watchScale() {
+  window.clearInterval(scaleCheck);
+  if (document.hidden) return;
+  checkScale();
+  scaleCheck = window.setInterval(checkScale, 1000);
+}
+document.addEventListener("visibilitychange", watchScale);
+watchScale();
 const observer = new ResizeObserver(render);
 observer.observe(plot);
 window.addEventListener("pagehide", stopReading, { once: true });
