@@ -2092,6 +2092,7 @@ export const zhCN = {
   "workbench.firmware.operationId": "操作 ID",
   "workbench.firmware.tool": "工具",
   "workbench.firmware.profile": "包 / 配方",
+  "workbench.firmware.confirmedUsbTarget": "确认的 USB 目标",
   "workbench.firmware.confirmedUid": "确认的芯片 UID",
   "workbench.firmware.confirmedRange": "确认擦除范围",
   "workbench.firmware.digest": "固件 SHA-256",

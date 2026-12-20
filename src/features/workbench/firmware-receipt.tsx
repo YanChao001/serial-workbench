@@ -1,7 +1,7 @@
 import type { Operation } from "@serial-workbench/contracts";
 import type { Translate } from "@/i18n/translate";
 import { formatFlashRange } from "./firmware-fields";
-import { toolIdentity } from "./firmware-selection";
+import { dfuTargetLabel, toolIdentity } from "./firmware-selection";
 
 function receiptFields({ result }: Operation) {
   if (result?.kind === "tool_handoff") {
@@ -31,6 +31,8 @@ function receiptFields({ result }: Operation) {
     return {
       tool: probe.toolId,
       profile: toolIdentity(probe.packageId, probe.probeId),
+      usbTarget:
+        "probe" in selection ? dfuTargetLabel(selection.target) : undefined,
       siliconUid: "siliconUid" in selection ? selection.siliconUid : undefined,
       length: selection.confirmedByteLength,
       range: formatFlashRange(
@@ -63,6 +65,7 @@ export function FirmwareReceipt({
     [t("workbench.firmware.tool"), fields?.tool],
     [t("workbench.firmware.profile"), fields?.profile],
     [t("workbench.firmware.confirmedUid"), fields?.siliconUid],
+    [t("workbench.firmware.confirmedUsbTarget"), fields?.usbTarget],
     [t("workbench.tools.length"), fields?.length],
     [t("workbench.firmware.confirmedRange"), fields?.range],
     [t("workbench.firmware.digest"), fields?.firmwareSha256],

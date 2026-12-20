@@ -5,6 +5,7 @@ import type {
   Target,
   ToolHandoffParams,
   UsbDfuFlashParams,
+  UsbDfuTarget,
   UsbDfuTargetsParams,
 } from "@serial-workbench/contracts";
 
@@ -24,6 +25,20 @@ export type FirmwareProfileSelection = Pick<
 >;
 
 type ToolSummary = { displayName: string; toolVersion: string };
+
+export function dfuTargetLabel(target: UsbDfuTarget) {
+  const part = (value: number) =>
+    value.toString(16).toUpperCase().padStart(4, "0");
+  return (
+    part(target.vendorId) +
+    ":" +
+    part(target.productId) +
+    " · " +
+    target.path +
+    " · " +
+    target.serialNumber
+  );
+}
 
 export function toolLabel(tool: ToolSummary) {
   return tool.displayName + " " + tool.toolVersion;

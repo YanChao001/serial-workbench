@@ -4,7 +4,7 @@ export async function checkReadbackReceipt(
   panel: Locator,
   operationId: string,
   terminal: "succeeded" | "cancelled" | "failed" | "unknown",
-  confirmedUid?: string,
+  confirmed: string | { usbTarget: string },
 ) {
   const zh = terminal === "cancelled";
   const details = panel.locator("details").filter({
@@ -26,11 +26,12 @@ export async function checkReadbackReceipt(
   await expect(summary).toBeFocused();
   await expect(value(zh ? "操作 ID" : "Operation ID")).toHaveText(operationId);
   const uid = zh ? "确认的芯片 UID" : "Confirmed chip UID";
-  if (confirmedUid === undefined) await expect(field(uid)).toHaveCount(0);
-  else {
-    await expect(value(uid)).toBeVisible();
-    await expect(value(uid)).toHaveText(confirmedUid);
-  }
+  const usb = zh ? "确认的 USB 目标" : "Confirmed USB target";
+  const dfu = typeof confirmed !== "string";
+  const identity = value(dfu ? usb : uid);
+  await expect(field(dfu ? uid : usb)).toHaveCount(0);
+  await expect(identity).toBeVisible();
+  await expect(identity).toHaveText(dfu ? confirmed.usbTarget : confirmed);
   const digest = value(zh ? "固件 SHA-256" : "Firmware SHA-256");
   await expect(digest).toBeVisible();
   await expect(digest).toHaveText("a".repeat(64));

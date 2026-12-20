@@ -16,7 +16,10 @@ import {
   useFirmwareFile,
 } from "./firmware-fields";
 import type { FirmwareTask } from "./use-firmware-task";
-import type { FirmwareProfileSelection } from "./firmware-selection";
+import {
+  dfuTargetLabel,
+  type FirmwareProfileSelection,
+} from "./firmware-selection";
 
 import { FirmwareProbePicker } from "./firmware-probe-picker";
 import { FirmwareReview } from "./firmware-review";
@@ -68,20 +71,6 @@ function keyOf(target: UsbDfuTarget) {
     target.alternateSetting,
     target.serialNumber,
   ].join(":");
-}
-
-function labelOf(target: UsbDfuTarget) {
-  const part = (value: number) =>
-    value.toString(16).toUpperCase().padStart(4, "0");
-  return (
-    part(target.vendorId) +
-    ":" +
-    part(target.productId) +
-    " · " +
-    target.path +
-    " · " +
-    target.serialNumber
-  );
 }
 
 export function UsbDfuForm({
@@ -182,7 +171,7 @@ function UsbDfuSelection({
     void task.start({
       kind: "dfu",
       target: host,
-      deviceName: labelOf(target),
+      deviceName: dfuTargetLabel(target),
       fileName: file.name,
       params: {
         selection: {
@@ -208,7 +197,7 @@ function UsbDfuSelection({
         placeholder={t("workbench.firmware.dfuSelect")}
         options={targets.map((item) => ({
           value: keyOf(item),
-          label: labelOf(item),
+          label: dfuTargetLabel(item),
         }))}
         value={selected}
         onChange={selectTarget}
@@ -274,7 +263,7 @@ function UsbDfuSelection({
             description={[
               notice,
               t("workbench.firmware.dfuWarning", {
-                device: labelOf(target),
+                device: dfuTargetLabel(target),
               }),
               identity,
             ]

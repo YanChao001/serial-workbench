@@ -469,6 +469,7 @@ for (const terminal of [
         await scan.click();
         await selectProbe();
         await expect(panel.getByText("ffeeddccbbaa998877665544")).toBeVisible();
+        await expect(target).toBeFocused();
         await checkReceipt();
         expect(
           await page.evaluate(
