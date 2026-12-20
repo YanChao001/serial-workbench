@@ -1185,7 +1185,10 @@ export function SendPanel({
           ending={commandEnding}
           inherited={inheritedEnding}
           disabled={draftReadOnly}
-          onRestore={onClearCommandEnding}
+          onRestore={() => {
+            draftInput.current?.focus({ preventScroll: true });
+            onClearCommandEnding();
+          }}
         />
       )}
       <span role="status" className="sr-only">
