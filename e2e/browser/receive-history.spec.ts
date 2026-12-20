@@ -2992,3 +2992,145 @@ for (const sample of [
       path: info.outputPath("receive-retention-options.png"),
     });
   });
+async function moveFocus(
+  page: Page,
+  target: Locator,
+  key: "Tab" | "ArrowDown" = "Tab",
+) {
+  await expect(target).toBeVisible();
+  for (let i = 0; i < 40; i++) {
+    if (await target.evaluate((el) => el === document.activeElement)) break;
+    await page.keyboard.press(key);
+  }
+  await expect(target).toBeFocused();
+  await expect(target).toBeInViewport({ ratio: 1 });
+}
+
+test.describe("compact keyboard search", () => {
+  test.use({ deviceScaleFactor: 2, viewport: { width: 640, height: 360 } });
+  for (const [language, theme, t] of [
+    ["en", "light", en],
+    ["zh", "dark", zhCN],
+  ] as const) {
+    test(`recovers the connection and reads the match before sending (${language})`, async ({
+      page,
+    }, info) => {
+      await seedWorkbenchFixture(page, {
+        language,
+        theme,
+        sidebarCollapsed: true,
+        connectFailure: {
+          code: "ACCESS_DENIED",
+          message: "private detail",
+          retryable: false,
+        },
+      });
+      await page.goto("./#/");
+      const button = (name: string) =>
+        page.getByRole("button", { name, exact: true });
+      await moveFocus(page, button(`${t["workbench.open"]} Virtual serial`));
+      await page.keyboard.press("Enter");
+      const calls = () =>
+        page.evaluate(() => window.workbenchFixture.connectCalls);
+      await expect.poll(calls).toEqual(["device"]);
+      const menu = button(t["workbench.tools.more"]);
+      await moveFocus(page, menu);
+      await page.keyboard.press("ArrowDown");
+      const guide = t["workbench.tools.diagnostics"];
+      const item = page.getByRole("menuitem", { name: guide, exact: true });
+      await moveFocus(page, item, "ArrowDown");
+      await page.keyboard.press("Enter");
+      const dialog = page.getByRole("dialog", { name: guide });
+      await expect(dialog).toContainText("Virtual serial");
+      await moveFocus(page, button(t["workbench.diagnostics.retryOpen"]));
+      await page.evaluate(() => window.workbenchFixture.clearConnectFailure());
+      expect(await calls()).toEqual(["device"]);
+      await page.keyboard.press("Enter");
+      await expect
+        .poll(() =>
+          page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+        )
+        .toBe(1);
+      await expect(dialog).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+      await expect(menu).toBeFocused();
+      const log = page.getByRole("log", {
+        name: t["workbench.terminal"],
+        exact: true,
+      });
+      await page.evaluate(
+        (items) => window.workbenchFixture.emitRaw(items),
+        packets(1, 48),
+      );
+      await expect(log).toContainText("packet-0048");
+      const search = button(t["workbench.search"]);
+      await moveFocus(page, search);
+      await page.keyboard.press("Enter");
+      const input = page.getByRole("textbox", { name: t["workbench.search"] });
+      await expect(input).toBeFocused();
+      await page.keyboard.type("packet-0011");
+      await expect(
+        page.locator('.workbench-stream-search [role="status"]'),
+      ).toContainText("1/1");
+      const match = log
+        .locator(".workbench-payload")
+        .filter({ hasText: "packet-0011" });
+      for (const [width, height] of [
+        [640, 360],
+        [420, 360],
+      ] as const) {
+        await page.setViewportSize({ width, height });
+        await expect(input).toBeFocused();
+        await expect(match).toBeInViewport({ ratio: 1 });
+        await expect
+          .poll(() =>
+            match.evaluate((el) => {
+              const r = el.getBoundingClientRect();
+              return el.contains(
+                document.elementFromPoint(
+                  r.x + r.width / 2,
+                  r.y + r.height / 2,
+                ),
+              );
+            }),
+          )
+          .toBe(true);
+        await expect
+          .poll(() =>
+            page
+              .locator(".workbench-panels")
+              .evaluate((el) => el.scrollWidth - el.clientWidth),
+          )
+          .toBeLessThanOrEqual(1);
+      }
+      await page.screenshot({
+        path: info.outputPath("search.png"),
+        animations: "disabled",
+      });
+      await page.setViewportSize({ width: 1240, height: 760 });
+      await page.keyboard.press("ControlOrMeta+a");
+      await page.keyboard.type("packet-0044");
+      const later = log
+        .locator(".workbench-payload")
+        .filter({ hasText: "packet-0044" });
+      await expect(later).toBeInViewport({ ratio: 1 });
+      await page.setViewportSize({ width: 420, height: 360 });
+      await expect(later).toBeInViewport({ ratio: 1 });
+      await page.keyboard.press("Escape");
+      await expect(search).toBeFocused();
+      const draft = page.getByRole("textbox", {
+        name: t["workbench.draft"],
+        exact: true,
+      });
+      await moveFocus(page, draft);
+      await page.keyboard.type("ping");
+      await moveFocus(page, button(t["workbench.send"]));
+      const sent = () => page.evaluate(() => window.workbenchFixture.sentBytes);
+      expect(await sent()).toEqual([]);
+      await page.keyboard.press("Enter");
+      await expect.poll(sent).toEqual([Buffer.from("ping").toString("base64")]);
+      expect(await calls()).toEqual(["device", "device"]);
+    });
+  }
+});
