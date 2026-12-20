@@ -4743,6 +4743,11 @@ export const en = {
   "tcpConnection.starting": "Starting listener…",
   "mqttConnection.title": "MQTT",
   "mqttConnection.url": "Broker URL",
+  "mqttConnection.hostAuth": "Use Host account",
+  "mqttConnection.authHint":
+    "Requires MQTT plugin 0.4.0+, TLS (mqtts://) and an account configured on the Host.",
+  "mqttConnection.authRequiresTls":
+    "Use mqtts:// for the Host account or uncheck Use Host account.",
   "mqttConnection.subscribeTopic": "Subscribe topic",
   "mqttConnection.publishTopic": "Publish topic",
   "mqttConnection.ignoreRetained": "Ignore retained messages on subscribe",

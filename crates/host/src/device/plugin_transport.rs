@@ -35,6 +35,7 @@ pub(crate) struct PendingPluginTransport {
     credential: ContextToken,
     report_rfc2217: bool,
     cleanup: Option<Arc<dyn BackendCleanup>>,
+    close_receipt: Option<Arc<dyn BackendCleanup>>,
 }
 
 impl PendingPluginTransport {
@@ -48,6 +49,7 @@ impl PendingPluginTransport {
             credential: random_token(),
             report_rfc2217: false,
             cleanup: None,
+            close_receipt: None,
         })
     }
 
@@ -66,6 +68,11 @@ impl PendingPluginTransport {
 
     pub(crate) fn with_cleanup(mut self, cleanup: Arc<dyn BackendCleanup>) -> Self {
         self.cleanup = Some(cleanup);
+        self
+    }
+
+    pub(crate) fn with_close_receipt(mut self, receipt: Arc<dyn BackendCleanup>) -> Self {
+        self.close_receipt = Some(receipt);
         self
     }
 
@@ -118,6 +125,7 @@ impl PendingPluginTransport {
                     lane: Arc::new(Mutex::new(Lane::new(wire, semantics))),
                     semantics,
                     cleanup: self.cleanup,
+                    close_receipt: self.close_receipt,
                     output_lines: line_controls.unwrap_or_default(),
                 }))
             }
@@ -752,6 +760,7 @@ struct PluginTransport {
     lane: Arc<Mutex<Lane>>,
     semantics: TransportSemantics,
     cleanup: Option<Arc<dyn BackendCleanup>>,
+    close_receipt: Option<Arc<dyn BackendCleanup>>,
     output_lines: OutputLines,
 }
 
@@ -888,30 +897,22 @@ impl Transport for PluginTransport {
     fn close(&mut self) -> BackendResult<()> {
         let missed = || uncertain(close_unknown(), self.cleanup.clone());
         let deadline = Instant::now() + CLOSE_WAIT;
-        {
-            let mut lane = self.lane.lock().map_err(|_| missed())?;
-            lane.drive();
-            match lane.state {
-                LaneState::Closed => return Ok(()),
-                LaneState::Broken(_) => return Err(missed()),
-                LaneState::Open => {
-                    if let Err(error) = lane.wire.queue(&Request::Close) {
-                        lane.break_lane(error);
-                        return Err(missed());
-                    }
-                    lane.state = LaneState::Closing;
-                }
-                LaneState::Closing => {}
-            }
-        }
         loop {
             {
                 let mut lane = self.lane.lock().map_err(|_| missed())?;
                 lane.drive();
                 match lane.state {
-                    LaneState::Closed => return Ok(()),
+                    LaneState::Closed => break,
                     LaneState::Broken(_) => return Err(missed()),
-                    _ => {}
+                    LaneState::Open => {
+                        if let Err(error) = lane.wire.queue(&Request::Close) {
+                            lane.break_lane(error);
+                            return Err(missed());
+                        }
+                        lane.state = LaneState::Closing;
+                        continue;
+                    }
+                    LaneState::Closing => {}
                 }
                 if Instant::now() >= deadline {
                     lane.break_lane(close_unknown());
@@ -920,6 +921,20 @@ impl Transport for PluginTransport {
             }
             wait_until(deadline);
         }
+
+        // 插件通道关闭后，Host 代理仍可能在转发最后一帧。共用关闭期限，在锁外等待。
+        if let Some(receipt) = &self.close_receipt {
+            loop {
+                if let Some(result) = receipt.poll() {
+                    // 已有终态的失败无需再终止插件进程。
+                    return result.map_err(BackendError::from);
+                }
+                if !wait_until(deadline) {
+                    return Err(missed());
+                }
+            }
+        }
+        Ok(())
     }
 }
 
@@ -1485,6 +1500,62 @@ pub(crate) mod tests {
         fn poll(&self) -> Option<HostResult<()>> {
             self.0.load(Ordering::SeqCst).then_some(Ok(()))
         }
+    }
+
+    #[derive(Debug)]
+    struct CloseReceipt {
+        polled: AtomicBool,
+        result: HostResult<()>,
+    }
+
+    impl BackendCleanup for CloseReceipt {
+        fn poll(&self) -> Option<HostResult<()>> {
+            self.polled
+                .swap(true, Ordering::SeqCst)
+                .then(|| self.result.clone())
+        }
+    }
+
+    fn close_with_receipt(result: HostResult<()>) -> BackendResult<()> {
+        let receipt = Arc::new(CloseReceipt {
+            polled: AtomicBool::new(false),
+            result,
+        });
+        let offer = PendingPluginTransport::listen()
+            .unwrap()
+            .with_cleanup(Arc::new(ExitProof::default()))
+            .with_close_receipt(receipt.clone());
+        let address = offer.address();
+        let credential = offer.credential().clone();
+        let server = thread::spawn(move || {
+            let mut peer = open_peer(address, &credential);
+            assert_eq!(receive(&mut peer), json!({"kind":"close"}));
+            send(&mut peer, json!({"kind":"closed"}));
+        });
+        let mut transport = offer.accept(TEST_WAIT, || Ok(())).unwrap();
+        let first = transport.close();
+        server.join().unwrap();
+        assert!(receipt.polled.load(Ordering::SeqCst));
+        // 已关闭的通道再次查询也不能掩盖代理失败。
+        let second = transport.close();
+        assert_eq!(
+            first.as_ref().err().map(|e| &e.error),
+            second.as_ref().err().map(|e| &e.error)
+        );
+        first
+    }
+
+    #[test]
+    fn close_waits_for_delayed_host_receipt() {
+        close_with_receipt(Ok(())).unwrap();
+    }
+
+    #[test]
+    fn failed_close_receipt_does_not_request_owner_cleanup() {
+        let failure = HostError::new("BACKEND_DISCONNECTED", "Missing final frame");
+        let error = close_with_receipt(Err(failure.clone())).unwrap_err();
+        assert_eq!(*error.error, failure);
+        assert!(error.cleanup.is_none());
     }
 
     pub(crate) fn disconnect_after_write()

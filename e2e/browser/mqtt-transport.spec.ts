@@ -30,6 +30,12 @@ async function openMqtt(page: Page, language: "en" | "zh" = "en") {
     dialog.getByRole("textbox", { name, exact: true });
   const subscribe = field(t["mqttConnection.subscribeTopic"]);
   const publish = field(t["mqttConnection.publishTopic"]);
+  const hostAuth = dialog.getByRole("checkbox", {
+    name: t["mqttConnection.hostAuth"],
+    exact: true,
+  });
+  await expect(hostAuth).not.toBeChecked();
+  await expect(hostAuth).toBeDisabled();
   const ignoreRetained = dialog.getByRole("checkbox", {
     name: t["mqttConnection.ignoreRetained"],
     exact: true,
@@ -47,6 +53,7 @@ async function openMqtt(page: Page, language: "en" | "zh" = "en") {
     url: field(t["mqttConnection.url"]),
     subscribe,
     publish,
+    hostAuth,
     ignoreRetained,
     originTag,
     willTopic: field(t["mqttConnection.willTopic"]),
@@ -93,7 +100,12 @@ test("MQTT accepts loopback plaintext and omits an unused will", async ({
 }) => {
   const form = await openMqtt(page);
   const url = "mqtt://127.0.0.1:1883";
+  await form.url.fill("mqtts://broker.example:8883");
+  await form.hostAuth.check();
   await form.url.fill(url);
+  await form.hostAuth.uncheck();
+  await expect(form.hostAuth).toBeDisabled();
+  await expect(form.dialog.getByRole("alert")).toBeHidden();
   await expect(form.qos).toHaveText("0");
   await form.ignoreRetained.check();
   await form.ignoreRetained.uncheck();
@@ -103,6 +115,28 @@ test("MQTT accepts loopback plaintext and omits an unused will", async ({
   await verifyConnection(form, { url, ...topics, qos: 0 });
 });
 
+test("MQTT keeps the Host account selected and blocks a plaintext downgrade", async ({
+  page,
+}) => {
+  const form = await openMqtt(page);
+  const url = "mqtts://broker.example:8883";
+  await form.url.fill(url);
+  await expect(form.hostAuth).toHaveAccessibleDescription(/0\.4\.0\+.*TLS/);
+  await form.hostAuth.press("Space");
+  await form.url.fill("mqtt://127.0.0.1:1883");
+  await form.connect.click();
+  await expect(form.url).toBeFocused();
+  await expect(form.url).toHaveAccessibleDescription(
+    en["mqttConnection.authRequiresTls"],
+  );
+  await expect(form.hostAuth).toBeChecked();
+  await expect(form.hostAuth).toBeEnabled();
+  expect(await form.requests()).toEqual([]);
+  await form.url.fill(url);
+  await expect(form.dialog.getByRole("alert")).toBeHidden();
+  await verifyConnection(form, { url, ...topics, qos: 0, hostAuth: true });
+});
+
 test("Chinese MQTT form can ignore retained messages without a will", async ({
   page,
 }, info) => {
@@ -110,13 +144,22 @@ test("Chinese MQTT form can ignore retained messages without a will", async ({
   const form = await openMqtt(page, "zh");
   const url = "mqtts://broker.example:8883";
   await form.url.fill(url);
+  await form.hostAuth.check();
+  await expect(form.hostAuth).toHaveAccessibleDescription(/TLS.*Host/);
   await form.ignoreRetained.check();
   await expect(form.ignoreRetained).toBeInViewport();
   await form.originTag.check();
   await expect(form.originTag).toHaveAccessibleDescription(/20 字节/);
   await verifyConnection(
     form,
-    { url, ...topics, qos: 0, ignoreRetained: true, originTag: true },
+    {
+      url,
+      ...topics,
+      qos: 0,
+      hostAuth: true,
+      ignoreRetained: true,
+      originTag: true,
+    },
     info.outputPath("mqtt-narrow-zh.png"),
   );
 });

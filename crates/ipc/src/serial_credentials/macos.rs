@@ -11,6 +11,8 @@ use zeroize::Zeroizing;
 fn service(target: &str) -> &'static str {
     if target.starts_with(super::http::PREFIX) {
         "org.serial-workbench.http-push-bearer.v1"
+    } else if target.starts_with(super::mqtt::PREFIX) {
+        "org.serial-workbench.mqtt-password.v1"
     } else {
         "org.serial-workbench.serial-credential.v1"
     }

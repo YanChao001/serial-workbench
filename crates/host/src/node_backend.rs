@@ -2,6 +2,7 @@
 mod debugger;
 mod definitions;
 mod derived;
+mod mqtt;
 pub(crate) mod observation;
 mod owner;
 mod pipes;

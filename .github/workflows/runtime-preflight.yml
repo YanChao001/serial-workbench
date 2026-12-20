@@ -854,6 +854,11 @@ jobs:
             2>&1 | tee artifacts/runtime-preflight/remote-serial-bridge.log || failed=1
           grep -Fq 'session_link_forwards_complete_rx_in_both_directions_and_owns_both_endpoints ... ok' artifacts/runtime-preflight/remote-serial-bridge.log || failed=1
           node scripts/test-mqtt-host.mjs 2>&1 | tee artifacts/runtime-preflight/remote-serial-mqtt.log || failed=1
+          cargo test --locked -p serial-workbench-host --lib node_backend::mqtt:: \
+            2>&1 | tee artifacts/runtime-preflight/remote-serial-mqtt-policy.log || failed=1
+          grep -Fq 'closing_only_drains_disconnect_and_rejects_late_output ... ok' artifacts/runtime-preflight/remote-serial-mqtt-policy.log || failed=1
+          node scripts/test-mqtt-auth.mjs 2>&1 | tee artifacts/runtime-preflight/remote-serial-mqtt-auth.log || failed=1
+          grep -Fq 'MQTTS authenticated relay verified' artifacts/runtime-preflight/remote-serial-mqtt-auth.log || failed=1
           cargo test --locked -p serial-workbench-host --lib node_actions::http_push:: \
             2>&1 | tee artifacts/runtime-preflight/remote-serial-http-transport.log || failed=1
           grep -Fq 'authenticated_post_is_bounded_and_does_not_disclose_reply_content ... ok' artifacts/runtime-preflight/remote-serial-http-transport.log || failed=1

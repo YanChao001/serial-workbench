@@ -99,10 +99,22 @@ impl RegisteredTransport {
             .validate_transport(self.handler.package(), &self.handler.definition)
     }
 
+    fn is_mqtt(&self) -> bool {
+        self.handler.package().as_str() == "swb.market.mqtt"
+            && self.spec().action_id.as_str() == "swb.market.mqtt.connect"
+    }
+
     pub(crate) fn normalize_open_parameters(
         &self,
         mut params: JsonObject,
     ) -> HostResult<(JsonObject, Option<Digest>)> {
+        if self.is_mqtt() {
+            super::mqtt::check_request(
+                &params,
+                &self.spec().input_schema,
+                std::env::var_os("SWB_MQTT_AUTH_REF").is_some(),
+            )?;
+        }
         let identity = if self.is_websocket() {
             let invalid = || {
                 HostError::new(
@@ -258,8 +270,10 @@ impl RegisteredTransport {
 
     pub(crate) fn open(
         &self,
-        params: JsonObject,
+        mut params: JsonObject,
         authorize: Authority,
+        host_id: &Id,
+        runtime: &tokio::runtime::Handle,
     ) -> BackendResult<Box<dyn Transport>> {
         self.current()?;
         authorize()?;
@@ -269,7 +283,24 @@ impl RegisteredTransport {
             address: waiting.address().to_string(),
             credential: waiting.credential().clone(),
         };
+        let authenticated =
+            self.is_mqtt() && params.get("hostAuth") == Some(&JsonValue::Bool(true));
+        let mut waiting = waiting;
+        let relay = if authenticated {
+            let registration = self.clone();
+            let check = authorize.clone();
+            let current: Authority = Arc::new(move || {
+                registration.current()?;
+                check()
+            });
+            let relay = Arc::new(super::mqtt::start(runtime, host_id, &mut params, current)?);
+            waiting = waiting.with_close_receipt(relay.clone());
+            Some(relay)
+        } else {
+            None
+        };
         let cleanup = Arc::new(TransportOwnerCleanup {
+            relay,
             stop: self.stop.clone(),
             requests: self.handler.requests.clone(),
             observation: self.handler.observation.clone(),
@@ -307,7 +338,13 @@ impl RegisteredTransport {
                 )
             })??;
         // RFC 2217 先完成自己的三秒有界协商与断连，再回报终态。
-        let open_wait = Duration::from_secs(if rfc2217 { 4 } else { 2 });
+        let open_wait = Duration::from_secs(if authenticated {
+            7
+        } else if rfc2217 {
+            4
+        } else {
+            2
+        });
         waiting.with_cleanup(cleanup).accept(open_wait, || {
             self.current()?;
             authorize()
@@ -316,6 +353,7 @@ impl RegisteredTransport {
 }
 
 struct TransportOwnerCleanup {
+    relay: Option<Arc<super::mqtt::Relay>>,
     stop: Arc<AtomicBool>,
     requests: pipes::WakingSender<Request>,
     observation: Arc<Mutex<ExitObservation>>,
@@ -330,12 +368,16 @@ impl std::fmt::Debug for TransportOwnerCleanup {
 }
 impl BackendCleanup for TransportOwnerCleanup {
     fn poll(&self) -> Option<HostResult<()>> {
+        let relay_released = self.relay.as_ref().is_none_or(|relay| relay.released());
         if !self.finished.load(Ordering::Acquire) {
             // 线路无法证明已清理时，停止本连接所属的实际 Node owner。
             // 重启后的新 owner 不共享这里的退出观察或停止信号。
             if !self.stop.swap(true, Ordering::AcqRel) {
                 self.requests.wake();
             }
+            return None;
+        }
+        if !relay_released {
             return None;
         }
         Some(

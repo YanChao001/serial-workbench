@@ -46,19 +46,37 @@ function brokerCa(url: string, der: string | undefined) {
   throw new Error("Invalid MQTT CA certificate or non-TLS broker");
 }
 
+function hostRelay(value: unknown) {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    !("port" in value) ||
+    typeof value.port !== "number" ||
+    !Number.isInteger(value.port) ||
+    value.port < 1 ||
+    value.port > 65535 ||
+    !("ticket" in value) ||
+    typeof value.ticket !== "string" ||
+    !/^[A-Za-z0-9_-]{43}$/.test(value.ticket) ||
+    Object.keys(value).length !== 2
+  )
+    throw new Error("Invalid MQTT Host relay");
+  return { url: "mqtt://127.0.0.1:" + value.port, username: value.ticket };
+}
+
 async function open(
   endpoint: MqttEndpoint,
-  ca: string | undefined,
+  route: { url: string; username?: string; ca?: string },
   signal: AbortSignal,
   release: () => void,
 ): Promise<TransportMessageConnection> {
   signal.throwIfAborted();
-  const { url, subscribeTopic, publishTopic, qos, willTopic, willMessage } =
+  const { subscribeTopic, publishTopic, qos, willTopic, willMessage } =
     endpoint;
   const origin = endpoint.originTag
     ? Buffer.concat([prefix, randomBytes(16)])
     : undefined;
-  const client = connect(url, {
+  const client = connect(route.url, {
     manualConnect: true,
     protocolVersion: 4,
     clean: true,
@@ -67,7 +85,9 @@ async function open(
     queueQoSZero: false,
     resubscribe: false,
     rejectUnauthorized: true,
-    ...(ca && { ca }),
+    ...(route.ca && { ca: route.ca }),
+    // Only the one-use loopback ticket is sent here. The Host owns broker TLS and credentials.
+    ...(route.username && { username: route.username }),
     ...(willTopic &&
       willMessage && {
         will: {
@@ -214,18 +234,25 @@ async function open(
 export const register: NodeRegister = (context) => {
   const approved = process.env.SWB_MQTT_URL;
   const authority = process.env.SWB_MQTT_CA_DER_BASE64;
+  const authenticated = process.env.SWB_MQTT_AUTH_REF !== undefined;
   const lifetime = new AbortController();
   const connections = new Map<symbol, TransportMessageConnection>();
   context.transports.register(mqttProviderId, async ({ params, signal }) => {
     if (!validMqttEndpoint(params) || !approved || params.url !== approved)
       throw new Error("Invalid MQTT topics or unapproved broker");
+    if (
+      authenticated !== (params.hostAuth === true) ||
+      authenticated !== Object.hasOwn(params, "hostRelay")
+    )
+      throw new Error("MQTT Host authentication mismatch");
+    const ca = brokerCa(approved, authority);
+    const route = authenticated
+      ? hostRelay("hostRelay" in params ? params.hostRelay : undefined)
+      : { url: approved, ca };
     const opening = AbortSignal.any([signal, lifetime.signal]);
     const id = Symbol();
-    const session = await open(
-      params,
-      brokerCa(approved, authority),
-      opening,
-      () => connections.delete(id),
+    const session = await open(params, route, opening, () =>
+      connections.delete(id),
     );
     if (opening.aborted) {
       await session.close();

@@ -4317,6 +4317,11 @@ export const zhCN = {
   "tcpConnection.starting": "正在启动侦听…",
   "mqttConnection.title": "MQTT",
   "mqttConnection.url": "服务器地址",
+  "mqttConnection.hostAuth": "使用 Host 账号认证",
+  "mqttConnection.authHint":
+    "需要 MQTT 插件 0.4.0+ 和 TLS（mqtts://），请先在 Host 配置账号。",
+  "mqttConnection.authRequiresTls":
+    "请改用 mqtts://，或取消勾选“使用 Host 账号认证”。",
   "mqttConnection.subscribeTopic": "订阅主题",
   "mqttConnection.publishTopic": "发布主题",
   "mqttConnection.ignoreRetained": "忽略订阅时的保留消息",

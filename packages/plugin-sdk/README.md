@@ -213,7 +213,15 @@ pnpm exec esbuild packages/plugin-sdk/examples/reference-rule-sqlite/main.ts --b
 
 **可选来源标记（0.3.0）。** 仅在对端支持时设置 `originTag: true`。数据主题的每条消息以 `53 57 42 01`（十六进制）和 16 字节随机连接标识开头，随后是最多 128 KiB 的原始正文。每次打开重新生成标识。原样中继应保留前缀，对端自己的消息使用自己的标识。接收时忽略本连接标识，其他消息去头后逐条交付。缺少完整头或版本不符会断开连接。独立遗嘱主题仍用原文。标记不用于认证，不能识别重新封装的回送或旧连接的保留消息。
 
-MQTTS 默认使用 Node 的受信根。私有服务器可在启动 Host 前将 `SWB_MQTT_CA_DER_BASE64` 设为一张 CA 公共证书的 DER 单行标准 Base64，仅该插件的指定服务器改用这张 CA，仍校验主机名。更改后重启 Host。勿填私钥、服务器叶证书或 PEM 文本。使用明文环回时须取消此变量。
+**Host 账号认证（0.4.0）。** 在本机准备 `broker.json`，仅包含 `{"url":"mqtts://broker.example:8883","username":"sensor","name":"line1"}`，将示例替换为实际地址、账号与引用名。由受信任的本机程序将单行密码通过标准输入管道送入下面的命令并关闭管道。密码为 1–256 字节，空格保留。不要把密码放进文件、URL、环境变量或命令行。
+
+```text
+serial-workbench-cli mqtt-credential --profile <本机目录> --params-json broker.json
+```
+
+启动同一配置目录的 Host 前，设置 `SWB_MQTT_URL`、`SWB_MQTT_USERNAME` 和 `SWB_MQTT_AUTH_REF`，分别对应文件中的 url、username 和 name。打开时勾选「使用 Host 账号认证」（`hostAuth: true`）。该账号供已获准打开 MQTT 设备的客户端使用，请在代理上限制可用主题。更换密码请使用新引用名，旧项按系统凭据管理流程移除。恢复匿名模式时移除账号和引用变量，重启 Host 并取消勾选。
+
+匿名 MQTTS 默认使用 Node 的受信根，Host 认证使用系统信任。私有服务器可在启动 Host 前将 `SWB_MQTT_CA_DER_BASE64` 设为一张 CA 公共证书的 DER 单行标准 Base64，仅该插件的指定服务器改用这张 CA，仍校验主机名。更改后重启 Host。勿填私钥、服务器叶证书或 PEM 文本。使用明文环回时须取消此变量。
 
 npm 开发依赖 mqtt 5.18.0 与 Aedes 2.1.0 均为 MIT，前者随可选插件打包并附依赖许可，后者仅用于[本机测试](../../docs/acceptance/lan.md#mqtt-发布订阅net-04)。Node 26 构建的本地包约 175 KiB，默认应用不加载。接收队列最多 256 条、合计 1 MiB，单条最多 128 KiB，超限断开。
 
