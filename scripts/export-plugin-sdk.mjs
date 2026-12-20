@@ -117,10 +117,25 @@ try {
     "catalog.ts": "catalog.ts",
     "stream.ts": "stream.ts",
   });
-  example("terminal", {
+  const view = {
     "view.ts": "view.ts",
     "index.html": "ui/index.html",
     "view.css": "ui/view.css",
+  };
+  example("terminal", view);
+  const chart = [
+    "chart-geometry.ts",
+    "csv.ts",
+    "render-png.ts",
+    "sample-statistics.ts",
+    "sample-window.ts",
+    "voltage-cycles.ts",
+    "voltage-scale.ts",
+    "window-statistics.ts",
+  ];
+  example("chart", {
+    ...view,
+    ...Object.fromEntries(chart.map((name) => [name, name])),
   });
   for (const name of ["typescript", "@types/node", "esbuild", "jszip"])
     tool(name, createRequire(import.meta.url));
