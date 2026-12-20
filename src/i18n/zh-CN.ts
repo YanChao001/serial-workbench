@@ -2968,6 +2968,9 @@ export const zhCN = {
     "未获通知权限。请在桌面应用设置中选择“发送测试通知”，按系统提示允许通知。",
   "ruleTrigger.backgroundAlert.skipped": "已跳过托盘提醒。",
   "ruleTrigger.backgroundAlert.unavailable": "系统通知不可用。",
+  "ruleTrigger.revealSource": "定位命中字节",
+  "ruleTrigger.sourceUnavailable":
+    "当前会话中找不到完整的 RX 原文，可按上方字节范围核对。",
   "ruleTrigger.effectId": "触发动作回执 {id}",
   "ruleTrigger.outcome.notification": "规则已匹配，收到通知。",
   "ruleTrigger.outcome.written": "规则已匹配，Host 已确认完整写入。",

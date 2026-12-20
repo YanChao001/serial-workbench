@@ -3238,6 +3238,9 @@ export const en = {
     "Notification permission was not granted. In desktop settings, select “Send test notification” and follow the system prompt.",
   "ruleTrigger.backgroundAlert.skipped": "Tray alert skipped.",
   "ruleTrigger.backgroundAlert.unavailable": "System notification unavailable.",
+  "ruleTrigger.revealSource": "Show matched bytes in HEX",
+  "ruleTrigger.sourceUnavailable":
+    "The complete RX match is unavailable in this session. Check the byte range above.",
   "ruleTrigger.effectId": "Effect receipt {id}",
   "ruleTrigger.outcome.notification":
     "Rule matched and returned a notification.",

@@ -12,6 +12,7 @@ import {
   type ActionSpec,
   type WorkspaceChartBinding,
   type Operation,
+  type StreamItem,
 } from "@serial-workbench/contracts";
 import { isOperationActive } from "@/lib/operation-state";
 import { Button } from "@/components/ui/button";
@@ -43,6 +44,10 @@ import {
   sqliteAppendAction,
   sqliteRuleAction,
 } from "../../../packages/plugin-sdk/examples/reference-rule-sqlite/actions.ts";
+import {
+  selectRetainedRx,
+  type ChartSourceReveal,
+} from "./stream-chart-selection";
 import { ChartFieldRule } from "./chart-field-rule";
 import { inspectRuleDefinition, ruleDefinitionLimit } from "./rule-definition";
 
@@ -55,6 +60,7 @@ import {
 type Access = RuleTaskAccess &
   Pick<HostContextValue, "invoke" | "checkAction"> & {
     port: string;
+    sourceKey: string;
     prepare: (
       definition: string,
       signal: AbortSignal,
@@ -118,12 +124,16 @@ const subscribeToNoAlerts = () => () => {};
 
 export function RuleTriggerTool({
   revealedOperationId,
+  sourceItems,
+  onRevealSource,
   chart,
   access,
   operations,
   catalog,
 }: {
   revealedOperationId?: string;
+  sourceItems?: readonly StreamItem[];
+  onRevealSource?: ChartSourceReveal;
   chart?: WorkspaceChartBinding;
   access?: Access;
   operations: readonly Operation[];
@@ -150,6 +160,7 @@ export function RuleTriggerTool({
     );
   });
   const [result, setResult] = useState<RuleObservation>();
+  const [unavailableId, setUnavailableId] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const [cancelling, setCancelling] = useState<string>();
   const [retry, setRetry] = useState(0);
@@ -238,6 +249,10 @@ export function RuleTriggerTool({
   const finished =
     matched?.result ??
     (result?.id === watched?.operationId ? result : undefined);
+  const matchSource =
+    finished && "report" in finished && "source" in finished.report
+      ? finished.report.source
+      : undefined;
   const refreshing = watched !== undefined && !finished;
   const busy =
     starting !== undefined ||
@@ -250,6 +265,27 @@ export function RuleTriggerTool({
       : undefined;
   const latest = useRef({ access, watched });
   latest.current = { access, watched };
+
+  function revealMatch() {
+    if (!matchSource || !access || !onRevealSource || !observedId) return;
+    const selection = selectRetainedRx(
+      sourceItems ?? [],
+      access.sourceKey,
+      matchSource,
+    );
+    if (!selection) {
+      setUnavailableId(observedId);
+      return;
+    }
+    setUnavailableId(undefined);
+    onRevealSource(
+      selection,
+      () =>
+        mounted.current &&
+        latest.current.access?.scope === access.scope &&
+        latest.current.watched?.operationId === observedId,
+    );
+  }
 
   useEffect(() => {
     const { access: observer, watched: operation } = latest.current;
@@ -569,6 +605,7 @@ export function RuleTriggerTool({
               (item) => item.operationId === value,
             );
             if (!next) return;
+            setUnavailableId(undefined);
             setNotice(undefined);
             admitted.current = undefined;
             setSelected(next);
@@ -707,7 +744,7 @@ export function RuleTriggerTool({
         tabIndex={-1}
         role="status"
         data-surface="reading"
-        className="grid min-w-0 gap-1 rounded-md border p-3 text-sm wrap-anywhere empty:hidden"
+        className="grid min-w-0 scroll-mb-14 gap-1 rounded-md border p-3 text-sm wrap-anywhere empty:hidden"
       >
         {starting ? (
           <p>
@@ -752,11 +789,11 @@ export function RuleTriggerTool({
             {"message" in finished.report ? (
               <p>{finished.report.message}</p>
             ) : null}
-            {"source" in finished.report ? (
+            {matchSource ? (
               <p>
                 {t("commandSequence.rxRange", {
-                  start: finished.report.source.byteStart,
-                  end: finished.report.source.byteEnd,
+                  start: matchSource.byteStart,
+                  end: matchSource.byteEnd,
                 })}
               </p>
             ) : null}
@@ -767,7 +804,22 @@ export function RuleTriggerTool({
             ) : null}
           </>
         ) : null}
+        {matchSource && observedId && unavailableId === observedId ? (
+          <p>{t("ruleTrigger.sourceUnavailable")}</p>
+        ) : null}
       </div>
+      {matchSource && access && onRevealSource ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={Boolean(starting)}
+          className="mb-1"
+          onClick={revealMatch}
+        >
+          {t("ruleTrigger.revealSource")}
+        </Button>
+      ) : null}
     </section>
   );
 }

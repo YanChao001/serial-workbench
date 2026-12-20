@@ -11,7 +11,7 @@ import {
 } from "./live-fixed-framing";
 import { sliceRawBytes } from "./stream-model";
 import {
-  retainedChartSelection,
+  selectRetainedRx,
   type ChartSourceSelection,
 } from "./stream-chart-selection";
 
@@ -28,33 +28,7 @@ export function selectRetainedLiveFrame(
     "byteStart" | "byteEnd" | "eventStart" | "eventEnd"
   >,
 ): ChartSourceSelection | undefined {
-  const first = parseU64(frame.eventStart);
-  const after = parseU64(frame.eventEnd);
-  const start = parseU64(frame.byteStart);
-  const end = parseU64(frame.byteEnd);
-  if (
-    first === undefined ||
-    after === undefined ||
-    after <= first ||
-    start === undefined ||
-    end === undefined
-  )
-    return;
-  const range = {
-    start: {
-      source: JSON.stringify([source.key, String(first)]),
-      offset: start,
-      ascii: false,
-    },
-    end: {
-      source: JSON.stringify([source.key, String(after - 1n)]),
-      offset: end,
-      ascii: false,
-    },
-    backwards: false,
-  };
-  const retained = retainedChartSelection(items, range, source);
-  if (retained) return { range, hex: retained.hex };
+  return selectRetainedRx(items, source.key, frame, source);
 }
 
 type Snapshot =

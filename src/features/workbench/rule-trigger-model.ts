@@ -4,6 +4,7 @@ import {
   type Target,
 } from "@serial-workbench/contracts";
 import { validateSourceRange } from "../../../packages/contracts/src/generated/validators.mjs";
+import type { RxSourceSpan } from "./stream-chart-selection";
 import { matchesSessionOperation } from "@/lib/host-target";
 import { readVerifiedFile } from "@/lib/host-reader";
 import { isRecord } from "@/lib/settings-model";
@@ -43,7 +44,7 @@ export type RuleResult =
   | {
       outcome: "notification";
       message: string;
-      source: { byteStart: string; byteEnd: string };
+      source: RxSourceSpan;
     }
   | {
       outcome: Exclude<
@@ -51,7 +52,7 @@ export type RuleResult =
         "notification" | "timed_out" | "source_changed" | "already_armed"
       >;
       operationId: string;
-      source: { byteStart: string; byteEnd: string };
+      source: RxSourceSpan;
     };
 
 export async function readRuleResult(
@@ -109,7 +110,8 @@ export async function readRuleResult(
     BigInt(source.eventStart) >= BigInt(source.eventEnd)
   )
     throw new ContractValidationError("Invalid rule match source");
-  const range = { byteStart: source.byteStart, byteEnd: source.byteEnd };
+  const { byteStart, byteEnd, eventStart, eventEnd } = source;
+  const range = { byteStart, byteEnd, eventStart, eventEnd };
   if (outcome === "notification") {
     if (
       typeof value.message !== "string" ||
