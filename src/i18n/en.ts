@@ -383,7 +383,14 @@ export const en = {
   "title.restore": "Restore",
   "title.close": "Close",
   "title.toggleTheme": "Toggle theme",
-  "title.aboutBody": "The Serial Workbench workspace and application settings.",
+  "title.aboutBody": "Serial port monitoring and debugging",
+  "licenses.open": "Frontend licenses",
+  "licenses.search": "Search packages and licenses",
+  "licenses.found": "{count} of {total} frontend dependencies",
+  "licenses.more": "Show more",
+  "licenses.empty": "No matching dependencies.",
+  "licenses.failed":
+    "Could not read the bundled license list. It is generated during the production build.",
   "common.copied": "Copied",
   "common.openFailed":
     "Cannot open the link. Copy the address into your browser.",

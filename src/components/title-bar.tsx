@@ -12,6 +12,8 @@ import {
   ExpandIcon,
   AppWindowIcon,
 } from "lucide-react";
+import { version as buildVersion } from "../../package.json";
+import { FrontendLicenses } from "@/components/frontend-licenses";
 import { APP_CONFIG } from "@/config/app";
 import appIcon from "../../resources/branding/app-icon.svg";
 import { CommandMenuItem } from "@/components/command-menu-item";
@@ -437,13 +439,19 @@ export function TitleBar() {
       </div>
 
       <Dialog open={aboutOpen} onOpenChange={setAboutOpen}>
-        <DialogContent className="sm:max-w-md" closeLabel={t("common.close")}>
+        <DialogContent
+          className="min-w-0 grid-cols-1 sm:max-w-lg"
+          closeLabel={t("common.close")}
+        >
           <DialogHeader>
             <DialogTitle>
               {t("title.about")} {APP_CONFIG.name}
             </DialogTitle>
-            <DialogDescription>{t("title.aboutBody")}</DialogDescription>
+            <DialogDescription>
+              {t("title.aboutBody")} · v{buildVersion}
+            </DialogDescription>
           </DialogHeader>
+          <FrontendLicenses />
           <DialogFooter>
             <Button onClick={() => setAboutOpen(false)}>
               {t("common.close")}
