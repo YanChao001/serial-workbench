@@ -82,6 +82,7 @@ for (const { width, language, theme, words } of [
             }
             if (command !== "host_change_virtual_serial_pair")
               return Reflect.apply(invoke, internals, [command, args]);
+            window.workbenchFixture.hostQueries.push(command);
             const change = args.change;
             if (
               typeof change !== "object" ||
@@ -99,6 +100,13 @@ for (const { width, language, theme, words } of [
             ) {
               if (busy) {
                 busy = false;
+                await new Promise<void>((resolve) =>
+                  window.addEventListener(
+                    "fixture-pair-busy",
+                    () => resolve(),
+                    { once: true },
+                  ),
+                );
                 return {
                   ...receipt,
                   state: "failed",
@@ -284,16 +292,23 @@ for (const { width, language, theme, words } of [
         pair.endpoints[0],
       ),
     });
-    await release.click();
+    await release.press("Enter");
+    await expect(release).toBeDisabled();
+    await expect(release).toBeFocused();
+    await page.keyboard.press("Enter");
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event("fixture-pair-busy")),
+    );
     await expect(dialog.getByRole("alert")).toHaveText(
       words["virtualPairs.portBusy"],
     );
     await expect(release).toBeEnabled();
+    await expect(release).toBeFocused();
     expect(await dialog.boundingBox()).toEqual(initial);
     await dialog.screenshot({
       path: info.outputPath("virtual-ports-busy.png"),
     });
-    await release.click();
+    await page.keyboard.press("Enter");
     await expect(dialog.getByRole("status")).toHaveText(
       words["virtualPairs.released"],
     );
@@ -312,11 +327,29 @@ for (const { width, language, theme, words } of [
     await dialog.screenshot({
       path: info.outputPath("virtual-ports-retry.png"),
     });
-    await refresh.press("Enter");
+    await page.keyboard.down("Enter");
     await expect(dialog.getByRole("alert")).toHaveCount(0);
     await expect(dialog.getByText(words["virtualPairs.empty"])).toBeVisible();
     await expect(create).toBeFocused();
+    // 刷新后焦点回到创建，未松开的回车不能再创建串口对。
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    const changes = () =>
+      page.evaluate(
+        () =>
+          window.workbenchFixture.hostQueries.filter(
+            (command) => command === "host_change_virtual_serial_pair",
+          ).length,
+      );
+    expect(await changes()).toBe(3);
+    await expect(dialog.getByText(words["virtualPairs.empty"])).toBeVisible();
     expect(await dialog.boundingBox()).toEqual(initial);
+    await page.keyboard.press("Enter");
+    await expect(dialog.getByRole("status")).toHaveText(
+      words["virtualPairs.created"],
+    );
+    expect(await changes()).toBe(4);
+    await expect(create).toBeFocused();
   });
 }
 
