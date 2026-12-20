@@ -1,10 +1,18 @@
-import { useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+  type RefObject,
+} from "react";
 import { createPortal } from "react-dom";
 import { GripVertical } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
@@ -42,6 +50,78 @@ function targetEdge({ clientX, clientY }: PointerEvent, bounds: DOMRect) {
   return distance === x ? "left" : "right";
 }
 
+function draftFrame(trigger: HTMLButtonElement | null) {
+  return trigger
+    ?.closest(".workbench-send")
+    ?.querySelector<HTMLElement>(".workbench-draft-frame");
+}
+
+function draftSize(frame: HTMLElement) {
+  const style = getComputedStyle(frame);
+  if (style.getPropertyValue("--workbench-draft-stretched")) return;
+  const min = Number.parseFloat(style.minHeight);
+  const max = Number.parseFloat(style.maxHeight);
+  const height = frame.getBoundingClientRect().height;
+  if (!height || !Number.isFinite(min) || !Number.isFinite(max)) return;
+  return { height, min, max };
+}
+
+function DraftHeightItems({
+  trigger,
+}: {
+  trigger: RefObject<HTMLButtonElement | null>;
+}) {
+  const { t } = useI18n();
+  const description = useId();
+  const [size, setSize] = useState<ReturnType<typeof draftSize>>();
+  useLayoutEffect(() => {
+    const frame = draftFrame(trigger.current);
+    if (!frame) return;
+    const measure = () => setSize(draftSize(frame));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(frame);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [trigger]);
+  if (!size) return null;
+
+  function resize(delta: number) {
+    // 菜单打开期间可能切换到左右布局，按当前尺寸复查，沿用原生拖动的保存路径。
+    const frame = draftFrame(trigger.current);
+    if (!frame) return;
+    const current = draftSize(frame);
+    if (!current) return;
+    const { min, max, height } = current;
+    frame.style.height = `${Math.min(max, Math.max(min, height + delta))}px`;
+  }
+  return (
+    <>
+      <DropdownMenuLabel id={description}>
+        {t("workbench.panels.draftHeight", { height: Math.round(size.height) })}
+      </DropdownMenuLabel>
+      <DropdownMenuItem
+        aria-describedby={description}
+        disabled={size.height >= size.max - 0.5}
+        onSelect={() => resize(24)}
+      >
+        {t("workbench.panels.increaseDraft")}
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        aria-describedby={description}
+        disabled={size.height <= size.min + 0.5}
+        onSelect={() => resize(-24)}
+      >
+        {t("workbench.panels.decreaseDraft")}
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
+    </>
+  );
+}
+
 export function PanelDockHandle({
   panel,
   dock,
@@ -57,6 +137,7 @@ export function PanelDockHandle({
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
   const drag = useRef<Drag | null>(null);
   const suppressClick = useRef(false);
   const [preview, setPreview] = useState<{ edge: Edge; bounds: DOMRect }>();
@@ -103,6 +184,7 @@ export function PanelDockHandle({
       <DropdownMenu open={open} onOpenChange={setOpen}>
         <DropdownMenuTrigger asChild>
           <WorkbenchIconButton
+            ref={buttonRef}
             data-dock-handle={panel}
             label={t(`workbench.panels.${panel}`)}
             className="cursor-grab touch-none active:cursor-grabbing"
@@ -166,6 +248,9 @@ export function PanelDockHandle({
             ))}
           </DropdownMenuRadioGroup>
           <DropdownMenuSeparator />
+          {open && panel === "send" && collapsed === "none" && (
+            <DraftHeightItems trigger={buttonRef} />
+          )}
           <DropdownMenuItem
             onSelect={() => onChange(dock, expanded ? panel : "none")}
           >
