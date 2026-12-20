@@ -634,6 +634,7 @@ mod tests {
             configuration: None,
             desktop: DesktopStatus {
                 tray_available: true,
+                notification_sound: crate::desktop::NOTIFICATION_SOUND,
                 secondary_open: false,
                 autostart_supported: true,
                 run_in_background: true,

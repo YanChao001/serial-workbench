@@ -75,12 +75,12 @@ export const zhShell = {
   "desktop.trayUnavailable": "系统托盘不可用，关闭窗口将正常退出",
   "desktop.notifications": "系统通知",
   "desktop.notificationsDescription":
-    "发送一条不含设备数据的测试通知。首次使用时系统可能询问是否允许通知。",
+    "使用与后台提醒相同的提示音，不含设备数据。首次使用时系统可能询问通知权限。",
   "desktop.notificationPending": "正在检查通知权限…",
   "desktop.testNotification": "发送测试通知",
   "desktop.testNotificationBody": "这是一条测试通知。",
   "desktop.notificationRequested":
-    "已请求发送测试通知。若未看到，请检查系统通知和勿扰设置。",
+    "已请求发送测试通知。若未显示或没有声音，请检查系统通知、静音和勿扰设置。",
   "desktop.notificationDenied": "未获通知权限。请在系统设置中允许通知后重试。",
   "desktop.windows": "多窗口",
   "desktop.windowsDescription":

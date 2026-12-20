@@ -54,6 +54,7 @@ const report: DiagnosticsReport = {
     runInBackground: false,
   },
   desktop: {
+    notificationSound: "Default",
     trayAvailable: true,
     secondaryOpen: false,
     autostartSupported: true,

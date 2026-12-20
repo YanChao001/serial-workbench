@@ -1035,8 +1035,15 @@ export async function readSystemClipboard(): Promise<string> {
 export async function sendSystemNotification(
   title: string,
   body: string,
-  requestPermission = true,
-  signal?: AbortSignal,
+  {
+    requestPermission = true,
+    signal,
+    sound,
+  }: {
+    requestPermission?: boolean;
+    signal?: AbortSignal;
+    sound?: string;
+  } = {},
 ): Promise<boolean> {
   requireDesktop();
   const notification = await import("@tauri-apps/plugin-notification");
@@ -1048,7 +1055,7 @@ export async function sendSystemNotification(
     // The OS dialog may outlive the page that requested this notification.
     signal?.throwIfAborted();
   }
-  if (granted) notification.sendNotification({ title, body });
+  if (granted) notification.sendNotification({ title, body, sound });
   return granted;
 }
 export async function onSystemNotification(

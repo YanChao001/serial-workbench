@@ -652,8 +652,15 @@ async function mockNotifications(page: Page, permission: boolean | "delayed") {
         });
       }
 
-      constructor(title: string, options: NotificationOptions) {
-        TestNotification.sent.push({ title, body: options.body });
+      constructor(
+        title: string,
+        options: NotificationOptions & { sound?: string },
+      ) {
+        TestNotification.sent.push({
+          title,
+          body: options.body,
+          sound: options.sound,
+        });
       }
     }
     Object.defineProperty(window, "Notification", {
@@ -719,7 +726,11 @@ test("returning to settings does not revive a pending notification self-check", 
   expect(await probe()).toEqual({
     requests: 1,
     sent: [
-      { title: en["shell.title"], body: en["desktop.testNotificationBody"] },
+      {
+        title: en["shell.title"],
+        body: en["desktop.testNotificationBody"],
+        sound: "Default",
+      },
     ],
   });
 });
@@ -775,7 +786,13 @@ for (const { language, granted, runInBackground, width } of [
     expect(await probe()).toEqual({
       requests: granted ? 0 : 1,
       sent: granted
-        ? [{ title: t["shell.title"], body: t["desktop.testNotificationBody"] }]
+        ? [
+            {
+              title: t["shell.title"],
+              body: t["desktop.testNotificationBody"],
+              sound: "Default",
+            },
+          ]
         : [],
     });
     await expect(background).toBeChecked({ checked: runInBackground });

@@ -86,12 +86,12 @@ export const enShell = {
     "Tray is unavailable. Closing the window exits normally.",
   "desktop.notifications": "System notifications",
   "desktop.notificationsDescription":
-    "Send a test notification without device data. Your system may ask for permission.",
+    "Test the same sound as background alerts without sending device data. Your system may ask for permission.",
   "desktop.notificationPending": "Checking permission…",
   "desktop.testNotification": "Send test notification",
   "desktop.testNotificationBody": "This is a test notification.",
   "desktop.notificationRequested":
-    "Test notification requested. If it does not appear, check system notifications and Do Not Disturb.",
+    "Test notification requested. If it is missing or silent, check system notifications, mute and Do Not Disturb.",
   "desktop.notificationDenied":
     "Notification permission was not granted. Allow notifications in system settings and try again.",
   "desktop.windows": "Multiple windows",

@@ -65,6 +65,7 @@ const report: Awaited<ReturnType<typeof native.getDiagnosticsReport>> = {
   settingsRevision: "4",
   configuration: null,
   desktop: {
+    notificationSound: "Default",
     trayAvailable: true,
     secondaryOpen: false,
     autostartSupported: true,
