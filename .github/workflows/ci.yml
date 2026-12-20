@@ -94,6 +94,7 @@ on:
           - rule-sqlite
           - paired-theme
           - worker-isolation
+          - plugin-sdk
           - credential-sequence
           - macos-signature
           - macos-tool-owner

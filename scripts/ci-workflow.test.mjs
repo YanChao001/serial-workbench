@@ -2399,6 +2399,7 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     "rule-sqlite",
     "paired-theme",
     "worker-isolation",
+    "plugin-sdk",
     "sqlite-startup",
     "host-signed-t06",
   ]) {
@@ -2419,6 +2420,7 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
       "rule-sqlite",
       "paired-theme",
       "worker-isolation",
+      "plugin-sdk",
       "sqlite-startup",
       "host-signed-t06",
     ].flatMap((suite) =>

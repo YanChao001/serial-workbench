@@ -74,8 +74,14 @@ function checkPaths(paths) {
   }
 }
 
-export async function packLocalPlugin(root, assets = []) {
+export async function packLocalPlugin(root, assets = [], compile) {
   let remaining = 512 * MiB;
+  function reserve(path, size) {
+    const limit = path === "manifest.json" ? MiB : 64 * MiB;
+    if (size > Math.min(remaining, limit))
+      throw new Error("Package size limit: " + path);
+    remaining -= size;
+  }
   async function read(path) {
     let file = root;
     let stat;
@@ -86,13 +92,10 @@ export async function packLocalPlugin(root, assets = []) {
         throw new Error("Linked package path: " + path);
     }
     if (!stat.isFile()) throw new Error("Expected a regular file: " + path);
-    const limit = path === "manifest.json" ? MiB : 64 * MiB;
-    if (stat.size > Math.min(remaining, limit))
-      throw new Error("Package size limit: " + path);
+    reserve(path, stat.size);
     const bytes = await readFile(file);
     if (bytes.length !== stat.size)
       throw new Error("File changed while packing: " + path);
-    remaining -= bytes.length;
     return bytes;
   }
 
@@ -106,6 +109,7 @@ export async function packLocalPlugin(root, assets = []) {
       "Invalid manifest.json: " + error?.instancePath + " " + error?.message,
     );
   }
+  const built = await compile?.(spec);
   const paths = new Set([
     spec.main,
     ...spec.notices,
@@ -113,12 +117,18 @@ export async function packLocalPlugin(root, assets = []) {
     ...spec.platformResources.map((item) => item.path),
     ...spec.contributes.themes.map((item) => item.path),
     ...assets,
+    ...(built?.assets ?? []),
+    ...(built?.files.keys() ?? []),
   ]);
   if (spec.webUi) paths.add(spec.webUi.entry);
   if (paths.size + 2 > 10000) throw new Error("Package exceeds 10000 files");
   checkPaths(paths);
   const entries = [];
-  for (const path of paths) entries.push([path, await read(path)]);
+  for (const path of paths) {
+    const compiled = built?.files.get(path);
+    if (compiled) reserve(path, compiled.length);
+    entries.push([path, compiled ?? (await read(path))]);
+  }
   return localArchive(manifest, entries);
 }
 
@@ -128,7 +138,10 @@ if (import.meta.main) {
     throw new Error(
       "Usage: pnpm plugin-sdk:pack <dir> <output.zip> [asset ...]",
     );
-  const bytes = await packLocalPlugin(root, assets);
+  await writeLocalPlugin(output, await packLocalPlugin(root, assets));
+}
+
+export async function writeLocalPlugin(output, bytes) {
   await writeFile(output, bytes, { flag: "wx" });
   console.log(output, createHash("sha256").update(bytes).digest("hex"));
 }

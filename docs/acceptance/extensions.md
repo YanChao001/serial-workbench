@@ -16,6 +16,8 @@
 
 ### 四类扩展验收（AUTO-13）
 
+[离线开发目录](../../packages/plugin-sdk/README.md#导出离线开发目录)用 `node --test scripts/export-plugin-sdk.test.mjs` 复验。测试搬移目录后修改终端源码，编译四例，逐包核对资源和后台注册，调用修改后的动作，检查类型错误与拒绝覆盖。四目标预检选 `plugin-sdk`。这一步验证开发工具自带依赖，安装版断网启动和签名能力另验。
+
 [本地打包](../../packages/plugin-sdk/README.md#打包本地插件)用 `node --test scripts/pack-local-plugin.test.mjs` 核对归档内容、摘要、可重复构建和拒绝覆盖。准备固定 Node 运行时后执行 `node scripts/test-http-push-host.mjs`，核对安装回执与 SDK 输出 ZIP 的 SHA-256 一致，确认执行和启用后再用 Virtual Echo 验证[单批推送](./lan.md#单批-http-推送net-05)。
 
 - **连接。** [管道](./connections.md#连接类型与能力conn-15)已验四目标 Host 和配对工作台的请求、响应及关闭。安装包使用 BLE 模拟器验连接扩展，另记真实蓝牙结果。
