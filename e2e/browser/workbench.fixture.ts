@@ -282,6 +282,8 @@ export type WorkbenchFixture = {
   connectCalls: string[];
   clearConnectFailure: () => void;
   reopenResponses?: (HostError | "open")[];
+  reopenGate?: Promise<void>;
+  releaseReopen?: () => void;
   connectRequests: { deviceId: string; params: unknown }[];
   windowWorkNames: string[];
   mediaQueue: FixtureMediaResource[];
@@ -3236,6 +3238,7 @@ export async function seedWorkbenchFixture(
               ) {
                 exposeSessionScope();
                 if (currentSession.state === "disconnected") {
+                  if (fixture.reopenGate) await fixture.reopenGate;
                   const reply = fixture.reopenResponses?.shift();
                   if (reply && reply !== "open") throw reply;
                   if (reply === "open") {
