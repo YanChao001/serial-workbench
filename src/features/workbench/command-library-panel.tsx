@@ -60,6 +60,18 @@ type Editor =
   | { kind: "group"; value: CommandGroup; revision: string; isNew: boolean }
   | { kind: "command"; value: CommandDraft; revision: string; isNew: boolean };
 
+type LibraryFocus =
+  | "editor"
+  | "new-group"
+  | "new-command"
+  | "groups"
+  | "commands"
+  | "destination"
+  | `move:${string}`
+  | `group:${string}`
+  | `edit:${string}`
+  | `command:${string}`;
+
 type EditorDraft = { editor: Editor; endingInput?: string };
 type TypingEdit = { field: Element; inputType: string; at: number };
 type EditDirection = "undo" | "redo";
@@ -183,11 +195,14 @@ export default function CommandLibraryPanel({
     "saved" | "imported" | "exported"
   >();
   const [picked, setPicked] = useState<CommandSummary>();
-  const moveList = useRef<HTMLUListElement>(null);
-  const commandsTitle = useRef<HTMLHeadingElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const pendingFocus = useRef<
-    { from: Element | null; commandId?: string } | undefined
+    { from: Element | null; target: LibraryFocus } | undefined
   >(undefined);
+
+  function restoreFocus(target: LibraryFocus) {
+    pendingFocus.current = { from: document.activeElement, target };
+  }
   const endingChoice = useRef<HTMLButtonElement>(null);
   const customEndingField = useRef<HTMLInputElement>(null);
   const dragging = useRef<CommandSummary | undefined>(undefined);
@@ -223,28 +238,30 @@ export default function CommandLibraryPanel({
     if (!request || busy) return;
     pendingFocus.current = undefined;
     const active = document.activeElement;
-    const dialog = commandsTitle.current?.closest('[role="dialog"]');
+    const dialog = panel.current?.closest('[role="dialog"]');
     if (
       owner.aborted ||
       (active !== document.body && active !== dialog && active !== request.from)
     )
       return;
-    const buttons = moveList.current?.querySelectorAll<HTMLButtonElement>(
-      "button[data-move-command]",
+    const controls = Array.from(
+      panel.current?.querySelectorAll<HTMLElement>("[data-library-focus]") ??
+        [],
     );
-    const target = Array.from(buttons ?? []).find(({ dataset }) =>
-      request.commandId === undefined
-        ? dataset.moveCommand !== picked?.id
-        : dataset.moveCommand === request.commandId,
+    const target = controls.find(({ dataset: { libraryFocus: key } }) =>
+      request.target === "destination"
+        ? key?.startsWith("move:") && key !== `move:${picked?.id}`
+        : key === request.target,
     );
-    (target ?? commandsTitle.current)?.focus();
+    const fallback = editor ? "editor" : group ? "commands" : "groups";
+    (
+      target ??
+      controls.find((control) => control.dataset.libraryFocus === fallback)
+    )?.focus();
   });
 
   function cancelMove(command: CommandSummary) {
-    pendingFocus.current = {
-      from: document.activeElement,
-      commandId: command.id,
-    };
+    restoreFocus(`move:${command.id}`);
     setPicked(undefined);
   }
 
@@ -316,6 +333,7 @@ export default function CommandLibraryPanel({
 
   function browseGroups(cursors: Page<CommandGroup>["cursors"]) {
     if (revision === undefined) return;
+    restoreFocus("groups");
     void run(async (signal) => {
       const result = await access.read(
         workspaceId,
@@ -335,7 +353,13 @@ export default function CommandLibraryPanel({
     cursors: Page<CommandSummary>["cursors"],
   ) {
     if (revision === undefined) return;
-    if (picked) pendingFocus.current = { from: document.activeElement };
+    restoreFocus(
+      picked
+        ? "destination"
+        : selected.id === group?.id
+          ? "commands"
+          : `group:${selected.id}`,
+    );
     void run(async (signal) => {
       const page = await fetchCommands(selected, revision, cursors, signal);
       signal.throwIfAborted();
@@ -346,6 +370,7 @@ export default function CommandLibraryPanel({
 
   function openCommand(command: CommandSummary) {
     if (revision === undefined) return;
+    restoreFocus("editor");
     void run(async (signal) => {
       const result = await access.read(
         workspaceId,
@@ -368,6 +393,19 @@ export default function CommandLibraryPanel({
 
   function discard() {
     setHistory(undefined);
+  }
+
+  function returnToEntry(entry: Editor, saved: boolean) {
+    if (entry.kind === "group")
+      restoreFocus(
+        entry.isNew && !saved ? "new-group" : `edit:${entry.value.id}`,
+      );
+    else
+      restoreFocus(
+        entry.isNew && !saved
+          ? "new-command"
+          : `command:${entry.value.summary.id}`,
+      );
   }
 
   async function commit(
@@ -416,6 +454,7 @@ export default function CommandLibraryPanel({
 
   function saveEditor(additional?: AbortSignal) {
     if (!editor || invalidEnding) return Promise.resolve(false);
+    if (!additional) returnToEntry(editor, true);
     return commit(
       editor.kind === "group"
         ? { kind: "saveGroup", group: editor.value }
@@ -443,11 +482,7 @@ export default function CommandLibraryPanel({
         return;
       }
     }
-    if (picked && !dragging.current)
-      pendingFocus.current = {
-        from: document.activeElement,
-        commandId: command.id,
-      };
+    if (picked && !dragging.current) restoreFocus(`move:${command.id}`);
     void commit(
       { kind: "moveCommand", id: command.id, groupId: destination.id, before },
       revision,
@@ -458,6 +493,7 @@ export default function CommandLibraryPanel({
     endingInput !== undefined && customEndingBytes(endingInput) === undefined;
   const [deletePending, setDeletePending] = useState(false);
   function beginEdit(next: Editor) {
+    if (next.isNew || next.kind === "group") restoreFocus("editor");
     const baseline = { editor: next };
     setProblem(undefined);
     setDeletePending(false);
@@ -541,7 +577,21 @@ export default function CommandLibraryPanel({
   }
 
   return (
-    <div className="grid gap-3" aria-busy={busy}>
+    <div
+      ref={panel}
+      className="grid gap-3"
+      aria-busy={busy}
+      onKeyDownCapture={(event) => {
+        // 同一次长按不能确认删除，也不能在切换焦点后提交表单或重新打开条目。
+        if (
+          event.key === "Enter" &&
+          event.repeat &&
+          (event.target instanceof HTMLButtonElement ||
+            event.target instanceof HTMLInputElement)
+        )
+          event.preventDefault();
+      }}
+    >
       <div className="flex min-h-8 flex-wrap items-center gap-2 empty:hidden">
         {busy && <span role="status">{t("common.loading")}</span>}
         {completed && (
@@ -593,7 +643,12 @@ export default function CommandLibraryPanel({
             className="grid min-w-0 content-start gap-2"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 id={id + "-groups"} className="font-medium">
+              <h3
+                tabIndex={-1}
+                data-library-focus="groups"
+                id={id + "-groups"}
+                className="font-medium"
+              >
                 {t("commandLibrary.groups")}
               </h3>
               {writable && (
@@ -602,6 +657,7 @@ export default function CommandLibraryPanel({
                   size="sm"
                   variant="outline"
                   disabled={busy || !canBrowse}
+                  data-library-focus="new-group"
                   onClick={() =>
                     revision !== undefined &&
                     beginEdit({
@@ -638,6 +694,7 @@ export default function CommandLibraryPanel({
                     <Button
                       type="button"
                       size="sm"
+                      data-library-focus={`group:${item.id}`}
                       aria-pressed={group?.id === item.id}
                       className="min-w-0 flex-1 justify-start"
                       variant={group?.id === item.id ? "secondary" : "ghost"}
@@ -649,6 +706,7 @@ export default function CommandLibraryPanel({
                     </Button>
                     {writable && group?.id === item.id && (
                       <Button
+                        data-library-focus={`edit:${item.id}`}
                         type="button"
                         size="sm"
                         variant="ghost"
@@ -683,7 +741,7 @@ export default function CommandLibraryPanel({
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3
-                ref={commandsTitle}
+                data-library-focus="commands"
                 tabIndex={-1}
                 id={id + "-commands"}
                 className="min-w-0 wrap-anywhere font-medium"
@@ -696,6 +754,7 @@ export default function CommandLibraryPanel({
                   size="sm"
                   variant="outline"
                   disabled={busy || !canBrowse}
+                  data-library-focus="new-command"
                   onClick={() =>
                     revision !== undefined &&
                     beginEdit({
@@ -749,10 +808,7 @@ export default function CommandLibraryPanel({
               <p className="text-sm">{t("commandLibrary.noCommands")}</p>
             )}
             <fieldset disabled={busy} className="grid gap-2">
-              <ul
-                ref={moveList}
-                className="grid max-h-56 gap-1 overflow-y-auto"
-              >
+              <ul className="grid max-h-56 gap-1 overflow-y-auto">
                 {commands?.items.map((command) => (
                   <li
                     key={command.id}
@@ -781,6 +837,7 @@ export default function CommandLibraryPanel({
                       size="sm"
                       variant="ghost"
                       className="min-w-0 flex-1 justify-start"
+                      data-library-focus={`command:${command.id}`}
                       onClick={() => openCommand(command)}
                     >
                       <span className="truncate" title={command.name}>
@@ -798,7 +855,7 @@ export default function CommandLibraryPanel({
                           type="button"
                           size="sm"
                           variant="outline"
-                          data-move-command={command.id}
+                          data-library-focus={`move:${command.id}`}
                           aria-label={t("commandLibrary.placeBeforeName", {
                             name: command.name,
                           })}
@@ -813,7 +870,7 @@ export default function CommandLibraryPanel({
                           type="button"
                           size="sm"
                           variant="ghost"
-                          data-move-command={command.id}
+                          data-library-focus={`move:${command.id}`}
                           aria-label={t("commandLibrary.moveName", {
                             name: command.name,
                           })}
@@ -868,6 +925,7 @@ export default function CommandLibraryPanel({
             <label className="grid gap-1 text-sm">
               {t("commandLibrary.name")}
               <Input
+                data-library-focus={writable ? "editor" : undefined}
                 required
                 maxLength={192}
                 value={
@@ -974,7 +1032,11 @@ export default function CommandLibraryPanel({
                 type="button"
                 variant="outline"
                 disabled={busy}
-                onClick={discard}
+                data-library-focus={writable ? undefined : "editor"}
+                onClick={() => {
+                  returnToEntry(editor, false);
+                  discard();
+                }}
               >
                 {t(dirty ? "common.cancel" : "common.close")}
               </Button>
@@ -983,12 +1045,17 @@ export default function CommandLibraryPanel({
                   size="sm"
                   type="button"
                   variant={deletePending ? "destructive" : "ghost"}
+                  onBlur={() => setDeletePending(false)}
                   disabled={busy}
                   onClick={() => {
                     if (!deletePending) {
                       setDeletePending(true);
                       return;
                     }
+                    setDeletePending(false);
+                    restoreFocus(
+                      editor.kind === "group" ? "groups" : "commands",
+                    );
                     void commit(
                       editor.kind === "group"
                         ? { kind: "deleteGroup", id: editor.value.id }

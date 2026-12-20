@@ -236,6 +236,23 @@ async function mockLibrary(
           );
           if (index < 0) commands.push(change.command);
           else commands[index] = change.command;
+        } else if (change.kind === "deleteCommand") {
+          const index = commands.findIndex(
+            ({ summary }) => summary.id === change.id,
+          );
+          if (index < 0) throw new Error("Unknown command");
+          commands.splice(index, 1);
+        } else if (change.kind === "deleteGroup") {
+          const rows = groups.get(workspace);
+          if (
+            !rows?.some(({ id }) => id === change.id) ||
+            commands.some(({ summary }) => summary.groupId === change.id)
+          )
+            throw new Error("Expected an empty group");
+          groups.set(
+            workspace,
+            rows.filter(({ id }) => id !== change.id),
+          );
         } else if (change.kind === "moveCommand") {
           const source = commands.findIndex(
             ({ summary }) => summary.id === change.id,
@@ -889,11 +906,121 @@ test("command drafts undo and redo across fields without writing or sending", as
   await expect(
     dialog.getByText("Command library saved", { exact: true }),
   ).toBeVisible();
-  await dialog.getByRole("button", { name: "Command 2", exact: true }).click();
+  await expect(
+    dialog.getByRole("button", { name: "Command 2", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(body).toHaveValue("44 45");
   await expect(undo).toBeDisabled();
   await expect(redo).toBeDisabled();
 });
+
+test("command editing follows the keyboard across open, cancel and delayed save", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 410, height: 720 });
+  const { entry, dialog } = await mockLibrary(page);
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  const name = dialog.getByRole("textbox", { name: "Name", exact: true });
+  await entry.press("Enter");
+  await button("Modem").press("Enter");
+  await expect(button("Modem")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(button("Edit group")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(name).toBeFocused();
+  await name.fill("Temporary");
+  await button("Cancel").press("Space");
+  await expect(button("Edit group")).toBeFocused();
+  await button("New command").press("Enter");
+  await expect(name).toBeFocused();
+  await name.fill("Temporary");
+  await button("Cancel").press("Enter");
+  await expect(button("New command")).toBeFocused();
+  const command = button("Command 3");
+  await command.focus();
+  await page.keyboard.down("Enter");
+  await expect(name).toBeFocused();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(name).toBeEnabled();
+  const body = dialog.getByRole("textbox", { name: /Command body/ });
+  await body.focus();
+  await page.keyboard.press("End");
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(body).toHaveValue("AT\n\n");
+  await button("Cancel").press("Enter");
+  await expect(command).toBeFocused();
+  expect(
+    await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+  ).toBe(0);
+  await page.keyboard.press("Enter");
+  await expect(name).toBeFocused();
+  await name.fill("Status");
+  await name.press("Enter");
+  await expect(name).toBeDisabled();
+  const close = button("Close");
+  await close.focus();
+  await expect(close).toBeFocused();
+  await letSaveFinish(page, 1);
+  await expect(button("Status")).toBeEnabled();
+  await expect(button("Close")).toBeFocused();
+  expect(
+    await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+  ).toBe(1);
+});
+
+for (const kind of ["command", "group"] as const) {
+  test(`held Enter cannot confirm ${kind} deletion and leaving the action disarms it`, async ({
+    page,
+  }) => {
+    const { entry, dialog } = await mockLibrary(page);
+    const button = (name: string) =>
+      dialog.getByRole("button", { name, exact: true });
+    const isGroup = kind === "group";
+    const group = button(isGroup ? "Controller" : "Modem");
+    const open = button(isGroup ? "Edit group" : "Command 3");
+    await entry.press("Enter");
+    await group.press("Enter");
+    await open.press("Enter");
+    const remove = button("Delete");
+    const confirm = button("Confirm deletion");
+    await remove.focus();
+    await page.keyboard.down("Enter");
+    await expect(confirm).toBeFocused();
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    await expect(confirm).toBeEnabled();
+    await expect(confirm).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(remove).toBeVisible();
+    expect(
+      await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+    ).toBe(0);
+    await page.keyboard.press("Shift+Tab");
+    await expect(remove).toBeFocused();
+    await page.keyboard.press("Space");
+    await expect(confirm).toBeFocused();
+    await page.keyboard.press("Enter");
+    await letSaveFinish(page, 1);
+    await expect(
+      dialog.getByText("Command library saved", { exact: true }),
+    ).toBeVisible();
+    await expect(isGroup ? group : open).toHaveCount(0);
+    await expect(
+      dialog.getByRole("heading", {
+        name: isGroup ? "Groups" : "Modem",
+        exact: true,
+      }),
+    ).toBeFocused();
+    expect(
+      await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+    ).toBe(1);
+  });
+}
 
 test("command group history groups typing and clears when another group is opened", async ({
   page,
