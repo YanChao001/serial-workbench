@@ -224,6 +224,97 @@ it("announces the first change in place and keeps hidden updates readable", () =
   expect(screen.getAllByRole("listitem")).toHaveLength(2);
 });
 
+it.each(["hide", "start", "timeout"] as const)(
+  "disposes a waiting preview on %s and ignores late audio permission",
+  async (reason) => {
+    const ready = pendingReply<void>();
+    const close = vi.fn().mockResolvedValue(undefined);
+    const createOscillator = vi.fn();
+    const resume = vi.fn(() => ready.promise);
+    vi.stubGlobal(
+      "AudioContext",
+      class {
+        state = "suspended";
+        close = close;
+        createOscillator = createOscillator;
+        async resume() {
+          await resume();
+          this.state = "running";
+        }
+      },
+    );
+    const { start, owner } = fixture(false);
+    const preview = screen.getByRole("button", {
+      name: en["workbench.alarm.preview"],
+    });
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(preview);
+      fireEvent.click(preview);
+      expect(preview).toHaveAttribute("aria-busy", "true");
+      expect(resume).toHaveBeenCalledTimes(1);
+      if (reason === "hide") {
+        hidden.mockReturnValue(true);
+        fireEvent(document, new Event("visibilitychange"));
+        fireEvent.click(preview);
+        hidden.mockReturnValue(false);
+      } else if (reason === "start") {
+        fireEvent.click(start);
+        expect(preview).not.toBeInTheDocument();
+      } else {
+        act(() => {
+          vi.advanceTimersByTime(3000);
+        });
+        expect(
+          screen.getByText(en["workbench.alarm.soundUnavailable"]),
+        ).toBeVisible();
+        expect(preview).toHaveAttribute("aria-disabled", "false");
+      }
+      expect(close).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        ready.resolve(undefined);
+        await ready.promise;
+      });
+      expect(createOscillator).not.toHaveBeenCalled();
+      expect(resume).toHaveBeenCalledTimes(1);
+      expect(
+        screen.getByRole("checkbox", { name: /Play a tone/ }),
+      ).not.toBeChecked();
+      expect(screen.queryByRole("listitem")).toBeNull();
+      expect(presentBackgroundRuleAlert).not.toHaveBeenCalled();
+      owner.abort();
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
+
+it("keeps the alarm preference and threshold when a preview fails", () => {
+  vi.stubGlobal(
+    "AudioContext",
+    class {
+      constructor() {
+        throw new Error("unavailable");
+      }
+    },
+  );
+  const { start } = fixture(false);
+  const sound = screen.getByRole("checkbox", { name: /Play a tone/ });
+  fireEvent.click(sound);
+  fireEvent.click(
+    screen.getByRole("button", { name: en["workbench.alarm.preview"] }),
+  );
+  expect(
+    screen.getByText(en["workbench.alarm.soundUnavailable"]),
+  ).toBeVisible();
+  expect(sound).toBeChecked();
+  expect(start).toBeEnabled();
+  expect(
+    screen.getByRole("spinbutton", { name: "High threshold (V)" }),
+  ).toHaveValue(10);
+});
+
 it("sounds only on new visible alarms, rate limits and releases audio on mute or stop", () => {
   const close = vi.fn().mockResolvedValue(undefined);
   const startTone = vi.fn();
