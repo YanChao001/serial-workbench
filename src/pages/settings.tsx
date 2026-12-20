@@ -157,13 +157,16 @@ export default function Settings() {
       ]).then(
         () => {
           if (stopped) return;
+          setWatchFailed(false);
           // 切回应用时，系统工作区可能已经变化，窗口本身仍在原位。
           window.addEventListener("focus", changed);
           unlisten.push(() => window.removeEventListener("focus", changed));
           void refreshWindow();
         },
         () => {
-          if (!stopped) setWatchFailed(true);
+          if (stopped) return;
+          setWatchFailed(true);
+          setRechecking(false);
         },
       );
     }
@@ -171,6 +174,8 @@ export default function Settings() {
       mounted.current = false;
       stopped = true;
       invalidateGeometry();
+      // 缓存页面隐藏后不再监听跨屏变化，返回时先复核范围再允许套用。
+      if (native) setRechecking(true);
       clearTimeout(timer);
       for (const stop of unlisten) stop();
     };
@@ -179,9 +184,8 @@ export default function Settings() {
   function finishWindowChange() {
     const refreshDue = running.current === "refreshDue";
     running.current = null;
-    if (!mounted.current) return;
     setPending(false);
-    if (refreshDue) void refreshWindow();
+    if (mounted.current && refreshDue) void refreshWindow();
   }
 
   function acceptGeometry(geometry: WindowGeometry, generation: number) {
