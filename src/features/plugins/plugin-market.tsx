@@ -54,6 +54,7 @@ type InstalledDetails = {
 
 export function PluginMarket({
   market,
+  onDismiss,
   installed,
   sourceKeys,
   blocked,
@@ -63,6 +64,7 @@ export function PluginMarket({
   manageSources,
 }: InstalledDetails & {
   market: ReturnType<typeof usePluginMarketSearch>;
+  onDismiss: () => void;
   installed: NodePackageListResult | undefined;
   sourceKeys: readonly NodePackageSourceKey[] | undefined;
   blocked: boolean;
@@ -148,7 +150,7 @@ export function PluginMarket({
       <Dialog
         open={Boolean(selected)}
         onOpenChange={(open) => {
-          if (!open) setOpenId(undefined);
+          if (!open) onDismiss();
         }}
       >
         {page && selected ? (
