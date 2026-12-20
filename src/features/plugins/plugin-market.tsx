@@ -4,7 +4,13 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { notifyMessage } from "@/lib/notifications";
-import { useId, useState, type ReactNode } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import type {
   NodeMarketInstallParams,
   NodeMarketPackage,
@@ -55,6 +61,18 @@ export function PluginMarket({
   const { t } = useI18n();
   const id = useId();
   const { page, openId, setOpenId, loading, error, search } = market;
+  const focusPending = useRef(false);
+  const firstNew = useRef<HTMLButtonElement>(null);
+  const [nextIndex, setNextIndex] = useState(-1);
+  const { inputRef } = market;
+  useLayoutEffect(() => {
+    if (loading || !focusPending.current) return;
+    focusPending.current = false;
+    // 目录失效时回到搜索框。暂时失败时保留“加载更多”供重试。
+    if (firstNew.current) firstNew.current.focus();
+    else if (!page?.nextAfter) inputRef.current?.focus();
+  }, [loading, page, inputRef]);
+
   const errorMessage =
     error instanceof HostRequestError && error.code === "MARKET_NOT_CONFIGURED"
       ? "plugins.market.unconfigured"
@@ -84,9 +102,10 @@ export function PluginMarket({
       ) : null}
       {page?.packages.length ? (
         <PluginGrid>
-          {page.packages.map((item) => (
+          {page.packages.map((item, index) => (
             <PluginCard
               key={item.id}
+              ref={index === nextIndex ? firstNew : undefined}
               id={item.id}
               name={item.name}
               meta={item.releases[0]?.version}
@@ -99,8 +118,18 @@ export function PluginMarket({
         <Button
           variant="outline"
           size="sm"
-          disabled={loading}
-          onClick={() => void search(page)}
+          aria-disabled={loading}
+          aria-busy={loading}
+          onBlur={() => {
+            focusPending.current = false;
+          }}
+          onClick={(event) => {
+            if (loading) return;
+            focusPending.current =
+              event.currentTarget === document.activeElement;
+            setNextIndex(page.packages.length);
+            void search(page);
+          }}
         >
           {t("plugins.market.more")}
         </Button>

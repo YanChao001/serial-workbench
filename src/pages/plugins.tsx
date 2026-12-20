@@ -607,6 +607,7 @@ const PluginManager = memo(function PluginManager({
                 className="pointer-events-none absolute start-3 top-1/2 z-10 size-4 -translate-y-1/2 text-muted-foreground"
               />
               <Input
+                ref={market.inputRef}
                 type="search"
                 aria-label={t("plugins.searchLabel")}
                 placeholder={t(

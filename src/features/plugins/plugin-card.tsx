@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import {
   ChevronRightIcon,
   TimerIcon,
@@ -78,12 +78,14 @@ export function PluginGrid({ children }: { children: ReactNode }) {
 }
 
 export function PluginCard({
+  ref,
   id,
   name,
   meta,
   active = false,
   open,
 }: {
+  ref?: Ref<HTMLButtonElement>;
   id: string;
   name: string;
   meta?: string;
@@ -95,6 +97,7 @@ export function PluginCard({
   return (
     <li className="min-w-0">
       <button
+        ref={ref}
         type="button"
         aria-haspopup="dialog"
         data-surface="solid"

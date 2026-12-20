@@ -4,6 +4,7 @@ import { HostRequestError } from "@serial-workbench/host-client";
 import { hostSearchNodeMarket } from "@/lib/tauri";
 
 export function usePluginMarketSearch(generation: string) {
+  const inputRef = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
   const [page, setPage] = useState<NodeMarketSearchResult>();
   const [openId, setOpenId] = useState<string>();
@@ -72,5 +73,15 @@ export function usePluginMarketSearch(generation: string) {
     }
   }
 
-  return { text, updateText, page, loading, error, openId, setOpenId, search };
+  return {
+    inputRef,
+    text,
+    updateText,
+    page,
+    loading,
+    error,
+    openId,
+    setOpenId,
+    search,
+  };
 }
