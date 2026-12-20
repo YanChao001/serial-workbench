@@ -342,7 +342,10 @@ export type WorkbenchFixture = {
     ...following: FileReadResult[]
   ) => void;
   lastFramingOperation: () => Operation | undefined;
-  emitPeerOperations: (operations: Operation[], page: FileReadResult) => number;
+  emitPeerOperations: (
+    operations: Operation[],
+    page?: FileReadResult,
+  ) => number;
   settleFramingCancellation: () => void;
   captureTailRequests: { transport: "raw" | "control"; query: Query }[];
   captureTailResponses: string[];
@@ -2012,7 +2015,7 @@ export async function seedWorkbenchFixture(
       emitPeerOperations(operations, page) {
         for (const operation of operations)
           publishedOperations.set(operation.operationId, operation);
-        framingResults.set(page.fileRef.id, page);
+        if (page) framingResults.set(page.fileRef.id, page);
         return broadcastOperation(...operations);
       },
       setFramingResult(page, ...following) {

@@ -579,6 +579,7 @@ export function WorkbenchTools({
                   label: t("virtualPairs.title"),
                   content: (
                     <VirtualSerialPairsPanel
+                      refreshOperation={host.refreshOperation}
                       onChoose={context.onChooseVirtualEndpoint}
                       beforeChoose={context.beforeReplace}
                       key={attachmentKey}

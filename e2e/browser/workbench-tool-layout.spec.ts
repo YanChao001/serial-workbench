@@ -61,6 +61,7 @@ for (const { width, language, theme, words } of [
         let active = false;
         let busy = true;
         let pendingReadFailures = 0;
+        let firstCreate = true;
         window.addEventListener("fixture-reuse-virtual-ports", () => {
           // 另一窗口释放旧对，新对重用两个路径。保留界面的旧快照。
           pair = { ...pair, pairId: pair.pairId + "-new" };
@@ -92,6 +93,17 @@ for (const { width, language, theme, words } of [
               throw new Error("Missing pair change");
             if (change.kind === "create" && !active) {
               active = true;
+              if (firstCreate) {
+                firstCreate = false;
+                window.workbenchFixture.emitPeerOperations([
+                  {
+                    ...receipt,
+                    revision: "2",
+                    result: { kind: "virtual_serial_pair", value: pair },
+                  },
+                ]);
+                return { ...receipt, state: "running" };
+              }
             } else if (
               change.kind === "release" &&
               active &&
@@ -132,7 +144,20 @@ for (const { width, language, theme, words } of [
           },
         );
       },
-      JSON.stringify({ pair, receipt: operation() }),
+      JSON.stringify({
+        pair,
+        receipt: {
+          ...operation("create-pair"),
+          requestId: "00000000-0000-0000-0000-000000000002",
+          executionHostId: "workbench-gui-host",
+          actionId: "device.virtualPairCreate",
+          target: {
+            kind: "host",
+            id: "workbench-gui-host",
+            hostId: "workbench-gui-host",
+          },
+        } satisfies Operation,
+      }),
     );
     const name = words["workbench.tools.devices"];
     const open = workbench.getByRole("button", { name, exact: true });
@@ -164,7 +189,32 @@ for (const { width, language, theme, words } of [
     const create = dialog.getByRole("button", {
       name: words["virtualPairs.create"],
     });
+    const changes = () =>
+      page.evaluate(
+        () =>
+          window.workbenchFixture.hostQueries.filter(
+            (command) => command === "host_change_virtual_serial_pair",
+          ).length,
+      );
     await create.click();
+    const refresh = dialog.getByRole("button", {
+      name: words["virtualPairs.refresh"],
+    });
+    await expect(dialog.getByRole("status")).toHaveText(
+      words["virtualPairs.pending"],
+    );
+    await expect(create).toBeDisabled();
+    await expect(refresh).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await openPairs();
+    // 即使列表已可见，终态仍以原操作的查询结果为准。
+    await expect(
+      dialog.getByText(pair.endpoints[0], { exact: true }),
+    ).toBeVisible();
+    await expect(create).toBeDisabled();
+    await refresh.press("Enter");
+    expect(await changes()).toBe(1);
     for (const endpoint of pair.endpoints)
       await expect(dialog.getByText(endpoint, { exact: true })).toBeVisible();
     await expect(dialog.getByRole("status")).toHaveText(
@@ -174,9 +224,6 @@ for (const { width, language, theme, words } of [
     expect(await dialog.boundingBox()).toEqual(initial);
     const copy = dialog.getByRole("button", {
       name: words["virtualPairs.copy"].replace("{port}", pair.endpoints[0]),
-    });
-    const refresh = dialog.getByRole("button", {
-      name: words["virtualPairs.refresh"],
     });
     await copy.click();
     await expect(dialog.getByRole("status")).toHaveText(
@@ -293,6 +340,7 @@ for (const { width, language, theme, words } of [
       ),
     });
     await release.press("Enter");
+    await expect.poll(changes).toBe(2);
     await expect(release).toBeDisabled();
     await expect(release).toBeFocused();
     await page.keyboard.press("Enter");
@@ -334,13 +382,6 @@ for (const { width, language, theme, words } of [
     // 刷新后焦点回到创建，未松开的回车不能再创建串口对。
     await page.keyboard.down("Enter");
     await page.keyboard.up("Enter");
-    const changes = () =>
-      page.evaluate(
-        () =>
-          window.workbenchFixture.hostQueries.filter(
-            (command) => command === "host_change_virtual_serial_pair",
-          ).length,
-      );
     expect(await changes()).toBe(3);
     await expect(dialog.getByText(words["virtualPairs.empty"])).toBeVisible();
     expect(await dialog.boundingBox()).toEqual(initial);

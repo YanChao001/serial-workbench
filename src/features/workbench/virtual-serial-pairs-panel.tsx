@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Copy, RotateCw } from "lucide-react";
 import {
   ContractValidationError,
+  type Operation,
   type U64,
   type VirtualSerialPair,
   type VirtualSerialPairs,
@@ -17,22 +18,39 @@ import {
   writeSystemClipboard,
   type LocalVirtualPairChange,
 } from "@/lib/tauri";
+import type { HostContextValue } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
 import { useToolAction } from "./transfer-capture-actions";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 
+type Refresh = HostContextValue["refreshOperation"];
+type PairChange = {
+  generation: U64;
+  intent: LocalVirtualPairChange;
+  receipt: Promise<Operation>;
+};
+
+// 控制器随 Host 附着更换，关闭工具不会撤销已交给 Host 的操作。
+const changes = new WeakMap<Refresh, PairChange>();
+
 export function VirtualSerialPairsPanel({
   generation,
+  refreshOperation,
   platform,
   onChoose,
   beforeChoose,
 }: {
   generation: U64;
+  refreshOperation: Refresh;
   onChoose?: (pair: VirtualSerialPair, side: number) => boolean;
   beforeChoose?: () => Promise<boolean>;
   platform?: NodeRuntimePlatform;
 }) {
   const { t } = useI18n();
+  const [pending, setPending] = useState(() => {
+    const previous = changes.get(refreshOperation);
+    return previous?.generation === generation ? previous : undefined;
+  });
   const [directory, setDirectory] = useState<
     { snapshot: VirtualSerialPairs } | { error: unknown }
   >();
@@ -41,7 +59,6 @@ export function VirtualSerialPairsPanel({
   const [notice, setNotice] = useState<
     | "created"
     | "released"
-    | "pending"
     | "copied"
     | "changed"
     | "unavailableEndpoint"
@@ -123,36 +140,75 @@ export function VirtualSerialPairsPanel({
     });
   }
 
+  async function readChange(
+    change: PairChange,
+    signal: AbortSignal,
+    refresh: boolean,
+  ) {
+    const { intent } = change;
+    let operation: Operation;
+    try {
+      operation = await change.receipt;
+    } catch (error) {
+      if (!signal.aborted) {
+        changes.delete(refreshOperation);
+        setPending(undefined);
+      }
+      throw error;
+    }
+    signal.throwIfAborted();
+    if (refresh && isOperationActive(operation.state)) {
+      // 查询失败仍保留原回执，下一次刷新只重读同一个操作。
+      operation = await refreshOperation(operation, signal);
+      signal.throwIfAborted();
+    }
+    if (isOperationActive(operation.state)) {
+      const updated = { ...change, receipt: Promise.resolve(operation) };
+      changes.set(refreshOperation, updated);
+      setPending(updated);
+      returnFocus.current = "refresh";
+      return;
+    }
+    changes.delete(refreshOperation);
+    setPending(undefined);
+    if (operation.error) throw new HostRequestError(operation.error);
+    if (operation.state === "succeeded") {
+      const result = operation.result;
+      if (
+        result?.kind !== "virtual_serial_pair" ||
+        result.value.active !== (intent.kind === "create") ||
+        (intent.kind === "release" && result.value.pairId !== intent.pairId)
+      ) {
+        throw new ContractValidationError();
+      }
+      if (intent.kind === "release") returnFocus.current = "create";
+      setNotice(intent.kind === "create" ? "created" : "released");
+    } else {
+      throw new HostRequestError({
+        code: "INTERNAL",
+        message: "The virtual serial pair operation did not complete",
+        retryable: false,
+      });
+    }
+    if (!(await load(signal))) returnFocus.current = "refresh";
+  }
+
   function change(intent: LocalVirtualPairChange) {
+    if (pending) return;
     void action.run(async (signal) => {
       setNotice(undefined);
-      const operation = await hostChangeVirtualSerialPair(generation, intent);
-      signal.throwIfAborted();
-      if (operation.error) throw new HostRequestError(operation.error);
-      if (operation.state === "succeeded") {
-        const result = operation.result;
-        if (
-          result?.kind !== "virtual_serial_pair" ||
-          result.value.active !== (intent.kind === "create") ||
-          (intent.kind === "release" && result.value.pairId !== intent.pairId)
-        ) {
-          throw new ContractValidationError();
-        }
-        if (intent.kind === "release") returnFocus.current = "create";
-        setNotice(intent.kind === "create" ? "created" : "released");
-      } else if (isOperationActive(operation.state)) {
-        setNotice("pending");
-      } else {
-        throw new HostRequestError({
-          code: "INTERNAL",
-          message: "The virtual serial pair operation did not complete",
-          retryable: false,
-        });
-      }
-      if (!(await load(signal))) returnFocus.current = "refresh";
+      const item = {
+        generation,
+        intent,
+        receipt: hostChangeVirtualSerialPair(generation, intent),
+      };
+      changes.set(refreshOperation, item);
+      await readChange(item, signal, false);
     });
   }
 
+  const releasing =
+    pending?.intent.kind === "release" ? pending.intent.pairId : undefined;
   const loading = !directory;
   const problem =
     action.error ??
@@ -175,6 +231,7 @@ export function VirtualSerialPairsPanel({
         {snapshot?.canCreatePty && (
           <Button
             ref={createButton}
+            disabled={!!pending}
             size="sm"
             aria-disabled={action.busy || undefined}
             onClick={() => change({ kind: "create" })}
@@ -189,6 +246,10 @@ export function VirtualSerialPairsPanel({
           label={t("virtualPairs.refresh")}
           onClick={() =>
             void action.run(async (signal) => {
+              if (pending) {
+                setNotice(undefined);
+                return readChange(pending, signal, true);
+              }
               const updated = await load(signal);
               returnFocus.current =
                 updated && notice === "released" ? "create" : "refresh";
@@ -203,6 +264,11 @@ export function VirtualSerialPairsPanel({
       {problem && (
         <p role="alert" className="text-destructive">
           {problem}
+        </p>
+      )}
+      {pending && (
+        <p role="status" className="text-muted-foreground">
+          {t("virtualPairs.pending")}
         </p>
       )}
       {notice && (
@@ -246,7 +312,7 @@ export function VirtualSerialPairsPanel({
                         size="sm"
                         variant="outline"
                         aria-label={t("virtualPairs.chooseEndpoint", { port })}
-                        disabled={!pair.active}
+                        disabled={!pair.active || releasing === pair.pairId}
                         aria-disabled={action.busy || undefined}
                         onClick={() => reviewPair(pair, { side })}
                       >
@@ -255,7 +321,7 @@ export function VirtualSerialPairsPanel({
                     )}
                     <WorkbenchIconButton
                       label={t("virtualPairs.copyEndpoint", { port })}
-                      disabled={!pair.active}
+                      disabled={!pair.active || releasing === pair.pairId}
                       aria-disabled={action.busy || undefined}
                       onClick={() => reviewPair(pair, { copy: port })}
                     >
@@ -273,7 +339,7 @@ export function VirtualSerialPairsPanel({
                 <Button
                   size="sm"
                   variant="outline"
-                  disabled={!pair.active}
+                  disabled={!pair.active || releasing === pair.pairId}
                   aria-disabled={action.busy || undefined}
                   aria-label={t("virtualPairs.copy", {
                     port: pair.endpoints[0],
@@ -285,6 +351,7 @@ export function VirtualSerialPairsPanel({
                 <Button
                   size="sm"
                   variant="outline"
+                  disabled={!!pending}
                   aria-label={t("virtualPairs.releaseNamed", {
                     port: pair.endpoints[0],
                   })}
