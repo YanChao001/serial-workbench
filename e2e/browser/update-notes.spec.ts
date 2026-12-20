@@ -24,6 +24,7 @@ import type {
   DesktopAttachment,
   DiagnosticsReport,
   HostSettingsEffectsReceipt,
+  LocalDocumentIntent,
   RecoveryStatus,
   UpdateProgress,
   UpdateStatus,
@@ -42,6 +43,7 @@ type UpdateNotesFixture = {
   updateSnapshotReads: number;
   failSnapshotReads: number;
   checkCalls: number;
+  failSettingsSave?: () => void;
   installCalls: number;
   recoveryCalls: number;
   relaunchCalls: number;
@@ -408,6 +410,19 @@ async function seedUpdateFixture(
               case "host_local_attachment":
               case "host_attachment":
                 return hostAttachment;
+              case "host_apply_document_intent": {
+                const intent = args.intent as LocalDocumentIntent;
+                if (
+                  intent.kind !== "settingsSave" ||
+                  !intent.params.value.autoCheckUpdates
+                )
+                  break;
+                await new Promise<void>((resolve) => {
+                  fixture.failSettingsSave = resolve;
+                });
+                delete fixture.failSettingsSave;
+                throw { code: "STORAGE_UNAVAILABLE" };
+              }
               case "host_request": {
                 const request = args.request as RpcRequest;
                 if (request.method !== "action.query") break;
@@ -591,6 +606,40 @@ async function expectNativeFixtureReady(page: Page) {
     .poll(() => page.evaluate(() => window.updateNotesFixture.clientStateReads))
     .toBeGreaterThan(0);
 }
+
+test("an unsaved startup preference cannot trigger a background update check", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await seedUpdateFixture(page, { body: null, coldStart: "fresh" });
+  await page.goto("./#/settings?section=updates");
+  await expectNativeFixtureReady(page);
+  const automatic = page
+    .locator("#settings-updates")
+    .getByRole("switch", { name: en["updates.autoCheck"], exact: true });
+  await expect(automatic).not.toBeChecked();
+  await automatic.click();
+  await expect(automatic).toBeChecked();
+  const saving = () =>
+    page.evaluate(() => !!window.updateNotesFixture.failSettingsSave);
+  const checks = () =>
+    page.evaluate(() => window.updateNotesFixture.checkCalls);
+  await expect.poll(saving).toBe(true);
+  try {
+    await page.clock.runFor(3500);
+    expect(await checks()).toBe(0);
+  } finally {
+    await page.evaluate(() => window.updateNotesFixture.failSettingsSave?.());
+  }
+  await expect.poll(saving).toBe(false);
+  await expect(
+    page
+      .getByRole("alert")
+      .filter({ hasText: en["settings.persistenceError"] }),
+  ).toBeVisible();
+  await page.clock.runFor(3500);
+  expect(await checks()).toBe(0);
+});
 
 for (const preference of ["fresh", "opted-in"] as const) {
   test(`desktop startup checks a configured update server only after opt-in (${preference})`, async ({

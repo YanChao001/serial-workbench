@@ -9,7 +9,8 @@ import { reportClientError } from "@/lib/report-error";
 /** 主窗口可见、设置就绪后检查一次；后台失败只留在设置的更新区供重试。 */
 export function useStartupUpdates() {
   const { settings, persistence } = useSettings();
-  const ready = persistence === "saved" || persistence === "saving";
+  // 开关先在界面生效，保存完成后才允许后台联网。
+  const ready = persistence === "saved";
   const enabled = settings.autoCheckUpdates;
   const t = useLatestTranslator();
   useEffect(() => {
