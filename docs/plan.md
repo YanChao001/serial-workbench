@@ -16,7 +16,7 @@
 
 **当前复验。** 连接与键盘专项在 [Windows 和 Linux](https://github.com/YanChao001/serial-workbench/actions/runs/50623724298)（`7018e0aa`）、[Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/50625368553) 与 [Intel Mac](https://github.com/YanChao001/serial-workbench/actions/runs/50625861990)（`494c44ff`，修正命令编辑测试的光标定位）通过。各目标零重试完成 81 项连接、31 项键盘操作，生成 16 份自动无障碍报告。[Linux 换向预检](https://github.com/YanChao001/serial-workbench/actions/runs/50566838145)通过，LINE-09 已完成软件验收。
 
-以上预检只覆盖所选场景。Windows 无头浏览器另已复验市场翻页恢复、自建 BLE 连接、断线重开时 TCP 监听与客户端地址隔离、图表按起始事件与样本数采样、设置保存失败后的键盘重试。接续时用独立桌面复验读屏、音频与异缩放双屏。无线重连、真板烧录和仪器触发分别按设备实测。
+以上预检只覆盖所选场景。Windows 无头浏览器另已复验市场翻页恢复、自建 BLE 连接、TCP 监听与客户端地址隔离、[同名设备与插件取样](./acceptance/extensions.md#四类扩展验收auto-13)、[键盘查找字节](./acceptance/desktop.md#视图切换ux-02)、设置保存失败后的重试和[延后安装再次确认](./acceptance/release.md#安装与发行验收)。接续时用独立桌面复验读屏、音频与异缩放双屏。无线重连、真板烧录和仪器触发分别按设备实测。
 
 **安装预检。** 未签名候选 `b504a10d` 的[四目标安装材料](./acceptance/release.md#许可清单sec-06)与[八项参考测试](./acceptance/extensions.md#四类扩展验收auto-13)已复核。Debian 和两种 Mac 分断网、仅回环两组运行，Windows 只验证允许联网的 NSIS 暂存。下一步用同次构建的安装包、清单摘要和验收目录，在无 WebView2 的全新 Windows 上断网安装并首次启动。
 

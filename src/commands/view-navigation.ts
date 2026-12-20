@@ -2,6 +2,22 @@ import type { AppCommand } from "./types";
 
 export type WorkbenchPane = "send" | "receive" | "device";
 
+// 终端保留 Ctrl+F 直发。搜索默认用带 Shift 的组合键。
+export function byteSearchCommand(open?: () => void): AppCommand {
+  return {
+    id: "search-bytes",
+    labelKey: "workbench.search",
+    group: "tools",
+    viewShortcut: true,
+    rebindable: true,
+    shortcuts: [
+      { key: "f", primary: true, shift: true, allowInEditable: true },
+    ],
+    available: () => !!open,
+    run: () => open?.(),
+  };
+}
+
 export function paneFocusCommands(
   focus?: (pane: WorkbenchPane) => void,
   deviceEnabled = false,

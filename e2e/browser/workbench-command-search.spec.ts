@@ -176,6 +176,46 @@ test("device focus keeps the selected port and waits for an explicit open", asyn
   );
 });
 
+test("the byte search shortcut leaves ANSI keyboard input without writing and follows rebinding", async ({
+  page,
+}) => {
+  const terminal = await openAnsiInput(page);
+  const search = page.getByRole("textbox", {
+    name: "Search bytes",
+    exact: true,
+  });
+  const trigger = page.getByRole("button", {
+    name: "Search bytes",
+    exact: true,
+  });
+  await expect(trigger).toHaveAttribute("aria-keyshortcuts", "Control+Shift+F");
+  await page.keyboard.press("Control+Shift+f");
+  await expect(search).toBeFocused();
+  await expect(terminal).toBeHidden();
+  await search.press("Escape");
+  await page.keyboard.press("F1");
+  const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  const name = "Change shortcut for Search bytes";
+  await help.getByRole("button", { name }).click();
+  const capture = help.getByRole("textbox", { name });
+  await capture.press("F6");
+  await expect(help.getByRole("status")).toContainText(
+    "Already used by Focus send draft",
+  );
+  await capture.press("F7");
+  await help.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(capture).toBeHidden();
+  await page.keyboard.press("F7");
+  await expect(search).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toHaveAttribute("aria-keyshortcuts", "F7");
+  await page.keyboard.press("F7");
+  await expect(search).toBeFocused();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("pane shortcuts leave live ANSI safely and may be rebound without interfering with dialogs", async ({
   page,
 }) => {

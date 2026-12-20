@@ -235,7 +235,18 @@ export function PanelDockHandle({
             <GripVertical aria-hidden="true" />
           </WorkbenchIconButton>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent
+          align="end"
+          onCloseAutoFocus={(event) => {
+            // 折叠或 F6 已将焦点交给工作区，退场动画结束时勿抢回手柄。
+            if (
+              buttonRef.current
+                ?.closest(".workbench-panels")
+                ?.contains(document.activeElement)
+            )
+              event.preventDefault();
+          }}
+        >
           <DropdownMenuRadioGroup value={current}>
             {edges.map((edge) => (
               <DropdownMenuRadioItem

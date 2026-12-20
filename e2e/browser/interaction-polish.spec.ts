@@ -148,7 +148,7 @@ for (const pathological of [false, true]) {
   test(
     pathological
       ? "terminates pathological regex without blocking draft editing"
-      : "previews advanced search without stealing input focus or moving the receive frame",
+      : "keeps focus and the first row visible during advanced search",
     async ({ page }, info) => {
       await page.setViewportSize({ width: 1400, height: 925 });
       await seedWorkbenchFixture(page, {
@@ -186,9 +186,8 @@ for (const pathological of [false, true]) {
         item as unknown,
       );
       await expect(page.locator('[data-direction="rx"]')).toBeVisible();
-      const frame = await page
-        .locator(".workbench-receive-frame")
-        .boundingBox();
+      const receiver = page.locator(".workbench-receive-frame");
+      const frame = await receiver.boundingBox();
       await page
         .getByRole("button", { name: en["workbench.search"], exact: true })
         .click();
@@ -203,6 +202,8 @@ for (const pathological of [false, true]) {
             exact: true,
           })
           .click();
+      await expect(search).toBeVisible();
+      const opened = await receiver.boundingBox();
       await search.fill(pathological ? "(a+)+$" : "cat");
       const widget = page.locator(".workbench-stream-search");
       expect((await widget.boundingBox())!.height).toBeLessThan(60);
@@ -210,6 +211,13 @@ for (const pathological of [false, true]) {
         pathological ? en["workbench.searchTimeout"] : "1/5",
       );
       if (!pathological) {
+        await expect(search).toBeFocused();
+        await search.press("Shift+Enter");
+        await expect(widget.getByRole("status")).toContainText("5/5");
+        await search.press("Enter");
+        await expect(widget.getByRole("status")).toContainText("1/5");
+        await search.press("Enter");
+        await expect(widget.getByRole("status")).toContainText("2/5");
         await expect(search).toBeFocused();
         await page
           .getByRole("button", {
@@ -234,12 +242,32 @@ for (const pathological of [false, true]) {
           .click();
         await search.fill("cat");
         await expect(widget.getByRole("status")).toContainText("1/2");
-        expect(
-          await page.locator(".workbench-receive-frame").boundingBox(),
-        ).toEqual(frame);
+        expect(await receiver.boundingBox()).toEqual(opened);
         const box = await widget.boundingBox();
-        expect(box!.width).toBeLessThan(650);
+        if (!box || !frame || !opened) throw new Error("Missing search layout");
+        expect(box.width).toBeLessThan(650);
+        expect(opened.x).toBe(frame.x);
+        expect(opened.width).toBe(frame.width);
+        expect(opened.y + opened.height).toBeCloseTo(frame.y + frame.height, 0);
+        expect(opened.y).toBeGreaterThanOrEqual(box.y + box.height);
+        expect(opened.y - frame.y).toBeLessThanOrEqual(box.height + 8);
+        const row = page.locator('[data-direction="rx"]');
+        await expect(row).toBeInViewport({ ratio: 1 });
+        expect(
+          await row.evaluate((el) => {
+            const rect = el.getBoundingClientRect();
+            return el.contains(
+              document.elementFromPoint(
+                rect.x + rect.width / 2,
+                rect.y + rect.height / 2,
+              ),
+            );
+          }),
+        ).toBe(true);
         await page.screenshot({ path: info.outputPath("compact-search.png") });
+        await search.press("Escape");
+        await expect(search).toBeHidden();
+        expect(await receiver.boundingBox()).toEqual(frame);
       } else {
         const draft = page.getByRole("textbox", {
           name: "Send draft",

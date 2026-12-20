@@ -4049,6 +4049,10 @@ export function WorkspaceLayout({
                   : undefined
               }
               panelHandle={panelHandle("receive")}
+              onRevealSearch={() => {
+                if (collapsed === "receive")
+                  changePanels?.({ dock, collapsed: "none" });
+              }}
               toolbarStatus={
                 <>
                   <span className="workbench-toolbar-spacer" />
