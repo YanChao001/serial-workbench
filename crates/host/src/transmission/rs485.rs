@@ -103,9 +103,11 @@ impl Turnaround<'_> {
             }
             self.session.begin_control_change()
         };
-        let control = self
+        let mut control = self
             .service
             .backend_admission(self.accepted, self.token, self.runtime);
+        // Driving RTS already claims the bus. Only restoration may outlive the dispatch window.
+        control.dispatch_fence = admission.dispatch_fence;
         let assertion = match self
             .session
             .control_outcome(Self::rts(self.direction.tx_rts), Some(control))

@@ -64,6 +64,7 @@ export function SendHistoryPanel({
   readingPin,
   hostId,
   destination,
+  turnaround,
   read,
   watchActions,
   labels,
@@ -78,6 +79,7 @@ export function SendHistoryPanel({
   readingPin?: string;
   hostId: string;
   destination?: Destination;
+  turnaround?: { enabled: boolean; issue?: string };
   read: OperationInputReader;
   watchActions: HostContextValue["watchActions"];
   labels: WorkbenchLabels;
@@ -116,7 +118,12 @@ export function SendHistoryPanel({
   );
   const allRetained = selected.every((id) => retainedIds.has(id));
   const sourceAvailable = readable && allRetained;
-  const writable = !!destination;
+  const issue =
+    turnaround?.issue ??
+    (turnaround?.enabled && selected.length > 1
+      ? t("rs485.singleOnly")
+      : undefined);
+  const writable = !!destination && !issue;
   useLayoutEffect(() => {
     if (!sourceAvailable) {
       setPreview(undefined);
@@ -164,7 +171,7 @@ export function SendHistoryPanel({
         if (pending.current === controller) {
           setPreview(payloads);
         }
-      } else if (destination && batch) {
+      } else if (destination && writable && batch) {
         await resendHistoryBatch({
           batch,
           target: destination.target,
@@ -378,6 +385,7 @@ export function SendHistoryPanel({
               </li>
             ))}
           </ol>
+          {issue && <p role="status">{issue}</p>}
           {phase === "sending" ? (
             <Button
               size="sm"
@@ -389,7 +397,7 @@ export function SendHistoryPanel({
           ) : (
             <Button
               size="sm"
-              disabled={busy || !destination || status === "sent"}
+              disabled={busy || !writable || status === "sent"}
               onClick={() => void run("sending", preview)}
             >
               {t("sendHistory.resend")}

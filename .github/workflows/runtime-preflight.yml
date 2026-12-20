@@ -712,6 +712,9 @@ jobs:
               | tee artifacts/runtime-preflight/virtual-pair.log
             grep -F 'test result: ok. 4 passed; 0 failed' artifacts/runtime-preflight/virtual-pair.log
           fi
+          cargo test --locked -p serial-workbench-host --lib transmission::fix_round1_tests::rs485_dispatch_window_guards_assertion_and_write_but_allows_restore -- --exact \
+            | tee artifacts/runtime-preflight/rs485-dispatch.log
+          grep -F 'test result: ok. 1 passed; 0 failed' artifacts/runtime-preflight/rs485-dispatch.log
           if [[ "$RUNNER_OS" == "Linux" ]]; then
             cargo test --locked -p serial-workbench-host --lib device::serial::linux_rs485::tests:: -- --test-threads=1 \
               | tee artifacts/runtime-preflight/rs485-driver.log

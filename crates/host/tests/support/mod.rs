@@ -116,6 +116,7 @@ pub struct Probe {
     pub closes: AtomicUsize,
     pub close_calls: AtomicUsize,
     pub writes: Mutex<Vec<(String, Vec<u8>, Duration)>>,
+    pub rts_changes: Mutex<Vec<bool>>,
     pub steps: Mutex<VecDeque<WriteStep>>,
     pub partial_configuration: AtomicBool,
     pub clear_fails: AtomicBool,
@@ -639,7 +640,12 @@ impl Transport for ScriptedTransport {
     }
     fn control(&mut self, command: ControlCommand) -> BackendResult<ControlResult> {
         match command {
-            ControlCommand::SetLine { line, value } => Ok(ControlResult::Line { line, value }),
+            ControlCommand::SetLine { line, value } => {
+                if line == ControlLine::Rts {
+                    self.probe.rts_changes.lock().unwrap().push(value);
+                }
+                Ok(ControlResult::Line { line, value })
+            }
             ControlCommand::AssertBreak => {
                 self.probe.break_asserted.store(true, Ordering::SeqCst);
                 Ok(ControlResult::Break { asserted: true })

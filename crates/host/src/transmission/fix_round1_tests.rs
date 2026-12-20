@@ -1292,6 +1292,81 @@ async fn completed_boundary_does_not_include_a_later_blocked_tx() {
 }
 
 #[tokio::test]
+async fn rs485_dispatch_window_guards_assertion_and_write_but_allows_restore() {
+    let h = support::Harness::new().await;
+    let target = h.open("rs485-dispatch-window").await;
+    let service = TransmissionService::new(h.host.devices().clone());
+    let now = chrono::DateTime::parse_from_rfc3339(h.clock.wall_time().as_str())
+        .unwrap()
+        .timestamp_millis();
+    // The fixture wall clock stays fixed. Only the original monotonic deadline expires.
+    for expire_before_rts in [true, false] {
+        let call = h.call(
+            &target,
+            "session.tx",
+            serde_json::json!({
+                "bytesBase64": "AQID",
+                "writeWaitMs": "100",
+                "rs485": {
+                    "txRts": true,
+                    "beforeMs": if expire_before_rts { "0" } else { "20" },
+                    "afterMs": "0"
+                },
+                "dispatchWindow": {
+                    "earliestUnixMs": now.to_string(),
+                    "latestUnixMs": (now + 10).to_string()
+                }
+            }),
+        );
+        let (accepted, prepared) = tracked(&h, &service, call);
+        let id = accepted.operation.operation_id.clone();
+        let (entered, wait) = tokio::sync::oneshot::channel();
+        let (resume, release) = tokio::sync::oneshot::channel();
+        *service.dispatch_gap.lock().unwrap() = Some((entered, release));
+        let owner = service.clone();
+        let pending = tokio::spawn(async move { owner.execute(accepted, prepared).await });
+        tokio::time::timeout(Duration::from_secs(2), wait)
+            .await
+            .unwrap()
+            .unwrap();
+        if expire_before_rts {
+            h.clock.advance_ms(20);
+        }
+        resume.send(()).unwrap();
+        if !expire_before_rts {
+            support::until(|| !h.probe.rts_changes.lock().unwrap().is_empty()).await;
+            support::until(|| {
+                h.clock.advance_ms(5);
+                pending.is_finished()
+            })
+            .await;
+        }
+        tokio::time::timeout(Duration::from_secs(2), pending)
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        let done = h.store.get(&h.actor, &id).unwrap();
+        let receipt = support::receipt(&done);
+        assert_eq!(receipt.outcome, TxOutcome::Rejected);
+        assert!(receipt.accepted_ranges.is_empty());
+        assert!(receipt.unknown_ranges.is_empty());
+        assert_eq!(
+            receipt.backend_error.as_ref().unwrap().code,
+            "TX_DISPATCH_WINDOW_MISSED"
+        );
+        assert_eq!(h.write_count(), 0);
+        let changes = h.probe.rts_changes.lock().unwrap();
+        if expire_before_rts {
+            assert!(changes.is_empty());
+        } else {
+            assert_eq!(*changes, [true, false]);
+        }
+    }
+    h.host.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn tx_calendar_window_is_checked_at_device_dispatch_after_host_waiting() {
     let h = support::Harness::new().await;
     let target = h.open("calendar-dispatch-window").await;
