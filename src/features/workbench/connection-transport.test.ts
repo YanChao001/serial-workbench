@@ -11,6 +11,7 @@ import { session } from "./test-fixtures";
 import {
   connectionSummary,
   matchesReopen,
+  reopenPrompt,
   reopenTarget,
   wirelessRoutes,
   virtualEndpoint,
@@ -82,6 +83,47 @@ it("prepares only the disconnected TCP client belonging to the same target, work
   ).toBeUndefined();
   expect(reopenTarget("a", device, live, params)).toBeUndefined();
   expect(reopenTarget("a", tcp, gone, params)).toBeUndefined();
+});
+
+it("binds a manual retry to the current disconnection without inheriting stale parameters", () => {
+  const tcp = {
+    ...device,
+    driver: "swb.builtin.tcp",
+    systemName: "swb.builtin.tcp.transport",
+  };
+  const last = reopenTarget("a", tcp, live, {
+    role: "client",
+    host: "previous.example",
+    port: 9000,
+  })!;
+  const gone = { ...live, state: "disconnected" as const };
+  expect(reopenPrompt("a", tcp, gone, last)).toBe(last);
+  expect(reopenPrompt("a", tcp, live, last)).toBeUndefined();
+  expect(
+    reopenPrompt("a", tcp, { ...gone, deviceId: "other" }, last),
+  ).toBeUndefined();
+  const replacement = { ...gone, sessionEpoch: "12" };
+  for (const previous of [last, undefined]) {
+    const manual = reopenPrompt("a", tcp, replacement, previous)!;
+    expect(manual).toEqual({
+      scope: "a",
+      device: tcp,
+      sessionId: live.sessionId,
+      sessionEpoch: "12",
+    });
+    expect(
+      matchesReopen(manual, "a", tcp, { ...replacement, revision: "9" }),
+    ).toBe(true);
+    expect(
+      matchesReopen(manual, "a", tcp, { ...replacement, sessionId: "new" }),
+    ).toBe(false);
+    expect(
+      matchesReopen(manual, "a", tcp, { ...replacement, sessionEpoch: "13" }),
+    ).toBe(false);
+    expect(
+      matchesReopen(manual, "a", tcp, { ...replacement, state: "open" }),
+    ).toBe(false);
+  }
 });
 
 it("restores only a valid BLE binding from the same disconnected session", () => {

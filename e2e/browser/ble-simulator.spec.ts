@@ -184,7 +184,7 @@ test("wireless TCP retries only on confirmation and never replays a draft", asyn
   await expect(dialog).toBeHidden();
   expect(await requests()).toEqual([original]);
   const { draft, send, first } = await sendSample(page);
-  const review = async (sessionEpoch: string, revision: string) => {
+  const disconnect = async (sessionEpoch: string, revision: string) => {
     await expect
       .poll(() => page.evaluate(() => window.workbenchFixture.watchingSession))
       .toBe(true);
@@ -198,6 +198,9 @@ test("wireless TCP retries only on confirmation and never replays a draft", asyn
       txGate: "disconnected",
       reconnect: { state: "idle", attempts: "0" },
     });
+  };
+  const review = async (sessionEpoch: string, revision: string) => {
+    await disconnect(sessionEpoch, revision);
     await expect(send).toBeDisabled();
     await open.press("Enter");
   };
@@ -310,6 +313,20 @@ test("wireless TCP retries only on confirmation and never replays a draft", asyn
   await page.screenshot({ path: test.info().outputPath("tcp-reopen.png") });
   await expect(remote).toHaveValue("backup.example");
   await expect(port).toHaveValue("43211");
+  await disconnect("3", "5");
+  await expect(dialog).toBeHidden();
+  await open.press("Enter");
+  await expect(hint).toBeHidden();
+  await remote.fill("manual.example");
+  await port.fill("43213");
+  await disconnect("3", "6");
+  await expect(remote).toHaveValue("manual.example");
+  await disconnect("4", "7");
+  await expect(dialog).toBeHidden();
+  expect(await requests()).toEqual(expected);
+  await open.press("Enter");
+  await expect(remote).not.toHaveValue("manual.example");
+  await expect(port).not.toHaveValue("43213");
   expect(
     await page.evaluate(
       (devices) => window.workbenchFixture.publishDeviceDirectory(devices),
@@ -791,6 +808,22 @@ test("BLE simulator binds UART B, renders split UTF-8 and rediscovers B before r
     await option(uartA.name).press("Enter");
     await expect(mode).toHaveText(en["bleSim.request"]);
     await expect(connect).toBeEnabled();
+    await changeSession(page, {
+      ...disconnected,
+      revision: "6",
+      sessionEpoch: "3",
+    });
+    await expect(service).toHaveText(uartA.name);
+    await expect(connect).toBeEnabled();
+    await changeSession(page, {
+      ...disconnected,
+      revision: "7",
+      sessionEpoch: "4",
+    });
+    await expect(dialog).toBeHidden();
+    await reopen.press("Enter");
+    await expect(service).toHaveText(en["bleSim.chooseService"]);
+    await expect(connect).toBeDisabled();
     expect(await requests()).toEqual([request, request]);
     expect(await writes(page)).toEqual([first]);
   } finally {
