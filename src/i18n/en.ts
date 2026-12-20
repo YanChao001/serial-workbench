@@ -109,6 +109,11 @@ export const en = {
   "plugins.sourceUnavailable":
     "This source is no longer trusted. Choose another source.",
   "plugins.unverified": "Unverified source",
+  "plugins.market.license": "Catalog license",
+  "plugins.packageLicense": "Package license",
+  "plugins.archiveDigest": "Archive SHA-256",
+  "plugins.noticeFiles": "Notice files",
+  "plugins.dependencyLicenses": "Declared dependencies and licenses",
   "plugins.declaredExtensions": "Declared extensions and entry points",
   "plugins.declaredConnections": "Connections",
   "plugins.declaredParsers": "Parsers",

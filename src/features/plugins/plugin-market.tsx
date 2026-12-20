@@ -21,6 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { PluginMaterials } from "./plugin-materials";
 import { useI18n } from "@/providers/i18n";
 import { openExternal } from "@/lib/tauri";
 import { PluginNotice } from "./plugin-error";
@@ -288,6 +289,10 @@ function MarketPackageDetails({
               </PopoverContent>
             </Popover>
           </div>
+          <PluginMaterials
+            catalogLicense={item.license}
+            archiveSha256={release.archiveSha256}
+          />
           {alreadyInstalled ? (
             <p className="text-sm">{t("plugins.market.installedArchive")}</p>
           ) : null}
