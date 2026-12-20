@@ -1941,6 +1941,13 @@ test("connection preflight checks reconnect identity and serializes components o
     "e2e/browser/workbench-tools-layout.spec.ts",
     "e2e/browser/rule-trigger.spec.ts",
     "src/features/plugins/node-management.test.ts",
+    "src/features/plugins/package-details.test.tsx",
+    "src/features/plugins/http-push.test.tsx",
+    "e2e/browser/broadcast-send.spec.ts",
+    "e2e/browser/repeat-send.spec.ts",
+    "e2e/browser/replay-layout.spec.ts",
+    "e2e/browser/replay-transmit.spec.ts",
+    "e2e/browser/usb-dfu.spec.ts",
     "src/features/workbench/live-field-alarm.test.tsx",
   ])
     assert.ok(step.includes(file), file);
@@ -1970,9 +1977,15 @@ test("connection preflight checks reconnect identity and serializes components o
     "offline SDK chart ZIP",
     "receiver grants bind the client",
     "install later keeps an active session",
+    "consecutive replay steps complete",
+    "broadcast confirms one payload",
+    "scheduled send discards late approval",
+    "previews recorded TX before",
+    "USB DFU confirms a nonuniform",
+    "USB DFU cancels on a narrow",
   ])
     assert.ok(step.includes(name), name);
-  assert.ok(step.includes("40 passed "));
+  assert.ok(step.includes("46 passed "));
   assert.ok(step.includes("axe-*.json' | wc -l)\" -eq 16"));
   assert.ok(step.includes("component_options=(--maxWorkers=2)"));
   assert.match(
