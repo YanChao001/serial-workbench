@@ -31,6 +31,8 @@
 
 ## 跨屏窗口尺寸（UX-04）
 
+[SDK 电压图候选](../../packages/plugin-sdk/examples/reference-chart/view.ts)在无新样本、布局不变时也要适配显示比例。用 `chart-view.spec.ts` 模拟 100% → 125% → 200% → 100%，核对画布像素尺寸随比例更新、样本保持不变，隐藏或关闭后停止检查。已签随包版本、原生跨屏和拔屏分别复验。
+
 [候选 `c149b811` 四目标原生预检](https://github.com/YanChao001/serial-workbench/actions/runs/50532374895)的四份 `fresh/window-placement-size-presets.json` 均确认紧凑档为 960 × 640，重置后位置不变。Windows x64 恢复为 1008 × 720，Linux x64（X11，2 倍缩放）为 1120 × 740，macOS Apple Silicon 为 1024 × 684，macOS Intel 为 1120 × 740。此项只覆盖各自单屏环境。
 
 将标准窗口部分移出屏幕左侧，切到紧凑档。按目标外框和所在屏幕的缩放计算，至少有一块有效屏幕能容纳 128 × 24 逻辑像素的标题栏拖动区时保留位置，否则移回工作区。用 `window_geometry::tests` 核对缩小后消失、125% 左屏的 160 与 159 物理像素边界、混合缩放跨屏和无效屏幕。实机再验能否拖回。
