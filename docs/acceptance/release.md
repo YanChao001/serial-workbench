@@ -9,6 +9,8 @@
 3. 解包或安装后运行 `node scripts/license-inventory.mjs --desktop <资源目录>`。传入同时包含 `NOTICE` 和 `browser-workbench/` 的目录，macOS 使用应用内的 `Contents/Resources`。在 `desktopFiles` 分别核对 Tauri 配置的桌面材料和内嵌工作台副本。缺件、摘要不符或根许可与通知缺少映射时，脚本输出 JSON 后以 1 退出。保存每个目标的清单并关联候选包摘要。
 4. 核对 `summary` 和命令退出码。源许可、预览或桌面副本、前端清单、随包 Node 插件任一出现缺件或摘要差异时，保留 JSON 并以 1 退出。未指定产物目录时不检查产物副本。锁文件包含开发工具和其他平台依赖，本地缓存缺失单独报告。以候选实际携带的库、工具、字体、插件和运行时为准，复核版本、来源、许可原文、`NOTICE` 与交付目录。签名真实性由 Host 检查。
 
+在生产构建的「关于 → 前端依赖许可」按包名、版本或许可证查找，按 Enter 展开原文。每次显示 12 项，追加后焦点移到第一条新记录。用 `frontend-licenses.spec.ts` 复核中英文窄窗、离线读取、重试和原文一致性。此入口只覆盖前端依赖，其他随包材料按下述清单核对。
+
 Vite 将打入前端的依赖名、版本、许可标识和原文写入 `third-party/frontend-licenses.json`。核对 `frontend` 中的文件及原文摘要，按包名和版本关联 `pnpm` 的来源与完整性记录。清单缺失、损坏、条目为空或重复、缺字段或版本未锁定时，构建目录和 `--desktop` 检查均以 1 退出。独立检查安装目录时，另将 `frontend.sha256` 与同次构建的结果比对。字体、独立归档和原生库仍单独核对。
 
 安装专项在 Debian 安装后、macOS 从 DMG 复制后和 Windows NSIS 暂存后核对材料。下载 `desktop-notices.json`，将 `source`、`target`、`installerSha256` 与同一候选的提交、平台和安装包摘要比对，逐项查看 `files`。其中 `browser-workbench/third-party/frontend-licenses.json` 的预期摘要取自同次构建的 `dist`。Windows 跨机工具也复核该副本。Windows 的 `nsis-staged` 只覆盖暂存。检查由 runner 在隔离安装步骤之外执行，不能证明应用离线运行。
