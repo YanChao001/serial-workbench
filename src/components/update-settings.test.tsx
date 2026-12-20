@@ -48,6 +48,7 @@ vi.mock("@/lib/tauri", () => ({
 vi.mock("@/lib/updates-store", () => ({
   useUpdates: () => ui,
   checkUpdates: vi.fn(),
+  refreshUpdateStatus: vi.fn(),
   installUpdate: vi.fn(),
 }));
 vi.mock("@/config/app", async (importOriginal) => {
@@ -301,8 +302,11 @@ describe("updater controls", () => {
       "100",
     );
     expect(
-      screen.getByRole("button", { name: "Check for updates" }),
-    ).toBeDisabled();
+      screen.queryByRole("button", { name: "Check for updates" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Refresh status" }),
+    ).toBeEnabled();
     expect(screen.getByRole("status")).toHaveTextContent("Downloading 100%");
     ui.progress = { ...ui.progress, downloaded: 2048, total: null };
     view.rerender(<UpdateSettings />);
