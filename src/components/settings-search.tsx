@@ -1,4 +1,11 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { SearchIcon } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -16,7 +23,11 @@ import {
 import { useI18n } from "@/providers/i18n";
 import { isTauri } from "@/lib/tauri";
 
-export function SettingsSearch() {
+export function SettingsSearch({
+  inputRef,
+}: {
+  inputRef?: RefObject<HTMLInputElement | null>;
+}) {
   const { t } = useI18n();
   const [query, setQuery] = useState("");
   const [params] = useSearchParams();
@@ -27,7 +38,8 @@ export function SettingsSearch() {
     [query, t, desktop],
   );
   const id = useId();
-  const input = useRef<HTMLInputElement>(null);
+  const localInput = useRef<HTMLInputElement>(null);
+  const input = inputRef ?? localInput;
   const anchor = useRef<HTMLDivElement>(null);
   const resultList = useRef<HTMLUListElement>(null);
   const requested = params.get("focus");
@@ -47,7 +59,7 @@ export function SettingsSearch() {
     else if (section === "desktop") focusSetting("settings-desktop");
     else if (section === "updates") focusSetting("settings-updates");
     else if (section === "recovery") focusSetting("settings-recovery");
-  }, [requested, section, locationKey, desktop]);
+  }, [requested, section, locationKey, desktop, input]);
   function chooseSetting(target: string) {
     focusSetting(target);
     setQuery("");
