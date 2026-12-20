@@ -1,12 +1,14 @@
 import type { AppCommand } from "./types";
 
-export type WorkbenchPane = "send" | "receive";
+export type WorkbenchPane = "send" | "receive" | "device";
 
 export function paneFocusCommands(
   focus?: (pane: WorkbenchPane) => void,
+  deviceEnabled = false,
 ): AppCommand[] {
   return (
     [
+      ["focus-device", "workbench.focusDevice", "device"],
       ["focus-send", "workbench.focusSend", "send"],
       ["focus-receive", "workbench.focusReceive", "receive"],
     ] as const
@@ -17,9 +19,13 @@ export function paneFocusCommands(
     viewShortcut: true,
     rebindable: true,
     shortcuts: [
-      { key: "F6", shift: pane === "receive", allowInEditable: true },
+      {
+        key: pane === "device" ? "F4" : "F6",
+        shift: pane === "receive",
+        allowInEditable: true,
+      },
     ],
-    available: () => !!focus,
+    available: () => !!focus && (pane !== "device" || deviceEnabled),
     run: () => focus?.(pane),
   }));
 }

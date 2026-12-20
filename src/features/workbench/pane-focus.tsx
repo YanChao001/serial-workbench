@@ -7,13 +7,36 @@ import {
 import { CommandsContext } from "@/providers/commands-context";
 import type { PanelLayout } from "./workspace-model";
 
+export function deviceSelector(root: HTMLElement | null) {
+  return root?.querySelector<HTMLButtonElement>(
+    ".workbench-device-select:not(:disabled)",
+  );
+}
+
+function focusTarget(root: HTMLElement | null, pane: WorkbenchPane) {
+  if (pane === "device") return deviceSelector(root);
+  if (pane === "send")
+    return root?.querySelector<HTMLTextAreaElement>(
+      '.workbench-panels [data-panel-id="send"] textarea.workbench-draft',
+    );
+  // ANSI 的输入框可以直发设备，只聚焦外层接收区。
+  const receive = root?.querySelector<HTMLElement>(
+    '.workbench-editor [data-panel-id="terminal"]',
+  );
+  return (
+    receive?.querySelector<HTMLElement>('[role="log"]:not([hidden])') ?? receive
+  );
+}
+
 export function PaneFocus({
   root,
+  deviceEnabled,
   dock,
   collapsed,
   onChange,
 }: PanelLayout & {
   root: RefObject<HTMLElement | null>;
+  deviceEnabled: boolean;
   onChange?: (layout: PanelLayout) => void;
 }) {
   const context = useContext(CommandsContext);
@@ -21,18 +44,7 @@ export function PaneFocus({
   const pending = useRef<HTMLElement | null>(null);
 
   function focus(pane: WorkbenchPane) {
-    // ANSI 的输入框可以直发设备，只聚焦外层接收区。
-    const target =
-      root.current?.querySelector<HTMLElement>(
-        pane === "send"
-          ? '.workbench-panels [data-panel-id="send"] textarea.workbench-draft'
-          : '.workbench-editor [data-panel-id="terminal"] [role="log"]:not([hidden])',
-      ) ??
-      (pane === "receive"
-        ? root.current?.querySelector<HTMLElement>(
-            '.workbench-editor [data-panel-id="terminal"]',
-          )
-        : null);
+    const target = focusTarget(root.current, pane);
     if (!target) return;
     if (context?.paletteOpen && context.paletteReturnFocus)
       context.paletteReturnFocus.current = target;
@@ -54,8 +66,8 @@ export function PaneFocus({
     if (register)
       return registerScopedCommands(
         register,
-        paneFocusCommands((pane) => action.current(pane)),
+        paneFocusCommands((pane) => action.current(pane), deviceEnabled),
       );
-  }, [register]);
+  }, [register, deviceEnabled]);
   return null;
 }

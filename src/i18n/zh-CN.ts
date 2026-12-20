@@ -600,6 +600,7 @@ export const zhCN = {
   "workbench.hostWaiting": "正在等待本机服务响应。",
   "workbench.sessions": "会话",
   "workbench.sessionLabel": "会话",
+  "workbench.focusDevice": "聚焦设备选择框",
   "workbench.focusSend": "聚焦发送草稿",
   "workbench.focusReceive": "聚焦接收区",
   "workbench.previousView": "上一个视图",
