@@ -333,6 +333,8 @@ const bundled = {
   text: "original license text",
 };
 const licensePath = "third-party/frontend-licenses.json";
+const bundledLock =
+  "lockfileVersion: '9.0'\nimporters: {}\npackages:\n  '@scope/ui@1.0.0': {resolution: {integrity: hash}}\n";
 
 test("frontend licenses require nonempty text and distinct locked workspace packages", (t) => {
   const { root, write } = fixture(t);
@@ -367,12 +369,53 @@ test("frontend licenses require nonempty text and distinct locked workspace pack
   );
 });
 
+test("damaged UTF-8 cannot pass as a replacement character in license text", (t) => {
+  const { root, write } = fixture(t);
+  const file = "dist/" + licensePath;
+  const inspect = () =>
+    frontendInventory(join(root, "dist"), [{ ...bundled, group: "workspace" }]);
+  const entry = { ...bundled, text: "许可 \uFFFD" };
+  write(file, [entry]);
+  const valid = inspect();
+  assert.deepEqual(valid.issues, []);
+  assert.equal(
+    valid.packages[0].textSha256,
+    createHash("sha256").update(entry.text).digest("hex"),
+  );
+
+  const bytes = Buffer.from(JSON.stringify([entry]));
+  const index = bytes.indexOf("\uFFFD");
+  const damaged = Buffer.concat([
+    bytes.subarray(0, index),
+    Buffer.from([0xff]),
+    bytes.subarray(index + 3),
+  ]);
+  write(file, damaged);
+  const invalid = inspect();
+  assert.deepEqual(invalid.issues, ["invalid-utf8"]);
+  assert.equal(
+    invalid.sha256,
+    createHash("sha256").update(damaged).digest("hex"),
+  );
+  assert.deepEqual(invalid.packages, []);
+  assert.equal(
+    distributionCheck({
+      notices: [],
+      bundledNodePackages: [],
+      frontend: invalid,
+    }).exitCode,
+    1,
+  );
+  write("pnpm-lock.yaml", bundledLock);
+  assert.throws(
+    () => buildNotices(root),
+    /frontend-licenses.json: invalid-utf8/,
+  );
+});
+
 test("installer inventory compares the embedded license list with its own build", (t) => {
   const { root, write } = fixture(t);
-  write(
-    "pnpm-lock.yaml",
-    "lockfileVersion: '9.0'\nimporters: {}\npackages:\n  '@scope/ui@1.0.0': {resolution: {integrity: hash}}\n",
-  );
+  write("pnpm-lock.yaml", bundledLock);
   write("NOTICE", "fixture");
   write("src-tauri/tauri.conf.json", { bundle: { resources: {} } });
   assert.throws(() => buildNotices(root), /frontend-licenses.json: missing/);

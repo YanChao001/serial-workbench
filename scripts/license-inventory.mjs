@@ -227,9 +227,18 @@ export function frontendInventory(dist, pnpm) {
     issues: [],
   };
   if (!bytes) return { ...result, issues: ["missing"] };
+  // 与关于页使用同一解码规则，避免替换坏字节后给不同的许可原文计算摘要。
+  let content;
+  try {
+    content = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+      bytes,
+    );
+  } catch {
+    return { ...result, issues: ["invalid-utf8"] };
+  }
   let entries;
   try {
-    entries = JSON.parse(bytes.toString("utf8"));
+    entries = JSON.parse(content);
   } catch {
     return { ...result, issues: ["invalid-json"] };
   }
