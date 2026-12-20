@@ -7,7 +7,10 @@ import Ajv from "ajv";
 import { validateNodePackageManifest } from "../packages/contracts/src/generated/validators.mjs";
 import manifest from "../packages/plugin-sdk/examples/reference-mqtt/manifest.json" with { type: "json" };
 import { register } from "../packages/plugin-sdk/examples/reference-mqtt/main.ts";
-import { validMqttEndpoint } from "../packages/plugin-sdk/examples/reference-mqtt/endpoint.ts";
+import {
+  mqttEndpointIssue,
+  validMqttEndpoint,
+} from "../packages/plugin-sdk/examples/reference-mqtt/endpoint.ts";
 import { startBroker } from "./mqtt-broker.mjs";
 
 import { loopbackCaDer, loopbackTls } from "./test-fixtures/loopback-tls.mjs";
@@ -20,11 +23,14 @@ const topics = { subscribeTopic: "devices/入", publishTopic: "devices/out" };
 const will = { willTopic: "devices/status", willMessage: "意外掉线" };
 const timeout = { timeout: 15000 };
 
-function adapter(url, ca) {
+function adapter(url, ca, authRef) {
+  const previousRef = process.env.SWB_MQTT_AUTH_REF;
   const previousCa = process.env.SWB_MQTT_CA_DER_BASE64;
   const previous = process.env.SWB_MQTT_URL;
   let open;
   try {
+    if (authRef === undefined) delete process.env.SWB_MQTT_AUTH_REF;
+    else process.env.SWB_MQTT_AUTH_REF = authRef;
     if (ca === undefined) delete process.env.SWB_MQTT_CA_DER_BASE64;
     else process.env.SWB_MQTT_CA_DER_BASE64 = ca;
     if (url === undefined) delete process.env.SWB_MQTT_URL;
@@ -40,6 +46,8 @@ function adapter(url, ca) {
     assert.equal(typeof open, "function");
     return { open, stop };
   } finally {
+    if (previousRef === undefined) delete process.env.SWB_MQTT_AUTH_REF;
+    else process.env.SWB_MQTT_AUTH_REF = previousRef;
     if (previousCa === undefined) delete process.env.SWB_MQTT_CA_DER_BASE64;
     else process.env.SWB_MQTT_CA_DER_BASE64 = previousCa;
     if (previous === undefined) delete process.env.SWB_MQTT_URL;
@@ -82,6 +90,119 @@ test(
     await attempt(url, loopbackCaDer);
     await attempt(url, undefined, /certificate|issuer/i);
     assert.equal(sessions, 1);
+  },
+);
+
+test(
+  "MQTTS Host authentication sends only a one-use username to loopback",
+  timeout,
+  async (t) => {
+    const { url, broker, close } = await startBroker();
+    const approved = url.replace("mqtt:", "mqtts:");
+    const plugin = adapter(approved, undefined, "fixture");
+    const peer = await connectAsync(url, {
+      reconnectPeriod: 0,
+      protocolVersion: 4,
+    });
+    t.after(async () => {
+      await plugin.stop();
+      await peer.endAsync(true);
+      await close();
+    });
+    await peer.subscribeAsync(topics.publishTopic, { qos: 1 });
+    const ticket = "A".repeat(43);
+    const received = [];
+    broker.authenticate = (_client, username, password, done) => {
+      const hasPassword = password !== null && password !== undefined;
+      received.push({ username, hasPassword });
+      done(null, username === ticket && !hasPassword && received.length === 1);
+    };
+    const input = { url: approved, ...topics, ...will, qos: 1, hostAuth: true };
+    const schema = new Ajv().compile(
+      manifest.contributes.transports[0].inputSchema,
+    );
+    assert.ok(schema(input));
+    assert.ok(validMqttEndpoint(input));
+    const params = {
+      ...input,
+      hostRelay: { port: Number(new URL(url).port), ticket },
+    };
+    assert.equal(schema(params), false);
+    const connection = await plugin.open({ params, signal: t.signal });
+    assert.deepEqual(received, [{ username: ticket, hasPassword: false }]);
+    const bytes = Buffer.from([0, 255, 42]);
+    const message = once(peer, "message", { signal: t.signal });
+    assert.equal(
+      await connection.write({ bytes, waitMs: 3000, signal: t.signal }),
+      bytes.length,
+    );
+    assert.deepEqual((await message)[1], bytes);
+    await peer.publishAsync(topics.subscribeTopic, bytes, { qos: 1 });
+    const reply = await connection.readMessage({
+      maxBytes: 128,
+      waitMs: 3000,
+      signal: t.signal,
+    });
+    assert.deepEqual(Buffer.from(reply.bytes), bytes);
+    await connection.close();
+    assert.equal(received.length, 1);
+  },
+);
+
+test(
+  "MQTT rejects plaintext authentication, unapproved brokers, missing tickets and anonymous fallback",
+  timeout,
+  async (t) => {
+    const { url, broker, close } = await startBroker();
+    t.after(close);
+    const approved = url.replace("mqtt:", "mqtts:");
+    const relay = {
+      port: Number(new URL(url).port),
+      ticket: "B".repeat(42) + "A",
+    };
+    const base = { url: approved, ...topics, qos: 1 };
+    const authenticated = { ...base, hostAuth: true, hostRelay: relay };
+    let connections = 0;
+    broker.on("client", () => connections++);
+    assert.equal(
+      mqttEndpointIssue({ ...base, url, hostAuth: true }),
+      "hostAuth",
+    );
+    assert.equal(mqttEndpointIssue({ ...base, hostAuth: "true" }), "hostAuth");
+    assert.ok(validMqttEndpoint({ ...base, url, hostAuth: false }));
+    async function reject(address, ref, params) {
+      const plugin = adapter(address, undefined, ref);
+      try {
+        await assert.rejects(
+          plugin.open({ params, signal: t.signal }),
+          /Invalid MQTT|authentication mismatch/,
+        );
+      } finally {
+        await plugin.stop();
+      }
+    }
+    await reject(url, "fixture", { ...authenticated, url });
+    await reject(
+      approved.replace("127.0.0.1", "[::1]"),
+      "fixture",
+      authenticated,
+    );
+    await reject(approved, undefined, authenticated);
+    await reject(approved, undefined, { ...base, hostRelay: relay });
+    await reject(approved, "", base);
+    await reject(approved, "fixture", { ...base, hostAuth: false });
+    await reject(approved, "fixture", { ...base, hostAuth: true });
+    for (const bad of [
+      null,
+      { ...relay, port: 0 },
+      { ...relay, port: 65536 },
+      { ...relay, port: 1.5 },
+      { ...relay, ticket: "" },
+      { ...relay, ticket: "bad".repeat(14) + "!" },
+      { ...relay, password: "forbidden" },
+    ])
+      await reject(approved, "fixture", { ...authenticated, hostRelay: bad });
+    assert.equal(connections, 0);
   },
 );
 

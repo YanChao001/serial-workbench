@@ -382,6 +382,7 @@ struct OpenAdmission {
 type OpenCheck = Arc<dyn Fn() -> HostResult<()> + Send + Sync>;
 
 struct PluginOpen {
+    host_id: Id,
     provider: crate::node_backend::RegisteredTransport,
     normalized: JsonObject,
     wire_parameters: JsonObject,
@@ -421,7 +422,15 @@ impl PluginOpen {
                 return Err(unsupported_system_identity().into());
             }
         }
-        self.provider.open(self.wire_parameters, self.authorize)
+        let check = self.authorize;
+        let authorize: OpenCheck = Arc::new(move || {
+            if closing.load(Ordering::Acquire) {
+                return Err(open_cancelled());
+            }
+            check()
+        });
+        self.provider
+            .open(self.wire_parameters, authorize, &self.host_id, runtime)
     }
 }
 
@@ -816,6 +825,7 @@ impl DeviceService {
                     None
                 };
                 Ok(PluginOpen {
+                    host_id: request_target.host_id.clone(),
                     provider, normalized, wire_parameters, authorize, identity,
                     #[cfg(all(test, windows))]
                     test_certificate_store,

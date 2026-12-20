@@ -1,13 +1,17 @@
-//! 当前用户的串口和 HTTP 凭据存储。业务授权与显式确认由调用入口检查。
+//! 当前用户的串口、HTTP 和 MQTT 凭据存储。业务授权与显式确认由调用入口检查。
 use serial_workbench_core::{HostError, HostResult, Id, WorkspaceCredentialReference};
 use sha2::{Digest as _, Sha256};
-use std::path::Path;
+use std::{fs::File, io::Read, path::Path};
 use zeroize::Zeroizing;
 
 mod http;
-pub use http::{
-    read_http_bearer, save_http_bearer_from_stdin, validate_http_receiver, validate_http_reference,
+mod mqtt;
+pub use http::{read_http_bearer, save_http_bearer_from_stdin, validate_http_receiver};
+pub use mqtt::{
+    read_mqtt_password, save_mqtt_password_from_stdin, validate_mqtt_broker, validate_mqtt_username,
 };
+pub use validate_name as validate_mqtt_reference;
+pub use validate_name as validate_http_reference;
 
 #[cfg(target_os = "linux")]
 #[path = "serial_credentials/linux.rs"]
@@ -42,7 +46,7 @@ pub fn save_named(
     })
 }
 
-fn validate_name(name: &str) -> HostResult<()> {
+pub fn validate_name(name: &str) -> HostResult<()> {
     let label = name.as_bytes();
     if label.len() > 64
         || !label.first().is_some_and(u8::is_ascii_alphanumeric)
@@ -75,6 +79,75 @@ fn save_new(profile: &Path, target: &str, bytes: &mut [u8]) -> HostResult<()> {
     }
 
     platform::write_new(target, bytes)
+}
+
+fn service_key(prefix: &str, fields: &[&str]) -> String {
+    let mut digest = Sha256::new();
+    for field in fields {
+        digest.update((field.len() as u64).to_be_bytes());
+        digest.update(field.as_bytes());
+    }
+    format!("{prefix}{:x}", digest.finalize())
+}
+
+// Read directly into a bounded, cleared buffer. Reject a second line before saving anything.
+fn read_secret_line(
+    mut pipe: impl Read,
+    valid: fn(&[u8]) -> bool,
+    input_error: fn() -> HostError,
+) -> HostResult<CredentialBytes> {
+    let mut buffer = Zeroizing::new([0u8; MAX_SEND_BYTES + 3]);
+    let mut used = 0;
+    loop {
+        if used == buffer.len() {
+            return Err(input_error());
+        }
+        match pipe.read(&mut buffer[used..]) {
+            Ok(0) => break,
+            Ok(n) => used += n,
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => return Err(input_error()),
+        }
+    }
+    let bytes = &buffer[..used];
+    let token = bytes
+        .strip_suffix(b"\r\n")
+        .or_else(|| bytes.strip_suffix(b"\n"))
+        .unwrap_or(bytes);
+    if !valid(token) {
+        return Err(input_error());
+    }
+    Ok(CredentialBytes(Zeroizing::new(token.to_vec())))
+}
+
+/// Duplicate the pipe so no credential remains in the process-wide stdin buffer.
+fn stdin_pipe(input_error: fn() -> HostError) -> HostResult<File> {
+    let stdin = std::io::stdin();
+    #[cfg(unix)]
+    let pipe = {
+        use std::os::fd::AsFd;
+        let pipe = File::from(
+            stdin
+                .as_fd()
+                .try_clone_to_owned()
+                .map_err(|_| input_error())?,
+        );
+        crate::unix::validate_bootstrap_pipe(&pipe).map_err(|_| input_error())?;
+        pipe
+    };
+    #[cfg(windows)]
+    let pipe = {
+        use std::os::windows::io::AsHandle;
+        let pipe = File::from(
+            stdin
+                .as_handle()
+                .try_clone_to_owned()
+                .map_err(|_| input_error())?,
+        );
+        crate::windows::validate_bootstrap_pipe(&pipe).map_err(|_| input_error())?;
+        pipe
+    };
+    Ok(pipe)
 }
 
 fn decode_hex(hex: &str) -> HostResult<Zeroizing<Vec<u8>>> {

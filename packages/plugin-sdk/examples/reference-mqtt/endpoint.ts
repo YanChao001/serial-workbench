@@ -7,6 +7,7 @@ export type MqttEndpoint = {
   qos: 0 | 1 | 2;
   ignoreRetained?: boolean;
   originTag?: boolean;
+  hostAuth?: boolean;
   willTopic?: string;
   willMessage?: string;
 };
@@ -54,13 +55,16 @@ function topic(value: unknown) {
 export function mqttEndpointIssue(
   value: unknown,
 ): keyof MqttEndpoint | undefined {
+  if (!value || typeof value !== "object" || !("url" in value)) return "url";
   if (
-    !value ||
-    typeof value !== "object" ||
-    !("url" in value) ||
-    !broker(value.url)
+    "hostAuth" in value &&
+    (typeof value.hostAuth !== "boolean" ||
+      (value.hostAuth &&
+        typeof value.url === "string" &&
+        value.url.startsWith("mqtt://")))
   )
-    return "url";
+    return "hostAuth";
+  if (!broker(value.url)) return "url";
   if (!("subscribeTopic" in value) || !topic(value.subscribeTopic))
     return "subscribeTopic";
   if (

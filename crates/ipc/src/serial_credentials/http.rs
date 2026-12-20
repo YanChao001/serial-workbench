@@ -1,14 +1,11 @@
-use super::{CredentialBytes, MAX_SEND_BYTES, platform, save_new, validate_name};
+use super::{
+    CredentialBytes, MAX_SEND_BYTES, platform, read_secret_line, save_new, service_key, stdin_pipe,
+    validate_http_reference,
+};
 use serial_workbench_core::{HostError, HostResult, Id};
-use sha2::{Digest as _, Sha256};
-use std::{fs::File, io::Read, path::Path};
-use zeroize::Zeroizing;
+use std::{io::Read, path::Path};
 
 pub(super) const PREFIX: &str = "SerialWorkbench:http-push-bearer:v1:";
-
-pub fn validate_http_reference(name: &str) -> HostResult<()> {
-    validate_name(name)
-}
 
 pub fn validate_http_receiver(url: &str) -> HostResult<()> {
     if url.len() <= 2048
@@ -34,12 +31,7 @@ pub fn validate_http_receiver(url: &str) -> HostResult<()> {
 fn target(host_id: &Id, url: &str, name: &str) -> HostResult<String> {
     validate_http_receiver(url)?;
     validate_http_reference(name)?;
-    let mut digest = Sha256::new();
-    for field in [host_id.as_str(), url, name] {
-        digest.update((field.len() as u64).to_be_bytes());
-        digest.update(field.as_bytes());
-    }
-    Ok(format!("{PREFIX}{:x}", digest.finalize()))
+    Ok(service_key(PREFIX, &[host_id.as_str(), url, name]))
 }
 
 fn valid_token(bytes: &[u8]) -> bool {
@@ -66,30 +58,8 @@ fn input_error() -> HostError {
     )
 }
 
-// Read directly into a bounded, cleared buffer. Reject a second line before saving anything.
-fn read_token(mut pipe: impl Read) -> HostResult<CredentialBytes> {
-    let mut buffer = Zeroizing::new([0u8; MAX_SEND_BYTES + 3]);
-    let mut used = 0;
-    loop {
-        if used == buffer.len() {
-            return Err(input_error());
-        }
-        match pipe.read(&mut buffer[used..]) {
-            Ok(0) => break,
-            Ok(n) => used += n,
-            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
-            Err(_) => return Err(input_error()),
-        }
-    }
-    let bytes = &buffer[..used];
-    let token = bytes
-        .strip_suffix(b"\r\n")
-        .or_else(|| bytes.strip_suffix(b"\n"))
-        .unwrap_or(bytes);
-    if !valid_token(token) {
-        return Err(input_error());
-    }
-    Ok(CredentialBytes(Zeroizing::new(token.to_vec())))
+fn read_token(pipe: impl Read) -> HostResult<CredentialBytes> {
+    read_secret_line(pipe, valid_token, input_error)
 }
 
 /// Local CLI only. Read through a duplicate handle to keep the token out of buffered stdin.
@@ -100,32 +70,7 @@ pub fn save_http_bearer_from_stdin(
     name: &str,
 ) -> HostResult<()> {
     let key = target(host_id, url, name)?;
-    let stdin = std::io::stdin();
-    #[cfg(unix)]
-    let pipe = {
-        use std::os::fd::AsFd;
-        let pipe = File::from(
-            stdin
-                .as_fd()
-                .try_clone_to_owned()
-                .map_err(|_| input_error())?,
-        );
-        crate::unix::validate_bootstrap_pipe(&pipe).map_err(|_| input_error())?;
-        pipe
-    };
-    #[cfg(windows)]
-    let pipe = {
-        use std::os::windows::io::AsHandle;
-        let pipe = File::from(
-            stdin
-                .as_handle()
-                .try_clone_to_owned()
-                .map_err(|_| input_error())?,
-        );
-        crate::windows::validate_bootstrap_pipe(&pipe).map_err(|_| input_error())?;
-        pipe
-    };
-    let mut token = read_token(pipe)?;
+    let mut token = read_token(stdin_pipe(input_error)?)?;
     save_new(profile, &key, &mut token.0)
 }
 

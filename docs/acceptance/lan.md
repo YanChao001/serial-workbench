@@ -14,6 +14,7 @@
 
 Windows 本机验证，Aedes 只监听随机 IPv4 环回端口，未连接真实设备或云服务。
 
+- [Host 账号认证](../../packages/plugin-sdk/README.md)使用 `node scripts/test-mqtt-auth.mjs` 联测。真实适配器在本机线路发送一次性票据，Rust 测试注入合成账号，Aedes 只在 TLS 连接收到该账号。核对 QoS 2 订阅、双向二进制消息、正常断开不发布遗嘱、连接释放。在 TLS 完成后、发送账号前撤权，代理认证次数应为零。另用 `node_backend::mqtt::` 和 `device::plugin_transport::tests::` 核对握手中途断开、越界帧、换主题、重复 CONNECT、关闭收据及关闭后禁止新发布。测试不读取系统密码。使用专用账号时，另验 CLI 入库、重启、换 Host 或用户名拒绝、实际代理 ACL、失败恢复与重装。
 - `node --test scripts/mqtt-transport.test.mjs` 核对未受信证书、错误主机名、仅连接内生效的私有 CA、地址与主题限制、QoS 0/1/2、异常断链遗嘱、读取消及 128 KiB 边界。设置遗嘱后，在代理已接受连接时分别拒绝订阅、主动取消订阅。两次打开均应失败，代理不发布遗嘱，恢复授权后可重新打开。直接切断已建立的连接，核对订阅端收到约定的遗嘱主题与内容。
 - 遗嘱消息支持多行，回车插入 LF，不触发连接。粘贴的换行在编辑框内统一为 LF。按适配器限制最多 256 个 UTF-16 码元，超限不得截断或连接。用 `mqtt-transport.spec.ts` 检查空行和缩进，再由环回代理断开连接，逐字节比对订阅端收到的 UTF-8 遗嘱。
 - 先发布保留消息再订阅，默认能收到旧值。勾选「忽略订阅时的保留消息」后只跳过带保留标记的投递，两次内容相同的实时更新都应收到。用 128 KiB 加 1 字节的旧值复验。默认拒绝，开启忽略后可读到下一条实时消息。订阅后实时投递的超限消息即使发布时设置保留，也必须拒绝。
@@ -30,7 +31,7 @@ Windows 本机验证，Aedes 只监听随机 IPv4 环回端口，未连接真实
 
 在工作台选择消息会话与串口，核对两端会话 ID 和串口参数。确认后只更新普通快照，勾选应保留。将波特率从 115200 改为 9600，或变更任一端设备、会话代次、配置修订号，启动应禁用，切回原设备也须重新确认。以 `serial-bridge-tool.test.tsx` 复验，确认前只允许查询状态。
 
-用户服务凭据引用和正式市场分发另验。双向桥接从桌面「串口网络桥」或 CLI `serial-bridge --params-json` 请求 `link`，参数 `target` 和 `peer` 都要带会话代次。用 `cargo test --locked -p serial-workbench-host --lib dispatch::serial_bridge::` 核对分片重组、相同内容重复两次、反向转发、双端状态、自连和重复反向桥拒绝、停止与关会话。[四目标桥接](https://github.com/YanChao001/serial-workbench/actions/runs/50170428707)每目标通过 6 项。后续 Linux 分别通过[撤权](https://github.com/YanChao001/serial-workbench/actions/runs/50173892786)和[空报文](https://github.com/YanChao001/serial-workbench/actions/runs/50177217728)回归。双向排队后撤销一端写权限，两个操作均被拒绝，设备零写入。两条相同的 20,001 字节消息之间插入完整空报文，仍只有两次正向写入，反向收发正常。实际串口联动另验。
+用户系统凭据库、实际服务端与正式市场分发另验。双向桥接从桌面「串口网络桥」或 CLI `serial-bridge --params-json` 请求 `link`，参数 `target` 和 `peer` 都要带会话代次。用 `cargo test --locked -p serial-workbench-host --lib dispatch::serial_bridge::` 核对分片重组、相同内容重复两次、反向转发、双端状态、自连和重复反向桥拒绝、停止与关会话。[四目标桥接](https://github.com/YanChao001/serial-workbench/actions/runs/50170428707)每目标通过 6 项。后续 Linux 分别通过[撤权](https://github.com/YanChao001/serial-workbench/actions/runs/50173892786)和[空报文](https://github.com/YanChao001/serial-workbench/actions/runs/50177217728)回归。双向排队后撤销一端写权限，两个操作均被拒绝，设备零写入。两条相同的 20,001 字节消息之间插入完整空报文，仍只有两次正向写入，反向收发正常。实际串口联动另验。
 
 **双向桥接确认。** 用 `serial-bridge-tool.test.tsx` 验证同一会话暂时不可写、状态查询失败或对端重开时清除未使用的确认。查询失败后若恢复转发，清除临时错误。若返回已停止，保留上次错误供查看。连续轮询不启动新桥。
 

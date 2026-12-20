@@ -20,6 +20,7 @@ const initial = {
   willTopic: "",
   willMessage: "",
   qos: 0,
+  hostAuth: false,
   ignoreRetained: false,
   originTag: false,
 } satisfies Required<MqttEndpoint>;
@@ -46,11 +47,13 @@ export function MqttConnectionParameters({
     subscribeTopic,
     publishTopic,
     qos,
+    ...(draft.hostAuth ? { hostAuth: true } : {}),
     ...(willTopic || willMessage ? { willTopic, willMessage } : {}),
     ...(draft.originTag ? { originTag: true } : {}),
     ...(draft.ignoreRetained ? { ignoreRetained: true } : {}),
   };
-  const invalid = attempted ? mqttEndpointIssue(params) : undefined;
+  const problem = mqttEndpointIssue(params);
+  const invalid = problem === "hostAuth" ? "url" : problem;
   function edit(next: Required<MqttEndpoint>) {
     setDraft(next);
     setSubmitted(false);
@@ -66,9 +69,10 @@ export function MqttConnectionParameters({
     },
   });
   function field(
-    key: Exclude<keyof MqttEndpoint, "qos" | "ignoreRetained" | "originTag">,
+    key:
+      "url" | "subscribeTopic" | "publishTopic" | "willTopic" | "willMessage",
   ) {
-    const issue = invalid === key;
+    const issue = invalid === key && (attempted || problem === "hostAuth");
     const multiline = key === "willMessage";
     const Control = multiline ? Textarea : Input;
     const hint = multiline ? id + "-will-hint" : undefined;
@@ -106,7 +110,11 @@ export function MqttConnectionParameters({
             role="alert"
             className="text-destructive wrap-anywhere"
           >
-            {t(message)}
+            {t(
+              problem === "hostAuth"
+                ? "mqttConnection.authRequiresTls"
+                : message,
+            )}
           </p>
         )}
       </div>
@@ -120,9 +128,8 @@ export function MqttConnectionParameters({
         event.preventDefault();
         if (opening) return;
         setAttempted(true);
-        const issue = mqttEndpointIssue(params);
-        if (issue) {
-          const control = event.currentTarget.elements.namedItem(issue);
+        if (invalid) {
+          const control = event.currentTarget.elements.namedItem(invalid);
           if (
             control instanceof HTMLInputElement ||
             control instanceof HTMLTextAreaElement
@@ -137,6 +144,23 @@ export function MqttConnectionParameters({
       {field("url")}
       <p className="text-sm text-muted-foreground wrap-anywhere">
         {t("mqttConnection.hint")}
+      </p>
+      <label className="flex items-center gap-2 text-sm">
+        <Checkbox
+          checked={draft.hostAuth}
+          disabled={opening || (!draft.hostAuth && !url.startsWith("mqtts://"))}
+          aria-describedby={id + "-auth"}
+          onCheckedChange={(value) =>
+            edit({ ...draft, hostAuth: value === true })
+          }
+        />
+        {t("mqttConnection.hostAuth")}
+      </label>
+      <p
+        id={id + "-auth"}
+        className="text-sm text-muted-foreground wrap-anywhere"
+      >
+        {t("mqttConnection.authHint")}
       </p>
       {field("subscribeTopic")}
       <label className="flex items-center gap-2 text-sm">

@@ -2,12 +2,14 @@ mod args;
 mod batch;
 mod output;
 
-use args::{Command, InvokeOptions};
+use args::{Command, InvokeOptions, ServiceCredential};
 use serial_workbench_client::{
     ConnectOptions, HostClient, RawConnection, read_user_control_credential,
 };
 use serial_workbench_core::*;
-use serial_workbench_ipc::{DiscoveryRecord, identity::new_request_id, startup_config};
+use serial_workbench_ipc::{
+    DiscoveryRecord, identity::new_request_id, serial_credentials, startup_config,
+};
 use std::{
     ffi::OsString,
     path::Path,
@@ -105,21 +107,36 @@ async fn run(arguments: args::Args) -> HostResult<serde_json::Value> {
         client
     };
     let reply = match arguments.command {
-        Command::HttpPushCredential(params) => {
+        Command::SaveCredential(credential) => {
             let host_id = client.attachment().host_id.clone();
             let profile = profile.to_owned();
             return tokio::task::spawn_blocking(move || {
-                serial_workbench_ipc::serial_credentials::save_http_bearer_from_stdin(
-                    &profile,
-                    &host_id,
-                    &params.url,
-                    &params.name,
-                )?;
-                Ok(serde_json::json!({"hostId": host_id, "name": params.name, "saved": true}))
+                let name = match credential {
+                    ServiceCredential::HttpPush(params) => {
+                        serial_credentials::save_http_bearer_from_stdin(
+                            &profile,
+                            &host_id,
+                            &params.url,
+                            &params.name,
+                        )?;
+                        params.name
+                    }
+                    ServiceCredential::Mqtt(params) => {
+                        serial_credentials::save_mqtt_password_from_stdin(
+                            &profile,
+                            &host_id,
+                            &params.url,
+                            &params.username,
+                            &params.name,
+                        )?;
+                        params.name
+                    }
+                };
+                Ok(serde_json::json!({"hostId": host_id, "name": name, "saved": true}))
             })
             .await
             .map_err(|_| {
-                HostError::new("CREDENTIAL_UNAVAILABLE", "Cannot save HTTP credential")
+                HostError::new("CREDENTIAL_UNAVAILABLE", "Cannot save service credential")
             })?;
         }
         Command::Lan(params) => client.request(RpcRequest::LanAccess(params)).await?,

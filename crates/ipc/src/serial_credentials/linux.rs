@@ -10,6 +10,8 @@ use zeroize::Zeroizing;
 fn attributes(target: &str) -> HashMap<&str, &str> {
     let purpose = if target.starts_with(super::http::PREFIX) {
         "http-push-bearer-v1"
+    } else if target.starts_with(super::mqtt::PREFIX) {
+        "mqtt-password-v1"
     } else {
         "serial-credential-v1"
     };
@@ -64,6 +66,8 @@ pub(super) fn write_new(target: &str, bytes: &mut [u8]) -> HostResult<()> {
         .create_item(
             if target.starts_with(super::http::PREFIX) {
                 "Serial Workbench HTTP push credential"
+            } else if target.starts_with(super::mqtt::PREFIX) {
+                "Serial Workbench MQTT credential"
             } else {
                 "Serial Workbench serial credential"
             },
