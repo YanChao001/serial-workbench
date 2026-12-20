@@ -129,6 +129,93 @@ fn put_suite(path: &Path, version: &str) {
 }
 
 #[test]
+fn pending_install_directory_retries_leave_only_the_active_suite() {
+    let root = TempDir::new().unwrap();
+    let active = root.path().join("Serial Workbench");
+    put_suite(&active, "old");
+    let original = suite_digest(&active).unwrap();
+    for _ in 0..3 {
+        let paths = InstallPaths::fresh(&active).unwrap();
+        let stage = paths.staged();
+        let guard = PendingInstallDirectory::create(stage).unwrap();
+        put_suite(stage, "new");
+        let expected = suite_digest(stage).unwrap();
+        guard.discard(&expected).unwrap();
+        assert!(!stage.try_exists().unwrap());
+        assert_eq!(suite_digest(&active).unwrap(), original);
+        assert_eq!(fs::read_dir(root.path()).unwrap().count(), 1);
+    }
+}
+
+#[test]
+fn pending_install_directory_preserves_changed_or_added_files() {
+    let root = TempDir::new().unwrap();
+    let active = root.path().join("Serial Workbench");
+    for entry in ["runtime/metadata/runtime.json", "runtime/metadata/extra"] {
+        let paths = InstallPaths::fresh(&active).unwrap();
+        let stage = paths.staged();
+        let guard = PendingInstallDirectory::create(stage).unwrap();
+        put_suite(stage, "new");
+        let expected = suite_digest(stage).unwrap();
+        fs::write(stage.join(entry), b"unexpected").unwrap();
+        let changed = suite_digest(stage).unwrap();
+        assert_ne!(changed, expected);
+        assert!(guard.discard(&expected).is_err());
+        assert_eq!(suite_digest(stage).unwrap(), changed);
+    }
+}
+
+#[test]
+fn pending_install_directory_refuses_a_new_external_hard_link() {
+    let root = TempDir::new().unwrap();
+    let paths = InstallPaths::fresh(&root.path().join("Serial Workbench")).unwrap();
+    let stage = paths.staged();
+    let guard = PendingInstallDirectory::create(stage).unwrap();
+    put_suite(stage, "new");
+    let expected = suite_digest(stage).unwrap();
+    let alias = root.path().join("external-copy");
+    fs::hard_link(stage.join("runtime/node.exe"), &alias).unwrap();
+    assert!(guard.discard(&expected).is_err());
+    assert_eq!(fs::read(&alias).unwrap(), b"new:runtime/node.exe");
+    fs::remove_file(alias).unwrap();
+    assert_eq!(suite_digest(stage).unwrap(), expected);
+}
+
+#[test]
+fn pending_install_directory_refuses_a_replacement_with_the_same_digest() {
+    let root = TempDir::new().unwrap();
+    let parent = root.path().join("installation");
+    fs::create_dir(&parent).unwrap();
+    let paths = InstallPaths::fresh(&parent.join("Serial Workbench")).unwrap();
+    let stage = paths.staged();
+    let guard = PendingInstallDirectory::create(stage).unwrap();
+    put_suite(stage, "new");
+    let expected = suite_digest(stage).unwrap();
+    let moved = root.path().join("moved");
+    fs::rename(stage, &moved).unwrap();
+    put_suite(stage, "new");
+    assert_eq!(suite_digest(stage).unwrap(), expected);
+    assert!(guard.discard(&expected).is_err());
+    assert_eq!(suite_digest(stage).unwrap(), expected);
+    assert_eq!(suite_digest(&moved).unwrap(), expected);
+}
+
+#[test]
+fn pending_install_directory_handoff_preserves_files() {
+    let root = TempDir::new().unwrap();
+    let active = root.path().join("Serial Workbench");
+    let paths = InstallPaths::fresh(&active).unwrap();
+    let stage = paths.staged();
+    let guard = PendingInstallDirectory::create(stage).unwrap();
+    put_suite(stage, "new");
+    let expected = suite_digest(stage).unwrap();
+    drop(guard);
+    assert!(PendingInstallDirectory::create(stage).is_err());
+    fs::rename(stage, &active).unwrap();
+    assert_eq!(suite_digest(&active).unwrap(), expected);
+}
+
+#[test]
 #[ignore = "requires an isolated Windows runner with a disposable user registry"]
 fn isolated_registered_switch_recovers_files_and_current_user_values() {
     assert_eq!(

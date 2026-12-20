@@ -37,6 +37,8 @@ Windows 更新准备的原生测试用 `cargo test --locked -p serial-workbench 
 
 如果测试进程所在的 Windows Job 禁止自动启动独立 Host，保留原始结果，并设置 `SWB_TEST_UPDATER_MANUAL_HOST_START=1` 复验手动启动后恢复同一 profile。收据区分两种启动方式，自动启动仍需在允许独立 Host 启动的环境中验证。
 
+**Windows 更新中止（SEC-04、SEC-11）。** 在临时目录运行 `cargo test --locked -p serial-workbench-ipc --lib install_switch::tests::pending_install_directory_` 和 `cargo test --locked -p serial-workbench --lib updater::windows_install::tests`。模拟 Host 未就绪和安装策略变更，保留原错误，回收本次已验证的候选和协调器副本。连续三次中止不应累积副本，原安装摘要不变。替换为同内容目录、修改或新增文件、增加外部硬链接时保留异常目录。移交后保留两套材料。该测试不运行安装器，已启动协调器的失败恢复另验。
+
 Windows T14 同卷套件切换的软件专项用 `cargo test --locked -p serial-workbench-ipc --lib install_switch::tests -- --nocapture`。夹具使用独立 profile 和模拟的桌面、Host、CLI、MCP、Node 文件。核对写入意图受阻、归档旧套件后中断、新套件换入后提交前中断、处于 Windows 占用状态的目录无法移动、重新取得锁后可以恢复，以及摘要篡改。收据记录原身份、代次、profile 字节核对结果、两个套件的完整摘要及恢复结果。
 
 `windows-nsis-switch` 运行时预检另在隔离 Windows runner 创建本轮专用卸载项，核对版本、安装容量和稳定注册字段。中断点位于新字段已落盘、套件意图尚未提交时，随后用同一操作收据恢复目录和注册表。`registry-recovery.log` 留存成功与回滚终态。旧版及发行候选的真实注册入口按发行范围核对。

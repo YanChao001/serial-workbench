@@ -3,9 +3,8 @@ use minisign_verify::PublicKey;
 #[cfg(feature = "bindings")]
 use serde::Deserialize;
 use serial_workbench_core::Digest;
-use serial_workbench_ipc::{
-    create_private_directory_new,
-    install_switch::{InstallPaths, suite_digest_and_size},
+use serial_workbench_ipc::install_switch::{
+    InstallPaths, PendingInstallDirectory, suite_digest_and_size,
 };
 use std::{
     error::Error,
@@ -28,6 +27,7 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 pub(crate) struct StagedUpdate {
     pub paths: InstallPaths,
+    pub directory: PendingInstallDirectory,
     pub digest: Digest,
     pub size_bytes: u64,
     #[cfg(feature = "bindings")]
@@ -116,7 +116,7 @@ fn stage(
     let expected_digest = stage_claim(signature.trusted_comment(), purpose)?;
 
     let paths = InstallPaths::fresh(active)?;
-    let _directory = create_private_directory_new(paths.staged())?;
+    let directory = PendingInstallDirectory::create(paths.staged())?;
     let executable = paths.staged().join(STAGE_INSTALLER);
     let mut output = OpenOptions::new()
         .write(true)
@@ -155,6 +155,7 @@ fn stage(
     }
     Ok(StagedUpdate {
         paths,
+        directory,
         digest,
         size_bytes,
         #[cfg(feature = "bindings")]

@@ -20,7 +20,9 @@ use windows_sys::Win32::Storage::FileSystem::{
     FILE_ATTRIBUTE_REPARSE_POINT, GetFileInformationByHandle, MOVEFILE_WRITE_THROUGH, MoveFileExW,
 };
 
+mod pending;
 mod registration;
+pub use pending::PendingInstallDirectory;
 pub use registration::InstallRegistration;
 
 const DOMAIN: &str = "serial-workbench/install-switch/1";
@@ -427,6 +429,13 @@ pub fn suite_digest(path: &Path) -> HostResult<Digest> {
 }
 
 pub fn suite_digest_and_size(path: &Path) -> HostResult<(Digest, u64)> {
+    inspect_suite(path, |_| Ok(()))
+}
+
+fn inspect_suite(
+    path: &Path,
+    mut inspect: impl FnMut(&Path) -> HostResult<()>,
+) -> HostResult<(Digest, u64)> {
     directory(path)?;
     let mut tree = Sha256::new();
     tree.update(b"serial-workbench/install-tree/1");
@@ -440,6 +449,7 @@ pub fn suite_digest_and_size(path: &Path) -> HostResult<(Digest, u64)> {
         entries.sort_unstable_by_key(fs::DirEntry::file_name);
         for entry in entries {
             let child = entry.path();
+            inspect(&child)?;
             let metadata = fs::symlink_metadata(&child).map_err(|_| storage())?;
             if reparse(&metadata) {
                 return Err(integrity());
