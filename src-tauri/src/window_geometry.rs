@@ -425,6 +425,25 @@ impl Entry {
         pending.preserve |= preserve;
     }
 
+    fn prepare_repair(&mut self, displays: &[Display], now: Instant) -> bool {
+        if !displays.is_empty() {
+            return true;
+        }
+        // 拔屏时主线程可能暂时读不到工作区。即使轮询已看到新布局，也不能丢掉这次修复。
+        if let Some(pending) = &mut self.pending {
+            pending.due = now + TOPOLOGY_INTERVAL;
+        }
+        false
+    }
+
+    fn record_layout(&mut self, displays: &[Display], is_special: bool) {
+        self.was_special = is_special;
+        // 特殊状态只更新最小尺寸，恢复普通窗口后再按最后实际应用的布局判断是否需要移回。
+        if !is_special {
+            displays.clone_into(&mut self.topology);
+        }
+    }
+
     fn capture_resize(
         &mut self,
         pending: Option<Pending>,
@@ -902,12 +921,18 @@ fn normalize_initial_frame(_window: &Window) -> tauri::Result<()> {
 }
 
 fn repair(window: &Window, state: &GeometryState, displays: &[Display]) -> tauri::Result<()> {
-    let initial_position = state.cache.lock().ok().and_then(|cache| {
-        cache
-            .entries
-            .get(window.label())
-            .and_then(|entry| entry.initial_position)
-    });
+    let initial_position = {
+        let Ok(mut cache) = state.cache.lock() else {
+            return Ok(());
+        };
+        let Some(entry) = cache.entries.get_mut(window.label()) else {
+            return Ok(());
+        };
+        if !entry.prepare_repair(displays, Instant::now()) {
+            return Ok(());
+        }
+        entry.initial_position
+    };
     let center = initial_position == Some(WindowPosition::Center);
     let maximized = center && window.is_maximized().unwrap_or(false);
     let fullscreen = center && window.is_fullscreen().unwrap_or(false);
@@ -1038,8 +1063,7 @@ fn repair_normal(
         entry.minimum = Some(placement.minimum);
         entry.last_applied = Some(placement.size);
         entry.scale = scale;
-        entry.was_special = is_special;
-        entry.topology = displays.to_vec();
+        entry.record_layout(displays, is_special);
         let preferred = entry.preferred;
         let changed = cache
             .saved
@@ -1862,6 +1886,59 @@ mod tests {
                 position: PhysicalPosition::new(12, 44),
             }),
         }
+    }
+
+    #[test]
+    fn transient_empty_work_areas_keep_the_unplug_repair_without_another_window_event() {
+        let primary = display(0.0, 0.0, 1440.0, 900.0, 1.0);
+        let mut entry = starting_entry();
+        entry.confirm_initial(true, true);
+        entry.topology = vec![primary.clone(), display(1440.0, 0.0, 1920.0, 1080.0, 1.5)];
+        entry.schedule(true, true);
+        entry.pending.as_mut().unwrap().constrain_position = true;
+        let due = entry.pending.unwrap().due;
+
+        assert!(!entry.prepare_repair(&[], due));
+        let retry = entry.pending.unwrap().due;
+        assert_eq!(retry, due + TOPOLOGY_INTERVAL);
+        assert!(entry.prepare_repair(std::slice::from_ref(&primary), retry));
+        let pending = entry.pending.take().unwrap();
+        assert!(pending.resized && pending.preserve && pending.constrain_position);
+        let placement = fit_window(
+            rect(1800.0, 60.0, 1500.0, 1020.0),
+            size(0.0, 0.0),
+            entry.preferred,
+            entry.limits,
+            &[primary],
+            pending.constrain_position,
+        )
+        .unwrap();
+        assert_eq!(placement.position, PhysicalPosition::new(440, 60));
+        assert_eq!(placement.size, PhysicalSize::new(1000, 680));
+    }
+
+    #[test]
+    fn unplug_while_maximized_constrains_the_first_normal_placement_only() {
+        let primary = display(0.0, 0.0, 1440.0, 900.0, 1.0);
+        let mut entry = starting_entry();
+        entry.confirm_initial(true, true);
+        entry.topology = vec![primary.clone(), display(1440.0, 0.0, 1920.0, 1080.0, 1.5)];
+        let remaining = [primary];
+        entry.record_layout(&remaining, true);
+        let fit = |entry: &Entry| {
+            fit_window(
+                rect(1200.0, 60.0, 1000.0, 680.0),
+                size(0.0, 0.0),
+                entry.preferred,
+                entry.limits,
+                &remaining,
+                entry.topology != remaining,
+            )
+            .unwrap()
+        };
+        assert_eq!(fit(&entry).position.x, 440);
+        entry.record_layout(&remaining, false);
+        assert_eq!(fit(&entry).position.x, 1200);
     }
 
     #[test]
