@@ -402,6 +402,11 @@ export type HostContextValue = {
     id: string,
     listener: (value: Operation | undefined) => void,
   ): () => void;
+  /** 按原操作身份读取一次最新结果，不等待终态，也不重新提交。 */
+  refreshOperation(
+    operation: Operation,
+    signal?: AbortSignal,
+  ): Promise<Operation>;
   waitForOperation(
     operation: Operation,
     signal?: AbortSignal,

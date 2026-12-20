@@ -1,6 +1,7 @@
 import { isRecord } from "@/lib/settings-model";
 import { parseU64 } from "@/lib/u64";
 import {
+  maxEvents,
   validBatch,
   type PushBatch,
 } from "../../../packages/plugin-sdk/examples/reference-http-push/endpoint.ts";
@@ -28,6 +29,73 @@ export type PushReceipt = SavedBatch & {
   attempts: number;
   status: number;
 };
+
+export function checkedPushResult(
+  report: unknown,
+  original: SavedBatch,
+  retries: number,
+) {
+  if (!isRecord(report)) throw new Error();
+  const {
+    outcome,
+    attempts,
+    status,
+    rxCount,
+    nextEventSeq,
+    hasMore,
+    retryAfterSeconds,
+  } = report;
+  if (
+    typeof nextEventSeq !== "string" ||
+    !parseU64(nextEventSeq) ||
+    typeof hasMore !== "boolean" ||
+    typeof status !== "number" ||
+    !Number.isInteger(status) ||
+    status < 0 ||
+    status > 599 ||
+    typeof attempts !== "number" ||
+    !Number.isInteger(attempts) ||
+    attempts < 0 ||
+    attempts > retries + 1 ||
+    typeof rxCount !== "number" ||
+    !Number.isInteger(rxCount) ||
+    rxCount < 0 ||
+    rxCount > maxEvents
+  )
+    throw new Error();
+
+  if (outcome === "delivered") {
+    if (
+      original.batch.endEventSeq !== nextEventSeq ||
+      original.count !== rxCount ||
+      !attempts ||
+      status < 200 ||
+      status >= 300
+    )
+      throw new Error();
+  } else if (nextEventSeq !== original.start) throw new Error();
+  else if (outcome === "failed") {
+    if (
+      !attempts ||
+      rxCount !== original.count ||
+      !(status === 0 || status >= 300 || (status >= 100 && status < 200))
+    )
+      throw new Error();
+  } else if (outcome === "cooldown") {
+    if (attempts || status || rxCount) throw new Error();
+  } else if (outcome === "busy") {
+    if (attempts) throw new Error();
+  } else if (outcome !== "gap") throw new Error();
+  return {
+    outcome,
+    attempts,
+    status,
+    rxCount,
+    nextEventSeq,
+    hasMore,
+    retryAfterSeconds,
+  };
+}
 
 export function excludeDelivered(
   batches: readonly SavedBatch[],

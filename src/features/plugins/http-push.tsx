@@ -8,7 +8,8 @@ import {
 } from "react";
 import { useObservedActions } from "../workbench/use-tool-action-availability";
 import { HostRequestError } from "@serial-workbench/host-client";
-import type { Target } from "@serial-workbench/contracts";
+import { isOperationTerminal } from "@/lib/operation-state";
+import type { Operation, Target } from "@serial-workbench/contracts";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -31,7 +32,6 @@ import {
   httpPushAction,
   httpPreviewAction,
   httpPushPackage,
-  maxEvents,
   validEndpoint,
 } from "../../../packages/plugin-sdk/examples/reference-http-push/endpoint.ts";
 import {
@@ -42,6 +42,7 @@ import {
   type RxPreview,
 } from "./http-push-preview";
 import {
+  checkedPushResult,
   excludeDelivered,
   receiptFileLimit,
   receiptLimit,
@@ -51,7 +52,12 @@ import {
   type SavedBatch,
 } from "./http-push-receipts";
 import { sha256Hex } from "./node-management";
-import { readAnalysisReport } from "./analysis-report";
+import { readAnalysisReport, readAnalysisResult } from "./analysis-report";
+
+// 仅随当前面板最近的回执保留，导出不含 Host 操作。
+type RecentReceipt = PushReceipt & {
+  task?: { operation: Operation; retries: number };
+};
 
 type Props = { hostId: string; archiveSha256: string };
 export default function HttpPush({ hostId, archiveSha256 }: Props) {
@@ -301,7 +307,7 @@ function PushForm({
   const [retries, setRetries] = useState("0");
   const [confirmed, confirm] = useState(false);
   const [pendingAction, setPendingAction] = useState<
-    "cursor" | "preview" | "post" | "accepted" | "import"
+    "cursor" | "preview" | "post" | "accepted" | "import" | "check"
   >();
   const busy = !!pendingAction;
   const [preview, setPreview] = useState<RxPreview>();
@@ -317,10 +323,12 @@ function PushForm({
       summary.current?.focus();
   }, [preview]);
   const [page, setPage] = useState(1);
-  const [{ receipts, total }, setHistory] = useState<{
-    receipts: PushReceipt[];
+  const accepted = useRef<Operation | undefined>(undefined);
+  const [{ receipts, total, corrections }, setHistory] = useState<{
+    receipts: RecentReceipt[];
     total: number;
-  }>({ receipts: [], total: 0 });
+    corrections: number;
+  }>({ receipts: [], total: 0, corrections: 0 });
   const receiptInput = useRef<HTMLInputElement>(null);
   const [imported, setImported] = useState<ReturnType<typeof savedBatches>>();
   const saved = imported?.pending ?? [];
@@ -348,12 +356,28 @@ function PushForm({
     if (history.some(matches)) return t("httpPush.unconfirmed");
   }
   const warning = preview && batchWarning(preview);
+  function receiptLabel({ outcome, attempts, status }: PushReceipt) {
+    if (outcome === "unknown") return t("httpPush.unknown");
+    const label = t(
+      outcome === "delivered"
+        ? "httpPush.acceptedBatch"
+        : outcome === "gap"
+          ? "httpPush.interruptedBatch"
+          : "httpPush.failedBatch",
+      { attempts },
+    );
+    return status ? `${label} · HTTP ${status}` : label;
+  }
   function remember(outcome: PushReceipt["outcome"], attempts = 0, status = 0) {
     if (!preview) return;
     const entry = {
       start: cursor,
       batch: preview.batch,
       count: preview.rxCount,
+      task:
+        outcome === "unknown" && accepted.current
+          ? { operation: accepted.current, retries: Number(retries) }
+          : undefined,
       outcome,
       attempts,
       status,
@@ -369,6 +393,7 @@ function PushForm({
     setHistory((prior) => ({
       receipts: [entry, ...prior.receipts].slice(0, receiptLimit),
       total: prior.total + 1,
+      corrections: prior.corrections,
     }));
   }
   const [retry, setRetry] = useState<{ url: string; until: number }>();
@@ -606,12 +631,83 @@ function PushForm({
     if (pendingAction === "accepted") {
       // The Host owns the independent POST. Drop only this panel's waiter.
       remember("unknown");
+      accepted.current = undefined;
       setPreview(undefined);
       setMessage(t("httpPush.waitStopped"));
     } else {
       setMessage(t("httpPush.stopped"));
     }
     feedback.current?.focus();
+  }
+  async function checkOriginal(entry: RecentReceipt) {
+    const { task } = entry;
+    if (!task || pending.current) return;
+    const owner = new AbortController();
+    pending.current = owner;
+    setPendingAction("check");
+    setMessage(t("httpPush.checkingResult"));
+    feedback.current?.focus();
+    try {
+      const current = await host.refreshOperation(task.operation, owner.signal);
+      owner.signal.throwIfAborted();
+      if (!isOperationTerminal(current.state)) {
+        setMessage(t("httpPush.running"));
+        return;
+      }
+      const report = await readAnalysisResult(
+        host,
+        target,
+        archiveSha256,
+        httpPushAction,
+        owner.signal,
+        httpPushPackage,
+        task.operation,
+        current,
+      );
+      owner.signal.throwIfAborted();
+      const { outcome, attempts, status } = checkedPushResult(
+        report,
+        entry,
+        task.retries,
+      );
+      if (
+        outcome !== "delivered" &&
+        outcome !== "failed" &&
+        !(outcome === "gap" && attempts)
+      )
+        throw new Error();
+      const updated: PushReceipt = {
+        start: entry.start,
+        batch: entry.batch,
+        count: entry.count,
+        outcome,
+        attempts,
+        status,
+      };
+      // 同一批次可能提交了多次。只修正选中的那条，不沿用旧预览的游标或确认。
+      setHistory((prior) => ({
+        ...prior,
+        receipts: prior.receipts.map((row) => (row === entry ? updated : row)),
+        corrections: prior.corrections + 1,
+      }));
+      if (preview?.batch.sha256 === entry.batch.sha256) confirm(false);
+      if (outcome === "delivered")
+        setImported(
+          (prior) =>
+            prior && {
+              ...prior,
+              pending: excludeDelivered(prior.pending, [updated]),
+            },
+        );
+      setMessage(receiptLabel(updated) + " " + t("httpPush.checked"));
+    } catch {
+      if (!owner.signal.aborted) setMessage(t("httpPush.resultUnavailable"));
+    } finally {
+      if (pending.current === owner) {
+        pending.current = null;
+        if (!owner.signal.aborted) setPendingAction(undefined);
+      }
+    }
   }
   async function submit() {
     const [post] = checks;
@@ -624,7 +720,7 @@ function PushForm({
     setExpiredBefore(undefined);
     setPendingAction("post");
     feedback.current?.focus();
-    let accepted = false;
+    accepted.current = undefined;
     try {
       const report = await readAnalysisReport(
         host,
@@ -634,43 +730,27 @@ function PushForm({
         post.params,
         owner.signal,
         httpPushPackage,
-        () => {
-          accepted = true;
-          if (!owner.signal.aborted) setPendingAction("accepted");
+        (operation) => {
+          if (owner.signal.aborted) return;
+          accepted.current = operation;
+          setPendingAction("accepted");
         },
       );
       if (owner.signal.aborted) return;
-      if (!isRecord(report)) throw new Error();
-      const { outcome, attempts, status, rxCount, nextEventSeq, hasMore } =
-        report;
-      const next = parseU64(nextEventSeq);
-      if (
-        typeof nextEventSeq !== "string" ||
-        !next ||
-        typeof hasMore !== "boolean" ||
-        typeof status !== "number" ||
-        !Number.isInteger(status) ||
-        status < 0 ||
-        status > 599 ||
-        typeof attempts !== "number" ||
-        !Number.isInteger(attempts) ||
-        attempts < 0 ||
-        attempts > Number(retries) + 1 ||
-        typeof rxCount !== "number" ||
-        !Number.isInteger(rxCount) ||
-        rxCount < 0 ||
-        rxCount > maxEvents
-      )
-        throw new Error();
+      const {
+        outcome,
+        attempts,
+        status,
+        rxCount,
+        nextEventSeq,
+        hasMore,
+        retryAfterSeconds,
+      } = checkedPushResult(
+        report,
+        { start: cursor, batch: preview.batch, count: preview.rxCount },
+        Number(retries),
+      );
       if (outcome === "delivered") {
-        if (
-          preview.batch.endEventSeq !== nextEventSeq ||
-          preview.rxCount !== rxCount ||
-          !attempts ||
-          status < 200 ||
-          status >= 300
-        )
-          throw new Error();
         remember(outcome, attempts, status);
         setPreview(undefined);
         setCursor(nextEventSeq);
@@ -685,32 +765,19 @@ function PushForm({
               ? " " + t("httpPush.more")
               : ""),
         );
-      } else if (
-        outcome === "failed" &&
-        nextEventSeq === cursor &&
-        attempts &&
-        rxCount === preview.rxCount &&
-        (status === 0 || status >= 300 || (status >= 100 && status < 200))
-      ) {
-        if (status !== 0 && report.retryAfterSeconds !== undefined)
-          waitForReceiver(retrySeconds(report.retryAfterSeconds));
+      } else if (outcome === "failed") {
+        if (status !== 0 && retryAfterSeconds !== undefined)
+          waitForReceiver(retrySeconds(retryAfterSeconds));
         remember(outcome, attempts, status);
         setMessage(
           status === 0
             ? t("httpPush.noResponse", { attempts })
             : t("httpPush.failed", { status, attempts }),
         );
-      } else if (
-        outcome === "cooldown" &&
-        !attempts &&
-        !status &&
-        !rxCount &&
-        nextEventSeq === cursor
-      ) {
-        waitForReceiver(retrySeconds(report.retryAfterSeconds));
-      } else if (outcome === "busy" && !attempts && nextEventSeq === cursor)
-        setMessage(t("httpPush.busy"));
-      else if (outcome === "gap" && nextEventSeq === cursor) {
+      } else if (outcome === "cooldown") {
+        waitForReceiver(retrySeconds(retryAfterSeconds));
+      } else if (outcome === "busy") setMessage(t("httpPush.busy"));
+      else if (outcome === "gap") {
         if (attempts) remember(outcome, attempts, status);
         setPreview(undefined);
         setMessage(
@@ -723,7 +790,7 @@ function PushForm({
       if (!owner.signal.aborted) {
         // Access to a result can also be revoked after the receiver got the batch.
         if (
-          !accepted &&
+          !accepted.current &&
           error instanceof HostRequestError &&
           error.code === "PERMISSION_DENIED"
         ) {
@@ -735,6 +802,7 @@ function PushForm({
       }
     } finally {
       if (pending.current === owner) {
+        accepted.current = undefined;
         pending.current = null;
         if (!owner.signal.aborted) setPendingAction(undefined);
       }
@@ -754,7 +822,7 @@ function PushForm({
           autoComplete="off"
           onChange={(e) => {
             reset();
-            setHistory({ receipts: [], total: 0 });
+            setHistory({ receipts: [], total: 0, corrections: 0 });
             setImported(undefined);
             setUrl(e.currentTarget.value);
           }}
@@ -1051,6 +1119,7 @@ function PushForm({
             {t("httpPush.retention", { limit: receiptLimit })}
           </p>
           <ReceiptExport
+            key={corrections}
             url={url}
             target={target}
             archiveSha256={archiveSha256}
@@ -1058,22 +1127,11 @@ function PushForm({
             total={total}
           />
           <ol className="divide-y">
-            {receipts.map(
-              ({ start, batch, count, outcome, attempts, status }, index) => (
+            {receipts.map((row, index) => {
+              const { start, batch, count, outcome } = row;
+              return (
                 <li key={index} className="grid gap-1 py-2">
-                  <strong>
-                    {outcome === "unknown"
-                      ? t("httpPush.unknown")
-                      : t(
-                          outcome === "delivered"
-                            ? "httpPush.acceptedBatch"
-                            : outcome === "gap"
-                              ? "httpPush.interruptedBatch"
-                              : "httpPush.failedBatch",
-                          { attempts },
-                        )}
-                    {status > 0 && ` · HTTP ${status}`}
-                  </strong>
+                  <strong>{receiptLabel(row)}</strong>
                   <span>
                     {t("httpPush.range", {
                       start,
@@ -1083,6 +1141,22 @@ function PushForm({
                     })}
                   </span>
                   <code>Idempotency-Key {batch.sha256}</code>
+                  {row.task && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="justify-self-start"
+                      disabled={busy}
+                      aria-label={t("httpPush.checkRange", {
+                        start,
+                        end: batch.endEventSeq,
+                      })}
+                      onClick={() => void checkOriginal(row)}
+                    >
+                      {t("httpPush.check")}
+                    </Button>
+                  )}
                   {supportsRange && outcome !== "delivered" && (
                     <Button
                       type="button"
@@ -1094,14 +1168,14 @@ function PushForm({
                         start,
                         end: batch.endEventSeq,
                       })}
-                      onClick={() => void previewBatch(receipts[index])}
+                      onClick={() => void previewBatch(row)}
                     >
                       {t("httpPush.recheck")}
                     </Button>
                   )}
                 </li>
-              ),
-            )}
+              );
+            })}
           </ol>
         </details>
       )}

@@ -209,6 +209,7 @@ function readyHost(): HostContextValue {
     inspectWorkspaceConfiguration: vi.fn(),
     importWorkspaceConfiguration: vi.fn(),
     exportWorkspaceConfiguration: vi.fn(),
+    refreshOperation: vi.fn(),
     waitForOperation: vi.fn(),
     checkAction: vi.fn(
       async (
@@ -2550,6 +2551,7 @@ describe("Serial Workbench 首页", () => {
       inspectWorkspaceConfiguration: vi.fn(),
       importWorkspaceConfiguration: vi.fn(),
       exportWorkspaceConfiguration: vi.fn(),
+      refreshOperation: vi.fn(),
       waitForOperation: vi.fn(),
       checkAction: vi.fn(
         async (
@@ -2656,6 +2658,7 @@ describe("Serial Workbench 首页", () => {
       inspectWorkspaceConfiguration: vi.fn(),
       importWorkspaceConfiguration: vi.fn(),
       exportWorkspaceConfiguration: vi.fn(),
+      refreshOperation: vi.fn(),
       waitForOperation: vi.fn(),
       checkAction: vi.fn(
         async (

@@ -7,7 +7,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { session, txItem } from "@/features/workbench/test-fixtures";
+import { operation, session, txItem } from "@/features/workbench/test-fixtures";
 import type { HostContextValue } from "@/providers/host-context";
 import HttpPush from "./http-push";
 import { isTauri, saveTextExport } from "@/lib/tauri";
@@ -223,7 +223,7 @@ it("detaches only after acceptance and ignores late delivery during a new previe
   const post = vi.mocked(readAnalysisReport).mock.calls.at(-1)!;
   expect(post[3]).toBe(httpPushAction);
   expect(screen.queryByText("httpPush.stopWaiting")).toBeNull();
-  act(() => post[7]?.());
+  act(() => post[7]?.(operation("original", "first")));
   fireEvent.click(screen.getByText("httpPush.stopWaiting"));
   expect(post[5].aborted).toBe(true);
   expect(screen.getByText("httpPush.waitStopped")).toHaveFocus();

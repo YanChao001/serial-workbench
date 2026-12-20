@@ -2443,12 +2443,7 @@ export function createHostWorkspace(
       throw new ContractValidationError();
     return value;
   }
-  async function waitForOperation(
-    operation: Operation,
-    signal?: AbortSignal,
-    until: "running" | "succeeded" | "terminal" = "succeeded",
-    pollIntervalMs = 50,
-  ) {
+  function operationSignal(operation: Operation, signal?: AbortSignal) {
     const waiting = signal
       ? AbortSignal.any([signal, lifetime.signal])
       : lifetime.signal;
@@ -2458,36 +2453,52 @@ export function createHostWorkspace(
       operation.target.hostId !== connection.attachment.hostId
     )
       throw new ContractValidationError("Operation belongs to another Host");
+
+    return waiting;
+  }
+  function refreshOperation(operation: Operation, signal?: AbortSignal) {
+    return queryOperation(operation, operationSignal(operation, signal));
+  }
+  async function queryOperation(operation: Operation, waiting: AbortSignal) {
+    const id = operation.operationId;
+    const result = await connection.client
+      .query(
+        connection.buildQuery("operation.get", connection.hostTarget, {
+          operationId: id,
+        }),
+        waiting,
+      )
+      .catch((error: unknown) => {
+        if (
+          !waiting.aborted &&
+          error instanceof HostRequestError &&
+          error.code === "PERMISSION_DENIED"
+        )
+          denyOperation(id);
+        throw error;
+      });
+    waiting.throwIfAborted();
+    if (
+      result.kind !== "operation" ||
+      !matchesOperationUpdate(result.value.operation, operation)
+    )
+      throw new ContractValidationError();
+    updateOperation(result.value.operation);
+    return result.value.operation;
+  }
+  async function waitForOperation(
+    operation: Operation,
+    signal?: AbortSignal,
+    until: "running" | "succeeded" | "terminal" = "succeeded",
+    pollIntervalMs = 50,
+  ) {
+    const waiting = operationSignal(operation, signal);
     while (
       !isOperationTerminal(operation.state) &&
       !(until === "running" && operation.state === "running")
     ) {
       await delayWithSignal(pollIntervalMs, waiting, hostAbortError);
-      const id = operation.operationId;
-      const result = await connection.client
-        .query(
-          connection.buildQuery("operation.get", connection.hostTarget, {
-            operationId: id,
-          }),
-          waiting,
-        )
-        .catch((error: unknown) => {
-          if (
-            !waiting.aborted &&
-            error instanceof HostRequestError &&
-            error.code === "PERMISSION_DENIED"
-          )
-            denyOperation(id);
-          throw error;
-        });
-      waiting.throwIfAborted();
-      if (
-        result.kind !== "operation" ||
-        !matchesOperationUpdate(result.value.operation, operation)
-      )
-        throw new ContractValidationError();
-      operation = result.value.operation;
-      updateOperation(operation);
+      operation = await queryOperation(operation, waiting);
     }
     if (
       until !== "terminal" &&
@@ -2856,6 +2867,7 @@ export function createHostWorkspace(
     importWorkspaceConfiguration,
     exportWorkspaceConfiguration,
     watchOperation,
+    refreshOperation,
     waitForOperation,
     checkAction,
     watchActions,

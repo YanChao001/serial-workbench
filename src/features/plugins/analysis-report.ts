@@ -2,6 +2,7 @@ import {
   ContractValidationError,
   validateJsonValue,
   type Target,
+  type Operation,
 } from "@serial-workbench/contracts";
 import { sameTarget } from "@/lib/host-target";
 import { readVerifiedFile } from "@/lib/host-reader";
@@ -34,14 +35,36 @@ export async function readAnalysisReport(
   params: NonNullable<ReturnType<typeof parseAnalysisInput>>,
   signal: AbortSignal,
   packageId = statisticsPackage,
-  onAccepted?: () => void,
+  onAccepted?: (operation: Operation) => void,
 ): Promise<unknown> {
   const accepted = await host.invoke(
     { actionId, target, params, executionMode: "independent" },
     signal,
   );
-  onAccepted?.();
+  onAccepted?.(accepted);
   const finished = await host.waitForOperation(accepted, signal);
+  return readAnalysisResult(
+    host,
+    target,
+    archiveSha256,
+    actionId,
+    signal,
+    packageId,
+    accepted,
+    finished,
+  );
+}
+
+export async function readAnalysisResult(
+  host: Pick<HostContextValue, "readFile">,
+  target: Target,
+  archiveSha256: string,
+  actionId: string,
+  signal: AbortSignal,
+  packageId: string,
+  accepted: Operation,
+  finished: Operation,
+): Promise<unknown> {
   signal.throwIfAborted();
   const file =
     finished.result?.kind === "reference"
@@ -49,6 +72,7 @@ export async function readAnalysisReport(
       : undefined;
   if (
     finished.state !== "succeeded" ||
+    finished.error ||
     finished.actionId !== actionId ||
     finished.operationId !== accepted.operationId ||
     finished.executionHostId !== target.hostId ||
