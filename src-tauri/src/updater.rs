@@ -445,26 +445,24 @@ impl UpdateManager {
                 )
             })
             .await?;
-            if let InstallOrigin::HostEffect(preparation) = origin {
+            let quiesced = if let InstallOrigin::HostEffect(preparation) = origin {
                 preparation.quiesce().await.map_err(|error| {
                     NativeError::operation(
                         ErrorCode::UpdateInstallFailed,
                         "Cannot confirm Host preparation before installing the update",
                         error,
                     )
-                })?;
-            }
+                })
+            } else {
+                Ok(())
+            };
             let handle = app.clone();
             let paths = app.state::<DataPaths>().inner().clone();
             blocking::run(move || {
                 let _authorization = authorization;
-                require_unchanged_policy(load_policy(&paths)?, &policy)?;
-                prepared.start().map_err(|error| {
-                    NativeError::operation(
-                        ErrorCode::UpdateInstallFailed,
-                        "Cannot prepare the Windows update coordinator",
-                        error,
-                    )
+                // 结算失败时也在阻塞线程释放已准备的更新材料。
+                prepared.start(quiesced, || {
+                    require_unchanged_policy(load_policy(&paths)?, &policy)
                 })?;
                 handle
                     .state::<crate::lifecycle::LifecycleState>()

@@ -1,4 +1,5 @@
 use super::UpdatePolicy;
+use crate::error::{ErrorCode, NativeError, NativeResult};
 use crate::update_signature::{
     windows_stage::stage_download,
     windows_switch::{
@@ -6,10 +7,10 @@ use crate::update_signature::{
     },
 };
 use serde::{Deserialize, Serialize};
-use serial_workbench_core::RequestId;
+use serial_workbench_core::{Digest, RequestId};
 use serial_workbench_ipc::{
-    create_private_directory_new, current_process_creation_time,
-    install_switch::{InstallRegistration, suite_digest},
+    current_process_creation_time,
+    install_switch::{InstallRegistration, PendingInstallDirectory, suite_digest},
 };
 use std::{
     env,
@@ -42,7 +43,27 @@ struct UpdateRequest {
     suites: SuiteDigests,
 }
 
+// 只在桌面更新路径登记完整材料。测量和验签工具仍然保留暂存套件。
+struct PendingFiles(Vec<(PendingInstallDirectory, Digest)>);
+
+impl PendingFiles {
+    fn handoff(&mut self) {
+        self.0.clear();
+    }
+}
+
+impl Drop for PendingFiles {
+    fn drop(&mut self) {
+        for (directory, expected) in self.0.drain(..) {
+            if directory.discard(&expected).is_err() {
+                log::warn!("Could not reclaim an unstarted Windows update directory");
+            }
+        }
+    }
+}
+
 pub(super) struct PreparedUpdate {
+    pending: PendingFiles,
     coordinator: PathBuf,
     request: UpdateRequest,
 }
@@ -68,6 +89,7 @@ pub(super) fn prepare(
         &update.signature,
         &update.version,
     )?;
+    let mut pending = PendingFiles(vec![(staged.directory, staged.digest.clone())]);
     let operation = staged.paths.operation().clone();
     let previous = suite_digest(active)?;
     let candidate_kib = u32::try_from(staged.size_bytes.div_ceil(1024))?;
@@ -82,13 +104,19 @@ pub(super) fn prepare(
     let work = coordinator
         .parent()
         .ok_or("Missing update coordinator directory")?;
-    let _directory = create_private_directory_new(work)?;
+    let directory = PendingInstallDirectory::create(work)?;
     let mut copy = OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(&coordinator)?;
     io::copy(&mut File::open(&executable)?, &mut copy)?;
     copy.sync_all()?;
+    drop(copy);
+    let digest = suite_digest(work)?;
+    if fs::read_dir(work)?.count() != 1 {
+        return Err("Unexpected update coordinator files".into());
+    }
+    pending.0.push((directory, digest));
     let request = UpdateRequest {
         profile,
         active: active.to_path_buf(),
@@ -110,14 +138,31 @@ pub(super) fn prepare(
         },
     };
     Ok(PreparedUpdate {
+        pending,
         coordinator,
         request,
     })
 }
 
 impl PreparedUpdate {
+    pub(super) fn start(
+        self,
+        quiesced: NativeResult<()>,
+        check_policy: impl FnOnce() -> NativeResult<()>,
+    ) -> NativeResult<()> {
+        quiesced?;
+        check_policy()?;
+        self.spawn_coordinator().map_err(|error| {
+            NativeError::operation(
+                ErrorCode::UpdateInstallFailed,
+                "Cannot prepare the Windows update coordinator",
+                error,
+            )
+        })
+    }
+
     /// 在协调器取得排他锁前保留旧桌面。超时或断管让旧桌面继续运行。
-    pub(super) fn start(self) -> Result<(), Box<dyn Error>> {
+    fn spawn_coordinator(mut self) -> Result<(), Box<dyn Error>> {
         let request = serde_json::to_vec(&self.request)?;
         if request.len() > REQUEST_LIMIT {
             return Err("Windows update coordinator request is too large".into());
@@ -134,6 +179,8 @@ impl PreparedUpdate {
             .stderr(Stdio::null())
             .creation_flags(CREATE_NO_WINDOW)
             .spawn()?;
+        // 子进程可能已经开始切换。即使就绪回执丢失，也须保留诊断与恢复材料。
+        self.pending.handoff();
         let mut input = child.stdin.take().expect("piped coordinator input");
         let mut output = child.stdout.take().expect("piped coordinator output");
         let (send, receive) = mpsc::sync_channel(1);
@@ -259,4 +306,70 @@ fn coordinator_path(active: &Path, operation: &RequestId) -> Result<PathBuf, Box
     Ok(parent
         .join(format!(".swb-update-{operation}"))
         .join(EXECUTABLE))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prepared_files_follow_host_and_policy_checks_until_handoff() {
+        let root = tempfile::tempdir().unwrap();
+        for outcome in [
+            Some(ErrorCode::UpdateInstallFailed),
+            Some(ErrorCode::UpdateNotConfigured),
+            None,
+        ] {
+            let stage = root.path().join(".swb-stage-test");
+            let work = root.path().join(".swb-update-test");
+            let mut pending = PendingFiles(Vec::new());
+            for path in [&stage, &work] {
+                let directory = PendingInstallDirectory::create(path).unwrap();
+                fs::write(path.join("fixture.bin"), b"fixture").unwrap();
+                pending.0.push((directory, suite_digest(path).unwrap()));
+            }
+            let request = UpdateRequest {
+                active: root.path().join("active"),
+                profile: root.path().join("profile"),
+                operation: RequestId::try_from("00000000-0000-4000-8000-000000000001").unwrap(),
+                suites: SuiteDigests {
+                    previous: suite_digest(&work).unwrap(),
+                    candidate: suite_digest(&stage).unwrap(),
+                    registration: None,
+                    desktop: None,
+                },
+            };
+            let mut prepared = PreparedUpdate {
+                pending,
+                coordinator: work.join("unused"),
+                request,
+            };
+            if let Some(code) = outcome {
+                let quiesced = if code == ErrorCode::UpdateInstallFailed {
+                    Err(NativeError::new(code, "Host not ready"))
+                } else {
+                    Ok(())
+                };
+                let error = prepared
+                    .start(quiesced, || {
+                        assert_eq!(code, ErrorCode::UpdateNotConfigured);
+                        super::super::require_unchanged_policy(
+                            None,
+                            &UpdatePolicy {
+                                endpoint: "https://example.invalid/update".into(),
+                                public_key: String::new(),
+                            },
+                        )
+                    })
+                    .unwrap_err();
+                assert_eq!(error.code, code);
+            } else {
+                prepared.pending.handoff();
+                drop(prepared);
+            }
+            for path in [&stage, &work] {
+                assert_eq!(path.try_exists().unwrap(), outcome.is_none());
+            }
+        }
+    }
 }
