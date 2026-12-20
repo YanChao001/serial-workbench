@@ -1,4 +1,8 @@
-import type { RawEvent, StreamItem } from "@serial-workbench/contracts";
+import type {
+  RawEvent,
+  SourceRange,
+  StreamItem,
+} from "@serial-workbench/contracts";
 import { formatHex } from "@serial-workbench/host-client";
 import { parseU64 } from "@/lib/u64";
 import { streamSourceKey } from "@/lib/stream-source";
@@ -10,6 +14,45 @@ export type ChartSourceReveal = (
   selection: ChartSourceSelection,
   stillCurrent?: () => boolean,
 ) => void;
+
+export type RxSourceSpan = Required<
+  Pick<SourceRange, "eventStart" | "eventEnd" | "byteStart" | "byteEnd">
+>;
+
+export function selectRetainedRx(
+  items: readonly StreamItem[],
+  key: string,
+  frame: RxSourceSpan,
+  expected?: { revision: string; clock: string },
+): ChartSourceSelection | undefined {
+  const first = parseU64(frame.eventStart);
+  const after = parseU64(frame.eventEnd);
+  const start = parseU64(frame.byteStart);
+  const end = parseU64(frame.byteEnd);
+  if (
+    first === undefined ||
+    after === undefined ||
+    after <= first ||
+    start === undefined ||
+    end === undefined
+  )
+    return;
+  const range = {
+    start: {
+      source: JSON.stringify([key, String(first)]),
+      offset: start,
+      ascii: false,
+    },
+    end: {
+      source: JSON.stringify([key, String(after - 1n)]),
+      offset: end,
+      ascii: false,
+    },
+    backwards: false,
+  };
+  const retained = retainedChartSelection(items, range, expected);
+  if (retained) return { range, hex: retained.hex };
+}
 
 export function streamHexEventSource(event: RawEvent) {
   return JSON.stringify([streamSourceKey(event), event.eventSeq]);

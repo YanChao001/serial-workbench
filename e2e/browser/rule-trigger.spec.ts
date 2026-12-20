@@ -8,6 +8,7 @@ import { validateActionSpec } from "../../packages/contracts/src/generated/valid
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 import { builtinAutomation } from "./json-fixtures";
+import { workbenchStreamItems } from "./workbench-stream.fixture";
 import {
   publishSessionChange,
   seedWorkbenchFixture,
@@ -54,6 +55,37 @@ function latestShortcut(page: Page) {
     name: en["ruleTrigger.latestShortcut"],
     exact: true,
   });
+}
+
+async function emitRuleSource(page: Page, eventSeq: "43" | "44") {
+  const sample = workbenchStreamItems().find(
+    (item) => item.kind === "source" && item.event.kind === "rx",
+  );
+  if (sample?.kind !== "source") throw new Error("Missing Raw RX fixture");
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+    )
+    .toBe(1);
+  const event = {
+    ...sample.event,
+    kind: "rx",
+    eventSeq,
+    payload: {
+      bytesBase64: Buffer.from("x\nALARM\nyy").toString("base64"),
+      byteStart: "0",
+      byteEnd: "10",
+    },
+  };
+  expect(
+    await page.evaluate(
+      (event) => window.workbenchFixture.emitRaw([{ kind: "source", event }]),
+      event,
+    ),
+  ).toBe(1);
+  await expect(
+    page.locator(".workbench").getByRole("log", { includeHidden: true }),
+  ).toContainText(/ALARM|41 4C 41 52 4D/);
 }
 
 function invocations(page: Page, actionId = ruleId) {
@@ -219,6 +251,19 @@ test("arms the exact session only on explicit action and shows a verified match 
     dialog.getByRole("switch", { name: en["ruleTrigger.backgroundAlert"] }),
   ).toBeDisabled();
   await status.screenshot({ path: info.outputPath("rule-status-narrow.png") });
+  await emitRuleSource(page, "43");
+  await dialog
+    .getByRole("button", { name: en["ruleTrigger.revealSource"] })
+    .press("Enter");
+  await expect(
+    dialog.getByText(en["ruleTrigger.sourceUnavailable"]),
+  ).toBeVisible();
+  await expect(status).toContainText("Bench alert received");
+  await expect(status).toContainText("[2, 8)");
+  await expect(page.getByLabel("Selected source bytes")).toHaveCount(0);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
   const calls = await invocations(page);
   expect(calls).toHaveLength(1);
   expect(calls[0]).toMatchObject({
@@ -479,6 +524,7 @@ test("a background match stays readable while another rule is selected", async (
   await task.click();
   await page.getByRole("option", { name: peer, exact: true }).click();
   await expect(status.getByText(peer, { exact: true })).toBeVisible();
+  await emitRuleSource(page, "44");
   await page.evaluate(() => {
     window.workbenchFixture.backgroundRuleAlertResult = "submitted";
     window.workbenchFixture.finishRuleNotification();
@@ -534,9 +580,35 @@ test("a background match stays readable while another rule is selected", async (
   await expect(status).toContainText("[2, 8)");
   await expect(status).toBeFocused();
   await expect(status).toBeInViewport();
+  const reveal = dialog.getByRole("button", {
+    name: en["ruleTrigger.revealSource"],
+  });
+  await expect(reveal).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: info.outputPath("latest-match.png") });
   await page.keyboard.press("Escape");
   await expect(latest).toBeFocused();
+  await latest.press("Enter");
+  const editor = dialog.getByRole("textbox", {
+    name: en["ruleTrigger.definition"],
+  });
+  const draft = '{"version": 1}';
+  await editor.fill(draft);
+  await reveal.press("Enter");
+  const unsaved = page.getByRole("dialog", { name: en["lifecycle.title"] });
+  await unsaved.getByRole("button", { name: en["common.cancel"] }).click();
+  await expect(editor).toHaveValue(draft);
+  await expect(status).toContainText("Bench alert received");
+  await reveal.press("Enter");
+  await unsaved.getByRole("button", { name: en["lifecycle.discard"] }).click();
+  await expect(dialog).toBeHidden();
+  const receive = page.getByRole("region", { name: "Receive", exact: true });
+  const selection = receive.getByLabel("Selected source bytes");
+  await expect(selection).toContainText("[2, 8)");
+  await expect(selection).toContainText("41 4C 41 52 4D 0A");
+  await page.screenshot({ path: info.outputPath("matched-rx.png") });
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
   expect(await invocations(page)).toHaveLength(1);
   expect(
     await page.evaluate(() => window.workbenchFixture.backgroundRuleAlerts),

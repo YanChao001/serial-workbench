@@ -36,7 +36,7 @@ it("keeps verified matches in their original session, bounded by the existing ob
   const read = vi.spyOn(rules, "readRuleResult").mockResolvedValue({
     outcome: "notification",
     message: "Alarm",
-    source: { byteStart: "2", byteEnd: "8" },
+    source: { byteStart: "2", byteEnd: "8", eventStart: "44", eventEnd: "45" },
   });
   const notify = vi
     .spyOn(notifications, "notifyMessage")

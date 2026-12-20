@@ -1,5 +1,6 @@
 import type { StreamItem, Target } from "@serial-workbench/contracts";
 import { expect, test } from "vitest";
+import { selectRetainedRx } from "./stream-chart-selection";
 import { streamSourceKey } from "@/lib/stream-source";
 import {
   beginLiveFieldSource,
@@ -59,6 +60,30 @@ const anchor = {
   eventStart: "10",
   eventEnd: "11",
 };
+
+test("a receipt without a clock or revision still needs the exact retained RX span", () => {
+  const key = streamSourceKey(start.event);
+  const frame = { ...anchor, eventEnd: "12", byteEnd: byte(6) };
+  const second = rx(11, 5, [2, 3]);
+  const items = [start, second];
+  expect(selectRetainedRx(items, key, frame)?.hex).toBe("00 01 01 00 02");
+  for (const other of [{ instanceEpoch: "3" }, { sessionEpoch: "4" }]) {
+    const stale = streamSourceKey({ ...start.event, ...other });
+    expect(selectRetainedRx(items, stale, frame)).toBeUndefined();
+  }
+  expect(
+    selectRetainedRx(items, key, { ...frame, eventEnd: "13" }),
+  ).toBeUndefined();
+  for (const discontinuity of [
+    rx(11, 4, [1, 2]),
+    rx(11, 5, [2, 3], "5"),
+    rx(12, 5, [2, 3]),
+  ]) {
+    expect(
+      selectRetainedRx([start, discontinuity], key, frame),
+    ).toBeUndefined();
+  }
+});
 
 test("a live chart frame resolves only within its retained source, revision and clock", () => {
   const second = rx(11, 5, [2, 2]);

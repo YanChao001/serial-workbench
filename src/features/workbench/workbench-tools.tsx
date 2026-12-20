@@ -38,6 +38,7 @@ import { useI18n } from "@/providers/i18n";
 import { isTauri, saveTextExport } from "@/lib/tauri";
 import { isRecord } from "@/lib/settings-model";
 import { nativeErrorText } from "@/lib/native-error";
+import { streamSourceKey } from "@/lib/stream-source";
 import { stateScopeKey } from "@/lib/host-scope";
 import { connectionSummary, hasSerialSettings } from "./connection-transport";
 import { SerialConfigurationFields } from "./serial-configuration-fields";
@@ -1040,6 +1041,8 @@ export function WorkbenchTools({
         <RuleTriggerTool
           key={JSON.stringify([key, context.revealedOperationId])}
           revealedOperationId={context.revealedOperationId}
+          sourceItems={context.sourceItems}
+          onRevealSource={context.onRevealChartSource}
           chart={context.workspaceChart}
           catalog={catalog}
           operations={host.state.operations}
@@ -1048,6 +1051,12 @@ export function WorkbenchTools({
               ? {
                   ...access,
                   scope: key,
+                  sourceKey: streamSourceKey({
+                    hostId: access.target.hostId,
+                    instanceEpoch: connection.attachment.instanceEpoch,
+                    sessionId: session.sessionId,
+                    sessionEpoch: session.sessionEpoch,
+                  }),
                   invoke: host.invoke,
                   checkAction: host.checkAction,
                   async prepare(definition, signal, actionId) {
