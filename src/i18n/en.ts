@@ -4751,6 +4751,8 @@ export const en = {
   "mqttConnection.will": "Last will (optional)",
   "mqttConnection.willTopic": "Will topic",
   "mqttConnection.willMessage": "Will message",
+  "mqttConnection.willHint":
+    "Enter inserts a line break (LF). {count}/256 UTF-16 units.",
   "mqttConnection.hint":
     "Match the Host’s SWB_MQTT_URL exactly. Never enter secrets, including in the will.",
   "mqttConnection.invalidUrl":
@@ -4758,7 +4760,7 @@ export const en = {
   "mqttConnection.invalidTopic":
     "Use different topics of 1–128 characters without wildcards, $share/ prefixes or surrounding spaces.",
   "mqttConnection.invalidWill":
-    "Enter both a will topic and a will message of 1–256 characters, or leave both blank.",
+    "Enter both a will topic and a will message (up to 256 UTF-16 units), or leave both blank.",
   "bleSim.title": "BLE UART simulator",
   "bleSim.service": "Service",
   "bleSim.notify": "Notification characteristic",

@@ -152,10 +152,39 @@ test("narrow MQTT form blocks unsafe drafts and submits distinct TLS topics, QoS
     "Enter both a will topic and a will message",
   );
   expect(await form.requests()).toEqual([]);
+  await expect(form.willMessage).toBeFocused();
   await form.willMessage.fill(will.willMessage);
   await verifyConnection(
     form,
     { url, ...topics, qos: 2, ...will, ignoreRetained: true },
     info.outputPath("mqtt-narrow.png"),
+  );
+});
+
+test("Enter in a will preserves lines and never opens MQTT before confirmation", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 390, height: 720 });
+  const form = await openMqtt(page, "zh");
+  const willTopic = "devices/status";
+  await form.willTopic.fill(willTopic);
+  const tooLong = "断".repeat(255) + "🔌";
+  await form.willMessage.fill(tooLong);
+  await form.connect.click();
+  await expect(form.willMessage).toBeFocused();
+  await expect(form.willMessage).toHaveValue(tooLong);
+  await expect(form.dialog.getByRole("alert")).toContainText("256");
+  await form.willMessage.fill("意外掉线");
+  await form.willMessage.press("Enter");
+  await form.willMessage.press("Enter");
+  await form.willMessage.pressSequentially("  line=1");
+  const willMessage = "意外掉线\n\n  line=1";
+  await expect(form.willMessage).toHaveValue(willMessage);
+  await expect(form.willMessage).toHaveAccessibleDescription(/14\/256/);
+  expect(await form.requests()).toEqual([]);
+  await verifyConnection(
+    form,
+    { url: "mqtt://127.0.0.1:1883", ...topics, qos: 0, willTopic, willMessage },
+    info.outputPath("mqtt-will-zh.png"),
   );
 });

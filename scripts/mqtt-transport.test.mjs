@@ -432,19 +432,24 @@ for (const reason of ["denied", "cancelled"])
     },
   );
 
-test(
-  "MQTT broker publishes the configured will after an unexpected link loss",
-  timeout,
-  async (t) => {
-    const { client, peer, read } = await fixture(t, 1, will);
-    const arrived = once(peer, "message", { signal: t.signal });
-    client.conn.destroy();
-    const [topic, payload] = await arrived;
-    assert.equal(topic, will.willTopic);
-    assert.equal(payload.toString(), will.willMessage);
-    await assert.rejects(read());
-  },
-);
+for (const willMessage of [will.willMessage, "意外掉线\n\n  line=1"])
+  test(
+    "MQTT broker publishes the configured will after an unexpected link loss " +
+      JSON.stringify(willMessage),
+    timeout,
+    async (t) => {
+      const { client, peer, read } = await fixture(t, 1, {
+        ...will,
+        willMessage,
+      });
+      const arrived = once(peer, "message", { signal: t.signal });
+      client.conn.destroy();
+      const [topic, payload] = await arrived;
+      assert.equal(topic, will.willTopic);
+      assert.deepEqual(payload, Buffer.from(willMessage, "utf8"));
+      await assert.rejects(read());
+    },
+  );
 
 test(
   "MQTT accepts 128 KiB and disconnects on an oversized incoming message",
