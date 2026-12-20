@@ -31,6 +31,7 @@ import {
 } from "./live-field-threshold";
 import type { AlarmSnapshot, AlarmEvent } from "./live-field-chart-model";
 
+import { AlarmTonePreview } from "./alarm-tone-preview";
 import { createAlarmTone } from "./alarm-tone";
 
 type TrayOutcome =
@@ -421,7 +422,8 @@ export function useLiveFieldAlarm(
             />
             {t("workbench.alarm.sound")}
           </label>
-          {silent && (
+          {!running && <AlarmTonePreview />}
+          {running && silent && (
             <p role="status" aria-live={live} className="text-muted-foreground">
               {t("workbench.alarm.soundUnavailable")}
             </p>

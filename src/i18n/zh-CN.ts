@@ -3992,6 +3992,9 @@ export const zhCN = {
   "workbench.alarm.cooldown": "距上次请求不足 5 秒，本次未发送。",
   "workbench.alarm.tray":
     "隐藏到托盘时发送系统通知并播放提示音（5 秒内最多一次）",
+  "workbench.alarm.preview": "试听报警音",
+  "workbench.alarm.previewEnded":
+    "试听结束。未听到声音时，请检查音频输出设备。",
   "workbench.alarm.sound": "窗口可见时播放提示音（每 5 秒最多一次）",
   "workbench.alarm.soundUnavailable": "提示音不可用，报警事件仍会记录。",
   "workbench.alarm.export": "导出报警事件",

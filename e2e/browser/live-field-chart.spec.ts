@@ -549,6 +549,54 @@ test("live field chart rolls two million-point channels under an independent Raw
   // 后续启动只读回最初两块。等前一次的独立读者释放再重启。
   const alarmRegion = chart.getByRole("region", { name: "Alarm events" });
   const announcement = chart.getByRole("status", { name: "Alarm events" });
+  const previewTone = chart.getByRole("button", {
+    name: "Preview alarm tone",
+    exact: true,
+  });
+  async function checkTonePreview() {
+    await page.evaluate(() => {
+      const calls: unknown[] = [];
+      const noop = () => undefined;
+      class SilentAudioContext {
+        state = "running";
+        currentTime = 0;
+        createGain() {
+          return {
+            gain: { setValueAtTime: noop, linearRampToValueAtTime: noop },
+            connect: noop,
+          };
+        }
+        createOscillator() {
+          return {
+            frequency: { value: 0 },
+            connect: noop,
+            onended: null as (() => void) | null,
+            start(at: number) {
+              calls.push(["start", this.frequency.value, at]);
+            },
+            stop(at: number) {
+              calls.push(["stop", at]);
+              queueMicrotask(() => this.onended?.());
+            },
+          };
+        }
+        close() {
+          calls.push("close");
+          return Promise.resolve();
+        }
+      }
+      Object.defineProperty(window, "AudioContext", {
+        value: SilentAudioContext,
+      });
+      Reflect.set(window, "alarmAudioCalls", calls);
+    });
+    await previewTone.press("Enter");
+    const ended = chart.getByText(en["workbench.alarm.previewEnded"]);
+    await expect(ended).toBeVisible();
+    await expect(previewTone).toBeFocused();
+    await ended.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath("alarm-preview.png") });
+  }
   const setWindowFocus = (focused: boolean) =>
     page.evaluate((active) => {
       Object.defineProperty(document, "hasFocus", {
@@ -596,6 +644,7 @@ test("live field chart rolls two million-point channels under an independent Raw
         Reflect.get(window, "liveChartRaw").prepareAlarm(pages);
       }, pages);
       await chart.getByRole("checkbox", { name: "Threshold alarm" }).check();
+      if (direction === "high") await checkTonePreview();
       await expect(
         chart.getByRole("checkbox", { name: /Play a tone/ }),
       ).not.toBeChecked();
@@ -669,6 +718,7 @@ test("live field chart rolls two million-point channels under an independent Raw
       .getByRole("button", { name: "Start sampling", exact: true })
       .click();
     await expect(cursor).toBeEnabled();
+    await expect(previewTone).toHaveCount(0);
     await chart
       .getByRole("button", { name: "Pause chart follow", exact: true })
       .click();
@@ -699,6 +749,9 @@ test("live field chart rolls two million-point channels under an independent Raw
   await releaseAlarm(4);
   await expect(countText).toHaveText("6,006 retained / 6,006 sampled");
   await expect(alarms).toHaveCount(1);
+  expect(
+    await page.evaluate(() => Reflect.get(window, "alarmAudioCalls")),
+  ).toEqual([["start", 880, 0], ["stop", 0.16], "close"]);
   await expect(
     chart.getByRole("checkbox", { name: /Play a tone/ }),
   ).toBeEnabled();
