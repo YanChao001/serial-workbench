@@ -1,4 +1,5 @@
 /// <reference lib="dom" />
+import { changeSession, writes } from "./transport.fixture";
 import { quickActions } from "./quick-actions";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type {
@@ -84,18 +85,6 @@ async function openSerial(page: Page) {
   ]);
 }
 
-async function changeSession(page: Page, snapshot: SessionSnapshot) {
-  expect(
-    await page.evaluate(
-      (value) =>
-        window.workbenchFixture.publishSession(
-          JSON.parse(value) as SessionSnapshot,
-        ),
-      JSON.stringify(snapshot),
-    ),
-  ).toBe(1);
-}
-
 const disconnected: SessionSnapshot = {
   ...session(),
   state: "disconnected",
@@ -124,18 +113,6 @@ async function waitForRetry(
     await expect(stop).toHaveAccessibleDescription("Reopening the port");
   }
   return stop;
-}
-
-function writes(page: Page) {
-  return page.evaluate(() =>
-    window.workbenchFixture.invocations
-      .filter((entry) => entry.actionId === "session.tx")
-      .map(({ target, params }) => [
-        target.sessionId,
-        target.sessionEpoch,
-        params.bytesBase64,
-      ]),
-  );
 }
 
 async function openDiagnostics(page: Page) {

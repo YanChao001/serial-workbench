@@ -1,17 +1,50 @@
 import { expect, test, type Page } from "@playwright/test";
-import { simulatedCatalog } from "../../packages/plugin-sdk/examples/reference-ble-simulator/catalog";
+import type { OpenParams } from "@serial-workbench/contracts";
+import { workbenchStreamItems } from "./workbench-stream.fixture";
+import { simulatedStream } from "../../packages/plugin-sdk/examples/reference-ble-simulator/stream";
+import {
+  resolveBinding,
+  simulatedCatalog,
+} from "../../packages/plugin-sdk/examples/reference-ble-simulator/catalog";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
-import { builtinTcp, device, networkCapabilities } from "./transport.fixture";
+import { session } from "../../src/features/workbench/test-fixtures";
+import {
+  builtinTcp,
+  device,
+  networkCapabilities,
+  changeSession,
+  writes,
+} from "./transport.fixture";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
 const discover = "swb.market.ble-simulator.discover";
 const catalog = simulatedCatalog();
 
+async function sendSample(page: Page, sessionId = "session", text = "A") {
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  const send = page.getByRole("button", { name: "Send", exact: true });
+  await draft.fill(text);
+  await expect(send).toBeEnabled();
+  expect(await writes(page)).toEqual([]);
+  await send.press("Enter");
+  const encoded = Buffer.from(text).toString("base64");
+  const first = [sessionId, "1", encoded];
+  await expect.poll(() => writes(page)).toEqual([first]);
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.sentBytes))
+    .toEqual([encoded]);
+  return { draft, send, first };
+}
+
 async function openSimulator(page: Page, language: "en" | "zh") {
   const t = language === "en" ? en : zhCN;
   await seedWorkbenchFixture(page, {
     language,
+    secondDevice: mappedPort("mapped"),
+    openedCapabilities: networkCapabilities,
+    manualSendReceipts: true,
+    watchSessionChanges: true,
     device: {
       ...device,
       driver: "swb.market.ble-simulator",
@@ -28,6 +61,13 @@ async function openSimulator(page: Page, language: "en" | "zh") {
     },
   });
   await page.goto("./#/");
+  if (language === "en") {
+    await openWirelessMenu(page);
+    await page
+      .getByRole("menuitem", { name: t["bleSim.title"], exact: true })
+      .press("Enter");
+    await expect(page.locator(".workbench-device-select")).toBeFocused();
+  }
   await page
     .getByRole("button", {
       name: `${t["workbench.open"]} ${t["bleSim.title"]}`,
@@ -81,12 +121,14 @@ function mappedPort(deviceId: string) {
   } as const;
 }
 
-test("wireless menu selects a mapped port or TCP without opening either", async ({
+test("wireless selection waits for confirmation and routes a write to TCP", async ({
   page,
 }) => {
   await seedWorkbenchFixture(page, {
     device: builtinTcp,
     openedCapabilities: builtinTcp.capabilities,
+    manualSendReceipts: true,
+    watchSessionChanges: true,
     secondDevice: mappedPort("mapped"),
   });
   await page.goto("./#/");
@@ -137,6 +179,53 @@ test("wireless menu selects a mapped port or TCP without opening either", async 
       }),
     },
   ]);
+  await sendSample(page);
+});
+
+test("mapped wireless serial never replays a draft across a disconnect", async ({
+  page,
+}) => {
+  const port = mappedPort("mapped");
+  await seedWorkbenchFixture(page, {
+    device: port,
+    watchSessionChanges: true,
+    manualSendReceipts: true,
+  });
+  await page.goto("./#/");
+  await openWirelessMenu(page);
+  await page
+    .getByRole("menuitem", { name: port.systemName, exact: true })
+    .press("Enter");
+  await page
+    .getByRole("button", { name: "Open COM11", exact: true })
+    .press("Enter");
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.watchingSession))
+    .toBe(true);
+  const { draft, send, first } = await sendSample(page);
+  await draft.fill("B");
+  const current = { ...session(), deviceId: port.deviceId };
+  await changeSession(page, {
+    ...current,
+    revision: "2",
+    state: "disconnected",
+    txGate: "disconnected",
+    reconnect: { state: "idle", attempts: "0" },
+  });
+  await expect(send).toBeDisabled();
+  await draft.press("ControlOrMeta+Enter");
+  expect(await writes(page)).toEqual([first]);
+  await changeSession(page, { ...current, revision: "3", sessionEpoch: "2" });
+  await expect(send).toBeEnabled();
+  await expect(draft).toHaveValue("B");
+  expect(await writes(page)).toEqual([first]);
+  await send.press("Enter");
+  await expect
+    .poll(() => writes(page))
+    .toEqual([first, ["session", "2", "Qg=="]]);
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.sentBytes))
+    .toEqual(["QQ==", "Qg=="]);
 });
 
 for (const wireless of [true, false]) {
@@ -332,6 +421,7 @@ test("wireless menu distinguishes mapped ports with the same system name", async
   await expect
     .poll(() => page.evaluate(() => window.workbenchFixture.connectRequests))
     .toEqual([expect.objectContaining({ deviceId: "mapped-b" })]);
+  await sendSample(page, "second-session");
 });
 
 test("Chinese wireless menu identifies the simulator before any connection", async ({
@@ -373,15 +463,22 @@ test("Chinese wireless menu identifies the simulator before any connection", asy
     name: zhCN["bleSim.title"],
     exact: true,
   });
-  await expect(
-    dialog.getByRole("combobox", { name: zhCN["bleSim.service"], exact: true }),
-  ).toHaveText(catalog.services[0]!.name);
+  const service = dialog.getByRole("combobox", {
+    name: zhCN["bleSim.service"],
+    exact: true,
+  });
+  await expect(service).toHaveText(catalog.services[0]!.name);
+  await service.press("Enter");
+  await page
+    .getByRole("option", { name: catalog.services[1]!.name, exact: true })
+    .press("Enter");
+  await expect(service).toHaveText(catalog.services[1]!.name);
   expect(
     await page.evaluate(() => window.workbenchFixture.connectRequests),
   ).toHaveLength(0);
 });
 
-test("BLE simulator narrows write modes and submits only the selected service's characteristics", async ({
+test("BLE simulator binds UART B and renders UTF-8 split across notifications", async ({
   page,
 }) => {
   const { dialog, service, notify, write, mode, connect, option, requests } =
@@ -420,6 +517,50 @@ test("BLE simulator narrows write modes and submits only the selected service's 
       }),
     },
   ]);
+  const params = ((await requests())[0]?.params as OpenParams).transportParams;
+  const binding = params && resolveBinding(catalog, params);
+  if (!binding) throw new Error("Missing UART B binding");
+  const stream = simulatedStream(binding.payloadBytes, binding.mode, () => {});
+  try {
+    // Split a UTF-8 code point between the simulator's two notifications.
+    const message = "A".repeat(63) + "串口";
+    await sendSample(page, "session", message);
+    const encoded = await page.evaluate(
+      () => window.workbenchFixture.sentBytes[0],
+    );
+    if (!encoded) throw new Error("Missing BLE write");
+    const bytes = Buffer.from(encoded, "base64");
+    const io = { signal: AbortSignal.timeout(5000), waitMs: 0 };
+    expect(await stream.write({ ...io, bytes })).toBe(69);
+    const sample = workbenchStreamItems().find(
+      (item) => item.kind === "source" && item.event.kind === "rx",
+    );
+    if (sample?.kind !== "source" || sample.event.kind !== "rx")
+      throw new Error("Missing RX fixture");
+    let offset = 0;
+    for (const [index, length] of [64, 5].entries()) {
+      const chunk = await stream.read({ ...io, maxBytes: 128 });
+      if (!chunk) throw new Error("Missing BLE notification");
+      expect(chunk.length).toBe(length);
+      expect([...chunk]).toEqual([...bytes.subarray(offset, offset + length)]);
+      sample.event.eventSeq = String(index + 1);
+      sample.event.payload = {
+        bytesBase64: Buffer.from(chunk).toString("base64"),
+        byteStart: String(offset),
+        byteEnd: String(offset + length),
+      };
+      expect(
+        await page.evaluate(
+          (item: unknown) => window.workbenchFixture.emitRaw([item]),
+          sample as unknown,
+        ),
+      ).toBe(1);
+      offset += length;
+    }
+    await expect(page.getByRole("log")).toContainText(message);
+  } finally {
+    await stream.close();
+  }
 });
 
 test("narrow Chinese BLE simulator retains a rejected draft and blocks stale submissions after discovery fails", async ({
