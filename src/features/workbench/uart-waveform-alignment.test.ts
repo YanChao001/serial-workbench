@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import type { StreamItem } from "@serial-workbench/contracts";
 import { txItem } from "./test-fixtures";
 import { alignWaveform, sessionMarkers } from "./uart-waveform-alignment";
+import { parseAlignment } from "./uart-waveform-record";
 
 const clock = {
   startTick: "-10",
@@ -17,6 +18,65 @@ const pair = {
   nsA: "18446744073709551610",
   nsB: "18446744073709551615",
 };
+it("restores a two-point alignment and rejects inconsistent records before applying them", () => {
+  const { channels, ...timing } = clock;
+  const waveform = {
+    ...timing,
+    format: "vcd" as const,
+    rx: channels[0],
+    sha256: "b".repeat(64),
+    uart: {
+      baud: "9600",
+      dataBits: 8,
+      parity: "none",
+      stopBits: "1",
+      inverted: false,
+    },
+  };
+  const record = {
+    schemaVersion: 1,
+    mode: "manual",
+    waveform,
+    clockId: pair.clockId,
+    anchors: [
+      { tick: pair.tickA, sourceMonoNs: pair.nsA },
+      { tick: pair.tickB, sourceMonoNs: pair.nsB },
+    ],
+    durationDeltaNs: "2",
+  };
+  const read = (changes: Record<string, unknown>) =>
+    parseAlignment({ ...record, ...changes }, waveform, clock);
+  expect(read({})).toEqual({
+    mode: "manual",
+    markers: { ...pair, tickC: "", nsC: "" },
+  });
+  for (const change of [
+    { schemaVersion: 2 },
+    { mode: "session" },
+    { session: {} },
+    { anchors: [...record.anchors].reverse() },
+    { durationDeltaNs: "3" },
+    {
+      check: {
+        tick: "0",
+        sourceMonoNs: "18446744073709551613",
+        estimatedNs: "18446744073709551613",
+        residualNs: "+1",
+      },
+    },
+    { check: { tick: "0", sourceMonoNs: 123 } },
+  ])
+    expect(() => read(change)).toThrow("workbench.uart.invalidAlignment");
+  for (const change of [
+    { rx: "TX" },
+    { tickDivisor: "1" },
+    { uart: { ...waveform.uart, inverted: true } },
+  ])
+    expect(() => read({ waveform: { ...waveform, ...change } })).toThrow(
+      "workbench.uart.alignmentMismatch",
+    );
+});
+
 it("interpolates signed capture ticks without rounding u64 anchors or extrapolating", () => {
   const result = alignWaveform(clock, pair);
   expect(result?.deltaNs).toBe("2");

@@ -2670,7 +2670,7 @@ export const zhCN = {
   "workbench.uart.inputHint": "选择 VCD 或数字 CSV，最大 384 KiB。",
   "workbench.uart.fileSize": "选择非空且不超过 384 KiB 的波形文件。",
   "workbench.uart.fileType": "选择 .vcd 或 .csv 波形文件。",
-  "workbench.uart.fileChanged": "读取期间波形文件发生变化，请重新选择。",
+  "workbench.uart.fileChanged": "读取期间所选文件发生变化，请重新选择。",
   "workbench.uart.sampleRate": "采样率（Hz）",
   "workbench.uart.inspect": "读取通道",
   "workbench.uart.skipChannel": "跳过此方向",
@@ -2707,6 +2707,18 @@ export const zhCN = {
   "workbench.uart.frozen":
     "事件快照 · {clock}。请选择与波形 tick 对应的事件，Host 时间可能包含缓冲延迟。",
   "workbench.uart.pickEvent": "选择事件",
+  "workbench.uart.importAlignment": "导入校时记录（JSON）",
+  "workbench.uart.applyAlignment": "应用校时记录",
+  "workbench.uart.applyManual": "按手动时间应用",
+  "workbench.uart.invalidAlignment":
+    "请选择不超过 64 KiB 的第 1 版校时 JSON，检查校时点与计算结果。",
+  "workbench.uart.alignmentMismatch":
+    "波形文件、通道或解码参数不一致，请用原参数打开同一份波形。",
+  "workbench.uart.alignmentPreview":
+    "时钟 {clock} · 应用后替换当前校时点并清空时间反查。",
+  "workbench.uart.alignmentDetached":
+    "无法核对原会话事件。只能恢复手动时间，不关联会话。",
+  "workbench.uart.alignmentMatched": "原记录的事件与当前会话快照一致。",
   "workbench.uart.exportAlignment": "导出校时记录（JSON）",
   "workbench.uart.exportScope":
     "仅含文件摘要、解码参数和标记点。快照另附会话标识和事件序号。",
