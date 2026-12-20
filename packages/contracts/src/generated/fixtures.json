@@ -4150,7 +4150,7 @@
       "schema": "SharedSettings",
       "value": {
         "accent": "lime",
-        "autoCheckUpdates": true,
+        "autoCheckUpdates": false,
         "background": {
           "kind": "preset",
           "value": "plain"
@@ -4187,7 +4187,7 @@
       "name": "shared-settings-default-missing-accent",
       "schema": "SharedSettings",
       "value": {
-        "autoCheckUpdates": true,
+        "autoCheckUpdates": false,
         "background": {
           "kind": "preset",
           "value": "plain"
@@ -4260,7 +4260,7 @@
       "schema": "SharedSettings",
       "value": {
         "accent": "lime",
-        "autoCheckUpdates": true,
+        "autoCheckUpdates": false,
         "backgroundIntensity": 50,
         "customAccent": "#7C3AED",
         "font": "geist",
@@ -4293,7 +4293,7 @@
       "schema": "SharedSettings",
       "value": {
         "accent": "lime",
-        "autoCheckUpdates": true,
+        "autoCheckUpdates": false,
         "background": {
           "kind": "preset",
           "value": "plain"
@@ -4329,7 +4329,7 @@
       "schema": "SharedSettings",
       "value": {
         "accent": "lime",
-        "autoCheckUpdates": true,
+        "autoCheckUpdates": false,
         "background": {
           "kind": "preset",
           "value": "plain"
@@ -4365,7 +4365,7 @@
       "schema": "SharedSettings",
       "value": {
         "accent": "lime",
-        "autoCheckUpdates": true,
+        "autoCheckUpdates": false,
         "background": {
           "kind": "preset",
           "value": "plain"
@@ -4401,7 +4401,7 @@
       "schema": "SharedSettings",
       "value": {
         "accent": "lime",
-        "autoCheckUpdates": true,
+        "autoCheckUpdates": false,
         "background": {
           "kind": "preset",
           "value": "plain"
@@ -4437,7 +4437,7 @@
       "schema": "SharedSettings",
       "value": {
         "accent": "lime",
-        "autoCheckUpdates": true,
+        "autoCheckUpdates": false,
         "background": {
           "kind": "preset",
           "value": "plain"
@@ -4473,7 +4473,7 @@
       "schema": "SharedSettings",
       "value": {
         "accent": "lime",
-        "autoCheckUpdates": true,
+        "autoCheckUpdates": false,
         "background": {
           "kind": "preset",
           "value": "plain"
@@ -4509,7 +4509,7 @@
       "schema": "SharedSettings",
       "value": {
         "accent": "lime",
-        "autoCheckUpdates": true,
+        "autoCheckUpdates": false,
         "background": {
           "kind": "preset",
           "value": "plain"
@@ -4545,7 +4545,7 @@
       "schema": "SharedSettings",
       "value": {
         "accent": "lime",
-        "autoCheckUpdates": true,
+        "autoCheckUpdates": false,
         "background": {
           "kind": "preset",
           "value": "plain"
@@ -4581,7 +4581,7 @@
       "schema": "SharedSettings",
       "value": {
         "accent": "lime",
-        "autoCheckUpdates": true,
+        "autoCheckUpdates": false,
         "background": {
           "kind": "preset",
           "value": "plain"
@@ -4617,7 +4617,7 @@
       "schema": "SharedSettings",
       "value": {
         "accent": "lime",
-        "autoCheckUpdates": true,
+        "autoCheckUpdates": false,
         "background": {
           "kind": "preset",
           "value": "plain"
@@ -4639,7 +4639,7 @@
       "schema": "SharedSettings",
       "value": {
         "accent": "lime",
-        "autoCheckUpdates": true,
+        "autoCheckUpdates": false,
         "background": {
           "kind": "preset",
           "value": "plain"
@@ -4675,7 +4675,7 @@
       "schema": "SharedSettings",
       "value": {
         "accent": "lime",
-        "autoCheckUpdates": true,
+        "autoCheckUpdates": false,
         "background": {
           "kind": "preset",
           "value": "plain"
@@ -4713,7 +4713,7 @@
       "schema": "SharedSettings",
       "value": {
         "accent": "lime",
-        "autoCheckUpdates": true,
+        "autoCheckUpdates": false,
         "background": {
           "kind": "preset",
           "value": "plain"
@@ -4865,7 +4865,7 @@
         "unknown": true,
         "value": {
           "accent": "lime",
-          "autoCheckUpdates": true,
+          "autoCheckUpdates": false,
           "background": {
             "kind": "preset",
             "value": "plain"
@@ -4995,7 +4995,7 @@
           "revision": "3",
           "value": {
             "accent": "lime",
-            "autoCheckUpdates": true,
+            "autoCheckUpdates": false,
             "background": {
               "kind": "preset",
               "value": "plain"
@@ -5060,7 +5060,7 @@
           "revision": "3",
           "value": {
             "accent": "lime",
-            "autoCheckUpdates": true,
+            "autoCheckUpdates": false,
             "background": {
               "kind": "preset",
               "value": "plain"
@@ -5696,7 +5696,7 @@
             "revision": "3",
             "value": {
               "accent": "lime",
-              "autoCheckUpdates": true,
+              "autoCheckUpdates": false,
               "background": {
                 "kind": "preset",
                 "value": "plain"
@@ -5748,7 +5748,7 @@
             "revision": "3",
             "value": {
               "accent": "lime",
-              "autoCheckUpdates": true,
+              "autoCheckUpdates": false,
               "background": {
                 "kind": "preset",
                 "value": "plain"
@@ -15764,7 +15764,7 @@
       "schema": "SharedSettings",
       "value": {
         "accent": "lime",
-        "autoCheckUpdates": true,
+        "autoCheckUpdates": false,
         "background": {
           "kind": "preset",
           "value": "plain"
@@ -15801,7 +15801,7 @@
       "schema": "SharedSettings",
       "value": {
         "accent": "lime",
-        "autoCheckUpdates": true,
+        "autoCheckUpdates": false,
         "background": {
           "kind": "preset",
           "value": "plain"
@@ -15866,7 +15866,7 @@
       "value": {
         "value": {
           "accent": "lime",
-          "autoCheckUpdates": true,
+          "autoCheckUpdates": false,
           "background": {
             "kind": "preset",
             "value": "plain"
@@ -15960,7 +15960,7 @@
           "revision": "3",
           "value": {
             "accent": "lime",
-            "autoCheckUpdates": true,
+            "autoCheckUpdates": false,
             "background": {
               "kind": "preset",
               "value": "plain"
@@ -16206,7 +16206,7 @@
             "revision": "3",
             "value": {
               "accent": "lime",
-              "autoCheckUpdates": true,
+              "autoCheckUpdates": false,
               "background": {
                 "kind": "preset",
                 "value": "plain"

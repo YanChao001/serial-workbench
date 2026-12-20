@@ -38,6 +38,8 @@ type UpdateNotesFixture = {
   lifecycleReplies: { id: number; approved: boolean }[];
   reviewInstall(id: number): void;
   clientStateReads: number;
+  updateSnapshotReads: number;
+  checkCalls: number;
   installCalls: number;
   recoveryCalls: number;
   relaunchCalls: number;
@@ -111,6 +113,7 @@ async function seedUpdateFixture(
     theme = "light",
     version = "2.0.0",
     activeSession = false,
+    coldStart,
     recovery = { active: false, reason: null, pending: false, archiveId: null },
   }: {
     body: string | null;
@@ -118,6 +121,7 @@ async function seedUpdateFixture(
     theme?: "light" | "dark";
     version?: string;
     activeSession?: boolean;
+    coldStart?: "fresh" | "opted-in";
     recovery?: RecoveryStatus;
   },
 ) {
@@ -215,7 +219,7 @@ async function seedUpdateFixture(
         language,
         theme,
         motion: "reduced" as const,
-        autoCheckUpdates: false,
+        ...(coldStart === "opted-in" && { autoCheckUpdates: true }),
       },
     },
   };
@@ -288,6 +292,7 @@ async function seedUpdateFixture(
       initialClientState,
       settingsEffects,
       updateSnapshot,
+      coldStart,
       recoveryStatus,
       appVersion,
       desktop,
@@ -328,6 +333,8 @@ async function seedUpdateFixture(
           });
         },
         clientStateReads: 0,
+        updateSnapshotReads: 0,
+        checkCalls: 0,
         installCalls: 0,
         recoveryCalls: 0,
         relaunchCalls: 0,
@@ -490,7 +497,13 @@ async function seedUpdateFixture(
               case "activation_snapshot":
                 return [];
               case "get_update_snapshot":
+                fixture.updateSnapshotReads++;
+                // A checked snapshot would leave idle and suppress the startup check.
+                if (coldStart && fixture.checkCalls === 0) return null;
                 return updateSnapshot;
+              case "check_for_update":
+                fixture.checkCalls++;
+                return updateSnapshot.status;
               case "download_and_install_update":
                 if (args.operationId !== updateSnapshot?.operationId)
                   throw new Error("Missing or stale update confirmation");
@@ -541,6 +554,7 @@ async function seedUpdateFixture(
       initialClientState: clientState,
       settingsEffects: effects,
       updateSnapshot: snapshot,
+      coldStart,
       recoveryStatus: recovery,
       appVersion: status.currentVersion,
       desktop: desktopStatus,
@@ -566,6 +580,48 @@ async function expectNativeFixtureReady(page: Page) {
   await expect
     .poll(() => page.evaluate(() => window.updateNotesFixture.clientStateReads))
     .toBeGreaterThan(0);
+}
+
+for (const preference of ["fresh", "opted-in"] as const) {
+  test(`desktop startup checks a configured update server only after opt-in (${preference})`, async ({
+    page,
+  }) => {
+    await page.clock.install();
+    await seedUpdateFixture(page, { body: null, coldStart: preference });
+    await page.goto("./#/settings?section=updates");
+    await expectNativeFixtureReady(page);
+    await expect
+      .poll(() =>
+        page.evaluate(() => window.updateNotesFixture.updateSnapshotReads),
+      )
+      .toBeGreaterThan(0);
+    const updates = page.locator("#settings-updates");
+    const automatic = updates.getByRole("switch", {
+      name: en["updates.autoCheck"],
+      exact: true,
+    });
+    await expect(automatic).toBeEnabled();
+    await expect(automatic).toBeChecked({ checked: preference === "opted-in" });
+    expect(await page.evaluate(() => document.hidden)).toBe(false);
+    const checks = () =>
+      page.evaluate(() => window.updateNotesFixture.checkCalls);
+    await page.clock.runFor(3500);
+    if (preference === "opted-in") {
+      await expect.poll(checks).toBe(1);
+      await page.clock.runFor(3500);
+      expect(await checks()).toBe(1);
+      return;
+    }
+    expect(await checks()).toBe(0);
+    await updates
+      .getByRole("button", { name: en["updates.check"], exact: true })
+      .click();
+    await expect(
+      updates.getByText(en["updates.available"].replace("{version}", "2.0.0")),
+    ).toBeVisible();
+    expect(await checks()).toBe(1);
+    await expect(automatic).not.toBeChecked();
+  });
 }
 
 for (const theme of ["light", "dark"] as const) {

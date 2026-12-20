@@ -121,7 +121,8 @@ export const zhShell = {
   "updates.notConfigured": "应用内更新不可用，请从版本记录查看新版本。",
   "updates.configuration": "更新偏好",
   "updates.autoCheck": "启动时检查更新",
-  "updates.autoCheckHint": "启动后后台检查并提醒新版本，下载和安装仍需确认。",
+  "updates.autoCheckHint":
+    "默认关闭。开启后桌面应用会在启动后连接更新服务器。下载和安装仍需确认。",
   "updates.startupAvailable": "发现新版本 {version}，可在设置 → 更新中查看。",
   "updates.releases": "版本记录",
   "updates.lastChecked": "最近成功检查：{time}",
