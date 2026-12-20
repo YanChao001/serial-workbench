@@ -2988,7 +2988,7 @@ export const zhCN = {
   "ruleTrigger.backgroundAlert.trayUnavailable": "系统托盘不可用，未请求提醒。",
   "ruleTrigger.backgroundAlert.windowVisible": "窗口仍可见，未请求托盘提醒。",
   "ruleTrigger.backgroundAlert.permissionRequired":
-    "未获通知权限。请在桌面应用设置中选择“发送测试通知”，按系统提示允许通知。",
+    "本次提醒未获通知权限。可发送测试通知检查权限，测试不含设备数据。",
   "ruleTrigger.backgroundAlert.skipped": "已跳过托盘提醒。",
   "ruleTrigger.backgroundAlert.unavailable": "系统通知不可用。",
   "ruleTrigger.revealSource": "定位命中字节",

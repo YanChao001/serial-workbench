@@ -1115,6 +1115,7 @@ for (const viewport of [
       sharedSettings: { runInBackground: true },
       automation: { action, state: "held" },
     });
+    const probe = await mockNotifications(page, "delayed");
     const dialog = await openRule(page);
     const alertSwitch = dialog.getByRole("switch", {
       name: en["ruleTrigger.backgroundAlert"],
@@ -1189,6 +1190,46 @@ for (const viewport of [
         `ruleTrigger.backgroundAlert.${viewport.submitted ? "submitted" : "permissionRequired"}`
       ],
     );
+    const testNotification = reopened.getByRole("button", {
+      name: en["desktop.testNotification"],
+      exact: true,
+    });
+    expect(await probe()).toEqual({ requests: 0, sent: [] });
+    if (viewport.submitted) {
+      await expect(testNotification).toHaveCount(0);
+    } else {
+      await testNotification.press("Enter");
+      await expect.poll(probe).toEqual({ requests: 1, sent: [] });
+      await expect(
+        reopened.getByRole("button", {
+          name: en["desktop.notificationPending"],
+        }),
+      ).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(reopened).toBeHidden();
+      await page.evaluate(() =>
+        window.dispatchEvent(new Event("grant-test-notification")),
+      );
+      await openRuleMenu(page);
+      await expect(testNotification).toBeEnabled();
+      expect(await probe()).toEqual({ requests: 1, sent: [] });
+      await testNotification.press("Space");
+      await expect.poll(probe).toEqual({
+        requests: 1,
+        sent: [
+          {
+            title: en["shell.title"],
+            body: en["desktop.testNotificationBody"],
+            sound: "Default",
+          },
+        ],
+      });
+      await expect(testNotification).toBeFocused();
+      await expect(reopenedStatus).toContainText("[2, 8)");
+      await reopened.screenshot({
+        path: info.outputPath("notification-retry.png"),
+      });
+    }
     expect(await invocations(page)).toHaveLength(1);
     expect(await invocations(page, "operation.cancel")).toHaveLength(0);
     expect(await alerts()).toEqual(["Bench alert received"]);
