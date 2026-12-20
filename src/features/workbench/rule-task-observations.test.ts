@@ -91,6 +91,79 @@ it("keeps verified matches in their original session, bounded by the existing ob
   expect(latest()).toBeUndefined();
 });
 
+it("keeps the interrupted receipt selectable beside another armed rule without crossing session epochs", async () => {
+  const observations = createRuleTaskObservations();
+  observations.setBackgroundEnabled(true);
+  const task = runningRule();
+  const peer = { ...task, operationId: "peer" };
+  const terminal: Operation = { ...task, state: "succeeded" };
+  const wait = vi.fn(async (): Promise<Operation> => terminal);
+  const access: RuleTaskAccess = {
+    scope: "scope",
+    target: task.target,
+    waitForOperation: wait,
+    readFile: vi.fn(),
+  };
+  vi.spyOn(rules, "readRuleResult")
+    .mockRejectedValueOnce(new Error("busy"))
+    .mockResolvedValueOnce({
+      outcome: "notification",
+      message: "Alarm",
+      source: {
+        byteStart: "2",
+        byteEnd: "8",
+        eventStart: "44",
+        eventEnd: "45",
+      },
+    });
+  vi.spyOn(notifications, "notifyMessage").mockReturnValue("toast");
+  const interrupted = () =>
+    observations.armedOperation(access.scope, access.target, "interrupted");
+  await expect(observations.observe(access, task, true)).resolves.toMatchObject(
+    { terminal: false },
+  );
+  expect(interrupted()).toBe(task.operationId);
+  expect(
+    observations.armedOperation("other", access.target, "interrupted"),
+  ).toBeUndefined();
+  expect(
+    observations.armedOperation(
+      access.scope,
+      { ...access.target, sessionEpoch: "2" },
+      "interrupted",
+    ),
+  ).toBeUndefined();
+  observations.setBackgroundEnabled(false);
+  expect(interrupted()).toBeUndefined();
+  observations.setBackgroundEnabled(true);
+  const peerWait = async (): Promise<Operation> => ({
+    ...peer,
+    state: "cancelled",
+  });
+  const peerResult = observations.observe(
+    { ...access, waitForOperation: peerWait },
+    peer,
+    true,
+  );
+  const list = observations.tasks(access, [terminal, peer]);
+  expect(list.recent).toBe(peer);
+  expect(list.active).toEqual([peer]);
+  expect(list.interrupted.get(task.operationId)).toBe(task);
+  expect(observations.armedOperation(access.scope, access.target)).toBe(
+    peer.operationId,
+  );
+  observations.muteBackgroundAlert(access, task);
+  expect(interrupted()).toBeUndefined();
+  await observations.observe(access, task);
+  expect(observations.backgroundAlert(access, task)).toBe("muted");
+  expect(observations.latestMatch(access.scope, access.target)).toBe(
+    task.operationId,
+  );
+  expect(wait).toHaveBeenCalledTimes(2);
+  await expect(peerResult).resolves.toMatchObject({ stopped: true });
+  observations.dispose();
+});
+
 it("mutes only the selected local observation without restarting it on reopen", async () => {
   const observations = createRuleTaskObservations();
   const task = runningRule();

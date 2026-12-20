@@ -157,6 +157,7 @@ export function RuleTriggerTool({
     const tasks = observations?.tasks(access, operations);
     return (
       tasks?.matches.get(revealedOperationId)?.operation ??
+      tasks?.interrupted.get(revealedOperationId) ??
       tasks?.active.find((task) => task.operationId === revealedOperationId)
     );
   });
@@ -237,6 +238,7 @@ export function RuleTriggerTool({
   const matches = tasks ? [...tasks.matches.values()].reverse() : [];
   const alternatives = [
     ...(tasks?.active ?? []),
+    ...(tasks?.interrupted.values() ?? []),
     ...matches.map(({ operation }) => operation),
   ].filter((item) => item.operationId !== watched?.operationId);
   const shown =
@@ -625,7 +627,9 @@ export function RuleTriggerTool({
                   {t(
                     tasks?.matches.has(task.operationId)
                       ? "ruleTrigger.matchedTask"
-                      : "repeatSend.task",
+                      : tasks?.interrupted.has(task.operationId)
+                        ? "ruleTrigger.interruptedTask"
+                        : "repeatSend.task",
                     { id: task.operationId },
                   )}
                 </span>
@@ -772,7 +776,16 @@ export function RuleTriggerTool({
           </p>
         ) : null}
         {alertStatus ? (
-          <p>{t(`ruleTrigger.backgroundAlert.${alertStatus}`)}</p>
+          <p>
+            {t(
+              alertStatus === "armed" &&
+                finished &&
+                "error" in finished &&
+                !finished.terminal
+                ? "ruleTrigger.interruptedAlert"
+                : `ruleTrigger.backgroundAlert.${alertStatus}`,
+            )}
+          </p>
         ) : null}
         {watched ? (
           <p>{t("repeatSend.task", { id: watched.operationId })}</p>

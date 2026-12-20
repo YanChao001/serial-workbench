@@ -3242,6 +3242,10 @@ export const en = {
   "ruleTrigger.preparing": "Preparing the receive scope…",
   "ruleTrigger.armed": "Rule armed and waiting for a match.",
   "ruleTrigger.latestShortcut": "View latest matched notification rule",
+  "ruleTrigger.interruptedShortcut": "Recheck interrupted tray alert",
+  "ruleTrigger.interruptedTask": "Needs recheck · {id}",
+  "ruleTrigger.interruptedAlert":
+    "Tray alert interrupted. Check this task again to retrieve its result.",
   "ruleTrigger.armedShortcut": "View rule waiting for a tray alert",
   "ruleTrigger.backgroundAlert": "Tray alert",
   "ruleTrigger.backgroundAlertHint":
