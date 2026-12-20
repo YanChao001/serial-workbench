@@ -10,6 +10,7 @@ import type {
 import { formatHex } from "@serial-workbench/host-client";
 import { base64ToBytes } from "@/lib/base64";
 import { isOperationActive } from "@/lib/operation-state";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -383,6 +384,7 @@ export default function ReplayTransmitTool({
             availability?.scope !== plannedParams ||
             availability?.allowed !== true
           }
+          onKeyDown={guardActionEnter}
           onClick={() => {
             if (!planned || !plannedParams) return;
             void transmit.run(async (signal) => {

@@ -102,6 +102,8 @@ IO-12 和 TERM-10 共用 Host 的 `transfer.paste`。在可写会话的接收区
 
 ## 定时与循环发送（IO-09）
 
+**键盘确认（UX-02）。** [受控发送回归](https://github.com/YanChao001/serial-workbench/pull/1223)在 HEX 输入框按住 Enter，用 Tab 移到开始按钮。重复的 Enter 不应发起定时任务授权。松开再按才可提交。多端口广播和[发送式回放](./replay.md#发送式回放保护log-14)同样检查确认前零发送。保留编辑区换行和专用按住发送功能。
+
 签名自动化参考包 0.1.6 提供 `swb.reference.automation.repeat`。在独立任务中对确切会话代次提交 `sendBase64`、`periodMs` 和 `count`，可设置首次延时、抖动、RX 启动或终止条件，以及本轮期望应答。周期为 10 至 60,000 ms，每次最多 64 轮。抖动须小于半周期，以保证计划时隙的顺序。开始条件从延时后的当前源尾部起算。持有租约期间核对本轮写入和应答，轮间等待释放租约。观察到终止条件后停止接纳下一轮，已经提交的写入仍按实际结果结算。跨留存缺口或配置换代停止。每轮记录预计时隙、提交子动作前的任务时钟及操作 ID，实际写入时间和范围从该 ID 对照 Host 回执。
 
 用 `node --test scripts/reference-repeat-send.test.mjs scripts/reference-automation.test.mjs` 核对单调调度、错过时隙、拆段触发、旧数据隔离、应答与取消。[自动化参考包](./extensions.md#自动化参考包后台应答)的签名后台用例还以 Virtual Echo 检查三次确切完整 TX、每轮应答及终止条件停止后续写入。
@@ -181,6 +183,8 @@ HEX 草稿或自定义行尾输入奇数个数字、非法字母及补充平面�
 运行 `pnpm exec vitest run src/features/workbench/send-checksum.test.ts src/features/workbench/send-panel.test.tsx` 核对标准向量、两种字节序、UTF-16LE、行尾、非法偏移和会话隔离。用 `pnpm test:ui e2e/browser/send-conversion.spec.ts` 在中文窄窗口核对 `02 07 41 12`、范围错误阻止提交和关闭面板后的焦点。
 
 ## 多端口广播（IO-17）
+
+按[键盘确认步骤](#定时与循环发送io-09)检查两路模拟端口。确认前两路均未收到字节，重新按键后各收到一份相同载荷。
 
 在同一工作台的当前 Host 选择至少两个已打开的可写会话。同名目标按完整设备目录标明来源。让其中一路暂时不可写，核对另一路的标识和勾选不变。预览一份最终发送字节并明确确认目标列表。宽窗让目标列表与字节预览并排，窄窗依次显示目标、字节、确认和逐目标状态。端口名自然换行，字节数和会话代次使用等宽数字。逐目标的停止及重查与该行状态相邻。
 

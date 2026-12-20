@@ -1,3 +1,4 @@
+import { repeatEnterAfterTab } from "./keyboard";
 import { expect, test, type Page } from "@playwright/test";
 import {
   publishSessionChange,
@@ -172,7 +173,13 @@ test("scheduled send discards late approval across TX gates and protocol leases"
     await expect(start).toBeDisabled();
   }
   await publishSessionChange(page, 5);
-  await start.click();
+  await expect(start).toBeEnabled();
+  await repeatEnterAfterTab(page, send, start);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.automationCheckHeld),
+  ).toBe(false);
+  await expect(start).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect
     .poll(() =>
       page.evaluate(() => window.workbenchFixture.automationCheckHeld),

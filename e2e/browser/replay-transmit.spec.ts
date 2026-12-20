@@ -1,3 +1,4 @@
+import { repeatEnterAfterTab } from "./keyboard";
 import { expect, test } from "@playwright/test";
 import { operation, session } from "../../src/features/workbench/test-fixtures";
 import { seedWorkbenchFixture } from "./workbench.fixture";
@@ -359,7 +360,10 @@ test("previews recorded TX before allowing confirmed transmission to the chosen 
   ).toBeVisible();
   await expect(send).toBeEnabled();
   expect(await invocations()).toEqual([]);
-  await send.click();
+  await repeatEnterAfterTab(page, rate, send);
+  expect(await invocations()).toEqual([]);
+  await expect(send).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(tool.getByRole("status")).toContainText("Accepted 3 of 3 bytes");
 
   const menu = page.getByRole("button", {

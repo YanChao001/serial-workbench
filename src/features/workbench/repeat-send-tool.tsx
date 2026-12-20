@@ -7,6 +7,7 @@ import {
 } from "@serial-workbench/contracts";
 import { formatHex } from "@serial-workbench/host-client";
 import { isOperationActive } from "@/lib/operation-state";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
@@ -487,6 +488,7 @@ export function RepeatSendTool({
       <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"
+          onKeyDown={guardActionEnter}
           onClick={() => void start()}
           size="sm"
           disabled={!access || blocked || !actionId || !prepared.params || busy}

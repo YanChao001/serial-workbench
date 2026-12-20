@@ -5,6 +5,7 @@ import {
   type TxReceipt,
 } from "@serial-workbench/contracts";
 import { formatHex, parseHex } from "@serial-workbench/host-client";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { nativeErrorText } from "@/lib/native-error";
@@ -281,7 +282,12 @@ export default function BroadcastSendTool({
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" disabled={!canStart} onClick={start}>
+          <Button
+            size="sm"
+            disabled={!canStart}
+            onKeyDown={guardActionEnter}
+            onClick={start}
+          >
             {t("broadcastSend.confirm")}
           </Button>
           {bytes && (
