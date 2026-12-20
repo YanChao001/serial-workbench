@@ -386,6 +386,7 @@ jobs:
             component_options=(--maxWorkers=1 --testTimeout=15000 --reporter=verbose)
           fi
           pnpm test src/features/workbench/connection- src/features/workbench/baud-trial \
+            src/features/workbench/use-stream-row-window.test.ts \
             src/features/workbench/view-device.test.ts src/features/workbench/missing-port-guide.test.tsx \
             src/features/workbench/diagnostic-panel.test.tsx src/providers/host-controller.test.ts \
             src/features/workbench/device-library.test.tsx src/features/workbench/workspace-layout.test.tsx \

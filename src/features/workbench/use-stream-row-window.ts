@@ -281,7 +281,8 @@ export function useStreamRowWindow({
       !following &&
       previous &&
       (previous.measurementKey !== measurementKey ||
-        previous.viewportHeight !== height ||
+        // 短历史不维护虚拟窗口高度。按真实视口判断，避免把搜索跳转当作布局变化。
+        previous.viewportHeight !== log.clientHeight ||
         Math.abs(log.scrollTop - previous.scrollTop) <= 1)
     ) {
       let row = root.contains(previous.row) ? previous.row : undefined;
@@ -306,7 +307,7 @@ export function useStreamRowWindow({
         if (Math.abs(change) > 0.5) log.scrollTop += change;
         previous.scrollTop = log.scrollTop;
         previous.measurementKey = measurementKey;
-        previous.viewportHeight = height;
+        previous.viewportHeight = log.clientHeight;
       } else if (!previous.waiting) {
         const index = indexOfRow(previous.key);
         if (index >= 0) {

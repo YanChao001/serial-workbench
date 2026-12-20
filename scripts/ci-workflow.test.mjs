@@ -1906,6 +1906,7 @@ test("connection preflight checks reconnect identity and serializes components o
     /--lib device::serial::[^]*?--test-threads=1.*serial\.log/,
   );
   for (const file of [
+    "src/features/workbench/use-stream-row-window.test.ts",
     "src/features/workbench/missing-port-guide.test.tsx",
     "src/features/workbench/diagnostic-panel.test.tsx",
     "src/providers/host-controller.test.ts",
