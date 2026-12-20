@@ -410,6 +410,58 @@ async function openAlignment() {
   return fill;
 }
 
+it("keeps completed lanes out of continuations and commits navigation only on success", async () => {
+  const txAfter = "9007199254741450";
+  const first = { ...decoded, tx: { ...decoded.tx, nextTick: txAfter } };
+  const { access } = fixture(undefined, clock.channels, first);
+  const fill = await openAlignment();
+  fill("Clock ID", "host-1");
+  const next = screen.getByRole("button", { name: "Next segment" });
+  const previous = screen.getByRole("button", { name: "Previous segment" });
+  const reply = (data: unknown) =>
+    access.readFile.mockImplementationOnce(async ({ fileRef }) =>
+      file(fileRef, JSON.stringify(data)),
+    );
+  const tail = {
+    clock,
+    tx: {
+      events: [
+        {
+          ...decoded.tx.events[0],
+          startTick: txAfter,
+          endTick: "9007199254741650",
+        },
+      ],
+    },
+  };
+  reply({ clock, tx: decoded.tx });
+  fireEvent.click(next);
+  await screen.findByRole("alert");
+  expect(screen.getByText("Segment 1")).toBeVisible();
+  expect(screen.getByText("0x53")).toBeVisible();
+
+  reply(tail);
+  fireEvent.click(next);
+  await screen.findByText("Segment 2");
+  const sent = access.invoke.mock.calls.at(-1)![0].params;
+  expect(sent).toMatchObject({ tx: "top.tx", txAfter });
+  expect(sent).not.toHaveProperty("rx");
+  expect(screen.queryByText("0x53")).toBeNull();
+
+  reply(tail);
+  fireEvent.click(previous);
+  await screen.findByRole("alert");
+  expect(screen.getByText("Segment 2")).toBeVisible();
+  expect(screen.getByLabelText("Clock ID")).toHaveValue("host-1");
+  fireEvent.click(previous);
+  await screen.findByText("Segment 1");
+  expect(access.invoke.mock.calls.at(-1)![0].params).toEqual(
+    access.invoke.mock.calls[1]![0].params,
+  );
+  expect(screen.getByText("0x53")).toBeVisible();
+  expect(previous).toHaveAttribute("aria-disabled", "true");
+});
+
 function chooseEvent(name: string, option: RegExp) {
   const select = screen.getByRole("combobox", { name });
   select.focus();

@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from "react";
+import { useId, useState } from "react";
 import type { Target } from "@serial-workbench/contracts";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
@@ -21,9 +21,17 @@ import {
   type WaveformAccess,
   type WaveformActions,
   type WaveformClock,
+  type WaveformChannels,
   type WaveformInput,
   type WaveformPage,
 } from "./uart-waveform-model";
+
+// 仅保存游标和当时仍在解码的通道。回看时重解，不保留旧页面和采样位。
+type SegmentCursor = {
+  number: number;
+  channels: WaveformChannels;
+  previous?: SegmentCursor;
+};
 
 const parityOptions = ["none", "even", "odd", "mark", "space"] as const;
 const dataOptions = ["5", "6", "7", "8"] as const;
@@ -62,7 +70,10 @@ export function UartWaveformTool({
   const [clock, setClock] = useState<WaveformClock>();
   const [draft, setDraft] = useState(initialDraft);
   const [applied, setApplied] = useState(initialDraft);
-  const [page, setPage] = useState<WaveformPage>();
+  const [page, setPage] = useState<{
+    result: WaveformPage;
+    cursor: SegmentCursor;
+  }>();
   const [measurement, setMeasurement] =
     useState<ReturnType<typeof baudMeasurement>>();
   const [stage, setStage] = useState<
@@ -107,7 +118,22 @@ export function UartWaveformTool({
       label,
     })),
   ];
-  const result = dirty ? undefined : page;
+  const segment = dirty ? undefined : page;
+  const result = segment?.result;
+  const previous = segment?.cursor.previous;
+  const rxAfter = result?.rx?.nextTick;
+  const txAfter = result?.tx?.nextTick;
+  const next: SegmentCursor | undefined =
+    segment && (rxAfter || txAfter)
+      ? {
+          number: segment.cursor.number + 1,
+          previous: segment.cursor,
+          channels: {
+            ...(rxAfter && { rx, rxAfter }),
+            ...(txAfter && { tx, txAfter }),
+          },
+        }
+      : undefined;
   const uart = {
     baud: draft.baud,
     dataBits: Number(draft.dataBits),
@@ -197,17 +223,11 @@ export function UartWaveformTool({
     });
   }
 
-  function decode(event?: FormEvent<HTMLFormElement>) {
-    event?.preventDefault();
-    if (!capture || !input || !clock || !canDecode) return;
-    const rxAfter = event ? undefined : result?.rx?.nextTick;
-    const txAfter = event ? undefined : result?.tx?.nextTick;
-    const receive = event || rxAfter ? rx : undefined;
-    const transmit = event || txAfter ? tx : undefined;
-    if (!receive && !transmit) return;
+  function decode(cursor: SegmentCursor | undefined) {
+    if (!cursor || !capture || !input || !clock || !canDecode) return;
     void action.run(async (signal) => {
       setStage("decode");
-      const next = waveformPage(
+      const decoded = waveformPage(
         await callWaveform(
           access,
           target,
@@ -215,22 +235,31 @@ export function UartWaveformTool({
           actions.decode,
           {
             ...input,
-            ...(receive && { rx: receive, ...(rxAfter && { rxAfter }) }),
-            ...(transmit && { tx: transmit, ...(txAfter && { txAfter }) }),
+            ...cursor.channels,
             uart,
           },
           signal,
         ),
         clock,
+        cursor.channels,
       );
       signal.throwIfAborted();
       setApplied(draft);
-      setPage(next);
+      setPage({ result: decoded, cursor });
     });
   }
 
   return (
-    <form className="min-w-0 space-y-4" onSubmit={decode}>
+    <form
+      className="min-w-0 space-y-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        decode({
+          number: 1,
+          channels: { ...(rx && { rx }), ...(tx && { tx }) },
+        });
+      }}
+    >
       <WorkbenchFileField
         label={t("workbench.uart.captureFile")}
         actionLabel={t("workbench.uart.choose")}
@@ -436,16 +465,30 @@ export function UartWaveformTool({
               tickDivisor: clock.tickDivisor,
             }}
           />
-          {(result.rx?.nextTick || result.tx?.nextTick) && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={action.busy}
-              onClick={() => decode()}
-            >
-              {t("workbench.uart.next")}
-            </Button>
+          {segment && (previous || next) && (
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                aria-disabled={action.busy || !previous}
+                onClick={() => decode(previous)}
+              >
+                {t("workbench.uart.previous")}
+              </Button>
+              <span role="status" className="text-sm tabular-nums">
+                {t("workbench.uart.segment", { count: segment.cursor.number })}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                aria-disabled={action.busy || !next}
+                onClick={() => decode(next)}
+              >
+                {t("workbench.uart.next")}
+              </Button>
+            </div>
           )}
         </>
       )}

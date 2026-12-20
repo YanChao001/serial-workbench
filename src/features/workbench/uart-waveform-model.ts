@@ -256,13 +256,34 @@ function waveformLane(value: unknown, clock: WaveformClock) {
   return { events, nextTick };
 }
 
-export function waveformPage(value: unknown, expected: WaveformClock) {
+export type WaveformChannels = {
+  rx?: string;
+  tx?: string;
+  rxAfter?: string;
+  txAfter?: string;
+};
+
+export function waveformPage(
+  value: unknown,
+  expected: WaveformClock,
+  requested: WaveformChannels,
+) {
   if (!isRecord(value)) invalid();
   const clock = waveformClock(value.clock);
   if (JSON.stringify(clock) !== JSON.stringify(expected)) invalid();
   const rx = waveformLane(value.rx, clock);
   const tx = waveformLane(value.tx, clock);
-  if (!rx && !tx) invalid();
+  // nextTick 指向下一段的首个事件。通道错配或重复旧页时保留原段。
+  if (
+    (!rx && !tx) ||
+    Boolean(rx) !== Boolean(requested.rx) ||
+    Boolean(tx) !== Boolean(requested.tx) ||
+    (requested.rxAfter !== undefined &&
+      rx?.events[0]?.startTick !== requested.rxAfter) ||
+    (requested.txAfter !== undefined &&
+      tx?.events[0]?.startTick !== requested.txAfter)
+  )
+    invalid();
   return { rx, tx };
 }
 

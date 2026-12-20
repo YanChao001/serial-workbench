@@ -2734,6 +2734,8 @@ export const zhCN = {
   "workbench.uart.onlyAnomalies": "仅列出本段异常",
   "workbench.uart.noAnomalies": "此通道在本段没有错误帧、BREAK 或毛刺。",
   "workbench.uart.noEvents": "此通道在当前范围内没有 UART 帧或线路事件。",
+  "workbench.uart.previous": "上一段",
+  "workbench.uart.segment": "第 {count} 段",
   "workbench.uart.next": "下一段",
   "workbench.uart.frame": "帧",
   "workbench.uart.glitch": "毛刺",
