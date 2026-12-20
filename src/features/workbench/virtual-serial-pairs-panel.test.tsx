@@ -113,6 +113,49 @@ it("clears the old pair when rechecking fails", async () => {
   expect(writeSystemClipboard).not.toHaveBeenCalled();
 });
 
+it("cancels selection on a declined leave or a late pair response", async () => {
+  const onChoose = vi.fn(() => true);
+  const beforeChoose = vi
+    .fn()
+    .mockResolvedValueOnce(false)
+    .mockResolvedValueOnce(true);
+  const directory = { canCreatePty: true, pairs: [pair] };
+  list.mockResolvedValueOnce(directory);
+  const view = render(
+    <VirtualSerialPairsPanel
+      generation="11"
+      onChoose={onChoose}
+      beforeChoose={beforeChoose}
+    />,
+  );
+  const choose = await screen.findByRole("button", {
+    name: en["virtualPairs.chooseEndpoint"].replace(
+      "{port}",
+      pair.endpoints[0],
+    ),
+  });
+  await act(async () => {
+    fireEvent.click(choose);
+  });
+  expect(list).toHaveBeenCalledTimes(1);
+  expect(onChoose).not.toHaveBeenCalled();
+  let finish!: (value: VirtualSerialPairs) => void;
+  list.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  await act(async () => {
+    fireEvent.click(choose);
+    fireEvent.click(choose);
+  });
+  expect(list).toHaveBeenCalledTimes(2);
+  view.unmount();
+  await act(async () => finish(directory));
+  expect(onChoose).not.toHaveBeenCalled();
+  expect(writeSystemClipboard).not.toHaveBeenCalled();
+});
+
 it("does not copy on a late read after leaving the panel", async () => {
   const view = panel();
   let finish!: (value: VirtualSerialPairs) => void;

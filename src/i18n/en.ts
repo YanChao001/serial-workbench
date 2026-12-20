@@ -1696,6 +1696,10 @@ export const en = {
   "virtualPairs.refresh": "Refresh virtual ports",
   "virtualPairs.release": "Release",
   "virtualPairs.releaseNamed": "Release the pair for {port}",
+  "virtualPairs.choose": "Select",
+  "virtualPairs.chooseEndpoint": "Select {port} in the connection bar",
+  "virtualPairs.unavailableEndpoint":
+    "This endpoint is unavailable in the current device list. Check Online and try again.",
   "virtualPairs.copyEndpoint": "Copy path {port}",
   "virtualPairs.endpointCopied": "Copied {port}",
   "virtualPairs.copyBoth": "Copy ports",
@@ -1711,7 +1715,7 @@ export const en = {
   "virtualPairs.pending":
     "The operation is still running. Refresh to check the result.",
   "virtualPairs.changed":
-    "The port pair changed or stopped. Check the updated list. No paths were copied.",
+    "The port pair changed or stopped. Check the updated list and try again.",
   "virtualPairs.copied": "Both port paths copied.",
   "virtualPairs.windowsHelp":
     "For a local loopback test, open Virtual Echo from the connection bar. No COM driver is needed. To connect another app, use a COM pair provided by a trusted virtual port driver and refresh the Online tab.",

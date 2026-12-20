@@ -23,6 +23,7 @@ import { defaults } from "@serial-workbench/contracts";
 import type {
   ActivitySummary,
   DeviceDescriptor,
+  VirtualSerialPair,
   ObjectRef,
   SerialConfiguration,
   Operation,
@@ -98,6 +99,7 @@ import { builtinRfc2217ProviderId } from "../../../packages/plugin-sdk/examples/
 import { builtinTcpProviderId } from "../../../packages/plugin-sdk/examples/reference-transport/tcp-endpoint";
 import {
   transportFormFor,
+  virtualEndpoint,
   reopenTarget,
   matchesReopen,
   type ReopenTarget,
@@ -398,6 +400,7 @@ export type WorkbenchToolContext = {
   trackCapture: CaptureTracker;
   recentConnections: ReturnType<typeof useRecentConnections>;
   reviewDeviceBindingId?: string;
+  onChooseVirtualEndpoint?: (pair: VirtualSerialPair, side: number) => boolean;
   onDeviceRebound?: (selection: RebindParams) => void;
   selectedViewId?: string;
   workspaceChart?: WorkspaceDocument["views"][number]["chart"];
@@ -3488,6 +3491,57 @@ export function WorkspaceLayout({
         related.push(["inspectRecovery", t("workbench.tools.playback")]);
     }
   }
+  function chooseDevice(target: DeviceDescriptor, preset?: ConnectionPreset) {
+    focusRevision.current++;
+    setFollowing(false);
+    if (preset) {
+      const key = configurationDraftKeyFor(target.deviceId, preset);
+      setConnectionConfigurations((current) => {
+        if (!(key in current)) return current;
+        const next = { ...current };
+        delete next[key];
+        return next;
+      });
+    }
+    setDeviceChoice({
+      owner: choiceScope,
+      device: target,
+      preset,
+    });
+  }
+  // 串口对目录和设备目录分别更新，复核返回时只使用当前视图的在线设备。
+  const endpointDirectory = useRef<
+    | { scope: string; hostId: string; devices: readonly DeviceDescriptor[] }
+    | undefined
+  >(undefined);
+  const canChooseEndpoint =
+    dialog === "devices" &&
+    !disabled &&
+    !state.devicesStale &&
+    !isReplay &&
+    !isCapture &&
+    !isReplayPeer &&
+    opening === null &&
+    !!hostId;
+  endpointDirectory.current = canChooseEndpoint
+    ? { scope: choiceScope, hostId, devices: state.devices }
+    : undefined;
+  function chooseVirtualEndpoint(pair: VirtualSerialPair, side: number) {
+    const directory = endpointDirectory.current;
+    if (directory?.scope !== choiceScope) return false;
+    const target = virtualEndpoint(
+      directory.devices,
+      directory.hostId,
+      pair,
+      side,
+    );
+    const selector = deviceSelector(workbenchRoot.current);
+    if (!target || !selector) return false;
+    chooseDevice(target);
+    dialogTrigger.current = selector;
+    setDialog(null);
+    return true;
+  }
   async function inspectRelated(
     next: WorkbenchEntry,
     beforeReplace: () => Promise<boolean>,
@@ -3793,24 +3847,7 @@ export function WorkspaceLayout({
           connectionSession?.state === "open",
         )}
         toolsAvailable={draftsReady && !!renderTool}
-        onDeviceChange={(target, preset) => {
-          focusRevision.current++;
-          setFollowing(false);
-          if (preset) {
-            const key = configurationDraftKeyFor(target.deviceId, preset);
-            setConnectionConfigurations((current) => {
-              if (!(key in current)) return current;
-              const next = { ...current };
-              delete next[key];
-              return next;
-            });
-          }
-          setDeviceChoice({
-            owner: choiceScope,
-            device: target,
-            preset,
-          });
-        }}
+        onDeviceChange={chooseDevice}
         onTool={showDialog}
         onOpen={() => void open(deviceId)}
         openFailed={!!selectedOpenFailure}
@@ -4837,6 +4874,9 @@ export function WorkspaceLayout({
                 openPlayback: entry === "inspectRecovery",
                 recentConnections,
                 reviewDeviceBindingId,
+                onChooseVirtualEndpoint: canChooseEndpoint
+                  ? chooseVirtualEndpoint
+                  : undefined,
                 onDeviceRebound: selectedRebind
                   ? (selection) => {
                       if (

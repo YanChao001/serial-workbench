@@ -1560,6 +1560,10 @@ export const zhCN = {
   "virtualPairs.refresh": "刷新虚拟串口",
   "virtualPairs.release": "释放",
   "virtualPairs.releaseNamed": "释放 {port} 所在串口对",
+  "virtualPairs.choose": "选用",
+  "virtualPairs.chooseEndpoint": "在连接栏选用 {port}",
+  "virtualPairs.unavailableEndpoint":
+    "当前设备列表中没有可用的对应端口，请核对在线设备后重试。",
   "virtualPairs.copyEndpoint": "复制路径 {port}",
   "virtualPairs.endpointCopied": "已复制 {port}",
   "virtualPairs.copyBoth": "复制两端",
@@ -1571,7 +1575,7 @@ export const zhCN = {
   "virtualPairs.created": "已创建串口对。",
   "virtualPairs.released": "已释放串口对。",
   "virtualPairs.pending": "操作仍在执行。可刷新查看结果。",
-  "virtualPairs.changed": "串口对已变化或停止，未复制路径。请核对最新列表。",
+  "virtualPairs.changed": "串口对已变化或停止，请核对最新列表后重试。",
   "virtualPairs.copied": "已复制两端路径。",
   "virtualPairs.windowsHelp":
     "本机自测可在连接栏打开 Virtual Echo，无需 COM 驱动。与其他程序联调时，使用受信任的虚拟串口驱动提供的 COM 口对，再刷新「在线」列表。",
