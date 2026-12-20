@@ -419,6 +419,70 @@ function chooseEvent(name: string, option: RegExp) {
   fireEvent.keyDown(entry, { key: "Enter" });
 }
 
+it("locates snapshot events including both anchors without changing the calibration", async () => {
+  const { view, panel } = fixture();
+  view.rerender(panel("1", ["82", "162"]));
+  const fill = await openAlignment();
+  fill("Clock ID", "manual");
+  fill("Tick A", startTick);
+  fill("Serial ns A", "2");
+  fill("Tick B", endTick);
+  fill("Serial ns B", "162");
+  function pairSnapshot() {
+    fireEvent.click(
+      screen.getByRole("button", { name: "Snapshot session events" }),
+    );
+    chooseEvent("Serial ns A", /TX #2/);
+    chooseEvent("Serial ns B", /TX #4/);
+    expect(screen.getByLabelText("Locate session event")).not.toHaveTextContent(
+      "TX #",
+    );
+    expect(screen.queryByText(/Estimated tick/)).toBeNull();
+  }
+  function locate(event: RegExp, tick: string) {
+    chooseEvent("Locate session event", event);
+    const status = screen.getByText("Estimated tick " + tick, { exact: false });
+    expect(status).toHaveAttribute("role", "status");
+    expect(status).toBeVisible();
+    return status;
+  }
+  const save = vi.mocked(saveTextExport);
+  async function report() {
+    const button = screen.getByRole("button", {
+      name: en["workbench.uart.exportAlignment"],
+    });
+    expect(button).toBeEnabled();
+    save.mockResolvedValueOnce(null);
+    fireEvent.click(button);
+    await waitFor(() => expect(button).toBeEnabled());
+    return save.mock.lastCall![1];
+  }
+
+  pairSnapshot();
+  const original = await report();
+  expect(locate(/TX #2/, startTick)).toHaveTextContent("RX · 0x53");
+  const boundary = locate(/TX #4/, endTick);
+  expect(boundary).toHaveTextContent("TX · BREAK");
+  expect(boundary).not.toHaveTextContent("RX · 0x53");
+  locate(/TX #3/, String(BigInt(startTick) + 80n));
+  expect(screen.getByLabelText("Tick C")).toHaveValue("");
+  expect(screen.getByLabelText("Serial ns C")).not.toHaveTextContent("TX #3");
+  expect(await report()).toEqual(original);
+
+  pairSnapshot();
+  locate(/TX #2/, startTick);
+  fireEvent.click(screen.getByRole("button", { name: "Enter manually" }));
+  const manual = "Locate serial time (ns)";
+  expect(screen.getByLabelText(manual)).toHaveValue("");
+  expect(screen.queryByText(/Estimated tick/)).toBeNull();
+  fill(manual, "162");
+  expect(
+    screen.getByText("Estimated tick " + endTick, { exact: false }),
+  ).toBeVisible();
+  view.rerender(panel("2"));
+  expect(screen.queryByText(/Estimated tick/)).toBeNull();
+});
+
 it("checks an independent event without carrying it across snapshots or into manual input", async () => {
   const { view, panel } = fixture();
   // A = 2 ns, B = 162 ns. The middle tick estimates 82 ns, C was observed at 83 ns.

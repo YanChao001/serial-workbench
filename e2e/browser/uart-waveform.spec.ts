@@ -184,6 +184,32 @@ test("imports measured CSV and shows overlapping RX and TX on the same source ti
     ),
   ).toBeLessThanOrEqual(1);
 
+  const lookup = field("Locate serial time (ns)");
+  const location = dialog
+    .getByRole("status")
+    .filter({ hasText: "Estimated tick" });
+  await lookup.fill("9007199254961993");
+  await lookup.press("Enter");
+  await expect(lookup).toBeFocused();
+  await expect(location).toContainText("Estimated tick 500");
+  await expect(location).toContainText("RX · 0x10 · 404–578");
+  await expect(location).toContainText("TX · 0x7E · 500–674");
+  await expect(location).toBeInViewport({ ratio: 1 });
+  await expect(tx.locator('li[aria-current="true"]')).toContainText("500–674");
+  await page.screenshot({
+    path: test.info().outputPath("lookup.png"),
+    animations: "disabled",
+  });
+  await lookup.fill("9007199255048993");
+  await expect(location).toContainText("Estimated tick 674");
+  await expect(location).not.toContainText("500–674");
+  await lookup.fill("9007199255240994");
+  await expect(location).toHaveCount(0);
+  await expect(
+    dialog.getByText(en["workbench.uart.locateRange"]),
+  ).toBeVisible();
+  await expect(tx.locator('li[aria-current="true"]')).toHaveCount(0);
+  await lookup.fill("9007199254961993");
   const estimates = dialog.locator("summary").filter({ hasText: "host-1" });
   await txFrame.click();
   await tx
