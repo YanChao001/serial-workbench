@@ -2274,6 +2274,7 @@ export const en = {
   "workbench.firmware.operationId": "Operation ID",
   "workbench.firmware.tool": "Tool",
   "workbench.firmware.profile": "Package / recipe",
+  "workbench.firmware.confirmedUsbTarget": "Confirmed USB target",
   "workbench.firmware.confirmedUid": "Confirmed chip UID",
   "workbench.firmware.confirmedRange": "Confirmed erase range",
   "workbench.firmware.digest": "Firmware SHA-256",

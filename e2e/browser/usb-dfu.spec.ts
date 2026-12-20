@@ -393,20 +393,20 @@ for (const terminal of [
       await expect(choose).toHaveCount(0);
       await target.click();
       const shared = terminal !== "unknown";
+      const peer = page.getByRole("option", {
+        name: "0483:DF11 · 1-3.5 · 306E2D5E3137",
+      });
       await expect(page.getByRole("option")).toHaveCount(shared ? 2 : 1);
       if (shared) {
-        await page
-          .getByRole("option", { name: "0483:DF11 · 1-3.5 · 306E2D5E3137" })
-          .click();
+        await peer.click();
         await expect(
           panel.getByText(/1-3\.5 · (设备地址|Address) 14/),
         ).toBeVisible();
         if (terminal === "succeeded") await stageImage();
         await target.click();
       }
-      const board = page.getByRole("option", {
-        name: "0483:DF11 · 1-3.6 · 306E2D5E3137",
-      });
+      const usbTarget = "0483:DF11 · 1-3.6 · 306E2D5E3137";
+      const board = page.getByRole("option", { name: usbTarget });
       await board.click();
       if (terminal === "succeeded") {
         await expectFreshTarget();
@@ -423,7 +423,7 @@ for (const terminal of [
         await choose.click();
         await expect(choose).toBeDisabled();
         await target.click();
-        await page.getByRole("option", { name: /1-3\.5/ }).click();
+        await peer.click();
         await page.evaluate(() =>
           Reflect.get(window, "usbDfuFixture").releasePick(),
         );
@@ -528,7 +528,9 @@ for (const terminal of [
           panel.getByText("USB released. Device remains in DFU mode."),
         ).toHaveCount(0);
       }
-      await checkReadbackReceipt(panel, "usb-dfu-receipt", terminal);
+      const checkReceipt = () =>
+        checkReadbackReceipt(panel, "usb-dfu-receipt", terminal, { usbTarget });
+      await checkReceipt();
       if (terminal === "succeeded")
         await expect(
           panel.getByText("USB released. Device remains in DFU mode."),
@@ -541,6 +543,19 @@ for (const terminal of [
       await expect(target).toBeDisabled();
       await expect(choose).toHaveCount(0);
       await page.screenshot({ path: info.outputPath("dfu-receipt.png") });
+      if (terminal === "succeeded") {
+        await scan.click();
+        await target.click();
+        await peer.click();
+        await expect(target).toContainText("1-3.5");
+        await expect(target).toBeFocused();
+        await checkReceipt();
+        expect(
+          await page.evaluate(
+            () => Reflect.get(window, "usbDfuFixture").starts,
+          ),
+        ).toBe(1);
+      }
     },
   );
 }
