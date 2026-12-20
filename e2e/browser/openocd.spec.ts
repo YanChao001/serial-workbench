@@ -185,6 +185,8 @@ for (const terminal of [
                   });
                   return { ...chip, siliconUid: "00112233445566778899aabb" };
                 }
+                if (terminal === "failed" && data.inspections > 1)
+                  return { ...chip, siliconUid: "ffeeddccbbaa998877665544" };
                 return chip;
               }
               case "host_start_open_ocd":
@@ -445,7 +447,14 @@ for (const terminal of [
           panel.getByText("Probe revalidated. Start the chip manually."),
         ).toHaveCount(0);
       }
-      await checkReadbackReceipt(panel, "openocd-receipt", terminal);
+      const checkReceipt = () =>
+        checkReadbackReceipt(
+          panel,
+          "openocd-receipt",
+          terminal,
+          chip.siliconUid,
+        );
+      await checkReceipt();
       if (terminal === "succeeded")
         await expect(
           panel.getByText("Probe revalidated. Start the chip manually."),
@@ -456,6 +465,18 @@ for (const terminal of [
       await expect(choose).toHaveCount(0);
       await page.screenshot({ path: info.outputPath("openocd-receipt.png") });
 
+      if (terminal === "failed") {
+        await scan.click();
+        await selectProbe();
+        await expect(panel.getByText("ffeeddccbbaa998877665544")).toBeVisible();
+        await checkReceipt();
+        expect(
+          await page.evaluate(
+            () =>
+              (Reflect.get(window, "openOcdFixture") as Fixture).submissions,
+          ),
+        ).toEqual(requests);
+      }
       if (terminal !== "succeeded") return;
       await page.evaluate((id) => {
         (Reflect.get(window, "openOcdFixture") as Fixture).removedProbeId = id;

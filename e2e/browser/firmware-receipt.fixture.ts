@@ -4,6 +4,7 @@ export async function checkReadbackReceipt(
   panel: Locator,
   operationId: string,
   terminal: "succeeded" | "cancelled" | "failed" | "unknown",
+  confirmedUid?: string,
 ) {
   const zh = terminal === "cancelled";
   const details = panel.locator("details").filter({
@@ -24,6 +25,12 @@ export async function checkReadbackReceipt(
   await summary.press("Enter");
   await expect(summary).toBeFocused();
   await expect(value(zh ? "操作 ID" : "Operation ID")).toHaveText(operationId);
+  const uid = zh ? "确认的芯片 UID" : "Confirmed chip UID";
+  if (confirmedUid === undefined) await expect(field(uid)).toHaveCount(0);
+  else {
+    await expect(value(uid)).toBeVisible();
+    await expect(value(uid)).toHaveText(confirmedUid);
+  }
   const digest = value(zh ? "固件 SHA-256" : "Firmware SHA-256");
   await expect(digest).toBeVisible();
   await expect(digest).toHaveText("a".repeat(64));
