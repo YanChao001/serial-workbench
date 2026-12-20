@@ -313,8 +313,11 @@ mod desktop {
         let reserved = !binding.alt
             && matches!(
                 (binding.primary, binding.shift, binding.key.as_str()),
-                (true, false, "a" | "c" | "v" | "x" | "z" | "y" | "Enter")
-                    | (true, true, "z" | "v")
+                (
+                    true,
+                    false,
+                    "a" | "c" | "v" | "x" | "z" | "y" | "/" | "Enter"
+                ) | (true, true, "z" | "v")
                     | (false, true, "F10")
             );
         if !binding.is_valid() || reserved {
@@ -716,7 +719,7 @@ mod desktop {
                     shift,
                 })
             };
-            for key in ["a", "c", "v", "x", "z", "y", "Enter"] {
+            for key in ["a", "c", "v", "x", "z", "y", "/", "Enter"] {
                 assert!(parse(key, true, false, false).is_err(), "{key}");
                 assert!(parse(key, true, true, false).is_ok(), "{key}");
             }
@@ -724,6 +727,8 @@ mod desktop {
                 assert!(parse(key, true, false, true).is_err(), "{key}");
                 assert!(parse(key, true, true, true).is_ok(), "{key}");
             }
+            assert!(parse("/", true, false, true).is_ok());
+            assert!(parse("/", false, true, false).is_ok());
             assert!(parse("c", true, false, true).is_ok());
             assert!(parse("F10", false, false, true).is_err());
             assert!(parse("F10", true, false, true).is_ok());

@@ -5,6 +5,8 @@ import {
   isContextMenuShortcut,
   isEditingShortcut,
   matchesShortcut,
+  MIXED_COMMENT_SHORTCUT,
+  validShortcutBinding,
   shortcutClaimsKey,
   shortcutFromEvent,
   shortcutSearch,
@@ -63,6 +65,29 @@ describe("application shortcuts", () => {
         ),
       ).toBe(false);
   });
+  it.each([false, true])(
+    "keeps the primary slash readable but reserved for mixed comments (Mac %s)",
+    (mac) => {
+      const key = new KeyboardEvent("keydown", {
+        key: "/",
+        code: "Slash",
+        ctrlKey: !mac,
+        metaKey: mac,
+      });
+      const binding = shortcutFromEvent(key, mac)!;
+      expect(validShortcutBinding(binding)).toBe(true);
+      expect(matchesShortcut(key, MIXED_COMMENT_SHORTCUT, mac)).toBe(true);
+      expect(ariaShortcut(MIXED_COMMENT_SHORTCUT, mac)).toBe(
+        mac ? "Meta+/" : "Control+/",
+      );
+      expect(isEditingShortcut(binding)).toBe(true);
+      expect(isEditingShortcut({ ...binding, shift: true })).toBe(false);
+      expect(isEditingShortcut({ ...binding, alt: true })).toBe(false);
+      expect(isEditingShortcut({ ...binding, primary: false, alt: true })).toBe(
+        false,
+      );
+    },
+  );
   it("protects primary editing keys on macOS without blocking unrelated chords", () => {
     const copy = shortcutFromEvent(
       new KeyboardEvent("keydown", { key: "c", metaKey: true }),

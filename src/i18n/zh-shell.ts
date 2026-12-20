@@ -23,6 +23,8 @@ export const zhShell = {
   "commands.shortcutMenu": "上下文菜单",
   "commands.shortcutMenuScope":
     "会话标签和接收区。在接收区按 Enter，再用上下键选择记录。",
+  "commands.shortcutComment": "切换混合输入注释",
+  "commands.shortcutCommentScope": "发送编辑区的当前行或选中行",
   "commands.shortcutEditing": "文本编辑",
   "commands.shortcutSendContext": "发送编辑区的文本或 HEX 模式",
   "commands.shortcutEdit": "改键",

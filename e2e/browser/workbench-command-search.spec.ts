@@ -10,6 +10,49 @@ test.describe("native editing shortcuts", () => {
     test.use({ userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)" });
   }
 
+  test("legacy quick actions override leaves mixed input comments to the editor", async ({
+    page,
+  }) => {
+    await seedWorkbenchFixture(page, {
+      language: "en",
+      sidebarCollapsed: true,
+      shortcutOverrides: {
+        "command-palette": {
+          key: "/",
+          primary: true,
+          alt: false,
+          shift: false,
+        },
+      },
+    });
+    await page.goto("./#/");
+    await page.getByRole("button", { name: "Open Virtual serial" }).click();
+    const chord = "ControlOrMeta+Slash";
+    const sender = page.getByRole("region", { name: "Send", exact: true });
+    const draft = sender.getByRole("textbox", { name: "Send draft" });
+    await draft.fill("41");
+    await draft.press(chord);
+    await expect(draft).toBeFocused();
+    const palette = page.getByRole("dialog", { name: "Quick actions" });
+    await expect(palette).toBeHidden();
+    await sender.getByRole("button", { name: "Mixed input" }).click();
+    const mixed = page.getByRole("textbox", { name: "Mixed input" });
+    await mixed.fill("41\n42");
+    await mixed.press(chord);
+    await expect(mixed).toHaveValue("41\n/*42*/");
+    await expect(mixed).toBeFocused();
+    await mixed.press("Escape");
+    await expect(draft).toHaveValue("41");
+    await page
+      .getByRole("button", { name: "Quick actions", exact: true })
+      .first()
+      .press(chord);
+    await expect(palette.getByRole("combobox")).toBeFocused();
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+
   test("legacy quick actions override leaves select all in the send draft", async ({
     page,
   }) => {
