@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { shortcutAvailable, type AppCommand } from "@/commands/types";
 import {
   CONTEXT_MENU_SHORTCUT,
+  MIXED_COMMENT_SHORTCUT,
   isEditingShortcut,
   formatShortcut,
   isInitialShortcutPress,
@@ -130,6 +131,13 @@ export default function ShortcutReference({
       label: t("commands.shortcutSend"),
       key: formatShortcut(SEND_EDITOR_SHORTCUT),
       note: t("commands.shortcutSendContext"),
+      editable: false,
+    },
+    {
+      id: "mixed-comment",
+      label: t("commands.shortcutComment"),
+      key: formatShortcut(MIXED_COMMENT_SHORTCUT),
+      note: t("commands.shortcutCommentScope"),
       editable: false,
     },
     ...(globalSend
@@ -353,7 +361,11 @@ function ShortcutEditor({
     (globalSend || defaultShortcut?.allowInEditable) &&
     isEditingShortcut(draft)
   )
-    names.push(t("commands.shortcutEditing"));
+    names.push(
+      sameShortcut(draft, MIXED_COMMENT_SHORTCUT)
+        ? t("commands.shortcutComment")
+        : t("commands.shortcutEditing"),
+    );
   if (draft && globalConflict && sameShortcut(draft, globalConflict))
     names.push(t("commands.globalSend"));
   const conflict = names.join(" · ");

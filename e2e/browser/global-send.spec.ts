@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 import type { RpcRequest } from "@serial-workbench/contracts";
 import { session } from "../../src/features/workbench/test-fixtures";
+import { en } from "../../src/i18n/en";
+import { zhCN } from "../../src/i18n/zh-CN";
 import type { GlobalSendEvent } from "../../src/lib/generated/bindings";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
@@ -19,6 +21,51 @@ declare global {
       changeSystemBinding(trigger: string | null): void;
     };
   }
+}
+
+for (const [language, t, platform, modifier, key] of [
+  ["en", en, "Windows NT 10.0", "Control", "Ctrl+/"],
+  ["zh", zhCN, "Macintosh; Intel Mac OS X 10_15_7", "Meta", "⌘/"],
+] as const) {
+  test.describe(`mixed input shortcut on ${platform}`, () => {
+    test.use({ userAgent: `Mozilla/5.0 (${platform})` });
+    test("F1 rejects the comment shortcut for quick actions and global send", async ({
+      page,
+    }) => {
+      await seedWorkbenchFixture(page, { language });
+      await page.goto("./#/");
+      await expect(page.locator("textarea.workbench-draft")).toBeEditable();
+      await page.keyboard.press("F1");
+      const help = page.getByRole("dialog", { name: t["commands.shortcuts"] });
+      const label = t["commands.shortcutComment"];
+      const row = help.getByRole("listitem").filter({ hasText: label });
+      const search = help.getByRole("searchbox");
+      await search.fill(key);
+      await expect(help.getByRole("listitem")).toHaveCount(1);
+      await expect(row.locator("kbd")).toHaveText(key);
+      await expect(row.getByRole("button")).toHaveCount(0);
+      await row.screenshot({
+        path: test.info().outputPath("mixed-shortcut.png"),
+      });
+      await search.clear();
+      const save = help.getByRole("button", {
+        name: t["common.save"],
+        exact: true,
+      });
+      for (const command of [t["commands.open"], t["commands.globalSend"]]) {
+        const name = t["commands.shortcutChange"].replace("{name}", command);
+        await help.getByRole("button", { name, exact: true }).click();
+        const capture = help.getByRole("textbox", { name, exact: true });
+        await capture.press(modifier + "+Slash");
+        await expect(capture).toHaveValue(key);
+        await expect(help.getByRole("status")).toContainText(label);
+        await expect(save).toBeDisabled();
+        await capture.press(modifier + "+Shift+Slash");
+        await expect(save).toBeEnabled();
+        await help.getByRole("button", { name: t["common.cancel"] }).click();
+      }
+    });
+  });
 }
 
 test("desktop global send keeps the registered key on conflict and follows authorized live targets", async ({
@@ -524,6 +571,6 @@ test("browser shortcuts do not expose system registration", async ({
     .focus();
   await page.keyboard.press("F1");
   const dialog = page.getByRole("dialog", { name: "快捷键速查" });
-  await expect(dialog.getByText("发送草稿")).toBeVisible();
+  await expect(dialog.getByText("发送草稿", { exact: true })).toBeVisible();
   await expect(dialog.getByText("全局发送热键")).toHaveCount(0);
 });

@@ -23,11 +23,19 @@ export function isContextMenuShortcut(event: KeyboardEvent) {
   );
 }
 
+export const MIXED_COMMENT_SHORTCUT: Shortcut = {
+  key: "/",
+  primary: true,
+  allowInEditable: true,
+};
+
 export function isEditingShortcut({ primary, alt, shift, key }: Shortcut) {
   if (!primary || alt) return false;
-  return (shift ? ["z", "v"] : ["a", "c", "v", "x", "z", "y"]).includes(
-    key.toLowerCase(),
-  );
+  return (
+    shift
+      ? ["z", "v"]
+      : ["a", "c", "v", "x", "z", "y", MIXED_COMMENT_SHORTCUT.key]
+  ).includes(key.toLowerCase());
 }
 
 export const SEND_EDITOR_SHORTCUT: Shortcut = {

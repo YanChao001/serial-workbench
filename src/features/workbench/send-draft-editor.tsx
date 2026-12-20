@@ -8,7 +8,9 @@ import {
 } from "react";
 import { cn } from "cn";
 import {
+  ariaShortcut,
   matchesShortcut,
+  MIXED_COMMENT_SHORTCUT,
   REDO_EDIT_ALTERNATE,
   REDO_EDIT_SHORTCUT,
   UNDO_EDIT_SHORTCUT,
@@ -17,7 +19,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { CLIENT_DRAFT_MAX_BYTES } from "@/lib/client-settings";
-import { isMacOS } from "@/lib/platform";
 import {
   editMultilineDraft,
   indentSendDraft,
@@ -30,7 +31,6 @@ import {
 
 const INDENT: Shortcut = { key: "]", primary: true, allowInEditable: true };
 const OUTDENT: Shortcut = { key: "[", primary: true, allowInEditable: true };
-const COMMENT: Shortcut = { key: "/", primary: true, allowInEditable: true };
 
 const FALLBACK_HISTORY = 24;
 
@@ -317,9 +317,9 @@ export function SendDraftEditor({
           wrap={softWrap ? "soft" : "off"}
           aria-keyshortcuts={[
             props["aria-keyshortcuts"],
-            ["]", "[", ...(grammar === "mixed" ? ["/"] : [])]
-              .map((key) => (isMacOS() ? "Meta+" : "Control+") + key)
-              .join(" "),
+            ariaShortcut(INDENT),
+            ariaShortcut(OUTDENT),
+            grammar === "mixed" && ariaShortcut(MIXED_COMMENT_SHORTCUT),
           ]
             .filter(Boolean)
             .join(" ")}
@@ -339,7 +339,10 @@ export function SendDraftEditor({
             } else if (matchesShortcut(key, OUTDENT)) {
               event.preventDefault();
               perform("outdent");
-            } else if (grammar === "mixed" && matchesShortcut(key, COMMENT)) {
+            } else if (
+              grammar === "mixed" &&
+              matchesShortcut(key, MIXED_COMMENT_SHORTCUT)
+            ) {
               event.preventDefault();
               perform("comment");
             } else if (

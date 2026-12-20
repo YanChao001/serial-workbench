@@ -27,6 +27,9 @@ export const enShell = {
   "commands.shortcutMenu": "Context menu",
   "commands.shortcutMenuScope":
     "Session tabs and receive data. In the log, press Enter and use Up or Down to choose a record.",
+  "commands.shortcutComment": "Toggle mixed input comments",
+  "commands.shortcutCommentScope":
+    "Current line or selection in the send editor",
   "commands.shortcutEditing": "Text editing",
   "commands.shortcutSendContext": "Send editor in Text or HEX mode",
   "commands.shortcutEdit": "Change",
