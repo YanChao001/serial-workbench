@@ -80,7 +80,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PluginMarket } from "@/features/plugins/plugin-market";
 import { usePluginMarketSearch } from "@/features/plugins/use-plugin-market-search";
-import { PermissionReview } from "@/features/plugins/permission-details";
+import { PluginConfirmation } from "@/features/plugins/plugin-confirmation";
 import { PackageDetails } from "@/features/plugins/package-details";
 import { SourceForm } from "@/features/plugins/source-form";
 import {
@@ -1021,57 +1021,20 @@ const PluginManager = memo(function PluginManager({
         }}
       >
         {confirmation ? (
-          <DialogContent className="sm:max-w-md">
-            <DialogHeader>
-              <DialogTitle>{t(confirmation.label)}</DialogTitle>
-              <div className="space-y-1">
-                <p className="wrap-anywhere text-sm font-medium">
-                  {confirmation.identity}
-                </p>
-                {confirmation.intent.kind === "approveSource" ||
-                confirmation.intent.kind === "revokeSource" ? (
-                  <p className="text-xs text-muted-foreground">
-                    {t("plugins.keyFingerprint")}
-                    <code
-                      dir="ltr"
-                      className="mt-1 block select-all break-all text-foreground"
-                    >
-                      {confirmation.intent.params.publicKeySha256}
-                    </code>
-                  </p>
-                ) : null}
-                {confirmation.source ? (
-                  <p className="wrap-anywhere text-xs text-muted-foreground">
-                    {confirmation.source}
-                  </p>
-                ) : null}
-              </div>
-              <DialogDescription>
-                {t(confirmation.description)}
-              </DialogDescription>
-            </DialogHeader>
-            {confirmation.permissions ? (
-              <PermissionReview permissions={confirmation.permissions} />
-            ) : null}
-            <DialogFooter>
-              <DialogCancel>{t("common.cancel")}</DialogCancel>
-              <Button
-                variant={
-                  confirmation.intent.kind === "uninstall"
-                    ? "destructive"
-                    : "default"
-                }
-                disabled={blocked}
-                onClick={() => {
-                  const intent = confirmation.intent;
-                  setConfirmation(null);
-                  void run(async () => intent);
-                }}
-              >
-                {t(confirmation.label)}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
+          <PluginConfirmation
+            key={
+              confirmation.intent.kind === "confirmExecutionTrust"
+                ? confirmation.intent.params.archiveSha256
+                : confirmation.intent.kind
+            }
+            confirmation={confirmation}
+            blocked={blocked}
+            onConfirm={() => {
+              const intent = confirmation.intent;
+              setConfirmation(null);
+              void run(async () => intent);
+            }}
+          />
         ) : null}
       </Dialog>
     </div>

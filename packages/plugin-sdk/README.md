@@ -183,7 +183,7 @@ pnpm plugin-sdk:pack .cache/http-demo .cache/http-demo.zip
 
 工具读取 `manifest.json`、后台入口、Web UI 入口、声明的许可、单文件依赖、平台资源与主题。HTML 引用的脚本、样式等需逐个追加，例如 `pnpm plugin-sdk:pack stage chart.zip ui/view.js ui/chart.css`。使用相对暂存目录的路径和 `/`，目录依赖请先打包为单文件。未列出的文件不会加入，链接和已有输出会被拒绝。
 
-命令生成 `integrity.json` 并输出整个 ZIP 的 SHA-256。安装时选择本地来源，核对摘要后确认执行并启用。Host 仍会检查权限、清单语义与签名要求，本地包不能替代受信来源。
+命令生成 `integrity.json` 并输出整个 ZIP 的 SHA-256。以本地来源安装后，在「信任此插件 → 核对归档 SHA-256」中粘贴该摘要，比对已安装归档并核对权限，再决定是否信任并启用。Host 仍会检查权限、清单语义与签名要求，本地包不能替代受信来源。
 
 ### 参考插件
 

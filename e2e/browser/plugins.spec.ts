@@ -1787,6 +1787,84 @@ test("an active bundled plugin shows its product source without a user key", asy
   ).toBeVisible();
 });
 
+test("narrow plugin trust checks the expected archive digest before explicit approval", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 410, height: 580 });
+  await seedWorkbenchFixture(page, {
+    language: "zh",
+    plugin: { ...terminalPlugin(), initiallyInstalled: true },
+  });
+  await page.goto("./#/plugins");
+  await page.getByRole("button", { name: /Serial Monitor/ }).press("Enter");
+  const details = page.getByRole("dialog", { name: "Serial Monitor" });
+  const approve = { name: "信任此插件", exact: true };
+  const open = details.getByRole("button", approve);
+  const trust = page.getByRole("dialog", approve);
+  const confirm = trust.getByRole("button", approve);
+  const expected = trust.getByRole("textbox", {
+    name: "预期归档 SHA-256（可选）",
+    exact: true,
+  });
+  const alert = trust.getByRole("alert");
+  const compare = trust
+    .locator("summary")
+    .filter({ hasText: "核对归档 SHA-256" });
+  await expect(open).toBeEnabled();
+  await open.focus();
+  await expect(open).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(trust).toBeVisible();
+  await expect(expected).toHaveCount(0);
+  await compare.press("Enter");
+  await expect(trust.getByText(archiveSha256, { exact: true })).toBeVisible();
+  await expect(confirm).toBeEnabled();
+  for (const value of ["a".repeat(63), "g".repeat(64), "c".repeat(64)]) {
+    await expected.fill(value);
+    await expect(alert).toBeVisible();
+    await expect(confirm).toBeDisabled();
+  }
+  await expect(trust).not.toContainText(publicKeySha256);
+  await expect(trust).not.toContainText(terminalManifest.id);
+  expect(
+    await trust.evaluate((node) => node.scrollWidth - node.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await trust.screenshot({ path: info.outputPath("plugin-trust-digest.png") });
+  await compare.press("Space");
+  await expect(expected).toHaveCount(0);
+  await expect(alert).toBeVisible();
+  await expect(confirm).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(trust).toBeHidden();
+  await expect(open).toBeFocused();
+  await page.keyboard.press("Enter");
+  await compare.press("Enter");
+  await expect(expected).toHaveValue("");
+  await expect(alert).toHaveCount(0);
+  await expect(confirm).toBeEnabled();
+  await expected.fill(`  ${archiveSha256.toUpperCase()}  `);
+  await expect(alert).toHaveCount(0);
+  await expect(confirm).toBeEnabled();
+  const intents = () =>
+    page.evaluate(() => window.workbenchFixture.pluginIntents);
+  expect(await intents()).toEqual([]);
+  await confirm.press("Enter");
+  await expect(trust).toBeHidden();
+  await expect(
+    details.getByRole("button", { name: "启用", exact: true }),
+  ).toBeEnabled();
+  expect(await intents()).toEqual([
+    {
+      kind: "confirmExecutionTrust",
+      expectedRevision: "1",
+      params: { id: terminalManifest.id, archiveSha256 },
+    },
+  ]);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.invocations),
+  ).toEqual([]);
+});
+
 test("install, trust and enable a plugin without exposing internal identifiers", async ({
   page,
 }, testInfo) => {
@@ -1825,6 +1903,9 @@ test("install, trust and enable a plugin without exposing internal identifiers",
     .getByRole("button", { name: "Trust this plugin", exact: true })
     .click();
   const trust = page.getByRole("dialog", { name: "Trust this plugin" });
+  await expect(
+    trust.locator("summary").filter({ hasText: "Compare archive SHA-256" }),
+  ).toBeVisible();
   await expect(trust.getByText("Read serial data")).toBeVisible();
   await expect(
     trust.getByText(/access files and the network and start programs/),
