@@ -1314,6 +1314,112 @@ async function checkPermissionDetails(
   await expect(details.locator("code")).toHaveCount(0);
 }
 
+async function openUninstall(page: Page, name: RegExp) {
+  await page.goto("./#/plugins");
+  await page.getByRole("button", { name }).click();
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Uninstall" }).click();
+  const confirm = page.getByRole("dialog", { name: "Uninstall" });
+  await expect(confirm).toBeVisible();
+  return confirm.getByRole("button", { name: "Uninstall" });
+}
+
+async function expectUninstallClosed(page: Page) {
+  await expect(page.getByRole("dialog", { includeHidden: true })).toHaveCount(
+    0,
+  );
+  await expect(
+    page.getByRole("searchbox", { name: "Search plugins" }),
+  ).toBeFocused();
+}
+
+test("archive replacement closes the stale plugin details and uninstall confirmation", async ({
+  page,
+}) => {
+  const plugin = terminalPlugin();
+  const { manifest, verifiedSource } = plugin.installation;
+  await seedWorkbenchFixture(page, {
+    plugin: {
+      ...plugin,
+      initiallyInstalled: true,
+      installation: {
+        ...plugin.installation,
+        enabled: true,
+        executionTrust: {
+          archiveSha256,
+          verifiedSource,
+          permissions: manifest.permissions,
+        },
+      },
+    },
+    language: "en",
+  });
+  await openUninstall(page, /Serial Monitor/);
+  const { id, version } = manifest;
+  await page.evaluate(
+    (replacement) => {
+      window.workbenchFixture.setExtensionQueryReply("node.packages.list", {
+        kind: "node_packages",
+        value: { revision: "2", packages: [replacement] },
+      });
+      window.workbenchFixture.revokePluginExternally();
+    },
+    {
+      id,
+      version,
+      displayName: "Replacement",
+      archiveSha256: "d".repeat(64),
+      enabled: false,
+      sourceVerified: true,
+      executionApproved: false,
+    },
+  );
+  await expectUninstallClosed(page);
+  await expect(page.getByRole("button", { name: /Replacement/ })).toBeVisible();
+  await expect(
+    page.getByText(
+      "The plugin or connection changed. Select the plugin again.",
+    ),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.pluginIntents),
+  ).toEqual([]);
+});
+
+test("successful uninstall returns focus to plugin search without a stale selection warning", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    plugin: { ...terminalPlugin(), initiallyInstalled: true },
+  });
+  const confirm = await openUninstall(page, /Serial Monitor/);
+  await confirm.press("Enter");
+  await expect(page.getByText("No plugins installed yet")).toBeVisible();
+  await expectUninstallClosed(page);
+  await page.evaluate(() =>
+    window.workbenchFixture.reinstallPluginExternally(),
+  );
+  await expect(
+    page.getByRole("button", { name: /Serial Monitor/ }),
+  ).toBeVisible();
+  await expectUninstallClosed(page);
+  await expect(
+    page.getByText(
+      "The plugin or connection changed. Select the plugin again.",
+    ),
+  ).toHaveCount(0);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.pluginIntents),
+  ).toEqual([
+    {
+      kind: "uninstall",
+      expectedRevision: "1",
+      params: { id: terminalManifest.id, archiveSha256 },
+    },
+  ]);
+});
+
 for (const reason of ["busy", "loaded"] as const)
   test(`${reason} uninstall keeps the plugin and offers recovery without repeating the operation`, async ({
     page,
@@ -1326,14 +1432,8 @@ for (const reason of ["busy", "loaded"] as const)
         uninstallBusy: reason,
       },
     });
-    await page.goto("./#/plugins");
-    await page.getByRole("button", { name: /Serial Monitor/ }).click();
-    await page.getByRole("button", { name: "More actions" }).click();
-    await page.getByRole("menuitem", { name: "Uninstall" }).click();
-    await page
-      .getByRole("dialog", { name: "Uninstall" })
-      .getByRole("button", { name: "Uninstall" })
-      .click();
+    const confirm = await openUninstall(page, /Serial Monitor/);
+    await confirm.click();
     await expect(
       page.locator("[data-sonner-toast]").filter({
         hasText:

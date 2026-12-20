@@ -214,6 +214,7 @@ export type WorkbenchFixture = {
   hostQueries: string[];
   pluginIntents: LocalNodeIntent[];
   revokePluginExternally: () => void;
+  reinstallPluginExternally: () => void;
   marketReads: NodeMarketSearchParams[];
   marketCancels: string[];
   finishMarketPage?: () => void;
@@ -1433,6 +1434,12 @@ export async function seedWorkbenchFixture(
       }
       return delivered;
     }
+    function notifyPluginChange() {
+      pluginRevision++;
+      const catalog = hostQueryResults["catalog.list"].value;
+      catalog.catalogVersion = String(Number(catalog.catalogVersion) + 1);
+      catalogChanged();
+    }
     function catalogChanged() {
       for (const id of catalogListeners)
         callbacks.get(id)?.({
@@ -1801,15 +1808,18 @@ export async function seedWorkbenchFixture(
       otherWindowRequests: [],
       hostQueries: [],
       pluginIntents: [],
+      reinstallPluginExternally() {
+        if (!plugin || pluginSummary)
+          throw new Error("Expected an uninstalled package");
+        pluginSummary = summarizePlugin(plugin.installation);
+        notifyPluginChange();
+      },
       revokePluginExternally() {
         if (!pluginSummary?.enabled)
           throw new Error("Expected an enabled plugin");
         pluginSummary.enabled = false;
         pluginSummary.executionApproved = false;
-        pluginRevision++;
-        const catalog = hostQueryResults["catalog.list"].value;
-        catalog.catalogVersion = String(Number(catalog.catalogVersion) + 1);
-        catalogChanged();
+        notifyPluginChange();
       },
       setExtensionQueryReply: (actionId, reply) => {
         extensionQueryResults[actionId] = reply;
@@ -3088,6 +3098,11 @@ export async function seedWorkbenchFixture(
                   intent.params.archiveSha256 !== archiveSha256
                 )
                   throw new Error("Unexpected plugin archive");
+                if (
+                  intent.kind === "uninstall" &&
+                  intent.params.id !== pluginSummary.id
+                )
+                  throw new Error("Unexpected uninstall target");
                 if (intent.kind === "confirmExecutionTrust")
                   pluginSummary.executionApproved = true;
                 if (intent.kind === "setEnabled")
@@ -3113,6 +3128,7 @@ export async function seedWorkbenchFixture(
                   (item) => item.actionId === action.actionId,
                 );
                 const available =
+                  intent.kind !== "uninstall" &&
                   pluginSummary.enabled &&
                   pluginSummary.executionApproved &&
                   pluginSummary.sourceVerified;
@@ -3128,6 +3144,20 @@ export async function seedWorkbenchFixture(
               const revision = String(++pluginRevision);
               const operationId = "fixture-plugin-operation-" + revision;
               const hostId = sentOperation.executionHostId;
+              const result: Operation["result"] =
+                intent.kind === "uninstall"
+                  ? {
+                      kind: "node_package_uninstalled",
+                      value: { revision, ...intent.params },
+                    }
+                  : {
+                      kind:
+                        intent.kind === "install"
+                          ? "node_package_installed"
+                          : "node_package_changed",
+                      value: { revision, package: pluginSummary },
+                    };
+              if (intent.kind === "uninstall") pluginSummary = undefined;
               return {
                 ...sentOperation,
                 state: "succeeded",
@@ -3135,13 +3165,7 @@ export async function seedWorkbenchFixture(
                 rootOperationId: operationId,
                 actionId: "node.packages." + intent.kind,
                 target: { kind: "host", hostId, id: hostId },
-                result: {
-                  kind:
-                    intent.kind === "install"
-                      ? "node_package_installed"
-                      : "node_package_changed",
-                  value: { revision, package: pluginSummary },
-                },
+                result,
               };
             }
             case "host_apply_document_intent": {
