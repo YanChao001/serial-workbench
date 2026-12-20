@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 import { expect, type Page } from "@playwright/test";
 import { catalog, clientDefaults, defaults } from "./json-fixtures";
+import { desktopStatusFixture } from "./desktop-status.fixture";
 import { TX_MAX_BYTES } from "../../packages/contracts/src/generated/types";
 import type {
   ActionSpec,
@@ -48,7 +49,6 @@ import type {
   ClientStateSnapshot,
   ClientWindowState,
   DesktopAttachment,
-  DesktopStatus,
   DiagnosticsReport,
   HostSettingsEffectsReceipt,
   LocalNodeIntent,
@@ -611,12 +611,7 @@ export async function seedWorkbenchFixture(
     };
   },
 ) {
-  const desktopStatus: DesktopStatus = {
-    trayAvailable: true,
-    secondaryOpen: false,
-    autostartSupported: true,
-    runInBackground: false,
-  };
+  const desktopStatus = desktopStatusFixture();
   const viewport = page.viewportSize();
   const geometry: WindowGeometry = {
     width: viewport?.width ?? 1120,

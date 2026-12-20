@@ -4,6 +4,7 @@ import {
   startDesktopInstall,
 } from "../update-workbench-navigation";
 import { defaults, clientDefaults } from "./json-fixtures";
+import { desktopStatusFixture } from "./desktop-status.fixture";
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { en } from "../../src/i18n/en";
@@ -20,7 +21,6 @@ import type {
   ClientStateSnapshot,
   ClientWindowState,
   DesktopAttachment,
-  DesktopStatus,
   DiagnosticsReport,
   HostSettingsEffectsReceipt,
   RecoveryStatus,
@@ -144,12 +144,7 @@ async function seedUpdateFixture(
     status,
     error: null,
   };
-  const desktopStatus: DesktopStatus = {
-    trayAvailable: true,
-    secondaryOpen: false,
-    autostartSupported: true,
-    runInBackground: false,
-  };
+  const desktopStatus = desktopStatusFixture();
   const diagnostics: DiagnosticsReport = {
     formatVersion: "0.1",
     collectedAt: "2026-10-28T00:00:00Z",

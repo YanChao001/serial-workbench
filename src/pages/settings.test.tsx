@@ -165,6 +165,7 @@ describe("设置页", () => {
     });
     vi.mocked(desktop.getDesktopStatus).mockResolvedValue({
       autostartSupported: true,
+      notificationSound: "Default",
       trayAvailable: true,
       secondaryOpen: false,
       runInBackground: false,

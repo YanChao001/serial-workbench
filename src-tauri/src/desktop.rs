@@ -139,6 +139,7 @@ pub fn refresh_tray(app: &tauri::AppHandle) -> NativeResult<()> {
 #[serde(rename_all = "camelCase")]
 pub struct DesktopStatus {
     pub tray_available: bool,
+    pub notification_sound: &'static str,
     pub secondary_open: bool,
     pub autostart_supported: bool,
     pub run_in_background: bool,
@@ -333,6 +334,7 @@ pub fn persist_secondary_closed(app: &tauri::AppHandle) {
 
 pub fn status(app: &tauri::AppHandle) -> DesktopStatus {
     DesktopStatus {
+        notification_sound: NOTIFICATION_SOUND,
         tray_available: app
             .state::<DesktopState>()
             .tray_available
@@ -370,6 +372,15 @@ fn alert_suppression(
         None
     })
 }
+
+// 设置页自检和后台规则共用同一系统提示音，不改变系统音量或勿扰策略。
+pub(crate) const NOTIFICATION_SOUND: &str = if cfg!(windows) {
+    "Default"
+} else if cfg!(target_os = "macos") {
+    "NSUserNotificationDefaultSoundName"
+} else {
+    "message-new-instant"
+};
 
 pub(crate) fn present_background_rule_alert(
     window: &tauri::WebviewWindow,
@@ -412,14 +423,10 @@ pub(crate) fn present_background_rule_alert(
     if permission != tauri::plugin::PermissionState::Granted {
         return Ok(BackgroundAlertResult::PermissionRequired);
     }
-    let sound = if cfg!(windows) {
-        "Default"
-    } else if cfg!(target_os = "macos") {
-        "NSUserNotificationDefaultSoundName"
-    } else {
-        "message-new-instant"
-    };
-    let notification = notification.builder().body(message).sound(sound);
+    let notification = notification
+        .builder()
+        .body(message)
+        .sound(NOTIFICATION_SOUND);
     if !app
         .state::<crate::host_bridge::DesktopHostBridge>()
         .bind_window(window)

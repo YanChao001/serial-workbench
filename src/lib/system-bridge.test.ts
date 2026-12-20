@@ -24,9 +24,9 @@ afterEach(() => {
 describe("notification permission and subscriptions", () => {
   it("does not request permission or send when a background call lacks authorization", async () => {
     desktop();
-    await expect(sendSystemNotification("Demo", "Body", false)).resolves.toBe(
-      false,
-    );
+    await expect(
+      sendSystemNotification("Demo", "Body", { requestPermission: false }),
+    ).resolves.toBe(false);
     expect(plugins.requestPermission).not.toHaveBeenCalled();
     expect(plugins.sendNotification).not.toHaveBeenCalled();
   });
@@ -48,7 +48,10 @@ describe("notification permission and subscriptions", () => {
         });
       }
       await expect(
-        sendSystemNotification("Demo", "Body", true, controller.signal),
+        sendSystemNotification("Demo", "Body", {
+          signal: controller.signal,
+          sound: "Default",
+        }),
       ).rejects.toMatchObject({ name: "AbortError" });
       expect(plugins.requestPermission).toHaveBeenCalledTimes(
         phase === "checking" ? 0 : 1,
@@ -62,14 +65,17 @@ describe("notification permission and subscriptions", () => {
     async (permission) => {
       desktop();
       plugins.requestPermission.mockResolvedValue(permission);
-      await expect(sendSystemNotification("Demo", "Body", true)).resolves.toBe(
-        permission === "granted",
-      );
+      await expect(
+        sendSystemNotification("Demo", "Body", {
+          sound: "message-new-instant",
+        }),
+      ).resolves.toBe(permission === "granted");
       expect(plugins.requestPermission).toHaveBeenCalledOnce();
       if (permission === "granted")
         expect(plugins.sendNotification).toHaveBeenCalledWith({
           title: "Demo",
           body: "Body",
+          sound: "message-new-instant",
         });
       else expect(plugins.sendNotification).not.toHaveBeenCalled();
     },
@@ -78,9 +84,9 @@ describe("notification permission and subscriptions", () => {
   it("uses an existing grant without another prompt and returns subscription cleanup", async () => {
     desktop();
     plugins.isPermissionGranted.mockResolvedValue(true);
-    await expect(sendSystemNotification("Demo", "Body", false)).resolves.toBe(
-      true,
-    );
+    await expect(
+      sendSystemNotification("Demo", "Body", { requestPermission: false }),
+    ).resolves.toBe(true);
     expect(plugins.requestPermission).not.toHaveBeenCalled();
     expect(plugins.sendNotification).toHaveBeenCalledOnce();
     const unregister = vi.fn().mockResolvedValue(undefined);

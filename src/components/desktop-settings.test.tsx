@@ -50,6 +50,7 @@ describe("desktop controls", () => {
     preferences.runInBackground = false;
     vi.mocked(native.getDesktopStatus).mockResolvedValue({
       autostartSupported: true,
+      notificationSound: "Default",
       trayAvailable: true,
       secondaryOpen: false,
       runInBackground: false,
@@ -81,6 +82,11 @@ describe("desktop controls", () => {
     const button = screen.getByRole("button", {
       name: "Send test notification",
     });
+    await waitFor(() =>
+      expect(
+        screen.getByRole("switch", { name: "Launch at login" }),
+      ).toBeEnabled(),
+    );
     expect(send).not.toHaveBeenCalled();
     button.focus();
     fireEvent.click(button);
@@ -91,8 +97,7 @@ describe("desktop controls", () => {
     expect(send).toHaveBeenCalledWith(
       "Serial Workbench",
       "This is a test notification.",
-      true,
-      expect.any(AbortSignal),
+      { sound: "Default", signal: expect.any(AbortSignal) },
     );
     await waitFor(() =>
       expect(
@@ -119,6 +124,26 @@ describe("desktop controls", () => {
     expect(send).toHaveBeenCalledTimes(2);
     expect(update).not.toHaveBeenCalled();
   });
+  it("does not send if the desktop sound arrives after leaving settings", async () => {
+    const pending =
+      deferred<Awaited<ReturnType<typeof native.getDesktopStatus>>>();
+    vi.mocked(native.getDesktopStatus).mockReturnValue(pending.promise);
+    const view = render(<DesktopSettings />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Send test notification" }),
+    );
+    view.unmount();
+    await act(async () =>
+      pending.resolve({
+        notificationSound: "NSUserNotificationDefaultSoundName",
+        trayAvailable: true,
+        secondaryOpen: false,
+        autostartSupported: false,
+        runInBackground: false,
+      }),
+    );
+    expect(native.sendSystemNotification).not.toHaveBeenCalled();
+  });
   it("reports a notification error but ignores the result of a retry after navigation", async () => {
     const result = deferred<boolean>();
     const send = vi.mocked(native.sendSystemNotification);
@@ -133,7 +158,7 @@ describe("desktop controls", () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledOnce());
     fireEvent.click(button);
     expect(send).toHaveBeenCalledTimes(2);
-    const signal = send.mock.calls[1]?.[3];
+    const signal = send.mock.calls[1]?.[2]?.signal;
     expect(signal?.aborted).toBe(false);
     view.unmount();
     expect(signal?.aborted).toBe(true);
@@ -159,6 +184,7 @@ describe("desktop controls", () => {
   it("disables background and autostart choices that the native host cannot support", async () => {
     vi.mocked(native.getDesktopStatus).mockResolvedValue({
       autostartSupported: false,
+      notificationSound: "Default",
       trayAvailable: false,
       secondaryOpen: false,
       runInBackground: false,

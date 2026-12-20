@@ -2415,6 +2415,7 @@ export type DesktopAttachment_Serialize = {
 
 export type DesktopStatus = {
   trayAvailable: boolean;
+  notificationSound: string;
   secondaryOpen: boolean;
   autostartSupported: boolean;
   runInBackground: boolean;

@@ -27,7 +27,7 @@ async function loadDesktop() {
     : false;
   return { ...status, autostart };
 }
-function NotificationTestButton() {
+function NotificationTestButton({ sound }: { sound?: string }) {
   const { t } = useI18n();
   const latest = useLatestTranslator();
   const active = useRef<AbortController | null>(null);
@@ -49,11 +49,14 @@ function NotificationTestButton() {
     active.current = controller;
     setPending(true);
     try {
+      // 自检不依赖开机启动状态。桌面设置未加载完成时只补读平台提示音。
+      const notificationSound =
+        sound ?? (await getDesktopStatus()).notificationSound;
+      if (controller.signal.aborted) return;
       const granted = await sendSystemNotification(
         t("shell.title"),
         t("desktop.testNotificationBody"),
-        true,
-        controller.signal,
+        { sound: notificationSound, signal: controller.signal },
       );
       if (controller.signal.aborted) return;
       notifyMessage(
@@ -190,7 +193,7 @@ export function DesktopSettings() {
             label={t("desktop.notifications")}
             hint={t("desktop.notificationsDescription")}
           >
-            <NotificationTestButton />
+            <NotificationTestButton sound={data?.notificationSound} />
           </SettingRow>
         )}
         <SettingRow
