@@ -216,6 +216,7 @@ export type WorkbenchFixture = {
   revokePluginExternally: () => void;
   marketReads: NodeMarketSearchParams[];
   marketCancels: string[];
+  finishMarketPage?: () => void;
   finishMarketCancellation: () => void;
   pluginInstallFailure: boolean;
   pluginEnableFailure: boolean | "terminal";
@@ -609,6 +610,7 @@ export async function seedWorkbenchFixture(
         first: NodeMarketSearchResult;
         next: NodeMarketSearchResult;
         searchFailure?: { onRead: number; error: HostError };
+        holdNextPage?: boolean;
         holdInstall?: boolean;
       };
     };
@@ -2883,6 +2885,10 @@ export async function seedWorkbenchFixture(
                   params.catalogDigest !== market.first.catalogDigest
                 )
                   throw new Error("Market continuation lost its snapshot");
+                if (market.holdNextPage)
+                  await new Promise<void>((resolve) => {
+                    fixture.finishMarketPage = resolve;
+                  });
                 return market.next;
               }
               return market.first;

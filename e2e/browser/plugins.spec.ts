@@ -230,6 +230,21 @@ for (const language of ["en", "zh"] as const) {
     await page.keyboard.press("Escape");
     await expect(details).toBeHidden();
     await expect(card).toBeFocused();
+    await page.keyboard.press("Tab");
+    const more = page.getByRole("button", {
+      name: zh ? "加载更多" : "Load more",
+    });
+    await expect(more).toBeFocused();
+    await page.keyboard.press("Enter");
+    const next = page.getByRole("button", { name: /Additional Terminal/ });
+    await expect(next).toBeVisible();
+    await expect(next).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("dialog", { name: "Additional Terminal" }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(next).toBeFocused();
   });
 }
 
@@ -279,6 +294,7 @@ for (const [reason, message] of [
     await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(
       0,
     );
+    if (continuation) await expect(input).toBeFocused();
     await input.press("Enter");
     await expect(card).toBeVisible();
     await expect(notice).toHaveCount(0);
@@ -299,6 +315,33 @@ for (const [reason, message] of [
     ]);
   });
 }
+
+test("late market pages keep focus on the user's new control", async ({
+  page,
+}) => {
+  const plugin = terminalMarket();
+  await seedWorkbenchFixture(page, {
+    plugin: { ...plugin, market: { ...plugin.market, holdNextPage: true } },
+  });
+  await page.goto("./#/plugins");
+  await page.getByRole("tab", { name: "Plugin market" }).click();
+  const search = page.getByRole("searchbox");
+  await search.press("Enter");
+  const more = page.getByRole("button", { name: "Load more" });
+  await more.press("Enter");
+  await expect(more).toHaveAttribute("aria-busy", "true");
+  await expect(more).toBeFocused();
+  await page.keyboard.press("Enter");
+  await search.focus();
+  await page.evaluate(() => window.workbenchFixture.finishMarketPage!());
+  await expect(
+    page.getByRole("button", { name: /Additional Terminal/ }),
+  ).toBeVisible();
+  await expect(search).toBeFocused();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.marketReads),
+  ).toHaveLength(2);
+});
 
 test("market searches, cites ratings, binds pagination and installs the selected release", async ({
   page,
