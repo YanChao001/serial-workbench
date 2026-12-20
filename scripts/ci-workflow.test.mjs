@@ -1924,6 +1924,12 @@ test("connection preflight checks reconnect identity and serializes components o
     "e2e/browser/http-push.spec.ts",
     "e2e/browser/plugins.spec.ts",
     "e2e/browser/workbench-command-search.spec.ts",
+    "e2e/browser/workbench-tool-layout.spec.ts",
+    "e2e/browser/panel-dock.spec.ts",
+    "e2e/browser/interaction-polish.spec.ts",
+    "e2e/browser/chart-view.spec.ts",
+    "src/features/workbench/virtual-serial-pairs-panel.test.tsx",
+    "src/features/workbench/panel-dock-handle.test.tsx",
     "e2e/browser/ble-simulator.spec.ts",
     "e2e/browser/mqtt-transport.spec.ts",
     "e2e/browser/plugin-transport.spec.ts",
@@ -1957,9 +1963,16 @@ test("connection preflight checks reconnect identity and serializes components o
     "tray alert requests the native action",
     "returning to settings does not revive",
     "desktop notification self-check",
+    "virtual serial ports keep",
+    "F6 and Quick actions",
+    "byte search reveals",
+    "keeps focus and the first row visible",
+    "offline SDK chart ZIP",
+    "receiver grants bind the client",
+    "install later keeps an active session",
   ])
     assert.ok(step.includes(name), name);
-  assert.ok(step.includes("31 passed "));
+  assert.ok(step.includes("40 passed "));
   assert.ok(step.includes("axe-*.json' | wc -l)\" -eq 16"));
   assert.ok(step.includes("component_options=(--maxWorkers=2)"));
   assert.match(
