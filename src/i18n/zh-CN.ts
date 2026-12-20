@@ -38,6 +38,7 @@ export const zhCN = {
   "plugins.market.installedDigest": "已安装归档 SHA-256",
   "plugins.market.upgradeRequired":
     "所选版本低于已安装版本，请选择更高版本升级。",
+  "plugins.market.manageInstalled": "管理已安装插件",
   "plugins.market.installedArchive": "已安装此版本。",
   "plugins.market.publisher": "发布者：{source}",
   "plugins.market.verifyPublisher": "核对发布者",
