@@ -90,6 +90,33 @@ describe("startup update checks", () => {
     },
   );
 
+  it("waits for a committed opt-in even when saving outlasts the delay", async () => {
+    state.persistence = "saving";
+    const view = renderHook(useStartupUpdates);
+    await advance();
+    expect(checkUpdates).not.toHaveBeenCalled();
+    state.persistence = "error";
+    view.rerender();
+    await advance();
+    expect(checkUpdates).not.toHaveBeenCalled();
+    state.persistence = "saved";
+    view.rerender();
+    await advance();
+    expect(checkUpdates).toHaveBeenCalledOnce();
+  });
+
+  it("cancels a pending check when the user switches it off", async () => {
+    const view = renderHook(useStartupUpdates);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2900);
+    });
+    state.enabled = false;
+    state.persistence = "saving";
+    view.rerender();
+    await advance();
+    expect(checkUpdates).not.toHaveBeenCalled();
+  });
+
   it("defers a hidden window until it becomes visible", async () => {
     const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
     renderHook(useStartupUpdates);
