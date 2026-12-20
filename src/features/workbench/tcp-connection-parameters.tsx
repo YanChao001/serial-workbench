@@ -52,14 +52,19 @@ export function TcpConnectionParameters({
   const addressInput = useRef<HTMLInputElement>(null);
   const portInput = useRef<HTMLInputElement>(null);
   const initial = {
-    role: "client" as TcpRole,
     host: initialClient?.host ?? defaultTcpHost,
     port: String(initialClient?.port ?? initialPort ?? ""),
   };
-  const [fields, setFields] = useState(initial);
-  const [attempted, setAttempted] = useState(false);
-  const { role } = fields;
+  const initialListener = { host: defaultTcpHost, port: "" };
+  const [role, setRole] = useState<TcpRole>("client");
+  const [client, setClient] = useState(initial);
+  const [listener, setListener] = useState(initialListener);
+  const [attempted, setAttempted] = useState<"invalid" | "submitted">();
   const listening = role === "server";
+  // 新连接沿用用户手填值，重开时保存的远端不能成为本机监听地址。
+  const separate = listening && initialClient;
+  const fields = separate ? listener : client;
+  const setFields = separate ? setListener : setClient;
   const host = fields.host.trim();
   const port = parseTcpPort(fields.port);
   const hostValid =
@@ -84,18 +89,22 @@ export function TcpConnectionParameters({
     id,
     label: t("tcpConnection.title"),
     dirty:
-      role !== initial.role ||
-      fields.host !== initial.host ||
-      fields.port !== initial.port,
+      listening ||
+      client.host !== initial.host ||
+      client.port !== initial.port ||
+      listener.host !== initialListener.host ||
+      listener.port !== initialListener.port,
     retainAfterUnmount: false,
     discard: () => {
-      setFields(initial);
-      setAttempted(false);
+      setRole("client");
+      setClient(initial);
+      setListener(initialListener);
+      setAttempted(undefined);
     },
   });
 
   function submit() {
-    setAttempted(true);
+    setAttempted(hostValid && port !== undefined ? "submitted" : "invalid");
     if (!hostValid) addressInput.current?.focus();
     else if (port === undefined) portInput.current?.focus();
     else onSubmit({ role, host, port });
@@ -120,9 +129,10 @@ export function TcpConnectionParameters({
             { value: "server", label: t("tcpConnection.server") },
           ]}
           disabled={opening}
-          onValueChange={(next) =>
-            setFields((current) => ({ ...current, role: next }))
-          }
+          onValueChange={(next) => {
+            setRole(next);
+            setAttempted(undefined);
+          }}
         />
       </div>
       <div className="grid min-w-0 items-start gap-3 @sm/workbench-tool:grid-cols-[minmax(0,1fr)_9rem]">
@@ -203,7 +213,7 @@ export function TcpConnectionParameters({
           {t("tcpConnection.listenerHelp")}
         </p>
       ) : null}
-      {error ? (
+      {attempted === "submitted" && error ? (
         <p role="alert" className="text-sm text-destructive wrap-anywhere">
           {error}
         </p>

@@ -203,6 +203,25 @@ test("wireless TCP retries only on confirmation and never replays a draft", asyn
   };
   await draft.fill("B");
   await review("1", "2");
+  const role = dialog.getByRole("combobox", { name: en["tcpConnection.role"] });
+  const selectRole = async (label: string) => {
+    await role.press("Enter");
+    await page.getByRole("option", { name: label, exact: true }).click();
+    await expect(role).toHaveText(label);
+  };
+  const local = dialog.getByRole("textbox", {
+    name: en["tcpConnection.bindAddress"],
+  });
+  await selectRole(en["tcpConnection.server"]);
+  await expect(local).toHaveValue("127.0.0.1");
+  await expect(port).toHaveValue("");
+  await port.press("Enter");
+  await expect(port).toBeFocused();
+  await expect(dialog.getByRole("alert")).toHaveText(
+    en["tcpConnection.invalidPort"],
+  );
+  await selectRole(en["tcpConnection.client"]);
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
   const hint = dialog.getByText(en["tcpConnection.reopen"]);
   await expect(hint).toBeVisible();
   await expect(remote).toHaveAccessibleDescription(en["tcpConnection.reopen"]);
@@ -250,6 +269,20 @@ test("wireless TCP retries only on confirmation and never replays a draft", asyn
   await expect(port).toHaveValue("43210");
   await remote.fill("backup.example");
   await port.fill("43211");
+  await selectRole(en["tcpConnection.server"]);
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await expect(hint).toBeHidden();
+  await expect(local).toHaveValue("127.0.0.1");
+  await expect(port).toHaveValue("");
+  await local.fill("::1");
+  await port.fill("43212");
+  await selectRole(en["tcpConnection.client"]);
+  await expect(remote).toHaveValue("backup.example");
+  await expect(port).toHaveValue("43211");
+  await selectRole(en["tcpConnection.server"]);
+  await expect(local).toHaveValue("::1");
+  await expect(port).toHaveValue("43212");
+  await selectRole(en["tcpConnection.client"]);
   await expect(hint).toBeHidden();
   await expect(connect).toHaveAccessibleDescription("");
   expect(await requests()).toEqual([original, original]);
