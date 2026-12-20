@@ -550,6 +550,43 @@ function renderSteps(read: ReplayReader, control: ReplayController = vi.fn()) {
   return { props, ...render(<ReplayPanel {...props} />) };
 }
 
+it.each([
+  [labels.readReplay, "read"],
+  [labels.pauseReplay, "control"],
+  [labels.resumeReplay, "control"],
+  [labels.stepReplay, "read"],
+] as const)(
+  "preserves focus on %s and ignores held Enter across a failed request",
+  async (label, action) => {
+    let fail!: () => void;
+    const pending = new Promise<never>((_, reject) => {
+      fail = () => reject(new Error("read interrupted"));
+    });
+    const read = vi.fn<ReplayReader>().mockReturnValue(pending);
+    const control = vi.fn<ReplayController>().mockReturnValue(pending);
+    renderSteps(read, control);
+    const button = screen.getByRole("button", { name: label });
+    const request = action === "read" ? read : control;
+    button.focus();
+    fireEvent.click(button);
+    expect(button).toHaveFocus();
+    expect(button).not.toBeDisabled();
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(button);
+    expect(request).toHaveBeenCalledTimes(1);
+    await act(async () => fail());
+    expect(button).toHaveFocus();
+    expect(button).not.toHaveAttribute("aria-disabled", "true");
+    expect(fireEvent.keyDown(button, { key: "Enter", repeat: true })).toBe(
+      false,
+    );
+    expect(fireEvent.keyDown(button, { key: "Enter", repeat: false })).toBe(
+      true,
+    );
+    expect(request).toHaveBeenCalledTimes(1);
+  },
+);
+
 async function stepReplay() {
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: labels.stepReplay }));

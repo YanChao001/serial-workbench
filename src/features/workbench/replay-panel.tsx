@@ -13,6 +13,7 @@ import { ContractValidationError } from "@serial-workbench/contracts";
 import {
   lazy,
   Suspense,
+  type KeyboardEvent,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -479,8 +480,22 @@ export function ReplayPanel({
     !redacted && canReadSource && (playbackSupported || !!activeArchive);
   if (!searchAllowed && searchLocation) setSearchLocation(undefined);
   const playback = page?.playback;
-  const availableControls =
-    !disabled && !busy && sourceAllowed && !archiveRecovery;
+  const controlsAllowed = !disabled && sourceAllowed && !archiveRecovery;
+  const availableControls = controlsAllowed && !busy;
+
+  // 等待回执时保留键盘焦点，长按回车不能在响应后继续推进记录。
+  function playbackAction(allowed: boolean, run: () => Promise<boolean>) {
+    return {
+      disabled: !allowed,
+      "aria-disabled": busy || undefined,
+      onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+        if (event.key === "Enter" && event.repeat) event.preventDefault();
+      },
+      onClick() {
+        if (allowed && !busy) void run();
+      },
+    };
+  }
   const canGoBack =
     availableControls && !!activeArchive && activeArchive.first > 1n;
   const canGoForward =
@@ -761,30 +776,28 @@ export function ReplayPanel({
           <>
             <WorkbenchIconButton
               label={labels.readReplay}
-              disabled={busy || !sourceAllowed}
-              onClick={() => void readPage()}
+              {...playbackAction(sourceAllowed, () => readPage())}
             >
               <BookOpen aria-hidden="true" />
             </WorkbenchIconButton>
             <WorkbenchIconButton
               label={labels.pauseReplay}
-              disabled={!availableControls}
-              onClick={() => void sendControl(true)}
+              {...playbackAction(controlsAllowed, () => sendControl(true))}
             >
               <Pause aria-hidden="true" />
             </WorkbenchIconButton>
             <WorkbenchIconButton
               label={labels.resumeReplay}
-              disabled={!availableControls}
-              onClick={() => void sendControl(false)}
+              {...playbackAction(controlsAllowed, () => sendControl(false))}
             >
               <Play aria-hidden="true" />
             </WorkbenchIconButton>
             {playbackSupported ? (
               <WorkbenchIconButton
                 label={labels.stepReplay}
-                disabled={!availableControls || page?.atEnd}
-                onClick={() => void readPage(true)}
+                {...playbackAction(controlsAllowed && !page?.atEnd, () =>
+                  readPage(true),
+                )}
               >
                 <StepForward aria-hidden="true" />
               </WorkbenchIconButton>
