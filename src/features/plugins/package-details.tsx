@@ -22,6 +22,7 @@ import { useNativeResource } from "@/hooks/use-native-resource";
 import { useI18n } from "@/providers/i18n";
 import type { HostConnection } from "@/lib/host-client";
 import type { LocalNodeIntent } from "@/lib/tauri";
+import { PluginMaterials } from "./plugin-materials";
 import { PermissionDetails } from "./permission-details";
 import { PluginNotice } from "./plugin-error";
 import { pluginDescription, pluginName } from "./plugin-card";
@@ -222,6 +223,7 @@ export function PackageDetails({
       {manifest && !error ? (
         <div className="space-y-2" key={archiveSha256}>
           <ExtensionSummary manifest={manifest} />
+          <PluginMaterials manifest={manifest} archiveSha256={archiveSha256} />
           <PermissionDetails permissions={manifest.permissions} />
         </div>
       ) : null}

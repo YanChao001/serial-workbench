@@ -218,6 +218,14 @@ for (const language of ["en", "zh"] as const) {
       name: "Serial Terminal Market",
     });
     await expect(details).toBeVisible();
+    const materials = details
+      .locator("summary")
+      .filter({ hasText: zh ? "目录声明许可" : "Catalog license" });
+    await expect(materials).toContainText("Apache-2.0");
+    await materials.press("Enter");
+    await expect(
+      details.getByText(archiveSha256, { exact: true }),
+    ).toBeVisible();
     await auditAccessibility(page, info, "details");
     await page.keyboard.press("Escape");
     await expect(details).toBeHidden();
@@ -373,16 +381,23 @@ test("market searches, cites ratings, binds pagination and installs the selected
     page.getByRole("button", { name: "Manage sources" }),
   ).toBeFocused();
   await market.getByRole("button", { name: /Serial Terminal Market/ }).click();
+  const digest = terminal
+    .locator("details")
+    .filter({ hasText: "Catalog license" });
+  await digest.locator("summary").press("Enter");
+  await expect(digest.locator("code")).toHaveText(archiveSha256);
   const versions = terminal.getByRole("combobox", {
     name: "Available version",
   });
   await versions.press("Enter");
   await page.getByRole("option", { name: "0.1.2", exact: true }).click();
+  await expect(digest.locator("code")).toHaveText("1".repeat(64));
   await expect(
     terminal.getByRole("button", { name: "Install 0.1.2" }),
   ).toBeEnabled();
   await versions.press("Enter");
   await page.getByRole("option", { name: "0.1.3", exact: true }).click();
+  await expect(digest.locator("code")).toHaveText(archiveSha256);
   await page.screenshot({
     path: testInfo.outputPath("market-search-wide.png"),
   });
@@ -1052,6 +1067,60 @@ test("a denied package query leaves built-in commands usable and drops previous 
   await expect(
     page.getByRole("dialog", { name: "Runtime status" }),
   ).toBeVisible();
+});
+
+test("installed package shows its own notice paths and dependency licenses before granting access", async ({
+  page,
+}, info) => {
+  const plugin = terminalPlugin();
+  const path = "node_modules/@example/" + "serial-helper-".repeat(6) + "core";
+  const dependency = {
+    name: "@example/serial-helper",
+    version: "2.0.1",
+    path,
+    license: "MIT",
+  };
+  await page.setViewportSize({ width: 410, height: 580 });
+  await seedWorkbenchFixture(page, {
+    plugin: {
+      ...plugin,
+      initiallyInstalled: true,
+      installation: {
+        ...plugin.installation,
+        manifest: { ...terminalManifest, dependencies: [dependency] },
+      },
+    },
+  });
+  await page.goto("./#/plugins");
+  await page.getByRole("button", { name: /Serial Monitor/ }).press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Serial Monitor" });
+  const panel = dialog
+    .locator("details")
+    .filter({ hasText: "Package license" });
+  const summary = panel.locator("summary");
+  await expect(summary).toContainText(terminalManifest.license);
+  await expect(panel.locator("code")).toHaveCount(0);
+  await summary.press("Enter");
+  await expect(panel.locator("code")).toHaveText([
+    archiveSha256,
+    ...terminalManifest.notices,
+    dependency.name + "@" + dependency.version,
+    path,
+  ]);
+  await expect(panel.getByText("MIT", { exact: true })).toBeVisible();
+  expect(
+    await panel.evaluate(
+      (element) => element.scrollWidth <= element.clientWidth,
+    ),
+  ).toBe(true);
+  await panel.scrollIntoViewIfNeeded();
+  await dialog.screenshot({ path: info.outputPath("plugin-materials.png") });
+  await summary.press("Space");
+  await expect(summary).toBeFocused();
+  await expect(panel.locator("code")).toHaveCount(0);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.invocations),
+  ).toEqual([]);
 });
 
 async function checkPermissionDetails(
