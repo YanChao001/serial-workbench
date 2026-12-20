@@ -854,7 +854,15 @@ jobs:
             2>&1 | tee artifacts/runtime-preflight/remote-serial-bridge.log || failed=1
           grep -Fq 'session_link_forwards_complete_rx_in_both_directions_and_owns_both_endpoints ... ok' artifacts/runtime-preflight/remote-serial-bridge.log || failed=1
           node scripts/test-mqtt-host.mjs 2>&1 | tee artifacts/runtime-preflight/remote-serial-mqtt.log || failed=1
+          cargo test --locked -p serial-workbench-host --lib node_actions::http_push:: \
+            2>&1 | tee artifacts/runtime-preflight/remote-serial-http-transport.log || failed=1
+          grep -Fq 'authenticated_post_is_bounded_and_does_not_disclose_reply_content ... ok' artifacts/runtime-preflight/remote-serial-http-transport.log || failed=1
+          cargo test --locked -p serial-workbench-ipc --lib serial_credentials::http::tests:: \
+            2>&1 | tee artifacts/runtime-preflight/remote-serial-http-binding.log || failed=1
+          cargo test --locked -p serial-workbench-cli --bin serial-workbench-cli http_push_credential_requires_local_control_and_public_parameters_only \
+            2>&1 | tee artifacts/runtime-preflight/remote-serial-http-cli.log || failed=1
           node scripts/test-http-push-host.mjs 2>&1 | tee artifacts/runtime-preflight/remote-serial-http-push.log || failed=1
+          grep -Fq 'HTTP push verified Host bearer preflight' artifacts/runtime-preflight/remote-serial-http-push.log || failed=1
           pnpm exec esbuild packages/plugin-sdk/examples/reference-scpi-identity/main.ts --bundle --platform=node --target=node26 --format=esm --outfile=.cache/plugin-sdk/examples/reference-scpi-identity/main.mjs
           check_case scpi-identity node_plugins::scpi_identity::host_scpi_identity_reads_only_confirmed_exchange --test client_parity || failed=1
           check_case scpi-measurement node_plugins::scpi_identity::host_scpi_replays_dc_measurement --test client_parity || failed=1

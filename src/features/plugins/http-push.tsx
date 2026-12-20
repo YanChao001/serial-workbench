@@ -184,7 +184,7 @@ function ReceiverAccess({ target, url }: { target: Target; url: string }) {
   return (
     <details className="min-w-0">
       <summary className="cursor-pointer">{t("httpPush.access")}</summary>
-      <p className="my-2 text-xs text-muted-foreground">
+      <p className="my-2 text-xs text-muted-foreground wrap-anywhere">
         {t("httpPush.accessHelp")}
       </p>
       <div className="flex flex-wrap gap-2">
@@ -430,6 +430,7 @@ function PushForm({
                 startEventSeq: cursor,
                 retries: Number(retries),
                 batch: preview.batch,
+                ...(preview.authMode && { authMode: preview.authMode }),
               },
             },
           ]
@@ -579,8 +580,13 @@ function PushForm({
         );
         return;
       }
-      if (found.outcome === "preview" && found.retryAfterSeconds)
-        waitForReceiver(found.retryAfterSeconds);
+      if (found.outcome === "preview") {
+        if (found.preview.authMode && !url.startsWith("https://")) {
+          setMessage(t("httpPush.authRequiresHttps"));
+          return;
+        }
+        if (found.retryAfterSeconds) waitForReceiver(found.retryAfterSeconds);
+      }
       if (original) {
         if (
           found.outcome !== "preview" ||
@@ -1014,6 +1020,9 @@ function PushForm({
                 {url}
               </bdi>
             </p>
+            {preview.authMode && (
+              <p className="font-medium">{t("httpPush.hostBearer")}</p>
+            )}
             <p>
               {t("httpPush.range", {
                 start: cursor,
@@ -1073,6 +1082,7 @@ function PushForm({
       <label className="flex items-start gap-2">
         <Checkbox
           disabled={!ready || busy || !preview || waiting || denied}
+          aria-describedby={preview?.authMode ? summaryId : undefined}
           checked={confirmed}
           onCheckedChange={(v) => confirm(v === true)}
         />

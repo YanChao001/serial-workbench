@@ -86,7 +86,12 @@ export function retrySeconds(value: unknown) {
 }
 
 export const previewPages = 8;
-export type RxPreview = { batch: PushBatch; rxCount: number; hasMore: boolean };
+export type RxPreview = {
+  batch: PushBatch;
+  rxCount: number;
+  hasMore: boolean;
+  authMode?: "host_bearer";
+};
 
 type ScanResult =
   | {
@@ -115,6 +120,12 @@ export async function findRxBatch(
       report;
     if (attempts !== 0 || status !== 0 || typeof hasMore !== "boolean")
       throw new Error("Invalid preview status");
+    const { authMode } = report;
+    if (
+      authMode !== undefined &&
+      (outcome !== "preview" || authMode !== "host_bearer")
+    )
+      throw new Error("Invalid preview authentication mode");
     if (outcome === "gap" || outcome === "busy") return { outcome };
     if (outcome === "empty") {
       const next = parseU64(nextEventSeq);
@@ -157,6 +168,7 @@ export async function findRxBatch(
         },
         rxCount,
         hasMore: hasMore && BigInt(batch.endEventSeq) !== stopBefore,
+        ...(authMode && { authMode }),
       },
       ...(report.retryAfterSeconds === undefined
         ? {}

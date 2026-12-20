@@ -30,9 +30,14 @@ function retryDelay(value: string) {
 export const register: NodeRegister = (context) => {
   // The operator supplies one non-secret endpoint when starting the Host.
   const endpoint = process.env.SWB_HTTP_PUSH_URL;
+  const authenticated = process.env.SWB_HTTP_PUSH_AUTH_REF !== undefined;
   // One approved receiver per activation, shared by all session actions.
   let retryUntil = 0;
-  const remaining = () => Math.ceil((retryUntil - performance.now()) / 1000);
+  const remaining = () =>
+    Math.min(
+      Number.MAX_SAFE_INTEGER,
+      Math.ceil((retryUntil - performance.now()) / 1000),
+    );
   const handler =
     (preview: boolean): NodeActionHandler =>
     async (call, task) => {
@@ -40,7 +45,12 @@ export const register: NodeRegister = (context) => {
       const { sessionId, sessionEpoch } = target;
       const { url, startEventSeq, retries = 0, batch, stopBefore } = params;
       task.signal.throwIfAborted();
-      if (!endpoint || url !== endpoint || !validEndpoint(url))
+      if (
+        !endpoint ||
+        url !== endpoint ||
+        !validEndpoint(url) ||
+        (authenticated && !url.startsWith("https://"))
+      )
         throw new Error("HTTP push destination not approved");
       if (
         target.kind !== "session" ||
@@ -60,6 +70,15 @@ export const register: NodeRegister = (context) => {
 
       if (batch !== undefined && !validBatch(batch, startEventSeq))
         throw new Error("Invalid HTTP push batch");
+      if (
+        params.authMode !==
+          (authenticated && !preview ? "host_bearer" : undefined) ||
+        (authenticated &&
+          (typeof task.httpPush?.post !== "function" || (!preview && !batch)))
+      )
+        throw new Error(
+          "HTTP push authentication requires a confirmed Host batch",
+        );
       // The preview bounds the read. Submissions and retries already pin its exact batch.
       if (
         stopBefore !== undefined &&
@@ -176,6 +195,7 @@ export const register: NodeRegister = (context) => {
             ...(seconds > 0 ? { retryAfterSeconds: seconds } : {}),
             ...receipt,
             outcome: "preview",
+            ...(authenticated ? { authMode: "host_bearer" } : {}),
             hasMore: consumed.hasMore,
             batch: {
               endEventSeq: page.nextEventSeq,
@@ -200,32 +220,68 @@ export const register: NodeRegister = (context) => {
             )
               return gap();
           }
-          receipt.attempts++;
-          receipt.status = 0;
           let retryAfter: string | null = null;
           let seconds: number | undefined;
-          try {
-            const response = await fetch(endpoint, {
-              method: "POST",
-              body,
-              redirect: "manual",
-              headers: {
-                "Content-Type": "application/json",
-                "Idempotency-Key": key,
-              },
-              signal: AbortSignal.any([task.signal, AbortSignal.timeout(3000)]),
-            });
-            receipt.status = response.status;
-            retryAfter = response.headers.get("retry-after");
-            // Record the deadline before cancellation can discard the caller's result.
-            if (retryAfter !== null && retryable.includes(receipt.status)) {
-              seconds = retryDelay(retryAfter);
-              if (seconds) retryUntil = performance.now() + seconds * 1000;
+          let response: Response | undefined;
+          if (authenticated) {
+            if (!task.httpPush || !batch)
+              throw new Error("HTTP push authentication unavailable");
+            try {
+              const result = await task.httpPush.post({
+                endEventSeq: batch.endEventSeq,
+                sha256: batch.sha256,
+                byteCount: batch.byteCount,
+              });
+              if ("deferredSeconds" in result) {
+                const wait = result.deferredSeconds;
+                if (wait > 0) retryUntil = performance.now() + wait * 1000;
+                task.signal.throwIfAborted();
+                return {
+                  ...receipt,
+                  rxCount: receipt.attempts ? receipt.rxCount : 0,
+                  outcome: receipt.attempts
+                    ? "failed"
+                    : wait
+                      ? "cooldown"
+                      : "busy",
+                  ...(wait > 0 ? { retryAfterSeconds: wait } : {}),
+                };
+              }
+              receipt.status = result.status;
+              retryAfter = result.retryAfter ?? null;
+            } catch {
+              task.signal.throwIfAborted();
+              throw new Error("Host HTTP push failed");
             }
-            await response.body?.cancel().catch(() => {});
-          } catch {
-            task.signal.throwIfAborted();
+          } else {
+            receipt.status = 0;
+            try {
+              response = await fetch(endpoint, {
+                method: "POST",
+                body,
+                redirect: "manual",
+                headers: {
+                  "Content-Type": "application/json",
+                  "Idempotency-Key": key,
+                },
+                signal: AbortSignal.any([
+                  task.signal,
+                  AbortSignal.timeout(3000),
+                ]),
+              });
+              receipt.status = response.status;
+              retryAfter = response.headers.get("retry-after");
+            } catch {
+              task.signal.throwIfAborted();
+            }
           }
+          receipt.attempts++;
+          // Record the deadline before cancellation can discard the caller's result.
+          if (retryAfter !== null && retryable.includes(receipt.status)) {
+            seconds = retryDelay(retryAfter);
+            if (seconds) retryUntil = performance.now() + seconds * 1000;
+          }
+          if (response?.body) await response.body.cancel().catch(() => {});
           task.signal.throwIfAborted();
           if (receipt.status >= 200 && receipt.status < 300)
             return { ...receipt, ...consumed, outcome: "delivered" };

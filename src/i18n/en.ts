@@ -4973,7 +4973,11 @@ export const en = {
   "httpPush.first": "First event",
   "httpPush.retries": "Retries",
   "httpPush.help":
-    "Use the exact URL approved at Host startup. No credentials or query strings. Only retry if the receiver deduplicates requests.",
+    "Use the exact URL approved at Host startup. Keep credentials and query strings out of the URL. Only retry if the receiver deduplicates requests.",
+  "httpPush.hostBearer":
+    "For this batch, the Host will use a local credential for Bearer authentication over HTTPS.",
+  "httpPush.authRequiresHttps":
+    "Bearer authentication requires HTTPS. Enter an approved HTTPS endpoint and preview again.",
   "httpPush.stop": "Stop preview",
   "httpPush.scanning": "Checking page {page} of {limit} for RX data…",
   "httpPush.stopped": "Preview stopped. First event unchanged.",
@@ -5016,7 +5020,7 @@ export const en = {
   "httpPush.export": "Export recent submissions (JSON)",
   "httpPush.access": "Receiver permission",
   "httpPush.accessHelp":
-    "Preview requires session read access. To send, a local operator must grant http.push for this client, session epoch and endpoint using the CLI. Exporting parameters does not change access.",
+    "Preview requires session read access. To send, a local operator must grant http.push for this client, session epoch and endpoint using the CLI. Exporting parameters does not change access. For HTTPS Bearer authentication, set SWB_HTTP_PUSH_AUTH_REF on the Host to the local credential reference name only. The token stays out of the workbench.",
   "httpPush.grantFile": "Export grant parameters",
   "httpPush.revokeFile": "Export revoke parameters",
   "httpPush.accessFailed": "Could not save permission parameters. Try again.",

@@ -56,6 +56,7 @@ Commands:
   lan disable
   lan --params-json <file>
   serial-bridge --params-json <file>
+  http-push-credential --profile <directory> --params-json <file>
   host stop [--request-id <uuid>]
 
 Config show previews local CLI startup settings without connecting to a Host or creating a profile.
@@ -63,6 +64,8 @@ Profile priority: --profile, SWB_PROFILE, platform default. SWB_LOG_LEVEL defaul
 All results are JSON. Fixture commands use local files and do not accept a profile or LAN route. Authorize/revoke accept the Core AuthorizeParams/RevokeParams JSON.
 Authorize, revoke, virtual-pair, DFU, OpenOCD and market commands, LAN and serial bridge management, and host stop use local user-control credentials.
 LAN and serial bridge settings accept the Core LanAccessParams and SerialBridgeParams JSON, respectively.
+HTTP push credentials require local user control. The JSON file contains only url (canonical HTTPS) and name.
+Pipe one bearer token (1 to 256 token68 bytes) to stdin and close the pipe. Use a new name to rotate.
 For a paired Host, add --lan-peer <hostId> and --lan-address <ip:port> to ordinary commands.
 Host stop waits for the attached Host instance to end; another instance may start.
 When the profile lock is free, host stop reports alreadyStopped without starting a Host.
@@ -81,6 +84,13 @@ pub struct Args {
     pub lan_route: Option<LanRoute>,
     pub command: Command,
 }
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HttpPushCredential {
+    pub url: String,
+    pub name: String,
+}
+
 pub enum Command {
     ConfigShow,
     Catalog(CatalogListParams),
@@ -147,6 +157,7 @@ pub enum Command {
     },
     Lan(LanAccessParams),
     SerialBridge(SerialBridgeParams),
+    HttpPushCredential(HttpPushCredential),
     HostStop {
         request_id: RequestId,
     },
@@ -590,6 +601,22 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> HostResult<Option
             allowed(&options, &["--params-json"])?;
             Command::SerialBridge(file(&mut options, "--params-json")?)
         }
+        ["http-push-credential"] => {
+            allowed(&options, &["--params-json"])?;
+            if profile
+                .as_ref()
+                .is_none_or(|path| path.as_os_str().is_empty())
+                || lan_route.is_some()
+            {
+                return Err(invalid(
+                    "HTTP credentials require an explicit local --profile and no LAN route",
+                ));
+            }
+            let params: HttpPushCredential = file(&mut options, "--params-json")?;
+            serial_workbench_ipc::serial_credentials::validate_http_receiver(&params.url)?;
+            serial_workbench_ipc::serial_credentials::validate_http_reference(&params.name)?;
+            Command::HttpPushCredential(params)
+        }
         ["host", "stop"] => {
             allowed(&options, &["--request-id"])?;
             Command::HostStop {
@@ -616,6 +643,7 @@ impl Command {
             Command::UserControl { .. }
                 | Command::Lan(_)
                 | Command::SerialBridge(_)
+                | Command::HttpPushCredential(_)
                 | Command::VirtualPairList
                 | Command::VirtualPairStatus(_)
                 | Command::VirtualPairChange { .. }
@@ -732,6 +760,51 @@ fn invalid(message: impl Into<String>) -> HostError {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn http_push_credential_requires_local_control_and_public_parameters_only() {
+        let params = serde_json::from_str::<HttpPushCredential>(
+            r#"{"url":"https://receiver.example/rx","name":"batch"}"#,
+        )
+        .unwrap();
+        assert!(Command::HttpPushCredential(params).requires_user_control());
+        assert!(
+            serde_json::from_str::<HttpPushCredential>(
+                r#"{"url":"https://receiver.example/rx","name":"batch","token":"mock"}"#,
+            )
+            .is_err()
+        );
+        let parse_args = |args: &[&str]| parse(args.iter().map(OsString::from));
+        for args in [
+            &["http-push-credential", "--params-json", "unused"][..],
+            &[
+                "http-push-credential",
+                "--profile",
+                "local",
+                "--lan-peer",
+                "peer",
+                "--lan-address",
+                "127.0.0.1:9000",
+                "--params-json",
+                "unused",
+            ],
+        ] {
+            let Err(error) = parse_args(args) else {
+                panic!("Expected local profile error")
+            };
+            assert!(error.message.contains("explicit local --profile"));
+        }
+        assert!(
+            parse_args(&[
+                "http-push-credential",
+                "--profile",
+                "local",
+                "--token",
+                "mock"
+            ])
+            .is_err()
+        );
+    }
+
     #[test]
     fn virtual_pair_commands_require_explicit_local_control() {
         let parse_args = |args: &[&str]| parse(args.iter().map(OsString::from));

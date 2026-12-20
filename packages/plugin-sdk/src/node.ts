@@ -81,6 +81,20 @@ export interface TaskOperations {
   get(selector: OperationGetParams): Promise<Operation>;
 }
 
+/** Host sends a verified preview batch using its own destination and credentials. */
+export interface TaskHttpPush {
+  post(batch: {
+    endEventSeq: string;
+    sha256: string;
+    byteCount: number;
+  }): Promise<
+    Readonly<
+      | { status: number; retryAfter?: string }
+      | { /** No dispatch. Zero means busy. */ deferredSeconds: number }
+    >
+  >;
+}
+
 export interface TaskFiles {
   /** 操作本次任务预先绑定的文件。仅对提供文件协议能力的受信贡献开放。 */
   protocol(request: NodeProtocolFileRequest): Promise<NodeProtocolFileResult>;
@@ -147,6 +161,7 @@ export type NodeTaskContext = Readonly<Pick<ChildCall, "taskContext">> & {
   readonly actions: TaskActions;
   readonly operations: TaskOperations;
   readonly files: TaskFiles;
+  readonly httpPush?: TaskHttpPush;
   readonly streams: TaskStreams;
   readonly progress: TaskProgress;
 };

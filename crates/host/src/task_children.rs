@@ -346,6 +346,8 @@ impl Host {
         let read_scope = scope.clone();
         let raw_reader = self.clone();
         let raw_scope = scope.clone();
+        let push_host = self.clone();
+        let push_scope = scope.clone();
         // 读取器与已派发任务同寿命。不要放进 TaskScope，读取授权本身持有 scope。
         let session_events = Arc::new(tokio::sync::Mutex::new(None));
         let session_cleanup = session_events.clone();
@@ -397,6 +399,42 @@ impl Host {
             invoke_child: Arc::new(move |call| host.invoke_child_attempt(&scope.actor, call)),
             get_operation: Arc::new(move |selector| {
                 reader.get_task_operation(read_scope.clone(), selector)
+            }),
+            http_push: Arc::new(move |batch| {
+                let host = push_host.clone();
+                let scope = push_scope.clone();
+                Box::pin(async move {
+                    let binding = scope.authority.http_push().ok_or_else(|| {
+                        HostError::new(
+                            "PERMISSION_DENIED",
+                            "No authenticated receiver for this action",
+                        )
+                    })?;
+                    let attempt = binding.begin(&batch)?;
+                    let source = scope.operation.target.clone();
+                    let actor = scope.delegate(&host, TaskDelegation::Read)?;
+                    let page = host
+                        .inner
+                        .streams
+                        .read_prepared(&actor, binding.range(&source)?)
+                        .await?;
+                    let body = {
+                        let (page, _lease) = page.into_parts();
+                        binding.body(&source, scope.instance_epoch, &page)?
+                    };
+                    let current = host.clone();
+                    let check = Arc::new(move || scope.check_reader(&current));
+                    let value = host
+                        .inner
+                        .http_push
+                        .run(binding.send(attempt, body, source.host_id, check.clone()))
+                        .await?;
+                    Ok(TaskRawPage::protected(
+                        Ok(TaskRawResult::HttpPush { value }),
+                        check,
+                        None,
+                    ))
+                })
             }),
             read_raw: Arc::new(move |params, ordered| {
                 raw_reader.read_task_raw(

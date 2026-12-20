@@ -14,6 +14,27 @@ const MAX_REPLY_BYTES: usize = 256 * 1024 + 4096;
 
 pub(crate) type TaskRawFuture = Pin<Box<dyn Future<Output = HostResult<TaskRawPage>> + Send>>;
 
+#[derive(Clone, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct HttpPushBatch {
+    pub end_event_seq: U64,
+    pub sha256: serial_workbench_core::Digest,
+    pub byte_count: u32,
+}
+
+#[derive(Serialize)]
+#[serde(untagged, rename_all_fields = "camelCase")]
+pub(crate) enum HttpPushResponse {
+    Deferred {
+        deferred_seconds: u64,
+    },
+    Attempt {
+        status: u16,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        retry_after: Option<String>,
+    },
+}
+
 #[derive(Deserialize)]
 #[serde(untagged)]
 pub(crate) enum TaskRawRequest {
@@ -28,6 +49,9 @@ pub(crate) enum SessionRawRequest {
         params: StreamReadParams,
     },
     CloseSessionEvents,
+    HttpPush {
+        request: HttpPushBatch,
+    },
     FileProtocol {
         request: serial_workbench_core::NodeProtocolFileRequest,
     },
@@ -47,6 +71,9 @@ pub(crate) enum TaskRawResult {
         end: Option<SessionSourceEnd>,
     },
     SessionEventsClosed,
+    HttpPush {
+        value: HttpPushResponse,
+    },
     FileProtocol {
         value: serial_workbench_core::NodeProtocolFileResult,
     },

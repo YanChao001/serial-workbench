@@ -66,6 +66,7 @@ struct HostInner {
     node_packages: Arc<crate::node_packages::NodePackageManager>,
     market_capacity: Arc<Semaphore>,
     node_query_capacity: Arc<Semaphore>,
+    http_push: node_actions::http_push::ReceiverGate,
     node_raw_read_capacity: Arc<Semaphore>,
     node_derived_capacity: Arc<Semaphore>,
     node_view_capacity: Arc<Semaphore>,
@@ -519,6 +520,7 @@ impl Host {
                 node_packages,
                 market_capacity: Arc::new(Semaphore::new(1)),
                 node_query_capacity: Arc::new(Semaphore::new(2)),
+                http_push: Default::default(),
                 node_raw_read_capacity: Arc::new(Semaphore::new(
                     crate::node_backend::RAW_READ_SLOTS,
                 )),

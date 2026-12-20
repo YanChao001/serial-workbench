@@ -60,7 +60,14 @@ fn empty_messages() -> serial_workbench_host::device::TransportOpener {
     support::scripted_opener(Arc::new(probe), Arc::new(support::ManualClock(0.into())))
 }
 
-async fn exercise(fixture: &Fixture, url: &str, empty: bool) {
+#[derive(Clone, Copy)]
+enum Scenario {
+    Empty,
+    Echo,
+    HostBearer,
+}
+
+async fn exercise(fixture: &Fixture, url: &str, scenario: Scenario) {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../.cache/plugin-sdk/examples/reference-http-push/http-push.zip");
     let bytes = std::fs::read(path).expect("Pack the HTTP Push example first");
@@ -84,7 +91,7 @@ async fn exercise(fixture: &Fixture, url: &str, empty: bool) {
             .unwrap(),
         ..session.clone()
     };
-    if empty {
+    if matches!(scenario, Scenario::Empty) {
         let raw = fixture.client.connect_raw().await.unwrap();
         let page = wait_for_rx(fixture, &raw, &session, 1).await;
         let rx: Vec<_> = page
@@ -169,6 +176,34 @@ async fn exercise(fixture: &Fixture, url: &str, empty: bool) {
     assert_eq!(preview["batch"]["byteCount"], PAYLOAD.len());
 
     let post = json!({"url":url,"startEventSeq":"1","retries":1,"batch":preview["batch"]});
+    if matches!(scenario, Scenario::HostBearer) {
+        assert_eq!(preview["authMode"], "host_bearer");
+        let mut confirmed = post.clone();
+        confirmed["authMode"] = preview["authMode"].clone();
+        assert!(!allowed(fixture, &session, POST, &confirmed).await);
+        target_access(fixture, &fixture.client, &receiver, "http.push", true).await;
+        assert!(!allowed(fixture, &session, POST, &post).await);
+        let mut missing = params;
+        missing["authMode"] = preview["authMode"].clone();
+        assert!(!allowed(fixture, &session, POST, &missing).await);
+        assert!(allowed(fixture, &session, POST, &confirmed).await);
+
+        // 匹配批次仅用于预检。只提交摘要不匹配的批次，在读取凭据前终止。
+        let mut stale = confirmed.clone();
+        stale["batch"]["sha256"] = json!("0".repeat(64));
+        assert_ne!(stale["batch"], preview["batch"]);
+        let rejected = local_action(fixture, &session, PACKAGE, &digest, POST, stale).await;
+        let gap = fixture
+            .result_on_raw(&fixture.client, &raw, &rejected)
+            .await;
+        assert_eq!(gap["outcome"], "gap");
+        assert_eq!(gap["attempts"], 0);
+        assert_eq!(gap["nextEventSeq"], "1");
+        target_access(fixture, &fixture.client, &receiver, "http.push", false).await;
+        assert!(!allowed(fixture, &session, POST, &confirmed).await);
+        return;
+    }
+
     // Read access alone permits preview but not submitting the batch.
     denied(fixture, &session, POST, post.clone()).await;
     target_access(fixture, &fixture.client, &receiver, "http.push", true).await;
@@ -232,23 +267,38 @@ async fn exercise(fixture: &Fixture, url: &str, empty: bool) {
 async fn host_http_push_virtual_rx() {
     use futures_util::FutureExt;
     let url = std::env::var("SWB_TEST_HTTP_PUSH_URL").unwrap();
-    let port = url
-        .strip_prefix("http://127.0.0.1:")
-        .unwrap()
-        .strip_suffix("/rx")
-        .unwrap()
-        .parse::<u16>()
-        .unwrap();
-    assert_eq!(url, format!("http://127.0.0.1:{port}/rx"));
     assert_eq!(std::env::var("SWB_HTTP_PUSH_URL").unwrap(), url);
-    // 独立配置隔离限流状态，原回显场景仍以 429 和禁止重发收尾。
-    for (opener, empty) in [
-        (empty_messages(), true),
-        (
-            serial_workbench_host::device::DeviceService::virtual_opener(),
-            false,
-        ),
-    ] {
+    let mode = std::env::var("SWB_TEST_HTTP_PUSH_AUTH").unwrap();
+    let scenarios: &[Scenario] = match mode.as_str() {
+        "1" => {
+            assert_eq!(url, "https://receiver.invalid/rx");
+            assert_eq!(
+                std::env::var("SWB_HTTP_PUSH_AUTH_REF").unwrap(),
+                "example-test"
+            );
+            &[Scenario::HostBearer]
+        }
+        "0" => {
+            assert!(std::env::var_os("SWB_HTTP_PUSH_AUTH_REF").is_none());
+            let port = url
+                .strip_prefix("http://127.0.0.1:")
+                .unwrap()
+                .strip_suffix("/rx")
+                .unwrap()
+                .parse::<u16>()
+                .unwrap();
+            assert_eq!(url, format!("http://127.0.0.1:{port}/rx"));
+            &[Scenario::Empty, Scenario::Echo]
+        }
+        _ => panic!("Unknown HTTP push test mode"),
+    };
+    for &scenario in scenarios {
+        let opener = match scenario {
+            Scenario::Empty => empty_messages(),
+            Scenario::Echo | Scenario::HostBearer => {
+                serial_workbench_host::device::DeviceService::virtual_opener()
+            }
+        };
         let fixture = Fixture::connected(
             vec![
                 "plugins.manage".into(),
@@ -258,7 +308,7 @@ async fn host_http_push_virtual_rx() {
             opener,
         )
         .await;
-        let result = std::panic::AssertUnwindSafe(exercise(&fixture, &url, empty))
+        let result = std::panic::AssertUnwindSafe(exercise(&fixture, &url, scenario))
             .catch_unwind()
             .await;
         fixture.finish().await;

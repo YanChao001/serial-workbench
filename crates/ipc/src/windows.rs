@@ -976,7 +976,7 @@ pub fn require_bootstrap_pipe() -> HostResult<()> {
     validate_bootstrap_pipe(&io::stdout())
 }
 
-fn validate_bootstrap_pipe(pipe: &impl AsRawHandle) -> HostResult<()> {
+pub(crate) fn validate_bootstrap_pipe(pipe: &impl AsRawHandle) -> HostResult<()> {
     if unsafe { GetFileType(pipe.as_raw_handle()) } != FILE_TYPE_PIPE {
         return Err(denied());
     }

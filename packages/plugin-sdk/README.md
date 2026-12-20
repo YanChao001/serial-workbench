@@ -219,9 +219,11 @@ npm 开发依赖 mqtt 5.18.0 与 Aedes 2.1.0 均为 MIT，前者随可选插件�
 
 [HTTP Push](./examples/reference-http-push/) 预览需要会话 `content.read`。提交还需要本机操作者为客户端授予 `http.push`。目标 `kind` 为 `swb.market.http-push:receiver`，保留来源的 `hostId`、`sessionId`、`sessionEpoch`，`id` 为完整规范 URL 的 UTF-8 字节的 SHA-256 小写十六进制。已有读取授权的客户端也需要[单独授权发送](../../docs/acceptance/lan.md#单批-http-推送net-05)。
 
+**HTTPS Bearer 认证（0.7.0）。** 先按[本机接收端配置](../../docs/acceptance/lan.md#单批-http-推送net-05)保存凭据，再用相同的 `SWB_HTTP_PUSH_URL` 和非秘密引用名 `SWB_HTTP_PUSH_AUTH_REF` 启动 Host。预览结果为 `preview` 时，核对 `authMode: "host_bearer"`，确认后把它和 `batch` 一起传入 POST。任一缺失都会拒绝提交。处理器通过 `task.httpPush.post(batch)` 请求 Host 代发。接口仅供已绑定的 HTTP Push 动作使用，不接收地址、请求头或任意正文。没有该接口时应升级 Host，禁止改用匿名请求。
+
 从 0.6.1 起，完整的空报文也算一条 RX，`bytesBase64` 为空字符串，`byteStart` 与 `byteEnd` 相等。接收端按来源和事件序号区分连续空报文。预览可能返回 `byteCount: 0`，仍需按正常批次确认和提交。
 
-`swb.market.http-push.preview` 接受 `{"url":"http://127.0.0.1:8765/rx","startEventSeq":"1"}`，只读指定会话的一页。若结果为 `preview`，将返回的 `batch` 原样加入相同参数，按需加 `retries` 后调用 `swb.market.http-push.post`。只有发送成功或本页没有 RX 事件才推进游标。旧客户端省略 `batch` 时仍按调用时的页面发送，不能据此保证多次调用内容一致。
+`swb.market.http-push.preview` 接受 `{"url":"http://127.0.0.1:8765/rx","startEventSeq":"1"}`，只读指定会话的一页。若结果为 `preview`，将返回的 `batch` 原样加入相同参数，按需加 `retries` 后调用 `swb.market.http-push.post`。只有发送成功或本页没有 RX 事件才推进游标。仅匿名模式下，旧客户端省略 `batch` 时仍按调用时的页面发送，不能据此保证多次调用内容一致。
 
 0.5.0 在可重试响应要求等待时返回 `failed` 和可选的 `retryAfterSeconds`。插件接受十进制秒数和标准 GMT 日期，遇到无法解析的等待值时停止重试并省略秒数。同一插件实例的所有会话共用这个期限。等待期间 `preview` 可返回 `retryAfterSeconds`，`post` 返回 `cooldown` 和剩余秒数，尝试次数为零。到期后需手动确认，插件不排队、不持久化期限。
 

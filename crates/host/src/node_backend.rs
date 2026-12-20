@@ -14,8 +14,8 @@ use crate::{node_packages::VerifiedNodeInstallation, node_runtime::VerifiedNodeR
 pub(crate) use debugger::{ScriptDebugLease, ScriptDebugSession, debugger_unavailable};
 pub(crate) use derived::{SLOTS as DERIVED_SLOTS, TaskDerivedFuture};
 pub(crate) use raw::{
-    SLOTS as RAW_READ_SLOTS, SessionRawRequest, TaskRawFuture, TaskRawPage, TaskRawRequest,
-    TaskRawResult,
+    HttpPushBatch, HttpPushResponse, SLOTS as RAW_READ_SLOTS, SessionRawRequest, TaskRawFuture,
+    TaskRawPage, TaskRawRequest, TaskRawResult,
 };
 use serial_workbench_core::{HostError, HostResult, NodePackageId, NodePackageRegistration};
 use std::{
@@ -59,6 +59,7 @@ pub(crate) struct DispatchedTask {
         Arc<dyn Fn(serial_workbench_core::DerivedPublishParams) -> TaskDerivedFuture + Send + Sync>,
     pub protocol_file:
         Arc<dyn Fn(serial_workbench_core::NodeProtocolFileRequest) -> TaskRawFuture + Send + Sync>,
+    pub http_push: Arc<dyn Fn(HttpPushBatch) -> TaskRawFuture + Send + Sync>,
     pub capture_export:
         Arc<dyn Fn(serial_workbench_core::NodeCaptureExportRequest) -> TaskRawFuture + Send + Sync>,
 }

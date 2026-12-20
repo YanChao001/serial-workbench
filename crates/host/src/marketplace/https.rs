@@ -1,8 +1,7 @@
-use reqwest::{Client, StatusCode, header, redirect::Policy};
-use rustls::{ClientConfig, crypto::ring::default_provider};
-use rustls_platform_verifier::BuilderVerifierExt;
+use reqwest::{Client, StatusCode, header};
+use rustls::ClientConfig;
 use serial_workbench_core::{HostError, HostResult};
-use std::{sync::Arc, time::Duration};
+use std::time::Duration;
 use url::Url;
 
 #[derive(Clone)]
@@ -10,24 +9,13 @@ pub(crate) struct MarketHttps(Client);
 
 impl MarketHttps {
     pub(crate) fn new() -> HostResult<Self> {
-        let tls = ClientConfig::builder_with_provider(Arc::new(default_provider()))
-            .with_safe_default_protocol_versions()
-            .and_then(BuilderVerifierExt::with_platform_verifier)
-            .map_err(|_| download_error("MARKET_DOWNLOAD_FAILED", "platformTls"))?
-            .with_no_client_auth();
+        let tls = crate::https::platform_tls()
+            .map_err(|_| download_error("MARKET_DOWNLOAD_FAILED", "platformTls"))?;
         Self::with_tls(tls)
     }
 
     pub(crate) fn with_tls(tls: ClientConfig) -> HostResult<Self> {
-        Client::builder()
-            .tls_backend_preconfigured(tls)
-            .https_only(true)
-            .redirect(Policy::none())
-            .no_proxy()
-            .no_gzip()
-            .no_brotli()
-            .no_zstd()
-            .no_deflate()
+        crate::https::direct_client(tls)
             .connect_timeout(Duration::from_secs(10))
             .read_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(45))

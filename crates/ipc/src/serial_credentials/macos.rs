@@ -8,7 +8,13 @@ use serial_workbench_core::{HostError, HostResult};
 use std::sync::OnceLock;
 use zeroize::Zeroizing;
 
-const SERVICE: &str = "org.serial-workbench.serial-credential.v1";
+fn service(target: &str) -> &'static str {
+    if target.starts_with(super::http::PREFIX) {
+        "org.serial-workbench.http-push-bearer.v1"
+    } else {
+        "org.serial-workbench.serial-credential.v1"
+    }
+}
 
 pub fn disable_keychain_interaction() -> HostResult<()> {
     // Host 保持非交互策略，凭据读写和并发 WSS 握手共用这个设置。
@@ -28,7 +34,7 @@ fn keychain() -> HostResult<SecKeychain> {
 
 pub(super) fn read(target: &str) -> HostResult<CredentialBytes> {
     let (bytes, _) = keychain()?
-        .find_generic_password(SERVICE, target)
+        .find_generic_password(service(target), target)
         .map_err(|error| {
             if error.code() == errSecItemNotFound {
                 missing()
@@ -42,7 +48,7 @@ pub(super) fn read(target: &str) -> HostResult<CredentialBytes> {
 
 pub(super) fn write_new(target: &str, bytes: &mut [u8]) -> HostResult<()> {
     keychain()?
-        .add_generic_password(SERVICE, target, bytes)
+        .add_generic_password(service(target), target, bytes)
         .map_err(|error| {
             if error.code() == errSecDuplicateItem {
                 HostError::new("REQUEST_CONFLICT", "This credential name already exists")
@@ -54,7 +60,7 @@ pub(super) fn write_new(target: &str, bytes: &mut [u8]) -> HostResult<()> {
 
 #[cfg(feature = "test-credential-store")]
 pub(super) fn remove_for_test(target: &str) -> HostResult<()> {
-    match keychain()?.find_generic_password(SERVICE, target) {
+    match keychain()?.find_generic_password(service(target), target) {
         Ok((_, item)) => {
             item.delete();
             Ok(())

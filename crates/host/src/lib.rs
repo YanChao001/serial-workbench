@@ -13,6 +13,7 @@ pub mod device;
 pub mod dispatch;
 mod documents;
 pub mod files;
+mod https;
 pub mod ipc;
 pub mod lan;
 mod limits;

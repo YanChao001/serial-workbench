@@ -8,9 +8,14 @@ use std::collections::HashMap;
 use zeroize::Zeroizing;
 
 fn attributes(target: &str) -> HashMap<&str, &str> {
+    let purpose = if target.starts_with(super::http::PREFIX) {
+        "http-push-bearer-v1"
+    } else {
+        "serial-credential-v1"
+    };
     HashMap::from([
         ("application", "serial-workbench"),
-        ("purpose", "serial-credential-v1"),
+        ("purpose", purpose),
         ("credential-target", target),
     ])
 }
@@ -57,7 +62,11 @@ pub(super) fn write_new(target: &str, bytes: &mut [u8]) -> HostResult<()> {
     collection.ensure_unlocked().map_err(|_| unavailable())?;
     collection
         .create_item(
-            "Serial Workbench serial credential",
+            if target.starts_with(super::http::PREFIX) {
+                "Serial Workbench HTTP push credential"
+            } else {
+                "Serial Workbench serial credential"
+            },
             attributes(target),
             bytes,
             false,
