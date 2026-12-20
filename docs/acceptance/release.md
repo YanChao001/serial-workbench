@@ -11,7 +11,7 @@
 
 在生产构建的「关于 → 前端依赖许可」按包名、版本或许可证查找，按 Enter 展开原文。每次显示 12 项，追加后焦点移到第一条新记录。筛选后选择「导出完整清单」，核对 `frontend-licenses.json` 与同次构建原文件逐字节相同，页面 SHA-256 与 `frontend.sha256` 一致。若环境不支持摘要，可导出后在本地计算。`frontend-licenses.spec.ts` 覆盖中英文窄窗、离线读取、重试、原文与导出。此入口只覆盖前端依赖，其他随包材料按下述清单核对。
 
-Vite 将打入前端的依赖名、版本、许可标识和原文写入 `third-party/frontend-licenses.json`。核对 `frontend` 中的文件及原文摘要，按包名和版本关联 `pnpm` 的来源与完整性记录。清单缺失、损坏、条目为空或重复、缺字段或版本未锁定时，构建目录和 `--desktop` 检查均以 1 退出。独立检查安装目录时，另将 `frontend.sha256` 与同次构建的结果比对。字体、独立归档和原生库仍单独核对。
+Vite 将打入前端的依赖名、版本、许可标识和原文写入 `third-party/frontend-licenses.json`。核对 `frontend` 中的文件及原文摘要，按包名和版本关联 `pnpm` 的来源与完整性记录。清单缺失、编码损坏（`invalid-utf8`）、JSON 无效、条目为空或重复、缺字段或版本未锁定时，构建目录和 `--desktop` 检查均以 1 退出。独立检查安装目录时，另将 `frontend.sha256` 与同次构建的结果比对。字体、独立归档和原生库仍单独核对。
 
 安装专项在 Debian 安装后、macOS 从 DMG 复制后和 Windows NSIS 暂存后核对材料。下载 `desktop-notices.json`，将 `source`、`target`、`installerSha256` 与同一候选的提交、平台和安装包摘要比对，逐项查看 `files`。其中 `browser-workbench/third-party/frontend-licenses.json` 的预期摘要取自同次构建的 `dist`。另查 `workbench` 中相对 `browser-workbench/` 的全部文件路径和 SHA-256。安装目录必须与同次 `dist/` 完全一致，涵盖 `index.html`、脚本、样式、动态模块和许可材料。Windows 跨机工具也复核该清单。Windows 的 `nsis-staged` 只覆盖暂存。检查由 runner 在隔离安装步骤之外执行，不能证明应用离线运行。
 
