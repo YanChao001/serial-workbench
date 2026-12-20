@@ -165,6 +165,8 @@ export function PackageDetails({
         key.keyId === source.keyId &&
         key.publicKeySha256 === source.publicKeySha256,
     );
+  // 随包来源由 Host 用产品清单核验，不登记在用户批准的来源列表中。
+  const viewSourceVerified = summary.sourceVerified && (bundled || verified);
   const sourceLabel = bundled
     ? t("plugins.bundledSource")
     : source
@@ -249,7 +251,7 @@ export function PackageDetails({
       !blocked &&
       enabled &&
       executionApproved &&
-      (!connection.browser || verified) &&
+      (!connection.browser || viewSourceVerified) &&
       phase === "active" ? (
         <PluginViewLauncher
           key={JSON.stringify([archiveSha256, runtime.generation])}
