@@ -58,6 +58,61 @@ function setup() {
 }
 
 describe("multi-window updater state", () => {
+  it("refreshes an unanswered check before any broadcast and ignores the delayed reply", async () => {
+    const env = setup();
+    const check = deferred<UpdateStatus>();
+    env.backend.check.mockReturnValueOnce(check.promise);
+    const pending = env.store.checkUpdates();
+    env.backend.snapshot.mockResolvedValueOnce(null);
+    expect(await env.store.refreshUpdateStatus()).toBe(false);
+    expect(env.store.getSnapshot().phase).toBe("checking");
+    env.backend.snapshot.mockResolvedValueOnce(
+      progress(1, "checked", { status: status(1) }),
+    );
+    expect(await env.store.refreshUpdateStatus()).toBe(true);
+    expect(env.store.getSnapshot()).toMatchObject({
+      phase: "ready",
+      operationId: 1,
+      status: status(1),
+    });
+    check.reject(new Error("lost reply"));
+    await pending;
+    expect(env.store.getSnapshot().phase).toBe("ready");
+    expect(env.backend.check).toHaveBeenCalledOnce();
+    expect(env.backend.install).not.toHaveBeenCalled();
+  });
+
+  it("requires a newer snapshot before the first install broadcast and keeps its cancellation", async () => {
+    const env = setup();
+    await env.store.checkUpdates();
+    const install = deferred<void>();
+    env.backend.install.mockReturnValueOnce(install.promise);
+    const pending = env.store.installUpdate(1);
+    env.backend.snapshot.mockResolvedValueOnce(
+      progress(1, "checked", { status: status(1) }),
+    );
+    expect(await env.store.refreshUpdateStatus()).toBe(false);
+    expect(env.store.getSnapshot()).toMatchObject({
+      phase: "downloading",
+      progress: null,
+    });
+    env.backend.snapshot.mockResolvedValueOnce(
+      progress(2, "cancelled", { status: status(2) }),
+    );
+    expect(await env.store.refreshUpdateStatus()).toBe(true);
+    expect(env.store.getSnapshot()).toMatchObject({
+      phase: "ready",
+      operationId: 2,
+      status: status(2),
+    });
+    await env.store.installUpdate(1);
+    install.reject({ code: "USER_CANCELLED" });
+    await pending;
+    expect(env.store.getSnapshot().operationId).toBe(2);
+    expect(env.backend.install).toHaveBeenCalledOnce();
+    expect(env.backend.check).toHaveBeenCalledOnce();
+  });
+
   it("recovers a stalled install on demand after the first snapshot failed", async () => {
     const env = setup();
     await env.store.attachUpdateEvents();

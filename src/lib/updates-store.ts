@@ -205,11 +205,16 @@ export function createUpdatesStore(backend: Backend) {
   // 仅读取本机快照。失去广播的旁观窗口也能恢复，不能再发起检查或安装。
   async function refreshUpdateStatus() {
     const before = state;
-    if (refreshing || !before.progress || !running(before.phase)) return true;
+    if (refreshing || !running(before.phase)) return true;
     refreshing = true;
     try {
       const latest = await backend.snapshot().catch(() => null);
-      if (latest) accept(latest);
+      // 首个广播可能丢失。命令等待期间旧编号仍属于上次检查，不能用它恢复安装确认。
+      if (
+        latest &&
+        (before.progress || latest.operationId > before.operationId)
+      )
+        accept(latest);
       return state !== before;
     } finally {
       refreshing = false;
