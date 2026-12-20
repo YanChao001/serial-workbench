@@ -210,9 +210,15 @@ export async function buildOfflineChart() {
       ],
       { cwd: dir, env, windowsHide: true },
     );
+    const id = "lab.demo.voltage";
     execFileSync(
       process.execPath,
-      ["scripts/build-sdk-plugin.mjs", "examples/reference-chart", archive],
+      ["scripts/create-sdk-plugin.mjs", "chart", id, "Bench voltage"],
+      { cwd: kit, env, windowsHide: true },
+    );
+    execFileSync(
+      process.execPath,
+      ["scripts/build-sdk-plugin.mjs", "examples/" + id, archive],
       { cwd: kit, env, windowsHide: true },
     );
     const zip = await JSZip.loadAsync(readFileSync(archive), {
@@ -220,7 +226,9 @@ export async function buildOfflineChart() {
     });
     const asset = (name) => zip.file(name).async("string");
     const manifest = JSON.parse(await asset("manifest.json"));
-    assert.equal(manifest.id, "swb.reference.chart");
+    assert.equal(manifest.id, id);
+    assert.equal(parserIdentity(manifest).parserId, id + ".sample");
+    assert.equal(manifest.contributes.views[0].id, id + ".view");
     const code = await zip.file(manifest.main).async("base64");
     const { register } = await import("data:text/javascript;base64," + code);
     return {

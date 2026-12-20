@@ -107,7 +107,7 @@
 
 ### 软件验收进展
 
-AUTO-13 [离线开发目录](../packages/plugin-sdk/README.md#导出离线开发目录)的五个示例已通过[四目标仓库外构建](https://github.com/YanChao001/serial-workbench/actions/runs/50595266395)（`db6a697a`）。[终端参考包](./acceptance/extensions.md#终端参考包验收)支持暂停显示后继续读取，待按新包复验原生和配对浏览器。[管道示例](../packages/plugin-sdk/README.md)已在 Windows 验证单文件入口与源码收发。[本地打包命令](../packages/plugin-sdk/README.md#打包本地插件)已用 HTTP 推送在[分平台候选](./acceptance/lan.md#单批-http-推送net-05)核对 Host 安装摘要。候选 `0b64d55a` 通过[四目标参考测试](./acceptance/extensions.md#四类扩展验收auto-13)，Windows 只验到 NSIS 暂存，断网实装仍待验。
+AUTO-13 [离线开发目录](../packages/plugin-sdk/README.md#导出离线开发目录)支持从五个模板[创建独立插件](../packages/plugin-sdk/offline.md)，复验时检查原示例和新项目共十个包。原五例已通过[四目标仓库外构建](https://github.com/YanChao001/serial-workbench/actions/runs/50595266395)（`db6a697a`）。[终端参考包](./acceptance/extensions.md#终端参考包验收)支持暂停显示后继续读取，待按新包复验原生和配对浏览器。[管道示例](../packages/plugin-sdk/README.md)已在 Windows 验证单文件入口与源码收发。[本地打包命令](../packages/plugin-sdk/README.md#打包本地插件)已用 HTTP 推送在[分平台候选](./acceptance/lan.md#单批-http-推送net-05)核对 Host 安装摘要。候选 `0b64d55a` 通过[四目标参考测试](./acceptance/extensions.md#四类扩展验收auto-13)，Windows 只验到 NSIS 暂存，断网实装仍待验。
 
 SEC-09 [解析器资源隔离](./acceptance/desktop.md#任务线程与堆采样sec-09)已通过四目标软件验收。随插件生命周期变更回归心跳恢复、任务终态与录制连续性。
 

@@ -43,7 +43,7 @@ export async function localArchive(manifest, entries) {
   return archive;
 }
 
-function checkPaths(paths) {
+export function checkPaths(paths) {
   const seen = new Map();
   for (const name of [
     "manifest.json",
@@ -71,6 +71,15 @@ function checkPaths(paths) {
         throw new Error("Conflicting package path: " + name);
       seen.set(key, prefix === name ? true : prefix);
     }
+  }
+}
+
+export function checkManifest(spec) {
+  if (!validateNodePackageManifest(spec)) {
+    const error = validateNodePackageManifest.errors?.[0];
+    throw new Error(
+      "Invalid manifest.json: " + error?.instancePath + " " + error?.message,
+    );
   }
 }
 
@@ -103,12 +112,7 @@ export async function packLocalPlugin(root, assets = [], compile) {
   const spec = JSON.parse(
     new TextDecoder("utf-8", { fatal: true }).decode(manifest),
   );
-  if (!validateNodePackageManifest(spec)) {
-    const error = validateNodePackageManifest.errors?.[0];
-    throw new Error(
-      "Invalid manifest.json: " + error?.instancePath + " " + error?.message,
-    );
-  }
+  checkManifest(spec);
   const built = await compile?.(spec);
   const paths = new Set([
     spec.main,

@@ -48,6 +48,7 @@ function tool(name, requireFrom) {
     tool("@esbuild/" + process.platform + "-" + process.arch, local);
 }
 
+const templates = {};
 function example(name, extra = {}) {
   const dest = "examples/reference-" + name;
   for (const file of ["LICENSE", "NOTICE"]) copy(file, dest + "/" + file);
@@ -58,14 +59,29 @@ function example(name, extra = {}) {
   }))
     copy("packages/plugin-sdk/" + dest + "/" + from, dest + "/" + to);
 
+  const { id } = JSON.parse(
+    readFileSync(join(output, dest, "manifest.json"), "utf8"),
+  );
+  templates[name] = {
+    id,
+    files: [
+      "LICENSE",
+      "NOTICE",
+      "main.ts",
+      ...Object.values(extra),
+      "tsconfig.json",
+    ],
+  };
   const base = { extends: "../../tsconfig.json", files: ["main.ts"] };
   json(dest + "/tsconfig.json", base);
-  if (extra["view.ts"])
+  if (extra["view.ts"]) {
+    templates[name].files.push("tsconfig.view.json");
     json(dest + "/tsconfig.view.json", {
       ...base,
       files: ["view.ts"],
       compilerOptions: { types: [], lib: ["ES2022", "DOM", "DOM.Iterable"] },
     });
+  }
 }
 
 mkdirSync(output);
@@ -74,6 +90,7 @@ try {
     "LICENSE",
     "NOTICE",
     "scripts/build-sdk-plugin.mjs",
+    "scripts/create-sdk-plugin.mjs",
     "scripts/pack-local-plugin.mjs",
   ])
     copy(file);
@@ -144,6 +161,7 @@ try {
     platform: process.platform,
     arch: process.arch,
     tools: Object.fromEntries(versions),
+    templates,
   });
   console.log(output, process.version, process.platform, process.arch);
 } catch (error) {
