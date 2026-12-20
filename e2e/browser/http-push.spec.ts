@@ -5,6 +5,7 @@ import { createTranslator } from "../../src/i18n/translate";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { Operation } from "../../packages/contracts/src/generated/types";
 import { validateNodePackageManifest } from "../../packages/contracts/src/generated/validators.mjs";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
@@ -43,7 +44,7 @@ function receipt(
       rxCount: outcome === "empty" || outcome === "cooldown" ? 0 : 1,
       nextEventSeq:
         outcome === "delivered"
-          ? batch.endEventSeq
+          ? candidate.endEventSeq
           : outcome === "empty"
             ? String(BigInt(cursor) + 1n)
             : cursor,
@@ -65,6 +66,26 @@ function receipt(
     atEnd: true,
     fingerprint: createHash("sha256").update(bytes).digest("hex"),
   };
+}
+
+async function finishHeldPush(
+  page: Page,
+  op: Operation,
+  file: ReturnType<typeof receipt>,
+) {
+  file.fileRef.id = op.operationId;
+  const finished: Operation = {
+    ...op,
+    revision: String(BigInt(op.revision) + 1n),
+    state: "succeeded",
+    settledAt: op.acceptedAt,
+    result: { kind: "reference", value: { resultRef: file.fileRef } },
+  };
+  await page.evaluate(
+    ({ operations, file }) =>
+      window.workbenchFixture.emitPeerOperations(JSON.parse(operations), file),
+    { operations: JSON.stringify([finished]), file },
+  );
 }
 
 async function savedReceipts(page: Page) {
@@ -533,23 +554,11 @@ test("keyboard preview and discard return focus without stealing it after a dela
   });
   await history.focus();
   await expect(history).toBeFocused();
-  await page.evaluate((file) => {
-    const fixture = window.workbenchFixture;
-    const op = fixture.lastFramingOperation()!;
-    file.fileRef.id = op.operationId;
-    fixture.emitPeerOperations(
-      [
-        {
-          ...op,
-          revision: String(BigInt(op.revision) + 1n),
-          state: "succeeded",
-          settledAt: op.acceptedAt,
-          result: { kind: "reference", value: { resultRef: file.fileRef } },
-        },
-      ],
-      file,
-    );
-  }, receipt("preview"));
+  await finishHeldPush(
+    page,
+    await page.evaluate(() => window.workbenchFixture.lastFramingOperation()!),
+    receipt("preview"),
+  );
   await expect(summary).toBeVisible();
   await expect(history).toBeFocused();
   await expect(consent).not.toBeChecked();
@@ -1386,6 +1395,131 @@ test("stopping the wait for an accepted POST keeps its unknown receipt without c
     },
   ]);
 });
+
+for (const [outcome, httpStatus, attempts] of [
+  ["delivered", 204, 1],
+  ["failed", 503, 2],
+  ["mismatch", 204, 1],
+] as const) {
+  test(`checking the original HTTP result updates only its receipt (${outcome}, HTTP ${httpStatus})`, async ({
+    page,
+  }) => {
+    const panel = await openPush(page, "en");
+    const first = panel.getByLabel("First event");
+    const preview = panel.getByRole("button", { name: "Preview batch" });
+    const consent = panel.getByRole("checkbox");
+    const send = panel.getByRole("button", { name: "Send RX batch" });
+    await panel.getByLabel("HTTP endpoint").fill("http://127.0.0.1:8765/rx");
+    await panel.getByLabel("Retries").fill("1");
+    await preview.click();
+    await consent.check();
+    await page.evaluate(() => window.workbenchFixture.holdNextFraming());
+    await send.click();
+    await panel.getByRole("button", { name: "Stop waiting" }).click();
+    await panel.getByText("Recent submissions (1)").click();
+    const op = await page.evaluate(() =>
+      window.workbenchFixture.lastFramingOperation()!,
+    );
+    expect(op).toMatchObject({ actionId, state: "running" });
+    const reads = () =>
+      page.evaluate(
+        (id) =>
+          window.workbenchFixture.queryInputs
+            .filter(
+              (query) =>
+                (query.actionId === "operation.get" &&
+                  query.params.operationId === id) ||
+                (query.actionId === "file.read" && query.target.id === id),
+            )
+            .map((query) => query.actionId),
+        op.operationId,
+      );
+    const row = panel.getByRole("listitem");
+    const check = row.getByRole("button", {
+      name: "Check original result [1, 3)",
+      exact: true,
+    });
+    const initial = await reads();
+    await check.press("Enter");
+    await expect(panel.getByRole("status")).toContainText("still running");
+    await expect(panel.getByRole("status")).toBeFocused();
+    if (outcome === "delivered") {
+      await row.screenshot({
+        path: test.info().outputPath("check-result.png"),
+      });
+    }
+    await expect.poll(reads).toEqual([...initial, "operation.get"]);
+    await expect(check).toBeEnabled();
+    await expect(row).toContainText("Delivery unconfirmed");
+    await expect(first).toHaveValue("1");
+
+    // A different batch is on screen when the original POST finally settles.
+    await first.fill("10");
+    const current = { ...batch, endEventSeq: "12", sha256: "c".repeat(64) };
+    await page.evaluate(
+      (file) => window.workbenchFixture.setFramingResult(file),
+      receipt("preview", "10", undefined, current),
+    );
+    await preview.click();
+    const summary = panel.getByRole("group", { name: "Batch preview" });
+    await expect(summary).toContainText("Events [10, 12)");
+    await finishHeldPush(
+      page,
+      op,
+      outcome === "mismatch"
+        ? receipt("delivered", "10", undefined, current)
+        : receipt(outcome),
+    );
+    await expect(row).toContainText("Delivery unconfirmed");
+    const before = await reads();
+    await check.press("Enter");
+    if (outcome === "mismatch") {
+      await expect(panel.getByRole("status")).toContainText("Could not verify");
+      await expect(row).toContainText("Delivery unconfirmed");
+      await expect(row).not.toContainText("HTTP 204");
+      await expect(check).toBeEnabled();
+      await expect(first).toHaveValue("10");
+      await expect(summary).toContainText(current.sha256);
+      expect(
+        (await pushCalls(page)).filter((call) => call.actionId === actionId),
+      ).toHaveLength(1);
+      return;
+    }
+    await expect(row).toContainText(
+      (outcome === "delivered" ? "Delivered" : "Delivery unconfirmed") +
+        ` · Attempts: ${attempts} · HTTP ${httpStatus}`,
+    );
+    expect(await reads()).toEqual([...before, "operation.get", "file.read"]);
+    await expect(first).toHaveValue("10");
+    await expect(summary).toContainText("Events [10, 12)");
+    await expect(summary).toContainText(current.sha256);
+    await expect(consent).toBeEnabled();
+    await expect(consent).not.toBeChecked();
+    await expect(send).toBeDisabled();
+    await panel
+      .getByRole("button", { name: "Export recent submissions (JSON)" })
+      .click();
+    const content = await savedReceipts(page);
+    expect(content).not.toContain(op.operationId);
+    expect(JSON.parse(content).submissions).toEqual([
+      {
+        startEventSeq: "1",
+        endEventSeq: "3",
+        rxCount: 1,
+        byteCount: batch.byteCount,
+        idempotencyKey: batch.sha256,
+        outcome,
+        attempts,
+        httpStatus,
+      },
+    ]);
+    expect((await pushCalls(page)).map((call) => call.actionId)).toEqual([
+      previewId,
+      actionId,
+      previewId,
+    ]);
+  });
+}
 
 test("stopping a pending preview keeps the original cursor and allows an explicit restart", async ({
   page,

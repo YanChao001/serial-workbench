@@ -4980,6 +4980,15 @@ export const en = {
   "httpPush.discard": "Discard preview",
   "httpPush.range": "Events [{start}, {end}) · RX events: {count} · {bytes} B",
   "httpPush.receipts": "Recent submissions ({count})",
+  "httpPush.check": "Check original result",
+  "httpPush.checkRange": "Check original result [{start}, {end})",
+  "httpPush.checkingResult": "Checking the original task…",
+  "httpPush.running":
+    "The original task is still running. Check again later. Nothing resent.",
+  "httpPush.checked":
+    "Receipt updated. Nothing resent. Export again to save the change.",
+  "httpPush.resultUnavailable":
+    "Could not verify the original result. Delivery is still unconfirmed. Nothing resent.",
   "httpPush.recheck": "Preview original batch",
   "httpPush.recheckRange": "Preview original batch [{start}, {end})",
   "httpPush.changedBatch":

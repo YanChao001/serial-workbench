@@ -60,6 +60,7 @@ const empty = (status: HostState["status"]): HostContextValue => ({
   inspectWorkspaceConfiguration: async () => unavailable(),
   importWorkspaceConfiguration: async () => unavailable(),
   exportWorkspaceConfiguration: async () => unavailable(),
+  refreshOperation: async () => unavailable(),
   waitForOperation: async () => unavailable(),
   checkAction: async () => unavailable(),
   watchActions: (inputs, listener) => {

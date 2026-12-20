@@ -4534,6 +4534,13 @@ export const zhCN = {
   "httpPush.discard": "放弃本次预览",
   "httpPush.range": "事件 [{start}, {end}) · 接收 {count} 条 · {bytes} B",
   "httpPush.receipts": "最近提交（{count}）",
+  "httpPush.check": "复查原任务结果",
+  "httpPush.checkRange": "复查原任务结果 [{start}, {end})",
+  "httpPush.checkingResult": "正在复查原任务…",
+  "httpPush.running": "原任务尚未结束，请稍后复查。本次未重发。",
+  "httpPush.checked": "已更新原回执，未重发。如需保存变更，请重新导出。",
+  "httpPush.resultUnavailable":
+    "无法核实原任务结果，仍未确认送达。本次未重发。",
   "httpPush.recheck": "重新预览原批次",
   "httpPush.recheckRange": "重新预览原批次 [{start}, {end})",
   "httpPush.changedBatch":
