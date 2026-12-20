@@ -137,7 +137,35 @@ export type ReopenTarget = {
 } & (
   | { client: { host: string; port: number }; binding?: never }
   | { binding: BleBinding; client?: never }
+  | { client?: never; binding?: never }
 );
+
+function reopenIdentity(
+  scope: string,
+  device: DeviceDescriptor,
+  session: SessionSnapshot,
+) {
+  return {
+    scope,
+    device,
+    sessionId: session.sessionId,
+    sessionEpoch: session.sessionEpoch,
+  };
+}
+
+// 手填参数也只归属于打开窗口时的断线会话，不能跨代提交。
+export function reopenPrompt(
+  scope: string,
+  device: DeviceDescriptor,
+  session: SessionSnapshot | undefined,
+  last?: ReopenTarget,
+): ReopenTarget | undefined {
+  if (session?.state !== "disconnected" || session.deviceId !== device.deviceId)
+    return;
+  return last && matchesReopen(last, scope, device, session)
+    ? last
+    : reopenIdentity(scope, device, session);
+}
 
 // 仅保留明确支持的目标字段，不缓存通用插件参数或凭据。
 export function reopenTarget(
@@ -153,12 +181,7 @@ export function reopenTarget(
     !params
   )
     return;
-  const identity = {
-    scope,
-    device,
-    sessionId: session.sessionId,
-    sessionEpoch: session.sessionEpoch,
-  };
+  const identity = reopenIdentity(scope, device, session);
   const provider = transportFormFor(device)?.provider;
   if (
     provider === builtinTcpProviderId &&

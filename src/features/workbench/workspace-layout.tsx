@@ -101,6 +101,7 @@ import {
   transportFormFor,
   virtualEndpoint,
   reopenTarget,
+  reopenPrompt,
   matchesReopen,
   type ReopenTarget,
 } from "./connection-transport";
@@ -2190,13 +2191,14 @@ export function WorkspaceLayout({
       if (dialog === null && active instanceof HTMLElement)
         dialogTrigger.current = active;
       setDialog(null);
-      const last = lastTargets.current.get(device.systemName);
       const reopen =
-        !startup &&
-        !existing &&
-        last &&
-        matchesReopen(last, workspaceScope, device, session)
-          ? last
+        !startup && !existing
+          ? reopenPrompt(
+              workspaceScope,
+              device,
+              session,
+              lastTargets.current.get(device.systemName),
+            )
           : undefined;
       setTransportPrompt({ device, scope: transportScope, startup, reopen });
       return;
@@ -4506,7 +4508,7 @@ export function WorkspaceLayout({
             requireServiceSelection={
               session?.state === "disconnected" &&
               session.deviceId === promptDevice.deviceId &&
-              !transportPrompt?.reopen
+              !transportPrompt?.reopen?.binding
             }
             initialConfiguration={transportPrompt?.startup?.configuration}
             device={promptDevice.systemName}
