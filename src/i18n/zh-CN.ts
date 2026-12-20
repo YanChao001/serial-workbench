@@ -1324,6 +1324,7 @@ export const zhCN = {
   "workbench.retryDrafts": "重试恢复草稿",
   "workbench.unboundDraft":
     "当前草稿尚未关联设备，连接后可保存窗口布局。草稿可单独保存。",
+  "workbench.deviceChanged": "设备身份已变更，请重新展开列表核对后选择。",
   "workbench.bindingUnmatched": "未匹配",
   "workbench.bindingUnavailable":
     "尚未匹配此视图的端口，请在上方选择当前端口后连接。",

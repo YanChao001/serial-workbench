@@ -139,6 +139,79 @@ test("wireless menu selects a mapped port or TCP without opening either", async 
   ]);
 });
 
+for (const wireless of [true, false]) {
+  test(`${wireless ? "wireless menu" : "device selector"} does not transfer keyboard selection to a replacement`, async ({
+    page,
+  }) => {
+    const port = mappedPort("mapped");
+    await seedWorkbenchFixture(page, {
+      device: builtinTcp,
+      openedCapabilities: builtinTcp.capabilities,
+      secondDevice: port,
+      watchDeviceDirectory: true,
+    });
+    await page.goto("./#/");
+    const trigger = page.locator(".workbench-device-select");
+    const openList = async () => {
+      if (wireless) await openWirelessMenu(page);
+      else await trigger.press("Enter");
+    };
+    const role = wireless ? "menuitem" : "option";
+    const item = page.getByRole(role, { name: "COM11", exact: true });
+    await openList();
+    await item.focus();
+    await expect(item).toBeFocused();
+    const replacement = {
+      ...port,
+      fingerprint: {
+        transport: "serial",
+        evidence: "serialNumber",
+        serialNumber: "B",
+      } as const,
+    };
+    expect(
+      await page.evaluate(
+        (devices) => window.workbenchFixture.publishDeviceDirectory(devices),
+        [
+          builtinTcp,
+          replacement,
+          { ...mappedPort("extra"), systemName: "COM12" },
+        ],
+      ),
+    ).toBe(1);
+    const extra = page.getByRole(role, { name: "COM12", exact: true });
+    await expect(extra).toBeEnabled();
+    await expect(item).toBeDisabled();
+    await expect(item).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByText(en["workbench.deviceChanged"], { exact: true }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    if (wireless) await page.keyboard.press("Escape");
+    await expect(
+      page.getByRole("button", { name: "Open TCP connection", exact: true }),
+    ).toBeVisible();
+    await openList();
+    await item.focus();
+    expect(
+      await page.evaluate(
+        (devices) => window.workbenchFixture.publishDeviceDirectory(devices),
+        [builtinTcp, replacement],
+      ),
+    ).toBe(1);
+    await expect(extra).toHaveCount(0);
+    await expect(item).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("button", { name: "Open COM11", exact: true }),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(() => window.workbenchFixture.connectRequests),
+    ).toEqual([]);
+  });
+}
+
 test("wireless choices and the TCP form cannot follow a replacement under the same ID", async ({
   page,
 }) => {

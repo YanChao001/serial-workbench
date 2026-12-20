@@ -92,6 +92,41 @@ import {
 } from "./connection-presets";
 import { reconnectPending, reconnectStatusLabels } from "./reconnect-status";
 import type { WorkbenchTool, WorkspaceLayoutProps } from "./workspace-layout";
+import { sameOpenDevice } from "./workspace-model";
+
+// 同一个 ID 可在菜单展开期间被另一块板复用。新出现的选项也从首次展示起核对。
+function useDeviceChoices(
+  devices: readonly DeviceDescriptor[],
+  presets: ReturnType<typeof connectionPresets>,
+) {
+  const [initial, setInitial] =
+    useState<ReadonlyMap<string, DeviceDescriptor>>();
+  const changed = useMemo(() => {
+    if (!initial) return;
+    const keys = new Set<string>();
+    let extended: Map<string, DeviceDescriptor> | undefined;
+    function check(key: string, device: DeviceDescriptor) {
+      const previous = initial?.get(key);
+      if (!previous) {
+        (extended ??= new Map(initial)).set(key, device);
+      } else if (!sameOpenDevice(previous, device)) keys.add(key);
+    }
+    for (const device of devices) check(device.deviceId, device);
+    for (const preset of [...presets.favorites, ...presets.history])
+      check(preset.key, preset.device);
+    return { keys, extended };
+  }, [initial, devices, presets]);
+  if (changed?.extended) setInitial(changed.extended);
+  function toggle(open: boolean) {
+    if (!open) return setInitial(undefined);
+    const entries = new Map(devices.map((device) => [device.deviceId, device]));
+    for (const preset of [...presets.favorites, ...presets.history])
+      entries.set(preset.key, preset.device);
+    setInitial(entries);
+  }
+  return { changed: changed?.keys, toggle };
+}
+
 export function WorkbenchConnection({
   connectionScope,
   viewCommandScope,
@@ -292,8 +327,14 @@ export function WorkbenchConnection({
   const restoreDisabled = disabled || opening !== null || devicesStale;
   const openDisabled = restoreDisabled || !device;
   const wireless = useMemo(() => wirelessRoutes(devices), [devices]);
+  const choices = useDeviceChoices(devices, presets);
+  const changedHint = choices.changed?.size ? (
+    <p role="status" className="max-w-72 px-2 py-1 text-xs whitespace-normal">
+      {t("workbench.deviceChanged")}
+    </p>
+  ) : null;
   function chooseWireless(target: DeviceDescriptor) {
-    if (restoreDisabled) return;
+    if (restoreDisabled || choices.changed?.has(target.deviceId)) return;
     menuViewFocus.current = closeFocusTarget("wireless");
     if (target.deviceId !== deviceId || !activePreset) onDeviceChange(target);
   }
@@ -682,6 +723,7 @@ export function WorkbenchConnection({
             open={deviceListOpen && !disabled}
             value={selectedValue()}
             onValueChange={(value) => {
+              if (choices.changed?.has(value)) return;
               const preset = findConnectionPreset(presets, value);
               if (preset) {
                 if (!presetUnavailable(preset))
@@ -692,6 +734,7 @@ export function WorkbenchConnection({
               }
             }}
             onOpenChange={(open) => {
+              choices.toggle(open);
               onDeviceListOpenChange(open);
               if (open) onRefresh();
             }}
@@ -745,6 +788,8 @@ export function WorkbenchConnection({
                 }
               }}
             >
+              {changedHint}
+              {/* 选项变为禁用时保留程序焦点，使方向键仍能继续导航。 */}
               {groups.map(
                 ({ label, entries }) =>
                   entries.length > 0 && (
@@ -761,7 +806,11 @@ export function WorkbenchConnection({
                             className="workbench-port-option"
                             key={preset.key}
                             value={preset.key}
-                            disabled={presetUnavailable(preset)}
+                            tabIndex={-1}
+                            disabled={
+                              presetUnavailable(preset) ||
+                              choices.changed?.has(preset.key)
+                            }
                           >
                             <span
                               className="workbench-preset-option"
@@ -796,6 +845,8 @@ export function WorkbenchConnection({
                   className="workbench-port-option"
                   key={value.deviceId}
                   value={value.deviceId}
+                  tabIndex={-1}
+                  disabled={choices.changed?.has(value.deviceId)}
                   aria-description={transportName(value, t)}
                 >
                   <span
@@ -997,6 +1048,7 @@ export function WorkbenchConnection({
             (wireless.ports.length > 0 || wireless.adapters.length > 0) && (
               <DropdownMenuSub
                 onOpenChange={(open) => {
+                  choices.toggle(open);
                   if (open && !restoreDisabled) onRefresh();
                 }}
               >
@@ -1006,10 +1058,20 @@ export function WorkbenchConnection({
                 </DropdownMenuSubTrigger>
                 <DropdownMenuPortal>
                   <DropdownMenuSubContent className="max-h-[60vh] max-w-[min(20rem,85vw)] overflow-y-auto">
+                    {(wireless.ports.some((port) =>
+                      choices.changed?.has(port.deviceId),
+                    ) ||
+                      wireless.adapters.some(({ device }) =>
+                        choices.changed?.has(device.deviceId),
+                      )) &&
+                      changedHint}
                     {wireless.adapters.map(({ device: target, title }) => (
                       <DropdownMenuItem
                         key={target.deviceId}
-                        disabled={restoreDisabled}
+                        disabled={
+                          restoreDisabled ||
+                          choices.changed?.has(target.deviceId)
+                        }
                         onSelect={() => chooseWireless(target)}
                       >
                         {names.label(target, t(title))}
@@ -1023,7 +1085,9 @@ export function WorkbenchConnection({
                     {wireless.ports.map((port) => (
                       <DropdownMenuItem
                         key={port.deviceId}
-                        disabled={restoreDisabled}
+                        disabled={
+                          restoreDisabled || choices.changed?.has(port.deviceId)
+                        }
                         onSelect={() => chooseWireless(port)}
                       >
                         <span className="whitespace-normal wrap-anywhere">
