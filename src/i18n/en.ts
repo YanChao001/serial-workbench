@@ -4732,6 +4732,8 @@ export const en = {
   "tcpConnection.client": "TCP client",
   "tcpConnection.server": "TCP server",
   "tcpConnection.bindAddress": "Local address",
+  "tcpConnection.reopen":
+    "Last connected address and port. Check the target before reconnecting.",
   "tcpConnection.remoteAddress": "Remote address",
   "tcpConnection.port": "Port",
   "tcpConnection.invalidBindAddress": "Enter a local IPv4 or IPv6 address.",

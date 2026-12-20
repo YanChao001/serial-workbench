@@ -1,10 +1,12 @@
 import { lazy } from "react";
 import type {
   DeviceDescriptor,
+  OpenParams,
   SessionSnapshot,
   SerialConfiguration,
 } from "@serial-workbench/contracts";
 import type { Translate } from "@/i18n/translate";
+import { sameOpenDevice } from "./workspace-model";
 import { formatSerialLine } from "./serial-configuration";
 import {
   builtinRfc2217PackageId,
@@ -107,6 +109,58 @@ export function transportFormFor(device?: DeviceDescriptor) {
   return transportForms.find(
     ({ provider, packageId }) =>
       device.systemName === provider && device.driver === packageId,
+  );
+}
+
+export type TcpReopen = {
+  scope: string;
+  device: DeviceDescriptor;
+  sessionId: string;
+  sessionEpoch: string;
+  host: string;
+  port: number;
+};
+
+// 只摘取本窗口已成功打开的内置 TCP 客户端目标，不缓存通用插件参数。
+export function tcpClientTarget(
+  scope: string,
+  device: DeviceDescriptor | undefined,
+  session: SessionSnapshot,
+  params: OpenParams["transportParams"],
+): TcpReopen | undefined {
+  if (
+    !device ||
+    transportFormFor(device)?.provider !== builtinTcpProviderId ||
+    session.deviceId !== device.deviceId ||
+    session.state !== "open" ||
+    params?.role !== "client" ||
+    typeof params.host !== "string" ||
+    typeof params.port !== "number"
+  )
+    return;
+  return {
+    scope,
+    device,
+    sessionId: session.sessionId,
+    sessionEpoch: session.sessionEpoch,
+    host: params.host,
+    port: params.port,
+  };
+}
+
+export function matchesTcpReopen(
+  target: TcpReopen,
+  scope: string,
+  device: DeviceDescriptor,
+  session: SessionSnapshot | undefined,
+) {
+  return (
+    target.scope === scope &&
+    sameOpenDevice(target.device, device) &&
+    session?.state === "disconnected" &&
+    session.deviceId === device.deviceId &&
+    target.sessionId === session.sessionId &&
+    target.sessionEpoch === session.sessionEpoch
   );
 }
 

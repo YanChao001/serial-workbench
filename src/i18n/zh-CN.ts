@@ -4306,6 +4306,7 @@ export const zhCN = {
   "tcpConnection.client": "TCP 客户端",
   "tcpConnection.server": "TCP 服务端",
   "tcpConnection.bindAddress": "本机地址",
+  "tcpConnection.reopen": "已填入上次连接的地址和端口，请核对后再连接。",
   "tcpConnection.remoteAddress": "远端地址",
   "tcpConnection.port": "端口",
   "tcpConnection.invalidBindAddress": "请输入本机 IPv4 或 IPv6 地址。",

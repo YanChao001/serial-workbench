@@ -35,11 +35,13 @@ function isListeningAddress(host: string) {
 
 export function TcpConnectionParameters({
   initialPort,
+  initialClient,
   opening,
   error,
   onSubmit,
 }: {
   initialPort?: number;
+  initialClient?: { host: string; port: number };
   opening: boolean;
   error?: string;
   onSubmit: (params: NonNullable<OpenParams["transportParams"]>) => void;
@@ -50,8 +52,8 @@ export function TcpConnectionParameters({
   const portInput = useRef<HTMLInputElement>(null);
   const initial = {
     role: "client" as TcpRole,
-    host: defaultTcpHost,
-    port: String(initialPort ?? ""),
+    host: initialClient?.host ?? defaultTcpHost,
+    port: String(initialClient?.port ?? initialPort ?? ""),
   };
   const [fields, setFields] = useState(initial);
   const [attempted, setAttempted] = useState(false);
@@ -182,6 +184,14 @@ export function TcpConnectionParameters({
           ) : null}
         </div>
       </div>
+      {initialClient &&
+        !listening &&
+        host === initialClient.host &&
+        port === initialClient.port && (
+          <p className="text-sm text-muted-foreground">
+            {t("tcpConnection.reopen")}
+          </p>
+        )}
       {listening ? (
         <p className="text-sm text-muted-foreground">
           {t("tcpConnection.listenerHelp")}

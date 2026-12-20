@@ -281,6 +281,7 @@ export type WorkbenchFixture = {
   openedExternalLinks: string[];
   connectCalls: string[];
   clearConnectFailure: () => void;
+  reopenResponses?: (HostError | "open")[];
   connectRequests: { deviceId: string; params: unknown }[];
   windowWorkNames: string[];
   mediaQueue: FixtureMediaResource[];
@@ -3234,6 +3235,19 @@ export async function seedWorkbenchFixture(
                 args.deviceId === openedSession.deviceId
               ) {
                 exposeSessionScope();
+                if (currentSession.state === "disconnected") {
+                  const reply = fixture.reopenResponses?.shift();
+                  if (reply && reply !== "open") throw reply;
+                  if (reply === "open") {
+                    fixture.publishSession({
+                      ...openedSession,
+                      sessionEpoch: String(
+                        BigInt(currentSession.sessionEpoch) + 1n,
+                      ),
+                      revision: String(BigInt(currentSession.revision) + 1n),
+                    });
+                  }
+                }
                 return currentSession;
               }
               return secondSession?.deviceId === args.deviceId

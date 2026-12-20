@@ -5,6 +5,8 @@ import { createTranslator } from "@/i18n/translate";
 import { session } from "./test-fixtures";
 import {
   connectionSummary,
+  matchesTcpReopen,
+  tcpClientTarget,
   wirelessRoutes,
   transportFormFor,
   hasSerialSettings,
@@ -34,6 +36,48 @@ it("does not report placeholder capabilities or reuse another target's session",
     );
   }
 });
+it("prepares only the disconnected TCP client belonging to the same target, workspace and session epoch", () => {
+  const tcp = {
+    ...device,
+    driver: "swb.builtin.tcp",
+    systemName: "swb.builtin.tcp.transport",
+  };
+  const params = { role: "client", host: "radio.example", port: 43210 };
+  const gone = { ...live, state: "disconnected" as const };
+  const target = tcpClientTarget("a", tcp, live, {
+    ...params,
+    other: "ignored",
+  })!;
+  expect(target).toMatchObject({ host: params.host, port: params.port });
+  expect(target).not.toHaveProperty("other");
+  expect(matchesTcpReopen(target, "a", tcp, gone)).toBe(true);
+  expect(matchesTcpReopen(target, "b", tcp, gone)).toBe(false);
+  for (const changed of [
+    { hostId: "other" },
+    { driver: "vendor" },
+    { systemName: "changed" },
+    { deviceId: "new" },
+  ]) {
+    expect(matchesTcpReopen(target, "a", { ...tcp, ...changed }, gone)).toBe(
+      false,
+    );
+  }
+  for (const current of [
+    undefined,
+    live,
+    { ...gone, state: "closed" as const },
+    { ...gone, sessionId: "different" },
+    { ...gone, sessionEpoch: "22" },
+  ]) {
+    expect(matchesTcpReopen(target, "a", tcp, current)).toBe(false);
+  }
+  expect(
+    tcpClientTarget("a", tcp, live, { ...params, role: "server" }),
+  ).toBeUndefined();
+  expect(tcpClientTarget("a", device, live, params)).toBeUndefined();
+  expect(tcpClientTarget("a", tcp, gone, params)).toBeUndefined();
+});
+
 it("keeps mapped ports distinct from verified wireless transport forms", () => {
   const serial: DeviceDescriptor = {
     ...device,
