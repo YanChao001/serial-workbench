@@ -5,7 +5,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useHost } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
-import { useUnsavedWork } from "@/providers/unsaved-work";
+import { useAnalysisDrafts } from "./analysis-drafts";
 import { readAnalysisReport, parseAnalysisInput } from "./analysis-report";
 import { PluginNotice } from "./plugin-error";
 import {
@@ -46,31 +46,21 @@ function SpectrumAnalysis({ target, archiveSha256 }: Props) {
   const id = useId();
   const editor = useRef<HTMLTextAreaElement>(null);
   const pending = useRef<AbortController | null>(null);
-  const [input, setInput] = useState("");
-  const [usingExample, setUsingExample] = useState(false);
+  const {
+    value: { input, example: usingExample },
+    set,
+  } = useAnalysisDrafts().spectrum;
   const [busy, setBusy] = useState(false);
   const [invalid, setInvalid] = useState(false);
   const [error, setError] = useState<unknown>();
   const [result, setResult] = useState<SpectrumReport>();
   useEffect(() => () => pending.current?.abort(), []);
   function replace(value: string, demo: boolean) {
-    setInput(value);
-    setUsingExample(demo);
+    set({ input: value, example: demo });
     setError(undefined);
     setInvalid(false);
     setResult(undefined);
   }
-  useUnsavedWork({
-    id,
-    label: t("plugins.spectrum.title"),
-    dirty: Boolean(input.trim()) && !usingExample,
-    discard: () => {
-      pending.current?.abort();
-      pending.current = null;
-      setBusy(false);
-      replace("", false);
-    },
-  });
   async function analyze(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending.current) return;

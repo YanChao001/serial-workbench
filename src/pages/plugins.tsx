@@ -8,6 +8,7 @@ import {
 import { notifyMessage } from "@/lib/notifications";
 import {
   memo,
+  type ReactNode,
   useCallback,
   useEffect,
   useId,
@@ -23,6 +24,10 @@ import type {
 } from "@serial-workbench/contracts";
 import { HostRequestError } from "@serial-workbench/host-client";
 import { useLocation, useNavigate } from "react-router-dom";
+import {
+  AnalysisDraftContext,
+  usePackageDrafts,
+} from "@/features/plugins/analysis-drafts";
 import { statisticsPackage } from "@/features/plugins/analysis-report";
 import { modbusSlavePackage } from "@/features/workbench/session-templates";
 import type { NodePackageSourceKey } from "@serial-workbench/contracts";
@@ -85,6 +90,7 @@ import {
 } from "@/features/plugins/node-management";
 export default function PluginsPage() {
   const { t } = useI18n();
+  const draftScope = useId();
   const routeState: unknown = useLocation().state;
   const fromTemplate =
     typeof routeState === "object" &&
@@ -104,6 +110,7 @@ export default function PluginsPage() {
       {state.status === "ready" && connection ? (
         <PluginManager
           key={connection.generation}
+          draftScope={draftScope}
           catalog={state.catalog}
           fromTemplate={fromTemplate}
           connection={connection}
@@ -119,6 +126,10 @@ export default function PluginsPage() {
         </div>
       ) : (
         <SurfaceState>{t("common.loading")}</SurfaceState>
+      )}
+      {/* 页面隐藏时保留登记。断开连接后用同一组 ID 清除上个连接的草稿。 */}
+      {(state.status !== "ready" || !connection) && (
+        <AnalysisDraftProvider scope={draftScope} />
       )}
     </NativePage>
   );
@@ -161,12 +172,14 @@ function sameArchive(
 }
 
 const PluginManager = memo(function PluginManager({
+  draftScope,
   catalog,
   connection,
   fromTemplate,
   pickFile,
   waitForOperation,
 }: {
+  draftScope: string;
   catalog: HostState["catalog"];
   connection: HostConnection;
   fromTemplate: boolean;
@@ -861,61 +874,69 @@ const PluginManager = memo(function PluginManager({
         ) : null}
       </Tabs>
 
-      <Dialog
-        open={Boolean(
-          activeItem &&
-          installed &&
-          sources &&
-          (tab === "installed" || market.openId === activeItem.id),
-        )}
-        onOpenChange={(open) => {
-          if (!open) selectPlugin(null);
-        }}
+      <AnalysisDraftProvider
+        scope={draftScope}
+        key={
+          installed?.packages.find((item) => item.id === statisticsPackage)
+            ?.archiveSha256
+        }
       >
-        {activeItem && installed && sources ? (
-          <DialogContent
-            className={
-              activeItem.id === statisticsPackage
-                ? "app-scroll-dialog sm:max-w-5xl"
-                : "app-scroll-dialog sm:max-w-xl"
-            }
-            aria-describedby={undefined}
-          >
-            <DialogHeader>
-              <DialogTitle className="wrap-anywhere pe-8">
-                {pluginName(
-                  activeItem.id,
-                  activeItem.displayName,
-                  t,
-                  language === "zh",
-                )}
-              </DialogTitle>
-              {activeItem.version ? (
-                <p className="text-xs text-muted-foreground">
-                  {t("plugins.version", { version: activeItem.version })}
-                </p>
-              ) : null}
-            </DialogHeader>
-            <div className="app-scroll-dialog-body px-0.5">
-              {listRecovery}
-              <PackageDetails
-                key={JSON.stringify([
-                  installed.revision,
-                  activeItem.id,
-                  activeItem.archiveSha256,
-                ])}
-                connection={connection}
-                summary={activeItem}
-                revision={installed.revision}
-                sources={sources.keys}
-                blocked={blocked}
-                confirm={setConfirmation}
-                run={(intent) => void run(async () => intent)}
-              />
-            </div>
-          </DialogContent>
-        ) : null}
-      </Dialog>
+        <Dialog
+          open={Boolean(
+            activeItem &&
+            installed &&
+            sources &&
+            (tab === "installed" || market.openId === activeItem.id),
+          )}
+          onOpenChange={(open) => {
+            if (!open) selectPlugin(null);
+          }}
+        >
+          {activeItem && installed && sources ? (
+            <DialogContent
+              className={
+                activeItem.id === statisticsPackage
+                  ? "app-scroll-dialog sm:max-w-5xl"
+                  : "app-scroll-dialog sm:max-w-xl"
+              }
+              aria-describedby={undefined}
+            >
+              <DialogHeader>
+                <DialogTitle className="wrap-anywhere pe-8">
+                  {pluginName(
+                    activeItem.id,
+                    activeItem.displayName,
+                    t,
+                    language === "zh",
+                  )}
+                </DialogTitle>
+                {activeItem.version ? (
+                  <p className="text-xs text-muted-foreground">
+                    {t("plugins.version", { version: activeItem.version })}
+                  </p>
+                ) : null}
+              </DialogHeader>
+              <div className="app-scroll-dialog-body px-0.5">
+                {listRecovery}
+                <PackageDetails
+                  key={JSON.stringify([
+                    installed.revision,
+                    activeItem.id,
+                    activeItem.archiveSha256,
+                  ])}
+                  connection={connection}
+                  summary={activeItem}
+                  revision={installed.revision}
+                  sources={sources.keys}
+                  blocked={blocked}
+                  confirm={setConfirmation}
+                  run={(intent) => void run(async () => intent)}
+                />
+              </div>
+            </DialogContent>
+          ) : null}
+        </Dialog>
+      </AnalysisDraftProvider>
 
       {!connection.browser && sources ? (
         <Dialog open={sourcesOpen} onOpenChange={setSourcesOpen}>
@@ -1050,3 +1071,18 @@ const PluginManager = memo(function PluginManager({
     </div>
   );
 });
+
+function AnalysisDraftProvider({
+  scope,
+  children,
+}: {
+  scope: string;
+  children?: ReactNode;
+}) {
+  const drafts = usePackageDrafts(scope);
+  return (
+    <AnalysisDraftContext.Provider value={drafts}>
+      {children}
+    </AnalysisDraftContext.Provider>
+  );
+}
