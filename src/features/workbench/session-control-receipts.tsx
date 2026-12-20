@@ -1,3 +1,4 @@
+import { useSessionAnnouncement } from "./use-session-announcement";
 import type {
   ControlReceipt,
   Operation,
@@ -80,12 +81,9 @@ export function SessionControlReceipts({
   operations: readonly Operation[];
   labels: SessionControlsLabels;
 }) {
+  const live = useSessionAnnouncement();
   return (
-    <section
-      aria-label={labels.receipt}
-      className="space-y-3"
-      aria-live="polite"
-    >
+    <section aria-label={labels.receipt} className="space-y-3" aria-live={live}>
       {operations.map((operation) => {
         const configuration =
           operation.result?.kind === "configuration"

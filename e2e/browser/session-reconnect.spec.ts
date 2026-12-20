@@ -162,6 +162,51 @@ async function checkDiagnosticCode(
   await expect(trigger).toBeFocused();
 }
 
+test("only the foreground window announces a shared reconnect", async ({
+  page,
+  context,
+}) => {
+  const peer = await context.newPage();
+  // 无头 Chromium 会让多个页面同时持有焦点，用受控窗口事件指定前后台。
+  async function activate(view: Page, focused: boolean) {
+    await view.evaluate((active) => {
+      Object.defineProperty(document, "hasFocus", {
+        configurable: true,
+        value: () => active,
+      });
+      window.dispatchEvent(new Event(active ? "focus" : "blur"));
+    }, focused);
+  }
+  const status = (view: Page) =>
+    view.locator(".workbench-connection").getByRole("status");
+  await openSerial(page);
+  await openSerial(peer);
+  await activate(page, true);
+  await activate(peer, false);
+  const stop = await waitForRetry(page);
+  const peerStop = await waitForRetry(peer);
+  await expect(status(peer)).toHaveText("Waiting to retry");
+  await expect(status(peer)).toHaveAttribute("aria-live", "off");
+  await expect(status(page)).toHaveAttribute("aria-live", "polite");
+  await activate(page, false);
+  await activate(peer, true);
+  await peerStop.focus();
+  for (const view of [page, peer]) {
+    await changeSession(view, {
+      ...disconnected,
+      revision: "4",
+      reconnect: { state: "attempting", attempts: "1" },
+    });
+    await expect(status(view)).toHaveText("Reopening the port");
+    expect(await writes(view)).toEqual([]);
+  }
+  await expect(stop).toHaveAccessibleDescription("Reopening the port");
+  await expect(status(page)).toHaveAttribute("aria-live", "off");
+  await expect(status(peer)).toHaveAttribute("aria-live", "polite");
+  await expect(peerStop).toBeFocused();
+  await peer.close();
+});
+
 test("disconnect diagnostics follow retries without opening or writing", async ({
   page,
 }) => {
