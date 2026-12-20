@@ -317,6 +317,69 @@ for (const [reason, message] of [
   });
 }
 
+test("returning to a paused market page allows a manual retry without loading in the background", async ({
+  page,
+}) => {
+  const plugin = terminalMarket();
+  await seedWorkbenchFixture(page, {
+    plugin: { ...plugin, market: { ...plugin.market, holdNextPage: true } },
+  });
+  await page.goto("./#/plugins");
+  await page.getByRole("tab", { name: "Plugin market" }).click();
+  const search = page.getByRole("searchbox", { name: "Search plugins" });
+  await search.fill("terminal");
+  await search.press("Enter");
+  const more = page.getByRole("button", { name: "Load more" });
+  const first = page.getByRole("button", { name: /Serial Terminal Market/ });
+  const second = page.getByRole("button", { name: /Additional Terminal/ });
+  const reads = () => page.evaluate(() => window.workbenchFixture.marketReads);
+  await more.press("Enter");
+  await expect(more).toHaveAttribute("aria-busy", "true");
+  await expect.poll(reads).toHaveLength(2);
+  await page.evaluate(() => {
+    location.hash = "#/settings";
+  });
+  await expect(
+    page.getByRole("searchbox", { name: "Search settings" }),
+  ).toBeVisible();
+  await page.evaluate(() => {
+    window.addEventListener(
+      "finish-old-page",
+      window.workbenchFixture.finishMarketPage!,
+      { once: true },
+    );
+  });
+  await page.goBack();
+  await expect(first).toBeVisible();
+  await expect(search).toHaveValue("terminal");
+  await expect(more).toBeEnabled();
+  await expect(more).toHaveAttribute("aria-busy", "false");
+  expect(await reads()).toHaveLength(2);
+  await more.press("Enter");
+  await expect.poll(reads).toHaveLength(3);
+  await page.evaluate(async () => {
+    window.dispatchEvent(new Event("finish-old-page"));
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => resolve()),
+    );
+  });
+  await expect(second).toHaveCount(0);
+  await expect(more).toHaveAttribute("aria-busy", "true");
+  await expect(more).toBeFocused();
+  await page.evaluate(() => window.workbenchFixture.finishMarketPage!());
+  await expect(second).toBeFocused();
+  const continuation = {
+    text: "terminal",
+    after: terminalManifest.id,
+    catalogDigest: plugin.market.first.catalogDigest,
+  };
+  expect(await reads()).toEqual([
+    { text: "terminal" },
+    continuation,
+    continuation,
+  ]);
+});
+
 test("late market pages keep focus on the user's new control", async ({
   page,
 }) => {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { NodeMarketSearchResult } from "@serial-workbench/contracts";
 import { HostRequestError } from "@serial-workbench/host-client";
 import { hostSearchNodeMarket } from "@/lib/tauri";
@@ -11,15 +11,20 @@ export function usePluginMarketSearch(generation: string) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const pending = useRef<AbortController | null>(null);
-  useEffect(() => () => pending.current?.abort(), []);
+  // 页面隐藏后仍保留已读目录。放弃本次等待，返回时只允许用户手动续读。
+  const stopWaiting = useCallback(() => {
+    pending.current?.abort();
+    pending.current = null;
+    setLoading(false);
+  }, []);
+  useLayoutEffect(() => stopWaiting, [stopWaiting]);
 
   function updateText(value: string) {
-    pending.current?.abort();
+    stopWaiting();
     setText(value);
     setPage(undefined);
     setOpenId(undefined);
     setError(null);
-    setLoading(false);
   }
 
   async function search(continuation?: NodeMarketSearchResult) {
@@ -69,7 +74,10 @@ export function usePluginMarketSearch(generation: string) {
         setError(reason);
       }
     } finally {
-      if (!waiting.signal.aborted) setLoading(false);
+      if (pending.current === waiting) {
+        pending.current = null;
+        setLoading(false);
+      }
     }
   }
 
