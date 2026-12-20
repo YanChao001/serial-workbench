@@ -21,6 +21,7 @@ fn binding() -> Arc<Authenticated> {
         &params(),
         Some(URL),
         Some("test"),
+        None,
     )
     .unwrap()
     .unwrap()
@@ -69,6 +70,7 @@ fn authentication_is_opt_in_and_never_accepts_an_anonymous_retry() {
             p,
             Some(URL),
             name,
+            None,
         )
     };
     let mut p = params();
@@ -139,24 +141,85 @@ async fn late_rate_limit_outlives_the_waiter_and_blocks_another_session() {
 
 // Exercise the real request builder with a synthetic value and an isolated local
 // endpoint. The production URL policy and vault are deliberately not involved.
+#[test]
+fn earlier_providers_must_not_ignore_an_operator_ca() {
+    for version in ["0.7.0", "0.8.0-beta.1"] {
+        assert!(check_ca_support(version).is_err());
+    }
+    for version in ["0.8.0", "0.8.0+build", "0.10.0"] {
+        check_ca_support(version).unwrap();
+    }
+}
+
+struct TlsListener(tokio::net::TcpListener, tokio_rustls::TlsAcceptor);
+
+impl axum::serve::Listener for TlsListener {
+    type Io = tokio_rustls::server::TlsStream<tokio::net::TcpStream>;
+    type Addr = std::net::SocketAddr;
+    async fn accept(&mut self) -> (Self::Io, Self::Addr) {
+        loop {
+            let (socket, addr) = self.0.accept().await.unwrap();
+            if let Ok(stream) = self.1.accept(socket).await {
+                return (stream, addr);
+            }
+        }
+    }
+    fn local_addr(&self) -> std::io::Result<Self::Addr> {
+        self.0.local_addr()
+    }
+}
+
 #[tokio::test]
 async fn authenticated_post_is_bounded_and_does_not_disclose_reply_content() {
+    use crate::device::websocket_tls::test_peer::server_fixture;
     use axum::{Router, http::StatusCode, routing::post};
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}/rx", listener.local_addr().unwrap());
+    let url = format!("https://{}/rx", listener.local_addr().unwrap());
+    let (acceptor, root, leaf) = server_fixture(None);
+    let listener = TlsListener(listener, acceptor);
+    let ca = STANDARD.encode(root.as_ref());
+    let bind = |url: &str, ca: Option<&str>| {
+        let mut input = params();
+        input.insert("url".into(), JsonValue::String(url.into()));
+        authorize_receiver(
+            "swb.market.http-push",
+            "swb.market.http-push.post",
+            &target(),
+            &input,
+            Some(url),
+            Some("test"),
+            ca,
+        )
+    };
+    for invalid in [
+        String::new(),
+        STANDARD.encode(leaf.as_ref()),
+        format!("{ca} "),
+        "A".repeat(45 * 1024),
+    ] {
+        assert!(bind(&url, Some(&invalid)).is_err());
+    }
     let (sent, mut seen) = tokio::sync::mpsc::unbounded_channel();
+    let first_request = Arc::new(std::sync::atomic::AtomicBool::new(true));
     let app = Router::new()
         .route(
             "/rx",
             post(move |headers: header::HeaderMap, body: String| {
                 let sent = sent.clone();
+                let first = first_request.swap(false, Ordering::Relaxed);
                 async move {
+                    use axum::response::IntoResponse;
                     sent.send((headers, body)).unwrap();
+                    if !first {
+                        return StatusCode::NO_CONTENT.into_response();
+                    }
                     (
                         StatusCode::SERVICE_UNAVAILABLE,
                         [(header::RETRY_AFTER, "0"), (header::SET_COOKIE, "private")],
                         "private",
                     )
+                        .into_response()
                 }
             }),
         )
@@ -165,14 +228,25 @@ async fn authenticated_post_is_bounded_and_does_not_disclose_reply_content() {
             post(|| async { (StatusCode::TEMPORARY_REDIRECT, [(header::LOCATION, "/rx")]) }),
         );
     let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-    let client = crate::https::direct_client(crate::https::platform_tls().unwrap())
-        .https_only(false)
-        .retry(reqwest::retry::never())
-        .timeout(Duration::from_secs(3))
-        .build()
+    let configured = |destination: &str, ca: Option<&str>| {
+        bind(destination, ca)
+            .unwrap()
+            .unwrap()
+            .authenticated
+            .unwrap()
+    };
+    let untrusted = configured(&url, None);
+    let blocked = untrusted
+        .request(untrusted.client().unwrap(), BODY.to_vec(), b"fixture")
         .unwrap();
-    let mut push = binding();
-    Arc::get_mut(&mut push).unwrap().post.url = url;
+    let result = untrusted.execute(blocked, 0, &|| Ok(())).await.unwrap();
+    assert!(matches!(
+        result,
+        HttpPushResponse::Attempt { status: 0, .. }
+    ));
+    assert!(seen.try_recv().is_err());
+    let push = configured(&url, Some(&ca));
+    let client = push.client().unwrap();
     let request = || {
         push.request(client.clone(), BODY.to_vec(), b"fixture")
             .unwrap()
@@ -189,15 +263,34 @@ async fn authenticated_post_is_bounded_and_does_not_disclose_reply_content() {
     assert_eq!(body.as_bytes(), BODY);
     let last = push.begin(&push.post.batch).unwrap();
     assert_eq!(last, 0);
+    let accepted = push.execute(request(), last, &|| Ok(())).await.unwrap();
+    assert!(matches!(
+        accepted,
+        HttpPushResponse::Attempt { status: 204, .. }
+    ));
+    let (retried, payload) = seen.try_recv().unwrap();
+    assert_eq!(
+        retried[header::AUTHORIZATION],
+        headers[header::AUTHORIZATION]
+    );
+    assert_eq!(retried["Idempotency-Key"], headers["Idempotency-Key"]);
+    assert_eq!(payload, body);
+    assert!(push.begin(&push.post.batch).is_err());
+
+    let revoked = configured(&url, Some(&ca));
+    let remaining = revoked.begin(&revoked.post.batch).unwrap();
+    let pending = revoked
+        .request(client.clone(), BODY.to_vec(), b"fixture")
+        .unwrap();
     assert!(
-        push.execute(request(), last, &|| Err(denied()))
+        revoked
+            .execute(pending, remaining, &|| Err(denied()))
             .await
             .is_err()
     );
+    assert!(revoked.begin(&revoked.post.batch).is_err());
     assert!(seen.try_recv().is_err());
-    assert!(push.begin(&push.post.batch).is_err());
-    let mut redirect = binding();
-    Arc::get_mut(&mut redirect).unwrap().post.url = push.post.url.replace("/rx", "/redirect");
+    let redirect = configured(&url.replace("/rx", "/redirect"), Some(&ca));
     let left = redirect.begin(&redirect.post.batch).unwrap();
     let request = redirect.request(client, BODY.to_vec(), b"fixture").unwrap();
     let result = redirect.execute(request, left, &|| Ok(())).await.unwrap();

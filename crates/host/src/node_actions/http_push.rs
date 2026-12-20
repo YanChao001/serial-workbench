@@ -35,6 +35,7 @@ struct Post {
 pub(in super::super) struct Authenticated {
     post: Post,
     name: String,
+    tls: Option<rustls::ClientConfig>,
     attempts: AtomicU8,
 }
 
@@ -52,8 +53,19 @@ fn invalid_batch() -> HostError {
     )
 }
 
+fn check_ca_support(version: &str) -> HostResult<()> {
+    use serial_workbench_core::NodePackageVersion;
+    if NodePackageVersion::try_from("0.8.0")?
+        .is_upgrade_from(&NodePackageVersion::try_from(version)?)
+    {
+        return Err(denied());
+    }
+    Ok(())
+}
+
 pub(in super::super) fn authorize(
     package: &str,
+    version: &str,
     action: &str,
     target: &Target,
     params: &JsonObject,
@@ -70,7 +82,24 @@ pub(in super::super) fn authorize(
         .as_ref()
         .map(|v| v.to_str().ok_or_else(denied))
         .transpose()?;
-    authorize_receiver(package, action, target, params, approved.as_deref(), name)
+    let ca = std::env::var_os("SWB_HTTP_PUSH_CA_DER_BASE64");
+    if ca.is_some() {
+        // Old anonymous providers would silently fall back to their default trust roots.
+        check_ca_support(version)?;
+    }
+    let ca = ca
+        .as_ref()
+        .map(|value| value.to_str().ok_or_else(denied))
+        .transpose()?;
+    authorize_receiver(
+        package,
+        action,
+        target,
+        params,
+        approved.as_deref(),
+        name,
+        ca,
+    )
 }
 
 fn authorize_receiver(
@@ -80,6 +109,7 @@ fn authorize_receiver(
     params: &JsonObject,
     approved: Option<&str>,
     name: Option<&str>,
+    ca: Option<&str>,
 ) -> HostResult<Option<Receiver>> {
     let Some(JsonValue::String(url)) = params.get("url") else {
         return Err(denied());
@@ -87,8 +117,13 @@ fn authorize_receiver(
     if package != "swb.market.http-push" || !permits(approved, Some(url)) {
         return Err(denied());
     }
-    if let Some(name) = name {
+    if ca.is_some() || name.is_some() {
         validate_http_receiver(url)?;
+    }
+    let tls = ca
+        .map(|value| crate::private_ca::tls_config(value).ok_or_else(denied))
+        .transpose()?;
+    if let Some(name) = name {
         validate_http_reference(name)?;
     }
     if action == "swb.market.http-push.preview" {
@@ -116,6 +151,7 @@ fn authorize_receiver(
         Some(Arc::new(Authenticated {
             attempts: AtomicU8::new(post.retries + 1),
             post,
+            tls,
             name: name.to_owned(),
         }))
     } else {
@@ -258,18 +294,25 @@ impl Authenticated {
         let guard = check.clone();
         let request = super::blocking(move || {
             guard()?;
-            let tls = crate::https::platform_tls().map_err(|_| unavailable())?;
-            let client = crate::https::direct_client(tls)
-                .retry(reqwest::retry::never())
-                .timeout(Duration::from_secs(3))
-                .build()
-                .map_err(|_| unavailable())?;
+            let client = bound.client()?;
             let token = read_http_bearer(&host_id, &bound.post.url, &bound.name)
                 .map_err(|_| unavailable())?;
             bound.request(client, body, token.as_ref())
         })
         .await?;
         self.execute(request, remaining, check.as_ref()).await
+    }
+
+    fn client(&self) -> HostResult<reqwest::Client> {
+        let tls = match &self.tls {
+            Some(config) => config.clone(),
+            None => crate::https::platform_tls().map_err(|_| unavailable())?,
+        };
+        crate::https::direct_client(tls)
+            .retry(reqwest::retry::never())
+            .timeout(Duration::from_secs(3))
+            .build()
+            .map_err(|_| unavailable())
     }
 
     fn request(

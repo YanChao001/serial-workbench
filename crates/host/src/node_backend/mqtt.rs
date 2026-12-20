@@ -1,7 +1,6 @@
 //! The approved MQTT provider owns MQTT flow control. Only the Host can replace the
 //! one-use local CONNECT ticket with a broker password, over verified TLS.
 use super::Authority;
-use base64::{Engine as _, engine::general_purpose::STANDARD};
 use frames::Policy;
 use serial_workbench_core::{
     BackendCleanup, HostError, HostResult, Id, JsonObject, JsonValue, SchemaObject, SchemaValue,
@@ -68,22 +67,10 @@ struct Broker {
 }
 
 fn tls_config(ca: Option<&str>) -> HostResult<rustls::ClientConfig> {
-    let Some(ca) = ca else {
-        return crate::https::platform_tls().map_err(|_| invalid());
-    };
-    if ca.len() > 44 * 1024 {
-        return Err(invalid());
+    match ca {
+        Some(ca) => crate::private_ca::tls_config(ca).ok_or_else(invalid),
+        None => crate::https::platform_tls().map_err(|_| invalid()),
     }
-    let mut roots = rustls::RootCertStore::empty();
-    let der = STANDARD.decode(ca).map_err(|_| invalid())?;
-    roots.add(der.into()).map_err(|_| invalid())?;
-    Ok(rustls::ClientConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_safe_default_protocol_versions()
-    .map_err(|_| invalid())?
-    .with_root_certificates(roots)
-    .with_no_client_auth())
 }
 
 impl Broker {

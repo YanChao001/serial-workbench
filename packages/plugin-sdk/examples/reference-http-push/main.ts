@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { serviceCa } from "../service-ca.ts";
+import { request } from "node:https";
 import { setTimeout as delay } from "node:timers/promises";
 import { locks } from "node:worker_threads";
 import type {
@@ -27,10 +29,49 @@ function retryDelay(value: string) {
   return Math.max(0, Math.ceil((date.getTime() - Date.now()) / 1000));
 }
 
+function postWithPrivateCa(
+  endpoint: string,
+  ca: string,
+  headers: Record<string, string>,
+  body: string,
+  signal: AbortSignal,
+) {
+  return new Promise<{ status: number; retryAfter: string | null }>(
+    (resolve, reject) => {
+      // A fresh agent prevents pooled sockets and TLS sessions crossing trust boundaries.
+      const post = request(
+        endpoint,
+        {
+          method: "POST",
+          agent: false,
+          ca,
+          rejectUnauthorized: true,
+          signal,
+          headers: { ...headers, "Content-Length": Buffer.byteLength(body) },
+        },
+        (response) => {
+          resolve({
+            status: response.statusCode ?? 0,
+            retryAfter: response.headers["retry-after"] ?? null,
+          });
+          response.destroy();
+        },
+      );
+      post.on("error", reject);
+      post.end(body);
+    },
+  );
+}
+
 export const register: NodeRegister = (context) => {
   // The operator supplies one non-secret endpoint when starting the Host.
   const endpoint = process.env.SWB_HTTP_PUSH_URL;
   const authenticated = process.env.SWB_HTTP_PUSH_AUTH_REF !== undefined;
+  const ca = serviceCa(
+    process.env.SWB_HTTP_PUSH_CA_DER_BASE64,
+    validEndpoint(endpoint) && endpoint.startsWith("https://"),
+    "Invalid HTTP push CA certificate or non-TLS destination",
+  );
   // One approved receiver per activation, shared by all session actions.
   let retryUntil = 0;
   const remaining = () =>
@@ -256,21 +297,35 @@ export const register: NodeRegister = (context) => {
           } else {
             receipt.status = 0;
             try {
-              response = await fetch(endpoint, {
-                method: "POST",
-                body,
-                redirect: "manual",
-                headers: {
-                  "Content-Type": "application/json",
-                  "Idempotency-Key": key,
-                },
-                signal: AbortSignal.any([
-                  task.signal,
-                  AbortSignal.timeout(3000),
-                ]),
-              });
-              receipt.status = response.status;
-              retryAfter = response.headers.get("retry-after");
+              const headers = {
+                "Content-Type": "application/json",
+                "Idempotency-Key": key,
+              };
+              const signal = AbortSignal.any([
+                task.signal,
+                AbortSignal.timeout(3000),
+              ]);
+              if (ca) {
+                const result = await postWithPrivateCa(
+                  endpoint,
+                  ca,
+                  headers,
+                  body,
+                  signal,
+                );
+                receipt.status = result.status;
+                retryAfter = result.retryAfter;
+              } else {
+                response = await fetch(endpoint, {
+                  method: "POST",
+                  body,
+                  redirect: "manual",
+                  headers,
+                  signal,
+                });
+                receipt.status = response.status;
+                retryAfter = response.headers.get("retry-after");
+              }
             } catch {
               task.signal.throwIfAborted();
             }

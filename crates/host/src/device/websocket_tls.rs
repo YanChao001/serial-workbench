@@ -8,8 +8,8 @@ use serial_workbench_core::{
 
 pub(super) mod grants;
 
-#[cfg(any(test, target_os = "macos", target_os = "linux"))]
 mod certificate_usage;
+pub(crate) use certificate_usage::is_ca_certificate;
 #[cfg(target_os = "linux")]
 mod linux_identity;
 #[cfg(target_os = "macos")]
@@ -17,7 +17,7 @@ mod macos_identity;
 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 mod system_wss;
 #[cfg(all(test, any(windows, target_os = "macos", target_os = "linux")))]
-mod test_peer;
+pub(crate) mod test_peer;
 #[cfg(windows)]
 mod windows_identity;
 #[cfg(all(test, windows))]
