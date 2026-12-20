@@ -45,6 +45,10 @@ Windows 本机验证，Aedes 只监听随机 IPv4 环回端口，未连接真实
 
 [HTTP Push](../../packages/plugin-sdk/examples/reference-http-push/) 是按需市场插件。当前用合成字节和本机服务联测，未随应用安装。由操作者在启动 Host 前将 `SWB_HTTP_PUSH_URL` 设为接收地址，例如 `http://127.0.0.1:8765/rx`。只接受规范的 HTTPS 地址或环回 IP 的 HTTP 地址，不带用户信息、查询、片段或密钥。地址必须与配置逐字一致。
 
+**内网 HTTPS（0.8.0）。** 接收端使用私有 CA 时，在启动 Host 前设置 `SWB_HTTP_PUSH_CA_DER_BASE64`，值为单张 CA 公共证书的 DER 单行标准 Base64，解码后最多 32 KiB。仅对 `SWB_HTTP_PUSH_URL` 指定的 HTTPS 服务使用此 CA，仍校验主机名。变量不接受私钥、叶证书或整段 PEM。更换证书后重启 Host。要恢复默认信任请移除该变量，使用旧插件前也须移除。
+
+运行 `node scripts/test-http-push-host.mjs`，在独立进程分别验证匿名 HTTP、指定 CA 的 HTTPS 和 Host Bearer 预检。两个匿名接收端各收 4 次请求，核对空报文、重试正文与幂等键、429 后零追加和无认证头。Host 的 `authenticated_post_is_bounded_and_does_not_disclose_reply_content` 用合成令牌验证 TLS 认证请求、撤权、重定向和回执范围。系统凭据库和实际服务按账号另验。
+
 **本机接收端配置（0.7.0）。** 匿名模式不设置 `SWB_HTTP_PUSH_AUTH_REF`。需要 Bearer 认证时，先准备 `receiver.json`，只写 `{"url":"https://receiver.example/rx","name":"batch"}`，替换为实际规范地址和引用名。由本机受信任的凭据管理程序通过标准输入管道向下列命令提供一行 1–256 字节的 token68 并关闭管道。不要包含 `Bearer ` 前缀，也不要把令牌写进文件、环境、命令行或终端历史。
 
 ```text

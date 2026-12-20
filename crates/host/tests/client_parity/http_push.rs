@@ -269,8 +269,10 @@ async fn host_http_push_virtual_rx() {
     let url = std::env::var("SWB_TEST_HTTP_PUSH_URL").unwrap();
     assert_eq!(std::env::var("SWB_HTTP_PUSH_URL").unwrap(), url);
     let mode = std::env::var("SWB_TEST_HTTP_PUSH_AUTH").unwrap();
+    let ca = std::env::var_os("SWB_HTTP_PUSH_CA_DER_BASE64");
     let scenarios: &[Scenario] = match mode.as_str() {
         "1" => {
+            assert!(ca.is_none());
             assert_eq!(url, "https://receiver.invalid/rx");
             assert_eq!(
                 std::env::var("SWB_HTTP_PUSH_AUTH_REF").unwrap(),
@@ -280,14 +282,22 @@ async fn host_http_push_virtual_rx() {
         }
         "0" => {
             assert!(std::env::var_os("SWB_HTTP_PUSH_AUTH_REF").is_none());
+            let prefix = match ca {
+                Some(der) => {
+                    assert!(!der.is_empty());
+                    "https://127.0.0.1:"
+                }
+                None => "http://127.0.0.1:",
+            };
             let port = url
-                .strip_prefix("http://127.0.0.1:")
+                .strip_prefix(prefix)
                 .unwrap()
                 .strip_suffix("/rx")
                 .unwrap()
                 .parse::<u16>()
                 .unwrap();
-            assert_eq!(url, format!("http://127.0.0.1:{port}/rx"));
+            assert_ne!(port, 0);
+            assert_eq!(url, format!("{prefix}{port}/rx"));
             &[Scenario::Empty, Scenario::Echo]
         }
         _ => panic!("Unknown HTTP push test mode"),

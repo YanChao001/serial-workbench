@@ -147,7 +147,7 @@ async function openPush(page: Page, language: "zh" | "en", legacy = false) {
     (entry) => entry.actionId === previewId,
   );
   if (!action || !preview) throw new Error("Missing HTTP push actions");
-  expect(manifest.version).toBe("0.7.0");
+  expect(manifest.version).toBe("0.8.0");
   if (legacy) {
     manifest.version = "0.5.0";
     preview.inputSchema = JSON.parse(

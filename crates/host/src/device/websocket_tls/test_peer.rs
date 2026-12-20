@@ -19,7 +19,7 @@ pub(super) fn fingerprint(fixture: &Value) -> [u8; 32] {
     std::array::from_fn(|index| u8::from_str_radix(&text[index * 2..index * 2 + 2], 16).unwrap())
 }
 
-pub(super) fn server_fixture(
+pub(crate) fn server_fixture(
     client_root: Option<&str>,
 ) -> (
     TlsAcceptor,

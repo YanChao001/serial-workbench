@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, X509Certificate } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
+import { createServer as createHttpsServer } from "node:https";
+import { loopbackCaDer, loopbackTls } from "./test-fixtures/loopback-tls.mjs";
 import test from "node:test";
 import Ajv from "ajv";
 import { validateNodePackageManifest } from "../packages/contracts/src/generated/validators.mjs";
@@ -50,9 +52,9 @@ const validPreview = new Ajv({ strict: false }).compile(
     .outputSchema,
 );
 
-async function receiver(t, respond) {
+async function receiver(t, respond, tls = false) {
   const requests = [];
-  const server = createServer(async (request, response) => {
+  const receive = async (request, response) => {
     const chunks = [];
     for await (const chunk of request) chunks.push(chunk);
     requests.push({
@@ -62,7 +64,10 @@ async function receiver(t, respond) {
       body: Buffer.concat(chunks).toString("utf8"),
     });
     respond(response, requests.length);
-  });
+  };
+  const server = tls
+    ? createHttpsServer(loopbackTls(), receive)
+    : createServer(receive);
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(async () => {
@@ -71,14 +76,20 @@ async function receiver(t, respond) {
     server.closeAllConnections();
     await closed;
   });
-  return { url: `http://127.0.0.1:${server.address().port}/rx`, requests };
+  return {
+    url: `${tls ? "https" : "http"}://127.0.0.1:${server.address().port}/rx`,
+    requests,
+  };
 }
 
-function adapter(t, endpoint, authenticated = false) {
+function adapter(t, endpoint, authenticated = false, ca) {
+  const previousCa = process.env.SWB_HTTP_PUSH_CA_DER_BASE64;
   const previousRef = process.env.SWB_HTTP_PUSH_AUTH_REF;
   const previous = process.env.SWB_HTTP_PUSH_URL;
   const actions = new Map();
   try {
+    if (ca === undefined) delete process.env.SWB_HTTP_PUSH_CA_DER_BASE64;
+    else process.env.SWB_HTTP_PUSH_CA_DER_BASE64 = ca;
     if (endpoint === undefined) delete process.env.SWB_HTTP_PUSH_URL;
     else process.env.SWB_HTTP_PUSH_URL = endpoint;
     if (authenticated) process.env.SWB_HTTP_PUSH_AUTH_REF = "test-reference";
@@ -88,6 +99,9 @@ function adapter(t, endpoint, authenticated = false) {
     });
     t.after(stop);
   } finally {
+    if (previousCa === undefined)
+      delete process.env.SWB_HTTP_PUSH_CA_DER_BASE64;
+    else process.env.SWB_HTTP_PUSH_CA_DER_BASE64 = previousCa;
     if (previousRef === undefined) delete process.env.SWB_HTTP_PUSH_AUTH_REF;
     else process.env.SWB_HTTP_PUSH_AUTH_REF = previousRef;
     if (previous === undefined) delete process.env.SWB_HTTP_PUSH_URL;
@@ -128,8 +142,97 @@ function adapter(t, endpoint, authenticated = false) {
 const secureUrl = "https://receiver.invalid/rx";
 const authMode = "host_bearer";
 
+test("HTTP push accepts a single canonical CA only for an approved HTTPS receiver", (t) => {
+  const leaf = new X509Certificate(loopbackTls().cert).raw.toString("base64");
+  const two = Buffer.concat([
+    Buffer.from(loopbackCaDer, "base64"),
+    Buffer.from(loopbackCaDer, "base64"),
+  ]).toString("base64");
+  for (const authenticated of [false, true]) {
+    for (const ca of [
+      "",
+      "invalid",
+      leaf,
+      two,
+      loopbackCaDer + "!",
+      "A".repeat(44 * 1024 + 1),
+    ])
+      assert.throws(
+        () => adapter(t, secureUrl, authenticated, ca),
+        /Invalid HTTP push CA/,
+      );
+    assert.throws(
+      () =>
+        adapter(t, "http://127.0.0.1:8080/rx", authenticated, loopbackCaDer),
+      /Invalid HTTP push CA/,
+    );
+  }
+});
+
+test("private trust is scoped to one HTTPS receiver and never overrides hostname verification", async (t) => {
+  const { url, requests } = await receiver(
+    t,
+    (response) => response.writeHead(204).end(),
+    true,
+  );
+  async function untrusted(push) {
+    const result = await push({ retries: 0 });
+    assert.equal(result.outcome, "failed");
+    assert.equal(result.status, 0);
+    assert.equal(result.nextEventSeq, "1");
+  }
+  await untrusted(adapter(t, url));
+  await untrusted(
+    adapter(t, url.replace("127.0.0.1", "localhost"), false, loopbackCaDer),
+  );
+  assert.equal(requests.length, 0);
+  const push = adapter(t, url, false, loopbackCaDer);
+  const { batch } = await push({ preview: true });
+  assert.equal(requests.length, 0);
+  const receipt = await push({ batch });
+  assert.equal(receipt.outcome, "delivered");
+  assert.equal(receipt.nextEventSeq, "3");
+  await untrusted(adapter(t, url));
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].key, batch.sha256);
+});
+
+test(
+  "private HTTPS retries the same preview, ignores response bodies and never follows redirects",
+  { timeout: 10000 },
+  async (t) => {
+    const { url, requests } = await receiver(
+      t,
+      (response, count) => {
+        if (count === 1) response.writeHead(503, { "Retry-After": "0" }).end();
+        else if (count === 2)
+          response.writeHead(307, { Location: "/redirect" }).end();
+        else response.writeHead(200).write("unfinished");
+      },
+      true,
+    );
+    const push = adapter(t, url, false, loopbackCaDer);
+    const { batch } = await push({ preview: true });
+    const result = await push({ batch, retries: 3 });
+    assert.equal(result.outcome, "failed");
+    assert.equal(result.status, 307);
+    assert.equal(result.attempts, 2);
+    assert.equal(result.nextEventSeq, "1");
+    assert.equal(requests.length, 2);
+    assert.deepEqual(requests[0], requests[1]);
+    assert.equal(requests[0].key, batch.sha256);
+    assert.equal(requests[0].path, "/rx");
+    assert.equal(
+      createHash("sha256").update(requests[0].body).digest("hex"),
+      batch.sha256,
+    );
+    assert.equal((await push({ batch })).outcome, "delivered");
+    assert.equal(requests.length, 3);
+  },
+);
+
 test("Host bearer confirmation binds the original preview and sends only its digest and bounds", async (t) => {
-  const push = adapter(t, secureUrl, true);
+  const push = adapter(t, secureUrl, true, loopbackCaDer);
   const attempts = [];
   const httpPush = {
     async post(request) {
@@ -834,34 +937,39 @@ test("HTTP push does not follow a redirect or advance the failed cursor", async 
   assert.equal(requests[0].path, "/rx");
 });
 
-test(
-  "cancelling an in-flight HTTP push frees its slot for the next batch",
-  { timeout: 5_000 },
-  async (t) => {
-    const controller = new AbortController();
-    const arrived = Promise.withResolvers();
-    const closed = Promise.withResolvers();
-    const { url, requests } = await receiver(t, (response, count) => {
-      if (count === 1) {
-        response.once("close", closed.resolve);
-        arrived.resolve();
-      } else response.writeHead(204).end();
-    });
-    const push = adapter(t, url);
-    const pending = push({ signal: controller.signal });
-    try {
-      await arrived.promise;
-      const concurrent = await push({ read: denyRead });
-      assert.equal(concurrent.outcome, "busy");
-      assert.equal(concurrent.attempts, 0);
-      assert.equal(concurrent.nextEventSeq, "1");
-    } finally {
-      controller.abort();
-      await assert.rejects(pending, { name: "AbortError" });
-    }
-    await closed.promise;
-    assert.equal(requests.length, 1);
-    assert.equal((await push()).outcome, "delivered");
-    assert.equal(requests.length, 2);
-  },
-);
+for (const tls of [false, true])
+  test(
+    `cancelling an in-flight HTTP push frees its slot for the next batch (private CA=${tls})`,
+    { timeout: 5_000 },
+    async (t) => {
+      const controller = new AbortController();
+      const arrived = Promise.withResolvers();
+      const closed = Promise.withResolvers();
+      const { url, requests } = await receiver(
+        t,
+        (response, count) => {
+          if (count === 1) {
+            response.once("close", closed.resolve);
+            arrived.resolve();
+          } else response.writeHead(204).end();
+        },
+        tls,
+      );
+      const push = adapter(t, url, false, tls ? loopbackCaDer : undefined);
+      const pending = push({ signal: controller.signal });
+      try {
+        await arrived.promise;
+        const concurrent = await push({ read: denyRead });
+        assert.equal(concurrent.outcome, "busy");
+        assert.equal(concurrent.attempts, 0);
+        assert.equal(concurrent.nextEventSeq, "1");
+      } finally {
+        controller.abort();
+        await assert.rejects(pending, { name: "AbortError" });
+      }
+      await closed.promise;
+      assert.equal(requests.length, 1);
+      assert.equal((await push()).outcome, "delivered");
+      assert.equal(requests.length, 2);
+    },
+  );

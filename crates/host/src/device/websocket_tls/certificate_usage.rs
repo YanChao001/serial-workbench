@@ -1,6 +1,7 @@
-//! Read the X.509 extensions used before a macOS TLS identity is selected.
+//! Check X.509 usage for service trust anchors and system TLS identities.
 //! Security.framework and WebPKI perform certificate and chain verification.
 
+#[cfg(any(test, target_os = "macos", target_os = "linux"))]
 use chrono::{DateTime, NaiveDateTime, Utc};
 use untrusted::{EndOfInput, Input, Reader};
 
@@ -13,10 +14,11 @@ const KEY_USAGE: &[u8] = &[0x55, 0x1d, 0x0f];
 const EXTENDED_KEY_USAGE: &[u8] = &[0x55, 0x1d, 0x25];
 const CLIENT_AUTH: &[u8] = &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x02];
 
-pub(super) fn is_ca_certificate(certificate: &[u8]) -> bool {
+pub(crate) fn is_ca_certificate(certificate: &[u8]) -> bool {
     certificate_fields(certificate).is_ok_and(|(_, usage)| usage.ca == Some(true))
 }
 
+#[cfg(any(test, target_os = "macos", target_os = "linux"))]
 pub(super) fn allows_client_signing(certificate: &[u8], now: DateTime<Utc>) -> bool {
     certificate_fields(certificate).is_ok_and(|(validity, usage)| {
         validity
@@ -64,6 +66,7 @@ fn certificate_fields(certificate: &[u8]) -> Result<(Input<'_>, Usage), EndOfInp
     })
 }
 
+#[cfg(any(test, target_os = "macos", target_os = "linux"))]
 fn date(reader: &mut Reader<'_>) -> Result<DateTime<Utc>, EndOfInput> {
     let date = if reader.peek(0x17) {
         let bytes = element(reader, 0x17)?;

@@ -867,6 +867,7 @@ jobs:
           cargo test --locked -p serial-workbench-cli --bin serial-workbench-cli http_push_credential_requires_local_control_and_public_parameters_only \
             2>&1 | tee artifacts/runtime-preflight/remote-serial-http-cli.log || failed=1
           node scripts/test-http-push-host.mjs 2>&1 | tee artifacts/runtime-preflight/remote-serial-http-push.log || failed=1
+          grep -Fq 'HTTP push verified HTTPS with private CA' artifacts/runtime-preflight/remote-serial-http-push.log || failed=1
           grep -Fq 'HTTP push verified Host bearer preflight' artifacts/runtime-preflight/remote-serial-http-push.log || failed=1
           pnpm exec esbuild packages/plugin-sdk/examples/reference-scpi-identity/main.ts --bundle --platform=node --target=node26 --format=esm --outfile=.cache/plugin-sdk/examples/reference-scpi-identity/main.mjs
           check_case scpi-identity node_plugins::scpi_identity::host_scpi_identity_reads_only_confirmed_exchange --test client_parity || failed=1

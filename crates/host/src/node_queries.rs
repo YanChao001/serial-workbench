@@ -39,6 +39,7 @@ impl QueryAuthority {
     pub(super) fn bind_http_receiver(&mut self, params: &JsonObject) -> HostResult<()> {
         if let Some(receiver) = super::node_actions::http_push::authorize(
             self.binding.package().as_str(),
+            self.binding.version(),
             self.binding.spec().action_id.as_str(),
             &self.target,
             params,

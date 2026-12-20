@@ -227,6 +227,8 @@ npm 开发依赖 mqtt 5.18.0 与 Aedes 2.1.0 均为 MIT，前者随可选插件�
 
 [HTTP Push](./examples/reference-http-push/) 预览需要会话 `content.read`。提交还需要本机操作者为客户端授予 `http.push`。目标 `kind` 为 `swb.market.http-push:receiver`，保留来源的 `hostId`、`sessionId`、`sessionEpoch`，`id` 为完整规范 URL 的 UTF-8 字节的 SHA-256 小写十六进制。已有读取授权的客户端也需要[单独授权发送](../../docs/acceptance/lan.md#单批-http-推送net-05)。
 
+**私有 HTTPS 接收端（0.8.0）。** 支持[指定单张私有 CA](../../docs/acceptance/lan.md#单批-http-推送net-05)。`SWB_HTTP_PUSH_CA_DER_BASE64` 仅供启动 Host 时配置，匿名和 Bearer 模式均适用。启用后只信该 CA，保留主机名校验，不修改系统信任。配置错误时停止，旧版插件无法使用此设置。
+
 **HTTPS Bearer 认证（0.7.0）。** 先按[本机接收端配置](../../docs/acceptance/lan.md#单批-http-推送net-05)保存凭据，再用相同的 `SWB_HTTP_PUSH_URL` 和非秘密引用名 `SWB_HTTP_PUSH_AUTH_REF` 启动 Host。预览结果为 `preview` 时，核对 `authMode: "host_bearer"`，确认后把它和 `batch` 一起传入 POST。任一缺失都会拒绝提交。处理器通过 `task.httpPush.post(batch)` 请求 Host 代发。接口仅供已绑定的 HTTP Push 动作使用，不接收地址、请求头或任意正文。没有该接口时应升级 Host，禁止改用匿名请求。
 
 从 0.6.1 起，完整的空报文也算一条 RX，`bytesBase64` 为空字符串，`byteStart` 与 `byteEnd` 相等。接收端按来源和事件序号区分连续空报文。预览可能返回 `byteCount: 0`，仍需按正常批次确认和提交。
