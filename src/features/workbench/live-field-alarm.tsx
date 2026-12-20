@@ -45,6 +45,7 @@ export function useLiveFieldAlarm(
   fields: readonly string[],
   running: boolean,
   channels: readonly { id: string; unit?: string }[],
+  live: "off" | "polite",
 ) {
   const { t } = useI18n();
   const id = useId();
@@ -421,7 +422,7 @@ export function useLiveFieldAlarm(
             {t("workbench.alarm.sound")}
           </label>
           {silent && (
-            <p role="status" className="text-muted-foreground">
+            <p role="status" aria-live={live} className="text-muted-foreground">
               {t("workbench.alarm.soundUnavailable")}
             </p>
           )}
@@ -442,132 +443,145 @@ export function useLiveFieldAlarm(
         : outcome.trayNotification;
     return <p>{t(`ruleTrigger.backgroundAlert.${status}`)}</p>;
   }
-  const log = (
+  function log(
     oldest: number,
     total: number,
     locate: (index: number, trigger: HTMLButtonElement) => void,
-  ) =>
-    history && (
-      <section
-        aria-label={t("workbench.alarm.events")}
-        className="mt-2 grid gap-1 text-sm tabular-nums"
-      >
-        <div
-          aria-live="polite"
-          className={
-            running && history.alarm.active
-              ? "font-medium text-destructive"
-              : "font-medium"
-          }
-        >
+  ) {
+    const events = history && (
+      <div>
+        <div className="flex flex-wrap items-center gap-2">
+          <p>
+            {t("workbench.alarm.events")} · {history.alarm.events.length} /{" "}
+            {history.alarm.total}
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-describedby={id + "-export-scope"}
+            disabled={saving || (!running && !history.stopped)}
+            onClick={exportEvents}
+          >
+            {t("workbench.alarm.export")}
+          </Button>
           {history.stopped && (
-            <span className="block">{t("workbench.alarm.stopped")}</span>
-          )}
-          {label(history.field, history.alarm.events[0]!)}
-          {history.stopped && (
-            <span className="block font-normal text-muted-foreground">
-              {t(
-                "low" in history.threshold
-                  ? "workbench.alarm.low"
-                  : "workbench.alarm.high",
-              )}{" "}
-              {"low" in history.threshold
-                ? history.threshold.low
-                : history.threshold.high}{" "}
-              {history.unit} · {t("workbench.alarm.hysteresis")}{" "}
-              {history.threshold.hysteresis} {history.unit} ·{" "}
-              {t("workbench.alarm.consecutive")} {history.threshold.consecutive}
-            </span>
-          )}
-        </div>
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <p>
-              {t("workbench.alarm.events")} · {history.alarm.events.length} /{" "}
-              {history.alarm.total}
-            </p>
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               size="sm"
-              aria-describedby={id + "-export-scope"}
-              disabled={saving || (!running && !history.stopped)}
-              onClick={exportEvents}
+              onClick={() => {
+                clear();
+                enableControl.current?.focus();
+              }}
             >
-              {t("workbench.alarm.export")}
+              {t("workbench.alarm.clear")}
             </Button>
-            {history.stopped && (
+          )}
+        </div>
+        <p id={id + "-export-scope"} className="text-muted-foreground">
+          {dropped > 0
+            ? t("workbench.alarm.exportPartial", {
+                retained: history.alarm.events.length,
+                dropped,
+              })
+            : t("workbench.alarm.exportAll")}
+          {history.stopped && (
+            <span className="block">{t("workbench.alarm.expires")}</span>
+          )}
+          <span aria-live={live} className="block">
+            {lastExport &&
+              t(
+                isTauri()
+                  ? "workbench.alarm.saved"
+                  : "workbench.alarm.downloadRequested",
+                lastExport,
+              )}
+          </span>
+          {added > 0 && (
+            <span className="block">
+              {t("workbench.alarm.sinceExport", { count: added })}
+            </span>
+          )}
+        </p>
+        {saveError && <p role="alert">{saveError}</p>}
+        <ol className="max-h-40 overflow-auto wrap-anywhere" tabIndex={0}>
+          {history.alarm.events.map((event) => (
+            <li key={event.index}>
               <Button
                 type="button"
-                variant="ghost"
                 size="sm"
-                onClick={() => {
-                  clear();
-                  enableControl.current?.focus();
-                }}
+                variant="link"
+                className="h-auto max-w-full px-0 text-left whitespace-normal disabled:text-foreground disabled:opacity-100"
+                disabled={
+                  !running || event.index < oldest || event.index >= total
+                }
+                onClick={(click) => locate(event.index, click.currentTarget)}
               >
-                {t("workbench.alarm.clear")}
-              </Button>
+                {label(history.field, event)} ·{" "}
+                {t("workbench.fieldChart.frame", { value: event.index + 1 })}
+              </Button>{" "}
+              · RX [{event.byteStart}, {event.byteEnd}) B ·{" "}
+              {t("workbench.alarm.source")} [{event.eventStart},{" "}
+              {event.eventEnd})
+              <span className="block text-muted-foreground">
+                {t("workbench.captureProvenance.received")}{" "}
+                <time dateTime={event.source.time.receivedWallTime}>
+                  {event.source.time.receivedWallTime}
+                </time>
+              </span>
+              {notificationResult(event.index)}
+            </li>
+          ))}
+        </ol>
+      </div>
+    );
+    // 首次触发时更新已有状态区，采样期间只替换摘要，不逐条播报历史。
+    return (
+      (rule || history) && (
+        <section
+          aria-label={history ? t("workbench.alarm.events") : undefined}
+          className={
+            history ? "mt-2 grid gap-1 text-sm tabular-nums" : "sr-only"
+          }
+        >
+          <div
+            role="status"
+            aria-label={t("workbench.alarm.events")}
+            aria-live={live}
+            aria-atomic="true"
+            className={
+              running && history?.alarm.active
+                ? "font-medium text-destructive"
+                : "font-medium"
+            }
+          >
+            {history?.stopped && (
+              <span className="block">{t("workbench.alarm.stopped")}</span>
             )}
-          </div>
-          <p id={id + "-export-scope"} className="text-muted-foreground">
-            {dropped > 0
-              ? t("workbench.alarm.exportPartial", {
-                  retained: history.alarm.events.length,
-                  dropped,
-                })
-              : t("workbench.alarm.exportAll")}
-            {history.stopped && (
-              <span className="block">{t("workbench.alarm.expires")}</span>
-            )}
-            <span aria-live="polite" className="block">
-              {lastExport &&
-                t(
-                  isTauri()
-                    ? "workbench.alarm.saved"
-                    : "workbench.alarm.downloadRequested",
-                  lastExport,
-                )}
-            </span>
-            {added > 0 && (
-              <span className="block">
-                {t("workbench.alarm.sinceExport", { count: added })}
+            {history && label(history.field, history.alarm.events[0]!)}
+            {history?.stopped && (
+              <span className="block font-normal text-muted-foreground">
+                {t(
+                  "low" in history.threshold
+                    ? "workbench.alarm.low"
+                    : "workbench.alarm.high",
+                )}{" "}
+                {"low" in history.threshold
+                  ? history.threshold.low
+                  : history.threshold.high}{" "}
+                {history.unit} · {t("workbench.alarm.hysteresis")}{" "}
+                {history.threshold.hysteresis} {history.unit} ·{" "}
+                {t("workbench.alarm.consecutive")}{" "}
+                {history.threshold.consecutive}
               </span>
             )}
-          </p>
-          {saveError && <p role="alert">{saveError}</p>}
-          <ol className="max-h-40 overflow-auto wrap-anywhere" tabIndex={0}>
-            {history.alarm.events.map((event) => (
-              <li key={event.index}>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="link"
-                  className="h-auto max-w-full px-0 text-left whitespace-normal disabled:text-foreground disabled:opacity-100"
-                  disabled={
-                    !running || event.index < oldest || event.index >= total
-                  }
-                  onClick={(click) => locate(event.index, click.currentTarget)}
-                >
-                  {label(history.field, event)} ·{" "}
-                  {t("workbench.fieldChart.frame", { value: event.index + 1 })}
-                </Button>{" "}
-                · RX [{event.byteStart}, {event.byteEnd}) B ·{" "}
-                {t("workbench.alarm.source")} [{event.eventStart},{" "}
-                {event.eventEnd})
-                <span className="block text-muted-foreground">
-                  {t("workbench.captureProvenance.received")}{" "}
-                  <time dateTime={event.source.time.receivedWallTime}>
-                    {event.source.time.receivedWallTime}
-                  </time>
-                </span>
-                {notificationResult(event.index)}
-              </li>
-            ))}
-          </ol>
-        </div>
-      </section>
+          </div>
+          {events}
+        </section>
+      )
     );
+  }
   return {
     rule,
     invalid,

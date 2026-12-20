@@ -74,7 +74,7 @@ export function LiveFieldChart({
     () => initialFields ?? channels.slice(0, 2).map(({ id }) => id),
   );
   const [running, setRunning] = useState(false);
-  const alarm = useLiveFieldAlarm(fields, running, channels);
+  const alarm = useLiveFieldAlarm(fields, running, channels, live);
   const [following, setFollowing] = useState(true);
   const [snapshot, setSnapshot] = useState<{
     preview: LiveChartPreview;

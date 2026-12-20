@@ -353,7 +353,7 @@ test("live field chart rolls two million-point channels under an independent Raw
   await chart
     .getByRole("button", { name: "Start sampling", exact: true })
     .click();
-  const countText = chart.getByRole("status");
+  const countText = chart.getByRole("status", { name: "", exact: true });
   await expect
     .poll(() => page.evaluate(() => Reflect.get(window, "liveChartStages")))
     .toEqual(["history:3", "subscribe:4"]);
@@ -519,14 +519,22 @@ test("live field chart rolls two million-point channels under an independent Raw
   await expect(
     chart.getByText(/Missing frame slots|Invalid readings/),
   ).toHaveCount(0);
-  await expect(chart.locator('[role="status"]')).toHaveText(
-    "1,000,000 retained / 1,000,008 sampled",
-  );
+  await expect(countText).toHaveText("1,000,000 retained / 1,000,008 sampled");
   await discard.click();
   const selected = page.getByLabel(en["workbench.fieldChart.receiveBytes"]);
   await expect(dialog).toBeVisible();
   await expect(selected).toHaveCount(0);
   // 后续启动只读回最初两块。等前一次的独立读者释放再重启。
+  const alarmRegion = chart.getByRole("region", { name: "Alarm events" });
+  const announcement = chart.getByRole("status", { name: "Alarm events" });
+  const setWindowFocus = (focused: boolean) =>
+    page.evaluate((active) => {
+      Object.defineProperty(document, "hasFocus", {
+        configurable: true,
+        value: () => active,
+      });
+      window.dispatchEvent(new Event(active ? "focus" : "blur"));
+    }, focused);
   async function restartFromHistory(direction: "high" | "low") {
     await expect
       .poll(() =>
@@ -628,6 +636,13 @@ test("live field chart rolls two million-point channels under an independent Raw
         .getByRole("spinbutton", { name: "Consecutive samples" })
         .fill("2");
     }
+    if (direction === "high") {
+      await expect(announcement).toHaveAttribute("aria-atomic", "true");
+      await expect(announcement).toHaveText("");
+      await announcement.evaluate((node) => {
+        Reflect.set(window, "initialAlarmStatus", node);
+      });
+    }
     await chart
       .getByRole("button", { name: "Start sampling", exact: true })
       .click();
@@ -642,9 +657,7 @@ test("live field chart rolls two million-point channels under an independent Raw
   }
   await restartFromHistory("high");
   await expect(expired).toHaveCount(0);
-  const alarms = chart
-    .getByRole("region", { name: "Alarm events" })
-    .getByRole("listitem");
+  const alarms = alarmRegion.getByRole("listitem");
   const exportAlarms = chart.getByRole("button", {
     name: "Export alarm events",
     exact: true,
@@ -657,6 +670,9 @@ test("live field chart rolls two million-point channels under an independent Raw
   await releaseAlarm(3);
   await expect(countText).toHaveText("6,003 retained / 6,003 sampled");
   await expect(alarms).toHaveCount(0);
+  await expect(cursor).toBeFocused();
+  await setWindowFocus(false);
+  await expect(announcement).toHaveAttribute("aria-live", "off");
   // 暂停跟随时仍跨页判定连续超限。9、8 均在滞回区，不应提前恢复。
   await releaseAlarm(4);
   await expect(countText).toHaveText("6,006 retained / 6,006 sampled");
@@ -665,6 +681,8 @@ test("live field chart rolls two million-point channels under an independent Raw
     chart.getByRole("checkbox", { name: /Play a tone/ }),
   ).toBeEnabled();
   await expect(alarms.first()).toContainText(/Alarm.*voltage.*\b12\b/);
+  await expect(announcement).toHaveText("Alarm · voltage 12 V");
+  await expect(announcement).toHaveAttribute("aria-live", "off");
   const voltage = chart.getByRole("img", { name: "Live trace for voltage" });
   await expect(voltage).toHaveClass(/text-destructive/);
   await expect(alarms.first()).toContainText("RX [24012, 24016) B");
@@ -672,8 +690,23 @@ test("live field chart rolls two million-point channels under an independent Raw
     "datetime",
     anchorEvent.time.receivedWallTime,
   );
+  await setWindowFocus(true);
+  await expect(announcement).toHaveAttribute("aria-live", "polite");
+  await expect(announcement).toHaveText("Alarm · voltage 12 V");
+  await expect(cursor).toBeFocused();
   await releaseAlarm(5);
   await expect(alarms).toHaveCount(2);
+  await expect(announcement).toHaveText("Recovered · voltage 6 V");
+  await expect(announcement).toHaveAttribute("aria-live", "polite");
+  expect(
+    await announcement.evaluate((node) => {
+      const original = Reflect.get(window, "initialAlarmStatus");
+      Reflect.deleteProperty(window, "initialAlarmStatus");
+      Reflect.deleteProperty(document, "hasFocus");
+      return node === original;
+    }),
+  ).toBe(true);
+  await expect(cursor).toBeFocused();
   await expect(alarms.first()).toContainText(/Recovered.*voltage.*\b6\b/);
   await expect(alarms.last()).toContainText(/Alarm.*voltage.*\b12\b/);
   await expect(cursor).toHaveValue("0");
@@ -774,7 +807,7 @@ test("live field chart rolls two million-point channels under an independent Raw
   await page.evaluate(() => {
     Reflect.get(window, "liveChartRaw").revoke();
   });
-  await expect(chart.locator('[role="status"]')).toHaveText(
+  await expect(countText).toHaveText(
     "Live sampling stopped. Check source access.",
   );
   await expect(countText).toHaveAttribute("aria-live", "polite");
