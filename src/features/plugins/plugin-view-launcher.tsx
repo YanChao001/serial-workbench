@@ -5,6 +5,9 @@ import type {
   SessionSnapshot,
 } from "@serial-workbench/contracts";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { isRecord } from "@/lib/settings-model";
+import { parseU64 } from "@/lib/u64";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -26,7 +29,25 @@ import { HostRequestError } from "@serial-workbench/host-client";
 import type { HostConnection } from "@/lib/host-client";
 import { nativeErrorCode } from "@/lib/native-error";
 
+// 以公开采样参数识别 SDK 图表，自建包也可用。文件导出仍按包身份单独授权。
+function supportsSampling(schema: unknown) {
+  if (!isRecord(schema) || !isRecord(schema.properties)) return false;
+  const { startEventSeq, sampleCount } = schema.properties;
+  return (
+    isRecord(startEventSeq) &&
+    startEventSeq.type === "string" &&
+    startEventSeq.default === "1" &&
+    isRecord(sampleCount) &&
+    sampleCount.type === "integer" &&
+    sampleCount.minimum === 1 &&
+    sampleCount.maximum === 128 &&
+    sampleCount.default === 3
+  );
+}
+const defaultRange = { start: "1", count: "3" };
+
 type DerivedFeed = {
+  inputs: string;
   session: string;
   archiveSha256: string;
   operationId: string;
@@ -73,6 +94,11 @@ export function PluginViewLauncher({
   const { state, invoke, waitForOperation, checkAction } = useHost();
   const id = useId();
   const [selected, setSelected] = useState("");
+  const [draft, setDraft] = useState<{
+    connection: HostConnection;
+    session: string;
+    range: typeof defaultRange;
+  }>();
   const [busy, setBusy] = useState(false);
   const [browserView, setBrowserView] = useState<BrowserViewOpen | null>(null);
   const [error, setError] = useState<{
@@ -87,13 +113,16 @@ export function PluginViewLauncher({
   const pending = useRef<AbortController | null>(null);
   useLayoutEffect(() => () => pending.current?.abort(), []);
 
-  const available = views.filter((view) =>
-    state.catalog.some(
-      (action) =>
-        action.actionId === view.actionId &&
-        action.targetKinds.includes("session"),
-    ),
+  const sessionActions = useMemo(
+    () =>
+      new Map(
+        state.catalog
+          .filter((action) => action.targetKinds.includes("session"))
+          .map((action) => [action.actionId, action]),
+      ),
+    [state.catalog],
   );
+  const available = views.filter((view) => sessionActions.has(view.actionId));
   const sessions = useMemo(
     () => state.sessions.filter((session) => session.state === "open"),
     [state.sessions],
@@ -131,23 +160,56 @@ export function PluginViewLauncher({
             ...format,
             actionId: `${packageId}.${format.suffix}`,
           }))
-          .filter(({ actionId, mime }) =>
-            state.catalog.some(
-              (action) =>
-                action.actionId === actionId &&
-                action.targetKinds.includes("session") &&
-                action.outputSchema["x-swb-file-result"] === mime,
-            ),
+          .filter(
+            ({ actionId, mime }) =>
+              sessionActions.get(actionId)?.outputSchema[
+                "x-swb-file-result"
+              ] === mime,
           )
       : [];
   if (!available.length && !exports.length) return null;
+
+  const selection = session ? sessionKey(session) : "";
+  const range =
+    draft?.connection === connection && draft.session === selection
+      ? draft.range
+      : defaultRange;
+  const startValid = !!parseU64(range.start);
+  const countValid = !!parseU64(range.count) && Number(range.count) <= 128;
+  const sampled = new Set(
+    [...available.filter((view) => view.feed === "derived"), ...exports]
+      .map((item) => item.actionId)
+      .filter((actionId) =>
+        supportsSampling(sessionActions.get(actionId)?.inputSchema),
+      ),
+  );
+  function canRun(actionId: string) {
+    return (
+      !!session &&
+      !busy &&
+      (!sampled.has(actionId) || (startValid && countValid))
+    );
+  }
+  function editRange(change: Partial<typeof defaultRange>) {
+    setDraft({
+      connection,
+      session: selection,
+      range: { ...range, ...change },
+    });
+    setError(null);
+    setSaved(false);
+  }
 
   async function run(
     actionId: string,
     view?: NodePackageView,
     opener?: HTMLElement,
   ) {
-    if (!session || pending.current) return;
+    if (!session || pending.current || !canRun(actionId)) return;
+    const params: Record<string, string | number> = sampled.has(actionId)
+      ? { startEventSeq: range.start, sampleCount: Number(range.count) }
+      : {};
+    const inputs = JSON.stringify([actionId, params]);
     const owner = new AbortController();
     pending.current = owner;
     setBusy(true);
@@ -163,7 +225,8 @@ export function PluginViewLauncher({
       ? derivedFeeds.get(connection)?.get(feedKey)
       : undefined;
     let operationId =
-      remembered?.archiveSha256 === archiveSha256
+      remembered?.archiveSha256 === archiveSha256 &&
+      remembered.inputs === inputs
         ? remembered.operationId
         : null;
     const target = {
@@ -212,7 +275,7 @@ export function PluginViewLauncher({
           {
             actionId,
             target,
-            params: {},
+            params,
             executionMode: feedKey || !view ? "independent" : "interactive",
           },
           owner.signal,
@@ -238,6 +301,7 @@ export function PluginViewLauncher({
             derivedFeeds.get(connection) ?? new Map<string, DerivedFeed>();
           feeds.set(feedKey, {
             session: sessionIdentity,
+            inputs,
             archiveSha256,
             operationId,
           });
@@ -313,7 +377,11 @@ export function PluginViewLauncher({
           <Select
             disabled={busy}
             value={session ? sessionKey(session) : ""}
-            onValueChange={setSelected}
+            onValueChange={(value) => {
+              setSelected(value);
+              setError(null);
+              setSaved(false);
+            }}
           >
             <SelectTrigger id={id} className="max-w-full">
               <SelectValue placeholder={t("plugins.selectViewSession")} />
@@ -336,11 +404,47 @@ export function PluginViewLauncher({
             </SelectContent>
           </Select>
         </div>
+        {sampled.size > 0 && (
+          <>
+            <div className="grid min-w-0 gap-1.5">
+              <Label htmlFor={id + "-start"} className="text-xs">
+                {t("plugins.chartStart")}
+              </Label>
+              <Input
+                id={id + "-start"}
+                className="w-[22ch] max-w-full font-mono"
+                inputMode="numeric"
+                autoComplete="off"
+                disabled={busy || !session}
+                value={range.start}
+                onChange={(e) => editRange({ start: e.currentTarget.value })}
+                aria-invalid={!startValid}
+                aria-describedby={startValid ? undefined : id + "-range-error"}
+              />
+            </div>
+            <div className="grid min-w-0 gap-1.5">
+              <Label htmlFor={id + "-count"} className="text-xs">
+                {t("plugins.chartCount")}
+              </Label>
+              <Input
+                id={id + "-count"}
+                className="w-24 font-mono"
+                inputMode="numeric"
+                autoComplete="off"
+                disabled={busy || !session}
+                value={range.count}
+                onChange={(e) => editRange({ count: e.currentTarget.value })}
+                aria-invalid={!countValid}
+                aria-describedby={countValid ? undefined : id + "-range-error"}
+              />
+            </div>
+          </>
+        )}
         {available.map((view, index) => (
           <Button
             key={view.id}
             size="sm"
-            disabled={!session || busy}
+            disabled={!canRun(view.actionId)}
             onClick={(event) =>
               void run(view.actionId, view, event.currentTarget)
             }
@@ -355,13 +459,22 @@ export function PluginViewLauncher({
             key={actionId}
             size="sm"
             variant="outline"
-            disabled={!session || busy}
+            disabled={!canRun(actionId)}
             onClick={() => void run(actionId)}
           >
             {t(label)}
           </Button>
         ))}
       </div>
+      {sampled.size > 0 && (!startValid || !countValid) && (
+        <p
+          className="text-sm text-destructive"
+          id={id + "-range-error"}
+          role="alert"
+        >
+          {t("plugins.chartRangeError")}
+        </p>
+      )}
       {active && browserView ? (
         <BrowserPluginView
           connection={connection}

@@ -28,6 +28,10 @@ const manifest = JSON.parse(rewrite("manifest.json"));
 if (manifest.id !== id) throw new Error("Template manifest ID has changed");
 manifest.displayName = displayName.trim();
 manifest.version = "0.1.0";
+// Desktop file export is restricted to the original chart package IDs.
+if (name === "chart")
+  manifest.description =
+    "Plot voltage samples, inspect source byte ranges and view sample statistics.";
 checkManifest(manifest);
 
 // Create exclusively. Only copy the source and assets exported with this template.

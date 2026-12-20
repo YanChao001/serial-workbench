@@ -1,5 +1,6 @@
 import type {
   DerivedReadResult,
+  NodePackageManifest,
   SessionSnapshot,
 } from "@serial-workbench/contracts";
 
@@ -27,7 +28,13 @@ export function shippedChart(): {
 
 export function buildOfflineChart(): Promise<{
   assets: ReturnType<typeof shippedChart>;
-  pageFor: typeof chartPage;
+  manifest: NodePackageManifest;
+  archiveSha256: string;
+  length: string;
+  pageFor(
+    session: Pick<SessionSnapshot, "sessionId" | "sessionEpoch">,
+    params: { startEventSeq: string; sampleCount: number },
+  ): Promise<DerivedReadResult>;
 }>;
 
 export function unsignedChart(): ReturnType<typeof shippedChart>;

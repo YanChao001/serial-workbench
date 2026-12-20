@@ -7,7 +7,11 @@ import { operation, session } from "@/features/workbench/test-fixtures";
 import type { BrowserViewOpen } from "./browser-plugin-view";
 import { PluginViewLauncher } from "./plugin-view-launcher";
 
+import chartManifest from "../../../packages/plugin-sdk/examples/reference-chart/manifest.json";
+
+let samplingSchema: unknown;
 afterEach(() => {
+  samplingSchema = undefined;
   cleanup();
   vi.resetAllMocks();
   sessions = [session("first"), session("second")];
@@ -35,9 +39,10 @@ vi.mock("@/providers/host-context", () => ({
   useHost: () => ({
     state: {
       catalog: [
-        { actionId, targetKinds: ["session"] },
+        { actionId, targetKinds: ["session"], inputSchema: samplingSchema },
         {
           actionId: exportCsv,
+          inputSchema: samplingSchema,
           targetKinds: ["session"],
           outputSchema: { "x-swb-file-result": "text/csv" },
         },
@@ -122,6 +127,70 @@ function mountChart() {
   }
   return { user, open, choose, rerender: () => rerender(chart()), unmount };
 }
+
+it("uses the declared sample window, validates it and reuses only identical requests", async () => {
+  samplingSchema = chartManifest.contributes.parsers[0]!.inputSchema;
+  sessions = [session("first")];
+  invoke.mockResolvedValue(sample("first"));
+  checkAction.mockResolvedValue({ allowed: true });
+  const { user, open, rerender } = mountChart();
+  const start = screen.getByLabelText("plugins.chartStart");
+  const count = screen.getByLabelText("plugins.chartCount");
+  expect(start).toHaveValue("1");
+  expect(count).toHaveValue("3");
+  for (const invalid of ["0", "01", "18446744073709551616"]) {
+    await user.clear(start);
+    await user.type(start, invalid);
+    expect(open).toBeDisabled();
+    expect(start).toHaveAccessibleDescription("plugins.chartRangeError");
+  }
+  await user.clear(start);
+  await user.type(start, "9007199254740993");
+  await user.clear(count);
+  await user.type(count, "129");
+  expect(open).toBeDisabled();
+  expect(count).toHaveAttribute("aria-invalid", "true");
+  expect(invoke).not.toHaveBeenCalled();
+  await user.clear(count);
+  await user.type(count, "128");
+  const launch = async () => {
+    await user.click(open);
+    await user.click(
+      await screen.findByRole("button", { name: "Close sampling-first-1" }),
+    );
+  };
+  await launch();
+  await launch();
+  expect(invoke).toHaveBeenCalledTimes(1);
+  expect(invoke.mock.calls[0]?.[0].params).toEqual({
+    startEventSeq: "9007199254740993",
+    sampleCount: 128,
+  });
+  await user.clear(count);
+  await user.type(count, "4");
+  await launch();
+  await user.clear(start);
+  await user.type(start, "11");
+  await launch();
+  expect(invoke).toHaveBeenCalledTimes(3);
+  expect(invoke.mock.calls[2]?.[0].params).toEqual({
+    startEventSeq: "11",
+    sampleCount: 4,
+  });
+  sessions = [{ ...session("first"), sessionEpoch: "2" }];
+  rerender();
+  expect(start).toHaveValue("1");
+  expect(count).toHaveValue("3");
+});
+
+it("leaves unrelated derived views on their original empty parameters", async () => {
+  sessions = [session("first")];
+  invoke.mockResolvedValue(sample("first"));
+  const { user, open } = mountChart();
+  expect(screen.queryByLabelText("plugins.chartStart")).toBeNull();
+  await user.click(open);
+  expect(invoke.mock.calls[0]?.[0].params).toEqual({});
+});
 
 it.each(["allowed", "retired"])(
   "ignores a late %s feed check after session replacement",
@@ -248,6 +317,9 @@ it("reuses each open session's chart after switching and after transient view pr
 });
 
 it("saves the settled CSV artifact from the selected session without opening a chart view", async () => {
+  samplingSchema = chartManifest.contributes.actions.find(
+    (item) => item.actionId === exportCsv,
+  )!.inputSchema;
   invoke.mockClear();
   invoke.mockResolvedValue({
     ...operation("exported-csv", "second"),
@@ -275,6 +347,10 @@ it("saves the settled CSV artifact from the selected session without opening a c
   await user.click(
     screen.getByRole("option", { name: "plugins.viewSessionNumber 2" }),
   );
+  const start = screen.getByLabelText("plugins.chartStart");
+  await user.clear(start);
+  expect(save).toBeDisabled();
+  await user.type(start, "11");
   await user.click(save);
   await expect(screen.findByRole("status")).resolves.toHaveTextContent(
     "plugins.chartSaved",
@@ -283,6 +359,7 @@ it("saves the settled CSV artifact from the selected session without opening a c
   expect(invoke).toHaveBeenCalledWith(
     expect.objectContaining({
       actionId: exportCsv,
+      params: { startEventSeq: "11", sampleCount: 3 },
       target: expect.objectContaining({
         sessionId: "second",
         sessionEpoch: "1",

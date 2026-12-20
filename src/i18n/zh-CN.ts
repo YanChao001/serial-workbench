@@ -278,6 +278,10 @@ export const zhCN = {
   "plugins.xy.weight": "Y = {value}（右侧权重 {numerator}/{denominator}）",
   "plugins.xy.break": "曲线在此点前断开。",
   "plugins.exportChartPng": "另存为 PNG…",
+  "plugins.chartStart": "起始事件序号",
+  "plugins.chartCount": "样本数（1–128）",
+  "plugins.chartRangeError":
+    "起始事件序号为 1 至 18446744073709551615，样本数为 1 至 128。请填写不带前导零的整数。",
   "plugins.chartSaved": "图表已保存。",
   "plugins.chartExportError":
     "无法保存图表。请确认会话中有足够的样本，然后重试。",

@@ -305,6 +305,10 @@ export const en = {
   "plugins.xy.weight": "Y = {value} (right weight {numerator}/{denominator})",
   "plugins.xy.break": "The trace breaks before this point.",
   "plugins.exportChartPng": "Save PNG…",
+  "plugins.chartStart": "First event sequence",
+  "plugins.chartCount": "Samples (1–128)",
+  "plugins.chartRangeError":
+    "Enter an event number from 1 to 18446744073709551615 and a sample count from 1 to 128. Use whole numbers without leading zeros.",
   "plugins.chartSaved": "Chart saved.",
   "plugins.chartExportError":
     "Could not save the chart. Check that the session has enough samples and try again.",

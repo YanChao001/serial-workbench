@@ -252,6 +252,7 @@ export type WorkbenchFixture = {
   manualSendUnknownBytes?: number;
   manualSendState?: "queued" | "running" | "cancelled";
   invocations: Call[];
+  openedNodeViews: string[];
   sessionAnnotations: SessionAnnotation[];
   confirmedScripts: import("../../src/lib/tauri").LocalScriptIntent[];
   credentialSaves: { name: string; hostId: string; bytes: number }[];
@@ -1854,6 +1855,7 @@ export async function seedWorkbenchFixture(
       sendHistoryReadable: true,
       manualSendRevision: openedSession.revision,
       invocations: [],
+      openedNodeViews: [],
       sessionAnnotations: [],
       confirmedScripts: [],
       credentialSaves: [],
@@ -3171,6 +3173,19 @@ export async function seedWorkbenchFixture(
                 result,
               };
             }
+            case "host_open_node_view": {
+              const view = plugin?.installation.manifest.contributes.views.find(
+                (item) => item.id === args.viewId,
+              );
+              if (
+                !view ||
+                view.feed !== "derived" ||
+                args.operationId !== "fixture-derived-" + view.actionId
+              )
+                break;
+              fixture.openedNodeViews.push(view.id);
+              return "fixture-view";
+            }
             case "host_apply_document_intent": {
               const intent = args.intent as LocalDocumentIntent;
               if (
@@ -3498,6 +3513,44 @@ export async function seedWorkbenchFixture(
                 fixture.invocations.push(request.params);
               if (request.method === "action.invoke") {
                 const call = request.params;
+                if (
+                  plugin &&
+                  plugin.installation.manifest.contributes.views.some(
+                    (view) =>
+                      view.feed === "derived" &&
+                      view.actionId === call.actionId,
+                  )
+                ) {
+                  const { manifest, archiveSha256 } = plugin.installation;
+                  const operationId = "fixture-derived-" + call.actionId;
+                  return {
+                    ok: true,
+                    result: {
+                      operation: {
+                        ...sentOperation,
+                        operationId,
+                        rootOperationId: operationId,
+                        requestId: call.requestId,
+                        actionId: call.actionId,
+                        target: call.target,
+                        executionMode: call.executionMode,
+                        state: "running",
+                        dependencies: [
+                          {
+                            id: manifest.id,
+                            version: manifest.version,
+                            digest: archiveSha256,
+                          },
+                        ],
+                        owner: {
+                          kind: "plugin",
+                          id: manifest.id,
+                          version: manifest.version,
+                        },
+                      },
+                    },
+                  };
+                }
                 const script = startupScripts.find(
                   ({ reference }) => reference.actionId === call.actionId,
                 );
