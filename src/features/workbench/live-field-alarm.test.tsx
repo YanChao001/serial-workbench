@@ -596,6 +596,90 @@ it("keeps the clicked event range when sampling continues during save or a later
   expect(button).toHaveAccessibleDescription(/through event #7/);
 });
 
+it("flags a changed tray receipt even when no new events arrive during save", async () => {
+  const tray = pendingReply<BackgroundAlertResult>();
+  const save = pendingReply<string>();
+  vi.mocked(presentBackgroundRuleAlert).mockReturnValueOnce(tray.promise);
+  vi.mocked(saveTextExport).mockReturnValueOnce(save.promise);
+  const { start, send } = fixture(true);
+  fireEvent.click(screen.getByRole("checkbox", { name: /Tray notification/ }));
+  fireEvent.click(start);
+  send(1, true);
+  send(2, false, true);
+  const button = screen.getByRole("button", { name: "Export alarm events" });
+  fireEvent.click(button);
+  await act(async () => tray.resolve("permissionRequired"));
+  await act(async () => save.resolve("alarm-events.json"));
+  expect(JSON.parse(vi.mocked(saveTextExport).mock.lastCall![1])).toMatchObject(
+    {
+      events: [{ index: 1, trayNotification: "requesting" }, { index: 2 }],
+    },
+  );
+  expect(button).toHaveAccessibleDescription(
+    /notification status for frame 2 has changed/,
+  );
+  expect(button).not.toHaveAccessibleDescription(/New events/);
+  vi.mocked(saveTextExport).mockResolvedValueOnce(null);
+  await act(async () => {
+    fireEvent.click(button);
+  });
+  expect(button).toHaveAccessibleDescription(
+    /notification status for frame 2 has changed/,
+  );
+  vi.mocked(saveTextExport).mockResolvedValueOnce("alarm-events.json");
+  await act(async () => {
+    fireEvent.click(button);
+  });
+  expect(JSON.parse(vi.mocked(saveTextExport).mock.lastCall![1])).toMatchObject(
+    {
+      events: [
+        {
+          index: 1,
+          trayNotification: "skipped",
+          traySkipReason: "permissionRequired",
+        },
+        { index: 2 },
+      ],
+    },
+  );
+  expect(button).not.toHaveAccessibleDescription(/has changed/);
+  expect(presentBackgroundRuleAlert).toHaveBeenCalledTimes(1);
+});
+
+it("distinguishes an expired pending receipt from new events lost between exports", async () => {
+  const tray = pendingReply<BackgroundAlertResult>();
+  vi.mocked(presentBackgroundRuleAlert).mockReturnValueOnce(tray.promise);
+  const { start, send } = fixture(true);
+  fireEvent.click(screen.getByRole("checkbox", { name: /Tray notification/ }));
+  fireEvent.click(start);
+  send(5, true);
+  const button = screen.getByRole("button", { name: "Export alarm events" });
+  vi.mocked(saveTextExport).mockResolvedValueOnce("alarm-events.json");
+  await act(async () => {
+    fireEvent.click(button);
+  });
+  expect(button).not.toHaveAccessibleDescription(
+    /has changed|no longer available/,
+  );
+  send(6, false);
+  expect(button).toHaveAccessibleDescription(/frame 6 is no longer available/);
+  expect(button).not.toHaveAccessibleDescription(/expired before export/);
+  await act(async () => tray.resolve("submitted"));
+  send(9, true);
+  expect(button).toHaveAccessibleDescription(
+    /New events since that snapshot: 4.*3 expired before export/,
+  );
+  expect(button).not.toHaveAccessibleDescription(/has changed/);
+  vi.mocked(saveTextExport).mockResolvedValueOnce("alarm-events.json");
+  await act(async () => {
+    fireEvent.click(button);
+  });
+  expect(button).not.toHaveAccessibleDescription(
+    /no longer available|expired before export/,
+  );
+  expect(button).toHaveAccessibleDescription(/omitted: 8/);
+});
+
 it("retains a stopped run independently of a pending live export and later edits", async () => {
   const { start, send, owner } = fixture(false);
   fireEvent.click(start);
