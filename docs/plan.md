@@ -47,7 +47,7 @@
 **当前接续点。** 真实 Host、内存对端与无头浏览器已连通下列流程。
 
 - PERF-07 [接收缓存](./acceptance/display.md#原始事件缓存perf-07)已通过软件验收，覆盖两种字节淘汰策略、冻结缩容、Host 队列和插件超长帧重同步。组合负载与长稳随专项验证。
-- UX-02/04/10/14 已用键盘从打开失败重试到窄窗查找与发送。[四目标原生窗口](https://github.com/YanChao001/serial-workbench/actions/runs/50571014516)已复验主次窗口往返与复用。已模拟[跨屏尺寸恢复](./acceptance/desktop.md#跨屏窗口尺寸ux-04)及后台窗口暂停读屏公告。按[可访问性矩阵](./acceptance/desktop.md#可访问性矩阵ux-14)在独立桌面复验读屏、多窗口焦点、异缩放拖动和拔屏恢复。
+- UX-02/04/10/14 已覆盖[连接失败后的键盘重试](./acceptance/connections.md#ble-uart-模拟net-12conn-13)、窄窗查找与发送。下轮四目标 `connection-presets` 预检一并核对插件草稿恢复、许可导出与市场详情逐层退出。[四目标原生窗口](https://github.com/YanChao001/serial-workbench/actions/runs/50571014516)已复验主次窗口往返与复用。已模拟[跨屏尺寸恢复](./acceptance/desktop.md#跨屏窗口尺寸ux-04)及后台窗口暂停读屏公告。按[可访问性矩阵](./acceptance/desktop.md#可访问性矩阵ux-14)在独立桌面复验读屏、多窗口焦点、异缩放拖动和拔屏恢复。
 - [打开回执](./acceptance/connections.md#设备身份与重绑定conn-03conn-18)按设备、会话、代次和修订核对。目录按本轮指纹匹配重复的临时 ID。目录过期即撤销未提交的重绑选择与旧保存回调，恢复后须重选。晚到的结果不能恢复旧权限或重新接入已关闭的会话。两个设备即使共用同一插件也应持有独立会话，拒绝同代跨设备回执。关闭后保留已收数据，不重开原始流。
 - PERF-09 [断线恢复](./acceptance/connections.md#自动重连conn-07)已通过软件验收。受控时钟跳过 8 小时，原端口被同型号设备占用时只重开换号返回的原设备。真实 USB 拔插和系统休眠按 T03 另验。
 - [重连](./acceptance/connections.md#自动重连conn-07)到期复核身份，打开期间换口又恢复也丢弃旧句柄。[四目标复验](./acceptance/connections.md#收藏与最近连接conn-04)确认，重号消失后即使指纹恢复唯一，设备 ID 改变仍须重绑。等待清理不计尝试次数，[打开期间撤权](https://github.com/YanChao001/serial-workbench/pull/506)后即使立即重授，首条通知也直接报告停止。重开时遇到重号，待句柄关闭成功才提示重绑，关闭失败则报告控制状态未知。重绑从接纳前监视到提交前，期间换口必须重选。诊断、模板、连接序列和[工作区启动](./acceptance/clients.md#工作区打开与恢复sess-02)也遵守重绑限制。启动时按视图核对原会话与候选设备，受限端口不影响另一端连接。确认模板时改变目标或关闭面板会撤销本次打开。

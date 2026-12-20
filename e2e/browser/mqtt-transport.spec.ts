@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import type { HostError } from "@serial-workbench/contracts";
 import { device, networkCapabilities } from "./transport.fixture";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 import { en } from "../../src/i18n/en";
@@ -9,10 +10,15 @@ const topics = {
   publishTopic: "line/1/command",
 };
 
-async function openMqtt(page: Page, language: "en" | "zh" = "en") {
+async function openMqtt(
+  page: Page,
+  language: "en" | "zh" = "en",
+  connectFailure?: HostError,
+) {
   const t = language === "zh" ? zhCN : en;
   await seedWorkbenchFixture(page, {
     language,
+    connectFailure,
     device: {
       ...device,
       driver: "swb.market.mqtt",
@@ -208,7 +214,11 @@ test("Enter in a will preserves lines and never opens MQTT before confirmation",
   page,
 }, info) => {
   await page.setViewportSize({ width: 390, height: 720 });
-  const form = await openMqtt(page, "zh");
+  const form = await openMqtt(page, "zh", {
+    code: "DEVICE_BUSY",
+    message: "Fixture device is busy",
+    retryable: true,
+  });
   const willTopic = "devices/status";
   await form.willTopic.fill(willTopic);
   const tooLong = "断".repeat(255) + "🔌";
@@ -225,9 +235,41 @@ test("Enter in a will preserves lines and never opens MQTT before confirmation",
   await expect(form.willMessage).toHaveValue(willMessage);
   await expect(form.willMessage).toHaveAccessibleDescription(/14\/256/);
   expect(await form.requests()).toEqual([]);
-  await verifyConnection(
-    form,
-    { url: "mqtt://127.0.0.1:1883", ...topics, qos: 0, willTopic, willMessage },
-    info.outputPath("mqtt-will-zh.png"),
-  );
+  await expect(form.ignoreRetained).not.toBeChecked();
+  await form.willMessage.press("Tab");
+  await expect(form.connect).toBeFocused();
+  try {
+    await page.keyboard.down("Enter");
+    await expect(form.dialog.getByRole("alert")).toHaveText(
+      zhCN["nativeError.deviceBusy"],
+    );
+    await expect(form.connect).toBeFocused();
+    await page.keyboard.down("Enter");
+  } finally {
+    await page.keyboard.up("Enter");
+  }
+  await expect(form.willMessage).toHaveValue(willMessage);
+  const first = await form.requests();
+  expect(first).toEqual([
+    {
+      deviceId: device.deviceId,
+      params: expect.objectContaining({
+        transportParams: {
+          url: "mqtt://127.0.0.1:1883",
+          ...topics,
+          qos: 0,
+          willTopic,
+          willMessage,
+        },
+      }),
+    },
+  ]);
+  expect(
+    await form.dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await form.dialog.screenshot({ path: info.outputPath("mqtt-will-zh.png") });
+  await page.evaluate(() => window.workbenchFixture.clearConnectFailure());
+  await page.keyboard.press("Enter");
+  await expect(form.dialog).toBeHidden();
+  expect(await form.requests()).toEqual([...first, ...first]);
 });

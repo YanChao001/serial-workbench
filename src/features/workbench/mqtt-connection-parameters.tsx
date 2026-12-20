@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import type { OpenParams } from "@serial-workbench/contracts";
 import { OptionsSelect } from "@/components/options-select";
+import { ConnectionForm } from "./connection-form";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -121,15 +122,13 @@ export function MqttConnectionParameters({
     );
   }
   return (
-    <form
+    <ConnectionForm
       className="grid min-w-0 gap-3"
-      aria-busy={opening}
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (opening) return;
+      busy={opening}
+      onSubmit={(form) => {
         setAttempted(true);
         if (invalid) {
-          const control = event.currentTarget.elements.namedItem(invalid);
+          const control = form.elements.namedItem(invalid);
           if (
             control instanceof HTMLInputElement ||
             control instanceof HTMLTextAreaElement
@@ -216,9 +215,13 @@ export function MqttConnectionParameters({
           {error}
         </p>
       )}
-      <Button type="submit" disabled={opening} className="justify-self-end">
+      <Button
+        type="submit"
+        aria-disabled={opening}
+        className="justify-self-end"
+      >
         {t(opening ? "tcpConnection.connecting" : "tcpConnection.connect")}
       </Button>
-    </form>
+    </ConnectionForm>
   );
 }

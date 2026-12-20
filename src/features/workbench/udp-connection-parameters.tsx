@@ -1,7 +1,8 @@
-import { useId, useState, type FormEvent } from "react";
+import { useId, useState } from "react";
 import type { OpenParams } from "@serial-workbench/contracts";
 import type { NodeRuntimePlatform } from "@/lib/generated/bindings";
 import { OptionsSelect } from "@/components/options-select";
+import { ConnectionForm } from "./connection-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/providers/i18n";
@@ -105,12 +106,10 @@ export function UdpConnectionParameters({
     },
   });
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (opening) return;
+  function submit(form: HTMLFormElement) {
     setAttempted(true);
     if (invalid) {
-      const input = event.currentTarget.elements.namedItem(invalid);
+      const input = form.elements.namedItem(invalid);
       if (input instanceof HTMLInputElement) input.focus();
       return;
     }
@@ -175,9 +174,9 @@ export function UdpConnectionParameters({
   }
 
   return (
-    <form
+    <ConnectionForm
       className="grid min-w-0 gap-3 pb-1"
-      aria-busy={opening}
+      busy={opening}
       onSubmit={submit}
     >
       <div className="grid min-w-0 items-start gap-3 @sm/workbench-tool:grid-cols-2">
@@ -333,7 +332,7 @@ export function UdpConnectionParameters({
       ) : null}
       <Button
         type="submit"
-        disabled={opening}
+        aria-disabled={opening}
         className="justify-self-end"
         aria-describedby={
           [
@@ -346,6 +345,6 @@ export function UdpConnectionParameters({
       >
         {t(opening ? "udpConnection.opening" : "udpConnection.open")}
       </Button>
-    </form>
+    </ConnectionForm>
   );
 }

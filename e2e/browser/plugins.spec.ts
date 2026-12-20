@@ -1377,6 +1377,7 @@ test("installed package shows its own notice paths and dependency licenses befor
   ).toBe(true);
   await panel.scrollIntoViewIfNeeded();
   await dialog.screenshot({ path: info.outputPath("plugin-materials.png") });
+  await auditAccessibility(page, info, "package-declarations");
   const exportButton = { name: "Export package declarations", exact: true };
   await dialog.getByRole("button", exportButton).press("Enter");
   const savedExports = () =>

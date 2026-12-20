@@ -778,19 +778,28 @@ test("narrow Chinese BLE simulator retains a rejected draft and blocks stale sub
   await option(alternate).click();
   await mode.click();
   await option(zhCN["bleSim.command"]).click();
-  await connect.click();
-  await expect(dialog.getByRole("alert")).toHaveText(
-    zhCN["nativeError.deviceBusy"],
-  );
+  await connect.focus();
+  await page.keyboard.down("Enter");
+  try {
+    await expect(dialog.getByRole("alert")).toHaveText(
+      zhCN["nativeError.deviceBusy"],
+    );
+    await expect(connect).toBeFocused();
+    await page.keyboard.down("Enter");
+  } finally {
+    await page.keyboard.up("Enter");
+  }
   await expect(notify).toHaveText(alternate);
   await expect(mode).toHaveText(zhCN["bleSim.command"]);
   await expect(connect).toBeEnabled();
   expect(await requests()).toHaveLength(1);
   await failDiscovery(page);
-  await refresh.click();
+  await refresh.press("Enter");
   await expect(connect).toBeDisabled();
   await expect(refresh).toBeEnabled();
+  await expect(refresh).toBeFocused();
   await expect(dialog.getByRole("alert")).toBeVisible();
+  await auditAccessibility(page, test.info(), "ble-discovery-failure");
   await page.evaluate(
     ({ action, value }) =>
       window.workbenchFixture.setExtensionQueryReply(action, {
@@ -816,4 +825,12 @@ test("narrow Chinese BLE simulator retains a rejected draft and blocks stale sub
   await expect(mode).toHaveText(zhCN["bleSim.command"]);
   await expect(dialog.getByRole("alert")).toHaveCount(0);
   expect(await requests()).toHaveLength(1);
+  await connect.press("Enter");
+  await expect(dialog.getByRole("alert")).toHaveText(
+    zhCN["nativeError.deviceBusy"],
+  );
+  await expect(connect).toBeFocused();
+  const attempts = await requests();
+  expect(attempts).toHaveLength(2);
+  expect(attempts[1]).toEqual(attempts[0]);
 });

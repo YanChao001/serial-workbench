@@ -1,9 +1,10 @@
-import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import type {
   OpenParams,
   SerialConfiguration,
 } from "@serial-workbench/contracts";
 import { OptionsSelect } from "@/components/options-select";
+import { ConnectionForm } from "./connection-form";
 import { Button } from "@/components/ui/button";
 import { DialogClose } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -166,9 +167,7 @@ export function Rfc2217ConnectionParameters({
     setDraft((current) => ({ ...current, [key]: value }));
   }
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (opening) return;
+  function submit() {
     setAttempted(true);
     if (!hostValid) addressInput.current?.focus();
     else if (!portValid) portInput.current?.focus();
@@ -229,9 +228,9 @@ export function Rfc2217ConnectionParameters({
   ] as const;
 
   return (
-    <form
+    <ConnectionForm
       className="workbench-rfc2217-connection"
-      aria-busy={opening}
+      busy={opening}
       onSubmit={submit}
     >
       <div className="workbench-rfc2217-fields grid content-start gap-3">
@@ -398,7 +397,7 @@ export function Rfc2217ConnectionParameters({
               {t("common.cancel")}
             </Button>
           </DialogClose>
-          <Button type="submit" disabled={opening}>
+          <Button type="submit" aria-disabled={opening}>
             {t(
               opening
                 ? "rfc2217Connection.negotiating"
@@ -407,6 +406,6 @@ export function Rfc2217ConnectionParameters({
           </Button>
         </div>
       </div>
-    </form>
+    </ConnectionForm>
   );
 }
