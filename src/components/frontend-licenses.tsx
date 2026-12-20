@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronRightIcon, FileTextIcon } from "lucide-react";
+import { ChevronRightIcon, DownloadIcon, FileTextIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/providers/i18n";
+import { sha256Hex } from "@/lib/sha256";
+import { isTauri, saveTextExport } from "@/lib/tauri";
 import { isRecord } from "@/lib/settings-model";
 
 type License = {
@@ -30,23 +32,105 @@ async function readLicenses(signal: AbortSignal) {
     credentials: "omit",
   });
   if (!response.ok) throw new Error();
-  const entries: unknown = await response.json();
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  const content = new TextDecoder("utf-8", {
+    fatal: true,
+    ignoreBOM: true,
+  }).decode(bytes);
+  const entries: unknown = JSON.parse(content);
   if (
     !Array.isArray(entries) ||
     !entries.length ||
-    !entries.every(validLicense)
+    !entries.every(validLicense) ||
+    new Set(entries.map(({ name, version }) => `${name}@${version}`)).size !==
+      entries.length
   )
     throw new Error();
-  return entries.sort(
-    (a, b) =>
-      a.name.localeCompare(b.name) || a.version.localeCompare(b.version),
+  // 排序仅用于浏览。导出与摘要共用随包文件，保留原顺序和空白。
+  const digest = await sha256Hex(bytes).catch(() => null);
+  return {
+    content,
+    digest,
+    entries: entries.sort(
+      (a, b) =>
+        a.name.localeCompare(b.name) || a.version.localeCompare(b.version),
+    ),
+  };
+}
+
+type Inventory = Awaited<ReturnType<typeof readLicenses>>;
+
+function LicenseExport({ content, digest }: Inventory) {
+  const { t } = useI18n();
+  const [notice, setNotice] = useState<
+    | "licenses.saving"
+    | "licenses.cancelled"
+    | "licenses.download"
+    | "licenses.saved"
+    | "licenses.exportFailed"
+    | null
+  >(null);
+  const saving = useRef(false);
+  useEffect(
+    () => () => {
+      saving.current = false;
+    },
+    [],
+  );
+
+  async function save() {
+    if (saving.current) return;
+    saving.current = true;
+    setNotice("licenses.saving");
+    try {
+      const file = await saveTextExport("frontend-licenses.json", content);
+      if (saving.current)
+        setNotice(
+          !file
+            ? "licenses.cancelled"
+            : isTauri()
+              ? "licenses.saved"
+              : "licenses.download",
+        );
+    } catch {
+      if (saving.current) setNotice("licenses.exportFailed");
+    } finally {
+      saving.current = false;
+    }
+  }
+
+  return (
+    <div className="grid min-w-0 gap-1 text-xs">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-disabled={notice === "licenses.saving"}
+          onClick={() => void save()}
+        >
+          <DownloadIcon aria-hidden />
+          {t("licenses.export")}
+        </Button>
+        <span aria-live="polite">{notice && t(notice)}</span>
+      </div>
+      <div className="min-w-0 text-muted-foreground">
+        {digest ? (
+          <>
+            SHA-256 <code className="select-all break-all">{digest}</code>
+          </>
+        ) : (
+          t("licenses.noDigest")
+        )}
+      </div>
+    </div>
   );
 }
 
 export function FrontendLicenses() {
   const { t } = useI18n();
   const [status, setStatus] = useState<
-    "idle" | "loading" | "failed" | License[]
+    "idle" | "loading" | "failed" | Inventory
   >("idle");
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(pageSize);
@@ -71,8 +155,8 @@ export function FrontendLicenses() {
     setStatus("loading");
     search.current?.focus();
     try {
-      const entries = await readLicenses(owner.signal);
-      if (!owner.signal.aborted) setStatus(entries);
+      const inventory = await readLicenses(owner.signal);
+      if (!owner.signal.aborted) setStatus(inventory);
     } catch {
       if (!owner.signal.aborted) setStatus("failed");
     } finally {
@@ -93,11 +177,12 @@ export function FrontendLicenses() {
       </Button>
     );
   const term = query.trim().toLowerCase();
-  const matches = Array.isArray(status)
-    ? status.filter(({ name, version, identifier }) =>
-        `${name}@${version} ${identifier}`.toLowerCase().includes(term),
-      )
-    : [];
+  const matches =
+    typeof status === "object"
+      ? status.entries.filter(({ name, version, identifier }) =>
+          `${name}@${version} ${identifier}`.toLowerCase().includes(term),
+        )
+      : [];
   return (
     <section className="grid min-w-0 gap-2" aria-label={t("licenses.open")}>
       <label className="grid min-w-0 gap-1 text-sm font-medium">
@@ -122,7 +207,7 @@ export function FrontendLicenses() {
             : matches.length
               ? t("licenses.found", {
                   count: matches.length,
-                  total: status.length,
+                  total: status.entries.length,
                 })
               : t("licenses.empty")}
       </p>
@@ -136,6 +221,7 @@ export function FrontendLicenses() {
           {t("common.retry")}
         </Button>
       )}
+      {typeof status === "object" && <LicenseExport {...status} />}
       {matches.length > 0 && (
         <div
           ref={list}

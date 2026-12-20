@@ -389,6 +389,13 @@ export const en = {
   "licenses.found": "{count} of {total} frontend dependencies",
   "licenses.more": "Show more",
   "licenses.empty": "No matching dependencies.",
+  "licenses.export": "Export full list",
+  "licenses.saving": "Exporting list…",
+  "licenses.cancelled": "Export cancelled.",
+  "licenses.download": "Full list download started.",
+  "licenses.saved": "Full list saved.",
+  "licenses.exportFailed": "Could not save the list. Try again.",
+  "licenses.noDigest": "SHA-256 unavailable in this environment.",
   "licenses.failed":
     "Could not read the bundled license list. It is generated during the production build.",
   "common.copied": "Copied",

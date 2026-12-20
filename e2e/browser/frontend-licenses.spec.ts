@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { expect, test } from "@playwright/test";
@@ -25,6 +26,7 @@ for (const [language, t, button, label] of [
     const inventory = new URL("./third-party/frontend-licenses.json", baseURL);
     const external: string[] = [];
     let requests = 0;
+    let offline = false;
     await context.routeWebSocket(/.*/, (socket) => {
       external.push(new URL(socket.url()).origin);
       return socket.close();
@@ -40,6 +42,7 @@ for (const [language, t, button, label] of [
         if (language === "en" && requests === 1)
           return route.fulfill({ status: 404 });
       }
+      if (offline) return route.abort();
       return route.continue();
     });
     await page.setViewportSize({ width: 390, height: 640 });
@@ -61,10 +64,15 @@ for (const [language, t, button, label] of [
     expect(requests).toBe(0);
     await show.press("Enter");
     const search = about.getByRole("searchbox", { name: label, exact: true });
+    const save = about.getByRole("button", {
+      name: t["licenses.export"],
+      exact: true,
+    });
     await expect(search).toBeFocused();
     if (language === "en") {
       const retry = about.getByRole("button", { name: "Retry", exact: true });
       await expect(retry).toBeEnabled();
+      await expect(save).toHaveCount(0);
       expect(requests).toBe(1);
       await retry.press("Enter");
     }
@@ -100,6 +108,33 @@ for (const [language, t, button, label] of [
     ).trim();
     await expect(entries.getByText(original, { exact: true })).toBeVisible();
     await expect(summary).toBeFocused();
+
+    offline = true;
+    const bytes = readFileSync(
+      new URL(
+        "../../dist-web/third-party/frontend-licenses.json",
+        import.meta.url,
+      ),
+    );
+    const digest = createHash("sha256").update(bytes).digest("hex");
+    const checksum = about.locator("code").filter({ hasText: digest });
+    await expect(checksum).toBeVisible();
+    await expect(checksum).toHaveText(digest);
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      save.press("Enter"),
+    ]);
+    expect(download.suggestedFilename()).toBe("frontend-licenses.json");
+    const file = await download.path();
+    if (!file) throw new Error("Missing downloaded license inventory");
+    expect(readFileSync(file)).toEqual(bytes);
+    await expect(
+      about.getByText(t["licenses.download"], { exact: true }),
+    ).toBeVisible();
+    await expect(save).toBeFocused();
+    await expect(search).toHaveValue("@xterm/xterm");
+    await expect(entries).toHaveCount(1);
+    await expect(entries.getByText(original, { exact: true })).toBeVisible();
     expect(
       await about.evaluate((dialog) => dialog.scrollWidth - dialog.clientWidth),
     ).toBeLessThanOrEqual(1);
@@ -108,7 +143,7 @@ for (const [language, t, button, label] of [
       path: info.outputPath(`frontend-licenses-${language}-390.png`),
     });
     expect(requests).toBe(language === "en" ? 2 : 1);
-    await summary.press("Escape");
+    await save.press("Escape");
     await expect(about).toBeHidden();
     expect(external).toEqual([]);
   });

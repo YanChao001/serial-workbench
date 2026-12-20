@@ -52,7 +52,7 @@ import {
   type PushReceipt,
   type SavedBatch,
 } from "./http-push-receipts";
-import { sha256Hex } from "./node-management";
+import { sha256Hex } from "@/lib/sha256";
 import { readAnalysisReport, readAnalysisResult } from "./analysis-report";
 
 // 仅随当前面板最近的回执保留，导出不含 Host 操作。

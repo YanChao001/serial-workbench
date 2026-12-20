@@ -6,7 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
-import { sha256Hex, type Confirmation } from "./node-management";
+import { sha256Hex } from "@/lib/sha256";
+import { type Confirmation } from "./node-management";
 export function SourceForm({
   revision,
   blocked,
