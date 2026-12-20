@@ -4510,6 +4510,11 @@ export const zhCN = {
   "workbench.guide.symbolsProblem": "固件崩溃解码",
   "httpPush.title": "HTTP 推送",
   "httpPush.url": "HTTP 接收地址",
+  "httpPush.inspectBacklog": "检查范围内积压",
+  "httpPush.checkedBacklog":
+    "已查 [{start}, {end}) · 接收 {count} 条 · {bytes} B · 共 {batches} 批。未发送。",
+  "httpPush.partialBacklog":
+    "已查 [{start}, {end}) · 接收 {count} 条 · {bytes} B · 共 {batches} 批。还有 {remaining} 个事件序号未检查。未发送。",
   "httpPush.checkStart": "检查起点",
   "httpPush.expiredRange":
     "范围 [{start}, {end}) 已全部过期。当前最早起点为 {next}，请核对来源并重新选定范围。",

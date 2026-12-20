@@ -103,76 +103,124 @@ type ScanResult =
   | { outcome: "empty"; cursor: string; hasMore: boolean }
   | { outcome: "gap" | "busy" };
 
-// Only verified RX-free pages can be skipped. Keep the candidate cursor local
-// until the scan has a complete result, including when a later read fails.
+type PageReader = (start: string, page: number) => Promise<unknown>;
+
+async function readPage(
+  read: PageReader,
+  cursor: string,
+  page: number,
+  signal: AbortSignal,
+  stopBefore?: bigint,
+) {
+  signal.throwIfAborted();
+  const report = await read(cursor, page);
+  signal.throwIfAborted();
+  return parsePage(report, cursor, stopBefore);
+}
+
+// 预览只跳过已核对的无 RX 页。积压检查跨页计数，始终不提交候选游标。
 export async function findRxBatch(
   cursor: string,
-  read: (start: string, page: number) => Promise<unknown>,
+  read: PageReader,
   signal: AbortSignal,
   stopBefore?: bigint,
 ): Promise<ScanResult> {
   for (let page = 1; ; page++) {
-    signal.throwIfAborted();
-    const report = await read(cursor, page);
-    signal.throwIfAborted();
-    if (!isRecord(report)) throw new Error("Invalid preview");
-    const { outcome, nextEventSeq, hasMore, attempts, status, rxCount, batch } =
-      report;
-    if (attempts !== 0 || status !== 0 || typeof hasMore !== "boolean")
-      throw new Error("Invalid preview status");
-    const { authMode } = report;
+    const result = await readPage(read, cursor, page, signal, stopBefore);
+    if (result.outcome !== "empty" || !result.hasMore || page === previewPages)
+      return result;
+    cursor = result.cursor;
+  }
+}
+
+export async function inspectRxBacklog(
+  cursor: string,
+  read: PageReader,
+  signal: AbortSignal,
+  stopBefore: bigint,
+) {
+  let bytes = 0;
+  let count = 0;
+  let batches = 0;
+  for (let page = 1; page <= previewPages; page++) {
+    const result = await readPage(read, cursor, page, signal, stopBefore);
+    if (result.outcome === "preview") {
+      const { batch, rxCount, hasMore } = result.preview;
+      bytes += batch.byteCount;
+      count += rxCount;
+      batches++;
+      cursor = batch.endEventSeq;
+      if (!hasMore) break;
+    } else if (result.outcome === "empty") {
+      cursor = result.cursor;
+      if (!result.hasMore) break;
+    } else return result;
+  }
+  return { outcome: "backlog" as const, cursor, bytes, count, batches };
+}
+
+function parsePage(
+  report: unknown,
+  cursor: string,
+  stopBefore?: bigint,
+): ScanResult {
+  if (!isRecord(report)) throw new Error("Invalid preview");
+  const { outcome, nextEventSeq, hasMore, attempts, status, rxCount, batch } =
+    report;
+  if (attempts !== 0 || status !== 0 || typeof hasMore !== "boolean")
+    throw new Error("Invalid preview status");
+  const { authMode } = report;
+  if (
+    authMode !== undefined &&
+    (outcome !== "preview" || authMode !== "host_bearer")
+  )
+    throw new Error("Invalid preview authentication mode");
+  if (outcome === "gap" || outcome === "busy") return { outcome };
+  if (outcome === "empty") {
+    const next = parseU64(nextEventSeq);
     if (
-      authMode !== undefined &&
-      (outcome !== "preview" || authMode !== "host_bearer")
+      typeof nextEventSeq !== "string" ||
+      !next ||
+      rxCount !== 0 ||
+      batch !== undefined ||
+      (stopBefore !== undefined && next > stopBefore) ||
+      next < BigInt(cursor) ||
+      next - BigInt(cursor) > BigInt(maxEvents) ||
+      (hasMore && nextEventSeq === cursor)
     )
-      throw new Error("Invalid preview authentication mode");
-    if (outcome === "gap" || outcome === "busy") return { outcome };
-    if (outcome === "empty") {
-      const next = parseU64(nextEventSeq);
-      if (
-        typeof nextEventSeq !== "string" ||
-        !next ||
-        rxCount !== 0 ||
-        batch !== undefined ||
-        (stopBefore !== undefined && next > stopBefore) ||
-        next < BigInt(cursor) ||
-        next - BigInt(cursor) > BigInt(maxEvents) ||
-        (hasMore && nextEventSeq === cursor)
-      )
-        throw new Error("Invalid empty page");
-      cursor = nextEventSeq;
-      if (next === stopBefore) return { outcome, cursor, hasMore: false };
-      if (!hasMore || page === previewPages)
-        return { outcome, cursor, hasMore };
-      continue;
-    }
-    if (
-      outcome !== "preview" ||
-      nextEventSeq !== cursor ||
-      !validBatch(batch, cursor) ||
-      (stopBefore !== undefined && BigInt(batch.endEventSeq) > stopBefore) ||
-      typeof rxCount !== "number" ||
-      !Number.isInteger(rxCount) ||
-      rxCount < 1 ||
-      BigInt(rxCount) > BigInt(batch.endEventSeq) - BigInt(cursor)
-    )
-      throw new Error("Invalid RX page");
+      throw new Error("Invalid empty page");
     return {
       outcome,
-      cursor,
-      preview: {
-        batch: {
-          endEventSeq: batch.endEventSeq,
-          sha256: batch.sha256,
-          byteCount: batch.byteCount,
-        },
-        rxCount,
-        hasMore: hasMore && BigInt(batch.endEventSeq) !== stopBefore,
-        ...(authMode && { authMode }),
-      },
-      ...(report.retryAfterSeconds === undefined
-        ? {}
-        : { retryAfterSeconds: retrySeconds(report.retryAfterSeconds) }),
+      cursor: nextEventSeq,
+      hasMore: hasMore && next !== stopBefore,
     };
   }
+  if (
+    outcome !== "preview" ||
+    nextEventSeq !== cursor ||
+    !validBatch(batch, cursor) ||
+    (stopBefore !== undefined && BigInt(batch.endEventSeq) > stopBefore) ||
+    typeof rxCount !== "number" ||
+    !Number.isInteger(rxCount) ||
+    rxCount < 1 ||
+    BigInt(rxCount) > BigInt(batch.endEventSeq) - BigInt(cursor)
+  )
+    throw new Error("Invalid RX page");
+  return {
+    outcome,
+    cursor,
+    preview: {
+      batch: {
+        endEventSeq: batch.endEventSeq,
+        sha256: batch.sha256,
+        byteCount: batch.byteCount,
+      },
+      rxCount,
+      hasMore: hasMore && BigInt(batch.endEventSeq) !== stopBefore,
+      ...(authMode && { authMode }),
+    },
+    ...(report.retryAfterSeconds === undefined
+      ? {}
+      : { retryAfterSeconds: retrySeconds(report.retryAfterSeconds) }),
+  };
 }
