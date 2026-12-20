@@ -63,6 +63,12 @@ export function TcpConnectionParameters({
   const port = parseTcpPort(fields.port);
   const hostValid =
     tcpHostPattern.test(host) && (!listening || isListeningAddress(host));
+  const reviewing =
+    initialClient &&
+    !listening &&
+    host === initialClient.host &&
+    port === initialClient.port;
+  const reviewHint = reviewing ? id + "-reopen" : undefined;
   const hostInvalid = attempted && !hostValid;
   const portInvalid = attempted && port === undefined;
   const button = listening
@@ -97,7 +103,14 @@ export function TcpConnectionParameters({
   }
 
   return (
-    <form className="grid min-w-0 gap-3" aria-busy={opening} onSubmit={submit}>
+    <form
+      className="grid min-w-0 gap-3"
+      aria-busy={opening}
+      onSubmit={submit}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" && event.repeat) event.preventDefault();
+      }}
+    >
       <div className="grid min-w-0 gap-1.5">
         <label className="text-sm" htmlFor={id + "-role"}>
           {t("tcpConnection.role")}
@@ -134,7 +147,7 @@ export function TcpConnectionParameters({
             value={fields.host}
             readOnly={opening}
             aria-invalid={hostInvalid || undefined}
-            aria-describedby={hostInvalid ? id + "-host-error" : undefined}
+            aria-describedby={hostInvalid ? id + "-host-error" : reviewHint}
             onChange={(event) => {
               const host = event.currentTarget.value;
               setFields((current) => ({ ...current, host }));
@@ -167,7 +180,7 @@ export function TcpConnectionParameters({
             value={fields.port}
             readOnly={opening}
             aria-invalid={portInvalid || undefined}
-            aria-describedby={portInvalid ? id + "-port-error" : undefined}
+            aria-describedby={portInvalid ? id + "-port-error" : reviewHint}
             onChange={(event) => {
               const port = event.currentTarget.value;
               setFields((current) => ({ ...current, port }));
@@ -184,14 +197,11 @@ export function TcpConnectionParameters({
           ) : null}
         </div>
       </div>
-      {initialClient &&
-        !listening &&
-        host === initialClient.host &&
-        port === initialClient.port && (
-          <p className="text-sm text-muted-foreground">
-            {t("tcpConnection.reopen")}
-          </p>
-        )}
+      {reviewing && (
+        <p id={reviewHint} className="text-sm text-muted-foreground">
+          {t("tcpConnection.reopen")}
+        </p>
+      )}
       {listening ? (
         <p className="text-sm text-muted-foreground">
           {t("tcpConnection.listenerHelp")}
@@ -202,7 +212,13 @@ export function TcpConnectionParameters({
           {error}
         </p>
       ) : null}
-      <Button type="submit" disabled={opening} className="justify-self-end">
+      {/* 等待时由 submit 阻止重复提交，保留键盘焦点以便失败后改址。 */}
+      <Button
+        type="submit"
+        aria-disabled={opening}
+        aria-describedby={reviewHint}
+        className="justify-self-end"
+      >
         {button}
       </Button>
     </form>

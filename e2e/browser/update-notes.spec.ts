@@ -6,6 +6,7 @@ import {
 import { defaults, clientDefaults } from "./json-fixtures";
 import { desktopStatusFixture } from "./desktop-status.fixture";
 import { expect, test, type Page } from "@playwright/test";
+import { auditAccessibility } from "./accessibility";
 import AxeBuilder from "@axe-core/playwright";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
@@ -892,7 +893,19 @@ test("refreshing a stalled update reads only local progress after a lost broadca
     .toBe(reads + 1);
   await expect(status).toHaveText(zhCN["updates.installing"]);
   const refresh = actions.getByRole("button", { name: "刷新状态" });
-  await refresh.press("Enter");
+  async function focusRefresh() {
+    await expect(status).toBeFocused();
+    await page.keyboard.press("Tab");
+    if (
+      await actions
+        .getByRole("button", { name: zhCN["updates.releaseNotes"] })
+        .isVisible()
+    )
+      await page.keyboard.press("Tab");
+    await expect(refresh).toBeFocused();
+  }
+  await focusRefresh();
+  await page.keyboard.press("Enter");
   await expect(
     updates.getByText("暂时无法读取本机更新状态，请稍后刷新。"),
   ).toBeVisible();
@@ -901,7 +914,9 @@ test("refreshing a stalled update reads only local progress after a lost broadca
     actions.getByRole("button", { name: zhCN["updates.restart"] }),
   ).toHaveCount(0);
   await page.screenshot({ path: info.outputPath("update-refresh.png") });
-  await refresh.press("Space");
+  await auditAccessibility(page, info, "update-refresh");
+  await focusRefresh();
+  await page.keyboard.press("Space");
   await expect(status).toHaveText(zhCN["updates.installed"]);
   await expect(status).toBeFocused();
   await expect(

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { OpenParams } from "@serial-workbench/contracts";
+import { auditAccessibility } from "./accessibility";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 import { simulatedStream } from "../../packages/plugin-sdk/examples/reference-ble-simulator/stream";
 import {
@@ -204,13 +205,19 @@ test("wireless TCP retries only on confirmation and never replays a draft", asyn
   await review("1", "2");
   const hint = dialog.getByText(en["tcpConnection.reopen"]);
   await expect(hint).toBeVisible();
+  await expect(remote).toHaveAccessibleDescription(en["tcpConnection.reopen"]);
+  await expect(port).toHaveAccessibleDescription(en["tcpConnection.reopen"]);
   await expect(remote).toHaveValue("radio.example");
   await expect(port).toHaveValue("43210");
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   expect(await requests()).toEqual([original]);
   await page.evaluate(() => {
-    window.workbenchFixture.reopenResponses = [
+    const fixture = window.workbenchFixture;
+    fixture.reopenGate = new Promise<void>((resolve) => {
+      fixture.releaseReopen = resolve;
+    });
+    fixture.reopenResponses = [
       { code: "DEVICE_BUSY", message: "Peer busy", retryable: true },
       "open",
     ];
@@ -219,12 +226,32 @@ test("wireless TCP retries only on confirmation and never replays a draft", asyn
   await expect(remote).toHaveValue("radio.example");
   await expect(port).toHaveValue("43210");
   await connect.press("Enter");
+  const pending = dialog.getByRole("button", {
+    name: en["tcpConnection.connecting"],
+    exact: true,
+  });
+  await expect(pending).toBeDisabled();
+  await expect(pending).toBeFocused();
+  await page.keyboard.press("Space");
+  await page.keyboard.down("Enter");
+  await expect.poll(requests).toEqual([original, original]);
+  await page.evaluate(() => window.workbenchFixture.releaseReopen?.());
   await expect(dialog.getByRole("alert")).toBeVisible();
+  // 失败后仍按住 Enter，不应隐式确认下一次尝试。
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  expect(await requests()).toEqual([original, original]);
+  await expect(connect).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(port).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(remote).toBeFocused();
   await expect(remote).toHaveValue("radio.example");
   await expect(port).toHaveValue("43210");
   await remote.fill("backup.example");
   await port.fill("43211");
   await expect(hint).toBeHidden();
+  await expect(connect).toHaveAccessibleDescription("");
   expect(await requests()).toEqual([original, original]);
   await port.press("Enter");
   await expect(dialog).toBeHidden();
@@ -245,6 +272,8 @@ test("wireless TCP retries only on confirmation and never replays a draft", asyn
   await review("2", "4");
   await expect(hint).toBeVisible();
   await expect(connect).toBeInViewport();
+  await auditAccessibility(page, test.info(), "tcp-reopen");
+  await expect(connect).toHaveAccessibleDescription(en["tcpConnection.reopen"]);
   await page.screenshot({ path: test.info().outputPath("tcp-reopen.png") });
   await expect(remote).toHaveValue("backup.example");
   await expect(port).toHaveValue("43211");

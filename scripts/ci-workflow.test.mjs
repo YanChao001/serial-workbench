@@ -1922,12 +1922,15 @@ test("connection preflight checks reconnect identity and serializes components o
     "e2e/browser/http-push.spec.ts",
     "e2e/browser/plugins.spec.ts",
     "e2e/browser/workbench-command-search.spec.ts",
+    "e2e/browser/ble-simulator.spec.ts",
+    "e2e/browser/update-notes.spec.ts",
+    "e2e/browser/frontend-licenses.spec.ts",
   ])
     assert.ok(step.includes(file), file);
   assert.ok(step.includes(' --output="$output/keyboard"'));
   assert.ok(step.includes('tee "$output/keyboard.log"'));
-  assert.ok(step.includes("6 passed "));
-  assert.ok(step.includes("axe-*.json"));
+  assert.ok(step.includes("10 passed "));
+  assert.ok(step.includes("axe-*.json' | wc -l)\" -eq 13"));
   assert.ok(step.includes("component_options=(--maxWorkers=2)"));
   assert.match(
     step,
