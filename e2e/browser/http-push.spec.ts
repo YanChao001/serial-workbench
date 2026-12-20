@@ -26,6 +26,7 @@ function receipt(
   cursor = "1",
   retryAfterSeconds?: number,
   candidate = batch,
+  authMode?: "host_bearer",
 ) {
   const [attempts, status] = {
     cooldown: [0, 0],
@@ -50,6 +51,7 @@ function receipt(
             : cursor,
       hasMore: true,
       retryAfterSeconds,
+      authMode,
       ...(outcome === "preview" ? { batch: candidate } : {}),
     }),
   );
@@ -145,7 +147,7 @@ async function openPush(page: Page, language: "zh" | "en", legacy = false) {
     (entry) => entry.actionId === previewId,
   );
   if (!action || !preview) throw new Error("Missing HTTP push actions");
-  expect(manifest.version).toBe("0.6.1");
+  expect(manifest.version).toBe("0.7.0");
   if (legacy) {
     manifest.version = "0.5.0";
     preview.inputSchema = JSON.parse(
@@ -240,6 +242,84 @@ test("narrow Chinese push panel rejects an unapproved URL form before dispatch",
 });
 
 for (const language of ["zh", "en"] as const) {
+  test(`Host Bearer authentication follows only the confirmed HTTPS preview (${language})`, async ({
+    page,
+  }, info) => {
+    const t = createTranslator(language === "zh" ? zhCN : en);
+    await page.setViewportSize({ width: 390, height: 720 });
+    const panel = await openPush(page, language);
+    const endpoint = panel.getByLabel(t("httpPush.url"));
+    const preview = panel.getByRole("button", { name: t("httpPush.preview") });
+    const summary = panel.getByRole("group", { name: t("httpPush.summary") });
+    const consent = panel.getByRole("checkbox");
+    const send = panel.getByRole("button", { name: t("httpPush.send") });
+    const result = (file: ReturnType<typeof receipt>) =>
+      page.evaluate((r) => window.workbenchFixture.setFramingResult(r), file);
+    await result(receipt("preview", "1", undefined, batch, "host_bearer"));
+    await endpoint.fill("http://127.0.0.1:8765/rx");
+    await preview.click();
+    await expect(panel.getByRole("status")).toContainText(
+      t("httpPush.authRequiresHttps"),
+    );
+    await expect(summary).toHaveCount(0);
+    await expect(consent).toBeDisabled();
+    await expect(send).toBeDisabled();
+
+    const url = "https://receiver.example/rx";
+    await endpoint.fill(url);
+    await panel.getByLabel(t("httpPush.retries")).fill("1");
+    await preview.press("Enter");
+    await expect(summary).toBeFocused();
+    await expect(summary).toContainText(t("httpPush.hostBearer"));
+    await expect(consent).toHaveAccessibleDescription(/Bearer/);
+    await expect(consent).not.toBeChecked();
+    await expect(send).toBeDisabled();
+    expect((await pushCalls(page)).map((call) => call.actionId)).toEqual([
+      previewId,
+      previewId,
+    ]);
+    await summary.screenshot({ path: info.outputPath("host-bearer.png") });
+    await result(receipt("failed"));
+    for (const count of [1, 2]) {
+      await consent.check();
+      await send.click();
+      await expect(
+        panel.getByText(t("httpPush.receipts", { count })),
+      ).toBeVisible();
+      await expect(consent).not.toBeChecked();
+      await expect(send).toBeDisabled();
+    }
+
+    // The original bytes are the same, but only the new preview decides auth.
+    await panel.getByText(t("httpPush.receipts", { count: 2 })).click();
+    await result(receipt("preview"));
+    await panel
+      .getByRole("button", {
+        name: t("httpPush.recheckRange", { start: "1", end: "3" }),
+      })
+      .first()
+      .click();
+    await expect(summary).not.toContainText(t("httpPush.hostBearer"));
+    await expect(consent).toBeEnabled();
+    await expect(consent).not.toBeChecked();
+    await expect(send).toBeDisabled();
+    await result(receipt("delivered"));
+    await consent.check();
+    await send.click();
+    await expect(panel.getByLabel(t("httpPush.first"))).toHaveValue("3");
+    const post = { url, startEventSeq: "1", retries: 1, batch };
+    const authenticated = { ...post, authMode: "host_bearer" };
+    expect(
+      (await pushCalls(page))
+        .filter((call) => call.actionId === actionId)
+        .map((call) => call.params),
+    ).toEqual([authenticated, authenticated, post]);
+    await panel.getByRole("button", { name: t("httpPush.export") }).click();
+    expect(await savedReceipts(page)).not.toMatch(
+      /authMode|host_bearer|SWB_HTTP_PUSH_AUTH_REF/,
+    );
+  });
+
   test(`narrow receipt history evicts older attempts without advancing the cursor (${language})`, async ({
     page,
   }, info) => {

@@ -9,7 +9,7 @@ pub(super) struct QueryAuthority {
     target: Target,
     binding: Arc<crate::node_backend::RegisteredHandler>,
     stamp: Option<GrantStamp>,
-    http_receiver: Option<Target>,
+    pub(super) http_receiver: Option<super::node_actions::http_push::Receiver>,
     cached: Mutex<(AuthorizationSnapshot, tokio::sync::watch::Receiver<U64>)>,
 }
 impl QueryAuthority {
@@ -69,7 +69,8 @@ impl QueryAuthority {
             cached.0.require("metadata.read", &self.target)?;
         }
         if let Some(receiver) = &self.http_receiver {
-            cached.0.require("http.push", receiver)?;
+            cached.0.require("http.push", &receiver.target)?;
+            cached.0.require("content.read", &self.target)?;
         }
         let permissions = &self.binding.spec().permissions;
         let source = self.source_target(&cached.0)?;

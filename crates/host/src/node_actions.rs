@@ -69,6 +69,15 @@ impl ActionAuthority {
         self.authority.protocol_file.clone()
     }
 
+    pub(super) fn http_push(&self) -> Option<Arc<http_push::Authenticated>> {
+        self.authority
+            .caller
+            .http_receiver
+            .as_ref()?
+            .authenticated
+            .clone()
+    }
+
     pub(super) fn capture_export(&self) -> Option<Arc<NodeCaptureExport>> {
         self.authority.capture_export.clone()
     }

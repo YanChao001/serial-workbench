@@ -74,17 +74,22 @@ async function receiver(t, respond) {
   return { url: `http://127.0.0.1:${server.address().port}/rx`, requests };
 }
 
-function adapter(t, endpoint) {
+function adapter(t, endpoint, authenticated = false) {
+  const previousRef = process.env.SWB_HTTP_PUSH_AUTH_REF;
   const previous = process.env.SWB_HTTP_PUSH_URL;
   const actions = new Map();
   try {
     if (endpoint === undefined) delete process.env.SWB_HTTP_PUSH_URL;
     else process.env.SWB_HTTP_PUSH_URL = endpoint;
+    if (authenticated) process.env.SWB_HTTP_PUSH_AUTH_REF = "test-reference";
+    else delete process.env.SWB_HTTP_PUSH_AUTH_REF;
     const stop = register({
       actions: { register: (id, handler) => actions.set(id, handler) },
     });
     t.after(stop);
   } finally {
+    if (previousRef === undefined) delete process.env.SWB_HTTP_PUSH_AUTH_REF;
+    else process.env.SWB_HTTP_PUSH_AUTH_REF = previousRef;
     if (previous === undefined) delete process.env.SWB_HTTP_PUSH_URL;
     else process.env.SWB_HTTP_PUSH_URL = previous;
   }
@@ -94,6 +99,8 @@ function adapter(t, endpoint) {
   assert.equal(typeof post, "function");
   return async ({
     url = endpoint,
+    authMode,
+    httpPush,
     read = async () => page,
     signal = t.signal,
     retries = 1,
@@ -107,15 +114,146 @@ function adapter(t, endpoint) {
     if (stopBefore !== undefined) params.stopBefore = stopBefore;
     if (!preview) params.retries = retries;
     if (batch !== undefined) params.batch = batch;
+    if (authMode !== undefined) params.authMode = authMode;
     const result = await (preview ? previewPage : post)(
       { ...host, instanceEpoch, target: session, params },
-      { streams: { read }, signal },
+      { streams: { read }, signal, httpPush },
     );
     const validate = preview ? validPreview : validOutput;
     assert.equal(validate(result), true, JSON.stringify(validate.errors));
     return result;
   };
 }
+
+const secureUrl = "https://receiver.invalid/rx";
+const authMode = "host_bearer";
+
+test("Host bearer confirmation binds the original preview and sends only its digest and bounds", async (t) => {
+  const push = adapter(t, secureUrl, true);
+  const attempts = [];
+  const httpPush = {
+    async post(request) {
+      attempts.push(request);
+      return { status: attempts.length === 1 ? 0 : 204 };
+    },
+  };
+  const preview = await push({ preview: true, httpPush });
+  assert.equal(preview.authMode, authMode);
+  assert.equal(attempts.length, 0);
+  const { batch } = preview;
+  const validate = new Ajv({ strict: false }).compile(descriptor.inputSchema);
+  const input = { url: secureUrl, startEventSeq: "1", batch, authMode };
+  assert.equal(validate(input), true);
+  assert.equal(validate({ ...input, authMode: "plain" }), false);
+  const gap = await push({
+    batch: { ...batch, byteCount: 0 },
+    authMode,
+    httpPush,
+  });
+  assert.equal(gap.outcome, "gap");
+  assert.equal(attempts.length, 0);
+  const receipt = await push({ batch, authMode, httpPush });
+  assert.equal(receipt.outcome, "delivered");
+  assert.equal(receipt.attempts, 2);
+  assert.deepEqual(attempts, [batch, batch]);
+  assert.equal("authMode" in receipt, false);
+});
+
+test("authenticated posts never fall back to fetch or retry Host errors", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", async () => {
+    throw new Error("unexpected fetch");
+  });
+  const push = adapter(t, secureUrl, true);
+  let posts = 0;
+  const httpPush = {
+    async post() {
+      posts++;
+      throw new Error("fake private detail");
+    },
+  };
+  const { batch } = await push({ preview: true, httpPush });
+  for (const options of [
+    { batch, httpPush },
+    { authMode, httpPush },
+    { authMode, batch },
+    { preview: true },
+    { preview: true, httpPush: {} },
+    { authMode: "other", batch, httpPush },
+  ])
+    await assert.rejects(push(options), /authentication/);
+  await assert.rejects(
+    adapter(t, secureUrl)({ authMode, batch, httpPush }),
+    /authentication/,
+  );
+  await assert.rejects(
+    adapter(t, "http://127.0.0.1:8080/rx", true)({ preview: true, httpPush }),
+    /destination/,
+  );
+  assert.equal(posts, 0);
+  await assert.rejects(push({ authMode, batch, httpPush, retries: 3 }), {
+    message: "Host HTTP push failed",
+  });
+  assert.equal(posts, 1);
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+for (const deferredSeconds of [0, 60]) {
+  test(`Host deferral of ${deferredSeconds}s never counts as a dispatch or erases an earlier failure`, async (t) => {
+    for (const status of [undefined, 503, 0]) {
+      const push = adapter(t, secureUrl, true);
+      let calls = 0;
+      const httpPush = {
+        async post() {
+          calls++;
+          return calls === 1 && status !== undefined
+            ? { status }
+            : { deferredSeconds };
+        },
+      };
+      const { batch } = await push({ preview: true, httpPush });
+      const input = { batch, authMode, httpPush, retries: 3 };
+      const receipt = await push(input);
+      const sent = status !== undefined;
+      assert.deepEqual(receipt, {
+        outcome: sent ? "failed" : deferredSeconds ? "cooldown" : "busy",
+        status: status ?? 0,
+        attempts: sent ? 1 : 0,
+        rxCount: sent ? 1 : 0,
+        nextEventSeq: "1",
+        hasMore: true,
+        ...(deferredSeconds ? { retryAfterSeconds: deferredSeconds } : {}),
+      });
+      if (deferredSeconds) {
+        assert.equal((await push(input)).outcome, "cooldown");
+        assert.ok(
+          (await push({ preview: true, httpPush })).retryAfterSeconds > 0,
+        );
+      }
+      assert.equal(calls, sent ? 2 : 1);
+    }
+  });
+}
+
+test("Host retry hints pause authenticated submissions without contacting the receiver for previews", async (t) => {
+  const push = adapter(t, secureUrl, true);
+  let posts = 0;
+  const httpPush = {
+    async post() {
+      posts++;
+      return { status: 429, retryAfter: "60" };
+    },
+  };
+  const { batch } = await push({ preview: true, httpPush });
+  const failed = await push({ batch, authMode, httpPush });
+  assert.equal(failed.status, 429);
+  assert.equal(failed.retryAfterSeconds, 60);
+  assert.equal(failed.nextEventSeq, "1");
+  const next = await push({ preview: true, httpPush });
+  assert.equal(next.authMode, authMode);
+  assert.ok(next.retryAfterSeconds > 0);
+  assert.equal((await push({ batch, authMode, httpPush })).outcome, "cooldown");
+  assert.equal(posts, 1);
+});
 
 test("another Host instance cannot reuse confirmation even when all RX bytes and session IDs repeat", async (t) => {
   const { url, requests } = await receiver(t, (res) =>

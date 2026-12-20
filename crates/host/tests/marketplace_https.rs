@@ -1,11 +1,13 @@
-#[path = "../src/marketplace/https.rs"]
+#[path = "../src/https.rs"]
 mod https;
 #[path = "marketplace_https/install.rs"]
 mod install;
+#[path = "../src/marketplace/https.rs"]
+mod market_https;
 #[path = "support/node_package.rs"]
 mod node_package;
 
-use https::MarketHttps;
+use market_https::MarketHttps;
 use rustls::{
     ClientConfig, RootCertStore, ServerConfig,
     crypto::ring::default_provider,

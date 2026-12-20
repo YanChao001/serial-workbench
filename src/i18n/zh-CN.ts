@@ -4528,6 +4528,10 @@ export const zhCN = {
   "httpPush.retries": "重试次数",
   "httpPush.help":
     "填写 Host 启动时批准的完整地址，不含凭据或查询参数。仅在接收端支持去重时启用重试。",
+  "httpPush.hostBearer":
+    "本批由 Host 使用本机凭据，通过 HTTPS 进行 Bearer 认证。",
+  "httpPush.authRequiresHttps":
+    "Bearer 认证要求使用 HTTPS。请填写已批准的 HTTPS 地址并重新预览。",
   "httpPush.stop": "停止预览",
   "httpPush.scanning": "正在查找接收数据，第 {page}/{limit} 页…",
   "httpPush.stopped": "已停止预览，起始事件未变。",
@@ -4565,7 +4569,7 @@ export const zhCN = {
   "httpPush.export": "导出最近提交（JSON）",
   "httpPush.access": "接收端发送权限",
   "httpPush.accessHelp":
-    "预览只需会话读取权。发送还需本机操作者通过 CLI 为当前客户端、会话代次和接收地址授予 http.push。导出参数不会更改权限。",
+    "预览只需会话读取权。发送还需本机操作者通过 CLI 为当前客户端、会话代次和接收地址授予 http.push。导出参数不会更改权限。使用 HTTPS Bearer 认证时，在 Host 本机设置 SWB_HTTP_PUSH_AUTH_REF，仅填写凭据引用名。令牌不经过工作台。",
   "httpPush.grantFile": "导出授权参数",
   "httpPush.revokeFile": "导出撤销参数",
   "httpPush.accessFailed": "权限参数保存失败，请重试。",

@@ -216,7 +216,7 @@ fn write_bootstrap_to<W: Write + AsRawFd>(writer: &mut W, bytes: &[u8]) -> HostR
     writer.flush().map_err(io_error)
 }
 
-fn validate_bootstrap_pipe(pipe: &impl AsRawFd) -> HostResult<()> {
+pub(crate) fn validate_bootstrap_pipe(pipe: &impl AsRawFd) -> HostResult<()> {
     let mut metadata = std::mem::MaybeUninit::<libc::stat>::uninit();
     // fstat 成功才读取输出；借用的描述符在同步写入和 flush 完成前始终存活。
     if unsafe { libc::fstat(pipe.as_raw_fd(), metadata.as_mut_ptr()) } != 0 {

@@ -47,10 +47,15 @@ const server = createServer(async (request, response) => {
     response.destroy();
   }
 });
-server.listen(0, "127.0.0.1");
-await once(server, "listening");
-try {
-  const url = `http://127.0.0.1:${server.address().port}/rx`;
+async function runHost(url, authenticated) {
+  const env = {
+    ...process.env,
+    SWB_HTTP_PUSH_URL: url,
+    SWB_TEST_HTTP_PUSH_URL: url,
+    SWB_TEST_HTTP_PUSH_AUTH: authenticated ? "1" : "0",
+  };
+  if (authenticated) env.SWB_HTTP_PUSH_AUTH_REF = "example-test";
+  else delete env.SWB_HTTP_PUSH_AUTH_REF;
   const child = spawn(
     "cargo",
     [
@@ -66,18 +71,16 @@ try {
       "--exact",
       "--nocapture",
     ],
-    {
-      env: {
-        ...process.env,
-        SWB_HTTP_PUSH_URL: url,
-        SWB_TEST_HTTP_PUSH_URL: url,
-      },
-      stdio: "inherit",
-      windowsHide: true,
-    },
+    { env, stdio: "inherit", windowsHide: true },
   );
   const [code, signal] = await once(child, "close");
   assert.equal(code, 0, `HTTP push Host test failed (${signal ?? code})`);
+}
+
+server.listen(0, "127.0.0.1");
+await once(server, "listening");
+try {
+  await runHost(`http://127.0.0.1:${server.address().port}/rx`, false);
 } finally {
   const closed = once(server, "close");
   server.close();
@@ -117,4 +120,9 @@ const received = Buffer.concat(
 assert.deepEqual(received, Buffer.from("SWB-HTTP-test"));
 console.log(
   "HTTP push verified 503 → 204 with identical body and idempotency key, then 429 and no further POST",
+);
+
+await runHost("https://receiver.invalid/rx", true);
+console.log(
+  "HTTP push verified Host bearer preflight and stale batch rejection without sending",
 );

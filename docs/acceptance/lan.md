@@ -44,6 +44,14 @@ Windows 本机验证，Aedes 只监听随机 IPv4 环回端口，未连接真实
 
 [HTTP Push](../../packages/plugin-sdk/examples/reference-http-push/) 是按需市场插件。当前用合成字节和本机服务联测，未随应用安装。由操作者在启动 Host 前将 `SWB_HTTP_PUSH_URL` 设为接收地址，例如 `http://127.0.0.1:8765/rx`。只接受规范的 HTTPS 地址或环回 IP 的 HTTP 地址，不带用户信息、查询、片段或密钥。地址必须与配置逐字一致。
 
+**本机接收端配置（0.7.0）。** 匿名模式不设置 `SWB_HTTP_PUSH_AUTH_REF`。需要 Bearer 认证时，先准备 `receiver.json`，只写 `{"url":"https://receiver.example/rx","name":"batch"}`，替换为实际规范地址和引用名。由本机受信任的凭据管理程序通过标准输入管道向下列命令提供一行 1–256 字节的 token68 并关闭管道。不要包含 `Bearer ` 前缀，也不要把令牌写进文件、环境、命令行或终端历史。
+
+```text
+serial-workbench-cli http-push-credential --profile <本机目录> --params-json receiver.json
+```
+
+凭据写入当前用户的系统凭据库，按 Host、完整地址和引用名隔离。更新时换新名称，旧项按本机凭据管理流程移除。以同一配置目录、相同的 `SWB_HTTP_PUSH_URL` 和 `SWB_HTTP_PUSH_AUTH_REF=batch` 重新启动 Host。预览只显示认证方式，不能证明凭据可用。核对接收地址与认证提示后再勾选。匿名与认证使用同一接收端授权，切换前复核已授权的客户端。地址变更须重新配置凭据并另行授权。
+
 **单独授权发送。** 仅授予 `content.read` 时预览应成功，提交应被拒绝。填写接收地址，展开「接收端发送权限」，导出授权和撤销参数。核对文件中的客户端或操作者、Host、会话、代次及地址摘要。导出不发送请求或更改授权。本机操作者核对后按需执行对应命令，保留撤销文件供后续使用。
 
 ```text
@@ -94,7 +102,7 @@ serial-workbench-cli --profile <绝对目录> revoke --params-json http-push-rev
 
 **SDK 本地包。** [候选 `67fa30f9`](https://github.com/YanChao001/serial-workbench/actions/runs/50493706862) 在 Windows x64、Apple Silicon 和 Intel Mac 上安装 SDK 生成的 ZIP，回执摘要与归档一致。三目标均验证 503 后重试正文和幂等键不变，429 后不再提交。Linux 准备固定运行时遇到 Ubuntu 旧包 404，未执行该候选的联测。[修复候选 `5268bd7b`](https://github.com/YanChao001/serial-workbench/actions/runs/50494795310/job/155805190695) 改从 Ubuntu 官方快照获取相同材料，签名索引和摘要不变。Linux 通过同一 ZIP 安装与 HTTP 联测。两次候选在各自通过的平台均记录两条 `mqtt bridge stream_received=20011 reverse=1 stopped=true stream_eof=true mqtt_open=true`。
 
-**真实 Host 与本机接收端。** [四目标专项 `7cad371b`](https://github.com/YanChao001/serial-workbench/actions/runs/50195938807) 均通过下列读写授权、撤销、重授与限流场景。准备固定 Node 运行时，将 `SWB_NODE_RUNTIME_TEST_ROOT` 指向其资源根目录，在仓库根目录运行 `node scripts/test-http-push-host.mjs`。脚本打包当前样本，仅为本次子进程设置环回地址，使用临时配置安装本地未签名包。接收端只监听 `127.0.0.1` 的随机端口。
+**真实 Host 与本机接收端。** [四目标专项 `7cad371b`](https://github.com/YanChao001/serial-workbench/actions/runs/50195938807) 均通过下列读写授权、撤销、重授与限流场景。准备固定 Node 运行时，将 `SWB_NODE_RUNTIME_TEST_ROOT` 指向其资源根目录，在仓库根目录运行 `node scripts/test-http-push-host.mjs`。脚本打包当前样本，使用临时配置安装本地未签名包，匿名场景仅为本次子进程设置环回地址。接收端只监听 `127.0.0.1` 的随机端口。
 
 [0.6.1 的 Windows 受控复验](https://github.com/YanChao001/serial-workbench/pull/1119)先由脚本设备向独立 Host 注入两条空报文和一条非空尾标。以尾标序号为结束边界，确认未授权时不能提交，授权后接收端只收到两条同偏移的空报文。核对正文摘要及 204 后的游标。此场景不涉及物理设备或 MQTT、UDP 适配器。另启 Host 验证以下回显流程。
 
@@ -102,7 +110,8 @@ serial-workbench-cli --profile <绝对目录> revoke --params-json http-push-rev
 - 对以下地址、会话及授权组合先调用 `action.check`，权限不足应返回 `allowed: false`，正确授权返回 `true`。只查不提交，接收端请求计数不变，执行时重新核对。
 - 取得读取权后，改动预览路径应被拒绝。对正确地址预览后撤回读取权，提交应被拒绝。仅恢复读取权仍不能发送。另授予该接收端的 `http.push` 后，改动提交路径仍应返回 `PERMISSION_DENIED`。
 - 向原地址发送，接收端依次返回 503、204。核对只收到两个正文和幂等键完全一致的 POST，解码后恰为 `SWB-HTTP-test`，成功游标与预览末端一致。撤销发送权，确认提交被拒绝而预览仍返回相同批次。重新授予发送权，再提交原批次，让服务返回 429 和 60 秒等待。重新预览后再次提交应为零次尝试，服务总共只收到三次请求。
-- 实际服务的目标授权、凭据引用、签名安装和积压策略另验。
+- 认证场景另起进程，在 `https://receiver.invalid/rx` 上只做预览和发送预检。缺少认证标记、批次或发送权限时应拒绝。仅提交摘要不匹配的批次，核对断档、零次发送、起点不变。
+- 用 `cargo test --locked -p serial-workbench-host --lib node_actions::http_push::` 核对合成请求头、正文、重复发送限制、撤权及禁止跳转。回环测试使用固定测试值，不读系统凭据。真实 HTTPS 服务、系统凭据读写、签名安装和积压策略另验。
 
 ## 配对浏览器与 LAN
 

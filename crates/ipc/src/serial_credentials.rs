@@ -1,8 +1,13 @@
-//! 当前用户的串口凭据存储。业务授权与显式确认由调用入口检查。
+//! 当前用户的串口和 HTTP 凭据存储。业务授权与显式确认由调用入口检查。
 use serial_workbench_core::{HostError, HostResult, Id, WorkspaceCredentialReference};
 use sha2::{Digest as _, Sha256};
 use std::path::Path;
 use zeroize::Zeroizing;
+
+mod http;
+pub use http::{
+    read_http_bearer, save_http_bearer_from_stdin, validate_http_receiver, validate_http_reference,
+};
 
 #[cfg(target_os = "linux")]
 #[path = "serial_credentials/linux.rs"]
@@ -27,7 +32,18 @@ pub fn save_named(
     name: Id,
     hex: &str,
 ) -> HostResult<WorkspaceCredentialReference> {
-    let label = name.as_str().as_bytes();
+    validate_name(name.as_str())?;
+    let mut bytes = decode_hex(hex)?;
+    save_new(profile, &storage_key(host_id, &name), &mut bytes)?;
+    Ok(WorkspaceCredentialReference {
+        slot: name.clone(),
+        host_id: host_id.clone(),
+        reference_id: name,
+    })
+}
+
+fn validate_name(name: &str) -> HostResult<()> {
+    let label = name.as_bytes();
     if label.len() > 64
         || !label.first().is_some_and(u8::is_ascii_alphanumeric)
         || !label
@@ -39,17 +55,15 @@ pub fn save_named(
             "Invalid local credential name",
         ));
     }
-    let mut bytes = decode_hex(hex)?;
-    let reference = WorkspaceCredentialReference {
-        slot: name.clone(),
-        host_id: host_id.clone(),
-        reference_id: name,
-    };
+    Ok(())
+}
+
+fn save_new(profile: &Path, target: &str, bytes: &mut [u8]) -> HostResult<()> {
     let lock_path = profile.join("host-v0").join("serial-credential-save.lock");
     let _lock = crate::try_lock_private_file(&lock_path)?
         .ok_or_else(|| HostError::new("HOST_BUSY", "Another credential is being saved"))?;
-    match read(host_id, &reference.reference_id) {
-        Ok(existing) if existing.as_ref() == bytes.as_slice() => return Ok(reference),
+    match platform::read(target) {
+        Ok(existing) if existing.as_ref() == bytes => return Ok(()),
         Ok(_) => {
             return Err(HostError::new(
                 "REQUEST_CONFLICT",
@@ -60,8 +74,7 @@ pub fn save_named(
         Err(error) => return Err(error),
     }
 
-    platform::write_new(&storage_key(host_id, &reference.reference_id), &mut bytes)?;
-    Ok(reference)
+    platform::write_new(target, bytes)
 }
 
 fn decode_hex(hex: &str) -> HostResult<Zeroizing<Vec<u8>>> {
@@ -102,7 +115,7 @@ fn validate_length(bytes: &[u8]) -> HostResult<()> {
     if bytes.is_empty() || bytes.len() > MAX_SEND_BYTES {
         return Err(HostError::new(
             "LIMIT_EXCEEDED",
-            "A serial credential must contain 1 to 256 bytes",
+            "A credential must contain 1 to 256 bytes",
         ));
     }
     Ok(())

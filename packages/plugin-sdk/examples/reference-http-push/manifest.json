@@ -1,7 +1,7 @@
 {
   "schemaVersion": "0.1",
   "id": "swb.market.http-push",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "displayName": "HTTP Push",
   "description": "Post one bounded batch of received serial data to an approved endpoint",
   "license": "Apache-2.0",
@@ -66,6 +66,10 @@
               },
               "required": ["endEventSeq", "sha256", "byteCount"],
               "additionalProperties": false
+            },
+            "authMode": {
+              "type": "string",
+              "enum": ["host_bearer"]
             }
           },
           "required": ["url", "startEventSeq"],
@@ -215,6 +219,10 @@
               },
               "required": ["endEventSeq", "sha256", "byteCount"],
               "additionalProperties": false
+            },
+            "authMode": {
+              "type": "string",
+              "enum": ["host_bearer"]
             }
           },
           "required": [

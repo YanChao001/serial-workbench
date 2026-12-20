@@ -31,6 +31,8 @@ regex = "=1.13.1"
 rusqlite = { version = "=0.41.1", features = ["bundled"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 hmac = "0.12"
+httpdate = "=1.0.3"
+zeroize = "=1.9.1"
 sha2 = "0.10"
 base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["std"] }
@@ -67,7 +69,6 @@ libc = "0.2"
 [dev-dependencies]
 serial-workbench-ipc = { path = "../ipc", features = ["test-credential-store"] }
 socket2 = "0.6"
-zeroize = "=1.9.1"
 tokio-tungstenite = "=0.29.0"
 untrusted = "=0.9.0"
 rmcp = { version = "=3.9.0", default-features = false, features = ["client", "transport-child-process"] }

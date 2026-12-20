@@ -474,7 +474,9 @@ async function exchangeData(message, task, params, lane, rawKind) {
           ? { kind: rawKind, params: parsed }
           : rawKind === "close_session_events"
             ? { kind: rawKind }
-            : rawKind === "file_protocol" || rawKind === "capture_export"
+            : rawKind === "file_protocol" ||
+                rawKind === "capture_export" ||
+                rawKind === "http_push"
               ? { kind: rawKind, request: parsed }
               : parsed,
     }),
@@ -1593,6 +1595,17 @@ function invoke(message) {
                     actions: taskActions(message, task),
                     operations: taskOperations(message, task),
                     files: taskFiles(message, task),
+                    httpPush: Object.freeze({
+                      post({ endEventSeq, sha256, byteCount }) {
+                        return exchangeData(
+                          message,
+                          task,
+                          { endEventSeq, sha256, byteCount },
+                          rawLane,
+                          "http_push",
+                        );
+                      },
+                    }),
                     streams: taskStreams(message, task),
                     progress: taskProgress(message, task),
                   }),
@@ -1931,6 +1944,29 @@ function dispatchData(message, lane) {
         process.exit(1);
       }
       pending.resolve(Object.freeze(result.value));
+      return;
+    }
+    if (pending.rawKind === "http_push") {
+      const value = result.value;
+      if (result.kind !== "http_push" || !value) process.exit(1);
+      if (Object.hasOwn(value, "deferredSeconds")) {
+        if (
+          !Number.isSafeInteger(value.deferredSeconds) ||
+          value.deferredSeconds < 0 ||
+          Object.keys(value).length !== 1
+        )
+          process.exit(1);
+      } else if (
+        !Number.isInteger(value.status) ||
+        (value.status !== 0 && (value.status < 100 || value.status > 599)) ||
+        (value.retryAfter !== undefined &&
+          typeof value.retryAfter !== "string") ||
+        Object.keys(value).some(
+          (key) => key !== "status" && key !== "retryAfter",
+        )
+      )
+        process.exit(1);
+      pending.resolve(Object.freeze(value));
       return;
     }
     if (pending.rawKind === "capture_export") {

@@ -21,6 +21,25 @@ export function authoringConstraints(
     childKey: "1",
   };
   void task.actions.invokeChild(intent);
+  const batch = { endEventSeq: "2", sha256: "0".repeat(64), byteCount: 5 };
+  void task.httpPush?.post(batch).then((reply) => {
+    if ("deferredSeconds" in reply) {
+      void reply.deferredSeconds;
+      // @ts-expect-error A deferred request has no response status.
+      void reply.status;
+    } else {
+      void reply.status;
+      void reply.retryAfter;
+    }
+    // @ts-expect-error Credentials stay in the Host.
+    void reply.authorization;
+  });
+  // @ts-expect-error The Host reconstructs the body.
+  void task.httpPush?.post({ ...batch, body: "data" });
+  // @ts-expect-error A caller cannot choose a destination.
+  void task.httpPush?.post({ ...batch, url: "https://example.invalid" });
+  // @ts-expect-error A preview digest is required.
+  void task.httpPush?.post({ endEventSeq: "2", byteCount: 5 });
   // @ts-expect-error 进度计数使用生成契约的U64字符串。
   task.progress.report({ completed: 1, unit: "jobs" });
   const read = {

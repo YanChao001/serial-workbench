@@ -38,6 +38,30 @@ it("stops at the first RX page and binds the batch to its own cursor", async () 
   ]);
 });
 
+it("keeps only the Host authentication mode on the RX preview", async () => {
+  const signal = new AbortController().signal;
+  const read = async () => ({
+    ...preview,
+    authMode: "host_bearer",
+    unexpectedCredential: "not part of the preview",
+  });
+  expect(await findRxBatch("17", read, signal)).toEqual({
+    outcome: "preview",
+    cursor: "17",
+    preview: {
+      batch: preview.batch,
+      rxCount: 1,
+      hasMore: true,
+      authMode: "host_bearer",
+    },
+  });
+  for (const authMode of ["", "basic", null, true, ["host_bearer"]]) {
+    await expect(
+      findRxBatch("17", async () => ({ ...preview, authMode }), signal),
+    ).rejects.toThrow("Invalid preview authentication mode");
+  }
+});
+
 it("ends empty scans at the exclusive bound and rejects overshooting reports", async () => {
   const signal = new AbortController().signal;
   const read = vi.fn(async () => empty);

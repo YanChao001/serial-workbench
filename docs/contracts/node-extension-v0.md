@@ -277,6 +277,8 @@ Host动作的`task.progress.report({completed,unit,total?})`复用Operation进�
 
 后台动作可以调用 `task.streams.read(StreamReadParams)`，读取 Host 留存窗口的 `StreamReadResult`。Host 按实际任务身份交集检查会话的 `content.read`，并在实际发送页前复核任务与权限。请求和回复通过 Node 私有管道的独立 Raw 队列，帧头区分通道。控制优先于下一帧 Raw，已经开始写入的帧最多携带 256 KiB 页数据和固定封套余量。Raw 请求最多四个在途，工作随 Host 所属任务登记，页内存租约持续至实际写入或丢弃。取消可以提前结束 Node 等待，工作完成后归还名额并丢弃已退休的正文。页大小、过期和下一页位置沿用 [原始事件与独立 reader](./stream-and-operations-v0.md#原始事件与独立-reader)。
 
+HTTP Push 0.7.0 的 `task.httpPush.post({endEventSeq,sha256,byteCount})` 复用私有 Raw 队列。只有绑定 HTTPS 接收端的 `swb.market.http-push.post` 能调用。Host 从已接纳的 `startEventSeq` 重读最多 16 条、64 KiB，核对会话代次、批次与幂等键，在每次发送前复核 `content.read` 和目标 `http.push`。同一操作仅在上次结果允许重试时接受下一次请求，总次数不超过 `retries + 1`。实际发出后返回 `{status,retryAfter?}`，网络结果未知用 0。等待时间统一换算成向上取整的秒数，无法解析的等待值用空串终止重试。若 Host 正忙或仍在冷却，返回 `{deferredSeconds}`，0 表示忙，正整数为剩余秒数，本次不计入发送次数。权限、凭据或批次校验失败时拒绝请求。见[推送示例](../../packages/plugin-sdk/README.md)。
+
 后台动作可以显式调用 `task.streams.followSession(params, hooks)`。它复用 `StreamReadParams`，从指定事件序号读取同一 Host 实例及会话代次。每个任务最多持有一个跟随者，从既有四个 Raw 名额中预留一席，直至结束或释放。SDK 等待上一个异步回调返回才推进对应页，也不会为新的会话代次重新附着。
 
 `onConnect` 对留存范围中的真实打开事件触发一次，`onReceive` 交付 RX 事件，`onSend` 交付带已知和未知范围的最终 TX 回执。已发布的 TX 意图尚无结算时，流不提前通知断开。`onError` 交付源缺口、留存过期、遗失的 TX 结算证据及底层故障。插件收到缺口后先丢弃未完成的解析状态，回调完成后 SDK 才沿获准游标继续。收到真实终态时，故障和结算缺口先于 `onDisconnect`。撤权、取消及回调错误结束跟随并释放读取者。它们不被当作会话断开。

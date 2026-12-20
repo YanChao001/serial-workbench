@@ -15,6 +15,7 @@ uuid = { version = "1", features = ["v4"] }
 tokio = { version = "1", features = ["net", "io-util"] }
 hmac = "0.12"
 sha2 = "0.10"
+url = "=2.5.9"
 base64 = "0.22"
 log = "0.4"
 zeroize = "=1.9.1"
