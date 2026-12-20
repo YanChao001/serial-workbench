@@ -1036,12 +1036,18 @@ export async function sendSystemNotification(
   title: string,
   body: string,
   requestPermission = true,
+  signal?: AbortSignal,
 ): Promise<boolean> {
   requireDesktop();
   const notification = await import("@tauri-apps/plugin-notification");
+  signal?.throwIfAborted();
   let granted = await notification.isPermissionGranted();
-  if (!granted && requestPermission)
+  signal?.throwIfAborted();
+  if (!granted && requestPermission) {
     granted = (await notification.requestPermission()) === "granted";
+    // The OS dialog may outlive the page that requested this notification.
+    signal?.throwIfAborted();
+  }
   if (granted) notification.sendNotification({ title, body });
   return granted;
 }

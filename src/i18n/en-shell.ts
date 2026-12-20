@@ -87,6 +87,7 @@ export const enShell = {
   "desktop.notifications": "System notifications",
   "desktop.notificationsDescription":
     "Send a test notification without device data. Your system may ask for permission.",
+  "desktop.notificationPending": "Checking permission…",
   "desktop.testNotification": "Send test notification",
   "desktop.testNotificationBody": "This is a test notification.",
   "desktop.notificationRequested":

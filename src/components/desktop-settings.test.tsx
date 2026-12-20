@@ -92,7 +92,14 @@ describe("desktop controls", () => {
       "Serial Workbench",
       "This is a test notification.",
       true,
+      expect.any(AbortSignal),
     );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "New window" })).toBeEnabled(),
+    );
+    expect(
+      screen.getByRole("switch", { name: "Launch at login" }),
+    ).toBeEnabled();
     await act(async () => result.resolve(false));
     expect(toast.warning).toHaveBeenCalledWith(
       expect.stringContaining("Allow notifications"),
@@ -124,7 +131,10 @@ describe("desktop controls", () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledOnce());
     fireEvent.click(button);
     expect(send).toHaveBeenCalledTimes(2);
+    const signal = send.mock.calls[1]?.[3];
+    expect(signal?.aborted).toBe(false);
     view.unmount();
+    expect(signal?.aborted).toBe(true);
     await act(async () => result.resolve(true));
     expect(toast.info).not.toHaveBeenCalled();
   });

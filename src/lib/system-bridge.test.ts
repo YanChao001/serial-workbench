@@ -31,6 +31,32 @@ describe("notification permission and subscriptions", () => {
     expect(plugins.sendNotification).not.toHaveBeenCalled();
   });
 
+  it.each(["checking", "prompting"] as const)(
+    "does not prompt again or send after leaving while %s",
+    async (phase) => {
+      desktop();
+      const controller = new AbortController();
+      if (phase === "checking") {
+        plugins.isPermissionGranted.mockImplementationOnce(async () => {
+          controller.abort();
+          return false;
+        });
+      } else {
+        plugins.requestPermission.mockImplementationOnce(async () => {
+          controller.abort();
+          return "granted";
+        });
+      }
+      await expect(
+        sendSystemNotification("Demo", "Body", true, controller.signal),
+      ).rejects.toMatchObject({ name: "AbortError" });
+      expect(plugins.requestPermission).toHaveBeenCalledTimes(
+        phase === "checking" ? 0 : 1,
+      );
+      expect(plugins.sendNotification).not.toHaveBeenCalled();
+    },
+  );
+
   it.each(["denied", "granted"] as const)(
     "explicitly requests permission and honors %s",
     async (permission) => {

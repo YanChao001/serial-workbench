@@ -76,6 +76,7 @@ export const zhShell = {
   "desktop.notifications": "系统通知",
   "desktop.notificationsDescription":
     "发送一条不含设备数据的测试通知。首次使用时系统可能询问是否允许通知。",
+  "desktop.notificationPending": "正在检查通知权限…",
   "desktop.testNotification": "发送测试通知",
   "desktop.testNotificationBody": "这是一条测试通知。",
   "desktop.notificationRequested":
