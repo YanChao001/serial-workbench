@@ -17,6 +17,9 @@ for (const scheme of ["dark", "light"] as const) {
   test(`signed monitor renderer accepts scoped read-only batches in an opaque iframe (${scheme})`, async ({
     page,
   }, info) => checkMonitor(page, info, scheme));
+  test(`paused display retains the selection while receiving bounded data (${scheme})`, async ({
+    page,
+  }, info) => checkMonitor(page, info, scheme, "hold"));
   test(`stopping the monitor preserves readable data and retires idle polling (${scheme})`, async ({
     page,
   }, info) => checkMonitor(page, info, scheme, "stop"));
@@ -25,7 +28,7 @@ async function checkMonitor(
   page: Page,
   info: TestInfo,
   scheme: "dark" | "light",
-  finish: "reload" | "stop" = "reload",
+  finish: "reload" | "stop" | "hold" = "reload",
 ) {
   if (finish === "stop") await page.clock.install();
   await page.setViewportSize({ width: 360, height: 240 });
@@ -144,7 +147,6 @@ async function checkMonitor(
     { frame },
     { frame: { ...frame, body: { ...frame.body, batch: continuation } } },
     { frame: { ...frame, body: { ...frame.body, batch: overflow } } },
-    { frame: null },
   ];
   let pulls = 0;
   let stops = 0;
@@ -188,9 +190,9 @@ async function checkMonitor(
         snapshotRequested = true;
         await snapshotResponse;
       }
-      const payload = (pulls === 0 || dataReady
-        ? payloads[pulls++]
-        : undefined) ?? { frame: null };
+      const ready = pulls === 0 || dataReady;
+      if (ready) pulls++;
+      const payload = (ready ? payloads.shift() : undefined) ?? { frame: null };
       return route.fulfill({
         contentType: "application/javascript",
         body: `globalThis.swbViewReceive(JSON.parse(${JSON.stringify(JSON.stringify(payload))}));`,
@@ -232,6 +234,7 @@ async function checkMonitor(
     await expect.poll(() => snapshotRequested).toBe(true);
     await expect(view.locator("html")).toHaveAttribute("lang", "zh-CN");
     await expect(view.getByRole("button", { name: "停止读取" })).toBeDisabled();
+    await expect(view.getByRole("button", { name: "暂停显示" })).toBeDisabled();
     await changeShellLanguage("en");
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await expect(view.locator("html")).toHaveAttribute("lang", "zh-CN");
@@ -271,6 +274,114 @@ async function checkMonitor(
   ).toBeEnabled();
   await changeShellLanguage("zh-CN");
   await expect(view.locator("html")).toHaveAttribute("lang", "zh-CN");
+
+  if (finish === "hold") {
+    const output = view.locator("#receive");
+    const hold = view.getByRole("button", { name: "暂停显示" });
+    await hold.press("Space");
+    await expect(view.getByRole("status")).toHaveText("已暂停显示，仍在读取");
+    const before = await output.textContent();
+    const selected = await output.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      document.getSelection()?.removeAllRanges();
+      document.getSelection()?.addRange(range);
+      return document.getSelection()?.toString();
+    });
+    expect(selected).toContain(afterGap);
+    const content = "A".repeat(512) + "\n";
+    // 超限两码元，裁剪位置落在代理对中间，应跳过整个字符并保留同批余文。
+    const tail = content.repeat(512).slice(0, 256 * 1024 - 5) + "END!";
+    let previousCursor = overflow.cursor;
+    let offset = BigInt(byteStart) + BigInt(Buffer.byteLength(finalRead));
+    const start = pulls;
+    const incoming = "X🐟" + tail;
+    for (let index = 0; index < incoming.length; index += 32768) {
+      const part = incoming.slice(index, index + 32768);
+      const cursor = {
+        ...previousCursor,
+        position: String(BigInt(previousCursor.position) + 1n),
+      };
+      const bytes = Buffer.from(part);
+      const next: RawBatch = {
+        ...batch,
+        previousCursor,
+        cursor,
+        items: [
+          {
+            kind: "source",
+            event: {
+              ...item.event,
+              eventSeq: cursor.position,
+              payload: {
+                ...item.event.payload,
+                bytesBase64: bytes.toString("base64"),
+                byteStart: String(offset),
+                byteEnd: String(offset + BigInt(bytes.length)),
+              },
+            },
+          },
+        ],
+      };
+      payloads.push({
+        frame: { ...frame, body: { ...frame.body, batch: next } },
+      });
+      previousCursor = cursor;
+      offset += BigInt(bytes.length);
+    }
+    const expected = start + payloads.length;
+    await expect.poll(() => pulls).toBeGreaterThan(expected);
+    await expect(output).toHaveJSProperty("textContent", before);
+    expect(
+      await output.evaluate(() => document.getSelection()?.toString()),
+    ).toBe(selected);
+    await expect(view.locator("#clipped")).toBeHidden();
+    expect(stops).toBe(0);
+    await changeShellLanguage("en");
+    const latest = view.getByRole("button", { name: "Show latest" });
+    await expect(latest).toBeFocused();
+    const stopButton = view.getByRole("button", { name: "Stop reading" });
+    await expect(stopButton).toBeInViewport({ ratio: 1 });
+    expect((await latest.boundingBox())?.y).toEqual(
+      (await stopButton.boundingBox())?.y,
+    );
+    await page.screenshot({ path: info.outputPath("terminal-paused-360.png") });
+    await page.setViewportSize({ width: 1000, height: 600 });
+    await expect(latest).toBeFocused();
+    if (scheme === "dark") {
+      const check = await stopMonitor(view, "en");
+      await check();
+    }
+    await latest.press("Enter");
+    await expect(view.getByText("Latest data only")).toBeVisible();
+    await expect(output).toBeInViewport();
+    const actual = await output.textContent();
+    expect(actual?.length).toBe(tail.length);
+    expect(actual === tail).toBe(true);
+    await expect
+      .poll(() =>
+        output.evaluate(
+          (el) => el.scrollHeight - el.clientHeight - el.scrollTop,
+        ),
+      )
+      .toBeLessThan(4);
+    await page.screenshot({
+      path: info.outputPath("terminal-latest-1000.png"),
+    });
+    if (scheme === "dark") {
+      await expect(output).toBeFocused();
+      await expect(
+        view.getByRole("button", { name: "Pause display" }),
+      ).toBeDisabled();
+    } else {
+      await expect(
+        view.getByRole("button", { name: "Pause display" }),
+      ).toBeEnabled();
+      await stopMonitor(view, "en");
+    }
+    await expect.poll(() => stops).toBe(1);
+    return;
+  }
 
   if (finish === "stop") {
     const zh = scheme === "dark";
