@@ -221,7 +221,7 @@ serial-workbench-cli mqtt-credential --profile <本机目录> --params-json brok
 
 启动同一配置目录的 Host 前，设置 `SWB_MQTT_URL`、`SWB_MQTT_USERNAME` 和 `SWB_MQTT_AUTH_REF`，分别对应文件中的 url、username 和 name。打开时勾选「使用 Host 账号认证」（`hostAuth: true`）。该账号供已获准打开 MQTT 设备的客户端使用，请在代理上限制可用主题。更换密码请使用新引用名，旧项按系统凭据管理流程移除。恢复匿名模式时移除账号和引用变量，重启 Host 并取消勾选。
 
-匿名 MQTTS 默认使用 Node 的受信根，Host 认证使用系统信任。私有服务器可在启动 Host 前将 `SWB_MQTT_CA_DER_BASE64` 设为一张 CA 公共证书的 DER 单行标准 Base64，仅该插件的指定服务器改用这张 CA，仍校验主机名。更改后重启 Host。勿填私钥、服务器叶证书或 PEM 文本。使用明文环回时须取消此变量。
+匿名 MQTTS 默认使用 Node 的受信根，Host 认证使用系统信任。私有服务器可在启动 Host 前将 `SWB_MQTT_CA_DER_BASE64` 设为一张 CA 公共证书的 DER 单行标准 Base64（解码后最多 32 KiB），仅该插件的指定服务器改用这张 CA，仍校验主机名。更改后重启 Host。勿填私钥、服务器叶证书或 PEM 文本。使用明文环回时须取消此变量。
 
 npm 开发依赖 mqtt 5.18.0 与 Aedes 2.1.0 均为 MIT，前者随可选插件打包并附依赖许可，后者仅用于[本机测试](../../docs/acceptance/lan.md#mqtt-发布订阅net-04)。Node 26 构建的本地包约 175 KiB，默认应用不加载。接收队列最多 256 条、合计 1 MiB，单条最多 128 KiB，超限断开。
 

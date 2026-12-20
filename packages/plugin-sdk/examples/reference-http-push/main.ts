@@ -1,4 +1,5 @@
-import { createHash, X509Certificate } from "node:crypto";
+import { createHash } from "node:crypto";
+import { serviceCa } from "../service-ca.ts";
 import { request } from "node:https";
 import { setTimeout as delay } from "node:timers/promises";
 import { locks } from "node:worker_threads";
@@ -26,28 +27,6 @@ function retryDelay(value: string) {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime()) || date.toUTCString() !== value) return;
   return Math.max(0, Math.ceil((date.getTime() - Date.now()) / 1000));
-}
-
-function receiverCa(endpoint: string | undefined, der: string | undefined) {
-  if (der === undefined) return;
-  if (
-    validEndpoint(endpoint) &&
-    endpoint.startsWith("https://") &&
-    der.length <= 44 * 1024
-  ) {
-    try {
-      const certificate = new X509Certificate(Buffer.from(der, "base64"));
-      if (
-        certificate.ca &&
-        certificate.raw.length <= 32 * 1024 &&
-        certificate.raw.toString("base64") === der
-      )
-        return certificate.toString();
-    } catch {
-      // Do not expose the certificate or native parser diagnostics.
-    }
-  }
-  throw new Error("Invalid HTTP push CA certificate or non-TLS destination");
 }
 
 function postWithPrivateCa(
@@ -88,7 +67,11 @@ export const register: NodeRegister = (context) => {
   // The operator supplies one non-secret endpoint when starting the Host.
   const endpoint = process.env.SWB_HTTP_PUSH_URL;
   const authenticated = process.env.SWB_HTTP_PUSH_AUTH_REF !== undefined;
-  const ca = receiverCa(endpoint, process.env.SWB_HTTP_PUSH_CA_DER_BASE64);
+  const ca = serviceCa(
+    process.env.SWB_HTTP_PUSH_CA_DER_BASE64,
+    validEndpoint(endpoint) && endpoint.startsWith("https://"),
+    "Invalid HTTP push CA certificate or non-TLS destination",
+  );
   // One approved receiver per activation, shared by all session actions.
   let retryUntil = 0;
   const remaining = () =>

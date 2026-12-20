@@ -201,18 +201,25 @@ async fn authenticated_post_is_bounded_and_does_not_disclose_reply_content() {
         assert!(bind(&url, Some(&invalid)).is_err());
     }
     let (sent, mut seen) = tokio::sync::mpsc::unbounded_channel();
+    let first_request = Arc::new(std::sync::atomic::AtomicBool::new(true));
     let app = Router::new()
         .route(
             "/rx",
             post(move |headers: header::HeaderMap, body: String| {
                 let sent = sent.clone();
+                let first = first_request.swap(false, Ordering::Relaxed);
                 async move {
+                    use axum::response::IntoResponse;
                     sent.send((headers, body)).unwrap();
+                    if !first {
+                        return StatusCode::NO_CONTENT.into_response();
+                    }
                     (
                         StatusCode::SERVICE_UNAVAILABLE,
                         [(header::RETRY_AFTER, "0"), (header::SET_COOKIE, "private")],
                         "private",
                     )
+                        .into_response()
                 }
             }),
         )
@@ -256,13 +263,33 @@ async fn authenticated_post_is_bounded_and_does_not_disclose_reply_content() {
     assert_eq!(body.as_bytes(), BODY);
     let last = push.begin(&push.post.batch).unwrap();
     assert_eq!(last, 0);
+    let accepted = push.execute(request(), last, &|| Ok(())).await.unwrap();
+    assert!(matches!(
+        accepted,
+        HttpPushResponse::Attempt { status: 204, .. }
+    ));
+    let (retried, payload) = seen.try_recv().unwrap();
+    assert_eq!(
+        retried[header::AUTHORIZATION],
+        headers[header::AUTHORIZATION]
+    );
+    assert_eq!(retried["Idempotency-Key"], headers["Idempotency-Key"]);
+    assert_eq!(payload, body);
+    assert!(push.begin(&push.post.batch).is_err());
+
+    let revoked = configured(&url, Some(&ca));
+    let remaining = revoked.begin(&revoked.post.batch).unwrap();
+    let pending = revoked
+        .request(client.clone(), BODY.to_vec(), b"fixture")
+        .unwrap();
     assert!(
-        push.execute(request(), last, &|| Err(denied()))
+        revoked
+            .execute(pending, remaining, &|| Err(denied()))
             .await
             .is_err()
     );
+    assert!(revoked.begin(&revoked.post.batch).is_err());
     assert!(seen.try_recv().is_err());
-    assert!(push.begin(&push.post.batch).is_err());
     let redirect = configured(&url.replace("/rx", "/redirect"), Some(&ca));
     let left = redirect.begin(&redirect.post.batch).unwrap();
     let request = redirect.request(client, BODY.to_vec(), b"fixture").unwrap();

@@ -1,10 +1,11 @@
-import { randomBytes, X509Certificate } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { connect } from "mqtt";
 import type {
   NodeRegister,
   TransportMessageConnection,
 } from "@serial-workbench/plugin-sdk/node";
+import { serviceCa } from "../service-ca.ts";
 import { waitForActivity } from "../reference-websocket/connection.ts";
 import {
   mqttProviderId,
@@ -30,20 +31,6 @@ async function untilAbort<T>(work: Promise<T>, signal: AbortSignal) {
   } finally {
     signal.removeEventListener("abort", abort!);
   }
-}
-
-function brokerCa(url: string, der: string | undefined) {
-  if (der === undefined) return;
-  if (url.startsWith("mqtts://") && der.length <= 44 * 1024) {
-    try {
-      const certificate = new X509Certificate(Buffer.from(der, "base64"));
-      if (certificate.ca && certificate.raw.toString("base64") === der)
-        return certificate.toString();
-    } catch {
-      // Keep certificate bytes out of session diagnostics.
-    }
-  }
-  throw new Error("Invalid MQTT CA certificate or non-TLS broker");
 }
 
 function hostRelay(value: unknown) {
@@ -245,7 +232,11 @@ export const register: NodeRegister = (context) => {
       authenticated !== Object.hasOwn(params, "hostRelay")
     )
       throw new Error("MQTT Host authentication mismatch");
-    const ca = brokerCa(approved, authority);
+    const ca = serviceCa(
+      authority,
+      approved.startsWith("mqtts://"),
+      "Invalid MQTT CA certificate or non-TLS broker",
+    );
     const route = authenticated
       ? hostRelay("hostRelay" in params ? params.hostRelay : undefined)
       : { url: approved, ca };
