@@ -1,4 +1,6 @@
 import type { StreamItem, Target } from "@serial-workbench/contracts";
+import { formatHex, parseHex } from "@serial-workbench/host-client";
+import { base64ToBytes } from "@/lib/base64";
 import { sameSessionIdentity } from "@/lib/host-target";
 import { parseU64 } from "@/lib/u64";
 import { isWaveformTick, type WaveformClock } from "./uart-waveform-model";
@@ -9,13 +11,20 @@ export type MarkerSource = {
   items: readonly StreamItem[];
 };
 
+// 只解码完整的 Base64 分组，不让冻结的快照持有整条报文。
+const prefixBytes = 12;
+const prefixChars = (prefixBytes / 3) * 4;
+
+type SessionMarker = {
+  seq: string;
+  ns: string;
+  clockId: string;
+  direction: "RX" | "TX";
+  preview: string;
+};
+
 export function sessionMarkers({ target, instanceEpoch, items }: MarkerSource) {
-  const points: {
-    seq: string;
-    ns: string;
-    clockId: string;
-    direction: "RX" | "TX";
-  }[] = [];
+  const points: SessionMarker[] = [];
   let next: Extract<StreamItem, { kind: "source" }>["event"] | undefined;
   for (let i = items.length - 1; i >= 0 && points.length < 64; i--) {
     const item = items[i];
@@ -42,7 +51,10 @@ export function sessionMarkers({ target, instanceEpoch, items }: MarkerSource) {
       event.kind === "rx" ||
       (event.kind === "tx" && event.payload.outcome === "accepted")
     ) {
+      const encoded = event.payload.bytesBase64;
+      const hex = formatHex(base64ToBytes(encoded.slice(0, prefixChars)));
       points.push({
+        preview: encoded.length > prefixChars ? hex + " …" : hex,
         seq: event.eventSeq,
         ns: event.time.sourceMonoNs,
         clockId: event.time.clockId,
@@ -51,6 +63,28 @@ export function sessionMarkers({ target, instanceEpoch, items }: MarkerSource) {
     }
   }
   return points.reverse();
+}
+
+export type MarkerDirection = "both" | "RX" | "TX";
+
+export function matchingMarkers(
+  points: readonly SessionMarker[],
+  direction: MarkerDirection,
+  input: string,
+) {
+  let prefix: Uint8Array;
+  try {
+    prefix = parseHex(input);
+  } catch {
+    return null;
+  }
+  if (prefix.length > prefixBytes) return null;
+  const hex = formatHex(prefix);
+  return points.filter(
+    (point) =>
+      (direction === "both" || point.direction === direction) &&
+      point.preview.startsWith(hex),
+  );
 }
 
 export const emptyMarkers = {

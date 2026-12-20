@@ -9,6 +9,8 @@ import {
   alignWaveform,
   emptyMarkers,
   sessionMarkers,
+  matchingMarkers,
+  type MarkerDirection,
   type MarkerSource,
 } from "./uart-waveform-alignment";
 import { Switch } from "@/components/ui/switch";
@@ -30,6 +32,20 @@ import {
 const points = ["A", "B", "C"] as const;
 type MarkerPoint = (typeof points)[number];
 const emptyTimes = { nsA: "", nsB: "", nsC: "" };
+const markerSelectClass =
+  "h-auto! py-1 text-left whitespace-normal wrap-anywhere *:data-[slot=select-value]:line-clamp-none";
+const markerDirections = [
+  { value: "both", label: "RX + TX" },
+  { value: "RX", label: "RX" },
+  { value: "TX", label: "TX" },
+] as const;
+
+function markerOption(point: ReturnType<typeof sessionMarkers>[number]) {
+  return {
+    value: point.seq,
+    label: `${point.direction} #${point.seq} · ${point.preview} · ${point.ns} ns`,
+  };
+}
 const markerFields = [
   "clockId",
   "tickA",
@@ -249,10 +265,24 @@ export function UartWaveformResult({
   const [snapshot, setSnapshot] = useState<ReturnType<typeof sessionMarkers>>();
   const [selected, setSelected] = useState(emptyTimes);
   const [lookup, setLookup] = useState("");
-  const eventOptions = snapshot?.map((point) => ({
-    value: point.seq,
-    label: `${point.direction} #${point.seq} · ${point.ns} ns`,
-  }));
+  const [direction, setDirection] = useState<MarkerDirection>("both");
+  const [prefix, setPrefix] = useState("");
+  function replaceSnapshot(next: typeof snapshot) {
+    setSnapshot(next);
+    setDirection("both");
+    setPrefix("");
+    setLookup("");
+  }
+  const eventOptions = snapshot?.map(markerOption);
+  const matches = snapshot && matchingMarkers(snapshot, direction, prefix);
+  const choices = matches?.map(markerOption) ?? [];
+  function markerOptions(value: string) {
+    // 筛选只用于寻找候选，保留先前选好的其他方向或不同前缀的锚点。
+    const current = eventOptions?.find((item) => item.value === value);
+    return current && !choices.some((item) => item.value === value)
+      ? [{ ...current, disabled: true }, ...choices]
+      : choices;
+  }
   function time(field: keyof typeof emptyTimes) {
     return snapshot
       ? (snapshot.find((point) => point.seq === selected[field])?.ns ?? "")
@@ -331,7 +361,12 @@ export function UartWaveformResult({
     const panel = alignmentPanel.current;
     if (!panel) return;
     panel.open = true;
-    const field = snapshot && snapshot.length < 2 ? tickField : timeField;
+    const field =
+      snapshot && snapshot.length < 2
+        ? tickField
+        : snapshot && !choices.length
+          ? "prefix"
+          : timeField;
     panel.ownerDocument.getElementById(label + field)?.focus();
   }
 
@@ -456,6 +491,7 @@ export function UartWaveformResult({
           {eventOptions ? (
             <OptionsSelect
               id={label + "lookup"}
+              className={markerSelectClass}
               value={lookup}
               options={eventOptions}
               placeholder={t("workbench.uart.pickEvent")}
@@ -513,8 +549,7 @@ export function UartWaveformResult({
               size="sm"
               variant="outline"
               onClick={() => {
-                setLookup("");
-                setSnapshot(sessionMarkers(markerSource));
+                replaceSnapshot(sessionMarkers(markerSource));
                 setSelected(emptyTimes);
               }}
             >
@@ -526,8 +561,8 @@ export function UartWaveformResult({
                 size="sm"
                 variant="ghost"
                 onClick={() => {
-                  setSnapshot(undefined);
-                  setLookup("");
+                  replaceSnapshot(undefined);
+                  setSelected(emptyTimes);
                 }}
               >
                 {t("workbench.uart.manual")}
@@ -542,7 +577,61 @@ export function UartWaveformResult({
               : t("workbench.uart.frozen", { clock: snapshot[0]!.clockId })}
           </p>
         )}
-        <div className="grid grid-cols-2 gap-x-2 gap-y-1">
+        {snapshot && snapshot.length >= 2 && (
+          <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-end gap-x-2 gap-y-1">
+            <div>
+              <label htmlFor={label + "direction"}>
+                {t("workbench.uart.markerDirection")}
+              </label>
+              <OptionsSelect<MarkerDirection>
+                id={label + "direction"}
+                value={direction}
+                options={markerDirections}
+                onValueChange={setDirection}
+              />
+            </div>
+            <label className="min-w-0">
+              {t("workbench.uart.markerPrefix")}
+              <Input
+                id={label + "prefix"}
+                value={prefix}
+                className="font-mono"
+                spellCheck={false}
+                autoComplete="off"
+                placeholder="AA 55"
+                aria-invalid={matches === null}
+                aria-describedby={label + "matchCount"}
+                onChange={(event) => setPrefix(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") event.preventDefault();
+                }}
+              />
+            </label>
+            <p
+              role="status"
+              id={label + "matchCount"}
+              className="col-span-2 text-xs"
+            >
+              {matches === null ? (
+                <span className="text-destructive">
+                  {t("workbench.uart.invalidPrefix")}
+                </span>
+              ) : (
+                t("workbench.uart.markerCount", {
+                  count: String(choices.length),
+                  total: String(snapshot.length),
+                })
+              )}
+            </p>
+          </div>
+        )}
+        <div
+          className={
+            snapshot
+              ? "grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-2 gap-y-1"
+              : "grid grid-cols-2 gap-x-2 gap-y-1"
+          }
+        >
           {markerFields.map((field) => {
             if (snapshot && field === "clockId") return null;
             if (!showCheck && (field === "nsC" || field === "tickC"))
@@ -559,10 +648,11 @@ export function UartWaveformResult({
                   </label>
                   <OptionsSelect
                     id={label + field}
+                    className={markerSelectClass}
                     value={selected[field]}
-                    disabled={snapshot.length < 2}
+                    disabled={snapshot.length < 2 || !choices.length}
                     placeholder={t("workbench.uart.pickEvent")}
-                    options={eventOptions}
+                    options={markerOptions(selected[field])}
                     onValueChange={(seq) =>
                       setSelected({ ...selected, [field]: seq })
                     }
@@ -646,14 +736,13 @@ export function UartWaveformResult({
             markerSource={markerSource}
             onApply={(preview) => {
               enteringFirstClock.current = false;
-              setLookup("");
               const linked = preview.mode === "session";
               setMarkers(
                 linked
                   ? { ...preview.markers, ...emptyTimes, clockId: "" }
                   : preview.markers,
               );
-              setSnapshot(linked ? preview.snapshot : undefined);
+              replaceSnapshot(linked ? preview.snapshot : undefined);
               setSelected(linked ? preview.selected : emptyTimes);
             }}
           />
