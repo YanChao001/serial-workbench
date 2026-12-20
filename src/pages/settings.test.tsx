@@ -123,7 +123,7 @@ vi.mock("@/lib/tauri", () => ({
   getDesktopStatus: vi.fn(),
   getAutostartEnabled: vi.fn(),
   setAutostartEnabled: vi.fn(),
-  openSecondaryWindow: vi.fn(),
+  openOtherWindow: vi.fn(),
   checkForUpdate: vi.fn(),
   downloadAndInstallUpdate: vi.fn(),
   getUpdateSnapshot: vi.fn(),
@@ -561,7 +561,7 @@ describe("设置页", () => {
     expect(
       screen.getByRole("switch", { name: "关闭后后台运行" }),
     ).toBeDisabled();
-    expect(screen.getByRole("button", { name: "新窗口" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "打开另一窗口" })).toBeDisabled();
     expect(screen.getByRole("group", { name: "窗口大小" })).toBeVisible();
   });
 

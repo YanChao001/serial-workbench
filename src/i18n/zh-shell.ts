@@ -53,7 +53,7 @@ export const zhShell = {
   "commands.groupHelp": "帮助",
   "commands.groupTools": "工具",
   "commands.openDesktop": "窗口与运行",
-  "commands.openWindow": "新窗口",
+  "commands.openWindow": "打开另一窗口",
   "commands.checkUpdates": "检查更新",
   "commands.copyDiagnostics": "复制诊断",
   "layout.sidebar": "侧边导航",
@@ -83,8 +83,8 @@ export const zhShell = {
     "已请求发送测试通知。若未看到，请检查系统通知和勿扰设置。",
   "desktop.notificationDenied": "未获通知权限。请在系统设置中允许通知后重试。",
   "desktop.windows": "多窗口",
-  "desktop.windowsDescription": "第二个窗口同步保存语言、主题、皮肤与布局。",
-  "desktop.openWindow": "新窗口",
+  "desktop.windowsDescription":
+    "另一窗口已打开时直接切换。两个窗口共享语言、主题、皮肤和布局偏好。",
   "diagnostics.title": "诊断与恢复",
   "diagnostics.description":
     "查看运行状态与诊断报告，或处理启动设置故障。报告不自动上传，恢复前保留原文件。",

@@ -710,7 +710,7 @@ export function workbenchChecks() {
     const sourceTab = () => byText("*[@role='tab']", "Original view");
     let secondary;
     try {
-      assert.equal((await invoke("open_secondary_window")).ok, true);
+      assert.equal((await invoke("open_other_window")).ok, true);
       await browser.waitUntil(
         async () => (await browser.getWindowHandles()).length === 2,
       );

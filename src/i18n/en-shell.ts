@@ -60,7 +60,7 @@ export const enShell = {
   "commands.groupHelp": "Help",
   "commands.groupTools": "Tools",
   "commands.openDesktop": "Windows & startup",
-  "commands.openWindow": "New window",
+  "commands.openWindow": "Open other window",
   "commands.checkUpdates": "Check for updates",
   "commands.copyDiagnostics": "Copy diagnostics",
   "layout.sidebar": "Navigation",
@@ -96,8 +96,7 @@ export const enShell = {
     "Notification permission was not granted. Allow notifications in system settings and try again.",
   "desktop.windows": "Multiple windows",
   "desktop.windowsDescription":
-    "The second window syncs language, theme, skin and layout preferences.",
-  "desktop.openWindow": "New window",
+    "Open the other window or switch to it. Both windows share language, theme, skin and layout preferences.",
   "diagnostics.title": "Diagnostics & recovery",
   "diagnostics.description":
     "View runtime status and diagnostic reports, or resolve startup settings problems. Reports are not uploaded automatically, and recovery preserves the original files.",

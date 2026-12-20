@@ -39,7 +39,7 @@ describe("Centered window startup", () => {
     assert.equal(geometry.width, size.width);
     assert.equal(geometry.height, size.height);
     const main = await browser.getWindowHandle();
-    assert.equal((await invoke("open_secondary_window")).ok, true);
+    assert.equal((await invoke("open_other_window")).ok, true);
     await browser.waitUntil(
       async () => (await browser.getWindowHandles()).length === 2,
     );

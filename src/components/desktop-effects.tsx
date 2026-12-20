@@ -1,15 +1,11 @@
 import { useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { AppWindowIcon, ClipboardListIcon, DownloadIcon } from "lucide-react";
+import { ClipboardListIcon, DownloadIcon } from "lucide-react";
 import { notifyMessage } from "@/lib/notifications";
 import { useRegisterCommands } from "@/providers/commands";
 import { useLatestTranslator } from "@/hooks/use-latest-translator";
 import { copyText } from "@/lib/clipboard";
-import {
-  getDiagnosticsReport,
-  isTauri,
-  openSecondaryWindow,
-} from "@/lib/tauri";
+import { getDiagnosticsReport, isTauri } from "@/lib/tauri";
 import { reportClientError } from "@/lib/report-error";
 import { attachUpdateEvents, checkUpdates } from "@/lib/updates-store";
 import type { AppCommand } from "@/commands/types";
@@ -46,16 +42,6 @@ export function DesktopEffects() {
   }, []);
   const actions = useMemo<AppCommand[]>(
     () => [
-      {
-        id: "open-window",
-        labelKey: "commands.openWindow",
-        group: "window",
-        icon: AppWindowIcon,
-        available: isTauri,
-        run: async () => {
-          await openSecondaryWindow();
-        },
-      },
       {
         id: "check-updates",
         labelKey: "commands.checkUpdates",

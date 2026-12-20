@@ -859,8 +859,8 @@ export async function confirmSessionWindow(
   );
 }
 
-export async function openSecondaryWindow(): Promise<void> {
-  await callNative((commands) => commands.openSecondaryWindow());
+export async function openOtherWindow(): Promise<void> {
+  await callNative((commands) => commands.openOtherWindow());
 }
 
 export function getDesktopStatus(): Promise<DesktopStatus> {

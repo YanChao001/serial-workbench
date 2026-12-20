@@ -659,20 +659,34 @@ describe("Real Tauri desktop", () => {
     let secondary;
     try {
       await openDeepLink("/settings");
-      assert.equal((await invoke("open_secondary_window")).ok, true);
+      assert.equal((await invoke("open_other_window")).ok, true);
       await browser.waitUntil(
         async () => (await browser.getWindowHandles()).length === 2,
       );
       const handles = await browser.getWindowHandles();
       secondary = handles.find((handle) => handle !== main);
       assert.ok(secondary);
-      assert.equal((await invoke("open_secondary_window")).ok, true);
+      assert.equal((await invoke("open_other_window")).ok, true);
       assert.deepEqual(
         (await browser.getWindowHandles()).sort(),
         [...handles].sort(),
       );
       await browser.switchToWindow(secondary);
       await ready("secondary");
+      // 普通切换只复用对方窗口，不触发会话导航或重建当前页面。
+      const pageIdentity = () =>
+        browser.execute(() => [location.hash, performance.timeOrigin]);
+      const secondaryPage = await pageIdentity();
+      assert.equal((await invoke("open_other_window")).ok, true);
+      assert.deepEqual(
+        (await browser.getWindowHandles()).sort(),
+        [...handles].sort(),
+      );
+      await browser.switchToWindow(main);
+      await ready("main");
+      assert.equal((await invoke("open_other_window")).ok, true);
+      await browser.switchToWindow(secondary);
+      assert.deepEqual(await pageIdentity(), secondaryPage);
       await language("zh");
       await browser.waitUntil(
         async () => (await readSettings()).settings.language === "zh",

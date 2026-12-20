@@ -2190,6 +2190,49 @@ async function layout(page: Page) {
   });
 }
 
+for (const [language, t, command] of [
+  ["en", en, "Open other window"],
+  ["zh", zhCN, "打开另一窗口"],
+] as const) {
+  test(`quick actions open the other window once without sending the draft: ${language}`, async ({
+    page,
+  }, testInfo) => {
+    await seedWorkbenchFixture(page, { language });
+    await page.goto("./#/");
+    const draft = page.getByRole("textbox", {
+      name: t["workbench.draft"],
+      exact: true,
+    });
+    await draft.fill("unsent window draft");
+    const trigger = page
+      .locator(".app-title-bar")
+      .getByRole("button", { name: t["commands.open"], exact: true });
+    await trigger.focus();
+    await page.keyboard.press("Control+k");
+    const palette = page.getByRole("dialog", { name: t["commands.title"] });
+    const search = palette.getByRole("combobox");
+    await expect(search).toBeFocused();
+    await search.fill(command);
+    await expect(
+      palette.getByRole("option", { name: command, exact: true }),
+    ).toHaveAttribute("aria-selected", "true");
+    await palette.screenshot({
+      path: testInfo.outputPath(`switch-window-${language}.png`),
+    });
+    const requests = () =>
+      page.evaluate(() => window.workbenchFixture.otherWindowRequests);
+    expect(await requests()).toEqual([]);
+    await search.press("Enter");
+    await expect(palette).toBeHidden();
+    await expect.poll(requests).toEqual([{}]);
+    await expect(trigger).toBeFocused();
+    await expect(draft).toHaveValue("unsent window draft");
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
 test("window presets keep keyboard focus and reject writes while rechecking the display", async ({
   page,
 }, testInfo) => {
