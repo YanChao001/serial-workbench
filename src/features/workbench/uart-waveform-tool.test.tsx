@@ -164,7 +164,11 @@ function fixture(
   const tx = txItem("tx");
   if (!tx.event) throw Error("Missing TX");
   const event = tx.event;
-  const panel = (sessionEpoch: string, times = ["9007199254740993"]) => (
+  const panel = (
+    sessionEpoch: string,
+    times = ["9007199254740993"],
+    eventEpoch = "1",
+  ) => (
     <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
       <UartWaveformTool
         markerSource={{
@@ -177,11 +181,15 @@ function fixture(
           },
           instanceEpoch: "1",
           items: [
-            tx,
+            {
+              kind: "source" as const,
+              event: { ...event, sessionEpoch: eventEpoch },
+            },
             ...times.map((sourceMonoNs, index) => ({
               kind: "source" as const,
               event: {
                 ...event,
+                sessionEpoch: eventEpoch,
                 eventSeq: String(index + 3),
                 time: { ...event.time, sourceMonoNs },
               },
@@ -471,6 +479,17 @@ function chooseEvent(name: string, option: RegExp) {
   fireEvent.keyDown(entry, { key: "Enter" });
 }
 
+async function exportAlignment() {
+  const button = screen.getByRole("button", {
+    name: en["workbench.uart.exportAlignment"],
+  });
+  expect(button).toBeEnabled();
+  const save = vi.mocked(saveTextExport).mockResolvedValueOnce(null);
+  fireEvent.click(button);
+  await waitFor(() => expect(button).toBeEnabled());
+  return save.mock.lastCall![1];
+}
+
 it("locates snapshot events including both anchors without changing the calibration", async () => {
   const { view, panel } = fixture();
   view.rerender(panel("1", ["82", "162"]));
@@ -498,20 +517,8 @@ it("locates snapshot events including both anchors without changing the calibrat
     expect(status).toBeVisible();
     return status;
   }
-  const save = vi.mocked(saveTextExport);
-  async function report() {
-    const button = screen.getByRole("button", {
-      name: en["workbench.uart.exportAlignment"],
-    });
-    expect(button).toBeEnabled();
-    save.mockResolvedValueOnce(null);
-    fireEvent.click(button);
-    await waitFor(() => expect(button).toBeEnabled());
-    return save.mock.lastCall![1];
-  }
-
   pairSnapshot();
-  const original = await report();
+  const original = await exportAlignment();
   expect(locate(/TX #2/, startTick)).toHaveTextContent("RX · 0x53");
   const boundary = locate(/TX #4/, endTick);
   expect(boundary).toHaveTextContent("TX · BREAK");
@@ -519,7 +526,7 @@ it("locates snapshot events including both anchors without changing the calibrat
   locate(/TX #3/, String(BigInt(startTick) + 80n));
   expect(screen.getByLabelText("Tick C")).toHaveValue("");
   expect(screen.getByLabelText("Serial ns C")).not.toHaveTextContent("TX #3");
-  expect(await report()).toEqual(original);
+  expect(await exportAlignment()).toEqual(original);
 
   pairSnapshot();
   locate(/TX #2/, startTick);
@@ -645,6 +652,121 @@ it("exports only paired snapshot markers and never credits a late save to new in
     }),
   ).toBeNull();
 });
+
+it("keeps manual alignment inputs when the alignment picker is cancelled", async () => {
+  const { access } = fixture();
+  const fill = await openAlignment();
+  fill("Clock ID", "manual");
+  fill("Tick A", startTick);
+  fill("Serial ns A", "42");
+  access.pickFile.mockClear().mockResolvedValueOnce(null);
+  access.fileMetadata.mockClear();
+  access.readFile.mockClear();
+  const button = screen.getByRole("button", {
+    name: en["workbench.uart.importAlignment"],
+  });
+  fireEvent.click(button);
+  await waitFor(() => {
+    expect(access.pickFile.mock.lastCall?.[0]).toBe("source");
+    expect(button).toBeEnabled();
+    expect(button).not.toHaveAttribute("aria-disabled", "true");
+  });
+  expect(access.fileMetadata).not.toHaveBeenCalled();
+  expect(access.readFile).not.toHaveBeenCalled();
+  expect(screen.getByLabelText("Clock ID")).toHaveValue("manual");
+  expect(screen.getByLabelText("Tick A")).toHaveValue(startTick);
+  expect(screen.getByLabelText("Serial ns A")).toHaveValue("42");
+});
+
+it.each([
+  { epoch: "1", checkNs: "83", matched: true },
+  { epoch: "1", checkNs: "84", matched: false },
+  { epoch: "2", checkNs: "83", matched: false },
+])(
+  "previews the exported snapshot against session epoch $epoch and check C at $checkNs ns",
+  async ({ epoch, checkNs, matched }) => {
+    const { access, panel, view } = fixture();
+    view.rerender(panel("1", ["83", "162"]));
+    const fill = await openAlignment();
+    const middle = String(BigInt(startTick) + 80n);
+    fill("Tick A", startTick);
+    fill("Tick B", endTick);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Snapshot session events" }),
+    );
+    chooseEvent("Serial ns A", /TX #2/);
+    chooseEvent("Serial ns B", /TX #4/);
+    fill("Tick C", middle);
+    chooseEvent("Serial ns C", /TX #3/);
+    const original = await exportAlignment();
+    expect(JSON.parse(original).mode).toBe("session");
+    fireEvent.click(screen.getByRole("button", { name: "Enter manually" }));
+    view.rerender(panel(epoch, [checkNs, "162"], epoch));
+    if (epoch !== "1")
+      fireEvent.click(screen.getByText("Align with serial log"));
+    fill("Clock ID", "draft");
+    fill("Tick A", endTick);
+    const reference = { ...source, id: "alignment" };
+    const json = file(reference, original);
+    access.pickFile.mockResolvedValueOnce({
+      name: "alignment.json",
+      reference,
+      length: json.totalBytes,
+      mime: "application/json",
+    });
+    access.fileMetadata.mockResolvedValueOnce({
+      fileRef: reference,
+      purpose: "read_file",
+      length: json.totalBytes,
+      fingerprint: json.fingerprint,
+    });
+    access.readFile.mockResolvedValueOnce(json);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: en["workbench.uart.importAlignment"],
+      }),
+    );
+    const apply = await screen.findByRole("button", {
+      name: matched
+        ? en["workbench.uart.applyAlignment"]
+        : en["workbench.uart.applyManual"],
+    });
+    expect(access.pickFile.mock.lastCall?.[0]).toBe("source");
+    expect(access.fileMetadata.mock.lastCall?.[0]).toEqual(reference);
+    expect(access.readFile.mock.lastCall?.[0].fileRef).toEqual(reference);
+    expect(screen.getByLabelText("Clock ID")).toHaveValue("draft");
+    expect(screen.getByLabelText("Tick A")).toHaveValue(endTick);
+    fireEvent.click(apply);
+    expect(screen.getByLabelText("Tick A")).toHaveValue(startTick);
+    expect(screen.getByLabelText("Tick B")).toHaveValue(endTick);
+    expect(screen.getByLabelText("Tick C")).toHaveValue(middle);
+    expect(
+      screen.getByText("Check C · observed minus estimated: +1 ns"),
+    ).toBeVisible();
+    if (matched) {
+      expect(screen.getByLabelText("Serial ns C")).toHaveTextContent("TX #3");
+      expect(await exportAlignment()).toBe(original);
+      return;
+    }
+    expect(screen.getByLabelText("Clock ID")).toHaveValue("clock");
+    expect(screen.getByLabelText("Serial ns A")).toHaveValue("2");
+    expect(screen.getByLabelText("Serial ns B")).toHaveValue("162");
+    expect(screen.getByLabelText("Serial ns C")).toHaveValue("83");
+    const manual = JSON.parse(await exportAlignment());
+    expect(manual.mode).toBe("manual");
+    expect(manual).not.toHaveProperty("session");
+    expect(manual.anchors).toEqual([
+      { tick: startTick, sourceMonoNs: "2" },
+      { tick: endTick, sourceMonoNs: "162" },
+    ]);
+    expect(manual.check).toEqual({
+      tick: middle,
+      sourceMonoNs: "83",
+      estimatedNs: "82",
+      residualNs: "+1",
+    });
+  },
+);
 
 it("uses a frozen session pair, restores manual inputs and forgets old session markers", async () => {
   const { view, panel } = fixture();

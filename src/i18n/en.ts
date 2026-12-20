@@ -2905,7 +2905,7 @@ export const en = {
   "workbench.uart.fileSize": "Choose a nonempty capture up to 384 KiB.",
   "workbench.uart.fileType": "Choose a .vcd or .csv capture.",
   "workbench.uart.fileChanged":
-    "The capture changed while it was being read. Choose it again.",
+    "The selected file changed while being read. Select it again.",
   "workbench.uart.sampleRate": "Sample rate (Hz)",
   "workbench.uart.inspect": "Read channels",
   "workbench.uart.skipChannel": "Skip this direction",
@@ -2943,6 +2943,19 @@ export const en = {
   "workbench.uart.frozen":
     "Frozen events · {clock}. Match event times to capture ticks. Host timestamps may include buffering delays.",
   "workbench.uart.pickEvent": "Choose event",
+  "workbench.uart.importAlignment": "Import alignment (JSON)",
+  "workbench.uart.applyAlignment": "Apply alignment",
+  "workbench.uart.applyManual": "Apply as manual times",
+  "workbench.uart.invalidAlignment":
+    "Choose a valid version 1 alignment JSON file up to 64 KiB. Check the anchors and the calculated values.",
+  "workbench.uart.alignmentMismatch":
+    "The recording, channels or decoding settings differ. Open the original waveform with the same settings.",
+  "workbench.uart.alignmentPreview":
+    "Clock {clock} · Applying replaces the current markers and clears the time lookup.",
+  "workbench.uart.alignmentDetached":
+    "The original session events could not be matched. Only manual times can be restored, without a session link.",
+  "workbench.uart.alignmentMatched":
+    "The original events match the current session snapshot.",
   "workbench.uart.exportAlignment": "Export alignment (JSON)",
   "workbench.uart.exportScope":
     "File digest, settings and markers only. Snapshots add session and event IDs.",

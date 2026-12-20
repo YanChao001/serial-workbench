@@ -14,11 +14,17 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { useI18n } from "@/providers/i18n";
 import type { MessageKey } from "@/i18n/zh-CN";
-import type {
-  WaveformClock,
-  WaveformEvent,
-  WaveformPage,
-  WaveformInput,
+import {
+  pickAlignment,
+  type AlignmentWaveform,
+  type AlignmentPreview,
+} from "./uart-waveform-record";
+import {
+  WaveformInputError,
+  type WaveformAccess,
+  type WaveformClock,
+  type WaveformEvent,
+  type WaveformPage,
 } from "./uart-waveform-model";
 
 const points = ["A", "B", "C"] as const;
@@ -55,19 +61,114 @@ function eventColor(event: WaveformEvent) {
   return "bg-primary";
 }
 
-type AlignmentWaveform = Pick<WaveformInput, "format" | "sha256"> &
-  Omit<WaveformClock, "channels"> & {
-    sampleRateHz?: string;
-    rx?: string;
-    tx?: string;
-    uart: {
-      baud: string;
-      dataBits: number;
-      parity: string;
-      stopBits: string;
-      inverted: boolean;
-    };
-  };
+function AlignmentImport({
+  access,
+  waveform,
+  clock,
+  markerSource,
+  onApply,
+}: {
+  access: WaveformAccess;
+  waveform: AlignmentWaveform;
+  clock: WaveformClock;
+  markerSource?: MarkerSource;
+  onApply: (preview: AlignmentPreview) => void;
+}) {
+  const { t } = useI18n();
+  const button = useRef<HTMLButtonElement>(null);
+  const [preview, setPreview] = useState<AlignmentPreview>();
+  const action = useToolAction((error) =>
+    error instanceof WaveformInputError
+      ? t(error.key)
+      : nativeErrorText(error, t),
+  );
+  function choose() {
+    void action.run(async (signal) => {
+      setPreview(undefined);
+      const next = await pickAlignment(
+        access,
+        waveform,
+        clock,
+        signal,
+        markerSource,
+      );
+      if (next && !signal.aborted) setPreview(next);
+    });
+  }
+  function close() {
+    setPreview(undefined);
+    button.current?.focus();
+  }
+  return (
+    <>
+      <Button
+        ref={button}
+        type="button"
+        size="sm"
+        variant="outline"
+        aria-disabled={action.busy}
+        aria-busy={action.busy}
+        onClick={choose}
+      >
+        {t("workbench.uart.importAlignment")}
+      </Button>
+      {action.error && (
+        <p role="alert" className="break-all text-xs text-destructive">
+          {action.error}
+        </p>
+      )}
+      {preview && !action.busy && !action.error && (
+        <div className="min-w-0 basis-full space-y-2 rounded-md border p-2">
+          <div role="status" className="space-y-1 text-xs wrap-anywhere">
+            <p>
+              {t("workbench.uart.alignmentPreview", {
+                clock: preview.markers.clockId,
+              })}
+            </p>
+            {points.map((key) => {
+              const tick = preview.markers[`tick${key}`];
+              return (
+                tick && (
+                  <p key={key} className="font-mono">
+                    {key} · {tick} → {preview.markers[`ns${key}`]} ns
+                  </p>
+                )
+              );
+            })}
+            {preview.mode !== "manual" && (
+              <p>
+                {t(
+                  preview.mode === "session"
+                    ? "workbench.uart.alignmentMatched"
+                    : "workbench.uart.alignmentDetached",
+                )}
+              </p>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                onApply(preview);
+                close();
+              }}
+            >
+              {t(
+                preview.mode === "detached"
+                  ? "workbench.uart.applyManual"
+                  : "workbench.uart.applyAlignment",
+              )}
+            </Button>
+            <Button type="button" size="sm" variant="outline" onClick={close}>
+              {t("common.cancel")}
+            </Button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
 
 function AlignmentExport({ content }: { content?: string }) {
   const { t } = useI18n();
@@ -83,50 +184,50 @@ function AlignmentExport({ content }: { content?: string }) {
     });
   }
   return (
-    <div className="space-y-1">
-      <p id={hint} className="text-xs text-muted-foreground">
+    <>
+      <p id={hint} className="basis-full text-xs text-muted-foreground">
         {t(
           content
             ? "workbench.uart.exportScope"
             : "workbench.uart.completeCheck",
         )}
       </p>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          aria-describedby={hint}
-          disabled={!content || action.busy}
-          onClick={save}
-        >
-          {t("workbench.uart.exportAlignment")}
-        </Button>
-        {saved && (
-          <span role="status" className="text-xs">
-            {t(
-              isTauri()
-                ? "workbench.uart.alignmentSaved"
-                : "workbench.uart.alignmentRequested",
-            )}
-          </span>
-        )}
-        {action.error && (
-          <span role="alert" className="break-all text-xs text-destructive">
-            {action.error}
-          </span>
-        )}
-      </div>
-    </div>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        aria-describedby={hint}
+        disabled={!content || action.busy}
+        onClick={save}
+      >
+        {t("workbench.uart.exportAlignment")}
+      </Button>
+      {saved && (
+        <span role="status" className="order-last text-xs">
+          {t(
+            isTauri()
+              ? "workbench.uart.alignmentSaved"
+              : "workbench.uart.alignmentRequested",
+          )}
+        </span>
+      )}
+      {action.error && (
+        <span role="alert" className="break-all text-xs text-destructive">
+          {action.error}
+        </span>
+      )}
+    </>
   );
 }
 
 export function UartWaveformResult({
+  access,
   markerSource,
   clock,
   page,
   waveform,
 }: {
+  access: WaveformAccess;
   markerSource?: MarkerSource;
   clock: WaveformClock;
   page: WaveformPage;
@@ -484,20 +585,28 @@ export function UartWaveformResult({
                   }}
                   onChange={(event) => {
                     const value = event.target.value;
-                    if (field === "clockId") setLookup("");
+                    if (field === "clockId") {
+                      setLookup("");
+                      const previous = markers.clockId.trim();
+                      const next = value.trim();
+                      const appending =
+                        enteringFirstClock.current && next.startsWith(previous);
+                      if (previous && previous !== next && !appending) {
+                        enteringFirstClock.current = false;
+                        setMarkers({
+                          ...markers,
+                          ...emptyTimes,
+                          clockId: value,
+                        });
+                        return;
+                      }
+                    }
                     if (
                       field === "tickA" ||
                       field === "tickB" ||
                       field === "tickC"
                     )
                       changeTick(field, value);
-                    else if (
-                      field === "clockId" &&
-                      !enteringFirstClock.current &&
-                      markers.clockId.trim() &&
-                      markers.clockId.trim() !== value.trim()
-                    )
-                      setMarkers({ ...markers, ...emptyTimes, clockId: value });
                     else setMarkers({ ...markers, [field]: value });
                   }}
                   onKeyDown={(event) => {
@@ -528,7 +637,27 @@ export function UartWaveformResult({
             </span>
           )}
         </p>
-        {alignment && <AlignmentExport key={report} content={report} />}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          {alignment && <AlignmentExport key={report} content={report} />}
+          <AlignmentImport
+            access={access}
+            waveform={waveform}
+            clock={clock}
+            markerSource={markerSource}
+            onApply={(preview) => {
+              enteringFirstClock.current = false;
+              setLookup("");
+              const linked = preview.mode === "session";
+              setMarkers(
+                linked
+                  ? { ...preview.markers, ...emptyTimes, clockId: "" }
+                  : preview.markers,
+              );
+              setSnapshot(linked ? preview.snapshot : undefined);
+              setSelected(linked ? preview.selected : emptyTimes);
+            }}
+          />
+        </div>
       </details>
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <label className="flex items-center gap-2">

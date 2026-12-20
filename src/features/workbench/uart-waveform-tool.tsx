@@ -449,6 +449,7 @@ export function UartWaveformTool({
               markerSource?.target.sessionId,
               markerSource?.target.sessionEpoch,
             ])}
+            access={access}
             markerSource={markerSource}
             clock={clock}
             page={result}

@@ -54,6 +54,25 @@ export async function pickWaveform(
   const size = parseU64(file.length);
   if (!size || size > BigInt(maxCaptureBytes))
     throw new WaveformInputError("workbench.uart.fileSize");
+  const { bytes, sourceRef, sha256 } = await readWaveformSource(
+    access,
+    file,
+    signal,
+  );
+  return {
+    name: file.name,
+    format,
+    sourceRef,
+    sha256,
+    captureBase64: bytesToBase64(bytes),
+  } satisfies WaveformInput;
+}
+
+export async function readWaveformSource(
+  access: WaveformAccess,
+  file: NonNullable<Awaited<ReturnType<WaveformAccess["pickFile"]>>>,
+  signal: AbortSignal,
+) {
   const metadata = await access.fileMetadata(file.reference, signal);
   const sourceRef = metadata.fileRef;
   if (
@@ -72,13 +91,7 @@ export async function pickWaveform(
       fingerprint: metadata.fingerprint,
     });
     signal.throwIfAborted();
-    return {
-      name: file.name,
-      sha256: metadata.fingerprint,
-      format,
-      sourceRef,
-      captureBase64: bytesToBase64(bytes),
-    } satisfies WaveformInput;
+    return { bytes, sourceRef, sha256: metadata.fingerprint };
   } catch (error) {
     if (error instanceof ContractValidationError)
       throw new WaveformInputError("workbench.uart.fileChanged");

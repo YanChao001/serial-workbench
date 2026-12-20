@@ -105,7 +105,7 @@ test("imports measured CSV and shows overlapping RX and TX on the same source ti
     ],
     2_000_000,
   );
-  const calls = await seedMeasuredUartWorkbench(page, {
+  const { calls, pickAlignment } = await seedMeasuredUartWorkbench(page, {
     ...capture,
     name: "overlapped.csv",
   });
@@ -229,13 +229,15 @@ test("imports measured CSV and shows overlapping RX and TX on the same source ti
   );
   expect(reports).toHaveLength(1);
   expect(reports[0]?.name).toBe("uart-alignment.json");
-  expect(JSON.parse(reports[0]!.content)).toEqual({
+  const report = reports[0]!.content;
+  const sha256 = createHash("sha256")
+    .update(Buffer.from(capture.captureBase64, "base64"))
+    .digest("hex");
+  expect(JSON.parse(report)).toEqual({
     schemaVersion: 1,
     waveform: {
       format: "csv",
-      sha256: createHash("sha256")
-        .update(Buffer.from(capture.captureBase64, "base64"))
-        .digest("hex"),
+      sha256,
       sampleRateHz: capture.sampleRateHz,
       startTick: "0",
       endTick: "1786",
@@ -264,12 +266,68 @@ test("imports measured CSV and shows overlapping RX and TX on the same source ti
     element.scrollIntoView({ block: "center" }),
   );
   await expect(exportAlignment).toBeInViewport({ ratio: 1 });
+  await expect(
+    reportPanel.getByRole("button", {
+      name: en["workbench.uart.importAlignment"],
+    }),
+  ).toBeInViewport({ ratio: 1 });
   await reportPanel.screenshot({
     path: test.info().outputPath("waveform-check.png"),
   });
   await field("Serial ns C").fill("9007199254961986");
   await expect(saved).toHaveCount(0);
   await expect(check).toHaveText("Check C · observed minus estimated: -7 ns");
+  const loadReport = reportPanel.getByRole("button", {
+    name: en["workbench.uart.importAlignment"],
+  });
+  const applyReport = reportPanel.getByRole("button", {
+    name: en["workbench.uart.applyAlignment"],
+  });
+  await field("Tick A").fill("59");
+  await field("Serial ns A").fill("9007199254741493");
+  await field("Tick B").fill("1059");
+  await field("Serial ns B").fill("9007199255241493");
+  await lookup.fill("9007199254961993");
+  await expect(location).toContainText("Estimated tick 500");
+  async function expectCurrentMarkers() {
+    await expect(field("Tick A")).toHaveValue("59");
+    await expect(field("Serial ns A")).toHaveValue("9007199254741493");
+    await expect(field("Tick B")).toHaveValue("1059");
+    await expect(field("Serial ns B")).toHaveValue("9007199255241493");
+    await expect(field("Tick C")).toHaveValue("500");
+    await expect(field("Serial ns C")).toHaveValue("9007199254961986");
+    await expect(location).toContainText("Estimated tick 500");
+  }
+  await pickAlignment(report.replace(sha256, "b".repeat(64)));
+  await loadReport.press("Enter");
+  await expect(
+    reportPanel.getByText(en["workbench.uart.alignmentMismatch"]),
+  ).toBeVisible();
+  await expect(applyReport).toHaveCount(0);
+  await expectCurrentMarkers();
+  await pickAlignment(report);
+  await loadReport.press("Enter");
+  await expect(applyReport).toBeEnabled();
+  await expectCurrentMarkers();
+  await applyReport.focus();
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await page.screenshot({
+    path: test.info().outputPath("alignment-preview.png"),
+    animations: "disabled",
+  });
+  await applyReport.press("Enter");
+  await expect(field("Tick A")).toHaveValue("58");
+  await expect(field("Serial ns A")).toHaveValue("9007199254740993");
+  await expect(field("Tick B")).toHaveValue("1058");
+  await expect(field("Serial ns B")).toHaveValue("9007199255240993");
+  await expect(field("Tick C")).toHaveValue("500");
+  await expect(field("Serial ns C")).toHaveValue("9007199254962000");
+  await expect(check).toHaveText("Check C · observed minus estimated: +7 ns");
+  await expect(lookup).toHaveValue("");
+  await expect(location).toHaveCount(0);
+  expect(calls).toHaveLength(2);
   await field("Serial ns C").fill("9007199255240993");
   await expect(exportAlignment).toBeDisabled();
   await expect(dialog.getByText(/strictly between A and B/)).toBeVisible();
@@ -298,6 +356,28 @@ test("imports measured CSV and shows overlapping RX and TX on the same source ti
   await clockId.clear();
   await expect(field("Serial ns A")).toHaveValue("");
   await expect(field("Serial ns B")).toHaveValue("");
+  for (const edit of ["replace", "clear"]) {
+    await field("Serial ns A").fill("9007199254740993");
+    await field("Serial ns B").fill("9007199255240993");
+    await clockId.pressSequentially("host-1");
+    // C 只在 A、B 成对时可编辑。此处不可离开首次输入的时钟字段。
+    await clockId.fill(" host-1 ");
+    await expect(estimates.first()).toBeVisible();
+    if (edit === "replace") {
+      await clockId.press("ControlOrMeta+a");
+      await page.keyboard.insertText("host-2");
+    } else {
+      await clockId.clear();
+      await clockId.fill("host-1");
+    }
+    await expect(clockId).toBeFocused();
+    await expect(field("Serial ns A")).toHaveValue("");
+    await expect(field("Serial ns B")).toHaveValue("");
+    await expect(field("Serial ns C")).toHaveCount(0);
+    await expect(check).toHaveCount(0);
+    await expect(exportAlignment).toHaveCount(0);
+    await clockId.clear();
+  }
   await field("Serial ns A").fill("9007199254740993");
   await field("Serial ns B").fill("9007199255240993");
   await clockId.pressSequentially("host-1");
@@ -353,7 +433,7 @@ test("imports measured VCD and preserves alignment when paging through parity-ch
     [{ name: "TX", bit: 0 }],
     1_000_000,
   );
-  const calls = await seedMeasuredUartWorkbench(page, {
+  const { calls } = await seedMeasuredUartWorkbench(page, {
     ...capture,
     name: "hello-even.vcd",
   });
@@ -452,7 +532,7 @@ test("measure 0x55 on a selected capture before applying the rate to the offline
   const rows = ["Sample,RX"];
   for (const level of bits)
     for (let i = 0; i < 16; i++) rows.push(rows.length - 1 + "," + level);
-  const calls = await seedMeasuredUartWorkbench(page, {
+  const { calls } = await seedMeasuredUartWorkbench(page, {
     name: "sync.csv",
     captureBase64: Buffer.from(rows.join("\n")).toString("base64"),
     baudSync: true,

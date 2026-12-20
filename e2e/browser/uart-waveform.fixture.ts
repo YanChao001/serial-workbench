@@ -117,22 +117,36 @@ export async function seedMeasuredUartWorkbench(
   function saveFile(reference: ObjectRef, bytes: Buffer) {
     const fingerprint = digest(bytes);
     files.set(reference.id, { reference, bytes, fingerprint });
-    return { fileRef: reference, length: String(bytes.length), fingerprint };
+    return String(bytes.length);
   }
-  const metadata = saveFile(
+  const captureLength = saveFile(
     source,
     Buffer.from(capture.captureBase64, "base64"),
   );
+  function pickAlignment(content: string) {
+    const reference = { ...source, id: "uart-alignment-" + files.size };
+    const length = saveFile(reference, Buffer.from(content));
+    return page.evaluate(
+      (selection) => {
+        Reflect.set(window, "swbNextAlignment", selection);
+      },
+      {
+        reference,
+        length,
+        name: "uart-alignment.json",
+        mime: "application/json",
+      },
+    );
+  }
   await seedWorkbenchFixture(page, {
     sidebarCollapsed: true,
     extraActions,
     transferSource: {
       reference: source,
       name: capture.name,
-      length: metadata.length,
+      length: captureLength,
       mime: "text/plain",
     },
-    fileMetadata: { ...metadata, purpose: "read_file" },
   });
 
   await page.exposeBinding(
@@ -183,10 +197,24 @@ export async function seedMeasuredUartWorkbench(
             result: { kind: "operation", value: { operation: value } },
           };
       }
-      if (query.actionId !== "file.read") return;
+      if (query.actionId !== "file.read" && query.actionId !== "file.metadata")
+        return;
       const file = files.get(query.target.id);
       if (!file) return;
       assert.deepEqual(query.params.fileRef, file.reference);
+      if (query.actionId === "file.metadata")
+        return {
+          ok: true,
+          result: {
+            kind: "file_metadata",
+            value: {
+              fileRef: file.reference,
+              length: String(file.bytes.length),
+              fingerprint: file.fingerprint,
+              purpose: "read_file",
+            },
+          },
+        };
       const offset = Number(query.params.offset);
       const limit = Number(query.params.maxBytes);
       assert.ok(
@@ -220,7 +248,17 @@ export async function seedMeasuredUartWorkbench(
     Reflect.set(
       native,
       "invoke",
-      async (command: string, args?: { request?: RpcRequest }) => {
+      async (
+        command: string,
+        args?: { request?: RpcRequest; role?: string },
+      ) => {
+        if (command === "choose_file_resource" && args?.role === "source") {
+          const next: unknown = Reflect.get(window, "swbNextAlignment");
+          if (next) {
+            Reflect.deleteProperty(window, "swbNextAlignment");
+            return next;
+          }
+        }
         if (
           (command === "host_request" || command === "host_raw_request") &&
           args?.request
@@ -232,5 +270,5 @@ export async function seedMeasuredUartWorkbench(
       },
     );
   });
-  return calls;
+  return { calls, pickAlignment };
 }
