@@ -20,17 +20,27 @@ main {
 header {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   padding: 6px 12px;
   border-bottom: 1px solid color-mix(in srgb, CanvasText 18%, Canvas);
 }
-#stop {
+#connection:not(:empty) {
+  flex: 1 1 6rem;
+}
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
   margin-inline-start: auto;
+}
+button {
   min-height: 28px;
   font: inherit;
   font-size: 0.875rem;
 }
-#connection {
+#connection,
+#clipped {
   margin: 0;
   font-size: 0.875rem;
   color: color-mix(in srgb, CanvasText 78%, Canvas);

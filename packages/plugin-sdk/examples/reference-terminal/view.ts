@@ -8,10 +8,15 @@ import type { ViewLocale } from "@serial-workbench/plugin-sdk/web";
 const status = document.querySelector<HTMLElement>("#connection");
 const receive = document.querySelector<HTMLPreElement>("#receive");
 const stop = document.querySelector<HTMLButtonElement>("#stop");
-if (!status || !receive || !stop) throw new Error("Monitor layout is missing");
+const hold = document.querySelector<HTMLButtonElement>("#hold");
+const clipped = document.querySelector<HTMLElement>("#clipped");
+if (!status || !receive || !stop || !hold || !clipped)
+  throw new Error("Monitor layout is missing");
 
 const displayLimit = 256 * 1024;
 let displayed = 0;
+let frozen: DocumentFragment | null = null;
+let trimmed = false;
 let lineStart = true;
 let zh = false;
 let state: "connecting" | "waiting" | "receiving" | "stopped" | "disconnected" =
@@ -26,22 +31,51 @@ const deviceText = (value: string) =>
       "\\x" + character.charCodeAt(0).toString(16).padStart(2, "0"),
   );
 
-// 设备字节只进入文本节点。显示树有独立预算，Host 的录制不受裁剪影响。
+// 冻结时只更新独立的文本片段，保留可见节点、选区和滚动位置。
 function append(text: string) {
-  if (!(receive instanceof HTMLPreElement) || !text) return;
+  if (!receive || !text) return;
+  const target = frozen ?? receive;
   const atEnd =
+    !frozen &&
     receive.scrollHeight - receive.clientHeight - receive.scrollTop < 4;
-  const node = document.createTextNode(text.slice(-displayLimit));
-  receive.appendChild(node);
-  displayed += node.length;
-  while (
-    (displayed > displayLimit || receive.childNodes.length > 1024) &&
-    receive.firstChild instanceof Text
-  ) {
-    displayed -= receive.firstChild.length;
-    receive.firstChild.remove();
+  target.append(document.createTextNode(text));
+  displayed += text.length;
+  while (displayed > displayLimit && target.firstChild instanceof Text) {
+    const first = target.firstChild;
+    let count = displayed - displayLimit;
+    if (count >= first.length) {
+      displayed -= first.length;
+      first.remove();
+    } else {
+      // 截断位置不能落在一个 UTF-16 代理对中间。
+      const next = first.data.charCodeAt(count);
+      if (next >= 0xdc00 && next <= 0xdfff) count++;
+      first.deleteData(0, count);
+      displayed -= count;
+    }
+    trimmed = true;
   }
+  if (target.childNodes.length > 1024) target.normalize();
+  if (!frozen && trimmed && clipped?.hidden) clipped.hidden = false;
   if (atEnd) receive.scrollTop = receive.scrollHeight;
+}
+
+function toggleDisplay() {
+  if (!receive || !hold || !clipped) return;
+  if (!frozen) {
+    frozen = document.createDocumentFragment();
+    frozen.append(receive.textContent);
+  } else {
+    receive.replaceChildren(frozen);
+    frozen = null;
+    clipped.hidden = !trimmed;
+    receive.scrollTop = receive.scrollHeight;
+    if (stop?.disabled) {
+      receive.focus();
+      hold.disabled = true;
+    }
+  }
+  renderStatus();
 }
 
 function decode(base64: string, decoder: TextDecoder, stream = false) {
@@ -69,7 +103,20 @@ function addDisplayLine(parts: string[], text: string) {
 }
 
 function renderStatus() {
-  if (!status) return;
+  if (!status || !hold) return;
+  hold.textContent = frozen
+    ? zh
+      ? "显示最新"
+      : "Show latest"
+    : zh
+      ? "暂停显示"
+      : "Pause display";
+  if (frozen && (state === "waiting" || state === "receiving")) {
+    status.textContent = zh
+      ? "已暂停显示，仍在读取"
+      : "Display paused, still reading";
+    return;
+  }
   status.textContent = zh
     ? {
         connecting: "正在连接…",
@@ -90,6 +137,7 @@ function renderStatus() {
 function renderLocale(locale: ViewLocale) {
   zh = locale === "zh-CN";
   document.documentElement.lang = locale;
+  if (clipped) clipped.textContent = zh ? "仅显示最近数据" : "Latest data only";
   if (stop) stop.textContent = zh ? "停止读取" : "Stop reading";
   document.title = zh ? "串口监听" : "Serial Monitor";
   receive?.setAttribute("aria-label", zh ? "串口数据" : "Serial data");
@@ -98,6 +146,7 @@ function renderLocale(locale: ViewLocale) {
 
 const view = connectReadOnlyView({
   onSession() {
+    hold.disabled = false;
     stop.disabled = false;
     state = "waiting";
     renderStatus();
@@ -141,10 +190,17 @@ function finish(reason: "stopped" | "disconnected") {
     return;
   stopViewReading(view);
   state = reason;
-  if (reason === "stopped" || document.activeElement === stop) receive.focus();
+  if (
+    reason === "stopped" ||
+    document.activeElement === stop ||
+    (!frozen && document.activeElement === hold)
+  )
+    receive.focus();
+  if (hold) hold.disabled = !frozen;
   stop.disabled = true;
   renderStatus();
 }
+hold.addEventListener("click", toggleDisplay);
 stop.addEventListener("click", () => finish("stopped"));
 document.documentElement.dataset.theme = view.dark ? "dark" : "light";
 renderLocale(view.locale);
