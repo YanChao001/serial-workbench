@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import type { DashboardPage } from "@serial-workbench/contracts";
 import { DashboardView } from "./dashboard-view";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { selectPlotFrame } from "@/lib/chart-selection";
 import { notifyMessage } from "@/lib/notifications";
 import { parseHex } from "@serial-workbench/host-client";
 import { Button } from "@/components/ui/button";
@@ -502,6 +503,18 @@ export function LiveFieldChart({
                         : "h-24 w-full rounded border text-primary"
                     }
                     preserveAspectRatio="none"
+                    onClick={
+                      running
+                        ? (event) =>
+                            selectPlotFrame(
+                              event,
+                              preview.start,
+                              preview.end,
+                              (index) => show(preview.start, index),
+                            )
+                        : undefined
+                    }
+                    cursor={running ? "crosshair" : undefined}
                   >
                     <line
                       x1={cursorX}

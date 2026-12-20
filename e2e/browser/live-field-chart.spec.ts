@@ -411,9 +411,34 @@ test("live field chart rolls two million-point channels under an independent Raw
       2,
     ) + "\n",
   );
+  const cursor = chart.getByRole("slider", {
+    name: en["workbench.fieldChart.cursor"],
+  });
+  const left = count - 4096;
+  const firstVoltage = left % 32768;
+  const number = new Intl.NumberFormat("en-US");
   await chart
-    .getByRole("button", { name: "Pause chart follow", exact: true })
-    .click();
+    .getByRole("img", { name: "Live trace for voltage" })
+    .click({ position: { x: 2, y: 32 } });
+  await expect(cursor).toHaveValue(String(left));
+  await expect(cursor).toHaveAttribute(
+    "aria-valuetext",
+    `Frame ${left + 1} · voltage ${number.format(firstVoltage)} V · current ${number.format(32767 - firstVoltage)} mA`,
+  );
+  await expect(
+    chart.getByText(`Bytes [${left * width}, ${(left + 1) * width})`, {
+      exact: false,
+    }),
+  ).toBeVisible();
+  const currentPlot = chart.getByRole("img", {
+    name: "Live trace for current",
+  });
+  const widthPx = await currentPlot.evaluate((element) => element.clientWidth);
+  await currentPlot.click({ position: { x: widthPx - 2, y: 32 } });
+  await expect(cursor).toHaveValue(String(count - 1));
+  await expect(
+    chart.getByRole("button", { name: "Resume chart follow", exact: true }),
+  ).toBeEnabled();
 
   await page.evaluate((available) => {
     Reflect.get(window, "liveChartRaw").release(available);
@@ -438,9 +463,6 @@ test("live field chart rolls two million-point channels under an independent Raw
   });
 
   await page.setViewportSize({ width: 550, height: 560 });
-  const cursor = chart.getByRole("slider", {
-    name: en["workbench.fieldChart.cursor"],
-  });
   await expect(cursor).toHaveAttribute("aria-valuetext", /^Frame [\d,]+$/);
   await cursor.press("Home");
   await expect(cursor).toBeFocused();
