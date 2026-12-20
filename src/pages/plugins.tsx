@@ -146,11 +146,12 @@ function sourceLabel(key: NodePackageSourceKey, keys: NodePackageSourceKey[]) {
     : key.source;
 }
 
-type MarketInstallation =
+type MarketInstallation = { target: NodeMarketInstallParams } & (
   | { phase: "submitting" | "cancelled" }
   | { phase: "running"; operation: Operation; cancelError?: unknown }
   | { phase: "stopping"; operation: Operation }
-  | { phase: "installed"; name: string; version: string };
+  | { phase: "installed"; name: string }
+);
 
 function sameArchive(
   a: NodePackageIdentityParams,
@@ -294,7 +295,7 @@ const PluginManager = memo(function PluginManager({
   );
   const sourceUnavailable = sourceChoice !== "local" && !selectedSource;
   const blocked = busy || loading || Boolean(error);
-  const search = market.inputRef;
+  const { inputRef: search, setOpenId } = market;
   useEffect(() => {
     // 安装回执可能先于清单返回。只用当前页面刷新成功的清单判定换包。
     if (blocked || data?.entry !== location.key) return;
@@ -320,9 +321,11 @@ const PluginManager = memo(function PluginManager({
     location.key,
   ]);
   useEffect(() => {
-    if (active?.closed && active.entry === location.key)
+    if (active?.closed && active.entry === location.key) {
+      setOpenId(undefined);
       search.current?.focus();
-  }, [active, location.key, search]);
+    }
+  }, [active, location.key, search, setOpenId]);
   const listRecovery = error ? (
     <div className="mb-3 grid gap-2 text-sm">
       <p role="alert" className="wrap-anywhere text-destructive">
@@ -349,9 +352,6 @@ const PluginManager = memo(function PluginManager({
     if (!signal || signal.aborted || running.current || blocked) return;
     running.current = true;
     setBusy(true);
-    if (purpose === "marketInstall") {
-      setMarketInstallation({ phase: "submitting" });
-    }
     let submitted: LocalNodeIntent["kind"] | undefined;
     let expectedFailureKey: string | undefined;
     try {
@@ -359,12 +359,18 @@ const PluginManager = memo(function PluginManager({
       signal.throwIfAborted();
       if (!intent) return;
       submitted = intent.kind;
+      if (intent.kind === "marketInstall")
+        setMarketInstallation({ phase: "submitting", target: intent.params });
       const initial = await hostApplyNodeIntent(connection.generation, intent);
       signal.throwIfAborted();
       if (intent.kind === "marketInstall") {
         if (initial.actionId !== "node.market.install")
           throw new ContractValidationError();
-        setMarketInstallation({ phase: "running", operation: initial });
+        setMarketInstallation({
+          phase: "running",
+          operation: initial,
+          target: intent.params,
+        });
       }
       expectedFailureKey = operationFailureKey(initial);
       const completed = await waitForOperation(initial, signal);
@@ -395,8 +401,8 @@ const PluginManager = memo(function PluginManager({
             throw new ContractValidationError();
           setMarketInstallation({
             phase: "installed",
+            target: intent.params,
             name,
-            version: plugin.version,
           });
         }
         if (intent.kind !== "marketInstall") {
@@ -423,7 +429,10 @@ const PluginManager = memo(function PluginManager({
         reason instanceof HostRequestError &&
         reason.code === "CANCELLED"
       ) {
-        setMarketInstallation({ phase: "cancelled" });
+        setMarketInstallation(
+          (current) =>
+            current && { phase: "cancelled", target: current.target },
+        );
         return;
       }
       if (purpose === "marketInstall") setMarketInstallation(undefined);
@@ -510,7 +519,11 @@ const PluginManager = memo(function PluginManager({
       return;
     const operation = marketInstallation.operation;
     marketStatus.current?.focus();
-    setMarketInstallation({ phase: "stopping", operation });
+    setMarketInstallation({
+      phase: "stopping",
+      operation,
+      target: marketInstallation.target,
+    });
     try {
       const accepted = await hostCancelNodeMarketInstall(
         connection.generation,
@@ -534,7 +547,12 @@ const PluginManager = memo(function PluginManager({
       setMarketInstallation((current) =>
         current?.phase === "stopping" &&
         current.operation.operationId === operation.operationId
-          ? { phase: "running", operation, cancelError: reason }
+          ? {
+              phase: "running",
+              operation,
+              target: current.target,
+              cancelError: reason,
+            }
           : current,
       );
     }
@@ -547,7 +565,7 @@ const PluginManager = memo(function PluginManager({
           {marketInstallation.phase === "installed"
             ? t("plugins.market.installed", {
                 name: marketInstallation.name,
-                version: marketInstallation.version,
+                version: marketInstallation.target.version,
               })
             : t(
                 marketInstallation.phase === "running"
@@ -828,7 +846,14 @@ const PluginManager = memo(function PluginManager({
               installed={installed}
               sourceKeys={sources?.keys}
               blocked={blocked}
-              activity={marketActivity}
+              manageInstalled={selectPlugin}
+              activity={
+                marketInstallation && {
+                  target: marketInstallation.target,
+                  installed: marketInstallation.phase === "installed",
+                  content: marketActivity,
+                }
+              }
               install={installFromMarket}
               manageSources={() => setSourcesOpen(true)}
             />
@@ -837,9 +862,12 @@ const PluginManager = memo(function PluginManager({
       </Tabs>
 
       <Dialog
-        open={
-          tab === "installed" && Boolean(activeItem && installed && sources)
-        }
+        open={Boolean(
+          activeItem &&
+          installed &&
+          sources &&
+          (tab === "installed" || market.openId === activeItem.id),
+        )}
         onOpenChange={(open) => {
           if (!open) selectPlugin(null);
         }}

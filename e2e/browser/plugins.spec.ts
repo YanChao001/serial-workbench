@@ -400,6 +400,9 @@ test("narrow market compares conflicting archives only for the same installed ve
   await select("0.1.2");
   const warning = t("plugins.market.archiveMismatch");
   await expect(dialog.getByText(warning)).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "管理已安装插件" }),
+  ).toHaveCount(0);
   await expect(install("0.1.2")).toBeDisabled();
   await expect(install("0.1.2")).toHaveAccessibleDescription(warning);
   await expect(
@@ -426,6 +429,72 @@ test("narrow market compares conflicting archives only for the same installed ve
   expect(
     await page.evaluate(() => window.workbenchFixture.pluginIntents),
   ).toEqual([]);
+});
+
+test("narrow Chinese market opens installed details without trusting or enabling the plugin", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 410, height: 640 });
+  const { t, dialog } = await openInstalledMarket(page, "zh", {
+    version: terminalManifest.version,
+    archiveSha256,
+  });
+  const manage = dialog.getByRole("button", {
+    name: "管理已安装插件",
+    exact: true,
+  });
+  await manage.press("Enter");
+  const details = page.getByRole("dialog", { name: "Serial Monitor" });
+  await expect(
+    details.getByRole("button", { name: t("plugins.confirmExecution") }),
+  ).toBeVisible();
+  expect(
+    await details.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: info.outputPath("market-installed-zh.png") });
+  await page.keyboard.press("Escape");
+  await expect(details).toBeHidden();
+  await expect(manage).toBeFocused();
+  await expect(manage).toBeInViewport();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.pluginIntents),
+  ).toEqual([]);
+});
+
+test("uninstall from market details returns to search and preserves the result list", async ({
+  page,
+}) => {
+  const { dialog } = await openInstalledMarket(page, "en", {
+    version: terminalManifest.version,
+    archiveSha256,
+  });
+  await dialog
+    .getByRole("button", { name: "Manage installed plugin" })
+    .press("Enter");
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Uninstall" }).click();
+  await page
+    .getByRole("dialog", { name: "Uninstall" })
+    .getByRole("button", { name: "Uninstall" })
+    .press("Enter");
+  await expectUninstallClosed(page);
+  const card = page.getByRole("button", { name: /Serial Terminal Market/ });
+  await expect(card).toBeVisible();
+  await card.press("Enter");
+  await expect(
+    dialog.getByRole("button", { name: "Install 0.1.3" }),
+  ).toBeEnabled();
+  await expect(
+    dialog.getByRole("button", { name: "Manage installed plugin" }),
+  ).toHaveCount(0);
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.pluginIntents.map((intent) => intent.kind),
+    ),
+  ).toEqual(["uninstall"]);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.marketReads),
+  ).toHaveLength(1);
 });
 
 test("market distinguishes an installed archive from a blocked downgrade", async ({
@@ -555,12 +624,38 @@ test("market searches, cites ratings, binds pagination and installs the selected
     path: testInfo.outputPath("market-search-wide.png"),
   });
   await terminal.getByRole("button", { name: "Install 0.1.3" }).click();
-  await expect(
-    terminal
-      .getByRole("status")
-      .filter({ hasText: "Installed Serial Monitor 0.1.3." }),
-  ).toBeVisible();
+  const receipt = terminal
+    .getByRole("status")
+    .filter({ hasText: "Installed Serial Monitor 0.1.3." });
+  await expect(receipt).toBeVisible();
   await expect(terminal.getByText("This release is installed.")).toBeVisible();
+  const manage = terminal.getByRole("button", {
+    name: "Manage installed plugin",
+    exact: true,
+  });
+  await manage.press("Enter");
+  const details = page.getByRole("dialog", { name: "Serial Monitor" });
+  await expect(
+    details.getByRole("button", { name: "Trust this plugin" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(details).toBeHidden();
+  await expect(manage).toBeFocused();
+  await expect(versions).toHaveText("0.1.3");
+  await versions.press("Enter");
+  await page.getByRole("option", { name: "0.1.2", exact: true }).press("Enter");
+  await expect(versions).toHaveText("0.1.2");
+  await expect(manage).toHaveCount(0);
+  await expect(receipt).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(terminal).toBeHidden();
+  await expect(input).toHaveValue(" terminal ");
+  await expect(
+    market.getByRole("button", { name: /Additional Terminal/ }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.marketReads),
+  ).toHaveLength(2);
   expect(
     await page.evaluate(() => window.workbenchFixture.pluginIntents),
   ).toEqual([
@@ -626,6 +721,19 @@ test("narrow Chinese market waits for the original download to cancel", async ({
   await details.getByRole("button", { name: "安装 0.1.3" }).click();
 
   const cancel = details.getByRole("button", { name: "取消安装" });
+  await expect(cancel).toBeEnabled();
+  const versions = details.getByRole("combobox", { name: "可用版本" });
+  await versions.press("Enter");
+  await page.getByRole("option", { name: "0.1.2", exact: true }).press("Enter");
+  await expect(cancel).toHaveCount(0);
+  await expect(
+    details.getByRole("button", { name: "安装 0.1.2" }),
+  ).toBeDisabled();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.marketCancels),
+  ).toEqual([]);
+  await versions.press("Enter");
+  await page.getByRole("option", { name: "0.1.3", exact: true }).press("Enter");
   await cancel.click();
   await expect(cancel).toBeDisabled();
   await expect(details.getByText("正在等待安装停止…")).toBeFocused();

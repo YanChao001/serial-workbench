@@ -14,6 +14,7 @@ import {
 import type {
   NodeMarketInstallParams,
   NodeMarketPackage,
+  NodePackageIdentityParams,
   NodePackageListResult,
   NodePackageSourceKey,
 } from "@serial-workbench/contracts";
@@ -42,20 +43,29 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
+type InstalledDetails = {
+  manageInstalled: (plugin: NodePackageIdentityParams) => void;
+  activity?: {
+    target: NodeMarketInstallParams;
+    installed: boolean;
+    content: ReactNode;
+  };
+};
+
 export function PluginMarket({
   market,
   installed,
   sourceKeys,
   blocked,
   activity,
+  manageInstalled,
   install,
   manageSources,
-}: {
+}: InstalledDetails & {
   market: ReturnType<typeof usePluginMarketSearch>;
   installed: NodePackageListResult | undefined;
   sourceKeys: readonly NodePackageSourceKey[] | undefined;
   blocked: boolean;
-  activity: ReactNode;
   install: (params: NodeMarketInstallParams) => void;
   manageSources: () => void;
 }) {
@@ -156,6 +166,8 @@ export function PluginMarket({
                 key={page.catalogDigest + ":" + selected.id}
                 item={selected}
                 installed={installedById.get(selected.id)}
+                manageInstalled={manageInstalled}
+                activity={activity}
                 sourceKeys={sourceKeys}
                 blocked={blocked || !installed || loading}
                 install={(release) =>
@@ -171,7 +183,6 @@ export function PluginMarket({
                   manageSources();
                 }}
               />
-              {activity}
             </div>
           </DialogContent>
         ) : null}
@@ -181,13 +192,15 @@ export function PluginMarket({
 }
 
 function MarketPackageDetails({
+  activity,
+  manageInstalled,
   item,
   installed,
   sourceKeys,
   blocked,
   install,
   manageSources,
-}: {
+}: InstalledDetails & {
   item: NodeMarketPackage;
   installed: NodePackageListResult["packages"][number] | undefined;
   sourceKeys: readonly NodePackageSourceKey[] | undefined;
@@ -210,15 +223,16 @@ function MarketPackageDetails({
         source.keyId === release.source.keyId &&
         source.publicKeySha256 === release.source.publicKeySha256,
     );
-  const alreadyInstalled = Boolean(
-    release && installed?.archiveSha256 === release.archiveSha256,
-  );
+  const installedRelease =
+    release && installed?.archiveSha256 === release.archiveSha256
+      ? installed
+      : undefined;
   const order =
     release && installed?.version
       ? compareMarketVersions(release.version, installed.version)
       : undefined;
-  const mismatch = !alreadyInstalled && order === 0;
-  const reason = alreadyInstalled
+  const mismatch = !installedRelease && order === 0;
+  const reason = installedRelease
     ? t("plugins.market.installedArchive")
     : mismatch
       ? t("plugins.market.archiveMismatch")
@@ -310,6 +324,16 @@ function MarketPackageDetails({
           >
             {reason}
           </p>
+          {installedRelease && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={blocked}
+              onClick={() => manageInstalled(installedRelease)}
+            >
+              {t("plugins.market.manageInstalled")}
+            </Button>
+          )}
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
             <span className="wrap-anywhere">
               {t("plugins.market.publisher", { source: release.source.source })}
@@ -354,6 +378,12 @@ function MarketPackageDetails({
               </Button>
             </div>
           ) : null}
+          {activity?.target.packageId === item.id &&
+          activity.target.version === release.version &&
+          activity.target.archiveSha256 === release.archiveSha256 &&
+          (!activity.installed || installedRelease)
+            ? activity.content
+            : null}
         </>
       ) : null}
     </div>

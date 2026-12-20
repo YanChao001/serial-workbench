@@ -44,6 +44,7 @@ export const en = {
   "plugins.market.installedDigest": "Installed archive SHA-256",
   "plugins.market.upgradeRequired":
     "This version is older than the installed version. Select a newer version to upgrade.",
+  "plugins.market.manageInstalled": "Manage installed plugin",
   "plugins.market.installedArchive": "This release is installed.",
   "plugins.market.publisher": "Publisher: {source}",
   "plugins.market.verifyPublisher": "Verify publisher",
