@@ -15,9 +15,9 @@ Vite 将打入前端的依赖名、版本、许可标识和原文写入 `third-p
 
 安装专项在 Debian 安装后、macOS 从 DMG 复制后和 Windows NSIS 暂存后核对材料。下载 `desktop-notices.json`，将 `source`、`target`、`installerSha256` 与同一候选的提交、平台和安装包摘要比对，逐项查看 `files`。其中 `browser-workbench/third-party/frontend-licenses.json` 的预期摘要取自同次构建的 `dist`。Windows 跨机工具也复核该副本。Windows 的 `nsis-staged` 只覆盖暂存。检查由 runner 在隔离安装步骤之外执行，不能证明应用离线运行。
 
-候选 `c1b3f060` 的[Linux x64](https://github.com/YanChao001/serial-workbench/actions/runs/50150862648)、[Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/50150872025)、[Mac Intel](https://github.com/YanChao001/serial-workbench/actions/runs/50150881653)、[Windows x64](https://github.com/YanChao001/serial-workbench/actions/runs/50150891071)均通过。逐目标核对了 19 份许可材料和安装包摘要，每个目标另通过 8 项参考测试。Windows 断网实装、正式签名和最终发行包仍待验。
+**2026-12-20 安装预检。** 同一候选 `0b64d55a` 的 [Linux x64](https://github.com/YanChao001/serial-workbench/actions/runs/50573267858)、[Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/50573275763)、[Intel Mac](https://github.com/YanChao001/serial-workbench/actions/runs/50573279450) 和 [Windows x64 暂存](https://github.com/YanChao001/serial-workbench/actions/runs/50573271961)均通过。各自的安装包摘要与对应收据相符，四份清单的 20 个路径和文件摘要逐项一致。新增的前端清单 SHA-256 均为 `90e7b7e8493d4820ef94b4e9292758b95377ef2d47b83348e9befbbfeffb2295`，与本地 166 项清单一致。[四类扩展](./extensions.md#四类扩展验收auto-13)另记测试结果。
 
-**2026-12-20 Windows 构建。** [集成候选 #1106](https://github.com/YanChao001/serial-workbench/pull/1106) 的桌面和预览各有 166 个前端依赖，清单 SHA-256 均为 `90e7b7e8493d4820ef94b4e9292758b95377ef2d47b83348e9befbbfeffb2295`，两份前端检查均无异常。此前 [#1073](https://github.com/YanChao001/serial-workbench/pull/1073) 已用临时副本验证 20 份材料和清单改动检测。上轮四平台核对的 19 份材料未包含新增清单，仍须对同次安装候选复验。
+[许可查阅入口 #1148](https://github.com/YanChao001/serial-workbench/pull/1148) 晚于该候选，已在本机验证桌面与预览构建的清单一致，在浏览器验证离线查阅。后续用正式安装包复核清单与查阅入口。
 
 **2026-12-18 Windows 调试目录。** `src-tauri/target/debug` 的 11 份桌面材料和 8 份内嵌工作台材料摘要一致。改用仅含前端产物的 `dist` 作桌面目录时报告缺少 12 份材料，退出码为 1。正式安装包另验。
 
@@ -49,7 +49,7 @@ Windows T14 同卷套件切换的软件专项用 `cargo test --locked -p serial-
 
 安装协调进程先验证两套产物的完整摘要并记录操作 ID 和安装路径，经本机 Rust 接口 `InstallSwitch::open` 持有实例锁并核对旧 Host 退出，再调用 `replace`。重启后用同一操作 ID 和安装路径调用 `recover`。调用方负责在换入前排除其他程序写入安装目录，并在启动任何产品进程前完成恢复。当前用户版 NSIS 的暂存入口只接受同一条 `/S /SWB-STAGE` 参数组合，套件写入安装器自身的 `.swb-stage-<operation>` 目录。启动前该目录仅含协调进程已验签的安装器。实际接入须等待安装器退出，收回该份安装器副本并验证剩余目录摘要，再执行套件切换，覆盖注册表与快捷方式的提交和回滚。用两个真实安装包验证进程监督、锁交接和终态。
 
-NSIS 暂存预检在[手动 CI](../../.github/workflows/ci.yml)选择 `runtime_preflight=true`、`runtime_preflight_target=x86_64-pc-windows-msvc` 和 `runtime_preflight_suite=windows-nsis-stage`。隔离 runner 编译候选 NSIS，用相同工具链运行 `pnpm test:installer --interactive`。暂存夹具调用生产初始化函数，检查空操作目录写入、已有文件保护和错误目录名拒绝。实际安装器用一次性密钥签名，验证工具在调用暂存入口前拒绝常规签名、版本不符与内容篡改。成功后核对签名安装器副本已收回、Host/CLI/MCP 与 Node 的固定摘要，以及安装相关注册表项的前后状态。核对摘要后，从暂存目录启动 Host，运行六个签名参考包和随包分帧器的八项测试。终端、主题、BLE 模拟器和分帧直接连接暂存版 Host，其他用例复用暂存的运行时和客户端。检查 `installed-reference.log` 中八项均通过，复核安装注册表和原目录未变。[候选 0f0d2e58](https://github.com/YanChao001/serial-workbench/actions/runs/50111336288) 从含中文和空格的新目录运行八项，均通过，注册表未变。下载后核对清单与独立日志摘要、14 个文件和候选提交。提取的 WebView2 安装程序版本为 `1.3.327.23`，大小为 295,406,344 字节。两份记录的 NSIS 摘要一致。
+NSIS 暂存预检在[手动 CI](../../.github/workflows/ci.yml)选择 `runtime_preflight=true`、`runtime_preflight_target=x86_64-pc-windows-msvc` 和 `runtime_preflight_suite=windows-nsis-stage`。隔离 runner 编译候选 NSIS，用相同工具链运行 `pnpm test:installer --interactive`。暂存夹具调用生产初始化函数，检查空操作目录写入、已有文件保护和错误目录名拒绝。实际安装器用一次性密钥签名，验证工具在调用暂存入口前拒绝常规签名、版本不符与内容篡改。成功后核对签名安装器副本已收回、Host/CLI/MCP 与 Node 的固定摘要，以及安装相关注册表项的前后状态。核对摘要后，从暂存目录启动 Host，运行六个签名参考包和随包分帧器的八项测试。终端、主题、BLE 模拟器和分帧直接连接暂存版 Host，其他用例复用暂存的运行时和客户端。检查 `installed-reference.log` 中八项均通过，复核安装注册表和原目录未变。
 
 暂存专项使用 `src-tauri/tauri.offline.conf.json`，从同一 NSIS 提取 WebView2 完整安装程序，核对 Microsoft 签名并保留 `webview2.json` 中的版本、大小和两项 SHA-256。暂存测试用当前提交、组件清单目标和实际安装器摘要核对提取记录，在 `installer-layout.log` 中一并输出 `webviewInstallerVersion` 和 `webviewInstallerSha256`。这里记录的是安装程序版本，安装后的运行时版本须在实装时另查。预检保留网络，未执行正式安装。`installer-layout.log` 保留全套件、安装器、桌面程序、卸载器和各组件的摘要。正式签名、持锁换入、回滚与两个版本的实际升级各自验证。
 
@@ -97,7 +97,7 @@ if ((Get-FileHash -LiteralPath $runner -ErrorAction Stop).Hash -ne $record.files
 if ($LASTEXITCODE -ne 0) { throw 'reference tests' }
 ```
 
-[Windows 暂存候选 `8115e9ac`](https://github.com/YanChao001/serial-workbench/actions/runs/50185332757) 的 19 份许可摘要一致，8 项参考测试实跑通过。下载产物后复核两份收据的候选、安装包与清单摘要一致，清单及 1,891 字节 MDF4 实物的 SHA-256 与收据相符。暂存环境允许联网，断网实装仍待验。
+[Windows 暂存候选 `0b64d55a`](https://github.com/YanChao001/serial-workbench/actions/runs/50573271961) 通过 8 项参考测试。下载后复核 `manifest.json` 与日志及两份结果收据的摘要一致，清单内 15 份文件、20 份许可材料和 1,891 字节 MDF4 文件均与对应收据相符。暂存目录与跨机材料中的 `webview2.json` 一致，内嵌安装程序为 `1.3.327.25`，大小 295,136,992 字节。暂存保留网络，全新 Windows 断网实装仍待验。
 
 运行前工具按清单逐项复核目标目录的桌面和工作台许可文件，缺失或内容变化时不启动测试。核对结果目录的 `verified-notices.json` 与本轮候选、安装包及清单摘要一致。此文件只证明许可副本一致。测试进程正常退出后，工具还要核对八项全部通过、主题恢复、分帧恢复至三帧 16 字节、BLE 隔离回环 41 字节、MDF4 实际长度与摘要。全部相符才写入 `verified-references.json`，其中的候选、安装包和清单摘要应与许可收据一致。`webviewInstallerVersion` 和 `webviewInstallerSha256` 来自同一 NSIS 的 `webview2.json`，记录内嵌安装程序。安装后的 WebView2 运行时版本另从目标机读取。暂存作业将两份收据和 `native-roundtrip.mf4` 存入 `results/`。仅在结果目录改写收据副本的归档路径。暂存 CI 使用同一入口验证搬运，保留网络，不计作断网实装。
 
