@@ -1,11 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type FormEvent,
-} from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { HostRequestError } from "@serial-workbench/host-client";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -13,7 +6,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { Target } from "@serial-workbench/contracts";
 import { useHost } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
-import { useUnsavedWork } from "@/providers/unsaved-work";
+import { useAnalysisDrafts } from "./analysis-drafts";
 import { capturedXyInput, type CapturedXyPair } from "@/lib/xy-capture";
 import { useXyCapture } from "@/providers/xy-capture-context";
 import { PluginNotice } from "./plugin-error";
@@ -76,11 +69,9 @@ function XyAnalysis({
   const capture = useXyCapture();
   const axes = capture?.axes;
   const captured = axes?.x && axes.y ? { x: axes.x, y: axes.y } : undefined;
-  const [loaded, setLoaded] = useState<CapturedXyPair>();
-  const sourceCurrent =
-    !loaded || (loaded.x === axes?.x && loaded.y === axes?.y);
+  const { value, set } = useAnalysisDrafts().xy;
+  const { input, example, loaded } = value;
   const id = useId();
-  const [input, setInput] = useState("");
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const pending = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
@@ -90,36 +81,11 @@ function XyAnalysis({
     result: XyReport;
     captured?: CapturedXyPair;
   }>();
-  const [example, setExample] = useState(false);
   useEffect(() => () => pending.current?.abort(), []);
-
-  const discard = useCallback(() => {
-    const owner = pending.current;
-    pending.current = null;
-    owner?.abort();
-    setBusy(false);
-    setInput("");
-    setLoaded(undefined);
-    setInvalid(false);
-    setProblem(null);
-    setReport(undefined);
-    setExample(false);
-  }, []);
-
-  useEffect(() => {
-    if (!sourceCurrent) discard();
-  }, [discard, sourceCurrent]);
-
-  useUnsavedWork({
-    id,
-    label: t("plugins.xy.title"),
-    dirty: sourceCurrent && Boolean(input.trim()) && !example,
-    discard,
-  });
 
   async function analyze(event: FormEvent) {
     event.preventDefault();
-    if (pending.current || !sourceCurrent) return;
+    if (pending.current) return;
     const params = parseXyInput(input);
     if (!params) {
       setInvalid(true);
@@ -187,11 +153,10 @@ function XyAnalysis({
           aria-describedby={
             id + "-help" + (invalid ? " " + id + "-invalid" : "")
           }
-          value={sourceCurrent ? input : ""}
+          value={input}
           disabled={busy}
           onChange={(event) => {
-            setInput(event.target.value);
-            setExample(false);
+            set({ ...value, input: event.target.value, example: false });
             setProblem(null);
             setReport(undefined);
             setInvalid(false);
@@ -203,11 +168,7 @@ function XyAnalysis({
           </p>
         ) : null}
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="submit"
-            size="sm"
-            disabled={busy || !sourceCurrent || !input.trim()}
-          >
+          <Button type="submit" size="sm" disabled={busy || !input.trim()}>
             {t("plugins.xy.run")}
           </Button>
           <Button
@@ -216,9 +177,7 @@ function XyAnalysis({
             variant="outline"
             disabled={busy || (Boolean(input.trim()) && !example)}
             onClick={() => {
-              setInput(lissajousExample());
-              setLoaded(undefined);
-              setExample(true);
+              set({ input: lissajousExample(), example: true });
               setInvalid(false);
               setProblem(null);
               setReport(undefined);
@@ -233,9 +192,11 @@ function XyAnalysis({
               variant="outline"
               disabled={busy || (Boolean(input.trim()) && !example)}
               onClick={() => {
-                setInput(JSON.stringify(capturedXyInput(captured), null, 2));
-                setLoaded(captured);
-                setExample(false);
+                set({
+                  input: JSON.stringify(capturedXyInput(captured), null, 2),
+                  loaded: captured,
+                  example: false,
+                });
                 setInvalid(false);
                 setProblem(null);
                 setReport(undefined);
@@ -255,14 +216,14 @@ function XyAnalysis({
             {t("plugins.xy.capturedNote")}
           </p>
         ) : null}
-        {sourceCurrent && loaded && loaded.x.clockKey !== loaded.y.clockKey ? (
+        {loaded && loaded.x.clockKey !== loaded.y.clockKey ? (
           <p className="text-muted-foreground">
             {t("plugins.xy.capturedAnchors")}
           </p>
         ) : null}
       </form>
       <PluginNotice error={problem} message="plugins.xy.failed" />
-      {sourceCurrent && report ? (
+      {report ? (
         <XyAnalysisResult report={report.result} captured={report.captured} />
       ) : null}
     </section>

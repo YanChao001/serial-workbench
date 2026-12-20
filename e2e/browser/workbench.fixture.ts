@@ -147,6 +147,7 @@ type FixtureExtensionReply =
           | "extension"
           | "lan_recordings"
           | "node_packages"
+          | "node_package_runtime"
           | "node_package_sources";
       }
     >

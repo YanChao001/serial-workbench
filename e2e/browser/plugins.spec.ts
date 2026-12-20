@@ -12,6 +12,7 @@ import { hostRetry, listRetry } from "../plugin-recovery-locators";
 import { checkChartSelection } from "./chart-selection";
 import type {
   NodePackageInstallation,
+  NodePackageRuntimeStatus,
   NodePackageSourceKey,
 } from "@serial-workbench/contracts";
 import automationManifest from "../../packages/plugin-sdk/examples/reference-automation/builtin-manifest.json" with { type: "json" };
@@ -1950,6 +1951,223 @@ async function expectAnalysisLayout(
   ).toBe(true);
 }
 
+const xyFileRef = {
+  kind: "plugin_result",
+  id: "aligned-xy-report",
+  hostId: "workbench-gui-host",
+};
+
+function xyReportFile(value: unknown) {
+  const bytes = Buffer.from(JSON.stringify(value));
+  return {
+    fileRef: xyFileRef,
+    offset: "0",
+    nextOffset: String(bytes.length),
+    totalBytes: String(bytes.length),
+    bytesBase64: bytes.toString("base64"),
+    atEnd: true,
+    fingerprint: createHash("sha256").update(bytes).digest("hex"),
+  };
+}
+
+async function seedStatistics(page: Page) {
+  const plugin = statisticsPlugin();
+  const { manifest, archiveSha256 } = plugin.installation;
+  const { id, version } = manifest;
+  const action = manifest.contributes.actions.find(
+    (item) => item.actionId === "swb.reference.statistics.alignXY",
+  );
+  if (!action) throw new Error("Missing professional XY action");
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    plugin,
+    framing: {
+      action,
+      additionalActions: manifest.contributes.actions.filter(
+        (item) => item !== action,
+      ),
+      page: xyReportFile(null),
+      dependencies: [{ id, version, digest: archiveSha256 }],
+    },
+  });
+  return { id, archiveSha256, action };
+}
+
+test("hidden statistics drafts warn before leaving and are cleared on uninstall", async ({
+  page,
+}) => {
+  await seedStatistics(page);
+  await page.goto("./#/plugins");
+  const card = page.getByRole("button", {
+    name: /Sample Window Statistics and XY Alignment.*Enabled/,
+  });
+  await card.click();
+  const input = page.getByRole("textbox", { name: "Analysis input (JSON)" });
+  await input.fill("unfinished");
+  await page.keyboard.press("Escape");
+  const warns = () =>
+    page.evaluate(
+      () =>
+        !window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+    );
+  await page.locator('a[href="#/"]').click();
+  await expect(card).toBeHidden();
+  await expect.poll(warns).toBe(true);
+  await page.locator('a[href="#/plugins"]').click();
+  await card.click();
+  await expect(input).toHaveValue("unfinished");
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Uninstall" }).click();
+  await page
+    .getByRole("dialog", { name: "Uninstall" })
+    .getByRole("button", { name: "Uninstall" })
+    .press("Enter");
+  await expectUninstallClosed(page);
+  await expect.poll(warns).toBe(false);
+  await page.evaluate(() =>
+    window.workbenchFixture.reinstallPluginExternally(),
+  );
+  await card.click();
+  await expect(input).toHaveValue("");
+});
+
+test("statistics drafts survive details closure and explicit runtime recovery", async ({
+  page,
+}) => {
+  const { id, archiveSha256, action } = await seedStatistics(page);
+  await page.goto("./#/plugins");
+  const t = createTranslator(getLocale("en").messages);
+  const card = page.getByRole("button", {
+    name: /Sample Window Statistics and XY Alignment.*Enabled/,
+  });
+  await card.click();
+  const dialog = page.getByRole("dialog");
+  const panels = ["xy", "windows", "spectrum"] as const;
+  const drafts = { xy: "", windows: "", spectrum: "" };
+  const length = dialog.getByRole("textbox", {
+    name: t("plugins.windows.length"),
+  });
+  const step = dialog.getByRole("textbox", { name: t("plugins.windows.step") });
+  async function checkDrafts(initialize = false) {
+    for (const key of panels) {
+      const name = t(`plugins.${key}.title`);
+      const panel = dialog.getByRole("region", { name, exact: true });
+      if (key !== "xy") {
+        const summary = dialog.locator("summary").filter({ hasText: name });
+        await expect(summary).toBeVisible();
+        if (!(await panel.isVisible())) await summary.press("Enter");
+      }
+      const input = panel.getByRole("textbox", {
+        name: t(`plugins.${key}.input`),
+      });
+      if (initialize) {
+        await panel
+          .getByRole("button", { name: t(`plugins.${key}.example`) })
+          .click();
+        const example = await input.inputValue();
+        drafts[key] =
+          key === "xy"
+            ? example.replace('"sine"', '"sensor-x"')
+            : example.replace('"V"', key === "windows" ? '"mV"' : '"A"');
+        expect(drafts[key]).not.toBe(example);
+        await input.fill(drafts[key]);
+      }
+      await expect(input).toHaveValue(drafts[key]);
+    }
+    if (initialize) {
+      await length.fill("4");
+      await step.fill("2");
+    }
+    await expect(length).toHaveValue("4");
+    await expect(step).toHaveValue("2");
+  }
+  await checkDrafts(true);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await card.click();
+  await checkDrafts();
+
+  const report = alignXY(JSON.parse(drafts.xy), new AbortController().signal);
+  await page.evaluate(
+    (file) => window.workbenchFixture.setFramingResult(file),
+    xyReportFile(report),
+  );
+  await dialog.getByRole("button", { name: t("plugins.xy.run") }).click();
+  const result = dialog.getByRole("region", { name: t("plugins.xy.result") });
+  await expect(result).toBeVisible();
+  const privateMessage = "private-runtime-path-sentinel";
+  const runtime = (
+    status: Pick<
+      NodePackageRuntimeStatus,
+      "id" | "archiveSha256" | "phase" | "generation"
+    > & {
+      error?: {
+        code: "NODE_RUNTIME_MISSING";
+        message: string;
+        retryable: false;
+      };
+    },
+  ) =>
+    page.evaluate(
+      (value) =>
+        window.workbenchFixture.setExtensionQueryReply(
+          "node.packages.runtime",
+          {
+            kind: "node_package_runtime",
+            value,
+          },
+        ),
+      status,
+    );
+  await runtime({
+    id,
+    archiveSha256,
+    phase: "failed",
+    generation: "1",
+    error: {
+      code: "NODE_RUNTIME_MISSING",
+      message: privateMessage,
+      retryable: false,
+    },
+  });
+  await dialog.getByRole("button", { name: t("plugins.moreActions") }).click();
+  await page
+    .getByRole("menuitem", { name: t("plugins.refreshDetails") })
+    .click();
+  const restart = dialog.getByRole("button", {
+    name: t("plugins.retryActivation"),
+  });
+  await expect(restart).toBeEnabled();
+  await expect(dialog.getByText(t("plugins.runtimeMissing"))).toBeVisible();
+  await expect(page.locator("body")).not.toContainText(privateMessage);
+  await expect(result).toHaveCount(0);
+  const intents = () =>
+    page.evaluate(() => window.workbenchFixture.pluginIntents);
+  expect(await intents()).toEqual([]);
+  await runtime({ id, archiveSha256, phase: "active", generation: "2" });
+  await restart.press("Enter");
+  await expect(restart).toHaveCount(0);
+  await checkDrafts();
+  await expect(result).toHaveCount(0);
+  await expect(dialog.getByText(t("plugins.runtimeMissing"))).toHaveCount(0);
+  expect(await intents()).toEqual([
+    {
+      kind: "setEnabled",
+      expectedRevision: "1",
+      params: { id, archiveSha256, enabled: true },
+    },
+  ]);
+  expect(
+    await page.evaluate(
+      (id) =>
+        window.workbenchFixture.invocations
+          .filter((call) => call.actionId.startsWith(id + "."))
+          .map((call) => call.actionId),
+      id,
+    ),
+  ).toEqual([action.actionId]);
+});
+
 test("professional XY displays the verified result and inspects calibrated sample origins", async ({
   page,
 }, testInfo) => {
@@ -1974,23 +2192,6 @@ test("professional XY displays the verified result and inspects calibrated sampl
     keyId: source.keyId,
     publicKeySha256,
   };
-  const fileRef = {
-    kind: "plugin_result",
-    id: "aligned-xy-report",
-    hostId: "workbench-gui-host",
-  };
-  const reportFile = (value: unknown) => {
-    const bytes = Buffer.from(JSON.stringify(value));
-    return {
-      fileRef,
-      offset: "0",
-      nextOffset: String(bytes.length),
-      totalBytes: String(bytes.length),
-      bytesBase64: bytes.toString("base64"),
-      atEnd: true,
-      fingerprint: createHash("sha256").update(bytes).digest("hex"),
-    };
-  };
   await seedWorkbenchFixture(page, {
     language: "en",
     theme: "light",
@@ -2012,7 +2213,7 @@ test("professional XY displays the verified result and inspects calibrated sampl
     },
     framing: {
       action,
-      page: reportFile(null),
+      page: xyReportFile(null),
       dependencies: [
         { id: stats.id, version: stats.version, digest: archiveSha256 },
       ],
@@ -2031,7 +2232,7 @@ test("professional XY displays the verified result and inspects calibrated sampl
   const report = alignXY(example, new AbortController().signal);
   await page.evaluate(
     (result) => window.workbenchFixture.setFramingResult(result),
-    reportFile(report),
+    xyReportFile(report),
   );
   await panel.getByRole("button", { name: "Align channels" }).click();
   const result = panel.getByRole("region", { name: "Alignment result" });
@@ -2084,7 +2285,7 @@ test("professional XY displays the verified result and inspects calibrated sampl
   await expect(sample).toHaveValue("9");
   await expect(result.getByText(/X #9.*58000 ns/)).toBeVisible();
 
-  const corrupt = { ...reportFile(report), fingerprint: "0".repeat(64) };
+  const corrupt = { ...xyReportFile(report), fingerprint: "0".repeat(64) };
   await page.evaluate(
     (value) => window.workbenchFixture.setFramingResult(value),
     corrupt,
@@ -2109,7 +2310,7 @@ test("professional XY displays the verified result and inspects calibrated sampl
   );
   expect(calls).toHaveLength(2);
   expect(calls[0]).toMatchObject({
-    target: { kind: "host", id: fileRef.hostId },
+    target: { kind: "host", id: xyFileRef.hostId },
     params: example,
   });
 });

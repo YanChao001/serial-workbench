@@ -8,7 +8,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { parseU64 } from "@/lib/u64";
 import { useHost } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
-import { useUnsavedWork } from "@/providers/unsaved-work";
+import {
+  customSamples,
+  exampleText,
+  type Options,
+  useAnalysisDrafts,
+} from "./analysis-drafts";
 import { parseAnalysisInput, readAnalysisReport } from "./analysis-report";
 import { PluginNotice } from "./plugin-error";
 import {
@@ -19,34 +24,6 @@ import {
 import { WindowsResult } from "./windows-result";
 
 const maxInputLength = 524288;
-const example = {
-  firstPosition: "5",
-  expectedSlots: 4,
-  unit: "V",
-  samples: [
-    { position: "5", value: "1.25" },
-    { position: "7", value: 2 },
-  ],
-};
-const exampleText = JSON.stringify(example, null, 2);
-type Options = {
-  kind: "count" | "time";
-  length: string;
-  step: string;
-  clockId: string;
-  originMonoNs: string;
-  periodNs: string;
-};
-
-const defaults: Options = {
-  kind: "count",
-  length: "2",
-  step: "1",
-  clockId: "",
-  originMonoNs: "",
-  periodNs: "",
-};
-
 type OptionField = Exclude<keyof Options, "kind">;
 type Props = { target: Target; archiveSha256: string };
 
@@ -57,10 +34,8 @@ function WindowStatistics({ target, archiveSha256 }: Props) {
   const editor = useRef<HTMLTextAreaElement>(null);
   const optionsForm = useRef<HTMLFieldSetElement>(null);
   const pending = useRef<AbortController | null>(null);
-  const [text, setText] = useState("");
-  const [options, setOptions] = useState(defaults);
-  const [editedOptions, setEditedOptions] = useState(false);
-  const hasCustomSamples = Boolean(text.trim()) && text !== exampleText;
+  const { value, set } = useAnalysisDrafts().windows;
+  const { text, options } = value;
   const [busy, setBusy] = useState(false);
   const [inputIssue, setInputIssue] = useState<"input" | OptionField>();
   const [error, setError] = useState<unknown>();
@@ -76,24 +51,12 @@ function WindowStatistics({ target, archiveSha256 }: Props) {
 
   function replaceOptions(change: Partial<Options>) {
     clearReport();
-    setEditedOptions(true);
-    setOptions((current) => ({ ...current, ...change }));
+    set((current) => ({
+      ...current,
+      editedOptions: true,
+      options: { ...current.options, ...change },
+    }));
   }
-
-  useUnsavedWork({
-    id,
-    label: t("plugins.windows.title"),
-    dirty: hasCustomSamples || editedOptions,
-    discard: () => {
-      pending.current?.abort();
-      pending.current = null;
-      setBusy(false);
-      setText("");
-      setOptions(defaults);
-      setEditedOptions(false);
-      clearReport();
-    },
-  });
 
   async function calculate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -196,10 +159,10 @@ function WindowStatistics({ target, archiveSha256 }: Props) {
                   size="sm"
                   variant="outline"
                   type="button"
-                  disabled={busy || hasCustomSamples}
+                  disabled={busy || customSamples(text)}
                   onClick={() => {
                     clearReport();
-                    setText(exampleText);
+                    set({ ...value, text: exampleText });
                   }}
                 >
                   {t("plugins.windows.example")}
@@ -223,7 +186,7 @@ function WindowStatistics({ target, archiveSha256 }: Props) {
                   (inputIssue === "input" ? " " + id + "-samples-issue" : "")
                 }
                 onChange={(event) => {
-                  setText(event.currentTarget.value);
+                  set({ ...value, text: event.currentTarget.value });
                   clearReport();
                 }}
               />

@@ -24,7 +24,8 @@ import type { HostConnection } from "@/lib/host-client";
 import type { LocalNodeIntent } from "@/lib/tauri";
 import { PluginMaterials } from "./plugin-materials";
 import { PermissionDetails } from "./permission-details";
-import { PluginNotice } from "./plugin-error";
+import { useAnalysisDrafts } from "./analysis-drafts";
+import { PluginNotice, pluginErrorText } from "./plugin-error";
 import { pluginDescription, pluginName } from "./plugin-card";
 import { PluginViewLauncher } from "./plugin-view-launcher";
 import { alignXyAction, statisticsPackage } from "./xy-analysis-model";
@@ -100,6 +101,7 @@ export function PackageDetails({
   confirm: (confirmation: Confirmation) => void;
 }) {
   const { t, language } = useI18n();
+  const drafts = useAnalysisDrafts();
   const { id, archiveSha256, enabled, executionApproved } = summary;
   const lifetime = useRef<AbortController | null>(null);
   useEffect(() => {
@@ -234,7 +236,9 @@ export function PackageDetails({
       ) : null}
       {status ? (
         <p role="status" className="text-sm text-muted-foreground">
-          {t(status)}
+          {status === "plugins.failed"
+            ? pluginErrorText(runtime?.error, status, t)
+            : t(status)}
         </p>
       ) : null}
       <PluginNotice error={error} />
@@ -334,6 +338,7 @@ export function PackageDetails({
             <WindowStatistics
               key={JSON.stringify([
                 windowsAction,
+                drafts.windows.epoch,
                 archiveSha256,
                 runtime.generation,
               ])}
@@ -349,6 +354,7 @@ export function PackageDetails({
             <XyAnalysis
               key={JSON.stringify([
                 alignXyAction,
+                drafts.xy.epoch,
                 archiveSha256,
                 runtime.generation,
               ])}
@@ -364,6 +370,7 @@ export function PackageDetails({
             <SpectrumAnalysis
               key={JSON.stringify([
                 spectrumAction,
+                drafts.spectrum.epoch,
                 archiveSha256,
                 runtime.generation,
               ])}
