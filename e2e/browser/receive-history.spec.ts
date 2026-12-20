@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 import { writeFile } from "node:fs/promises";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { auditAccessibility } from "./accessibility";
 import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { replaceRawReader, seedWorkbenchFixture } from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
@@ -3104,6 +3105,7 @@ test.describe("compact keyboard search", () => {
           )
           .toBeLessThanOrEqual(1);
       }
+      await auditAccessibility(page, info, "receive-search");
       await page.screenshot({
         path: info.outputPath("search.png"),
         animations: "disabled",

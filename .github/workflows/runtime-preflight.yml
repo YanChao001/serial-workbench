@@ -394,6 +394,13 @@ jobs:
             e2e/browser/workbench-startup.spec.ts e2e/browser/connection-sequence.spec.ts \
             e2e/browser/missing-port-guide.spec.ts e2e/browser/connection-notice.spec.ts e2e/browser/workbench-command-search.spec.ts \
             e2e/browser/platform-guidance.spec.ts e2e/browser/troubleshooting.spec.ts --workers=1 --retries=0 2>&1 | tee "$output/browser.log"
+          # 独立筛选关键操作，避免拉入整组大历史与桌面外观用例。
+          pnpm test:browser e2e/browser/receive-history.spec.ts e2e/browser/desktop-ui.spec.ts \
+            e2e/browser/http-push.spec.ts e2e/browser/plugins.spec.ts \
+            -g 'compact keyboard search|window presets keep keyboard focus|stopping the wait for an accepted POST|plugin keyboard navigation' \
+            --workers=1 --retries=0 --output="$output/keyboard" 2>&1 | tee "$output/keyboard.log"
+          grep -E '^[[:space:]]*6 passed ' "$output/keyboard.log"
+          test "$(find "$output/keyboard" -name 'axe-*.json' | wc -l)" -eq 9
       - name: 验证原始数据留存、过期恢复和独立录制
         if: inputs.suite == 'raw-retention'
         shell: bash
@@ -1027,6 +1034,8 @@ jobs:
             artifacts/runtime-preflight/worker-isolation/
             artifacts/runtime-preflight/connection-presets/source.txt
             artifacts/runtime-preflight/connection-presets/*.log
+            artifacts/runtime-preflight/connection-presets/keyboard/**/*.png
+            artifacts/runtime-preflight/connection-presets/keyboard/**/*.json
             artifacts/runtime-preflight/raw-retention/**
             artifacts/runtime-preflight/slow-receive/**/*.log
             artifacts/runtime-preflight/slow-receive/**/*.json

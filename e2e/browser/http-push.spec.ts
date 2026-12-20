@@ -1,3 +1,4 @@
+import { auditAccessibility } from "./accessibility";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 import { createTranslator } from "../../src/i18n/translate";
@@ -1260,6 +1261,7 @@ test("stopping the wait for an accepted POST keeps its unknown receipt without c
   await expect(status).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(stop).toBeFocused();
+  await auditAccessibility(page, test.info(), "stop-waiting");
   await page.screenshot({
     path: test.info().outputPath("stop-waiting.png"),
     animations: "disabled",

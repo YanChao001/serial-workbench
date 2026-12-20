@@ -17,6 +17,7 @@ import {
   ArrowDown,
   ArrowUp,
   Binary,
+  CaseSensitive,
   ChartLine,
   Circle,
   Download,
@@ -26,11 +27,13 @@ import {
   Info,
   Pause,
   Play,
+  Regex,
   Replace,
   Search,
   Settings2,
   TriangleAlert,
   Upload,
+  WholeWord,
   X,
 } from "lucide-react";
 import type {
@@ -2777,7 +2780,7 @@ export function StreamView({
             variant={caseSensitive ? "secondary" : "ghost"}
             onClick={() => setCaseSensitive((value) => !value)}
           >
-            Aa
+            <CaseSensitive aria-hidden="true" />
           </WorkbenchIconButton>
           <WorkbenchIconButton
             data-search-option
@@ -2787,7 +2790,7 @@ export function StreamView({
             variant={wholeWord ? "secondary" : "ghost"}
             onClick={() => setWholeWord((value) => !value)}
           >
-            ab
+            <WholeWord aria-hidden="true" />
           </WorkbenchIconButton>
           <WorkbenchIconButton
             data-search-option
@@ -2797,7 +2800,7 @@ export function StreamView({
             variant={regex ? "secondary" : "ghost"}
             onClick={() => setRegex((value) => !value)}
           >
-            .*
+            <Regex aria-hidden="true" />
           </WorkbenchIconButton>
           {searched && (
             <span role="status">
