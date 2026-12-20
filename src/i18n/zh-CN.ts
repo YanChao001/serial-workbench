@@ -103,6 +103,12 @@ export const zhCN = {
   "plugins.declarationsHelp":
     "JSON 包含声明的许可、包内路径和归档 SHA-256，不含文件原文。",
   "plugins.archiveDigest": "归档 SHA-256",
+  "plugins.compareDigest": "核对归档 SHA-256",
+  "plugins.expectedDigest": "预期归档 SHA-256（可选）",
+  "plugins.digestHint": "可粘贴构建工具或可信发布者提供的摘要进行比对。",
+  "plugins.digestFormat": "请输入完整的 64 位十六进制摘要。",
+  "plugins.digestMismatch": "摘要与已安装的归档不一致。",
+  "plugins.digestMatches": "摘要与已安装的归档一致。",
   "plugins.noticeFiles": "随包声明文件",
   "plugins.dependencyLicenses": "依赖及其声明许可",
   "plugins.declaredExtensions": "声明的扩展与入口",

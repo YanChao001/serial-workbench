@@ -121,6 +121,13 @@ export const en = {
   "plugins.declarationsHelp":
     "The JSON lists declared licenses, paths and the archive SHA-256. It does not include file contents.",
   "plugins.archiveDigest": "Archive SHA-256",
+  "plugins.compareDigest": "Compare archive SHA-256",
+  "plugins.expectedDigest": "Expected archive SHA-256 (optional)",
+  "plugins.digestHint":
+    "Paste the digest from your build or a trusted publisher to compare.",
+  "plugins.digestFormat": "Enter all 64 hexadecimal digits.",
+  "plugins.digestMismatch": "The digest does not match the installed archive.",
+  "plugins.digestMatches": "The digest matches the installed archive.",
   "plugins.noticeFiles": "Notice files",
   "plugins.dependencyLicenses": "Declared dependencies and licenses",
   "plugins.declaredExtensions": "Declared extensions and entry points",
