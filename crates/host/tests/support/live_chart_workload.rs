@@ -51,6 +51,29 @@ async fn paired_live_field_chart_records_four_million_points_with_raw_provenance
     }
 }
 
+// Bound the page clock against the same monotonic origin used for HostRead.
+async fn probe_clock(browser: &mut Browser, rounds: usize) -> Vec<Value> {
+    let mut samples = Vec::with_capacity(rounds);
+    if rounds == 0 {
+        return samples;
+    }
+    let clock = serial_workbench_host::clock::SystemClock::new().unwrap();
+    for index in 0..rounds {
+        let start_ns = clock.mono_ns();
+        browser
+            .send(json!({"kind":"clock-probe","index":index}))
+            .await;
+        let sample = browser.receive("clock-probe", WAIT).await;
+        let end_ns = clock.mono_ns();
+        assert_eq!(sample["index"], index);
+        samples.push(json!({
+            "startNs":start_ns,"endNs":end_ns,
+            "pageMs":sample["pageMs"],"timeOrigin":sample["timeOrigin"],
+        }));
+    }
+    samples
+}
+
 async fn run(host: &Fixture, output: &Path, frames: usize) {
     let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let assets = std::env::var_os("SWB_LIVE_CHART_ASSETS")
@@ -126,15 +149,21 @@ async fn run(host: &Fixture, output: &Path, frames: usize) {
     let filename = "live-chart.swbc";
     let destination = host.register(filename).await;
     let (recording, capture) = host.start(&host.user, &target, &destination).await;
+    let rounds = if std::env::var("SWB_LIVE_CHART_LATENCY").is_ok_and(|v| v == "1") {
+        7
+    } else {
+        0
+    };
     let mut browser = Browser::start(&repository, "paired-browser-live-chart.mjs", output);
     browser
         .send(json!({
             "kind":"pair", "url":entry.url, "pairingCode":entry.pairing_code,
             "operationId":opened.operation_id, "points":frames, "tail":TAIL,
-            "width":WIDTH, "capacity":CAPACITY,
+            "width":WIDTH, "capacity":CAPACITY, "clockProbes":rounds,
         }))
         .await;
     browser.receive("live-ready", WAIT).await;
+    let before_probes = probe_clock(&mut browser, rounds).await;
     peer.write_all(&frame(0)).await.unwrap();
     browser.receive("sampling", WAIT).await;
 
@@ -164,6 +193,7 @@ async fn run(host: &Fixture, output: &Path, frames: usize) {
         tokio::join!(tail_write, tail_chart)
     })
     .await;
+    let after_probes = probe_clock(&mut browser, rounds).await;
     let after = metrics(host).await;
     if frames == CAPACITY {
         let start = filling
@@ -197,7 +227,13 @@ async fn run(host: &Fixture, output: &Path, frames: usize) {
     assert_eq!(records, events);
     assert_eq!(recorded_bytes, ((frames + TAIL) * WIDTH) as u64);
     assert_eq!(recorded_sha256, sha256);
-    browser.send(json!({"kind":"finish"})).await;
+    let mut finish = json!({"kind":"finish"});
+    if rounds > 0 {
+        finish["calibration"] = json!({
+            "before":before_probes,"after":after_probes,"timeline":timeline,
+        });
+    }
+    browser.send(finish).await;
     browser.receive("closed", WAIT).await;
     assert!(
         timeout(WAIT, browser.child.wait())
@@ -217,6 +253,7 @@ async fn run(host: &Fixture, output: &Path, frames: usize) {
         "producerBatches":{ "fill":initial_send.batches, "pausedTail":tail_send.batches },
         "rawEvents":events, "rawBytes":(frames + TAIL) * WIDTH, "rawSha256":sha256, "origins":origins,
         "rawTimeline":timeline,
+        "clockProbes": {"before":before_probes,"after":after_probes},
         "readBack":{"records":records,"rxBytes":recorded_bytes,"rawSha256":recorded_sha256},
         "recording":sealed, "metricsBefore":before, "metricsAfter":after,
         "metricsWhileFilling":filling, "metricsWhileRolling":rolling,

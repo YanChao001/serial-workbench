@@ -10,6 +10,7 @@ import {
   startRenderingTrace,
   summarizeChartCompositorTrace,
 } from "./paired-browser-rendering-trace.mjs";
+import { summarizeChartLatency } from "./paired-browser-chart-latency.mjs";
 import { startChartScreencast } from "./paired-browser-chart-screencast.mjs";
 
 const [output] = process.argv.slice(2);
@@ -474,7 +475,19 @@ try {
     ).toHaveText("1 MiB");
     await options.click();
   }
+  async function probeClock() {
+    for (let index = 0; index < fixture.clockProbes; index++) {
+      const request = await receive("clock-probe");
+      assert.equal(request.index, index);
+      const sample = await page.evaluate(() => ({
+        pageMs: performance.now(),
+        timeOrigin: performance.timeOrigin,
+      }));
+      reply("clock-probe", { index, ...sample });
+    }
+  }
   reply("live-ready");
+  await probeClock();
   await expect(seed).toBeVisible();
   if (freezeTerminal) {
     await page.getByRole("button", { name: "Freeze", exact: true }).click();
@@ -606,9 +619,15 @@ try {
       ? await startRenderingTrace(cdp, traceCategories)
       : undefined;
   const surfaceField = fields.at(-1);
-  const observeChartTiming = ({ trace, markPlot, includePhases, includeRaw }) =>
+  const observeChartTiming = ({
+    trace,
+    markPlot,
+    includePhases,
+    includeRaw,
+    latency,
+  }) =>
     chart.evaluate(
-      (element, { trace, markPlot, includePhases, includeRaw }) => {
+      (element, { trace, markPlot, includePhases, includeRaw, latency }) => {
         if (trace) performance.mark("swb-live-chart-sampling-start");
         const started = performance.now();
         const callbacks = [];
@@ -631,6 +650,25 @@ try {
             / \/ ([\d,]+) sampled$/,
           )?.[1];
           return sampled ? Number(sampled.replaceAll(",", "")) : undefined;
+        }
+        function selectedOrigin(total) {
+          const cursor = element.querySelector(
+            'input[type="range"][id$="-cursor"]',
+          );
+          if (
+            cursor?.valueAsNumber !== total - 1 ||
+            Number(cursor.max) !== total - 1
+          )
+            return;
+          const text =
+            cursor.closest("label")?.nextElementSibling?.firstElementChild
+              ?.textContent;
+          const match = text?.match(
+            /^Events \[(\d+), (\d+)\) · Bytes \[(\d+), (\d+)\)$/,
+          );
+          if (!match) return;
+          const [, first, after, start, end] = match;
+          return { first, after, start, end };
         }
         let lastFrameTotal = sampledTotal() ?? 0;
         let lastMarkedTotal = lastFrameTotal;
@@ -681,6 +719,7 @@ try {
           pathCommits?.push({ time, total });
           if (total > lastFrameTotal) {
             pendingPathUpdate = { pathCommitMs: time, total };
+            if (latency) pendingPathUpdate.origin = selectedOrigin(total);
           }
         });
         paths.observe(element, {
@@ -747,6 +786,7 @@ try {
               frameObserver.disconnect();
             }
             return {
+              started,
               elapsedMs: performance.now() - started,
               phases: readPhases?.(started),
               callbacks,
@@ -759,13 +799,14 @@ try {
           },
         });
       },
-      { trace, markPlot, includePhases, includeRaw },
+      { trace, markPlot, includePhases, includeRaw, latency },
     );
   await observeChartTiming({
     trace: Boolean(finishRenderingTrace),
     markPlot: traceCompositor,
     includePhases: measurePhases,
     includeRaw: measureNetwork,
+    latency: fixture.clockProbes > 0,
   });
   if (measureInput) {
     await page.evaluate(() => {
@@ -941,10 +982,20 @@ try {
     ).toBeVisible();
   }
   reply("resumed", { origin: finalSource });
+  await probeClock();
   await chart.screenshot({ path: join(output, "live-chart.png") });
 
   stage = "release sampling and write the benchmark receipt";
-  await receive("finish");
+  const { calibration } = await receive("finish");
+  if (fixture.clockProbes > 0) {
+    stage = "match the plotted sources to Host read timestamps";
+    timing.sourceLatency = summarizeChartLatency({
+      ...calibration,
+      timing,
+      width: fixture.width,
+      points: fixture.points,
+    });
+  }
   let revealedSource;
   if (verifySourceLink) {
     stage = "locate the selected live chart frame in receive history";
