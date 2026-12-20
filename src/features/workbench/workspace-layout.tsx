@@ -98,9 +98,9 @@ import { builtinRfc2217ProviderId } from "../../../packages/plugin-sdk/examples/
 import { builtinTcpProviderId } from "../../../packages/plugin-sdk/examples/reference-transport/tcp-endpoint";
 import {
   transportFormFor,
-  tcpClientTarget,
-  matchesTcpReopen,
-  type TcpReopen,
+  reopenTarget,
+  matchesReopen,
+  type ReopenTarget,
 } from "./connection-transport";
 import { useSessionWindow } from "./session-window";
 import { useI18n } from "@/providers/i18n";
@@ -1010,10 +1010,10 @@ export function WorkspaceLayout({
     workspaceKey,
     workspaceSelection,
   ]);
-  const lastTcp = useRef<TcpReopen | undefined>(undefined);
+  const lastTargets = useRef(new Map<string, ReopenTarget>());
   const [transportPrompt, setTransportPrompt] = useState<{
     examplePort?: number;
-    reopen?: TcpReopen;
+    reopen?: ReopenTarget;
     device: DeviceDescriptor;
     scope: string;
     startup?: StartupConnection;
@@ -1063,7 +1063,7 @@ export function WorkspaceLayout({
             sameOpenDevice(transportPrompt.device, entry) &&
             (!transportPrompt.reopen ||
               (!openSessionForDevice(entry.deviceId) &&
-                matchesTcpReopen(
+                matchesReopen(
                   transportPrompt.reopen,
                   workspaceScope,
                   entry,
@@ -2187,12 +2187,13 @@ export function WorkspaceLayout({
       if (dialog === null && active instanceof HTMLElement)
         dialogTrigger.current = active;
       setDialog(null);
+      const last = lastTargets.current.get(device.systemName);
       const reopen =
         !startup &&
         !existing &&
-        lastTcp.current &&
-        matchesTcpReopen(lastTcp.current, workspaceScope, device, session)
-          ? lastTcp.current
+        last &&
+        matchesReopen(last, workspaceScope, device, session)
+          ? last
           : undefined;
       setTransportPrompt({ device, scope: transportScope, startup, reopen });
       return;
@@ -2241,15 +2242,18 @@ export function WorkspaceLayout({
       openedHere.current.sessions.set(opened.sessionId, opened.sessionEpoch);
       if (
         !existing &&
-        transportFormFor(device)?.provider === builtinTcpProviderId &&
+        device &&
         activeStartupScope.current === startupConnectionScope
-      )
-        lastTcp.current = tcpClientTarget(
+      ) {
+        const target = reopenTarget(
           workspaceScope,
           device,
           opened,
           transportParams,
         );
+        if (target) lastTargets.current.set(device.systemName, target);
+        else lastTargets.current.delete(device.systemName);
+      }
       if (startupAttempt && startupWait.current === startupAttempt)
         startupWait.current = undefined;
       if (transportParams !== undefined)
@@ -4456,7 +4460,13 @@ export function WorkspaceLayout({
           <TransportParameters
             key={promptDevice.deviceId}
             initialPort={transportPrompt?.examplePort}
-            initialClient={transportPrompt?.reopen}
+            initialClient={transportPrompt?.reopen?.client}
+            initialBinding={transportPrompt?.reopen?.binding}
+            requireServiceSelection={
+              session?.state === "disconnected" &&
+              session.deviceId === promptDevice.deviceId &&
+              !transportPrompt?.reopen
+            }
             initialConfiguration={transportPrompt?.startup?.configuration}
             device={promptDevice.systemName}
             labels={labels}

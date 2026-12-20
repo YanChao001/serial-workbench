@@ -2,11 +2,16 @@ import { expect, it } from "vitest";
 import type { DeviceDescriptor } from "@serial-workbench/contracts";
 import { en } from "@/i18n/en";
 import { createTranslator } from "@/i18n/translate";
+import {
+  simulatedCatalog,
+  blePackageId,
+  bleProviderId,
+} from "../../../packages/plugin-sdk/examples/reference-ble-simulator/catalog";
 import { session } from "./test-fixtures";
 import {
   connectionSummary,
-  matchesTcpReopen,
-  tcpClientTarget,
+  matchesReopen,
+  reopenTarget,
   wirelessRoutes,
   transportFormFor,
   hasSerialSettings,
@@ -44,21 +49,21 @@ it("prepares only the disconnected TCP client belonging to the same target, work
   };
   const params = { role: "client", host: "radio.example", port: 43210 };
   const gone = { ...live, state: "disconnected" as const };
-  const target = tcpClientTarget("a", tcp, live, {
+  const target = reopenTarget("a", tcp, live, {
     ...params,
     other: "ignored",
   })!;
-  expect(target).toMatchObject({ host: params.host, port: params.port });
+  expect(target.client).toEqual({ host: params.host, port: params.port });
   expect(target).not.toHaveProperty("other");
-  expect(matchesTcpReopen(target, "a", tcp, gone)).toBe(true);
-  expect(matchesTcpReopen(target, "b", tcp, gone)).toBe(false);
+  expect(matchesReopen(target, "a", tcp, gone)).toBe(true);
+  expect(matchesReopen(target, "b", tcp, gone)).toBe(false);
   for (const changed of [
     { hostId: "other" },
     { driver: "vendor" },
     { systemName: "changed" },
     { deviceId: "new" },
   ]) {
-    expect(matchesTcpReopen(target, "a", { ...tcp, ...changed }, gone)).toBe(
+    expect(matchesReopen(target, "a", { ...tcp, ...changed }, gone)).toBe(
       false,
     );
   }
@@ -69,13 +74,49 @@ it("prepares only the disconnected TCP client belonging to the same target, work
     { ...gone, sessionId: "different" },
     { ...gone, sessionEpoch: "22" },
   ]) {
-    expect(matchesTcpReopen(target, "a", tcp, current)).toBe(false);
+    expect(matchesReopen(target, "a", tcp, current)).toBe(false);
   }
   expect(
-    tcpClientTarget("a", tcp, live, { ...params, role: "server" }),
+    reopenTarget("a", tcp, live, { ...params, role: "server" }),
   ).toBeUndefined();
-  expect(tcpClientTarget("a", device, live, params)).toBeUndefined();
-  expect(tcpClientTarget("a", tcp, gone, params)).toBeUndefined();
+  expect(reopenTarget("a", device, live, params)).toBeUndefined();
+  expect(reopenTarget("a", tcp, gone, params)).toBeUndefined();
+});
+
+it("restores only a valid BLE binding from the same disconnected session", () => {
+  const ble = { ...device, driver: blePackageId, systemName: bleProviderId };
+  const catalog = simulatedCatalog();
+  const uart = catalog.services[0]!;
+  const params = {
+    revision: catalog.revision,
+    service: uart.uuid,
+    notify: uart.characteristics[1]!.uuid,
+    write: uart.characteristics[3]!.uuid,
+    mode: "command",
+  };
+  const target = reopenTarget("a", ble, live, params)!;
+  expect(target.binding).toEqual(params);
+  expect(
+    reopenTarget("a", ble, live, { ...params, extra: "secret" }),
+  ).toBeUndefined();
+  const gone = { ...live, state: "disconnected" as const };
+  expect(matchesReopen(target, "a", ble, gone)).toBe(true);
+  expect(matchesReopen(target, "b", ble, gone)).toBe(false);
+  expect(matchesReopen(target, "a", { ...ble, driver: "other" }, gone)).toBe(
+    false,
+  );
+  expect(
+    matchesReopen(target, "a", ble, { ...gone, sessionEpoch: "new" }),
+  ).toBe(false);
+  for (const changed of [
+    { revision: "stale" },
+    { notify: params.write },
+    { mode: "request" },
+    { service: catalog.services[1]!.uuid },
+  ])
+    expect(
+      reopenTarget("a", ble, live, { ...params, ...changed }),
+    ).toBeUndefined();
 });
 
 it("keeps mapped ports distinct from verified wireless transport forms", () => {

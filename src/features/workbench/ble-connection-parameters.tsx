@@ -10,6 +10,7 @@ import {
   simulatedCatalog,
   resolveBinding,
 } from "../../../packages/plugin-sdk/examples/reference-ble-simulator/catalog";
+import type { BleBinding } from "./connection-transport";
 import { sameJsonValue } from "./workspace-model";
 
 const catalog = simulatedCatalog();
@@ -21,10 +22,14 @@ function byUuid({ uuid }: { uuid: string }) {
 }
 
 export function BleConnectionParameters({
+  initialBinding,
+  requireServiceSelection,
   opening,
   error,
   onSubmit,
 }: {
+  initialBinding?: BleBinding;
+  requireServiceSelection?: boolean;
   opening: boolean;
   error?: string;
   onSubmit: (params: NonNullable<OpenParams["transportParams"]>) => void;
@@ -38,7 +43,9 @@ export function BleConnectionParameters({
     attempt: number;
     valid: boolean;
   }>();
-  const [draft, setDraft] = useState<Selection>({});
+  const [edits, setEdits] = useState<Selection>();
+  const draft = edits ?? initialBinding ?? {};
+  const needsService = requireServiceSelection && !draft.service;
   const [submitted, setSubmitted] = useState(false);
   useEffect(() => {
     if (!connection) return;
@@ -64,16 +71,16 @@ export function BleConnectionParameters({
     !!connection &&
     (result?.connection !== connection || result.attempt !== attempt);
   const ready = !!connection && !pending && result?.valid;
-  function edit(next: Selection) {
-    setDraft(next);
+  function edit(next?: Selection) {
+    setEdits(next);
     setSubmitted(false);
   }
   useUnsavedWork({
     id,
     label: t("bleSim.title"),
-    dirty: Object.keys(draft).length > 0,
+    dirty: edits !== undefined,
     retainAfterUnmount: false,
-    discard: () => edit({}),
+    discard: () => edit(),
   });
   const service =
     catalog.services.find((s) => s.uuid === draft.service) ??
@@ -89,7 +96,8 @@ export function BleConnectionParameters({
     write: write.uuid,
     mode: draft.mode ?? modes[0]!,
   };
-  const valid = ready && resolveBinding(catalog, params);
+  const restored = initialBinding && !edits && ready;
+  const valid = ready && !needsService && resolveBinding(catalog, params);
   const issue = pending
     ? undefined
     : !ready
@@ -107,9 +115,11 @@ export function BleConnectionParameters({
         {label}
         <OptionsSelect
           label={label}
+          aria-describedby={restored ? id : undefined}
           className="w-full min-w-0"
           disabled={opening || !ready}
-          value={params[key]}
+          value={needsService ? "" : params[key]}
+          placeholder={needsService ? t("bleSim.chooseService") : undefined}
           options={options}
           onValueChange={(value) => {
             if (key === "service") edit({ service: value });
@@ -137,19 +147,29 @@ export function BleConnectionParameters({
       }}
     >
       <p className="text-sm text-muted-foreground" role="status">
-        {t("bleSim.hint", { count: service.payloadBytes })}
+        {!needsService && t("bleSim.hint", { count: service.payloadBytes })}
+        {restored && (
+          <>
+            {" "}
+            <span id={id}>{t("bleSim.reopen")}</span>
+          </>
+        )}
       </p>
       {field(
         "service",
         t("bleSim.service"),
         catalog.services.map((s) => ({ value: s.uuid, label: s.name })),
       )}
-      {field("notify", t("bleSim.notify"), notifications.map(byUuid))}
-      {field("write", t("bleSim.write"), writes.map(byUuid))}
-      {field(
-        "mode",
-        t("bleSim.mode"),
-        modes.map((m) => ({ value: m, label: t(`bleSim.${m}`) })),
+      {!needsService && (
+        <>
+          {field("notify", t("bleSim.notify"), notifications.map(byUuid))}
+          {field("write", t("bleSim.write"), writes.map(byUuid))}
+          {field(
+            "mode",
+            t("bleSim.mode"),
+            modes.map((m) => ({ value: m, label: t(`bleSim.${m}`) })),
+          )}
+        </>
       )}
       {issue && (
         <p role="alert" className="text-sm text-destructive wrap-anywhere">
@@ -168,7 +188,11 @@ export function BleConnectionParameters({
         >
           {t("bleSim.refresh")}
         </Button>
-        <Button type="submit" disabled={!valid || opening}>
+        <Button
+          type="submit"
+          aria-describedby={restored ? id : undefined}
+          disabled={!valid || opening}
+        >
           {t(opening ? "workbench.opening" : "workbench.open")}
         </Button>
       </div>
