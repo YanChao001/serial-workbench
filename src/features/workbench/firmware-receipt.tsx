@@ -31,6 +31,7 @@ function receiptFields({ result }: Operation) {
     return {
       tool: probe.toolId,
       profile: toolIdentity(probe.packageId, probe.probeId),
+      siliconUid: "siliconUid" in selection ? selection.siliconUid : undefined,
       length: selection.confirmedByteLength,
       range: formatFlashRange(
         selection.address,
@@ -61,6 +62,7 @@ export function FirmwareReceipt({
     [t("workbench.firmware.operationId"), operation.operationId],
     [t("workbench.firmware.tool"), fields?.tool],
     [t("workbench.firmware.profile"), fields?.profile],
+    [t("workbench.firmware.confirmedUid"), fields?.siliconUid],
     [t("workbench.tools.length"), fields?.length],
     [t("workbench.firmware.confirmedRange"), fields?.range],
     [t("workbench.firmware.digest"), fields?.firmwareSha256],
