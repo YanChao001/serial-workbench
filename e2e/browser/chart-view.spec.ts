@@ -433,7 +433,12 @@ test("one deferred draw reflects eviction, gaps and locale across three acknowle
   await probe.dispose();
 });
 
-for (const failure of ["locale", "page"] as const) {
+for (const failure of [
+  "locale",
+  "page",
+  "async locale",
+  "async session",
+] as const) {
   test(`SDK retires an idle or unacknowledged reader on ${failure} callback failure`, async ({
     page,
   }) => {
@@ -443,11 +448,23 @@ for (const failure of ["locale", "page"] as const) {
         resolveDir: process.cwd(),
         contents: `
           import { connectDerivedView } from "@serial-workbench/plugin-sdk/web";
+          const failure = ${JSON.stringify(failure)};
+          let rejectSession;
           connectDerivedView({
-            onSession(snapshot) { document.body.textContent = snapshot.lease.kind; },
-            onLocale() { throw new Error("locale"); },
+            onSession(snapshot) {
+              document.body.dataset.lease = snapshot.lease.kind;
+              if (failure === "async session") return Promise.reject(new Error(failure));
+              if (failure === "async locale") return new Promise((_, reject) => { rejectSession = reject; });
+            },
+            onLocale() {
+              if (failure === "async locale") return Promise.reject(new Error(failure));
+              throw new Error("locale");
+            },
             async onPage() { throw new Error("page"); },
-            onError(error) { document.body.textContent = error.message; },
+            onError(error) {
+              document.body.textContent = error.message;
+              rejectSession?.(new Error("late session error"));
+            },
           });
         `,
       },
@@ -474,17 +491,24 @@ for (const failure of ["locale", "page"] as const) {
       expiresAtMonoNs: "1000000000",
     };
     await page.clock.install();
-    const view = await open();
-    await expect(view.locator("body")).toHaveText("configuration_trial");
-    await expect.poll(pulls).toBeGreaterThan(1);
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
     const stops: string[] = [];
     page.on("request", (request) => {
       const url = new URL(request.url());
       if (url.pathname === "/stop.js") stops.push(url.search);
     });
-    if (failure === "locale") await switchToChinese(page);
-    else payloads.push(read("0", "0", [sample("1", 42)]));
-    await expect(view.locator("body")).toHaveText(failure);
+    const view = await open();
+    await expect(view.locator("body")).toHaveAttribute(
+      "data-lease",
+      "configuration_trial",
+    );
+    if (failure !== "async session") {
+      await expect.poll(pulls).toBeGreaterThan(1);
+      if (failure === "page") payloads.push(read("0", "0", [sample("1", 42)]));
+      else await switchToChinese(page);
+    }
+    await expect(view.locator("body")).toHaveText(failure, { timeout: 3000 });
     await expect
       .poll(() => stops, { timeout: 3000 })
       .toEqual(["?VIEW_STOPPED"]);
@@ -493,6 +517,7 @@ for (const failure of ["locale", "page"] as const) {
     expect(pulls()).toBe(before);
     expect(stops).toEqual(["?VIEW_STOPPED"]);
     await expect(view.locator("body")).toHaveText(failure);
+    expect(errors).toEqual([]);
   });
 }
 

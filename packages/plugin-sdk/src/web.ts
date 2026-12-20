@@ -18,14 +18,24 @@ function openView(
   connect: (callbacks: ViewHandlers) => ReadOnlyView,
 ): ReadOnlyView {
   let closed = false;
+  function fail(error: unknown) {
+    if (closed) return;
+    stopViewReading(view);
+    handlers.onError(
+      error instanceof Error ? error : new Error("Plugin view callback failed"),
+    );
+  }
+  // 快照和语言通知不参与批次确认，但异步回调失败同样要释放读取器。
+  function observe<T>(handler: (value: T) => unknown) {
+    return (value: T) => {
+      const result = handler.call(handlers, value);
+      if (result !== undefined) void Promise.resolve(result).catch(fail);
+    };
+  }
   const channel = connect({
-    onSession: (snapshot) => handlers.onSession(snapshot),
-    onLocale: handlers.onLocale?.bind(handlers),
-    onError(error) {
-      if (closed) return;
-      stopViewReading(view);
-      handlers.onError(error);
-    },
+    onSession: observe(handlers.onSession),
+    onLocale: handlers.onLocale && observe(handlers.onLocale),
+    onError: fail,
   });
   const view: ReadOnlyView = {
     get locale() {
@@ -34,9 +44,11 @@ function openView(
     dark: channel.dark,
     close() {
       closed = true;
+      window.removeEventListener("pagehide", view.close);
       channel.close();
     },
   };
+  window.addEventListener("pagehide", view.close, { once: true });
   return view;
 }
 
