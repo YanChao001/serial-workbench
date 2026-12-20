@@ -1342,6 +1342,96 @@ test("rechecking a receipt only restores an exact original batch and never posts
   );
 });
 
+for (const language of ["zh", "en"] as const) {
+  test(`bounded backlog inspection counts mixed pages without changing the cursor or granting consent (${language})`, async ({
+    page,
+  }) => {
+    const t = createTranslator(language === "zh" ? zhCN : en);
+    await page.setViewportSize({ width: 390, height: 720 });
+    const panel = await openPush(page, language);
+    const url = "http://127.0.0.1:8765/rx";
+    await panel.getByLabel(t("httpPush.url")).fill(url);
+    const inspect = panel.getByRole("button", {
+      name: t("httpPush.inspectBacklog"),
+    });
+    const first = panel.getByLabel(t("httpPush.first"));
+    const end = panel.getByLabel(t("httpPush.stopBefore"));
+    await expect(inspect).toBeDisabled();
+    await end.fill("5");
+    await panel
+      .getByRole("button", { name: t("httpPush.preview"), exact: true })
+      .click();
+    const consent = panel.getByRole("checkbox");
+    await consent.check();
+    await page.evaluate(
+      ([one, two, three]) =>
+        window.workbenchFixture.setFramingResult(one, two, three),
+      [
+        receipt("preview"),
+        receipt("empty", "3"),
+        receipt("preview", "4", undefined, {
+          ...batch,
+          endEventSeq: "5",
+          byteCount: 0,
+        }),
+      ] as const,
+    );
+    await inspect.press("Enter");
+    const result = t("httpPush.checkedBacklog", {
+      start: "1",
+      end: "5",
+      count: 2,
+      bytes: 3,
+      batches: 2,
+    });
+    await expect(panel).toContainText(result);
+    await expect(first).toHaveValue("1");
+    await expect(consent).toBeDisabled();
+    await expect(consent).not.toBeChecked();
+    await expect(
+      panel.getByRole("button", { name: t("httpPush.send") }),
+    ).toBeDisabled();
+    expect(await pushCalls(page)).toMatchObject(
+      ["1", "1", "3", "4"].map((startEventSeq) => ({
+        actionId: previewId,
+        params: { url, startEventSeq, stopBefore: "5" },
+      })),
+    );
+    expect(
+      await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+    ).toBe(true);
+    await end.fill("20");
+    await expect(panel).not.toContainText(result);
+    const starts = Array.from({ length: 8 }, (_, i) => String(1 + i));
+    await page.evaluate(
+      ([first, ...rest]) =>
+        window.workbenchFixture.setFramingResult(first, ...rest),
+      [
+        receipt("empty"),
+        ...starts.slice(1).map((cursor) => receipt("empty", cursor)),
+      ] as const,
+    );
+    await inspect.click();
+    await expect(panel).toContainText(
+      t("httpPush.partialBacklog", {
+        start: "1",
+        end: "9",
+        count: 0,
+        bytes: 0,
+        batches: 0,
+        remaining: "11",
+      }),
+    );
+    await expect(first).toHaveValue("1");
+    expect((await pushCalls(page)).slice(4)).toMatchObject(
+      starts.map((startEventSeq) => ({
+        actionId: previewId,
+        params: { url, startEventSeq, stopBefore: "20" },
+      })),
+    );
+  });
+}
+
 test("preview skips non-RX pages and requires consent for the first RX page", async ({
   page,
 }) => {

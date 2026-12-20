@@ -1,5 +1,9 @@
 import { expect, it, vi } from "vitest";
-import { findRxBatch, previewPages } from "./http-push-preview";
+import {
+  findRxBatch,
+  inspectRxBacklog,
+  previewPages,
+} from "./http-push-preview";
 
 const empty = {
   outcome: "empty",
@@ -15,6 +19,97 @@ const preview = {
   rxCount: 1,
   batch: { endEventSeq: "19", sha256: "2".repeat(64), byteCount: 2 },
 };
+
+it("counts RX pages, including zero-byte messages, within one fixed interval", async () => {
+  const read = vi
+    .fn()
+    .mockResolvedValueOnce(empty)
+    .mockResolvedValueOnce(preview)
+    .mockResolvedValueOnce({
+      ...preview,
+      nextEventSeq: "19",
+      batch: { ...preview.batch, endEventSeq: "20", byteCount: 0 },
+    });
+  expect(
+    await inspectRxBacklog("1", read, new AbortController().signal, 20n),
+  ).toEqual({
+    outcome: "backlog",
+    cursor: "20",
+    count: 2,
+    bytes: 2,
+    batches: 2,
+  });
+  expect(read.mock.calls).toEqual([
+    ["1", 1],
+    ["17", 2],
+    ["19", 3],
+  ]);
+});
+
+it("shares one page budget across all batches and retains 64-bit bounds", async () => {
+  const first = 9007199254740993n;
+  const read = vi.fn(async (cursor: string) => ({
+    ...preview,
+    nextEventSeq: cursor,
+    batch: { ...preview.batch, endEventSeq: String(BigInt(cursor) + 1n) },
+  }));
+  expect(
+    await inspectRxBacklog(
+      String(first),
+      read,
+      new AbortController().signal,
+      first + 100n,
+    ),
+  ).toEqual({
+    outcome: "backlog",
+    cursor: String(first + BigInt(previewPages)),
+    bytes: 2 * previewPages,
+    count: previewPages,
+    batches: previewPages,
+  });
+  expect(read).toHaveBeenCalledTimes(previewPages);
+});
+
+it("stops at the available end without claiming future events", async () => {
+  const read = vi.fn(async () => ({
+    ...empty,
+    nextEventSeq: "1",
+    hasMore: false,
+  }));
+  expect(
+    await inspectRxBacklog("1", read, new AbortController().signal, 8n),
+  ).toEqual({
+    outcome: "backlog",
+    cursor: "1",
+    bytes: 0,
+    count: 0,
+    batches: 0,
+  });
+  expect(read).toHaveBeenCalledTimes(1);
+});
+
+it("drops accumulated counts after a gap, an overshoot, or cancellation", async () => {
+  const controller = new AbortController();
+  const scan = (last: () => Promise<unknown>) =>
+    inspectRxBacklog(
+      "17",
+      vi.fn().mockResolvedValueOnce(preview).mockImplementationOnce(last),
+      controller.signal,
+      20n,
+    );
+  expect(await scan(async () => ({ ...empty, outcome: "gap" }))).toEqual({
+    outcome: "gap",
+  });
+  await expect(
+    scan(async () => ({ ...empty, nextEventSeq: "21" })),
+  ).rejects.toThrow("Invalid empty page");
+  await expect(
+    scan(async () => {
+      controller.abort();
+      return { ...empty, nextEventSeq: "20" };
+    }),
+  ).rejects.toMatchObject({ name: "AbortError" });
+});
 
 it("stops at the first RX page and binds the batch to its own cursor", async () => {
   const read = vi

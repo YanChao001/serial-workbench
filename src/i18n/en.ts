@@ -4950,6 +4950,11 @@ export const en = {
   "workbench.guide.symbolsProblem": "Firmware crash decoder",
   "httpPush.title": "HTTP push",
   "httpPush.url": "HTTP endpoint",
+  "httpPush.inspectBacklog": "Check RX to end",
+  "httpPush.checkedBacklog":
+    "Checked [{start}, {end}) · {count} RX events · {bytes} B · {batches} batches. Nothing sent.",
+  "httpPush.partialBacklog":
+    "Checked [{start}, {end}) · {count} RX events · {bytes} B · {batches} batches. {remaining} event positions unchecked. Nothing sent.",
   "httpPush.checkStart": "Check first event",
   "httpPush.expiredRange":
     "The entire range [{start}, {end}) has expired. The earliest start is now {next}. Review the source and choose a new range.",

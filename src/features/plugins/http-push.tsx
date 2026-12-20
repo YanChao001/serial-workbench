@@ -38,6 +38,7 @@ import {
   checkPushStart,
   retrySeconds,
   findRxBatch,
+  inspectRxBacklog,
   previewPages,
   type RxPreview,
 } from "./http-push-preview";
@@ -544,36 +545,52 @@ function PushForm({
       }
     }
   }
-  async function previewBatch(original?: SavedBatch) {
+  async function previewBatch(request?: SavedBatch | "backlog") {
+    const original = request === "backlog" ? undefined : request;
     if (pending.current || (original ? !supportsRange : !ready)) return;
     const first = original?.start ?? cursor;
     const limit = original?.batch.endEventSeq ?? stopBefore;
     reset();
-    if (original || document.activeElement === previewButton.current)
+    if (request || document.activeElement === previewButton.current)
       feedback.current?.focus();
     const owner = new AbortController();
     pending.current = owner;
     setPage(1);
     setPendingAction("preview");
     try {
-      const found = await findRxBatch(
-        first,
-        (startEventSeq, index) => {
-          setPage(index);
-          return readAnalysisReport(
-            host,
-            target,
-            archiveSha256,
-            httpPreviewAction,
-            { url, startEventSeq, ...(limit ? { stopBefore: limit } : {}) },
-            owner.signal,
-            httpPushPackage,
-          );
-        },
-        owner.signal,
-        parseU64(limit),
-      );
+      const read = (startEventSeq: string, index: number) => {
+        setPage(index);
+        return readAnalysisReport(
+          host,
+          target,
+          archiveSha256,
+          httpPreviewAction,
+          { url, startEventSeq, ...(limit ? { stopBefore: limit } : {}) },
+          owner.signal,
+          httpPushPackage,
+        );
+      };
+      const bound = parseU64(limit);
+      if (request === "backlog" && (!supportsRange || !bound)) return;
+      const found =
+        request === "backlog" && bound
+          ? await inspectRxBacklog(first, read, owner.signal, bound)
+          : await findRxBatch(first, read, owner.signal, bound);
       if (owner.signal.aborted) return;
+      if (found.outcome === "backlog") {
+        const remaining = BigInt(limit) - BigInt(found.cursor);
+        setMessage(
+          t(remaining ? "httpPush.partialBacklog" : "httpPush.checkedBacklog", {
+            start: first,
+            end: found.cursor,
+            count: found.count,
+            bytes: found.bytes,
+            batches: found.batches,
+            remaining: String(remaining),
+          }),
+        );
+        return;
+      }
       if (found.outcome === "busy" || found.outcome === "gap") {
         setMessage(
           t(found.outcome === "busy" ? "httpPush.busy" : "httpPush.gap"),
@@ -898,6 +915,17 @@ function PushForm({
         >
           {t("httpPush.checkStart")}
         </Button>
+        {supportsRange && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={busy || !ready || !end}
+            onClick={() => void previewBatch("backlog")}
+          >
+            {t("httpPush.inspectBacklog")}
+          </Button>
+        )}
         {expiredBefore && !rangeExpired && (
           <Button
             aria-describedby={expiryId}
