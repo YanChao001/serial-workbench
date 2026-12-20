@@ -3,10 +3,12 @@ import {
   useId,
   useRef,
   useState,
+  type KeyboardEvent,
   type ReactNode,
   type RefObject,
 } from "react";
 import { Link } from "react-router-dom";
+import { isInitialShortcutPress } from "@/commands/shortcuts";
 import type { Target } from "@serial-workbench/contracts";
 import {
   Select,
@@ -280,6 +282,12 @@ export function FirmwareFilePicker({
   );
 }
 
+// 进入确认框的同一次长按可能随焦点移动到取消或开始按钮。
+export function guardFlashEnter(event: KeyboardEvent<HTMLElement>) {
+  if (event.key === "Enter" && !isInitialShortcutPress(event.nativeEvent))
+    event.preventDefault();
+}
+
 export function FirmwareConfirmation({
   t,
   description,
@@ -310,6 +318,7 @@ export function FirmwareConfirmation({
       <DialogContent
         showCloseButton={false}
         initialFocusRef={cancelButton}
+        onKeyDown={guardFlashEnter}
         returnFocusRef={trigger}
       >
         <DialogHeader>

@@ -470,10 +470,34 @@ for (const terminal of [
           page.evaluate(() => Reflect.get(window, "usbDfuFixture").starts),
         )
         .toBe(0);
-      await review.click();
-      await confirm
-        .getByRole("button", { name: label("开始烧录", "Start flash") })
-        .click();
+      const start = confirm.getByRole("button", {
+        name: label("开始烧录", "Start flash"),
+      });
+      if (terminal === "succeeded" || narrow) {
+        await page.keyboard.down("Enter");
+        const cancel = confirm.getByRole("button", {
+          name: label("取消", "Cancel"),
+          exact: true,
+        });
+        await expect(cancel).toBeFocused();
+        await page.keyboard.down("Enter");
+        await expect(cancel).toBeFocused();
+        await page.keyboard.press("Tab");
+        await expect(start).toBeFocused();
+        // 打开确认框的回车仍未松开，不能代替新的烧录确认。
+        await page.keyboard.down("Enter");
+        await page.keyboard.up("Enter");
+        await expect(start).toBeFocused();
+        expect(
+          await page.evaluate(
+            () => Reflect.get(window, "usbDfuFixture").starts,
+          ),
+        ).toBe(0);
+        await page.keyboard.press("Enter");
+      } else {
+        await review.click();
+        await start.click();
+      }
       await expect(
         panel.getByText(label("正在烧录 83%", "Flashing 83%"), { exact: true }),
       ).toBeVisible();

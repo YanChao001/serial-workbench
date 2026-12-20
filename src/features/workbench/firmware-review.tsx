@@ -6,6 +6,7 @@ import {
   FirmwareConfirmation,
   FirmwareFilePicker,
   formatFlashRange,
+  guardFlashEnter,
   type useFirmwareFile,
 } from "./firmware-fields";
 
@@ -76,6 +77,7 @@ export function FirmwareReview({
         <Button
           type="button"
           ref={review}
+          onKeyDown={guardFlashEnter}
           disabled={!file || !range || picking}
           onClick={() => setConfirming(true)}
         >
