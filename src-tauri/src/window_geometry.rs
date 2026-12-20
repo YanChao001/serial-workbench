@@ -106,15 +106,19 @@ fn distance_to_display(rect: Rect, display: Rect) -> f64 {
     dx * dx + dy * dy
 }
 
+impl Display {
+    fn usable(&self) -> bool {
+        self.scale.is_finite()
+            && self.scale > 0.0
+            && self.area.width >= 1.0
+            && self.area.height >= 1.0
+    }
+}
+
 fn choose_display(rect: Rect, displays: &[Display]) -> Option<&Display> {
     displays
         .iter()
-        .filter(|display| {
-            display.scale.is_finite()
-                && display.scale > 0.0
-                && display.area.width >= 1.0
-                && display.area.height >= 1.0
-        })
+        .filter(|display| display.usable())
         .max_by(|a, b| {
             intersection(rect, a.area)
                 .total_cmp(&intersection(rect, b.area))
@@ -162,20 +166,20 @@ fn fit_window(
         .clamp(min_height, max_height);
     let outer_width = width + frame.width * display.scale;
     let outer_height = height + frame.height * display.scale;
-    let title_is_reachable = displays.iter().any(|display| {
-        let title = Rect {
-            height: (32.0 * display.scale).min(current.height),
-            ..current
-        };
-        let width = ((title.x + title.width).min(display.area.x + display.area.width)
-            - title.x.max(display.area.x))
-        .max(0.0);
-        let height = ((title.y + title.height).min(display.area.y + display.area.height)
-            - title.y.max(display.area.y))
-        .max(0.0);
-        width >= (128.0 * display.scale).min(title.width)
-            && height >= (24.0 * display.scale).min(title.height)
-    });
+    // 标题栏随目标窗口缩放，跨屏部分仍使用同一外框和拖动阈值。
+    let title_height = (32.0 * display.scale).min(outer_height);
+    let drag_width = (128.0 * display.scale).min(outer_width);
+    let drag_height = (24.0 * display.scale).min(title_height);
+    let title_is_reachable = displays
+        .iter()
+        .filter(|screen| screen.usable())
+        .any(|screen| {
+            let area = screen.area;
+            let width = (current.x + outer_width).min(area.x + area.width) - current.x.max(area.x);
+            let height =
+                (current.y + title_height).min(area.y + area.height) - current.y.max(area.y);
+            width >= drag_width && height >= drag_height
+        });
     // 允许拖动时部分移出屏幕；仅在环境恢复、窗口过大或标题栏不可达时完整移回。
     let reposition = constrain_position
         || current.width > area.width
@@ -564,6 +568,7 @@ fn displays(app: &tauri::AppHandle) -> Vec<Display> {
                 scale: monitor.scale_factor(),
             }
         })
+        .filter(Display::usable)
         .collect::<Vec<_>>();
     displays.sort_by(|a, b| {
         a.area
@@ -1569,6 +1574,68 @@ mod tests {
         assert_eq!(fit(100.0, -5.0).position, PhysicalPosition::new(100, -5));
         assert_eq!(fit(-1080.0, 100.0).position, PhysicalPosition::new(0, 100));
         assert_eq!(fit(100.0, -100.0).position, PhysicalPosition::new(100, 0));
+    }
+
+    #[test]
+    fn compact_preset_checks_the_title_after_shrinking() {
+        // The old title has 140 px on screen, but the compact window would disappear.
+        let fitted = fit_window(
+            rect(-980.0, 100.0, 1120.0, 740.0),
+            size(0.0, 0.0),
+            size(960.0, 640.0),
+            limits(),
+            &[display(0.0, 0.0, 1920.0, 1040.0, 1.0)],
+            false,
+        )
+        .unwrap();
+        assert_eq!(fitted.size, PhysicalSize::new(960, 640));
+        assert_eq!(fitted.position, PhysicalPosition::new(0, 100));
+    }
+
+    #[test]
+    fn compact_preset_keeps_the_last_reachable_position_on_a_scaled_left_screen() {
+        let monitors = [
+            display(-1920.0, 0.0, 1920.0, 1040.0, 1.25),
+            display(0.0, 0.0, 1920.0, 1040.0, 1.0),
+        ];
+        let fit = |x| {
+            fit_window(
+                rect(x, 100.0, 1420.0, 950.0),
+                size(16.0, 20.0),
+                size(960.0, 640.0),
+                limits(),
+                &monitors,
+                false,
+            )
+            .unwrap()
+        };
+        // 1220 px including the frame, with 160 px needed for the title.
+        assert_eq!(fit(-2980.0).position, PhysicalPosition::new(-2980, 100));
+        assert_eq!(fit(-2981.0).position, PhysicalPosition::new(-1920, 100));
+    }
+
+    #[test]
+    fn neighboring_displays_do_not_rescale_the_window_title() {
+        let primary = display(0.0, 0.0, 1920.0, 1040.0, 1.0);
+        for neighbor in [
+            display(-3840.0, 0.0, 3840.0, 2160.0, 2.0),
+            display(3000.0, 0.0, 100.0, 100.0, 0.0),
+        ] {
+            let monitors = [primary.clone(), neighbor];
+            let fit = |y| {
+                fit_window(
+                    rect(-256.0, y, 1120.0, 740.0),
+                    size(0.0, 0.0),
+                    size(960.0, 640.0),
+                    limits(),
+                    &monitors,
+                    false,
+                )
+                .unwrap()
+            };
+            assert_eq!(fit(-8.0).position, PhysicalPosition::new(-256, -8));
+            assert_eq!(fit(-16.0).position, PhysicalPosition::new(0, 0));
+        }
     }
 
     #[test]
