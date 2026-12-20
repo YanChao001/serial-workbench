@@ -1,7 +1,11 @@
 import { expect, it } from "vitest";
 import type { StreamItem } from "@serial-workbench/contracts";
 import { txItem } from "./test-fixtures";
-import { alignWaveform, sessionMarkers } from "./uart-waveform-alignment";
+import {
+  alignWaveform,
+  matchingMarkers,
+  sessionMarkers,
+} from "./uart-waveform-alignment";
 import { parseAlignment } from "./uart-waveform-record";
 
 const clock = {
@@ -188,13 +192,50 @@ function receive(seq: number) {
 
 it("keeps the latest 64 event markers in source order and ignores transmit intents", () => {
   expect(markers([txItem("tx_intent"), txItem("tx"), receive(3)])).toEqual([
-    { seq: "2", ns: "2", clockId: "clock", direction: "TX" },
-    { seq: "3", ns: "3", clockId: "clock", direction: "RX" },
+    {
+      seq: "2",
+      ns: "2",
+      clockId: "clock",
+      direction: "TX",
+      preview: "48 65 6C 6C 6F",
+    },
+    { seq: "3", ns: "3", clockId: "clock", direction: "RX", preview: "00" },
   ]);
   const recent = markers(Array.from({ length: 70 }, (_, i) => receive(i + 1)));
   expect(recent).toHaveLength(64);
   expect(recent[0]?.seq).toBe("7");
   expect(recent.at(-1)?.seq).toBe("70");
+});
+
+it("matches complete leading bytes in either direction without keeping the rest of a frame", () => {
+  const rx = receive(3);
+  const bytes = Buffer.from("48656c6c6f00ff0102030405aabb", "hex");
+  const points = markers([
+    txItem("tx"),
+    {
+      ...rx,
+      event: {
+        ...rx.event,
+        payload: {
+          byteStart: "0",
+          byteEnd: String(bytes.length),
+          bytesBase64: bytes.toString("base64"),
+        },
+      },
+    },
+  ]);
+  expect(points[1]?.preview).toBe("48 65 6C 6C 6F 00 FF 01 02 03 04 05 …");
+  expect(matchingMarkers(points, "both", "4865 6C")).toEqual(points);
+  expect(matchingMarkers(points, "RX", "48 65 6c")).toEqual([points[1]]);
+  expect(matchingMarkers(points, "TX", "")).toEqual([points[0]]);
+  expect(matchingMarkers(points, "both", "65 6C")).toEqual([]);
+  expect(matchingMarkers(points, "both", "48656c6c6f00ff0102030405")).toEqual([
+    points[1],
+  ]);
+  for (const invalid of ["48656c6c6f00ff0102030405aa", "4", "g0", "4 8"])
+    expect(matchingMarkers(points, "both", invalid)).toBeNull();
+  for (const outcome of ["unknown", "partial", "rejected"] as const)
+    expect(markers([txItem("tx", "0", outcome)])).toEqual([]);
 });
 
 it("stops at a gap, changed identity, changed clock or monotonic rollback", () => {
@@ -225,7 +266,7 @@ it("stops at a gap, changed identity, changed clock or monotonic rollback", () =
   ];
   for (const boundary of boundaries) {
     expect(markers([receive(1), boundary, receive(3)])).toEqual([
-      { seq: "3", ns: "3", clockId: "clock", direction: "RX" },
+      { seq: "3", ns: "3", clockId: "clock", direction: "RX", preview: "00" },
     ]);
   }
 });

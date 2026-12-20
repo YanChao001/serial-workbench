@@ -2959,6 +2959,12 @@ export const en = {
     "No pair available in the latest continuous segment. Capture more RX or accepted TX events and try again.",
   "workbench.uart.frozen":
     "Frozen events · {clock}. Match event times to capture ticks. Host timestamps may include buffering delays.",
+  "workbench.uart.markerDirection": "Direction",
+  "workbench.uart.markerPrefix": "HEX prefix (up to 12 bytes)",
+  "workbench.uart.invalidPrefix":
+    "Enter up to 12 complete HEX bytes, e.g. AA 55.",
+  "workbench.uart.markerCount":
+    "{count} of {total} events match. Filtering keeps your selected markers.",
   "workbench.uart.pickEvent": "Choose event",
   "workbench.uart.importAlignment": "Import alignment (JSON)",
   "workbench.uart.applyAlignment": "Apply alignment",

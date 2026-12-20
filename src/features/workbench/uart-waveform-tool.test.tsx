@@ -585,6 +585,46 @@ it("checks an independent event without carrying it across snapshots or into man
   expect(screen.getByText(check)).toBeVisible();
 });
 
+it("keeps calibration and lookup independent of an invalid or empty marker search", async () => {
+  fixture();
+  const fill = await openAlignment();
+  fill("Tick A", startTick);
+  fill("Tick B", endTick);
+  const snapshot = screen.getByRole("button", {
+    name: "Snapshot session events",
+  });
+  fireEvent.click(snapshot);
+  const prefix = screen.getByLabelText(en["workbench.uart.markerPrefix"]);
+  fill(en["workbench.uart.markerPrefix"], "48 65 6c");
+  chooseEvent("Serial ns A", /TX #2/);
+  chooseEvent("Serial ns B", /TX #3/);
+  fill(en["workbench.uart.markerPrefix"], "4");
+  expect(prefix).toHaveAttribute("aria-invalid", "true");
+  expect(screen.getByText(en["workbench.uart.invalidPrefix"])).toBeVisible();
+  expect(screen.getByLabelText("Serial ns A")).toBeDisabled();
+  expect(screen.getByLabelText("Serial ns B")).toHaveTextContent("TX #3");
+  chooseEvent(en["workbench.uart.locateEvent"], /TX #2/);
+  expect(
+    screen.getByLabelText(en["workbench.uart.locateEvent"]),
+  ).toHaveTextContent("TX #2");
+  fill(en["workbench.uart.markerPrefix"], "aa");
+  expect(prefix).toHaveAttribute("aria-invalid", "false");
+  fireEvent.click(screen.getByText("0x53"));
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Set start as A, RX tick " + startTick,
+    }),
+  );
+  expect(prefix).toHaveFocus();
+  expect(screen.getByLabelText("Serial ns A")).toHaveTextContent("TX #2");
+  fireEvent.click(snapshot);
+  expect(prefix).toHaveValue("");
+  expect(screen.getByLabelText("Serial ns A")).toHaveTextContent(
+    en["workbench.uart.pickEvent"],
+  );
+  expect(screen.queryByLabelText(en["workbench.uart.locateEvent"])).toBeNull();
+});
+
 it("exports only paired snapshot markers and never credits a late save to new inputs", async () => {
   const { view, panel, capture } = fixture();
   view.rerender(panel("1", ["83", "162"]));

@@ -9,6 +9,7 @@ import {
   uartWaveformActions,
 } from "./uart-waveform.fixture";
 import { seedWorkbenchFixture } from "./workbench.fixture";
+import { workbenchStreamItems } from "./workbench-stream.fixture";
 
 function measuredSamples(name: string) {
   return readFileSync(
@@ -93,9 +94,7 @@ for (const { language, width, height, strings } of [
   });
 }
 
-test("imports measured CSV and shows overlapping RX and TX on the same source timeline", async ({
-  page,
-}) => {
+async function decodeOverlappedCsv(page: Page, withSession = false) {
   await page.setViewportSize({ width: 410, height: 600 });
   const [, capture] = measuredCaptureInputs(
     measuredSamples("rx-tx-overlapped"),
@@ -109,6 +108,37 @@ test("imports measured CSV and shows overlapping RX and TX on the same source ti
     ...capture,
     name: "overlapped.csv",
   });
+  if (withSession) {
+    await page.getByRole("button", { name: "Open Virtual serial" }).click();
+    await expect
+      .poll(() =>
+        page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+      )
+      .toBe(1);
+    const items = workbenchStreamItems();
+    for (const item of items) {
+      if (item.kind !== "source") continue;
+      const rx = item.event.kind === "rx";
+      item.event.time = {
+        ...item.event.time,
+        sourceMonoNs: rx ? "9007199255240993" : "9007199254740993",
+      };
+      if (item.event.kind === "rx") {
+        const data = Buffer.from("OK\r\n0123456789");
+        item.event.payload.bytesBase64 = data.toString("base64");
+        item.event.payload.byteEnd = String(data.length);
+      }
+    }
+    expect(
+      await page.evaluate<number, unknown[]>(
+        (batch) => window.workbenchFixture.emitRaw(batch),
+        items,
+      ),
+    ).toBe(1);
+    await expect(
+      page.getByRole("log", { name: en["workbench.terminal"] }),
+    ).toContainText("OK");
+  }
   const { dialog } = await openWaveformTool(page);
   await dialog.getByRole("button", { name: "Choose capture" }).click();
   await expect(
@@ -125,6 +155,116 @@ test("imports measured CSV and shows overlapping RX and TX on the same source ti
   await expect(
     dialog.getByRole("heading", { name: "Source tick timeline" }),
   ).toBeVisible();
+  return { dialog, capture, calls, pickAlignment };
+}
+
+test("session marker search narrows a frozen event list and keeps explicit anchors at 410px", async ({
+  page,
+}, info) => {
+  const { dialog } = await decodeOverlappedCsv(page, true);
+  await dialog.getByText(en["workbench.uart.align"], { exact: true }).click();
+  await dialog.getByLabel("Tick A", { exact: true }).fill("58");
+  await dialog.getByLabel("Tick B", { exact: true }).fill("1058");
+  await dialog
+    .getByRole("button", { name: en["workbench.uart.snapshot"] })
+    .press("Enter");
+  const combo = (name: string) =>
+    dialog.getByRole("combobox", { name, exact: true });
+  const direction = combo(en["workbench.uart.markerDirection"]);
+  const prefix = dialog.getByRole("textbox", {
+    name: en["workbench.uart.markerPrefix"],
+  });
+  const a = combo(en["workbench.uart.nsA"]);
+  const b = combo(en["workbench.uart.nsB"]);
+  await prefix.fill("4f 4b");
+  await prefix.press("Enter");
+  await expect(prefix).toBeFocused();
+  await expect(b).toHaveText(en["workbench.uart.pickEvent"]);
+  await b.press("Enter");
+  await expect(page.getByRole("option")).toHaveCount(1);
+  await page
+    .getByRole("option", { name: /RX #3 .*4F 4B 0D 0A/ })
+    .press("Enter");
+  await expect(b).toContainText("RX #3");
+  await direction.press("Enter");
+  await page.getByRole("option", { name: "TX", exact: true }).click();
+  await expect(a).toBeDisabled();
+  await expect(b).toContainText("RX #3");
+  await prefix.fill("");
+  await expect(a).toBeEnabled();
+  await expect(a).toHaveText(en["workbench.uart.pickEvent"]);
+  await a.press("Enter");
+  await expect(page.getByRole("option")).toHaveCount(1);
+  await page.getByRole("option", { name: /TX #2 .*53 54 41/ }).press("Enter");
+  await expect(a).toContainText("TX #2");
+  await expect(a).toContainText("9007199254740993 ns");
+  await expect(b).toContainText("RX #3");
+  await expect(b).toContainText("36 37 … · 9007199255240993 ns");
+  for (const trigger of [a, b]) {
+    const value = trigger.locator('[data-slot="select-value"]');
+    expect(
+      await value.evaluate((el) => {
+        const text = el.getBoundingClientRect();
+        const button = el.closest("button")!.getBoundingClientRect();
+        return Math.max(
+          el.scrollWidth - el.clientWidth,
+          el.scrollHeight - el.clientHeight,
+          button.top - text.top,
+          text.bottom - button.bottom,
+          button.left - text.left,
+          text.right - button.right,
+        );
+      }),
+    ).toBeLessThanOrEqual(1);
+  }
+  expect(
+    await dialog.evaluate(
+      (element) => element.scrollWidth - element.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(1);
+  await page.screenshot({
+    path: info.outputPath("uart-session-marker.png"),
+    animations: "disabled",
+  });
+  await dialog
+    .getByRole("button", { name: en["workbench.uart.exportAlignment"] })
+    .press("Enter");
+  await expect(
+    dialog.getByText(en["workbench.uart.alignmentSaved"]),
+  ).toBeVisible();
+  const report = await page.evaluate(
+    () => window.workbenchFixture.savedTextExports[0]!.content,
+  );
+  expect(JSON.parse(report)).toMatchObject({
+    mode: "session",
+    clockId: "fixture-clock",
+    durationDeltaNs: "0",
+    anchors: [
+      {
+        tick: "58",
+        sourceMonoNs: "9007199254740993",
+        eventSeq: "2",
+        direction: "TX",
+      },
+      {
+        tick: "1058",
+        sourceMonoNs: "9007199255240993",
+        eventSeq: "3",
+        direction: "RX",
+      },
+    ],
+  });
+  expect(report).not.toMatch(/4F 4B|53 54|T0sN|U1RBVFVTPw==/);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("imports measured CSV and shows overlapping RX and TX on the same source timeline", async ({
+  page,
+}) => {
+  const { dialog, capture, calls, pickAlignment } =
+    await decodeOverlappedCsv(page);
   const rx = dialog.getByRole("region", { name: "RX", exact: true });
   const tx = dialog.getByRole("region", { name: "TX", exact: true });
   await expect(rx.getByRole("heading")).toHaveText("RX");
