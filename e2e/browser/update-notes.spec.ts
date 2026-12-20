@@ -334,8 +334,13 @@ async function seedUpdateFixture(
         recoveryCalls: 0,
         relaunchCalls: 0,
         updateProgress(payload) {
-          updateSnapshot = payload;
-          emit("app://update-progress", payload);
+          // Rust carries release metadata into install progress under the new ID.
+          const release = payload.status ?? updateSnapshot.status;
+          updateSnapshot = {
+            ...payload,
+            status: release && { ...release, operationId: payload.operationId },
+          };
+          emit("app://update-progress", updateSnapshot);
         },
         completeInstall(reviewId) {
           if (reviewId !== undefined) {
@@ -343,6 +348,9 @@ async function seedUpdateFixture(
             fixture.updateProgress({ ...updateSnapshot, stage: "installing" });
             emit("app://lifecycle-finished", reviewId);
             fixture.updateProgress({ ...updateSnapshot, stage: "installed" });
+          } else {
+            // Native state was saved but this window missed the final broadcast.
+            updateSnapshot = { ...updateSnapshot, stage: "installed" };
           }
           finishInstall?.();
           finishInstall = undefined;
@@ -897,7 +905,7 @@ test("narrow updates keep the download stage visible and focus it after confirma
   await expect(progress).not.toHaveAttribute("aria-valuenow");
   await page.evaluate(() =>
     window.updateNotesFixture.updateProgress({
-      operationId: 1,
+      operationId: 2,
       stage: "downloading",
       downloaded: 340,
       total: 1000,
@@ -912,7 +920,7 @@ test("narrow updates keep the download stage visible and focus it after confirma
   });
   await page.evaluate(() =>
     window.updateNotesFixture.updateProgress({
-      operationId: 1,
+      operationId: 2,
       stage: "installing",
       downloaded: null,
       total: null,
@@ -923,7 +931,15 @@ test("narrow updates keep the download stage visible and focus it after confirma
   await expect(status).toHaveText(en["updates.installing"]);
   await expect(progress).toHaveCount(0);
   await expect(install).toBeDisabled();
+  const reads = await page.evaluate(
+    () => window.updateNotesFixture.updateSnapshotReads,
+  );
   await page.evaluate(() => window.updateNotesFixture.completeInstall());
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.updateNotesFixture.updateSnapshotReads),
+    )
+    .toBe(reads + 1);
   await expect(status).toHaveText(en["updates.installed"]);
   await expect(
     actions.getByRole("button", { name: en["updates.restart"] }),

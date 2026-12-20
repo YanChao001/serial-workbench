@@ -108,6 +108,7 @@ const ERROR_KEYS: Record<string, MessageKey> = {
   PLATFORM_UNAVAILABLE: "errors.UNSUPPORTED",
   NATIVE_BUSY: "nativeError.busy",
   AUTOSTART_ERROR: "errors.AUTOSTART_ERROR",
+  UPDATE_STATUS_UNKNOWN: "updates.statusUnknown",
   UPDATE_BUSY: "errors.UPDATE_BUSY",
   UPDATE_CANDIDATE_CHANGED: "errors.UPDATE_CANDIDATE_CHANGED",
   UPDATE_CHECK_FAILED: "errors.UPDATE",

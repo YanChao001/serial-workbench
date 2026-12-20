@@ -86,7 +86,8 @@ export function createUpdatesStore(backend: Backend) {
     if (
       same &&
       stage &&
-      (stage === "installed" ||
+      ((stage === "checked" && value.stage === "checked") ||
+        stage === "installed" ||
         stage === "failed" ||
         stage === "cancelled" ||
         STAGES[value.stage] < STAGES[stage])
@@ -162,6 +163,13 @@ export function createUpdatesStore(backend: Backend) {
     }
   }
 
+  // 原生安装分配新编号，Windows 交接成功也会正常返回，但此时尚未安装完成。
+  async function recoverInstall(confirmedId: number) {
+    if (state.operationId !== confirmedId && !running(state.phase)) return;
+    const latest = await backend.snapshot().catch(() => null);
+    if (latest && latest.operationId > confirmedId) accept(latest);
+  }
+
   async function installUpdate(operationId: number) {
     if (
       request ||
@@ -174,18 +182,24 @@ export function createUpdatesStore(backend: Backend) {
     request = true;
     update({ phase: "downloading", progress: null, error: null });
     try {
-      await backend.install(operationId);
-      if (state.operationId === operationId && stage !== "failed")
-        update({ phase: "installed", error: null });
-    } catch (error) {
-      if (
-        state.operationId === operationId &&
-        isRecord(error) &&
-        error.code === "USER_CANCELLED"
-      )
-        update({ phase: "ready", progress: null, error: null });
-      else if (state.operationId === operationId)
-        update({ phase: "error", status: null, progress: null, error });
+      let failure: unknown;
+      try {
+        await backend.install(operationId);
+      } catch (error) {
+        failure = error;
+      }
+      await recoverInstall(operationId);
+      if (state.operationId !== operationId) return;
+      // 未读回取消后的新编号时不能继续使用上次安装确认。
+      const cancelled = isRecord(failure) && failure.code === "USER_CANCELLED";
+      update({
+        phase: "error",
+        status: null,
+        progress: null,
+        error: cancelled
+          ? { code: "UPDATE_CANDIDATE_CHANGED" }
+          : (failure ?? { code: "UPDATE_STATUS_UNKNOWN" }),
+      });
     } finally {
       request = false;
     }
