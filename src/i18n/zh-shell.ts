@@ -112,6 +112,7 @@ export const zhShell = {
   "updates.current": "当前版本：{version}",
   "updates.install": "下载安装",
   "updates.downloading": "下载中 {progress}",
+  "updates.statusUnknown": "无法确认安装结果。请先核对当前版本，再检查更新。",
   "updates.installing": "安装中…",
   "updates.installed": "更新已安装，重新启动后生效",
   "updates.restart": "重启应用",

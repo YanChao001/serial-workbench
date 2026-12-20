@@ -35,6 +35,8 @@ Vite 将打入前端的依赖名、版本、许可标识和原文写入 `third-p
 
 [更新界面测试](../../e2e/browser/update-notes.spec.ts)用模拟 IPC 在下载后发起窗口确认。核对当前有一个活动会话，点「稍后安装」只拒绝这次请求，再次安装需要新的确认。第二次可再次延期，或按 Enter 继续安装。核对窗口请求编号已更新，仅在安装终态到达后允许重启，模拟过程不发出重启。实际安装器、Host 关停和进程退出证据按下列专项单独核对。
 
+**安装回执恢复。** 检查与安装使用不同的操作编号。模拟漏掉最终广播，原生调用结束后按最新快照恢复。Windows 协调程序接手、快照仍为 `installing` 时保持安装中，只有 `installed` 才显示重启。仅有旧检查结果时提示先核对版本。取消后需按新编号重新确认，无法读回新编号时先重新检查。用 `src/lib/updates-store.test.ts` 核对旧快照晚到、跨窗取消和读回失败。
+
 Windows 更新准备的原生测试用 `cargo test --locked -p serial-workbench --lib updater::host::tests -- --test-threads=1 --nocapture`。用例在独立 profile 启动真实旧进程，观察正常退出、已释放锁时的等待和非零退出。关闭进程句柄后重试，检查原代次的失败仍会拒绝准备。
 
 验证同协议的旧版与候选 Host 进程时，把 `SWB_TEST_UPDATER_LEGACY_HOST_BIN` 和 `SWB_TEST_UPDATER_CURRENT_HOST_BIN` 分别设为旧版和候选 Host 程序的绝对路径，选择 `desktop_install_recovers_through_current_host_after_legacy_shutdown` 并加上 `--ignored`。按 [Rust 与生成](../testing.md#rust-与生成)核对两份程序的构建与摘要。用例验证旧程序退出后提示重开工作台，再用候选启动同一 profile，核对新代次和正常关停。锁交接、替换与失败恢复须用两个实际安装包验证。

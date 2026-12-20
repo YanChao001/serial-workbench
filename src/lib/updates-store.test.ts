@@ -58,6 +58,87 @@ function setup() {
 }
 
 describe("multi-window updater state", () => {
+  it("recovers a missed install event from the new native operation", async () => {
+    const env = setup();
+    await env.store.attachUpdateEvents();
+    await env.store.checkUpdates();
+    const install = deferred<void>();
+    env.backend.install.mockReturnValueOnce(install.promise);
+    const pending = env.store.installUpdate(1);
+    env.send(progress(1, "checked", { status: status(1) }));
+    expect(env.store.getSnapshot().phase).toBe("downloading");
+    env.send(progress(2, "installing"));
+    env.backend.snapshot.mockResolvedValueOnce(progress(2, "installed"));
+    install.resolve();
+    await pending;
+    expect(env.store.getSnapshot()).toMatchObject({
+      phase: "installed",
+      operationId: 2,
+    });
+  });
+
+  it("does not offer restart when the Windows coordinator only accepted installation", async () => {
+    const env = setup();
+    await env.store.attachUpdateEvents();
+    await env.store.checkUpdates();
+    env.backend.snapshot.mockResolvedValueOnce(
+      progress(2, "installing", { status: status(2) }),
+    );
+    await env.store.installUpdate(1);
+    expect(env.store.getSnapshot()).toMatchObject({
+      phase: "installing",
+      operationId: 2,
+    });
+    env.send(progress(2, "installed"));
+    expect(env.store.getSnapshot().phase).toBe("installed");
+  });
+
+  it("does not treat a successful call and old snapshot as proof of installation", async () => {
+    const env = setup();
+    await env.store.checkUpdates();
+    env.backend.snapshot.mockResolvedValueOnce(
+      progress(1, "checked", { status: status(1) }),
+    );
+    await env.store.installUpdate(1);
+    expect(env.store.getSnapshot()).toMatchObject({
+      phase: "error",
+      status: null,
+      error: { code: "UPDATE_STATUS_UNKNOWN" },
+    });
+    await env.store.installUpdate(1);
+    expect(env.backend.install).toHaveBeenCalledOnce();
+  });
+
+  it("restores the new confirmation ID after missing the cancellation and ignores a late readback", async () => {
+    const env = setup();
+    await env.store.attachUpdateEvents();
+    await env.store.checkUpdates();
+    env.backend.install.mockRejectedValueOnce({ code: "USER_CANCELLED" });
+    env.backend.snapshot.mockResolvedValueOnce(
+      progress(2, "cancelled", { status: status(2) }),
+    );
+    await env.store.installUpdate(1);
+    expect(env.store.getSnapshot()).toMatchObject({
+      phase: "ready",
+      operationId: 2,
+    });
+    await env.store.installUpdate(1);
+    expect(env.backend.install).toHaveBeenCalledOnce();
+    const read = deferred<UpdateProgress | null>();
+    env.backend.snapshot.mockReturnValueOnce(read.promise);
+    const next = env.store.installUpdate(2);
+    await Promise.resolve();
+    expect(env.backend.snapshot).toHaveBeenCalledTimes(3);
+    env.send(progress(4, "checked", { status: status(4, false) }));
+    read.resolve(progress(3, "failed"));
+    await next;
+    expect(env.store.getSnapshot()).toMatchObject({
+      phase: "ready",
+      operationId: 4,
+      status: { available: false },
+    });
+  });
+
   it("restores the available update in all windows after a cancelled install event", async () => {
     const env = setup();
     await env.store.attachUpdateEvents();
@@ -90,18 +171,19 @@ describe("multi-window updater state", () => {
     await env.store.installUpdate(3);
     expect(env.backend.install).toHaveBeenCalledExactlyOnceWith(3);
   });
-  it("returns to the available update after the user cancels unsaved-work authorization", async () => {
+  it("requires a new check when both cancellation broadcast and readback are unavailable", async () => {
     const env = setup();
     await env.store.checkUpdates();
     env.backend.install.mockRejectedValueOnce({ code: "USER_CANCELLED" });
+    env.backend.snapshot.mockRejectedValueOnce(new Error("no snapshot"));
     await env.store.installUpdate(1);
     expect(env.store.getSnapshot()).toMatchObject({
-      phase: "ready",
-      error: null,
-      status: { available: true },
+      phase: "error",
+      status: null,
+      error: { code: "UPDATE_CANDIDATE_CHANGED" },
     });
     await env.store.installUpdate(1);
-    expect(env.backend.install).toHaveBeenCalledTimes(2);
+    expect(env.backend.install).toHaveBeenCalledOnce();
   });
   it("hydrates release metadata during an active download and clears the prior operation's release", async () => {
     const env = setup();
@@ -177,6 +259,7 @@ describe("multi-window updater state", () => {
     const first = env.store.installUpdate(2);
     await env.store.installUpdate(2);
     expect(env.backend.install).toHaveBeenCalledTimes(2);
+    env.backend.snapshot.mockResolvedValueOnce(progress(3, "installed"));
     install.resolve();
     await first;
     expect(env.store.getSnapshot().phase).toBe("installed");

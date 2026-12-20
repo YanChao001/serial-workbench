@@ -125,6 +125,8 @@ export const enShell = {
   "updates.current": "Current version: {version}",
   "updates.install": "Download and install",
   "updates.downloading": "Downloading {progress}",
+  "updates.statusUnknown":
+    "Installation status is unknown. Verify the current version before checking again.",
   "updates.installing": "Installing…",
   "updates.installed": "Update installed. Restart to apply it.",
   "updates.restart": "Restart app",
