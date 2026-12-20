@@ -25,4 +25,9 @@ export function shippedChart(): {
   parserVersion: string;
 };
 
+export function buildOfflineChart(): Promise<{
+  assets: ReturnType<typeof shippedChart>;
+  pageFor: typeof chartPage;
+}>;
+
 export function unsignedChart(): ReturnType<typeof shippedChart>;

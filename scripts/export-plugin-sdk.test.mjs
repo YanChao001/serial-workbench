@@ -6,6 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
 import JSZip from "jszip";
+import { replayChart } from "./test-fixtures/chart-assets.mjs";
 
 function run(cwd, ...args) {
   const result = spawnSync(process.execPath, args, {
@@ -49,7 +50,13 @@ async function checkRegistration(file, manifest) {
     ])
       for (const { actionId } of manifest.contributes[key])
         assert.equal(typeof handlers.get(actionId), "function", actionId);
-    if (manifest.webUi) {
+    if (manifest.id === "swb.reference.chart") {
+      const { samples } = await replayChart(register, manifest, {
+        sessionId: "offline",
+        sessionEpoch: "1",
+      });
+      assert.equal(samples.length, 4);
+    } else if (manifest.webUi) {
       const open = handlers.get(manifest.contributes.views[0].actionId);
       assert.throws(() => open({ target: {} }), /Edited outside the workspace/);
     }
@@ -58,7 +65,7 @@ async function checkRegistration(file, manifest) {
   }
 }
 
-test("exported SDK builds all four extension examples outside the workspace", async (t) => {
+test("exported SDK builds five examples across four extension types outside the workspace", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "swb-sdk-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const sdk = join(root, "author kit");
@@ -86,6 +93,7 @@ test("exported SDK builds all four extension examples outside the workspace", as
     );
   const assets = {
     terminal: ["ui/index.html", "ui/view.js", "ui/view.css"],
+    chart: ["ui/index.html", "ui/view.js", "ui/view.css"],
     "ble-simulator": [],
     theme: ["themes/bench-teal.json"],
     framing: [],

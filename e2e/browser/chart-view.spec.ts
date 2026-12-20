@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { build } from "esbuild";
 import { readFile } from "node:fs/promises";
 import {
+  buildOfflineChart,
   chartPage,
   shippedChart,
   unsignedChart,
@@ -841,6 +842,44 @@ for (const load of [shippedChart, unsignedChart]) {
     });
   }
 }
+
+test("offline SDK chart ZIP plots its own parser output across locales", async ({
+  page,
+}, info) => {
+  test.setTimeout(90_000);
+  const { assets, pageFor } = await buildOfflineChart();
+  const { session, read, payloads, open } = await chartFixture(
+    page,
+    () => assets,
+  );
+  const { samples } = await pageFor(session);
+  const view = await open();
+  const plot = view.locator("#plot");
+  const path = await recordPlot(plot);
+  payloads.push(read("0", "0", samples));
+  const values = view.locator("#values tr td:last-child");
+  const expected = ["12.5", "-0.25", "0.000001", "-0.000002"];
+  await expect(values).toHaveText(expected);
+  await expect
+    .poll(() => path.evaluate((points) => points.slice(-4).map((p) => p.start)))
+    .toEqual([true, false, false, false]);
+  await path.dispose();
+  await view.locator("#follow").click();
+  await view.locator("#cursor").press("Home");
+  const readout = view.locator("#readout");
+  const span = "[9007199254740993, 9007199254741000)";
+  await expect(readout).toHaveText(`#1 · 12.5 V · Bytes ${span}`);
+  await switchToChinese(page);
+  await expect(plot).toHaveAccessibleName("按序号显示电压");
+  await expect(readout).toHaveText(`#1 · 12.5 V · 字节 ${span}`);
+  await expect(values).toHaveText(expected);
+  await view.locator("#samples").click();
+  const frame = page.locator('iframe[title="Plugin view"]');
+  await frame.evaluate((element) => {
+    element.style.height = "640px";
+  });
+  await frame.screenshot({ path: info.outputPath("offline-chart.png") });
+});
 
 test("shipped chart acknowledges both pages and retains a visible sample gap across locales", async ({
   page,
