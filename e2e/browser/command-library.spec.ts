@@ -500,6 +500,15 @@ async function mockLibrary(
   return { entry, dialog };
 }
 
+async function moveCaretToEnd(field: Locator) {
+  // macOS 的 End 可以只滚动视图。先全选，再用右方向键将选区折叠到末尾。
+  await field.press("ControlOrMeta+a");
+  await field.press("ArrowRight");
+  const end = (await field.inputValue()).length;
+  await expect(field).toHaveJSProperty("selectionStart", end);
+  await expect(field).toHaveJSProperty("selectionEnd", end);
+}
+
 async function letSaveFinish(page: Page, operations: number) {
   await expect
     .poll(() =>
@@ -946,8 +955,7 @@ test("command editing follows the keyboard across open, cancel and delayed save"
   await page.keyboard.up("Enter");
   await expect(name).toBeEnabled();
   const body = dialog.getByRole("textbox", { name: /Command body/ });
-  await body.focus();
-  await page.keyboard.press("End");
+  await moveCaretToEnd(body);
   await page.keyboard.down("Enter");
   await page.keyboard.down("Enter");
   await page.keyboard.up("Enter");
@@ -1032,7 +1040,7 @@ test("command group history groups typing and clears when another group is opene
   const name = dialog.getByRole("textbox", { name: "Name", exact: true });
   const undo = dialog.getByRole("button", { name: "Undo edit", exact: true });
   const redo = dialog.getByRole("button", { name: "Redo edit", exact: true });
-  await name.press("End");
+  await moveCaretToEnd(name);
   await name.pressSequentially(" lab");
   await expect(name).toHaveValue("Modem lab");
   await name.press("ControlOrMeta+z");

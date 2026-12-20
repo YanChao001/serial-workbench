@@ -1931,6 +1931,11 @@ test("connection preflight checks reconnect identity and serializes components o
     "e2e/browser/uart-waveform.spec.ts",
     "e2e/browser/update-notes.spec.ts",
     "e2e/browser/frontend-licenses.spec.ts",
+    "e2e/browser/command-library.spec.ts",
+    "e2e/browser/workbench-tools-layout.spec.ts",
+    "e2e/browser/rule-trigger.spec.ts",
+    "src/features/plugins/node-management.test.ts",
+    "src/features/workbench/live-field-alarm.test.tsx",
   ])
     assert.ok(step.includes(file), file);
   assert.ok(step.includes(' --output="$output/keyboard"'));
@@ -1945,9 +1950,16 @@ test("connection preflight checks reconnect identity and serializes components o
     "market searches, cites ratings",
     "clearing a send draft",
     "imports measured VCD",
+    "command editing follows the keyboard",
+    "held Enter cannot confirm",
+    "send history ignores held Enter",
+    "installed license inventory",
+    "tray alert requests the native action",
+    "returning to settings does not revive",
+    "desktop notification self-check",
   ])
     assert.ok(step.includes(name), name);
-  assert.ok(step.includes("21 passed "));
+  assert.ok(step.includes("31 passed "));
   assert.ok(step.includes("axe-*.json' | wc -l)\" -eq 16"));
   assert.ok(step.includes("component_options=(--maxWorkers=2)"));
   assert.match(
