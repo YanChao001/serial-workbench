@@ -291,7 +291,7 @@ function PushForm({
   const [retries, setRetries] = useState("0");
   const [confirmed, confirm] = useState(false);
   const [pendingAction, setPendingAction] = useState<
-    "cursor" | "preview" | "post" | "import"
+    "cursor" | "preview" | "post" | "accepted" | "import"
   >();
   const busy = !!pendingAction;
   const [preview, setPreview] = useState<RxPreview>();
@@ -552,6 +552,23 @@ function PushForm({
       }
     }
   }
+  function stopWaiting() {
+    const owner = pending.current;
+    if (!owner || (pendingAction !== "accepted" && pendingAction !== "preview"))
+      return;
+    pending.current = null;
+    owner.abort();
+    setPendingAction(undefined);
+    if (pendingAction === "accepted") {
+      // The Host owns the independent POST. Drop only this panel's waiter.
+      remember("unknown");
+      setPreview(undefined);
+      setMessage(t("httpPush.waitStopped"));
+    } else {
+      setMessage(t("httpPush.stopped"));
+    }
+    feedback.current?.focus();
+  }
   async function submit() {
     if (!ready || !preview || !confirmed || waiting || pending.current) return;
     const owner = new AbortController();
@@ -560,6 +577,7 @@ function PushForm({
     setMessage("");
     setExpiredBefore(undefined);
     setPendingAction("post");
+    feedback.current?.focus();
     let accepted = false;
     try {
       const report = await readAnalysisReport(
@@ -577,6 +595,7 @@ function PushForm({
         httpPushPackage,
         () => {
           accepted = true;
+          if (!owner.signal.aborted) setPendingAction("accepted");
         },
       );
       if (owner.signal.aborted) return;
@@ -863,12 +882,7 @@ function PushForm({
           size="sm"
           variant="outline"
           className="justify-self-start"
-          onClick={() => {
-            pending.current?.abort();
-            pending.current = null;
-            setPendingAction(undefined);
-            setMessage(t("httpPush.stopped"));
-          }}
+          onClick={stopWaiting}
         >
           {t("httpPush.stop")}
         </Button>
@@ -949,10 +963,20 @@ function PushForm({
           ? t("httpPush.readingCursor")
           : pendingAction === "preview"
             ? t("httpPush.scanning", { page, limit: previewPages })
-            : pendingAction === "post"
+            : pendingAction === "post" || pendingAction === "accepted"
               ? t("httpPush.sending")
               : message}
       </p>
+      {pendingAction === "accepted" && (
+        <Button
+          size="sm"
+          variant="outline"
+          className="justify-self-start"
+          onClick={stopWaiting}
+        >
+          {t("httpPush.stopWaiting")}
+        </Button>
+      )}
       {receipts.length > 0 && (
         <details className="min-w-0 text-xs wrap-anywhere">
           <summary className="cursor-pointer font-medium">

@@ -141,6 +141,57 @@ async function submissionHistory() {
   return { endpoint, submit, save: screen.getByText("httpPush.export") };
 }
 
+it("detaches only after acceptance and ignores late delivery during a new preview", async () => {
+  await submissionHistory();
+  let deliver!: (result: unknown) => void;
+  let finishPreview!: (result: unknown) => void;
+  vi.mocked(readAnalysisReport)
+    .mockReturnValueOnce(
+      new Promise((resolve) => {
+        deliver = resolve;
+      }),
+    )
+    .mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishPreview = resolve;
+      }),
+    );
+  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(screen.getByText("httpPush.send"));
+  const post = vi.mocked(readAnalysisReport).mock.calls.at(-1)!;
+  expect(post[3]).toBe(httpPushAction);
+  expect(screen.queryByText("httpPush.stopWaiting")).toBeNull();
+  act(() => post[7]?.());
+  fireEvent.click(screen.getByText("httpPush.stopWaiting"));
+  expect(post[5].aborted).toBe(true);
+  expect(screen.getByText("httpPush.waitStopped")).toHaveFocus();
+  expect(screen.getByText("httpPush.unknown")).toBeVisible();
+  expect(screen.getByRole("checkbox")).not.toBeChecked();
+  expect(screen.getByText("httpPush.send")).toBeDisabled();
+
+  fireEvent.click(screen.getByText("httpPush.preview"));
+  const check = vi.mocked(readAnalysisReport).mock.calls.at(-1)!;
+  expect(check[3]).toBe(httpPreviewAction);
+  expect(check[4]).toMatchObject({ startEventSeq: "1" });
+  await act(async () =>
+    deliver({
+      outcome: "delivered",
+      attempts: 1,
+      status: 204,
+      rxCount: 1,
+      nextEventSeq: "3",
+      hasMore: false,
+    }),
+  );
+  expect(screen.getByText("httpPush.scanning")).toBeVisible();
+  expect(screen.queryByText("httpPush.delivered")).toBeNull();
+  expect(screen.getAllByText("httpPush.unknown")).toHaveLength(1);
+  fireEvent.click(screen.getByText("httpPush.stop"));
+  expect(check[5].aborted).toBe(true);
+  await act(async () => finishPreview(null));
+  expect(screen.getByText("httpPush.stopped")).toBeVisible();
+});
+
 it("counts submissions arriving during export and preserves the previous range on cancellation", async () => {
   vi.mocked(isTauri).mockReturnValue(true);
   const { save, submit } = await submissionHistory();
