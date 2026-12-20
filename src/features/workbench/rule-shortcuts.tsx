@@ -1,5 +1,5 @@
 import { useContext, useSyncExternalStore } from "react";
-import { BellRing, MessageSquareText } from "lucide-react";
+import { BellRing, MessageSquareText, RefreshCw } from "lucide-react";
 import type { Target } from "@serial-workbench/contracts";
 import type { HostContextValue } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
@@ -26,9 +26,29 @@ export function RuleShortcuts({
     () => observations?.revision() ?? 0,
   );
   const armed = observations?.armedOperation(scope, target);
+  const interrupted = observations?.armedOperation(
+    scope,
+    target,
+    "interrupted",
+  );
   const matched = observations?.latestMatch(scope, target);
   return (
     <>
+      {interrupted && (
+        <WorkbenchIconButton
+          label={t("ruleTrigger.interruptedShortcut")}
+          aria-haspopup="dialog"
+          onClick={(event) => {
+            if (
+              observations?.armedOperation(scope, target, "interrupted") ===
+              interrupted
+            )
+              onOpen(event.currentTarget, interrupted);
+          }}
+        >
+          <RefreshCw aria-hidden="true" />
+        </WorkbenchIconButton>
+      )}
       {armed && (
         <WorkbenchIconButton
           label={t("ruleTrigger.armedShortcut")}

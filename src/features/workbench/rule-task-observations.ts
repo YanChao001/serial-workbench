@@ -160,14 +160,20 @@ export function createRuleTaskObservations() {
       }
       return latest?.operation.operationId;
     },
-    armedOperation(scope: string, target: Target) {
+    armedOperation(
+      scope: string,
+      target: Target,
+      state: "waiting" | "interrupted" = "waiting",
+    ) {
       if (!backgroundEnabled) return;
       let armed: string | undefined;
       for (const entry of entries.values()) {
         if (
           entry.scope === scope &&
           entry.alert === "armed" &&
-          entry.pending &&
+          (state === "waiting"
+            ? entry.pending
+            : !entry.pending && !entry.outcome) &&
           sameRule(entry.operation, target)
         )
           armed = entry.operation.operationId;
@@ -235,6 +241,7 @@ export function createRuleTaskObservations() {
     tasks(access: RuleTaskAccess, operations: readonly Operation[]) {
       // A local admission can precede the operation stream or outlive its retained window.
       const tasks = new Map<string, Operation>();
+      const interrupted = new Map<string, Operation>();
       const matches = new Map<
         string,
         { operation: Operation; result: RuleObservation }
@@ -252,6 +259,9 @@ export function createRuleTaskObservations() {
             operation: recent,
             result: entry.notification,
           });
+        // Host 已结束也可能尚未读到规则报告。保留原任务供用户重查。
+        else if (entry.alert === "armed" && !entry.pending && !entry.outcome)
+          interrupted.set(recent.operationId, recent);
         else if (entry.pending || !entry.outcome)
           tasks.set(recent.operationId, recent);
       }
@@ -259,6 +269,7 @@ export function createRuleTaskObservations() {
         // A verified result takes precedence over a delayed running snapshot.
         if (
           matches.has(operation.operationId) ||
+          interrupted.has(operation.operationId) ||
           !sameRule(operation, access.target)
         )
           continue;
@@ -266,7 +277,7 @@ export function createRuleTaskObservations() {
           tasks.set(operation.operationId, operation);
         else tasks.delete(operation.operationId);
       }
-      return { recent, matches, active: [...tasks.values()] };
+      return { recent, matches, interrupted, active: [...tasks.values()] };
     },
     dispose() {
       for (const entry of entries.values()) entry.controller.abort();

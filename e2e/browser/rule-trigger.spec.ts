@@ -1100,6 +1100,84 @@ test("muting an armed tray alert from the keyboard keeps the rule and its local 
   ).toEqual([]);
 });
 
+test("rechecks a missed tray alert result after a busy file read without arming again", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 550 });
+  await seedWorkbenchFixture(page, {
+    sharedSettings: { runInBackground: true },
+    automation: { action, state: "held" },
+  });
+  const dialog = await openRule(page);
+  await dialog
+    .getByRole("switch", { name: en["ruleTrigger.backgroundAlert"] })
+    .click();
+  await dialog.getByRole("button", { name: "Save JSON", exact: true }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.savedTextExports.length),
+    )
+    .toBe(1);
+  await dialog.getByRole("button", { name: "Arm rule", exact: true }).click();
+  const status = dialog.getByRole("status");
+  await expect(status).toContainText(en["ruleTrigger.backgroundAlert.armed"]);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(armedShortcut(page)).toBeVisible();
+  await page.evaluate(() => {
+    const fixture = window.workbenchFixture;
+    fixture.automationReadFailures = 1;
+    fixture.backgroundRuleAlertResult = "submitted";
+    fixture.finishRuleNotification();
+  });
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.automationReadFailures),
+    )
+    .toBe(0);
+  await expect(armedShortcut(page)).toHaveCount(0);
+  await expect(latestShortcut(page)).toHaveCount(0);
+  const alerts = () =>
+    page.evaluate(() => window.workbenchFixture.backgroundRuleAlerts);
+  expect(await alerts()).toEqual([]);
+  const retry = page.getByRole("button", {
+    name: en["ruleTrigger.interruptedShortcut"],
+    exact: true,
+  });
+  await expect(retry).toBeInViewport({ ratio: 1 });
+  await page.screenshot({
+    path: info.outputPath("interrupted-tray-alert.png"),
+  });
+  await page.evaluate(() => {
+    window.workbenchFixture.automationReadFailures = 1;
+  });
+  await retry.press("Enter");
+  await expect(status).toContainText("Task fixture-rule");
+  await expect(status).toContainText(en["ruleTrigger.interruptedAlert"]);
+  await expect(status).not.toContainText(
+    en["ruleTrigger.backgroundAlert.armed"],
+  );
+  expect(await alerts()).toEqual([]);
+  await dialog
+    .getByRole("button", { name: en["commandSequence.retryObservation"] })
+    .press("Enter");
+  await expect(status).toContainText("[2, 8)");
+  await expect(status).toContainText(
+    en["ruleTrigger.backgroundAlert.submitted"],
+  );
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(retry).toHaveCount(0);
+  await latestShortcut(page).press("Enter");
+  await expect(status).toContainText("Bench alert received");
+  expect(await alerts()).toEqual(["Bench alert received"]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+  expect(await invocations(page)).toHaveLength(1);
+  expect(await invocations(page, "operation.cancel")).toHaveLength(0);
+});
+
 for (const viewport of [
   { width: 420, height: 550, submitted: true },
   { width: 1240, height: 760, submitted: false },

@@ -2975,6 +2975,9 @@ export const zhCN = {
   "ruleTrigger.preparing": "正在准备接收范围…",
   "ruleTrigger.armed": "规则已武装，等待匹配。",
   "ruleTrigger.latestShortcut": "查看最近命中的通知规则",
+  "ruleTrigger.interruptedShortcut": "重新查询中断的托盘提醒",
+  "ruleTrigger.interruptedTask": "待重查 · {id}",
+  "ruleTrigger.interruptedAlert": "托盘提醒中断，请重新查询此任务的结果。",
   "ruleTrigger.armedShortcut": "查看已开启托盘提醒的规则",
   "ruleTrigger.backgroundAlert": "托盘提醒",
   "ruleTrigger.backgroundAlertHint":
