@@ -23,9 +23,9 @@ Vite 将打入前端的依赖名、版本、许可标识和原文写入 `third-p
 
 安装专项在 Debian 安装后、macOS 从 DMG 复制后和 Windows NSIS 暂存后核对材料。下载 `desktop-notices.json`，将 `source`、`target`、`installerSha256` 与同一候选的提交、平台和安装包摘要比对，逐项查看 `files`。其中 `browser-workbench/third-party/frontend-licenses.json` 的预期摘要取自同次构建的 `dist`。另查 `workbench` 中相对 `browser-workbench/` 的全部文件路径和 SHA-256。安装目录必须与同次 `dist/` 完全一致，涵盖 `index.html`、脚本、样式、动态模块和许可材料。Windows 跨机工具也复核该清单。Windows 的 `nsis-staged` 只覆盖暂存。检查由 runner 在隔离安装步骤之外执行，不能证明应用离线运行。
 
-**2026-12-20 安装预检。** 同一候选 `0b64d55a` 的 [Linux x64](https://github.com/YanChao001/serial-workbench/actions/runs/50573267858)、[Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/50573275763)、[Intel Mac](https://github.com/YanChao001/serial-workbench/actions/runs/50573279450) 和 [Windows x64 暂存](https://github.com/YanChao001/serial-workbench/actions/runs/50573271961)均通过。各自的安装包摘要与对应收据相符，四份清单的 20 个路径和文件摘要逐项一致。新增的前端清单 SHA-256 均为 `90e7b7e8493d4820ef94b4e9292758b95377ef2d47b83348e9befbbfeffb2295`，与本地 166 项清单一致。[四类扩展](./extensions.md#四类扩展验收auto-13)另记测试结果。
+**2026-12-20 安装预检。** 未签名候选 `b504a10d` 的 [Linux x64](https://github.com/YanChao001/serial-workbench/actions/runs/50627580236)、[Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/50627585600)、[Intel Mac](https://github.com/YanChao001/serial-workbench/actions/runs/50627591019) 和 [Windows x64 暂存](https://github.com/YanChao001/serial-workbench/actions/runs/50627574840)均通过。各平台的安装包摘要与对应收据相符。四份清单中，224 个工作台文件和 20 份共用材料的相对路径与摘要逐项一致。前端清单 SHA-256 为 `90e7b7e8493d4820ef94b4e9292758b95377ef2d47b83348e9befbbfeffb2295`。
 
-[许可查阅入口 #1148](https://github.com/YanChao001/serial-workbench/pull/1148) 晚于该候选，已在本机验证桌面与预览构建的清单一致，在浏览器验证离线查阅。后续用正式安装包复核清单与查阅入口。
+另核对平台运行时材料，Debian 17 份（含 libatomic 源码与许可）、两种 Mac 各 6 份（含权限声明）、Windows 5 份，均无缺件或摘要差异。[四类扩展](./extensions.md#四类扩展验收auto-13)另记结果。[许可查阅入口](https://github.com/YanChao001/serial-workbench/pull/1148)已在浏览器离线复验，正式安装后还要核对页面查阅与导出。
 
 **2026-12-18 Windows 调试目录。** `src-tauri/target/debug` 的 11 份桌面材料和 8 份内嵌工作台材料摘要一致。改用仅含前端产物的 `dist` 作桌面目录时报告缺少 12 份材料，退出码为 1。正式安装包另验。
 
@@ -111,7 +111,7 @@ foreach ($name in ($record.files.PSObject.Properties.Name | Where-Object { $_ -l
 if ($LASTEXITCODE -ne 0) { throw 'reference tests' }
 ```
 
-[Windows 暂存候选 `0b64d55a`](https://github.com/YanChao001/serial-workbench/actions/runs/50573271961) 通过 8 项参考测试。下载后复核 `manifest.json` 与日志及两份结果收据的摘要一致，清单内 15 份文件、20 份许可材料和 1,891 字节 MDF4 文件均与对应收据相符。暂存目录与跨机材料中的 `webview2.json` 一致，内嵌安装程序为 `1.3.327.25`，大小 295,136,992 字节。暂存保留网络，全新 Windows 断网实装仍待验。
+[Windows 暂存候选 `b504a10d`](https://github.com/YanChao001/serial-workbench/actions/runs/50627574840) 通过 8 项参考测试。下载后复核 `manifest.json` 与构建日志、三份结果收据的摘要一致。清单内 17 份文件、25 份许可及运行时材料、224 个工作台文件与对应记录相符。两处 `webview2.json` 内容一致，内嵌安装程序版本为 `1.3.327.25`，大小 295,136,992 字节。暂存保留网络，全新 Windows 断网实装仍待验。
 
 运行前工具复核桌面许可和整个配对工作台目录。缺件、文件内容变化或工作台混入旧资源时不启动测试。核对 `verified-notices.json` 和 `verified-workbench.json` 的候选、安装包及清单摘要，后者的 `files` 应与清单的 `workbench` 一致。页面实际加载与配对另验。测试进程正常退出后，工具还要核对八项全部通过、主题恢复、分帧恢复至三帧 16 字节、BLE 隔离回环 41 字节、MDF4 实际长度与摘要。全部相符才写入 `verified-references.json`，其中的候选、安装包和清单摘要应与许可收据一致。`webviewInstallerVersion` 和 `webviewInstallerSha256` 来自同一 NSIS 的 `webview2.json`，记录内嵌安装程序。安装后的 WebView2 运行时版本另从目标机读取。暂存作业将三份收据和 `native-roundtrip.mf4` 存入 `results/`。仅在结果目录改写收据副本的归档路径。暂存 CI 使用同一入口验证搬运，保留网络，不计作断网实装。
 
@@ -125,7 +125,7 @@ Linux 和 macOS 离线安装及 Windows 暂存均用[签名主题](../../src-tau
 
 **安装参考测试收据。** Linux 和 macOS 在断网组跑七项，另在仅回环组跑 BLE。两组结束后，[共用验证器](../../scripts/installed-references.mjs)逐组核对测试名与结果，复算六份插件归档的摘要，检查主题、分帧、BLE 回执和 MDF4 实物。下载 `verified-references.json` 和 `reference-mdf4/native-roundtrip.mf4`，核对候选、目标、安装形式与 `desktop-notices.json` 的安装包摘要，再按 `mdf4` 复算文件长度和 SHA-256。Windows 仍按上面的跨机流程合跑八项。
 
-`0b64d55a` 的四份历史日志均记录 1,891 字节和同一 MDF4 摘要。仅 Windows 暂存材料可复核文件原件。其余平台在下次安装预检留存各自的文件和分组收据。
+已从 `b504a10d` 四个目标的归档分别下载 MDF4 文件原件，逐份核对收据并比较文件内容。四份均为 1,891 字节，SHA-256 均为 `9b8af87b353a591fd31d7dcf0f115bfa8db1c1530718a0f411b964b1ebe0d9e6`。
 
 Ubuntu x64 的实际 Debian 离线安装可在[手动 CI](../../.github/workflows/ci.yml)选 `runtime_preflight=true`、`runtime_preflight_target=x86_64-unknown-linux-gnu` 和 `runtime_preflight_suite=linux-offline-installer`。作业在线构建同源 `.deb` 和签名参考包，进入仅有停用 loopback 的隔离网络后执行 `dpkg --install`。普通用户先在回环停用时验证七项，再在同一网络命名空间只启用 `lo`，核对无其他接口和默认路由后运行 BLE 模拟器。终端使用安装后的 Host、CLI 与 MCP，图表、MDF4 和自动化使用安装后的 runtime 和客户端。收据保留 `.deb` 与安装组件摘要、隔离观察、六个参考包签名回执和测试输出。此专项用于 T14 的 Ubuntu 离线软件验收，原生窗口、最低系统和发行安装器另行验收。
 
