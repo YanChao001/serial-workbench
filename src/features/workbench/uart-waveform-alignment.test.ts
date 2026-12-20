@@ -26,6 +26,17 @@ it("interpolates signed capture ticks without rounding u64 anchors or extrapolat
   expect(result?.estimate("5")).toBe(pair.nsB);
   expect(result?.estimate("6")).toBeUndefined();
 });
+it("locates serial times inside both anchors with signed ticks and exact u64 precision", () => {
+  const aligned = alignWaveform(clock, pair);
+  expect(aligned?.tickAt(pair.nsA)).toBe(-5n);
+  expect(aligned?.tickAt("18446744073709551613")).toBe(1n);
+  expect(aligned?.tickAt(pair.nsB)).toBe(5n);
+  const coarse = alignWaveform(clock, { ...pair, nsA: "10", nsB: "30" });
+  expect(coarse?.tickAt("11")).toBe(-4n);
+  expect(coarse?.tickAt("20")).toBe(0n);
+  for (const value of ["9", "31", "02", "NaN", "18446744073709551616"])
+    expect(coarse?.tickAt(value)).toBeUndefined();
+});
 it("checks an independent point against the rounded estimate without moving either anchor", () => {
   const result = alignWaveform(clock, pair);
   expect(result?.check("0", "18446744073709551614")).toBe("+1");

@@ -95,6 +95,11 @@ export function alignWaveform(
   return {
     clockId,
     deltaNs: String(ns - nominalNs),
+    tickAt(serialNs: string) {
+      const value = parseU64(serialNs);
+      if (value === undefined || value < a || value > b) return;
+      return start + ((value - a) * ticks + ns / 2n) / ns;
+    },
     estimate(tick: string) {
       const offset = BigInt(tick) - start;
       if (offset < 0n || offset > ticks) return;

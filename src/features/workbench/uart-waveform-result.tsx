@@ -147,6 +147,11 @@ export function UartWaveformResult({
   const enteringFirstClock = useRef(false);
   const [snapshot, setSnapshot] = useState<ReturnType<typeof sessionMarkers>>();
   const [selected, setSelected] = useState(emptyTimes);
+  const [lookup, setLookup] = useState("");
+  const eventOptions = snapshot?.map((point) => ({
+    value: point.seq,
+    label: `${point.direction} #${point.seq} · ${point.ns} ns`,
+  }));
   function time(field: keyof typeof emptyTimes) {
     return snapshot
       ? (snapshot.find((point) => point.seq === selected[field])?.ns ?? "")
@@ -259,6 +264,16 @@ export function UartWaveformResult({
     if (end > last) last = end;
   }
   const span = last - first;
+  const located = alignment?.tickAt(
+    snapshot
+      ? (snapshot.find((point) => point.seq === lookup)?.ns ?? "")
+      : lookup,
+  );
+  const onPage = located !== undefined && located >= first && located <= last;
+  const containsTick = (event: WaveformEvent) =>
+    located !== undefined &&
+    BigInt(event.startTick) <= located &&
+    located < BigInt(event.endTick);
 
   function eventName(event: WaveformEvent) {
     if (event.kind === "break") return "BREAK";
@@ -315,11 +330,74 @@ export function UartWaveformResult({
                       />
                     );
                   })}
+                  {onPage && (
+                    <span
+                      className="absolute inset-y-0 w-0.5 bg-foreground ring-1 ring-background"
+                      style={{
+                        left: `min(${position(String(located), first, span)}%, 100% - 2px)`,
+                      }}
+                    />
+                  )}
                 </div>
               </div>
             ),
         )}
       </div>
+      {alignment && (
+        <div className="grid min-w-0 gap-1 text-sm">
+          <label htmlFor={label + "lookup"}>
+            {t(
+              eventOptions
+                ? "workbench.uart.locateEvent"
+                : "workbench.uart.locateTime",
+            )}
+          </label>
+          {eventOptions ? (
+            <OptionsSelect
+              id={label + "lookup"}
+              value={lookup}
+              options={eventOptions}
+              placeholder={t("workbench.uart.pickEvent")}
+              onValueChange={setLookup}
+            />
+          ) : (
+            <Input
+              id={label + "lookup"}
+              value={lookup}
+              inputMode="numeric"
+              onChange={(event) => setLookup(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.preventDefault();
+              }}
+            />
+          )}
+          {lookup && (
+            <p role="status" className="break-all font-mono text-xs">
+              {located === undefined ? (
+                t("workbench.uart.locateRange")
+              ) : (
+                <>
+                  {t("workbench.uart.estimatedTick", {
+                    tick: String(located),
+                  })}
+                  {lanes.map(({ direction, lane }) => {
+                    if (!lane) return null;
+                    const hit = lane.events.find(containsTick);
+                    return (
+                      <span className="block" key={direction}>
+                        {direction} ·{" "}
+                        {hit
+                          ? `${eventName(hit)} · ${hit.startTick}–${hit.endTick}`
+                          : t("workbench.uart.noEvent")}
+                      </span>
+                    );
+                  })}
+                </>
+              )}
+            </p>
+          )}
+        </div>
+      )}
       <details ref={alignmentPanel} className="space-y-1.5 text-sm">
         <summary className="cursor-pointer">
           {t("workbench.uart.align")}
@@ -334,6 +412,7 @@ export function UartWaveformResult({
               size="sm"
               variant="outline"
               onClick={() => {
+                setLookup("");
                 setSnapshot(sessionMarkers(markerSource));
                 setSelected(emptyTimes);
               }}
@@ -345,7 +424,10 @@ export function UartWaveformResult({
                 type="button"
                 size="sm"
                 variant="ghost"
-                onClick={() => setSnapshot(undefined)}
+                onClick={() => {
+                  setSnapshot(undefined);
+                  setLookup("");
+                }}
               >
                 {t("workbench.uart.manual")}
               </Button>
@@ -366,6 +448,7 @@ export function UartWaveformResult({
               return null;
             if (
               snapshot &&
+              eventOptions &&
               (field === "nsA" || field === "nsB" || field === "nsC")
             )
               return (
@@ -378,10 +461,7 @@ export function UartWaveformResult({
                     value={selected[field]}
                     disabled={snapshot.length < 2}
                     placeholder={t("workbench.uart.pickEvent")}
-                    options={snapshot.map((point) => ({
-                      value: point.seq,
-                      label: `${point.direction} #${point.seq} · ${point.ns} ns`,
-                    }))}
+                    options={eventOptions}
                     onValueChange={(seq) =>
                       setSelected({ ...selected, [field]: seq })
                     }
@@ -404,6 +484,7 @@ export function UartWaveformResult({
                   }}
                   onChange={(event) => {
                     const value = event.target.value;
+                    if (field === "clockId") setLookup("");
                     if (
                       field === "tickA" ||
                       field === "tickB" ||
@@ -485,7 +566,11 @@ export function UartWaveformResult({
               {visible.length ? (
                 <ul className="divide-y rounded-md border text-sm">
                   {visible.map((event) => (
-                    <li key={event.startTick} className="min-w-0 px-2 py-1">
+                    <li
+                      key={event.startTick}
+                      aria-current={containsTick(event) || undefined}
+                      className="min-w-0 px-2 py-1 aria-current:bg-accent"
+                    >
                       <details>
                         <summary className="cursor-pointer wrap-anywhere focus-visible:outline-ring">
                           <span className="font-mono font-medium">

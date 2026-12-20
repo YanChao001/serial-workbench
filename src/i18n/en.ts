@@ -2918,7 +2918,7 @@ export const en = {
   "workbench.uart.alignmentRequested": "Alignment download requested.",
   "workbench.uart.align": "Align with serial log",
   "workbench.uart.alignHelp":
-    "Match two common events from one session and clock. Enter capture ticks and sourceMonoNs. Only event starts between the markers are estimated.",
+    "Match two events from one session and clock using ticks and sourceMonoNs. Between A and B, read estimated times or locate a serial time on the timeline.",
   "workbench.uart.clockId": "Clock ID",
   "workbench.uart.pickTick": "Set start as {point}",
   "workbench.uart.pickTickLabel":
@@ -2939,6 +2939,12 @@ export const en = {
   "workbench.uart.delta":
     "Serial duration minus nominal capture duration ≈ {ns} ns",
   "workbench.uart.estimate": "≈ {ns} ns · {clock}",
+  "workbench.uart.locateTime": "Locate serial time (ns)",
+  "workbench.uart.locateEvent": "Locate session event",
+  "workbench.uart.estimatedTick": "Estimated tick {tick}",
+  "workbench.uart.locateRange":
+    "Enter an integer timestamp between A and B, including both endpoints.",
+  "workbench.uart.noEvent": "No event on this page",
   "workbench.uart.clock": "{tick} / {divisor} fs per tick",
   "workbench.uart.anomalyCount": "Anomalies: {count} of {total} events",
   "workbench.uart.onlyAnomalies": "List only anomalies in this segment",
