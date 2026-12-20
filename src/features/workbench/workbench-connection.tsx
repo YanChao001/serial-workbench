@@ -92,6 +92,7 @@ import {
 } from "./connection-presets";
 import { reconnectPending, reconnectStatusLabels } from "./reconnect-status";
 import type { WorkbenchTool, WorkspaceLayoutProps } from "./workspace-layout";
+import { useSessionAnnouncement } from "./use-session-announcement";
 import { sameOpenDevice } from "./workspace-model";
 
 // 同一个 ID 可在菜单展开期间被另一块板复用。新出现的选项也从首次展示起核对。
@@ -249,6 +250,7 @@ export function WorkbenchConnection({
 }) {
   const lan = useContext(LanWorkbenchContext);
   const { t } = useI18n();
+  const live = useSessionAnnouncement();
   const reconnectText = reconnect && reconnectStatusLabels(t)[reconnect.state];
   const resetHint =
     !session && opening === null && device?.fingerprint.transport === "serial"
@@ -683,7 +685,7 @@ export function WorkbenchConnection({
       data-surface="transparent"
     >
       {reconnectText && (
-        <span role="status" className="sr-only">
+        <span role="status" aria-live={live} className="sr-only">
           {reconnectText}
         </span>
       )}

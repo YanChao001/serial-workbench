@@ -10,6 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { ChartWindowInput } from "./chart-window-input";
 import type { HostConnection } from "@/lib/host-client";
 import { nativeErrorCode } from "@/lib/native-error";
+import { useSessionAnnouncement } from "./use-session-announcement";
 import { useI18n } from "@/providers/i18n";
 import { fieldChartNumbers, fieldAxis } from "./field-chart-scale";
 import {
@@ -53,6 +54,7 @@ export function LiveFieldChart({
   onRevealSource?: ChartSourceReveal;
 }) {
   const { t, language } = useI18n();
+  const live = useSessionAnnouncement();
   const id = useId();
   const rawAnchor = source.anchor?.frame;
   const channels = useMemo(() => {
@@ -347,7 +349,7 @@ export function LiveFieldChart({
         </Button>
         <span
           role="status"
-          aria-live={notice || !retained ? "polite" : "off"}
+          aria-live={notice || !retained ? live : "off"}
           className="min-h-5 text-sm text-muted-foreground tabular-nums"
         >
           {notice
@@ -439,7 +441,7 @@ export function LiveFieldChart({
               </span>
             )}
             {snapshot?.windowExpired && (
-              <span className="text-muted-foreground" aria-live="polite">
+              <span className="text-muted-foreground" aria-live={live}>
                 {t("workbench.fieldChart.liveWindowExpired")}
               </span>
             )}

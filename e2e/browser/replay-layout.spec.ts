@@ -410,6 +410,21 @@ test("replay chart traces a compacted and filtered field to both original captur
   await expect(cursor).toHaveAttribute("aria-valuetext", "Frame 32 · 16 V");
   await cursor.press("Tab");
   await expect(readout).toHaveAttribute("aria-live", "polite");
+  const visibility = (hidden: boolean) =>
+    page.evaluate((value) => {
+      if (value)
+        Object.defineProperty(document, "visibilityState", {
+          configurable: true,
+          value: "hidden",
+        });
+      else Reflect.deleteProperty(document, "visibilityState");
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, hidden);
+  await visibility(true);
+  await expect(readout).toHaveAttribute("aria-live", "off");
+  await expect(readout).toHaveText("Frame 32 · 16 V");
+  await visibility(false);
+  await expect(readout).toHaveAttribute("aria-live", "polite");
   await expect(chart.getByRole("listitem")).toHaveText([
     /Event 51 · Bytes \[162, 163\) · Capture record 39.*00/,
     /Event 52 · Bytes \[163, 164\) · Capture record 40.*20/,

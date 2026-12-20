@@ -1,3 +1,4 @@
+import { useSessionAnnouncement } from "./use-session-announcement";
 import { useState } from "react";
 import { useI18n } from "@/providers/i18n";
 
@@ -15,7 +16,8 @@ export function ChartFrameCursor(props: FrameCursorProps) {
   const [focused, setFocused] = useState(false);
   const locked = props.mode === "field" && props.locked;
   // 键盘移动时由滑块报读完整数值。通过图形或翻页选择时由下方文本报读。
-  const live = focused && !locked ? "off" : "polite";
+  const announcement = useSessionAnnouncement();
+  const live = focused && !locked ? "off" : announcement;
   return (
     <>
       <label className="grid gap-1">
