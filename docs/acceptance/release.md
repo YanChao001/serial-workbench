@@ -100,7 +100,7 @@ $record | Select-Object source, webviewInstallerVersion, webviewInstallerSha256
 $node = Join-Path $root $record.nodePath
 $runner = Join-Path $kit 'run.mjs'
 if ((Get-FileHash -LiteralPath $node -ErrorAction Stop).Hash -ne $record.components.($record.nodePath)) { throw 'Node' }
-foreach ($name in 'run.mjs', 'installed-workbench.mjs') {
+foreach ($name in ($record.files.PSObject.Properties.Name | Where-Object { $_ -like '*.mjs' })) {
     if ((Get-FileHash -LiteralPath (Join-Path $kit $name) -ErrorAction Stop).Hash -ne $record.files.$name) { throw $name }
 }
 & $node $runner run $root $installer $result $digest.ToLowerInvariant() 2>&1 | Tee-Object "$result.log"
@@ -118,6 +118,10 @@ M6 用发行候选在预先未安装 WebView2 Runtime 的独立 Windows x64 环�
 Windows 暂存、Linux 和 macOS 离线安装都直接调用[随包分帧器](../../src-tauri/src/host_bridge/node_intents/reference_framing_tests.rs)。核对内嵌归档摘要和运行代次，分两次发送 Virtual Echo 数据，首段接收完成后再发送余下字节。检查跨段帧和后一帧的正文、会话代次及字节区间，保留 `framing_installed` 记录。
 
 Linux 和 macOS 离线安装及 Windows 暂存均用[签名主题](../../src-tauri/src/host_bridge/node_intents/reference_theme_tests.rs)验证安装版 Host。独立目录启动时移除 PATH 和开发运行时覆盖，核对进程身份、签名包摘要、主题配色及后台配置查询。停用后主题从目录消失，先前构造的配置请求应返回 `UNSUPPORTED_CAPABILITY`。按停用回执的修订重新启用，核对原主题只出现一次、配色与来源未变、后台配置可读。将 `theme_installed` 中的归档摘要与 `signed-theme.json` 对照，核实 `stale_denied=true restored=true` 和 `theme_formal_host` 退出记录。窗口配色另按[签名主题](./desktop.md#签名主题)复验。
+
+**安装参考测试收据。** Linux 和 macOS 在断网组跑七项，另在仅回环组跑 BLE。两组结束后，[共用验证器](../../scripts/installed-references.mjs)逐组核对测试名与结果，复算六份插件归档的摘要，检查主题、分帧、BLE 回执和 MDF4 实物。下载 `verified-references.json` 和 `reference-mdf4/native-roundtrip.mf4`，核对候选、目标、安装形式与 `desktop-notices.json` 的安装包摘要，再按 `mdf4` 复算文件长度和 SHA-256。Windows 仍按上面的跨机流程合跑八项。
+
+`0b64d55a` 的四份历史日志均记录 1,891 字节和同一 MDF4 摘要。仅 Windows 暂存材料可复核文件原件。其余平台在下次安装预检留存各自的文件和分组收据。
 
 Ubuntu x64 的实际 Debian 离线安装可在[手动 CI](../../.github/workflows/ci.yml)选 `runtime_preflight=true`、`runtime_preflight_target=x86_64-unknown-linux-gnu` 和 `runtime_preflight_suite=linux-offline-installer`。作业在线构建同源 `.deb` 和签名参考包，进入仅有停用 loopback 的隔离网络后执行 `dpkg --install`。普通用户先在回环停用时验证七项，再在同一网络命名空间只启用 `lo`，核对无其他接口和默认路由后运行 BLE 模拟器。终端使用安装后的 Host、CLI 与 MCP，图表、MDF4 和自动化使用安装后的 runtime 和客户端。收据保留 `.deb` 与安装组件摘要、隔离观察、六个参考包签名回执和测试输出。此专项用于 T14 的 Ubuntu 离线软件验收，原生窗口、最低系统和发行安装器另行验收。
 

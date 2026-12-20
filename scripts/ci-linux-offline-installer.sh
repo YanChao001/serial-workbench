@@ -76,4 +76,4 @@ grep -F 'test result: ok. 1 passed; 0 failed' "$output/installed-transport.log"
 grep -F 'ble_installed archive=' "$output/installed-transport.log"
 OFFLINE
 node scripts/ci-desktop-notices.mjs "/usr/lib/$name" "$deb" deb-installed > "$output/desktop-notices.json"
-check_installed_theme "$output" installed-core.log
+check_installed_references "$output"
