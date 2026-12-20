@@ -1705,7 +1705,7 @@ export function StreamView({
     };
     scrollToMatch();
     const log = viewport.current;
-    if (!log || !rowWindow.enabled) return () => cancelAnimationFrame(frame);
+    if (!log) return () => cancelAnimationFrame(frame);
     let width = log.clientWidth;
     let height = log.clientHeight;
     const observer = new ResizeObserver(() => {
@@ -1720,7 +1720,7 @@ export function StreamView({
       observer.disconnect();
       cancelAnimationFrame(frame);
     };
-  }, [match, rowWindow.enabled]);
+  }, [match]);
   const highlightTexts = useMemo(
     () =>
       highlightEnabled
