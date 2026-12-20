@@ -1,0 +1,13 @@
+import type {
+  NodeContext,
+  NodeRegister,
+} from "../../packages/plugin-sdk/src/node";
+
+export function buildOfflineBle(): Promise<{
+  id: string;
+  provider: string;
+  draft: string;
+  register(
+    context: Pick<NodeContext, "queries" | "transports">,
+  ): ReturnType<NodeRegister>;
+}>;

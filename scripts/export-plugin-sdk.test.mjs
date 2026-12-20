@@ -28,7 +28,42 @@ function run(cwd, ...args) {
   return result;
 }
 
-async function checkRegistration(file, manifest, template) {
+async function checkBleExamples(handlers, manifest, project) {
+  const signal = new AbortController().signal;
+  const catalog = await handlers.get(manifest.id + ".discover")({
+    params: {},
+    signal,
+  });
+  const open = handlers.get(manifest.id + ".transport");
+  for (const [name, mode, size] of [
+    ["a", "request", 20],
+    ["b", "command", 64],
+  ]) {
+    const params = JSON.parse(
+      await readFile(join(project, "uart-" + name + ".json"), "utf8"),
+    );
+    assert.equal(params.mode, mode);
+    assert.equal(params.revision, catalog.revision);
+    const service = catalog.services.find(
+      (item) => item.uuid === params.service,
+    );
+    assert.equal(service?.payloadBytes, size);
+    const stream = await open({ params, signal });
+    const io = { maxBytes: 128, waitMs: 0, signal };
+    const bytes = Uint8Array.from({ length: size + 1 }, (_, index) => index);
+    try {
+      assert.equal(await stream.write({ ...io, bytes }), bytes.length);
+      assert.deepEqual(await stream.read(io), bytes.slice(0, size));
+      assert.deepEqual(await stream.read(io), bytes.slice(size));
+    } finally {
+      await stream.close();
+    }
+    assert.equal(await stream.read(io), null);
+    assert.equal(await stream.write({ ...io, bytes }), 0);
+  }
+}
+
+async function checkRegistration(file, manifest, template, project) {
   const { register } = await import(pathToFileURL(file).href);
   const handlers = new Map();
   const record = (id, handler) => handlers.set(id, handler);
@@ -58,7 +93,9 @@ async function checkRegistration(file, manifest, template) {
     ])
       for (const { actionId } of manifest.contributes[key])
         assert.equal(typeof handlers.get(actionId), "function", actionId);
-    if (template === "chart") {
+    if (template === "ble-simulator") {
+      await checkBleExamples(handlers, manifest, project);
+    } else if (template === "chart") {
       const { samples } = await replayChart(register, manifest, {
         sessionId: "offline",
         sessionEpoch: "1",
@@ -152,7 +189,7 @@ test("exported SDK builds five examples across four extension types outside the 
     }
     const entry = join(root, project + ".mjs");
     await writeFile(entry, await zip.file(manifest.main).async("nodebuffer"));
-    await checkRegistration(entry, manifest, name);
+    await checkRegistration(entry, manifest, name, example);
     return manifest;
   }
 

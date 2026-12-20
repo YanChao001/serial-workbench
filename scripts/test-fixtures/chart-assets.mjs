@@ -1,10 +1,6 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import JSZip from "jszip";
+import { readFileSync } from "node:fs";
+import { withOfflinePlugin } from "./offline-plugin.mjs";
 import { validateDerivedPublishParams } from "../../packages/contracts/src/generated/validators.mjs";
 import { parseViewDerivedPage } from "../../packages/contracts/src/view.ts";
 import { register } from "../../packages/plugin-sdk/examples/reference-chart/builtin.ts";
@@ -195,54 +191,26 @@ export function replayChart(
   });
 }
 
-// 测试只加载本进程从仓库示例生成的 ZIP。后台、清单与视图都取自同一归档。
 export async function buildOfflineChart() {
-  const dir = mkdtempSync(join(tmpdir(), "swb-chart-"));
-  const kit = join(dir, "offline kit");
-  const archive = join(dir, "chart.zip");
-  const env = { ...process.env, NODE_PATH: "", ESBUILD_BINARY_PATH: "" };
-  try {
-    execFileSync(
-      process.execPath,
-      [
-        fileURLToPath(new URL("../export-plugin-sdk.mjs", import.meta.url)),
-        kit,
-      ],
-      { cwd: dir, env, windowsHide: true },
-    );
-    const id = "lab.demo.voltage";
-    execFileSync(
-      process.execPath,
-      ["scripts/create-sdk-plugin.mjs", "chart", id, "Bench voltage"],
-      { cwd: kit, env, windowsHide: true },
-    );
-    execFileSync(
-      process.execPath,
-      ["scripts/build-sdk-plugin.mjs", "examples/" + id, archive],
-      { cwd: kit, env, windowsHide: true },
-    );
-    const zip = await JSZip.loadAsync(readFileSync(archive), {
-      checkCRC32: true,
-    });
-    const asset = (name) => zip.file(name).async("string");
-    const manifest = JSON.parse(await asset("manifest.json"));
-    assert.equal(manifest.id, id);
-    assert.equal(parserIdentity(manifest).parserId, id + ".sample");
-    assert.equal(manifest.contributes.views[0].id, id + ".view");
-    const code = await zip.file(manifest.main).async("base64");
-    const { register } = await import("data:text/javascript;base64," + code);
-    return {
-      assets: {
-        ...parserIdentity(manifest),
-        html: await asset(manifest.webUi.entry),
-        css: await asset("ui/view.css"),
-        script: await asset("ui/view.js"),
-      },
-      pageFor: (session) => replayChart(register, manifest, session),
-    };
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  const id = "lab.demo.voltage";
+  return withOfflinePlugin(
+    "chart",
+    id,
+    "Bench voltage",
+    async ({ asset, manifest, register }) => {
+      assert.equal(parserIdentity(manifest).parserId, id + ".sample");
+      assert.equal(manifest.contributes.views[0].id, id + ".view");
+      return {
+        assets: {
+          ...parserIdentity(manifest),
+          html: await asset(manifest.webUi.entry),
+          css: await asset("ui/view.css"),
+          script: await asset("ui/view.js"),
+        },
+        pageFor: (session) => replayChart(register, manifest, session),
+      };
+    },
+  );
 }
 
 export async function chartPage({ sessionId, sessionEpoch }) {

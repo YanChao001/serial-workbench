@@ -5,6 +5,7 @@ import { once } from "node:events";
 import { createServer as createHttpServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import { register as registerPipe } from "../../packages/plugin-sdk/examples/reference-pipe/main";
+import { buildOfflineBle } from "../../scripts/test-fixtures/offline-plugin.mjs";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 import { createServer, type Socket } from "node:net";
 import type { TransportOpenHandler } from "../../packages/plugin-sdk/src/node";
@@ -159,6 +160,64 @@ test("successful plugin connection clears its parameter draft from window work",
   await dialog.getByRole("button", { name: en["workbench.open"] }).click();
   await expect(dialog).toBeHidden();
   await expect.poll(hasWindowWork).toBe(false);
+});
+
+test("offline SDK BLE ZIP accepts UART B from the generic connection dialog", async ({
+  page,
+}) => {
+  const { id, provider, draft, register } = await buildOfflineBle();
+  await seedWorkbenchFixture(page, {
+    device: {
+      ...device,
+      systemName: provider,
+      driver: id,
+      capabilities: networkCapabilities,
+    },
+  });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", {
+      name: en["workbench.open"] + " " + provider,
+      exact: true,
+    })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: en["workbench.pluginTransportParameters"],
+  });
+  await dialog.getByRole("textbox", { name: provider }).fill(draft);
+  await dialog.getByRole("button", { name: en["workbench.open"] }).click();
+  await expect(dialog).toBeHidden();
+  const requests = await page.evaluate(
+    () => window.workbenchFixture.connectRequests,
+  );
+  expect(requests).toHaveLength(1);
+  const params = (requests[0]?.params as OpenParams).transportParams;
+  expect(params).toEqual(JSON.parse(draft));
+  if (!params) throw new Error("Missing BLE parameters");
+  const registered: { open?: TransportOpenHandler } = {};
+  const dispose = await register({
+    queries: { register() {} },
+    transports: {
+      register(actionId, open) {
+        expect(actionId).toBe(provider);
+        registered.open = open;
+      },
+    },
+  });
+  try {
+    if (!registered.open) throw new Error("Missing BLE provider");
+    const signal = AbortSignal.timeout(5000);
+    const stream = await registered.open({ params, signal });
+    if (!("read" in stream)) throw new Error("Expected BLE stream");
+    const io = { signal, waitMs: 0, maxBytes: 128 };
+    const bytes = new TextEncoder().encode("A".repeat(64) + "B");
+    expect(await stream.write({ ...io, bytes })).toBe(65);
+    expect(await stream.read(io)).toEqual(bytes.slice(0, 64));
+    expect(await stream.read(io)).toEqual(bytes.slice(64));
+    await stream.close();
+  } finally {
+    await dispose?.();
+  }
 });
 
 const pipe = {
