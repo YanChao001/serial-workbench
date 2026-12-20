@@ -163,10 +163,38 @@ pub(crate) async fn apply_host_settings_effects_for_generation(
     Ok(receipt)
 }
 
+// 目标只由原生调用窗口决定，普通切换和会话导航共用同一路径。
+pub(crate) fn other_window_label(caller: &str) -> NativeResult<&'static str> {
+    require_host_window(caller)?;
+    Ok(if caller == "main" {
+        "secondary"
+    } else {
+        "main"
+    })
+}
+
+pub(crate) async fn show_host_window(
+    app: tauri::AppHandle,
+    destination: &'static str,
+) -> NativeResult<()> {
+    blocking::run(move || match destination {
+        "secondary" => desktop::open_secondary(&app),
+        "main" => desktop::show_main(&app),
+        _ => Err(NativeError::new(
+            ErrorCode::PlatformUnavailable,
+            "Unknown window",
+        )),
+    })
+    .await
+}
+
 #[tauri::command]
 #[specta::specta]
-pub async fn open_secondary_window(app: tauri::AppHandle) -> NativeResult<()> {
-    blocking::run(move || desktop::open_secondary(&app)).await
+pub async fn open_other_window(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+) -> NativeResult<()> {
+    show_host_window(app, other_window_label(window.label())?).await
 }
 
 #[tauri::command]
@@ -317,6 +345,19 @@ pub fn quit_app(app: tauri::AppHandle, window: tauri::WebviewWindow) -> NativeRe
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn switching_windows_round_trips_and_rejects_non_host_callers() {
+        let destination = other_window_label("main").unwrap();
+        assert_eq!(destination, "secondary");
+        assert_eq!(other_window_label(destination).unwrap(), "main");
+        for label in ["", "plugin", "secondary-1", "main-1"] {
+            assert_eq!(
+                other_window_label(label).unwrap_err().code,
+                ErrorCode::PlatformUnavailable
+            );
+        }
+    }
+
     #[test]
     fn host_management_rejects_unknown_windows() {
         for label in ["main", "secondary"] {

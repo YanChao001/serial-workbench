@@ -67,7 +67,7 @@ pub fn builder() -> Builder<tauri::Wry> {
             host_bridge::host_raw_subscribe,
             host_bridge::host_raw_unsubscribe,
             host_bridge::host_delivery_ack,
-            commands::open_secondary_window,
+            commands::open_other_window,
             crate::session_window::open_session_window,
             crate::session_window::confirm_session_window,
             commands::complete_frontend_startup,

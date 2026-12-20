@@ -17,7 +17,7 @@ vi.mock("@/lib/tauri", () => ({
   getDesktopStatus: vi.fn(),
   getAutostartEnabled: vi.fn(),
   setAutostartEnabled: vi.fn(),
-  openSecondaryWindow: vi.fn(),
+  openOtherWindow: vi.fn(),
   sendSystemNotification: vi.fn(),
 }));
 vi.mock("@/providers/i18n", async () => {
@@ -95,7 +95,9 @@ describe("desktop controls", () => {
       expect.any(AbortSignal),
     );
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "New window" })).toBeEnabled(),
+      expect(
+        screen.getByRole("button", { name: "Open other window" }),
+      ).toBeEnabled(),
     );
     expect(
       screen.getByRole("switch", { name: "Launch at login" }),
@@ -140,15 +142,15 @@ describe("desktop controls", () => {
   });
   it("deduplicates opening windows and suppresses late notifications after navigation", async () => {
     const opening = deferred<void>();
-    vi.mocked(native.openSecondaryWindow).mockReturnValueOnce(opening.promise);
+    vi.mocked(native.openOtherWindow).mockReturnValueOnce(opening.promise);
     const view = render(<DesktopSettings />);
-    const button = screen.getByRole("button", { name: "New window" });
+    const button = screen.getByRole("button", { name: "Open other window" });
     await waitFor(() => expect(button).toBeEnabled());
     act(() => {
       fireEvent.click(button);
       fireEvent.click(button);
     });
-    expect(native.openSecondaryWindow).toHaveBeenCalledOnce();
+    expect(native.openOtherWindow).toHaveBeenCalledOnce();
     view.unmount();
     await act(async () => opening.reject(new Error("closed")));
     expect(toast.error).not.toHaveBeenCalled();
@@ -188,7 +190,7 @@ describe("desktop controls", () => {
     expect(
       screen.getByRole("switch", { name: "Launch at login" }),
     ).toBeDisabled();
-    const open = screen.getByRole("button", { name: "New window" });
+    const open = screen.getByRole("button", { name: "Open other window" });
     expect(open).toBeDisabled();
     fireEvent.click(background);
     fireEvent.click(open);
@@ -199,7 +201,7 @@ describe("desktop controls", () => {
     expect(native.sendSystemNotification).not.toHaveBeenCalled();
     expect(native.getDesktopStatus).not.toHaveBeenCalled();
     expect(native.setAutostartEnabled).not.toHaveBeenCalled();
-    expect(native.openSecondaryWindow).not.toHaveBeenCalled();
+    expect(native.openOtherWindow).not.toHaveBeenCalled();
     expect(update).not.toHaveBeenCalled();
   });
   it("updates the shared background preference when a tray is available", async () => {

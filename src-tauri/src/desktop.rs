@@ -105,9 +105,9 @@ fn tray_labels(app: &tauri::AppHandle) -> [&'static str; 3] {
         .value()
         .is_ok_and(|value| value.language == serial_workbench_core::Language::En);
     if english {
-        ["Show window", "New window", "Quit"]
+        ["Show main window", "Open secondary window", "Quit"]
     } else {
-        ["显示窗口", "新窗口", "退出"]
+        ["显示主窗口", "打开次窗口", "退出"]
     }
 }
 

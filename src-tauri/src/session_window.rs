@@ -13,9 +13,7 @@ use tauri::{Emitter, State};
 use tokio::sync::oneshot;
 
 use crate::{
-    blocking,
-    commands::require_host_window,
-    desktop,
+    commands::{other_window_label, require_host_window, show_host_window},
     error::{ErrorCode, NativeError, NativeResult},
 };
 
@@ -115,22 +113,9 @@ pub async fn open_session_window(
     state: State<'_, SessionWindows>,
     target: SessionWindowTarget,
 ) -> NativeResult<()> {
-    require_host_window(window.label())?;
-    let destination = if window.label() == "main" {
-        "secondary"
-    } else {
-        "main"
-    };
+    let destination = other_window_label(window.label())?;
     let mut visit = state.begin(destination)?;
-    let handle = app.clone();
-    blocking::run(move || {
-        if destination == "secondary" {
-            desktop::open_secondary(&handle)
-        } else {
-            desktop::show_main(&handle)
-        }
-    })
-    .await?;
+    show_host_window(app.clone(), destination).await?;
     let request = SessionWindowRequest {
         request_id: visit.request_id.clone(),
         target,

@@ -210,6 +210,7 @@ export type WorkbenchFixture = {
   releaseRawBatch?: () => void;
   endRaw: (error: HostError, sessionId?: string, readerId?: string) => number;
   unexpectedCommands: string[];
+  otherWindowRequests: Record<string, unknown>[];
   hostQueries: string[];
   pluginIntents: LocalNodeIntent[];
   revokePluginExternally: () => void;
@@ -1797,6 +1798,7 @@ export async function seedWorkbenchFixture(
         return delivered;
       },
       unexpectedCommands: [],
+      otherWindowRequests: [],
       hostQueries: [],
       pluginIntents: [],
       revokePluginExternally() {
@@ -6365,6 +6367,9 @@ export async function seedWorkbenchFixture(
               return false;
             case "get_desktop_status":
               return desktop;
+            case "open_other_window":
+              fixture.otherWindowRequests.push(args);
+              return null;
             case "present_background_rule_alert":
               if (typeof args.message !== "string")
                 throw new Error("Expected a rule alert message");

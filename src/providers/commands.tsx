@@ -53,7 +53,7 @@ import { useFullscreen } from "@/hooks/use-fullscreen";
 import { nativeErrorText } from "@/lib/native-error";
 import {
   closeWindow,
-  openSecondaryWindow,
+  openOtherWindow,
   isTauri,
   minimizeWindow,
   openExternal,
@@ -272,12 +272,10 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
       {
         id: "open-window",
         labelKey: "commands.openWindow",
-        group: "tools",
+        group: "window",
         icon: AppWindowIcon,
-        run: () =>
-          isTauri()
-            ? openSecondaryWindow()
-            : navigate("/settings?focus=windows"),
+        available: isTauri,
+        run: () => openOtherWindow(),
       },
       {
         id: "check-updates",

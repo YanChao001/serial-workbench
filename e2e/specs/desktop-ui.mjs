@@ -198,7 +198,7 @@ export function desktopUiChecks() {
       assert.equal(selection.reference.kind, "file");
       assert.equal(typeof selection.reference.revision, "string");
       assert.equal("dataUrl" in selection, false);
-      assert.equal((await invoke("open_secondary_window")).ok, true);
+      assert.equal((await invoke("open_other_window")).ok, true);
       await browser.waitUntil(
         async () => (await browser.getWindowHandles()).length === 2,
       );

@@ -271,7 +271,7 @@ describe("unified application commands", () => {
     expect(toast.error).toHaveBeenCalledWith("Operation failed: offline");
   });
 
-  it("opens shared settings from desktop and browser window commands", () => {
+  it("opens shared settings but ignores the native window switch in a browser", () => {
     render(<Harness />);
     fireEvent.click(screen.getByText("Window settings"));
     expect(screen.getByTestId("location")).toHaveTextContent(
@@ -279,7 +279,7 @@ describe("unified application commands", () => {
     );
     fireEvent.click(screen.getByText("Window options"));
     expect(screen.getByTestId("location")).toHaveTextContent(
-      "/settings?focus=windows",
+      "/settings?section=desktop",
     );
     fireEvent.click(screen.getByText("Update settings"));
     expect(screen.getByTestId("location")).toHaveTextContent(

@@ -13,7 +13,7 @@ import {
   getDesktopStatus,
   getAutostartEnabled,
   setAutostartEnabled,
-  openSecondaryWindow,
+  openOtherWindow,
   sendSystemNotification,
   isTauri,
 } from "@/lib/tauri";
@@ -199,11 +199,11 @@ export function DesktopSettings() {
           label={t("desktop.windows")}
         >
           <Button
-            onClick={() => changeDesktop(openSecondaryWindow)}
+            onClick={() => changeDesktop(openOtherWindow)}
             disabled={!native || loading || pending}
             data-testid="open-secondary-window"
           >
-            {t("desktop.openWindow")}
+            {t("commands.openWindow")}
           </Button>
         </SettingRow>
         {native && <BrowserAccessSettings />}

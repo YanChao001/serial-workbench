@@ -494,8 +494,8 @@ export const commands = {
         ordinal,
       }),
     ),
-  openSecondaryWindow: () =>
-    typedError<null, NativeError>(__TAURI_INVOKE("open_secondary_window")),
+  openOtherWindow: () =>
+    typedError<null, NativeError>(__TAURI_INVOKE("open_other_window")),
   openSessionWindow: (target: SessionWindowTarget) =>
     typedError<null, NativeError>(
       __TAURI_INVOKE("open_session_window", { target }),
