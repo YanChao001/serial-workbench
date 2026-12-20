@@ -43,7 +43,7 @@ function result(id: string, bytesBase64: string, complete: boolean): Operation {
   });
 }
 
-function setup() {
+function setup(rs485 = false) {
   const read = vi.fn<OperationInputReader>(async (id) => ({
     kind: "tx",
     value: {
@@ -90,6 +90,7 @@ function setup() {
           { operation: tx("old-second"), port: "COM5" },
         ].slice(0, retained ? 2 : 1)}
         pinned={new Set()}
+        turnaround={{ enabled: rs485 }}
         onPin={vi.fn()}
         destination={
           writable ? { target, port: "COM12", send, wait } : undefined
@@ -127,6 +128,25 @@ async function preview(user: ReturnType<typeof userEvent.setup>) {
 }
 
 afterEach(cleanup);
+
+it("keeps multi-entry previews readable but only resends single entries with manual RTS", async () => {
+  const { user, send } = setup(true);
+  const submit = await preview(user);
+  expect(screen.getByText("00 FF")).toBeVisible();
+  expect(screen.getByText("41 00")).toBeVisible();
+  expect(screen.getByText(en["rs485.singleOnly"])).toBeVisible();
+  expect(submit).toBeDisabled();
+  await user.click(submit);
+  expect(send).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("checkbox", { name: /old-second/ }));
+  await user.click(
+    screen.getByRole("button", { name: "Preview selected bytes" }),
+  );
+  await user.click(
+    await screen.findByRole("button", { name: "Resend in preview order" }),
+  );
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+});
 
 it("orders pinned records first and only searches terminal sends from this Host", () => {
   const first = tx("old-first", { acceptedAt: "2026-11-24T00:00:00Z" });

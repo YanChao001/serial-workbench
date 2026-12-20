@@ -1333,6 +1333,10 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
     hostIpc,
     /--test control_state rs485:: [\s\S]+?driver_direction_reserves_rts_without_blocking_ordinary_writes \.\.\. ok' artifacts\/runtime-preflight\/rs485-control\.log/,
   );
+  assert.match(
+    hostIpc,
+    /--lib transmission::fix_round1_tests::rs485_dispatch_window_guards_assertion_and_write_but_allows_restore -- --exact [\s\S]+?test result: ok\. 1 passed; 0 failed' artifacts\/runtime-preflight\/rs485-dispatch\.log/,
+  );
   assert.match(runtime, /artifacts\/runtime-preflight\/rs485-\*\.log/);
   assert.match(
     hostIpc,

@@ -1176,6 +1176,7 @@ export const zhCN = {
   "rs485.noRxDuringTx": "发送时接收未启用",
   "rs485.driverHint":
     "以上为打开串口时的驱动设置。直接发送即可，手动 RTS 和 RTS/CTS 流控不可用。",
+  "rs485.singleOnly": "已启用 RS-485 手动换向，请只选一条记录重发。",
   "rs485.enable": "单次发送时控制 RTS",
   "rs485.hint": "接收时 RTS 反相。启用后暂不可长按连发、发送凭据或录制。",
   "rs485.echo": "折叠 RS-485 本机回显",

@@ -2969,6 +2969,16 @@ export function WorkspaceLayout({
     expectedRevision?: string,
     source?: SendSourceMetadata,
   ) {
+    if (turnaround.issue) return Promise.reject(new Error(turnaround.issue));
+    if (turnaround.params)
+      return submitBytes(
+        bytes,
+        signal,
+        expectedRevision ?? session?.revision,
+        undefined,
+        source,
+        turnaround.params,
+      );
     if (!session) return submitBytes(bytes, signal, expectedRevision);
     const writeWaitMs = sendWaitMs(
       session.configuration,
@@ -4033,9 +4043,13 @@ export function WorkspaceLayout({
                 })
               }
               contextSender={
-                historyDestination && session && !disabled
+                historyDestination && session && !disabled && !turnaround.issue
                   ? {
-                      scope: JSON.stringify([bookmarkScope, session.revision]),
+                      scope: JSON.stringify([
+                        bookmarkScope,
+                        session.revision,
+                        turnaround.params,
+                      ]),
                       port: historyDestination.port,
                       send: (bytes, signal) =>
                         submitManualBytes(bytes, signal, session.revision),
@@ -4347,23 +4361,13 @@ export function WorkspaceLayout({
             }
             sendRemap={sendRules}
             onClearSendRemap={() => setAppliedSend(undefined)}
-            onSend={(bytes, signal, source, expectedRevision, rs485) =>
-              rs485
-                ? submitBytes(
-                    bytes,
-                    signal,
-                    expectedRevision,
-                    undefined,
-                    source,
-                    rs485,
-                  )
-                : submitManualBytes(
-                    bytes,
-                    signal,
-                    expectedRevision ??
-                      (source ? session?.revision : undefined),
-                    source,
-                  )
+            onSend={(bytes, signal, source, expectedRevision) =>
+              submitManualBytes(
+                bytes,
+                signal,
+                expectedRevision ?? (source ? session?.revision : undefined),
+                source,
+              )
             }
             onSendFile={
               onSendFile &&
@@ -4741,8 +4745,11 @@ export function WorkspaceLayout({
                     target?.sessionEpoch,
                     session?.configurationRevision,
                     writeWaitMode,
+                    turnaround.enabled,
+                    turnaround.params,
                   ])}
                   hostId={historyHostId}
+                  turnaround={turnaround}
                   workspaceId={workspaceId}
                   summaries={state.operationSummaries}
                   sessions={state.sessions}

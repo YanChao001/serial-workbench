@@ -1280,6 +1280,8 @@ export const en = {
   "rs485.noRxDuringTx": "Receive during TX disabled",
   "rs485.driverHint":
     "Driver settings at port open. Send normally. Manual RTS and RTS/CTS flow control are unavailable.",
+  "rs485.singleOnly":
+    "Select one entry to resend with RS-485 direction control.",
   "rs485.enable": "Control RTS for single sends",
   "rs485.hint":
     "Use inverse RTS for RX. Hold to repeat, credentials and recording are unavailable while enabled.",

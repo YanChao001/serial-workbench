@@ -6,13 +6,16 @@ import { workbenchStreamItems } from "./workbench-stream.fixture";
 
 async function openSender(
   page: Page,
-  missing?: "rts" | "drain" | "rtsCts" | "driver" | "rs422",
+  mode?: "rts" | "drain" | "rtsCts" | "driver" | "rs422" | "history",
 ) {
   await page.setViewportSize({ width: 420, height: 640 });
   const { capabilities, configuration } = session();
+  const missing = mode === "history" ? undefined : mode;
   await seedWorkbenchFixture(page, {
     language: "en",
     sidebarCollapsed: true,
+    sendHistory: mode === "history",
+    manualSendReceipts: mode === "history",
     openedCapabilities:
       missing === "driver" || missing === "rs422"
         ? {
@@ -109,6 +112,110 @@ test("RS-485 validates turnaround delays and restores ordinary single sends", as
   const both = await writes();
   expect(both).toHaveLength(2);
   expect(both[1]).not.toHaveProperty("rs485");
+});
+
+test("RS-485 guards receive selection and single history resend with the current turnaround", async ({
+  page,
+}) => {
+  const { trigger, draft, writes, sent } = await openSender(page, "history");
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+    )
+    .toBe(1);
+  const input = workbenchStreamItems().filter(
+    (item) => item.kind === "source" && item.event.kind === "rx",
+  );
+  await page.evaluate(
+    (items: unknown[]) => window.workbenchFixture.emitRaw(items),
+    input as unknown[],
+  );
+  const receive = page.getByRole("region", { name: "Receive", exact: true });
+  await receive.getByRole("radio", { name: "HEX", exact: true }).click();
+  const log = receive.getByRole("log");
+  const hex = log.locator("[data-direction=rx] [data-hex-source]");
+  await expect(hex).toHaveText("4F 4B 0D 0A");
+  const selection = page.getByRole("menuitem", {
+    name: "Preview send selection",
+  });
+  async function selectBytes() {
+    await hex.evaluate((element) => {
+      const node = element.firstChild!;
+      document.getSelection()?.setBaseAndExtent(node, 0, node, 5);
+    });
+    await log.press("Shift+F10");
+  }
+  const history = page.getByRole("dialog", {
+    name: "Send history",
+    exact: true,
+  });
+  const resend = history.getByRole("button", {
+    name: "Resend in preview order",
+  });
+  async function previewHistory() {
+    await page
+      .getByRole("button", { name: "Workspace menu", exact: true })
+      .press("ArrowDown");
+    await page
+      .getByRole("menuitem", { name: "Send history", exact: true })
+      .click();
+    await history.getByRole("checkbox", { name: /ui-send/ }).check();
+    await history
+      .getByRole("button", { name: "Preview selected bytes" })
+      .click();
+    await expect(history.getByText("53 54 41 54 55 53 3F")).toBeVisible();
+  }
+
+  const settings = page.getByRole("dialog", { name: "RS-485", exact: true });
+  const before = settings.getByRole("textbox", { name: "Before TX (ms)" });
+  await trigger.click();
+  await settings
+    .getByRole("checkbox", { name: "Control RTS for single sends" })
+    .check();
+  await settings
+    .getByRole("checkbox", { name: "RTS high during TX" })
+    .uncheck();
+  await settings
+    .getByRole("textbox", { name: "After drain (ms)" })
+    .fill("1000");
+  await before.fill("1001");
+  await page.keyboard.press("Escape");
+  await selectBytes();
+  await expect(selection).toBeDisabled();
+  await expect(page.getByRole("menuitem", { name: "Copy as" })).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await previewHistory();
+  await expect(resend).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(history).toBeHidden();
+  expect(await writes()).toEqual([]);
+
+  await trigger.click();
+  await before.fill("7");
+  await page.keyboard.press("Escape");
+  await selectBytes();
+  await selection.click();
+  const preview = page.getByRole("dialog", { name: "Preview send selection" });
+  await expect(preview.locator("pre")).toHaveText("4F 4B");
+  expect(await writes()).toEqual([]);
+  await preview.getByRole("button", { name: "Confirm send" }).click();
+  await expect(preview.getByRole("status")).toContainText("manual-tx-1");
+  await page.keyboard.press("Escape");
+  await expect(log).toBeFocused();
+  await previewHistory();
+  expect(await sent()).toEqual(["T0s="]);
+  await resend.click();
+  await expect(history.getByRole("status")).toContainText(
+    "All 1 writes confirmed.",
+  );
+  await page.keyboard.press("Escape");
+  await expect(draft).toHaveValue("A");
+  expect(await sent()).toEqual(["T0s=", "U1RBVFVTPw=="]);
+  const rs485 = { txRts: false, beforeMs: "7", afterMs: "1000" };
+  expect(await writes()).toMatchObject([
+    { bytesBase64: "T0s=", rs485 },
+    { bytesBase64: "U1RBVFVTPw==", rs485 },
+  ]);
 });
 
 for (const mode of ["driver", "rs422"] as const) {
