@@ -1906,15 +1906,24 @@ test("connection preflight checks reconnect identity and serializes components o
     /--lib device::serial::[^]*?--test-threads=1.*serial\.log/,
   );
   for (const file of [
+    "src/features/workbench/use-stream-row-window.test.ts",
     "src/features/workbench/missing-port-guide.test.tsx",
     "src/features/workbench/diagnostic-panel.test.tsx",
     "src/providers/host-controller.test.ts",
     "e2e/browser/missing-port-guide.spec.ts",
     "e2e/browser/platform-guidance.spec.ts",
     "e2e/browser/troubleshooting.spec.ts",
+    "e2e/browser/receive-history.spec.ts",
+    "e2e/browser/desktop-ui.spec.ts",
+    "e2e/browser/http-push.spec.ts",
+    "e2e/browser/plugins.spec.ts",
     "e2e/browser/workbench-command-search.spec.ts",
   ])
     assert.ok(step.includes(file), file);
+  assert.ok(step.includes(' --output="$output/keyboard"'));
+  assert.ok(step.includes('tee "$output/keyboard.log"'));
+  assert.ok(step.includes("6 passed "));
+  assert.ok(step.includes("axe-*.json"));
   assert.ok(step.includes("component_options=(--maxWorkers=2)"));
   assert.match(
     step,
