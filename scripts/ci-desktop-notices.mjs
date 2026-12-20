@@ -2,7 +2,7 @@
 import { resolve } from "node:path";
 import { builtWorkbench, verifyWorkbench } from "./installed-workbench.mjs";
 import { fileSha256 } from "./artifact-lib.mjs";
-import { buildNotices, desktopNotices } from "./license-inventory.mjs";
+import { installedNotices } from "./license-inventory.mjs";
 
 const [resources, installer, layout] = process.argv.slice(2);
 const { GITHUB_SHA: source, RUNTIME_TARGET: target } = process.env;
@@ -15,9 +15,10 @@ if (
 )
   throw new Error("Missing candidate identity or installation layout");
 
-const files = desktopNotices(
+const files = installedNotices(
+  resolve(import.meta.dirname, ".."),
   resources,
-  buildNotices(resolve(import.meta.dirname, "..")),
+  target,
 );
 const workbench = verifyWorkbench(
   resources,

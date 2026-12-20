@@ -7,9 +7,11 @@ import {
   readFileSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, posix, resolve } from "node:path";
 import test from "node:test";
 import chart from "../crates/host/resources/node-packages/chart.json" with { type: "json" };
+import { loadNodeRuntimeRelease } from "./node-runtime-source.mjs";
+import { loadNodeRuntimeLibrary } from "./node-runtime-library-source.mjs";
 import { runTar } from "./archive-tool.mjs";
 import { COMPONENTS, inspectComponents } from "./components-build.mjs";
 import { removeProjectPath } from "./fs-utils.mjs";
@@ -18,6 +20,7 @@ import {
   bundledInventory,
   cargoInventory,
   desktopNotices,
+  runtimeNotices,
   distributionCheck,
   frontendInventory,
   noticeInventory,
@@ -411,6 +414,95 @@ test("damaged UTF-8 cannot pass as a replacement character in license text", (t)
     () => buildNotices(root),
     /frontend-licenses.json: invalid-utf8/,
   );
+});
+
+test("installed runtime pins the packaged declarations, license and source materials", (t) => {
+  const { root, write } = fixture(t);
+  const release = loadNodeRuntimeRelease(resolve(import.meta.dirname, ".."));
+  const spec = release.targets.find((item) => item.platform === "win32");
+  const materials = "runtime/materials/" + release.id;
+  const installed = join(root, "installed");
+  const check = (target) => runtimeNotices(root, installed, target);
+  spec.license.sha256 = sha256("fixture license");
+  release.upstream.publicKeySha256 = sha256("source metadata");
+  release.upstream.checksumsSha256 = sha256("source checksums");
+  write("resources/runtime/node-release.json", release);
+  write("installed/NOTICE", "fixture");
+  assert.equal(check()[0].issue, "runtime-target-missing");
+  const declaration = JSON.stringify(release, null, 2) + "\n";
+  write("installed/runtime/node-release.json", declaration);
+  write("installed/" + materials + "/node-release.json", declaration);
+  write("installed/" + materials + "/node-release-key.gpg", "source metadata");
+  write("installed/" + materials + "/SHASUMS256.txt.asc", "source checksums");
+  write("installed/" + spec.license.resourcePath, "fixture license");
+  const files = check();
+  assert.equal(files.length, 5);
+  assert.deepEqual(files, check(spec.target));
+  assert.ok(files.every((file) => file.issue === null));
+  write("installed/runtime/node-release.json", "other version");
+  write("installed/" + materials + "/node-release.json", "other version");
+  write("installed/" + spec.license.resourcePath, "modified");
+  const changed = check();
+  assert.equal(
+    changed.filter((file) => file.issue === "desktop-changed").length,
+    3,
+  );
+  assert.equal(
+    distributionCheck({
+      notices: [],
+      bundledNodePackages: [],
+      desktopFiles: changed,
+    }).exitCode,
+    1,
+  );
+  const other = release.targets.find((item) => item.platform === "darwin");
+  assert.ok(
+    check(other.target).some(
+      (row) =>
+        row.path === other.license.resourcePath &&
+        row.issue === "desktop-missing",
+    ),
+  );
+  write("installed/" + other.license.resourcePath, "other target");
+  assert.equal(check()[0].issue, "runtime-target-ambiguous");
+});
+
+test("Mac policy and Linux private library materials follow the selected target", (t) => {
+  const { root: resources } = fixture(t);
+  const root = resolve(import.meta.dirname, "..");
+  const node = loadNodeRuntimeRelease(root);
+  const library = loadNodeRuntimeLibrary(root);
+  for (const spec of node.targets.filter((item) => item.platform !== "win32")) {
+    const rows = runtimeNotices(root, resources, spec.target);
+    assert.ok(rows.every((row) => row.issue === "desktop-missing"));
+    const paths = new Map(rows.map((row) => [row.path, row.expectedSha256]));
+    const material = "runtime/materials/" + node.id + "/";
+    assert.equal(paths.get(spec.license.resourcePath), spec.license.sha256);
+    if (spec.platform === "darwin") {
+      assert.equal(
+        paths.get(material + "node-entitlements.plist"),
+        sha256(
+          readFileSync(join(root, "resources/runtime/node-entitlements.plist")),
+        ),
+      );
+      assert.equal(paths.size, 6);
+    } else {
+      assert.equal(spec.target, library.target);
+      const base = posix.dirname(spec.license.resourcePath);
+      for (const file of [library.copyright, library.gplLicense])
+        assert.equal(paths.get(base + "/" + file.resourcePath), file.sha256);
+      for (const file of library.artifacts)
+        assert.equal(
+          paths.get(material + posix.basename(file.filename)),
+          file.sha256,
+        );
+      assert.equal(
+        paths.get(material + "libatomic-jammy.json"),
+        sha256(JSON.stringify(library, null, 2) + "\n"),
+      );
+      assert.equal(paths.size, 5 + 3 + library.artifacts.length + 4);
+    }
+  }
 });
 
 test("installer inventory compares the embedded license list with its own build", (t) => {
