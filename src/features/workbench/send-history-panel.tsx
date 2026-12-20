@@ -94,6 +94,8 @@ export function SendHistoryPanel({
   const [confirmed, setConfirmed] = useState(0);
   const [lastAccepted, setLastAccepted] = useState<string>();
   const pending = useRef<AbortController | null>(null);
+  const previewButton = useRef<HTMLButtonElement>(null);
+  const batchButton = useRef<HTMLButtonElement>(null);
   useLayoutEffect(
     () => () => {
       pending.current?.abort();
@@ -196,6 +198,8 @@ export function SendHistoryPanel({
       }
     } finally {
       if (pending.current === controller) {
+        if (phase === "sending" && batchButton.current?.matches(":focus"))
+          previewButton.current?.focus();
         pending.current = null;
         setPhase("idle");
       }
@@ -203,7 +207,18 @@ export function SendHistoryPanel({
   }
 
   return (
-    <section className="grid gap-3">
+    <section
+      className="grid gap-3"
+      onKeyDown={(event) => {
+        // 重发与停止复用同一按钮，不能把本次长按解释为下一个操作。
+        if (
+          event.key === "Enter" &&
+          event.repeat &&
+          event.target instanceof HTMLButtonElement
+        )
+          event.preventDefault();
+      }}
+    >
       <label className="grid gap-1">
         {t("sendHistory.search")}
         <Input
@@ -341,7 +356,9 @@ export function SendHistoryPanel({
         <Button
           size="sm"
           variant="outline"
-          disabled={busy || !sourceAvailable}
+          ref={previewButton}
+          disabled={!sourceAvailable}
+          aria-disabled={busy || undefined}
           onClick={() => void run("reading")}
         >
           {t("sendHistory.preview")}
@@ -390,6 +407,7 @@ export function SendHistoryPanel({
             <Button
               size="sm"
               variant="outline"
+              ref={batchButton}
               onClick={() => pending.current?.abort()}
             >
               {t("sendHistory.stop")}
@@ -397,6 +415,7 @@ export function SendHistoryPanel({
           ) : (
             <Button
               size="sm"
+              ref={batchButton}
               disabled={busy || !writable || status === "sent"}
               onClick={() => void run("sending", preview)}
             >

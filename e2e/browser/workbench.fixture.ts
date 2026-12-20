@@ -245,6 +245,8 @@ export type WorkbenchFixture = {
   rawCursorGate?: Promise<void>;
   releaseRawCursor?: () => void;
   sendHistoryReadable: boolean;
+  holdHistoryRead?: boolean;
+  releaseHistoryRead?: () => void;
   manualSendRevision: string;
   manualSendAcceptedBytes?: number;
   manualSendUnknownBytes?: number;
@@ -4902,6 +4904,13 @@ export async function seedWorkbenchFixture(
                     query.target.id !== hostAttachment.attachment.hostId
                   )
                     throw new Error("Invalid send history input query");
+                  if (fixture.holdHistoryRead) {
+                    fixture.holdHistoryRead = false;
+                    await new Promise<void>((resolve) => {
+                      fixture.releaseHistoryRead = resolve;
+                    });
+                    fixture.releaseHistoryRead = undefined;
+                  }
                   return {
                     ok: true,
                     result: {
