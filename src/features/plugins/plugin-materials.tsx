@@ -1,6 +1,34 @@
 import { useState } from "react";
 import type { NodePackageManifest } from "@serial-workbench/contracts";
+import { LicenseExportButton } from "@/components/license-export-button";
 import { useI18n } from "@/providers/i18n";
+
+function declarations(
+  { id, version, license, notices, dependencies }: NodePackageManifest,
+  archiveSha256: string,
+) {
+  return (
+    JSON.stringify(
+      {
+        schemaVersion: 1,
+        kind: "plugin-license-declarations",
+        id,
+        version,
+        archiveSha256,
+        license,
+        notices,
+        dependencies: dependencies.map(({ name, version, path, license }) => ({
+          name,
+          version,
+          path,
+          license,
+        })),
+      },
+      null,
+      2,
+    ) + "\n"
+  );
+}
 
 type Props = { archiveSha256: string; installedSha256?: string } & (
   | { manifest: NodePackageManifest; catalogLicense?: never }
@@ -85,6 +113,19 @@ export function PluginMaterials({
             </>
           )}
         </dl>
+      )}
+      {manifest && (
+        <div className="mt-2 grid gap-1">
+          <p className="text-muted-foreground">
+            {t("plugins.declarationsHelp")}
+          </p>
+          <LicenseExportButton
+            key={archiveSha256}
+            label={t("plugins.exportDeclarations")}
+            name={`plugin-licenses-${archiveSha256.slice(0, 12)}.json`}
+            getContent={() => declarations(manifest, archiveSha256)}
+          />
+        </div>
       )}
     </details>
   );

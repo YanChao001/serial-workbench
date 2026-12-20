@@ -117,6 +117,9 @@ export const en = {
   "plugins.unverified": "Unverified source",
   "plugins.market.license": "Catalog license",
   "plugins.packageLicense": "Package license",
+  "plugins.exportDeclarations": "Export package declarations",
+  "plugins.declarationsHelp":
+    "The JSON lists declared licenses, paths and the archive SHA-256. It does not include file contents.",
   "plugins.archiveDigest": "Archive SHA-256",
   "plugins.noticeFiles": "Notice files",
   "plugins.dependencyLicenses": "Declared dependencies and licenses",
@@ -403,8 +406,8 @@ export const en = {
   "licenses.export": "Export full list",
   "licenses.saving": "Exporting list…",
   "licenses.cancelled": "Export cancelled.",
-  "licenses.download": "Full list download started.",
-  "licenses.saved": "Full list saved.",
+  "licenses.download": "List download started.",
+  "licenses.saved": "List saved.",
   "licenses.exportFailed": "Could not save the list. Try again.",
   "licenses.noDigest": "SHA-256 unavailable in this environment.",
   "licenses.failed":

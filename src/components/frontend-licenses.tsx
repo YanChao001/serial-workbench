@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronRightIcon, DownloadIcon, FileTextIcon } from "lucide-react";
+import { ChevronRightIcon, FileTextIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/providers/i18n";
 import { sha256Hex } from "@/lib/sha256";
-import { isTauri, saveTextExport } from "@/lib/tauri";
+import { LicenseExportButton } from "./license-export-button";
 import { isRecord } from "@/lib/settings-model";
 
 type License = {
@@ -62,58 +62,13 @@ type Inventory = Awaited<ReturnType<typeof readLicenses>>;
 
 function LicenseExport({ content, digest }: Inventory) {
   const { t } = useI18n();
-  const [notice, setNotice] = useState<
-    | "licenses.saving"
-    | "licenses.cancelled"
-    | "licenses.download"
-    | "licenses.saved"
-    | "licenses.exportFailed"
-    | null
-  >(null);
-  const saving = useRef(false);
-  useEffect(
-    () => () => {
-      saving.current = false;
-    },
-    [],
-  );
-
-  async function save() {
-    if (saving.current) return;
-    saving.current = true;
-    setNotice("licenses.saving");
-    try {
-      const file = await saveTextExport("frontend-licenses.json", content);
-      if (saving.current)
-        setNotice(
-          !file
-            ? "licenses.cancelled"
-            : isTauri()
-              ? "licenses.saved"
-              : "licenses.download",
-        );
-    } catch {
-      if (saving.current) setNotice("licenses.exportFailed");
-    } finally {
-      saving.current = false;
-    }
-  }
-
   return (
     <div className="grid min-w-0 gap-1 text-xs">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          aria-disabled={notice === "licenses.saving"}
-          onClick={() => void save()}
-        >
-          <DownloadIcon aria-hidden />
-          {t("licenses.export")}
-        </Button>
-        <span aria-live="polite">{notice && t(notice)}</span>
-      </div>
+      <LicenseExportButton
+        label={t("licenses.export")}
+        name="frontend-licenses.json"
+        getContent={() => content}
+      />
       <div className="min-w-0 text-muted-foreground">
         {digest ? (
           <>

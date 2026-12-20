@@ -860,6 +860,12 @@ const PluginManager = memo(function PluginManager({
               sourceKeys={sources?.keys}
               blocked={blocked}
               manageInstalled={selectPlugin}
+              onDismiss={() => {
+                // 内层详情刚挂载时，Esc 仍可能送达市场弹窗。只退出当前层。
+                if (activeItem && activeItem.id === market.openId)
+                  selectPlugin(null);
+                else setOpenId(undefined);
+              }}
               activity={
                 marketInstallation && {
                   target: marketInstallation.target,

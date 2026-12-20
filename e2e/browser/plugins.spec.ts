@@ -1334,7 +1334,7 @@ test("a denied package query leaves built-in commands usable and drops previous 
 test("installed package shows its own notice paths and dependency licenses before granting access", async ({
   page,
 }, info) => {
-  const plugin = terminalPlugin();
+  const plugin = terminalMarket();
   const path = "node_modules/@example/" + "serial-helper-".repeat(6) + "core";
   const dependency = {
     name: "@example/serial-helper",
@@ -1377,9 +1377,57 @@ test("installed package shows its own notice paths and dependency licenses befor
   ).toBe(true);
   await panel.scrollIntoViewIfNeeded();
   await dialog.screenshot({ path: info.outputPath("plugin-materials.png") });
+  const exportButton = { name: "Export package declarations", exact: true };
+  await dialog.getByRole("button", exportButton).press("Enter");
+  const savedExports = () =>
+    page.evaluate(() => window.workbenchFixture.savedTextExports);
+  await expect.poll(savedExports).toHaveLength(1);
+  const [saved] = await savedExports();
+  expect(saved?.name).toBe(
+    `plugin-licenses-${archiveSha256.slice(0, 12)}.json`,
+  );
+  expect(JSON.parse(saved!.content)).toEqual({
+    schemaVersion: 1,
+    kind: "plugin-license-declarations",
+    id: terminalManifest.id,
+    version: terminalManifest.version,
+    archiveSha256,
+    license: terminalManifest.license,
+    notices: terminalManifest.notices,
+    dependencies: [dependency],
+  });
   await summary.press("Space");
   await expect(summary).toBeFocused();
   await expect(panel.locator("code")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await page.getByRole("tab", { name: "Plugin market" }).click();
+  await page.getByRole("searchbox").press("Enter");
+  await page
+    .getByRole("button", { name: /Serial Terminal Market/ })
+    .press("Enter");
+  const market = page.getByRole("dialog", { name: "Serial Terminal Market" });
+  await market
+    .locator("summary")
+    .filter({ hasText: "Catalog license" })
+    .press("Enter");
+  await expect(market.getByText(archiveSha256, { exact: true })).toBeVisible();
+  await expect(market.getByRole("button", exportButton)).toHaveCount(0);
+  const manage = market.getByRole("button", {
+    name: "Manage installed plugin",
+    exact: true,
+  });
+  await manage.press("Enter");
+  await expect(summary).toBeVisible();
+  await summary.press("Enter");
+  await expect(dialog.getByRole("button", exportButton)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(manage).toBeFocused();
+  await expect(market.getByText(archiveSha256, { exact: true })).toBeVisible();
+  expect(await savedExports()).toHaveLength(1);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.pluginIntents),
+  ).toEqual([]);
   expect(
     await page.evaluate(() => window.workbenchFixture.invocations),
   ).toEqual([]);
