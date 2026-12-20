@@ -55,7 +55,8 @@ export function createUpdatesStore(backend: Backend) {
     progress: null,
     error: null,
   };
-  let request = false;
+  // 阶段同步阻止重复提交。原生终态可能先于命令返回，旧回执只属于发起它的操作。
+  let latestCommand = 0;
   let refreshing = false;
   let stage: keyof typeof STAGES | null = null;
   const listeners = new Set<() => void>();
@@ -141,12 +142,13 @@ export function createUpdatesStore(backend: Backend) {
   }
 
   async function checkUpdates() {
-    if (request || running(state.phase) || state.phase === "installed") return;
-    request = true;
+    if (running(state.phase) || state.phase === "installed") return;
+    const owner = ++latestCommand;
     const operationId = state.operationId;
     update({ phase: "checking", status: null, progress: null, error: null });
     try {
       const status = await backend.check();
+      if (owner !== latestCommand) return;
       accept({
         operationId: status.operationId,
         stage: "checked",
@@ -157,10 +159,8 @@ export function createUpdatesStore(backend: Backend) {
       });
     } catch (error) {
       // 已收到新操作的广播时，只接受该操作的终态更新
-      if (state.operationId === operationId)
+      if (owner === latestCommand && state.operationId === operationId)
         update({ phase: "error", status: null, error });
-    } finally {
-      request = false;
     }
   }
 
@@ -173,37 +173,33 @@ export function createUpdatesStore(backend: Backend) {
 
   async function installUpdate(operationId: number) {
     if (
-      request ||
       operationId !== state.operationId ||
       state.phase !== "ready" ||
       !state.status?.configured ||
       !state.status.available
     )
       return;
-    request = true;
+    const owner = ++latestCommand;
     update({ phase: "downloading", progress: null, error: null });
+    let failure: unknown;
     try {
-      let failure: unknown;
-      try {
-        await backend.install(operationId);
-      } catch (error) {
-        failure = error;
-      }
-      await recoverInstall(operationId);
-      if (state.operationId !== operationId) return;
-      // 未读回取消后的新编号时不能继续使用上次安装确认。
-      const cancelled = isRecord(failure) && failure.code === "USER_CANCELLED";
-      update({
-        phase: "error",
-        status: null,
-        progress: null,
-        error: cancelled
-          ? { code: "UPDATE_CANDIDATE_CHANGED" }
-          : (failure ?? { code: "UPDATE_STATUS_UNKNOWN" }),
-      });
-    } finally {
-      request = false;
+      await backend.install(operationId);
+    } catch (error) {
+      failure = error;
     }
+    if (owner !== latestCommand) return;
+    await recoverInstall(operationId);
+    if (state.operationId !== operationId) return;
+    // 未读回取消后的新编号时不能继续使用上次安装确认。
+    const cancelled = isRecord(failure) && failure.code === "USER_CANCELLED";
+    update({
+      phase: "error",
+      status: null,
+      progress: null,
+      error: cancelled
+        ? { code: "UPDATE_CANDIDATE_CHANGED" }
+        : (failure ?? { code: "UPDATE_STATUS_UNKNOWN" }),
+    });
   }
 
   // 仅读取本机快照。失去广播的旁观窗口也能恢复，不能再发起检查或安装。

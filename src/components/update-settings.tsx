@@ -47,7 +47,7 @@ export function UpdateSettings() {
   const latest = useLatestTranslator();
   const { phase, operationId, status, progress, error } = useUpdates();
   const [confirmInstall, setConfirmInstall] = useState<number | null>(null);
-  const installingRef = useRef(false);
+  const installingRef = useRef<number | null>(null);
   const focusUpdateStatus = useRef(false);
   const updateStatus = useRef<HTMLParagraphElement>(null);
   const [confirmRestart, setConfirmRestart] = useState(false);
@@ -132,14 +132,14 @@ export function UpdateSettings() {
                       : t("updates.idle");
   async function install() {
     if (
-      installingRef.current ||
+      installingRef.current === operationId ||
       !native ||
       phase !== "ready" ||
       confirmInstall !== operationId
     )
       return;
     setEngaged(true);
-    installingRef.current = true;
+    installingRef.current = operationId;
     focusUpdateStatus.current = true;
     setConfirmInstall(null);
     try {
@@ -148,7 +148,7 @@ export function UpdateSettings() {
       if (mounted.current)
         notifyMessage("error", nativeErrorText(reason, latest));
     } finally {
-      installingRef.current = false;
+      if (installingRef.current === operationId) installingRef.current = null;
     }
   }
   async function restart() {

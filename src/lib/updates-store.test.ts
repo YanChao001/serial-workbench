@@ -198,6 +198,66 @@ describe("multi-window updater state", () => {
     env.send(progress(2, "downloading"));
     expect(env.store.getSnapshot().phase).toBe("ready");
   });
+  it("accepts one fresh confirmation before the previous cancellation reply settles", async () => {
+    const env = setup();
+    await env.store.attachUpdateEvents();
+    await env.store.checkUpdates();
+    const previous = deferred<void>();
+    const current = deferred<void>();
+    env.backend.install
+      .mockReturnValueOnce(previous.promise)
+      .mockReturnValueOnce(current.promise);
+    const first = env.store.installUpdate(1);
+    env.send(progress(2, "cancelled", { status: status(2) }));
+    await env.store.installUpdate(1);
+    const next = env.store.installUpdate(2);
+    expect(env.backend.install.mock.calls).toEqual([[1], [2]]);
+    env.send(progress(3, "downloading", { downloaded: 42, status: status(3) }));
+    const reads = env.backend.snapshot.mock.calls.length;
+    previous.reject({ code: "USER_CANCELLED" });
+    await first;
+    expect(env.backend.snapshot).toHaveBeenCalledTimes(reads);
+    await env.store.installUpdate(2);
+    await env.store.checkUpdates();
+    expect(env.backend.install).toHaveBeenCalledTimes(2);
+    expect(env.backend.check).toHaveBeenCalledOnce();
+    expect(env.store.getSnapshot()).toMatchObject({
+      phase: "downloading",
+      operationId: 3,
+      progress: { downloaded: 42 },
+    });
+    env.send(progress(3, "installed"));
+    current.resolve();
+    await next;
+    expect(env.store.getSnapshot().phase).toBe("installed");
+  });
+
+  it("allows retry after a failure broadcast while ignoring the old check reply", async () => {
+    const env = setup();
+    await env.store.attachUpdateEvents();
+    const previous = deferred<UpdateStatus>();
+    const current = deferred<UpdateStatus>();
+    env.backend.check
+      .mockReturnValueOnce(previous.promise)
+      .mockReturnValueOnce(current.promise);
+    const first = env.store.checkUpdates();
+    env.send(progress(1, "failed"));
+    const next = env.store.checkUpdates();
+    expect(env.backend.check).toHaveBeenCalledTimes(2);
+    previous.reject(new Error("old failure"));
+    await first;
+    await env.store.checkUpdates();
+    expect(env.backend.check).toHaveBeenCalledTimes(2);
+    expect(env.store.getSnapshot().phase).toBe("checking");
+    current.resolve(status(2, false));
+    await next;
+    expect(env.store.getSnapshot()).toMatchObject({
+      phase: "ready",
+      operationId: 2,
+      status: { available: false },
+    });
+  });
+
   it("requires a new confirmation after a recheck or cancellation, even for the same version", async () => {
     const env = setup();
     await env.store.attachUpdateEvents();

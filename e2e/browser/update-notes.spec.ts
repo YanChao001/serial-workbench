@@ -39,6 +39,8 @@ type UpdateNotesFixture = {
   subscriptions: string[];
   lifecycleReplies: { id: number; approved: boolean }[];
   reviewInstall(id: number): void;
+  holdCancellation?: boolean;
+  releaseCancellation?: () => void;
   clientStateReads: number;
   updateSnapshotReads: number;
   failSnapshotReads: number;
@@ -572,7 +574,10 @@ async function seedUpdateFixture(
                     downloaded: null,
                     total: null,
                   });
-                  cancelInstall?.();
+                  if (fixture.holdCancellation) {
+                    fixture.holdCancellation = false;
+                    fixture.releaseCancellation = cancelInstall;
+                  } else cancelInstall?.();
                 }
                 return null;
               }
@@ -1210,6 +1215,10 @@ for (const [language, approve] of [
     await initial.dialog.screenshot({
       path: test.info().outputPath("install-activity.png"),
     });
+    if (approve)
+      await page.evaluate(() => {
+        window.updateNotesFixture.holdCancellation = true;
+      });
     await initial.later.click();
     await expect(initial.dialog).toBeHidden();
     expect(await replies()).toEqual([{ id: 42, approved: false }]);
@@ -1221,6 +1230,12 @@ for (const [language, approve] of [
     expect(retry.id).toBe("43");
     expect(await replies()).toEqual([{ id: 42, approved: false }]);
     if (approve) {
+      await page.evaluate(() => {
+        const release = window.updateNotesFixture.releaseCancellation;
+        if (!release) throw new Error("Missing previous cancellation");
+        release();
+      });
+      await expect(retry.dialog).toBeVisible();
       await retry.proceed.press("Enter");
       await expect(
         retry.dialog.getByText(messages["lifecycle.waiting"]),
