@@ -55,6 +55,13 @@ function hasFocusBox(candidate: HTMLElement) {
 }
 
 function focusToolContent(content: HTMLElement) {
+  const preferred = content.querySelector<HTMLElement>(
+    ".workbench-dialog-body [data-workbench-initial-focus]",
+  );
+  if (preferred && hasFocusBox(preferred)) {
+    preferred.focus();
+    if (preferred.ownerDocument.activeElement === preferred) return;
+  }
   const candidates = content.querySelectorAll<HTMLElement>(
     ".workbench-dialog-body :is(button, input, select, textarea, a[href], [tabindex], [contenteditable])",
   );

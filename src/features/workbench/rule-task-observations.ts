@@ -42,6 +42,7 @@ type Entry = {
   alert?: BackgroundAlert;
   outcome?: Promise<RuleObservation>;
   notification?: RuleObservation;
+  matchOrder?: number;
 };
 
 async function observeRule(
@@ -145,6 +146,20 @@ export function createRuleTaskObservations() {
       backgroundEnabled = enabled;
       announceChange();
     },
+    latestMatch(scope: string, target: Target) {
+      // 重新打开面板会调整缓存顺序。按结果通过校验的先后选取，不按最近查看排序。
+      let latest: Entry | undefined;
+      for (const entry of entries.values()) {
+        if (
+          entry.scope === scope &&
+          entry.notification &&
+          (entry.matchOrder ?? 0) > (latest?.matchOrder ?? 0) &&
+          sameRule(entry.operation, target)
+        )
+          latest = entry;
+      }
+      return latest?.operation.operationId;
+    },
     armedOperation(scope: string, target: Target) {
       if (!backgroundEnabled) return;
       let armed: string | undefined;
@@ -189,6 +204,7 @@ export function createRuleTaskObservations() {
           }
           if ("report" in result && result.report.outcome === "notification") {
             entry.notification = result;
+            entry.matchOrder = revision + 1;
             announceChange();
             notifyMessage("info", result.report.message, { id: key });
           }
