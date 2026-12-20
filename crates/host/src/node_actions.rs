@@ -19,7 +19,7 @@ use serial_workbench_core::{
 };
 
 #[path = "node_actions/http_push.rs"]
-mod http_push;
+pub(super) mod http_push;
 
 pub(super) struct ActionAuthority {
     host: Host,
@@ -222,9 +222,7 @@ impl Host {
         )?;
         call.params = binding.normalize_parameters(&call.params)?;
         binding.validate_call(&call)?;
-        if let Some(receiver) = http_push::authorize(binding.package().as_str(), &call)? {
-            caller.bind_http_receiver(receiver)?;
-        }
+        caller.bind_http_receiver(&call.params)?;
         let caller = Arc::new(caller);
         let file_protocol = (call.target.kind.as_str() == "session"
             && (binding

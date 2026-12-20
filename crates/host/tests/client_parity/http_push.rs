@@ -1,13 +1,35 @@
 //! HTTP 推送只使用脚本创建的环回接收端、合成报文和 Virtual Echo。
 use super::*;
 use crate::lan_route::open_virtual_echo;
-use local_example::{denied, install_local_archive, wait_for_rx};
+use local_example::{install_local_archive, wait_for_rx};
 use sha2::{Digest as _, Sha256};
 
 const PACKAGE: &str = "swb.market.http-push";
 const PREVIEW: &str = "swb.market.http-push.preview";
 const POST: &str = "swb.market.http-push.post";
 const PAYLOAD: &[u8] = b"SWB-HTTP-test";
+
+async fn allowed(fixture: &Fixture, session: &Target, action: &str, params: &Value) -> bool {
+    let QueryResult::ActionCheck(check) = fixture
+        .query(
+            &fixture.client,
+            session,
+            "action.check",
+            json!({"actionId":action,"params":params}),
+        )
+        .await
+    else {
+        panic!("Expected action.check result for {action}");
+    };
+    assert_eq!(check.action_id.as_str(), action);
+    assert_eq!(&check.target, session);
+    check.allowed
+}
+
+async fn denied(fixture: &Fixture, session: &Target, action: &str, params: Value) {
+    assert!(!allowed(fixture, session, action, &params).await);
+    local_example::denied(fixture, session, action, params).await;
+}
 
 // 只向 Host 注入受控 ReadBlock。末条非空记录让测试确定前两条已入环，并验证预览上界。
 fn empty_messages() -> serial_workbench_host::device::TransportOpener {
@@ -96,6 +118,7 @@ async fn exercise(fixture: &Fixture, url: &str, empty: bool) {
         let post = json!({"url":url,"startEventSeq":start,"batch":preview["batch"]});
         denied(fixture, &session, POST, post.clone()).await;
         target_access(fixture, &fixture.client, &receiver, "http.push", true).await;
+        assert!(allowed(fixture, &session, POST, &post).await);
         let posted = local_action(fixture, &session, PACKAGE, &digest, POST, post).await;
         let delivered = fixture.result_on_raw(&fixture.client, &raw, &posted).await;
         assert_eq!(delivered["outcome"], "delivered");
@@ -133,6 +156,7 @@ async fn exercise(fixture: &Fixture, url: &str, empty: bool) {
         json!({"url":format!("{url}/other"),"startEventSeq":"1"}),
     )
     .await;
+    assert!(allowed(fixture, &session, PREVIEW, &params).await);
     let preview_action =
         local_action(fixture, &session, PACKAGE, &digest, PREVIEW, params.clone()).await;
     let preview = fixture
@@ -145,15 +169,16 @@ async fn exercise(fixture: &Fixture, url: &str, empty: bool) {
     assert_eq!(preview["batch"]["byteCount"], PAYLOAD.len());
 
     let post = json!({"url":url,"startEventSeq":"1","retries":1,"batch":preview["batch"]});
-    target_access(fixture, &fixture.client, &session, "content.read", false).await;
-    denied(fixture, &session, POST, post.clone()).await;
-    target_access(fixture, &fixture.client, &session, "content.read", true).await;
     // Read access alone permits preview but not submitting the batch.
     denied(fixture, &session, POST, post.clone()).await;
     target_access(fixture, &fixture.client, &receiver, "http.push", true).await;
+    target_access(fixture, &fixture.client, &session, "content.read", false).await;
+    denied(fixture, &session, POST, post.clone()).await;
+    target_access(fixture, &fixture.client, &session, "content.read", true).await;
     let mut redirected = post.clone();
     redirected["url"] = json!(format!("{url}/other"));
     denied(fixture, &session, POST, redirected).await;
+    assert!(allowed(fixture, &session, POST, &post).await);
     let posted = local_action(fixture, &session, PACKAGE, &digest, POST, post.clone()).await;
     let delivered = fixture.result_on_raw(&fixture.client, &raw, &posted).await;
     assert_eq!(delivered["outcome"], "delivered");
@@ -164,6 +189,7 @@ async fn exercise(fixture: &Fixture, url: &str, empty: bool) {
 
     target_access(fixture, &fixture.client, &receiver, "http.push", false).await;
     denied(fixture, &session, POST, post.clone()).await;
+    assert!(allowed(fixture, &session, PREVIEW, &params).await);
     let readonly = local_action(fixture, &session, PACKAGE, &digest, PREVIEW, params.clone()).await;
     assert_eq!(
         fixture
@@ -173,6 +199,7 @@ async fn exercise(fixture: &Fixture, url: &str, empty: bool) {
     );
     target_access(fixture, &fixture.client, &receiver, "http.push", true).await;
 
+    assert!(allowed(fixture, &session, POST, &post).await);
     let limited = local_action(fixture, &session, PACKAGE, &digest, POST, post.clone()).await;
     let failed = fixture.result_on_raw(&fixture.client, &raw, &limited).await;
     assert_eq!(failed["outcome"], "failed");

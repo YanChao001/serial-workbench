@@ -1,4 +1,12 @@
-import { useEffect, useId, useRef, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useObservedActions } from "../workbench/use-tool-action-availability";
 import { HostRequestError } from "@serial-workbench/host-client";
 import type { Target } from "@serial-workbench/contracts";
 import { Button } from "@/components/ui/button";
@@ -272,7 +280,7 @@ function ReceiptExport({
 
 function PushForm({
   supportsRange,
-  target,
+  target: initialTarget,
   archiveSha256,
 }: {
   supportsRange: boolean;
@@ -280,6 +288,8 @@ function PushForm({
   archiveSha256: string;
 }) {
   const host = useHost();
+  // PushForm 的 key 已绑定 Host、会话代次和归档，避免因目录刷新反复订阅。
+  const [target] = useState(initialTarget);
   const { t } = useI18n();
   const [url, setUrl] = useState("");
   const [cursor, setCursor] = useState("1");
@@ -295,6 +305,17 @@ function PushForm({
   >();
   const busy = !!pendingAction;
   const [preview, setPreview] = useState<RxPreview>();
+  const previewButton = useRef<HTMLButtonElement>(null);
+  const summary = useRef<HTMLDivElement>(null);
+  const summaryId = useId();
+  const nextFocus = useRef<"summary" | "preview" | null>(null);
+  useLayoutEffect(() => {
+    const next = nextFocus.current;
+    nextFocus.current = null;
+    if (next === "preview") previewButton.current?.focus();
+    if (next === "summary" && document.activeElement === feedback.current)
+      summary.current?.focus();
+  }, [preview]);
   const [page, setPage] = useState(1);
   const [{ receipts, total }, setHistory] = useState<{
     receipts: PushReceipt[];
@@ -372,6 +393,27 @@ function PushForm({
   const rangeExpired = !!expiredBefore && !!end && BigInt(expiredBefore) >= end;
   const validRange = !!start && (!stopBefore || (!!end && start < end));
   const ready = validEndpoint(url) && validRange && /^[0-3]$/.test(retries);
+  const checks = useMemo(
+    () =>
+      preview && ready
+        ? [
+            {
+              actionId: httpPushAction,
+              target,
+              params: {
+                url,
+                startEventSeq: cursor,
+                retries: Number(retries),
+                batch: preview.batch,
+              },
+            },
+          ]
+        : [],
+    [preview, ready, target, url, cursor, retries],
+  );
+  const [access] = useObservedActions(checks, host.watchActions);
+  const denied = access?.result?.allowed === false;
+  if (denied && confirmed) confirm(false);
   function reset() {
     setPreview(undefined);
     setImportError(false);
@@ -481,7 +523,8 @@ function PushForm({
     const first = original?.start ?? cursor;
     const limit = original?.batch.endEventSeq ?? stopBefore;
     reset();
-    if (original) feedback.current?.focus();
+    if (original || document.activeElement === previewButton.current)
+      feedback.current?.focus();
     const owner = new AbortController();
     pending.current = owner;
     setPage(1);
@@ -530,6 +573,7 @@ function PushForm({
       }
       if (found.outcome === "preview") {
         setCursor(found.cursor);
+        if (!original) nextFocus.current = "summary";
         setPreview(found.preview);
         if (found.cursor !== first)
           setMessage(
@@ -570,7 +614,9 @@ function PushForm({
     feedback.current?.focus();
   }
   async function submit() {
-    if (!ready || !preview || !confirmed || waiting || pending.current) return;
+    const [post] = checks;
+    if (!post || denied || !preview || !confirmed || waiting || pending.current)
+      return;
     const owner = new AbortController();
     pending.current = owner;
     confirm(false);
@@ -584,13 +630,8 @@ function PushForm({
         host,
         target,
         archiveSha256,
-        httpPushAction,
-        {
-          url,
-          startEventSeq: cursor,
-          retries: Number(retries),
-          batch: preview.batch,
-        },
+        post.actionId,
+        post.params,
         owner.signal,
         httpPushPackage,
         () => {
@@ -887,23 +928,43 @@ function PushForm({
           {t("httpPush.stop")}
         </Button>
       ) : preview ? (
-        <div className="grid gap-1 wrap-anywhere">
-          <p>
-            {t("httpPush.destination", {
-              id: target.sessionId,
-              epoch: target.sessionEpoch,
-            })}{" "}
-            <bdi dir="ltr" className="font-mono">
-              {url}
-            </bdi>
-          </p>
-          <p>
-            {t("httpPush.range", {
-              start: cursor,
-              end: preview.batch.endEventSeq,
-              count: preview.rxCount,
-              bytes: preview.batch.byteCount,
-            })}
+        <div
+          className="grid gap-1 wrap-anywhere"
+          ref={summary}
+          tabIndex={-1}
+          role="group"
+          aria-label={t("httpPush.summary")}
+          aria-describedby={summaryId}
+        >
+          <div id={summaryId}>
+            <p>
+              {t("httpPush.destination", {
+                id: target.sessionId,
+                epoch: target.sessionEpoch,
+              })}{" "}
+              <bdi dir="ltr" className="font-mono">
+                {url}
+              </bdi>
+            </p>
+            <p>
+              {t("httpPush.range", {
+                start: cursor,
+                end: preview.batch.endEventSeq,
+                count: preview.rxCount,
+                bytes: preview.batch.byteCount,
+              })}
+            </p>
+          </div>
+          <p className="text-xs" aria-live="polite">
+            {t(
+              denied
+                ? "httpPush.checkDenied"
+                : access?.result?.allowed
+                  ? "httpPush.allowed"
+                  : access?.error
+                    ? "httpPush.checkFailed"
+                    : "httpPush.checking",
+            )}
           </p>
           {preview.hasMore && (
             <p className="text-xs text-muted-foreground">
@@ -921,7 +982,10 @@ function PushForm({
             variant="outline"
             className="justify-self-start"
             disabled={busy}
-            onClick={reset}
+            onClick={() => {
+              nextFocus.current = "preview";
+              reset();
+            }}
           >
             {t("httpPush.discard")}
           </Button>
@@ -931,6 +995,7 @@ function PushForm({
           size="sm"
           variant="outline"
           className="justify-self-start"
+          ref={previewButton}
           disabled={!ready || busy}
           onClick={() => void previewBatch()}
         >
@@ -939,7 +1004,7 @@ function PushForm({
       )}
       <label className="flex items-start gap-2">
         <Checkbox
-          disabled={!ready || busy || !preview || waiting}
+          disabled={!ready || busy || !preview || waiting || denied}
           checked={confirmed}
           onCheckedChange={(v) => confirm(v === true)}
         />
@@ -948,7 +1013,7 @@ function PushForm({
       <Button
         size="sm"
         className="justify-self-start"
-        disabled={busy || !ready || !confirmed || !preview || waiting}
+        disabled={busy || !ready || !confirmed || !preview || waiting || denied}
         onClick={() => void submit()}
       >
         {t("httpPush.send")}

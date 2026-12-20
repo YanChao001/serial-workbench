@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { session, txItem } from "@/features/workbench/test-fixtures";
+import type { HostContextValue } from "@/providers/host-context";
 import HttpPush from "./http-push";
 import { isTauri, saveTextExport } from "@/lib/tauri";
 import { readAnalysisReport } from "./analysis-report";
@@ -24,11 +25,13 @@ vi.mock("@/lib/tauri", () => ({ isTauri: vi.fn(), saveTextExport: vi.fn() }));
 let sessions = [session("first")];
 const rawRequest = vi.fn();
 let instanceEpoch = "1";
+let watchActions: HostContextValue["watchActions"] | undefined;
 vi.mock("@/providers/i18n", () => ({
   useI18n: () => ({ t: (key: string) => key }),
 }));
 vi.mock("@/providers/host-context", () => ({
   useHost: () => ({
+    watchActions,
     connection: {
       attachment: {
         hostId: "host",
@@ -51,6 +54,7 @@ vi.mock("@/providers/host-context", () => ({
 afterEach(() => {
   cleanup();
   instanceEpoch = "1";
+  watchActions = undefined;
   vi.resetAllMocks();
   sessions = [session("first")];
 });
@@ -110,6 +114,64 @@ it("checks only the selected event and clears pending recovery on Host or packag
   await expire();
   rerender(panel("b"));
   expect(screen.queryByText("httpPush.useStart")).toBeNull();
+});
+
+it("observes the exact POST without posting and invalidates consent on revocation", async () => {
+  let publish: (allowed: boolean) => void = () => {
+    throw new Error("not observing");
+  };
+  const stop = vi.fn();
+  const url = "https://receiver.example/rx";
+  const batch = { endEventSeq: "3", sha256: "b".repeat(64), byteCount: 3 };
+  watchActions = ([input], listen) => {
+    if (!input) throw new Error("missing input");
+    expect(input).toMatchObject({
+      actionId: httpPushAction,
+      target: { kind: "session", sessionId: "first" },
+      params: { url, startEventSeq: "1", retries: 0, batch },
+    });
+    publish = (allowed) =>
+      listen([
+        {
+          input,
+          error: null,
+          result: { actionId: input.actionId, target: input.target, allowed },
+        },
+      ]);
+    return stop;
+  };
+  render(<HttpPush hostId="host" archiveSha256={"a".repeat(64)} />);
+  const endpoint = screen.getByLabelText("httpPush.url");
+  fireEvent.change(endpoint, { target: { value: url } });
+  vi.mocked(readAnalysisReport).mockResolvedValueOnce({
+    outcome: "preview",
+    attempts: 0,
+    rxCount: 1,
+    nextEventSeq: "1",
+    hasMore: false,
+    status: 0,
+    batch,
+  });
+  fireEvent.click(screen.getByText("httpPush.preview"));
+  await screen.findByText("httpPush.checking");
+  act(() => publish(true));
+  const consent = screen.getByRole("checkbox");
+  fireEvent.click(consent);
+  const send = screen.getByText("httpPush.send");
+  expect(send).toBeEnabled();
+  act(() => publish(false));
+  expect(screen.getByText("httpPush.checkDenied")).toBeVisible();
+  expect(consent).not.toBeChecked();
+  expect(consent).toBeDisabled();
+  expect(send).toBeDisabled();
+  act(() => publish(true));
+  expect(screen.getByText("httpPush.allowed")).toBeVisible();
+  expect(send).toBeDisabled();
+  fireEvent.change(endpoint, { target: { value: url + "/another" } });
+  expect(stop).toHaveBeenCalledOnce();
+  act(() => publish(true));
+  expect(screen.queryByText("httpPush.allowed")).toBeNull();
+  expect(readAnalysisReport).toHaveBeenCalledTimes(1);
 });
 
 async function submissionHistory() {
