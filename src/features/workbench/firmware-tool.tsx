@@ -283,44 +283,41 @@ export function FirmwareTool({
 }
 
 function recipeKey(
-  recipe: Pick<SerialToolRecipeSummary, "packageId" | "recipeId">,
+  recipe: Pick<
+    SerialToolRecipeSummary,
+    "packageId" | "recipeId" | "archiveSha256"
+  >,
 ) {
-  return JSON.stringify([recipe.packageId, recipe.recipeId]);
+  return JSON.stringify([
+    recipe.packageId,
+    recipe.recipeId,
+    recipe.archiveSha256,
+  ]);
 }
 
 function recipeName({ packageId, recipeId }: SerialToolRecipeSummary) {
   return toolIdentity(packageId, recipeId);
 }
 
-function FirmwareForm({
-  t,
-  generation,
-  target,
-  deviceName,
-  task,
-  initialSelection,
-}: {
+type SerialFormProps = {
   t: Translate;
   generation: string;
   target: Target;
   deviceName: string;
   task: FirmwareTask;
-  initialSelection?: SerialFirmwareSelection;
-}) {
+};
+
+function FirmwareForm({
+  initialSelection,
+  ...form
+}: SerialFormProps & { initialSelection?: SerialFirmwareSelection }) {
+  const { t, generation, target, deviceName } = form;
   const id = useId();
   const [refresh, setRefresh] = useState(0);
   const [list, setList] = useState<SerialToolRecipeList>();
   const [listError, setListError] = useState<string>();
-  const [selected, setSelected] = useState(
-    initialSelection ? recipeKey(initialSelection) : "",
-  );
-  const [address, setAddress] = useState(
-    formatFlashAddress(initialSelection?.offset ?? 0),
-  );
+  const [selected, setSelected] = useState<string>();
   const { hostId, id: sessionId, sessionEpoch } = target;
-
-  const filePicker = useFirmwareFile(generation, hostId);
-  const { file } = filePicker;
 
   useEffect(() => {
     let ignore = false;
@@ -342,36 +339,11 @@ function FirmwareForm({
     };
   }, [generation, hostId, refresh, sessionEpoch, sessionId]);
 
-  const recipe = selected
-    ? list?.recipes.find((item) => recipeKey(item) === selected)
+  const requested =
+    selected ?? (initialSelection && recipeKey(initialSelection));
+  const recipe = requested
+    ? list?.recipes.find((item) => recipeKey(item) === requested)
     : list?.recipes[0];
-  const range =
-    recipe && file ? firmwareRange(recipe, address, file.length) : undefined;
-
-  function submit() {
-    if (!list || !recipe || !range || !file) return;
-    void task.start({
-      kind: "serial",
-      target,
-      deviceName,
-      fileName: file.name,
-      params: {
-        packageId: recipe.packageId,
-        archiveSha256: recipe.archiveSha256,
-        expectedInstallRevision: list.installRevision,
-        toolId: recipe.toolId,
-        // 为准备和低速串口留出时间，文件长度已由配方范围限制。
-        timeoutMs: String(120_000 + Number(file.length) * 2),
-        recipe: {
-          recipeId: recipe.recipeId,
-          sourceRef: file.reference,
-          offset: range.offset,
-          confirmedEraseStart: range.offset,
-          confirmedEraseEnd: range.end,
-        },
-      },
-    });
-  }
 
   function reload() {
     setList(undefined);
@@ -423,9 +395,7 @@ function FirmwareForm({
           <Select
             value={recipe ? recipeKey(recipe) : ""}
             onValueChange={(key) => {
-              if (!key) return;
-              if (!recipe) setAddress(formatFlashAddress(0));
-              setSelected(key);
+              if (key) setSelected(key);
             }}
           >
             <SelectTrigger
@@ -451,31 +421,91 @@ function FirmwareForm({
           {t("workbench.firmware.reselect")}
         </p>
       ) : (
-        <FirmwareReview
-          t={t}
-          filePicker={filePicker}
-          address={
-            recipe.acceptsOffset
-              ? {
-                  label: t("workbench.firmware.offset"),
-                  value: address,
-                  onChange: setAddress,
-                }
-              : undefined
+        <SerialRecipeReview
+          key={recipeKey(recipe)}
+          {...form}
+          recipe={recipe}
+          installRevision={list.installRevision}
+          initialOffset={
+            selected === undefined ? initialSelection?.offset : undefined
           }
-          range={range && { start: range.offset, end: range.end }}
-          invalidRange={t("workbench.firmware.invalidRange", {
-            size: String(recipe.sectorSize),
-          })}
-          description={t("workbench.firmware.warning", {
-            device: deviceName,
-            tool: recipe.toolId + " " + recipe.toolVersion,
-            recipe: recipeName(recipe),
-            bytes: file?.length ?? "",
-          })}
-          start={submit}
         />
       )}
     </div>
+  );
+}
+
+// Keep the picker, draft and confirmation scoped to a single signed recipe.
+function SerialRecipeReview({
+  t,
+  generation,
+  target,
+  deviceName,
+  task,
+  recipe,
+  installRevision,
+  initialOffset,
+}: SerialFormProps & {
+  recipe: SerialToolRecipeSummary;
+  installRevision: SerialToolRecipeList["installRevision"];
+  initialOffset?: number;
+}) {
+  const [address, setAddress] = useState(
+    formatFlashAddress(initialOffset ?? 0),
+  );
+  const filePicker = useFirmwareFile(generation, target.hostId);
+  const { file } = filePicker;
+  const range = file ? firmwareRange(recipe, address, file.length) : undefined;
+
+  function submit() {
+    if (!range || !file) return;
+    void task.start({
+      kind: "serial",
+      target,
+      deviceName,
+      fileName: file.name,
+      params: {
+        packageId: recipe.packageId,
+        archiveSha256: recipe.archiveSha256,
+        expectedInstallRevision: installRevision,
+        toolId: recipe.toolId,
+        // 为准备和低速串口留出时间，文件长度已由配方范围限制。
+        timeoutMs: String(120_000 + Number(file.length) * 2),
+        recipe: {
+          recipeId: recipe.recipeId,
+          sourceRef: file.reference,
+          offset: range.offset,
+          confirmedEraseStart: range.offset,
+          confirmedEraseEnd: range.end,
+        },
+      },
+    });
+  }
+
+  return (
+    <FirmwareReview
+      t={t}
+      filePicker={filePicker}
+      address={
+        recipe.acceptsOffset
+          ? {
+              label: t("workbench.firmware.offset"),
+              value: address,
+              onChange: setAddress,
+            }
+          : undefined
+      }
+      range={range && { start: range.offset, end: range.end }}
+      invalidRange={t("workbench.firmware.invalidRange", {
+        size: String(recipe.sectorSize),
+      })}
+      description={t("workbench.firmware.warning", {
+        device: deviceName,
+        tool: recipe.toolId + " " + recipe.toolVersion,
+        recipe: recipeName(recipe),
+        bytes: file?.length ?? "",
+      })}
+      start={submit}
+    />
   );
 }
