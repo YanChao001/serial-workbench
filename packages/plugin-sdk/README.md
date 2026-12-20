@@ -169,7 +169,7 @@ node scripts/reference-pipe.test.mjs --bundle
 
 ### 导出离线开发目录
 
-在已安装锁定依赖的仓库根目录运行 `pnpm plugin-sdk:export ../swb-sdk`，目标目录必须尚不存在。将整个目录复制到同平台、同架构且有相同版本 Node.js 的电脑。进入目录，按[随附指南](./offline.md)创建和打包 BLE 模拟连接、分帧、终端、图表或主题。示例命令 `node scripts/create-sdk-plugin.mjs chart lab.demo.voltage "台架电压"` 创建独立项目并同步清单、注册名和视图引用。图表示例同时提供派生数据解析、只读视图与 CSV、SVG、PNG 导出。无需复制仓库、pnpm 缓存或 Rust 工具链。更换平台时在对应平台重新导出。
+在已安装锁定依赖的仓库根目录运行 `pnpm plugin-sdk:export ../swb-sdk`，目标目录必须尚不存在。将整个目录复制到同平台、同架构且有相同版本 Node.js 的电脑。进入目录，按[随附指南](./offline.md)创建和打包 BLE 模拟连接、分帧、终端、图表或主题。示例命令 `node scripts/create-sdk-plugin.mjs chart lab.demo.voltage "台架电压"` 创建独立项目并同步清单、注册名和视图引用。自建 BLE 项目附带 UART A、B 的通用连接参数。图表示例包含派生数据解析与只读视图，桌面 CSV、SVG、PNG 导出另受包身份限制。无需复制仓库、pnpm 缓存或 Rust 工具链。更换平台时在对应平台重新导出。
 
 ### 打包本地插件
 

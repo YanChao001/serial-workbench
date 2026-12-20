@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, join, resolve } from "node:path";
+import { simulatedCatalog } from "../packages/plugin-sdk/examples/reference-ble-simulator/catalog.ts";
 
 const root = resolve(import.meta.dirname, "..");
 const output = process.argv[2];
@@ -49,6 +50,29 @@ function tool(name, requireFrom) {
 }
 
 const templates = {};
+// 自建包使用通用 JSON 表单。只从随 SDK 交付的模拟目录派生示例，不执行用户项目。
+function bleExamples() {
+  const { revision, services } = simulatedCatalog();
+  for (const [name, mode, file] of [
+    ["UART A", "request", "uart-a.json"],
+    ["UART B", "command", "uart-b.json"],
+  ]) {
+    const service = services.find((item) => item.name === name);
+    const notify = service?.characteristics.find((item) => item.notify);
+    const write = service?.characteristics.find((item) => item[mode]);
+    if (!notify || !write)
+      throw new Error("Missing simulated UART characteristics for " + name);
+    json("examples/reference-ble-simulator/" + file, {
+      revision,
+      service: service.uuid,
+      notify: notify.uuid,
+      write: write.uuid,
+      mode,
+    });
+    templates["ble-simulator"].files.push(file);
+  }
+}
+
 function example(name, extra = {}) {
   const dest = "examples/reference-" + name;
   for (const file of ["LICENSE", "NOTICE"]) copy(file, dest + "/" + file);
@@ -134,6 +158,7 @@ try {
     "catalog.ts": "catalog.ts",
     "stream.ts": "stream.ts",
   });
+  bleExamples();
   const view = {
     "view.ts": "view.ts",
     "index.html": "ui/index.html",

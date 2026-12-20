@@ -17,4 +17,20 @@ node scripts/build-sdk-plugin.mjs examples/lab.demo.voltage voltage.zip
 
 在「插件」页选择本地来源，安装 ZIP。打开已安装插件的「信任此插件」，展开「核对归档 SHA-256」，将构建工具输出的完整 SHA-256 粘贴到「预期归档 SHA-256」。摘要不符时取消并检查 ZIP。匹配后仍需核对来源和权限，再决定是否信任并启用。
 
-BLE 示例使用模拟对端。主题和配对浏览器中的插件视图需要受信来源签名，本地 ZIP 仅供开发，不能据此获得签名能力。构建工具及其许可随开发目录保留，插件包只带清单声明的材料和视图资源。
+## 试用自建 BLE 串口
+
+```sh
+node scripts/create-sdk-plugin.mjs ble-simulator lab.demo.uart "Lab UART"
+node scripts/build-sdk-plugin.mjs examples/lab.demo.uart uart.zip
+```
+
+在桌面端安装、核对并启用后，选择自建插件的连接入口。打开通用 JSON 参数框，把 `examples/lab.demo.uart/uart-a.json` 或 `uart-b.json` 的完整内容粘贴进去，再确认打开。原始示例使用专用服务选择器。自建包的两份文件仅供开发，不放进 ZIP。
+
+- UART A 使用请求写入。关闭行尾和校验，发送 21 个 ASCII 字符，应原样回显，模拟对端分为 20 和 1 字节两次通知。
+- 断开后切换到 UART B 的参数，使用无响应写入。发送 65 个 ASCII 字符，模拟对端分为 64 和 1 字节两次通知。工作台可能合并显示。
+
+模拟对端不访问蓝牙设备。修改 `catalog.ts` 后，按新目录同步参数文件中的版本、服务、特征及写入模式。
+
+## 签名与视图
+
+自建图表不会自动获得原图表包的桌面文件导出权限。主题和配对浏览器中的插件视图需要受信来源签名，本地 ZIP 仅供开发，不能据此获得签名能力。构建工具及其许可随开发目录保留，插件包只带清单声明的材料和视图资源。
