@@ -2,7 +2,7 @@
 // node scripts/license-inventory.mjs [dist | --desktop resources] [--registry] > inventory.json
 // 锁文件包含构建工具及其他平台依赖。声明、随附材料与实际分发范围分别核对。
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join, posix, resolve } from "node:path";
@@ -13,6 +13,7 @@ import {
   validateNodePackageSignature,
 } from "../packages/contracts/src/generated/validators.mjs";
 import { parse as toml } from "smol-toml";
+import { fileSha256 } from "./artifact-lib.mjs";
 import { runTar } from "./archive-tool.mjs";
 import { archiveReader } from "./bundled-archive.mjs";
 import { projectFile } from "./fs-utils.mjs";
@@ -213,7 +214,7 @@ function sha256(bytes) {
 }
 
 function digest(root, path) {
-  return optional(() => sha256(readFileSync(projectFile(root, path))));
+  return optional(() => fileSha256(projectFile(root, path)));
 }
 
 const frontendPath = "third-party/frontend-licenses.json";
@@ -388,6 +389,77 @@ export function desktopNotices(resources, notices) {
     }
   }
   return rows;
+}
+
+// 以仓库锁定的来源为准。两个发行声明按 prepareNodeRuntime 写出的字节比对。
+const releaseDigest = (value) => sha256(JSON.stringify(value, null, 2) + "\n");
+
+export function runtimeNotices(root, resources, target) {
+  const node = loadNodeRuntimeRelease(root);
+  const matches = node.targets.filter((spec) =>
+    target
+      ? spec.target === target
+      : existsSync(join(resources, posix.dirname(spec.license.resourcePath))),
+  );
+  if (matches.length !== 1) {
+    return [
+      {
+        source: "resources/runtime/node-release.json",
+        path: "runtime/node/" + node.version,
+        issue: matches.length
+          ? "runtime-target-ambiguous"
+          : "runtime-target-missing",
+      },
+    ];
+  }
+  const spec = matches[0];
+  const materials = "runtime/materials/" + node.id;
+  const rows = [];
+  function add(source, desktop, sha256) {
+    rows.push({ source, desktop, sha256 });
+  }
+  function material(source, hash) {
+    add(source, posix.join(materials, posix.basename(source)), hash);
+  }
+  const declaration = "resources/runtime/node-release.json";
+  const hash = releaseDigest(node);
+  add(declaration, "runtime/node-release.json", hash);
+  material(declaration, hash);
+  add(
+    spec.archive.url + "#" + spec.license.archivePath,
+    spec.license.resourcePath,
+    spec.license.sha256,
+  );
+  material(node.upstream.publicKeyPath, node.upstream.publicKeySha256);
+  material(
+    "resources/runtime/SHASUMS256.txt.asc",
+    node.upstream.checksumsSha256,
+  );
+  if (spec.platform === "darwin") {
+    const policy = "resources/runtime/node-entitlements.plist";
+    material(policy, digest(root, policy));
+  }
+  if (spec.requiredPrivateLibraries.length) {
+    const library = loadNodeRuntimeLibrary(root);
+    if (library.target !== spec.target)
+      throw new Error("Private runtime library target mismatch");
+    const base = posix.dirname(spec.license.resourcePath);
+    material("resources/runtime/libatomic-jammy.json", releaseDigest(library));
+    for (const file of [library.copyright, library.gplLicense])
+      add(file.archivePath, posix.join(base, file.resourcePath), file.sha256);
+    for (const file of library.artifacts) material(file.filename, file.sha256);
+    const { keyring, inRelease, packageIndex, sourceIndex } = library.upstream;
+    for (const file of [keyring, inRelease, packageIndex, sourceIndex])
+      material(file.bundledPath, file.sha256);
+  }
+  return desktopNotices(resources, rows);
+}
+
+export function installedNotices(root, resources, target) {
+  return [
+    ...desktopNotices(resources, buildNotices(root)),
+    ...runtimeNotices(root, resources, target),
+  ];
 }
 
 function bundledPackage(root, base) {
@@ -610,7 +682,9 @@ if (
   const webRoot = desktop ? join(args[1], "browser-workbench") : dist;
   const frontend = webRoot ? frontendInventory(webRoot, pnpm) : undefined;
   const notices = noticeInventory(root, dist);
-  const desktopFiles = desktop ? desktopNotices(args[1], notices) : undefined;
+  const desktopFiles = desktop
+    ? [...desktopNotices(args[1], notices), ...runtimeNotices(root, args[1])]
+    : undefined;
   const bundledNodePackages = bundledInventory(root);
   const distribution = distributionCheck({
     notices,

@@ -19,6 +19,8 @@
 
 Vite 将打入前端的依赖名、版本、许可标识和原文写入 `third-party/frontend-licenses.json`。核对 `frontend` 中的文件及原文摘要，按包名和版本关联 `pnpm` 的来源与完整性记录。清单缺失、编码损坏（`invalid-utf8`）、JSON 无效、条目为空或重复、缺字段或版本未锁定时，构建目录和 `--desktop` 检查均以 1 退出。独立检查安装目录时，另将 `frontend.sha256` 与同次构建的结果比对。字体、独立归档和原生库仍单独核对。
 
+**运行时材料（SEC-06、SEC-11）。** `--desktop` 根据锁定版本下唯一的目标目录核对 Node 许可、两份发行声明和上游来源材料。目标缺失或不唯一时检查失败。安装预检和 Windows 离线验收包按指定平台核对。Linux 另查 libatomic 版权、GPL 原文、对应源码和来源文件，macOS 另查权限声明。期望摘要取自仓库锁定的描述符或同源文件。两份发行声明按打包器输出格式比对。可执行文件身份与平台签名仍走独立验收。
+
 安装专项在 Debian 安装后、macOS 从 DMG 复制后和 Windows NSIS 暂存后核对材料。下载 `desktop-notices.json`，将 `source`、`target`、`installerSha256` 与同一候选的提交、平台和安装包摘要比对，逐项查看 `files`。其中 `browser-workbench/third-party/frontend-licenses.json` 的预期摘要取自同次构建的 `dist`。另查 `workbench` 中相对 `browser-workbench/` 的全部文件路径和 SHA-256。安装目录必须与同次 `dist/` 完全一致，涵盖 `index.html`、脚本、样式、动态模块和许可材料。Windows 跨机工具也复核该清单。Windows 的 `nsis-staged` 只覆盖暂存。检查由 runner 在隔离安装步骤之外执行，不能证明应用离线运行。
 
 **2026-12-20 安装预检。** 同一候选 `0b64d55a` 的 [Linux x64](https://github.com/YanChao001/serial-workbench/actions/runs/50573267858)、[Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/50573275763)、[Intel Mac](https://github.com/YanChao001/serial-workbench/actions/runs/50573279450) 和 [Windows x64 暂存](https://github.com/YanChao001/serial-workbench/actions/runs/50573271961)均通过。各自的安装包摘要与对应收据相符，四份清单的 20 个路径和文件摘要逐项一致。新增的前端清单 SHA-256 均为 `90e7b7e8493d4820ef94b4e9292758b95377ef2d47b83348e9befbbfeffb2295`，与本地 166 项清单一致。[四类扩展](./extensions.md#四类扩展验收auto-13)另记测试结果。

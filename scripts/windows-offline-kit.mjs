@@ -244,13 +244,13 @@ if (import.meta.main) {
   const [mode, root, installer, folder, arg, ...tests] = process.argv.slice(2);
   if (mode === "prepare") {
     // Only the build machine has the source inventory. The relocated runner is standalone.
-    const { buildNotices, desktopNotices } =
-      await import("./license-inventory.mjs");
+    const { installedNotices } = await import("./license-inventory.mjs");
     const digest = prepareKit({
       dist: resolve(import.meta.dirname, "../dist"),
-      stagedFiles: desktopNotices(
+      stagedFiles: installedNotices(
+        resolve(import.meta.dirname, ".."),
         root,
-        buildNotices(resolve(import.meta.dirname, "..")),
+        "x86_64-pc-windows-msvc",
       ),
       root,
       installer,
