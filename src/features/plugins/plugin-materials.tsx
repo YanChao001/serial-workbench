@@ -3,32 +3,7 @@ import type { NodePackageManifest } from "@serial-workbench/contracts";
 import { LicenseExportButton } from "@/components/license-export-button";
 import { useI18n } from "@/providers/i18n";
 
-function declarations(
-  { id, version, license, notices, dependencies }: NodePackageManifest,
-  archiveSha256: string,
-) {
-  return (
-    JSON.stringify(
-      {
-        schemaVersion: 1,
-        kind: "plugin-license-declarations",
-        id,
-        version,
-        archiveSha256,
-        license,
-        notices,
-        dependencies: dependencies.map(({ name, version, path, license }) => ({
-          name,
-          version,
-          path,
-          license,
-        })),
-      },
-      null,
-      2,
-    ) + "\n"
-  );
-}
+import { pluginLicense } from "./license-inventory";
 
 type Props = { archiveSha256: string; installedSha256?: string } & (
   | { manifest: NodePackageManifest; catalogLicense?: never }
@@ -123,7 +98,17 @@ export function PluginMaterials({
             key={archiveSha256}
             label={t("plugins.exportDeclarations")}
             name={`plugin-licenses-${archiveSha256.slice(0, 12)}.json`}
-            getContent={() => declarations(manifest, archiveSha256)}
+            getContent={() =>
+              JSON.stringify(
+                {
+                  schemaVersion: 1,
+                  kind: "plugin-license-declarations",
+                  ...pluginLicense(manifest, archiveSha256),
+                },
+                null,
+                2,
+              ) + "\n"
+            }
           />
         </div>
       )}

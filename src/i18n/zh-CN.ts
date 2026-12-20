@@ -99,6 +99,7 @@ export const zhCN = {
   "plugins.unverified": "来源未经验证",
   "plugins.market.license": "目录声明许可",
   "plugins.packageLicense": "插件包声明许可",
+  "plugins.exportAllLicenses": "导出全部插件许可",
   "plugins.exportDeclarations": "导出插件许可声明",
   "plugins.declarationsHelp":
     "JSON 包含声明的许可、包内路径和归档 SHA-256，不含文件原文。",

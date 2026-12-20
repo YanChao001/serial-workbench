@@ -31,7 +31,7 @@ import { PluginViewLauncher } from "./plugin-view-launcher";
 import { alignXyAction, statisticsPackage } from "./xy-analysis-model";
 import {
   queryNode,
-  readNodeInstallation,
+  loadNodeInstallation,
   type Confirmation,
 } from "./node-management";
 
@@ -111,19 +111,9 @@ export function PackageDetails({
   }, []);
   const load = useCallback(async () => {
     const signal = lifetime.current?.signal;
-    const installation = await readNodeInstallation(
-      { id, archiveSha256, expectedRevision: revision },
-      async (params, signal) => {
-        const result = await queryNode(
-          connection,
-          "node.packages.detailsRead",
-          { ...params },
-          signal,
-        );
-        if (result.kind !== "node_package_details")
-          throw new ContractValidationError();
-        return result.value;
-      },
+    const installation = await loadNodeInstallation(
+      connection,
+      { id, archiveSha256: archiveSha256, expectedRevision: revision },
       signal,
     );
     const runtime = await queryNode(

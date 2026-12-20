@@ -13,8 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   loadInstalledPlugins,
-  queryNode,
-  readNodeInstallation,
+  loadNodeInstallation,
 } from "@/features/plugins/node-management";
 import { nativeErrorCode } from "@/lib/native-error";
 import { saveTextExport } from "@/lib/tauri";
@@ -159,22 +158,12 @@ export function WorkspaceConfigurationExport({
     const entry = plugins?.packages.find((item) => item.id === id);
     if (!entry || !plugins || !connection) return;
     void action.run(async (signal) => {
-      const installation = await readNodeInstallation(
+      const installation = await loadNodeInstallation(
+        connection,
         {
           id,
-          expectedRevision: plugins.revision,
           archiveSha256: entry.archiveSha256,
-        },
-        async (params, signal) => {
-          const result = await queryNode(
-            connection,
-            "node.packages.detailsRead",
-            { ...params },
-            signal,
-          );
-          if (result.kind !== "node_package_details")
-            throw new ContractValidationError();
-          return result.value;
+          expectedRevision: plugins.revision,
         },
         signal,
       );
