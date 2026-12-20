@@ -64,7 +64,9 @@ const bossacSelection: SerialToolRecipeSummary = {
 
 for (const scenario of [
   "wide",
+  "switch-recipe",
   "removed-recipe",
+  "replaced-archive",
   "unknown",
   "reserved",
   "narrow",
@@ -74,7 +76,7 @@ for (const scenario of [
 ]) {
   const unknown = scenario === "unknown" || scenario === "reserved";
   const chinese = scenario === "narrow";
-  const removed = scenario === "removed-recipe";
+  const replaced = scenario === "replaced-archive";
   const wholeFlash = scenario === "whole-flash";
   const binaryRequired = scenario === "binary-required";
   const formatUnsupported = scenario === "format-unsupported";
@@ -94,8 +96,8 @@ for (const scenario of [
     ? bossacSelection
     : recipes[fixtureRecipe ? 1 : 0]!;
   test(
-    removed
-      ? "a missing flash recipe requires a new selection without restoring its offset"
+    replaced || scenario === "removed-recipe"
+      ? `a ${replaced ? "replaced package" : "missing flash recipe"} requires a new selection without restoring its offset`
       : unknown
         ? `serial firmware distinguishes ${scenario} ownership after loss of contact`
         : wholeFlash
@@ -106,7 +108,9 @@ for (const scenario of [
               ? "esptool format rejection tells the user which firmware file to choose"
               : formatUnsupported
                 ? "a signed recipe format rejection gives a readable file hint"
-                : "wide firmware confirmation submits the selected signed recipe and shows verified return",
+                : scenario === "switch-recipe"
+                  ? "switching valid flash recipes clears the file and offset and ignores a late selection"
+                  : "wide firmware confirmation submits the selected signed recipe and shows verified return",
     async ({ page }, info) => {
       const label = (zh: string, en: string) => (chinese ? zh : en);
       const operationId = `firmware-receipt-${scenario}`;
@@ -176,8 +180,19 @@ for (const scenario of [
           let firmware: ToolHandoffParams | undefined;
           let picks = 0;
           api.invoke = async (command, args = {}) => {
+            if (command === "choose_file_resource") picks++;
+            if (
+              scenario === "switch-recipe" &&
+              command === "choose_file_resource" &&
+              picks === 2
+            ) {
+              const result = await original(command, args);
+              await new Promise<void>((resolve) => {
+                Reflect.set(fixture, "finishPick", resolve);
+              });
+              return result;
+            }
             if (scenario === "wide" && command === "choose_file_resource") {
-              picks++;
               if (picks === 2) return null;
               if (picks === 5)
                 return {
@@ -199,6 +214,14 @@ for (const scenario of [
             }
             if (command === "host_firmware_recipes") {
               calls.push(args);
+              if (scenario === "replaced-archive" && fixture.starts)
+                return {
+                  installRevision: "10",
+                  recipes: [
+                    { ...recipes[0]!, archiveSha256: "b".repeat(64) },
+                    ...recipes.slice(1),
+                  ],
+                };
               if (scenario === "removed-recipe" && fixture.starts)
                 return { installRevision: "10", recipes: recipes.slice(1) };
               return { installRevision: "9", recipes };
@@ -435,6 +458,39 @@ for (const scenario of [
       const offset = panel.getByRole("textbox", {
         name: label("写入偏移", "Write offset"),
       });
+      if (scenario === "switch-recipe") {
+        const other = "Serial Flash Fixture 1.0.0";
+        async function switchTo(name: string) {
+          await flashTool.click();
+          await page.getByRole("option", { name, exact: true }).click();
+          await expect(flashTool).toHaveText(name);
+          await expect(filename).toHaveValue("");
+          await expect(offset).toHaveValue("0x0");
+          await expect(review).toBeDisabled();
+        }
+        // Both tools accept this offset and image length.
+        await offset.fill("0x1000");
+        await expect(review).toBeEnabled();
+        await switchTo(other);
+        await offset.fill("0x100");
+        await switchTo(selectedLabel);
+        await choose.click();
+        await switchTo(other);
+        await page.evaluate(() =>
+          Reflect.get(window, "firmwareFixture").finishPick(),
+        );
+        await expect(filename).toHaveValue("");
+        await expect(review).toBeDisabled();
+        expect(
+          await page.evaluate(
+            () => Reflect.get(window, "firmwareFixture").starts,
+          ),
+        ).toBe(0);
+        await choose.click();
+        await expect(filename).toHaveValue(file.name);
+        await expect(review).toBeEnabled();
+        return;
+      }
       if (wholeFlash) {
         await expect(offset).toHaveCount(0);
       } else {
@@ -600,14 +656,17 @@ for (const scenario of [
       await expect(
         panel.getByText(label("串口已交还", "Serial port returned")),
       ).toBeVisible();
-      if (removed) {
+      if (replaced || scenario === "removed-recipe") {
         await expect(flashTool).toHaveAccessibleDescription(
           /Previous recipe unavailable/,
         );
         await expect(review).toHaveCount(0);
         await flashTool.click();
         await page
-          .getByRole("option", { name: "Serial Flash Fixture 1.0.0" })
+          .getByRole("option", {
+            name: replaced ? selectedLabel : "Serial Flash Fixture 1.0.0",
+            exact: true,
+          })
           .click();
         await expect(offset).toHaveValue("0x0");
         await expect(filename).toHaveValue("");

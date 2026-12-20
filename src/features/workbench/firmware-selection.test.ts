@@ -67,10 +67,11 @@ const serial: FirmwareInput = {
   },
 };
 
-it("remembers only the serial package, recipe and offset, without retaining file authority", () => {
+it("remembers only the serial package, archive, recipe and offset, without retaining file authority", () => {
   expect(captureFirmwareSelection(serial)).toEqual({
     kind: "serial",
     packageId: "signed.flash",
+    archiveSha256: probe.archiveSha256,
     recipeId: "signed.flash.recipe",
     offset: 256,
   });

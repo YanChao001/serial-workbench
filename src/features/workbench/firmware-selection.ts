@@ -17,7 +17,7 @@ export type SerialFirmwareSelection = Pick<
   SerialToolRecipeParams,
   "recipeId" | "offset"
 > &
-  Pick<ToolHandoffParams, "packageId">;
+  Pick<ToolHandoffParams, "packageId" | "archiveSha256">;
 export type FirmwareProfileSelection = Pick<
   UsbDfuTargetsParams,
   "packageId" | "probeId"
@@ -76,6 +76,7 @@ export function captureFirmwareSelection(
       ? {
           kind: input.kind,
           packageId: input.params.packageId,
+          archiveSha256: input.params.archiveSha256,
           recipeId: recipe.recipeId,
           offset: recipe.offset,
         }
