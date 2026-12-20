@@ -11,13 +11,28 @@ fn empty_store_supplies_shared_defaults_without_creating_a_document() {
     assert_eq!(settings.revision, U64::from(0));
     assert_eq!(settings.value.theme, Theme::Dark);
     assert_eq!(settings.value.language, Language::Zh);
-    assert!(settings.value.auto_check_updates);
+    assert!(!settings.value.auto_check_updates);
     assert!(
         store
             .read_document(&Id::try_from("settings:shared").unwrap())
             .unwrap()
             .is_none()
     );
+}
+
+#[test]
+fn startup_update_checks_follow_the_saved_choice_after_reopening() {
+    let dir = tempfile::tempdir().unwrap();
+    for enabled in [true, false] {
+        {
+            let service = SettingsService::new(Store::open(dir.path()).unwrap());
+            let mut current = service.read().unwrap();
+            current.value.auto_check_updates = enabled;
+            service.save(current.revision, current.value).unwrap();
+        }
+        let reopened = SettingsService::new(Store::open(dir.path()).unwrap());
+        assert_eq!(reopened.read().unwrap().value.auto_check_updates, enabled);
+    }
 }
 
 #[test]

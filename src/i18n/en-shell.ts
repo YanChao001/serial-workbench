@@ -137,7 +137,7 @@ export const enShell = {
   "updates.configuration": "Update preferences",
   "updates.autoCheck": "Check for updates on startup",
   "updates.autoCheckHint":
-    "Check in the background after startup and notify you of new versions; downloading and installing still need confirmation.",
+    "Off by default. When enabled, the desktop app contacts the update server after startup. Downloads and installation still require confirmation.",
   "updates.startupAvailable":
     "Version {version} is available in Settings → Updates.",
   "updates.releases": "Version history",

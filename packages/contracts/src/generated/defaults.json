@@ -15,7 +15,7 @@
   },
   "settings": {
     "accent": "lime",
-    "autoCheckUpdates": true,
+    "autoCheckUpdates": false,
     "background": {
       "kind": "preset",
       "value": "plain"

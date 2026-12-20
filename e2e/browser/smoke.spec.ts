@@ -7,7 +7,7 @@ import { expect, test, type Page } from "@playwright/test";
 const SETTINGS_KEY = `${appConfig.browserStorageNamespace}:preview-settings-v0`;
 const browserFailures = new WeakMap<Page, string[]>();
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page }, testInfo) => {
   const failures: string[] = [];
   browserFailures.set(page, failures);
   page.on("pageerror", (error) => failures.push(error.message));
@@ -22,7 +22,7 @@ test.beforeEach(async ({ page }) => {
     )
       failures.push(message.text());
   });
-  await seedBrowserSettings(page);
+  if (!testInfo.tags.includes("@cold-start")) await seedBrowserSettings(page);
 });
 
 test.afterEach(async ({ page }, testInfo) => {
@@ -33,6 +33,50 @@ test.afterEach(async ({ page }, testInfo) => {
       contentType: "application/json",
     });
   expect(failures).toEqual([]);
+});
+
+test.describe("unconfigured browser preview", { tag: "@cold-start" }, () => {
+  test.use({ serviceWorkers: "block" });
+
+  test("loads and reloads core routes without external requests", async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    if (!baseURL) throw new Error("Missing browser preview base URL");
+    const { origin } = new URL(baseURL);
+    const external: string[] = [];
+    await context.routeWebSocket(/.*/, (socket) => {
+      external.push(new URL(socket.url()).origin);
+      return socket.close();
+    });
+    await context.route("**/*", (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin === origin) return route.continue();
+      external.push(url.origin);
+      return route.abort();
+    });
+
+    const draft = page.locator("textarea.workbench-draft");
+    const theme = page.locator("#settings-theme");
+    const plugins = page.getByRole("heading", {
+      level: 1,
+      name: /^(Plugins|插件)$/,
+    });
+    await page.goto("./#/");
+    await expect(draft).toBeEditable();
+    await page.reload();
+    await expect(draft).toBeEditable();
+    await page.locator('.app-sidebar-tools a[href="#/settings"]').click();
+    await expect(theme).toBeVisible();
+    await page.reload();
+    await expect(theme).toBeVisible();
+    await page.locator('#app-sidebar-navigation a[href="#/plugins"]').click();
+    await expect(plugins).toBeVisible();
+    await page.reload();
+    await expect(plugins).toBeVisible();
+    expect(external).toEqual([]);
+  });
 });
 
 test("the empty workspace and HashRouter load below the product subpath", async ({

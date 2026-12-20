@@ -259,7 +259,7 @@ impl Default for SharedSettings {
             },
             background_intensity: 50,
             motion: Motion::Full,
-            auto_check_updates: true,
+            auto_check_updates: false,
             network_mode: NetworkMode::System,
             run_in_background: false,
             terminal: TerminalSettings::default(),

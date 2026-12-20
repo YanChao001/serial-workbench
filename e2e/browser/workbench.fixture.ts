@@ -792,7 +792,6 @@ export async function seedWorkbenchFixture(
         background: { kind: "bundled" as const, id: "bundled:001" },
         backgroundIntensity,
         motion,
-        autoCheckUpdates: false,
         ...sharedSettings,
       },
     },
