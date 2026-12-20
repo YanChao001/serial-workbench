@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Operation } from "../../packages/contracts/src/generated/types";
 import { validateNodePackageManifest } from "../../packages/contracts/src/generated/validators.mjs";
-import { seedWorkbenchFixture } from "./workbench.fixture";
+import { fixtureDevice, seedWorkbenchFixture } from "./workbench.fixture";
 
 const hostId = "workbench-gui-host";
 const actionId = "swb.market.http-push.post";
@@ -165,6 +165,7 @@ async function openPush(page: Page, language: "zh" | "en", legacy = false) {
   await seedWorkbenchFixture(page, {
     language,
     existingSessionEpoch: "1",
+    watchDeviceDirectory: true,
     sidebarCollapsed: true,
     plugin: {
       initiallyInstalled: true,
@@ -705,6 +706,14 @@ test("receiver grants bind the client and exact session without sending or autho
   const panel = await openPush(page, "en");
   const url = "http://127.0.0.1:8765/rx";
   await panel.getByLabel("HTTP endpoint").fill(url);
+  const source = panel.getByRole("combobox", { name: "Connection" });
+  await expect(source).toHaveText("Virtual serial · session / 1");
+  await page.evaluate(
+    (devices) => window.workbenchFixture.publishDeviceDirectory(devices),
+    [{ ...fixtureDevice, deviceId: "other" }, fixtureDevice],
+  );
+  await expect(source).toHaveText("Virtual serial · device · session / 1");
+  await expect(panel.getByLabel("HTTP endpoint")).toHaveValue(url);
   await panel.getByText("Receiver permission", { exact: true }).click();
   await panel.getByRole("button", { name: "Export grant parameters" }).click();
   await expect

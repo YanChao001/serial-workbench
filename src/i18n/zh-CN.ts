@@ -331,7 +331,6 @@ export const zhCN = {
   "plugins.actionError": "无法完成更改。请先确认当前插件状态，再重试。",
   "plugins.installError": "无法安装插件。请检查文件和所选来源，然后重试。",
   "plugins.viewError": "无法打开插件。请检查连接后重试。",
-  "plugins.viewSessionNumber": "连接 {number}",
   "settings.search": "搜索设置",
   "settings.searchPlaceholder": "语言、主题、字体…",
   "settings.searchEmpty": "没有匹配的设置",
