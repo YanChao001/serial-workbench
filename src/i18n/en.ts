@@ -5008,7 +5008,10 @@ export const en = {
   "httpPush.invalid":
     "Use HTTPS or loopback HTTP, positive event numbers and 0–3 retries. The optional end must follow the first event.",
   "httpPush.sending":
-    "Waiting for the HTTP result. Closing the panel stops waiting only.",
+    "Waiting for the HTTP result. Stopping the wait or closing this panel leaves the task running.",
+  "httpPush.stopWaiting": "Stop waiting",
+  "httpPush.waitStopped":
+    "Stopped waiting. Delivery unconfirmed. Check the receiver using the Idempotency-Key in the receipt before sending again.",
   "httpPush.delivered":
     "HTTP {status} · RX events: {rxCount} · Attempts: {attempts} · Next event {next}",
   "httpPush.empty": "No RX data in this batch. Next event {next}",

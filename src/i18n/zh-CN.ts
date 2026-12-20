@@ -4566,7 +4566,11 @@ export const zhCN = {
   "httpPush.send": "发送本批接收数据",
   "httpPush.invalid":
     "请使用 HTTPS 或本机回环 HTTP，事件序号为正整数，重试次数为 0 至 3。若填写结束序号，需大于起始序号。",
-  "httpPush.sending": "正在等待 HTTP 结果。关闭面板只停止等待。",
+  "httpPush.sending":
+    "正在等待 HTTP 结果。停止等待或关闭面板后，后台任务仍可继续执行。",
+  "httpPush.stopWaiting": "停止等待",
+  "httpPush.waitStopped":
+    "已停止等待，送达情况未知。再次发送前，请用回执中的幂等键（Idempotency-Key）与接收端对账。",
   "httpPush.delivered":
     "HTTP {status} · 已发送 {rxCount} 个接收事件 · 请求 {attempts} 次 · 下一事件 {next}",
   "httpPush.empty": "本批没有接收数据。下一事件 {next}",

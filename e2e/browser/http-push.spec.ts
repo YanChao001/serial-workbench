@@ -1241,6 +1241,75 @@ test("preview stops at eight non-RX pages even when more events follow", async (
   );
 });
 
+test("stopping the wait for an accepted POST keeps its unknown receipt without cancelling the Host task", async ({
+  page,
+}) => {
+  const panel = await openPush(page, "en");
+  const url = "http://127.0.0.1:8765/rx";
+  await panel.getByLabel("HTTP endpoint").fill(url);
+  const preview = panel.getByRole("button", { name: "Preview batch" });
+  const consent = panel.getByRole("checkbox");
+  const send = panel.getByRole("button", { name: "Send RX batch" });
+  await preview.click();
+  await consent.check();
+  await page.evaluate(() => window.workbenchFixture.holdNextFraming());
+  await send.click();
+  const status = panel.getByRole("status");
+  const stop = panel.getByRole("button", { name: "Stop waiting" });
+  await expect(stop).toBeVisible();
+  await expect(status).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(stop).toBeFocused();
+  await page.screenshot({
+    path: test.info().outputPath("stop-waiting.png"),
+    animations: "disabled",
+  });
+  await page.keyboard.press("Enter");
+  await expect(status).toBeFocused();
+  await expect(status).toContainText("Stopped waiting");
+  await expect(status).toContainText("Check the receiver");
+  await expect(panel.getByLabel("First event")).toHaveValue("1");
+  await expect(preview).toBeEnabled();
+  await expect(consent).not.toBeChecked();
+  await expect(consent).toBeDisabled();
+  await expect(send).toBeDisabled();
+
+  await panel.getByText("Recent submissions (1)").click();
+  await panel
+    .getByRole("button", { name: "Export recent submissions (JSON)" })
+    .click();
+  expect(JSON.parse(await savedReceipts(page))).toMatchObject({
+    submissions: [
+      {
+        outcome: "unknown",
+        attempts: null,
+        httpStatus: null,
+        idempotencyKey: batch.sha256,
+      },
+    ],
+  });
+  expect(
+    await page.evaluate(() => window.workbenchFixture.lastFramingOperation()),
+  ).toMatchObject({ actionId, state: "running" });
+  await panel
+    .getByRole("button", { name: "Preview original batch [1, 3)" })
+    .click();
+  await expect(status).toContainText("Nothing sent");
+  await expect(panel.getByRole("alert")).toContainText("Check the receiver");
+  await expect(consent).toBeEnabled();
+  await expect(consent).not.toBeChecked();
+  await expect(send).toBeDisabled();
+  await expect(panel.getByRole("listitem")).toHaveCount(1);
+  expect(await pushCalls(page)).toMatchObject([
+    { actionId: previewId },
+    { actionId },
+    {
+      actionId: previewId,
+      params: { url, startEventSeq: "1", stopBefore: "3" },
+    },
+  ]);
+});
+
 test("stopping a pending preview keeps the original cursor and allows an explicit restart", async ({
   page,
 }) => {
@@ -1257,6 +1326,7 @@ test("stopping a pending preview keeps the original cursor and allows an explici
     )
     .toBe("running");
   await panel.getByRole("button", { name: "Stop preview" }).press("Enter");
+  await expect(panel.getByRole("status")).toBeFocused();
   await expect(panel.getByRole("status")).toContainText("Preview stopped");
   await expect(panel.getByLabel("First event")).toHaveValue("1");
   await expect(panel.getByRole("checkbox")).toBeDisabled();
