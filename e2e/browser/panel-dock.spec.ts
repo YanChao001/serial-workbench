@@ -105,6 +105,127 @@ test("keyboard panel docking restores a saved collapse and reset clears both pre
   await expectNoSend(page);
 });
 
+test("keyboard draft height changes preserve text and persist only on layout save", async ({
+  page,
+}) => {
+  await openBench(page);
+  await panelButton(page, "Open Virtual serial").press("Enter");
+  await expect(panelButton(page, "Close session")).toBeEnabled();
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  const trigger = panelButton(page, "Send panel layout");
+  const panel = page.getByRole("region", { name: "Send", exact: true });
+  const height = () =>
+    panel.evaluate((element) =>
+      Math.round(element.getBoundingClientRect().height),
+    );
+  const adjust = async (action: "Increase" | "Decrease") => {
+    await choose(page, "Send", action + " draft height");
+    await expect(trigger).toBeFocused();
+    await expect(draft).toHaveValue("unsent sample");
+  };
+  const expectStretched = async () => {
+    await trigger.press("Enter");
+    await expect(page.getByRole("menu")).toBeVisible();
+    await expect(
+      page.getByRole("menuitem", {
+        name: /^(Increase|Decrease) draft height$/,
+      }),
+    ).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+  };
+
+  await draft.fill("unsent sample");
+  await expectSendAt(page, "bottom");
+  const initial = await height();
+  await adjust("Increase");
+  await expect.poll(height).toBeGreaterThan(initial);
+  const enlarged = await height();
+  await choose(page, "Send", "Dock at top");
+  await expectSendAt(page, "top");
+  await adjust("Decrease");
+  await expect.poll(height).toBeLessThan(enlarged);
+  await adjust("Increase");
+  await expect.poll(height).toBe(enlarged);
+  await choose(page, "Receive", "Collapse receive panel");
+  await expectStretched();
+  await panelButton(page, "Expand receive panel").press("Enter");
+  await expectSendAt(page, "top");
+  await expect.poll(height).toBe(enlarged);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.workspaceWrites),
+  ).toEqual([]);
+  await panelButton(page, "Save current layout").press("Enter");
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => window.workbenchFixture.workspaceWrites.at(-1)?.layout,
+      ),
+    )
+    .toMatchObject({ sendDock: "top", panelHeight: enlarged });
+  await expectNoSend(page);
+  await page.reload();
+  await expectSendAt(page, "top");
+  await expect.poll(height).toBe(enlarged);
+
+  for (const side of ["left", "right"] as const) {
+    await choose(page, "Send", "Dock on " + side);
+    await expectSendAt(page, side);
+    await expectStretched();
+  }
+  await page.setViewportSize({ width: 420, height: 680 });
+  await expectSendAt(page, "bottom");
+  await draft.fill("unsent sample");
+  const narrow = await height();
+  await adjust("Increase");
+  await expect.poll(height).toBeGreaterThan(narrow);
+  await expectNoSend(page);
+});
+
+test("draft height actions expose the current size and stop at the visible bounds", async ({
+  page,
+}, info) => {
+  await openBench(page);
+  await page.setViewportSize({ width: 420, height: 360 });
+  const trigger = panelButton(page, "Send panel layout");
+  const increase = page.getByRole("menuitem", {
+    name: "Increase draft height",
+  });
+  const decrease = page.getByRole("menuitem", {
+    name: "Decrease draft height",
+  });
+  const frame = page.locator(".workbench-draft-frame");
+  const bounds = await frame.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      min: parseFloat(style.minHeight),
+      max: parseFloat(style.maxHeight),
+    };
+  });
+  await trigger.press("Enter");
+  await expect(decrease).toBeDisabled();
+  await expect(increase).toHaveAccessibleDescription(
+    `Draft height · ${Math.round(bounds.min)} px`,
+  );
+  await page
+    .getByRole("menu")
+    .screenshot({ path: info.outputPath("draft-size.png") });
+  for (let height = bounds.min; height < bounds.max; height += 24) {
+    await increase.press("Enter");
+    await expect(trigger).toBeFocused();
+    await trigger.press("Enter");
+  }
+  await expect(increase).toBeDisabled();
+  await expect(decrease).toHaveAccessibleDescription(
+    `Draft height · ${Math.round(bounds.max)} px`,
+  );
+  await page.setViewportSize({ width: 420, height: 680 });
+  await expect(increase).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await expectNoSend(page);
+});
+
 test("dragging a live panel preserves the send draft and receives data while collapsed", async ({
   page,
 }) => {
