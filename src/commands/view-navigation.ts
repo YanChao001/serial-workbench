@@ -1,5 +1,29 @@
 import type { AppCommand } from "./types";
 
+export type WorkbenchPane = "send" | "receive";
+
+export function paneFocusCommands(
+  focus?: (pane: WorkbenchPane) => void,
+): AppCommand[] {
+  return (
+    [
+      ["focus-send", "workbench.focusSend", "send"],
+      ["focus-receive", "workbench.focusReceive", "receive"],
+    ] as const
+  ).map(([id, labelKey, pane]) => ({
+    id,
+    labelKey,
+    group: "tools",
+    viewShortcut: true,
+    rebindable: true,
+    shortcuts: [
+      { key: "F6", shift: pane === "receive", allowInEditable: true },
+    ],
+    available: () => !!focus,
+    run: () => focus?.(pane),
+  }));
+}
+
 // 单视图和设置页也保留改键与冲突检查，只有工作区注册后才能切换。
 export function viewNavigationCommands(
   navigate?: (offset: number) => void,

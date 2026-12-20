@@ -98,6 +98,45 @@ async function enableAnsiInput(page: Page) {
   return terminal;
 }
 
+test("pane shortcuts leave live ANSI safely and may be rebound without interfering with dialogs", async ({
+  page,
+}) => {
+  await openAnsiInput(page);
+  const receive = page.getByRole("region", { name: "Receive", exact: true });
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  await page.keyboard.press("Shift+F6");
+  await expect(receive).toBeFocused();
+  await page.keyboard.press("F6");
+  await expect(draft).toBeFocused();
+  await page.keyboard.press("F1");
+  const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  const name = "Change shortcut for Focus send draft";
+  const edit = help.getByRole("button", { name });
+  await edit.focus();
+  await page.keyboard.press("Shift+F6");
+  await expect(edit).toBeFocused();
+  await edit.click();
+  const capture = help.getByRole("textbox", { name });
+  await capture.press("Shift+F6");
+  await expect(help.getByRole("status")).toContainText(
+    "Already used by Focus receive log",
+  );
+  const save = help.getByRole("button", { name: "Save", exact: true });
+  await expect(save).toBeDisabled();
+  await capture.press("F7");
+  await save.click();
+  await expect(capture).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(draft).toBeFocused();
+  await page.keyboard.press("Shift+F6");
+  await expect(receive).toBeFocused();
+  await page.keyboard.press("F7");
+  await expect(draft).toBeFocused();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("remapped view shortcuts switch from ANSI input without sending or escaping a dialog", async ({
   page,
 }) => {
