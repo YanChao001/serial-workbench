@@ -1089,6 +1089,8 @@ jobs:
             artifacts/offline-installer/*.sb
             artifacts/offline-installer/components.json
             artifacts/offline-installer/desktop-notices.json
+            artifacts/offline-installer/verified-references.json
+            artifacts/offline-installer/reference-mdf4/native-roundtrip.mf4
             artifacts/windows-nsis-stage/desktop-notices.json
             artifacts/offline-installer/reference-*/signed-*.json
             artifacts/windows-nsis-stage/installer-layout.log

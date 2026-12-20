@@ -31,18 +31,25 @@ prepare_offline_references() (
   }' "$build_log"
 )
 
+offline_ble_test=native_signed_ble_simulator_through_installed_host
+offline_core_tests=(
+  native_reference_terminal_uses_installed_runtime_through_formal_host
+  native_signed_theme_uses_installed_runtime_through_formal_host
+  native_bundled_framing_scans_installed_host_echo
+  native_chart_samples_exact_rx_from_the_signed_reference_package
+  native_mdf4_saved_bytes_match_the_signed_mcp_export
+  native_automation_uses_exact_responses_and_keeps_capture_running
+  native_automation_long_script_survives_caller_disconnect_and_settles_workers
+)
+
+check_installed_references() {
+  node "${BASH_SOURCE[0]%/*}/installed-references.mjs" "$1" "$offline_ble_test" "${offline_core_tests[@]}"
+}
+
 run_offline_references() {
   local output=$1 test_bin=$2 programs=$3 resources=$4 suffix=${5:-}
-  local ble=native_signed_ble_simulator_through_installed_host
-  local tests=(
-    native_reference_terminal_uses_installed_runtime_through_formal_host
-    native_signed_theme_uses_installed_runtime_through_formal_host
-    native_bundled_framing_scans_installed_host_echo
-    native_chart_samples_exact_rx_from_the_signed_reference_package
-    native_mdf4_saved_bytes_match_the_signed_mcp_export
-    native_automation_uses_exact_responses_and_keeps_capture_running
-    native_automation_long_script_survives_caller_disconnect_and_settles_workers
-  )
+  local ble=$offline_ble_test
+  local tests=("${offline_core_tests[@]}")
   case ${6:?missing network scope} in
     offline) ;;
     loopback) tests=("$ble") ;;
@@ -72,14 +79,6 @@ run_offline_references() {
     "${tests[@]}"
 }
 
-# 用签名收据核对恢复的主题，不能只看测试总数。
-check_installed_theme() {
-  local digest
-  digest=$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).archiveSha256' "$1/reference-theme/signed-theme.json")
-  [[ $digest =~ ^[0-9a-f]{64}$ ]] || return 1
-  grep -F "theme_installed archive=$digest configuration=true disabled=true stale_denied=true restored=true" "$1/$2"
-}
-
 # 仅由已核对组件摘要的 Windows 暂存测试直接执行。Linux 和 macOS 在隔离前后分别调用上面的函数。
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
   set -euo pipefail
@@ -96,5 +95,4 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
   run_offline_references "$output" "$test_bin" "$stage" "$stage" .exe staged \
     2>&1 | tee "$output/installed-reference.log"
   grep -F 'test result: ok. 8 passed; 0 failed' "$output/installed-reference.log"
-  check_installed_theme "$output" installed-reference.log
 fi

@@ -103,8 +103,6 @@ run_group() {
 run_group "$profile" offline installed-reference.log
 grep -F 'test result: ok. 7 passed; 0 failed' "$output/installed-reference.log"
 
-check_installed_theme "$output" installed-reference.log
-
 # 仅连接扩展需要 Host 与 Node 通过 IPv4 本机回环握手。
 loopback="$output/loopback.sb"
 cp "$profile" "$loopback"
@@ -115,3 +113,4 @@ POLICY
 run_group "$loopback" loopback installed-transport.log
 grep -F 'test result: ok. 1 passed; 0 failed' "$output/installed-transport.log"
 grep -F 'ble_installed archive=' "$output/installed-transport.log"
+check_installed_references "$output"

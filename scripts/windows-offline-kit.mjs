@@ -4,16 +4,13 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import {
+  references,
+  verifySuite,
+  verifyOutputs,
+} from "./installed-references.mjs";
 import { builtWorkbench, verifyWorkbench } from "./installed-workbench.mjs";
 
-const references = [
-  "terminal",
-  "chart",
-  "automation",
-  "mdf4",
-  "theme",
-  "ble-simulator",
-];
 const programs = {
   TERMINAL_HOST: "serial-workbench-host.exe",
   CLI: "serial-workbench-cli.exe",
@@ -123,10 +120,8 @@ export function prepareKit({
     installerSha256,
   });
   add(import.meta.filename, "run.mjs");
-  add(
-    join(import.meta.dirname, "installed-workbench.mjs"),
-    "installed-workbench.mjs",
-  );
+  for (const name of ["installed-workbench.mjs", "installed-references.mjs"])
+    add(join(import.meta.dirname, name), name);
   add(testBin, "references.exe");
   for (const name of references) {
     const { dir, receipt, archive } = paths(name);
@@ -220,53 +215,13 @@ export function prepareRun({ kit, root, installer, digest, result }) {
 
 // 安装环境由外部验收记录。此收据只证明指定候选的参考测试与落盘结果。
 export function verifyReferences({ record, log, result, digest }) {
-  const names = Array.from(
-    log.matchAll(/^test (\S+) \.\.\. /gm),
-    (match) => match[1],
-  );
-  assert.deepEqual(
-    names.map((name) => name.split("::").at(-1)).sort(),
-    record.tests.toSorted(),
-  );
-  const summaries = log.match(/^test result: .*$/gm) ?? [];
-  assert.equal(summaries.length, 1, "expected one reference suite");
-  assert.match(
-    summaries[0],
-    /^test result: ok\. 8 passed; 0 failed; 0 ignored; 0 measured;/,
-  );
-  const archive = (name) => record.files[paths(name).archive];
-  assert.ok(
-    log.includes(
-      `theme_installed archive=${archive("theme")} configuration=true disabled=true stale_denied=true restored=true`,
-    ),
-    "theme restore",
-  );
-  assert.ok(
-    log.includes(
-      `ble_installed archive=${archive("ble-simulator")} payload=20 echoed=41 closed=true disabled=true withdrawn=true`,
-    ),
-    "BLE loopback",
-  );
-  const framing = log.match(
-    /framing_installed archive=([0-9a-f]{64}) generation=\d+ frames=2 rx_bytes=11 stale_rejected=true restored_frames=3 restored_rx_bytes=16\b/,
-  );
-  assert.ok(framing, "framing recovery");
-  const file = readFileSync(join(result, "native-roundtrip.mf4"));
-  assert.ok(file.length, "empty MDF4 file");
-  const mdf4 = {
-    bytes: file.length,
-    sha256: createHash("sha256").update(file).digest("hex"),
-  };
-  assert.ok(
-    log
-      .split(/\r?\n/)
-      .some(
-        (line) =>
-          line.includes(`reference_mdf4 package=${archive("mdf4")} `) &&
-          line.endsWith(` bytes=${mdf4.bytes} sha256=${mdf4.sha256}`),
-      ),
-    "MDF4 receipt",
-  );
+  const names = verifySuite(log, record.tests);
+  const outputs = verifyOutputs({
+    core: log,
+    transport: log,
+    archive: (name) => record.files[paths(name).archive],
+    file: join(result, "native-roundtrip.mf4"),
+  });
   writeFileSync(
     join(result, "verified-references.json"),
     JSON.stringify(
@@ -277,8 +232,7 @@ export function verifyReferences({ record, log, result, digest }) {
         webviewInstallerVersion: record.webviewInstallerVersion,
         webviewInstallerSha256: record.webviewInstallerSha256,
         tests: names,
-        framingArchiveSha256: framing[1],
-        mdf4,
+        ...outputs,
       },
       null,
       2,

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   existsSync,
@@ -13,6 +14,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
+import { verifyInstallation } from "./installed-references.mjs";
 import {
   prepareKit,
   prepareRun,
@@ -281,6 +283,7 @@ test("reject a different candidate or changed kit before running any tests", (t)
     join(kit, "references.exe"),
     join(kit, "run.mjs"),
     join(kit, "installed-workbench.mjs"),
+    join(kit, "installed-references.mjs"),
     join(kit, "webview2.json"),
     join(kit, "reference-theme/signed-theme.json"),
     join(kit, "reference-chart/reference-chart.zip"),
@@ -292,6 +295,102 @@ test("reject a different candidate or changed kit before running any tests", (t)
   }
   assert.doesNotThrow(() => prepareRun(options));
 });
+
+for (const [target, layout, log] of [
+  ["x86_64-unknown-linux-gnu", "deb-installed", "installed-core.log"],
+  ["x86_64-apple-darwin", "dmg-copied", "installed-reference.log"],
+  ["aarch64-apple-darwin", "dmg-copied", "installed-reference.log"],
+]) {
+  test("keep offline and loopback receipts separate on " + target, (t) => {
+    const { inputs } = stage(t, { target, layout });
+    const { output, source, installer } = inputs;
+    const tests = inputs.tests.slice(0, 7);
+    const ble = inputs.tests[7];
+    const options = { output, source, target, tests, ble };
+    const run = () => verifyInstallation(options);
+    const names = tests.map((name) => "suite::" + name);
+    const core = join(output, log);
+    const loopback = join(output, "installed-transport.log");
+    const file = join(output, "reference-mdf4/native-roundtrip.mf4");
+    const offline = [
+      ...names.map((name) => "test " + name + " ... ok"),
+      "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 200 filtered out;",
+      `theme_installed archive=${sha("theme")} configuration=true disabled=true stale_denied=true restored=true`,
+      `framing_installed archive=${sha("framing")} generation=1 frames=2 rx_bytes=11 stale_rejected=true restored_frames=3 restored_rx_bytes=16`,
+      `reference_mdf4 package=${sha("mdf4")} byte_equal=true bytes=4 sha256=${sha("data")}`,
+    ].join("\n");
+    const transport = [
+      "test suite::" + ble + " ... ok",
+      `ble_installed archive=${sha("ble-simulator")} payload=20 echoed=41 closed=true disabled=true withdrawn=true`,
+      "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 200 filtered out;",
+    ].join("\n");
+    writeFileSync(core, offline);
+    writeFileSync(loopback, transport);
+    assert.throws(run, /native-roundtrip/);
+    writeFileSync(file, "data");
+    const report = run();
+    assert.deepEqual(report, {
+      source,
+      target,
+      layout,
+      installerSha256: sha(readFileSync(installer)),
+      offlineTests: names,
+      loopbackTests: ["suite::" + ble],
+      archives: Object.fromEntries(packages.map((name) => [name, sha(name)])),
+      framingArchiveSha256: sha("framing"),
+      mdf4: { bytes: 4, sha256: sha("data") },
+    });
+    assert.throws(
+      () => verifyInstallation({ ...options, source: "b".repeat(40) }),
+      /candidate/,
+    );
+    assert.throws(
+      () => verifyInstallation({ ...options, target: "other" }),
+      /platform/,
+    );
+    const receipt = join(output, "verified-references.json");
+    function check() {
+      return spawnSync(
+        process.execPath,
+        [
+          join(import.meta.dirname, "installed-references.mjs"),
+          output,
+          ble,
+          ...tests,
+        ],
+        {
+          cwd: output,
+          env: { ...process.env, GITHUB_SHA: source, RUNTIME_TARGET: target },
+          encoding: "utf8",
+        },
+      );
+    }
+    writeFileSync(core, offline.replace(names[0], "suite::" + ble));
+    writeFileSync(loopback, transport.replace(ble, tests[0]));
+    assert.throws(run, /reference test names/);
+    const wrongGroup = check();
+    assert.equal(wrongGroup.status, 1);
+    assert.match(wrongGroup.stderr, /reference test names/);
+    assert.equal(existsSync(receipt), false);
+    writeFileSync(core, offline + "\n" + transport.split("\n")[1]);
+    writeFileSync(loopback, transport.replace("echoed=41", "echoed=40"));
+    assert.throws(run, /BLE loopback/);
+    writeFileSync(core, offline);
+    writeFileSync(loopback, transport);
+    writeFileSync(file, "oops");
+    assert.throws(run, /MDF4 receipt/);
+    writeFileSync(file, "data");
+    writeFileSync(
+      join(output, "reference-chart/reference-chart.zip"),
+      "different",
+    );
+    assert.throws(run, /reference-chart.zip/);
+    writeFileSync(join(output, "reference-chart/reference-chart.zip"), "chart");
+    const success = check();
+    assert.equal(success.status, 0, success.stderr);
+    assert.deepEqual(read(receipt), report);
+  });
+}
 
 test("only issue reference evidence for the full suite and matching outputs", (t) => {
   const { options, tests } = fixture(t);

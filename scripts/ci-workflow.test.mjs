@@ -1568,23 +1568,25 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
     assert.ok(runner.indexOf("1 passed; 0 failed") > runner.indexOf(enable));
     assert.ok(runner.includes("ble_installed archive="));
   }
-  for (const [runner, log] of [
-    [mac, "installed-reference.log"],
-    [linux, "installed-core.log"],
-    [offlineReferences, "installed-reference.log"],
-  ]) {
-    assert.ok(runner.includes('check_installed_theme "$output" ' + log));
-    assert.ok(
-      !runner.includes(
-        'check_installed_theme "$output" installed-transport.log',
-      ),
-    );
+  for (const runner of [mac, linux]) {
+    const verify = runner.indexOf('check_installed_references "$output"');
+    assert.ok(verify > runner.indexOf("1 passed; 0 failed"));
+    assert.ok(verify > runner.indexOf("desktop-notices.json"));
   }
   assert.ok(
     offlineReferences.includes(
-      "theme_installed archive=$digest configuration=true disabled=true stale_denied=true restored=true",
+      'installed-references.mjs" "$1" "$offline_ble_test" "${offline_core_tests[@]}"',
     ),
   );
+  assert.ok(
+    offlineReferences.includes('local tests=("${offline_core_tests[@]}")'),
+  );
+  for (const name of [
+    "verified-references.json",
+    "reference-mdf4/native-roundtrip.mf4",
+  ]) {
+    assert.ok(runtime.includes("artifacts/offline-installer/" + name));
+  }
   assert.ok(offlineReferences.includes('loopback) tests=("$ble")'));
   assert.ok(offlineReferences.includes('staged) tests+=("$ble")'));
   assert.match(
