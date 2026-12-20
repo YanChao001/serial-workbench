@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, useRef, useLayoutEffect, useState } from "react";
 import { AlertCircleIcon, RotateCwIcon } from "lucide-react";
 import { useSettings } from "@/providers/settings";
 import { useI18n } from "@/providers/i18n";
@@ -75,14 +75,31 @@ export function SettingsPersistence({
 }
 
 /** 设置页工具栏保留固定的恢复位置。 */
-export function SettingsPersistenceRetry() {
+export function SettingsPersistenceRetry({
+  onRecovered,
+}: {
+  onRecovered?: () => void;
+}) {
   const { persistence, persistenceError, persistenceScope, retrySave } =
     useSettings();
   const { t } = useI18n();
   const failed = persistence === "error" && persistenceScope !== "connection";
   const future = failed && persistenceError === "FUTURE_FORMAT";
+  const [retrying, setRetrying] = useState(false);
+  const retry = useRef<HTMLButtonElement>(null);
+  const busy = persistence === "loading" || persistence === "saving";
+  useLayoutEffect(() => {
+    if (!retrying || busy) return;
+    // 仅在原按钮即将移除且仍持有焦点时交给同一工具栏的搜索框。
+    if (!failed && document.activeElement === retry.current) onRecovered?.();
+    setRetrying(false);
+  }, [busy, failed, onRecovered, retrying]);
   const warning = t(
-    future ? "settings.persistenceFuture" : "settings.persistenceError",
+    busy
+      ? "settings.persistenceSaving"
+      : future
+        ? "settings.persistenceFuture"
+        : "settings.persistenceError",
   );
   return (
     <ToolbarActionSlot>
@@ -106,14 +123,24 @@ export function SettingsPersistenceRetry() {
             <p>{warning}</p>
           </PopoverContent>
         </Popover>
-      ) : failed ? (
+      ) : failed || retrying ? (
         <Button
+          ref={retry}
+          aria-disabled={busy}
+          aria-busy={busy}
           size="icon-sm"
           variant="outline"
           aria-label={t("common.retry")}
           aria-description={warning}
           title={warning}
-          onClick={retrySave}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && event.repeat) event.preventDefault();
+          }}
+          onClick={() => {
+            if (!failed || retrying) return;
+            setRetrying(true);
+            retrySave();
+          }}
         >
           <RotateCwIcon aria-hidden="true" />
         </Button>

@@ -10,7 +10,7 @@ import { auditAccessibility } from "./accessibility";
 import AxeBuilder from "@axe-core/playwright";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
-import { session } from "../../src/features/workbench/test-fixtures";
+import { operation, session } from "../../src/features/workbench/test-fixtures";
 import type {
   Query,
   QueryResult,
@@ -43,7 +43,7 @@ type UpdateNotesFixture = {
   updateSnapshotReads: number;
   failSnapshotReads: number;
   checkCalls: number;
-  failSettingsSave?: () => void;
+  finishSettingsSave?: (ok: boolean) => void;
   installCalls: number;
   recoveryCalls: number;
   relaunchCalls: number;
@@ -290,6 +290,7 @@ async function seedUpdateFixture(
       workspaceState,
       initialClientState,
       settingsEffects,
+      saveOperation,
       updateSnapshot,
       coldStart,
       recoveryStatus,
@@ -417,17 +418,34 @@ async function seedUpdateFixture(
                   !intent.params.value.autoCheckUpdates
                 )
                   break;
-                await new Promise<void>((resolve) => {
-                  fixture.failSettingsSave = resolve;
+                if (intent.expectedRevision !== settingsState.document.revision)
+                  throw { code: "CONFLICT" };
+                const saved = await new Promise<boolean>((resolve) => {
+                  fixture.finishSettingsSave = resolve;
                 });
-                delete fixture.failSettingsSave;
-                throw { code: "STORAGE_UNAVAILABLE" };
+                delete fixture.finishSettingsSave;
+                if (!saved) throw { code: "STORAGE_UNAVAILABLE" };
+                settingsState.document.revision = String(
+                  BigInt(settingsState.document.revision) + 1n,
+                );
+                settingsState.document.value.autoCheckUpdates =
+                  intent.params.value.autoCheckUpdates;
+                settingsEffects.revision = settingsState.document.revision;
+                return {
+                  ...saveOperation,
+                  result: { kind: "settings", value: settingsState },
+                };
               }
               case "host_request": {
                 const request = args.request as RpcRequest;
                 if (request.method !== "action.query") break;
                 const query = request.params;
                 fixture.hostQueries.push(query.actionId);
+                if (query.actionId === "settings.read")
+                  return {
+                    ok: true,
+                    result: { kind: "settings", value: settingsState },
+                  };
                 if (query.actionId === "state.snapshot") {
                   const scopeId = query.params.scopeId;
                   const activity =
@@ -578,6 +596,15 @@ async function seedUpdateFixture(
       workspaceState: workspaceDocument,
       initialClientState: clientState,
       settingsEffects: effects,
+      saveOperation: {
+        ...operation("save-settings"),
+        requestId: "00000000-0000-4000-8000-000000000001",
+        executionHostId: hostId,
+        actorId: attachment.attachment.actorId,
+        actionId: "settings.save",
+        target: settingsScope.target,
+        revealTarget: { pageId: "settings" },
+      } as Record<string, unknown>,
       updateSnapshot: snapshot,
       coldStart,
       recoveryStatus: recovery,
@@ -621,7 +648,7 @@ test("an unsaved startup preference cannot trigger a background update check", a
   await automatic.click();
   await expect(automatic).toBeChecked();
   const saving = () =>
-    page.evaluate(() => !!window.updateNotesFixture.failSettingsSave);
+    page.evaluate(() => !!window.updateNotesFixture.finishSettingsSave);
   const checks = () =>
     page.evaluate(() => window.updateNotesFixture.checkCalls);
   await expect.poll(saving).toBe(true);
@@ -629,7 +656,9 @@ test("an unsaved startup preference cannot trigger a background update check", a
     await page.clock.runFor(3500);
     expect(await checks()).toBe(0);
   } finally {
-    await page.evaluate(() => window.updateNotesFixture.failSettingsSave?.());
+    await page.evaluate(() =>
+      window.updateNotesFixture.finishSettingsSave?.(false),
+    );
   }
   await expect.poll(saving).toBe(false);
   await expect(
@@ -659,6 +688,35 @@ test("an unsaved startup preference cannot trigger a background update check", a
     en["settings.persistenceError"],
   );
   expect(await checks()).toBe(0);
+  await page.keyboard.down("Enter");
+  try {
+    await expect.poll(saving).toBe(true);
+    await expect(retry).toBeFocused();
+    await expect(retry).toBeDisabled();
+    await page.evaluate(() =>
+      window.updateNotesFixture.finishSettingsSave?.(false),
+    );
+    await expect(retry).toBeEnabled();
+    await expect(retry).toBeFocused();
+    await page.keyboard.down("Enter");
+    await page.clock.runFor(3500);
+    expect(await saving()).toBe(false);
+    expect(await checks()).toBe(0);
+  } finally {
+    await page.keyboard.up("Enter");
+  }
+  await page.keyboard.press("Enter");
+  await expect.poll(saving).toBe(true);
+  await page.evaluate(() =>
+    window.updateNotesFixture.finishSettingsSave?.(true),
+  );
+  await expect(retry).toBeHidden();
+  await expect(
+    page.getByRole("searchbox", { name: en["settings.search"] }),
+  ).toBeFocused();
+  await expect(automatic).toBeChecked();
+  await page.clock.runFor(3500);
+  await expect.poll(checks).toBe(1);
 });
 
 for (const preference of ["fresh", "opted-in"] as const) {

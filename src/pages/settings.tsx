@@ -91,6 +91,7 @@ const FONT_OPTIONS = [
 export default function Settings() {
   const { t } = useI18n();
   const translateLatest = useLatestTranslator();
+  const searchInput = useRef<HTMLInputElement>(null);
   const { theme, setTheme } = useThemeSwitch();
   const { settings, update, reset } = useSettings();
   const [version, setVersion] = useState("—");
@@ -309,8 +310,10 @@ export default function Settings() {
       <header className="settings-header">
         <h1>{t("settings.title")}</h1>
         <div className="settings-header-tools">
-          <SettingsPersistenceRetry />
-          <SettingsSearch />
+          <SettingsPersistenceRetry
+            onRecovered={() => searchInput.current?.focus()}
+          />
+          <SettingsSearch inputRef={searchInput} />
         </div>
       </header>
       <nav aria-label={t("settings.sections")} className="settings-section-nav">

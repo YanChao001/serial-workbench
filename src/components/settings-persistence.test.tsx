@@ -1,4 +1,5 @@
 import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   SettingsPersistence,
@@ -9,6 +10,7 @@ import { clearUserLog, getUserLog } from "@/lib/user-log";
 
 const state = vi.hoisted(() => ({
   persistence: "saved",
+  retrySave: vi.fn(),
   persistenceError: null as string | null,
   persistenceScope: undefined as
     "connection" | "shared" | "client" | "serial" | "effects" | undefined,
@@ -94,6 +96,33 @@ describe("设置保存反馈", () => {
     expect(toast.custom).not.toHaveBeenCalled();
     view.unmount();
     expect(toast.dismiss).not.toHaveBeenCalled();
+  });
+  it("重试等待期间允许用户移开焦点，成功后不再抢回", async () => {
+    const user = userEvent.setup();
+    state.persistence = "error";
+    state.retrySave.mockImplementationOnce(() => {
+      state.persistence = "saving";
+    });
+    const recovered = vi.fn();
+    const renderToolbar = () => (
+      <>
+        <SettingsPersistenceRetry onRecovered={recovered} />
+        <input aria-label="Other" />
+      </>
+    );
+    const view = render(renderToolbar());
+    const retry = screen.getByRole("button", { name: "common.retry" });
+    await user.click(retry);
+    expect(retry).toHaveFocus();
+    expect(retry).toHaveAttribute("aria-disabled", "true");
+    await user.keyboard("{Enter}");
+    expect(state.retrySave).toHaveBeenCalledOnce();
+    await user.tab();
+    state.persistence = "saved";
+    view.rerender(renderToolbar());
+    expect(screen.getByRole("textbox")).toHaveFocus();
+    expect(recovered).not.toHaveBeenCalled();
+    expect(retry).not.toBeInTheDocument();
   });
   it("未来版本拒写仍有紧凑说明，不提供覆盖或普通重试入口", () => {
     state.persistence = "error";
