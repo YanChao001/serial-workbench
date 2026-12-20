@@ -24,8 +24,12 @@ import { WorkbenchIconButton } from "./workbench-icon-button";
 export function VirtualSerialPairsPanel({
   generation,
   platform,
+  onChoose,
+  beforeChoose,
 }: {
   generation: U64;
+  onChoose?: (pair: VirtualSerialPair, side: number) => boolean;
+  beforeChoose?: () => Promise<boolean>;
   platform?: NodeRuntimePlatform;
 }) {
   const { t } = useI18n();
@@ -35,7 +39,13 @@ export function VirtualSerialPairsPanel({
   const snapshot =
     directory && "snapshot" in directory ? directory.snapshot : undefined;
   const [notice, setNotice] = useState<
-    "created" | "released" | "pending" | "copied" | "changed" | { port: string }
+    | "created"
+    | "released"
+    | "pending"
+    | "copied"
+    | "changed"
+    | "unavailableEndpoint"
+    | { port: string }
   >();
   const createButton = useRef<HTMLButtonElement>(null);
   const refreshButton = useRef<HTMLButtonElement>(null);
@@ -75,9 +85,14 @@ export function VirtualSerialPairsPanel({
     (button ?? refreshButton.current)?.focus();
   }, [action.busy, directory]);
 
-  function copy(pair: VirtualSerialPair, port?: string) {
+  function reviewPair(
+    pair: VirtualSerialPair,
+    intent: { copy?: string } | { side: number },
+  ) {
     void action.run(async (signal) => {
       setNotice(undefined);
+      if ("side" in intent && beforeChoose && !(await beforeChoose())) return;
+      signal.throwIfAborted();
       const latest = await load(signal);
       if (signal.aborted) return;
       if (!latest) {
@@ -95,6 +110,13 @@ export function VirtualSerialPairsPanel({
         setNotice("changed");
         return;
       }
+      if ("side" in intent) {
+        if (!onChoose?.(current, intent.side)) {
+          setNotice("unavailableEndpoint");
+        }
+        return;
+      }
+      const port = intent.copy;
       await writeSystemClipboard(port ?? current.endpoints.join("\n"));
       signal.throwIfAborted();
       setNotice(port === undefined ? "copied" : { port });
@@ -205,17 +227,32 @@ export function VirtualSerialPairsPanel({
               className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-md border px-2 py-1.5"
             >
               <div className="grid min-w-0 gap-1">
-                {pair.endpoints.map((port) => (
+                {pair.endpoints.map((port, side) => (
                   <div
                     key={port}
                     className="flex min-w-0 items-center justify-between gap-2"
                   >
-                    <code className="select-text wrap-anywhere">{port}</code>
+                    <code className="min-w-0 flex-1 select-text wrap-anywhere">
+                      {port}
+                    </code>
+                    {onChoose && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        aria-label={t("virtualPairs.chooseEndpoint", { port })}
+                        disabled={!pair.active}
+                        aria-disabled={action.busy || undefined}
+                        onClick={() => reviewPair(pair, { side })}
+                      >
+                        {t("virtualPairs.choose")}
+                      </Button>
+                    )}
                     <WorkbenchIconButton
                       label={t("virtualPairs.copyEndpoint", { port })}
                       disabled={!pair.active}
                       aria-disabled={action.busy || undefined}
-                      onClick={() => copy(pair, port)}
+                      onClick={() => reviewPair(pair, { copy: port })}
                     >
                       <Copy aria-hidden="true" />
                     </WorkbenchIconButton>
@@ -236,7 +273,7 @@ export function VirtualSerialPairsPanel({
                   aria-label={t("virtualPairs.copy", {
                     port: pair.endpoints[0],
                   })}
-                  onClick={() => copy(pair)}
+                  onClick={() => reviewPair(pair, {})}
                 >
                   {t("virtualPairs.copyBoth")}
                 </Button>

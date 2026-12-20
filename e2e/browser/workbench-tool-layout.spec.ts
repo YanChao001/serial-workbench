@@ -22,8 +22,28 @@ for (const { width, language, theme, words } of [
       endpoints: ["/dev/pts/14", "/dev/pts/15"],
       active: true,
     };
+    const endpointDevice = (side: 0 | 1): DeviceDescriptor => ({
+      deviceId: "fixture-pty-" + side,
+      hostId: "workbench-gui-host",
+      systemName: pair.endpoints[side],
+      driver: "PTY",
+      fingerprint: {
+        transport: "pty",
+        evidence: "topology",
+        topologyPath: `swb-pty:${pair.pairId}:${side}`,
+      },
+      capabilities: session().capabilities,
+    });
+    const secondDevice = endpointDevice(1);
     await page.setViewportSize({ width, height: 640 });
-    await seedWorkbenchFixture(page, { language, theme });
+    await seedWorkbenchFixture(page, {
+      language,
+      theme,
+      // 主夹具提供会话关闭回执，把它接到要选用的第二端。
+      device: secondDevice,
+      secondDevice: endpointDevice(0),
+      watchSessionChanges: true,
+    });
     await page.goto("./#/");
     const workbench = page.locator(".workbench");
     await expect(workbench).toBeVisible();
@@ -43,7 +63,7 @@ for (const { width, language, theme, words } of [
         let pendingReadFailures = 0;
         window.addEventListener("fixture-reuse-virtual-ports", () => {
           // 另一窗口释放旧对，新对重用两个路径。保留界面的旧快照。
-          pair = { ...pair, pairId: "replacement-pair" };
+          pair = { ...pair, pairId: pair.pairId + "-new" };
         });
         Reflect.set(
           internals,
@@ -108,19 +128,30 @@ for (const { width, language, theme, words } of [
     );
     const name = words["workbench.tools.devices"];
     const open = workbench.getByRole("button", { name, exact: true });
-    if (await open.isVisible()) await open.click();
-    else {
-      await workbench
-        .getByRole("button", { name: words["workbench.tools.more"] })
-        .press("ArrowDown");
-      await page.getByRole("menuitem", { name, exact: true }).click();
-    }
     const dialog = page.getByRole("dialog", { name, exact: true });
-    await expect(dialog).toBeInViewport({ ratio: 1 });
-    const initial = await dialog.boundingBox();
-    await dialog
-      .getByRole("tab", { name: words["virtualPairs.title"] })
-      .click();
+    async function openPairs() {
+      if (width === 1240) await open.click();
+      else {
+        await workbench
+          .getByRole("button", { name: words["workbench.tools.more"] })
+          .press("ArrowDown");
+        await page.getByRole("menuitem", { name, exact: true }).click();
+      }
+      await expect(dialog).toBeInViewport({ ratio: 1 });
+      const bounds = await dialog.boundingBox();
+      await dialog
+        .getByRole("tab", { name: words["virtualPairs.title"] })
+        .click();
+      return bounds;
+    }
+    const selector = workbench.locator(".workbench-device-select");
+    await selector.press("Enter");
+    await page
+      .getByRole("option", { name: pair.endpoints[0], exact: true })
+      .press("Enter");
+    await expect(selector).toBeFocused();
+    await expect(selector).toHaveText(pair.endpoints[0]);
+    const initial = await openPairs();
     await expect(dialog.getByText(words["virtualPairs.empty"])).toBeVisible();
     const create = dialog.getByRole("button", {
       name: words["virtualPairs.create"],
@@ -163,6 +194,55 @@ for (const { width, language, theme, words } of [
     await dialog.screenshot({
       path: info.outputPath("virtual-ports-endpoint.png"),
     });
+    const choose = dialog.getByRole("button", {
+      name: words["virtualPairs.chooseEndpoint"].replace(
+        "{port}",
+        pair.endpoints[1],
+      ),
+      exact: true,
+    });
+    await choose.press("Enter");
+    await expect(dialog).toBeHidden();
+    await expect(selector).toBeFocused();
+    await expect(selector).toHaveText(secondDevice.systemName);
+    const calls = () =>
+      page.evaluate(() => window.workbenchFixture.connectCalls);
+    expect(await calls()).toEqual([]);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+    await workbench
+      .getByRole("button", {
+        name: words["workbench.open"] + " " + secondDevice.systemName,
+        exact: true,
+      })
+      .press("Enter");
+    await expect.poll(calls).toEqual([secondDevice.deviceId]);
+    await page.evaluate(() => {
+      window.workbenchFixture.holdOpenSessionClose = true;
+    });
+    await workbench
+      .getByRole("button", {
+        name: words["workbench.closeSession"],
+        exact: true,
+      })
+      .press("Enter");
+    await expect
+      .poll(() =>
+        page.evaluate(() => !!window.workbenchFixture.finishSessionClose),
+      )
+      .toBe(true);
+    await page.evaluate(() => window.workbenchFixture.finishSessionClose?.());
+    await expect(
+      workbench.getByRole("button", {
+        name: words["workbench.open"] + " " + secondDevice.systemName,
+        exact: true,
+      }),
+    ).toBeEnabled();
+    await expect(
+      page.getByText(words["errors.INTERNAL"], { exact: true }),
+    ).toHaveCount(0);
+    await openPairs();
     const reads = () =>
       page.evaluate(
         () =>
@@ -170,21 +250,34 @@ for (const { width, language, theme, words } of [
             (command) => command === "host_list_virtual_serial_pairs",
           ).length,
       );
-    const before = await reads();
-    await page.evaluate(() =>
-      window.dispatchEvent(new Event("fixture-reuse-virtual-ports")),
-    );
-    await copy.press("Enter");
-    await expect.poll(reads).toBeGreaterThan(before);
-    await expect(dialog.getByRole("status")).toHaveText(
-      words["virtualPairs.changed"],
-    );
-    await expect(refresh).toBeFocused();
-    expect(await clipboard()).toEqual(expected);
-    expect(await dialog.boundingBox()).toEqual(initial);
+    for (const action of [copy, choose]) {
+      await expect(action).toBeEnabled();
+      const before = await reads();
+      await page.evaluate(() =>
+        window.dispatchEvent(new Event("fixture-reuse-virtual-ports")),
+      );
+      await action.press("Enter");
+      await expect.poll(reads).toBeGreaterThan(before);
+      await expect(dialog.getByRole("status")).toHaveText(
+        words["virtualPairs.changed"],
+      );
+      await expect(refresh).toBeFocused();
+      expect(await clipboard()).toEqual(expected);
+      expect(await calls()).toEqual([secondDevice.deviceId]);
+      expect(await dialog.boundingBox()).toEqual(initial);
+    }
     await dialog.screenshot({
       path: info.outputPath("virtual-ports-changed.png"),
     });
+    // The active pair is current, but the device directory still has the old IDs.
+    await choose.press("Enter");
+    await expect(dialog).toContainText(
+      words["virtualPairs.unavailableEndpoint"],
+    );
+    expect(await calls()).toEqual([secondDevice.deviceId]);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
     const release = dialog.getByRole("button", {
       name: words["virtualPairs.releaseNamed"].replace(
         "{port}",

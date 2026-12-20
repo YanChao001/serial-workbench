@@ -13,6 +13,7 @@ import {
   matchesReopen,
   reopenTarget,
   wirelessRoutes,
+  virtualEndpoint,
   transportFormFor,
   hasSerialSettings,
 } from "./connection-transport";
@@ -117,6 +118,54 @@ it("restores only a valid BLE binding from the same disconnected session", () =>
     expect(
       reopenTarget("a", ble, live, { ...params, ...changed }),
     ).toBeUndefined();
+});
+
+it("requires one managed PTY with the correct Host, pair, side and path", () => {
+  const pair = {
+    pairId: "original",
+    endpoints: ["/dev/pts/7", "/dev/pts/8"] as [string, string],
+    active: true,
+  };
+  const second: DeviceDescriptor = {
+    ...device,
+    driver: "PTY",
+    systemName: pair.endpoints[1],
+    fingerprint: {
+      transport: "pty",
+      evidence: "topology",
+      topologyPath: "swb-pty:original:1",
+    },
+  };
+  const choose = (...devices: DeviceDescriptor[]) =>
+    virtualEndpoint(devices, "host", pair, 1);
+  expect(choose(device, second)).toBe(second);
+  expect(choose(second, { ...second, deviceId: "also" })).toBeUndefined();
+  expect(
+    virtualEndpoint([second], "host", { ...pair, active: false }, 1),
+  ).toBeUndefined();
+  for (const other of [
+    { ...second, hostId: "elsewhere" },
+    { ...second, systemName: pair.endpoints[0] },
+    {
+      ...second,
+      fingerprint: {
+        ...second.fingerprint,
+        topologyPath: "swb-pty:replacement:1",
+      },
+    },
+    {
+      ...second,
+      fingerprint: {
+        ...second.fingerprint,
+        topologyPath: "swb-pty:original:0",
+      },
+    },
+    {
+      ...second,
+      fingerprint: { ...second.fingerprint, transport: "serial" as const },
+    },
+  ])
+    expect(choose(other)).toBeUndefined();
 });
 
 it("keeps mapped ports distinct from verified wireless transport forms", () => {

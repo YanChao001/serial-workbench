@@ -1,6 +1,7 @@
 import { lazy } from "react";
 import type {
   DeviceDescriptor,
+  VirtualSerialPair,
   OpenParams,
   SessionSnapshot,
   SerialConfiguration,
@@ -184,6 +185,25 @@ export function matchesReopen(
     target.sessionId === session.sessionId &&
     target.sessionEpoch === session.sessionEpoch
   );
+}
+
+// 托管 PTY 的路径可复用。拓扑格式与 Host 的 pty_pair::topology 一致。
+export function virtualEndpoint(
+  devices: readonly DeviceDescriptor[],
+  hostId: string,
+  pair: VirtualSerialPair,
+  side: number,
+) {
+  if (!pair.active) return;
+  const matches = devices.filter(
+    (device) =>
+      device.hostId === hostId &&
+      device.systemName === pair.endpoints[side] &&
+      device.fingerprint.transport === "pty" &&
+      device.fingerprint.evidence === "topology" &&
+      device.fingerprint.topologyPath === `swb-pty:${pair.pairId}:${side}`,
+  );
+  return matches.length === 1 ? matches[0] : undefined;
 }
 
 // A mapped SPP port is a normal system serial port. Only the user knows its pairing.
