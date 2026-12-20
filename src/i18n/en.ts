@@ -4790,6 +4790,9 @@ export const en = {
   "bleSim.request": "With response",
   "bleSim.command": "Without response",
   "bleSim.refresh": "Refresh services",
+  "bleSim.chooseService": "Choose a service to reconnect.",
+  "bleSim.reopen":
+    "Previous selection restored. Check the service and characteristics before opening.",
   "bleSim.hint": "Simulated echo only. Up to {count} bytes per notification.",
   "bleSim.failed": "Could not verify the simulated services. Refresh to retry.",
   "pipeConnection.title": "Local pipe",

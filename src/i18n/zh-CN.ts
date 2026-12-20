@@ -4363,6 +4363,8 @@ export const zhCN = {
   "bleSim.request": "有响应写入",
   "bleSim.command": "无响应写入",
   "bleSim.refresh": "刷新服务",
+  "bleSim.chooseService": "请重新选择要连接的服务。",
+  "bleSim.reopen": "已恢复上次选择，请核对服务和特征后再打开。",
   "bleSim.hint": "仅模拟回显，每条通知最多 {count} 字节。",
   "bleSim.failed": "无法核对模拟服务，请刷新后重试。",
   "pipeConnection.title": "本机管道",

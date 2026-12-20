@@ -583,14 +583,35 @@ test("Chinese wireless menu identifies the simulator before any connection", asy
   ).toHaveLength(0);
 });
 
-test("BLE simulator binds UART B and renders UTF-8 split across notifications", async ({
+async function failDiscovery(page: Page) {
+  await page.evaluate((action) => {
+    window.workbenchFixture.setExtensionQueryReply(action, {
+      error: {
+        code: "DEVICE_BUSY",
+        message: "Discovery unavailable",
+        retryable: true,
+      },
+    });
+  }, discover);
+}
+
+test("BLE simulator binds UART B, renders split UTF-8 and rediscovers B before reconnecting", async ({
   page,
 }) => {
-  const { dialog, service, notify, write, mode, connect, option, requests } =
-    await openSimulator(page, "en");
-  const first = catalog.services[0]!;
+  const {
+    dialog,
+    service,
+    notify,
+    write,
+    mode,
+    connect,
+    refresh,
+    option,
+    requests,
+  } = await openSimulator(page, "en");
+  const uartA = catalog.services[0]!;
   const second = catalog.services[1]!;
-  const commandOnly = first.characteristics.find(
+  const commandOnly = uartA.characteristics.find(
     (c) => c.command && !c.request,
   )!;
   await expect(mode).toHaveText(en["bleSim.request"]);
@@ -601,27 +622,31 @@ test("BLE simulator binds UART B and renders UTF-8 split across notifications", 
   await option(second.name).click();
   const rx = second.characteristics.find((c) => c.notify)!.uuid;
   const tx = second.characteristics.find((c) => c.command)!.uuid;
-  await expect(notify).toHaveText(rx);
-  await expect(write).toHaveText(tx);
-  await expect(mode).toHaveText(en["bleSim.command"]);
+  const expectBinding = async () => {
+    await expect(connect).toBeEnabled();
+    await expect(service).toHaveText(second.name);
+    await expect(notify).toHaveText(rx);
+    await expect(write).toHaveText(tx);
+    await expect(mode).toHaveText(en["bleSim.command"]);
+  };
+  await expectBinding();
   expect(await requests()).toEqual([]);
   await page.evaluate(() => window.workbenchFixture.clearConnectFailure());
   await connect.click();
   await expect(dialog).toBeHidden();
-  expect(await requests()).toEqual([
-    {
-      deviceId: device.deviceId,
-      params: expect.objectContaining({
-        transportParams: {
-          revision: catalog.revision,
-          service: second.uuid,
-          notify: rx,
-          write: tx,
-          mode: "command",
-        },
-      }),
-    },
-  ]);
+  const request = {
+    deviceId: device.deviceId,
+    params: expect.objectContaining({
+      transportParams: {
+        revision: catalog.revision,
+        service: second.uuid,
+        notify: rx,
+        write: tx,
+        mode: "command",
+      },
+    }),
+  };
+  expect(await requests()).toEqual([request]);
   const params = ((await requests())[0]?.params as OpenParams).transportParams;
   const binding = params && resolveBinding(catalog, params);
   if (!binding) throw new Error("Missing UART B binding");
@@ -629,7 +654,7 @@ test("BLE simulator binds UART B and renders UTF-8 split across notifications", 
   try {
     // Split a UTF-8 code point between the simulator's two notifications.
     const message = "A".repeat(63) + "串口";
-    await sendSample(page, "session", message);
+    const { draft, send, first } = await sendSample(page, "session", message);
     const encoded = await page.evaluate(
       () => window.workbenchFixture.sentBytes[0],
     );
@@ -663,6 +688,78 @@ test("BLE simulator binds UART B and renders UTF-8 split across notifications", 
       offset += length;
     }
     await expect(page.getByRole("log")).toContainText(message);
+
+    await draft.fill("B");
+    await expect
+      .poll(() => page.evaluate(() => window.workbenchFixture.watchingSession))
+      .toBe(true);
+    const disconnected = {
+      ...session(),
+      deviceId: device.deviceId,
+      capabilities: networkCapabilities,
+      revision: "2",
+      state: "disconnected",
+      txGate: "disconnected",
+      reconnect: { state: "idle", attempts: "0" },
+    } as const;
+    await changeSession(page, disconnected);
+    await expect(send).toBeDisabled();
+    const reopen = page.getByRole("button", {
+      name: `Open ${en["bleSim.title"]}`,
+      exact: true,
+    });
+    await page.setViewportSize({ width: 400, height: 580 });
+    await reopen.press("Enter");
+    await expectBinding();
+    await expect(connect).toHaveAccessibleDescription(en["bleSim.reopen"]);
+    await expect(connect).toBeInViewport();
+    await auditAccessibility(page, test.info(), "ble-reopen");
+    await page.screenshot({ path: test.info().outputPath("ble-reopen.png") });
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    expect(await requests()).toHaveLength(1);
+
+    await failDiscovery(page);
+    await reopen.press("Enter");
+    await expect(dialog.getByRole("alert")).toHaveText(en["bleSim.failed"]);
+    await expect(connect).toBeDisabled();
+    await page.evaluate(
+      ({ action, value }) => {
+        window.workbenchFixture.reopenResponses = ["open"];
+        window.workbenchFixture.setExtensionQueryReply(action, {
+          kind: "extension",
+          value,
+        });
+      },
+      { action: discover, value: catalog },
+    );
+    await refresh.press("Enter");
+    await expectBinding();
+    expect(await requests()).toHaveLength(1);
+    await connect.press("Enter");
+    await expect(dialog).toBeHidden();
+    expect(await requests()).toEqual([request, request]);
+    await expect(send).toBeEnabled();
+    await expect(draft).toHaveValue("B");
+    expect(await writes(page)).toEqual([first]);
+
+    // An intervening session was opened elsewhere. Its service is unknown.
+    await changeSession(page, {
+      ...disconnected,
+      revision: "5",
+      sessionEpoch: "3",
+    });
+    await expect(send).toBeDisabled();
+    await reopen.press("Enter");
+    await expect(service).toHaveText(en["bleSim.chooseService"]);
+    await expect(connect).toBeDisabled();
+    await expect(notify).toHaveCount(0);
+    await service.press("Enter");
+    await option(uartA.name).press("Enter");
+    await expect(mode).toHaveText(en["bleSim.request"]);
+    await expect(connect).toBeEnabled();
+    expect(await requests()).toEqual([request, request]);
+    expect(await writes(page)).toEqual([first]);
   } finally {
     await stream.close();
   }
@@ -689,15 +786,7 @@ test("narrow Chinese BLE simulator retains a rejected draft and blocks stale sub
   await expect(mode).toHaveText(zhCN["bleSim.command"]);
   await expect(connect).toBeEnabled();
   expect(await requests()).toHaveLength(1);
-  await page.evaluate((action) => {
-    window.workbenchFixture.setExtensionQueryReply(action, {
-      error: {
-        code: "DEVICE_BUSY",
-        message: "Discovery unavailable",
-        retryable: true,
-      },
-    });
-  }, discover);
+  await failDiscovery(page);
   await refresh.click();
   await expect(connect).toBeDisabled();
   await expect(refresh).toBeEnabled();

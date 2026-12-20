@@ -31,6 +31,8 @@ import {
 import {
   blePackageId,
   bleProviderId,
+  simulatedCatalog,
+  resolveBinding,
 } from "../../../packages/plugin-sdk/examples/reference-ble-simulator/catalog";
 
 import {
@@ -112,44 +114,64 @@ export function transportFormFor(device?: DeviceDescriptor) {
   );
 }
 
-export type TcpReopen = {
+export type BleBinding = {
+  revision: string;
+  service: string;
+  notify: string;
+  write: string;
+  mode: string;
+};
+
+function isBleBinding(
+  params: NonNullable<OpenParams["transportParams"]>,
+): params is BleBinding {
+  return !!resolveBinding(simulatedCatalog(), params);
+}
+
+export type ReopenTarget = {
   scope: string;
   device: DeviceDescriptor;
   sessionId: string;
   sessionEpoch: string;
-  host: string;
-  port: number;
-};
+} & (
+  | { client: { host: string; port: number }; binding?: never }
+  | { binding: BleBinding; client?: never }
+);
 
-// 只摘取本窗口已成功打开的内置 TCP 客户端目标，不缓存通用插件参数。
-export function tcpClientTarget(
+// 仅保留明确支持的目标字段，不缓存通用插件参数或凭据。
+export function reopenTarget(
   scope: string,
   device: DeviceDescriptor | undefined,
   session: SessionSnapshot,
   params: OpenParams["transportParams"],
-): TcpReopen | undefined {
+): ReopenTarget | undefined {
   if (
     !device ||
-    transportFormFor(device)?.provider !== builtinTcpProviderId ||
     session.deviceId !== device.deviceId ||
     session.state !== "open" ||
-    params?.role !== "client" ||
-    typeof params.host !== "string" ||
-    typeof params.port !== "number"
+    !params
   )
     return;
-  return {
+  const identity = {
     scope,
     device,
     sessionId: session.sessionId,
     sessionEpoch: session.sessionEpoch,
-    host: params.host,
-    port: params.port,
   };
+  const provider = transportFormFor(device)?.provider;
+  if (
+    provider === builtinTcpProviderId &&
+    params.role === "client" &&
+    typeof params.host === "string" &&
+    typeof params.port === "number"
+  )
+    return { ...identity, client: { host: params.host, port: params.port } };
+  if (provider === bleProviderId && isBleBinding(params))
+    return { ...identity, binding: { ...params } };
 }
 
-export function matchesTcpReopen(
-  target: TcpReopen,
+export function matchesReopen(
+  target: ReopenTarget,
   scope: string,
   device: DeviceDescriptor,
   session: SessionSnapshot | undefined,
