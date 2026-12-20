@@ -27,6 +27,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { compareMarketVersions } from "./market-version";
 import { PluginMaterials } from "./plugin-materials";
 import { useI18n } from "@/providers/i18n";
 import { openExternal } from "@/lib/tauri";
@@ -212,6 +213,18 @@ function MarketPackageDetails({
   const alreadyInstalled = Boolean(
     release && installed?.archiveSha256 === release.archiveSha256,
   );
+  const order =
+    release && installed?.version
+      ? compareMarketVersions(release.version, installed.version)
+      : undefined;
+  const mismatch = !alreadyInstalled && order === 0;
+  const reason = alreadyInstalled
+    ? t("plugins.market.installedArchive")
+    : mismatch
+      ? t("plugins.market.archiveMismatch")
+      : order !== undefined && order < 0
+        ? t("plugins.market.upgradeRequired")
+        : undefined;
   const rating = item.rating;
   const date = rating
     ? new Intl.DateTimeFormat(language, {
@@ -281,7 +294,8 @@ function MarketPackageDetails({
             )}
             <Button
               className="justify-self-start"
-              disabled={blocked || !approved || alreadyInstalled}
+              aria-describedby={reason ? id + "-install-reason" : undefined}
+              disabled={blocked || !approved || reason !== undefined}
               onClick={() => install(release)}
             >
               {t("plugins.market.installVersion", {
@@ -289,6 +303,13 @@ function MarketPackageDetails({
               })}
             </Button>
           </div>
+          <p
+            id={id + "-install-reason"}
+            role="status"
+            className="text-sm wrap-anywhere empty:hidden"
+          >
+            {reason}
+          </p>
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
             <span className="wrap-anywhere">
               {t("plugins.market.publisher", { source: release.source.source })}
@@ -321,10 +342,8 @@ function MarketPackageDetails({
           <PluginMaterials
             catalogLicense={item.license}
             archiveSha256={release.archiveSha256}
+            installedSha256={mismatch ? installed?.archiveSha256 : undefined}
           />
-          {alreadyInstalled ? (
-            <p className="text-sm">{t("plugins.market.installedArchive")}</p>
-          ) : null}
           {!approved && sourceKeys ? (
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-sm text-muted-foreground">

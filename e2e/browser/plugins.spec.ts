@@ -343,6 +343,116 @@ test("late market pages keep focus on the user's new control", async ({
   ).toHaveLength(2);
 });
 
+async function openInstalledMarket(
+  page: Page,
+  language: "en" | "zh",
+  installed: { version: string; archiveSha256: string },
+) {
+  const t = createTranslator(getLocale(language).messages);
+  const plugin = terminalMarket();
+  await seedWorkbenchFixture(page, {
+    language,
+    plugin: {
+      ...plugin,
+      initiallyInstalled: true,
+      installation: {
+        ...plugin.installation,
+        manifest: { ...terminalManifest, version: installed.version },
+        archiveSha256: installed.archiveSha256,
+      },
+    },
+  });
+  await page.goto("./#/plugins");
+  await page.getByRole("tab", { name: t("plugins.market.title") }).click();
+  await page.getByRole("searchbox").press("Enter");
+  await page
+    .getByRole("button", { name: /Serial Terminal Market/ })
+    .press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Serial Terminal Market" });
+  const versions = dialog.getByRole("combobox", {
+    name: t("plugins.market.version"),
+  });
+  const select = async (version: string) => {
+    await versions.press("Enter");
+    await page
+      .getByRole("option", { name: version, exact: true })
+      .press("Enter");
+    await expect(versions).toHaveText(version);
+  };
+  const install = (version: string) =>
+    dialog.getByRole("button", {
+      name: t("plugins.market.installVersion", { version }),
+      exact: true,
+    });
+  return { t, dialog, select, install };
+}
+
+test("narrow market compares conflicting archives only for the same installed version", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 410, height: 720 });
+  const installedHash = "e".repeat(64);
+  const { t, dialog, select, install } = await openInstalledMarket(page, "zh", {
+    version: "0.1.2",
+    archiveSha256: installedHash,
+  });
+  await expect(install("0.1.3")).toBeEnabled();
+  await select("0.1.2");
+  const warning = t("plugins.market.archiveMismatch");
+  await expect(dialog.getByText(warning)).toBeVisible();
+  await expect(install("0.1.2")).toBeDisabled();
+  await expect(install("0.1.2")).toHaveAccessibleDescription(warning);
+  await expect(
+    dialog.getByText(t("plugins.market.installedArchive")),
+  ).toHaveCount(0);
+  const materials = dialog.locator("details").filter({
+    hasText: t("plugins.market.license"),
+  });
+  await materials.locator("summary").press("Enter");
+  const digest = (hash: string) => materials.getByText(hash, { exact: true });
+  await expect(digest("1".repeat(64))).toBeVisible();
+  await expect(digest(installedHash)).toBeVisible();
+  expect(
+    await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await dialog.screenshot({
+    path: info.outputPath("market-archive-mismatch.png"),
+  });
+  await select("0.1.3");
+  await expect(install("0.1.3")).toBeEnabled();
+  await expect(dialog.getByText(warning)).toHaveCount(0);
+  await expect(digest(installedHash)).toHaveCount(0);
+  await expect(digest(archiveSha256)).toBeVisible();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.pluginIntents),
+  ).toEqual([]);
+});
+
+test("market distinguishes an installed archive from a blocked downgrade", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1240, height: 840 });
+  const { t, dialog, select, install } = await openInstalledMarket(page, "en", {
+    version: "0.1.3",
+    archiveSha256,
+  });
+  const installed = dialog.getByText(t("plugins.market.installedArchive"));
+  await expect(installed).toBeVisible();
+  await expect(install("0.1.3")).toBeDisabled();
+  await select("0.1.2");
+  await expect(installed).toHaveCount(0);
+  await expect(install("0.1.2")).toBeDisabled();
+  await expect(install("0.1.2")).toHaveAccessibleDescription(
+    t("plugins.market.upgradeRequired"),
+  );
+  await expect(
+    dialog.getByText(t("plugins.market.archiveMismatch")),
+  ).toHaveCount(0);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.pluginIntents),
+  ).toEqual([]);
+});
+
 test("market searches, cites ratings, binds pagination and installs the selected release", async ({
   page,
 }, testInfo) => {
