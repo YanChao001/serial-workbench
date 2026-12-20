@@ -18,6 +18,7 @@ import {
 import { ContractValidationError } from "@serial-workbench/contracts";
 import type {
   NodeMarketInstallParams,
+  NodePackageIdentityParams,
   Operation,
 } from "@serial-workbench/contracts";
 import { HostRequestError } from "@serial-workbench/host-client";
@@ -151,6 +152,13 @@ type MarketInstallation =
   | { phase: "stopping"; operation: Operation }
   | { phase: "installed"; name: string; version: string };
 
+function sameArchive(
+  a: NodePackageIdentityParams,
+  b: NodePackageIdentityParams,
+) {
+  return a.id === b.id && a.archiveSha256 === b.archiveSha256;
+}
+
 const PluginManager = memo(function PluginManager({
   catalog,
   connection,
@@ -180,7 +188,11 @@ const PluginManager = memo(function PluginManager({
   const sourcesId = useId();
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const location = useLocation();
-  const [active, setActive] = useState<{ entry: string; id: string | null }>();
+  const [active, setActive] = useState<{
+    entry: string;
+    selection: NodePackageIdentityParams | null;
+    closed?: "changed" | "removed";
+  }>();
   const request: unknown = location.state;
   const requestedPlugin =
     active?.entry !== location.key &&
@@ -194,16 +206,13 @@ const PluginManager = memo(function PluginManager({
     typeof request.pluginGeneration === "string"
       ? request
       : undefined;
-  const activeId =
-    active?.entry === location.key
-      ? active.id
-      : new URLSearchParams(location.search).get("analysis") === "xy"
-        ? statisticsPackage
-        : fromTemplate
-          ? null
-          : active?.id;
-  const setActiveId = (id: string | null) =>
-    setActive({ entry: location.key, id });
+  const requestedAnalysis =
+    active?.entry !== location.key &&
+    new URLSearchParams(location.search).get("analysis") === "xy";
+  const selection =
+    active?.entry !== location.key && fromTemplate ? null : active?.selection;
+  const selectPlugin = (selection: NodePackageIdentityParams | null) =>
+    setActive({ entry: location.key, selection });
   const [sourceChoice, setSourceChoice] = useState("local");
   const [sourceFormEpoch, setSourceFormEpoch] = useState(0);
   const sourceSelectId = useId();
@@ -274,18 +283,46 @@ const PluginManager = memo(function PluginManager({
           item.id === requestedPlugin.pluginId &&
           item.archiveSha256 === requestedPlugin.pluginArchive,
       )
-    : installed?.packages.find((item) => item.id === activeId);
-  useEffect(() => {
-    if (!requestedPlugin) return;
-    setTab("installed");
-    if (activeItem) setActive({ entry: location.key, id: activeItem.id });
-  }, [requestedPlugin, activeItem, location.key]);
+    : installed?.packages.find((item) =>
+        requestedAnalysis
+          ? item.id === statisticsPackage
+          : selection && sameArchive(item, selection),
+      );
   const approved = sources?.keys.filter(({ approved }) => approved) ?? [];
   const selectedSource = approved.find(
     (key) => sourceIdentity(key) === sourceChoice,
   );
   const sourceUnavailable = sourceChoice !== "local" && !selectedSource;
   const blocked = busy || loading || Boolean(error);
+  const search = market.inputRef;
+  useEffect(() => {
+    // 安装回执可能先于清单返回。只用当前页面刷新成功的清单判定换包。
+    if (blocked || data?.entry !== location.key) return;
+    if (requestedPlugin || requestedAnalysis) {
+      setTab("installed");
+      if (activeItem) {
+        setActive({ entry: location.key, selection: activeItem });
+        return;
+      }
+      if (!requestedPlugin) return;
+    } else if (!selection || activeItem) return;
+    setActive({ entry: location.key, selection: null, closed: "changed" });
+    setConfirmation((current) =>
+      current && "archiveSha256" in current.intent.params ? null : current,
+    );
+  }, [
+    selection,
+    activeItem,
+    requestedPlugin,
+    requestedAnalysis,
+    blocked,
+    data?.entry,
+    location.key,
+  ]);
+  useEffect(() => {
+    if (active?.closed && active.entry === location.key)
+      search.current?.focus();
+  }, [active, location.key, search]);
   const listRecovery = error ? (
     <div className="mb-3 grid gap-2 text-sm">
       <p role="alert" className="wrap-anywhere text-destructive">
@@ -363,9 +400,19 @@ const PluginManager = memo(function PluginManager({
           });
         }
         if (intent.kind !== "marketInstall") {
-          setActiveId(plugin.id);
+          selectPlugin(plugin);
           notifyMessage("success", t("plugins.installedMessage", { name }));
         }
+      }
+      if (completed.result.kind === "node_package_uninstalled") {
+        const receipt = completed.result.value;
+        if (intent.kind !== "uninstall" || !sameArchive(receipt, intent.params))
+          throw new ContractValidationError();
+        setActive((current) =>
+          current?.selection && sameArchive(current.selection, receipt)
+            ? { entry: current.entry, selection: null, closed: "removed" }
+            : current,
+        );
       }
       if (intent.kind === "approveSource")
         setSourceFormEpoch((epoch) => epoch + 1);
@@ -535,12 +582,9 @@ const PluginManager = memo(function PluginManager({
 
   return (
     <div className="min-w-0 space-y-3">
-      {requestedPlugin &&
-        data?.entry === location.key &&
-        installed &&
-        !loading &&
-        !error &&
-        !activeItem && <p role="status">{t("plugins.selectionChanged")}</p>}
+      {active?.entry === location.key && active.closed === "changed" && (
+        <p role="status">{t("plugins.selectionChanged")}</p>
+      )}
       {fromTemplate && (
         <section className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg border bg-muted/30 p-3 text-sm">
           <div className="min-w-0 flex-1 basis-56 wrap-anywhere">
@@ -565,7 +609,7 @@ const PluginManager = memo(function PluginManager({
               disabled={blocked}
               onClick={() => {
                 setTab("installed");
-                setActiveId(modbusSlavePackage);
+                selectPlugin(dependency);
               }}
             >
               {t("sessionTemplate.modbusDetails")}
@@ -757,7 +801,7 @@ const PluginManager = memo(function PluginManager({
                           : t(status)
                       }
                       active={active}
-                      open={() => setActiveId(item.id)}
+                      open={() => selectPlugin(item)}
                     />
                   );
                 })}
@@ -797,7 +841,7 @@ const PluginManager = memo(function PluginManager({
           tab === "installed" && Boolean(activeItem && installed && sources)
         }
         onOpenChange={(open) => {
-          if (!open) setActiveId(null);
+          if (!open) selectPlugin(null);
         }}
       >
         {activeItem && installed && sources ? (
