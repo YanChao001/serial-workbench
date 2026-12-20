@@ -298,7 +298,15 @@ test("Ctrl+K opens a workbench tool from ANSI input without sending keys", async
   await expect(palette).toBeHidden();
   const metrics = page.getByRole("dialog", { name, exact: true });
   await expect(metrics).toBeVisible();
+  // 焦点可先落在加载占位区，此时快捷操作弹窗还在退场。
+  await expect(
+    page.locator('[data-slot="dialog-content"][data-state="closed"]'),
+  ).toHaveCount(0);
+  await expect(
+    metrics.getByRole("region", { name, exact: true }),
+  ).toHaveAttribute("aria-busy", "false");
   await expect(metrics.locator(":focus")).toHaveCount(1);
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(metrics).toBeHidden();
   await expect(
