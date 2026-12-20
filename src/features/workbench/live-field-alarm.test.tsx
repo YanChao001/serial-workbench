@@ -677,6 +677,35 @@ it("only acknowledges the browser download request", async () => {
   expect(button).not.toHaveAccessibleDescription(/Last save/);
 });
 
+it("keeps a single permission check through alarm cooldown until a later submission succeeds", async () => {
+  const clock = vi.spyOn(performance, "now").mockReturnValue(1);
+  vi.mocked(presentBackgroundRuleAlert)
+    .mockResolvedValueOnce("permissionRequired")
+    .mockResolvedValueOnce("submitted");
+  const { start, send } = fixture(true);
+  fireEvent.click(screen.getByRole("checkbox", { name: /Tray notification/ }));
+  fireEvent.click(start);
+  await act(async () => send(1, true));
+  const check = screen.getByRole("button", {
+    name: en["desktop.testNotification"],
+  });
+  check.focus();
+  await act(async () => send(2, false, true));
+  await act(async () => send(3, true, true));
+  expect(check).toHaveFocus();
+  expect(presentBackgroundRuleAlert).toHaveBeenCalledTimes(1);
+  clock.mockReturnValue(5002);
+  await act(async () => send(4, false, true));
+  await act(async () => send(5, true, true));
+  expect(presentBackgroundRuleAlert).toHaveBeenCalledTimes(2);
+  expect(
+    screen.queryByRole("button", { name: en["desktop.testNotification"] }),
+  ).toBeNull();
+  expect(
+    screen.getByText(en["ruleTrigger.backgroundAlert.permissionRequired"]),
+  ).toBeVisible();
+});
+
 it("explains unsent tray alerts and preserves their reasons when a receipt arrives", async () => {
   vi.spyOn(performance, "now").mockReturnValue(1);
   let resolve!: (value: BackgroundAlertResult) => void;
@@ -754,6 +783,9 @@ it.each([
     expect(screen.getByRole("listitem")).toHaveTextContent(
       en[`ruleTrigger.backgroundAlert.${reason}`],
     );
+    expect(
+      screen.queryAllByRole("button", { name: en["desktop.testNotification"] }),
+    ).toHaveLength(reason === "permissionRequired" ? 1 : 0);
     await act(async () => {
       fireEvent.click(
         screen.getByRole("button", { name: "Export alarm events" }),

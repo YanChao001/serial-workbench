@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { NotificationTestButton } from "@/components/notification-test-button";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -445,6 +446,20 @@ export function useLiveFieldAlarm(
         : outcome.trayNotification;
     return <p>{t(`ruleTrigger.backgroundAlert.${status}`)}</p>;
   }
+  // 只看最近一次有明确权限结果的提醒。合并、冷却和前台跳过不代表权限已恢复。
+  function needsPermission() {
+    for (const event of history?.alarm.events ?? []) {
+      const outcome = alerts.get(event.index);
+      if (!outcome || !("trayNotification" in outcome)) continue;
+      if (outcome.trayNotification === "submitted") return false;
+      if (
+        outcome.trayNotification === "skipped" &&
+        outcome.traySkipReason === "permissionRequired"
+      )
+        return true;
+    }
+    return false;
+  }
   function log(
     oldest: number,
     total: number,
@@ -579,6 +594,11 @@ export function useLiveFieldAlarm(
               </span>
             )}
           </div>
+          {needsPermission() && (
+            <div>
+              <NotificationTestButton />
+            </div>
+          )}
           {events}
         </section>
       )

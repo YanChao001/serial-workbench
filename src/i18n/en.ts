@@ -3259,7 +3259,7 @@ export const en = {
   "ruleTrigger.backgroundAlert.windowVisible":
     "The window is visible. No tray alert was requested.",
   "ruleTrigger.backgroundAlert.permissionRequired":
-    "Notification permission was not granted. In desktop settings, select “Send test notification” and follow the system prompt.",
+    "This alert lacked notification permission. Send a test notification to check permission without sharing device data.",
   "ruleTrigger.backgroundAlert.skipped": "Tray alert skipped.",
   "ruleTrigger.backgroundAlert.unavailable": "System notification unavailable.",
   "ruleTrigger.revealSource": "Show matched bytes in HEX",

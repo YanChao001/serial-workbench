@@ -15,6 +15,7 @@ import {
   type StreamItem,
 } from "@serial-workbench/contracts";
 import { isOperationActive } from "@/lib/operation-state";
+import { NotificationTestButton } from "@/components/notification-test-button";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -808,6 +809,9 @@ export function RuleTriggerTool({
           <p>{t("ruleTrigger.sourceUnavailable")}</p>
         ) : null}
       </div>
+      {alertStatus === "permissionRequired" && (
+        <NotificationTestButton key={observedId} />
+      )}
       {matchSource && access && onRevealSource ? (
         <Button
           type="button"
