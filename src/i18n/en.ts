@@ -39,6 +39,11 @@ export const en = {
   "plugins.market.version": "Available version",
   "plugins.market.installedVersion": "Installed {version}",
   "plugins.market.installVersion": "Install {version}",
+  "plugins.market.archiveMismatch":
+    "The archive has changed without a version increase. Compare both SHA-256 values under Catalog license and select a newer version.",
+  "plugins.market.installedDigest": "Installed archive SHA-256",
+  "plugins.market.upgradeRequired":
+    "This version is older than the installed version. Select a newer version to upgrade.",
   "plugins.market.installedArchive": "This release is installed.",
   "plugins.market.publisher": "Publisher: {source}",
   "plugins.market.verifyPublisher": "Verify publisher",

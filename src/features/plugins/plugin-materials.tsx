@@ -2,13 +2,14 @@ import { useState } from "react";
 import type { NodePackageManifest } from "@serial-workbench/contracts";
 import { useI18n } from "@/providers/i18n";
 
-type Props = { archiveSha256: string } & (
+type Props = { archiveSha256: string; installedSha256?: string } & (
   | { manifest: NodePackageManifest; catalogLicense?: never }
   | { manifest?: never; catalogLicense: string }
 );
 
 export function PluginMaterials({
   archiveSha256,
+  installedSha256,
   manifest,
   catalogLicense,
 }: Props) {
@@ -33,6 +34,18 @@ export function PluginMaterials({
               </code>
             </dd>
           </div>
+          {installedSha256 && (
+            <div>
+              <dt className="font-medium">
+                {t("plugins.market.installedDigest")}
+              </dt>
+              <dd>
+                <code dir="ltr" className="select-all">
+                  {installedSha256}
+                </code>
+              </dd>
+            </div>
+          )}
           {manifest && (
             <>
               <div>
