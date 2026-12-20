@@ -299,6 +299,7 @@ export function SendPanel({
 }: SendPanelProps) {
   const composer = useComposerLayout();
   const draftInput = useRef<HTMLTextAreaElement>(null);
+  const draftOwnsEnter = useRef(false);
   const currentDraft = useRef(draft);
   currentDraft.current = draft;
   const id = useId();
@@ -1035,7 +1036,10 @@ export function SendPanel({
           <WorkbenchIconButton
             label={labels.saveDrafts}
             disabled={draftReadOnly || !draftsDirty}
-            onClick={onSaveDrafts}
+            onClick={() => {
+              draftInput.current?.focus({ preventScroll: true });
+              onSaveDrafts();
+            }}
           >
             <Save aria-hidden="true" />
           </WorkbenchIconButton>
@@ -1250,8 +1254,19 @@ export function SendPanel({
             className="workbench-draft font-mono"
             style={terminalTypographyStyle(terminalSettings?.typography)}
             rows={3}
+            onBlur={() => {
+              draftOwnsEnter.current = false;
+            }}
             onKeyDown={(event) => {
               const key = event.nativeEvent;
+              // 工具栏按住 Enter 后焦点回到编辑器，重复键不能覆盖选区。
+              if (key.key === "Enter") {
+                if (key.repeat && !draftOwnsEnter.current) {
+                  event.preventDefault();
+                  return;
+                }
+                draftOwnsEnter.current = true;
+              }
               if (
                 lineInput &&
                 key.key === "Enter" &&

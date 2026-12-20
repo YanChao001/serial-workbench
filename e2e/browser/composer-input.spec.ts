@@ -64,9 +64,13 @@ for (const language of ["en", "zh"] as const)
     await expect(draft).toHaveValue("SECOND DRAFT");
     await draft.press("End");
     await draft.press("0");
-    await page
-      .getByRole("button", { name: words["workbench.saveDrafts"], exact: true })
-      .click();
+    await draft.press("Shift+ArrowLeft");
+    const save = page.getByRole("button", {
+      name: words["workbench.saveDrafts"],
+      exact: true,
+    });
+    await save.focus();
+    await page.keyboard.down("Enter");
     await expect
       .poll(() =>
         page.evaluate(() =>
@@ -76,6 +80,21 @@ for (const language of ["en", "zh"] as const)
         ),
       )
       .toEqual(expect.arrayContaining(["", "SECOND DRAFT0"]));
+    await expect(save).toBeDisabled();
+    await expect(draft).toBeFocused();
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    await expect(draft).toHaveValue("SECOND DRAFT0");
+    expect(
+      await draft.evaluate((input: HTMLTextAreaElement) => [
+        input.selectionStart,
+        input.selectionEnd,
+      ]),
+    ).toEqual([12, 13]);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+    await page.screenshot({ path: info.outputPath("send-draft-saved.png") });
     await page
       .getByRole("button", { name: words["workbench.send"], exact: true })
       .click();
