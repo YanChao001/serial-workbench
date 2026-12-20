@@ -13,7 +13,7 @@
 
 Vite 将打入前端的依赖名、版本、许可标识和原文写入 `third-party/frontend-licenses.json`。核对 `frontend` 中的文件及原文摘要，按包名和版本关联 `pnpm` 的来源与完整性记录。清单缺失、损坏、条目为空或重复、缺字段或版本未锁定时，构建目录和 `--desktop` 检查均以 1 退出。独立检查安装目录时，另将 `frontend.sha256` 与同次构建的结果比对。字体、独立归档和原生库仍单独核对。
 
-安装专项在 Debian 安装后、macOS 从 DMG 复制后和 Windows NSIS 暂存后核对材料。下载 `desktop-notices.json`，将 `source`、`target`、`installerSha256` 与同一候选的提交、平台和安装包摘要比对，逐项查看 `files`。其中 `browser-workbench/third-party/frontend-licenses.json` 的预期摘要取自同次构建的 `dist`。Windows 跨机工具也复核该副本。Windows 的 `nsis-staged` 只覆盖暂存。检查由 runner 在隔离安装步骤之外执行，不能证明应用离线运行。
+安装专项在 Debian 安装后、macOS 从 DMG 复制后和 Windows NSIS 暂存后核对材料。下载 `desktop-notices.json`，将 `source`、`target`、`installerSha256` 与同一候选的提交、平台和安装包摘要比对，逐项查看 `files`。其中 `browser-workbench/third-party/frontend-licenses.json` 的预期摘要取自同次构建的 `dist`。另查 `workbench` 中相对 `browser-workbench/` 的全部文件路径和 SHA-256。安装目录必须与同次 `dist/` 完全一致，涵盖 `index.html`、脚本、样式、动态模块和许可材料。Windows 跨机工具也复核该清单。Windows 的 `nsis-staged` 只覆盖暂存。检查由 runner 在隔离安装步骤之外执行，不能证明应用离线运行。
 
 **2026-12-20 安装预检。** 同一候选 `0b64d55a` 的 [Linux x64](https://github.com/YanChao001/serial-workbench/actions/runs/50573267858)、[Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/50573275763)、[Intel Mac](https://github.com/YanChao001/serial-workbench/actions/runs/50573279450) 和 [Windows x64 暂存](https://github.com/YanChao001/serial-workbench/actions/runs/50573271961)均通过。各自的安装包摘要与对应收据相符，四份清单的 20 个路径和文件摘要逐项一致。新增的前端清单 SHA-256 均为 `90e7b7e8493d4820ef94b4e9292758b95377ef2d47b83348e9befbbfeffb2295`，与本地 166 项清单一致。[四类扩展](./extensions.md#四类扩展验收auto-13)另记测试结果。
 
@@ -92,14 +92,16 @@ $record | Select-Object source, webviewInstallerVersion, webviewInstallerSha256
 $node = Join-Path $root $record.nodePath
 $runner = Join-Path $kit 'run.mjs'
 if ((Get-FileHash -LiteralPath $node -ErrorAction Stop).Hash -ne $record.components.($record.nodePath)) { throw 'Node' }
-if ((Get-FileHash -LiteralPath $runner -ErrorAction Stop).Hash -ne $record.files.'run.mjs') { throw 'runner' }
+foreach ($name in 'run.mjs', 'installed-workbench.mjs') {
+    if ((Get-FileHash -LiteralPath (Join-Path $kit $name) -ErrorAction Stop).Hash -ne $record.files.$name) { throw $name }
+}
 & $node $runner run $root $installer $result $digest.ToLowerInvariant() 2>&1 | Tee-Object "$result.log"
 if ($LASTEXITCODE -ne 0) { throw 'reference tests' }
 ```
 
 [Windows 暂存候选 `0b64d55a`](https://github.com/YanChao001/serial-workbench/actions/runs/50573271961) 通过 8 项参考测试。下载后复核 `manifest.json` 与日志及两份结果收据的摘要一致，清单内 15 份文件、20 份许可材料和 1,891 字节 MDF4 文件均与对应收据相符。暂存目录与跨机材料中的 `webview2.json` 一致，内嵌安装程序为 `1.3.327.25`，大小 295,136,992 字节。暂存保留网络，全新 Windows 断网实装仍待验。
 
-运行前工具按清单逐项复核目标目录的桌面和工作台许可文件，缺失或内容变化时不启动测试。核对结果目录的 `verified-notices.json` 与本轮候选、安装包及清单摘要一致。此文件只证明许可副本一致。测试进程正常退出后，工具还要核对八项全部通过、主题恢复、分帧恢复至三帧 16 字节、BLE 隔离回环 41 字节、MDF4 实际长度与摘要。全部相符才写入 `verified-references.json`，其中的候选、安装包和清单摘要应与许可收据一致。`webviewInstallerVersion` 和 `webviewInstallerSha256` 来自同一 NSIS 的 `webview2.json`，记录内嵌安装程序。安装后的 WebView2 运行时版本另从目标机读取。暂存作业将两份收据和 `native-roundtrip.mf4` 存入 `results/`。仅在结果目录改写收据副本的归档路径。暂存 CI 使用同一入口验证搬运，保留网络，不计作断网实装。
+运行前工具复核桌面许可和整个配对工作台目录。缺件、文件内容变化或工作台混入旧资源时不启动测试。核对 `verified-notices.json` 和 `verified-workbench.json` 的候选、安装包及清单摘要，后者的 `files` 应与清单的 `workbench` 一致。页面实际加载与配对另验。测试进程正常退出后，工具还要核对八项全部通过、主题恢复、分帧恢复至三帧 16 字节、BLE 隔离回环 41 字节、MDF4 实际长度与摘要。全部相符才写入 `verified-references.json`，其中的候选、安装包和清单摘要应与许可收据一致。`webviewInstallerVersion` 和 `webviewInstallerSha256` 来自同一 NSIS 的 `webview2.json`，记录内嵌安装程序。安装后的 WebView2 运行时版本另从目标机读取。暂存作业将三份收据和 `native-roundtrip.mf4` 存入 `results/`。仅在结果目录改写收据副本的归档路径。暂存 CI 使用同一入口验证搬运，保留网络，不计作断网实装。
 
 M6 用发行候选在预先未安装 WebView2 Runtime 的独立 Windows x64 环境验证 NSIS。将本轮发行候选的安装包和同源验收材料转移到环境中，记录 WebView2 的系统和当前用户注册信息、网络状态及安装前后的版本。断网状态下实际安装并首次启动，使用已安装的程序运行与暂存预检相同的六个签名参考包和随包分帧器。记录系统版本、安装退出码、组件摘要、首次打开窗口及用例结果。历史 M2 和 M3 证据覆盖固定 Node 安装布局与软件参考场景。M6 离线候选须按运行时契约记录生效的 `offlineInstaller` 配置和安装包 SHA-256，再检查其包含的 WebView2 离线材料和实装结果。最低系统和正式发行签名按 M6 矩阵验收。 [Windows 离线分发契约](../contracts/runtime-distribution.md#全新离线环境与-linux-libatomic) · [Microsoft 离线部署](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution#offline-deployment)
 

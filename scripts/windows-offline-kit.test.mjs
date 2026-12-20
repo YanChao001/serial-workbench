@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -28,11 +29,19 @@ const packages = [
 ];
 const read = (path) => JSON.parse(readFileSync(path, "utf8"));
 const sha = (data) => createHash("sha256").update(data).digest("hex");
+const workbench = [
+  "NOTICE",
+  "assets/app.css",
+  "assets/app.js",
+  "assets/lazy.js",
+  "index.html",
+].map((path) => ({ path, sha256: sha("browser-workbench/" + path) }));
 
-function fixture(t, overrides = {}, webview = {}) {
+function stage(t, overrides = {}, webview = {}) {
   const base = mkdtempSync(join(tmpdir(), "swb-kit-"));
   t.after(() => rmSync(base, { recursive: true, force: true }));
   const output = join(base, "build");
+  const dist = join(output, "dist");
   const root = join(base, "安装 目录");
   const installer = join(base, "setup.exe");
   const testBin = join(base, "tests.exe");
@@ -63,17 +72,18 @@ function fixture(t, overrides = {}, webview = {}) {
       }),
     );
   }
-  const files = ["LICENSE", "browser-workbench/NOTICE"].map((path) => {
-    const file = join(root, path);
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, path);
-    return {
-      path,
-      expectedSha256: sha(path),
-      actualSha256: sha(path),
-      issue: null,
-    };
-  });
+  for (const dir of [dist, join(root, "browser-workbench")]) {
+    mkdirSync(join(dir, "assets"), { recursive: true });
+    for (const { path } of workbench)
+      writeFileSync(join(dir, path), "browser-workbench/" + path);
+  }
+  writeFileSync(join(root, "LICENSE"), "LICENSE");
+  const files = ["LICENSE", "browser-workbench/NOTICE"].map((path) => ({
+    path,
+    expectedSha256: sha(path),
+    actualSha256: sha(path),
+    issue: null,
+  }));
   writeFileSync(
     join(output, "desktop-notices.json"),
     JSON.stringify({
@@ -82,6 +92,7 @@ function fixture(t, overrides = {}, webview = {}) {
       layout: "nsis-staged",
       installerSha256: sha(readFileSync(installer)),
       files,
+      workbench,
       ...overrides,
     }),
   );
@@ -101,15 +112,26 @@ function fixture(t, overrides = {}, webview = {}) {
       }),
     );
   }
-  const digest = prepareKit({
-    stagedFiles: files,
-    output,
-    testBin,
-    root,
-    installer,
-    source: "a".repeat(40),
-    tests,
-  });
+  return {
+    base,
+    node,
+    inputs: {
+      stagedFiles: files,
+      dist,
+      output,
+      testBin,
+      root,
+      installer,
+      source: "a".repeat(40),
+      tests,
+    },
+  };
+}
+
+function fixture(t, overrides, webview) {
+  const { base, node, inputs } = stage(t, overrides, webview);
+  const { root, installer, output, tests } = inputs;
+  const digest = prepareKit(inputs);
   const kit = join(base, "离线 复验");
   renameSync(join(output, "kit"), kit);
   renameSync(output, join(base, "original"));
@@ -130,6 +152,13 @@ test("relocate WebView2 and six signed receipts without the build tree", async (
   assert.equal(run.record.webviewInstallerVersion, "1.3.327.23");
   assert.equal(run.record.webviewInstallerSha256, "c".repeat(64));
   assert.deepEqual(run.tests, tests);
+  assert.deepEqual(run.record.workbench, workbench);
+  assert.deepEqual(read(join(options.result, "verified-workbench.json")), {
+    source: "a".repeat(40),
+    installerSha256: sha(readFileSync(options.installer)),
+    manifestSha256: digest,
+    files: workbench,
+  });
   assert.deepEqual(read(join(options.result, "verified-notices.json")), {
     source: "a".repeat(40),
     installerSha256: sha(readFileSync(options.installer)),
@@ -194,7 +223,50 @@ test("missing workbench notice prevents starting the offline suite", (t) => {
     join(options.root, "moved"),
   );
   assert.throws(() => prepareRun(options), /ENOENT.*NOTICE/);
+  assert.equal(existsSync(options.result), false);
 });
+
+test("bind the staged workbench and receipt to the original dist", (t) => {
+  const { inputs } = stage(t);
+  writeFileSync(join(inputs.dist, "assets/lazy.js"), "different build");
+  assert.throws(() => prepareKit(inputs), /workbench inventory/);
+  const incomplete = workbench.filter(({ path }) => path !== "assets/lazy.js");
+  const stale = stage(t, { workbench: incomplete });
+  assert.throws(() => prepareKit(stale.inputs), /workbench inventory/);
+});
+
+test("require the entry, JavaScript and CSS in dist before staging", (t) => {
+  for (const suffix of ["index.html", ".js", ".css"]) {
+    const { inputs } = stage(t);
+    for (const { path } of workbench)
+      if (path.endsWith(suffix)) rmSync(join(inputs.dist, path));
+    assert.throws(
+      () => prepareKit(inputs),
+      (error) => error.message.endsWith(suffix),
+    );
+  }
+});
+
+for (const [path, data, error] of [
+  ["index.html", null, /index\.html/],
+  ["assets/lazy.js", "old chunk", /lazy\.js/],
+  ["assets/unused.js", "extra chunk", /unused\.js/],
+]) {
+  test(`reject a mismatched ${path} at staging and after installation`, (t) => {
+    function change(root) {
+      const file = join(root, "browser-workbench", path);
+      if (data === null) rmSync(file);
+      else writeFileSync(file, data);
+    }
+    const { inputs } = stage(t);
+    change(inputs.root);
+    assert.throws(() => prepareKit(inputs), error);
+    const { options } = fixture(t);
+    change(options.root);
+    assert.throws(() => prepareRun(options), error);
+    assert.equal(existsSync(options.result), false);
+  });
+}
 
 test("reject a different candidate or changed kit before running any tests", (t) => {
   const { options, node } = fixture(t);
@@ -208,6 +280,7 @@ test("reject a different candidate or changed kit before running any tests", (t)
     join(root, "browser-workbench/NOTICE"),
     join(kit, "references.exe"),
     join(kit, "run.mjs"),
+    join(kit, "installed-workbench.mjs"),
     join(kit, "webview2.json"),
     join(kit, "reference-theme/signed-theme.json"),
     join(kit, "reference-chart/reference-chart.zip"),

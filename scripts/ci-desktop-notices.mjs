@@ -1,5 +1,6 @@
 // Inspect only the installed resources, without registry queries or a Cargo cache.
 import { resolve } from "node:path";
+import { builtWorkbench, verifyWorkbench } from "./installed-workbench.mjs";
 import { fileSha256 } from "./artifact-lib.mjs";
 import { buildNotices, desktopNotices } from "./license-inventory.mjs";
 
@@ -18,6 +19,10 @@ const files = desktopNotices(
   resources,
   buildNotices(resolve(import.meta.dirname, "..")),
 );
+const workbench = verifyWorkbench(
+  resources,
+  builtWorkbench(resolve(import.meta.dirname, "../dist")),
+);
 const issues = files.filter((row) => row.issue);
 console.log(
   JSON.stringify(
@@ -27,13 +32,14 @@ console.log(
       layout,
       installerSha256: fileSha256(installer),
       files,
+      workbench,
     },
     null,
     2,
   ),
 );
 console.error(
-  `Desktop notices: ${files.length} checked, ${issues.length} issues`,
+  `Workbench: ${workbench.length} files. Desktop notices: ${files.length} checked, ${issues.length} issues`,
 );
 for (const { path, issue } of issues) console.error(path, issue);
 if (issues.length) process.exitCode = 1;

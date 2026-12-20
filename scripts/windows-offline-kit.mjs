@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { builtWorkbench, verifyWorkbench } from "./installed-workbench.mjs";
 
 const references = [
   "terminal",
@@ -63,6 +64,7 @@ export function verifyWebviewReceipt(
 export function prepareKit({
   output,
   stagedFiles,
+  dist,
   testBin,
   root,
   installer,
@@ -99,6 +101,13 @@ export function prepareKit({
     notices.length,
     "duplicate notice",
   );
+  const workbench = builtWorkbench(dist);
+  assert.deepEqual(
+    receipt.workbench,
+    workbench,
+    "workbench inventory differs from build",
+  );
+  verifyWorkbench(root, workbench);
   const kit = join(output, "kit");
   mkdirSync(kit);
   const files = {};
@@ -114,6 +123,10 @@ export function prepareKit({
     installerSha256,
   });
   add(import.meta.filename, "run.mjs");
+  add(
+    join(import.meta.dirname, "installed-workbench.mjs"),
+    "installed-workbench.mjs",
+  );
   add(testBin, "references.exe");
   for (const name of references) {
     const { dir, receipt, archive } = paths(name);
@@ -135,6 +148,7 @@ export function prepareKit({
         installerSha256,
         ...webview,
         notices,
+        workbench,
         nodePath,
         components: components(root, nodePath),
         files,
@@ -161,20 +175,22 @@ export function prepareRun({ kit, root, installer, digest, result }) {
     assert.equal(actualSha256, expectedSha256, path);
     return { path, expectedSha256, actualSha256 };
   });
+  const workbench = verifyWorkbench(root, record.workbench);
   mkdirSync(result);
-  writeFileSync(
-    join(result, "verified-notices.json"),
-    JSON.stringify(
-      {
-        source: record.source,
-        installerSha256: record.installerSha256,
-        manifestSha256: digest,
-        files,
-      },
-      null,
-      2,
-    ),
-  );
+  const identity = {
+    source: record.source,
+    installerSha256: record.installerSha256,
+    manifestSha256: digest,
+  };
+  for (const [name, rows] of [
+    ["notices", files],
+    ["workbench", workbench],
+  ]) {
+    writeFileSync(
+      join(result, "verified-" + name + ".json"),
+      JSON.stringify({ ...identity, files: rows }, null, 2),
+    );
+  }
   const env = {
     SWB_NODE_RUNTIME_TEST_ROOT: resolve(root),
     SWB_TEST_MDF4_RESULT: resolve(result, "native-roundtrip.mf4"),
@@ -277,6 +293,7 @@ if (import.meta.main) {
     const { buildNotices, desktopNotices } =
       await import("./license-inventory.mjs");
     const digest = prepareKit({
+      dist: resolve(import.meta.dirname, "../dist"),
       stagedFiles: desktopNotices(
         root,
         buildNotices(resolve(import.meta.dirname, "..")),
