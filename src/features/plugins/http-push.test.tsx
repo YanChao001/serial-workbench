@@ -119,9 +119,7 @@ it("checks only the selected event and clears pending recovery on Host or packag
 it.each([undefined, "host_bearer"] as const)(
   "observes the exact POST without posting and invalidates consent on revocation (%s)",
   async (authMode) => {
-    let publish: (allowed: boolean) => void = () => {
-      throw new Error("not observing");
-    };
+    let publish!: (allowed: boolean) => void;
     const stop = vi.fn();
     const url = "https://receiver.example/rx";
     const batch = { endEventSeq: "3", sha256: "b".repeat(64), byteCount: 3 };
@@ -163,6 +161,8 @@ it.each([undefined, "host_bearer"] as const)(
     });
     fireEvent.click(screen.getByText("httpPush.preview"));
     await screen.findByText("httpPush.checking");
+    // 检查中的提示可先于订阅生效。只向已安装的监听器投递授权结果。
+    await waitFor(() => expect(publish).toBeTypeOf("function"));
     act(() => publish(true));
     const consent = screen.getByRole("checkbox");
     fireEvent.click(consent);
