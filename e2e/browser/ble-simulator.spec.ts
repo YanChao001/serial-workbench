@@ -121,7 +121,7 @@ function mappedPort(deviceId: string) {
   } as const;
 }
 
-test("wireless selection waits for confirmation and routes a write to TCP", async ({
+test("wireless TCP retries only on confirmation and never replays a draft", async ({
   page,
 }) => {
   await seedWorkbenchFixture(page, {
@@ -129,6 +129,7 @@ test("wireless selection waits for confirmation and routes a write to TCP", asyn
     openedCapabilities: builtinTcp.capabilities,
     manualSendReceipts: true,
     watchSessionChanges: true,
+    watchDeviceDirectory: true,
     secondDevice: mappedPort("mapped"),
   });
   await page.goto("./#/");
@@ -159,27 +160,102 @@ test("wireless selection waits for confirmation and routes a write to TCP", asyn
   await expect(dialog).toBeHidden();
   expect(await requests()).toEqual([]);
 
+  const remote = dialog.getByRole("textbox", {
+    name: en["tcpConnection.remoteAddress"],
+  });
+  const port = dialog.getByRole("textbox", { name: en["tcpConnection.port"] });
+  const connect = dialog.getByRole("button", {
+    name: en["tcpConnection.connect"],
+    exact: true,
+  });
+  const request = (host: string, targetPort: number) => ({
+    deviceId: builtinTcp.deviceId,
+    params: expect.objectContaining({
+      transportParams: { role: "client", host, port: targetPort },
+    }),
+  });
+  const original = request("radio.example", 43210);
   await open.press("Enter");
-  await dialog
-    .getByRole("textbox", { name: en["tcpConnection.remoteAddress"] })
-    .fill("127.0.0.1");
-  await dialog
-    .getByRole("textbox", { name: en["tcpConnection.port"] })
-    .fill("43210");
+  await remote.fill("radio.example");
+  await port.fill("43210");
   expect(await requests()).toEqual([]);
-  await dialog
-    .getByRole("button", { name: en["tcpConnection.connect"], exact: true })
-    .press("Enter");
+  await connect.press("Enter");
   await expect(dialog).toBeHidden();
-  expect(await requests()).toEqual([
-    {
+  expect(await requests()).toEqual([original]);
+  const { draft, send, first } = await sendSample(page);
+  const review = async (sessionEpoch: string, revision: string) => {
+    await expect
+      .poll(() => page.evaluate(() => window.workbenchFixture.watchingSession))
+      .toBe(true);
+    await changeSession(page, {
+      ...session(),
       deviceId: builtinTcp.deviceId,
-      params: expect.objectContaining({
-        transportParams: { role: "client", host: "127.0.0.1", port: 43210 },
-      }),
-    },
-  ]);
-  await sendSample(page);
+      capabilities: builtinTcp.capabilities,
+      revision,
+      sessionEpoch,
+      state: "disconnected",
+      txGate: "disconnected",
+      reconnect: { state: "idle", attempts: "0" },
+    });
+    await expect(send).toBeDisabled();
+    await open.press("Enter");
+  };
+  await draft.fill("B");
+  await review("1", "2");
+  const hint = dialog.getByText(en["tcpConnection.reopen"]);
+  await expect(hint).toBeVisible();
+  await expect(remote).toHaveValue("radio.example");
+  await expect(port).toHaveValue("43210");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  expect(await requests()).toEqual([original]);
+  await page.evaluate(() => {
+    window.workbenchFixture.reopenResponses = [
+      { code: "DEVICE_BUSY", message: "Peer busy", retryable: true },
+      "open",
+    ];
+  });
+  await open.press("Enter");
+  await expect(remote).toHaveValue("radio.example");
+  await expect(port).toHaveValue("43210");
+  await connect.press("Enter");
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await expect(remote).toHaveValue("radio.example");
+  await expect(port).toHaveValue("43210");
+  await remote.fill("backup.example");
+  await port.fill("43211");
+  await expect(hint).toBeHidden();
+  expect(await requests()).toEqual([original, original]);
+  await port.press("Enter");
+  await expect(dialog).toBeHidden();
+  const expected = [original, original, request("backup.example", 43211)];
+  expect(await requests()).toEqual(expected);
+  await expect(send).toBeEnabled();
+  await expect(draft).toHaveValue("B");
+  expect(await writes(page)).toEqual([first]);
+  await send.press("Enter");
+  await expect
+    .poll(() => writes(page))
+    .toEqual([first, ["session", "2", "Qg=="]]);
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.sentBytes))
+    .toEqual(["QQ==", "Qg=="]);
+
+  await page.setViewportSize({ width: 400, height: 580 });
+  await review("2", "4");
+  await expect(hint).toBeVisible();
+  await expect(connect).toBeInViewport();
+  await page.screenshot({ path: test.info().outputPath("tcp-reopen.png") });
+  await expect(remote).toHaveValue("backup.example");
+  await expect(port).toHaveValue("43211");
+  expect(
+    await page.evaluate(
+      (devices) => window.workbenchFixture.publishDeviceDirectory(devices),
+      [{ ...builtinTcp, driver: "another.package" }, mappedPort("mapped")],
+    ),
+  ).toBe(1);
+  await expect(dialog).toBeHidden();
+  expect(await requests()).toEqual(expected);
 });
 
 test("mapped wireless serial never replays a draft across a disconnect", async ({

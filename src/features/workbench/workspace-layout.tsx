@@ -96,7 +96,12 @@ import {
 import type { Rfc2217SerialConfiguration } from "./rfc2217-connection-parameters";
 import { builtinRfc2217ProviderId } from "../../../packages/plugin-sdk/examples/reference-rfc2217/builtin-endpoint";
 import { builtinTcpProviderId } from "../../../packages/plugin-sdk/examples/reference-transport/tcp-endpoint";
-import { transportFormFor } from "./connection-transport";
+import {
+  transportFormFor,
+  tcpClientTarget,
+  matchesTcpReopen,
+  type TcpReopen,
+} from "./connection-transport";
 import { useSessionWindow } from "./session-window";
 import { useI18n } from "@/providers/i18n";
 import { nativeErrorText } from "@/lib/native-error";
@@ -995,8 +1000,20 @@ export function WorkspaceLayout({
     selection?: ChartSourceSelection;
     reveal?: ChartSourceSelection;
   }>();
+  const orderedTabs = useMemo(() => visibleTabOrder(tabs), [tabs]);
+  const selectedTabIndex = orderedTabs.findIndex((tab) => tab.id === selected);
+  const selectedTab = orderedTabs[selectedTabIndex];
+  const sessionId = selectedTab?.sessionId;
+  const session = state.sessions.find((value) => value.sessionId === sessionId);
+  const workspaceScope = JSON.stringify([
+    nativeOwnershipKey,
+    workspaceKey,
+    workspaceSelection,
+  ]);
+  const lastTcp = useRef<TcpReopen | undefined>(undefined);
   const [transportPrompt, setTransportPrompt] = useState<{
     examplePort?: number;
+    reopen?: TcpReopen;
     device: DeviceDescriptor;
     scope: string;
     startup?: StartupConnection;
@@ -1033,7 +1050,7 @@ export function WorkspaceLayout({
   }, [startupConnectionScope, stopWorkspaceStartupConnection]);
   const activeStartupScope = useRef(startupConnectionScope);
   activeStartupScope.current = startupConnectionScope;
-  const transportScope = choiceScope;
+  const transportScope = JSON.stringify([workspaceScope, selected]);
   const promptDevice =
     transportPrompt?.scope === transportScope &&
     (!transportPrompt.startup ||
@@ -1044,6 +1061,14 @@ export function WorkspaceLayout({
       ? state.devices.find(
           (entry) =>
             sameOpenDevice(transportPrompt.device, entry) &&
+            (!transportPrompt.reopen ||
+              (!openSessionForDevice(entry.deviceId) &&
+                matchesTcpReopen(
+                  transportPrompt.reopen,
+                  workspaceScope,
+                  entry,
+                  session,
+                ))) &&
             (transportPrompt.examplePort === undefined ||
               (transportFormFor(entry)?.provider === builtinTcpProviderId &&
                 !openSessionForDevice(entry.deviceId))) &&
@@ -1383,9 +1408,6 @@ export function WorkspaceLayout({
       }),
   );
   const sessionPanelId = useId();
-  const orderedTabs = useMemo(() => visibleTabOrder(tabs), [tabs]);
-  const selectedTabIndex = orderedTabs.findIndex((tab) => tab.id === selected);
-  const selectedTab = orderedTabs[selectedTabIndex];
   const selectedBinding = initialWorkspace?.bindings.find(
     (binding) => binding.bindingId === selectedTab?.view?.bindingId,
   );
@@ -1414,8 +1436,6 @@ export function WorkspaceLayout({
   const hasUnboundDraft = tabs.some(
     (tab) => tab.id === localDraftTabId.current && !tab.view && !tab.sessionId,
   );
-  const sessionId = selectedTab?.sessionId;
-  const session = state.sessions.find((value) => value.sessionId === sessionId);
   const stream = sessionId ? state.streams.get(sessionId) : undefined;
   const labelHostId = host.connection?.attachment.hostId;
   const labelHost = host.connection ? nativeOwnershipKey : undefined;
@@ -1554,7 +1574,7 @@ export function WorkspaceLayout({
     };
   }
   const viewSend = useViewSend(
-    JSON.stringify([nativeOwnershipKey, workspaceKey, workspaceSelection]),
+    workspaceScope,
     selected,
     tabNameSources,
     host.watchOperation,
@@ -2167,7 +2187,14 @@ export function WorkspaceLayout({
       if (dialog === null && active instanceof HTMLElement)
         dialogTrigger.current = active;
       setDialog(null);
-      setTransportPrompt({ device, scope: transportScope, startup });
+      const reopen =
+        !startup &&
+        !existing &&
+        lastTcp.current &&
+        matchesTcpReopen(lastTcp.current, workspaceScope, device, session)
+          ? lastTcp.current
+          : undefined;
+      setTransportPrompt({ device, scope: transportScope, startup, reopen });
       return;
     }
     const revision = focusRevision.current;
@@ -2212,6 +2239,17 @@ export function WorkspaceLayout({
       )
         return;
       openedHere.current.sessions.set(opened.sessionId, opened.sessionEpoch);
+      if (
+        !existing &&
+        transportFormFor(device)?.provider === builtinTcpProviderId &&
+        activeStartupScope.current === startupConnectionScope
+      )
+        lastTcp.current = tcpClientTarget(
+          workspaceScope,
+          device,
+          opened,
+          transportParams,
+        );
       if (startupAttempt && startupWait.current === startupAttempt)
         startupWait.current = undefined;
       if (transportParams !== undefined)
@@ -4418,6 +4456,7 @@ export function WorkspaceLayout({
           <TransportParameters
             key={promptDevice.deviceId}
             initialPort={transportPrompt?.examplePort}
+            initialClient={transportPrompt?.reopen}
             initialConfiguration={transportPrompt?.startup?.configuration}
             device={promptDevice.systemName}
             labels={labels}
