@@ -56,7 +56,10 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
   const mounted = useRef(false);
   const visit = useRef<symbol | undefined>(undefined);
   const copyRequest = useRef(0);
-  const afterAction = useRef<"code" | "mode" | undefined>(undefined);
+  const afterAction = useRef<"code" | "mode" | "refresh" | undefined>(
+    undefined,
+  );
+  const refreshButton = useRef<HTMLButtonElement>(null);
   const codeField = useRef<HTMLInputElement>(null);
   const modeField = useRef<HTMLButtonElement>(null);
 
@@ -69,7 +72,9 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
 
   useEffect(() => {
     if (!open || pending || !afterAction.current) return;
-    const target = afterAction.current === "code" ? codeField : modeField;
+    const target = { code: codeField, mode: modeField, refresh: refreshButton }[
+      afterAction.current
+    ];
     afterAction.current = undefined;
     target.current?.focus();
   }, [access, open, pending]);
@@ -82,7 +87,7 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
 
   function recordAccess(next: BrowserAccessState, showCode = false) {
     setAccess(showCode ? next : withoutCode(next));
-    if (next.kind !== "disabled") setMode(next.mode);
+    setMode(next.kind === "disabled" ? "readOnly" : next.mode);
   }
 
   async function apply(intent: LocalBrowserAccess, origin?: HTMLButtonElement) {
@@ -91,6 +96,7 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
     running.current = true;
     copyRequest.current++;
     setPending(intent.kind);
+    if (intent.kind === "revoke") setAccess(undefined);
     setError(null);
     setCopied(false);
     let refreshForNewVisit = false;
@@ -101,22 +107,34 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
       const sameVisit = visit.current === owner;
       if (sameVisit && origin && document.activeElement === origin) {
         if (next.kind === "pairing") afterAction.current = "code";
-        else if (next.kind === "disabled" && intent.kind === "revoke")
-          afterAction.current = "mode";
+        else afterAction.current = "mode";
       }
       recordAccess(next, sameVisit && intent.kind === "pair");
     } catch (reason) {
-      if (mounted.current && intent.kind === "revoke") setRetryRevoke(true);
-      if (mounted.current && visit.current === owner) setError(reason);
+      if (!mounted.current) return;
+      if (intent.kind === "revoke") setRetryRevoke(true);
       const actual =
         intent.kind === "status"
           ? undefined
           : await hostBrowserAccess(generation, { kind: "status" }).catch(
               () => undefined,
             );
-      if (mounted.current && actual) recordAccess(actual);
-      else
+      if (!mounted.current) return;
+      if (actual) recordAccess(actual);
+      else {
+        // 回执和复查都丢失时，不能继续展示旧的授权状态或配对入口。
+        setAccess(undefined);
         refreshForNewVisit = Boolean(visit.current && visit.current !== owner);
+      }
+      if (visit.current === owner) {
+        setError(reason);
+        if (
+          !actual &&
+          intent.kind === "pair" &&
+          origin === document.activeElement
+        )
+          afterAction.current = "refresh";
+      }
     } finally {
       running.current = false;
       if (mounted.current) {
@@ -154,7 +172,16 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
     }
   }
 
+  function statusText() {
+    if (pending === "revoke") return t("browserAccess.revoking");
+    if (pending === "status") return t("browserAccess.loading");
+    if (!access) return t("browserAccess.unknown");
+    if (access.kind === "disabled") return t("browserAccess.disabled");
+    return t("browserAccess.activeMode", { mode: modeLabel(access.mode) });
+  }
+
   const enabled = access && access.kind !== "disabled";
+  const canRevoke = enabled || retryRevoke || (!access && pending !== "status");
   const entry = access?.kind === "pairing" ? access.entry : undefined;
   return (
     <SettingRow
@@ -179,15 +206,7 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
               {t("browserAccess.description")}
             </DialogDescription>
             <p role="status" className="text-sm wrap-anywhere">
-              {enabled
-                ? t("browserAccess.activeMode", {
-                    mode: modeLabel(access.mode),
-                  })
-                : access
-                  ? t("browserAccess.disabled")
-                  : pending === "status"
-                    ? t("browserAccess.loading")
-                    : null}
+              {statusText()}
             </p>
           </DialogHeader>
           <section
@@ -285,8 +304,13 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
                 </div>
               ))}
           </section>
-          <div className="grid min-w-0 gap-2 border-t pt-3 @min-[20rem]:flex @min-[20rem]:flex-wrap @min-[20rem]:justify-end">
-            {(enabled || retryRevoke) && (
+          <div
+            className="grid min-w-0 gap-2 border-t pt-3 @min-[20rem]:flex @min-[20rem]:flex-wrap @min-[20rem]:justify-end"
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && event.repeat) event.preventDefault();
+            }}
+          >
+            {canRevoke && (
               <Button
                 variant="outline"
                 aria-disabled={Boolean(pending)}
@@ -303,13 +327,9 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
               </Button>
             )}
             {entry ? (
-              pending === "revoke" ? (
-                <Button disabled>{t("browserAccess.open")}</Button>
-              ) : (
-                <ExternalLink href={entry.url} className={buttonVariants()}>
-                  {t("browserAccess.open")}
-                </ExternalLink>
-              )
+              <ExternalLink href={entry.url} className={buttonVariants()}>
+                {t("browserAccess.open")}
+              </ExternalLink>
             ) : access ? (
               <Button
                 aria-disabled={Boolean(pending)}
@@ -326,14 +346,18 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
                       : "browserAccess.pair",
                 )}
               </Button>
-            ) : error != null ? (
+            ) : (
               <Button
-                disabled={Boolean(pending)}
-                onClick={() => void apply({ kind: "status" })}
+                ref={refreshButton}
+                aria-disabled={Boolean(pending)}
+                className="aria-disabled:opacity-50"
+                onClick={(event) =>
+                  void apply({ kind: "status" }, event.currentTarget)
+                }
               >
-                {t("workbench.retryHost")}
+                {t("browserAccess.refresh")}
               </Button>
-            ) : null}
+            )}
           </div>
         </DialogContent>
       </Dialog>

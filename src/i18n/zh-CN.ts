@@ -1330,6 +1330,8 @@ export const zhCN = {
   "browserAccess.manage": "配置浏览器访问",
   "browserAccess.description":
     "在本机浏览器使用串口工作台，与桌面共用会话和设置。",
+  "browserAccess.unknown": "浏览器访问状态未确认，原有授权可能仍然有效。",
+  "browserAccess.refresh": "重新查询状态",
   "browserAccess.loading": "正在读取浏览器访问状态…",
   "browserAccess.activeMode": "当前访问权限：{mode}",
   "browserAccess.disabled": "浏览器访问已关闭。",
