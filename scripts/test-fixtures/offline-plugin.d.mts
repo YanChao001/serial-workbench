@@ -1,3 +1,4 @@
+import type { Call } from "@serial-workbench/contracts";
 import type {
   NodeContext,
   NodeRegister,
@@ -16,4 +17,11 @@ export function buildOfflineBle(): Promise<{
 export function buildOfflineFraming(): Promise<{
   manifest: unknown;
   register: NodeRegister;
+}>;
+
+export function buildOfflineTerminal(call: Call): Promise<{
+  selection: unknown;
+  html: string;
+  css: string;
+  script: string;
 }>;

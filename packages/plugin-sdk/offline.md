@@ -21,6 +21,17 @@ node scripts/build-sdk-plugin.mjs examples/lab.demo.voltage voltage.zip
 
 在「设置」的「外观」中打开「插件主题」。重名时按包内主题名和包 ID 区分，例如 `Harbor · night (lab.bench)` 对应 `lab.bench.night`。停用主题会回到基础主题色，安装不同归档后需重新选择。
 
+## 试用只读终端
+
+```sh
+node scripts/create-sdk-plugin.mjs terminal lab.demo.monitor "Lab Monitor"
+node scripts/build-sdk-plugin.mjs examples/lab.demo.monitor monitor.zip
+```
+
+安装、核对并启用后，打开 Virtual Echo。在「插件」页展开 Lab Monitor，选择对应的「连接」，点「打开插件」。从工作台发送一行文本，终端应显示带 `[TX]` 标记的发送内容和接收回显。
+
+想复制一段正在滚动的文本时，点「暂停显示」。此时仍会读取新数据，点「显示最新」可回到末尾。「停止读取」会保留当前内容，工作台连接仍可收发。需要继续监听时重新打开插件。
+
 ## 试用电压图表
 
 在 Virtual Echo 会话逐行发送十进制电压值，例如 `12.50`、`-0.25`、`0.000001`，每行以 LF 或 CRLF 结束。收到回显后，在「插件」页展开已启用的图表包，选中该连接，填写「起始事件序号」和「样本数」，再打开视图。起点选第一行开头所在的事件，不能用字节偏移代替。默认从事件 1 开始取 3 个样本，最多 128 个。样本可跨接收批次。
