@@ -15,7 +15,11 @@ import {
   type SessionWindowRequest,
 } from "@/lib/tauri";
 import { useHost } from "@/providers/host-context";
-import { SessionWindowContext, resolveWindowTarget } from "./session-window";
+import {
+  SessionWindowContext,
+  resolveWindowTarget,
+  sessionWindowBlocked,
+} from "./session-window";
 
 export function SessionWindowProvider({ children }: { children: ReactNode }) {
   const host = useHost();
@@ -30,9 +34,7 @@ export function SessionWindowProvider({ children }: { children: ReactNode }) {
     // 新窗初始化期间由原生端重试，已处理过的请求不能再次抢焦点。
     if (last.current === requestId || host.state.status !== "ready") return;
     const target = resolveWindowTarget(host, request);
-    const blocked = document.querySelector(
-      '[role="dialog"][aria-modal="true"]:not([data-state="closed"]),[role="alertdialog"]:not([data-state="closed"])',
-    );
+    const blocked = sessionWindowBlocked();
     if (target === "missing" && !blocked) {
       // 只刷新一次。由原生端同号重投重新读取当前状态，超时后的异步结果不能切换页面。
       if (refresh.current?.requestId !== requestId) {

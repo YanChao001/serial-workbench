@@ -1413,6 +1413,9 @@ export function WorkspaceLayout({
       }),
   );
   const sessionPanelId = useId();
+  const selectedTabId = selectedTab
+    ? `${sessionPanelId}-tab-${selectedTabIndex}`
+    : undefined;
   const selectedBinding = initialWorkspace?.bindings.find(
     (binding) => binding.bindingId === selectedTab?.view?.bindingId,
   );
@@ -1907,6 +1910,7 @@ export function WorkspaceLayout({
   const windowAction = useSessionWindow(
     host,
     selectedTab,
+    selectedTabId,
     showObservedSession,
     draftsReady,
     Boolean(dialog || opening || editing),
@@ -3969,11 +3973,7 @@ export function WorkspaceLayout({
           data-surface="transparent"
           id={sessionPanelId}
           role={selectedTab ? "tabpanel" : undefined}
-          aria-labelledby={
-            selectedTab
-              ? `${sessionPanelId}-tab-${selectedTabIndex}`
-              : undefined
-          }
+          aria-labelledby={selectedTabId}
         >
           {selectedTab?.captureRef ? (
             <Suspense
