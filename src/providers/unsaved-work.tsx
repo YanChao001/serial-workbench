@@ -22,6 +22,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/providers/i18n";
 import { HostContext } from "./host-context";
@@ -502,6 +503,7 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
       >
         <DialogContent
           className="min-w-0 sm:max-w-xl"
+          onKeyDown={guardActionEnter}
           data-lifecycle-request={
             request?.kind === "native" ? request.value.id : undefined
           }

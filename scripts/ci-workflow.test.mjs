@@ -1961,6 +1961,11 @@ test("connection preflight checks reconnect identity and serializes components o
     "src/features/workbench/live-field-alarm.test.tsx",
   ])
     assert.ok(step.includes(file), file);
+  assert.ok(
+    step.includes(
+      ' --output="$output/browser" 2>&1 | tee "$output/browser.log"',
+    ),
+  );
   assert.ok(step.includes(' --output="$output/keyboard"'));
   assert.ok(step.includes('tee "$output/keyboard.log"'));
   for (const name of [
@@ -1990,6 +1995,7 @@ test("connection preflight checks reconnect identity and serializes components o
     "offline SDK terminal ZIP",
     "plugin theme",
     "desktop startup checks a configured",
+    "narrow updates keep",
     "removing the last frame parser",
     "Tab skips receive payloads",
     "Modbus registers watch",
@@ -2009,7 +2015,7 @@ test("connection preflight checks reconnect identity and serializes components o
     "USB DFU cancels on a narrow",
   ])
     assert.ok(step.includes(name), name);
-  assert.ok(step.includes("63 passed "));
+  assert.ok(step.includes("64 passed "));
   assert.ok(step.includes("axe-*.json' | wc -l)\" -eq 17"));
   assert.ok(step.includes("component_options=(--maxWorkers=2)"));
   assert.match(

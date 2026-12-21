@@ -362,9 +362,15 @@ describe("unsaved work lifecycle", () => {
     expect(discard).not.toHaveBeenCalled();
     result.mockClear();
     fireEvent.click(screen.getByRole("button", { name: "Close tool" }));
-    fireEvent.click(
-      screen.getByRole("button", { name: "Discard and continue" }),
+    const action = screen.getByRole("button", { name: "Discard and continue" });
+    expect(fireEvent.keyDown(action, { key: "Enter", repeat: true })).toBe(
+      false,
     );
+    expect(fireEvent.keyDown(action, { key: "Enter", isComposing: true })).toBe(
+      false,
+    );
+    expect(fireEvent.keyDown(action, { key: "Enter" })).toBe(true);
+    fireEvent.click(action);
     expect(discard).toHaveBeenCalledOnce();
     expect(result).not.toHaveBeenCalled();
     await act(async () => removal.resolve());
