@@ -3222,6 +3222,8 @@ export const zhCN = {
   "calendar.policy": "Host 会跳过错过的时隙。Host 重启后需重新武装计划。",
   "calendar.previewAt": "{at} · 发送 {bytes} 字节",
   "calendar.previewTimes": "预览触发时间",
+  "calendar.previewUnavailable":
+    "当前浏览器不支持预览 cron 触发时间，Host 仍可按计划执行。",
   "calendar.upcoming": "接下来的触发时刻（UTC）",
   "calendar.previewClock":
     "按本机时间 {at} 预览之后最多三次触发，实际执行以 Host 时钟为准。",
