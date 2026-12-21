@@ -1948,6 +1948,9 @@ test("connection preflight checks reconnect identity and serializes components o
     "e2e/browser/replay-layout.spec.ts",
     "e2e/browser/replay-transmit.spec.ts",
     "e2e/browser/usb-dfu.spec.ts",
+    "e2e/browser/framing-tool.spec.ts",
+    "src/features/workbench/framing-action.test.ts",
+    "src/features/workbench/framing-tool.test.tsx",
     "src/features/workbench/live-field-alarm.test.tsx",
   ])
     assert.ok(step.includes(file), file);
@@ -1975,6 +1978,14 @@ test("connection preflight checks reconnect identity and serializes components o
     "byte search reveals",
     "keeps focus and the first row visible",
     "offline SDK chart ZIP",
+    "offline SDK framing ZIP",
+    "Modbus registers watch",
+    "live Modbus slave",
+    "live RTU slave",
+    "live ASCII slave",
+    "Modbus master timeline",
+    "rechecks a missed tray alert",
+    "returning to cached settings",
     "receiver grants bind the client",
     "install later keeps an active session",
     "consecutive replay steps complete",
@@ -1985,7 +1996,7 @@ test("connection preflight checks reconnect identity and serializes components o
     "USB DFU cancels on a narrow",
   ])
     assert.ok(step.includes(name), name);
-  assert.ok(step.includes("46 passed "));
+  assert.ok(step.includes("54 passed "));
   assert.ok(step.includes("axe-*.json' | wc -l)\" -eq 16"));
   assert.ok(step.includes("component_options=(--maxWorkers=2)"));
   assert.match(
