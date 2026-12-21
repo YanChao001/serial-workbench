@@ -96,6 +96,17 @@ export const controlLabels = {
   finiteBreak: "Finite BREAK",
   stopBreak: "Stop BREAK",
   stoppingBreak: "Stop requested. Waiting for BREAK release.",
+  cancel: "Cancel",
+  purgeTitle: "Purge queued data?",
+  purgeApplication:
+    "Cancel pending sends that have not reached the driver. Received history is kept.",
+  purgeDriver:
+    "Discard buffered data in the selected direction. The driver may not report how many bytes it discarded.",
+  purgeNoRx:
+    "There is no application RX queue. Select Driver to discard buffered RX data.",
+  purgeAffected: "Affected sends",
+  purgeUnknownExtent: "The driver did not report the discarded byte range.",
+  purgeRanges: "Discarded byte ranges",
   purgeDirection: "Purge direction",
   purgeScope: "Purge scope",
   purge: "Purge queues",

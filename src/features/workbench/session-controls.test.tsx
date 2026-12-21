@@ -339,7 +339,7 @@ it("closes a portalled queue selector when the session becomes read-only and doe
   );
   expect(scope).toBeEnabled();
   expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
-  expect(scope).toHaveTextContent(controlLabels.both);
+  expect(scope).toHaveTextContent("Application + Driver");
   expect(invoke).not.toHaveBeenCalled();
 });
 it("keeps local parameters discard-only and confirms only matching applied fields after a terminal receipt", async () => {
@@ -1338,6 +1338,96 @@ it("shows requested configuration separately from unknown actual fields and real
   expect(readback).not.toHaveTextContent("115200");
 });
 
+it("never presents application RX as a purgeable buffer and confirms only pending application sends", async () => {
+  const { invoke } = setup();
+  const trigger = () =>
+    screen.getByRole("button", { name: controlLabels.purge });
+  await selectOption("Purge direction", "RX");
+  await selectOption("Purge scope", "Application");
+  expect(trigger()).toBeDisabled();
+  expect(screen.getByText(controlLabels.purgeNoRx)).toBeInTheDocument();
+  await selectOption("Purge direction", "TX");
+  fireEvent.click(trigger());
+  const review = within(
+    screen.getByRole("dialog", { name: controlLabels.purgeTitle }),
+  );
+  expect(review.getByText("TX · Application")).toBeInTheDocument();
+  expect(review.getByText(controlLabels.purgeApplication)).toBeInTheDocument();
+  expect(review.queryByText(controlLabels.purgeDriver)).not.toBeInTheDocument();
+  fireEvent.click(review.getByRole("button", { name: "Cancel" }));
+  expect(invoke).not.toHaveBeenCalled();
+});
+it("invalidates a purge review when a writable session changes revision", () => {
+  const { props, rerender, invoke } = setup();
+  fireEvent.click(screen.getByRole("button", { name: controlLabels.purge }));
+  const confirm = screen.getByRole("dialog", {
+    name: controlLabels.purgeTitle,
+  });
+  const old = within(confirm).getByRole("button", {
+    name: controlLabels.purge,
+  });
+  for (const revision of ["2", "1"]) {
+    rerender(
+      <SessionControls
+        {...props}
+        waitForOperation={async (v) => v}
+        session={{ ...props.session, revision }}
+      />,
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  }
+  fireEvent.click(old);
+  expect(invoke).not.toHaveBeenCalled();
+});
+it("shows partial purge effects separately from unknown discarded ranges", () => {
+  const { props, rerender } = setup();
+  const make = (id: string, partial: boolean): Operation => ({
+    ...operation(id),
+    target,
+    actionId: "session.purge",
+    state: partial ? "cancelled" : "succeeded",
+    result: {
+      kind: "purged",
+      value: {
+        direction: "both",
+        scope: "both",
+        outcome: partial ? "partial" : "unknown",
+        affectedOperationIds: partial ? ["pending-42"] : [],
+        unknownExtent: !partial,
+        ranges: partial
+          ? []
+          : [
+              {
+                direction: "rx",
+                start: "9007199254740993",
+                end: "9007199254741001",
+              },
+            ],
+      },
+    },
+  });
+  rerender(
+    <SessionControls
+      {...props}
+      waitForOperation={async (v) => v}
+      operations={[make("cancelled-purge", true), make("unknown-purge", false)]}
+    />,
+  );
+  openReceipts();
+  expect(
+    screen.getByText(
+      "RX + TX · Application + Driver · " + controlLabels.partial,
+    ),
+  ).toBeVisible();
+  expect(screen.getByText(controlLabels.purgeUnknownExtent)).toBeVisible();
+  fireEvent.click(screen.getByText("Affected sends (1)"));
+  expect(screen.getByText("pending-42")).toBeVisible();
+  fireEvent.click(screen.getByText("Discarded byte ranges (1)"));
+  expect(
+    screen.getByText("RX [9007199254740993, 9007199254741001)"),
+  ).toBeVisible();
+});
+
 it("uses real typed control, finite BREAK, purge, drain and boundary actions", async () => {
   const { invoke } = setup();
   for (const name of [
@@ -1348,6 +1438,13 @@ it("uses real typed control, finite BREAK, purge, drain and boundary actions", a
     "Drain",
   ]) {
     fireEvent.click(screen.getByRole("button", { name }));
+    if (name === "Purge queues") {
+      const modal = within(
+        screen.getByRole("dialog", { name: controlLabels.purgeTitle }),
+      );
+      expect(invoke).toHaveBeenCalledTimes(3);
+      fireEvent.click(modal.getByRole("button", { name }));
+    }
     await waitFor(() =>
       expect(screen.getByRole("button", { name })).not.toBeDisabled(),
     );

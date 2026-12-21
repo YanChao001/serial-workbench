@@ -1519,6 +1519,16 @@ export const zhCN = {
   "workbench.tools.stoppingBreak": "已请求停止，等待 BREAK 清线结果。",
   "workbench.tools.stopBreak": "停止 BREAK",
   "workbench.tools.finiteBreak": "发送定时 BREAK",
+  "workbench.tools.purgeTitle": "清理队列中的数据？",
+  "workbench.tools.purgeApplication":
+    "取消尚未提交给驱动的排队发送。已接收的历史记录会保留。",
+  "workbench.tools.purgeDriver":
+    "丢弃驱动中所选方向的缓冲数据。驱动可能无法报告丢弃的字节数。",
+  "workbench.tools.purgeNoRx":
+    "应用没有独立的接收队列。若要丢弃接收缓冲数据，请选择驱动。",
+  "workbench.tools.purgeAffected": "受影响的发送",
+  "workbench.tools.purgeUnknownExtent": "驱动未报告丢弃的字节范围。",
+  "workbench.tools.purgeRanges": "丢弃的字节范围",
   "workbench.tools.purgeDirection": "清理方向",
   "workbench.tools.purgeScope": "清理范围",
   "workbench.tools.purge": "清理队列",

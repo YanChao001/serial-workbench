@@ -1,3 +1,4 @@
+import { QueuePurgeReceipt } from "./queue-purge";
 import { useSessionAnnouncement } from "./use-session-announcement";
 import type {
   ControlReceipt,
@@ -213,15 +214,10 @@ export function SessionControlReceipts({
               </p>
             )}
             {operation.result?.kind === "purged" && (
-              <p className="text-xs">
-                {labels[operation.result.value.direction]} ·{" "}
-                {labels[operation.result.value.scope]} ·{" "}
-                {operation.result.value.outcome === "completed"
-                  ? labels.confirmed
-                  : operation.result.value.outcome === "partial"
-                    ? labels.partial
-                    : labels.unknown}
-              </p>
+              <QueuePurgeReceipt
+                receipt={operation.result.value}
+                labels={labels}
+              />
             )}
           </article>
         );
