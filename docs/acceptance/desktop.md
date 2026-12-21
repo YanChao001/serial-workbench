@@ -158,6 +158,8 @@ Windows 上使用 `main@1dbb7d1b` 的同源 Host 和工作台、固定 Node 26.1
 
 ## 签名主题
 
+用 `pnpm test:ui e2e/browser/theme-colors.spec.ts -g "plugin theme"` 复验受控主题目录。在 390 px 窗口用键盘区分同包、跨包同名主题和与基础选项重名的主题。核对选中的包 ID、主题 ID 和归档摘要。重排目录后保持选择，撤下时回到基础色，恢复原归档后还原选色，全程无需改写偏好。
+
 [Linux 996ee506](https://github.com/YanChao001/serial-workbench/actions/runs/50028499664) 和 [Windows、Intel Mac、Apple Silicon 84bedbfe](https://github.com/YanChao001/serial-workbench/actions/runs/50033473058) 均通过。逐目标比对 `native-theme.json` 与 `webdriver.log`，桌面及配对浏览器使用同一归档，启停后恢复选色。首次卸载因 `installationCodeStillLoaded` 返回 `HOST_BUSY`，停用并重启隔离 Host 后，新操作卸载成功。重装未继承执行信任，重新授权后恢复选色，撤权后回退。设置修订号始终为 2。各目标独立制作测试包，归档摘要只在同一目标内比对。
 
 按[签名运行时](./extensions.md#签名运行时与-sdk)准备固定 Node，并在独立环境运行 Host 和无头界面检查。

@@ -121,6 +121,92 @@ async function primaryPixel(page: Page) {
   });
 }
 
+test("same-name plugin themes keep the exact selection across reordering and withdrawal", async ({
+  page,
+}, info) => {
+  const teal = {
+    packageId: "lab.bench",
+    themeId: "lab.bench.teal",
+    archiveSha256: "a".repeat(64),
+    displayName: "Harbor",
+    accent: "#1A6A73",
+  };
+  const night = { ...teal, themeId: "lab.bench.night", accent: "#3456AB" };
+  const other = {
+    ...night,
+    packageId: "lab.other",
+    themeId: "lab.other.night",
+    archiveSha256: "b".repeat(64),
+    accent: "#A73962",
+  };
+  const reserved = {
+    ...teal,
+    displayName: "Use base accent",
+    packageId: "lab.rose",
+    themeId: "lab.rose.custom",
+    archiveSha256: "c".repeat(64),
+  };
+  await page.setViewportSize({ width: 390, height: 720 });
+  await seedWorkbenchFixture(page, {
+    nodeThemes: [teal, night, other, reserved],
+    sharedSettings: { accent: "rose" },
+  });
+  await page.goto("./#/settings");
+  const picker = page.getByRole("combobox", { name: "Plugin theme" });
+  await expect(picker).toHaveText("Use base accent");
+  const base = await primaryPixel(page);
+  await picker.press("Enter");
+  const option = (name: string) =>
+    page.getByRole("option", { name, exact: true });
+  const selected = "Harbor · night (lab.bench)";
+  await expect(option("Use base accent")).toBeVisible();
+  await expect(option("Use base accent · custom (lab.rose)")).toBeVisible();
+  await expect(option("Harbor · teal (lab.bench)")).toBeVisible();
+  await expect(option("Harbor · night (lab.other)")).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await expect(option(selected)).toBeFocused();
+  await expectNoPageOverflow(page);
+  await page.screenshot({ path: info.outputPath("theme-names.png") });
+  await page.keyboard.press("Enter");
+  await expect(picker).toBeFocused();
+  await expect(picker).toHaveText(selected);
+  await expectNoPageOverflow(page);
+  const { packageId, themeId, archiveSha256 } = night;
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => window.workbenchFixture.settingsWrites.at(-1)?.nodeTheme,
+      ),
+    )
+    .toEqual({ packageId, themeId, archiveSha256 });
+  const applied = await primaryPixel(page);
+  expect(applied).not.toBe(base);
+  const writes = () =>
+    page.evaluate(() => window.workbenchFixture.settingsWrites.length);
+  const saved = await writes();
+  const publish = (themes: (typeof teal)[]) =>
+    page.evaluate(
+      (items) => window.workbenchFixture.setNodeThemes(items),
+      themes,
+    );
+  await publish([other, night, teal]);
+  await picker.click();
+  await expect(page.getByRole("option").nth(1)).toHaveText(
+    "Harbor · night (lab.other)",
+  );
+  await page.keyboard.press("Escape");
+  await expect(picker).toHaveText(selected);
+  await expect.poll(() => primaryPixel(page)).toBe(applied);
+  await publish([other, teal]);
+  await expect(picker).toHaveText("Theme unavailable. Using base accent.");
+  await expect.poll(() => primaryPixel(page)).toBe(base);
+  await publish([night]);
+  await expect(picker).toHaveText("Harbor");
+  await expect.poll(() => primaryPixel(page)).toBe(applied);
+  expect(await writes()).toBe(saved);
+});
+
 test("a plugin theme follows the saved archive and restores the base accent when unavailable", async ({
   page,
 }, info) => {
