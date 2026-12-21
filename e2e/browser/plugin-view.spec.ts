@@ -1,4 +1,6 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { validateCall } from "../../packages/contracts/src/generated/validators.mjs";
+import { buildOfflineTerminal } from "../../scripts/test-fixtures/offline-plugin.mjs";
 import { stopMonitor } from "./stop-monitor";
 import { build } from "esbuild";
 import { readFile } from "node:fs/promises";
@@ -24,17 +26,16 @@ for (const scheme of ["dark", "light"] as const) {
     page,
   }, info) => checkMonitor(page, info, scheme, "stop"));
 }
-async function checkMonitor(
-  page: Page,
-  info: TestInfo,
-  scheme: "dark" | "light",
-  finish: "reload" | "stop" | "hold" = "reload",
-) {
-  if (finish === "stop") await page.clock.install();
-  await page.setViewportSize({ width: 360, height: 240 });
-  const [shell, shellCss, html, css, bundle, fixturesJson] = await Promise.all([
-    readFile("src-tauri/src/node_view/shell.js", "utf8"),
-    readFile("src-tauri/src/node_view/shell.css", "utf8"),
+
+test("offline SDK terminal ZIP opens the selected session and stops its reader", async ({
+  page,
+}, info) => {
+  test.setTimeout(90_000);
+  await checkMonitor(page, info, "light", "stop", "offline");
+});
+
+async function referenceAssets() {
+  const [html, css, bundle] = await Promise.all([
     readFile(`${example}/index.html`, "utf8"),
     readFile(`${example}/view.css`, "utf8"),
     build({
@@ -43,6 +44,24 @@ async function checkMonitor(
       write: false,
       format: "iife",
     }),
+  ]);
+  const script = bundle.outputFiles[0]?.text;
+  if (!script) throw new Error("Missing terminal view bundle");
+  return { html, css, script };
+}
+
+async function checkMonitor(
+  page: Page,
+  info: TestInfo,
+  scheme: "dark" | "light",
+  finish: "reload" | "stop" | "hold" = "reload",
+  source: "reference" | "offline" = "reference",
+) {
+  if (finish === "stop") await page.clock.install();
+  await page.setViewportSize({ width: 360, height: 240 });
+  const [shell, shellCss, fixturesJson] = await Promise.all([
+    readFile("src-tauri/src/node_view/shell.js", "utf8"),
+    readFile("src-tauri/src/node_view/shell.css", "utf8"),
     readFile("packages/contracts/src/generated/fixtures.json", "utf8"),
   ]);
   const fixtures = JSON.parse(fixturesJson) as {
@@ -65,8 +84,23 @@ async function checkMonitor(
   if (tx.kind !== "tx") throw new Error("Missing TX fixture");
   const gap = overflow.items[0];
   if (gap?.kind !== "reader_gap") throw new Error("Missing reader gap fixture");
-  const browserScript = bundle.outputFiles[0]?.text;
-  if (!browserScript) throw new Error("Missing terminal view bundle");
+  async function offlineAssets() {
+    const call = fixtures.valid.find(
+      (item) => item.name === "root-call",
+    )?.value;
+    if (!validateCall(call)) throw new Error("Missing session call");
+    const assets = await buildOfflineTerminal(call);
+    expect(assets.selection).toEqual({
+      sessionId: session.sessionId,
+      sessionEpoch: session.sessionEpoch,
+    });
+    return assets;
+  }
+  const {
+    html,
+    css,
+    script: browserScript,
+  } = await (source === "offline" ? offlineAssets() : referenceAssets());
   const marker = '<img src="https://unexpected.example/" onerror="alert(1)">';
   item.event.sessionEpoch = session.sessionEpoch;
   const rxLine = `${marker}\n`;

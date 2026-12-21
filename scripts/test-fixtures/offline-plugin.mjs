@@ -75,3 +75,54 @@ export function buildOfflineFraming() {
     ({ manifest, register }) => ({ manifest, register }),
   );
 }
+
+export function buildOfflineTerminal(call) {
+  const id = "lab.demo.monitor";
+  return withOfflinePlugin(
+    "terminal",
+    id,
+    "Lab Monitor",
+    async ({ asset, manifest, register }) => {
+      const [view] = manifest.contributes.views;
+      const [action] = manifest.contributes.actions;
+      assert.equal(view.id, id + ".view");
+      assert.equal(view.actionId, id + ".open");
+      assert.equal(action.actionId, view.actionId);
+      assert.equal(action.revealTarget.panelId, view.id);
+      let open;
+      let views;
+      const dispose = await register({
+        actions: {
+          register(actionId, handler) {
+            assert.equal(actionId, view.actionId);
+            open = handler;
+          },
+        },
+        contributions: {
+          register(selection) {
+            views = selection.views;
+          },
+        },
+      });
+      try {
+        assert.deepEqual(views, [view.id]);
+        assert.equal(typeof open, "function");
+        const selection = await open({
+          ...call,
+          actionId: view.actionId,
+          params: {},
+          revealTarget: action.revealTarget,
+          executionMode: "interactive",
+        });
+        return {
+          selection,
+          html: await asset(manifest.webUi.entry),
+          css: await asset("ui/view.css"),
+          script: await asset("ui/view.js"),
+        };
+      } finally {
+        await dispose?.();
+      }
+    },
+  );
+}
