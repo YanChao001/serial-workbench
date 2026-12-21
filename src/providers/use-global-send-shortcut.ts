@@ -52,7 +52,7 @@ export function useGlobalSendShortcut(suspended: boolean) {
     publishTarget();
   }, [publishTarget, paused]);
 
-  const registerTarget = useCallback(
+  const attachTarget = useCallback(
     (send: SendTarget) => {
       const controller = new AbortController();
       const target = () => send(controller.signal);
@@ -67,6 +67,33 @@ export function useGlobalSendShortcut(suspended: boolean) {
       };
     },
     [publishTarget],
+  );
+
+  const registerTarget = useCallback(
+    (send: SendTarget) => {
+      let detach: (() => void) | undefined;
+      const sync = () => {
+        if (
+          document.querySelector(
+            '[data-slot="dialog-content"], [data-slot="popover-content"]',
+          )
+        ) {
+          detach?.();
+          detach = undefined;
+        } else {
+          detach ??= attachTarget(send);
+        }
+      };
+      // 共享弹层通过 Portal 挂到 body。只观察顶层增删，避开接收区的高频更新。
+      const observer = new MutationObserver(sync);
+      observer.observe(document.body, { childList: true });
+      sync();
+      return () => {
+        observer.disconnect();
+        detach?.();
+      };
+    },
+    [attachTarget],
   );
 
   const changeBinding = useCallback(
@@ -140,7 +167,7 @@ export function useGlobalSendShortcut(suspended: boolean) {
             system: binding?.system,
             changeBinding,
             openSystemSettings,
-            registerTarget,
+            registerTarget: binding ? registerTarget : undefined,
           }
         : undefined,
     [binding, changeBinding, openSystemSettings, pending, registerTarget],

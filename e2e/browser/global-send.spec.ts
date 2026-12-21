@@ -527,6 +527,11 @@ test("desktop global send keeps the registered key on conflict and follows autho
   const beforePreprocess = await revision();
   await page.getByRole("button", { name: "Send preprocessing" }).click();
   const preprocess = page.getByRole("dialog", { name: "Send preprocessing" });
+  await expect(preprocess).toBeVisible();
+  await press(beforePreprocess);
+  await press(await revision());
+  expect(await writes()).toEqual(["QVQ=", "T0s=", "TkVX", "TkVX"]);
+  await expect.poll(enabled).toBe(false);
   await preprocess
     .getByRole("switch", { name: "Enable preprocessing" })
     .click();
@@ -538,8 +543,13 @@ test("desktop global send keeps the registered key on conflict and follows autho
   await expect(
     preprocess.getByRole("region", { name: /Final HEX/ }),
   ).toBeVisible();
+  await expect.poll(enabled).toBe(false);
+  const duringPreview = await revision();
   await page.keyboard.press("Escape");
   await expect.poll(enabled).toBe(true);
+  await press(beforePreprocess);
+  await press(duringPreview);
+  expect(await writes()).toEqual(["QVQ=", "T0s=", "TkVX", "TkVX"]);
   await pressLive();
   const finalWrites = [
     "QVQ=",
