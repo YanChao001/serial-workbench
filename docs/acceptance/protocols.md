@@ -117,7 +117,7 @@ Windows x64 无头 Chromium 的基线 `9ae8f480` 收到正确的 FC16 写回应�
 - JSON 封装使用 `{"kind":"json","field":"data","format":"text"}`，要求正文为有效 UTF-8。二进制正文选择 `"base64"`。以 UTF-8 输入 `A你`、行尾设为 CRLF、校验设为 Sum-8，确认 18 字节预览以 `0D 0A D6` 结尾。改成 `B你` 后原预览失效，重新生成后校验字节为 `D7`。
 - Node 扩展使用 `{"kind":"query","actionId":"example.transform","input":"payload","output":"result","params":{"mode":"sample"}}`。替换为当前 Host 目录中已安装、有执行信任且支持该会话的 SDK 查询。查询权限限于 `metadata.read` 和 `content.read`，由 Host 检查实际授权。输入和输出字段传递标准 Base64，`params` 可省略且不能占用输入字段。核对请求目标、解析结果和最终字节，拒权、无效 Base64、空结果、超限或换目标时预览失效。
 
-未生成预览、等待、失败或草稿过期时，核对发送不可用且 Host 收不到写入。生成成功后核对单次发送、按住连发及全局热键均取当前最终预览并继续沿用写入授权。关闭设置时丢弃等待中的晚结果。同一视图重连或会话换代后保留步骤和启用状态，重新生成前仍禁止发送。两个已打开的视图各自保留设置，切回启用的视图必须重新生成。运行 `pnpm exec vitest run src/features/workbench/send-preprocess.test.ts src/features/workbench/send-panel.test.tsx` 与 `pnpm test:ui e2e/browser/send-preprocess.spec.ts e2e/browser/hold-send.spec.ts e2e/browser/global-send.spec.ts`。
+未生成预览、等待、失败或草稿过期时，核对发送不可用且 Host 收不到写入。生成成功后关闭面板，再核对单次发送、按住连发及[全局热键](./io.md#桌面全局发送热键)均取当前最终预览并沿用写入授权。关闭设置时丢弃等待中的晚结果。同一视图重连或会话换代后保留步骤和启用状态，重新生成前仍禁止发送。两个已打开的视图各自保留设置，切回启用的视图必须重新生成。运行 `pnpm exec vitest run src/features/workbench/send-preprocess.test.ts src/features/workbench/send-panel.test.tsx` 与 `pnpm test:ui e2e/browser/send-preprocess.spec.ts e2e/browser/hold-send.spec.ts e2e/browser/global-send.spec.ts`。
 
 M4 的签名 Host 检查使用固定 Node 和独立的 Virtual Echo 会话。按[签名运行时与 SDK](./extensions.md#签名运行时与-sdk)设置 `SWB_NODE_RUNTIME_TEST_ROOT`，运行 `cargo test --locked -p serial-workbench-host --test client_parity native_node_dynamic_send_preprocess_ -- --ignored --test-threads=1`。独立客户端先因缺少会话读取权限被拒，获准后查询将 `00 41 FF` 转换为 `FF 41 00`。继续核对查询授权不包含发送，另获写入授权后仅接纳 3 个转换字节，回执属于原会话和代次。 [签名用例](../../crates/host/tests/client_parity/node_plugins.rs)
 
