@@ -153,6 +153,8 @@ macOS 使用 `runtime_preflight_suite=macos-offline-installer`，目标选择 `a
 
 ### 安装版配对
 
+**2026-12-22 Debian 实装。** [Linux x64 专项](https://github.com/YanChao001/serial-workbench/actions/runs/50887410689)在 Ubuntu 22.04 断网安装未签名候选 `f5964157`。安装包 SHA-256 为 `04679344da83b3f7129defaf499fcb08ab4282ca2fadae48ee4f6f9159896f1f`。核对 37 份许可与分发材料、223 个工作台文件以及 Host、CLI、MCP 摘要。仅回环配对后，断开两条连接，重连保持原 Host、身份和会话，恢复回显、共享设置与 MCP 跟随。手工录制和回放各写入两次，取消预览与意外重试均无写入。参考插件和原生窗口另验。
+
 只验安装与配对时，在上方 Linux x64 作业选 `runtime_preflight_suite=linux-pairing-offline-installer`。查看 `offline-installer/suite.txt` 确认范围。这条路径构建未签名的 Debian 包，断网安装后核对许可清单、程序和工作台资源，再验证配对。它不生成参考插件密钥，也不计入八项参考测试。完整专项 `linux-offline-installer` 另用临时密钥签署六个参考插件。
 
 两条路径都预先装好浏览器，在同一台 runner 上检查许可材料后，另建仅启用回环的网络命名空间，以普通用户运行下方命令。核对 `offline-installer/installed-pairing.log` 里的接口与执行结果，在 `installed-pairing/` 下查看候选和配对回执。若失败，检查 `paired/failure-receipt.json`（如已生成）。
