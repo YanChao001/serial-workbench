@@ -1550,6 +1550,28 @@ it("positions the log at both ends while new data arrives during review", () => 
   expect(log).toHaveAttribute("data-following", "true");
 });
 
+it("keeps Home across a Tab round trip before the scroll event arrives", () => {
+  const { log, view } = followViewport();
+  const options = screen.getByRole("button", { name: labels.encodingHelp });
+  fireEvent.click(options);
+  fireEvent.click(screen.getByRole("switch", { name: labels.wrapReceiveText }));
+  fireEvent.click(options);
+  const text = screen.getByText("Hello");
+  const next = document.createElement("button");
+  view.container.append(next);
+  fireEvent.scroll(log);
+  log.focus();
+  fireEvent.keyDown(log, { key: "Home" });
+  expect(log.scrollTop).toBe(0);
+  fireEvent.keyDown(log, { key: "Tab" });
+  next.focus();
+  // Shift+Tab 在 focus 事件前把末条正文滚入视口，Home 的 scroll 事件还没送达。
+  log.scrollTop = 800;
+  text.focus();
+  expect(log).toHaveFocus();
+  expect(log.scrollTop).toBe(0);
+});
+
 it("pauses on PageUp from focused unwrapped text only for vertical log navigation", () => {
   const { log, size, append } = followViewport();
   const options = screen.getByRole("button", { name: labels.encodingHelp });
