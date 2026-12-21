@@ -1454,6 +1454,9 @@ export const en = {
   "browserAccess.manage": "Configure browser access",
   "browserAccess.description":
     "Use Serial Workbench in a local browser with the same sessions and settings as the desktop app.",
+  "browserAccess.unknown":
+    "Browser access is unconfirmed. Previous permissions may still be active.",
+  "browserAccess.refresh": "Check status again",
   "browserAccess.loading": "Checking browser access…",
   "browserAccess.activeMode": "Current access: {mode}",
   "browserAccess.disabled": "Browser access is off.",

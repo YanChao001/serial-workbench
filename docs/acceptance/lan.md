@@ -155,7 +155,17 @@ pnpm exec esbuild packages/plugin-sdk/examples/reference-chart/builtin.ts --bund
 pnpm exec esbuild packages/plugin-sdk/examples/reference-chart/view.ts --bundle --format=iife --minify --charset=utf8 --legal-comments=none --outfile=.cache/builtin-chart/view.js
 ```
 
-`cargo test --locked -p serial-workbench-host --test browser_pairing` 启动独立测试 Host 与 profile，验证本机配对、只读授权、撤销和接管。撤销后确认两个浏览器连接关闭，再在同一串口会话核对桌面发送的终态。接管用实际 WebSocket 发起，核对浏览器不能自行批准，拒绝及断开后原写入权保留，批准后只有所选 MCP 失去当前串口写入权。桌面设置的无头用例为 `pnpm test:ui e2e/browser/browser-access.spec.ts --workers=1`，验证配对与停用、窄窗口和焦点，以及明确显示端口和客户端后传递当前确认编号。正式桌面验收从实际设置页生成配对码，用该候选安装资源打开浏览器，再从真实桌面窗口确认浏览器发起的接管。
+`cargo test --locked -p serial-workbench-host --test browser_pairing` 启动独立测试 Host 与 profile，验证本机配对、只读授权、撤销和接管。撤销后确认两个浏览器连接关闭，再在同一串口会话核对桌面发送的终态。接管用实际 WebSocket 发起，核对浏览器不能自行批准，拒绝及断开后原写入权保留，批准后只有所选 MCP 失去当前串口写入权。
+
+#### 桌面配对与撤权恢复
+
+用 `pnpm test:ui e2e/browser/browser-access.spec.ts --workers=1 --retries=0` 核对中英文、宽窄窗、键盘焦点及接管时的端口、客户端和确认编号。受控服务先执行配对或停用，再丢弃操作回执和首次状态查询回执。
+
+- 状态未确认时，旧配对码、复制、打开和生成入口都应消失。长按回车不会自动查询或重试停用。
+- 配对结果未知时，可重新查询当前权限，焦点回到权限选择框，配对码保持隐藏。也可直接停用。
+- 停用结果未知时，焦点仍在停用按钮。重试成功后显示已关闭，权限选择回到「仅查看」。若查询已确认监听停止但撤权报错，仍允许重试以完成清理。
+
+正式桌面验收从实际设置页生成配对码，用同一候选的安装资源打开浏览器，再从桌面窗口确认接管和撤权。核对浏览器连接退出后，原桌面仍能在同一会话收发。
 
 Windows 托管原生作业复用同一 E2E 构建，准备 Chromium headless shell 后运行 `pnpm test:e2e --interactive --skip-build --browser-takeover`。本机只在独立环境或约定的前台时段运行。原生设置页选「查看与操作」并生成配对码，无头 Chromium 使用该入口及实际资源加入。原生确认后检查浏览器收到终态、所选 MCP 失去写入权及另一客户端仍可发送。关闭浏览器访问后核对连接退出和原会话的真实回显。`artifacts/e2e/browser-takeover-*` 保留同源构建收据、原生确认截图、权限与会话结果及日志，截图隐藏配对码。
 

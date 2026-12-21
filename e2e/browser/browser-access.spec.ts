@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import {
   pairingCode,
   pairingMode,
@@ -88,6 +88,47 @@ test("desktop settings lets a person pair and revoke browser access", async ({
   await expect(pair).toBeEnabled();
 });
 
+async function loseAccessReply(
+  page: Page,
+  failure: "pair" | "revoke",
+  loseStatus: boolean,
+) {
+  await page.evaluate(
+    ({ failure, loseStatus }) => {
+      const native = (
+        window as typeof window & {
+          __TAURI_INTERNALS__?: {
+            invoke(
+              command: string,
+              args?: Record<string, unknown>,
+            ): Promise<unknown>;
+          };
+        }
+      ).__TAURI_INTERNALS__;
+      if (!native) throw new Error("Missing desktop fixture");
+      const invoke = native.invoke.bind(native);
+      let dropAction = true;
+      let dropStatus = false;
+      native.invoke = async (command, args) => {
+        const result = await invoke(command, args);
+        const intent = args?.intent as { kind?: string } | undefined;
+        if (command !== "host_browser_access") return result;
+        if (dropAction && intent?.kind === failure) {
+          dropAction = false;
+          dropStatus = loseStatus;
+          throw { code: "HOST_BUSY" };
+        }
+        if (dropStatus && intent?.kind === "status") {
+          dropStatus = false;
+          throw { code: "HOST_BUSY" };
+        }
+        return result;
+      };
+    },
+    { failure, loseStatus },
+  );
+}
+
 test("retry stays available after the browser listener stops with a revoke error", async ({
   page,
 }) => {
@@ -97,34 +138,7 @@ test("retry stays available after the browser listener stops with a revoke error
     name: "Configure browser access",
   });
   await expect(configure).toBeEnabled();
-  await page.evaluate(() => {
-    const native = (
-      window as typeof window & {
-        __TAURI_INTERNALS__?: {
-          invoke(
-            command: string,
-            args?: Record<string, unknown>,
-          ): Promise<unknown>;
-        };
-      }
-    ).__TAURI_INTERNALS__;
-    if (!native) throw new Error("Missing desktop fixture");
-    const invoke = native.invoke.bind(native);
-    let first = true;
-    native.invoke = async (command, args) => {
-      const result = await invoke(command, args);
-      const intent = args?.intent as { kind?: string } | undefined;
-      if (
-        first &&
-        command === "host_browser_access" &&
-        intent?.kind === "revoke"
-      ) {
-        first = false;
-        throw { code: "HOST_BUSY" };
-      }
-      return result;
-    };
-  });
+  await loseAccessReply(page, "revoke", false);
   await configure.click();
   const dialog = page.getByRole("dialog", { name: "Browser access" });
   await dialog.getByRole("button", { name: "Generate pairing code" }).click();
@@ -142,6 +156,69 @@ test("retry stays available after the browser listener stops with a revoke error
   await expect(revoke).toHaveCount(0);
   await expect(error).toHaveCount(0);
 });
+
+for (const [failure, recovery] of [
+  ["pair", "refresh"],
+  ["pair", "stop"],
+  ["revoke", "stop"],
+] as const) {
+  test(`browser access recovers by ${recovery} when both ${failure} and status replies are lost`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 420, height: 420 });
+    await seedWorkbenchFixture(page, { language: "zh" });
+    await page.goto("./#/settings?focus=browserAccess");
+    const configure = page.getByRole("button", { name: "配置浏览器访问" });
+    await expect(configure).toBeEnabled();
+    await loseAccessReply(page, failure, true);
+    await configure.click();
+    const dialog = page.getByRole("dialog", {
+      name: "浏览器访问",
+      exact: true,
+    });
+    const mode = dialog.getByRole("combobox");
+    await mode.click();
+    await page.getByRole("option", { name: "查看与操作" }).click();
+    const pair = dialog.getByRole("button", { name: "生成配对码" });
+    const stop = dialog.getByRole("button", { name: "停用浏览器访问" });
+    await pair.focus();
+    await page.keyboard.down("Enter");
+    if (failure === "revoke") {
+      await page.keyboard.up("Enter");
+      await expect(dialog.getByRole("textbox")).toHaveValue("a".repeat(43));
+      await stop.focus();
+      await page.keyboard.down("Enter");
+    }
+    await expect(dialog.getByRole("alert")).toBeVisible();
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    await expect(dialog.getByRole("textbox")).toHaveCount(0);
+    await expect(dialog.getByRole("link")).toHaveCount(0);
+    await expect(pair).toHaveCount(0);
+    await expect(
+      dialog.getByText("浏览器访问状态未确认，原有授权可能仍然有效。"),
+    ).toBeVisible();
+    const refresh = dialog.getByRole("button", { name: "重新查询状态" });
+    await expect(refresh).toBeInViewport();
+    await expect(stop).toBeInViewport();
+    if (failure === "pair") {
+      await expect(refresh).toBeFocused();
+    } else {
+      await expect(stop).toBeFocused();
+    }
+    if (recovery === "refresh") {
+      await refresh.press("Enter");
+      await expect(dialog.getByText("当前访问权限：查看与操作")).toBeVisible();
+      await expect(mode).toBeFocused();
+      await expect(dialog.getByRole("textbox")).toHaveCount(0);
+    }
+    await stop.press("Enter");
+    await expect(dialog.getByText("浏览器访问已关闭。")).toBeVisible();
+    await expect(mode).toHaveText("仅查看");
+    await expect(mode).toBeFocused();
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
+  });
+}
 
 test("late pairing and clipboard receipts cannot populate a new visit", async ({
   page,
