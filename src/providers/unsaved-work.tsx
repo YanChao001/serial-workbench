@@ -93,6 +93,8 @@ type InstallActivity = {
   tasks: number;
 };
 
+type InstallReview = InstallActivity & { manual: boolean };
+
 // 位于 LAN 路由外层，只在安装确认期间观察本机 Host，避免接收数据触发整个窗口重绘。
 function ObserveInstallActivity({
   id,
@@ -152,9 +154,11 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
     request?.kind === "native" && request.value.action === "install-update"
       ? request.value.id
       : undefined;
-  const [review, setReview] = useState<InstallActivity & { manual: boolean }>();
+  const [review, setReview] = useState<InstallReview>();
+  const latestReview = useRef<InstallReview | undefined>(undefined);
   const reportActivity = useCallback((activity: InstallActivity) => {
-    setReview((previous) => ({
+    const previous = latestReview.current;
+    const next = {
       ...activity,
       // 曾经要求用户确认的请求不能在任务结束时静默继续。
       manual:
@@ -162,7 +166,9 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
         activity.sessions > 0 ||
         activity.tasks > 0 ||
         (previous?.id === activity.id && previous.manual),
-    }));
+    };
+    latestReview.current = next;
+    setReview(next);
   }, []);
   const install =
     installId !== undefined && review?.id === installId ? review : undefined;
@@ -398,6 +404,12 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
           return;
         if (request.kind === "scope") finishScoped(request, true);
         else {
+          // 保存或丢弃期间活动概况发生变化，旧选择不能确认新状态。
+          if (
+            request.value.action === "install-update" &&
+            latestReview.current !== install
+          )
+            return;
           await respondLifecycle(request.value.id, true);
           if (activeRequest.current === request) setWaiting(true);
         }
@@ -411,7 +423,7 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
         }
       }
     },
-    [request, waiting, executing, finishScoped],
+    [request, waiting, executing, finishScoped, install],
   );
   useEffect(() => {
     if (
