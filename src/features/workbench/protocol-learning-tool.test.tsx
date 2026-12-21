@@ -148,6 +148,7 @@ function mount() {
   const view = render(
     <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
       <FramingTool
+        scanner={{ id: framingAction, ids: [framingAction], select: vi.fn() }}
         target={target}
         items={items}
         rawSourceKey="raw-session"

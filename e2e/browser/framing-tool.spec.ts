@@ -3449,6 +3449,60 @@ test("offline SDK framing ZIP scans the selected stream and releases the old pag
   expect(await scans()).toHaveLength(1);
 });
 
+test("removing the last frame parser preserves both drafts without scanning on restore", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 540 });
+  const { dialog } = await openTcpFrames(page);
+  const results = dialog.getByRole("region", {
+    name: en["workbench.framing.results"],
+  });
+  await expect(results).toBeVisible();
+  const delimiter = dialog.getByLabel(en["workbench.framing.delimiterHex"]);
+  const definition = dialog.getByLabel(en["workbench.fields.definition"]);
+  await delimiter.fill("0D0A");
+  const draft = JSON.stringify({
+    version: "1",
+    byteLength: 3,
+    fields: [
+      {
+        id: "voltage",
+        kind: "integer",
+        byteOffset: 1,
+        width: 1,
+        order: "big",
+        unit: "V",
+      },
+    ],
+  });
+  await definition.fill(draft);
+  const unavailable = dialog.getByText(en["workbench.framing.unavailable"]);
+  await page.evaluate(() => window.workbenchFixture.setFramingAvailable(false));
+  await expect(unavailable).toBeVisible();
+  await expect(delimiter).toBeDisabled();
+  await expect(delimiter).toHaveValue("0D0A");
+  await expect(definition).toBeFocused();
+  await unavailable.scrollIntoViewIfNeeded();
+  await dialog.screenshot({ path: info.outputPath("parser-withdrawn.png") });
+  await expect(results).toHaveCount(0);
+  await expect(definition).toHaveValue(draft);
+  await page.evaluate(() => window.workbenchFixture.setFramingAvailable(true));
+  await expect(unavailable).toHaveCount(0);
+  await expect(delimiter).toBeEnabled();
+  await expect(definition).toBeFocused();
+  await expect(delimiter).toHaveValue("0D0A");
+  await expect(definition).toHaveValue(draft);
+  await expect(results).toHaveCount(0);
+  expect(
+    await page.evaluate(
+      () =>
+        window.workbenchFixture.invocations.filter((item) =>
+          item.actionId.endsWith(".scan"),
+        ).length,
+    ),
+  ).toBe(1);
+});
+
 test("a frame range locates the exact cross-chunk receive bytes from the keyboard", async ({
   page,
 }) => {
