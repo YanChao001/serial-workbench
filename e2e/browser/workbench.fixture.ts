@@ -183,6 +183,7 @@ export type WorkbenchFixture = {
   lanCommands: LanAccessParams[];
   lanTakeovers: { target: Query["target"]; actorId: string }[];
   nextLanControlResult?: LanAccessResult;
+  lanStatus: () => LanAccessResult;
   setLanStatus: (status?: LanAccessResult) => void;
   changeBrowserAccess: (mode: "readOnly" | "operate" | null) => void;
   browserAccessRevision: () => string;
@@ -1668,6 +1669,7 @@ export async function seedWorkbenchFixture(
       browserTakeoverDecisions: [],
       lanCommands: [],
       lanTakeovers: [],
+      lanStatus: () => lanAccess,
       setLanStatus(status) {
         lanStatusFailed = !status;
         if (status) lanAccess = status;

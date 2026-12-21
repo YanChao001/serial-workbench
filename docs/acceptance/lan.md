@@ -235,7 +235,7 @@ cargo test --locked -p serial-workbench-host --test client_parity paired_browser
 
 共享方从设置进入「局域网共享」，按当前会话查看已保存的对端 ID、只读或操作权限及录制授权。核对 Host、会话和代次，排除旧会话与独立录制。名单按显式会话共享列出对端。在线人数按已连接的控制客户端身份去重，按当前有效权限分为只读和可操作。人数不代表订阅数或正在发送的人数。租约另按持有者和会话代次匹配，区分持有与收回中。
 
-运行 `pnpm test:ui e2e/browser/lan-access.spec.ts --grep "LAN session permissions|desktop LAN sharing manages|LAN sharing rejects"`。分别配对观察者和操作方，直接编辑操作方并降为只读。检查切换对端不沿用录制草稿、列表不展示指纹。
+运行 `pnpm test:ui e2e/browser/lan-access.spec.ts --grep "LAN session permissions|desktop LAN sharing manages|LAN sharing rejects|two sharing windows"`。分别配对观察者和操作方，直接编辑操作方并降为只读。检查切换对端不沿用录制草稿、列表不展示指纹。按住 Enter，用 Tab 切到配对、保存、解除配对或启停监听按钮。重复按键不能提交变更，松开再按只能提交一次。
 
 **两窗口编辑。** 窗口 A 准备授予操作权，B 先取消录制、解除配对或抢先完成首次配对。A 保存时应提示变更、清空旧选择，焦点回到配对信息框。编辑中启停监听也不能让旧选择继承新版本。同一对端解除后重新配对，即使修订号相同，A 也不能解除新配对。重新选择时应显示最新权限。
 
@@ -294,7 +294,9 @@ S12 软件用例运行 `cargo test --locked -p serial-workbench-host --lib stopp
 
 桌面 LAN 界面用 `pnpm test:ui e2e/browser/lan-access.spec.ts --workers=1` 验证设置中的配对、监听、授权与撤销，以及工作台的连接重试、收发显示、草稿和设置归属。真实 TCP、授权及收发由桌面桥和 LAN 用例验证。
 
-Windows 原生用例复用桌面 CI 的同源构建，在隔离桌面运行 `pnpm test:e2e --interactive --skip-build --lan`。运行器持有两份 Host 和配置，依次启动 B 和 A 的桌面。B 在设置中共享已打开的串口，接管实际转发的一个 MCP 客户端，验证其他客户端和 B 本机继续收发。A 从工作台连接并打开同一会话，通过桌面收发，跟随命名 MCP 客户端的参数动作，再回到本机 Host。收据、截图、进程日志和构建信息保存在 `artifacts/e2e/lan-desktop-*`。全量四目标 CI 的 Windows 原生作业执行该用例。物理机和实际 USB 串口按 M6 矩阵验收。
+受控双页用例 `two sharing windows` 在两个页面间同步 Host 快照，保留各自表单。先在副页降为只读，再用同一对端重新配对。主页的旧保存和旧解除都应被拒绝。
+
+Windows 原生用例复用桌面 CI 的同源构建，在隔离桌面运行 `pnpm test:e2e --interactive --skip-build --lan`。运行器持有两份 Host 和配置，依次启动 B 和 A 的桌面。B 在启用监听前用两个窗口复验上述冲突，通过 CLI 核对配对标识、修订和共享范围。检查 `lan-owner/receipt.json` 中的 `staleSaveRejected` 和 `staleUnpairRejected`。B 重新授予操作权后共享已打开的串口，接管实际转发的一个 MCP 客户端，验证其他客户端和 B 本机继续收发。A 从工作台连接并打开同一会话，通过桌面收发，跟随命名 MCP 客户端的参数动作，再回到本机 Host。收据、截图、进程日志和构建信息保存在 `artifacts/e2e/lan-desktop-*`。全量四目标 CI 的 Windows 原生作业执行该用例。物理机和实际 USB 串口按 M6 矩阵验收。
 
 候选 `a34739fa` 的 Windows x64 原生双 Host 收据已核对。A 与 B 指向同一 B 端会话。B 接管时只移除选中客户端的写权，读取权限和 B 的回显继续有效。A 从桌面收发，保留本机草稿并跟随 MCP 的参数操作到 19200 波特，B 的会话保持打开。两端进程退出记录与启动进程一致。 [Windows 原生收据与截图](https://github.com/YanChao001/serial-workbench/actions/runs/47229809655/artifacts/15787246801)
 

@@ -3,7 +3,7 @@ import { $, browser } from "@wdio/globals";
 import { Key } from "webdriverio";
 import { pairingCode, pairingMode } from "../browser-takeover-locators.ts";
 import { openDeepLink } from "../helpers.mjs";
-import { documentFocused, nativeValue } from "../settings.mjs";
+import { activateWindow } from "../settings.mjs";
 import { byText, click, dialogButton } from "./reference-plugin.mjs";
 
 export const configureBrowser = () =>
@@ -47,11 +47,6 @@ export async function checkPairingRevision(main, secondary) {
       "*[@role='alert']",
       "Browser access changed. Review the current access level before trying again.",
     );
-  async function activate(handle, label) {
-    await browser.switchToWindow(handle);
-    await nativeValue("plugin:window|set_focus", { label });
-    await browser.waitUntil(documentFocused);
-  }
   async function verifyRefresh(current) {
     await changed().waitForDisplayed();
     await status(current).waitForDisplayed();
@@ -60,14 +55,14 @@ export async function checkPairingRevision(main, secondary) {
     assert.equal(await $(pairingMode).getText(), "View only");
   }
 
-  await activate(main, "main");
+  await activateWindow(main, "main");
   await openDeepLink("/settings?focus=browserAccess");
   await click(configureBrowser());
   await status("Browser access is off.").waitForDisplayed();
   await generateOperatingCode();
   await $(pairingCode).waitForDisplayed();
 
-  await activate(secondary, "secondary");
+  await activateWindow(secondary, "secondary");
   await click(configureBrowser());
   await status("Current access: View and operate").waitForDisplayed();
   await click($(pairingMode));
@@ -76,7 +71,7 @@ export async function checkPairingRevision(main, secondary) {
   await $(pairingCode).waitForDisplayed();
   await status("Current access: View only").waitForDisplayed();
 
-  await activate(main, "main");
+  await activateWindow(main, "main");
   await verifyRefresh("Current access: View only");
   await click(dialogButton("Turn off browser access"));
   await status("Browser access is off.").waitForDisplayed();
@@ -84,7 +79,7 @@ export async function checkPairingRevision(main, secondary) {
   await $("[role=dialog]").waitForExist({ reverse: true });
   await openDeepLink("/");
 
-  await activate(secondary, "secondary");
+  await activateWindow(secondary, "secondary");
   await verifyRefresh("Browser access is off.");
   await browser.keys(Key.Escape);
   await $("[role=dialog]").waitForExist({ reverse: true });

@@ -9,6 +9,7 @@ import type {
   ObjectRef,
   Target,
 } from "@serial-workbench/contracts";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import { WorkbenchNotice } from "@/features/workbench/workbench-notice";
 import { SettingRow } from "@/components/setting-row";
 import { Button } from "@/components/ui/button";
@@ -668,6 +669,7 @@ function LanAccessRow({
                     <Button
                       variant="outline"
                       disabled={pending}
+                      onKeyDown={guardActionEnter}
                       onClick={() =>
                         void apply((instance) =>
                           hostLanAccess(instance, { kind: "disable" }),
@@ -693,6 +695,7 @@ function LanAccessRow({
                       />
                       <Button
                         disabled={pending || !address.trim()}
+                        onKeyDown={guardActionEnter}
                         onClick={() =>
                           void apply((instance) =>
                             hostLanAccess(instance, {
@@ -904,7 +907,10 @@ function LanAccessRow({
                         {t("lanRecording.versionChanged")}
                       </p>
                     ) : null}
-                    <div className="flex flex-wrap gap-2">
+                    <div
+                      className="flex flex-wrap gap-2"
+                      onKeyDown={guardActionEnter}
+                    >
                       {(!pairing || changed) && (
                         <Button
                           disabled={pending || staleRecordingChoice}

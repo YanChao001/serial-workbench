@@ -10,6 +10,7 @@ import {
   validateObjectRef,
   validateReplayReadResult,
 } from "../../packages/contracts/src/generated/validators.mjs";
+import { repeatEnterAfterTab } from "./keyboard";
 import { defaults } from "./json-fixtures";
 import { session } from "../../src/features/workbench/test-fixtures";
 import { en } from "../../src/i18n/en";
@@ -513,6 +514,94 @@ test("LAN session permissions separate observers and operators and respect unpai
   expect(await saved()).toHaveLength(3);
 });
 
+test("two sharing windows retire an editable grant and a replaced pairing", async ({
+  page,
+  context,
+}) => {
+  const owner = await context.newPage();
+  for (const view of [page, owner]) {
+    await seedWorkbenchFixture(view, {
+      language: "en",
+      existingSessionEpoch: "1",
+    });
+    await view.goto("./#/settings?focus=lanAccess");
+  }
+  const panel = (view: Page) =>
+    view.getByRole("dialog", { name: "LAN sharing" });
+  const button = (view: Page, name: string) =>
+    panel(view).getByRole("button", { name, exact: true });
+  const input = (view: Page) => panel(view).getByLabel(en["lanAccess.peer"]);
+  const permission = (view: Page) =>
+    panel(view).getByRole("combobox", { name: "Virtual serial" });
+  const read = (view: Page) =>
+    view.evaluate(() => window.workbenchFixture.lanStatus());
+  async function syncHost() {
+    // 只更新受控 Host 的状态，旧窗口的表单必须保留用户编辑时的版本。
+    const latest = await read(owner);
+    await page.evaluate(
+      (status) => window.workbenchFixture.setLanStatus(status),
+      latest,
+    );
+    return latest;
+  }
+  async function pair(choice: string) {
+    await input(owner).fill(JSON.stringify(sharedPeer));
+    await permission(owner).click();
+    await owner.getByRole("option", { name: choice, exact: true }).click();
+    await button(owner, "Trust and pair").click();
+    await expect(button(owner, "Unpair")).toBeEnabled();
+  }
+  async function rejectStale(action: string) {
+    const latest = await syncHost();
+    await button(page, action).click();
+    await expect(input(page)).toBeFocused();
+    await expect(input(page)).toHaveValue("");
+    await expect(
+      page.getByText(en["lanAccess.pairingChanged"], { exact: true }),
+    ).toBeVisible();
+    expect(await read(page)).toEqual(latest);
+    await button(page, "Edit permissions for " + sharedPeer.hostId).click();
+    await expect(permission(page)).toHaveText("View only");
+    await expect(button(page, "Save sharing")).toHaveCount(0);
+  }
+  await owner.getByRole("button", { name: "Manage sharing" }).click();
+  await pair("View and operate");
+  const initial = await syncHost();
+  await page.getByRole("button", { name: "Manage sharing" }).click();
+  await button(page, "Edit permissions for " + sharedPeer.hostId).click();
+  await panel(page)
+    .getByRole("checkbox", { name: "Allow recording for Virtual serial" })
+    .click();
+  await permission(owner).click();
+  await owner.getByRole("option", { name: "View only", exact: true }).click();
+  await button(owner, "Save sharing").click();
+  await expect(button(owner, "Save sharing")).toHaveCount(0);
+  const reduced = await read(owner);
+  expect(reduced.peers[0]?.version.pairingId).toBe(
+    initial.peers[0]?.version.pairingId,
+  );
+  expect(reduced.peers[0]?.version.revision).not.toBe(
+    initial.peers[0]?.version.revision,
+  );
+  await rejectStale("Save sharing");
+  await button(owner, "Unpair").click();
+  await pair("View only");
+  const renewed = await read(owner);
+  expect(renewed.peers[0]?.version.pairingId).not.toBe(
+    reduced.peers[0]?.version.pairingId,
+  );
+  await rejectStale("Unpair");
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.lanCommands.filter(
+        ({ kind }) => kind !== "status",
+      ),
+    ),
+  ).toEqual([
+    { kind: "unpair", peer: sharedPeer, expected: reduced.peers[0]?.version },
+  ]);
+});
+
 test("desktop LAN sharing manages a peer without showing fingerprints", async ({
   page,
 }, info) => {
@@ -586,7 +675,23 @@ test("desktop LAN sharing manages a peer without showing fingerprints", async ({
   });
   await archive.click();
   await page.getByRole("option", { name: "View only · Version 2" }).click();
-  await panel.getByRole("button", { name: "Trust and pair" }).click();
+  async function confirmSharing(name: string) {
+    const button = panel.getByRole("button", { name, exact: true });
+    const changes = () =>
+      page.evaluate(
+        () =>
+          window.workbenchFixture.lanCommands.filter(
+            ({ kind }) => kind !== "status",
+          ).length,
+      );
+    const before = await changes();
+    await repeatEnterAfterTab(page, panel, button);
+    expect(await changes(), name).toBe(before);
+    await expect(button).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect.poll(changes).toBe(before + 1);
+  }
+  await confirmSharing("Trust and pair");
   await expect(panel.getByText("Paired with this computer")).toBeVisible();
   await expect(
     panel.getByLabel("Paste the other computer’s pairing information"),
@@ -630,13 +735,13 @@ test("desktop LAN sharing manages a peer without showing fingerprints", async ({
       ],
     });
   await panel.getByLabel("Local listen address").fill("127.0.0.1:8022");
-  await panel.getByRole("button", { name: "Allow LAN connections" }).click();
+  await confirmSharing("Allow LAN connections");
   await expect(panel.getByText("Listening on 127.0.0.1:8022")).toBeVisible();
   await expect(panel.getByText(peer.fingerprint)).toHaveCount(0);
   await expect(panel.getByText("a".repeat(64))).toHaveCount(0);
   await page.screenshot({ path: info.outputPath("desktop-lan-sharing.png") });
   await allowRecording.click();
-  await panel.getByRole("button", { name: "Save sharing" }).click();
+  await confirmSharing("Save sharing");
   await expect
     .poll(() =>
       page.evaluate(() => {
@@ -657,7 +762,7 @@ test("desktop LAN sharing manages a peer without showing fingerprints", async ({
   await expect(allowRecording).not.toBeChecked();
   await archive.click();
   await page.getByRole("option", { name: "Do not share" }).click();
-  await panel.getByRole("button", { name: "Save sharing" }).click();
+  await confirmSharing("Save sharing");
   await expect
     .poll(() =>
       page.evaluate(() => {
@@ -668,9 +773,9 @@ test("desktop LAN sharing manages a peer without showing fingerprints", async ({
       }),
     )
     .toEqual(["session"]);
-  await panel.getByRole("button", { name: "Stop listening" }).click();
+  await confirmSharing("Stop listening");
   await expect(panel.getByRole("button", { name: "Unpair" })).toBeEnabled();
-  await panel.getByRole("button", { name: "Unpair" }).click();
+  await confirmSharing("Unpair");
   const pairingInput = panel.getByLabel(
     "Paste the other computer’s pairing information",
   );

@@ -12,6 +12,12 @@ export async function nativeValue(command, args, onFailure) {
 
 export const documentFocused = () => browser.execute(() => document.hasFocus());
 
+export async function activateWindow(handle, label) {
+  await browser.switchToWindow(handle);
+  await nativeValue("plugin:window|set_focus", { label });
+  await browser.waitUntil(documentFocused);
+}
+
 export async function focusMainWindow() {
   await nativeValue("plugin:window|set_focus", { label: "main" });
   await browser.waitUntil(documentFocused, {
