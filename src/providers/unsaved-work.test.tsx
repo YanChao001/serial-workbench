@@ -476,6 +476,15 @@ describe("unsaved work lifecycle", () => {
     await waitFor(() => expect(result).toHaveBeenCalledWith(false));
     fireEvent.click(screen.getByRole("button", { name: "Close tool" }));
     expect(screen.getByRole("dialog")).toHaveTextContent("Editor draft");
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    cancel.focus();
+    fireEvent.keyDown(cancel, { key: "Escape", repeat: true });
+    fireEvent.keyDown(cancel, { key: "Escape", isComposing: true });
+    expect(screen.getByRole("dialog")).toHaveTextContent("Editor draft");
+    expect(result).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(cancel, { key: "Escape" });
+    await waitFor(() => expect(result).toHaveBeenCalledTimes(2));
+    expect(result).toHaveBeenLastCalledWith(false);
   });
   it("waits for scoped discard and keeps a new edit registered during save", async () => {
     const saving = deferred();

@@ -4,6 +4,7 @@ import type {
   BrowserAccessState,
 } from "@serial-workbench/contracts";
 import { WorkbenchNotice } from "@/features/workbench/workbench-notice";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import { SettingRow } from "@/components/setting-row";
 import { ExternalLink } from "@/components/external-link";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -306,9 +307,7 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
           </section>
           <div
             className="grid min-w-0 gap-2 border-t pt-3 @min-[20rem]:flex @min-[20rem]:flex-wrap @min-[20rem]:justify-end"
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && event.repeat) event.preventDefault();
-            }}
+            onKeyDown={guardActionEnter}
           >
             {canRevoke && (
               <Button

@@ -22,7 +22,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { guardActionEnter } from "@/commands/guard-action-enter";
+import { confirmationKeys } from "@/commands/confirmation-keys";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/providers/i18n";
 import { HostContext } from "./host-context";
@@ -503,7 +503,7 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
       >
         <DialogContent
           className="min-w-0 sm:max-w-xl"
-          onKeyDown={guardActionEnter}
+          {...confirmationKeys(busy, () => void answer("cancel"))}
           data-lifecycle-request={
             request?.kind === "native" ? request.value.id : undefined
           }
@@ -516,9 +516,6 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
                   ? "saving"
                   : "prompt"
           }
-          onEscapeKeyDown={(event) => {
-            if (busy) event.preventDefault();
-          }}
           onInteractOutside={(event) => event.preventDefault()}
         >
           <DialogHeader>

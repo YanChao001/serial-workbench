@@ -392,7 +392,8 @@ test("desktop shows the exact port and MCP client before approving a browser tak
   });
   const approve = notice.getByRole("button", { name: "Confirm takeover" });
   const decline = notice.getByRole("button", { name: "Decline" });
-  await approve.press("Enter");
+  await approve.focus();
+  await page.keyboard.down("Enter");
   await expect(notice.getByRole("status")).toHaveText(
     "Waiting for the desktop decision to finish…",
   );
@@ -403,6 +404,8 @@ test("desktop shows the exact port and MCP client before approving a browser tak
   );
   await expect(notice.getByRole("alert")).toBeVisible();
   await expect(approve).toBeFocused();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
   expect(
     await page.evaluate(() => window.workbenchFixture.browserTakeoverDecisions),
   ).toEqual([]);
@@ -442,7 +445,16 @@ test("a takeover with an unavailable port only offers decline", async ({
   await expect(
     notice.getByRole("button", { name: "Confirm takeover" }),
   ).toBeDisabled();
-  await notice.getByRole("button", { name: "Decline" }).click();
+  const decline = notice.getByRole("button", { name: "Decline" });
+  await notice.focus();
+  await page.keyboard.down("Enter");
+  await decline.focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  expect(
+    await page.evaluate(() => window.workbenchFixture.browserTakeoverDecisions),
+  ).toEqual([]);
+  await decline.press("Space");
   await expect
     .poll(() =>
       page.evaluate(() => window.workbenchFixture.browserTakeoverDecisions),

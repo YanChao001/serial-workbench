@@ -23,7 +23,7 @@
 
 **Modbus 键盘防误发（UX-02）。** 用 [framing-tool.spec.ts](../../e2e/browser/framing-tool.spec.ts) 在受控会话中按住 Enter，按 Tab 切到读取、轮询、写入、主站超时与迟到窗口、发送或从站启动控件。重复键不能新增调用。松开再按，核对 FC16 仅写一次，仪表等独立 FC03 读回后更新。主站仅提交一次事务，TCP、RTU、ASCII 从站各启动一次并能停止。
 
-**确认与取消（UX-02）。** 用 [插件连接](../../e2e/browser/plugin-transport.spec.ts) 的 `plugin connection sends only valid JSON` 模拟连接失败。按住回车重试，按 Esc 后从取消切到丢弃。重复回车不能丢弃草稿，按 Esc 返回后 JSON 不变，连接请求没有增加。再次关闭并主动丢弃，焦点回到连接入口。[下载与重启确认](./release.md#更新与安装确认)也要松开回车再按。
+**确认与取消（UX-02）。** 用 [插件连接](../../e2e/browser/plugin-transport.spec.ts) 的 `plugin connection sends only valid JSON` 模拟连接失败。按住回车重试，按 Esc 后从取消切到丢弃。重复回车不能丢弃草稿。长按 Esc 或输入法组字时不得跳过确认。重新按一次 Esc，返回后 JSON 不变，连接请求没有增加。再次关闭并主动丢弃，焦点回到连接入口。[下载与重启确认](./release.md#更新与安装确认)也要松开回车再按。
 
 **设置保存失败。** 用 `update-notes.spec.ts` 的 `unsaved startup` 模拟写入失败。全局通知只播报一次，设置页不重复公告。通知消失后聚焦「重试」仍能读到失败原因。按住 Enter 重试，等待时焦点保留，再次失败后长按不得触发新请求。松开再按，保存成功后焦点交给设置搜索。等待期间主动移开焦点则不抢回。遇到未来格式只提供说明，不允许重试覆盖。实际语音在平台读屏矩阵复验。
 

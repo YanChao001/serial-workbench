@@ -227,6 +227,60 @@ test("LAN session permissions take over and restore only the selected client", a
   });
 });
 
+for (const action of ["takeover", "restore"] as const) {
+  test(`LAN session permissions require a fresh Enter to confirm ${action}`, async ({
+    page,
+  }) => {
+    const restore = action === "restore";
+    const { selected, commands, nextResult } = await openLanClients(
+      page,
+      restore ? "71" : undefined,
+    );
+    const start = selected.getByRole("button", {
+      name: restore ? "Restore access" : "Take over",
+      exact: true,
+    });
+    const confirm = selected.getByRole("button", {
+      name: restore ? "Confirm restore" : "Confirm takeover",
+      exact: true,
+    });
+    await start.focus();
+    await page.keyboard.down("Enter");
+    await expect(confirm).toBeFocused();
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    expect(await commands()).toEqual({ takeovers: [], changes: [] });
+    await expect(confirm).toBeFocused();
+    await nextResult(lanClientStatus(restore ? undefined : "71"));
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByText(
+        en[restore ? "lanAccess.restoreDone" : "lanAccess.takeoverDone"],
+        { exact: true },
+      ),
+    ).toBeVisible();
+    expect(await commands()).toEqual(
+      restore
+        ? {
+            takeovers: [],
+            changes: [
+              {
+                kind: "restoreWrite",
+                peer: sharedPeer,
+                target: sharedTarget,
+                actorId: "member-b",
+                revision: "71",
+              },
+            ],
+          }
+        : {
+            takeovers: [{ target: sharedTarget, actorId: "member-b" }],
+            changes: [],
+          },
+    );
+  });
+}
+
 test("LAN session permissions never report success after a failed takeover", async ({
   page,
 }) => {
@@ -553,6 +607,41 @@ test("desktop LAN sharing manages a peer without showing fingerprints", async ({
   await expect(manage).toBeFocused();
 });
 
+test("LAN connection accepts Escape as soon as the invitation receives focus", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {});
+  await page.goto("./#/");
+  const menu = page.getByRole("button", { name: "Workspace menu" });
+  await menu.click();
+  await page.evaluate(() => {
+    document.addEventListener("focusin", function dismiss(event) {
+      const input = event.target;
+      if (!(input instanceof HTMLInputElement) || input.type !== "password")
+        return;
+      document.removeEventListener("focusin", dismiss);
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Escape",
+          code: "Escape",
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      document.documentElement.dataset.dismissedInvitation = "true";
+    });
+  });
+  await page.getByRole("menuitem", { name: "LAN connection" }).click();
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-dismissed-invitation",
+    "true",
+  );
+  await expect(
+    page.getByRole("dialog", { name: "LAN connection" }),
+  ).toBeHidden();
+  await expect(menu).toBeFocused();
+});
+
 test("workbench commands follow the shared Host connection while the palette is open", async ({
   page,
 }) => {
@@ -589,6 +678,20 @@ test("workbench commands follow the shared Host connection while the palette is 
       connection.evaluate((dialog) => dialog.contains(document.activeElement)),
     )
     .toBe(true);
+  await connection.evaluate((dialog) => {
+    for (const state of [{ repeat: true }, { isComposing: true }]) {
+      dialog.ownerDocument.activeElement?.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Escape",
+          code: "Escape",
+          bubbles: true,
+          cancelable: true,
+          ...state,
+        }),
+      );
+    }
+  });
+  await expect(connection).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(connection).toBeHidden();
   await expect(menu).toBeFocused();

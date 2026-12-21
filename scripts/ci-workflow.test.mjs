@@ -2015,7 +2015,10 @@ test("connection preflight checks reconnect identity and serializes components o
     "USB DFU cancels on a narrow",
   ])
     assert.ok(step.includes(name), name);
-  assert.ok(step.includes("65 passed "));
+  assert.ok(step.includes("68 passed "));
+  assert.ok(step.includes("e2e/browser/lan-access.spec.ts"));
+  assert.ok(step.includes("LAN session permissions require a fresh Enter"));
+  assert.ok(step.includes("LAN connection accepts Escape"));
   assert.ok(step.includes("held send shortcut keeps"));
   assert.ok(step.includes("e2e/browser/browser-access.spec.ts"));
   assert.ok(step.includes("SWB_TEST_ACCESS_BROWSER_OUTPUT="));

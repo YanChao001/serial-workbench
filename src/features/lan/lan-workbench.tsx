@@ -11,6 +11,7 @@ import {
 } from "react";
 import type { LanRoute } from "@serial-workbench/contracts";
 import { HostRequestError } from "@serial-workbench/host-client";
+import { confirmationKeys } from "@/commands/confirmation-keys";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -241,6 +242,7 @@ function LanConnectionDialog({
       }}
     >
       <DialogContent
+        {...confirmationKeys(pending, onClose)}
         onCloseAutoFocus={(event) => {
           if (returnFocus?.isConnected) {
             event.preventDefault();
