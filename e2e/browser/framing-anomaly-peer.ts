@@ -53,12 +53,16 @@ export async function readAnomalyPeer(): Promise<Buffer> {
   }
 }
 
-export async function scanAnomalyFrames(events: RawEvent[], actionId: string) {
+export async function scanAnomalyFrames(
+  events: RawEvent[],
+  actionId: string,
+  registerParser = register,
+) {
   const first = events[0]!;
   const { hostId, sessionId, sessionEpoch, instanceEpoch } = first;
   const nextEventSeq = String(BigInt(events.at(-1)!.eventSeq) + 1n);
   return runReadOnlyHandler(
-    register,
+    registerParser,
     "parsers",
     {
       instanceEpoch,

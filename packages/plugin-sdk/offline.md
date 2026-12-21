@@ -21,6 +21,19 @@ node scripts/build-sdk-plugin.mjs examples/lab.demo.voltage voltage.zip
 
 暂停跟随后移动游标，核对电压与原始字节范围。更改采样范围会启动新任务。提供桌面导出的包按当前范围重新采样。
 
+## 试用自建分帧器
+
+```sh
+node scripts/create-sdk-plugin.mjs framing lab.demo.frames "Lab Frames"
+node scripts/build-sdk-plugin.mjs examples/lab.demo.frames frames.zip
+```
+
+1. 按上文安装、核对并启用插件。打开 Virtual Echo，行尾选 LF，分别发送 `A` 和 `B`。
+2. 打开「协议分帧」，在「分帧解析器」中选择 `lab.demo.frames.scan`。使用已接收范围，选择分隔符并填入 `0A`。扫描后应能找到 `41 0A` 和 `42 0A` 两帧。
+3. 切换解析器后，原分隔符保留，重新扫描才会产生新结果。自建动作撤下后须重新选择。
+
+若没有出现选项，检查当前会话的读取权限、后台登记的动作 ID 和清单。自建动作 ID 要以 `.scan` 结尾，并保留模板的输入输出结构、会话目标、执行位置和只读权限。
+
 ## 试用自建 BLE 串口
 
 ```sh

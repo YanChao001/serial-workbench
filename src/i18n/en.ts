@@ -3601,6 +3601,8 @@ export const en = {
   "workbench.framing.unavailable":
     "The current session has no available framing parser. Check the plugin and its permissions.",
   "workbench.framing.openPlugins": "Open plugins",
+  "workbench.framing.scanner": "Frame parser",
+  "workbench.framing.chooseScanner": "Choose a frame parser",
   "workbench.framing.source": "Receive range",
   "workbench.framing.start": "First event",
   "workbench.framing.end": "Stop before event",

@@ -65,3 +65,12 @@ export function buildOfflineBle() {
     }),
   );
 }
+
+export function buildOfflineFraming() {
+  return withOfflinePlugin(
+    "framing",
+    "lab.demo.frames",
+    "Lab Frames",
+    ({ manifest, register }) => ({ manifest, register }),
+  );
+}

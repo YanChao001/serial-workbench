@@ -102,10 +102,19 @@ function mount(options: {
   onRevealSource?: ChartSourceReveal;
   onReport?: () => void;
 }) {
-  const panel = (rawSourceKey?: string, items = options.items ?? []) => (
+  const panel = (
+    rawSourceKey?: string,
+    items = options.items ?? [],
+    id = framingAction,
+  ) => (
     <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
       <Toaster />
       <FramingTool
+        scanner={{
+          id,
+          ids: [framingAction, "lab.demo.frames.scan"],
+          select: vi.fn(),
+        }}
         target={target}
         items={items}
         onRevealSource={options.onRevealSource}
@@ -129,6 +138,8 @@ function mount(options: {
   });
   return {
     ...view,
+    changeScanner: (id: string) =>
+      view.rerender(panel(options.rawSourceKey, options.items, id)),
     switchSource: (key?: string, items?: StreamItem[]) =>
       view.rerender(panel(key, items)),
   };
@@ -433,4 +444,44 @@ it("rejects overlapping frames and a cursor before the last frame end", () => {
       params,
     ),
   ).toThrow("Invalid framing result");
+});
+
+it("drops the revoked parser page and refuses a result from another scanner", async () => {
+  const readFile = vi
+    .fn<HostContextValue["readFile"]>()
+    .mockResolvedValue(firstPage());
+  const invoke = vi
+    .fn<HostContextValue["invoke"]>()
+    .mockImplementation(async (request) => ({
+      ...accepted,
+      actionId: request.actionId,
+    }));
+  const view = mount({ readFile, invoke });
+  const scan = screen.getByRole("button", { name: "Scan frames" });
+  fireEvent.click(scan);
+  await screen.findByRole("button", { name: "Next frames" });
+  view.changeScanner("");
+  expect(scan).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "Next frames" })).toBeNull();
+  view.changeScanner("lab.demo.frames.scan");
+  fireEvent.click(scan);
+  await waitFor(() => expect(invoke).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(scan).toBeEnabled());
+  expect(screen.queryByRole("region", { name: "Frame results" })).toBeNull();
+  expect(invoke.mock.calls.at(-1)?.[0].actionId).toBe("lab.demo.frames.scan");
+  expect(readFile).toHaveBeenCalledOnce();
+});
+
+it("rejects admission for the reference action when a custom scanner was selected", async () => {
+  const waitForOperation = vi.fn<HostContextValue["waitForOperation"]>();
+  const invoke = vi
+    .fn<HostContextValue["invoke"]>()
+    .mockResolvedValue(accepted);
+  const view = mount({ waitForOperation, invoke });
+  view.changeScanner("lab.demo.frames.scan");
+  const scan = screen.getByRole("button", { name: "Scan frames" });
+  fireEvent.click(scan);
+  await waitFor(() => expect(invoke).toHaveBeenCalledOnce());
+  await waitFor(() => expect(scan).toBeEnabled());
+  expect(waitForOperation).not.toHaveBeenCalled();
 });

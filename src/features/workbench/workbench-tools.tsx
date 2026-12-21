@@ -82,7 +82,6 @@ import { ProtocolFieldsTool } from "./protocol-fields-tool";
 import {
   frameCodecsFor,
   protocolLearningActionFor,
-  supportsFraming,
   supportsModbusSlave,
 } from "./framing-action";
 import {
@@ -1347,7 +1346,7 @@ export function WorkbenchTools({
             waitForOperation: host.waitForOperation,
           }
         : undefined;
-    if (!supportsFraming(catalog))
+    if (!context.framingScanner?.ids.length)
       return (
         <div className="space-y-2">
           <p>{t("workbench.framing.unavailable")}</p>
@@ -1369,6 +1368,7 @@ export function WorkbenchTools({
       <FramingTool
         {...draftProps}
         key={key}
+        scanner={context.framingScanner}
         codecs={frameCodecsFor(catalog)}
         onReport={context.framingSummary?.publish}
         scriptFrame={context.framingSummary?.value?.scriptFrame}
