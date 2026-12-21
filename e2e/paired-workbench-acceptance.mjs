@@ -11,20 +11,32 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileSha256 } from "../scripts/artifact-lib.mjs";
+import {
+  readInstalledPairing,
+  programDigests,
+} from "../scripts/installed-pairing.mjs";
 import { readHostCandidate } from "../scripts/ci-host-evidence.mjs";
 import { readE2EBuildReceipt, root } from "./build.mjs";
 import { spawnOwned, stopOwned, waitOwned } from "./process.mjs";
 
 const [target, outputArg, mode, ...extra] = process.argv.slice(2);
+const installed = mode === "--installed";
 assert.ok(
   target &&
     outputArg &&
-    (mode === undefined || mode === "--verify-native") &&
-    extra.length === 0,
-  "Usage: node e2e/paired-workbench-acceptance.mjs <native Rust target> <evidence directory> [--verify-native]",
+    (installed
+      ? extra.length === 3
+      : (mode === undefined || mode === "--verify-native") &&
+        extra.length === 0),
+  "Usage: node e2e/paired-workbench-acceptance.mjs <native Rust target> <evidence directory> [--verify-native | --installed <resources> <installer> <desktop-notices.json>]",
 );
 const source = readHostCandidate({ root });
-const build = readE2EBuildReceipt(root, { withNodeRuntime: true });
+const [resources, installer, notices] = extra;
+const readInstallation = () =>
+  readInstalledPairing({ resources, installer, notices, target, source });
+const build = installed
+  ? readInstallation()
+  : readE2EBuildReceipt(root, { withNodeRuntime: true });
 const nativeTarget = execFileSync("rustc", ["-vV"], { encoding: "utf8" }).match(
   /^host: ([\w-]+)\r?$/m,
 )?.[1];
@@ -35,7 +47,7 @@ assert.equal(process.arch, target.startsWith("aarch64-") ? "arm64" : "x64");
 const components = Object.fromEntries(
   build.components.map((component) => [component.name, component]),
 );
-const assets = join(root, "dist");
+const assets = installed ? build.assets : join(root, "dist");
 const output = resolve(outputArg);
 const paired = join(output, "paired");
 const pairedReceiptPath = join(paired, "receipt.json");
@@ -46,10 +58,7 @@ function writeEvidence(name, value) {
   });
 }
 
-const componentDigests = build.components.map(({ name, sha256 }) => ({
-  name,
-  sha256,
-}));
+const componentDigests = programDigests(build.components);
 
 function verifyColors(colors) {
   assert.equal(BigInt(colors.revision), BigInt(colors.previous) + 1n);
@@ -69,6 +78,11 @@ function verifyNativeReceipt() {
   );
   const pairedCandidate = JSON.parse(
     readFileSync(join(output, "candidate.json"), "utf8"),
+  );
+  assert.equal(
+    pairedCandidate.installation,
+    undefined,
+    "native verification requires an E2E build",
   );
   assert.equal(pairedCandidate.candidate, source.candidate);
   assert.equal(pairedCandidate.buildSource, build.source);
@@ -262,16 +276,27 @@ assert.equal(
   workbenchAssetsSha256,
 );
 
+if (installed)
+  assert.deepEqual(
+    readInstallation(),
+    build,
+    "installation changed during pairing",
+  );
+
 writeEvidence("candidate.json", {
   ...source,
   target,
   architecture: process.arch,
-  buildSource: build.source,
-  desktopSha256: build.sha256,
   components: componentDigests,
-  nodeRuntimeSha256: createHash("sha256")
-    .update(JSON.stringify(build.nodeRuntime))
-    .digest("hex"),
+  ...(installed
+    ? { installation: build.installation }
+    : {
+        buildSource: build.source,
+        desktopSha256: build.sha256,
+        nodeRuntimeSha256: createHash("sha256")
+          .update(JSON.stringify(build.nodeRuntime))
+          .digest("hex"),
+      }),
   workbenchAssetsSha256,
   pairedReceiptSha256: fileSha256(pairedReceiptPath),
 });

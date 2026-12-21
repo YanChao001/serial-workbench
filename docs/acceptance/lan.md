@@ -179,7 +179,9 @@ Windows 托管原生作业复用同一 E2E 构建，准备 Chromium headless she
 
 浏览器与 HTTP 验收先解析系统临时目录的真实路径再建隔离 profile，沿用原生桌面验收的做法。macOS 的 `/var` 别名由此在启动前解析，与 Host 逐级检查私有目录的规则一致。启动失败收据保留阶段、退出状态和允许公开的错误码。
 
-用 `node e2e/paired-workbench-acceptance.mjs <当前 Rust 目标> <新证据目录>` 验证同源 E2E 构建。验收绑定 Git 提交、原生目标、Host、CLI、MCP、固定 Node 和实际服务的浏览器资源。无头浏览器保持工作台页面打开，由 CLI 更新共享设置。分别核对在线更新和断开期间更新，恢复 Control 和 Raw 后核对原 Host、原授权身份、会话代次及 Virtual Echo。专项要求 MCP 跟随、暂停、编辑保护与接管断开清理都有成功回执。
+配对页先按浏览器语言显示，连接后改用 Host 的共享设置。主窗口用英文环境输入配对码，另开中文环境复用旧码应被拒绝。
+
+[安装版配对](./release.md#安装版配对)使用 `--installed` 和安装材料。用 `node e2e/paired-workbench-acceptance.mjs <当前 Rust 目标> <新证据目录>` 验证同源 E2E 构建。验收绑定 Git 提交、原生目标、Host、CLI、MCP、固定 Node 和实际服务的浏览器资源。无头浏览器保持工作台页面打开，由 CLI 更新共享设置。分别核对在线更新和断开期间更新，恢复 Control 和 Raw 后核对原 Host、原授权身份、会话代次及 Virtual Echo。专项要求 MCP 跟随、暂停、编辑保护与接管断开清理都有成功回执。
 
 Windows 原生作业在同一份构建上运行桌面配对及撤权，再用相同命令附加 `--verify-native` 复核原生收据。取证归档保留摘要、明确的断言结果和脱敏诊断。一次性码、重连凭据与测试配置目录只用于隔离运行。
 

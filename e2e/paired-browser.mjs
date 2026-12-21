@@ -430,6 +430,7 @@ try {
   browser = await chromium.launch({ headless: true });
   // 单页快捷入口会在关闭首个页面时连同弹出的次窗一起关闭。
   const pairedContext = await browser.newContext({
+    locale: "en-US",
     viewport: { width: 1240, height: 800 },
   });
   page = await pairedContext.newPage();
@@ -467,18 +468,22 @@ try {
     recordWire(socket, "framereceived", observed);
   });
   await page.goto(entry.url);
-  const code = page.getByLabel(/配对码|Pairing code/);
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  const code = page.getByLabel("Pairing code", { exact: true });
   const connect = page.getByRole("button", { name: /^(连接|Connect)$/ });
   await code.fill("A".repeat(43));
   await connect.click();
   await expect(page.getByRole("alert")).toContainText(/无效|invalid/);
   await code.fill(entry.pairingCode);
   await connect.click();
-  await expect(code).toHaveCount(0);
-  const unpaired = await browser.newPage();
+  await expect(page.locator("#browser-pairing-code")).toHaveCount(0);
+  const unpaired = await browser.newPage({ locale: "zh-CN" });
   try {
     await unpaired.goto(entry.url);
-    await unpaired.getByLabel(/配对码|Pairing code/).fill(entry.pairingCode);
+    await expect(unpaired.locator("html")).toHaveAttribute("lang", "zh-CN");
+    await unpaired
+      .getByLabel("配对码", { exact: true })
+      .fill(entry.pairingCode);
     await unpaired.getByRole("button", { name: /^(连接|Connect)$/ }).click();
     await expect(unpaired.getByRole("alert")).toContainText(/无效|invalid/);
   } finally {
