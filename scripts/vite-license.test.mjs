@@ -1,7 +1,9 @@
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import {
   existsSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -38,7 +40,7 @@ for (const mode of ["production", "web-preview"]) {
     await build({
       root: temporary,
       configFile: false,
-      publicDir: false,
+      publicDir: join(root, "public"),
       logLevel: "silent",
       plugins: loaded.config.plugins.filter(
         (plugin) => plugin?.name === "project-license-files",
@@ -51,7 +53,13 @@ for (const mode of ["production", "web-preview"]) {
         rolldownOptions: { input: entry },
       },
     });
+    const manifest = JSON.parse(loaded.config.define.__WEB_NOTICES__);
+    assert.equal(manifest.length, 8);
     for (const [fileName, source] of [
+      [
+        "licenses/code-highlighting.txt",
+        "public/licenses/code-highlighting.txt",
+      ],
       ["LICENSE", "LICENSE"],
       ["NOTICE", "NOTICE"],
       [
@@ -69,13 +77,20 @@ for (const mode of ["production", "web-preview"]) {
         "resources/third-party/codemirror.LICENSE",
       ],
     ]) {
+      assert.equal(
+        manifest.find((entry) => entry.path === fileName)?.sha256,
+        createHash("sha256")
+          .update(readFileSync(join(root, source)))
+          .digest("hex"),
+      );
       assert.ok(existsSync(join(output, fileName)), `Vite omitted ${fileName}`);
       assert.deepEqual(
         readFileSync(join(output, fileName)),
         readFileSync(join(root, source)),
       );
     }
-    assert.equal(existsSync(join(output, "LICENSES")), false);
+    // Windows 上 LICENSES 也会命中随包的 licenses 目录，核对实际文件名。
+    assert.equal(readdirSync(output).includes("LICENSES"), false);
     const packages = JSON.parse(
       readFileSync(join(output, "third-party/frontend-licenses.json"), "utf8"),
     );

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // node scripts/license-inventory.mjs [dist | --desktop resources] [--registry] > inventory.json
 // 锁文件包含构建工具及其他平台依赖。声明、随附材料与实际分发范围分别核对。
+import webNotices from "./web-notices.json" with { type: "json" };
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -330,21 +331,7 @@ export function noticeInventory(root, dist) {
   }
 
   // Web 产物只应与 Vite 的归属材料比较，原生库与独立插件按各自的分发方式核对。
-  const webFiles = new Map([
-    ["LICENSE", "LICENSE"],
-    ["NOTICE", "NOTICE"],
-    ["public/licenses/code-highlighting.txt", "licenses/code-highlighting.txt"],
-    ...[
-      "tauri-desktop-starter",
-      "xterm",
-      "xterm-addon-fit",
-      "yaml",
-      "codemirror",
-    ].map((name) => [
-      "resources/third-party/" + name + ".LICENSE",
-      "third-party/" + name + ".LICENSE",
-    ]),
-  ]);
+  const webFiles = new Map(Object.entries(webNotices));
   return Array.from(new Set([...sources, ...webFiles.keys()]), (source) => {
     const sha256 = digest(root, source);
     const web = webFiles.get(source);

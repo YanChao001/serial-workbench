@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import webNotices from "./scripts/web-notices.json" with { type: "json" };
 import path from "node:path";
 import process from "node:process";
 import { readFileSync } from "node:fs";
@@ -18,7 +20,23 @@ export default defineConfig(({ mode, command, isPreview }) => {
     command === "serve" && !isPreview
       ? linkedPackagesDevConfig(import.meta.dirname)
       : undefined;
+  const notices = Object.entries(webNotices).map(([source, fileName]) => ({
+    source,
+    fileName,
+    bytes: readFileSync(path.resolve(import.meta.dirname, source)),
+  }));
   return {
+    define: {
+      __WEB_NOTICES__: JSON.stringify(
+        notices.map(({ source, fileName, bytes }) => ({
+          path:
+            command === "serve" && !isPreview && !source.startsWith("public/")
+              ? source
+              : fileName,
+          sha256: createHash("sha256").update(bytes).digest("hex"),
+        })),
+      ),
+    },
     cacheDir: linked?.cacheDir,
     optimizeDeps: linked?.optimizeDeps,
     plugins: [
@@ -30,32 +48,9 @@ export default defineConfig(({ mode, command, isPreview }) => {
         name: "project-license-files",
         apply: "build",
         generateBundle() {
-          for (const [fileName, source] of [
-            ["LICENSE", "LICENSE"],
-            ["NOTICE", "NOTICE"],
-            [
-              "third-party/tauri-desktop-starter.LICENSE",
-              "resources/third-party/tauri-desktop-starter.LICENSE",
-            ],
-            [
-              "third-party/xterm.LICENSE",
-              "resources/third-party/xterm.LICENSE",
-            ],
-            [
-              "third-party/xterm-addon-fit.LICENSE",
-              "resources/third-party/xterm-addon-fit.LICENSE",
-            ],
-            ["third-party/yaml.LICENSE", "resources/third-party/yaml.LICENSE"],
-            [
-              "third-party/codemirror.LICENSE",
-              "resources/third-party/codemirror.LICENSE",
-            ],
-          ] as const) {
-            this.emitFile({
-              type: "asset",
-              fileName,
-              source: readFileSync(path.resolve(import.meta.dirname, source)),
-            });
+          for (const { fileName, source, bytes } of notices) {
+            if (!source.startsWith("public/"))
+              this.emitFile({ type: "asset", fileName, source: bytes });
           }
         },
       },

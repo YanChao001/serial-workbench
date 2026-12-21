@@ -13,6 +13,7 @@ import {
   AppWindowIcon,
 } from "lucide-react";
 import { version as buildVersion } from "../../package.json";
+import { BundledNotices } from "./bundled-notices";
 import { FrontendLicenses } from "@/components/frontend-licenses";
 import { APP_CONFIG } from "@/config/app";
 import appIcon from "../../resources/branding/app-icon.svg";
@@ -451,6 +452,7 @@ export function TitleBar() {
               {t("title.aboutBody")} · v{buildVersion}
             </DialogDescription>
           </DialogHeader>
+          <BundledNotices />
           <FrontendLicenses />
           <DialogFooter>
             <Button onClick={() => setAboutOpen(false)}>
