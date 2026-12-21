@@ -35,7 +35,7 @@ TX shows what you sent. RX shows what came back. The virtual device echoes the b
 
 ## Build and maintain
 
-- Use `pnpm app:build` for installers and `pnpm app:portable` for the Windows portable package. See [build and release](./docs/development.md#构建与发布) for artifacts and signing.
+- Use `pnpm app:build` for installers and `pnpm app:portable` for the Windows ZIP package. The ZIP requires WebView2 and stores settings in the current user’s profile. See [build and release](./docs/development.md#构建与发布) for artifacts and signing.
 - To maintain the standalone marketplace catalog, run `git submodule update --init -- marketplace` from the repository root, then enter `marketplace/`. [Marketplace maintenance](https://github.com/YanChao001/serial-workbench-plugins/blob/4b5f2e294b1f134f888185283ea0777a2152cd21/README.md#维护)
 
 ## License and security
