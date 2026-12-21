@@ -3527,14 +3527,16 @@ export const en = {
     "Enable the signed automation package that provides calendar schedules.",
   "calendar.policy":
     "Host skips missed slots. After a Host restart, arm the schedule again.",
-  "calendar.previewAt": "{at} · {bytes} bytes",
+  "calendar.previewAt": "{at} · {bytes} B",
   "calendar.previewTimes": "Preview times",
+  "calendar.previewUnavailable":
+    "This browser cannot preview cron times. The Host can still run the schedule.",
   "calendar.upcoming": "Upcoming slots (UTC)",
   "calendar.previewClock":
     "Up to three slots after {at} by the local clock. The Host clock determines execution.",
   "calendar.noSlots": "No matching slot before or at the end time.",
   "calendar.beyondWindow": "The end time is more than 366 days away.",
-  "calendar.previewEnd": "Until {at} · {bytes} bytes per slot",
+  "calendar.previewEnd": "Until {at} · {bytes} B per slot",
   "calendar.invalidSchedule":
     "Check the time, UTC offset, cron fields, time zone, and attempt limit.",
   "calendar.arm": "Arm schedule",

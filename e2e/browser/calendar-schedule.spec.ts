@@ -5,6 +5,7 @@ import {
   calendarTaskAction,
 } from "../../packages/plugin-sdk/examples/reference-automation/calendar-settings";
 import { builtinAutomation, referenceAutomation } from "./json-fixtures";
+import { repeatEnterAfterTab } from "./keyboard";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
 const action = builtinAutomation.contributes.actions.find(
@@ -42,7 +43,9 @@ const end = "2026-12-31T10:00:00+08:00";
 test("a signed calendar plan previews an explicit UTC instant and submits on user confirmation", async ({
   page,
 }) => {
-  await seedWorkbenchFixture(page, { automation: { action, state: "ready" } });
+  await seedWorkbenchFixture(page, {
+    automation: { action, state: "ready", delayAutomationCheck: 1 },
+  });
   await openSession(page);
   await page
     .getByRole("textbox", { name: "Send draft", exact: true })
@@ -60,11 +63,18 @@ test("a signed calendar plan previews an explicit UTC instant and submits on use
   await expect(arm).toBeDisabled();
   await at.fill(once);
   await expect(
-    dialog.getByText("2026-12-31T00:30:00.000Z · 3 bytes", { exact: true }),
+    dialog.getByText("2026-12-31T00:30:00.000Z · 3 B", { exact: true }),
   ).toBeVisible();
-  await at.press("Enter");
+  await repeatEnterAfterTab(page, at, arm);
+  const held = () =>
+    page.evaluate(() => window.workbenchFixture.automationCheckHeld);
+  await expect(arm).toBeFocused();
+  expect(await held()).toBe(false);
   expect(await invocationCount(page, builtinCalendarTaskAction)).toBe(0);
-  await arm.click();
+  await expect(arm).toBeEnabled();
+  await arm.press("Enter");
+  await expect.poll(held).toBe(true);
+  await page.evaluate(() => window.workbenchFixture.releaseAutomationCheck());
 
   await expect(dialog.getByRole("status")).toContainText(
     "Calendar schedule completed.",
@@ -73,6 +83,7 @@ test("a signed calendar plan previews an explicit UTC instant and submits on use
   await expect(
     dialog.getByText(/calendar-tx-1 · Write confirmed/),
   ).toBeVisible();
+  expect(await invocationCount(page, builtinCalendarTaskAction)).toBe(1);
   const observed = await page.evaluate(
     (id) => ({
       invocation: window.workbenchFixture.invocations.find(
@@ -131,6 +142,41 @@ test("cron previews show upcoming UTC slots without dispatching and clear on edi
   await expect(list.getByRole("listitem")).toHaveText(slots.slice(0, 2));
   await bytes.fill("AA");
   await expect(list).toBeHidden();
+  expect(await invocationCount(page, builtinCalendarTaskAction)).toBe(0);
+});
+
+test("cron preview explains missing time support without changing the plan", async ({
+  page,
+}, info) => {
+  await page.addInitScript(() => {
+    Reflect.deleteProperty(globalThis, "Temporal");
+  });
+  await seedWorkbenchFixture(page, { automation: { action, state: "ready" } });
+  await openSession(page);
+  const dialog = await openSchedule(page);
+  await dialog.getByRole("radio", { name: "Repeat with cron" }).click();
+  await dialog
+    .getByRole("textbox", { name: "Cron expression" })
+    .fill("* * * * *");
+  await dialog.getByRole("textbox", { name: "IANA time zone" }).fill("UTC");
+  await dialog
+    .getByRole("textbox", { name: "End at (with UTC offset)" })
+    .fill(new Date(Date.now() + 3600000).toISOString());
+  await dialog.getByRole("textbox", { name: "Bytes to send (HEX)" }).fill("FF");
+  const preview = dialog.getByRole("button", { name: "Preview times" });
+  await page.setViewportSize({ width: 440, height: 650 });
+  await expect(preview).toHaveCount(0);
+  await expect(
+    dialog.getByText(
+      "This browser cannot preview cron times. The Host can still run the schedule.",
+    ),
+  ).toBeVisible();
+  const arm = dialog.getByRole("button", { name: "Arm schedule" });
+  await expect(arm).toBeEnabled();
+  await expect(dialog.getByText(/· 1 B per slot$/)).toBeVisible();
+  await arm.focus();
+  await expect(arm).toBeInViewport();
+  await dialog.screenshot({ path: info.outputPath("calendar-legacy.png") });
   expect(await invocationCount(page, builtinCalendarTaskAction)).toBe(0);
 });
 
@@ -209,7 +255,11 @@ test("a cron plan survives panel close and stops by its accepted operation ID", 
   await expect(dialog.getByRole("status")).toContainText(
     "Task fixture-calendar",
   );
-  await dialog.getByRole("button", { name: "Stop schedule" }).click();
+  const stop = dialog.getByRole("button", { name: "Stop schedule" });
+  await repeatEnterAfterTab(page, dialog, stop);
+  expect(await invocationCount(page, "operation.cancel")).toBe(0);
+  await expect(stop).toBeEnabled();
+  await stop.press("Enter");
   await expect
     .poll(() =>
       page.evaluate(() =>
@@ -230,6 +280,7 @@ test("a cron plan survives panel close and stops by its accepted operation ID", 
   await expect(dialog.getByRole("status")).toContainText(
     "Host confirmed that the task stopped.",
   );
+  expect(await invocationCount(page, "operation.cancel")).toBe(1);
   expect(await invocationCount(page, calendarTaskAction)).toBe(1);
 });
 

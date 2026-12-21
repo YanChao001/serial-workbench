@@ -5,6 +5,7 @@ import {
   type Target,
 } from "@serial-workbench/contracts";
 import { formatHex } from "@serial-workbench/host-client";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import { isOperationActive } from "@/lib/operation-state";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -436,17 +437,23 @@ export function CalendarScheduleTool({
       ) : null}
       {draft.mode === "cron" && (
         <div className="grid min-w-0 justify-items-start gap-1 text-sm">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={!prepared.params || busy}
-            onClick={() => {
-              if (prepared.params) setPreview(prepared.preview?.(Date.now()));
-            }}
-          >
-            {t("calendar.previewTimes")}
-          </Button>
+          {typeof Temporal === "undefined" ? (
+            <p className="text-muted-foreground">
+              {t("calendar.previewUnavailable")}
+            </p>
+          ) : (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!prepared.params || busy}
+              onClick={() => {
+                if (prepared.params) setPreview(prepared.preview?.(Date.now()));
+              }}
+            >
+              {t("calendar.previewTimes")}
+            </Button>
+          )}
           <div
             aria-live="polite"
             className="min-w-0 wrap-anywhere tabular-nums"
@@ -477,7 +484,10 @@ export function CalendarScheduleTool({
           </div>
         </div>
       )}
-      <div className="flex flex-wrap items-start gap-2 [&>button]:h-auto [&>button]:min-h-(--control-height) [&>button]:max-w-full [&>button]:py-1 [&>button]:whitespace-normal">
+      <div
+        onKeyDown={guardActionEnter}
+        className="flex flex-wrap items-start gap-2 [&>button]:h-auto [&>button]:min-h-(--control-height) [&>button]:max-w-full [&>button]:py-1 [&>button]:whitespace-normal"
+      >
         <Button
           type="button"
           size="sm"
