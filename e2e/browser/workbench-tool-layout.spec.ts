@@ -276,12 +276,13 @@ for (const { width, language, theme, words } of [
     await page.evaluate(() => {
       window.workbenchFixture.holdOpenSessionClose = true;
     });
-    await workbench
-      .getByRole("button", {
-        name: words["workbench.closeSession"],
-        exact: true,
-      })
-      .press("Enter");
+    const closeSession = workbench.getByRole("button", {
+      name: words["workbench.closeSession"],
+      exact: true,
+    });
+    // 打开请求已送达时，新会话的关闭按钮可能仍在等待操作终态。
+    await expect(closeSession).toBeEnabled();
+    await closeSession.press("Enter");
     await expect
       .poll(() =>
         page.evaluate(() => !!window.workbenchFixture.finishSessionClose),
