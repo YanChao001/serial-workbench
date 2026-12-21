@@ -255,6 +255,7 @@ export function PackageDetails({
       phase === "active" ? (
         <PluginViewLauncher
           key={JSON.stringify([archiveSha256, runtime.generation])}
+          generation={runtime.generation}
           connection={connection}
           packageId={id}
           displayName={name}
