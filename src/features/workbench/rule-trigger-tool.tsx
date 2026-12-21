@@ -1,12 +1,4 @@
-import {
-  useContext,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   ContractValidationError,
   type ActionSpec,
@@ -53,7 +45,7 @@ import { ChartFieldRule } from "./chart-field-rule";
 import { inspectRuleDefinition, ruleDefinitionLimit } from "./rule-definition";
 
 import {
-  RuleTaskObservationsContext,
+  useRuleTaskObservations,
   type RuleObservation,
   type RuleTaskAccess,
 } from "./rule-task-observations";
@@ -121,8 +113,6 @@ const reservedRuleActions = new Set<string>([
   "lease.release",
 ]);
 
-const subscribeToNoAlerts = () => () => {};
-
 export function RuleTriggerTool({
   revealedOperationId,
   sourceItems,
@@ -142,7 +132,7 @@ export function RuleTriggerTool({
 }) {
   const { t } = useI18n();
   const { settings } = useSettings();
-  const observations = useContext(RuleTaskObservationsContext);
+  const observations = useRuleTaskObservations();
   const id = useId();
   const editor = useRef<HTMLTextAreaElement>(null);
   const [definition, setDraft] = useState("");
@@ -229,10 +219,6 @@ export function RuleTriggerTool({
       });
   }
   const target = access?.target;
-  useSyncExternalStore(
-    observations?.subscribeBackgroundAlerts ?? subscribeToNoAlerts,
-    () => observations?.revision() ?? 0,
-  );
   const tasks = access && observations?.tasks(access, operations);
   const watched = selected ?? tasks?.recent ?? tasks?.active.at(-1);
   const matches = tasks ? [...tasks.matches.values()].reverse() : [];

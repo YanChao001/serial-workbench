@@ -3006,6 +3006,9 @@ export const zhCN = {
   "ruleTrigger.interruptedShortcut": "重新查询中断的托盘提醒",
   "ruleTrigger.interruptedTask": "待重查 · {id}",
   "ruleTrigger.interruptedAlert": "托盘提醒中断，请重新查询此任务的结果。",
+  "ruleTrigger.tabArmed": "等待托盘提醒",
+  "ruleTrigger.tabInterrupted": "托盘提醒待重查",
+  "ruleTrigger.tabMatched": "通知规则已命中",
   "ruleTrigger.armedShortcut": "查看已开启托盘提醒的规则",
   "ruleTrigger.backgroundAlert": "托盘提醒",
   "ruleTrigger.backgroundAlertHint":

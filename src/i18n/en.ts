@@ -3278,6 +3278,9 @@ export const en = {
   "ruleTrigger.interruptedTask": "Needs recheck · {id}",
   "ruleTrigger.interruptedAlert":
     "Tray alert interrupted. Check this task again to retrieve its result.",
+  "ruleTrigger.tabArmed": "Tray alert pending",
+  "ruleTrigger.tabInterrupted": "Tray alert needs recheck",
+  "ruleTrigger.tabMatched": "Notification rule matched",
   "ruleTrigger.armedShortcut": "View rule waiting for a tray alert",
   "ruleTrigger.backgroundAlert": "Tray alert",
   "ruleTrigger.backgroundAlertHint":

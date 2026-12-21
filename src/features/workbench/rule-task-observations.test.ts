@@ -217,3 +217,30 @@ it("mutes only the selected local observation without restarting it on reopen", 
   expect(active()).toBeUndefined();
   observations.dispose();
 });
+
+it("removes an interrupted alert from subscribed tabs when its observation expires", async () => {
+  const observations = createRuleTaskObservations();
+  observations.setBackgroundEnabled(true);
+  const task = runningRule();
+  const access: RuleTaskAccess = {
+    scope: "scope",
+    target: task.target,
+    waitForOperation: async (operation) => {
+      if (operation === task) throw new Error("busy");
+      return { ...operation, state: "cancelled" };
+    },
+    readFile: vi.fn(),
+  };
+  await observations.observe(access, task, true);
+  const indicator = () =>
+    observations.armedOperation(access.scope, task.target, "interrupted");
+  expect(indicator()).toBe(task.operationId);
+  const changed = vi.fn();
+  const unsubscribe = observations.subscribeBackgroundAlerts(changed);
+  for (let i = 0; i < 64; i++)
+    await observations.observe(access, { ...task, operationId: "other-" + i });
+  expect(indicator()).toBeUndefined();
+  expect(changed).toHaveBeenCalledOnce();
+  unsubscribe();
+  observations.dispose();
+});
