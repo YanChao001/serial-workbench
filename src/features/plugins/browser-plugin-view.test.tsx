@@ -158,13 +158,14 @@ it.each([undefined, "derived"] as const)(
       feed === "derived"
         ? vi.spyOn(derived, "readBrowserViewDerived").mockResolvedValue()
         : vi.spyOn(raw, "readBrowserViewRaw").mockResolvedValue();
+    const onClose = vi.fn();
     const { unmount } = render(
       <SettingsProvider>
         <I18nProvider>
           <BrowserPluginView
             view={viewFixture}
             connection={connection as unknown as HostConnection}
-            onClose={vi.fn()}
+            onClose={onClose}
           />
         </I18nProvider>
       </SettingsProvider>,
@@ -186,15 +187,20 @@ it.each([undefined, "derived"] as const)(
       data: unknown,
       ports: MessagePort[] = [],
       sender: Window = source,
+      origin = "null",
     ) =>
       window.dispatchEvent(
         new MessageEvent("message", {
           source: sender,
-          origin: "null",
+          origin,
           data,
           ports,
         }),
       );
+    const escape = { kind: "viewEscape", frameId };
+    frame.focus();
+    send(escape);
+    expect(onClose).not.toHaveBeenCalled();
     send(stop);
     send(frameId, [port]);
     await waitFor(() => expect(read).toHaveBeenCalledOnce());
@@ -210,6 +216,16 @@ it.each([undefined, "derived"] as const)(
     });
     expect(session.capabilities.driverRs485).toBe(driverRs485);
     const signal = read.mock.calls[0]![5];
+    screen.getByRole("combobox").focus();
+    expect(frame).not.toHaveFocus();
+    send(escape);
+    frame.focus();
+    expect(frame).toHaveFocus();
+    send(escape, [], window);
+    send(escape, [], source, location.origin);
+    send({ ...escape, frameId: "previous" });
+    expect(onClose).not.toHaveBeenCalled();
+    if (feed === "derived") send(escape);
     send(stop, [], window);
     send({ ...stop, frameId: "stale" });
     expect(signal.aborted).toBe(false);
@@ -219,6 +235,8 @@ it.each([undefined, "derived"] as const)(
     expect(port.close).toHaveBeenCalledOnce();
     expect(unsubscribe).not.toHaveBeenCalled();
     expect(frame.isConnected).toBe(true);
+    if (feed !== "derived") send(escape);
+    expect(onClose).toHaveBeenCalledOnce();
     main.abort();
     expect(unsubscribe).toHaveBeenCalledOnce();
     expect(frame.isConnected).toBe(false);

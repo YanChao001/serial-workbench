@@ -657,8 +657,9 @@ try {
       .toBe(true);
     terminal.postLocalePosition = batch.position;
   }
-  const closeView = async () => {
-    await dialog.getByRole("button", { name: /^(Close|关闭)$/ }).click();
+  const closeView = async (fromFrame) => {
+    if (fromFrame) await fromFrame.press("Escape");
+    else await dialog.getByRole("button", { name: /^(Close|关闭)$/ }).click();
     await expect(dialog).toHaveCount(0, wait);
     await expect(open).toBeFocused(wait);
   };
@@ -679,7 +680,7 @@ try {
     await expect(iframe).toHaveAttribute("src", originalUrl, wait);
     assert.equal(policies.length, frameRequestCount);
     assert.equal(workbenchSocket.closed, false);
-    await closeView();
+    await closeView(text);
     terminal.phase = "reopen-after-reader-stop";
     const beforeResume = new Set(subscriptions.keys());
     await openFromDetails();
@@ -702,7 +703,7 @@ try {
     };
   }
   terminal.phase = "close-active-view";
-  await closeView();
+  await closeView(chart ? samplesToggle : undefined);
   await verifyViewCleanup(activeReader);
   if (chart) {
     announce("VIEW_CLOSED");
