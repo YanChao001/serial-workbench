@@ -8,6 +8,7 @@ import {
 } from "@serial-workbench/contracts";
 import { matchesSessionOperation } from "@/lib/host-target";
 import { OptionsSelect } from "@/components/options-select";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -411,6 +412,7 @@ export default function ModbusServerTool({
               <div className="flex flex-wrap gap-2">
                 <Button
                   type="button"
+                  onKeyDown={guardActionEnter}
                   onClick={startLive}
                   disabled={
                     live.busy ||
