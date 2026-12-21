@@ -57,9 +57,16 @@ export function resolveWindowTarget(
   return session?.sessionEpoch === target.sessionEpoch ? session : undefined;
 }
 
+export function sessionWindowBlocked() {
+  return !!document.querySelector(
+    ':is([role="dialog"][aria-modal="true"], [role="alertdialog"], [role="menu"], [role="listbox"]):not([data-state="closed"])',
+  );
+}
+
 export function useSessionWindow(
   host: Host,
   selected: SessionTab | undefined,
+  selectedTabId: string | undefined,
   show: (s: SessionSnapshot) => void,
   ready: boolean,
   blocked: boolean,
@@ -71,13 +78,19 @@ export function useSessionWindow(
     if (!visit || !ready) return;
     const { request, finish } = visit;
     const session = resolveWindowTarget(host, request);
-    if (!session || session === "missing" || blocked) return finish(false);
-    if (!selected?.captureRef && selected?.sessionId === session.sessionId)
-      return finish(true);
+    if (!session || session === "missing" || blocked || sessionWindowBlocked())
+      return finish(false);
+    if (!selected?.captureRef && selected?.sessionId === session.sessionId) {
+      // 切换会话后，原焦点可能仍在操作新会话的关闭按钮上。
+      const tab = selectedTabId && document.getElementById(selectedTabId);
+      if (!tab) return finish(false);
+      tab.focus();
+      return finish(document.activeElement === tab);
+    }
     if (attempted.current === request.requestId) return finish(false);
     attempted.current = request.requestId;
     show(session);
-  }, [visit, ready, blocked, host, selected, show]);
+  }, [visit, ready, blocked, host, selected, selectedTabId, show]);
 
   const { connection } = host;
   if (

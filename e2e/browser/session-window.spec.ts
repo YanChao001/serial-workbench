@@ -1,3 +1,4 @@
+import { session } from "../../src/features/workbench/test-fixtures";
 import { expect, test, type Page } from "@playwright/test";
 import { expectReceiveFollowing } from "./receive-view";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
@@ -25,6 +26,123 @@ async function assertNoTransmissionOrClose(page: Page) {
     }),
   ).toEqual({ sent: [], mutations: [] });
 }
+
+async function receiveOffers(page: Page) {
+  const confirmations: unknown[] = [];
+  await page.exposeBinding(
+    "sessionWindowCommand",
+    (_source, command: string, args: Record<string, unknown>) => {
+      confirmations.push({ command, args });
+    },
+  );
+  const expected: unknown[] = [];
+  return async (requestId: string, accepted?: boolean) => {
+    expect(
+      await page.evaluate(
+        (payload) => window.workbenchFixture.offerSessionWindow(payload),
+        { requestId, target },
+      ),
+    ).toBe(1);
+    if (accepted !== undefined)
+      expected.push({
+        command: "confirm_session_window",
+        args: { requestId, accepted },
+      });
+    await expect.poll(() => confirmations).toEqual(expected);
+  };
+}
+
+for (const switchPort of [false, true]) {
+  test(`window handoff moves focus off Close session on ${switchPort ? "another" : "the same"} port`, async ({
+    page,
+  }) => {
+    await seedWorkbenchFixture(page, {
+      secondDevice: {
+        deviceId: "peer-device",
+        hostId: "workbench-gui-host",
+        systemName: "Peer serial",
+        fingerprint: { transport: "virtual", evidence: "unreliable" },
+        capabilities: session().capabilities,
+      },
+    });
+    const offer = await receiveOffers(page);
+    await page.goto("./#/");
+    await page
+      .getByRole("button", { name: "Open Virtual serial", exact: true })
+      .click();
+    if (switchPort) {
+      await page
+        .getByRole("combobox", { name: "Choose device", exact: true })
+        .click();
+      await page.getByRole("option", { name: "Peer serial" }).click();
+      await page
+        .getByRole("button", { name: "Open Peer serial", exact: true })
+        .click();
+      await expect(
+        page.getByRole("tab", { name: "Peer serial", exact: true }),
+      ).toHaveAttribute("aria-selected", "true");
+    }
+    const close = page.getByRole("button", {
+      name: "Close session",
+      exact: true,
+    });
+    await close.focus();
+    await expect(close).toBeFocused();
+    await offer("51", true);
+    const tab = page.getByRole("tab", { name: "Virtual serial", exact: true });
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Enter");
+    await assertNoTransmissionOrClose(page);
+    await expect(tab).toBeFocused();
+    const draft = page.getByRole("textbox", {
+      name: "Send draft",
+      exact: true,
+    });
+    await draft.fill("keep this");
+    await offer("51");
+    await offer("52", false);
+    await expect(draft).toBeFocused();
+    await expect(draft).toHaveValue("keep this");
+    await assertNoTransmissionOrClose(page);
+  });
+}
+
+test("window handoff preserves a workspace menu or device list", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {});
+  const offer = await receiveOffers(page);
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "Open Virtual serial", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Close session", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Workspace menu", exact: true })
+    .press("ArrowDown");
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  await offer("53", false);
+  await expect(menu.locator(":focus")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await page
+    .getByRole("combobox", { name: "Choose device", exact: true })
+    .click();
+  const list = page.getByRole("listbox");
+  await expect(list).toBeVisible();
+  await offer("54", false);
+  await expect(list.locator(":focus")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(list).toBeHidden();
+  await offer("55", true);
+  await expect(
+    page.getByRole("tab", { name: "Virtual serial", exact: true }),
+  ).toBeFocused();
+  await assertNoTransmissionOrClose(page);
+});
 
 async function checkIndependentReading(reader: Page, follower: Page) {
   const source = workbenchStreamItems().find(
@@ -177,6 +295,9 @@ test("a settings window refreshes a missing local session on repeated delivery w
   await expect(
     page.getByRole("tab", { name: "Virtual serial", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
+  await expect(
+    page.getByRole("tab", { name: "Virtual serial", exact: true }),
+  ).toBeFocused();
   await deliver();
   expect(
     await page.evaluate(() => window.workbenchFixture.connectRequests),
@@ -192,51 +313,26 @@ test("session offers respect an open command palette and succeed after dismissal
     currentPage: "settings",
     existingSessionEpoch: "1",
   });
-  const confirmations: unknown[] = [];
-  await page.exposeBinding(
-    "sessionWindowCommand",
-    (_source, command: string, args: Record<string, unknown>) => {
-      confirmations.push({ command, args });
-    },
-  );
+  const offer = await receiveOffers(page);
   await page.goto("./#/settings");
   await expect(page.locator("#settings-language")).toBeVisible();
   await page.keyboard.press("Control+k");
   const input = page.getByRole("dialog").getByRole("combobox");
   await expect(input).toBeFocused();
   await input.fill("settings");
-  async function offer(requestId: string) {
-    expect(
-      await page.evaluate(
-        (payload) => window.workbenchFixture.offerSessionWindow(payload),
-        { requestId, target },
-      ),
-    ).toBe(1);
-  }
-  const rejected = {
-    command: "confirm_session_window",
-    args: { requestId: "41", accepted: false },
-  };
-  await offer("41");
-  await expect.poll(() => confirmations).toEqual([rejected]);
+  await offer("41", false);
   await expect(page).toHaveURL(/#\/settings$/);
   await expect(input).toHaveValue("settings");
   await expect(input).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(input).toBeHidden();
-  await offer("42");
-  await expect
-    .poll(() => confirmations)
-    .toEqual([
-      rejected,
-      {
-        command: "confirm_session_window",
-        args: { requestId: "42", accepted: true },
-      },
-    ]);
+  await offer("42", true);
   await expect(
     page.getByRole("tab", { name: "Virtual serial", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
+  await expect(
+    page.getByRole("tab", { name: "Virtual serial", exact: true }),
+  ).toBeFocused();
   await assertNoTransmissionOrClose(page);
 });
 
