@@ -1,6 +1,14 @@
+import {
+  usePluginViewWaits,
+  sameLaunch,
+  type LaunchScope,
+  type ViewWait,
+} from "./use-plugin-view-waits";
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ContractValidationError } from "@serial-workbench/contracts";
 import type { NodePackageView } from "@serial-workbench/contracts";
+import { guardActionEnter } from "@/commands/guard-action-enter";
+import { isOperationActive } from "@/lib/operation-state";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { isRecord } from "@/lib/settings-model";
@@ -85,27 +93,6 @@ export function PluginViewLauncher({
   const { t, language } = useI18n();
   const { state, invoke, waitForOperation, checkAction } = useHost();
   const id = useId();
-  const [selected, setSelected] = useState("");
-  const [draft, setDraft] = useState<{
-    connection: HostConnection;
-    session: string;
-    range: typeof defaultRange;
-  }>();
-  const [busy, setBusy] = useState(false);
-  const [browserView, setBrowserView] = useState<BrowserViewOpen | null>(null);
-  const [error, setError] = useState<{
-    reason: unknown;
-    exporting: boolean;
-  } | null>(null);
-  const [saved, setSaved] = useState(false);
-  const [scope, setScope] = useState<{
-    actionId: string;
-    connection: HostConnection;
-    session: string;
-  }>();
-  const pending = useRef<AbortController | null>(null);
-  useLayoutEffect(() => () => pending.current?.abort(), []);
-
   const sessionActions = useMemo(
     () =>
       new Map(
@@ -117,9 +104,46 @@ export function PluginViewLauncher({
   );
   const available = views.filter((view) => sessionActions.has(view.actionId));
   const sessions = usePluginSessions(connection.hostTarget.hostId);
+  const { tasks, update } = usePluginViewWaits(
+    connection,
+    packageId,
+    generation,
+    archiveSha256,
+    sessions,
+    sessionActions,
+  );
+  const latest = tasks.at(-1);
+  const [selected, setSelected] = useState(latest?.session ?? "");
+  const [draft, setDraft] = useState(
+    () =>
+      latest && {
+        connection,
+        session: latest.session,
+        range: latest.range,
+      },
+  );
+  const [busy, setBusy] = useState(false);
+  const [browserView, setBrowserView] = useState<BrowserViewOpen | null>(null);
+  const [error, setError] = useState<{
+    reason: unknown;
+    exporting: boolean;
+  } | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [scope, setScope] = useState<LaunchScope>();
+  const pending = useRef<AbortController | null>(null);
+  useLayoutEffect(() => {
+    // 从缓存页面返回时不恢复轮询，保留任务供用户主动继续。
+    setBusy(false);
+    return () => {
+      pending.current?.abort();
+      pending.current = null;
+    };
+  }, []);
+
+  const current = busy && scope ? scope.session : selected;
   const session =
-    sessions.find((session) => session.key === selected) ??
-    (selected === "" && sessions.length === 1 ? sessions[0] : undefined);
+    sessions.find((session) => session.key === current) ??
+    (current === "" && sessions.length === 1 ? sessions[0] : undefined);
   const active =
     !scope ||
     (scope.connection === connection &&
@@ -138,8 +162,8 @@ export function PluginViewLauncher({
   }, [active]);
   useLayoutEffect(() => {
     const feeds = derivedFeeds.get(connection);
-    if (!feeds?.size) return;
     const openSessions = new Set(sessions.map((s) => s.key));
+    if (!feeds?.size) return;
     for (const [key, feed] of feeds) {
       if (!openSessions.has(feed.session) || !sessionActions.has(feed.actionId))
         feeds.delete(key);
@@ -194,15 +218,39 @@ export function PluginViewLauncher({
     setSaved(false);
   }
 
-  async function run(
-    actionId: string,
-    view?: NodePackageView,
-    opener?: HTMLElement,
-  ) {
-    if (!session || pending.current || !canRun(actionId)) return;
-    const params: Record<string, string | number> = sampled.has(actionId)
+  function parameters(actionId: string): Record<string, string | number> {
+    return sampled.has(actionId)
       ? { startEventSeq: range.start, sampleCount: Number(range.count) }
       : {};
+  }
+
+  const resumable = tasks.filter(
+    (item) =>
+      item.connection === connection &&
+      item.session === selection &&
+      item.inputs ===
+        JSON.stringify([item.actionId, parameters(item.actionId)]),
+  );
+  const waiting =
+    busy && scope && resumable.find((item) => sameLaunch(item, scope));
+
+  function stopWaiting(task: ViewWait) {
+    if (!pending.current || task !== waiting) return;
+    pending.current.abort();
+    pending.current = null;
+    setSelected(task.session);
+    setBusy(false);
+  }
+
+  async function run(
+    launch: LaunchScope,
+    view: NodePackageView | undefined,
+    opener: HTMLElement,
+    resume?: ViewWait,
+  ) {
+    const { actionId } = launch;
+    if (!session || pending.current || !canRun(actionId)) return;
+    const params = parameters(actionId);
     const inputs = JSON.stringify([actionId, params]);
     const owner = new AbortController();
     pending.current = owner;
@@ -210,7 +258,7 @@ export function PluginViewLauncher({
     setError(null);
     setSaved(false);
     const sessionIdentity = session.key;
-    setScope({ connection, session: sessionIdentity, actionId });
+    setScope(launch);
     const feedKey =
       view?.feed === "derived"
         ? JSON.stringify([packageId, view.id, sessionIdentity])
@@ -219,6 +267,7 @@ export function PluginViewLauncher({
       ? derivedFeeds.get(connection)?.get(feedKey)
       : undefined;
     let operationId =
+      !resume &&
       remembered?.generation === generation &&
       remembered.archiveSha256 === archiveSha256 &&
       remembered.inputs === inputs
@@ -260,22 +309,36 @@ export function PluginViewLauncher({
         owner.signal.throwIfAborted();
       }
       if (!operationId) {
-        const accepted = await invoke(
-          {
-            actionId,
-            target,
-            params,
-            executionMode: feedKey || !view ? "independent" : "interactive",
-          },
-          owner.signal,
-        );
+        const accepted =
+          resume?.operation ??
+          (await invoke(
+            {
+              actionId,
+              target,
+              params,
+              executionMode: feedKey || !view ? "independent" : "interactive",
+            },
+            owner.signal,
+          ));
         owner.signal.throwIfAborted();
+        if (!resume) {
+          const needsWait =
+            isOperationActive(accepted.state) &&
+            !(feedKey && accepted.state === "running");
+          update(
+            launch,
+            needsWait
+              ? { ...launch, inputs, operation: accepted, range }
+              : undefined,
+          );
+        }
         const operation = await waitForOperation(
           accepted,
           owner.signal,
           feedKey ? "running" : "succeeded",
         );
         owner.signal.throwIfAborted();
+        update(launch);
         if (
           !operation.dependencies?.some(
             (item) => item.id === packageId && item.digest === archiveSha256,
@@ -335,7 +398,14 @@ export function PluginViewLauncher({
       if (owner.signal.aborted) await hostCloseNodeView(opened);
     } catch (reason) {
       if (owner.signal.aborted) return;
-      if (retiredFeed(reason)) forgetFeed();
+      const retired = retiredFeed(reason);
+      if (retired) forgetFeed();
+      if (
+        retired ||
+        nativeErrorCode(reason) === "PERMISSION_DENIED" ||
+        (isRecord(reason) && "operationState" in reason)
+      )
+        update(launch);
       setError({ reason, exporting: !view });
     } finally {
       if (pending.current === owner) {
@@ -343,6 +413,45 @@ export function PluginViewLauncher({
         if (!owner.signal.aborted) setBusy(false);
       }
     }
+  }
+
+  function actionButton(
+    actionId: string,
+    label: string,
+    view?: NodePackageView,
+  ) {
+    const launch = {
+      connection,
+      session: selection,
+      actionId,
+      viewId: view?.id,
+    };
+    const stop = waiting && sameLaunch(waiting, launch) ? waiting : undefined;
+    const resume = resumable.find((item) => sameLaunch(item, launch));
+    const submitting = busy && scope && sameLaunch(scope, launch) && !stop;
+    return (
+      <Button
+        key={view?.id ?? actionId}
+        size="sm"
+        variant={view ? "default" : "outline"}
+        className="h-auto max-w-full min-h-[var(--control-small-height,1.5rem)] whitespace-normal"
+        disabled={!canRun(actionId) && !stop && !submitting}
+        aria-disabled={submitting || undefined}
+        aria-busy={submitting || undefined}
+        onKeyDown={guardActionEnter}
+        onClick={(event) => {
+          if (stop) stopWaiting(stop);
+          else if (!submitting)
+            void run(launch, view, event.currentTarget, resume);
+        }}
+      >
+        {stop
+          ? t("plugins.stopWaiting")
+          : resume
+            ? t("plugins.resumeWaiting", { action: label })
+            : label}
+      </Button>
+    );
   }
 
   if (!sessions.length)
@@ -413,31 +522,16 @@ export function PluginViewLauncher({
             </div>
           </>
         )}
-        {available.map((view, index) => (
-          <Button
-            key={view.id}
-            size="sm"
-            disabled={!canRun(view.actionId)}
-            onClick={(event) =>
-              void run(view.actionId, view, event.currentTarget)
-            }
-          >
-            {available.length === 1
+        {available.map((view, index) =>
+          actionButton(
+            view.actionId,
+            available.length === 1
               ? t("plugins.openView")
-              : t("plugins.openViewNumber", { number: index + 1 })}
-          </Button>
-        ))}
-        {exports.map(({ actionId, label }) => (
-          <Button
-            key={actionId}
-            size="sm"
-            variant="outline"
-            disabled={!canRun(actionId)}
-            onClick={() => void run(actionId)}
-          >
-            {t(label)}
-          </Button>
-        ))}
+              : t("plugins.openViewNumber", { number: index + 1 }),
+            view,
+          ),
+        )}
+        {exports.map(({ actionId, label }) => actionButton(actionId, t(label)))}
       </div>
       {sampled.size > 0 && (!startValid || !countValid) && (
         <p
@@ -448,6 +542,15 @@ export function PluginViewLauncher({
           {t("plugins.chartRangeError")}
         </p>
       )}
+      {waiting ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t("plugins.waitingForTask")}
+        </p>
+      ) : !busy && resumable.length > 0 ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t("plugins.waitStopped")}
+        </p>
+      ) : null}
       {active && browserView ? (
         <BrowserPluginView
           connection={connection}

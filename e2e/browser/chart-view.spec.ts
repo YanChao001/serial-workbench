@@ -913,6 +913,7 @@ test("offline SDK chart ZIP plots its own parser output across locales", async (
         mime: "application/zip",
       },
       initiallyInstalled: true,
+      queueView: true,
       installation: {
         manifest,
         archiveSha256,
@@ -981,7 +982,52 @@ test("offline SDK chart ZIP plots its own parser output across locales", async (
   await expect(launch).toBeInViewport();
   await expect(start).toBeInViewport();
   await launcher.screenshot({ path: info.outputPath("chart-sampling.png") });
-  await launcher.keyboard.press("Enter");
+  const stop = launcher.getByRole("button", {
+    name: en["plugins.stopWaiting"],
+  });
+  const resume = launcher.getByRole("button", {
+    name: en["plugins.resumeWaiting"].replace(
+      "{action}",
+      en["plugins.openView"],
+    ),
+  });
+  await launcher.keyboard.down("Enter");
+  await expect(stop).toBeFocused();
+  await launcher.keyboard.down("Enter");
+  await launcher.keyboard.up("Enter");
+  await expect(stop).toBeFocused();
+  await expect(launcher.getByText(en["plugins.waitingForTask"])).toBeVisible();
+  await launcher.keyboard.down("Enter");
+  await expect(resume).toBeFocused();
+  await launcher.keyboard.down("Enter");
+  await launcher.keyboard.up("Enter");
+  await expect(resume).toBeFocused();
+  await expect(count).toBeEnabled();
+  await expect(launcher.getByText(en["plugins.waitStopped"])).toBeVisible();
+  await launcher.keyboard.press("Escape");
+  await expect(launcher.getByRole("dialog")).toHaveCount(0);
+  await launcher.evaluate(async () => {
+    const fixture = window.workbenchFixture;
+    const task = fixture.queuedView;
+    if (!task) throw new Error("Missing queued view");
+    await fixture.emitPeerOperations([
+      { ...task, state: "running", revision: "2" },
+    ]);
+  });
+  await launcher
+    .getByRole("button", { name: /Bench voltage.*Enabled/ })
+    .click();
+  await expect(source).toHaveText("Virtual serial · session / 1");
+  await expect(start).toHaveValue("11");
+  await expect(count).toHaveValue("4");
+  await count.press("Tab");
+  await expect(resume).toBeFocused();
+  await expect(resume).toBeInViewport();
+  await launcher.screenshot({ path: info.outputPath("chart-resume.png") });
+  expect(
+    await launcher.evaluate(() => window.workbenchFixture.openedNodeViews),
+  ).toEqual([]);
+  await launcher.keyboard.press("Space");
   await expect
     .poll(() =>
       launcher.evaluate(() => window.workbenchFixture.openedNodeViews),

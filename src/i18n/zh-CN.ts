@@ -282,6 +282,10 @@ export const zhCN = {
   "plugins.chartCount": "样本数（1–128）",
   "plugins.chartRangeError":
     "起始事件序号为 1 至 18446744073709551615，样本数为 1 至 128。请填写不带前导零的整数。",
+  "plugins.stopWaiting": "停止等待",
+  "plugins.resumeWaiting": "继续等待 · {action}",
+  "plugins.waitingForTask": "后台已接纳任务。停止等待不会取消后台任务。",
+  "plugins.waitStopped": "已停止等待。继续等待将查询原任务，不会重复提交。",
   "plugins.chartSaved": "图表已保存。",
   "plugins.chartExportError":
     "无法保存图表。请确认会话中有足够的样本，然后重试。",

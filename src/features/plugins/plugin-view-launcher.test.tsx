@@ -62,8 +62,8 @@ vi.mock("@/providers/host-context", () => ({
 vi.mock("@/providers/i18n", () => ({
   useI18n: () => ({
     language: "en",
-    t: (key: string, params?: { number: number }) =>
-      params === undefined ? key : `${key} ${params.number}`,
+    t: (key: string, params?: { number?: number; action?: string }) =>
+      params === undefined ? key : `${key} ${params.action ?? params.number}`,
   }),
 }));
 vi.mock("./browser-plugin-view", () => ({
@@ -336,7 +336,9 @@ it("keeps the new waiter owned when the old sampling operation finishes late", a
   expect(open).toBeEnabled();
   await user.click(open);
   await act(async () => oldWait.release());
-  expect(open).toBeDisabled();
+  expect(open).toHaveAttribute("aria-disabled", "true");
+  await user.click(open);
+  expect(invoke).toHaveBeenCalledTimes(2);
   expect(
     screen.queryByRole("button", { name: "Close sampling-first-1" }),
   ).not.toBeInTheDocument();
@@ -382,7 +384,7 @@ it("reuses each open session's chart after switching and after transient view pr
   expect(invoke).toHaveBeenCalledTimes(2);
 });
 
-it("saves the settled CSV artifact from the selected session without opening a chart view", async () => {
+function mountExport() {
   samplingSchema = chartManifest.contributes.actions.find(
     (item) => item.actionId === exportCsv,
   )!.inputSchema;
@@ -408,7 +410,14 @@ it("saves the settled CSV artifact from the selected session without opening a c
       views={[]}
     />,
   );
-  const save = screen.getByRole("button", { name: "plugins.exportChartCsv" });
+  return {
+    save: screen.getByRole("button", { name: "plugins.exportChartCsv" }),
+    user,
+  };
+}
+
+it("saves the settled CSV artifact from the selected session without opening a chart view", async () => {
+  const { user, save } = mountExport();
   expect(save).toBeDisabled();
   await user.click(screen.getByRole("combobox"));
   await user.click(screen.getByRole("option", { name: "device · second / 1" }));
@@ -504,4 +513,131 @@ it("starts fresh after the same chart archive restarts in a new generation", asy
   await user.click(screen.getByRole("button", { name: "plugins.openView" }));
   expect(invoke).toHaveBeenCalledTimes(2);
   await screen.findByRole("button", { name: "Close new-run" });
+});
+
+it("resumes a queued view by its original receipt without losing the selected session", async () => {
+  sessions = [session("first")];
+  const queued = { ...sample("first"), state: "queued" };
+  const slow = gate();
+  invoke.mockResolvedValue(queued);
+  waitForOperation
+    .mockImplementationOnce(() => slow.promise.then(() => sample("first")))
+    .mockResolvedValueOnce(sample("first"));
+  const { user, open, rerender } = mountChart();
+  await user.click(open);
+  expect(open).toHaveTextContent("plugins.stopWaiting");
+  sessions = [session("second"), session("first")];
+  rerender();
+  await user.click(open);
+  expect(waitForOperation.mock.calls[0]![1].aborted).toBe(true);
+  expect(open).toHaveTextContent("plugins.resumeWaiting");
+  expect(screen.getByRole("combobox")).toHaveTextContent("device · first / 1");
+  await act(async () => slow.release());
+  expect(screen.queryByText("Close sampling-first-1")).toBeNull();
+  await user.click(open);
+  expect(invoke).toHaveBeenCalledOnce();
+  expect(waitForOperation.mock.calls[1]![0]).toBe(queued);
+  expect(waitForOperation.mock.calls[1]![1].aborted).toBe(false);
+  expect(await screen.findByText("Close sampling-first-1")).toBeVisible();
+});
+
+it("never saves after stopping until the matching export is explicitly resumed", async () => {
+  const { user, save } = mountExport();
+  const accepted = { ...sample("second"), actionId: exportCsv };
+  const slow = gate();
+  invoke.mockResolvedValue(accepted);
+  const done = { ...accepted, state: "succeeded" };
+  waitForOperation
+    .mockImplementationOnce(() => slow.promise.then(() => done))
+    .mockResolvedValueOnce(done);
+  await user.click(screen.getByRole("combobox"));
+  await user.click(screen.getByRole("option", { name: "device · second / 1" }));
+  await user.click(save);
+  expect(save).toHaveTextContent("plugins.stopWaiting");
+  await user.click(save);
+  await act(async () => slow.release());
+  expect(saveChart).not.toHaveBeenCalled();
+  expect(save).toHaveTextContent("plugins.resumeWaiting");
+  const count = screen.getByLabelText("plugins.chartCount");
+  await user.clear(count);
+  await user.type(count, "4");
+  expect(save).toHaveTextContent("plugins.exportChartCsv");
+  await user.clear(count);
+  await user.type(count, "3");
+  expect(save).toHaveTextContent("plugins.resumeWaiting");
+  await user.click(save);
+  expect(invoke).toHaveBeenCalledOnce();
+  expect(saveChart).toHaveBeenCalledExactlyOnceWith("3", accepted.operationId);
+});
+
+it("forgets a stopped receipt when its action is withdrawn and restored", async () => {
+  sessions = [session("first")];
+  const queued = { ...sample("first"), state: "queued" };
+  const slow = gate();
+  invoke.mockResolvedValueOnce(queued).mockResolvedValueOnce(sample("first"));
+  waitForOperation.mockImplementationOnce(() =>
+    slow.promise.then(() => sample("first")),
+  );
+  const { user, open, rerender } = mountChart();
+  await user.click(open);
+  await user.click(open);
+  expect(open).toHaveTextContent("plugins.resumeWaiting");
+  withdrawn = actionId;
+  rerender();
+  withdrawn = undefined;
+  rerender();
+  await act(async () => slow.release());
+  await user.click(screen.getByRole("button", { name: "plugins.openView" }));
+  expect(invoke).toHaveBeenCalledTimes(2);
+});
+
+it.each(["generation", "epoch", "permission", "failed"])(
+  "retires the receipt after a %s change without reopening the view",
+  async (change) => {
+    sessions = [session("first")];
+    const queued = { ...sample("first"), state: "queued" };
+    const slow = gate();
+    invoke.mockResolvedValue(queued);
+    waitForOperation.mockImplementationOnce(() =>
+      slow.promise.then(() => sample("first")),
+    );
+    const { user, open, rerender } = mountChart();
+    await user.click(open);
+    await user.click(open);
+    expect(open).toHaveTextContent("plugins.resumeWaiting");
+    if (change === "generation") rerender("2");
+    else if (change === "epoch") {
+      sessions = [{ ...session("first"), sessionEpoch: "2" }];
+      rerender();
+    } else {
+      waitForOperation.mockRejectedValueOnce(
+        change === "failed"
+          ? { operationState: "failed" }
+          : { code: "PERMISSION_DENIED" },
+      );
+      await user.click(open);
+    }
+    await act(async () => slow.release());
+    expect(
+      screen.getByRole("button", { name: "plugins.openView" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Close sampling-first-1")).toBeNull();
+    expect(invoke).toHaveBeenCalledOnce();
+  },
+);
+
+it("rechecks the same queued operation after a transient read failure", async () => {
+  sessions = [session("first")];
+  const queued = { ...sample("first"), state: "queued" };
+  invoke.mockResolvedValueOnce(queued);
+  waitForOperation
+    .mockRejectedValueOnce({ code: "HOST_BUSY" })
+    .mockResolvedValueOnce(sample("first"));
+  const { user, open } = mountChart();
+  await user.click(open);
+  expect(open).toHaveTextContent("plugins.resumeWaiting");
+  await user.click(open);
+  expect(await screen.findByText("Close sampling-first-1")).toBeVisible();
+  expect(waitForOperation.mock.calls[1]![0]).toBe(queued);
+  expect(invoke).toHaveBeenCalledOnce();
 });

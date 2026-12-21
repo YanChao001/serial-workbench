@@ -309,6 +309,12 @@ export const en = {
   "plugins.chartCount": "Samples (1–128)",
   "plugins.chartRangeError":
     "Enter an event number from 1 to 18446744073709551615 and a sample count from 1 to 128. Use whole numbers without leading zeros.",
+  "plugins.stopWaiting": "Stop waiting",
+  "plugins.resumeWaiting": "Resume · {action}",
+  "plugins.waitingForTask":
+    "Task accepted. Stopping the wait leaves the task with the Host.",
+  "plugins.waitStopped":
+    "Stopped waiting. Resume to check the same task without submitting it again.",
   "plugins.chartSaved": "Chart saved.",
   "plugins.chartExportError":
     "Could not save the chart. Check that the session has enough samples and try again.",

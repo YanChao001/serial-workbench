@@ -255,6 +255,7 @@ export type WorkbenchFixture = {
   manualSendState?: "queued" | "running" | "cancelled";
   invocations: Call[];
   openedNodeViews: string[];
+  queuedView?: Operation;
   sessionAnnotations: SessionAnnotation[];
   confirmedScripts: import("../../src/lib/tauri").LocalScriptIntent[];
   credentialSaves: { name: string; hostId: string; bytes: number }[];
@@ -615,6 +616,7 @@ export async function seedWorkbenchFixture(
       installation: NodePackageInstallation;
       source?: NodePackageSourceKey;
       initiallyInstalled?: boolean;
+      queueView?: boolean;
       uninstallBusy?: "busy" | "loaded";
       sessionAction?: string;
       additionalInstalled?: NodePackageSummary[];
@@ -3533,34 +3535,37 @@ export async function seedWorkbenchFixture(
                   )
                 ) {
                   const { manifest, archiveSha256 } = plugin.installation;
+                  if (call.executionMode !== "independent")
+                    throw new Error("Expected independent chart sampling");
                   const operationId = "fixture-derived-" + call.actionId;
-                  return {
-                    ok: true,
-                    result: {
-                      operation: {
-                        ...sentOperation,
-                        operationId,
-                        rootOperationId: operationId,
-                        requestId: call.requestId,
-                        actionId: call.actionId,
-                        target: call.target,
-                        executionMode: call.executionMode,
-                        state: "running",
-                        dependencies: [
-                          {
-                            id: manifest.id,
-                            version: manifest.version,
-                            digest: archiveSha256,
-                          },
-                        ],
-                        owner: {
-                          kind: "plugin",
-                          id: manifest.id,
-                          version: manifest.version,
-                        },
+                  const operation: Operation = {
+                    ...sentOperation,
+                    result: undefined,
+                    operationId,
+                    rootOperationId: operationId,
+                    requestId: call.requestId,
+                    actionId: call.actionId,
+                    target: call.target,
+                    executionMode: call.executionMode,
+                    state: plugin.queueView ? "queued" : "running",
+                    dependencies: [
+                      {
+                        id: manifest.id,
+                        version: manifest.version,
+                        digest: archiveSha256,
                       },
+                    ],
+                    owner: {
+                      kind: "plugin",
+                      id: manifest.id,
+                      version: manifest.version,
                     },
                   };
+                  if (plugin.queueView) {
+                    publishedOperations.set(operationId, operation);
+                    fixture.queuedView = operation;
+                  }
+                  return { ok: true, result: { operation } };
                 }
                 const script = startupScripts.find(
                   ({ reference }) => reference.actionId === call.actionId,
