@@ -10,13 +10,11 @@
 
 每次选一个可以独立验证的用户操作，写清需求 ID、现有行为、缺口和通过条件。先修误发、数据丢失、身份错绑和阻塞使用的故障，再按[当前任务顺序](#当前任务顺序)推进。独立审查和回归可并行，共用 Rust target 的任务串行执行，开工前检查磁盘余量。
 
-**当前复验。** [#1250](https://github.com/YanChao001/serial-workbench/pull/1250) 分平台验证了[配对与写权切换](./acceptance/lan.md#多客户端写入仲裁net-11)。[Linux](https://github.com/YanChao001/serial-workbench/actions/runs/50861625859/job/156984907182)（`7d359df3`）、[Windows](https://github.com/YanChao001/serial-workbench/actions/runs/50866123236)（`674143c5`）、[Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/50867733103) 和 [Intel Mac](https://github.com/YanChao001/serial-workbench/actions/runs/50868029067)（`6fbe7c97`）各通过 590 项组件和 90 项连接测试。交互组依次为 65、68、69、69 项。Windows 本机补验最新 69 项。四个目标的 [68 份无障碍报告](./acceptance/desktop.md#可访问性矩阵ux-14)均未报告违规。
-
-[#1253](https://github.com/YanChao001/serial-workbench/pull/1253) 的[Linux 预检](https://github.com/YanChao001/serial-workbench/actions/runs/50878201449)已验证旧窗口不能覆盖新配对或误撤授权，原会话保持可用。
+**当前复验。** [浏览器访问](https://github.com/YanChao001/serial-workbench/actions/runs/50878201449)已在 Linux 验证旧窗口不能覆盖新配对，撤权后原会话保持可用。[局域网共享](https://github.com/YanChao001/serial-workbench/actions/runs/50882852478)在四目标验证了撤权、同指纹重配和旧请求拒绝。[写权切换记录](./acceptance/lan.md#多客户端写入仲裁net-11)按候选区分覆盖范围。
 
 [Linux 换向预检](https://github.com/YanChao001/serial-workbench/actions/runs/50566838145)通过，LINE-09 已完成软件验收。
 
-**下次联验。** 在同一候选上复验[69 项交互](./testing.md#持续集成)和[安装版配对](./acceptance/release.md#安装版配对)。用两个原生窗口复核[浏览器访问变更](./acceptance/lan.md#桌面配对与撤权恢复)后旧操作失效、原会话继续收发。活动会话推迟安装，重启后复核状态。按[许可清单](./acceptance/release.md#许可清单sec-06)保留同次构建的 `dist/` 和安装包摘要。
+**下次联验。** 在同一候选上复验[69 项交互](./testing.md#持续集成)和[安装版配对](./acceptance/release.md#安装版配对)。用两个原生窗口复核[浏览器访问变更](./acceptance/lan.md#桌面配对与撤权恢复)和局域网共享变更，确认旧草稿失效、原会话继续收发。活动会话推迟安装，重启后复核状态。按[许可清单](./acceptance/release.md#许可清单sec-06)保留同次构建的 `dist/` 和安装包摘要。
 
 **切换条件。** 入口可用且软件断言通过就关联证据并核对账本。若只剩硬件、驱动、签名或发行环境，记下待验对象和恢复条件，转到下一项可开发功能。正常开发阶段，约七成以上投入用于功能、集成和必要验收。每完成 3–5 项任务核对新增行为、需求状态与阻塞原因。连续多项未推进需求时调整顺序。
 
