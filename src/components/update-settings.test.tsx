@@ -377,9 +377,19 @@ describe("updater controls", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Download and install" }),
     );
+    expect(screen.getByRole("dialog")).toHaveAccessibleDescription(
+      /Update from 1\.0\.0 to 2\.0\.0\./,
+    );
     ui.operationId = 2;
+    ui.status = { ...available, operationId: 2, version: "3.0.0" };
     view.rerender(<UpdateSettings />);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Download and install" }),
+    );
+    expect(screen.getByRole("dialog")).toHaveAccessibleDescription(
+      /Update from 1\.0\.0 to 3\.0\.0\./,
+    );
     expect(installUpdate).not.toHaveBeenCalled();
   });
 

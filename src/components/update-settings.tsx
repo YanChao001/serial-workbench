@@ -411,7 +411,15 @@ export function UpdateSettings() {
         >
           <DialogHeader>
             <DialogTitle>{t("updates.installConfirmTitle")}</DialogTitle>
-            <DialogDescription>
+            <DialogDescription className="min-w-0 wrap-anywhere">
+              {status?.version && (
+                <span className="mb-2 block font-medium text-foreground">
+                  {t("updates.installVersions", {
+                    current: status.currentVersion,
+                    target: status.version,
+                  })}
+                </span>
+              )}
               {t("updates.installConfirmDescription")}
             </DialogDescription>
           </DialogHeader>

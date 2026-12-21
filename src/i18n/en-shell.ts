@@ -119,6 +119,7 @@ export const enShell = {
   "updates.description":
     "Check for new versions and choose when to download and install.",
   "updates.installConfirmTitle": "Save before installing",
+  "updates.installVersions": "Update from {current} to {target}.",
   "updates.installConfirmDescription":
     "Installation rechecks local activity and unsaved work in all windows. The Windows installer closes the app and may restart it. Portable apps become installed apps. Download from releases to stay portable.",
   "updates.check": "Check for updates",
