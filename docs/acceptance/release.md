@@ -153,7 +153,9 @@ macOS 使用 `runtime_preflight_suite=macos-offline-installer`，目标选择 `a
 
 ### 安装版配对
 
-Debian 专项在同一台 runner 上接着验证安装版配对。浏览器预先装好。检查参考包和许可材料后，另建仅启用回环的网络命名空间，以普通用户运行下方命令。核对 `offline-installer/installed-pairing.log` 里的接口与执行结果，在 `installed-pairing/` 下查看候选和配对回执。若失败，检查 `paired/failure-receipt.json`（如已生成）。
+Debian 完整专项用临时密钥签署六个参考插件，应用安装包本身不签名。单独验证安装版配对可复用同次构建的合格材料，无需重新签署插件。
+
+完整专项在同一台 runner 上接着验证安装版配对。浏览器预先装好。检查参考包和许可材料后，另建仅启用回环的网络命名空间，以普通用户运行下方命令。核对 `offline-installer/installed-pairing.log` 里的接口与执行结果，在 `installed-pairing/` 下查看候选和配对回执。若失败，检查 `paired/failure-receipt.json`（如已生成）。
 
 在独立测试机准备同一候选的干净源码、项目依赖、原生 Rust 工具链及无头 Chromium。使用已核对来源的安装程序和同一轮 `desktop-notices.json`。只允许回环的环境还需预先备好全部依赖，保留网络隔离记录。旧收据缺少 `pairedPrograms` 时，随下次安装专项重新生成。
 
