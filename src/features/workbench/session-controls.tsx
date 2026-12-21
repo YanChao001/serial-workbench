@@ -1,3 +1,5 @@
+import { guardActionEnter } from "@/commands/guard-action-enter";
+import { QueuePurge, purgeScopeLabel } from "./queue-purge";
 import { BaudTrialPanel } from "./baud-trial-panel";
 import type { BaudTrialAccess } from "./baud-trial";
 import {
@@ -82,6 +84,14 @@ export type SessionControlsLabels = Record<
   | "finiteBreak"
   | "stopBreak"
   | "stoppingBreak"
+  | "cancel"
+  | "purgeTitle"
+  | "purgeApplication"
+  | "purgeDriver"
+  | "purgeNoRx"
+  | "purgeAffected"
+  | "purgeUnknownExtent"
+  | "purgeRanges"
   | "purgeDirection"
   | "purgeScope"
   | "purge"
@@ -166,6 +176,7 @@ export type SessionControlsProps = {
     configuration: SessionSnapshot["configuration"],
   ) => void;
   contextKey?: string;
+  portName?: string;
   readInputs?: HostContextValue["sessionInputs"];
   readQueue?: ReadQueue;
   session: SessionSnapshot | null;
@@ -198,6 +209,7 @@ export function SessionControls(props: SessionControlsProps) {
 function ControlsForm({
   baudTrial,
   mode = "parameters",
+  portName,
   readInputs,
   readQueue,
   session,
@@ -786,7 +798,10 @@ function ControlsForm({
             </TabsList>
             <TabsContent value="controls" className="space-y-4">
               <>
-                <fieldset disabled={blocked || busy}>
+                <fieldset
+                  disabled={blocked || busy}
+                  onKeyDown={guardActionEnter}
+                >
                   <legend>{labels.controlLines}</legend>
                   <div className="grid min-w-0 gap-2 @sm/workbench-tool:grid-cols-2">
                     {(["dtr", "rts"] as const).map((line) => (
@@ -910,20 +925,23 @@ function ControlsForm({
                           ["application", "driver", "both"] as const
                         ).map((value) => ({
                           value,
-                          label: labels[value],
+                          label: purgeScopeLabel(value, labels),
                         }))}
                       />
                     </label>
-                    <Button
-                      size="sm"
-                      variant="outline"
+                    <QueuePurge
+                      port={portName || session.deviceId}
+                      host={hostId}
+                      revision={session.revision}
+                      params={{ direction, scope }}
+                      labels={labels}
                       disabled={
                         !canAct({
                           actionId: "session.purge",
                           params: { direction, scope },
                         })
                       }
-                      onClick={() =>
+                      onConfirm={() =>
                         run(() =>
                           act({
                             actionId: "session.purge",
@@ -931,9 +949,7 @@ function ControlsForm({
                           }),
                         )
                       }
-                    >
-                      {labels.purge}
-                    </Button>
+                    />
                     <label>
                       {labels.drain} · {labels.writeWaitMs}
                       <Input
@@ -1040,7 +1056,7 @@ function ControlsForm({
       )}
       {mode === "parameters" &&
         (configurable || dirty || submittedOperation) && (
-          <div className="workbench-tool-footer">
+          <div className="workbench-tool-footer" onKeyDown={guardActionEnter}>
             {cancelAction}
             <Button
               size="sm"

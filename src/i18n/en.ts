@@ -1657,6 +1657,17 @@ export const en = {
   "workbench.tools.stoppingBreak": "Stop requested. Waiting for BREAK release.",
   "workbench.tools.stopBreak": "Stop BREAK",
   "workbench.tools.finiteBreak": "Send finite BREAK",
+  "workbench.tools.purgeTitle": "Purge queued data?",
+  "workbench.tools.purgeApplication":
+    "Cancel pending sends that have not reached the driver. Received history is kept.",
+  "workbench.tools.purgeDriver":
+    "Discard buffered data in the selected direction. The driver may not report how many bytes it discarded.",
+  "workbench.tools.purgeNoRx":
+    "There is no application RX queue. Select Driver to discard buffered RX data.",
+  "workbench.tools.purgeAffected": "Affected sends",
+  "workbench.tools.purgeUnknownExtent":
+    "The driver did not report the discarded byte range.",
+  "workbench.tools.purgeRanges": "Discarded byte ranges",
   "workbench.tools.purgeDirection": "Purge direction",
   "workbench.tools.purgeScope": "Purge scope",
   "workbench.tools.purge": "Purge queues",

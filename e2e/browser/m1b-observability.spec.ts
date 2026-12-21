@@ -9,7 +9,11 @@ import {
 } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import type { FileMetadata } from "@serial-workbench/contracts";
-import { seedWorkbenchFixture, observations } from "./workbench.fixture";
+import {
+  seedWorkbenchFixture,
+  observations,
+  publishSessionChange,
+} from "./workbench.fixture";
 import { en } from "../../src/i18n/en";
 
 const captureTarget = {
@@ -429,6 +433,165 @@ for (const readOnly of [false, true])
     await expect(dialog).toBeHidden();
     await expect(trigger).toBeFocused();
   });
+
+test("control lines require a fresh Enter after leaving the duration field", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { observations });
+  await openSession(page);
+  const panel = await openTool(page, "Control lines and receipts");
+  const duration = panel.getByLabel(en["workbench.tools.breakDuration"], {
+    exact: true,
+  });
+  const pulse = panel.getByRole("button", {
+    name: en["workbench.tools.finiteBreak"],
+  });
+  const rts = panel.getByRole("button", { name: "RTS off", exact: true });
+  const calls = () =>
+    page.evaluate(() =>
+      window.workbenchFixture.invocations
+        .filter((c) =>
+          ["session.break", "session.control"].includes(c.actionId),
+        )
+        .map((c) => c.params),
+    );
+  await duration.focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.press("Tab");
+  await expect(pulse).toBeFocused();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  expect(await calls()).toEqual([]);
+  await duration.focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.press("Shift+Tab");
+  await expect(rts).toBeFocused();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  expect(await calls()).toEqual([]);
+  await page.keyboard.press("Enter");
+  await expect.poll(calls).toEqual([{ line: "rts", value: false }]);
+  await expect(
+    panel.getByRole("region", { name: en["workbench.tools.lastLineReceipts"] }),
+  ).toContainText("RTS · Requested: Off");
+});
+
+test("Chinese queue review keeps the scope distinct from direction on a narrow screen", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, {
+    language: "zh",
+    theme: "dark",
+    observations,
+    sidebarCollapsed: true,
+  });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "打开 Virtual serial", exact: true })
+    .click();
+  const tool = page.getByRole("button", { name: "控制线与回执", exact: true });
+  await expect(tool).toBeEnabled();
+  await tool.click();
+  await page.setViewportSize({ width: 360, height: 580 });
+  const panel = page.getByRole("dialog", { name: "控制线与回执" });
+  await expect(panel.getByRole("combobox", { name: "清理方向" })).toContainText(
+    "双向",
+  );
+  await expect(panel.getByRole("combobox", { name: "清理范围" })).toContainText(
+    "应用 + 驱动",
+  );
+  const trigger = panel.getByRole("button", { name: "清理队列" });
+  await trigger.click();
+  const dialog = page.getByRole("dialog", { name: "清理队列中的数据？" });
+  await expect(dialog).toContainText("RX + TX · 应用 + 驱动");
+  await expect(dialog).toBeInViewport({ ratio: 1 });
+  expect(
+    await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth),
+  ).toBe(true);
+  const cancel = dialog.getByRole("button", { name: "取消", exact: true });
+  await expect(cancel).toBeFocused();
+  await dialog.screenshot({ path: info.outputPath("purge-zh.png") });
+  await scan(page, '[role="dialog"][data-state="open"]', info);
+  await page.keyboard.press("Enter");
+  await expect(trigger).toBeFocused();
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.filter(
+        (c) => c.actionId === "session.purge",
+      ),
+    ),
+  ).toEqual([]);
+});
+
+test("purging queues binds confirmation to the selected port, scope and revision", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, { observations, watchSessionChanges: true });
+  await openSession(page);
+  const panel = await openTool(page, "Control lines and receipts");
+  const purge = panel.getByRole("button", {
+    name: "Purge queues",
+    exact: true,
+  });
+  const review = page.getByRole("dialog", { name: "Purge queued data?" });
+  const calls = () =>
+    page.evaluate(() =>
+      window.workbenchFixture.invocations
+        .filter((c) => c.actionId === "session.purge")
+        .map(({ params, expectedRevision }) => ({ params, expectedRevision })),
+    );
+  await expect(purge).toBeEnabled();
+  await purge.focus();
+  await page.keyboard.down("Enter");
+  await expect(review).toBeVisible({ timeout: 3000 });
+  await expect(review).toContainText("Virtual serial");
+  await expect(review).toContainText("RX + TX");
+  await expect(review).toContainText("Application + Driver");
+  await expect(
+    review.getByRole("button", { name: "Cancel", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(
+    review.getByRole("button", { name: "Purge queues", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(review).toBeVisible();
+  expect(await calls()).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(purge).toBeFocused();
+  await purge.click();
+  await expect(review).toBeVisible();
+  await publishSessionChange(page, 2, { readOnly: true });
+  await expect(review).toBeHidden();
+  await expect(purge).toBeDisabled();
+  await publishSessionChange(page, 3);
+  await expect(purge).toBeEnabled();
+  await expect(review).toBeHidden();
+  expect(await calls()).toEqual([]);
+  await panel.getByRole("combobox", { name: "Purge direction" }).click();
+  await page.getByRole("option", { name: "TX", exact: true }).click();
+  await panel.getByRole("combobox", { name: "Purge scope" }).click();
+  await page.getByRole("option", { name: "Driver", exact: true }).click();
+  await purge.click();
+  await expect(review).toContainText("TX");
+  await expect(review).toContainText("Driver");
+  await expect(review).not.toContainText("Application + Driver");
+  await review.screenshot({ path: info.outputPath("purge-driver.png") });
+  await scan(page, '[role="dialog"][data-state="open"]', info);
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(review).toBeHidden();
+  await expect
+    .poll(calls)
+    .toEqual([
+      { params: { direction: "tx", scope: "driver" }, expectedRevision: "3" },
+    ]);
+  await panel.getByRole("tab", { name: /^Receipt/ }).click();
+  await expect(panel).toContainText(
+    "The driver did not report the discarded byte range.",
+  );
+});
 
 test("stopping a finite BREAK waits for the Host to confirm release", async ({
   page,

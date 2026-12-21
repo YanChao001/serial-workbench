@@ -420,6 +420,12 @@ export function WorkbenchTools({
         )}
         {context.session ? (
           <SessionControls
+            portName={
+              context.connectionDevice?.deviceId === context.session.deviceId &&
+              context.connectionDevice.hostId === context.target?.hostId
+                ? context.connectionDevice.systemName
+                : undefined
+            }
             baudTrial={
               tool === "parameters" &&
               connection &&

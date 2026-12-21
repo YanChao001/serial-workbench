@@ -3703,6 +3703,44 @@ export async function seedWorkbenchFixture(
                     },
                   };
                 }
+                if (call.actionId === "session.purge" && observationProfile) {
+                  const { direction, scope } = call.params;
+                  if (
+                    currentSession.readOnly ||
+                    call.expectedRevision !== currentSession.revision ||
+                    call.target.sessionId !== currentSession.sessionId ||
+                    call.target.sessionEpoch !== currentSession.sessionEpoch ||
+                    !["rx", "tx", "both"].includes(String(direction)) ||
+                    !["application", "driver", "both"].includes(String(scope))
+                  )
+                    throw new Error("Unexpected queue purge");
+                  const operationId = "purge-" + fixture.invocations.length;
+                  return {
+                    ok: true,
+                    result: {
+                      operation: {
+                        ...sentOperation,
+                        operationId,
+                        rootOperationId: operationId,
+                        actionId: call.actionId,
+                        requestId: call.requestId,
+                        target: call.target,
+                        executionMode: call.executionMode,
+                        result: {
+                          kind: "purged",
+                          value: {
+                            direction,
+                            scope,
+                            outcome: "unknown",
+                            affectedOperationIds: [],
+                            ranges: [],
+                            unknownExtent: true,
+                          },
+                        },
+                      },
+                    },
+                  };
+                }
                 if (call.actionId === "session.control" && observationProfile) {
                   const { line, value } = call.params;
                   if (
