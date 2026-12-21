@@ -1259,13 +1259,15 @@ export function SendPanel({
             }}
             onKeyDown={(event) => {
               const key = event.nativeEvent;
-              // 工具栏按住 Enter 后焦点回到编辑器，重复键不能覆盖选区。
+              const sendShortcut = matchesShortcut(key, SEND_EDITOR_SHORTCUT);
+              // 仅延续编辑器内的换行。发送后先松开修饰键或焦点移入时，重复键不能覆盖选区。
               if (key.key === "Enter") {
                 if (key.repeat && !draftOwnsEnter.current) {
                   event.preventDefault();
                   return;
                 }
-                draftOwnsEnter.current = true;
+                if (!key.repeat)
+                  draftOwnsEnter.current = !lineInput && !sendShortcut;
               }
               if (
                 lineInput &&
@@ -1277,12 +1279,12 @@ export function SendPanel({
                   matchesShortcut(key, {
                     key: "Enter",
                     allowInEditable: true,
-                  }) || matchesShortcut(key, SEND_EDITOR_SHORTCUT);
+                  }) || sendShortcut;
                 event.preventDefault();
                 if (submit) sendOnce();
                 return;
               }
-              if (matchesShortcut(key, SEND_EDITOR_SHORTCUT)) {
+              if (sendShortcut) {
                 event.preventDefault();
                 if (hexIssue?.field === "draft") {
                   event.currentTarget.setSelectionRange(

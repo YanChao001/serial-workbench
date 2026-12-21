@@ -286,6 +286,8 @@ Windows 原生用例复用桌面 CI 的同源构建，在隔离桌面运行 `pnp
 
 **单 Host 的读写切换。** 沿用[受控重连环境](./connections.md#自动重连conn-07)，将 `SWB_TEST_ACCESS_BROWSER_OUTPUT` 设为独立收据目录的绝对路径。运行 `cargo test --locked -p serial-workbench-host --test device_runtime_host paired_browser_reconnect::paired_browser_observes_read_only_takeover_and_revocation -- --ignored --exact --test-threads=1`。使用真实配对浏览器，CLI、MCP 和本机确认端由临时 IPC 客户端承担。独立产品进程与跨机传输在下方另验。
 
+四目标 `connection-presets` 专项在 `access/` 留存两端回执。中文浏览器配对后应切到 Host 的英文界面。在只读状态选中草稿，按住 Ctrl+Enter（macOS 用 ⌘↵），恢复写入后先松开修饰键，再松开 Enter。核对 `browser-receipt.json` 的 `heldShortcutIgnoredAfterUnlock`，重复键不得覆盖选区或触发发送。重新按快捷键才允许写一次。核对 `host-receipt.json` 中同一会话只打开一次，撤销前后累计接纳 6 和 9 字节，未知均为 0。
+
 2026-12-13 在 Windows 上切到只读后，浏览器保留草稿并继续接收，Host 拒绝写入。恢复写入后显式发送，经确认接管后，指定 MCP 角色仍可读，不能再写。撤回浏览器访问后，CLI 角色可继续写。内存对端只打开一次，按顺序收到 `WEB`、`MCP`、`CLI`，会话代次未变。[联测源码](../../crates/host/tests/support/paired_browser_access.rs)
 
 2026-12-14 在 Windows 复验 UX-06。对照 `host-receipt.json` 的 `beforeBrowserRevoke` 和 `afterBrowserExit`，均从同一 Host 实例、同一会话与代次查询。浏览器撤权前接收 29 B，已接纳发送 6 B。浏览器两条连接关闭后，CLI 角色再写 3 B。待浏览器测试进程正常退出，接收仍为 29 B，已接纳发送累计 9 B，两次未知发送量均为 0。只读拒绝与接管后被拒的写入未计入成功量。该场景不覆盖进程崩溃、所有客户端同时退出、协议帧数或线路错误。

@@ -389,6 +389,15 @@ jobs:
           cargo test --locked -p serial-workbench-host --test control_state configuration_trial \
             -- --include-ignored --test-threads=1 2>&1 | tee "$output/baud-trial.log"
           grep -F 'test baud_trial::configuration_trial_workbench_recognizes_sync_and_restores ... ok' "$output/baud-trial.log"
+          # 使用同一个受控串口，核对输入、解锁、接管与撤销后的真实写入。
+          access="$PWD/$output/access"
+          if [[ "$RUNNER_OS" == Windows ]]; then access="$(cygpath -am "$access")"; fi
+          SWB_TEST_ACCESS_BROWSER_OUTPUT="$access" cargo test --locked -p serial-workbench-host --test device_runtime_host \
+            paired_browser_reconnect::paired_browser_observes_read_only_takeover_and_revocation \
+            -- --ignored --exact --test-threads=1 2>&1 | tee "$output/access.log"
+          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored;' "$output/access.log"
+          test -s "$output/access/browser-receipt.json"
+          test -s "$output/access/host-receipt.json"
           component_options=(--maxWorkers=2)
           # Intel Mac 上整段多视图交互曾轮流超过 5 秒。串行运行，保留每个用例的耗时。
           if [[ "$RUNTIME_TARGET" == "x86_64-apple-darwin" ]]; then
@@ -404,10 +413,11 @@ jobs:
             src/features/plugins/package-details.test.tsx src/features/plugins/http-push.test.tsx \
             src/features/workbench/framing-action.test.ts src/features/workbench/framing-tool.test.tsx \
             src/features/workbench/uart-discovery.test.ts src/features/plugins/plugin-view-launcher.test.tsx \
+            src/lib/browser-storage.test.ts src/features/browser/use-browser-pairing.test.ts \
             src/lib/updates-store.test.ts src/components/update-settings.test.tsx \
             src/features/workbench/workspace-startup.test.tsx "${component_options[@]}" 2>&1 | tee "$output/components.log"
           pnpm test:browser e2e/browser/workspace-workflow.spec.ts e2e/browser/session-reconnect.spec.ts \
-            e2e/browser/workbench-startup.spec.ts e2e/browser/connection-sequence.spec.ts \
+            e2e/browser/browser-access.spec.ts e2e/browser/workbench-startup.spec.ts e2e/browser/connection-sequence.spec.ts \
             e2e/browser/missing-port-guide.spec.ts e2e/browser/connection-notice.spec.ts e2e/browser/workbench-command-search.spec.ts \
             e2e/browser/platform-guidance.spec.ts e2e/browser/troubleshooting.spec.ts --workers=1 --retries=0 --output="$output/browser" 2>&1 | tee "$output/browser.log"
           # 独立筛选关键操作，避免拉入整组大历史与桌面外观用例。
@@ -422,9 +432,9 @@ jobs:
             e2e/browser/interaction-polish.spec.ts e2e/browser/chart-view.spec.ts \
             e2e/browser/broadcast-send.spec.ts e2e/browser/repeat-send.spec.ts e2e/browser/replay-layout.spec.ts \
             e2e/browser/replay-transmit.spec.ts e2e/browser/usb-dfu.spec.ts e2e/browser/framing-tool.spec.ts \
-            -g 'virtual serial ports keep|F6 and Quick actions|byte search reveals|keeps focus and the first row visible|offline SDK chart ZIP|offline SDK framing ZIP|offline SDK BLE ZIP|offline SDK terminal ZIP|plugin theme|desktop startup checks a configured|narrow updates keep|removing the last frame parser|Tab skips receive payloads|Modbus registers watch|live Modbus slave|live RTU slave|live ASCII slave|Modbus master timeline|rechecks a missed tray alert|returning to cached settings|receiver grants bind the client|install later keeps an active session|compact keyboard search|window presets keep keyboard focus|stopping the wait for an accepted POST|plugin keyboard navigation|wireless TCP retries|BLE simulator binds UART B|clearing a send draft|imports measured VCD|refreshing a stalled update|offline frontend licenses|narrow Chinese BLE|Enter in a will preserves lines|plugin connection sends only valid JSON|statistics drafts|installed package shows its own notice paths|market searches, cites ratings|command editing follows the keyboard|held Enter cannot confirm|send history ignores held Enter|installed license inventory|tray alert requests the native action|returning to settings does not revive|desktop notification self-check|consecutive replay steps complete|broadcast confirms one payload|scheduled send discards late approval|previews recorded TX before|USB DFU confirms a nonuniform|USB DFU cancels on a narrow' \
+            -g 'virtual serial ports keep|F6 and Quick actions|byte search reveals|keeps focus and the first row visible|offline SDK chart ZIP|offline SDK framing ZIP|offline SDK BLE ZIP|offline SDK terminal ZIP|plugin theme|desktop startup checks a configured|narrow updates keep|removing the last frame parser|Tab skips receive payloads|Modbus registers watch|live Modbus slave|live RTU slave|live ASCII slave|Modbus master timeline|rechecks a missed tray alert|returning to cached settings|receiver grants bind the client|install later keeps an active session|compact keyboard search|window presets keep keyboard focus|stopping the wait for an accepted POST|plugin keyboard navigation|wireless TCP retries|BLE simulator binds UART B|held send shortcut keeps|clearing a send draft|imports measured VCD|refreshing a stalled update|offline frontend licenses|narrow Chinese BLE|Enter in a will preserves lines|plugin connection sends only valid JSON|statistics drafts|installed package shows its own notice paths|market searches, cites ratings|command editing follows the keyboard|held Enter cannot confirm|send history ignores held Enter|installed license inventory|tray alert requests the native action|returning to settings does not revive|desktop notification self-check|consecutive replay steps complete|broadcast confirms one payload|scheduled send discards late approval|previews recorded TX before|USB DFU confirms a nonuniform|USB DFU cancels on a narrow' \
             --workers=1 --retries=0 --output="$output/keyboard" 2>&1 | tee "$output/keyboard.log"
-          grep -E '^[[:space:]]*64 passed ' "$output/keyboard.log"
+          grep -E '^[[:space:]]*65 passed ' "$output/keyboard.log"
           test "$(find "$output/keyboard" -name 'axe-*.json' | wc -l)" -eq 17
       - name: 验证原始数据留存、过期恢复和独立录制
         if: inputs.suite == 'raw-retention'
@@ -1077,6 +1087,7 @@ jobs:
             artifacts/runtime-preflight/worker-isolation/
             artifacts/runtime-preflight/connection-presets/source.txt
             artifacts/runtime-preflight/connection-presets/*.log
+            artifacts/runtime-preflight/connection-presets/access/*.json
             artifacts/runtime-preflight/connection-presets/keyboard/**/*.png
             artifacts/runtime-preflight/connection-presets/keyboard/**/*.json
             artifacts/runtime-preflight/raw-retention/**

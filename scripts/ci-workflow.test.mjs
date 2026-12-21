@@ -2015,7 +2015,27 @@ test("connection preflight checks reconnect identity and serializes components o
     "USB DFU cancels on a narrow",
   ])
     assert.ok(step.includes(name), name);
-  assert.ok(step.includes("64 passed "));
+  assert.ok(step.includes("65 passed "));
+  assert.ok(step.includes("held send shortcut keeps"));
+  assert.ok(step.includes("e2e/browser/browser-access.spec.ts"));
+  assert.ok(step.includes("SWB_TEST_ACCESS_BROWSER_OUTPUT="));
+  assert.ok(
+    step.includes(
+      "paired_browser_reconnect::paired_browser_observes_read_only_takeover_and_revocation",
+    ),
+  );
+  assert.ok(
+    step.includes('1 passed; 0 failed; 0 ignored;\' "$output/access.log"'),
+  );
+  for (const side of ["host", "browser"])
+    assert.ok(
+      step.includes('test -s "$output/access/' + side + '-receipt.json"'),
+    );
+  assert.ok(
+    read(".github/workflows/runtime-preflight.yml").includes(
+      "connection-presets/access/*.json",
+    ),
+  );
   assert.ok(step.includes("axe-*.json' | wc -l)\" -eq 17"));
   assert.ok(step.includes("component_options=(--maxWorkers=2)"));
   assert.match(
