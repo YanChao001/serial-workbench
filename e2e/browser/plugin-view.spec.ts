@@ -15,6 +15,65 @@ const shellOrigin = "https://plugin-shell.example";
 const assetOrigin = "https://plugin-assets.example";
 const identity = "a".repeat(43);
 
+test("paired plugin frame requests dismissal only on a fresh unhandled Escape", async ({
+  page,
+}) => {
+  const script = await readFile(
+    "crates/host/src/ipc/browser/plugin_frame.js",
+    "utf8",
+  );
+  await page.route(shellOrigin + "/**", (route) => {
+    const frame =
+      new URL(route.request().url()).pathname === "/browser-plugin-frame";
+    return route.fulfill({
+      contentType: "text/html",
+      body: frame
+        ? `<body><script>${script}</script></body>`
+        : `<iframe sandbox="allow-scripts" src="/browser-plugin-frame#${identity}.en.light.locale"></iframe><output></output>`,
+    });
+  });
+  await page.goto(shellOrigin + "/");
+  await page.evaluate(() => {
+    const frame = document.querySelector("iframe")!;
+    const messages: unknown[] = [];
+    window.addEventListener("message", (event) => {
+      if (event.origin !== "null" || event.source !== frame.contentWindow)
+        return;
+      messages.push(event.data);
+      document.querySelector("output")!.textContent = JSON.stringify(messages);
+    });
+    frame.contentWindow!.postMessage(
+      {
+        kind: "signed-view-assets",
+        html: '<pre tabindex="0">RX</pre><input type="range">',
+        scripts: [],
+        styles: [],
+      },
+      "*",
+    );
+  });
+  const frame = page.frameLocator("iframe");
+  const terminal = frame.locator("pre");
+  await terminal.focus();
+  await terminal.evaluate((el) => {
+    el.addEventListener("keydown", (event) => event.preventDefault(), {
+      once: true,
+    });
+  });
+  await page.keyboard.down("Escape");
+  await page.keyboard.down("Escape");
+  await page.keyboard.up("Escape");
+  await terminal.press("Shift+Escape");
+  await terminal.dispatchEvent("keydown", { key: "Escape", isComposing: true });
+  await terminal.press("Escape");
+  const escape = { kind: "viewEscape", frameId: identity };
+  await expect(page.locator("output")).toHaveText(JSON.stringify([escape]));
+  await frame.getByRole("slider").press("Escape");
+  await expect(page.locator("output")).toHaveText(
+    JSON.stringify([escape, escape]),
+  );
+});
+
 for (const scheme of ["dark", "light"] as const) {
   test(`signed monitor renderer accepts scoped read-only batches in an opaque iframe (${scheme})`, async ({
     page,

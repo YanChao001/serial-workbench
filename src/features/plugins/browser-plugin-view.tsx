@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { ContractValidationError } from "@serial-workbench/contracts";
 import { HostRequestError } from "@serial-workbench/host-client";
 import { XIcon } from "lucide-react";
@@ -39,6 +39,7 @@ export function BrowserPluginView({
   onClose: () => void;
 }) {
   const { language, t } = useI18n();
+  const closeView = useEffectEvent(onClose);
   const locale = getLocale(language).documentLang;
   const latestLocale = useRef(locale);
   const localePort = useRef<MessagePort | null>(null);
@@ -165,6 +166,10 @@ export function BrowserPluginView({
             typeof data === "object" &&
             "frameId" in data &&
             data.frameId === frameId;
+          if (identified && "kind" in data && data.kind === "viewEscape") {
+            if (snapshotSent && document.activeElement === frame) closeView();
+            return;
+          }
           if (
             port &&
             identified &&

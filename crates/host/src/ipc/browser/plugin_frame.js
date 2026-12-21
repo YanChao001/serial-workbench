@@ -16,6 +16,26 @@ function load(event) {
     return;
   window.removeEventListener("message", load);
   const { html, scripts, styles } = event.data;
+  const [frameId] = location.hash.slice(1).split(".");
+  const origin = event.origin;
+  // 隔离帧内的按键不会冒泡到父页，只转交插件未消费的退出请求。
+  window.addEventListener("keydown", (key) => {
+    if (
+      key.key !== "Escape" ||
+      key.repeat ||
+      key.isComposing ||
+      key.keyCode === 229 ||
+      key.altKey ||
+      key.ctrlKey ||
+      key.metaKey ||
+      key.shiftKey
+    )
+      return;
+    window.setTimeout(() => {
+      if (!key.defaultPrevented && document.hasFocus())
+        parent.postMessage({ kind: "viewEscape", frameId }, origin);
+    }, 0);
+  });
   const markup = document.createElement("template");
   markup.innerHTML = html;
   for (const element of markup.content.querySelectorAll(
