@@ -2,12 +2,16 @@
 
 [专项验收目录](../acceptance.md) · [测试环境](../testing.md) · [需求账本](../feature-status.json)
 
+按任务进入[许可核对](#许可清单sec-06)、[更新与安装确认](#更新与安装确认)、[Windows 套件切换](#windows-套件切换)、[Windows 断网实装](#windows-断网实装)、[Linux 与 macOS 离线安装](#linux-与-macos-离线安装)、[安装后参考测试](#安装后参考测试)或[发行候选检查](#发行候选检查)。
+
 ## 许可清单（SEC-06）
 
 1. 构建后运行 `node scripts/license-inventory.mjs dist`，浏览器预览使用 `dist-web`。保存 JSON。默认离线。Cargo 源清单缺失时，用系统 tar 从匹配锁文件 SHA-256 的本机 `.crate` 读取清单，再核对包名和版本。
 2. 可联网时追加 `--registry`。该选项会把缺失项的包名和版本发给 npm 或 crates.io。只补查锁定来源，跳过带补丁及指定其他来源的包。核对 `supplemental` 中的来源、许可与 `issue`。npm 只比对注册表元数据的 `dist.integrity`，Cargo 复核归档字节。原本地统计保留。
 3. 保留打包时的 `dist/`，解包或安装后运行 `node scripts/license-inventory.mjs --desktop <资源目录>`。传入同时包含 `NOTICE` 和 `browser-workbench/` 的目录，macOS 使用应用内的 `Contents/Resources`。在 `desktopFiles` 核对桌面材料和内嵌工作台副本。对 `third-party/frontend-licenses.json`，缺少同次构建的原件报 `source-missing`，安装副本缺失或内容不同分别报 `desktop-missing`、`desktop-changed`。保留报告并关联安装包摘要。
 4. 核对 `summary` 和命令退出码。源许可、预览或桌面副本、前端清单、随包 Node 插件任一出现缺件或摘要差异时，保留 JSON 并以 1 退出。未指定产物目录时不检查产物副本。锁文件包含开发工具和其他平台依赖，本地缓存缺失单独报告。以候选实际携带的库、工具、字体、插件和运行时为准，复核版本、来源、许可原文、`NOTICE` 与交付目录。签名真实性由 Host 检查。
+
+### 在工作台查阅与导出
 
 在「插件」页按 Enter 展开市场详情的「目录声明许可」。切换版本，归档 SHA-256 应随选中版本变化。已安装相同归档、选择旧版或仅构建标识变化时，安装按钮应禁用并说明原因。版本优先级相同但归档不同时，可展开核对市场和已安装归档的两份摘要。切回更高版本后旧提示消失，仍按原来源授权和 Host 校验安装。仅已安装的插件可导出声明。
 
@@ -19,27 +23,37 @@
 
 Vite 将打入前端的依赖名、版本、许可标识和原文写入 `third-party/frontend-licenses.json`。核对 `frontend` 中的文件及原文摘要，按包名和版本关联 `pnpm` 的来源与完整性记录。清单缺失、编码损坏（`invalid-utf8`）、JSON 无效、条目为空或重复、缺字段或版本未锁定时，构建目录和 `--desktop` 检查均以 1 退出。独立检查安装目录时，另将 `frontend.sha256` 与同次构建的结果比对。字体、独立归档和原生库仍单独核对。
 
+### 安装材料与构建来源
+
 **运行时材料（SEC-06、SEC-11）。** `--desktop` 根据锁定版本下唯一的目标目录核对 Node 许可、两份发行声明和上游来源材料。目标缺失或不唯一时检查失败。安装预检和 Windows 离线验收包按指定平台核对。Linux 另查 libatomic 版权、GPL 原文、对应源码和来源文件，macOS 另查权限声明。期望摘要取自仓库锁定的描述符或同源文件。两份发行声明按打包器输出格式比对。可执行文件身份与平台签名仍走独立验收。
 
 安装专项在 Debian 安装后、macOS 从 DMG 复制后和 Windows NSIS 暂存后核对材料。下载 `desktop-notices.json`，将 `source`、`target`、`installerSha256` 与同一候选的提交、平台和安装包摘要比对，逐项查看 `files`。其中 `browser-workbench/third-party/frontend-licenses.json` 的预期摘要取自同次构建的 `dist`。另查 `workbench` 中相对 `browser-workbench/` 的全部文件路径和 SHA-256。安装目录必须与同次 `dist/` 完全一致，涵盖 `index.html`、脚本、样式、动态模块和许可材料。Windows 跨机工具也复核该清单。Windows 的 `nsis-staged` 只覆盖暂存。检查由 runner 在隔离安装步骤之外执行，不能证明应用离线运行。
+
+### 已核对的候选
 
 **2026-12-20 安装预检。** 未签名候选 `b504a10d` 的 [Linux x64](https://github.com/YanChao001/serial-workbench/actions/runs/50627580236)、[Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/50627585600)、[Intel Mac](https://github.com/YanChao001/serial-workbench/actions/runs/50627591019) 和 [Windows x64 暂存](https://github.com/YanChao001/serial-workbench/actions/runs/50627574840)均通过。各平台的安装包摘要与对应收据相符。四份清单中，224 个工作台文件和 20 份共用材料的相对路径与摘要逐项一致。前端清单 SHA-256 为 `90e7b7e8493d4820ef94b4e9292758b95377ef2d47b83348e9befbbfeffb2295`。
 
 另核对平台运行时材料，Debian 17 份（含 libatomic 源码与许可）、两种 Mac 各 6 份（含权限声明）、Windows 5 份，均无缺件或摘要差异。[四类扩展](./extensions.md#四类扩展验收auto-13)另记结果。[许可查阅入口](https://github.com/YanChao001/serial-workbench/pull/1148)已在浏览器离线复验，正式安装后还要核对页面查阅与导出。
 
-**2026-12-18 Windows 调试目录。** `src-tauri/target/debug` 的 11 份桌面材料和 8 份内嵌工作台材料摘要一致。改用仅含前端产物的 `dist` 作桌面目录时报告缺少 12 份材料，退出码为 1。正式安装包另验。
+**Windows 前端预览。** 2026-12-21 在 `045c8c5f` 的 `dist-web` 离线复核 166 个前端包、12 个随包插件和通知材料，无缺件或摘要差异。前端清单摘要与上面的安装预检一致。此结果仅覆盖预览构建。
 
-**2026-12-20 Windows 复验。** 在 `c0817aa7` 的 `dist-web` 核对 166 个前端包、12 个随包插件及通知材料，均无缺件或摘要差异。相对 `51cd4bb2`，pnpm 锁记录仍为 947 条，缺本地清单的 15 个包管理器依赖和 92 个其他平台依赖均未列入前端产物。Cargo 仅新增对已有 `httpdate` 和 `url` 的依赖，697 个条目中 4 份本机缺失清单沿用原归档核对结果。本轮未访问注册表，正式安装包另验。
-
-**2026-12-13 Windows 复验。** 904 个 pnpm 条目中，缺清单的 15 个包管理器依赖和 92 个其他平台依赖均匹配公开元数据。697 个 Cargo 条目中，47 个从本机归档取得清单，剩余 4 个经官方归档核对。14 份来源文件可读，8 份对应的前端文件摘要一致。12 个随包插件均声明 Apache-2.0，归档内 26 份许可及通知材料摘要一致。各平台发行包仍需逐项核对。
+两个锁文件自 `c0817aa7` 起未变。947 个 pnpm 条目中，本机缺少 15 个包管理器依赖和 92 个其他平台依赖的清单，均未进入前端产物。697 个 Cargo 条目中，47 份清单取自本机归档，4 份本机缺失。上述缺项沿用 2026-12-13 的注册表元数据或官方归档核对记录。本轮未访问注册表。
 
 开发依赖 `webdriverio@9.32.0` 引入的 `css-value@0.0.1` 在包清单中没有许可字段。其 `Readme.md` 的 License 节标注 MIT，文件 SHA-256 为 `8899717e6304c84d9d45ecc565ef462cb850c47076632f77e16761a3b39560b8`。变更版本后重新核对。
 
 ## 安装与发行验收
 
-**默认离线（SEC-01）。** 在可用更新策略下用空配置启动，主窗口可见且设置就绪超过 3 秒后，不应发起更新检查。手动检查时按住回车，焦点应移到状态区。等待期间不额外读取本机快照，结果返回后不重复联网，松开后可重新检查。自动检查保持关闭，主动启用后的后台检查不移动焦点。主动开启时将设置保存挂起超过 3 秒，再模拟保存失败，两段均不得发起后台检查。保存成功后延迟 3 秒检查，期间关闭即取消。重开确认偏好保留，再关闭并重开核对。未配置更新地址的开发版不能单独证明默认行为。浏览器预览核对冷启动和本地页面资源，安装版断网另验。
+### 更新与安装确认
 
-**安装前复核（SEC-04）。** 下载前核对确认框中的当前版本、目标版本和保存提示。长版本号在窄窗内换行，安装按钮可达。其他窗口检查出新版本后，原确认框应关闭，重新确认时显示新目标。用 `pnpm exec vitest run src/providers/unsaved-work.test.tsx` 核对本机的活动会话、等待重连、已接纳和取消中的任务。操作详情与摘要按新修订去重。任务已结束或无法核实状态时，已要求的确认仍由用户决定。取消应保留草稿，其他窗口收到同一请求的结束事件后解除等待。没有活动、未保存工作或读取错误时可直接进入后台关停检查。
+**默认离线（SEC-01）。** 用已配置更新源的构建，在空用户配置下启动。主窗口可见且设置就绪超过 3 秒后，不应发起更新检查。未配置更新地址的开发版不足以验证默认行为。
+
+- 手动检查时按住回车，焦点移到状态区。等待期间不额外读取本机快照，结果返回后不重复联网，松开后可重新检查。手动操作后自动检查仍关闭。
+- 开启自动检查，挂起设置保存超过 3 秒，再模拟保存失败。两段均不得发起后台检查。保存成功后延迟 3 秒检查，不移动焦点。在等待期关闭自动检查应取消本次检查。分别重启应用，核对开启和关闭两种偏好。
+- 浏览器预览核对冷启动和本地资源。安装版断网按下方平台步骤另验。
+
+**安装前复核（SEC-04）。** 下载前核对确认框中的当前版本、目标版本和保存提示。长版本号在窄窗内换行，安装按钮可达。其他窗口检查出新版本后，原确认框应关闭，重新确认时显示新目标。
+
+用 `pnpm exec vitest run src/providers/unsaved-work.test.tsx` 核对本机的活动会话、等待重连、已接纳和取消中的任务。操作详情与摘要按新修订去重。任务已结束或无法核实状态时，已要求的确认仍由用户决定。取消应保留草稿，其他窗口收到同一请求的结束事件后解除等待。没有活动、未保存工作或读取错误时可直接进入后台关停检查。
 
 [更新界面测试](../../e2e/browser/update-notes.spec.ts)用模拟 IPC 在下载后发起窗口确认。核对当前有一个活动会话，点「稍后安装」只拒绝这次请求，再次安装需要新的确认。第二次可再次延期，或按 Enter 继续安装。另将首次延期的命令回执延迟到第二次窗口确认出现后，核对新请求只提交一次，旧回执不能关闭新对话框或覆盖下载状态。检查失败的广播先于命令返回时，也应允许手动重试。核对窗口请求编号已更新，仅在安装终态到达后允许重启，模拟过程不发出重启。实际安装器、Host 关停和进程退出证据按下列专项单独核对。
 
@@ -49,19 +63,21 @@ Vite 将打入前端的依赖名、版本、许可标识和原文写入 `third-p
 
 **安装回执恢复。** 检查与安装使用不同的操作编号。模拟漏掉最终广播，原生调用结束后按最新快照恢复。Windows 协调程序接手、快照仍为 `installing` 时保持安装中，只有 `installed` 才显示重启。仅有旧检查结果时提示先核对版本。取消后需按新编号重新确认，无法读回新编号时先重新检查。用 `src/lib/updates-store.test.ts` 核对旧快照晚到、跨窗取消和读回失败。
 
+### Windows 套件切换
+
 Windows 更新准备的原生测试用 `cargo test --locked -p serial-workbench --lib updater::host::tests -- --test-threads=1 --nocapture`。用例在独立 profile 启动真实旧进程，观察正常退出、已释放锁时的等待和非零退出。关闭进程句柄后重试，检查原代次的失败仍会拒绝准备。
 
 验证同协议的旧版与候选 Host 进程时，把 `SWB_TEST_UPDATER_LEGACY_HOST_BIN` 和 `SWB_TEST_UPDATER_CURRENT_HOST_BIN` 分别设为旧版和候选 Host 程序的绝对路径，选择 `desktop_install_recovers_through_current_host_after_legacy_shutdown` 并加上 `--ignored`。按 [Rust 与生成](../testing.md#rust-与生成)核对两份程序的构建与摘要。用例验证旧程序退出后提示重开工作台，再用候选启动同一 profile，核对新代次和正常关停。锁交接、替换与失败恢复须用两个实际安装包验证。
 
 如果测试进程所在的 Windows Job 禁止自动启动独立 Host，保留原始结果，并设置 `SWB_TEST_UPDATER_MANUAL_HOST_START=1` 复验手动启动后恢复同一 profile。收据区分两种启动方式，自动启动仍需在允许独立 Host 启动的环境中验证。
 
-**Windows 更新中止（SEC-04、SEC-11）。** 在临时目录运行 `cargo test --locked -p serial-workbench-ipc --lib install_switch::tests::pending_install_directory_` 和 `cargo test --locked -p serial-workbench --lib updater::windows_install::tests`。模拟 Host 未就绪和安装策略变更，保留原错误，回收本次已验证的候选和协调器副本。连续三次中止不应累积副本，原安装摘要不变。替换为同内容目录、修改或新增文件、增加外部硬链接时保留异常目录。移交后保留两套材料。该测试不运行安装器，已启动协调器的失败恢复另验。
+**Windows 更新中止（SEC-04、SEC-11）。** 在仓库根目录运行 `cargo test --locked -p serial-workbench-ipc --lib install_switch::tests::pending_install_directory_` 和 `cargo test --locked -p serial-workbench --lib updater::windows_install::tests`。测试使用临时目录。模拟 Host 未就绪和安装策略变更，保留原错误，回收本次已验证的候选和协调器副本。连续三次中止不应累积副本，原安装摘要不变。替换为同内容目录、修改或新增文件、增加外部硬链接时保留异常目录。移交后保留两套材料。该测试不运行安装器，已启动协调器的失败恢复另验。
 
 Windows T14 同卷套件切换的软件专项用 `cargo test --locked -p serial-workbench-ipc --lib install_switch::tests -- --nocapture`。夹具使用独立 profile 和模拟的桌面、Host、CLI、MCP、Node 文件。核对写入意图受阻、归档旧套件后中断、新套件换入后提交前中断、处于 Windows 占用状态的目录无法移动、重新取得锁后可以恢复，以及摘要篡改。收据记录原身份、代次、profile 字节核对结果、两个套件的完整摘要及恢复结果。
 
-`windows-nsis-switch` 运行时预检另在隔离 Windows runner 创建本轮专用卸载项，核对版本、安装容量和稳定注册字段。中断点位于新字段已落盘、套件意图尚未提交时，随后用同一操作收据恢复目录和注册表。`registry-recovery.log` 留存成功与回滚终态。旧版及发行候选的真实注册入口按发行范围核对。
-
 安装协调进程先验证两套产物的完整摘要并记录操作 ID 和安装路径，经本机 Rust 接口 `InstallSwitch::open` 持有实例锁并核对旧 Host 退出，再调用 `replace`。重启后用同一操作 ID 和安装路径调用 `recover`。调用方负责在换入前排除其他程序写入安装目录，并在启动任何产品进程前完成恢复。当前用户版 NSIS 的暂存入口只接受同一条 `/S /SWB-STAGE` 参数组合，套件写入安装器自身的 `.swb-stage-<operation>` 目录。启动前该目录仅含协调进程已验签的安装器。实际接入须等待安装器退出，收回该份安装器副本并验证剩余目录摘要，再执行套件切换，覆盖注册表与快捷方式的提交和回滚。用两个真实安装包验证进程监督、锁交接和终态。
+
+#### 暂存与完整性检查
 
 NSIS 暂存预检在[手动 CI](../../.github/workflows/ci.yml)选择 `runtime_preflight=true`、`runtime_preflight_target=x86_64-pc-windows-msvc` 和 `runtime_preflight_suite=windows-nsis-stage`。隔离 runner 编译候选 NSIS，用相同工具链运行 `pnpm test:installer --interactive`。暂存夹具调用生产初始化函数，检查空操作目录写入、已有文件保护和错误目录名拒绝。实际安装器用一次性密钥签名，验证工具在调用暂存入口前拒绝常规签名、版本不符与内容篡改。成功后核对签名安装器副本已收回、Host/CLI/MCP 与 Node 的固定摘要，以及安装相关注册表项的前后状态。核对摘要后，从暂存目录启动 Host，运行六个签名参考包和随包分帧器的八项测试。终端、主题、BLE 模拟器和分帧直接连接暂存版 Host，其他用例复用暂存的运行时和客户端。检查 `installed-reference.log` 中八项均通过，复核安装注册表和原目录未变。
 
@@ -69,7 +85,11 @@ NSIS 暂存预检在[手动 CI](../../.github/workflows/ci.yml)选择 `runtime_p
 
 候选 `efce804` 的隔离 Windows 收据覆盖 8.3 短名展开、重定向目录拒绝和真实安装器的组件摘要。原产物下载已失效，保留同一预检作业作为历史记录。 [Windows NSIS 暂存预检](https://github.com/YanChao001/serial-workbench/actions/runs/45162109634/job/137649951330)
 
-在同一预检入口选 `windows-nsis-switch` 可额外构建两个版本的实际 NSIS，以一次性密钥分别测量并签署完整套件摘要。普通暂存要求 v2 签名声明，安装器退出后重新计算摘要。仅有安装器和版本签名、有效签名声明了错误套件摘要的场景均须拒绝，且无换入收据。成功收据包含 `suiteVerified: true`。
+本地复验在隔离 Windows 环境准备 Tauri 的 NSIS 编译器缓存，运行 `pnpm test:installer --interactive`。核对夹具使用新目录，原安装和注册信息不变。
+
+#### 两版本切换与中断恢复
+
+在[手动 CI](../../.github/workflows/ci.yml) 选 Windows x64 和 `windows-nsis-switch` 可额外构建两个版本的实际 NSIS，以一次性密钥分别测量并签署完整套件摘要。普通暂存要求 v2 签名声明，安装器退出后重新计算摘要。仅有安装器和版本签名、有效签名声明了错误套件摘要的场景均须拒绝，且无换入收据。成功收据包含 `suiteVerified: true`。
 
 独立验证进程先核对旧安装和新套件摘要，摘要不符时旧 Host 必须继续运行。正确摘要进入真实关停和持锁换入，按原操作 ID 核对已提交终态，并重新运行新套件的 Host。检查原 Host ID、递增实例代次、profile 数据、旧套件摘要及注册表前后状态，保存 `installer-layout.log`。此验收覆盖同源版本号递增的套件和独立 Host，发行密钥、桌面自动重启、安装注册切换及旧版升级仍按实装场景验收。
 
@@ -77,15 +97,19 @@ NSIS 暂存预检在[手动 CI](../../.github/workflows/ci.yml)选择 `runtime_p
 
 同一 Windows 专项把旧套件内实际桌面程序复制到独立目录，向协调模式送入不完整的请求，核对进程退出、Host 保持运行和安装文件保持原样。产品端到端还需用已注册的当前用户版 NSIS，从桌面设置发起签名更新，核对就绪回执、旧进程退出和新桌面自动启动。
 
+`windows-nsis-switch` 运行时预检另在隔离 Windows runner 创建本轮专用卸载项，核对版本、安装容量和稳定注册字段。中断点位于新字段已落盘、套件意图尚未提交时，随后用同一操作收据恢复目录和注册表。`registry-recovery.log` 留存成功与回滚终态。旧版及发行候选的真实注册入口按发行范围核对。
+
+#### 从桌面发起更新
+
 产品路径选择 `windows-nsis-desktop-update` 与 Windows x64 运行时预检。隔离 runner 构建两个实际 NSIS 版本，用一次性签名密钥和回环 HTTPS 发布候选。同提交构建的旧版注册安装后，先打开 `virtual:echo`，再通过「应用更新」下载。第一次选「稍后安装」，核对旧版注册、桌面和 Host 进程未变，原会话 ID、代次和打开状态保持。再次下载，在新请求上选择「继续安装」。核对收据的 `activeSessionReview` 与两次安装包请求。固定历史版本的 `windows-nsis-wire-v1` 仍走一次下载，单验协议升级。核对原进程正常退出、新进程自动启动、目标版本实际呈现、安装文件摘要、Host 身份与代次以及注册项稳定字段。收据放在 `artifacts/windows-desktop-update`。此夹具覆盖正常完成路径，中断恢复和正式发行凭据另行验收。
 
 Host 未换代时，收据记录新旧桌面的进程号及 Host 发现代次。按新桌面进程号查看 `desktop-startup.log` 中的接入阶段和固定错误码。启动配置只记录来源类别，接入日志仅含状态和代次等字段。
 
 专项使用隔离 runner 内的原生启动夹具，让旧桌面、升级协调器和自动重启后的新桌面继承同一个受控 Windows Job。该 Job 允许生产 Host 启动入口显式申请独立运行。收据使用实际旧桌面 PID 和它的退出状态，随后核对新版桌面及 Host 代次。
 
-隔离 Windows 环境中，准备 Tauri 的 NSIS 编译器缓存后运行 `pnpm test:installer --interactive`。暂存夹具嵌入生产入口，在新目录执行并核对套件文件。已含其他文件和命名不符的目录都必须拒绝，保留原文件和安装器副本。此场景不写入已安装程序和注册信息。
+### Windows 断网实装
 
-**Windows 跨机复验。** `windows-nsis-stage` 在构建机准备 `artifacts/windows-nsis-stage/离线 验收`。从同一次构建另存原 NSIS 安装包和日志中的 `offline_kit manifest_sha256`，按可信构建记录核对候选提交。CI 的验收材料不含安装包，不可混用另一次构建。隔离机无需源码、Git、pnpm 或 Cargo。安装前将材料目录和原安装包的绝对路径赋给 `$kit`、`$installer`，从独立保存的构建记录取得完整提交 `$candidate` 和清单摘要 `$digest`。在 PowerShell 中核对安装包、WebView2 提取收据和全部验收文件。缺件或摘要不符时，先从原构建补齐。
+`windows-nsis-stage` 在构建机准备 `artifacts/windows-nsis-stage/离线 验收`。从同一次构建另存原 NSIS 安装包和日志中的 `offline_kit manifest_sha256`，按可信构建记录核对候选提交。CI 的验收材料不含安装包，不可混用另一次构建。隔离机无需源码、Git、pnpm 或 Cargo。安装前将材料目录和原安装包的绝对路径赋给 `$kit`、`$installer`，从独立保存的构建记录取得完整提交 `$candidate` 和清单摘要 `$digest`。在 PowerShell 中核对安装包、WebView2 提取收据和全部验收文件。缺件或摘要不符时，先从原构建补齐。
 
 ```powershell
 $manifest = Join-Path $kit 'manifest.json'
@@ -119,6 +143,14 @@ if ($LASTEXITCODE -ne 0) { throw 'reference tests' }
 
 M6 用发行候选在预先未安装 WebView2 Runtime 的独立 Windows x64 环境验证 NSIS。将本轮发行候选的安装包和同源验收材料转移到环境中，记录 WebView2 的系统和当前用户注册信息、网络状态及安装前后的版本。断网状态下实际安装并首次启动，使用已安装的程序运行与暂存预检相同的六个签名参考包和随包分帧器。记录系统版本、安装退出码、组件摘要、首次打开窗口及用例结果。历史 M2 和 M3 证据覆盖固定 Node 安装布局与软件参考场景。M6 离线候选须按运行时契约记录生效的 `offlineInstaller` 配置和安装包 SHA-256，再检查其包含的 WebView2 离线材料和实装结果。最低系统和正式发行签名按 M6 矩阵验收。 [Windows 离线分发契约](../contracts/runtime-distribution.md#全新离线环境与-linux-libatomic) · [Microsoft 离线部署](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution#offline-deployment)
 
+### Linux 与 macOS 离线安装
+
+Ubuntu x64 的实际 Debian 离线安装可在[手动 CI](../../.github/workflows/ci.yml)选 `runtime_preflight=true`、`runtime_preflight_target=x86_64-unknown-linux-gnu` 和 `runtime_preflight_suite=linux-offline-installer`。作业在线构建同源 `.deb` 和签名参考包，进入仅有停用 loopback 的隔离网络后执行 `dpkg --install`。普通用户先在回环停用时验证七项，再在同一网络命名空间只启用 `lo`，核对无其他接口和默认路由后运行 BLE 模拟器。终端使用安装后的 Host、CLI 与 MCP，图表、MDF4 和自动化使用安装后的 runtime 和客户端。收据保留 `.deb` 与安装组件摘要、隔离观察、六个参考包签名回执和测试输出。此专项用于 T14 的 Ubuntu 离线软件验收，原生窗口、最低系统和发行安装器另行验收。
+
+macOS 使用 `runtime_preflight_suite=macos-offline-installer`，目标选择 `aarch64-apple-darwin` 或 `x86_64-apple-darwin`。作业检查 Seatbelt 实际拒绝 IPv4 和 IPv6 连接，保留本机 Unix socket。在同一规则下挂载实际 DMG，把 `.app` 复制到本轮独立安装目录，卸载映像后使用副本运行七项。仅 BLE 模拟器使用另一个沙箱配置，增加 IPv4 localhost 监听和连接，供 Host 与 Node 本机通信。记录系统、架构、进程隔离、映像与安装组件摘要。签名与公证按正式发行验收执行。
+
+### 安装后参考测试
+
 [连接扩展](../../src-tauri/src/host_bridge/node_intents/reference_transport_tests.rs)用签名 BLE 模拟器在安装版 Host 上发现服务和特征，按目录修订建立会话，核对跨通知边界的二进制回环和关闭回执。随后停用同一归档，核对运行时已停止、设备目录已撤回提供方、原服务发现参数再次查询被拒，检查 `ble_installed` 中的 `disabled=true withdrawn=true`。只连接模拟提供方，无需蓝牙适配器，真实 GATT 另验。
 
 Windows 暂存、Linux 和 macOS 离线安装都直接调用[随包分帧器](../../src-tauri/src/host_bridge/node_intents/reference_framing_tests.rs)。核对内嵌归档摘要和运行代次，分两次发送 Virtual Echo 数据，首段接收完成后再发送余下字节。检查跨段帧和后一帧的正文、会话代次及字节区间，保留 `framing_installed` 记录。
@@ -129,9 +161,7 @@ Linux 和 macOS 离线安装及 Windows 暂存均用[签名主题](../../src-tau
 
 已从 `b504a10d` 四个目标的归档分别下载 MDF4 文件原件，逐份核对收据并比较文件内容。四份均为 1,891 字节，SHA-256 均为 `9b8af87b353a591fd31d7dcf0f115bfa8db1c1530718a0f411b964b1ebe0d9e6`。
 
-Ubuntu x64 的实际 Debian 离线安装可在[手动 CI](../../.github/workflows/ci.yml)选 `runtime_preflight=true`、`runtime_preflight_target=x86_64-unknown-linux-gnu` 和 `runtime_preflight_suite=linux-offline-installer`。作业在线构建同源 `.deb` 和签名参考包，进入仅有停用 loopback 的隔离网络后执行 `dpkg --install`。普通用户先在回环停用时验证七项，再在同一网络命名空间只启用 `lo`，核对无其他接口和默认路由后运行 BLE 模拟器。终端使用安装后的 Host、CLI 与 MCP，图表、MDF4 和自动化使用安装后的 runtime 和客户端。收据保留 `.deb` 与安装组件摘要、隔离观察、六个参考包签名回执和测试输出。此专项用于 T14 的 Ubuntu 离线软件验收，原生窗口、最低系统和发行安装器另行验收。
-
-macOS 使用 `runtime_preflight_suite=macos-offline-installer`，目标选择 `aarch64-apple-darwin` 或 `x86_64-apple-darwin`。作业检查 Seatbelt 实际拒绝 IPv4 和 IPv6 连接，保留本机 Unix socket。在同一规则下挂载实际 DMG，把 `.app` 复制到本轮独立安装目录，卸载映像后使用副本运行七项。仅 BLE 模拟器使用另一个沙箱配置，增加 IPv4 localhost 监听和连接，供 Host 与 Node 本机通信。记录系统、架构、进程隔离、映像与安装组件摘要。签名与公证按正式发行验收执行。
+### 发行候选检查
 
 进入 M6 时，按[验收场景映射](../requirements.md#附件验收方案与功能映射)核对发行范围及前序阶段的软件证据。在候选阶段前，有条件的最低系统、实物对端和安装失败路径先做定向预验。阶段结果与正式发行证据分别登记。例如 T04 此时已有能力与配置回执，接线与仪器结果留在 M6 实测。PERF-08 的实际 72 小时在本阶段完成。T14 在 M2 验证离线包，在 M3 验证后台升级，M6 用发行候选核验 Windows 断网实装和最终产物。退出 M6 时逐项核对适用的软件、硬件和发行证据，排除或推迟项沿用账本中的范围决定。
 

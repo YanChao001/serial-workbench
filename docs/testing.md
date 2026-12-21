@@ -228,7 +228,7 @@ macOS 进程和串口配方的 `source.txt` 与 `result.log` 位于产物的 `ar
 | macOS   | `macos-signature` 检查签名，`macos-offline-installer` 检查离线安装。                                                                                           |
 | Linux   | `linux-offline-installer` 检查 Debian 包离线安装。                                                                                                             |
 
-结果按[安装与发行验收](./acceptance/release.md)记录，区分测试签名和正式签名。
+按[Windows 套件切换](./acceptance/release.md#windows-套件切换)、[Windows 断网实装](./acceptance/release.md#windows-断网实装)或[Linux 与 macOS 离线安装](./acceptance/release.md#linux-与-macos-离线安装)记录结果。核对[安装后参考测试](./acceptance/release.md#安装后参考测试)，区分测试签名和正式签名。
 
 ### 失败定位与复验顺序
 

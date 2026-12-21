@@ -6,7 +6,8 @@
 
 - [原生桌面](./acceptance/clients.md#原生桌面) · [配对工作台](./acceptance/lan.md#真实配对工作台专项) · [双 Host](./acceptance/lan.md#双-host)
 - [签名运行时与 SDK](./acceptance/extensions.md#签名运行时与-sdk) · [Host 软件场景](./acceptance/host.md#host-软件验收) · [独立录制格式](./acceptance/logging.md#独立录制格式)
-- [macOS esptool](./acceptance/firmware.md#macos-esptool-默认-stub-写入与整片读回) · [工作台烧录确认](./acceptance/firmware.md#工作台烧录配方发现与确认auto-18xfer-07) · [安装与发行](./acceptance/release.md#安装与发行验收)
+- [macOS esptool](./acceptance/firmware.md#macos-esptool-默认-stub-写入与整片读回) · [工作台烧录确认](./acceptance/firmware.md#工作台烧录配方发现与确认auto-18xfer-07)
+- [许可清单](./acceptance/release.md#许可清单sec-06) · [更新确认](./acceptance/release.md#更新与安装确认) · [Windows 断网实装](./acceptance/release.md#windows-断网实装) · [Linux 与 macOS](./acceptance/release.md#linux-与-macos-离线安装) · [发行候选](./acceptance/release.md#发行候选检查)
 
 ## 按主题查找
 
@@ -32,7 +33,7 @@
 | [百万条归档与回放性能](./acceptance/archive.md) | 大缓冲、滚动、搜索、并行录制与实时建档                                  |
 | [数据分析与导出](./acceptance/analysis.md)      | 统计、频谱、跨源 XY、离线 UART、CSV 与 MDF4                             |
 | [实时图表与接收性能](./acceptance/charts.md)    | 降采样、字节联动、Raw 派发、连续接收与长帧                              |
-| [安装、升级与发行](./acceptance/release.md)     | 套件切换、系统安装、最低平台、实机与长稳                                |
+| [安装、升级与发行](./acceptance/release.md)     | 许可清单、更新确认、套件切换、系统安装、最低平台、实机与长稳            |
 
 ## 如何判读记录
 
