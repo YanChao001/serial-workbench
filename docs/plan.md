@@ -10,17 +10,17 @@
 
 每次选一个可以独立验证的用户操作，写清需求 ID、现有行为、缺口和通过条件。先修误发、数据丢失、身份错绑和阻塞使用的故障，再按[当前任务顺序](#当前任务顺序)推进。独立审查和回归可并行，共用 Rust target 的任务串行执行，开工前检查磁盘余量。
 
-**当前复验。** [四目标连接与键盘专项](https://github.com/YanChao001/serial-workbench/actions/runs/50643722575)（`9eb96abd`，截至 #1226）通过。每个平台通过 435 项组件测试，零重试完成 82 项连接、46 项键盘与交互场景。[64 份自动无障碍报告](./acceptance/desktop.md#可访问性矩阵ux-14)均未报告违规。[Linux 换向预检](https://github.com/YanChao001/serial-workbench/actions/runs/50566838145)通过，LINE-09 已完成软件验收。
+**当前复验。** [四目标连接与键盘专项](https://github.com/YanChao001/serial-workbench/actions/runs/50814791239)（[#1233](https://github.com/YanChao001/serial-workbench/pull/1233)，`1754b223`）通过。每个平台通过 449 项组件测试，零重试完成 82 项连接、54 项键盘与交互场景。[64 份自动无障碍报告](./acceptance/desktop.md#可访问性矩阵ux-14)均未报告违规。新增场景覆盖[自建分帧器](./acceptance/extensions.md#四类扩展验收auto-13)、[Modbus 防误发](./acceptance/desktop.md#可访问性矩阵ux-14)、[托盘提醒重查](./acceptance/desktop.md#通知与托盘ux-07)及[设置页跨屏返回](./acceptance/desktop.md#跨屏窗口尺寸ux-04)。
 
-四目标已复验[随包图表配对入口](./acceptance/extensions.md#四类扩展验收auto-13)、[断线换代撤销旧窗口](./acceptance/connections.md#ble-uart-模拟net-12conn-13)、[键盘单步回放](./acceptance/replay.md#只读回放控制)及长按回车时的发送与[烧录保护](./acceptance/firmware.md#工作台烧录配方发现与确认auto-18xfer-07)。候选之后的 #1227–#1229 在 Windows 受控环境复验了[首条更新广播丢失和重启重试](./acceptance/release.md#安装与发行验收)、[托盘提醒中断重查](./acceptance/desktop.md#通知与托盘ux-07)及[设置页跨屏返回](./acceptance/desktop.md#跨屏窗口尺寸ux-04)，尚未纳入上述四目标预检。
+[Linux 换向预检](https://github.com/YanChao001/serial-workbench/actions/runs/50566838145)通过，LINE-09 已完成软件验收。
+
+**下次联验。** #1233 基于 #1232。下次集中复查 Windows 受控环境已验证的[图表动作撤下与分帧草稿恢复](./acceptance/extensions.md#四类扩展验收auto-13)，另验[首条更新广播丢失和重启重试](./acceptance/release.md#安装与发行验收)。[离线许可检查](./acceptance/release.md#许可清单sec-06)随安装包复验，保留打包时的 `dist/`。
 
 **切换条件。** 入口可用且软件断言通过就关联证据并核对账本。若只剩硬件、驱动、签名或发行环境，记下待验对象和恢复条件，转到下一项可开发功能。正常开发阶段，约七成以上投入用于功能、集成和必要验收。每完成 3–5 项任务核对新增行为、需求状态与阻塞原因。连续多项未推进需求时调整顺序。
 
 **性能作为回归检查。** 首屏、图表、持续接收等专项保留现有预算与证据。只有明确影响使用、违反既定验收条件或出现可复现回归时才优先处理。同一瓶颈先测基线，再做一至两轮定向优化。收益不稳定、代价过高或明显退化时保留较优方案，转回功能队列。硬指标未达标时记录影响与恢复条件，继续保留未通过状态。逐轮数据放在专项验收或 PR。阶段候选集中核验四目标 CI，软件、实机和发行证据分开记账。
 
 ### 接续开发
-
-**四目标复验中。** [#1233](https://github.com/YanChao001/serial-workbench/pull/1233) 的 `test/connection-sdk-checks`（`1754b223`）已通过本地工作流测试与 54 项场景筛选。待[四目标运行](https://github.com/YanChao001/serial-workbench/actions/runs/50814791239)结束后逐包核对候选与新增场景。
 
 1. 按[单任务流程](./conventions.md#主工作区与单任务)核对当前分支、未提交改动和 CI 候选。对照[首发范围](#首发范围与平台决策)确定入口、平台和验收条件。
 2. **无硬件时先验软件。** 用受控对端复现身份变化、竞争和异常。用 [PTY 和虚拟驱动](./acceptance/connections.md#虚拟串口对conn-11)验证系统路径、权限、断开重开与双向字节。用[原生窗口](./testing.md#桌面边界)检查操作和回执。按实际覆盖的断言判定软件项，缺少某种驱动时继续独立场景。
