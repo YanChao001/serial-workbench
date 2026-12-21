@@ -39,6 +39,8 @@ function supportsSampling(schema: unknown) {
 const defaultRange = { start: "1", count: "3" };
 
 type DerivedFeed = {
+  actionId: string;
+  generation: string;
   inputs: string;
   session: string;
   archiveSha256: string;
@@ -69,12 +71,14 @@ export function PluginViewLauncher({
   connection,
   packageId,
   displayName,
+  generation,
   archiveSha256,
   views,
 }: {
   connection: HostConnection;
   packageId: string;
   displayName: string;
+  generation: string;
   archiveSha256: string;
   views: readonly NodePackageView[];
 }) {
@@ -95,6 +99,7 @@ export function PluginViewLauncher({
   } | null>(null);
   const [saved, setSaved] = useState(false);
   const [scope, setScope] = useState<{
+    actionId: string;
     connection: HostConnection;
     session: string;
   }>();
@@ -118,6 +123,7 @@ export function PluginViewLauncher({
   const active =
     !scope ||
     (scope.connection === connection &&
+      sessionActions.has(scope.actionId) &&
       sessions.some((item) => item.key === scope.session));
   useLayoutEffect(() => {
     if (active) return;
@@ -135,9 +141,10 @@ export function PluginViewLauncher({
     if (!feeds?.size) return;
     const openSessions = new Set(sessions.map((s) => s.key));
     for (const [key, feed] of feeds) {
-      if (!openSessions.has(feed.session)) feeds.delete(key);
+      if (!openSessions.has(feed.session) || !sessionActions.has(feed.actionId))
+        feeds.delete(key);
     }
-  }, [connection, sessions]);
+  }, [connection, sessions, sessionActions]);
   const exports =
     !connection.browser && chartPackages.includes(packageId)
       ? chartFormats
@@ -203,7 +210,7 @@ export function PluginViewLauncher({
     setError(null);
     setSaved(false);
     const sessionIdentity = session.key;
-    setScope({ connection, session: sessionIdentity });
+    setScope({ connection, session: sessionIdentity, actionId });
     const feedKey =
       view?.feed === "derived"
         ? JSON.stringify([packageId, view.id, sessionIdentity])
@@ -212,7 +219,8 @@ export function PluginViewLauncher({
       ? derivedFeeds.get(connection)?.get(feedKey)
       : undefined;
     let operationId =
-      remembered?.archiveSha256 === archiveSha256 &&
+      remembered?.generation === generation &&
+      remembered.archiveSha256 === archiveSha256 &&
       remembered.inputs === inputs
         ? remembered.operationId
         : null;
@@ -281,6 +289,8 @@ export function PluginViewLauncher({
           const feeds =
             derivedFeeds.get(connection) ?? new Map<string, DerivedFeed>();
           feeds.set(feedKey, {
+            actionId,
+            generation,
             session: sessionIdentity,
             inputs,
             archiveSha256,

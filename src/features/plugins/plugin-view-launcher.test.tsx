@@ -10,7 +10,9 @@ import { PluginViewLauncher } from "./plugin-view-launcher";
 import chartManifest from "../../../packages/plugin-sdk/examples/reference-chart/manifest.json";
 
 let samplingSchema: unknown;
+let withdrawn: string | undefined;
 afterEach(() => {
+  withdrawn = undefined;
   samplingSchema = undefined;
   cleanup();
   vi.resetAllMocks();
@@ -48,7 +50,7 @@ vi.mock("@/providers/host-context", () => ({
           targetKinds: ["session"],
           outputSchema: { "x-swb-file-result": "text/csv" },
         },
-      ],
+      ].filter((item) => item.actionId !== withdrawn),
       sessions,
       devices,
     },
@@ -108,8 +110,10 @@ function mountChart() {
     },
   } satisfies Partial<HostConnection>;
   const user = userEvent.setup();
-  const chart = () => (
+  const chart = (generation = "1") => (
     <PluginViewLauncher
+      key={generation}
+      generation={generation}
       connection={connection as unknown as HostConnection}
       packageId={packageId}
       displayName="Reference Chart"
@@ -127,7 +131,13 @@ function mountChart() {
       }),
     );
   }
-  return { user, open, choose, rerender: () => rerender(chart()), unmount };
+  return {
+    user,
+    open,
+    choose,
+    rerender: (generation?: string) => rerender(chart(generation)),
+    unmount,
+  };
 }
 
 it("keeps same-name sources distinguishable through reordering and directory loss", async () => {
@@ -390,6 +400,7 @@ it("saves the settled CSV artifact from the selected session without opening a c
   const user = userEvent.setup();
   render(
     <PluginViewLauncher
+      generation="1"
       connection={connection as HostConnection}
       packageId={packageId}
       displayName="Reference Chart"
@@ -426,4 +437,71 @@ it("saves the settled CSV artifact from the selected session without opening a c
   expect(
     screen.queryByRole("button", { name: "plugins.exportChartSvg" }),
   ).not.toBeInTheDocument();
+});
+
+it("does not restore a withdrawn view when its action returns to the same session", async () => {
+  sessions = [session("first")];
+  invoke
+    .mockResolvedValueOnce(sample("first"))
+    .mockResolvedValueOnce({ ...sample("first"), operationId: "reopened" });
+  checkAction.mockResolvedValue({ allowed: true });
+  const { user, open, rerender } = mountChart();
+  await user.click(open);
+  const view = await screen.findByRole("button", {
+    name: "Close sampling-first-1",
+  });
+  withdrawn = exportCsv;
+  rerender();
+  expect(view).toBeVisible();
+  withdrawn = actionId;
+  rerender();
+  expect(view).not.toBeInTheDocument();
+  withdrawn = undefined;
+  rerender();
+  expect(
+    screen.queryByRole("button", { name: "Close sampling-first-1" }),
+  ).toBeNull();
+  await user.click(screen.getByRole("button", { name: "plugins.openView" }));
+  await screen.findByRole("button", { name: "Close reopened" });
+  expect(checkAction).not.toHaveBeenCalled();
+});
+
+it("discards an in-flight launch when its action leaves and returns to the catalog", async () => {
+  sessions = [session("first")];
+  invoke.mockResolvedValue(sample("first"));
+  const pending = gate();
+  waitForOperation.mockImplementationOnce((accepted) =>
+    pending.promise.then(() => accepted),
+  );
+  const { user, open, rerender } = mountChart();
+  await user.click(open);
+  withdrawn = actionId;
+  rerender();
+  withdrawn = undefined;
+  rerender();
+  await act(async () => pending.release());
+  expect(waitForOperation.mock.calls[0]?.[1].aborted).toBe(true);
+  expect(
+    screen.queryByRole("button", { name: "Close sampling-first-1" }),
+  ).toBeNull();
+  expect(
+    screen.getByRole("button", { name: "plugins.openView" }),
+  ).toBeEnabled();
+});
+
+it("starts fresh after the same chart archive restarts in a new generation", async () => {
+  sessions = [session("first")];
+  invoke
+    .mockResolvedValueOnce(sample("first"))
+    .mockResolvedValueOnce({ ...sample("first"), operationId: "new-run" });
+  checkAction.mockResolvedValue({ allowed: true });
+  const { user, open, rerender } = mountChart();
+  await user.click(open);
+  await user.click(
+    await screen.findByRole("button", { name: "Close sampling-first-1" }),
+  );
+  rerender("2");
+  await user.click(screen.getByRole("button", { name: "plugins.openView" }));
+  expect(invoke).toHaveBeenCalledTimes(2);
+  await screen.findByRole("button", { name: "Close new-run" });
 });
