@@ -40,7 +40,7 @@
 **先做项的验收依据**
 
 - **界面。** [四目标原生窗口](https://github.com/YanChao001/serial-workbench/actions/runs/50571014516)已复验主次窗口往返与复用。[跨屏尺寸恢复](./acceptance/desktop.md#跨屏窗口尺寸ux-04)和后台窗口暂停读屏公告已有模拟验证。[Windows 虚拟桌面](./acceptance/connections.md#虚拟串口对conn-11)已复验跨窗焦点和重启恢复。[Windows 双窗口](https://github.com/YanChao001/serial-workbench/actions/runs/50906480515)在 `bcb5be99` 复验[浏览器访问变更](./acceptance/lan.md#桌面配对与撤权恢复)、旧码清除与原会话保持。
-- **键盘。** [四目标预检](https://github.com/YanChao001/serial-workbench/actions/runs/50895338893)中，Windows、Linux、Intel Mac 在 `1718abfe` 通过 94 项连接与配对、69 项交互。修复首次连接草稿交接并等关闭按钮可用后，[Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/50907253368)在 `3b3fe49a` 通过同组用例。[日历任务](./acceptance/automation.md#日历定时任务auto-08)另验按住 Enter 移动焦点时不武装、不停止。
+- **键盘。** [四目标预检 `0bee7db7`](https://github.com/YanChao001/serial-workbench/actions/runs/50921675277) 在 Windows、Linux 和两种 Mac 上各通过 634 项组件、94 项连接与配对、75 项交互测试。已核对[无障碍报告](./acceptance/desktop.md#可访问性矩阵ux-14)和[写权回执](./acceptance/lan.md#多客户端写入仲裁net-11)。实际读屏、系统输入与跨屏操作仍需独立桌面。
 - **插件。** [离线开发目录](../packages/plugin-sdk/README.md#导出离线开发目录)的五个模板、示例与自建共十个包通过[四目标仓库外构建](https://github.com/YanChao001/serial-workbench/actions/runs/50626362680)。[自建分帧器](../packages/plugin-sdk/offline.md#试用自建分帧器)已用离线 ZIP 和受控 TCP 验证工作台选择、跨批解析与切换。按[四类扩展验收](./acceptance/extensions.md#四类扩展验收auto-13)核对安装版桌面及配对浏览器、关页、崩溃、撤权和卸载。
 - **安装预检。** 未签名候选 `b504a10d` 的[四目标安装材料](./acceptance/release.md#许可清单sec-06)与[八项参考测试](./acceptance/extensions.md#四类扩展验收auto-13)已复核。Debian 和两种 Mac 分断网、仅回环两组运行，Windows 只验证允许联网的 NSIS 暂存。下一步用同次构建的安装包、清单摘要和验收目录，在无 WebView2 的全新 Windows 上[断网安装并首次启动](./acceptance/release.md#windows-断网实装)。
 

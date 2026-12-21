@@ -308,7 +308,7 @@ Windows 原生用例复用桌面 CI 的同源构建，在隔离桌面运行 `pnp
 
 四目标 `connection-presets` 专项在 `access/` 留存两端回执。中文浏览器配对后应切到 Host 的英文界面。在只读状态选中草稿，按住 Ctrl+Enter（macOS 用 ⌘↵），恢复写入后先松开修饰键，再松开 Enter。核对 `browser-receipt.json` 的 `heldShortcutIgnoredAfterUnlock`，重复键不得覆盖选区或触发发送。重新按快捷键才允许写一次。主机侧接纳量见下方回执。
 
-[#1250](https://github.com/YanChao001/serial-workbench/pull/1250) 分平台验证了配对与写权切换。[Linux](https://github.com/YanChao001/serial-workbench/actions/runs/50861625859/job/156984907182)（`7d359df3`）、[Windows](https://github.com/YanChao001/serial-workbench/actions/runs/50866123236)（`674143c5`）、[Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/50867733103) 和 [Intel Mac](https://github.com/YanChao001/serial-workbench/actions/runs/50868029067)（`6fbe7c97`）各通过 590 项组件和 90 项连接测试。交互组依次为 65、68、69、69 项。Windows 本机补验 69 项。四个目标的 [68 份无障碍报告](./desktop.md#可访问性矩阵ux-14)均未报告违规。
+[四目标预检 `0bee7db7`](https://github.com/YanChao001/serial-workbench/actions/runs/50921675277) 在 Windows、Linux 和两种 Mac 上各通过 94 项连接与配对测试。两端回执确认只读拒发、保留草稿、解锁后忽略长按、接管后拒绝旧端写入、撤权后保持原会话。每个平台的受控对端都只打开一次。跨窗口撤权与重新配对另用受控双页复验。[早期分平台记录](https://github.com/YanChao001/serial-workbench/pull/1250)
 
 2026-12-13 在 Windows 上切到只读后，浏览器保留草稿并继续接收，Host 拒绝写入。恢复写入后显式发送，经确认接管后，指定 MCP 角色仍可读，不能再写。撤回浏览器访问后，CLI 角色可继续写。内存对端只打开一次，按顺序收到 `WEB`、`MCP`、`CLI`，会话代次未变。[联测源码](../../crates/host/tests/support/paired_browser_access.rs)
 
