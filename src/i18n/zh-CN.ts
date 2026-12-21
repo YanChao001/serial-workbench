@@ -3286,6 +3286,8 @@ export const zhCN = {
   "workbench.framing.unavailable":
     "当前会话没有可用的分帧器。请检查插件及其权限。",
   "workbench.framing.openPlugins": "打开插件",
+  "workbench.framing.scanner": "分帧解析器",
+  "workbench.framing.chooseScanner": "选择分帧解析器",
   "workbench.framing.source": "接收范围",
   "workbench.framing.start": "起始事件",
   "workbench.framing.end": "截止事件（不含）",

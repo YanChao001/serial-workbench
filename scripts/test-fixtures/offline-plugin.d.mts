@@ -11,3 +11,8 @@ export function buildOfflineBle(): Promise<{
     context: Pick<NodeContext, "queries" | "transports">,
   ): ReturnType<NodeRegister>;
 }>;
+
+export function buildOfflineFraming(): Promise<{
+  manifest: unknown;
+  register: NodeRegister;
+}>;

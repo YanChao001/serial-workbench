@@ -114,7 +114,7 @@ import { PanelDockHandle } from "./panel-dock-handle";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import { RuleShortcuts } from "./rule-shortcuts";
 import { Button } from "@/components/ui/button";
-import { supportsFraming, supportsModbusSlave } from "./framing-action";
+import { useFramingScanner, supportsModbusSlave } from "./framing-action";
 import {
   useParserSummary,
   type FramingSummary,
@@ -476,6 +476,7 @@ export type WorkbenchToolContext = {
   items: readonly import("@serial-workbench/contracts").StreamItem[];
   sourceItems?: readonly import("@serial-workbench/contracts").StreamItem[];
   rawSourceKey?: string;
+  framingScanner?: ReturnType<typeof useFramingScanner>;
   framingSummary?: ReturnType<typeof useParserSummary<FramingSummary>>;
   slaveSummary?: ReturnType<typeof useParserSummary<SlaveSummary>>;
   openError?: WorkbenchFailure;
@@ -3062,10 +3063,13 @@ export function WorkspaceLayout({
         : undefined,
     [disabled, rawSourceKey, marker],
   );
-  const framingAvailable = useMemo(() => supportsFraming(catalog), [catalog]);
+  const framingScanner = useFramingScanner(catalog, parserOwner);
+  const framingAvailable = framingScanner.ids.length > 0;
   const slaveAvailable = useMemo(() => supportsModbusSlave(catalog), [catalog]);
   const framingSummary = useParserSummary<FramingSummary>(
-    framingAvailable ? parserOwner : undefined,
+    parserOwner && framingScanner.id
+      ? JSON.stringify([parserOwner, framingScanner.id])
+      : undefined,
   );
   const slaveSummary = useParserSummary<SlaveSummary>(
     !session?.readOnly && slaveAvailable ? parserOwner : undefined,
@@ -5208,6 +5212,7 @@ export function WorkspaceLayout({
                 items,
                 sourceItems,
                 rawSourceKey,
+                framingScanner,
                 framingSummary,
                 slaveSummary:
                   dialog !== "sessionTemplates" ||

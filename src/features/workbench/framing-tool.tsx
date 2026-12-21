@@ -20,6 +20,10 @@ import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { MessageKey } from "@/i18n/zh-CN";
+import {
+  matchesOperationUpdate,
+  matchesSessionOperation,
+} from "@/lib/host-target";
 import { readVerifiedFile } from "@/lib/host-reader";
 import { notifyMessage } from "@/lib/notifications";
 import { frameSources } from "./field-chart-model";
@@ -55,7 +59,7 @@ import type {
 } from "./stream-chart-selection";
 import type { HostConnection } from "@/lib/host-client";
 import type { ProtocolLearningAccess } from "./protocol-learning-model";
-import type { FrameCodecSpec } from "./framing-action";
+import type { FrameCodecSpec, useFramingScanner } from "./framing-action";
 import { FramingHex } from "./framing-hex";
 const FrameCodec = lazy(() => import("./frame-codec"));
 
@@ -74,6 +78,7 @@ export function FramingTool({
   rawSourceKey,
   onReport,
   scriptFrame,
+  scanner,
   codecs = [],
   connection,
   target,
@@ -94,6 +99,7 @@ export function FramingTool({
   items: readonly StreamItem[];
   rawSourceKey?: string;
   scriptFrame?: FramingFrame;
+  scanner?: ReturnType<typeof useFramingScanner>;
   codecs?: readonly FrameCodecSpec[];
   onReport?: (report: FramingSummary) => void;
   connection?: HostConnection;
@@ -114,6 +120,7 @@ export function FramingTool({
 }) {
   const { t } = useI18n();
   const id = useId();
+  const actionId = scanner?.id ?? framingAction;
   const [draft, setDraft] = useState(() =>
     initialFramingDraft(selectedFramingRange(items, target, sourceSelection)),
   );
@@ -133,13 +140,14 @@ export function FramingTool({
   }>();
   const result = resolved?.sourceKey === rawSourceKey ? resolved : undefined;
   const source = useRef<AbortController | null>(null);
-  // 换订阅时只结束当前页的等待并释放快照，分帧参数和字段定义仍由用户编辑。
+  // 换订阅或解析器时结束当前页的等待，保留分帧参数和字段定义。
   useLayoutEffect(() => {
     const controller = new AbortController();
     source.current = controller;
+    setSelection(undefined);
     setResult(undefined);
     return () => controller.abort();
-  }, [rawSourceKey]);
+  }, [rawSourceKey, actionId]);
   const latest = useRef({ items, result });
   useLayoutEffect(() => {
     latest.current = { items, result };
@@ -198,7 +206,7 @@ export function FramingTool({
     clear: boolean,
   ) {
     const owner = source.current;
-    if (!owner || owner.signal.aborted) return;
+    if (!actionId || !owner || owner.signal.aborted) return;
     await action.run(async (waiting) => {
       const signal = AbortSignal.any([waiting, owner.signal]);
       try {
@@ -212,7 +220,7 @@ export function FramingTool({
       if (clear) setResult(undefined);
       const accepted = await invoke(
         {
-          actionId: framingAction,
+          actionId,
           target,
           params: query,
           executionMode: "independent",
@@ -220,17 +228,17 @@ export function FramingTool({
         signal,
       );
       signal.throwIfAborted();
+      if (
+        accepted.actionId !== actionId ||
+        !matchesSessionOperation(accepted, target)
+      )
+        throw new ContractValidationError(
+          "Framing request belongs to another operation",
+        );
       const completed = await waitForOperation(accepted, signal);
       signal.throwIfAborted();
       if (
-        completed.executionHostId !== target.hostId ||
-        completed.actionId !== framingAction ||
-        completed.operationId !== accepted.operationId ||
-        completed.target.hostId !== target.hostId ||
-        completed.target.kind !== target.kind ||
-        completed.target.id !== target.id ||
-        completed.target.sessionId !== target.sessionId ||
-        completed.target.sessionEpoch !== target.sessionEpoch ||
+        !matchesOperationUpdate(completed, accepted) ||
         completed.result?.kind !== "reference" ||
         completed.result.value.resultRef.hostId !== target.hostId ||
         completed.result.value.resultRef.kind !== "plugin_result" ||
@@ -343,6 +351,24 @@ export function FramingTool({
       >
         <fieldset disabled={action.busy}>
           <legend>{t("workbench.framing.source")}</legend>
+          {scanner &&
+            (scanner.ids.length > 1 || actionId !== framingAction) && (
+              <div className="grid min-w-0 gap-1.5">
+                <label htmlFor={id + "-scanner"}>
+                  {t("workbench.framing.scanner")}
+                </label>
+                <OptionsSelect
+                  id={id + "-scanner"}
+                  value={actionId}
+                  onValueChange={scanner.select}
+                  placeholder={t("workbench.framing.chooseScanner")}
+                  options={scanner.ids.map((value) => ({
+                    value,
+                    label: value,
+                  }))}
+                />
+              </div>
+            )}
           {sourceName ? (
             <p className="text-sm font-medium">{sourceName}</p>
           ) : null}
@@ -429,7 +455,7 @@ export function FramingTool({
           </div>
         </fieldset>
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="submit" disabled={!params || action.busy}>
+          <Button type="submit" disabled={!actionId || !params || action.busy}>
             {t(
               action.busy
                 ? "workbench.framing.scanning"

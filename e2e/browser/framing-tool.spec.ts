@@ -1,3 +1,4 @@
+import { buildOfflineFraming } from "../../scripts/test-fixtures/offline-plugin.mjs";
 import { readAnomalyPeer, scanAnomalyFrames } from "./framing-anomaly-peer";
 import { once } from "node:events";
 import { Worker } from "node:worker_threads";
@@ -3286,7 +3287,10 @@ function framingAction() {
   return action;
 }
 
-async function openTcpFrames(page: Page) {
+async function openTcpFrames(
+  page: Page,
+  sdk?: Awaited<ReturnType<typeof buildOfflineFraming>>,
+) {
   const wire = await readAnomalyPeer();
   const sample = workbenchStreamItems().find(
     (item) => item.kind === "source" && item.event.kind === "rx",
@@ -3312,13 +3316,27 @@ async function openTcpFrames(page: Page) {
     };
   });
   const action = framingAction();
+
+  const custom =
+    sdk && validateNodePackageManifest(sdk.manifest)
+      ? sdk.manifest.contributes.parsers[0]
+      : undefined;
+  if (sdk && custom?.actionId !== "lab.demo.frames.scan")
+    throw new Error("Missing SDK scanner");
   const encoded = Buffer.from(
-    JSON.stringify(await scanAnomalyFrames(events, action.actionId)),
+    JSON.stringify(
+      await scanAnomalyFrames(
+        events,
+        custom?.actionId ?? action.actionId,
+        sdk?.register,
+      ),
+    ),
   );
   await seedWorkbenchFixture(page, {
     language: "en",
     framing: {
       action,
+      additionalActions: custom ? [custom] : [],
       page: {
         fileRef: {
           hostId: base.hostId,
@@ -3368,11 +3386,68 @@ async function openTcpFrames(page: Page) {
     })
     .click();
   await dialog.getByLabel(en["workbench.framing.delimiterHex"]).fill("0A");
+  if (custom) {
+    const picker = dialog.getByRole("combobox", { name: "Frame parser" });
+    await expect(picker).toContainText(action.actionId);
+    await picker.press("Enter");
+    await page.getByRole("option", { name: custom.actionId }).press("Enter");
+    await expect(picker).toBeFocused();
+    await expect(picker).toContainText(custom.actionId);
+  }
   await dialog
     .getByRole("button", { name: en["workbench.framing.scan"] })
     .click();
   return { dialog, receive };
 }
+
+test("offline SDK framing ZIP scans the selected stream and releases the old page on switch", async ({
+  page,
+}, info) => {
+  test.setTimeout(90_000);
+  const sdk = await buildOfflineFraming();
+  await page.setViewportSize({ width: 420, height: 540 });
+  const { dialog } = await openTcpFrames(page, sdk);
+  const results = dialog.getByRole("region", {
+    name: en["workbench.framing.results"],
+  });
+  await expect(
+    results.getByRole("button", {
+      name: /Show bytes in receive view.*Bytes 18 to 21.*events 4 to 6/,
+    }),
+  ).toBeVisible();
+  const scans = () =>
+    page.evaluate(() =>
+      window.workbenchFixture.invocations.filter((item) =>
+        item.actionId.endsWith(".scan"),
+      ),
+    );
+  const calls = await scans();
+  expect(calls).toHaveLength(1);
+  expect(calls[0]).toMatchObject({
+    actionId: "lab.demo.frames.scan",
+    target: { sessionId: "session", sessionEpoch: "1" },
+    params: { startEventSeq: "3", endEventSeq: "6", delimiterBase64: "Cg==" },
+  });
+  const picker = dialog.getByRole("combobox", { name: "Frame parser" });
+  for (const width of [420, 1240]) {
+    await page.setViewportSize({ width, height: width === 420 ? 540 : 760 });
+    await picker.scrollIntoViewIfNeeded();
+    await expect(picker).toBeVisible();
+    expect(
+      await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+    ).toBe(true);
+    await dialog.screenshot({
+      path: info.outputPath("scanner-" + width + ".png"),
+    });
+  }
+  await picker.click();
+  await page.getByRole("option", { name: framingAction().actionId }).click();
+  await expect(results).toHaveCount(0);
+  await expect(
+    dialog.getByLabel(en["workbench.framing.delimiterHex"]),
+  ).toHaveValue("0A");
+  expect(await scans()).toHaveLength(1);
+});
 
 test("a frame range locates the exact cross-chunk receive bytes from the keyboard", async ({
   page,
