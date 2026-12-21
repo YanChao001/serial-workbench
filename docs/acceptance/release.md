@@ -2,7 +2,7 @@
 
 [专项验收目录](../acceptance.md) · [测试环境](../testing.md) · [需求账本](../feature-status.json)
 
-按任务进入[许可核对](#许可清单sec-06)、[更新与安装确认](#更新与安装确认)、[Windows 套件切换](#windows-套件切换)、[Windows 断网实装](#windows-断网实装)、[Linux 与 macOS 离线安装](#linux-与-macos-离线安装)、[安装后参考测试](#安装后参考测试)或[发行候选检查](#发行候选检查)。
+按任务进入[许可核对](#许可清单sec-06)、[更新与安装确认](#更新与安装确认)、[Windows 套件切换](#windows-套件切换)、[Windows 断网实装](#windows-断网实装)、[Linux 与 macOS 离线安装](#linux-与-macos-离线安装)、[安装版配对](#安装版配对)、[安装后参考测试](#安装后参考测试)或[发行候选检查](#发行候选检查)。
 
 ## 许可清单（SEC-06）
 
@@ -27,7 +27,7 @@ Vite 将打入前端的依赖名、版本、许可标识和原文写入 `third-p
 
 **运行时材料（SEC-06、SEC-11）。** `--desktop` 根据锁定版本下唯一的目标目录核对 Node 许可、两份发行声明和上游来源材料。目标缺失或不唯一时检查失败。安装预检和 Windows 离线验收包按指定平台核对。Linux 另查 libatomic 版权、GPL 原文、对应源码和来源文件，macOS 另查权限声明。期望摘要取自仓库锁定的描述符或同源文件。两份发行声明按打包器输出格式比对。可执行文件身份与平台签名仍走独立验收。
 
-安装专项在 Debian 安装后、macOS 从 DMG 复制后和 Windows NSIS 暂存后核对材料。下载 `desktop-notices.json`，将 `source`、`target`、`installerSha256` 与同一候选的提交、平台和安装包摘要比对，逐项查看 `files`。其中 `browser-workbench/third-party/frontend-licenses.json` 的预期摘要取自同次构建的 `dist`。另查 `workbench` 中相对 `browser-workbench/` 的全部文件路径和 SHA-256。安装目录必须与同次 `dist/` 完全一致，涵盖 `index.html`、脚本、样式、动态模块和许可材料。Windows 跨机工具也复核该清单。Windows 的 `nsis-staged` 只覆盖暂存。检查由 runner 在隔离安装步骤之外执行，不能证明应用离线运行。
+安装专项在 Debian 安装后、macOS 从 DMG 复制后和 Windows NSIS 暂存后核对材料。下载 `desktop-notices.json`，将 `source`、`target`、`installerSha256` 与同一候选的提交、平台和安装包摘要比对，逐项查看 `files`。其中 `browser-workbench/third-party/frontend-licenses.json` 的预期摘要取自同次构建的 `dist`。另查 `workbench` 中相对 `browser-workbench/` 的全部文件路径和 SHA-256。新版收据的 `pairedPrograms` 另列安装目录下 Host、CLI 和 MCP 的摘要，供[安装版配对](#安装版配对)复核。安装目录必须与同次 `dist/` 完全一致，涵盖 `index.html`、脚本、样式、动态模块和许可材料。Windows 跨机工具也复核该清单。Windows 的 `nsis-staged` 只覆盖暂存。检查由 runner 在隔离安装步骤之外执行，不能证明应用离线运行。
 
 ### 已核对的候选
 
@@ -150,6 +150,18 @@ M6 用发行候选在预先未安装 WebView2 Runtime 的独立 Windows x64 环�
 Ubuntu x64 的实际 Debian 离线安装可在[手动 CI](../../.github/workflows/ci.yml)选 `runtime_preflight=true`、`runtime_preflight_target=x86_64-unknown-linux-gnu` 和 `runtime_preflight_suite=linux-offline-installer`。作业在线构建同源 `.deb` 和签名参考包，进入仅有停用 loopback 的隔离网络后执行 `dpkg --install`。普通用户先在回环停用时验证七项，再在同一网络命名空间只启用 `lo`，核对无其他接口和默认路由后运行 BLE 模拟器。终端使用安装后的 Host、CLI 与 MCP，图表、MDF4 和自动化使用安装后的 runtime 和客户端。收据保留 `.deb` 与安装组件摘要、隔离观察、六个参考包签名回执和测试输出。此专项用于 T14 的 Ubuntu 离线软件验收，原生窗口、最低系统和发行安装器另行验收。
 
 macOS 使用 `runtime_preflight_suite=macos-offline-installer`，目标选择 `aarch64-apple-darwin` 或 `x86_64-apple-darwin`。作业检查 Seatbelt 实际拒绝 IPv4 和 IPv6 连接，保留本机 Unix socket。在同一规则下挂载实际 DMG，把 `.app` 复制到本轮独立安装目录，卸载映像后使用副本运行七项。仅 BLE 模拟器使用另一个沙箱配置，增加 IPv4 localhost 监听和连接，供 Host 与 Node 本机通信。记录系统、架构、进程隔离、映像与安装组件摘要。签名与公证按正式发行验收执行。
+
+### 安装版配对
+
+在独立测试机准备同一候选的干净源码、项目依赖、原生 Rust 工具链及无头 Chromium。使用已核对来源的安装程序和同一轮 `desktop-notices.json`。只允许回环的环境还需预先备好全部依赖，保留网络隔离记录。旧收据缺少 `pairedPrograms` 时，随下次安装专项重新生成。
+
+```sh
+node e2e/paired-workbench-acceptance.mjs <原生目标> <新证据目录> --installed <资源目录> <安装包> <desktop-notices.json>
+```
+
+资源目录内应有 `browser-workbench/`。Debian 使用 `/usr/lib/<应用名>`，程序在 `/usr/bin`。macOS 使用复制后的应用内 `Contents/Resources`，程序在相邻的 `MacOS`。Windows 使用已核对的套件目录，保留 `nsis-staged` 来源，断网实装另验。
+
+启动前和结束后核对同一候选、安装包、三个程序与完整工作台资源。查看 `candidate.json` 的 `installation`、组件和页面摘要，对照 `paired/receipt.json` 检查[配对、手工录制、回显、重连和 MCP 跟随](./lan.md#四目标浏览器工作台验收fut-08)。该流程从安装目录启动 Host，通过继承管道配对。桌面首次启动、设置页撤权、实际网络隔离与系统签名各自留证。
 
 ### 安装后参考测试
 

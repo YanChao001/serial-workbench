@@ -1,6 +1,7 @@
-// Inspect only the installed resources, without registry queries or a Cargo cache.
+// Inspect the installed tree without registry queries or a Cargo cache.
 import { resolve } from "node:path";
 import { builtWorkbench, verifyWorkbench } from "./installed-workbench.mjs";
+import { installedPrograms, programDigests } from "./installed-pairing.mjs";
 import { fileSha256 } from "./artifact-lib.mjs";
 import { installedNotices } from "./license-inventory.mjs";
 
@@ -34,6 +35,9 @@ console.log(
       installerSha256: fileSha256(installer),
       files,
       workbench,
+      pairedPrograms: programDigests(
+        installedPrograms(resources, target, layout),
+      ),
     },
     null,
     2,

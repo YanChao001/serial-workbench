@@ -1,4 +1,5 @@
 ﻿import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { browserHostClientId } from "./browser-host-page";
 import {
   readInitialSettings,
   DEFAULT_SETTINGS,
@@ -17,6 +18,7 @@ vi.mock("@/config/app", async (importOriginal) => {
     },
   };
 });
+vi.mock("./browser-host-page", () => ({ browserHostClientId: vi.fn() }));
 vi.mock("@/lib/tauri", () => ({ isTauri: () => false }));
 
 describe("derived applications sharing a browser origin", () => {
@@ -24,6 +26,24 @@ describe("derived applications sharing a browser origin", () => {
   afterEach(() => {
     localStorage.clear();
     vi.unstubAllGlobals();
+  });
+
+  it("uses the browser language until pairing without changing preview preferences", () => {
+    const preview = JSON.stringify(
+      settingsDocument({ ...DEFAULT_SETTINGS, language: "zh", accent: "blue" }),
+    );
+    localStorage.setItem(STORAGE_KEY, preview);
+    vi.stubGlobal("navigator", { languages: ["fr", "en-US"] });
+    vi.mocked(browserHostClientId).mockReturnValueOnce("paired-browser");
+    expect(readInitialSettings().settings).toMatchObject({
+      language: "en",
+      accent: DEFAULT_SETTINGS.accent,
+    });
+    expect(localStorage.getItem(STORAGE_KEY)).toBe(preview);
+    expect(readInitialSettings().settings).toMatchObject({
+      language: "zh",
+      accent: "blue",
+    });
   });
 
   it("does not inherit the template's preferences or shared legacy theme", () => {

@@ -10,7 +10,8 @@ import {
   setReceiveHistoryLimits,
 } from "./receive-history";
 import { customAccentPalette, normalizeAccentColor } from "@/lib/accent-colors";
-import { getLocale } from "@/i18n/registry";
+import { detectLanguage, getLocale } from "@/i18n/registry";
+import { browserHostClientId } from "./browser-host-page";
 import { isTauri } from "@/lib/tauri";
 import {
   DEFAULT_CLIENT_PREFERENCES,
@@ -153,6 +154,12 @@ export function readInitialSettings(): {
 } {
   if (isTauri()) return { settings: DEFAULT_SETTINGS, error: null };
   const client = readInitialClientPreferences().preferences;
+  // 配对前尚未取得 Host 的共享设置，预览页存档也不属于这个入口。
+  if (browserHostClientId())
+    return {
+      settings: { ...defaults.settings, ...client, language: detectLanguage() },
+      error: null,
+    };
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     return {

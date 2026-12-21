@@ -14,7 +14,7 @@
 
 [Linux 换向预检](https://github.com/YanChao001/serial-workbench/actions/runs/50566838145)通过，LINE-09 已完成软件验收。
 
-**下次联验。** Windows 无头环境已验证[浏览器配对与撤权恢复](./acceptance/lan.md#桌面配对与撤权恢复)、[安装版本确认](https://github.com/YanChao001/serial-workbench/pull/1244)和[长按回车时的草稿与更新保护](./acceptance/desktop.md#可访问性矩阵ux-14)。下轮四目标按 [64 项交互清单](./testing.md#持续集成)复验，包含[自建图表关窗后续查原任务](./acceptance/extensions.md#四类扩展验收auto-13)。关注 Intel Mac 双视图工作区流程。安装版用同一候选核对浏览器配对、撤权后桌面继续收发、其他窗口刷新后旧确认失效、活动会话推迟安装与重启恢复。按[许可清单](./acceptance/release.md#许可清单sec-06)保留同次构建的 `dist/` 和安装包摘要。
+**下次联验。** Windows 无头环境已验证[浏览器配对与撤权恢复](./acceptance/lan.md#桌面配对与撤权恢复)、[安装版本确认](https://github.com/YanChao001/serial-workbench/pull/1244)和[长按回车时的草稿与更新保护](./acceptance/desktop.md#可访问性矩阵ux-14)。下轮四目标按 [64 项交互清单](./testing.md#持续集成)复验，包含[自建图表关窗后续查原任务](./acceptance/extensions.md#四类扩展验收auto-13)。关注 Intel Mac 双视图工作区流程。下次安装专项保留含 `pairedPrograms` 的收据，运行[安装版配对](./acceptance/release.md#安装版配对)。同一候选再验桌面撤权后继续收发、其他窗口刷新后旧确认失效、活动会话推迟安装与重启恢复。按[许可清单](./acceptance/release.md#许可清单sec-06)保留同次构建的 `dist/` 和安装包摘要。
 
 **切换条件。** 入口可用且软件断言通过就关联证据并核对账本。若只剩硬件、驱动、签名或发行环境，记下待验对象和恢复条件，转到下一项可开发功能。正常开发阶段，约七成以上投入用于功能、集成和必要验收。每完成 3–5 项任务核对新增行为、需求状态与阻塞原因。连续多项未推进需求时调整顺序。
 
