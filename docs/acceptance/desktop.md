@@ -8,7 +8,7 @@
 
 ## 可访问性矩阵（UX-14）
 
-[四目标预检 `1754b223`](https://github.com/YanChao001/serial-workbench/actions/runs/50814791239)已逐包核对 `source.txt`、三份测试日志和 `keyboard/**/axe-*.json`。Windows x64、Linux x64、macOS Apple Silicon 和 Intel 各 16 份，覆盖 BLE 发现失败与重连、TCP 重连、接收搜索、停止等待、更新刷新、离线许可及插件管理。按[自动检查配置](../../e2e/browser/accessibility.ts)运行的 WCAG 2.0 和 2.1 A、AA 规则均返回空违规列表。原生读屏、系统缩放和实际焦点按下表另验。
+[四目标预检 `daa7ff4c`](https://github.com/YanChao001/serial-workbench/actions/runs/50838802663)已逐包核对 `source.txt` 及组件、连接、键盘测试日志。Windows x64、Linux x64、macOS Apple Silicon 和 Intel 各有 17 份 `keyboard/**/axe-*.json` 报告，覆盖 BLE 发现失败与重连、TCP 重连、接收搜索与正文键盘浏览、停止等待、更新刷新、离线许可及插件管理。按[自动检查配置](../../e2e/browser/accessibility.ts)运行的 WCAG 2.0 和 2.1 A、AA 规则均返回空违规列表。原生读屏、系统缩放和实际焦点按下表另验。
 
 对工作台、内置工具和市场插件分别核对下表。按 Windows、Linux、两种架构 macOS 和配对浏览器记录候选、环境、场景、结果及证据，复用对应功能的验收记录。
 
@@ -23,6 +23,8 @@
 
 **Modbus 键盘防误发（UX-02）。** 用 [framing-tool.spec.ts](../../e2e/browser/framing-tool.spec.ts) 在受控会话中按住 Enter，按 Tab 切到读取、轮询、写入、主站超时与迟到窗口、发送或从站启动控件。重复键不能新增调用。松开再按，核对 FC16 仅写一次，仪表等独立 FC03 读回后更新。主站仅提交一次事务，TCP、RTU、ASCII 从站各启动一次并能停止。
 
+**确认与取消（UX-02）。** 用 [插件连接](../../e2e/browser/plugin-transport.spec.ts) 的 `plugin connection sends only valid JSON` 模拟连接失败。按住回车重试，按 Esc 后从取消切到丢弃。重复回车不能丢弃草稿，按 Esc 返回后 JSON 不变，连接请求没有增加。再次关闭并主动丢弃，焦点回到连接入口。[下载与重启确认](./release.md#更新与安装确认)也要松开回车再按。
+
 **设置保存失败。** 用 `update-notes.spec.ts` 的 `unsaved startup` 模拟写入失败。全局通知只播报一次，设置页不重复公告。通知消失后聚焦「重试」仍能读到失败原因。按住 Enter 重试，等待时焦点保留，再次失败后长按不得触发新请求。松开再按，保存成功后焦点交给设置搜索。等待期间主动移开焦点则不抢回。遇到未来格式只提供说明，不允许重试覆盖。实际语音在平台读屏矩阵复验。
 
 **同一会话的多窗口公告。** 用 `session-reconnect.spec.ts` 的两个受控页面复现等待重试和重新打开，切换前后台时只让可见且聚焦的窗口主动播报。后台仍可查阅重连状态、会话控制回执、图表计数和帧读数，恢复前台不抢焦点。用 `replay-layout.spec.ts` 核对隐藏和恢复后的图表读数，持续采样和滑块键盘操作沿用下述静音规则。阈值报警在开始采样前准备好状态区。用 `live-field-chart.spec.ts` 在失焦时触发报警，确认摘要可读且不主动播报。回前台后让数值恢复，原状态区应更新为恢复摘要，滑块焦点不变。声音和托盘通知独立处理。浏览器用例模拟焦点与可见性，真实双窗仍需验证实际读屏次数。
@@ -31,7 +33,7 @@
 
 用 `receive-history.spec.ts` 的 `compact keyboard search` 场景，以英文浅色和中文深色、设备像素比 2 复验。用键盘从打开失败进入故障排查，明确重试后返回工作区菜单。查找字节时，640×360 和 420×360 下命中正文不被搜索栏遮挡，从宽窗缩回窄窗仍能看到当前匹配。Esc 回到查找按钮，移到发送区后仅明确发送一次。系统缩放和跨屏另验。
 
-**接收区键盘导航。** 用 [receive-history.spec.ts](../../e2e/browser/receive-history.spec.ts) 的 `Tab skips receive payloads` 在 40 条并排记录中按 [接收区操作](../development.md#接收与发送)逐层检查。Tab 和 Shift+Tab 往返要保留阅读位置。Home 回到第一条记录，追加数据时保持位置，End 返回最新。长按 Enter 只进入一层，菜单关闭回原正文，Esc 依次返回记录和日志。核对零写入和无障碍报告。
+**接收区键盘导航。** 用 [receive-history.spec.ts](../../e2e/browser/receive-history.spec.ts) 的 `Tab skips receive payloads` 在 40 条并排记录中按 [接收区操作](../development.md#接收与发送)逐层检查。Tab 和 Shift+Tab 往返要保留阅读位置。Home 回到第一条记录，立即按 Tab 和 Shift+Tab 仍应停在首条。用 [组件测试](../../src/features/workbench/stream-view.test.tsx) 的 `keeps Home across` 覆盖滚动事件晚于焦点返回的情况。追加数据时保持位置，End 返回最新。长按 Enter 只进入一层，菜单关闭回原正文，Esc 依次返回记录和日志。核对零写入和无障碍报告。
 
 用 `receive text and HEX line` 核对直接聚焦正文后左右键横滚不暂停跟随，PageUp 或 Shift+空格翻看历史后追加数据不改变阅读位置。回到最新后恢复跟随。隐藏发送正文时 Tab 和 Shift+Tab 仍可访问发送回执。
 

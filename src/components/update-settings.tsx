@@ -223,6 +223,7 @@ export function UpdateSettings() {
                 id="settings-updates-check"
                 tabIndex={-1}
                 data-testid="updates-actions"
+                onKeyDown={guardActionEnter}
               >
                 {status?.available ? (
                   <Button
@@ -242,7 +243,6 @@ export function UpdateSettings() {
                     variant="outline"
                     aria-busy={refreshPending}
                     disabled={refreshPending}
-                    onKeyDown={guardActionEnter}
                     onClick={() => void refresh()}
                   >
                     {t("updates.refreshStatus")}
@@ -254,7 +254,6 @@ export function UpdateSettings() {
                         ? "outline"
                         : "default"
                     }
-                    onKeyDown={guardActionEnter}
                     onClick={() => {
                       if (!native) return;
                       updateStatus.current?.focus();
@@ -401,6 +400,7 @@ export function UpdateSettings() {
         <DialogContent
           className="sm:max-w-md"
           closeLabel={t("common.close")}
+          onKeyDown={guardActionEnter}
           onCloseAutoFocus={(event) => {
             if (!focusUpdateStatus.current) return;
             focusUpdateStatus.current = false;
@@ -432,7 +432,11 @@ export function UpdateSettings() {
         </DialogContent>
       </Dialog>
       <Dialog open={native && confirmRestart} onOpenChange={setConfirmRestart}>
-        <DialogContent className="sm:max-w-md" closeLabel={t("common.close")}>
+        <DialogContent
+          className="sm:max-w-md"
+          closeLabel={t("common.close")}
+          onKeyDown={guardActionEnter}
+        >
           <DialogHeader>
             <DialogTitle>{t("updates.restart")}</DialogTitle>
             <DialogDescription>

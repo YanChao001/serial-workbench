@@ -131,13 +131,28 @@ test("plugin connection sends only valid JSON objects and retains the draft on a
       params: expect.objectContaining({ transportParams: { port: 43210 } }),
     },
   ]);
-  await page.keyboard.press("Enter");
+  await page.keyboard.down("Enter");
   await expect.poll(requests).toEqual([...first, ...first]);
   await expect(connect).toBeFocused();
   await expect(parameters).toHaveValue(draft);
 
+  await page.keyboard.press("Escape");
+  const discard = page.getByRole("button", { name: en["lifecycle.discard"] });
+  await expect(
+    page.getByRole("button", { name: en["common.cancel"], exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(discard).toBeFocused();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(discard).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(discard).toBeHidden();
+  await expect(parameters).toHaveValue(draft);
+  expect(await requests()).toEqual([...first, ...first]);
+
   await parameters.press("Escape");
-  await page.getByRole("button", { name: en["lifecycle.discard"] }).click();
+  await discard.click();
   await expect(dialog).toBeHidden();
   await expect(open).toBeFocused();
 });

@@ -5,7 +5,7 @@ import {
 } from "../update-workbench-navigation";
 import { defaults, clientDefaults } from "./json-fixtures";
 import { desktopStatusFixture } from "./desktop-status.fixture";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { auditAccessibility } from "./accessibility";
 import AxeBuilder from "@axe-core/playwright";
 import { en } from "../../src/i18n/en";
@@ -1168,11 +1168,36 @@ test("narrow updates keep the download stage visible and focus it after confirma
     .click();
   await expect(notes).toBeFocused();
 
-  await install.click();
+  async function holdThroughDialog(
+    trigger: Locator,
+    dialog: Locator,
+    name: string,
+  ) {
+    await trigger.focus();
+    await page.keyboard.down("Enter");
+    await expect(
+      dialog.getByRole("button", { name: en["common.cancel"] }),
+    ).toBeFocused();
+    await page.keyboard.press("Tab");
+    const proceed = dialog.getByRole("button", { name });
+    await expect(proceed).toBeFocused();
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    return proceed;
+  }
+
   const confirm = page.getByRole("dialog", {
     name: en["updates.installConfirmTitle"],
   });
-  await expect(confirm).toBeVisible();
+  const download = await holdThroughDialog(
+    install,
+    confirm,
+    en["updates.install"],
+  );
+  expect(
+    await page.evaluate(() => window.updateNotesFixture.installCalls),
+  ).toBe(0);
+  await expect(download).toBeFocused();
   const summary = en["updates.installVersions"]
     .replace("{current}", "1.0.0")
     .replace("{target}", version);
@@ -1183,16 +1208,11 @@ test("narrow updates keep the download stage visible and focus it after confirma
   expect(
     await confirm.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
   ).toBe(true);
-  await expect(
-    confirm.getByRole("button", { name: en["updates.install"] }),
-  ).toBeInViewport({ ratio: 1 });
+  await expect(download).toBeInViewport({ ratio: 1 });
   await page.screenshot({
     path: test.info().outputPath("install-versions.png"),
   });
-  expect(
-    await page.evaluate(() => window.updateNotesFixture.installCalls),
-  ).toBe(0);
-  await confirm.getByRole("button", { name: en["updates.install"] }).click();
+  await page.keyboard.press("Enter");
   await expect(confirm).toBeHidden();
   await expect(status).toBeFocused();
   await expect(install).toBeDisabled();
@@ -1270,12 +1290,21 @@ test("narrow updates keep the download stage visible and focus it after confirma
     name: en["updates.restart"],
   });
   for (const attempt of [1, 2]) {
-    await restart.click();
-    await restartDialog
-      .getByRole("button", { name: en["updates.restart"] })
-      .click();
+    const action = await holdThroughDialog(
+      restart,
+      restartDialog,
+      en["updates.restart"],
+    );
+    expect(
+      await page.evaluate(() => window.updateNotesFixture.relaunchCalls),
+    ).toBe(attempt - 1);
+    await expect(action).toBeFocused();
+    await page.keyboard.down("Enter");
     await expect(restartDialog).toBeHidden();
-    await expect(restart).toBeEnabled();
+    await expect(restart).toBeFocused();
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    await expect(restartDialog).toHaveCount(0);
     expect(
       await page.evaluate(() => window.updateNotesFixture.relaunchCalls),
     ).toBe(attempt);
