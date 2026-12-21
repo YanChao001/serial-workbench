@@ -1027,7 +1027,7 @@ export const zhCN = {
   "workbench.copyDone": "已复制到剪贴板",
   "workbench.streamLocation": "记录定位",
   "workbench.receiveNavigation":
-    "按 Enter 查看可见记录，上下键逐行移动，Shift+F10 打开操作菜单，Esc 返回接收区。",
+    "按 Enter 查看记录，上下键逐行移动。再按 Enter 进入可横滚的文本或 HEX 正文。Shift+F10 打开操作菜单，Esc 逐层返回。",
   "workbench.receiveContext": "接收区操作",
   "workbench.messageCopyUnavailable":
     "只能复制完整留存且不超过 64 KiB 的报文。要复制部分内容，请选择字节范围。",

@@ -2140,6 +2140,97 @@ test("HEX formatting restores a cross-line byte selection across case, grouping 
     .toBe(1);
 });
 
+test("Tab skips receive payloads and Enter reviews text and HEX in the current row", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 720, height: 600 });
+  await seedWorkbenchFixture(page, { sidebarCollapsed: true, language: "en" });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "Open Virtual serial", exact: true })
+    .click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+    )
+    .toBe(1);
+  await page.evaluate(
+    (items) => window.workbenchFixture.emitRaw(items),
+    packets(1, 40, 96),
+  );
+  const terminal = page.getByRole("region", { name: "Receive", exact: true });
+  const log = terminal.getByRole("log");
+  await expect(log).toContainText("packet-0040");
+  const options = terminal.getByRole("button", {
+    name: "Display options",
+    exact: true,
+  });
+  await options.click();
+  await page.getByRole("switch", { name: "Wrap received text" }).click();
+  await page.getByRole("button", { name: "Split", exact: true }).click();
+  await choose(page, "HEX bytes per line", "16");
+  const columns = page.getByRole("combobox", { name: "HEX bytes per line" });
+  await expect(columns).toHaveAttribute("aria-expanded", "false");
+  await columns.press("Escape");
+  await expect(options).toBeFocused();
+  await expect(log.locator('[data-offset="3744"]')).toBeInViewport();
+  await page.keyboard.press("Shift+F6");
+  await expect(log).toBeFocused();
+  const top = await firstVisibleOffset(log);
+  expect(top).toBeDefined();
+  await page.keyboard.press("Tab");
+  expect(await log.evaluate((el) => el.contains(document.activeElement))).toBe(
+    false,
+  );
+  await page.keyboard.press("Shift+Tab");
+  await expect(log).toBeFocused();
+  expect(await firstVisibleOffset(log)).toBe(top);
+  await page.keyboard.press("Enter");
+  const row = log.locator(`[data-offset="${top}"]`);
+  await expect(row).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  const previous = log.locator(`[data-offset="${Number(top) - 96}"]`);
+  await expect(previous).toBeFocused();
+  const text = previous.locator("[data-unwrapped]");
+  const hex = previous.locator("[data-hex-grouped]");
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(text).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect
+    .poll(() => text.evaluate((el) => el.scrollLeft))
+    .toBeGreaterThan(0);
+  await page.keyboard.press("Enter");
+  await expect(hex).toBeFocused();
+  await expect(hex).toBeInViewport();
+  await page.screenshot({ path: info.outputPath("review-body.png") });
+  await page.keyboard.press("Shift+F10");
+  await expect(page.getByRole("menu")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(hex).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(previous).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(log).toBeFocused();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+  const checkPosition = async () => {
+    await expect(log).toHaveAttribute("data-following", "false");
+    const position = await firstVisibleOffset(log);
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Shift+Tab");
+    await expect(log).toBeFocused();
+    expect(await firstVisibleOffset(log)).toBe(position);
+  };
+  await checkPosition();
+  await page.keyboard.press("Home");
+  await expect.poll(() => firstVisibleOffset(log)).toBe("0");
+  await checkPosition();
+  await auditAccessibility(page, info, "receive-review");
+});
+
 test("receive text and HEX line layout preserve the raw bytes and their offset", async ({
   page,
 }) => {
@@ -2241,6 +2332,20 @@ test("receive text and HEX line layout preserve the raw bytes and their offset",
   await page.keyboard.press("Shift+Space");
   await expect(latest).toBeVisible();
   await expect(log).toHaveAttribute("data-following", "false");
+
+  await page.keyboard.press("Shift+F6");
+  await expect(log).toBeFocused();
+  await page.keyboard.press("Tab");
+  const receipt = tx.getByRole("button", { name: en["workbench.receipt"] });
+  await expect(receipt).toBeFocused();
+  await page.keyboard.press("Tab");
+  expect(await log.evaluate((el) => el.contains(document.activeElement))).toBe(
+    false,
+  );
+  await page.keyboard.press("Shift+Tab");
+  await expect(receipt).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(log).toBeFocused();
 });
 
 test("small upward scrolling keeps the latest button available throughout history review", async ({

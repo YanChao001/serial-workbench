@@ -1537,6 +1537,19 @@ it("keeps following when a resize clamps the drag to the new bottom", () => {
   expect(log.scrollTop).toBe(1140);
 });
 
+it("positions the log at both ends while new data arrives during review", () => {
+  const { log, size, append } = followViewport();
+  expect(fireEvent.keyDown(log, { key: "Home" })).toBe(false);
+  expect(log.scrollTop).toBe(0);
+  expect(log).toHaveAttribute("data-following", "false");
+  size.height = 1400;
+  append();
+  expect(log.scrollTop).toBe(0);
+  expect(fireEvent.keyDown(log, { key: "End" })).toBe(false);
+  expect(log.scrollTop).toBe(1200);
+  expect(log).toHaveAttribute("data-following", "true");
+});
+
 it("pauses on PageUp from focused unwrapped text only for vertical log navigation", () => {
   const { log, size, append } = followViewport();
   const options = screen.getByRole("button", { name: labels.encodingHelp });

@@ -156,6 +156,11 @@ import {
   type LongRecordReading,
 } from "./stream-long-record-view";
 import { readStreamCopySample, readWholeMessage } from "./stream-copy";
+import {
+  enterLogBackward,
+  movePastPayloads,
+  reviewBody,
+} from "./stream-keyboard";
 import { useSelectionActivation } from "./stream-selection-activation";
 import { indexStreamSourceEvents } from "./stream-record-source";
 import { useTerminalHexFont } from "./terminal-hex-font";
@@ -622,6 +627,7 @@ export function StreamView({
   useLayoutEffect(() => () => rememberReading(), []);
   const followInset = useRef(0);
   const scrollIntent = useRef<ScrollIntent | null>(null);
+  const lastLogTop = useRef(0);
   const followingActive = useRef(true);
   const touchY = useRef<number | null>(null);
   const [longRecordReading] = useState(
@@ -1651,25 +1657,26 @@ export function StreamView({
       event.nativeEvent.isComposing ||
       event.altKey ||
       event.ctrlKey ||
-      event.metaKey ||
-      event.shiftKey
+      event.metaKey
     )
       return;
     const log = event.currentTarget;
     const target = event.target;
+    if (!(target instanceof HTMLElement)) return;
+    if (event.key === "Tab") {
+      if (target !== log || !event.shiftKey)
+        movePastPayloads(log, target, event.shiftKey);
+      return;
+    }
+    if (event.shiftKey) return;
+    if (event.key === "Enter" || event.key === "Escape") {
+      reviewBody(event, target);
+      if (event.defaultPrevented) return;
+    }
     let row: HTMLElement | null | undefined;
     if (target === log && event.key === "Enter" && content.current) {
       row = visibleAnchor(log, content.current)?.row;
-    } else if (
-      target instanceof HTMLElement &&
-      target.dataset.streamRowIndex !== undefined
-    ) {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        log.focus({ preventScroll: true });
-        return;
-      }
+    } else if (target.dataset.streamRowIndex !== undefined) {
       if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
       event.preventDefault();
       const index = Number(target.dataset.streamRowIndex);
@@ -3021,6 +3028,7 @@ export function StreamView({
             data-following={following}
             data-fixed-page={fixedPage || undefined}
             data-stream-windowed={rowWindow.enabled || undefined}
+            onFocus={(event) => enterLogBackward(event, lastLogTop.current)}
             data-locating={locatedItem !== undefined || undefined}
             onWheel={(event) => {
               if (event.ctrlKey || event.deltaY === 0) return;
@@ -3059,16 +3067,14 @@ export function StreamView({
                 ) &&
                 target.scrollHeight <= target.clientHeight;
               if (target !== element && !verticalPayloadKey) return;
-              if (
-                (rowWindow.enabled || fixedPage) &&
-                (event.key === "Home" || event.key === "End")
-              ) {
+              // 分栏行在进入视口时才得到真实高度，原生平滑滚动可能停在首行之后。
+              if (event.key === "Home" || event.key === "End") {
                 event.preventDefault();
                 const position = event.key === "Home" ? 0 : "end";
                 if (fixedPage) fixedPageScroll.current.position = position;
                 element.scrollTop =
                   position === "end" ? element.scrollHeight : position;
-                rowWindow.sync(element);
+                if (rowWindow.enabled || fixedPage) rowWindow.sync(element);
               }
               if (
                 ["ArrowUp", "PageUp", "Home"].includes(event.key) ||
@@ -3128,6 +3134,7 @@ export function StreamView({
             }}
             onScroll={(event) => {
               const element = event.currentTarget;
+              lastLogTop.current = element.scrollTop;
               if (fixedPageHasRows && !fixedPageScroll.current.restoring)
                 fixedPageScroll.current.position = element.scrollTop;
               rowWindow.sync(element);
