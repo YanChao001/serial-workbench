@@ -105,6 +105,7 @@ export const zhShell = {
     "检查、安装与自动检查仅限桌面版；浏览器可查看版本记录。",
   "updates.description": "检查新版本，自行选择下载和安装时间。",
   "updates.installConfirmTitle": "安装前请保存",
+  "updates.installVersions": "将从 {current} 更新到 {target}。",
   "updates.installConfirmDescription":
     "安装前会复查所有窗口的未保存工作和本机活动。Windows 安装器将关闭应用，可能自动重启。便携版会转为安装版，如需保持便携请从发行页手动下载。",
   "updates.check": "检查更新",

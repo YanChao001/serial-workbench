@@ -1173,6 +1173,22 @@ test("narrow updates keep the download stage visible and focus it after confirma
     name: en["updates.installConfirmTitle"],
   });
   await expect(confirm).toBeVisible();
+  const summary = en["updates.installVersions"]
+    .replace("{current}", "1.0.0")
+    .replace("{target}", version);
+  await expect(confirm.getByText(summary, { exact: true })).toBeInViewport();
+  await expect(confirm).toHaveAccessibleDescription(
+    summary + " " + en["updates.installConfirmDescription"],
+  );
+  expect(
+    await confirm.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
+  ).toBe(true);
+  await expect(
+    confirm.getByRole("button", { name: en["updates.install"] }),
+  ).toBeInViewport({ ratio: 1 });
+  await page.screenshot({
+    path: test.info().outputPath("install-versions.png"),
+  });
   expect(
     await page.evaluate(() => window.updateNotesFixture.installCalls),
   ).toBe(0);
