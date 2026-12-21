@@ -1,3 +1,4 @@
+import { en } from "../../src/i18n/en";
 import { auditAccessibility } from "./accessibility";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -1443,7 +1444,7 @@ test("installed license inventory retries a failed list check and includes filte
   );
   await exportAll.press("Enter");
   await expect(
-    page.getByText("Could not save the list. Try again."),
+    page.getByText(en["licenses.exportFailed"], { exact: true }),
   ).toBeVisible();
   await expect(exportAll).toBeFocused();
   expect(await savedExports()).toEqual([]);
