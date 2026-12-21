@@ -549,6 +549,9 @@ jobs:
             fi
           done
           exit "$failed"
+      - name: 准备安装版配对的无头浏览器
+        if: inputs.suite == 'windows-nsis-stage' || inputs.suite == 'macos-offline-installer'
+        run: pnpm exec playwright install --only-shell chromium
       - name: 编译未签名的 NSIS 并在隔离 runner 验证暂存夹具
         if: inputs.suite == 'windows-nsis-stage' || inputs.suite == 'windows-nsis-switch'
         shell: pwsh
@@ -1128,6 +1131,10 @@ jobs:
             artifacts/offline-installer/installed-pairing/paired/failure-receipt.json
             artifacts/offline-installer/reference-mdf4/native-roundtrip.mf4
             artifacts/windows-nsis-stage/desktop-notices.json
+            artifacts/windows-nsis-stage/installed-pairing.log
+            artifacts/windows-nsis-stage/installed-pairing/candidate.json
+            artifacts/windows-nsis-stage/installed-pairing/paired/receipt.json
+            artifacts/windows-nsis-stage/installed-pairing/paired/failure-receipt.json
             artifacts/offline-installer/reference-*/signed-*.json
             artifacts/windows-nsis-stage/installer-layout.log
             artifacts/windows-nsis-stage/webview2.json

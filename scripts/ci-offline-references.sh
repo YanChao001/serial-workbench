@@ -90,9 +90,12 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
     fi
   done
   output=$(cygpath -m "$PWD/artifacts/windows-nsis-stage")
-  node scripts/ci-desktop-notices.mjs "$stage" "$(cygpath -m "$SWB_TEST_NSIS_STAGE_INSTALLER")" nsis-staged > "$output/desktop-notices.json"
+  installer=$(cygpath -m "$SWB_TEST_NSIS_STAGE_INSTALLER")
+  node scripts/ci-desktop-notices.mjs "$stage" "$installer" nsis-staged > "$output/desktop-notices.json"
   test_bin=$(prepare_offline_references "$output")
   run_offline_references "$output" "$test_bin" "$stage" "$stage" .exe staged \
     2>&1 | tee "$output/installed-reference.log"
   grep -F 'test result: ok. 8 passed; 0 failed' "$output/installed-reference.log"
+  node e2e/paired-workbench-acceptance.mjs "$RUNTIME_TARGET" "$output/installed-pairing" \
+    --installed "$stage" "$installer" "$output/desktop-notices.json" 2>&1 | tee "$output/installed-pairing.log"
 fi

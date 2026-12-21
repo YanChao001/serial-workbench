@@ -103,7 +103,7 @@ run_group() {
 run_group "$profile" offline installed-reference.log
 grep -F 'test result: ok. 7 passed; 0 failed' "$output/installed-reference.log"
 
-# 仅连接扩展需要 Host 与 Node 通过 IPv4 本机回环握手。
+# 连接扩展和浏览器配对使用 IPv4 本机回环。
 loopback="$output/loopback.sb"
 cp "$profile" "$loopback"
 cat >> "$loopback" <<'POLICY'
@@ -114,3 +114,10 @@ run_group "$loopback" loopback installed-transport.log
 grep -F 'test result: ok. 1 passed; 0 failed' "$output/installed-transport.log"
 grep -F 'ble_installed archive=' "$output/installed-transport.log"
 check_installed_references "$output"
+
+# 只放行本机回环，从已卸载映像的应用副本启动配对。
+cd "$GITHUB_WORKSPACE"
+/usr/bin/sandbox-exec -f "$loopback" /usr/bin/env -i PATH="$PATH" HOME="$HOME" LANG=en_US.UTF-8 TMPDIR="$scratch" \
+  GITHUB_ACTIONS=true GITHUB_SHA="$GITHUB_SHA" \
+  node e2e/paired-workbench-acceptance.mjs "$target" "$output/installed-pairing" \
+    --installed "$installed/Contents/Resources" "$dmg" "$output/desktop-notices.json" 2>&1 | tee "$output/installed-pairing.log"
