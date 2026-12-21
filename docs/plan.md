@@ -14,7 +14,7 @@
 
 [Linux 换向预检](https://github.com/YanChao001/serial-workbench/actions/runs/50566838145)通过，LINE-09 已完成软件验收。
 
-**下次联验。** #1233 基于 #1232。下次集中复查 Windows 受控环境已验证的[图表动作撤下与分帧草稿恢复](./acceptance/extensions.md#四类扩展验收auto-13)，另验[首条更新广播丢失和重启重试](./acceptance/release.md#安装与发行验收)。[离线许可检查](./acceptance/release.md#许可清单sec-06)随安装包复验，保留打包时的 `dist/`。
+**下次联验。** #1233 基于 #1232。下次集中复查 Windows 受控环境已验证的[图表动作撤下、分帧草稿恢复与自建 UART 服务选择](./acceptance/extensions.md#四类扩展验收auto-13)，另验[首条更新广播丢失和重启重试](./acceptance/release.md#安装与发行验收)。[离线许可检查](./acceptance/release.md#许可清单sec-06)随安装包复验，保留打包时的 `dist/`。
 
 **切换条件。** 入口可用且软件断言通过就关联证据并核对账本。若只剩硬件、驱动、签名或发行环境，记下待验对象和恢复条件，转到下一项可开发功能。正常开发阶段，约七成以上投入用于功能、集成和必要验收。每完成 3–5 项任务核对新增行为、需求状态与阻塞原因。连续多项未推进需求时调整顺序。
 

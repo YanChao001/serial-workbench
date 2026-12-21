@@ -41,7 +41,9 @@ node scripts/create-sdk-plugin.mjs ble-simulator lab.demo.uart "Lab UART"
 node scripts/build-sdk-plugin.mjs examples/lab.demo.uart uart.zip
 ```
 
-在桌面端安装、核对并启用后，选择自建插件的连接入口。打开通用 JSON 参数框，把 `examples/lab.demo.uart/uart-a.json` 或 `uart-b.json` 的完整内容粘贴进去，再确认打开。原始示例使用专用服务选择器。自建包的两份文件仅供开发，不放进 ZIP。
+在桌面端安装、核对并启用后，打开 `lab.demo.uart.transport`，点「选择 UART 服务」。工作台会查询 `lab.demo.uart.discover`。选择服务，核对通知特征、写入特征和写入模式，再点「打开」。刷新后需要重选服务。
+
+也可以直接粘贴 `examples/lab.demo.uart/uart-a.json` 或 `uart-b.json` 的完整内容。切回 JSON 输入会保留草稿。修改了查询契约、未显示服务入口时，使用 JSON 连接。两份参数文件仅供开发，不放进 ZIP。
 
 - UART A 使用请求写入。关闭行尾和校验，发送 21 个 ASCII 字符，应原样回显，模拟对端分为 20 和 1 字节两次通知。
 - 断开后切换到 UART B 的参数，使用无响应写入。发送 65 个 ASCII 字符，模拟对端分为 64 和 1 字节两次通知。工作台可能合并显示。

@@ -4849,6 +4849,13 @@ export const en = {
     "Use different topics of 1–128 characters without wildcards, $share/ prefixes or surrounding spaces.",
   "mqttConnection.invalidWill":
     "Enter both a will topic and a will message (up to 256 UTF-16 units), or leave both blank.",
+  "bleSim.discover": "Choose UART service",
+  "bleSim.manual": "Enter JSON instead",
+  "bleSim.query": "The service picker queries {action}.",
+  "bleSim.select": "Choose a service",
+  "bleSim.payload": "Up to {count} bytes per notification.",
+  "bleSim.discoveryFailed":
+    "Cannot verify UART services. Refresh or enter JSON manually.",
   "bleSim.title": "BLE UART simulator",
   "bleSim.service": "Service",
   "bleSim.notify": "Notification characteristic",

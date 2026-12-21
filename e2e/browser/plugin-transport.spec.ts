@@ -8,7 +8,12 @@ import { register as registerPipe } from "../../packages/plugin-sdk/examples/ref
 import { buildOfflineBle } from "../../scripts/test-fixtures/offline-plugin.mjs";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 import { createServer, type Socket } from "node:net";
-import type { TransportOpenHandler } from "../../packages/plugin-sdk/src/node";
+import { validateNodePackageManifest } from "../../packages/contracts/src/generated/validators.mjs";
+import { simulatedCatalog } from "../../packages/plugin-sdk/examples/reference-ble-simulator/catalog";
+import type {
+  NodeQueryHandler,
+  TransportOpenHandler,
+} from "../../packages/plugin-sdk/src/node";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 import { session } from "../../src/features/workbench/test-fixtures";
@@ -162,63 +167,174 @@ test("successful plugin connection clears its parameter draft from window work",
   await expect.poll(hasWindowWork).toBe(false);
 });
 
-test("offline SDK BLE ZIP accepts UART B from the generic connection dialog", async ({
-  page,
-}) => {
-  const { id, provider, draft, register } = await buildOfflineBle();
-  await seedWorkbenchFixture(page, {
-    device: {
-      ...device,
-      systemName: provider,
-      driver: id,
-      capabilities: networkCapabilities,
-    },
-  });
-  await page.goto("./#/");
-  await page
-    .getByRole("button", {
-      name: en["workbench.open"] + " " + provider,
-      exact: true,
-    })
-    .click();
-  const dialog = page.getByRole("dialog", {
-    name: en["workbench.pluginTransportParameters"],
-  });
-  await dialog.getByRole("textbox", { name: provider }).fill(draft);
-  await dialog.getByRole("button", { name: en["workbench.open"] }).click();
-  await expect(dialog).toBeHidden();
-  const requests = await page.evaluate(
-    () => window.workbenchFixture.connectRequests,
-  );
-  expect(requests).toHaveLength(1);
-  const params = (requests[0]?.params as OpenParams).transportParams;
-  expect(params).toEqual(JSON.parse(draft));
-  if (!params) throw new Error("Missing BLE parameters");
-  const registered: { open?: TransportOpenHandler } = {};
-  const dispose = await register({
-    queries: { register() {} },
-    transports: {
-      register(actionId, open) {
-        expect(actionId).toBe(provider);
-        registered.open = open;
+for (const picker of [false, true]) {
+  test(`offline SDK BLE ZIP accepts UART B from the ${picker ? "service picker" : "generic connection dialog"}`, async ({
+    page,
+  }, testInfo) => {
+    const { id, provider, draft, register, manifest } = await buildOfflineBle();
+    if (!validateNodePackageManifest(manifest))
+      throw new Error("Invalid BLE ZIP");
+    const action = manifest.contributes.queries[0]!;
+    expect(action.actionId).toBe(id + ".discover");
+    const registered: {
+      open?: TransportOpenHandler;
+      discover?: NodeQueryHandler;
+    } = {};
+    const dispose = await register({
+      queries: {
+        register(actionId, handler) {
+          expect(actionId).toBe(action.actionId);
+          registered.discover = handler;
+        },
       },
-    },
+      transports: {
+        register(actionId, open) {
+          expect(actionId).toBe(provider);
+          registered.open = open;
+        },
+      },
+    });
+    try {
+      if (!registered.open) throw new Error("Missing BLE provider");
+
+      if (!registered.discover) throw new Error("Missing discovery query");
+      const discovered = await registered.discover({
+        protocolVersion: "1.0",
+        instanceEpoch: "1",
+        actorId: "actor",
+        hostId: device.hostId,
+        actionId: action.actionId,
+        requestId: randomUUID(),
+        params: {},
+        target: { kind: "host", hostId: device.hostId, id: device.hostId },
+        revealTarget: { pageId: "workbench" },
+      });
+      const catalog = simulatedCatalog();
+      expect(discovered).toEqual(catalog);
+      await seedWorkbenchFixture(page, {
+        extraActions: [action],
+        extensionQueryResults: {
+          [action.actionId]: { kind: "extension", value: discovered },
+        },
+        device: {
+          ...device,
+          systemName: provider,
+          driver: id,
+          capabilities: networkCapabilities,
+        },
+      });
+      await page.goto("./#/");
+      await page
+        .getByRole("button", {
+          name: en["workbench.open"] + " " + provider,
+          exact: true,
+        })
+        .click();
+      const dialog = page.getByRole("dialog", {
+        name: en["workbench.pluginTransportParameters"],
+      });
+
+      const input = dialog.getByRole("textbox", { name: provider });
+      await expect(input).toBeVisible();
+      const discoveries = () =>
+        page.evaluate(() =>
+          window.workbenchFixture.hostQueries.filter((id) =>
+            id.endsWith(".discover"),
+          ),
+        );
+      expect(await discoveries()).toEqual([]);
+      await input.fill(draft);
+      if (picker) {
+        await page.setViewportSize({ width: 420, height: 720 });
+        const toggle = dialog.getByRole("button", {
+          name: en["bleSim.discover"],
+        });
+        const refresh = dialog.getByRole("button", {
+          name: en["bleSim.refresh"],
+        });
+        const service = dialog.getByRole("combobox", {
+          name: en["bleSim.service"],
+          exact: true,
+        });
+        const connect = dialog.getByRole("button", {
+          name: en["workbench.open"],
+          exact: true,
+        });
+        await toggle.press("Enter");
+        await expect(service).toHaveText(en["bleSim.select"]);
+        expect(await discoveries()).toEqual([action.actionId]);
+        await expect(connect).toBeDisabled();
+        await service.click();
+        await page.getByRole("option", { name: "UART A" }).click();
+        await expect(connect).toBeEnabled();
+        const custom = {
+          ...catalog,
+          revision: "modified",
+          services: [{ ...catalog.services[1]!, name: "Lab Sensor" }],
+        };
+        const reply = (value: typeof catalog) =>
+          page.evaluate(
+            ({ key, value }) =>
+              window.workbenchFixture.setExtensionQueryReply(key, {
+                kind: "extension",
+                value,
+              }),
+            { key: action.actionId, value },
+          );
+        await reply(custom);
+        await refresh.click();
+        await expect(service).toHaveText(en["bleSim.select"]);
+        await expect(connect).toBeDisabled();
+        await service.click();
+        await page.getByRole("option", { name: "Lab Sensor" }).click();
+        await reply({ ...catalog, services: [] });
+        await refresh.click();
+        await expect(dialog.getByRole("alert")).toHaveText(
+          en["bleSim.discoveryFailed"],
+        );
+        await expect(service).toBeHidden();
+        await expect(connect).toBeDisabled();
+        await dialog.getByRole("button", { name: en["bleSim.manual"] }).click();
+        await expect(input).toHaveValue(draft);
+        await input.fill("{}");
+        await reply(catalog);
+        await toggle.click();
+        await service.click();
+        await page.getByRole("option", { name: "UART B" }).click();
+        await expect(
+          dialog.getByRole("combobox", {
+            name: en["bleSim.mode"],
+            exact: true,
+          }),
+        ).toHaveText(en["bleSim.command"]);
+        await expect(dialog.getByRole("status")).toContainText("64");
+        await page.screenshot({ path: testInfo.outputPath("uart.png") });
+        expect(await discoveries()).toEqual(Array(4).fill(action.actionId));
+      }
+      await dialog.getByRole("button", { name: en["workbench.open"] }).click();
+      await expect(dialog).toBeHidden();
+      const requests = await page.evaluate(
+        () => window.workbenchFixture.connectRequests,
+      );
+      expect(requests).toHaveLength(1);
+      const params = (requests[0]?.params as OpenParams).transportParams;
+      expect(params).toEqual(JSON.parse(draft));
+      if (!params) throw new Error("Missing BLE parameters");
+
+      const signal = AbortSignal.timeout(5000);
+      const stream = await registered.open({ params, signal });
+      if (!("read" in stream)) throw new Error("Expected BLE stream");
+      const io = { signal, waitMs: 0, maxBytes: 128 };
+      const bytes = new TextEncoder().encode("A".repeat(64) + "B");
+      expect(await stream.write({ ...io, bytes })).toBe(65);
+      expect(await stream.read(io)).toEqual(bytes.slice(0, 64));
+      expect(await stream.read(io)).toEqual(bytes.slice(64));
+      await stream.close();
+    } finally {
+      await dispose?.();
+    }
   });
-  try {
-    if (!registered.open) throw new Error("Missing BLE provider");
-    const signal = AbortSignal.timeout(5000);
-    const stream = await registered.open({ params, signal });
-    if (!("read" in stream)) throw new Error("Expected BLE stream");
-    const io = { signal, waitMs: 0, maxBytes: 128 };
-    const bytes = new TextEncoder().encode("A".repeat(64) + "B");
-    expect(await stream.write({ ...io, bytes })).toBe(65);
-    expect(await stream.read(io)).toEqual(bytes.slice(0, 64));
-    expect(await stream.read(io)).toEqual(bytes.slice(64));
-    await stream.close();
-  } finally {
-    await dispose?.();
-  }
-});
+}
 
 const pipe = {
   ...device,

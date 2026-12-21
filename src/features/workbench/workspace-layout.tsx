@@ -4508,6 +4508,7 @@ export function WorkspaceLayout({
             key={promptDevice.deviceId}
             initialPort={transportPrompt?.examplePort}
             initialClient={transportPrompt?.reopen?.client}
+            descriptor={promptDevice}
             initialBinding={transportPrompt?.reopen?.binding}
             requireServiceSelection={
               session?.state === "disconnected" &&

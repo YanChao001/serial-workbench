@@ -4,6 +4,7 @@ import type {
 } from "../../packages/plugin-sdk/src/node";
 
 export function buildOfflineBle(): Promise<{
+  manifest: unknown;
   id: string;
   provider: string;
   draft: string;
