@@ -15,6 +15,7 @@ import {
   readInstalledPairing,
   programDigests,
 } from "../scripts/installed-pairing.mjs";
+import { installedNotices } from "../scripts/license-inventory.mjs";
 import { readHostCandidate } from "../scripts/ci-host-evidence.mjs";
 import { readE2EBuildReceipt, root } from "./build.mjs";
 import { spawnOwned, stopOwned, waitOwned } from "./process.mjs";
@@ -33,7 +34,20 @@ assert.ok(
 const source = readHostCandidate({ root });
 const [resources, installer, notices] = extra;
 const readInstallation = () =>
-  readInstalledPairing({ resources, installer, notices, target, source });
+  readInstalledPairing({
+    resources,
+    installer,
+    notices,
+    target,
+    source,
+    // 跨机配对没有构建机的 dist。用当前安装副本复算，再与原构建收据逐项核对。
+    checkedFiles: installedNotices(
+      root,
+      resources,
+      target,
+      join(resources, "browser-workbench"),
+    ),
+  });
 const build = installed
   ? readInstallation()
   : readE2EBuildReceipt(root, { withNodeRuntime: true });

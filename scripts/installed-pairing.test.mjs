@@ -9,6 +9,7 @@ import {
   programDigests,
   readInstalledPairing,
 } from "./installed-pairing.mjs";
+import { desktopNotices } from "./license-inventory.mjs";
 import { builtWorkbench } from "./installed-workbench.mjs";
 
 function stage(t, target, layout, resourcePath, binPath, ext = "") {
@@ -35,18 +36,17 @@ function stage(t, target, layout, resourcePath, binPath, ext = "") {
   });
   writeFileSync(installer, "installer");
   const components = installedPrograms(resources, target, layout);
+  const materials = ["LICENSE", "NOTICE"].map((path) => {
+    const file = join(resources, path);
+    writeFileSync(file, path);
+    return { source: path, desktop: path, sha256: fileSha256(file) };
+  });
   const record = {
     source: source.candidate,
     target,
     layout,
     installerSha256: fileSha256(installer),
-    files: [
-      {
-        issue: null,
-        actualSha256: "b".repeat(64),
-        expectedSha256: "b".repeat(64),
-      },
-    ],
+    files: desktopNotices(resources, materials),
     pairedPrograms: programDigests(components),
     workbench: builtWorkbench(assets),
   };
@@ -60,9 +60,20 @@ function stage(t, target, layout, resourcePath, binPath, ext = "") {
       notices,
       source,
       target,
+      checkedFiles: desktopNotices(resources, materials),
       ...changes,
     });
-  return { read, save, record, assets, paths, installer, notices, source };
+  return {
+    read,
+    save,
+    record,
+    resources,
+    assets,
+    paths,
+    installer,
+    notices,
+    source,
+  };
 }
 
 const windows = [
@@ -134,4 +145,19 @@ test("detect a changed installed Host, CLI or MCP even if the workbench is intac
     writeFileSync(paths[i], name);
   }
   read();
+});
+
+test("reject omitted, repeated and changed installation notices before pairing", (t) => {
+  const { read, save, record, resources } = stage(t, ...windows);
+  read();
+  for (const files of [
+    record.files.slice(1),
+    [record.files[0], record.files[0]],
+  ]) {
+    save({ files });
+    assert.throws(() => read(), /notice inventory/);
+  }
+  save();
+  writeFileSync(join(resources, "NOTICE"), "replaced");
+  assert.throws(() => read(), /notice inventory/);
 });
