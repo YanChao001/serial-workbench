@@ -1301,7 +1301,8 @@ export const zhCN = {
   "lanAccess.presenceUnavailable": "实时状态暂不可用，仅显示已保存权限。",
   "lanAccess.managePeer": "编辑 {name} 的权限",
   "lanAccess.editPeer": "编辑",
-  "lanAccess.pairingChanged": "配对已变更，请核对对端后重新配对。",
+  "lanAccess.pairingChanged":
+    "配对或共享权限已变更，请重新选择对端并核对权限。",
   "lanAccess.paired": "已与该电脑配对",
   "lanAccess.changePeer": "更换对端",
   "lanAccess.noOpenSession": "在工作台连接串口后，可在这里选择共享范围。",

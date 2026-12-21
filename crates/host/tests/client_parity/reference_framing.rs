@@ -229,6 +229,7 @@ async fn check_scan(fixture: &Fixture, backend: Vec<u8>) {
     manage(
         &fixture.user,
         LanAccessParams::SetShares {
+            expected: None,
             peer: caller_settings.peer.clone(),
             shares: Vec::new(),
         },

@@ -310,6 +310,7 @@ async fn check_shared_capture_revision(loopback_port: Option<&str>) {
         recording: false,
     };
     let shares = |shares| LanAccessParams::SetShares {
+        expected: None,
         peer: peer_id.clone(),
         shares,
     };
@@ -922,6 +923,7 @@ async fn paired_client_starts_and_rejoins_an_owner_host_recording() {
     };
     let address = address.parse().unwrap();
     let grant = |recording| LanAccessParams::SetShares {
+        expected: None,
         peer: peer_id.clone(),
         shares: vec![LanShare {
             target: session.clone(),
@@ -1190,6 +1192,7 @@ async fn paired_client_starts_and_rejoins_an_owner_host_recording() {
     manage(
         &admin,
         LanAccessParams::SetShares {
+            expected: None,
             peer: peer_id,
             shares: vec![],
         },

@@ -4,7 +4,9 @@ use super::{
 };
 use crate::auth::{AuthService, AuthenticatedActor, HostIdentity};
 use serde::{Deserialize, Serialize};
-use serial_workbench_core::{Digest, HostError, HostResult, Id, U64};
+use serial_workbench_core::{
+    Digest, HostError, HostResult, Id, LanPairingExpectation, LanPairingVersion, U64,
+};
 use serial_workbench_ipc::frame::{read_json_frame, write_json_frame};
 use std::{collections::HashMap, net::SocketAddr, path::Path};
 use tokio::{
@@ -95,12 +97,31 @@ impl LanEndpoint {
         peer: LanPeer,
         shares: &[LanShare],
     ) -> HostResult<()> {
+        self.set_shares_if(operator, peer, shares, None)
+    }
+
+    pub(crate) fn set_shares_if(
+        &self,
+        operator: &AuthenticatedActor,
+        peer: LanPeer,
+        shares: &[LanShare],
+        expected: Option<&LanPairingExpectation>,
+    ) -> HostResult<()> {
         self.check_peer(&peer)?;
-        self.auth.set_lan_shares(operator, peer, shares)
+        self.auth.set_lan_shares(operator, peer, shares, expected)
     }
 
     pub fn unpair(&self, operator: &AuthenticatedActor, peer: &LanPeer) -> HostResult<()> {
-        self.auth.unpair_lan(operator, peer)
+        self.unpair_if(operator, peer, None)
+    }
+
+    pub(crate) fn unpair_if(
+        &self,
+        operator: &AuthenticatedActor,
+        peer: &LanPeer,
+        expected: Option<&LanPairingVersion>,
+    ) -> HostResult<()> {
+        self.auth.unpair_lan(operator, peer, expected)
     }
 
     pub fn admission(&self) -> HostResult<LanAdmission> {

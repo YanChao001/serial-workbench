@@ -1822,6 +1822,11 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
       'node scripts/ci-receive.mjs "$output" > "$output/input-timing.json"',
     ),
   );
+  assert.ok(
+    runtime.includes(
+      "check_case sharing lan::tests::rpc::paired_host_uses_owner_session_for_tx_and_raw_and_unpair_closes_only_lan --lib || failed=1",
+    ),
+  );
   for (const [step, suite] of [
     ["验证原生 runtime 安装布局与故障", "all"],
     ["定向验证 Host 管道、串口写入轮转和自动恢复", "host-ipc"],

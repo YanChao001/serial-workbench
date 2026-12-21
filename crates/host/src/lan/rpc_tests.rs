@@ -136,14 +136,18 @@ async fn paired_host_uses_owner_session_for_tx_and_raw_and_unpair_closes_only_la
     let shared = manage(
         &admin,
         LanAccessParams::SetShares {
+            expected: Some(LanPairingExpectation::Unpaired {}),
             peer: peer_id.clone(),
             shares: shares.clone(),
         },
     )
     .await;
+    let original = shared.peers[0].version.clone();
+    assert_eq!(original.revision.get(), 1);
     assert_eq!(
         shared.peers,
         vec![LanPeerSettings {
+            version: original.clone(),
             peer: peer_id.clone(),
             shares: shares.clone(),
             connected_actors: vec![],
@@ -506,11 +510,34 @@ async fn paired_host_uses_owner_session_for_tx_and_raw_and_unpair_closes_only_la
         }
     }).await.expect("Second client's actual TX receipt");
 
-    manage(
+    // 客户端上线和写入不影响共享版本。随后另一个窗口撤销共享。
+    let original_edit = LanPairingExpectation::Paired {
+        version: original.clone(),
+    };
+    let cleared = manage(
         &admin,
         LanAccessParams::SetShares {
+            expected: Some(original_edit.clone()),
             peer: peer_id.clone(),
             shares: Vec::new(),
+        },
+    )
+    .await;
+    let current = cleared.peers[0].version.clone();
+    assert_eq!(current.pairing_id, original.pairing_id);
+    assert_eq!(current.revision, original.revision.checked_next().unwrap());
+    let stale_save = LanAccessParams::SetShares {
+        expected: Some(original_edit),
+        peer: peer_id.clone(),
+        shares: shares.clone(),
+    };
+    reject_stale_pairing(&admin, stale_save.clone()).await;
+    reject_stale_pairing(
+        &admin,
+        LanAccessParams::SetShares {
+            expected: Some(LanPairingExpectation::Unpaired {}),
+            peer: peer_id.clone(),
+            shares: shares.clone(),
         },
     )
     .await;
@@ -545,6 +572,7 @@ async fn paired_host_uses_owner_session_for_tx_and_raw_and_unpair_closes_only_la
     let removed = manage(
         &admin,
         LanAccessParams::Unpair {
+            expected: Some(current),
             peer: peer_id.clone(),
         },
     )
@@ -560,14 +588,31 @@ async fn paired_host_uses_owner_session_for_tx_and_raw_and_unpair_closes_only_la
     })
     .await
     .unwrap();
-    manage(
+    reject_stale_pairing(&admin, stale_save.clone()).await;
+    let repaired = manage(
         &admin,
         LanAccessParams::SetShares {
-            peer: peer_id,
+            expected: Some(LanPairingExpectation::Unpaired {}),
+            peer: peer_id.clone(),
             shares,
         },
     )
     .await;
+    assert_eq!(repaired.peers[0].version.revision, original.revision);
+    assert_ne!(repaired.peers[0].version.pairing_id, original.pairing_id);
+    reject_stale_pairing(&admin, stale_save).await;
+    reject_stale_pairing(
+        &admin,
+        LanAccessParams::Unpair {
+            peer: peer_id,
+            expected: Some(original),
+        },
+    )
+    .await;
+    assert_eq!(
+        manage(&admin, LanAccessParams::Status {}).await.peers,
+        repaired.peers
+    );
     let replaced_actor = reconnected.reconnect(&peer_endpoint).await;
     assert!(matches!(replaced_actor, Err(error) if error.code == "ACTOR_MISMATCH"));
     let fresh = peer_endpoint
@@ -600,6 +645,13 @@ async fn paired_host_uses_owner_session_for_tx_and_raw_and_unpair_closes_only_la
         .unwrap()
         .unwrap()
         .unwrap();
+}
+
+async fn reject_stale_pairing(admin: &HostClient, params: LanAccessParams) {
+    let reply = admin.request(RpcRequest::LanAccess(params)).await.unwrap();
+    assert!(
+        matches!(reply, RpcReply::Failure { error, .. } if error.code == "LAN_PAIRING_CHANGED")
+    );
 }
 
 async fn manage(admin: &HostClient, params: LanAccessParams) -> LanAccessResult {

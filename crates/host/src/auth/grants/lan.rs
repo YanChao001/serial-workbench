@@ -9,8 +9,8 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use serial_workbench_core::{
-    HostError, HostResult, Id, LAN_RECORD_PERMISSION, LanPeerSettings, LanSessionClient, ObjectRef,
-    ResourceKind, Target, U64,
+    HostError, HostResult, Id, LAN_RECORD_PERMISSION, LanPairingExpectation, LanPairingVersion,
+    LanPeerSettings, LanSessionClient, ObjectRef, ResourceKind, Target, U64,
 };
 use serial_workbench_ipc::identity::{credential_verifier, random_token};
 use std::{collections::BTreeMap, sync::Arc};
@@ -445,6 +445,7 @@ impl AuthService {
                 })
                 .collect();
             results.push(LanPeerSettings {
+                version: pairing_version(client_id, record),
                 peer,
                 shares,
                 connected_actors: online
@@ -486,6 +487,7 @@ impl AuthService {
         operator: &AuthenticatedActor,
         peer: LanPeer,
         shares: &[LanShare],
+        expected: Option<&LanPairingExpectation>,
     ) -> HostResult<()> {
         self.require_control(operator)?;
         let _guard = self.serial.lock().map_err(|_| corrupt())?;
@@ -531,6 +533,14 @@ impl AuthService {
                 known.host_id == peer.host_id || known.fingerprint == peer.fingerprint
             })
         });
+        if let Some(expected) = expected {
+            match (expected, existing) {
+                (LanPairingExpectation::Unpaired {}, None) => {}
+                (LanPairingExpectation::Paired { version }, Some((id, record)))
+                    if *version == pairing_version(id, record) => {}
+                _ => return Err(pairing_changed()),
+            }
+        }
         let (client_id, mut record) = match existing {
             Some((id, record)) if record.lan_peer.as_ref() == Some(&peer) => {
                 (id.clone(), record.clone())
@@ -615,6 +625,7 @@ impl AuthService {
         &self,
         operator: &AuthenticatedActor,
         peer: &LanPeer,
+        expected: Option<&LanPairingVersion>,
     ) -> HostResult<()> {
         self.require_control(operator)?;
         let _guard = self.serial.lock().map_err(|_| corrupt())?;
@@ -625,8 +636,15 @@ impl AuthService {
                 .as_ref()
                 .is_some_and(|known| known.host_id == peer.host_id)
         }) else {
-            return Ok(());
+            return if expected.is_some() {
+                Err(pairing_changed())
+            } else {
+                Ok(())
+            };
         };
+        if expected.is_some_and(|version| *version != pairing_version(client_id, record)) {
+            return Err(pairing_changed());
+        }
         if record.lan_peer.as_ref() != Some(peer) {
             return Err(pairing_conflict());
         }
@@ -636,6 +654,21 @@ impl AuthService {
         self.changes.send_replace(committed);
         Ok(())
     }
+}
+
+// 同一对端重新配对时授权修订号从头计数。在线客户端与单独限写不改变共享版本。
+fn pairing_version(id: &Id, record: &ClientRecord) -> LanPairingVersion {
+    LanPairingVersion {
+        pairing_id: id.clone(),
+        revision: record.grant_revision,
+    }
+}
+
+fn pairing_changed() -> HostError {
+    HostError::new(
+        "LAN_PAIRING_CHANGED",
+        "The pairing or shared permissions changed",
+    )
 }
 
 fn new_id() -> HostResult<Id> {

@@ -20786,6 +20786,9 @@
             {
               "additionalProperties": false,
               "properties": {
+                "expected": {
+                  "$ref": "#/definitions/LanPairingExpectation"
+                },
                 "kind": {
                   "const": "setShares",
                   "type": "string"
@@ -20829,6 +20832,9 @@
             {
               "additionalProperties": false,
               "properties": {
+                "expected": {
+                  "$ref": "#/definitions/LanPairingVersion"
+                },
                 "kind": {
                   "const": "unpair",
                   "type": "string"
@@ -20841,6 +20847,48 @@
               "type": "object"
             }
           ]
+        },
+        "LanPairingExpectation": {
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "unpaired",
+                  "type": "string"
+                }
+              },
+              "required": ["kind"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "paired",
+                  "type": "string"
+                },
+                "version": {
+                  "$ref": "#/definitions/LanPairingVersion"
+                }
+              },
+              "required": ["kind", "version"],
+              "type": "object"
+            }
+          ]
+        },
+        "LanPairingVersion": {
+          "additionalProperties": false,
+          "properties": {
+            "pairingId": {
+              "$ref": "#/definitions/Id"
+            },
+            "revision": {
+              "$ref": "#/definitions/U64"
+            }
+          },
+          "required": ["pairingId", "revision"],
+          "type": "object"
         },
         "LanPeer": {
           "additionalProperties": false,
@@ -26371,6 +26419,9 @@
             {
               "additionalProperties": false,
               "properties": {
+                "expected": {
+                  "$ref": "#/definitions/LanPairingExpectation"
+                },
                 "kind": {
                   "const": "setShares",
                   "type": "string"
@@ -26414,6 +26465,9 @@
             {
               "additionalProperties": false,
               "properties": {
+                "expected": {
+                  "$ref": "#/definitions/LanPairingVersion"
+                },
                 "kind": {
                   "const": "unpair",
                   "type": "string"
@@ -26475,6 +26529,48 @@
             }
           ]
         },
+        "LanPairingExpectation": {
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "unpaired",
+                  "type": "string"
+                }
+              },
+              "required": ["kind"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "paired",
+                  "type": "string"
+                },
+                "version": {
+                  "$ref": "#/definitions/LanPairingVersion"
+                }
+              },
+              "required": ["kind", "version"],
+              "type": "object"
+            }
+          ]
+        },
+        "LanPairingVersion": {
+          "additionalProperties": false,
+          "properties": {
+            "pairingId": {
+              "$ref": "#/definitions/Id"
+            },
+            "revision": {
+              "$ref": "#/definitions/U64"
+            }
+          },
+          "required": ["pairingId", "revision"],
+          "type": "object"
+        },
         "LanPeer": {
           "additionalProperties": false,
           "properties": {
@@ -26511,9 +26607,12 @@
                 "$ref": "#/definitions/LanShare"
               },
               "type": "array"
+            },
+            "version": {
+              "$ref": "#/definitions/LanPairingVersion"
             }
           },
-          "required": ["peer", "shares"],
+          "required": ["version", "peer", "shares"],
           "type": "object"
         },
         "LanRecordingList": {
@@ -33778,6 +33877,48 @@
           "pattern": "^[A-Za-z0-9._:-]{1,128}$",
           "type": "string"
         },
+        "LanPairingExpectation": {
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "unpaired",
+                  "type": "string"
+                }
+              },
+              "required": ["kind"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "paired",
+                  "type": "string"
+                },
+                "version": {
+                  "$ref": "#/definitions/LanPairingVersion"
+                }
+              },
+              "required": ["kind", "version"],
+              "type": "object"
+            }
+          ]
+        },
+        "LanPairingVersion": {
+          "additionalProperties": false,
+          "properties": {
+            "pairingId": {
+              "$ref": "#/definitions/Id"
+            },
+            "revision": {
+              "$ref": "#/definitions/U64"
+            }
+          },
+          "required": ["pairingId", "revision"],
+          "type": "object"
+        },
         "LanPeer": {
           "additionalProperties": false,
           "properties": {
@@ -33910,6 +34051,9 @@
         {
           "additionalProperties": false,
           "properties": {
+            "expected": {
+              "$ref": "#/definitions/LanPairingExpectation"
+            },
             "kind": {
               "const": "setShares",
               "type": "string"
@@ -33953,6 +34097,9 @@
         {
           "additionalProperties": false,
           "properties": {
+            "expected": {
+              "$ref": "#/definitions/LanPairingVersion"
+            },
             "kind": {
               "const": "unpair",
               "type": "string"
@@ -34008,6 +34155,19 @@
             }
           ]
         },
+        "LanPairingVersion": {
+          "additionalProperties": false,
+          "properties": {
+            "pairingId": {
+              "$ref": "#/definitions/Id"
+            },
+            "revision": {
+              "$ref": "#/definitions/U64"
+            }
+          },
+          "required": ["pairingId", "revision"],
+          "type": "object"
+        },
         "LanPeer": {
           "additionalProperties": false,
           "properties": {
@@ -34044,9 +34204,12 @@
                 "$ref": "#/definitions/LanShare"
               },
               "type": "array"
+            },
+            "version": {
+              "$ref": "#/definitions/LanPairingVersion"
             }
           },
-          "required": ["peer", "shares"],
+          "required": ["version", "peer", "shares"],
           "type": "object"
         },
         "LanSessionClient": {
@@ -74001,6 +74164,19 @@
             }
           ]
         },
+        "LanPairingVersion": {
+          "additionalProperties": false,
+          "properties": {
+            "pairingId": {
+              "$ref": "#/definitions/Id"
+            },
+            "revision": {
+              "$ref": "#/definitions/U64"
+            }
+          },
+          "required": ["pairingId", "revision"],
+          "type": "object"
+        },
         "LanPeer": {
           "additionalProperties": false,
           "properties": {
@@ -74037,9 +74213,12 @@
                 "$ref": "#/definitions/LanShare"
               },
               "type": "array"
+            },
+            "version": {
+              "$ref": "#/definitions/LanPairingVersion"
             }
           },
-          "required": ["peer", "shares"],
+          "required": ["version", "peer", "shares"],
           "type": "object"
         },
         "LanRecordingList": {
@@ -81341,6 +81520,9 @@
             {
               "additionalProperties": false,
               "properties": {
+                "expected": {
+                  "$ref": "#/definitions/LanPairingExpectation"
+                },
                 "kind": {
                   "const": "setShares",
                   "type": "string"
@@ -81384,6 +81566,9 @@
             {
               "additionalProperties": false,
               "properties": {
+                "expected": {
+                  "$ref": "#/definitions/LanPairingVersion"
+                },
                 "kind": {
                   "const": "unpair",
                   "type": "string"
@@ -81396,6 +81581,48 @@
               "type": "object"
             }
           ]
+        },
+        "LanPairingExpectation": {
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "unpaired",
+                  "type": "string"
+                }
+              },
+              "required": ["kind"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "paired",
+                  "type": "string"
+                },
+                "version": {
+                  "$ref": "#/definitions/LanPairingVersion"
+                }
+              },
+              "required": ["kind", "version"],
+              "type": "object"
+            }
+          ]
+        },
+        "LanPairingVersion": {
+          "additionalProperties": false,
+          "properties": {
+            "pairingId": {
+              "$ref": "#/definitions/Id"
+            },
+            "revision": {
+              "$ref": "#/definitions/U64"
+            }
+          },
+          "required": ["pairingId", "revision"],
+          "type": "object"
         },
         "LanPeer": {
           "additionalProperties": false,
@@ -86397,6 +86624,19 @@
             }
           ]
         },
+        "LanPairingVersion": {
+          "additionalProperties": false,
+          "properties": {
+            "pairingId": {
+              "$ref": "#/definitions/Id"
+            },
+            "revision": {
+              "$ref": "#/definitions/U64"
+            }
+          },
+          "required": ["pairingId", "revision"],
+          "type": "object"
+        },
         "LanPeer": {
           "additionalProperties": false,
           "properties": {
@@ -86433,9 +86673,12 @@
                 "$ref": "#/definitions/LanShare"
               },
               "type": "array"
+            },
+            "version": {
+              "$ref": "#/definitions/LanPairingVersion"
             }
           },
-          "required": ["peer", "shares"],
+          "required": ["version", "peer", "shares"],
           "type": "object"
         },
         "LanRecordingList": {
@@ -106136,6 +106379,9 @@
             {
               "additionalProperties": false,
               "properties": {
+                "expected": {
+                  "$ref": "#/definitions/LanPairingExpectation"
+                },
                 "kind": {
                   "const": "setShares",
                   "type": "string"
@@ -106179,6 +106425,9 @@
             {
               "additionalProperties": false,
               "properties": {
+                "expected": {
+                  "$ref": "#/definitions/LanPairingVersion"
+                },
                 "kind": {
                   "const": "unpair",
                   "type": "string"
@@ -106240,6 +106489,48 @@
             }
           ]
         },
+        "LanPairingExpectation": {
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "unpaired",
+                  "type": "string"
+                }
+              },
+              "required": ["kind"],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "paired",
+                  "type": "string"
+                },
+                "version": {
+                  "$ref": "#/definitions/LanPairingVersion"
+                }
+              },
+              "required": ["kind", "version"],
+              "type": "object"
+            }
+          ]
+        },
+        "LanPairingVersion": {
+          "additionalProperties": false,
+          "properties": {
+            "pairingId": {
+              "$ref": "#/definitions/Id"
+            },
+            "revision": {
+              "$ref": "#/definitions/U64"
+            }
+          },
+          "required": ["pairingId", "revision"],
+          "type": "object"
+        },
         "LanPeer": {
           "additionalProperties": false,
           "properties": {
@@ -106276,9 +106567,12 @@
                 "$ref": "#/definitions/LanShare"
               },
               "type": "array"
+            },
+            "version": {
+              "$ref": "#/definitions/LanPairingVersion"
             }
           },
-          "required": ["peer", "shares"],
+          "required": ["version", "peer", "shares"],
           "type": "object"
         },
         "LanRecordingList": {

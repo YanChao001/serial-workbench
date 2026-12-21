@@ -1422,7 +1422,7 @@ export const en = {
   "lanAccess.managePeer": "Edit permissions for {name}",
   "lanAccess.editPeer": "Edit",
   "lanAccess.pairingChanged":
-    "The pairing changed. Check the peer before pairing again.",
+    "The pairing or permissions changed. Check the peer and review sharing again.",
   "lanAccess.paired": "Paired with this computer",
   "lanAccess.changePeer": "Change peer",
   "lanAccess.noOpenSession":

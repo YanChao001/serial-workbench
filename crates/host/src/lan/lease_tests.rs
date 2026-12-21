@@ -1173,6 +1173,7 @@ async fn stopped_caller_host_loses_its_interactive_lease_but_owner_settles_indep
     manage(
         &owner_control,
         LanAccessParams::SetShares {
+            expected: None,
             peer: caller_peer,
             shares: vec![],
         },

@@ -937,6 +937,7 @@ jobs:
               -- --exact --test-threads=1 --nocapture 2>&1 | tee "$log" || return 1
             grep -F 'test result: ok. 1 passed; 0 failed' "$log"
           }
+          check_case sharing lan::tests::rpc::paired_host_uses_owner_session_for_tx_and_raw_and_unpair_closes_only_lan --lib || failed=1
           check_case route lan::tests::rpc::leases::stopped_caller_host_loses_its_interactive_lease_but_owner_settles_independent_tx --lib || failed=1
           check_case fifo dispatch::tests::actor_fifo_rotates_without_interleaving_requests --lib || failed=1
           check_case takeover targeted_takeover_waits_for_a_and_preserves_b_lease_and_reauthorization --test control_state || failed=1

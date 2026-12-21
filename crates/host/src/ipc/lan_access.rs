@@ -124,9 +124,14 @@ impl LanAccess {
                 }
             }
             LanAccessParams::Disable {} => self.stop(),
-            LanAccessParams::SetShares { peer, shares } => {
+            LanAccessParams::SetShares {
+                peer,
+                shares,
+                expected,
+            } => {
                 let local = endpoint.clone();
-                blocking(move || local.set_shares(&operator, peer, &shares)).await?;
+                blocking(move || local.set_shares_if(&operator, peer, &shares, expected.as_ref()))
+                    .await?;
                 self.refresh_admission(endpoint.clone()).await?;
             }
             LanAccessParams::RestoreWrite {
@@ -149,9 +154,9 @@ impl LanAccess {
                 })
                 .await?;
             }
-            LanAccessParams::Unpair { peer } => {
+            LanAccessParams::Unpair { peer, expected } => {
                 let local = endpoint.clone();
-                blocking(move || local.unpair(&operator, &peer)).await?;
+                blocking(move || local.unpair_if(&operator, &peer, expected.as_ref())).await?;
                 self.refresh_admission(endpoint.clone()).await?;
             }
         }

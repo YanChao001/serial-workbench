@@ -231,7 +231,11 @@ cargo test --locked -p serial-workbench-host --test client_parity paired_browser
 
 共享方从设置进入「局域网共享」，按当前会话查看已保存的对端 ID、只读或操作权限及录制授权。核对 Host、会话和代次，排除旧会话与独立录制。名单按显式会话共享列出对端。在线人数按已连接的控制客户端身份去重，按当前有效权限分为只读和可操作。人数不代表订阅数或正在发送的人数。租约另按持有者和会话代次匹配，区分持有与收回中。
 
-运行 `pnpm test:ui e2e/browser/lan-access.spec.ts --grep "LAN session permissions|desktop LAN sharing manages"`。分别配对观察者和操作方，直接编辑操作方并降为只读。检查切换对端不沿用录制草稿、列表不展示指纹。若另一窗口已解除配对，保存前重新查询发现原配对消失时，应清除旧选择并提示，禁止再次提交共享。
+运行 `pnpm test:ui e2e/browser/lan-access.spec.ts --grep "LAN session permissions|desktop LAN sharing manages|LAN sharing rejects"`。分别配对观察者和操作方，直接编辑操作方并降为只读。检查切换对端不沿用录制草稿、列表不展示指纹。
+
+**两窗口编辑。** 窗口 A 准备授予操作权，B 先取消录制、解除配对或抢先完成首次配对。A 保存时应提示变更、清空旧选择，焦点回到配对信息框。编辑中启停监听也不能让旧选择继承新版本。同一对端解除后重新配对，即使修订号相同，A 也不能解除新配对。重新选择时应显示最新权限。
+
+在 `lan-write-sharing.log` 核对双 Host 回环。客户端上线和写入后仍能按原版本合法撤权，旧草稿不能恢复共享，同指纹重新配对后旧操作被拒，新连接仍可用。
 
 在「活动」选择已登记的 MCP 客户端，按当前端口发起接管。等待中禁用重复提交，Host 成功结算后显示发起时选定的客户端、端口和受影响操作数。核对 `affectedOperationIds` 数量，不把它当作已取消的发送量。切换客户端、会话代次或连接后，不显示其他对象的回执。失败时不得显示已收回权限。
 

@@ -111,6 +111,20 @@ pub struct LanRecordingOperations {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LanPairingVersion {
+    pub pairing_id: Id,
+    pub revision: U64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub enum LanPairingExpectation {
+    Unpaired {},
+    Paired { version: LanPairingVersion },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum LanAccessParams {
     Status {},
@@ -120,6 +134,14 @@ pub enum LanAccessParams {
     Disable {},
     SetShares {
         peer: LanPeer,
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "crate::identity::non_null_option"
+        )]
+        #[schemars(with = "LanPairingExpectation")]
+        #[specta(type = LanPairingExpectation, optional)]
+        expected: Option<LanPairingExpectation>,
         shares: Vec<LanShare>,
     },
     RestoreWrite {
@@ -131,6 +153,14 @@ pub enum LanAccessParams {
     },
     Unpair {
         peer: LanPeer,
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "crate::identity::non_null_option"
+        )]
+        #[schemars(with = "LanPairingVersion")]
+        #[specta(type = LanPairingVersion, optional)]
+        expected: Option<LanPairingVersion>,
     },
 }
 
@@ -144,6 +174,7 @@ pub enum LanListenerState {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LanPeerSettings {
+    pub version: LanPairingVersion,
     pub peer: LanPeer,
     pub shares: Vec<LanShare>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
