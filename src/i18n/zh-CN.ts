@@ -4418,6 +4418,12 @@ export const zhCN = {
     "各主题须互异，长度 1–128 个字符，不含通配符、$share/ 前缀或首尾空格。",
   "mqttConnection.invalidWill":
     "请同时填写遗嘱主题和消息（最多 256 个 UTF-16 码元），或将两项都留空。",
+  "bleSim.discover": "选择 UART 服务",
+  "bleSim.manual": "改用 JSON 输入",
+  "bleSim.query": "选择服务时将查询 {action}。",
+  "bleSim.select": "请选择服务",
+  "bleSim.payload": "每条通知最多 {count} 字节。",
+  "bleSim.discoveryFailed": "无法核对 UART 服务，请刷新或改用 JSON 输入。",
   "bleSim.title": "BLE UART 模拟器",
   "bleSim.service": "服务",
   "bleSim.notify": "通知特征",

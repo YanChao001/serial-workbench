@@ -58,6 +58,7 @@ export function buildOfflineBle() {
     "lab.demo.uart",
     "Lab UART",
     ({ project, manifest, register }) => ({
+      manifest,
       id: manifest.id,
       provider: manifest.id + ".transport",
       draft: readFileSync(join(project, "uart-b.json"), "utf8"),

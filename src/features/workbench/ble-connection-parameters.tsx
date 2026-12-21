@@ -13,8 +13,9 @@ import {
 } from "../../../packages/plugin-sdk/examples/reference-ble-simulator/catalog";
 import type { BleBinding } from "./connection-transport";
 import { sameJsonValue } from "./workspace-model";
+import { isUartCatalog } from "./uart-discovery";
 
-const catalog = simulatedCatalog();
+const referenceCatalog = simulatedCatalog();
 type Selection = Partial<
   Record<"service" | "notify" | "write" | "mode", string>
 >;
@@ -23,12 +24,14 @@ function byUuid({ uuid }: { uuid: string }) {
 }
 
 export function BleConnectionParameters({
+  discovery,
   initialBinding,
   requireServiceSelection,
   opening,
   error,
   onSubmit,
 }: {
+  discovery?: string;
   initialBinding?: BleBinding;
   requireServiceSelection?: boolean;
   opening: boolean;
@@ -42,43 +45,60 @@ export function BleConnectionParameters({
   const [result, setResult] = useState<{
     connection: typeof connection;
     attempt: number;
-    valid: boolean;
+    discovery?: string;
+    catalog?: typeof referenceCatalog;
   }>();
   const [edits, setEdits] = useState<Selection>();
   const draft = edits ?? initialBinding ?? {};
-  const needsService = requireServiceSelection && !draft.service;
+  const needsService =
+    (requireServiceSelection || !!discovery) && !draft.service;
   const [submitted, setSubmitted] = useState(false);
   useEffect(() => {
     if (!connection) return;
     const controller = new AbortController();
-    function finish(valid: boolean) {
-      if (!controller.signal.aborted) setResult({ connection, attempt, valid });
+    function finish(value: unknown) {
+      if (controller.signal.aborted) return;
+      const catalog = discovery
+        ? isUartCatalog(value)
+          ? value
+          : undefined
+        : sameJsonValue(referenceCatalog, value)
+          ? referenceCatalog
+          : undefined;
+      if (discovery) {
+        setEdits(undefined);
+        setSubmitted(false);
+      }
+      setResult({ connection, attempt, discovery, catalog });
     }
     void connection.client
       .query(
-        connection.buildQuery(bleDiscoverId, connection.hostTarget),
+        connection.buildQuery(
+          discovery ?? bleDiscoverId,
+          connection.hostTarget,
+        ),
         controller.signal,
       )
       .then(
-        (reply) =>
-          finish(
-            reply.kind === "extension" && sameJsonValue(catalog, reply.value),
-          ),
-        () => finish(false),
+        (reply) => finish(reply.kind === "extension" ? reply.value : undefined),
+        () => finish(undefined),
       );
     return () => controller.abort();
-  }, [connection, attempt]);
+  }, [connection, attempt, discovery]);
   const pending =
     !!connection &&
-    (result?.connection !== connection || result.attempt !== attempt);
-  const ready = !!connection && !pending && result?.valid;
+    (result?.connection !== connection ||
+      result.attempt !== attempt ||
+      result.discovery !== discovery);
+  const ready = !!connection && !pending && !!result?.catalog;
+  const catalog = result?.catalog ?? referenceCatalog;
   function edit(next?: Selection) {
     setEdits(next);
     setSubmitted(false);
   }
   useUnsavedWork({
     id,
-    label: t("bleSim.title"),
+    label: discovery ?? t("bleSim.title"),
     dirty: edits !== undefined,
     retainAfterUnmount: false,
     discard: () => edit(),
@@ -102,7 +122,7 @@ export function BleConnectionParameters({
   const issue = pending
     ? undefined
     : !ready
-      ? t("bleSim.failed")
+      ? t(discovery ? "bleSim.discoveryFailed" : "bleSim.failed")
       : submitted && !opening
         ? error
         : undefined;
@@ -120,7 +140,11 @@ export function BleConnectionParameters({
           className="w-full min-w-0"
           disabled={opening || !ready}
           value={needsService ? "" : params[key]}
-          placeholder={needsService ? t("bleSim.chooseService") : undefined}
+          placeholder={
+            needsService
+              ? t(discovery ? "bleSim.select" : "bleSim.chooseService")
+              : undefined
+          }
           options={options}
           onValueChange={(value) => {
             if (key === "service") edit({ service: value });
@@ -146,31 +170,46 @@ export function BleConnectionParameters({
         onSubmit(params);
       }}
     >
-      <p className="text-sm text-muted-foreground" role="status">
-        {!needsService && t("bleSim.hint", { count: service.payloadBytes })}
-        {restored && (
-          <>
-            {" "}
-            <span id={id}>{t("bleSim.reopen")}</span>
-          </>
-        )}
-      </p>
-      {field(
-        "service",
-        t("bleSim.service"),
-        catalog.services.map((s) => ({ value: s.uuid, label: s.name })),
-      )}
-      {!needsService && (
+      {(!discovery || ready) && (
         <>
-          {field("notify", t("bleSim.notify"), notifications.map(byUuid))}
-          {field("write", t("bleSim.write"), writes.map(byUuid))}
+          <p className="text-sm text-muted-foreground" role="status">
+            {!needsService &&
+              t(discovery ? "bleSim.payload" : "bleSim.hint", {
+                count: service.payloadBytes,
+              })}
+            {restored && (
+              <>
+                {" "}
+                <span id={id}>{t("bleSim.reopen")}</span>
+              </>
+            )}
+          </p>
           {field(
-            "mode",
-            t("bleSim.mode"),
-            modes.map((m) => ({ value: m, label: t(`bleSim.${m}`) })),
+            "service",
+            t("bleSim.service"),
+            catalog.services.map((s) => ({
+              value: s.uuid,
+              label: catalog.services.some(
+                (other) => other !== s && other.name === s.name,
+              )
+                ? s.name + " · " + s.uuid
+                : s.name,
+            })),
+          )}
+          {!needsService && (
+            <>
+              {field("notify", t("bleSim.notify"), notifications.map(byUuid))}
+              {field("write", t("bleSim.write"), writes.map(byUuid))}
+              {field(
+                "mode",
+                t("bleSim.mode"),
+                modes.map((m) => ({ value: m, label: t(`bleSim.${m}`) })),
+              )}
+            </>
           )}
         </>
       )}
+      {pending && discovery && <p role="status">{t("common.loading")}</p>}
       {issue && (
         <p role="alert" className="text-sm text-destructive wrap-anywhere">
           {issue}
