@@ -8,6 +8,7 @@ import {
   useState,
   type FormEvent,
 } from "react";
+import { Link } from "react-router-dom";
 import { waitForHost } from "@serial-workbench/host-client";
 import {
   ContractValidationError,
@@ -120,7 +121,8 @@ export function FramingTool({
 }) {
   const { t } = useI18n();
   const id = useId();
-  const actionId = scanner?.id ?? framingAction;
+  const available = !!scanner?.ids.length;
+  const actionId = scanner?.id ?? "";
   const [draft, setDraft] = useState(() =>
     initialFramingDraft(selectedFramingRange(items, target, sourceSelection)),
   );
@@ -344,14 +346,25 @@ export function FramingTool({
   }
   return (
     <div className="workbench-framing space-y-4">
+      {/* 目录变动只撤下扫描入口，同一会话的分帧参数和字段草稿继续由原编辑器持有。 */}
+      {!available && (
+        <div className="space-y-2">
+          <p role="status">{t("workbench.framing.unavailable")}</p>
+          <Link className="underline underline-offset-4" to="/plugins">
+            {t("workbench.framing.openPlugins")}
+          </Link>
+        </div>
+      )}
       <form
+        hidden={!available && !dirty}
         className="space-y-3"
         aria-describedby={params ? undefined : id + "-help"}
         onSubmit={submit}
       >
-        <fieldset disabled={action.busy}>
+        <fieldset disabled={!available || action.busy}>
           <legend>{t("workbench.framing.source")}</legend>
-          {scanner &&
+          {available &&
+            scanner &&
             (scanner.ids.length > 1 || actionId !== framingAction) && (
               <div className="grid min-w-0 gap-1.5">
                 <label htmlFor={id + "-scanner"}>
@@ -386,7 +399,7 @@ export function FramingTool({
             {t("workbench.framing.useReceived")}
           </Button>
         </fieldset>
-        <fieldset disabled={action.busy}>
+        <fieldset disabled={!available || action.busy}>
           <legend>{t("workbench.framing.boundaries")}</legend>
           <label className="grid gap-1.5" htmlFor={id + "-mode"}>
             <span>{t("workbench.framing.mode")}</span>
@@ -610,6 +623,7 @@ export function FramingTool({
         </section>
       ) : null}
       <details
+        hidden={!available}
         className="rounded-md border p-3"
         onToggle={(event) => {
           if (event.currentTarget.open) setLearningOpened(true);

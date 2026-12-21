@@ -18,7 +18,7 @@
 
 ### 四类扩展验收（AUTO-13）
 
-**自建分帧器。** 按[离线示例](../../packages/plugin-sdk/offline.md#试用自建分帧器)构建 ZIP。运行 `pnpm test:ui e2e/browser/framing-tool.spec.ts -g "offline SDK framing"`，用包内处理器按 LF 拆分受控 TCP 数据。通过模拟 Host 在 420 和 1240 像素工作台核对 `lab.demo.frames.scan` 只调用一次，事件 [3, 6) 中能定位跨批帧 [18, 21)。切换回参考动作应清空结果、保留分隔符，不自动扫描。组件测试另验接口兼容性、目录撤下、旧游标与错误回执。安装版的签名、撤权和卸载单独验证。
+**自建分帧器。** 按[离线示例](../../packages/plugin-sdk/offline.md#试用自建分帧器)构建 ZIP。运行 `pnpm test:ui e2e/browser/framing-tool.spec.ts -g "offline SDK framing"`，用包内处理器按 LF 拆分受控 TCP 数据。通过模拟 Host 在 420 和 1240 像素工作台核对 `lab.demo.frames.scan` 只调用一次，事件 [3, 6) 中能定位跨批帧 [18, 21)。切换回参考动作应清空结果、保留分隔符，不自动扫描。用同文件的 `removing the last frame parser` 撤下最后一个解析器。旧结果应消失，恢复后分隔符和字段定义仍在，扫描次数不变。组件测试另验接口兼容性、旧游标与错误回执。安装版的签名、撤权和卸载单独验证。
 
 **运行代次和动作撤下。** 用 [视图组件测试](../../src/features/plugins/plugin-view-launcher.test.tsx)在同一会话打开图表。撤下无关导出动作时图表仍可读。撤下采样动作时关闭配对视图，若仍在等待启动则结束本次等待。恢复动作后旧视图不能自动重现，重新打开应发起新采样。同一归档换运行代次也应重新采样。
 

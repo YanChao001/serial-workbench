@@ -344,6 +344,7 @@ export type WorkbenchFixture = {
     page: FileReadResult,
     ...following: FileReadResult[]
   ) => void;
+  setFramingAvailable(available: boolean): void;
   lastFramingOperation: () => Operation | undefined;
   emitPeerOperations: (
     operations: Operation[],
@@ -1444,6 +1445,17 @@ export async function seedWorkbenchFixture(
       }
       return delivered;
     }
+    function setCatalogAction(action: ActionSpec, available: boolean) {
+      const catalog = hostQueryResults["catalog.list"].value;
+      const index = catalog.items.findIndex(
+        (item) => item.actionId === action.actionId,
+      );
+      if (available === index >= 0) return;
+      if (available) catalog.items.push(action);
+      else catalog.items.splice(index, 1);
+      catalog.catalogVersion = String(Number(catalog.catalogVersion) + 1);
+      catalogChanged();
+    }
     function notifyPluginChange() {
       pluginRevision++;
       const catalog = hostQueryResults["catalog.list"].value;
@@ -2013,6 +2025,10 @@ export async function seedWorkbenchFixture(
       },
       holdNextFraming() {
         holdFraming = true;
+      },
+      setFramingAvailable(available) {
+        if (!framing) throw new Error("Missing framing action");
+        setCatalogAction(framing.action, available);
       },
       lastFramingOperation: () => framingOperation,
       emitPeerOperations(operations, page) {
@@ -3134,23 +3150,12 @@ export async function seedWorkbenchFixture(
                       item.targetKinds.includes("session"),
                   );
                 if (!action) throw new Error("Missing fixture session action");
-                const catalog = hostQueryResults["catalog.list"].value;
-                const index = catalog.items.findIndex(
-                  (item) => item.actionId === action.actionId,
-                );
                 const available =
                   intent.kind !== "uninstall" &&
                   pluginSummary.enabled &&
                   pluginSummary.executionApproved &&
                   pluginSummary.sourceVerified;
-                if (available !== index >= 0) {
-                  if (available) catalog.items.push(action);
-                  else catalog.items.splice(index, 1);
-                  catalog.catalogVersion = String(
-                    Number(catalog.catalogVersion) + 1,
-                  );
-                  catalogChanged();
-                }
+                setCatalogAction(action, available);
               }
               const revision = String(++pluginRevision);
               const operationId = "fixture-plugin-operation-" + revision;

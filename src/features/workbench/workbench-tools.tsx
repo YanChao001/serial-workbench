@@ -1346,24 +1346,6 @@ export function WorkbenchTools({
             waitForOperation: host.waitForOperation,
           }
         : undefined;
-    if (!context.framingScanner?.ids.length)
-      return (
-        <div className="space-y-2">
-          <p>{t("workbench.framing.unavailable")}</p>
-          <Link className="underline underline-offset-4" to="/plugins">
-            {t("workbench.framing.openPlugins")}
-          </Link>
-          <ProtocolFieldsTool
-            {...draftProps}
-            key={key}
-            frames={[]}
-            workspaceChart={context.workspaceChart}
-            fileAccess={definitionFileAccess}
-            modbusTimeline={modbusTimeline}
-            modbusSlave={modbusSlave}
-          />
-        </div>
-      );
     return (
       <FramingTool
         {...draftProps}
