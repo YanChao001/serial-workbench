@@ -19,6 +19,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 import { defaults } from "@serial-workbench/contracts";
 import type {
   ActivitySummary,
@@ -2282,17 +2283,22 @@ export function WorkspaceLayout({
       ) {
         rememberConfiguration(deviceId, opened.configuration);
       }
-      if (!signal.aborted && revision === focusRevision.current)
-        selectSession(
-          opened.sessionId,
-          opened.deviceId,
-          startup?.viewId ??
-            (session?.state !== "open" || session.deviceId === opened.deviceId
-              ? selected
-              : undefined),
-          opened,
-          startup !== undefined,
-        );
+      if (!signal.aborted && revision === focusRevision.current) {
+        const selectOpened = () =>
+          selectSession(
+            opened.sessionId,
+            opened.deviceId,
+            startup?.viewId ??
+              (session?.state !== "open" || session.deviceId === opened.deviceId
+                ? selected
+                : undefined),
+            opened,
+            startup !== undefined,
+          );
+        // 未连接草稿转交给首个会话时，同步替换编辑器，避免新输入仍写回旧草稿。
+        if (usesUnconnectedDraft) flushSync(selectOpened);
+        else selectOpened();
+      }
     } catch (reason) {
       if (
         !signal.aborted &&

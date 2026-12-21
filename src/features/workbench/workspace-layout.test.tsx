@@ -3381,6 +3381,28 @@ it("watches exact send bytes and immediately disables a revoked target while cat
   expect(adapter.send).not.toHaveBeenCalled();
   expect(screen.getByRole("textbox", { name: "Send input" })).toHaveValue("AT");
 });
+it("keeps a last edit between the open reply and the session tab commit", async () => {
+  const adapter = host();
+  let finishOpen: (() => void) | undefined;
+  adapter.open = vi.fn<WorkbenchHost["open"]>(
+    () => new Promise((resolve) => (finishOpen = () => resolve(session()))),
+  );
+  render(<WorkspaceLayout host={adapter} labels={labels} />);
+  const draft = () => screen.getByRole("textbox", { name: "Send input" });
+  fireEvent.click(screen.getByRole("button", { name: "Open Virtual serial" }));
+  await act(async () => {
+    finishOpen?.();
+    // Host 的应答已经处理，React 可能仍显示未连接的输入框。
+    await Promise.resolve();
+    fireEvent.change(draft(), { target: { value: "AT+KEEP" } });
+  });
+  expect(screen.getByRole("tab", { name: "Virtual serial" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  expect(draft()).toHaveValue("AT+KEEP");
+  expect(adapter.send).not.toHaveBeenCalled();
+});
 it("keeps an unconnected draft when explicitly opening a device", async () => {
   render(<WorkspaceLayout host={host()} labels={labels} />);
   fireEvent.change(screen.getByRole("textbox", { name: "Send input" }), {
