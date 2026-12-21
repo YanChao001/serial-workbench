@@ -1681,6 +1681,11 @@ it("offers a single epoch-scoped stop while the selected device is reconnecting"
   ];
   view.rerender(content());
   expect(stop).toHaveAccessibleDescription("Reopening the port");
+  expect(fireEvent.keyDown(stop, { key: "Enter", repeat: true })).toBe(false);
+  expect(fireEvent.keyDown(stop, { key: "Enter", isComposing: true })).toBe(
+    false,
+  );
+  expect(fireEvent.keyDown(stop, { key: "Enter" })).toBe(true);
   fireEvent.click(stop);
   await waitFor(() =>
     expect(close).toHaveBeenCalledWith(

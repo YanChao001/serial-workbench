@@ -144,7 +144,10 @@ async function enableAnsiInput(page: Page) {
 test("device focus keeps the selected port and waits for an explicit open", async ({
   page,
 }) => {
-  await seedWorkbenchFixture(page, { language: "en" });
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    watchSessionChanges: true,
+  });
   await page.goto("./#/");
   const select = page.locator(".workbench-device-select");
   const open = page.getByRole("button", { name: "Open Virtual serial" });
@@ -171,6 +174,58 @@ test("device focus keeps the selected port and waits for an explicit open", asyn
   expect(
     await page.evaluate(() => window.workbenchFixture.rawSubscriptions),
   ).toEqual([]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+
+  // 按住回车从草稿经 F4 和参数按钮移到连接动作。仅松开后再按才允许开关端口。
+  async function holdAcrossDeviceFocus(action: typeof open) {
+    await draft.focus();
+    await page.keyboard.down("Enter");
+    try {
+      await page.keyboard.press("F4");
+      await expect(select).toBeFocused();
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Tab");
+      await expect(action).toBeFocused();
+      await page.keyboard.down("Enter");
+    } finally {
+      await page.keyboard.up("Enter");
+    }
+  }
+  const opens = () =>
+    page.evaluate(() => window.workbenchFixture.connectRequests.length);
+  const closes = () =>
+    page.evaluate(
+      () =>
+        window.workbenchFixture.invocations.filter(
+          (call) => call.actionId === "session.close",
+        ).length,
+    );
+  await holdAcrossDeviceFocus(open);
+  expect(await opens()).toBe(0);
+  await page.keyboard.press("Enter");
+  const close = page.getByRole("button", {
+    name: "Close session",
+    exact: true,
+  });
+  await expect(close).toBeEnabled();
+  expect(await opens()).toBe(1);
+  await page.evaluate(() => {
+    window.workbenchFixture.holdOpenSessionClose = true;
+  });
+  await holdAcrossDeviceFocus(close);
+  expect(await closes()).toBe(0);
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(() =>
+      page.evaluate(() => !!window.workbenchFixture.finishSessionClose),
+    )
+    .toBe(true);
+  await page.evaluate(() => window.workbenchFixture.finishSessionClose?.());
+  await expect(open).toBeEnabled();
+  expect(await closes()).toBe(1);
+  expect(await opens()).toBe(1);
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
     [],
   );

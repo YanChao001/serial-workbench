@@ -4,6 +4,7 @@ import type {
   SessionSnapshot,
   SerialConfiguration,
 } from "@serial-workbench/contracts";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import { registerScopedCommands } from "@/commands/register-scoped";
 import { CommandsContext } from "@/providers/commands-context";
 import type { LucideIcon } from "lucide-react";
@@ -708,6 +709,7 @@ export function WorkbenchConnection({
           className="workbench-device-action"
           aria-busy={closing || undefined}
           disabled={!canClose || closing}
+          onKeyDown={guardActionEnter}
           onClick={onClose}
         >
           {closing ? (
@@ -877,6 +879,7 @@ export function WorkbenchConnection({
               label={recovery.label}
               disabled={recovery.busy}
               aria-busy={recovery.busy}
+              onKeyDown={guardActionEnter}
               onClick={recovery.onRetry}
             >
               <RotateCw aria-hidden="true" />
@@ -893,6 +896,7 @@ export function WorkbenchConnection({
               aria-description={reconnectText}
               aria-busy={stoppingReconnect || undefined}
               disabled={stopDisabled}
+              onKeyDown={guardActionEnter}
               onClick={onStopReconnect}
             >
               {stoppingReconnect ? (
@@ -926,6 +930,7 @@ export function WorkbenchConnection({
               aria-pressed="true"
               aria-busy={closing || undefined}
               disabled={!canClose || closing || opening !== null}
+              onKeyDown={guardActionEnter}
               onClick={onClose}
             >
               {closing ? (
@@ -955,6 +960,7 @@ export function WorkbenchConnection({
                       : (toolLabels?.chooseDevice ?? labels.devices)
                     : (openDescription ?? labels.open)
               }
+              onKeyDown={guardActionEnter}
               onClick={onOpen}
             >
               {opening === deviceId ? (
@@ -995,6 +1001,7 @@ export function WorkbenchConnection({
         tooltip={
           draftRecovery?.label ?? toolLabels?.saveCurrentLayoutHint ?? saveLabel
         }
+        onKeyDown={guardActionEnter}
         onClick={draftRecovery?.onRetry ?? onSave}
       >
         {draftRecovery ? (
