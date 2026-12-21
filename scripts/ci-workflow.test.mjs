@@ -2826,3 +2826,54 @@ test("Debian pairs installed programs as the runner over isolated loopback", () 
       file,
     );
 });
+
+test("NSIS stage and copied DMG pair only after the verified reference runs", () => {
+  const runtime = read(".github/workflows/runtime-preflight.yml");
+  assert.match(
+    runtime,
+    /if: inputs\.suite == 'windows-nsis-stage' \|\| inputs\.suite == 'macos-offline-installer'\n +run: pnpm exec playwright install --only-shell chromium/,
+  );
+  const mac = read("scripts/ci-macos-offline-installer.sh");
+  const windows = read("scripts/ci-offline-references.sh");
+  for (const [runner, checkpoint, target, inputs] of [
+    [windows, "8 passed; 0 failed", "$RUNTIME_TARGET", '"$stage" "$installer"'],
+    [
+      mac,
+      'check_installed_references "$output"',
+      "$target",
+      '"$installed/Contents/Resources" "$dmg"',
+    ],
+  ]) {
+    const after = runner.indexOf(checkpoint);
+    assert.ok(after > runner.indexOf('> "$output/desktop-notices.json"'));
+    const pairing = runner.slice(after);
+    assert.ok(
+      pairing.includes(
+        'node e2e/paired-workbench-acceptance.mjs "' +
+          target +
+          '" "$output/installed-pairing"',
+      ),
+    );
+    assert.ok(
+      pairing.includes(
+        "--installed " +
+          inputs +
+          ' "$output/desktop-notices.json" 2>&1 | tee "$output/installed-pairing.log"',
+      ),
+    );
+  }
+  const sandbox = mac.slice(
+    mac.indexOf('check_installed_references "$output"'),
+  );
+  assert.ok(
+    sandbox.includes('/usr/bin/sandbox-exec -f "$loopback" /usr/bin/env -i'),
+  );
+  assert.ok(sandbox.includes('GITHUB_ACTIONS=true GITHUB_SHA="$GITHUB_SHA"'));
+  for (const file of [
+    "installed-pairing.log",
+    "installed-pairing/candidate.json",
+    "installed-pairing/paired/receipt.json",
+    "installed-pairing/paired/failure-receipt.json",
+  ])
+    assert.ok(runtime.includes("artifacts/windows-nsis-stage/" + file), file);
+});

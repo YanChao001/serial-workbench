@@ -149,7 +149,7 @@ M6 用发行候选在预先未安装 WebView2 Runtime 的独立 Windows x64 环�
 
 Ubuntu x64 的实际 Debian 离线安装可在[手动 CI](../../.github/workflows/ci.yml)选 `runtime_preflight=true`、`runtime_preflight_target=x86_64-unknown-linux-gnu` 和 `runtime_preflight_suite=linux-offline-installer`。作业在线构建同源 `.deb` 和签名参考包，进入仅有停用 loopback 的隔离网络后执行 `dpkg --install`。普通用户先在回环停用时验证七项，再在同一网络命名空间只启用 `lo`，核对无其他接口和默认路由后运行 BLE 模拟器。终端使用安装后的 Host、CLI 与 MCP，图表、MDF4 和自动化使用安装后的 runtime 和客户端。收据保留 `.deb` 与安装组件摘要、隔离观察、六个参考包签名回执和测试输出。此专项用于 T14 的 Ubuntu 离线软件验收，原生窗口、最低系统和发行安装器另行验收。
 
-macOS 使用 `runtime_preflight_suite=macos-offline-installer`，目标选择 `aarch64-apple-darwin` 或 `x86_64-apple-darwin`。作业检查 Seatbelt 实际拒绝 IPv4 和 IPv6 连接，保留本机 Unix socket。在同一规则下挂载实际 DMG，把 `.app` 复制到本轮独立安装目录，卸载映像后使用副本运行七项。仅 BLE 模拟器使用另一个沙箱配置，增加 IPv4 localhost 监听和连接，供 Host 与 Node 本机通信。记录系统、架构、进程隔离、映像与安装组件摘要。签名与公证按正式发行验收执行。
+macOS 使用 `runtime_preflight_suite=macos-offline-installer`，目标选择 `aarch64-apple-darwin` 或 `x86_64-apple-darwin`。作业检查 Seatbelt 实际拒绝 IPv4 和 IPv6 连接，保留本机 Unix socket。在同一规则下挂载实际 DMG，把 `.app` 复制到本轮独立安装目录，卸载映像后使用副本运行七项。BLE 模拟器和安装版配对另用允许 IPv4 本机回环的沙箱。记录系统、架构、进程隔离、映像与安装组件摘要。签名与公证按正式发行验收执行。
 
 ### 安装版配对
 
@@ -157,7 +157,9 @@ macOS 使用 `runtime_preflight_suite=macos-offline-installer`，目标选择 `a
 
 只验安装与配对时，在上方 Linux x64 作业选 `runtime_preflight_suite=linux-pairing-offline-installer`。查看 `offline-installer/suite.txt` 确认范围。这条路径构建未签名的 Debian 包，断网安装后核对许可清单、程序和工作台资源，再验证配对。它不生成参考插件密钥，也不计入八项参考测试。完整专项 `linux-offline-installer` 另用临时密钥签署六个参考插件。
 
-两条路径都预先装好浏览器，在同一台 runner 上检查许可材料后，另建仅启用回环的网络命名空间，以普通用户运行下方命令。核对 `offline-installer/installed-pairing.log` 里的接口与执行结果，在 `installed-pairing/` 下查看候选和配对回执。若失败，检查 `paired/failure-receipt.json`（如已生成）。
+两条 Debian 路径都预先装好浏览器，在同一台 runner 上检查许可材料后，另建仅启用回环的网络命名空间，以普通用户运行下方命令。核对 `offline-installer/installed-pairing.log` 里的接口与执行结果，在 `installed-pairing/` 下查看候选和配对回执。若失败，检查 `paired/failure-receipt.json`（如已生成）。
+
+Windows 和 macOS 已接入自动配对，待在独立 runner 实跑。两者均在八项参考测试通过后运行。`windows-nsis-stage` 从暂存目录启动，查看 `windows-nsis-stage/installed-pairing.log` 和同级 `installed-pairing/`，断网实装另验。`macos-offline-installer` 从卸载映像后的应用副本启动，沿用 BLE 的回环限制，证据路径与 Debian 相同。
 
 在独立测试机准备同一候选的干净源码、项目依赖、原生 Rust 工具链及无头 Chromium。使用已核对来源的安装程序和同一轮 `desktop-notices.json`。只允许回环的环境还需预先备好全部依赖，保留网络隔离记录。旧收据缺少 `pairedPrograms` 时，随下次安装专项重新生成。
 
