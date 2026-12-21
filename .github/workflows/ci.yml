@@ -106,6 +106,7 @@ on:
           - windows-nsis-switch
           - windows-nsis-desktop-update
           - windows-nsis-wire-v1
+          - linux-pairing-offline-installer
           - linux-offline-installer
           - macos-offline-installer
         required: true
