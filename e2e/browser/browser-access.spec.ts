@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
+  hidePairingCodes,
   pairingCode,
   pairingMode,
   takeoverNotice,
@@ -68,6 +69,11 @@ test("desktop settings lets a person pair and revoke browser access", async ({
   await page.screenshot({
     path: info.outputPath("desktop-browser-pairing.png"),
   });
+
+  await page.evaluate(hidePairingCodes);
+  await expect(code).toBeHidden();
+  await expect(code).toHaveValue("a".repeat(43));
+  await expect(copy).toBeVisible();
 
   await page.keyboard.press("Escape");
   await expect(configure).toBeFocused();
