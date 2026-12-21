@@ -80,7 +80,7 @@ assert.match(url, /^http:\/\/127\.0\.0\.1:\d+$/);
 const browser = await chromium.launch({ headless: true });
 try {
   const page = await browser.newPage({
-    locale: "en-US",
+    locale: accessClient ? "zh-CN" : "en-US",
     reducedMotion: "reduce",
   });
   await page.route("**/*", (route) =>
@@ -119,6 +119,10 @@ try {
   }
   assert.ok((await page.goto(url))?.ok());
   const pairing = page.getByLabel(/^(Pairing code|配对码)$/);
+  if (accessClient) {
+    await expect(pairing).toHaveAccessibleName("配对码");
+    await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
+  }
   await pairing.fill(pairingCode);
   await page.getByRole("button", { name: /^(Connect|连接)$/ }).click();
   await expect(pairing).toHaveCount(0);
@@ -543,6 +547,7 @@ try {
     }
   }
   async function access() {
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await draft.fill("WEB");
     await expect(button).toBeEnabled();
     process.stdout.write("draft-ready\n");
@@ -551,11 +556,21 @@ try {
     await expect(button).toHaveAccessibleDescription("Read only");
     await expect(draft).toHaveValue("WEB");
     assert.deepEqual(writes, []);
+    await draft.selectText();
+    const modifier = process.platform === "darwin" ? "Meta" : "Control";
+    await page.keyboard.down(modifier);
+    await page.keyboard.down("Enter");
     process.stdout.write("monitor-visible\n");
     await expect(button).toBeEnabled();
+    await page.keyboard.down("Enter");
+    await page.keyboard.up(modifier);
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    await expect(draft).toBeFocused();
     await expect(draft).toHaveValue("WEB");
     assert.deepEqual(writes, []);
-    await transmit();
+    await draft.press("ControlOrMeta+Enter");
+    await checkReceipt();
     assert.deepEqual(writes, [[sessionId, epoch]]);
     process.stdout.write("browser-written\n");
     await expect(log).toContainText("control-ready");
@@ -577,6 +592,9 @@ try {
     assert.deepEqual(writes, [[sessionId, epoch]]);
     assert.deepEqual(subscriptions, [epoch]);
     return {
+      pairingLocale: "zh-CN",
+      workspaceLocale: "en",
+      heldShortcutIgnoredAfterUnlock: true,
       readOnlyRx: true,
       draftRetained: true,
       takeoverConfirmed: true,

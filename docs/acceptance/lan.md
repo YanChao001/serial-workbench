@@ -165,6 +165,8 @@ pnpm exec esbuild packages/plugin-sdk/examples/reference-chart/view.ts --bundle 
 - 配对结果未知时，可重新查询当前权限，焦点回到权限选择框，配对码保持隐藏。也可直接停用。
 - 停用结果未知时，焦点仍在停用按钮。重试成功后显示已关闭，权限选择回到「仅查看」。若查询已确认监听停止但撤权报错，仍允许重试以完成清理。
 
+接管确认的第一次提交失败后，保持按住 Enter，核对没有自动重试。焦点移入拒绝按钮时，原来按住的 Enter 也不能替用户决定。松开后可用新按键确认或拒绝。
+
 正式桌面验收从实际设置页生成配对码，用同一候选的安装资源打开浏览器，再从桌面窗口确认接管和撤权。核对浏览器连接退出后，原桌面仍能在同一会话收发。
 
 Windows 托管原生作业复用同一 E2E 构建，准备 Chromium headless shell 后运行 `pnpm test:e2e --interactive --skip-build --browser-takeover`。本机只在独立环境或约定的前台时段运行。原生设置页选「查看与操作」并生成配对码，无头 Chromium 使用该入口及实际资源加入。原生确认后检查浏览器收到终态、所选 MCP 失去写入权及另一客户端仍可发送。关闭浏览器访问后核对连接退出和原会话的真实回显。`artifacts/e2e/browser-takeover-*` 保留同源构建收据、原生确认截图、权限与会话结果及日志，截图隐藏配对码。
@@ -220,6 +222,8 @@ cargo test --locked -p serial-workbench-host --test client_parity paired_browser
 确认每条命令命中一个用例、通过且有对应收据。实验包场景另保留浏览器生成的 `browser-receipt.json`，用于复查实际操作。文件交接在缺少输出变量时仍可完成 Host 交接断言，实际 Chromium 场景以浏览器收据为准。保留脱敏日志、收据和必要截图。Windows CI 的 `paired-workbench-x86_64-pc-windows-msvc` 制品保留三条用例已生成的日志、收据和实验包界面截图，失败时也归档。 [里程碑工作流](../../.github/workflows/ci.yml)
 
 ### 协作调试（FUT-06）
+
+从工作区菜单或快速操作打开局域网连接。连接信息框一获得焦点，按一次 Esc 应关闭窗口并返回工作区菜单。长按产生的重复按键和输入法组字期间的 Esc 不应关闭窗口。
 
 共享方从设置进入「局域网共享」，按当前会话查看已保存的对端 ID、只读或操作权限及录制授权。核对 Host、会话和代次，排除旧会话与独立录制。名单按显式会话共享列出对端。在线人数按已连接的控制客户端身份去重，按当前有效权限分为只读和可操作。人数不代表订阅数或正在发送的人数。租约另按持有者和会话代次匹配，区分持有与收回中。
 
@@ -284,7 +288,11 @@ Windows 原生用例复用桌面 CI 的同源构建，在隔离桌面运行 `pnp
 
 ### 多客户端写入仲裁（NET-11）
 
+**共享会话确认。** 在会话权限列表选中一个客户端，按住 Enter 进入接管或恢复确认。松开前不应提交。重新按键后只提交一次，核对目标会话、客户端和恢复时的限制修订。用 `pnpm test:ui e2e/browser/lan-access.spec.ts -g "LAN session permissions"` 复验。
+
 **单 Host 的读写切换。** 沿用[受控重连环境](./connections.md#自动重连conn-07)，将 `SWB_TEST_ACCESS_BROWSER_OUTPUT` 设为独立收据目录的绝对路径。运行 `cargo test --locked -p serial-workbench-host --test device_runtime_host paired_browser_reconnect::paired_browser_observes_read_only_takeover_and_revocation -- --ignored --exact --test-threads=1`。使用真实配对浏览器，CLI、MCP 和本机确认端由临时 IPC 客户端承担。独立产品进程与跨机传输在下方另验。
+
+四目标 `connection-presets` 专项在 `access/` 留存两端回执。中文浏览器配对后应切到 Host 的英文界面。在只读状态选中草稿，按住 Ctrl+Enter（macOS 用 ⌘↵），恢复写入后先松开修饰键，再松开 Enter。核对 `browser-receipt.json` 的 `heldShortcutIgnoredAfterUnlock`，重复键不得覆盖选区或触发发送。重新按快捷键才允许写一次。主机侧接纳量见下方回执。
 
 2026-12-13 在 Windows 上切到只读后，浏览器保留草稿并继续接收，Host 拒绝写入。恢复写入后显式发送，经确认接管后，指定 MCP 角色仍可读，不能再写。撤回浏览器访问后，CLI 角色可继续写。内存对端只打开一次，按顺序收到 `WEB`、`MCP`、`CLI`，会话代次未变。[联测源码](../../crates/host/tests/support/paired_browser_access.rs)
 

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { LanSessionClient } from "@serial-workbench/contracts";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/providers/i18n";
 
@@ -58,6 +59,7 @@ export function LanClientControls({
                 key={actorId}
                 role="group"
                 aria-label={actorId}
+                onKeyDown={guardActionEnter}
                 className="flex flex-wrap items-center gap-2"
               >
                 <bdi

@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 
 import type { BrowserTakeoverRequest } from "@serial-workbench/contracts";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -77,7 +78,7 @@ function TakeoverDecision({
             {nativeErrorText(problem.error, t)}
           </p>
         )}
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2" onKeyDown={guardActionEnter}>
           <Button
             size="sm"
             variant="outline"
