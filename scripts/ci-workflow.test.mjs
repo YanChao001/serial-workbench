@@ -1838,7 +1838,7 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
     ["验证原始数据留存、过期恢复和独立录制", "raw-retention"],
     ["验证收藏与最近连接的恢复和重绑", "connection-presets"],
     ["定向验证 macOS 进程签名", "macos-signature"],
-    ["验证 Debian 实际离线安装与参考包", "linux-offline-installer"],
+    ["验证 Debian 离线安装与浏览器配对", "linux-offline-installer"],
     ["验证 macOS DMG 实际离线安装与参考包", "macos-offline-installer"],
   ]) {
     assert.ok(
@@ -2579,6 +2579,11 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     ["x86_64-pc-windows-msvc", "windows-nsis-switch", "windows-2022"],
     ["x86_64-pc-windows-msvc", "windows-nsis-desktop-update", "windows-2022"],
     ["x86_64-pc-windows-msvc", "windows-nsis-wire-v1", "windows-2022"],
+    [
+      "x86_64-unknown-linux-gnu",
+      "linux-pairing-offline-installer",
+      "ubuntu-22.04",
+    ],
     ["x86_64-unknown-linux-gnu", "linux-offline-installer", "ubuntu-22.04"],
     ["aarch64-apple-darwin", "macos-offline-installer", "macos-15"],
   ]) {
@@ -2685,6 +2690,12 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     [
       "x86_64-apple-darwin",
       "false",
+      "linux-pairing-offline-installer",
+      /requires Linux x64/,
+    ],
+    [
+      "x86_64-apple-darwin",
+      "false",
       "linux-offline-installer",
       /requires Linux x64/,
     ],
@@ -2699,6 +2710,55 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     assert.equal(result.status, 1);
     assert.match(result.stderr, message);
   }
+});
+
+test("Debian pairing-only mode keeps installation and notices without preparing reference plugins", () => {
+  const runtime = read(".github/workflows/runtime-preflight.yml");
+  const runner = read("scripts/ci-linux-offline-installer.sh");
+  assert.ok(
+    read(".github/workflows/ci.yml").includes(
+      "- linux-pairing-offline-installer",
+    ),
+  );
+  assert.ok(
+    runtime.includes(
+      "if: inputs.suite == 'linux-offline-installer' || inputs.suite == 'linux-pairing-offline-installer'",
+    ),
+  );
+  assert.ok(runtime.includes("DEBIAN_SUITE: ${{ inputs.suite }}"));
+  assert.ok(
+    runtime.includes(
+      'bash scripts/ci-linux-offline-installer.sh "$DEBIAN_SUITE"',
+    ),
+  );
+  assert.ok(runner.includes("suite=${1-linux-offline-installer}"));
+  assert.ok(
+    runner.includes("linux-offline-installer|linux-pairing-offline-installer)"),
+  );
+  const fullOnly = runner.split(
+    'if [[ "$suite" == linux-offline-installer ]]; then',
+  );
+  assert.equal(fullOnly.length, 3);
+  const [build, setup, verify] = fullOnly;
+  assert.ok(build.includes("--bundles deb --optimize speed --no-sign"));
+  assert.ok(build.includes('"$output/suite.txt"'));
+  const [references, install] = setup.split("\nfi\n");
+  assert.ok(
+    references.includes('test_bin=$(prepare_offline_references "$output")'),
+  );
+  assert.ok(references.includes('[[ -x "$test_bin" ]]'));
+  const stop = setup.indexOf('if [[ -z "$test_bin" ]]; then');
+  assert.ok(install.includes('dpkg --install "$deb"'));
+  assert.ok(stop > setup.indexOf('dpkg --install "$deb"'));
+  assert.ok(
+    setup.indexOf("exit 0", stop) > stop &&
+      setup.indexOf("exit 0", stop) < setup.indexOf("run_group offline"),
+  );
+  assert.ok(setup.includes("node scripts/ci-desktop-notices.mjs"));
+  assert.ok(
+    verify.startsWith('\n  check_installed_references "$output"\nfi\n'),
+  );
+  assert.ok(verify.includes("node e2e/paired-workbench-acceptance.mjs"));
 });
 
 test("Debian pairs installed programs as the runner over isolated loopback", () => {

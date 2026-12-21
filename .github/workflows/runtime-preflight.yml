@@ -48,7 +48,7 @@ jobs:
           const requested = process.env.RUNTIME_TARGET;
           if (requested !== 'all' && !Object.hasOwn(platforms, requested)) throw new Error('Unsupported runtime preflight target');
           const suite = process.env.RUNTIME_SUITE;
-          if (!['all', 'host-ipc', 'host-signed-t06', 'sqlite-startup', 'linux-capture-enospc', 'linux-tty0tty', 'linux-usb-dfu', 'linux-openocd', 'windows-com0com', 'windows-usb-serial', 'linux-ser2net', 'remote-serial', 'firmware-symbols', 'rule-sqlite', 'paired-theme', 'worker-isolation', 'plugin-sdk', 'lan-write', 'lan-addresses', 'udp-interfaces', 'replay-million', 'slow-receive', 'raw-retention', 'connection-presets', 'credential-sequence', 'macos-signature', 'macos-tool-owner', 'macos-signed-serial', 'macos-avrdude', 'macos-bossac', 'macos-esptool-extension', 'windows-nsis-stage', 'windows-nsis-switch', 'windows-nsis-desktop-update', 'windows-nsis-wire-v1', 'linux-offline-installer', 'macos-offline-installer'].includes(suite)) throw new Error('Unsupported runtime preflight suite');
+          if (!['all', 'host-ipc', 'host-signed-t06', 'sqlite-startup', 'linux-capture-enospc', 'linux-tty0tty', 'linux-usb-dfu', 'linux-openocd', 'windows-com0com', 'windows-usb-serial', 'linux-ser2net', 'remote-serial', 'firmware-symbols', 'rule-sqlite', 'paired-theme', 'worker-isolation', 'plugin-sdk', 'lan-write', 'lan-addresses', 'udp-interfaces', 'replay-million', 'slow-receive', 'raw-retention', 'connection-presets', 'credential-sequence', 'macos-signature', 'macos-tool-owner', 'macos-signed-serial', 'macos-avrdude', 'macos-bossac', 'macos-esptool-extension', 'windows-nsis-stage', 'windows-nsis-switch', 'windows-nsis-desktop-update', 'windows-nsis-wire-v1', 'linux-pairing-offline-installer', 'linux-offline-installer', 'macos-offline-installer'].includes(suite)) throw new Error('Unsupported runtime preflight suite');
           if (!['all', 'host-signed-t06', 'sqlite-startup', 'remote-serial', 'firmware-symbols', 'rule-sqlite', 'paired-theme', 'worker-isolation', 'plugin-sdk', 'lan-write', 'lan-addresses', 'udp-interfaces', 'replay-million', 'slow-receive', 'raw-retention', 'connection-presets'].includes(suite) && requested === 'all') throw new Error('A focused runtime preflight needs one target');
           if (suite === 'macos-signature' && !requested.endsWith('-apple-darwin')) throw new Error('The signature suite requires macOS');
           if (suite === 'macos-tool-owner' && !requested.endsWith('-apple-darwin')) throw new Error('The tool owner suite requires macOS');
@@ -63,7 +63,7 @@ jobs:
           if (['windows-com0com', 'windows-usb-serial'].includes(suite) && requested !== 'x86_64-pc-windows-msvc') throw new Error('This serial suite requires Windows x64');
           if (suite === 'linux-ser2net' && requested !== 'x86_64-unknown-linux-gnu') throw new Error('The ser2net suite requires Linux x64');
           if (suite.startsWith('windows-nsis-') && requested !== 'x86_64-pc-windows-msvc') throw new Error('The NSIS suite requires Windows x64');
-          if (suite === 'linux-offline-installer' && requested !== 'x86_64-unknown-linux-gnu') throw new Error('The offline Debian installer suite requires Linux x64');
+          if (['linux-offline-installer', 'linux-pairing-offline-installer'].includes(suite) && requested !== 'x86_64-unknown-linux-gnu') throw new Error('The offline Debian installer suite requires Linux x64');
           if (suite === 'macos-offline-installer' && !requested.endsWith('-apple-darwin')) throw new Error('The offline disk image suite requires macOS');
           const include = Object.entries(platforms)
             .filter(([target]) => requested === 'all' || requested === target)
@@ -599,12 +599,14 @@ jobs:
         run: |
           cargo test --locked -p serial-workbench-ipc --lib isolated_registered_switch_recovers_files_and_current_user_values -- --ignored --test-threads=1 --nocapture 2>&1 | Tee-Object -FilePath artifacts/windows-nsis-stage/registry-recovery.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: 验证 Debian 实际离线安装与参考包
-        if: inputs.suite == 'linux-offline-installer'
+      - name: 验证 Debian 离线安装与浏览器配对
+        if: inputs.suite == 'linux-offline-installer' || inputs.suite == 'linux-pairing-offline-installer'
+        env:
+          DEBIAN_SUITE: ${{ inputs.suite }}
         run: |
           bash scripts/ci-linux-deps.sh rust
           pnpm exec playwright install --with-deps --only-shell chromium
-          bash scripts/ci-linux-offline-installer.sh
+          bash scripts/ci-linux-offline-installer.sh "$DEBIAN_SUITE"
       - name: 验证 Windows 已注册桌面的签名更新与自动重启
         if: inputs.suite == 'windows-nsis-desktop-update'
         shell: pwsh

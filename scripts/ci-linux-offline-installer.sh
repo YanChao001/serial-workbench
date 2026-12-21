@@ -6,11 +6,16 @@ if [[ "${GITHUB_ACTIONS:-}" != true || "${RUNNER_OS:-}" != Linux || "$(id -u)" =
   exit 2
 fi
 
+suite=${1-linux-offline-installer}
+case "$suite" in
+  linux-offline-installer|linux-pairing-offline-installer) ;;
+  *) echo 'Unknown Debian acceptance suite' >&2; exit 2 ;;
+esac
 target=x86_64-unknown-linux-gnu
 output="$PWD/artifacts/offline-installer"
 fixtures="$PWD/scripts/ci-offline-references.sh"
-source "$fixtures"
 mkdir -p "$output"
+printf '%s\n' "$suite" > "$output/suite.txt"
 printf 'source=%s\ntarget=%s\n' "$GITHUB_SHA" "$target" > "$output/source.txt"
 pnpm app:build --target "$target" --bundles deb --optimize speed --no-sign
 version=$(node -p 'require("./package.json").version')
@@ -26,8 +31,12 @@ deb=${packages[0]}
 cp -- "$dist/components.json" "$output/components.json"
 sha256sum -- "$deb" > "$output/installer.sha256.txt"
 
-test_bin=$(prepare_offline_references "$output")
-[[ -x "$test_bin" ]]
+test_bin=
+if [[ "$suite" == linux-offline-installer ]]; then
+  source "$fixtures"
+  test_bin=$(prepare_offline_references "$output")
+  [[ -x "$test_bin" ]]
+fi
 
 scratch=$(mktemp -d /tmp/swb-installer.XXXXXX)
 sudo -n unshare --net /bin/bash -s -- "$(readlink /proc/self/ns/net)" "$(id -u)" "$(id -g)" "$deb" "$output" "$test_bin" "$name" "$scratch" "$fixtures" 2>&1 <<'OFFLINE' | tee "$output/installed-reference.log"
@@ -56,6 +65,12 @@ dpkg-query -L "$package"
 sha256sum /usr/bin/serial-workbench{,-host,-cli,-mcp} "/usr/lib/$name/runtime/node-release.json"
 find "/usr/lib/$name/runtime" -type l -printf '%P -> %l\n'
 
+# 配对专项仅安装并核对产物。完整专项已在安装前验证参考测试程序可执行。
+if [[ -z "$test_bin" ]]; then
+  echo 'Installed pairing suite only. Reference plugins were not tested.'
+  exit 0
+fi
+
 # 去掉管理员身份与环境。测试使用安装版的程序和资源，工作目录与 PATH 不提供 Node 后备。
 cd "$scratch"
 run_group() {
@@ -76,9 +91,11 @@ grep -F 'test result: ok. 1 passed; 0 failed' "$output/installed-transport.log"
 grep -F 'ble_installed archive=' "$output/installed-transport.log"
 OFFLINE
 node scripts/ci-desktop-notices.mjs "/usr/lib/$name" "$deb" deb-installed > "$output/desktop-notices.json"
-check_installed_references "$output"
+if [[ "$suite" == linux-offline-installer ]]; then
+  check_installed_references "$output"
+fi
 
-# 安装和参考包已验完。配对在新的网络命名空间内运行，只给普通用户开放回环。
+# 配对在新的网络命名空间内运行，只给普通用户开放回环。
 sudo -n unshare --net /bin/bash -s -- "$(id -u)" "$(id -g)" \
   LANG=C.UTF-8 HOME="$HOME" PATH="$PATH" GITHUB_ACTIONS=true GITHUB_SHA="$GITHUB_SHA" \
   node e2e/paired-workbench-acceptance.mjs "$target" "$output/installed-pairing" \

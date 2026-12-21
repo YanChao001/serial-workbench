@@ -43,7 +43,7 @@
 - **插件。** [离线开发目录](../packages/plugin-sdk/README.md#导出离线开发目录)的五个模板、示例与自建共十个包通过[四目标仓库外构建](https://github.com/YanChao001/serial-workbench/actions/runs/50626362680)。[自建分帧器](../packages/plugin-sdk/offline.md#试用自建分帧器)已用离线 ZIP 和受控 TCP 验证工作台选择、跨批解析与切换。按[四类扩展验收](./acceptance/extensions.md#四类扩展验收auto-13)核对安装版桌面及配对浏览器、关页、崩溃、撤权和卸载。
 - **安装预检。** 未签名候选 `b504a10d` 的[四目标安装材料](./acceptance/release.md#许可清单sec-06)与[八项参考测试](./acceptance/extensions.md#四类扩展验收auto-13)已复核。Debian 和两种 Mac 分断网、仅回环两组运行，Windows 只验证允许联网的 NSIS 暂存。下一步用同次构建的安装包、清单摘要和验收目录，在无 WebView2 的全新 Windows 上[断网安装并首次启动](./acceptance/release.md#windows-断网实装)。
 
-Debian [安装版配对](./acceptance/release.md#安装版配对)需同次构建的安装包、程序、浏览器资源与许可回执。完整安装预检会用临时密钥签署参考插件，待获授权后执行。已有合格材料时可单独在仅回环环境验证配对、录制回放和重连。
+Debian [安装版配对](./acceptance/release.md#安装版配对)已验证断网安装、材料一致性、仅回环配对、录制回放和重连。下一步用同一候选联验交互组和原生窗口，补 Windows 与 macOS 安装版配对。完整预检中的参考插件签名另待授权。
 
 **跟进与按需项的下一步**
 

@@ -226,7 +226,7 @@ macOS 进程和串口配方的 `source.txt` 与 `result.log` 位于产物的 `ar
 | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Windows | `windows-nsis-stage` 检查暂存布局，`windows-nsis-switch` 验证整套切换与恢复，`windows-nsis-desktop-update` 验证桌面更新，`windows-nsis-wire-v1` 验证协议升级。 |
 | macOS   | `macos-signature` 检查签名，`macos-offline-installer` 检查离线安装。                                                                                           |
-| Linux   | `linux-offline-installer` 检查 Debian 包离线安装、参考插件和[安装版配对](./acceptance/release.md#安装版配对)。                                                 |
+| Linux   | `linux-pairing-offline-installer` 验证 Debian 断网安装、许可和[安装版配对](./acceptance/release.md#安装版配对)。`linux-offline-installer` 另验签名参考插件。   |
 
 按[Windows 套件切换](./acceptance/release.md#windows-套件切换)、[Windows 断网实装](./acceptance/release.md#windows-断网实装)或[Linux 与 macOS 离线安装](./acceptance/release.md#linux-与-macos-离线安装)记录结果。核对[安装后参考测试](./acceptance/release.md#安装后参考测试)，区分测试签名和正式签名。
 
