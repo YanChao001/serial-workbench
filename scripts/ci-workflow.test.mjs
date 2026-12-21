@@ -18,6 +18,33 @@ const job = (name, source = ci) => {
 
 // These assertions lock repository policy; actionlint and an actual manual run
 // validate GitHub syntax, runner availability and the commands themselves.
+test("Windows virtual desktop uses an isolated build and reports its own result", () => {
+  const windows = job("windows-virtual-preflight");
+  assert.ok(
+    job("native-preflight").includes(
+      "inputs.native_preflight_target != 'windows-virtual'",
+    ),
+  );
+  assert.ok(
+    windows.includes("inputs.native_preflight_target == 'windows-virtual'"),
+  );
+  assert.match(windows, /runs-on: windows-2022/);
+  assert.ok(windows.includes("run: ./scripts/ci-windows-input.ps1"));
+  assert.deepEqual(windows.match(/pnpm (?:e2e:build|test:e2e).*/g), [
+    "pnpm e2e:build --virtual-only",
+    "pnpm test:e2e --interactive --skip-build --virtual-only",
+  ]);
+  assert.doesNotMatch(
+    windows,
+    /sign_reference|plugin-sdk:fixture|ci-windows-usb|secrets\./,
+  );
+  assert.ok(
+    job("quality-gate").includes(
+      "target == 'windows-virtual' && needs.windows-virtual-preflight.result",
+    ),
+  );
+});
+
 test("Linux terminal preflight shares real full-screen peers with the full browser run", () => {
   const smoke = job("browser-smoke");
   assert.match(
@@ -57,6 +84,7 @@ test("paired workbench uses four native targets and a Windows-only companion fro
     "bindings",
     "runtime-preflight",
     "native-preflight",
+    "windows-virtual-preflight",
     "macos-input-preflight",
     "wayland-global-send-preflight",
     "desktop-e2e",
@@ -656,6 +684,7 @@ test("preflight shares the full native runner and retains successful source rece
       "macos-input",
       "wayland-global-send",
       "linux-terminal",
+      "windows-virtual",
     ].sort(),
   );
   assert.match(preflight, /fail-fast: false/);
@@ -944,7 +973,7 @@ test("the gate always gathers every job, and all jobs have a time budget", () =>
   );
   assert.match(
     job("quality-gate"),
-    /needs:\s*\[\s*frontend,\s*browser-smoke,\s*rust,\s*linux-node-backend,\s*bindings,\s*desktop-e2e,\s*matlab-mdf4,\s*native-preflight,\s*macos-input-preflight,\s*wayland-global-send-preflight,?\s*\]/,
+    /needs:\s*\[\s*frontend,\s*browser-smoke,\s*rust,\s*linux-node-backend,\s*bindings,\s*desktop-e2e,\s*matlab-mdf4,\s*native-preflight,\s*windows-virtual-preflight,\s*macos-input-preflight,\s*wayland-global-send-preflight,?\s*\]/,
   );
   assert.match(
     job("quality-gate"),
