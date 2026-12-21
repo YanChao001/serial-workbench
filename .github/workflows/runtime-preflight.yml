@@ -587,6 +587,7 @@ jobs:
         if: inputs.suite == 'linux-offline-installer'
         run: |
           bash scripts/ci-linux-deps.sh rust
+          pnpm exec playwright install --with-deps --only-shell chromium
           bash scripts/ci-linux-offline-installer.sh
       - name: 验证 Windows 已注册桌面的签名更新与自动重启
         if: inputs.suite == 'windows-nsis-desktop-update'
@@ -1102,6 +1103,9 @@ jobs:
             artifacts/offline-installer/components.json
             artifacts/offline-installer/desktop-notices.json
             artifacts/offline-installer/verified-references.json
+            artifacts/offline-installer/installed-pairing/candidate.json
+            artifacts/offline-installer/installed-pairing/paired/receipt.json
+            artifacts/offline-installer/installed-pairing/paired/failure-receipt.json
             artifacts/offline-installer/reference-mdf4/native-roundtrip.mf4
             artifacts/windows-nsis-stage/desktop-notices.json
             artifacts/offline-installer/reference-*/signed-*.json
