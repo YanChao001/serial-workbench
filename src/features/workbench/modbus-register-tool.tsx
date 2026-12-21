@@ -1,6 +1,7 @@
 import { useLayoutEffect, useId, useRef, useState } from "react";
 import { ContractValidationError } from "@serial-workbench/contracts";
 import { OptionsSelect } from "@/components/options-select";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -414,6 +415,7 @@ export default function ModbusRegisterTool({
               disabled={
                 !access.available || !range || action.busy || watchingPeer
               }
+              onKeyDown={guardActionEnter}
               onClick={() => run(false)}
             >
               {t("workbench.registers.read", {
@@ -430,6 +432,7 @@ export default function ModbusRegisterTool({
                 action.busy ||
                 watchingPeer
               }
+              onKeyDown={guardActionEnter}
               onClick={() => run(true)}
             >
               {t("workbench.registers.watch")}
@@ -589,6 +592,7 @@ export default function ModbusRegisterTool({
                 type="button"
                 variant="outline"
                 disabled={!write}
+                onKeyDown={guardActionEnter}
                 onClick={() => write && run(false, write)}
               >
                 {t("workbench.registers.write", {

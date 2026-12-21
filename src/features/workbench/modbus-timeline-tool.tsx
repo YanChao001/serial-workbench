@@ -9,6 +9,7 @@ import {
 import { Link } from "react-router-dom";
 import { formatHex, parseHex } from "@serial-workbench/host-client";
 import { OptionsSelect } from "@/components/options-select";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -408,6 +409,7 @@ export default function ModbusTimelineTool({
                   {t("workbench.timeline.timeout")}
                 </label>
                 <Input
+                  onKeyDown={guardActionEnter}
                   id={`${id}-timeout`}
                   type="number"
                   required
@@ -422,6 +424,7 @@ export default function ModbusTimelineTool({
                   {t("workbench.timeline.lateWindow")}
                 </label>
                 <Input
+                  onKeyDown={guardActionEnter}
                   id={`${id}-late`}
                   type="number"
                   required
@@ -449,7 +452,9 @@ export default function ModbusTimelineTool({
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <Button type="submit">{t("workbench.timeline.send")}</Button>
+              <Button onKeyDown={guardActionEnter} type="submit">
+                {t("workbench.timeline.send")}
+              </Button>
               <Button type="button" variant="outline" onClick={useExample}>
                 {t("workbench.modbus.example")}
               </Button>

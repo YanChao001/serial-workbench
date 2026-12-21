@@ -2,6 +2,7 @@ import { readAnomalyPeer, scanAnomalyFrames } from "./framing-anomaly-peer";
 import { once } from "node:events";
 import { Worker } from "node:worker_threads";
 import { createHash } from "node:crypto";
+import { repeatEnterAfterTab } from "./keyboard";
 import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
@@ -1048,6 +1049,16 @@ test("register meters follow a second browser's reads without issuing transactio
   }
 });
 
+function modbusCalls(page: Page, action: "transaction" | "slave.serve") {
+  return page.evaluate(
+    (id) =>
+      window.workbenchFixture.invocations.filter(
+        (item) => item.actionId === id,
+      ),
+    `swb.reference.modbus.${action}`,
+  );
+}
+
 test("Modbus registers watch confirmed values and write the selected register words", async ({
   page,
 }, info) => {
@@ -1116,13 +1127,16 @@ test("Modbus registers watch confirmed values and write the selected register wo
   const watch = view.getByRole("button", {
     name: en["workbench.registers.watch"],
   });
-  const transactions = () =>
-    page.evaluate(() =>
-      window.workbenchFixture.invocations.filter(
-        (item) => item.actionId === "swb.reference.modbus.transaction",
-      ),
-    );
-  await watch.click();
+  const transactions = () => modbusCalls(page, "transaction");
+  const read = view.getByRole("button", { name: "Read once · FC03" });
+  const interval = view.getByRole("spinbutton", {
+    name: en["workbench.registers.interval"],
+  });
+  for (const target of [read, watch]) {
+    await repeatEnterAfterTab(page, interval, target);
+    expect(await transactions()).toHaveLength(0);
+  }
+  await page.keyboard.press("Enter");
   const data = view.getByRole("table", {
     name: en["workbench.registers.lastRead"],
   });
@@ -1206,7 +1220,9 @@ test("Modbus registers watch confirmed values and write the selected register wo
     view.getByText("PDU address 102 · wire words (HEX)", { exact: false }),
   ).toBeVisible();
   await expect(secondValue).toHaveText("1");
-  await view.getByRole("button", { name: "Write value · FC16" }).click();
+  await repeatEnterAfterTab(page, slider, sendFloat);
+  expect(await transactions()).toHaveLength(settledCount);
+  await page.keyboard.press("Enter");
   const receipt = view.getByText(en["workbench.registers.writeConfirmed"], {
     exact: false,
   });
@@ -1237,7 +1253,6 @@ test("Modbus registers watch confirmed values and write the selected register wo
     name: en["workbench.registers.readback"],
     exact: true,
   });
-  const read = view.getByRole("button", { name: "Read once · FC03" });
   async function readOnce(id: string, words?: number[]) {
     await page.evaluate(
       (result) => window.workbenchFixture.setFramingResult(result),
@@ -1534,7 +1549,12 @@ async function verifyLiveSlave(page: Page, transport: "tcp" | "rtu" | "ascii") {
   await live
     .getByRole("spinbutton", { name: en["workbench.modbusServer.live.limit"] })
     .fill(String(processed.length));
-  await start.click();
+  const delay = live.getByRole("spinbutton", {
+    name: en["workbench.modbusServer.live.delay"],
+  });
+  await repeatEnterAfterTab(page, delay, start);
+  expect(await modbusCalls(page, "slave.serve")).toHaveLength(0);
+  await page.keyboard.press("Enter");
   await expect(live.getByRole("status")).toContainText(
     en["workbench.modbusServer.live.reason.request_limit"],
   );
@@ -1560,11 +1580,9 @@ async function verifyLiveSlave(page: Page, transport: "tcp" | "rtu" | "ascii") {
     .getByText(en["workbench.modbusServer.current"], { exact: true })
     .click();
   await expect(slave.locator("pre")).toContainText("258");
-  const invocation = await page.evaluate(() =>
-    window.workbenchFixture.invocations.find(
-      (item) => item.actionId === "swb.reference.modbus.slave.serve",
-    ),
-  );
+  const calls = await modbusCalls(page, "slave.serve");
+  expect(calls).toHaveLength(1);
+  const [invocation] = calls;
   expect(invocation).toMatchObject({
     target: {
       hostId: fileRef.hostId,
@@ -1914,13 +1932,8 @@ test("the Modbus master timeline uses the selected Host session and shows split 
   await expect(timeline.getByRole("alert")).toHaveText(
     en["workbench.timeline.invalidRequest"],
   );
-  expect(
-    await page.evaluate(() =>
-      window.workbenchFixture.invocations.some(
-        (item) => item.actionId === "swb.reference.modbus.transaction",
-      ),
-    ),
-  ).toBe(false);
+  const transactions = () => modbusCalls(page, "transaction");
+  expect(await transactions()).toHaveLength(0);
   await timeline
     .getByRole("button", { name: en["workbench.modbus.example"] })
     .click();
@@ -1929,7 +1942,19 @@ test("the Modbus master timeline uses the selected Host session and shows split 
     .click();
   await page.getByRole("option", { name: "1", exact: true }).click();
   const submitted = await request.inputValue();
-  await send.click();
+  const timeout = timeline.getByRole("spinbutton", {
+    name: en["workbench.timeline.timeout"],
+  });
+  const lateWindow = timeline.getByRole("spinbutton", {
+    name: en["workbench.timeline.lateWindow"],
+  });
+  for (const target of [timeout, lateWindow, send]) {
+    await request.fill(submitted);
+    await request.press("End");
+    await repeatEnterAfterTab(page, request, target);
+    expect(await transactions()).toHaveLength(0);
+  }
+  await page.keyboard.press("Enter");
   const result = timeline.getByRole("region", {
     name: en["workbench.timeline.result"],
   });
@@ -1956,31 +1981,18 @@ test("the Modbus master timeline uses the selected Host session and shows split 
     "20.500–27.000 ms Line capture / 500 ns → Host observation / 1000000 ns",
   );
   await request.fill("00");
-  await timeline
-    .getByRole("spinbutton", { name: en["workbench.timeline.lateWindow"] })
-    .fill("500");
+  await lateWindow.fill("500");
   await expect(result.getByText(submitted, { exact: true })).toBeVisible();
   await expect(result).toContainText("Initial request · TCP · Gateway");
   await expect(result).toContainText(
     "Late window (ms) 100 · Timeouts / attempts 1/2 · Of which late 0",
   );
-  expect(
-    await page.evaluate(
-      () =>
-        window.workbenchFixture.invocations.filter(
-          (item) => item.actionId === "swb.reference.modbus.transaction",
-        ).length,
-    ),
-  ).toBe(1);
+  const calls = await transactions();
+  expect(calls).toHaveLength(1);
   await expect(
     result.getByText("#7–#8 · [11, 22)", { exact: true }),
   ).toBeVisible();
-  const invocation = await page.evaluate(() =>
-    window.workbenchFixture.invocations.find(
-      (item) => item.actionId === "swb.reference.modbus.transaction",
-    ),
-  );
-  expect(invocation).toMatchObject({
+  expect(calls[0]).toMatchObject({
     target: {
       hostId: fileRef.hostId,
       kind: "session",
