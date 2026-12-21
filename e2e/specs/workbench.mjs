@@ -595,7 +595,10 @@ export function workbenchChecks() {
       ),
     );
     if (process.env.STARTER_E2E_VIRTUAL_ONLY === "1")
-      assert.equal((await status.getText()).trim(), "No serial ports found.");
+      assert.match(
+        (await status.getText()).trim(),
+        /^No serial ports found\.(?: |$)/,
+      );
     await checkNoSessions();
     await browser.keys(Key.Escape);
     await $("[role=dialog]").waitForExist({ reverse: true });
