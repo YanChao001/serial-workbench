@@ -166,6 +166,68 @@ describe("unsaved work lifecycle", () => {
     );
   });
 
+  it.each([
+    {
+      choice: "Save",
+      change: "a session opens",
+      patch: { sessions: [session()] },
+      transient: false,
+    },
+    {
+      choice: "Discard",
+      change: "the Host becomes unavailable",
+      patch: { operationSummariesReady: false },
+      transient: false,
+    },
+    {
+      choice: "Save",
+      change: "a new task starts and ends",
+      patch: { operations: [{ ...operation(), state: "running" as const }] },
+      transient: true,
+    },
+  ])(
+    "rechecks installation if $change during $choice",
+    async ({ choice, patch, transient }) => {
+      const pending = deferred();
+      const work = {
+        id: "script",
+        label: "Test script",
+        dirty: true,
+        save: vi.fn(() => pending.promise),
+        discard: vi.fn(() => pending.promise),
+      };
+      const initial = transient ? { sessions: [session()] } : {};
+      const view = render(localWindow(initial, work));
+      act(() =>
+        request?.({ id: 50, action: "install-update", windows: ["main"] }),
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: choice + " and continue" }),
+      );
+      const action = choice === "Save" ? work.save : work.discard;
+      expect(action).toHaveBeenCalledOnce();
+      view.rerender(localWindow({ ...initial, ...patch }, work));
+      if (transient) view.rerender(localWindow(initial, work));
+      await act(async () => {
+        pending.resolve();
+        await pending.promise;
+      });
+      expect(native.respondLifecycle).not.toHaveBeenCalled();
+      expect(screen.queryByText(work.label)).toBeNull();
+      const proceed = choice === "Save";
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: proceed ? "Continue installation" : "Install later",
+        }),
+      );
+      await waitFor(() =>
+        expect(native.respondLifecycle).toHaveBeenCalledWith(50, proceed),
+      );
+      expect(native.respondLifecycle).toHaveBeenCalledOnce();
+      expect(action).toHaveBeenCalledOnce();
+    },
+  );
+
   it("counts a newly admitted task before its projection and uses the latest revision only once", () => {
     const admitted = { ...operation(), state: "running" as const };
     const settled = { ...operation(), revision: "2" };
