@@ -1568,6 +1568,7 @@ async fn lan_read_only_metrics_bracket_owner_rx_until_session_share_is_revoked()
         manage(
             &owner,
             LanAccessParams::SetShares {
+                expected: None,
                 peer: paired.peer,
                 shares: vec![],
             },
@@ -1691,6 +1692,7 @@ async fn lan_reconnect_requires_a_new_session_share_after_device_reopen() {
     manage(
         &owner,
         LanAccessParams::SetShares {
+            expected: None,
             peer: paired.peer,
             shares: vec![LanShare {
                 target: current.clone(),

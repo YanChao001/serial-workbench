@@ -51,6 +51,7 @@ test("LAN session permissions track effective access and lease by epoch", async 
               listener: { kind: "listening", address: "127.0.0.1:9000" },
               peers: [
                 {
+                  version: { pairingId: "live", revision: "1" },
                   peer: { hostId: "peer-live", fingerprint: "c".repeat(64) },
                   shares: [
                     {
@@ -133,6 +134,7 @@ function lanClientStatus(revision?: string): LanAccessResult {
     peers: [
       {
         peer: sharedPeer,
+        version: { pairingId: "initial", revision: "1" },
         shares: [{ target: sharedTarget, access: "operate" }],
         connectedActors: clients.map(({ actorId }) => actorId),
         sessionClients: [
@@ -345,6 +347,76 @@ test("LAN session permissions reject a stale restore confirmation", async ({
   expect(await commands()).toEqual({ takeovers: [], changes: [] });
 });
 
+for (const action of ["save", "unpair", "stop listening", "pair"] as const) {
+  test(`LAN sharing rejects a stale ${action} after another window changes permissions`, async ({
+    page,
+  }) => {
+    const initial = lanClientStatus();
+    const first = initial.peers[0];
+    if (!first) throw new Error("Missing initial LAN peer");
+    first.shares = [
+      { target: sharedTarget, access: "readOnly", recording: true },
+    ];
+    const setStatus = (value: LanAccessResult) =>
+      page.evaluate(
+        (status) => window.workbenchFixture.setLanStatus(status),
+        value,
+      );
+    await seedWorkbenchFixture(page, {
+      language: "en",
+      existingSessionEpoch: "1",
+    });
+    await page.goto("./#/settings?focus=lanAccess");
+    await setStatus(action === "pair" ? { ...initial, peers: [] } : initial);
+    await page.getByRole("button", { name: "Manage sharing" }).click();
+    const panel = page.getByRole("dialog", { name: "LAN sharing" });
+    const input = panel.getByLabel(en["lanAccess.peer"]);
+    await input.fill(JSON.stringify(sharedPeer));
+    if (action !== "pair")
+      await expect(
+        panel.getByRole("button", { name: "Change peer" }),
+      ).toBeFocused();
+    const control = panel.getByRole("combobox", { name: "Virtual serial" });
+    if (action !== "unpair") {
+      await control.click();
+      await page
+        .getByRole("option", { name: "View and operate", exact: true })
+        .click();
+    }
+    const next = lanClientStatus();
+    const updated = next.peers[0];
+    if (!updated) throw new Error("Missing updated LAN peer");
+    updated.version =
+      action === "unpair"
+        ? { pairingId: "repaired", revision: "1" }
+        : { pairingId: "initial", revision: "2" };
+    updated.shares = [{ target: sharedTarget, access: "readOnly" }];
+    await setStatus(next);
+    const name = {
+      save: "Save sharing",
+      unpair: "Unpair",
+      "stop listening": "Stop listening",
+      pair: "Trust and pair",
+    }[action];
+    await panel.getByRole("button", { name, exact: true }).click();
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue("");
+    await expect(
+      page
+        .locator("[data-sonner-toast]")
+        .getByText(en["lanAccess.pairingChanged"]),
+    ).toBeVisible();
+    await expect(
+      panel.getByRole("region", { name: "Session permissions" }),
+    ).toContainText("View only");
+    await input.fill(JSON.stringify(sharedPeer));
+    await expect(control).toContainText("View only");
+    await expect(
+      panel.getByRole("button", { name: "Save sharing" }),
+    ).toHaveCount(0);
+  });
+}
+
 test("LAN session permissions separate observers and operators and respect unpairing in another window", async ({
   page,
 }) => {
@@ -532,6 +604,7 @@ test("desktop LAN sharing manages a peer without showing fingerprints", async ({
     )
     .toEqual({
       kind: "setShares",
+      expected: { kind: "unpaired" },
       peer,
       shares: [
         {

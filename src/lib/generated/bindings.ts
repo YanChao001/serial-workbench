@@ -4048,6 +4048,7 @@ export type LanAccessParams_Deserialize =
   | ({ kind: "status" } & {
       actorId?: never;
       address?: never;
+      expected?: never;
       peer?: never;
       revision?: never;
       shares?: never;
@@ -4055,6 +4056,7 @@ export type LanAccessParams_Deserialize =
     })
   | ({ kind: "enable"; address: string } & {
       actorId?: never;
+      expected?: never;
       peer?: never;
       revision?: never;
       shares?: never;
@@ -4063,25 +4065,26 @@ export type LanAccessParams_Deserialize =
   | ({ kind: "disable" } & {
       actorId?: never;
       address?: never;
+      expected?: never;
       peer?: never;
       revision?: never;
       shares?: never;
       target?: never;
     })
-  | ({ kind: "setShares"; peer: LanPeer; shares: LanShare_Deserialize[] } & {
-      actorId?: never;
-      address?: never;
-      revision?: never;
-      target?: never;
-    })
+  | ({
+      kind: "setShares";
+      peer: LanPeer;
+      expected?: LanPairingExpectation;
+      shares: LanShare_Deserialize[];
+    } & { actorId?: never; address?: never; revision?: never; target?: never })
   | ({
       kind: "restoreWrite";
       peer: LanPeer;
       target: Target_Deserialize;
       actorId: Id;
       revision: U64;
-    } & { address?: never; shares?: never })
-  | ({ kind: "unpair"; peer: LanPeer } & {
+    } & { address?: never; expected?: never; shares?: never })
+  | ({ kind: "unpair"; peer: LanPeer; expected?: LanPairingVersion } & {
       actorId?: never;
       address?: never;
       revision?: never;
@@ -4093,6 +4096,7 @@ export type LanAccessParams_Serialize =
   | ({ kind: "status" } & {
       actorId?: never;
       address?: never;
+      expected?: never;
       peer?: never;
       revision?: never;
       shares?: never;
@@ -4100,6 +4104,7 @@ export type LanAccessParams_Serialize =
     })
   | ({ kind: "enable"; address: string } & {
       actorId?: never;
+      expected?: never;
       peer?: never;
       revision?: never;
       shares?: never;
@@ -4108,25 +4113,26 @@ export type LanAccessParams_Serialize =
   | ({ kind: "disable" } & {
       actorId?: never;
       address?: never;
+      expected?: never;
       peer?: never;
       revision?: never;
       shares?: never;
       target?: never;
     })
-  | ({ kind: "setShares"; peer: LanPeer; shares: LanShare_Serialize[] } & {
-      actorId?: never;
-      address?: never;
-      revision?: never;
-      target?: never;
-    })
+  | ({
+      kind: "setShares";
+      peer: LanPeer;
+      expected?: LanPairingExpectation;
+      shares: LanShare_Serialize[];
+    } & { actorId?: never; address?: never; revision?: never; target?: never })
   | ({
       kind: "restoreWrite";
       peer: LanPeer;
       target: Target_Serialize;
       actorId: Id;
       revision: U64;
-    } & { address?: never; shares?: never })
-  | ({ kind: "unpair"; peer: LanPeer } & {
+    } & { address?: never; expected?: never; shares?: never })
+  | ({ kind: "unpair"; peer: LanPeer; expected?: LanPairingVersion } & {
       actorId?: never;
       address?: never;
       revision?: never;
@@ -4152,6 +4158,14 @@ export type LanAccessResult_Serialize = {
 export type LanListenerState =
   { kind: "disabled" } | { kind: "listening"; address: string };
 
+export type LanPairingExpectation =
+  { kind: "unpaired" } | { kind: "paired"; version: LanPairingVersion };
+
+export type LanPairingVersion = {
+  pairingId: Id;
+  revision: U64;
+};
+
 export type LanPeer = {
   hostId: Id;
   fingerprint: Digest;
@@ -4161,6 +4175,7 @@ export type LanPeerSettings =
   LanPeerSettings_Serialize | LanPeerSettings_Deserialize;
 
 export type LanPeerSettings_Deserialize = {
+  version: LanPairingVersion;
   peer: LanPeer;
   shares: LanShare_Deserialize[];
   connectedActors?: Id[];
@@ -4168,6 +4183,7 @@ export type LanPeerSettings_Deserialize = {
 };
 
 export type LanPeerSettings_Serialize = {
+  version: LanPairingVersion;
   peer: LanPeer;
   shares: LanShare_Serialize[];
   connectedActors?: Id[];

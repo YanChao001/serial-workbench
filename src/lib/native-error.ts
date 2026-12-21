@@ -59,6 +59,7 @@ const ERROR_KEYS: Record<string, MessageKey> = {
   BROWSER_ASSETS_UNAVAILABLE: "browserAccess.assetsUnavailable",
   LAN_BIND_FAILED: "lanAccess.bindFailed",
   LAN_SCOPE_REQUIRED: "lanAccess.scopeRequired",
+  LAN_PAIRING_CHANGED: "lanAccess.pairingChanged",
   LAN_PEER_CONFLICT: "lanAccess.peerConflict",
   LAN_PEER_NOT_PAIRED: "lanConnection.notPaired",
   LAN_UNAVAILABLE: "lanConnection.unavailable",

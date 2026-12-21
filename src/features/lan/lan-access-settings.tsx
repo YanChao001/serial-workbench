@@ -31,7 +31,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { copyText } from "@/lib/clipboard";
-import { nativeErrorText } from "@/lib/native-error";
+import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
 import { SETTINGS_ICONS } from "@/lib/settings-icons";
 import { hostLanAccess } from "@/lib/tauri";
 import { HostContext } from "@/providers/host-context";
@@ -384,6 +384,20 @@ function LanAccessRow({
     };
   }, [generation, showPresence]);
 
+  function pairingChanged() {
+    clearPeer();
+    setNotice("lanAccess.pairingChanged");
+  }
+
+  function changedSinceSelection(next: LanAccessResult) {
+    if (!peer) return false;
+    const now = next.peers.find((item) => samePeer(item.peer, peer))?.version;
+    return (
+      now?.pairingId !== pairing?.version.pairingId ||
+      now?.revision !== pairing?.version.revision
+    );
+  }
+
   async function apply(
     work: (instance: string) => Promise<LanAccessResult>,
     saved?: "shares" | "unpair",
@@ -394,17 +408,23 @@ function LanAccessRow({
     setError(null);
     setNotice(undefined);
     try {
+      if (saved === "shares") {
+        const current = await hostLanAccess(generation, { kind: "status" });
+        if (!mounted.current) return;
+        if (changedSinceSelection(current)) {
+          setAccess(current);
+          setPresenceStale(false);
+          pairingChanged();
+          return;
+        }
+      }
       const next = await work(generation);
       if (!mounted.current) return;
       setAccess(next);
       setPresenceStale(false);
-      if (
-        saved === "shares" &&
-        pairing &&
-        !next.peers.some((item) => samePeer(item.peer, pairing.peer))
-      ) {
-        clearPeer();
-        setNotice("lanAccess.pairingChanged");
+      // 启停监听也会返回最新配对，不能让未提交的选择继承其他窗口的新授权。
+      if (!saved && changedSinceSelection(next)) {
+        pairingChanged();
         return;
       }
       if (saved) {
@@ -414,7 +434,22 @@ function LanAccessRow({
         setNotice("lanAccess.saved");
       }
     } catch (reason) {
-      if (mounted.current) setError(reason);
+      if (!mounted.current) return;
+      if (nativeErrorCode(reason) === "LAN_PAIRING_CHANGED") {
+        pairingChanged();
+        try {
+          const current = await hostLanAccess(generation, { kind: "status" });
+          if (mounted.current) {
+            setAccess(current);
+            setPresenceStale(false);
+          }
+        } catch (failure) {
+          if (mounted.current) {
+            setAccess(undefined);
+            setError(failure);
+          }
+        }
+      } else setError(reason);
     } finally {
       busy.current = false;
       if (mounted.current) setPending(false);
@@ -512,13 +547,10 @@ function LanAccessRow({
   }
 
   function savePeer() {
-    if (!peer || staleRecordingChoice) return;
+    if (!access || !peer || staleRecordingChoice) return;
     void apply(async (instance) => {
-      const current = await hostLanAccess(instance, { kind: "status" });
-      const existing = current.peers.find((item) => samePeer(item.peer, peer));
-      if (pairing && !existing) return current;
       const shares = new Map<string, LanShare>(
-        existing?.shares.map((share) => [shareKey(share.target), share]),
+        pairing?.shares.map((share) => [shareKey(share.target), share]),
       );
       for (const { key, target } of sessions) {
         const choice = choices.get(key);
@@ -541,7 +573,7 @@ function LanAccessRow({
       for (const [id, revision] of recordingChoices) {
         const target: Target = {
           kind: "capture",
-          hostId: current.localPeer.hostId,
+          hostId: access.localPeer.hostId,
           id,
         };
         if (revision === "none") shares.delete(shareKey(target));
@@ -552,9 +584,12 @@ function LanAccessRow({
             captureRevision: revision,
           });
       }
-      if (existing && !changed) return current;
+      if (pairing && !changed) return access;
       const next = await hostLanAccess(instance, {
         kind: "setShares",
+        expected: pairing
+          ? { kind: "paired", version: pairing.version }
+          : { kind: "unpaired" },
         peer,
         shares: [...shares.values()],
       });
@@ -584,6 +619,7 @@ function LanAccessRow({
     void apply(async (instance) => {
       const next = await hostLanAccess(instance, {
         kind: "unpair",
+        expected: pairing.version,
         peer: pairing.peer,
       });
       if (mounted.current) clearPeer();

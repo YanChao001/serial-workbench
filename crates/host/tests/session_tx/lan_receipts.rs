@@ -206,6 +206,7 @@ async fn lan_file_handoff_sends_one_range_and_discards_unsubmitted_uploads() {
         .remove(0)
         .peer;
     let shared = LanAccessParams::SetShares {
+        expected: None,
         peer: peer.clone(),
         shares: vec![LanShare {
             target: session.clone(),
@@ -235,6 +236,7 @@ async fn lan_file_handoff_sends_one_range_and_discards_unsubmitted_uploads() {
     manage(
         &owner_operator,
         LanAccessParams::SetShares {
+            expected: None,
             peer,
             shares: Vec::new(),
         },

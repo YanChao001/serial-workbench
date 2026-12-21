@@ -1373,6 +1373,7 @@ export async function seedWorkbenchFixture(
       return revision;
     }
     let lanStatusFailed = false;
+    let pairingSequence = 0;
     let lanAccess: LanAccessResult = {
       localPeer: { hostId: "workbench-gui-host", fingerprint: "a".repeat(64) },
       listener: { kind: "disabled" },
@@ -2816,11 +2817,38 @@ export async function seedWorkbenchFixture(
               if (action.kind === "disable")
                 lanAccess = { ...lanAccess, listener: { kind: "disabled" } };
               if (action.kind === "setShares" || action.kind === "unpair") {
+                const current = lanAccess.peers.find(
+                  ({ peer }) => peer.hostId === action.peer.hostId,
+                )?.version;
+                const expected =
+                  action.kind === "unpair"
+                    ? action.expected
+                    : action.expected?.kind === "paired"
+                      ? action.expected.version
+                      : undefined;
+                if (
+                  !action.expected ||
+                  current?.pairingId !== expected?.pairingId ||
+                  current?.revision !== expected?.revision
+                )
+                  throw {
+                    code: "LAN_PAIRING_CHANGED",
+                    message: "Stale pairing",
+                    retryable: false,
+                  };
                 const peers = lanAccess.peers.filter(
                   ({ peer }) => peer.hostId !== action.peer.hostId,
                 );
                 if (action.kind === "setShares")
-                  peers.push({ peer: action.peer, shares: action.shares });
+                  peers.push({
+                    peer: action.peer,
+                    shares: action.shares,
+                    version: {
+                      pairingId:
+                        current?.pairingId ?? "paired-" + ++pairingSequence,
+                      revision: String(BigInt(current?.revision ?? "0") + 1n),
+                    },
+                  });
                 lanAccess = { ...lanAccess, peers };
               }
               return lanAccess;

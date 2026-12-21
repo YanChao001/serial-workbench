@@ -93,6 +93,7 @@ pub(crate) async fn paired_mcp(
     manage(
         owner_operator,
         LanAccessParams::SetShares {
+            expected: None,
             peer: caller_peer.clone(),
             shares: vec![LanShare {
                 target: session.clone(),
@@ -106,6 +107,7 @@ pub(crate) async fn paired_mcp(
     manage(
         &caller_operator,
         LanAccessParams::SetShares {
+            expected: None,
             peer: owner_peer.clone(),
             shares: vec![],
         },
