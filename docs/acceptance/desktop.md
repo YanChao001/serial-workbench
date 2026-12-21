@@ -31,7 +31,9 @@
 
 用 `receive-history.spec.ts` 的 `compact keyboard search` 场景，以英文浅色和中文深色、设备像素比 2 复验。用键盘从打开失败进入故障排查，明确重试后返回工作区菜单。查找字节时，640×360 和 420×360 下命中正文不被搜索栏遮挡，从宽窗缩回窄窗仍能看到当前匹配。Esc 回到查找按钮，移到发送区后仅明确发送一次。系统缩放和跨屏另验。
 
-在接收区聚焦不换行文本或分组 HEX 正文，左右键横滚不暂停跟随。用 PageUp 或 Shift+空格翻看历史，追加数据后保留阅读位置。回到最新后恢复跟随。用 `receive-history.spec.ts` 的 `receive text and HEX line` 场景核对分组 HEX。
+**接收区键盘导航。** 用 [receive-history.spec.ts](../../e2e/browser/receive-history.spec.ts) 的 `Tab skips receive payloads` 在 40 条并排记录中按 [接收区操作](../development.md#接收与发送)逐层检查。Tab 和 Shift+Tab 往返要保留阅读位置。Home 回到第一条记录，追加数据时保持位置，End 返回最新。长按 Enter 只进入一层，菜单关闭回原正文，Esc 依次返回记录和日志。核对零写入和无障碍报告。
+
+用 `receive text and HEX line` 核对直接聚焦正文后左右键横滚不暂停跟随，PageUp 或 Shift+空格翻看历史后追加数据不改变阅读位置。回到最新后恢复跟随。隐藏发送正文时 Tab 和 Shift+Tab 仍可访问发送回执。
 
 工作台的标签增删、切换和空态焦点见[视图切换](#视图切换ux-02)。用 `pnpm test:ui e2e/browser/plugins.spec.ts -g "plugin keyboard navigation" --workers=1` 检查英文浅色宽窗、中文深色窄窗的已安装列表、市场结果和详情。每个页面保留 axe 检查结果。无头检查只覆盖浏览器键盘流程及可自动检测的规则，真实读屏、系统缩放与多窗口另验。
 
