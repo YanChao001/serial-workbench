@@ -19,6 +19,7 @@ import {
   buildNotices,
   bundledInventory,
   cargoInventory,
+  desktopLicenseFiles,
   desktopNotices,
   runtimeNotices,
   distributionCheck,
@@ -503,6 +504,25 @@ test("Mac policy and Linux private library materials follow the selected target"
       assert.equal(paths.size, 5 + 3 + library.artifacts.length + 4);
     }
   }
+});
+
+test("offline desktop checks keep a receipt for missing or changed frontend licenses", (t) => {
+  const { root, write } = fixture(t);
+  const resources = join(root, "installed");
+  const embedded = "browser-workbench/" + licensePath;
+  const inspect = () => {
+    const files = desktopLicenseFiles(root, resources, []);
+    assert.equal(files.length, 1);
+    assert.equal(files[0].path, embedded);
+    return files[0];
+  };
+  write("installed/" + embedded, [{ ...bundled, text: "shortened" }]);
+  assert.equal(inspect().issue, "source-missing");
+  write("dist/" + licensePath, [bundled]);
+  assert.equal(inspect().issue, "desktop-changed");
+  write("installed/" + embedded, [bundled]);
+  assert.equal(inspect().issue, null);
+  assert.equal(inspect().expectedSha256, inspect().actualSha256);
 });
 
 test("installer inventory compares the embedded license list with its own build", (t) => {

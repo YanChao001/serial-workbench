@@ -283,14 +283,19 @@ export function buildNotices(root) {
   );
   if (frontend.issues.length)
     throw new Error(frontend.path + ": " + frontend.issues.join(", "));
-  return [
-    ...noticeInventory(root),
-    {
-      source: "dist/" + frontend.path,
-      sha256: frontend.sha256,
-      web: frontend.path,
-    },
-  ];
+  return [...noticeInventory(root), frontendNotice(frontend.sha256)];
+}
+
+function frontendNotice(sha256) {
+  return { source: "dist/" + frontendPath, sha256, web: frontendPath };
+}
+
+// 本地验收即使缺少同次构建的清单，也要保留其余材料的检查结果。
+export function desktopLicenseFiles(root, resources, notices) {
+  return desktopNotices(resources, [
+    ...notices,
+    frontendNotice(digest(root, "dist/" + frontendPath)),
+  ]);
 }
 
 export function noticeInventory(root, dist) {
@@ -683,7 +688,10 @@ if (
   const frontend = webRoot ? frontendInventory(webRoot, pnpm) : undefined;
   const notices = noticeInventory(root, dist);
   const desktopFiles = desktop
-    ? [...desktopNotices(args[1], notices), ...runtimeNotices(root, args[1])]
+    ? [
+        ...desktopLicenseFiles(root, args[1], notices),
+        ...runtimeNotices(root, args[1]),
+      ]
     : undefined;
   const bundledNodePackages = bundledInventory(root);
   const distribution = distributionCheck({
