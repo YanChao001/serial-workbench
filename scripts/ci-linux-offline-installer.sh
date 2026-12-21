@@ -77,3 +77,19 @@ grep -F 'ble_installed archive=' "$output/installed-transport.log"
 OFFLINE
 node scripts/ci-desktop-notices.mjs "/usr/lib/$name" "$deb" deb-installed > "$output/desktop-notices.json"
 check_installed_references "$output"
+
+# 安装和参考包已验完。配对在新的网络命名空间内运行，只给普通用户开放回环。
+sudo -n unshare --net /bin/bash -s -- "$(id -u)" "$(id -g)" \
+  LANG=C.UTF-8 HOME="$HOME" PATH="$PATH" GITHUB_ACTIONS=true GITHUB_SHA="$GITHUB_SHA" \
+  node e2e/paired-workbench-acceptance.mjs "$target" "$output/installed-pairing" \
+    --installed "/usr/lib/$name" "$deb" "$output/desktop-notices.json" 2>&1 <<'PAIR' | tee "$output/installed-pairing.log"
+set -euo pipefail
+runner_uid=$1
+runner_gid=$2
+shift 2
+ip link set lo up
+ip -brief address show
+[[ $(ip -o link show | wc -l) == 1 && -z $(ip -4 route show default) && -z $(ip -6 route show default) ]]
+exec setpriv --reuid="$runner_uid" --regid="$runner_gid" --init-groups --inh-caps=-all --ambient-caps=-all \
+  --no-new-privs env -i "$@"
+PAIR

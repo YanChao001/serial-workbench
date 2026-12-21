@@ -2662,3 +2662,40 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     assert.match(result.stderr, message);
   }
 });
+
+test("Debian pairs installed programs as the runner over isolated loopback", () => {
+  const runtime = read(".github/workflows/runtime-preflight.yml");
+  const runner = read("scripts/ci-linux-offline-installer.sh");
+  assert.match(
+    runtime,
+    /pnpm exec playwright install --with-deps --only-shell chromium\n +bash scripts\/ci-linux-offline-installer\.sh/,
+  );
+  const start = runner.indexOf('check_installed_references "$output"');
+  assert.ok(
+    start > runner.indexOf('deb-installed > "$output/desktop-notices.json"'),
+  );
+  const pairing = runner.slice(start);
+  for (const part of [
+    'sudo -n unshare --net /bin/bash -s -- "$(id -u)" "$(id -g)"',
+    'GITHUB_ACTIONS=true GITHUB_SHA="$GITHUB_SHA"',
+    'node e2e/paired-workbench-acceptance.mjs "$target" "$output/installed-pairing"',
+    '--installed "/usr/lib/$name" "$deb" "$output/desktop-notices.json"',
+    'tee "$output/installed-pairing.log"',
+    "ip link set lo up",
+    "$(ip -o link show | wc -l) == 1",
+    "ip -4 route show default",
+    "ip -6 route show default",
+    'exec setpriv --reuid="$runner_uid" --regid="$runner_gid"',
+    '--no-new-privs env -i "$@"',
+  ])
+    assert.ok(pairing.includes(part), part);
+  for (const file of [
+    "candidate.json",
+    "paired/receipt.json",
+    "paired/failure-receipt.json",
+  ])
+    assert.ok(
+      runtime.includes("artifacts/offline-installer/installed-pairing/" + file),
+      file,
+    );
+});

@@ -153,6 +153,8 @@ macOS 使用 `runtime_preflight_suite=macos-offline-installer`，目标选择 `a
 
 ### 安装版配对
 
+Debian 专项在同一台 runner 上接着验证安装版配对。浏览器预先装好。检查参考包和许可材料后，另建仅启用回环的网络命名空间，以普通用户运行下方命令。核对 `offline-installer/installed-pairing.log` 里的接口与执行结果，在 `installed-pairing/` 下查看候选和配对回执。若失败，检查 `paired/failure-receipt.json`（如已生成）。
+
 在独立测试机准备同一候选的干净源码、项目依赖、原生 Rust 工具链及无头 Chromium。使用已核对来源的安装程序和同一轮 `desktop-notices.json`。只允许回环的环境还需预先备好全部依赖，保留网络隔离记录。旧收据缺少 `pairedPrograms` 时，随下次安装专项重新生成。
 
 ```sh
@@ -161,7 +163,7 @@ node e2e/paired-workbench-acceptance.mjs <原生目标> <新证据目录> --inst
 
 资源目录内应有 `browser-workbench/`。Debian 使用 `/usr/lib/<应用名>`，程序在 `/usr/bin`。macOS 使用复制后的应用内 `Contents/Resources`，程序在相邻的 `MacOS`。Windows 使用已核对的套件目录，保留 `nsis-staged` 来源，断网实装另验。
 
-启动前和结束后核对同一候选、安装包、三个程序与完整工作台资源。查看 `candidate.json` 的 `installation`、组件和页面摘要，对照 `paired/receipt.json` 检查[配对、手工录制、回显、重连和 MCP 跟随](./lan.md#四目标浏览器工作台验收fut-08)。该流程从安装目录启动 Host，通过继承管道配对。桌面首次启动、设置页撤权、实际网络隔离与系统签名各自留证。
+启动前和结束后核对同一候选、安装包、三个程序与完整工作台资源。查看 `candidate.json` 的 `installation`、组件和页面摘要，对照 `paired/receipt.json` 检查[配对、手工录制、回显、重连和 MCP 跟随](./lan.md#四目标浏览器工作台验收fut-08)。该流程从安装目录启动 Host，通过继承管道配对。手动运行时单独记录网络隔离。桌面首次启动、设置页撤权与系统签名另验。
 
 ### 安装后参考测试
 
