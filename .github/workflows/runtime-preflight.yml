@@ -395,7 +395,7 @@ jobs:
             component_options=(--maxWorkers=1 --testTimeout=15000 --reporter=verbose)
           fi
           pnpm test src/features/workbench/connection- src/features/workbench/baud-trial \
-            src/features/workbench/use-stream-row-window.test.ts \
+            src/features/workbench/use-stream-row-window.test.ts src/features/workbench/stream-view.test.tsx \
             src/features/workbench/view-device.test.ts src/features/workbench/missing-port-guide.test.tsx \
             src/features/workbench/diagnostic-panel.test.tsx src/providers/host-controller.test.ts \
             src/features/workbench/device-library.test.tsx src/features/workbench/workspace-layout.test.tsx \
@@ -403,6 +403,8 @@ jobs:
             src/features/plugins/node-management.test.ts src/features/workbench/live-field-alarm.test.tsx \
             src/features/plugins/package-details.test.tsx src/features/plugins/http-push.test.tsx \
             src/features/workbench/framing-action.test.ts src/features/workbench/framing-tool.test.tsx \
+            src/features/workbench/uart-discovery.test.ts src/features/plugins/plugin-view-launcher.test.tsx \
+            src/lib/updates-store.test.ts src/components/update-settings.test.tsx \
             src/features/workbench/workspace-startup.test.tsx "${component_options[@]}" 2>&1 | tee "$output/components.log"
           pnpm test:browser e2e/browser/workspace-workflow.spec.ts e2e/browser/session-reconnect.spec.ts \
             e2e/browser/workbench-startup.spec.ts e2e/browser/connection-sequence.spec.ts \
@@ -416,13 +418,14 @@ jobs:
             e2e/browser/mqtt-transport.spec.ts e2e/browser/plugin-transport.spec.ts \
             e2e/browser/command-library.spec.ts e2e/browser/workbench-tools-layout.spec.ts e2e/browser/rule-trigger.spec.ts \
             e2e/browser/workbench-tool-layout.spec.ts e2e/browser/panel-dock.spec.ts \
+            e2e/browser/plugin-view.spec.ts e2e/browser/theme-colors.spec.ts \
             e2e/browser/interaction-polish.spec.ts e2e/browser/chart-view.spec.ts \
             e2e/browser/broadcast-send.spec.ts e2e/browser/repeat-send.spec.ts e2e/browser/replay-layout.spec.ts \
             e2e/browser/replay-transmit.spec.ts e2e/browser/usb-dfu.spec.ts e2e/browser/framing-tool.spec.ts \
-            -g 'virtual serial ports keep|F6 and Quick actions|byte search reveals|keeps focus and the first row visible|offline SDK chart ZIP|offline SDK framing ZIP|Modbus registers watch|live Modbus slave|live RTU slave|live ASCII slave|Modbus master timeline|rechecks a missed tray alert|returning to cached settings|receiver grants bind the client|install later keeps an active session|compact keyboard search|window presets keep keyboard focus|stopping the wait for an accepted POST|plugin keyboard navigation|wireless TCP retries|BLE simulator binds UART B|clearing a send draft|imports measured VCD|refreshing a stalled update|offline frontend licenses|narrow Chinese BLE|Enter in a will preserves lines|plugin connection sends only valid JSON|statistics drafts|installed package shows its own notice paths|market searches, cites ratings|command editing follows the keyboard|held Enter cannot confirm|send history ignores held Enter|installed license inventory|tray alert requests the native action|returning to settings does not revive|desktop notification self-check|consecutive replay steps complete|broadcast confirms one payload|scheduled send discards late approval|previews recorded TX before|USB DFU confirms a nonuniform|USB DFU cancels on a narrow' \
+            -g 'virtual serial ports keep|F6 and Quick actions|byte search reveals|keeps focus and the first row visible|offline SDK chart ZIP|offline SDK framing ZIP|offline SDK BLE ZIP|offline SDK terminal ZIP|plugin theme|desktop startup checks a configured|removing the last frame parser|Tab skips receive payloads|Modbus registers watch|live Modbus slave|live RTU slave|live ASCII slave|Modbus master timeline|rechecks a missed tray alert|returning to cached settings|receiver grants bind the client|install later keeps an active session|compact keyboard search|window presets keep keyboard focus|stopping the wait for an accepted POST|plugin keyboard navigation|wireless TCP retries|BLE simulator binds UART B|clearing a send draft|imports measured VCD|refreshing a stalled update|offline frontend licenses|narrow Chinese BLE|Enter in a will preserves lines|plugin connection sends only valid JSON|statistics drafts|installed package shows its own notice paths|market searches, cites ratings|command editing follows the keyboard|held Enter cannot confirm|send history ignores held Enter|installed license inventory|tray alert requests the native action|returning to settings does not revive|desktop notification self-check|consecutive replay steps complete|broadcast confirms one payload|scheduled send discards late approval|previews recorded TX before|USB DFU confirms a nonuniform|USB DFU cancels on a narrow' \
             --workers=1 --retries=0 --output="$output/keyboard" 2>&1 | tee "$output/keyboard.log"
-          grep -E '^[[:space:]]*54 passed ' "$output/keyboard.log"
-          test "$(find "$output/keyboard" -name 'axe-*.json' | wc -l)" -eq 16
+          grep -E '^[[:space:]]*63 passed ' "$output/keyboard.log"
+          test "$(find "$output/keyboard" -name 'axe-*.json' | wc -l)" -eq 17
       - name: 验证原始数据留存、过期恢复和独立录制
         if: inputs.suite == 'raw-retention'
         shell: bash

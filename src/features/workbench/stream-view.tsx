@@ -1664,6 +1664,8 @@ export function StreamView({
     const target = event.target;
     if (!(target instanceof HTMLElement)) return;
     if (event.key === "Tab") {
+      // Home 等操作已改变位置，scroll 事件可能还没送达。移交焦点前记下实际位置。
+      lastLogTop.current = log.scrollTop;
       if (target !== log || !event.shiftKey)
         movePastPayloads(log, target, event.shiftKey);
       return;

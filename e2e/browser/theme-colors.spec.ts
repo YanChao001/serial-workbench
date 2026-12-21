@@ -163,7 +163,9 @@ test("same-name plugin themes keep the exact selection across reordering and wit
   await expect(option("Use base accent · custom (lab.rose)")).toBeVisible();
   await expect(option("Harbor · teal (lab.bench)")).toBeVisible();
   await expect(option("Harbor · night (lab.other)")).toBeVisible();
+  await expect(option("Use base accent")).toBeFocused();
   await page.keyboard.press("ArrowDown");
+  await expect(option("Harbor · teal (lab.bench)")).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(option(selected)).toBeFocused();
   await expectNoPageOverflow(page);

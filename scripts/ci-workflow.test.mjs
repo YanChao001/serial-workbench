@@ -1950,6 +1950,13 @@ test("connection preflight checks reconnect identity and serializes components o
     "e2e/browser/usb-dfu.spec.ts",
     "e2e/browser/framing-tool.spec.ts",
     "src/features/workbench/framing-action.test.ts",
+    "src/features/workbench/stream-view.test.tsx",
+    "e2e/browser/plugin-view.spec.ts",
+    "e2e/browser/theme-colors.spec.ts",
+    "src/features/workbench/uart-discovery.test.ts",
+    "src/features/plugins/plugin-view-launcher.test.tsx",
+    "src/lib/updates-store.test.ts",
+    "src/components/update-settings.test.tsx",
     "src/features/workbench/framing-tool.test.tsx",
     "src/features/workbench/live-field-alarm.test.tsx",
   ])
@@ -1979,6 +1986,12 @@ test("connection preflight checks reconnect identity and serializes components o
     "keeps focus and the first row visible",
     "offline SDK chart ZIP",
     "offline SDK framing ZIP",
+    "offline SDK BLE ZIP",
+    "offline SDK terminal ZIP",
+    "plugin theme",
+    "desktop startup checks a configured",
+    "removing the last frame parser",
+    "Tab skips receive payloads",
     "Modbus registers watch",
     "live Modbus slave",
     "live RTU slave",
@@ -1996,8 +2009,8 @@ test("connection preflight checks reconnect identity and serializes components o
     "USB DFU cancels on a narrow",
   ])
     assert.ok(step.includes(name), name);
-  assert.ok(step.includes("54 passed "));
-  assert.ok(step.includes("axe-*.json' | wc -l)\" -eq 16"));
+  assert.ok(step.includes("63 passed "));
+  assert.ok(step.includes("axe-*.json' | wc -l)\" -eq 17"));
   assert.ok(step.includes("component_options=(--maxWorkers=2)"));
   assert.match(
     step,
