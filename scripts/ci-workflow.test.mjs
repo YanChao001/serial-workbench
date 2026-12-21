@@ -1970,6 +1970,11 @@ test("connection preflight checks reconnect identity and serializes components o
     "e2e/browser/composer-input.spec.ts",
     "e2e/browser/uart-waveform.spec.ts",
     "e2e/browser/update-notes.spec.ts",
+    "src/providers/unsaved-work.test.tsx",
+    "src/components/bundled-notices.test.tsx",
+    "src/features/workbench/rule-task-observations.test.ts",
+    "src/features/workbench/session-tabs.test.tsx",
+    "e2e/browser/global-send.spec.ts",
     "e2e/browser/frontend-licenses.spec.ts",
     "e2e/browser/command-library.spec.ts",
     "e2e/browser/workbench-tools-layout.spec.ts",
@@ -2037,6 +2042,10 @@ test("connection preflight checks reconnect identity and serializes components o
     "live RTU slave",
     "live ASCII slave",
     "Modbus master timeline",
+    "bundled notices isolate",
+    "background rule on another session",
+    "desktop global send keeps",
+    "two sharing windows retire",
     "rechecks a missed tray alert",
     "returning to cached settings",
     "receiver grants bind the client",
@@ -2049,7 +2058,7 @@ test("connection preflight checks reconnect identity and serializes components o
     "USB DFU cancels on a narrow",
   ])
     assert.ok(step.includes(name), name);
-  assert.ok(step.includes("69 passed "));
+  assert.ok(step.includes("75 passed "));
   assert.ok(step.includes("e2e/browser/lan-access.spec.ts"));
   assert.ok(step.includes("LAN session permissions require a fresh Enter"));
   assert.ok(step.includes("LAN connection accepts Escape"));
@@ -2083,7 +2092,7 @@ test("connection preflight checks reconnect identity and serializes components o
       "connection-presets/access/*.json",
     ),
   );
-  assert.ok(step.includes("axe-*.json' | wc -l)\" -eq 17"));
+  assert.ok(step.includes("axe-*.json' | wc -l)\" -eq 19"));
   assert.ok(step.includes("component_options=(--maxWorkers=2)"));
   assert.match(
     step,
