@@ -81,6 +81,7 @@ async fn exercise_browser(fixture: &Fixture, peer: &Peer, output: &Path) {
         browser_access: BrowserAccessState::Pairing { entry, .. },
     }) = success(
         user.request(RpcRequest::BrowserAccess(BrowserAccessParams::Pair {
+            expected_revision: None,
             assets_dir: assets.to_str().unwrap().into(),
             mode: BrowserAccessMode::Operate,
         }))

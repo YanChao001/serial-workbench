@@ -890,6 +890,7 @@ async fn run(
     }) = success(
         host.control
             .request(RpcRequest::BrowserAccess(BrowserAccessParams::Pair {
+                expected_revision: None,
                 assets_dir: assets.to_str().unwrap().into(),
                 mode: BrowserAccessMode::Operate,
             }))

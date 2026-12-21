@@ -216,6 +216,7 @@ async fn browser_takeover_requires_live_local_approval_for_the_named_actor_and_p
         ..host_target
     };
     let pair = RpcRequest::BrowserAccess(BrowserAccessParams::Pair {
+        expected_revision: None,
         assets_dir: assets.into_os_string().into_string().unwrap(),
         mode: BrowserAccessMode::Operate,
     });
@@ -719,8 +720,17 @@ async fn local_user_control_revokes_browser_access_without_closing_the_serial_se
         session_id: Some(session.session_id),
         session_epoch: Some(session.session_epoch),
     };
+    let status = RpcRequest::BrowserAccess(BrowserAccessParams::Status {});
+    let RpcResult::BrowserAccess(BrowserAccessResult {
+        browser_access: BrowserAccessState::Disabled { revision: initial },
+    }) = success(operator.request(status.clone()).await.unwrap())
+    else {
+        panic!("Expected browser access to be off");
+    };
+    let assets_dir = assets.into_os_string().into_string().unwrap();
     let pair = RpcRequest::BrowserAccess(BrowserAccessParams::Pair {
-        assets_dir: assets.into_os_string().into_string().unwrap(),
+        expected_revision: Some(initial),
+        assets_dir: assets_dir.clone(),
         mode: BrowserAccessMode::ReadOnly,
     });
     assert!(
@@ -732,11 +742,35 @@ async fn local_user_control_revokes_browser_access_without_closing_the_serial_se
             BrowserAccessState::Pairing {
                 entry,
                 mode: BrowserAccessMode::ReadOnly,
+                revision,
             },
     }) = success(operator.request(pair).await.unwrap())
     else {
         panic!("No browser pairing was issued");
     };
+    assert_eq!(revision, initial.checked_next().unwrap());
+    let stale_pair = RpcRequest::BrowserAccess(BrowserAccessParams::Pair {
+        assets_dir,
+        expected_revision: Some(initial),
+        mode: BrowserAccessMode::Operate,
+    });
+    for request in [
+        stale_pair.clone(),
+        RpcRequest::BrowserAccess(BrowserAccessParams::Revoke {
+            expected_revision: Some(initial),
+        }),
+    ] {
+        assert!(
+            matches!(operator.request(request).await.unwrap(), RpcReply::Failure { error, .. }
+            if error.code == "BROWSER_ACCESS_CHANGED")
+        );
+    }
+    assert!(matches!(
+        success(operator.request(status).await.unwrap()),
+        RpcResult::BrowserAccess(BrowserAccessResult {
+            browser_access: BrowserAccessState::Enabled { revision: current, mode: BrowserAccessMode::ReadOnly, url }
+        }) if current == revision && url == entry.url
+    ));
     let mut control = browser_socket(&entry.url, Some(&entry.url)).await.unwrap();
     let IpcMessage::Authenticated {
         raw_attach_token, ..
@@ -869,7 +903,9 @@ async fn local_user_control_revokes_browser_access_without_closing_the_serial_se
         &mut control,
         IpcChannel::Control,
         IpcMessage::Request {
-            request: Box::new(RpcRequest::BrowserAccess(BrowserAccessParams::Revoke {})),
+            request: Box::new(RpcRequest::BrowserAccess(BrowserAccessParams::Revoke {
+                expected_revision: None,
+            })),
         },
     )
     .await;
@@ -877,13 +913,20 @@ async fn local_user_control_revokes_browser_access_without_closing_the_serial_se
         matches!(blocked, IpcMessage::Reply { reply } if matches!(reply.as_ref(),
         RpcReply::Failure { error, .. } if error.code == "PERMISSION_DENIED"))
     );
-    let revoke = RpcRequest::BrowserAccess(BrowserAccessParams::Revoke {});
+    let revoke = RpcRequest::BrowserAccess(BrowserAccessParams::Revoke {
+        expected_revision: Some(revision),
+    });
     assert!(matches!(
         success(operator.request(revoke).await.unwrap()),
         RpcResult::BrowserAccess(BrowserAccessResult {
-            browser_access: BrowserAccessState::Disabled {}
-        })
+            browser_access: BrowserAccessState::Disabled { revision: stopped }
+        }) if stopped == revision.checked_next().unwrap()
     ));
+    // 即使再次回到停用状态，最早的授权也不能重新打开监听。
+    assert!(
+        matches!(operator.request(stale_pair).await.unwrap(), RpcReply::Failure { error, .. }
+        if error.code == "BROWSER_ACCESS_CHANGED")
+    );
     for socket in [&mut control, &mut raw] {
         let ended = timeout(Duration::from_secs(5), socket.next())
             .await

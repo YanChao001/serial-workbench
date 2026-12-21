@@ -389,6 +389,10 @@ jobs:
           cargo test --locked -p serial-workbench-host --test control_state configuration_trial \
             -- --include-ignored --test-threads=1 2>&1 | tee "$output/baud-trial.log"
           grep -F 'test baud_trial::configuration_trial_workbench_recognizes_sync_and_restores ... ok' "$output/baud-trial.log"
+          cargo test --locked -p serial-workbench-host --test browser_pairing \
+            local_user_control_revokes_browser_access_without_closing_the_serial_session \
+            -- --exact --test-threads=1 2>&1 | tee "$output/browser-revision.log"
+          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored;' "$output/browser-revision.log"
           # 使用同一个受控串口，核对输入、解锁、接管与撤销后的真实写入。
           access="$PWD/$output/access"
           if [[ "$RUNNER_OS" == Windows ]]; then access="$(cygpath -am "$access")"; fi
@@ -420,6 +424,8 @@ jobs:
             e2e/browser/browser-access.spec.ts e2e/browser/workbench-startup.spec.ts e2e/browser/connection-sequence.spec.ts \
             e2e/browser/missing-port-guide.spec.ts e2e/browser/connection-notice.spec.ts e2e/browser/workbench-command-search.spec.ts \
             e2e/browser/platform-guidance.spec.ts e2e/browser/troubleshooting.spec.ts --workers=1 --retries=0 --output="$output/browser" 2>&1 | tee "$output/browser.log"
+          grep -F 'a stale browser access window cannot pair' "$output/browser.log"
+          grep -F 'a stale browser access window cannot revoke' "$output/browser.log"
           # 独立筛选关键操作，避免拉入整组大历史与桌面外观用例。
           pnpm test:browser e2e/browser/receive-history.spec.ts e2e/browser/desktop-ui.spec.ts \
             e2e/browser/http-push.spec.ts e2e/browser/plugins.spec.ts \

@@ -1480,6 +1480,8 @@ export const en = {
   "browserAccess.paste":
     "Paste the pairing code in the browser. You can use it once.",
   "browserAccess.open": "Open in browser",
+  "browserAccess.changed":
+    "Browser access changed. Review the current access level before trying again.",
   "browserAccess.assetsUnavailable":
     "Browser workbench files are missing. In a development build, build the frontend and retry.",
   "browserPairing.title": "Connect to Serial Workbench",

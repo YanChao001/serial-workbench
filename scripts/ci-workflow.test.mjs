@@ -2021,6 +2021,16 @@ test("connection preflight checks reconnect identity and serializes components o
   assert.ok(step.includes("LAN connection accepts Escape"));
   assert.ok(step.includes("held send shortcut keeps"));
   assert.ok(step.includes("e2e/browser/browser-access.spec.ts"));
+  assert.ok(
+    step.includes(
+      "local_user_control_revokes_browser_access_without_closing_the_serial_session",
+    ),
+  );
+  assert.ok(
+    step.includes(
+      'test result: ok. 1 passed; 0 failed; 0 ignored;\' "$output/browser-revision.log"',
+    ),
+  );
   assert.ok(step.includes("SWB_TEST_ACCESS_BROWSER_OUTPUT="));
   assert.ok(
     step.includes(

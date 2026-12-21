@@ -308,7 +308,7 @@ pub(super) fn is_urgent(request: &RpcRequest) -> bool {
         return true;
     }
     let action = match request {
-        RpcRequest::BrowserAccess(BrowserAccessParams::Revoke {}) => return true,
+        RpcRequest::BrowserAccess(BrowserAccessParams::Revoke { .. }) => return true,
         RpcRequest::BrowserTakeover(BrowserTakeoverParams::Decide { .. }) => return true,
         RpcRequest::Invoke(call) | RpcRequest::OperationCancel(call) => call.action_id.as_str(),
         RpcRequest::Query(query) | RpcRequest::SubscriptionClose(query) => query.action_id.as_str(),

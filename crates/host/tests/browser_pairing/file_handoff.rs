@@ -127,6 +127,7 @@ async fn browser_file_upload_sends_the_selected_range_once_and_returns_quota_aft
     };
     let pair = || {
         RpcRequest::BrowserAccess(BrowserAccessParams::Pair {
+            expected_revision: None,
             assets_dir: assets.to_str().unwrap().into(),
             mode: BrowserAccessMode::Operate,
         })
@@ -480,12 +481,14 @@ async fn browser_file_upload_sends_the_selected_range_once_and_returns_quota_aft
     assert!(matches!(
         success(
             operator
-                .request(RpcRequest::BrowserAccess(BrowserAccessParams::Revoke {}))
+                .request(RpcRequest::BrowserAccess(BrowserAccessParams::Revoke {
+                    expected_revision: None
+                }))
                 .await
                 .unwrap()
         ),
         RpcResult::BrowserAccess(BrowserAccessResult {
-            browser_access: BrowserAccessState::Disabled {}
+            browser_access: BrowserAccessState::Disabled { .. }
         })
     ));
     let RpcResult::BrowserAccess(BrowserAccessResult {
@@ -516,12 +519,14 @@ async fn browser_file_upload_sends_the_selected_range_once_and_returns_quota_aft
         assert!(matches!(
             success(
                 operator
-                    .request(RpcRequest::BrowserAccess(BrowserAccessParams::Revoke {}))
+                    .request(RpcRequest::BrowserAccess(BrowserAccessParams::Revoke {
+                        expected_revision: None
+                    }))
                     .await
                     .unwrap()
             ),
             RpcResult::BrowserAccess(BrowserAccessResult {
-                browser_access: BrowserAccessState::Disabled {}
+                browser_access: BrowserAccessState::Disabled { .. }
             })
         ));
         let RpcResult::BrowserAccess(BrowserAccessResult {

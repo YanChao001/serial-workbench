@@ -486,8 +486,25 @@ pub enum BrowserAccessParams {
     Pair {
         assets_dir: String,
         mode: BrowserAccessMode,
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "crate::identity::non_null_option"
+        )]
+        #[schemars(with = "U64")]
+        #[specta(type = U64, optional)]
+        expected_revision: Option<U64>,
     },
-    Revoke {},
+    Revoke {
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "crate::identity::non_null_option"
+        )]
+        #[schemars(with = "U64")]
+        #[specta(type = U64, optional)]
+        expected_revision: Option<U64>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
@@ -561,12 +578,16 @@ impl std::fmt::Debug for BrowserEntry {
     deny_unknown_fields
 )]
 pub enum BrowserAccessState {
-    Disabled {},
+    Disabled {
+        revision: U64,
+    },
     Enabled {
+        revision: U64,
         url: String,
         mode: BrowserAccessMode,
     },
     Pairing {
+        revision: U64,
         entry: BrowserEntry,
         mode: BrowserAccessMode,
     },

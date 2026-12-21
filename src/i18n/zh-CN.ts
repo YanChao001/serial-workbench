@@ -1352,6 +1352,7 @@ export const zhCN = {
   "browserAccess.copied": "已复制",
   "browserAccess.paste": "在浏览器中粘贴配对码。配对码只能使用一次。",
   "browserAccess.open": "在浏览器打开",
+  "browserAccess.changed": "浏览器访问已变更，请核对当前权限后再操作。",
   "browserAccess.assetsUnavailable":
     "找不到浏览器所需的文件。开发环境请构建工作台后重试。",
   "browserPairing.title": "连接串口工作台",

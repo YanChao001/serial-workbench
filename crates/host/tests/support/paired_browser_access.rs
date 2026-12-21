@@ -129,11 +129,13 @@ pub(super) async fn exercise(
     };
     assert_eq!(observed, snapshot(f, target).await);
     let before_revoke = counters(f, target, 6).await; // WEB + MCP
-    let revoke = RpcRequest::BrowserAccess(BrowserAccessParams::Revoke {});
+    let revoke = RpcRequest::BrowserAccess(BrowserAccessParams::Revoke {
+        expected_revision: None,
+    });
     assert!(matches!(
         ipc::success(operator.request(revoke).await.unwrap()),
         RpcResult::BrowserAccess(BrowserAccessResult {
-            browser_access: BrowserAccessState::Disabled {}
+            browser_access: BrowserAccessState::Disabled { .. }
         })
     ));
     stage(stages, "browser-revoked").await;

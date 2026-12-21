@@ -348,18 +348,55 @@ export type BreakReceipt_Serialize = {
 export type BrowserAccessMode = "readOnly" | "operate";
 
 export type BrowserAccessParams =
-  | { kind: "status" }
-  | { kind: "pair"; assetsDir: string; mode: BrowserAccessMode }
-  | { kind: "revoke" };
+  BrowserAccessParams_Serialize | BrowserAccessParams_Deserialize;
+
+export type BrowserAccessParams_Deserialize =
+  | ({ kind: "status" } & {
+      assetsDir?: never;
+      expectedRevision?: never;
+      mode?: never;
+    })
+  | {
+      kind: "pair";
+      assetsDir: string;
+      mode: BrowserAccessMode;
+      expectedRevision?: U64;
+    }
+  | ({ kind: "revoke"; expectedRevision?: U64 } & {
+      assetsDir?: never;
+      mode?: never;
+    });
+
+export type BrowserAccessParams_Serialize =
+  | ({ kind: "status" } & {
+      assetsDir?: never;
+      expectedRevision?: never;
+      mode?: never;
+    })
+  | {
+      kind: "pair";
+      assetsDir: string;
+      mode: BrowserAccessMode;
+      expectedRevision?: U64;
+    }
+  | ({ kind: "revoke"; expectedRevision?: U64 } & {
+      assetsDir?: never;
+      mode?: never;
+    });
 
 export type BrowserAccessResult = {
   browserAccess: BrowserAccessState;
 };
 
 export type BrowserAccessState =
-  | { kind: "disabled" }
-  | { kind: "enabled"; url: string; mode: BrowserAccessMode }
-  | { kind: "pairing"; entry: BrowserEntry; mode: BrowserAccessMode };
+  | { kind: "disabled"; revision: U64 }
+  | { kind: "enabled"; revision: U64; url: string; mode: BrowserAccessMode }
+  | {
+      kind: "pairing";
+      revision: U64;
+      entry: BrowserEntry;
+      mode: BrowserAccessMode;
+    };
 
 export type BrowserEntry = {
   url: string;
@@ -6654,7 +6691,7 @@ export type RpcReply_Serialize =
 export type RpcRequest = RpcRequest_Serialize | RpcRequest_Deserialize;
 
 export type RpcRequest_Deserialize =
-  | { method: "browser.access"; params: BrowserAccessParams }
+  | { method: "browser.access"; params: BrowserAccessParams_Deserialize }
   | {
       method: "browser.fileHandoff";
       params: BrowserFileHandoffParams_Deserialize;
@@ -6695,7 +6732,7 @@ export type RpcRequest_Deserialize =
   | { method: "stream.credit"; params: Query_Deserialize };
 
 export type RpcRequest_Serialize =
-  | { method: "browser.access"; params: BrowserAccessParams }
+  | { method: "browser.access"; params: BrowserAccessParams_Serialize }
   | {
       method: "browser.fileHandoff";
       params: BrowserFileHandoffParams_Serialize;

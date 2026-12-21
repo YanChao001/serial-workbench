@@ -12,9 +12,11 @@
 
 **当前复验。** [#1250](https://github.com/YanChao001/serial-workbench/pull/1250) 分平台验证了[配对与写权切换](./acceptance/lan.md#多客户端写入仲裁net-11)。[Linux](https://github.com/YanChao001/serial-workbench/actions/runs/50861625859/job/156984907182)（`7d359df3`）、[Windows](https://github.com/YanChao001/serial-workbench/actions/runs/50866123236)（`674143c5`）、[Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/50867733103) 和 [Intel Mac](https://github.com/YanChao001/serial-workbench/actions/runs/50868029067)（`6fbe7c97`）各通过 590 项组件和 90 项连接测试。交互组依次为 65、68、69、69 项。Windows 本机补验最新 69 项。四个目标的 [68 份无障碍报告](./acceptance/desktop.md#可访问性矩阵ux-14)均未报告违规。
 
+[#1253](https://github.com/YanChao001/serial-workbench/pull/1253) 的[Linux 预检](https://github.com/YanChao001/serial-workbench/actions/runs/50878201449)已验证旧窗口不能覆盖新配对或误撤授权，原会话保持可用。
+
 [Linux 换向预检](https://github.com/YanChao001/serial-workbench/actions/runs/50566838145)通过，LINE-09 已完成软件验收。
 
-**下次联验。** 在同一候选上复验[69 项交互](./testing.md#持续集成)和[安装版配对](./acceptance/release.md#安装版配对)。桌面撤权后确认原会话仍能收发，另一窗口修改权限后旧确认应失效。活动会话推迟安装，重启后复核状态。按[许可清单](./acceptance/release.md#许可清单sec-06)保留同次构建的 `dist/` 和安装包摘要。
+**下次联验。** 在同一候选上复验[69 项交互](./testing.md#持续集成)和[安装版配对](./acceptance/release.md#安装版配对)。用两个原生窗口复核[浏览器访问变更](./acceptance/lan.md#桌面配对与撤权恢复)后旧操作失效、原会话继续收发。活动会话推迟安装，重启后复核状态。按[许可清单](./acceptance/release.md#许可清单sec-06)保留同次构建的 `dist/` 和安装包摘要。
 
 **切换条件。** 入口可用且软件断言通过就关联证据并核对账本。若只剩硬件、驱动、签名或发行环境，记下待验对象和恢复条件，转到下一项可开发功能。正常开发阶段，约七成以上投入用于功能、集成和必要验收。每完成 3–5 项任务核对新增行为、需求状态与阻塞原因。连续多项未推进需求时调整顺序。
 
@@ -43,7 +45,7 @@
 - **插件。** [离线开发目录](../packages/plugin-sdk/README.md#导出离线开发目录)的五个模板、示例与自建共十个包通过[四目标仓库外构建](https://github.com/YanChao001/serial-workbench/actions/runs/50626362680)。[自建分帧器](../packages/plugin-sdk/offline.md#试用自建分帧器)已用离线 ZIP 和受控 TCP 验证工作台选择、跨批解析与切换。按[四类扩展验收](./acceptance/extensions.md#四类扩展验收auto-13)核对安装版桌面及配对浏览器、关页、崩溃、撤权和卸载。
 - **安装预检。** 未签名候选 `b504a10d` 的[四目标安装材料](./acceptance/release.md#许可清单sec-06)与[八项参考测试](./acceptance/extensions.md#四类扩展验收auto-13)已复核。Debian 和两种 Mac 分断网、仅回环两组运行，Windows 只验证允许联网的 NSIS 暂存。下一步用同次构建的安装包、清单摘要和验收目录，在无 WebView2 的全新 Windows 上[断网安装并首次启动](./acceptance/release.md#windows-断网实装)。
 
-下一轮 Debian [离线安装](./acceptance/release.md#安装版配对)核对仅回环的浏览器配对、录制回放和重连。检查安装包、程序、浏览器资源与回执是否来自同一次构建。
+Debian [安装版配对](./acceptance/release.md#安装版配对)需同次构建的安装包、程序、浏览器资源与许可回执。完整安装预检会用临时密钥签署参考插件，待获授权后执行。已有合格材料时可单独在仅回环环境验证配对、录制回放和重连。
 
 **跟进与按需项的下一步**
 

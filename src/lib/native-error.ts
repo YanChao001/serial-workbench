@@ -55,6 +55,7 @@ const ERROR_KEYS: Record<string, MessageKey> = {
   TLS_CLIENT_IDENTITY_UNUSED: "nativeError.tlsClientIdentityUnused",
   HOST_BUSY: "nativeError.hostBusy",
   BROWSER_CONNECTION_CLOSED: "workbench.hostUnavailable",
+  BROWSER_ACCESS_CHANGED: "browserAccess.changed",
   BROWSER_ASSETS_UNAVAILABLE: "browserAccess.assetsUnavailable",
   LAN_BIND_FAILED: "lanAccess.bindFailed",
   LAN_SCOPE_REQUIRED: "lanAccess.scopeRequired",
