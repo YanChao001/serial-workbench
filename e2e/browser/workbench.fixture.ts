@@ -184,6 +184,8 @@ export type WorkbenchFixture = {
   lanTakeovers: { target: Query["target"]; actorId: string }[];
   nextLanControlResult?: LanAccessResult;
   setLanStatus: (status?: LanAccessResult) => void;
+  changeBrowserAccess: (mode: "readOnly" | "operate" | null) => void;
+  browserAccessRevision: () => string;
   removeLanPeer: (hostId: string) => void;
   setLanRecordingAllowed: (allowed: boolean) => void;
   failLanRecording: (reason?: "queue" | "manifest") => void;
@@ -1361,7 +1363,15 @@ export async function seedWorkbenchFixture(
     const catalogListeners = new Set<number>();
     let themes = nodeThemes;
     let failNextThemeQuery = false;
-    let browserAccess: BrowserAccessState = { kind: "disabled" };
+    let browserAccess: BrowserAccessState = { kind: "disabled", revision: "0" };
+    function changeBrowserAccess(mode: "readOnly" | "operate" | null) {
+      const revision = (BigInt(browserAccess.revision) + 1n).toString();
+      browserAccess =
+        mode === null
+          ? { kind: "disabled", revision }
+          : { kind: "enabled", revision, mode, url: "http://127.0.0.1:9240" };
+      return revision;
+    }
     let lanStatusFailed = false;
     let lanAccess: LanAccessResult = {
       localPeer: { hostId: "workbench-gui-host", fingerprint: "a".repeat(64) },
@@ -1661,6 +1671,8 @@ export async function seedWorkbenchFixture(
         lanStatusFailed = !status;
         if (status) lanAccess = status;
       },
+      changeBrowserAccess,
+      browserAccessRevision: () => browserAccess.revision,
       removeLanPeer(hostId) {
         lanAccess = {
           ...lanAccess,
@@ -2729,11 +2741,22 @@ export async function seedWorkbenchFixture(
                   retryable: false,
                 };
               const intent = args.intent as LocalBrowserAccess;
+              if (
+                intent.kind !== "status" &&
+                intent.expectedRevision != null &&
+                intent.expectedRevision !== browserAccess.revision
+              )
+                throw {
+                  code: "BROWSER_ACCESS_CHANGED",
+                  message: "Browser access changed",
+                  retryable: false,
+                };
               if (intent.kind === "pair") {
                 const url = "http://127.0.0.1:9240";
-                browserAccess = { kind: "enabled", url, mode: intent.mode };
+                const revision = changeBrowserAccess(intent.mode);
                 return {
                   kind: "pairing",
+                  revision,
                   mode: intent.mode,
                   entry: {
                     url,
@@ -2742,8 +2765,7 @@ export async function seedWorkbenchFixture(
                   },
                 } satisfies BrowserAccessState;
               }
-              if (intent.kind === "revoke")
-                browserAccess = { kind: "disabled" };
+              if (intent.kind === "revoke") changeBrowserAccess(null);
               return browserAccess;
             }
             case "plugin:clipboard-manager|write_text":

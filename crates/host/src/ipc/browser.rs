@@ -80,18 +80,38 @@ pub(super) async fn manage_access(
     namespace: &Path,
     connection: &ConnectionState,
     running: &mut Option<BrowserTask>,
+    revision: &mut U64,
 ) -> HostResult<BrowserAccessState> {
+    // 在同一个串行命令内核对并修改。即使授权退休失败，监听也可能已停止。
+    let advance = |revision: &mut U64, expected: Option<U64>| -> HostResult<()> {
+        if expected.is_some_and(|value| value != *revision) {
+            return Err(HostError::new(
+                "BROWSER_ACCESS_CHANGED",
+                "Browser access changed",
+            ));
+        }
+        *revision = revision.checked_next()?;
+        Ok(())
+    };
     match params {
         BrowserAccessParams::Status {} => {
             Ok(running.as_ref().filter(|task| !*task.stop.borrow()).map_or(
-                BrowserAccessState::Disabled {},
+                BrowserAccessState::Disabled {
+                    revision: *revision,
+                },
                 |task| BrowserAccessState::Enabled {
+                    revision: *revision,
                     url: task.url.clone(),
                     mode: task.mode,
                 },
             ))
         }
-        BrowserAccessParams::Pair { assets_dir, mode } => {
+        BrowserAccessParams::Pair {
+            assets_dir,
+            mode,
+            expected_revision,
+        } => {
+            advance(revision, expected_revision)?;
             let path = PathBuf::from(assets_dir);
             let auth = connection.auth.clone();
             let (listener, entry) =
@@ -100,11 +120,18 @@ pub(super) async fn manage_access(
             let client_id = entry.client_id.clone();
             blocking(move || auth.set_browser_access(&client_id, Some(mode))).await?;
             *running = Some(listener.start(connection.clone()));
-            Ok(BrowserAccessState::Pairing { entry, mode })
+            Ok(BrowserAccessState::Pairing {
+                entry,
+                mode,
+                revision: *revision,
+            })
         }
-        BrowserAccessParams::Revoke {} => {
+        BrowserAccessParams::Revoke { expected_revision } => {
+            advance(revision, expected_revision)?;
             revoke_access(running, &connection.auth).await?;
-            Ok(BrowserAccessState::Disabled {})
+            Ok(BrowserAccessState::Disabled {
+                revision: *revision,
+            })
         }
     }
 }

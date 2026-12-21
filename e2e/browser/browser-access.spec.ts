@@ -88,6 +88,112 @@ test("desktop settings lets a person pair and revoke browser access", async ({
   await expect(pair).toBeEnabled();
 });
 
+for (const action of ["pair", "revoke"] as const) {
+  test(`a stale browser access window cannot ${action} over a newer listener`, async ({
+    page,
+  }) => {
+    await seedWorkbenchFixture(page, { language: "en" });
+    await page.goto("./#/settings?focus=browserAccess");
+    const configure = page.getByRole("button", {
+      name: "Configure browser access",
+    });
+    await configure.click();
+    const dialog = page.getByRole("dialog", { name: "Browser access" });
+    const mode = dialog.getByRole("combobox");
+    await mode.click();
+    await page.getByRole("option", { name: "View and operate" }).click();
+    await dialog.getByRole("button", { name: "Generate pairing code" }).click();
+    const code = dialog.getByRole("textbox");
+    await expect(code).toBeVisible();
+    if (action === "pair") {
+      await page.keyboard.press("Escape");
+      await configure.click();
+      await expect(mode).toHaveText("View and operate");
+    }
+    const previous = dialog.getByRole("button", {
+      name: action === "pair" ? "Pair again" : "Turn off browser access",
+    });
+    await previous.focus();
+    // 在窗口已经取得焦点后更改权限，提交不能只依赖切回时的查询。
+    await page.evaluate(() =>
+      window.workbenchFixture.changeBrowserAccess("readOnly"),
+    );
+    await previous.press("Enter");
+    await expect(dialog.getByText("Current access: View only")).toBeVisible();
+    await expect(
+      page.getByText(
+        "Browser access changed. Review the current access level before trying again.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expect(mode).toHaveText("View only");
+    await expect(code).toHaveCount(0);
+    await expect(dialog.getByRole("link")).toHaveCount(0);
+    expect(
+      await page.evaluate(() =>
+        window.workbenchFixture.browserAccessRevision(),
+      ),
+    ).toBe("2");
+    await previous.press("Enter");
+    if (action === "pair") {
+      await expect(code).toBeVisible();
+      await expect(dialog.getByText("Current access: View only")).toBeVisible();
+    } else
+      await expect(dialog.getByText("Browser access is off.")).toBeVisible();
+    expect(
+      await page.evaluate(() =>
+        window.workbenchFixture.browserAccessRevision(),
+      ),
+    ).toBe("3");
+  });
+}
+
+test("a replacement with the same URL and mode retires the old pairing code", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { language: "en" });
+  await page.goto("./#/settings?focus=browserAccess");
+  await page.getByRole("button", { name: "Configure browser access" }).click();
+  const dialog = page.getByRole("dialog", { name: "Browser access" });
+  await dialog.getByRole("button", { name: "Generate pairing code" }).click();
+  const code = dialog.getByRole("textbox");
+  await expect(code).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await dialog.getByRole("button", { name: "Copy", exact: true }).focus();
+  await page.evaluate(() =>
+    window.workbenchFixture.changeBrowserAccess("readOnly"),
+  );
+  await dialog
+    .getByRole("button", { name: "Copy", exact: true })
+    .press("Enter");
+  await expect(code).toHaveCount(0);
+  await expect(dialog.getByRole("link")).toHaveCount(0);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.copiedLanInfo),
+  ).toEqual([]);
+  await dialog.getByRole("button", { name: "Pair again" }).click();
+  await expect(code).toBeVisible();
+  const link = dialog.getByRole("link", { name: "Open in browser" });
+  await link.focus();
+  await page.evaluate(() =>
+    window.workbenchFixture.changeBrowserAccess("readOnly"),
+  );
+  await link.press("Enter");
+  await expect(code).toHaveCount(0);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.openedExternalLinks),
+  ).toEqual([]);
+  await dialog.getByRole("button", { name: "Pair again" }).click();
+  await expect(code).toBeVisible();
+  await page.evaluate(() => {
+    window.workbenchFixture.changeBrowserAccess(null);
+    window.dispatchEvent(new Event("focus"));
+  });
+  await expect(dialog.getByText("Browser access is off.")).toBeVisible();
+  await expect(code).toHaveCount(0);
+  await expect(dialog.getByRole("link")).toHaveCount(0);
+});
+
 async function loseAccessReply(
   page: Page,
   failure: "pair" | "revoke",
@@ -128,6 +234,35 @@ async function loseAccessReply(
     { failure, loseStatus },
   );
 }
+
+test("retrying a failed stop preserves browser access replaced in another window", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { language: "zh" });
+  await page.goto("./#/settings?focus=browserAccess");
+  await page.getByRole("button", { name: "配置浏览器访问" }).click();
+  const dialog = page.getByRole("dialog", { name: "浏览器访问", exact: true });
+  await dialog.getByRole("button", { name: "生成配对码" }).click();
+  await expect(dialog.getByRole("textbox")).toBeVisible();
+  await loseAccessReply(page, "revoke", false);
+  const stop = dialog.getByRole("button", { name: "停用浏览器访问" });
+  await stop.click();
+  await expect(dialog.getByText("浏览器访问已关闭。")).toBeVisible();
+  await page.evaluate(() =>
+    window.workbenchFixture.changeBrowserAccess("operate"),
+  );
+  await stop.press("Enter");
+  await expect(dialog.getByText("当前访问权限：查看与操作")).toBeVisible();
+  await expect(
+    page.getByText("浏览器访问已变更，请核对当前权限后再操作。", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(dialog.getByRole("combobox")).toBeFocused();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.browserAccessRevision()),
+  ).toBe("3");
+});
 
 test("retry stays available after the browser listener stops with a revoke error", async ({
   page,

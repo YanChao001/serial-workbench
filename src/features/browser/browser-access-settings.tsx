@@ -1,4 +1,11 @@
-import { useContext, useEffect, useId, useRef, useState } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import type {
   BrowserAccessMode,
   BrowserAccessState,
@@ -26,7 +33,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { copyText } from "@/lib/clipboard";
-import { nativeErrorText } from "@/lib/native-error";
+import { useOpenExternal } from "@/hooks/use-external-links";
+import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
 import { SETTINGS_ICONS } from "@/lib/settings-icons";
 import { hostBrowserAccess, type LocalBrowserAccess } from "@/lib/tauri";
 import { HostContext } from "@/providers/host-context";
@@ -34,7 +42,12 @@ import { useI18n } from "@/providers/i18n";
 
 function withoutCode(access: BrowserAccessState): BrowserAccessState {
   return access.kind === "pairing"
-    ? { kind: "enabled", mode: access.mode, url: access.entry.url }
+    ? {
+        kind: "enabled",
+        revision: access.revision,
+        mode: access.mode,
+        url: access.entry.url,
+      }
     : access;
 }
 
@@ -46,6 +59,7 @@ export function BrowserAccessSettings() {
 function BrowserAccessRow({ generation }: { generation: string | undefined }) {
   const { t } = useI18n();
   const id = useId();
+  const openExternal = useOpenExternal();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<BrowserAccessMode>("readOnly");
   const [access, setAccess] = useState<BrowserAccessState>();
@@ -56,7 +70,7 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
   const running = useRef(false);
   const mounted = useRef(false);
   const visit = useRef<symbol | undefined>(undefined);
-  const copyRequest = useRef(0);
+  const accessRequest = useRef(0);
   const afterAction = useRef<"code" | "mode" | "refresh" | undefined>(
     undefined,
   );
@@ -86,16 +100,50 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
     );
   }
 
-  function recordAccess(next: BrowserAccessState, showCode = false) {
-    setAccess(showCode ? next : withoutCode(next));
-    setMode(next.kind === "disabled" ? "readOnly" : next.mode);
-  }
+  const recordAccess = useCallback(
+    (next: BrowserAccessState, showCode = false) => {
+      setAccess(showCode ? next : withoutCode(next));
+      setMode(next.kind === "disabled" ? "readOnly" : next.mode);
+    },
+    [],
+  );
+
+  // 配对码只属于生成它的监听。相同权限、地址甚至客户端 ID 都可能被新监听复用。
+  const checkCurrent = useCallback(async () => {
+    if (!generation || !access || running.current || !visit.current)
+      return false;
+    const request = accessRequest.current;
+    try {
+      const actual = await hostBrowserAccess(generation, { kind: "status" });
+      if (!mounted.current || request !== accessRequest.current) return false;
+      if (actual.revision === access.revision) return true;
+      recordAccess(actual);
+      setRetryRevoke(false);
+      setError({ code: "BROWSER_ACCESS_CHANGED" });
+    } catch (reason) {
+      if (!mounted.current || request !== accessRequest.current) return false;
+      setAccess(undefined);
+      setError(reason);
+    }
+    accessRequest.current++;
+    setCopied(false);
+    return false;
+  }, [access, generation, recordAccess]);
+
+  useEffect(() => {
+    if (!open || !access) return;
+    const refresh = () => {
+      void checkCurrent();
+    };
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [open, access, checkCurrent]);
 
   async function apply(intent: LocalBrowserAccess, origin?: HTMLButtonElement) {
     if (!generation || running.current) return;
     const owner = visit.current;
     running.current = true;
-    copyRequest.current++;
+    accessRequest.current++;
     setPending(intent.kind);
     if (intent.kind === "revoke") setAccess(undefined);
     setError(null);
@@ -104,6 +152,16 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
     try {
       const next = await hostBrowserAccess(generation, intent);
       if (!mounted.current) return;
+      if (next.kind === "pairing" && visit.current) {
+        const current = await hostBrowserAccess(generation, { kind: "status" });
+        if (!mounted.current) return;
+        if (current.revision !== next.revision) {
+          recordAccess(current);
+          setRetryRevoke(false);
+          setError({ code: "BROWSER_ACCESS_CHANGED" });
+          return;
+        }
+      }
       if (intent.kind !== "status") setRetryRevoke(false);
       const sameVisit = visit.current === owner;
       if (sameVisit && origin && document.activeElement === origin) {
@@ -113,7 +171,9 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
       recordAccess(next, sameVisit && intent.kind === "pair");
     } catch (reason) {
       if (!mounted.current) return;
-      if (intent.kind === "revoke") setRetryRevoke(true);
+      const conflict = nativeErrorCode(reason) === "BROWSER_ACCESS_CHANGED";
+      if (conflict) setRetryRevoke(false);
+      else if (intent.kind === "revoke") setRetryRevoke(true);
       const actual =
         intent.kind === "status"
           ? undefined
@@ -129,6 +189,7 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
       }
       if (visit.current === owner) {
         setError(reason);
+        if (conflict && actual) afterAction.current = "mode";
         if (
           !actual &&
           intent.kind === "pair" &&
@@ -147,7 +208,7 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
 
   function changeOpen(next: boolean) {
     visit.current = next ? Symbol() : undefined;
-    copyRequest.current++;
+    accessRequest.current++;
     afterAction.current = undefined;
     setOpen(next);
     setCopied(false);
@@ -162,15 +223,25 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
 
   async function copyCode(code: string) {
     if (running.current) return;
-    const request = ++copyRequest.current;
+    const request = ++accessRequest.current;
     setCopied(false);
     setError(null);
     try {
+      if (!(await checkCurrent())) return;
       await copyText(code);
-      if (mounted.current && copyRequest.current === request) setCopied(true);
+      if (mounted.current && accessRequest.current === request) setCopied(true);
     } catch (reason) {
-      if (mounted.current && copyRequest.current === request) setError(reason);
+      if (mounted.current && accessRequest.current === request)
+        setError(reason);
     }
+  }
+
+  function openEntry(event: React.MouseEvent<HTMLAnchorElement>) {
+    if (!entry || (event.button !== 0 && event.button !== 1)) return;
+    event.preventDefault();
+    void checkCurrent().then((valid) => {
+      if (valid) openExternal(entry.url);
+    });
   }
 
   function statusText() {
@@ -315,7 +386,13 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
                 aria-disabled={Boolean(pending)}
                 className="aria-disabled:opacity-50"
                 onClick={(event) =>
-                  void apply({ kind: "revoke" }, event.currentTarget)
+                  void apply(
+                    {
+                      kind: "revoke",
+                      expectedRevision: access?.revision ?? null,
+                    },
+                    event.currentTarget,
+                  )
                 }
               >
                 {t(
@@ -326,7 +403,12 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
               </Button>
             )}
             {entry ? (
-              <ExternalLink href={entry.url} className={buttonVariants()}>
+              <ExternalLink
+                href={entry.url}
+                onClick={openEntry}
+                onAuxClick={openEntry}
+                className={buttonVariants()}
+              >
                 {t("browserAccess.open")}
               </ExternalLink>
             ) : access ? (
@@ -334,7 +416,10 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
                 aria-disabled={Boolean(pending)}
                 className="aria-disabled:opacity-50"
                 onClick={(event) =>
-                  void apply({ kind: "pair", mode }, event.currentTarget)
+                  void apply(
+                    { kind: "pair", mode, expectedRevision: access.revision },
+                    event.currentTarget,
+                  )
                 }
               >
                 {t(

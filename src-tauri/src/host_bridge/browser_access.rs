@@ -12,8 +12,13 @@ use tauri::{Manager, path::BaseDirectory};
 )]
 pub(crate) enum LocalBrowserAccess {
     Status {},
-    Pair { mode: BrowserAccessMode },
-    Revoke {},
+    Pair {
+        mode: BrowserAccessMode,
+        expected_revision: U64,
+    },
+    Revoke {
+        expected_revision: Option<U64>,
+    },
 }
 
 impl DesktopHostBridge {
@@ -50,7 +55,10 @@ pub(crate) async fn host_browser_access(
     state.bind_window(&window)?;
     let params = match intent {
         LocalBrowserAccess::Status {} => BrowserAccessParams::Status {},
-        LocalBrowserAccess::Pair { mode } => {
+        LocalBrowserAccess::Pair {
+            mode,
+            expected_revision,
+        } => {
             // The unbundled E2E binary lives under target/e2e/<triple>/debug,
             // outside Tauri's target/<triple>/debug resource layout.
             let assets = if cfg!(all(feature = "e2e", not(windows))) {
@@ -69,9 +77,15 @@ pub(crate) async fn host_browser_access(
                 .into_os_string()
                 .into_string()
                 .map_err(|_| missing_assets())?;
-            BrowserAccessParams::Pair { assets_dir, mode }
+            BrowserAccessParams::Pair {
+                assets_dir,
+                mode,
+                expected_revision: Some(expected_revision),
+            }
         }
-        LocalBrowserAccess::Revoke {} => BrowserAccessParams::Revoke {},
+        LocalBrowserAccess::Revoke { expected_revision } => {
+            BrowserAccessParams::Revoke { expected_revision }
+        }
     };
     state
         .apply_browser_access(window.label(), generation, params)
@@ -132,6 +146,7 @@ mod tests {
                 "main",
                 generation,
                 BrowserAccessParams::Pair {
+                    expected_revision: Some(U64::from(0)),
                     assets_dir: assets.into_os_string().into_string().unwrap(),
                     mode,
                 },
@@ -141,6 +156,7 @@ mod tests {
         let BrowserAccessState::Pairing {
             entry,
             mode: confirmed,
+            revision,
         } = paired
         else {
             panic!("Desktop did not receive a pairing entry");
@@ -152,16 +168,25 @@ mod tests {
                 .await
                 .unwrap(),
             BrowserAccessState::Enabled {
+                revision,
                 url: entry.url,
                 mode
             }
         );
         assert_eq!(
             bridge
-                .apply_browser_access("main", generation, BrowserAccessParams::Revoke {})
+                .apply_browser_access(
+                    "main",
+                    generation,
+                    BrowserAccessParams::Revoke {
+                        expected_revision: Some(revision)
+                    }
+                )
                 .await
                 .unwrap(),
-            BrowserAccessState::Disabled {}
+            BrowserAccessState::Disabled {
+                revision: revision.checked_next().unwrap()
+            }
         );
         assert_eq!(bridge.attach("main").await.unwrap().generation, generation);
         drop(bridge);

@@ -534,6 +534,7 @@ impl HostServer {
         let stop_requested = handler.stop_requested();
         tokio::pin!(stop_requested);
         let connection = self.connection_state(handler.clone());
+        let mut browser_revision = U64::from(0);
         let mut browser = self
             .browser
             .take()
@@ -610,7 +611,7 @@ impl HostServer {
                     let result = if stopping {
                         Err(HostError::new("HOST_UNAVAILABLE", "Host is stopping"))
                     } else {
-                        manage_access(command.params, self._guard.namespace(), &connection, &mut browser)
+                        manage_access(command.params, self._guard.namespace(), &connection, &mut browser, &mut browser_revision)
                             .await
                     };
                     // The explicit local action was accepted and still settles if its waiter closed.

@@ -439,10 +439,12 @@ async fn run_signed_view(reference: &str, package: &str) {
             BrowserAccessState::Pairing {
                 entry,
                 mode: BrowserAccessMode::ReadOnly,
+                ..
             },
     }) = success(
         operator
             .request(RpcRequest::BrowserAccess(BrowserAccessParams::Pair {
+                expected_revision: None,
                 assets_dir: assets.to_str().unwrap().to_owned(),
                 mode: BrowserAccessMode::ReadOnly,
             }))

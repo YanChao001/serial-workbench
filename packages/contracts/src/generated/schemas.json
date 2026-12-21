@@ -19545,6 +19545,9 @@
                 "assetsDir": {
                   "type": "string"
                 },
+                "expectedRevision": {
+                  "$ref": "#/definitions/U64"
+                },
                 "kind": {
                   "const": "pair",
                   "type": "string"
@@ -19559,6 +19562,9 @@
             {
               "additionalProperties": false,
               "properties": {
+                "expectedRevision": {
+                  "$ref": "#/definitions/U64"
+                },
                 "kind": {
                   "const": "revoke",
                   "type": "string"
@@ -22657,6 +22663,9 @@
                 "assetsDir": {
                   "type": "string"
                 },
+                "expectedRevision": {
+                  "$ref": "#/definitions/U64"
+                },
                 "kind": {
                   "const": "pair",
                   "type": "string"
@@ -22671,6 +22680,9 @@
             {
               "additionalProperties": false,
               "properties": {
+                "expectedRevision": {
+                  "$ref": "#/definitions/U64"
+                },
                 "kind": {
                   "const": "revoke",
                   "type": "string"
@@ -22699,9 +22711,12 @@
                 "kind": {
                   "const": "disabled",
                   "type": "string"
+                },
+                "revision": {
+                  "$ref": "#/definitions/U64"
                 }
               },
-              "required": ["kind"],
+              "required": ["kind", "revision"],
               "type": "object"
             },
             {
@@ -22714,11 +22729,14 @@
                 "mode": {
                   "$ref": "#/definitions/BrowserAccessMode"
                 },
+                "revision": {
+                  "$ref": "#/definitions/U64"
+                },
                 "url": {
                   "type": "string"
                 }
               },
-              "required": ["kind", "url", "mode"],
+              "required": ["kind", "revision", "url", "mode"],
               "type": "object"
             },
             {
@@ -22733,9 +22751,12 @@
                 },
                 "mode": {
                   "$ref": "#/definitions/BrowserAccessMode"
+                },
+                "revision": {
+                  "$ref": "#/definitions/U64"
                 }
               },
-              "required": ["kind", "entry", "mode"],
+              "required": ["kind", "revision", "entry", "mode"],
               "type": "object"
             }
           ]
@@ -70810,9 +70831,12 @@
                 "kind": {
                   "const": "disabled",
                   "type": "string"
+                },
+                "revision": {
+                  "$ref": "#/definitions/U64"
                 }
               },
-              "required": ["kind"],
+              "required": ["kind", "revision"],
               "type": "object"
             },
             {
@@ -70825,11 +70849,14 @@
                 "mode": {
                   "$ref": "#/definitions/BrowserAccessMode"
                 },
+                "revision": {
+                  "$ref": "#/definitions/U64"
+                },
                 "url": {
                   "type": "string"
                 }
               },
-              "required": ["kind", "url", "mode"],
+              "required": ["kind", "revision", "url", "mode"],
               "type": "object"
             },
             {
@@ -70844,9 +70871,12 @@
                 },
                 "mode": {
                   "$ref": "#/definitions/BrowserAccessMode"
+                },
+                "revision": {
+                  "$ref": "#/definitions/U64"
                 }
               },
-              "required": ["kind", "entry", "mode"],
+              "required": ["kind", "revision", "entry", "mode"],
               "type": "object"
             }
           ]
@@ -80070,6 +80100,9 @@
                 "assetsDir": {
                   "type": "string"
                 },
+                "expectedRevision": {
+                  "$ref": "#/definitions/U64"
+                },
                 "kind": {
                   "const": "pair",
                   "type": "string"
@@ -80084,6 +80117,9 @@
             {
               "additionalProperties": false,
               "properties": {
+                "expectedRevision": {
+                  "$ref": "#/definitions/U64"
+                },
                 "kind": {
                   "const": "revoke",
                   "type": "string"
@@ -83191,9 +83227,12 @@
                 "kind": {
                   "const": "disabled",
                   "type": "string"
+                },
+                "revision": {
+                  "$ref": "#/definitions/U64"
                 }
               },
-              "required": ["kind"],
+              "required": ["kind", "revision"],
               "type": "object"
             },
             {
@@ -83206,11 +83245,14 @@
                 "mode": {
                   "$ref": "#/definitions/BrowserAccessMode"
                 },
+                "revision": {
+                  "$ref": "#/definitions/U64"
+                },
                 "url": {
                   "type": "string"
                 }
               },
-              "required": ["kind", "url", "mode"],
+              "required": ["kind", "revision", "url", "mode"],
               "type": "object"
             },
             {
@@ -83225,9 +83267,12 @@
                 },
                 "mode": {
                   "$ref": "#/definitions/BrowserAccessMode"
+                },
+                "revision": {
+                  "$ref": "#/definitions/U64"
                 }
               },
-              "required": ["kind", "entry", "mode"],
+              "required": ["kind", "revision", "entry", "mode"],
               "type": "object"
             }
           ]
@@ -102054,6 +102099,9 @@
                 "assetsDir": {
                   "type": "string"
                 },
+                "expectedRevision": {
+                  "$ref": "#/definitions/U64"
+                },
                 "kind": {
                   "const": "pair",
                   "type": "string"
@@ -102068,6 +102116,9 @@
             {
               "additionalProperties": false,
               "properties": {
+                "expectedRevision": {
+                  "$ref": "#/definitions/U64"
+                },
                 "kind": {
                   "const": "revoke",
                   "type": "string"
@@ -102096,9 +102147,12 @@
                 "kind": {
                   "const": "disabled",
                   "type": "string"
+                },
+                "revision": {
+                  "$ref": "#/definitions/U64"
                 }
               },
-              "required": ["kind"],
+              "required": ["kind", "revision"],
               "type": "object"
             },
             {
@@ -102111,11 +102165,14 @@
                 "mode": {
                   "$ref": "#/definitions/BrowserAccessMode"
                 },
+                "revision": {
+                  "$ref": "#/definitions/U64"
+                },
                 "url": {
                   "type": "string"
                 }
               },
-              "required": ["kind", "url", "mode"],
+              "required": ["kind", "revision", "url", "mode"],
               "type": "object"
             },
             {
@@ -102130,9 +102187,12 @@
                 },
                 "mode": {
                   "$ref": "#/definitions/BrowserAccessMode"
+                },
+                "revision": {
+                  "$ref": "#/definitions/U64"
                 }
               },
-              "required": ["kind", "entry", "mode"],
+              "required": ["kind", "revision", "entry", "mode"],
               "type": "object"
             }
           ]

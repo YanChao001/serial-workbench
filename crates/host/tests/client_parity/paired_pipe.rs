@@ -10,6 +10,7 @@ pub(super) async fn check(admin: &HostClient, host: &Target, device: &Target, ro
     }) = success(
         admin
             .request(RpcRequest::BrowserAccess(BrowserAccessParams::Pair {
+                expected_revision: None,
                 assets_dir: assets.to_str().unwrap().into(),
                 mode: BrowserAccessMode::Operate,
             }))

@@ -242,7 +242,9 @@ HTTP 支持目录、状态快照、查询、调用、操作结果与取消。通
 
 本地 IPC 仅当前 OS 用户可访问。Host 同源提供浏览器页面和 API，默认绑定 loopback，并校验 Host header、Origin 与 WebSocket 握手身份。无 Origin 的非浏览器客户端使用独立认证入口。首次配对经本地可信用户入口确认，URL 和日志均禁止携带配对凭据。 [配对验收](../acceptance/lan.md#配对浏览器)
 
-`browser.access` 由 Host 在本机用户控制连接上处理。桌面发送 `status`、`pair` 或 `revoke`。配对提交应用的资源目录及 `readOnly` 或 `operate` 权限，成功回执一次返回配对码。状态查询返回入口及当前权限。撤销确认表示浏览器监听和已附着的控制、Raw 连接都已退出，该身份的授权已退休。配对和撤销保留同一 Host 与串口会话。普通本机客户端、浏览器和 Raw 连接均拒绝该请求。
+`browser.access` 由 Host 在本机用户控制连接上处理。桌面发送 `status`、`pair` 或 `revoke`。配对提交应用的资源目录及 `readOnly` 或 `operate` 权限，成功回执一次返回配对码。状态查询返回入口及当前权限，不返回配对码。撤销确认表示浏览器监听和已附着的控制、Raw 连接都已退出，该身份的授权已退休。配对和撤销保留同一 Host 与串口会话。普通本机客户端、浏览器和 Raw 连接均拒绝该请求。
+
+三种回执都带本次 Host 内的访问修订号 `revision`。桌面配对和已知状态下的停用提交 `expectedRevision`。Host 在同一个串行命令中先核对修订号，不匹配时返回 `BROWSER_ACCESS_CHANGED`，不更改监听。匹配后先推进修订号，因为失败也可能已停止旧监听。状态未知时用户仍能明确停用当前访问。本机用户控制请求省略前置条件表示直接操作当前监听。修订号不能替代连接代次或身份检查。
 
 初次 WebSocket 控制握手使用 `browserPair`，提交 `clientId`、`pairingCode` 和浏览器独立生成的 `reconnectCredential`。Host 消耗配对码并绑定重连凭据的校验值，在 `authenticated` 中只返回 Raw 附着令牌。后续使用 `authenticate` 与该重连凭据，已消耗的配对码不能重连或修改该绑定。本机 IPC 不接受 `browserPair`。
 
