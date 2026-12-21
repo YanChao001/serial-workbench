@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 import { auditAccessibility } from "./accessibility";
@@ -17,6 +17,113 @@ for (const [language, t, button, label] of [
   ["en", en, "Frontend licenses", "Search packages and licenses"],
   ["zh", zhCN, "前端依赖许可", "搜索依赖包和许可证"],
 ] as const) {
+  async function openAbout(page: Page) {
+    await page.setViewportSize({ width: 390, height: 640 });
+    await seedBrowserSettings(page, { language });
+    await page.goto("./#/");
+    await expect(page.locator("textarea.workbench-draft")).toBeEditable();
+    await page.keyboard.press("Control+k");
+    const palette = page.getByRole("dialog", { name: t["commands.title"] });
+    const input = palette.getByRole("combobox");
+    await expect(input).toBeFocused();
+    await input.fill(t["title.about"]);
+    await expect(
+      palette.getByRole("option", { name: t["title.about"], exact: true }),
+    ).toHaveAttribute("aria-selected", "true");
+    await input.press("Enter");
+    return page.getByRole("dialog", { name: t["title.about"] });
+  }
+
+  test(`bundled notices isolate missing and changed files and export from memory (${language})`, async ({
+    page,
+    context,
+    baseURL,
+  }, info) => {
+    if (!baseURL) throw new Error("Missing browser preview base URL");
+    const notice = new URL("./NOTICE", baseURL);
+    const license = new URL("./LICENSE", baseURL);
+    const external: string[] = [];
+    let requests = 0;
+    let damaged = true;
+    let offline = false;
+    await context.route("**/*", (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin !== notice.origin) {
+        external.push(url.origin);
+        return route.abort();
+      }
+      if (offline) return route.abort();
+      if (url.href === notice.href) {
+        requests++;
+        if (damaged) return route.fulfill({ body: "replacement text" });
+      }
+      if (damaged && url.href === license.href)
+        return route.fulfill({ status: 404 });
+      return route.continue();
+    });
+    const about = await openAbout(page);
+    const section = about.getByRole("region", { name: t["licenses.notices"] });
+    const open = section.getByRole("button", { name: t["licenses.notices"] });
+    await expect(open).toBeVisible();
+    expect(requests).toBe(0);
+    await open.press("Enter");
+    const rows = section.locator("details");
+    await expect(rows).toHaveCount(8);
+    await expect(
+      section.getByText(t["licenses.verified"], { exact: true }),
+    ).toHaveCount(6);
+    const changed = rows.filter({
+      has: page.locator("summary").getByText("NOTICE", { exact: true }),
+    });
+    await expect(changed.locator("summary")).toContainText(
+      t["licenses.changed"],
+    );
+    await expect(rows.first().locator("summary")).toContainText(
+      t["licenses.missing"],
+    );
+    await changed.locator("summary").press("Enter");
+    await expect(changed.locator("code")).toHaveCount(2);
+    await expect(changed.getByRole("button")).toHaveCount(0);
+    await expect(section.getByText("replacement text")).toHaveCount(0);
+    const retry = section.getByRole("button", { name: t["licenses.recheck"] });
+    damaged = false;
+    await retry.press("Enter");
+    await expect(
+      section.getByText(t["licenses.verified"], { exact: true }),
+    ).toHaveCount(8);
+    await expect(retry).toBeFocused();
+    offline = true;
+    const original = readFileSync(new URL("../../NOTICE", import.meta.url));
+    await changed.locator("summary").press("Enter");
+    await expect(changed.locator("code")).toHaveText(
+      createHash("sha256").update(original).digest("hex"),
+    );
+    const save = changed.getByRole("button", {
+      name: t["licenses.exportNotice"],
+    });
+    await save.scrollIntoViewIfNeeded();
+    await expect(changed.locator("pre")).toHaveText(original.toString("utf8"));
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      save.press("Enter"),
+    ]);
+    expect(download.suggestedFilename()).toBe("NOTICE.txt");
+    const file = await download.path();
+    if (!file) throw new Error("Missing exported notice");
+    expect(readFileSync(file)).toEqual(original);
+    expect(
+      await about.evaluate((dialog) => dialog.scrollWidth - dialog.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    await auditAccessibility(page, info, "bundled-notices");
+    await page.screenshot({
+      path: info.outputPath(`bundled-notices-${language}.png`),
+    });
+    await save.press("Escape");
+    await expect(about).toBeHidden();
+    expect(requests).toBe(2);
+    expect(external).toEqual([]);
+  });
+
   test(`offline frontend licenses load on demand and open by keyboard (${language})`, async ({
     page,
     context,
@@ -45,20 +152,7 @@ for (const [language, t, button, label] of [
       if (offline) return route.abort();
       return route.continue();
     });
-    await page.setViewportSize({ width: 390, height: 640 });
-    await seedBrowserSettings(page, { language });
-    await page.goto("./#/");
-    await expect(page.locator("textarea.workbench-draft")).toBeEditable();
-    await page.keyboard.press("Control+k");
-    const palette = page.getByRole("dialog", { name: t["commands.title"] });
-    const input = palette.getByRole("combobox");
-    await expect(input).toBeFocused();
-    await input.fill(t["title.about"]);
-    await expect(
-      palette.getByRole("option", { name: t["title.about"], exact: true }),
-    ).toHaveAttribute("aria-selected", "true");
-    await input.press("Enter");
-    const about = page.getByRole("dialog", { name: t["title.about"] });
+    const about = await openAbout(page);
     const show = about.getByRole("button", { name: button, exact: true });
     await expect(show).toBeVisible();
     expect(requests).toBe(0);

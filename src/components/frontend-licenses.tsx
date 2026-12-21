@@ -3,7 +3,7 @@ import { ChevronRightIcon, FileTextIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/providers/i18n";
-import { sha256Hex } from "@/lib/sha256";
+import { readLicenseDocument } from "@/lib/license-document";
 import { LicenseExportButton } from "./license-export-button";
 import { isRecord } from "@/lib/settings-model";
 
@@ -25,18 +25,10 @@ function validLicense(entry: unknown): entry is License {
 }
 
 async function readLicenses(signal: AbortSignal) {
-  // 只读取同一构建产物中的固定资源，保留 HashRouter 的部署子路径。
-  const response = await fetch("./third-party/frontend-licenses.json", {
+  const { content, digest } = await readLicenseDocument(
+    "third-party/frontend-licenses.json",
     signal,
-    redirect: "error",
-    credentials: "omit",
-  });
-  if (!response.ok) throw new Error();
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  const content = new TextDecoder("utf-8", {
-    fatal: true,
-    ignoreBOM: true,
-  }).decode(bytes);
+  );
   const entries: unknown = JSON.parse(content);
   if (
     !Array.isArray(entries) ||
@@ -47,7 +39,6 @@ async function readLicenses(signal: AbortSignal) {
   )
     throw new Error();
   // 排序仅用于浏览。导出与摘要共用随包文件，保留原顺序和空白。
-  const digest = await sha256Hex(bytes).catch(() => null);
   return {
     content,
     digest,
