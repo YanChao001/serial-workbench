@@ -45,6 +45,8 @@ type UpdateNotesFixture = {
   updateSnapshotReads: number;
   failSnapshotReads: number;
   checkCalls: number;
+  holdCheck?: boolean;
+  finishCheck?: () => void;
   finishSettingsSave?: (ok: boolean) => void;
   installCalls: number;
   recoveryCalls: number;
@@ -548,6 +550,20 @@ async function seedUpdateFixture(
                 return updateSnapshot;
               case "check_for_update":
                 fixture.checkCalls++;
+                if (fixture.holdCheck) {
+                  await new Promise<void>((resolve) => {
+                    fixture.finishCheck = resolve;
+                  });
+                  delete fixture.finishCheck;
+                }
+                if (coldStart && fixture.checkCalls > 1)
+                  fixture.updateProgress(
+                    {
+                      ...updateSnapshot,
+                      operationId: updateSnapshot.operationId + 1,
+                    },
+                    false,
+                  );
                 return updateSnapshot.status;
               case "download_and_install_update":
                 if (args.operationId !== updateSnapshot?.operationId)
@@ -747,21 +763,65 @@ for (const preference of ["fresh", "opted-in"] as const) {
     expect(await page.evaluate(() => document.hidden)).toBe(false);
     const checks = () =>
       page.evaluate(() => window.updateNotesFixture.checkCalls);
+    if (preference === "opted-in") await automatic.focus();
     await page.clock.runFor(3500);
     if (preference === "opted-in") {
       await expect.poll(checks).toBe(1);
       await page.clock.runFor(3500);
       expect(await checks()).toBe(1);
+      await expect(automatic).toBeFocused();
       return;
     }
     expect(await checks()).toBe(0);
-    await updates
-      .getByRole("button", { name: en["updates.check"], exact: true })
-      .click();
-    await expect(
-      updates.getByText(en["updates.available"].replace("{version}", "2.0.0")),
-    ).toBeVisible();
-    expect(await checks()).toBe(1);
+    const check = updates.getByRole("button", {
+      name: en["updates.check"],
+      exact: true,
+    });
+    const snapshotReads = () =>
+      page.evaluate(() => window.updateNotesFixture.updateSnapshotReads);
+    const before = await snapshotReads();
+    await page.evaluate(() => {
+      window.updateNotesFixture.holdCheck = true;
+    });
+    await check.focus();
+    try {
+      await page.keyboard.down("Enter");
+      const checking = updates.getByText(en["updates.checking"], {
+        exact: true,
+      });
+      await expect(checking).toBeVisible();
+      await expect
+        .poll(() =>
+          page.evaluate(() => !!window.updateNotesFixture.finishCheck),
+        )
+        .toBe(true);
+      await page.keyboard.down("Enter");
+      expect(await snapshotReads()).toBe(before);
+      await expect(checking).toBeFocused();
+      await page.evaluate(() => {
+        window.updateNotesFixture.holdCheck = false;
+        window.updateNotesFixture.finishCheck?.();
+      });
+      const result = updates.getByText(
+        en["updates.available"].replace("{version}", "2.0.0"),
+      );
+      await expect(result).toBeFocused();
+      await page.keyboard.down("Enter");
+      expect(await checks()).toBe(1);
+      expect(await snapshotReads()).toBe(before);
+    } finally {
+      await page.keyboard.up("Enter");
+    }
+    await check.focus();
+    try {
+      await page.keyboard.down("Enter");
+      await expect.poll(checks).toBe(2);
+      await expect(check).toBeVisible();
+      await page.keyboard.down("Enter");
+      expect(await checks()).toBe(2);
+    } finally {
+      await page.keyboard.up("Enter");
+    }
     await expect(automatic).not.toBeChecked();
   });
 }
