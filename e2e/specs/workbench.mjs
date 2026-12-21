@@ -594,6 +594,11 @@ export function workbenchChecks() {
         (await status.getText()).trim(),
       ),
     );
+    if (process.env.STARTER_E2E_VIRTUAL_ONLY === "1")
+      assert.match(
+        (await status.getText()).trim(),
+        /^No serial ports found\.(?: |$)/,
+      );
     await checkNoSessions();
     await browser.keys(Key.Escape);
     await $("[role=dialog]").waitForExist({ reverse: true });
@@ -753,6 +758,17 @@ export function workbenchChecks() {
         await $(
           activeTab + " [data-session-state='connected']",
         ).waitForDisplayed();
+        await browser.waitUntil(
+          () =>
+            browser.execute(
+              (selector) => document.activeElement?.matches(selector) === true,
+              activeTab,
+            ),
+          {
+            timeoutMsg:
+              "The selected session tab did not receive keyboard focus",
+          },
+        );
       } catch (error) {
         const state = await browser.execute((selector) => {
           const tab = document.querySelector(selector);
@@ -760,6 +776,7 @@ export function workbenchChecks() {
             route: location.hash.split("?")[0],
             focused: document.hasFocus(),
             selected: !!tab,
+            tabFocused: document.activeElement === tab,
             connection: tab
               ?.querySelector("[data-session-state]")
               ?.getAttribute("data-session-state"),

@@ -139,6 +139,7 @@ on:
           - macos-input
           - wayland-global-send
           - linux-terminal
+          - windows-virtual
         required: true
       native_preflight_chart:
         description: 原生预检只运行签名图表和实际窗口场景
@@ -1185,7 +1186,7 @@ jobs:
       conflicting_preflight: ${{ inputs.native_preflight }}
 
   native-preflight:
-    if: inputs.native_preflight && !inputs.runtime_preflight && !inputs.paired_workbench && inputs.native_preflight_target != 'macos-input' && inputs.native_preflight_target != 'wayland-global-send' && inputs.native_preflight_target != 'linux-terminal'
+    if: inputs.native_preflight && !inputs.runtime_preflight && !inputs.paired_workbench && inputs.native_preflight_target != 'macos-input' && inputs.native_preflight_target != 'wayland-global-send' && inputs.native_preflight_target != 'linux-terminal' && inputs.native_preflight_target != 'windows-virtual'
     name: 原生全场景预检（${{ matrix.target }}）
     strategy:
       fail-fast: false
@@ -1209,6 +1210,54 @@ jobs:
       device_tls_only: ${{ inputs.native_preflight_target == 'device-tls' }}
       device_files: ${{ inputs.device_files_e2e }}
       session_crash: ${{ inputs.desktop_e2e && (inputs.native_preflight_target == 'x86_64-unknown-linux-gnu' || (!inputs.native_preflight_chart && contains(fromJSON('["aarch64-apple-darwin","x86_64-apple-darwin","macos","windows-and-macos"]'), inputs.native_preflight_target)) || (inputs.native_preflight_target == 'x86_64-pc-windows-msvc' && inputs.device_tls_e2e)) }}
+
+  windows-virtual-preflight:
+    if: inputs.native_preflight && !inputs.runtime_preflight && !inputs.paired_workbench && inputs.native_preflight_target == 'windows-virtual'
+    name: Windows 虚拟设备与原生窗口
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: 准备隔离桌面键盘助手
+        shell: powershell
+        timeout-minutes: 2
+        run: ./scripts/ci-windows-input.ps1
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            packages/*/package.json
+
+      - name: 安装依赖与 Rust 工具链
+        run: |
+          pnpm install --frozen-lockfile
+          rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: . -> src-tauri/target/e2e
+          key: e2e-x86_64-pc-windows-msvc
+          # 保留已成功编译的依赖缓存，桌面断言失败后仍可复用。
+          cache-on-failure: true
+
+      - name: 构建仅使用虚拟设备的桌面应用
+        run: pnpm e2e:build --virtual-only
+      - name: 验证空系统端口目录、跨窗焦点与重启恢复
+        run: pnpm test:e2e --interactive --skip-build --virtual-only
+      - name: 保留同一候选的构建收据、截图和日志
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-virtual-desktop
+          path: |
+            src-tauri/target/e2e/build.json
+            artifacts/e2e
+          if-no-files-found: warn
 
   macos-input-preflight:
     if: inputs.native_preflight && !inputs.runtime_preflight && !inputs.paired_workbench && inputs.native_preflight_target == 'macos-input'
@@ -1412,6 +1461,7 @@ jobs:
         desktop-e2e,
         matlab-mdf4,
         native-preflight,
+        windows-virtual-preflight,
         macos-input-preflight,
         wayland-global-send-preflight,
       ]
@@ -1459,6 +1509,7 @@ jobs:
         env:
           NATIVE_PREFLIGHT_RESULT: >-
             ${{ inputs.native_preflight_target == 'linux-desktop' && format('{0},{1}', needs.native-preflight.result, needs.wayland-global-send-preflight.result)
+            || inputs.native_preflight_target == 'windows-virtual' && needs.windows-virtual-preflight.result
             || inputs.native_preflight_target == 'macos-input' && needs.macos-input-preflight.result
             || inputs.native_preflight_target == 'wayland-global-send' && needs.wayland-global-send-preflight.result
             || inputs.native_preflight_target == 'linux-terminal' && needs.browser-smoke.result

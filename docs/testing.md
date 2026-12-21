@@ -64,7 +64,7 @@ pnpm test:ui
 
 ## 桌面边界
 
-Windows x64 在没有接线或不应访问现有端口时，可用 `pnpm e2e:build --virtual-only` 构建。安排好前台时段后运行 `pnpm test:e2e --interactive --skip-build --virtual-only`，核对初次启动、持久化和居中三组真实窗口场景。此模式使用随包 Node 和空系统端口目录，不与其他专项混用。常规验收重新构建相应的测试程序。Windows 无驱动时先用[私有管道和虚拟窗口](./acceptance/connections.md#虚拟串口对conn-11)，Linux 和 macOS 使用系统 PTY。负载计时先单独运行，并发压力另记。
+Windows x64 不接线或需隔离系统端口时，优先选[托管预检](#原生预检)的 `windows-virtual`。在独立测试机上也可用 `pnpm e2e:build --virtual-only` 构建。安排好前台时段后运行 `pnpm test:e2e --interactive --skip-build --virtual-only`，核对初次启动、持久化和居中三组真实窗口场景。此模式使用随包 Node 和空系统端口目录，不与其他专项混用。常规验收重新构建相应的测试程序。Windows 无驱动时先用[私有管道和虚拟窗口](./acceptance/connections.md#虚拟串口对conn-11)，Linux 和 macOS 使用系统 PTY。负载计时先单独运行，并发压力另记。
 
 真实应用窗口、测试 exe、原生截图和交互式安装器测试仅在独立 CI、虚拟机或用户安排的前台时段运行。隐藏子进程控制台不能阻止 GUI 抢占焦点。`pnpm e2e:build` 只构建测试程序。`pnpm test:installer` 默认跳过需启动原生安装器的用例。Windows 上备齐所需工具后，按同一前台边界运行 `pnpm test:installer --interactive`。[安装器测试](../scripts/installer-layout.test.mjs)
 
@@ -144,6 +144,7 @@ Linux 托管桌面首次运行保留运行器的 Ubuntu 镜像顺序，重跑时
 
 | 预检目标                                                                    | 复验范围与附加条件                                                                                                                                                 |
 | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `windows-virtual`                                                           | Windows x64 用 `--virtual-only` 验证空系统端口目录、Virtual Echo、跨窗焦点、重启恢复及居中。收据见 `windows-virtual-desktop`。不含签名、驱动和文件拖放。           |
 | `linux-terminal`                                                            | Ubuntu 22.04 上用无头 Chromium 验证 [Vim、htop、menuconfig 和独立回放](./acceptance/display.md#全屏与尺寸回放term-02)，不启动桌面矩阵。                            |
 | `linux-desktop`                                                             | Ubuntu 22.04 X11 与 Ubuntu 26.04 KDE Wayland v1/v2。                                                                                                               |
 | `file-drop`                                                                 | 四目标真实系统文件拖放和命令槽，X11 使用 2 倍缩放。 [文件拖放](./acceptance/transfer.md#文件拖放发送io-18)                                                         |
