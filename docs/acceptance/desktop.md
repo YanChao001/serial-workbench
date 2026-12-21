@@ -8,7 +8,7 @@
 
 ## 可访问性矩阵（UX-14）
 
-[四目标预检 `9eb96abd`](https://github.com/YanChao001/serial-workbench/actions/runs/50643722575)已逐包核对 `source.txt` 和 `keyboard/**/axe-*.json`。Windows x64、Linux x64、macOS Apple Silicon 和 Intel 各 16 份，覆盖 BLE 发现失败与重连、TCP 重连、接收搜索、停止等待、更新刷新、离线许可及插件管理。按[自动检查配置](../../e2e/browser/accessibility.ts)运行的 WCAG 2.0 和 2.1 A、AA 规则均返回空违规列表。原生读屏、系统缩放和实际焦点按下表另验。
+[四目标预检 `1754b223`](https://github.com/YanChao001/serial-workbench/actions/runs/50814791239)已逐包核对 `source.txt`、三份测试日志和 `keyboard/**/axe-*.json`。Windows x64、Linux x64、macOS Apple Silicon 和 Intel 各 16 份，覆盖 BLE 发现失败与重连、TCP 重连、接收搜索、停止等待、更新刷新、离线许可及插件管理。按[自动检查配置](../../e2e/browser/accessibility.ts)运行的 WCAG 2.0 和 2.1 A、AA 规则均返回空违规列表。原生读屏、系统缩放和实际焦点按下表另验。
 
 对工作台、内置工具和市场插件分别核对下表。按 Windows、Linux、两种架构 macOS 和配对浏览器记录候选、环境、场景、结果及证据，复用对应功能的验收记录。
 
