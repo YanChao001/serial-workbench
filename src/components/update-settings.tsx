@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import { notifyMessage } from "@/lib/notifications";
 
 import { DownloadIcon, RotateCcwIcon, ExternalLinkIcon } from "lucide-react";
@@ -241,6 +242,7 @@ export function UpdateSettings() {
                     variant="outline"
                     aria-busy={refreshPending}
                     disabled={refreshPending}
+                    onKeyDown={guardActionEnter}
                     onClick={() => void refresh()}
                   >
                     {t("updates.refreshStatus")}
@@ -252,11 +254,12 @@ export function UpdateSettings() {
                         ? "outline"
                         : "default"
                     }
+                    onKeyDown={guardActionEnter}
                     onClick={() => {
-                      if (native) {
-                        setEngaged(true);
-                        void checkUpdates();
-                      }
+                      if (!native) return;
+                      updateStatus.current?.focus();
+                      setEngaged(true);
+                      void checkUpdates();
                     }}
                     disabled={!native || busy || phase === "installed"}
                     data-testid="check-updates"
