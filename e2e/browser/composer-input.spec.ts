@@ -123,10 +123,11 @@ for (const [platform, modifier] of [
         name: "Send draft",
         exact: true,
       });
-      await draft.fill("AT+KEEP");
       await expect(
         send.getByRole("button", { name: "Send", exact: true }),
       ).toHaveAccessibleDescription("Read only");
+      await draft.fill("AT+KEEP");
+      await expect(draft).toHaveValue("AT+KEEP");
       await draft.selectText();
       expect(
         (await draft.getAttribute("aria-keyshortcuts"))?.split(" "),

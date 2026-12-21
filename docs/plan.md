@@ -14,7 +14,7 @@
 
 [Linux 换向预检](https://github.com/YanChao001/serial-workbench/actions/runs/50566838145)通过，LINE-09 已完成软件验收。
 
-**下次联验。** `1718abfe` 的[安装版配对](./acceptance/release.md#安装版配对)通过。[四目标交互](https://github.com/YanChao001/serial-workbench/actions/runs/50895338893)各通过 94 项连接与配对。Apple Silicon 的发送草稿在会话切换时为空，先排查输入归属再复验 69 项交互。用两个原生窗口复核[浏览器访问变更](./acceptance/lan.md#桌面配对与撤权恢复)和局域网共享变更，确认旧草稿失效、原会话继续收发。活动会话推迟安装，重启后复核状态。按[许可清单](./acceptance/release.md#许可清单sec-06)保留同次构建的 `dist/` 和安装包摘要。
+**下次联验。** 用两个原生窗口复核局域网共享变更，确认旧草稿不能恢复已撤权限或解除新配对，原会话仍可收发。活动会话推迟安装，重启后复核状态。按[许可清单](./acceptance/release.md#许可清单sec-06)保留同次构建的 `dist/` 和安装包摘要。
 
 **切换条件。** 入口可用且软件断言通过就关联证据并核对账本。若只剩硬件、驱动、签名或发行环境，记下待验对象和恢复条件，转到下一项可开发功能。正常开发阶段，约七成以上投入用于功能、集成和必要验收。每完成 3–5 项任务核对新增行为、需求状态与阻塞原因。连续多项未推进需求时调整顺序。
 
@@ -30,7 +30,7 @@
 
 按[需求分级](./requirements.md#归属与阶段)选取尚未通过的基座能力。已有证据见[软件验收进展](#软件验收进展)。环境不具备时跳到下一个能独立验证的操作，保留原验收条件。
 
-1. **先做键盘与窗口操作。** UX-02、UX-04、UX-10、UX-14 共用[可访问性矩阵](./acceptance/desktop.md#可访问性矩阵ux-14)。先复验配对浏览器打开终端和图表时，焦点进入插件后能否用 Esc 关闭当前视图、返回入口并保留源会话与草稿。独立桌面补原生读屏、输入法、异缩放拖动与拔屏恢复。
+1. **先做键盘与窗口操作。** UX-02、UX-04、UX-10、UX-14 共用[可访问性矩阵](./acceptance/desktop.md#可访问性矩阵ux-14)。配对浏览器的 Esc 退出已通过受控隔离帧回归，获签名授权后用终端和图表实包复核焦点返回、原会话和草稿。独立桌面补原生读屏、输入法、异缩放拖动与拔屏恢复。
 2. **按同一候选验安装和插件。** AUTO-13 与 SEC-01、SEC-04、SEC-06、SEC-11 共用[安装材料](./acceptance/release.md#安装材料与构建来源)。先核对依赖和许可，再验离线启动、四类扩展、在途任务推迟更新、整套升级与失败恢复。
 3. **先短测，再做长稳。** PERF-08 按[长稳证据](./acceptance/host.md#长稳证据perf-08)检查采样和资源回收。候选固定后，在三平台跑满 72 小时。
 4. **跟进和按需项按条件穿插。** 下表列出各项缺口。设备、样本或授权就绪时再接入相应后端，复用[既有能力](#后续功能依赖)。
@@ -39,11 +39,12 @@
 
 **先做项的验收依据**
 
-- **界面。** [四目标原生窗口](https://github.com/YanChao001/serial-workbench/actions/runs/50571014516)已复验主次窗口往返与复用。[跨屏尺寸恢复](./acceptance/desktop.md#跨屏窗口尺寸ux-04)和后台窗口暂停读屏公告已有模拟验证。[Windows 虚拟桌面](./acceptance/connections.md#虚拟串口对conn-11)已复验跨窗焦点和重启恢复。[连接栏误操作](https://github.com/YanChao001/serial-workbench/pull/1259)单独用无头键盘回归。
+- **界面。** [四目标原生窗口](https://github.com/YanChao001/serial-workbench/actions/runs/50571014516)已复验主次窗口往返与复用。[跨屏尺寸恢复](./acceptance/desktop.md#跨屏窗口尺寸ux-04)和后台窗口暂停读屏公告已有模拟验证。[Windows 虚拟桌面](./acceptance/connections.md#虚拟串口对conn-11)已复验跨窗焦点和重启恢复。[Windows 双窗口](https://github.com/YanChao001/serial-workbench/actions/runs/50906480515)在 `bcb5be99` 复验[浏览器访问变更](./acceptance/lan.md#桌面配对与撤权恢复)、旧码清除与原会话保持。
+- **键盘。** [四目标预检](https://github.com/YanChao001/serial-workbench/actions/runs/50895338893)中，Windows、Linux、Intel Mac 在 `1718abfe` 通过 94 项连接与配对、69 项交互。修复首次连接草稿交接并等关闭按钮可用后，[Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/50907253368)在 `3b3fe49a` 通过同组用例。[日历任务](./acceptance/automation.md#日历定时任务auto-08)另验按住 Enter 移动焦点时不武装、不停止。
 - **插件。** [离线开发目录](../packages/plugin-sdk/README.md#导出离线开发目录)的五个模板、示例与自建共十个包通过[四目标仓库外构建](https://github.com/YanChao001/serial-workbench/actions/runs/50626362680)。[自建分帧器](../packages/plugin-sdk/offline.md#试用自建分帧器)已用离线 ZIP 和受控 TCP 验证工作台选择、跨批解析与切换。按[四类扩展验收](./acceptance/extensions.md#四类扩展验收auto-13)核对安装版桌面及配对浏览器、关页、崩溃、撤权和卸载。
 - **安装预检。** 未签名候选 `b504a10d` 的[四目标安装材料](./acceptance/release.md#许可清单sec-06)与[八项参考测试](./acceptance/extensions.md#四类扩展验收auto-13)已复核。Debian 和两种 Mac 分断网、仅回环两组运行，Windows 只验证允许联网的 NSIS 暂存。下一步用同次构建的安装包、清单摘要和验收目录，在无 WebView2 的全新 Windows 上[断网安装并首次启动](./acceptance/release.md#windows-断网实装)。
 
-Debian [安装版配对](./acceptance/release.md#安装版配对)已验证断网安装、材料一致性、仅回环配对、录制回放和重连。接着验证 macOS 从 DMG 复制和 Windows NSIS 暂存后的配对。完整预检中的参考插件签名另待授权。
+Debian [安装版配对](./acceptance/release.md#安装版配对)已验证断网安装、材料一致性、仅回环配对、录制回放和重连。macOS 的 DMG 副本和 Windows 的 NSIS 暂存目录已接入配对检查。获签名授权后执行完整预检，Windows 断网实装单独记录。
 
 **跟进与按需项的下一步**
 
