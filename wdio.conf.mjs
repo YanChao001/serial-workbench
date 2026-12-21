@@ -1,5 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
+import { hidePairingCodes } from "./e2e/browser-takeover-locators.ts";
 
 const phase = process.env.STARTER_E2E_PHASE;
 const directoriesByPhase = {
@@ -113,14 +114,7 @@ export const config = {
   async afterTest(test, _context, { passed }) {
     if (!passed) {
       const { browser } = await import("@wdio/globals");
-      if (phase === "browser-takeover") {
-        await browser.execute(() => {
-          const field = globalThis.document.querySelector(
-            "#desktop-browser-code",
-          );
-          if (field) field.value = "";
-        });
-      }
+      await browser.execute(hidePairingCodes);
       await browser.saveScreenshot(
         join(outputDir, `${test.title.replace(/[^a-z0-9]+/gi, "-")}.png`),
       );

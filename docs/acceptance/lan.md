@@ -173,6 +173,8 @@ pnpm exec esbuild packages/plugin-sdk/examples/reference-chart/view.ts --bundle 
 
 查看 `connection-presets/browser-revision.log`。Host 端用 `browser_pairing` 中的 `local_user_control_revokes_browser_access_without_closing_the_serial_session` 检查旧请求冲突、只读配对码仍可使用、有效撤权后原会话仍可发送，以及停用后旧请求不能再次打开监听。
 
+在 Windows 虚拟设备预检中，主窗口生成「查看与操作」配对码，副窗口改成「仅查看」并重新配对。主窗口获焦后确认旧码和链接消失，再停用访问。副窗口获焦后也应移除入口，显示已关闭。检查 `native_browser_access`、原会话标识与代次、未发送草稿和零写入。测试只检查输入框是否可见，失败截图隐藏配对码。
+
 正式桌面验收从实际设置页生成配对码，用同一候选的安装资源打开浏览器，再从桌面窗口确认接管和撤权。核对浏览器连接退出后，原桌面仍能在同一会话收发。
 
 Windows 托管原生作业复用同一 E2E 构建，准备 Chromium headless shell 后运行 `pnpm test:e2e --interactive --skip-build --browser-takeover`。本机只在独立环境或约定的前台时段运行。原生设置页选「查看与操作」并生成配对码，无头 Chromium 使用该入口及实际资源加入。原生确认后检查浏览器收到终态、所选 MCP 失去写入权及另一客户端仍可发送。关闭浏览器访问后核对连接退出和原会话的真实回显。`artifacts/e2e/browser-takeover-*` 保留同源构建收据、原生确认截图、权限与会话结果及日志，截图隐藏配对码。

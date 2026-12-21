@@ -18,6 +18,7 @@ import {
 import { observeShortcutEscape } from "../shortcut-escape.mjs";
 import { withGlobalSendPeer } from "../global-send-peer.mjs";
 import { fileDropChecks } from "./file-drop.mjs";
+import { checkPairingRevision } from "./desktop-pairing.mjs";
 import { checkSessionDrag } from "./session-drag.mjs";
 import {
   checkGlobalSendRaw,
@@ -727,6 +728,12 @@ export function workbenchChecks() {
       await ready("secondary");
       await openDeepLink("/settings");
       await $("#settings-language").waitForDisplayed();
+      if (process.env.STARTER_E2E_VIRTUAL_ONLY === "1") {
+        await checkPairingRevision(main, secondary);
+        console.log(
+          "native_browser_access replacement=readOnly revoked=true stale_entries=0",
+        );
+      }
       await browser.switchToWindow(main);
       await focusMainWindow();
       const tab = await sourceTab();
