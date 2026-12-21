@@ -275,10 +275,10 @@ export function frontendInventory(dist, pnpm) {
   return result;
 }
 
-// Compare generated material with the same build used to assemble the installer.
-export function buildNotices(root) {
+// 制作收据使用本次构建。跨机复核时指定安装副本，再与原收据比较。
+export function buildNotices(root, dist = join(root, "dist")) {
   const frontend = frontendInventory(
-    join(root, "dist"),
+    dist,
     npmLocks(text(join(root, "pnpm-lock.yaml"))),
   );
   if (frontend.issues.length)
@@ -460,9 +460,9 @@ export function runtimeNotices(root, resources, target) {
   return desktopNotices(resources, rows);
 }
 
-export function installedNotices(root, resources, target) {
+export function installedNotices(root, resources, target, dist) {
   return [
-    ...desktopNotices(resources, buildNotices(root)),
+    ...desktopNotices(resources, buildNotices(root, dist)),
     ...runtimeNotices(root, resources, target),
   ];
 }

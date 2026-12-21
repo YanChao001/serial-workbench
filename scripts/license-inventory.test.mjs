@@ -538,10 +538,14 @@ test("installer inventory compares the embedded license list with its own build"
       (row) => row.path === embedded,
     ).issue;
   assert.equal(check(), "desktop-missing");
+  const original = buildNotices(root);
+  const installed = join(root, "installed/browser-workbench");
   write("installed/" + embedded, [{ ...bundled, text: "changed" }]);
   assert.equal(check(), "desktop-changed");
+  assert.notDeepEqual(buildNotices(root, installed), original);
   write("installed/" + embedded, [bundled]);
   assert.equal(check(), null);
+  assert.deepEqual(buildNotices(root, installed), original);
 });
 
 test("desktop inventory checks both delivered copies and reports missing mappings", (t) => {

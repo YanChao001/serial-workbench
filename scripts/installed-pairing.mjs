@@ -32,6 +32,7 @@ export function readInstalledPairing({
   resources,
   installer,
   notices,
+  checkedFiles,
   target,
   source,
 }) {
@@ -56,6 +57,11 @@ export function readInstalledPairing({
           file.actualSha256 === file.expectedSha256,
       ),
     "incomplete notice check",
+  );
+  assert.deepEqual(
+    record.files,
+    checkedFiles,
+    "incomplete or changed notice inventory",
   );
   const components = installedPrograms(resources, target, record.layout);
   assert.deepEqual(

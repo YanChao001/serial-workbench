@@ -163,7 +163,7 @@ node e2e/paired-workbench-acceptance.mjs <原生目标> <新证据目录> --inst
 
 资源目录内应有 `browser-workbench/`。Debian 使用 `/usr/lib/<应用名>`，程序在 `/usr/bin`。macOS 使用复制后的应用内 `Contents/Resources`，程序在相邻的 `MacOS`。Windows 使用已核对的套件目录，保留 `nsis-staged` 来源，断网实装另验。
 
-启动前和结束后核对同一候选、安装包、三个程序与完整工作台资源。查看 `candidate.json` 的 `installation`、组件和页面摘要，对照 `paired/receipt.json` 检查[配对、手工录制、回显、重连和 MCP 跟随](./lan.md#四目标浏览器工作台验收fut-08)。该流程从安装目录启动 Host，通过继承管道配对。手动运行时单独记录网络隔离。桌面首次启动、设置页撤权与系统签名另验。
+启动前和结束后核对同一候选、安装包、三个程序与完整工作台资源。从当前源码、锁文件和安装目录重新生成许可清单，与原始收据的 `files` 逐项比对。缺项、重复或内容不符时停止验收。跨机复核不需要复制构建目录。查看 `candidate.json` 的 `installation`、组件和页面摘要，对照 `paired/receipt.json` 检查[配对、手工录制、回显、重连和 MCP 跟随](./lan.md#四目标浏览器工作台验收fut-08)。该流程从安装目录启动 Host，通过继承管道配对。手动运行时单独记录网络隔离。桌面首次启动、设置页撤权与系统签名另验。
 
 ### 安装后参考测试
 
