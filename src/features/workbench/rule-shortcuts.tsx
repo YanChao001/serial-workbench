@@ -1,13 +1,10 @@
-import { useContext, useSyncExternalStore } from "react";
 import { BellRing, MessageSquareText, RefreshCw } from "lucide-react";
 import type { Target } from "@serial-workbench/contracts";
 import type { HostContextValue } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
-import { RuleTaskObservationsContext } from "./rule-task-observations";
+import { useRuleTaskObservations } from "./rule-task-observations";
 import { toolAttachmentKey, sessionToolKey } from "./use-workbench-tool-access";
 import { WorkbenchIconButton } from "./workbench-icon-button";
-
-const noAlerts = () => () => {};
 
 export function RuleShortcuts({
   connection,
@@ -19,12 +16,8 @@ export function RuleShortcuts({
   onOpen: (trigger: HTMLButtonElement, id: string) => void;
 }) {
   const { t } = useI18n();
-  const observations = useContext(RuleTaskObservationsContext);
+  const observations = useRuleTaskObservations();
   const scope = sessionToolKey(toolAttachmentKey(connection), target);
-  useSyncExternalStore(
-    observations?.subscribeBackgroundAlerts ?? noAlerts,
-    () => observations?.revision() ?? 0,
-  );
   const armed = observations?.armedOperation(scope, target);
   const interrupted = observations?.armedOperation(
     scope,

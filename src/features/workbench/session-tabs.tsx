@@ -18,7 +18,14 @@ import type {
   SessionSnapshot,
   WorkspaceView,
 } from "@serial-workbench/contracts";
-import { PinIcon, Plus, X } from "lucide-react";
+import {
+  BellRing,
+  MessageSquareText,
+  RefreshCw,
+  PinIcon,
+  Plus,
+  X,
+} from "lucide-react";
 import { WorkspaceViewIcon } from "./workspace-view-icon";
 import { Button } from "@/components/ui/button";
 import { WorkbenchIconButton } from "./workbench-icon-button";
@@ -41,7 +48,13 @@ export function visibleTabOrder(tabs: SessionTab[]) {
     ? [...pinned, ...tabs.filter((tab) => !tab.view?.pinned)]
     : tabs;
 }
+const ruleIcons = {
+  interrupted: RefreshCw,
+  armed: BellRing,
+  matched: MessageSquareText,
+};
 export type SessionTabStatus = {
+  rule?: keyof typeof ruleIcons;
   state: "connected" | "pending" | "disconnected";
   label: string;
 };
@@ -332,6 +345,7 @@ export function SessionTabs({
         {tabs.map((tab, index) => {
           const label = names.get(tab.id);
           const connection = status(tab);
+          const RuleIcon = connection?.rule && ruleIcons[connection.rule];
           const button = (
             <Button
               variant={tab.id === selected ? "secondary" : "outline"}
@@ -406,6 +420,13 @@ export function SessionTabs({
                     />
                   )}
                 </span>
+              )}
+              {RuleIcon && (
+                <RuleIcon
+                  aria-hidden="true"
+                  data-rule-status={connection?.rule}
+                  className="shrink-0 text-primary"
+                />
               )}
               {tab.view?.pinned && <PinIcon aria-hidden="true" />}
               <span className="min-w-0 truncate">{label}</span>

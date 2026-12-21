@@ -1,4 +1,4 @@
-import { createContext } from "react";
+import { createContext, useContext, useSyncExternalStore } from "react";
 import {
   ContractValidationError,
   type Operation,
@@ -135,7 +135,7 @@ export function createRuleTaskObservations() {
       if (entries.size <= 64) break;
       if (!entry.pending) {
         entries.delete(key);
-        if (entry.notification) announceChange();
+        if (entry.notification || entry.alert === "armed") announceChange();
       }
     }
   };
@@ -290,3 +290,13 @@ export const RuleTaskObservationsContext = createContext<ReturnType<
   typeof createRuleTaskObservations
 > | null>(null);
 export type { RuleObservation };
+
+const noAlerts = () => () => {};
+export function useRuleTaskObservations() {
+  const observations = useContext(RuleTaskObservationsContext);
+  useSyncExternalStore(
+    observations?.subscribeBackgroundAlerts ?? noAlerts,
+    () => observations?.revision() ?? 0,
+  );
+  return observations;
+}

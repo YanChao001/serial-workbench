@@ -7,6 +7,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { validateActionSpec } from "../../packages/contracts/src/generated/validators.mjs";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
+import { session } from "../../src/features/workbench/test-fixtures";
 import { builtinAutomation } from "./json-fixtures";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 import {
@@ -1085,6 +1086,9 @@ test("muting an armed tray alert from the keyboard keeps the rule and its local 
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(shortcut).toHaveCount(0);
+  await expect(
+    page.getByRole("tab", { name: "Virtual serial", exact: true }),
+  ).toHaveAccessibleDescription("Connected");
   await openRuleMenu(page);
   await expect(status).toContainText(en["ruleTrigger.backgroundAlert.muted"]);
   await expect(mute).toHaveCount(0);
@@ -1099,6 +1103,113 @@ test("muting an armed tray alert from the keyboard keeps the rule and its local 
     await page.evaluate(() => window.workbenchFixture.backgroundRuleAlerts),
   ).toEqual([]);
 });
+
+for (const interrupted of [true, false]) {
+  test(`background rule on another session shows ${interrupted ? "a missed report" : "a verified match"} without taking focus`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 1240, height: 710 });
+    await seedWorkbenchFixture(page, {
+      sharedSettings: { runInBackground: true },
+      automation: { action, state: "held" },
+      watchSessionChanges: true,
+      secondDevice: {
+        deviceId: "peer-device",
+        hostId: "workbench-gui-host",
+        systemName: "Peer serial",
+        fingerprint: { transport: "virtual", evidence: "unreliable" },
+        capabilities: session().capabilities,
+      },
+    });
+    const dialog = await openRule(page);
+    await dialog
+      .getByRole("switch", { name: en["ruleTrigger.backgroundAlert"] })
+      .click();
+    await dialog
+      .getByRole("button", { name: "Save JSON", exact: true })
+      .click();
+    await expect
+      .poll(() =>
+        page.evaluate(() => window.workbenchFixture.savedTextExports.length),
+      )
+      .toBe(1);
+    await dialog.getByRole("button", { name: "Arm rule", exact: true }).click();
+    await expect(dialog.getByRole("status")).toContainText(
+      en["ruleTrigger.backgroundAlert.armed"],
+    );
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    const original = page.getByRole("tab", {
+      name: "Virtual serial",
+      exact: true,
+    });
+    const peer = page.getByRole("tab", { name: "Peer serial", exact: true });
+    await page
+      .getByRole("combobox", { name: "Choose device", exact: true })
+      .click();
+    await page.getByRole("option", { name: "Peer serial" }).click();
+    await page
+      .getByRole("button", { name: "Open Peer serial", exact: true })
+      .click();
+    await expect(peer).toHaveAttribute("aria-selected", "true");
+    const draft = page.getByRole("textbox", { name: "Send draft" });
+    await draft.fill("DO NOT SEND");
+    await expect(original).toHaveAccessibleDescription(/Tray alert pending/);
+    await page.evaluate((fail) => {
+      const fixture = window.workbenchFixture;
+      fixture.automationReadFailures = fail ? 1 : 0;
+      fixture.backgroundRuleAlertResult = "submitted";
+      fixture.finishRuleNotification();
+    }, interrupted);
+    const label = interrupted
+      ? "Tray alert needs recheck"
+      : "Notification rule matched";
+    await expect(original).toHaveAccessibleDescription(new RegExp(label));
+    await expect(original).toHaveAttribute("title", new RegExp(label));
+    await expect(peer).not.toHaveAccessibleDescription(
+      /Tray alert|Notification rule/,
+    );
+    await expect(original.locator("[data-rule-status]")).toHaveAttribute(
+      "data-rule-status",
+      interrupted ? "interrupted" : "matched",
+    );
+    await expect(draft).toBeFocused();
+    await expect(draft).toHaveValue("DO NOT SEND");
+    await expect(armedShortcut(page)).toHaveCount(0);
+    await expect(latestShortcut(page)).toHaveCount(0);
+    const alerts = () =>
+      page.evaluate(() => window.workbenchFixture.backgroundRuleAlerts);
+    await expect
+      .poll(alerts)
+      .toEqual(interrupted ? [] : ["Bench alert received"]);
+    await page.screenshot({ path: info.outputPath("rule-tabs.png") });
+    await peer.press("ArrowLeft");
+    await expect(original).toHaveAttribute("aria-selected", "true");
+    const shortcut = interrupted
+      ? page.getByRole("button", {
+          name: en["ruleTrigger.interruptedShortcut"],
+        })
+      : latestShortcut(page);
+    await shortcut.press("Enter");
+    await expect(dialog.getByRole("status")).toContainText("[2, 8)");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect.poll(alerts).toEqual(["Bench alert received"]);
+    await expect(original).toHaveAccessibleDescription(
+      /Notification rule matched/,
+    );
+    await publishSessionChange(page, 2, { sessionEpoch: "2" });
+    await expect(original).toHaveAccessibleDescription("Connected");
+    await expect(original.locator("[data-rule-status]")).toHaveCount(0);
+    await peer.click();
+    await expect(draft).toHaveValue("DO NOT SEND");
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+    expect(await invocations(page)).toHaveLength(1);
+    expect(await invocations(page, "operation.cancel")).toHaveLength(0);
+  });
+}
 
 test("rechecks a missed tray alert result after a busy file read without arming again", async ({
   page,

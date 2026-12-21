@@ -113,6 +113,8 @@ import { operationFailureEventKey, WorkbenchNotice } from "./workbench-notice";
 import { deviceSelector, PaneFocus } from "./pane-focus";
 import { PanelDockHandle } from "./panel-dock-handle";
 import { WorkbenchIconButton } from "./workbench-icon-button";
+import { useRuleTaskObservations } from "./rule-task-observations";
+import { sessionToolKey, toolAttachmentKey } from "./use-workbench-tool-access";
 import { RuleShortcuts } from "./rule-shortcuts";
 import { Button } from "@/components/ui/button";
 import { useFramingScanner, supportsModbusSlave } from "./framing-action";
@@ -643,6 +645,15 @@ export type WorkspaceLayoutProps = {
     signal?: AbortSignal,
   ) => Promise<void>;
 };
+function sessionToolTarget(
+  hostId: string | undefined,
+  sessionId: string | undefined,
+  sessionEpoch: string | undefined,
+): Target | undefined {
+  return hostId && sessionId && sessionEpoch
+    ? { hostId, id: sessionId, kind: "session", sessionId, sessionEpoch }
+    : undefined;
+}
 function initialViewState(
   workspace: WorkspaceDocument | undefined,
   unconnectedDraft: string | undefined,
@@ -1539,6 +1550,8 @@ export function WorkspaceLayout({
       replayIds.add(active.sessionId);
   }
   const reconnectLabels = useMemo(() => reconnectStatusLabels(t), [t]);
+  const ruleTasks = useRuleTaskObservations();
+  const ruleAttachment = toolAttachmentKey(host.connection);
   function tabConnectionStatus(tab: SessionTab): SessionTabStatus | undefined {
     if (tab.captureRef || (tab.sessionId && replayIds.has(tab.sessionId)))
       return;
@@ -1548,11 +1561,43 @@ export function WorkspaceLayout({
     const current = tabNameSources.get(tab)?.session;
     if (current?.state === "open") {
       const connected = t("workbench.connected");
+      if (current.readOnly)
+        return {
+          state: "connected",
+          label: `${connected} · ${labels.readOnly}`,
+        };
+      const target = sessionToolTarget(
+        labelHostId,
+        current.sessionId,
+        current.sessionEpoch,
+      );
+      if (!target || !ruleTasks)
+        return { state: "connected", label: connected };
+      const scope = sessionToolKey(ruleAttachment, target);
+      const interrupted = ruleTasks.armedOperation(
+        scope,
+        target,
+        "interrupted",
+      );
+      const armed = ruleTasks.armedOperation(scope, target);
+      const matched = ruleTasks.latestMatch(scope, target);
       return {
         state: "connected",
-        label: current.readOnly
-          ? `${connected} · ${labels.readOnly}`
-          : connected,
+        rule: interrupted
+          ? "interrupted"
+          : armed
+            ? "armed"
+            : matched
+              ? "matched"
+              : undefined,
+        label: [
+          connected,
+          interrupted && t("ruleTrigger.tabInterrupted"),
+          armed && t("ruleTrigger.tabArmed"),
+          matched && t("ruleTrigger.tabMatched"),
+        ]
+          .filter(Boolean)
+          .join(" · "),
       };
     }
     if (current?.state === "opening" || current?.state === "closing")
@@ -2616,17 +2661,10 @@ export function WorkspaceLayout({
   const targetSessionId = session?.sessionId;
   const targetSessionEpoch = session?.sessionEpoch;
   const writeWaitMode = session ? waitModeFor(session.deviceId) : "automatic";
-  const target = useMemo<Target | undefined>(() => {
-    return targetSessionId && targetSessionEpoch && targetHostId
-      ? {
-          hostId: targetHostId,
-          kind: "session",
-          id: targetSessionId,
-          sessionId: targetSessionId,
-          sessionEpoch: targetSessionEpoch,
-        }
-      : undefined;
-  }, [targetHostId, targetSessionId, targetSessionEpoch]);
+  const target = useMemo(
+    () => sessionToolTarget(targetHostId, targetSessionId, targetSessionEpoch),
+    [targetHostId, targetSessionId, targetSessionEpoch],
+  );
   const reconnectId = reconnectPending(reconnectSession?.reconnect)
     ? reconnectSession?.sessionId
     : undefined;
