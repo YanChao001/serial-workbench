@@ -103,33 +103,47 @@ for (const language of ["en", "zh"] as const)
       .toBe(Buffer.from("SECOND DRAFT0").toString("base64"));
   });
 
-test("held send shortcut keeps the selected draft when the modifier is released first", async ({
-  page,
-}) => {
-  await seedWorkbenchFixture(page, { language: "en", readOnly: true });
-  await page.goto("./#/");
-  await page
-    .getByRole("button", { name: "Open Virtual serial", exact: true })
-    .click();
-  const send = page.getByRole("region", { name: "Send", exact: true });
-  const draft = send.getByRole("textbox", { name: "Send draft", exact: true });
-  await draft.fill("AT+KEEP");
-  await expect(
-    send.getByRole("button", { name: "Send", exact: true }),
-  ).toHaveAccessibleDescription("Read only");
-  await draft.selectText();
-  const modifier = process.platform === "darwin" ? "Meta" : "Control";
-  await page.keyboard.down(modifier);
-  await page.keyboard.down("Enter");
-  await page.keyboard.up(modifier);
-  await page.keyboard.down("Enter");
-  await page.keyboard.up("Enter");
-  await expect(draft).toHaveValue("AT+KEEP");
-  await page.keyboard.down("Enter");
-  await page.keyboard.down("Enter");
-  await page.keyboard.up("Enter");
-  await expect(draft).toHaveValue("\n\n");
-  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
-    [],
-  );
-});
+for (const [platform, modifier] of [
+  ["Windows NT 10.0", "Control"],
+  ["Macintosh; Intel Mac OS X 10_15_7", "Meta"],
+] as const) {
+  test.describe(`send draft with ${modifier}`, () => {
+    // Desktop Chrome 的默认标识与执行测试的系统可能不同。
+    test.use({ userAgent: `Mozilla/5.0 (${platform})` });
+    test("held send shortcut keeps the selected draft when the modifier is released first", async ({
+      page,
+    }) => {
+      await seedWorkbenchFixture(page, { language: "en", readOnly: true });
+      await page.goto("./#/");
+      await page
+        .getByRole("button", { name: "Open Virtual serial", exact: true })
+        .click();
+      const send = page.getByRole("region", { name: "Send", exact: true });
+      const draft = send.getByRole("textbox", {
+        name: "Send draft",
+        exact: true,
+      });
+      await draft.fill("AT+KEEP");
+      await expect(
+        send.getByRole("button", { name: "Send", exact: true }),
+      ).toHaveAccessibleDescription("Read only");
+      await draft.selectText();
+      expect(
+        (await draft.getAttribute("aria-keyshortcuts"))?.split(" "),
+      ).toContain(`${modifier}+Enter`);
+      await page.keyboard.down(modifier);
+      await page.keyboard.down("Enter");
+      await page.keyboard.up(modifier);
+      await page.keyboard.down("Enter");
+      await page.keyboard.up("Enter");
+      await expect(draft).toHaveValue("AT+KEEP");
+      await page.keyboard.down("Enter");
+      await page.keyboard.down("Enter");
+      await page.keyboard.up("Enter");
+      await expect(draft).toHaveValue("\n\n");
+      expect(
+        await page.evaluate(() => window.workbenchFixture.sentBytes),
+      ).toEqual([]);
+    });
+  });
+}
