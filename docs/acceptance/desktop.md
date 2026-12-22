@@ -25,7 +25,7 @@
 
 **Windows 辅助功能焦点。** [候选 `b88a80fa`](https://github.com/YanChao001/serial-workbench/actions/runs/51153347221) 在 `windows-virtual` 中用系统按键 F4、Shift+F6、Ctrl+Shift+F、F6 依次定位设备、接收区、查找框和草稿。中英文各四次，WebView2 焦点与 UI Automation 名称和角色（ComboBox、Group、Edit、Edit）一致。沿父级核对控件属于主窗口。空查找按 Esc 后焦点返回查找按钮，接收保持实时。切回英文后仍为原会话和草稿，零发送意图和写入。在 `windows-virtual-desktop` 查看 `artifacts/e2e/fresh/windows-focus.json`，与同目录 `tray-restore.json` 对照进程和窗口句柄。Narrator 实听另验。
 
-**macOS 辅助功能焦点。** 在 `macos-virtual` 用 [AppKit 重开](#通知与托盘ux-07)原主窗口后，按 F4、Shift+F6、⌘⇧F、Esc、F6，在中英文下依次核对设备、接收、查找框、查找按钮和草稿。对照 [系统焦点](../../e2e/macos-focus.swift)和页面焦点，查 `macos-restore/focus.json` 与 `restore.json` 的候选、架构、进程、窗口和会话代次。草稿应保留，发送意图和写入均为零。VoiceOver 实听另验。
+**macOS 辅助功能焦点。** [Intel 候选 `9546920a`](https://github.com/YanChao001/serial-workbench/actions/runs/51162417378/job/158010885287) 已验证中英文共十次定位，系统依次返回 AXComboBox、AXGroup、AXTextField、AXButton 和 AXTextArea。原会话、代次和草稿不变，零写入。Apple Silicon待验。在 `macos-virtual` 用 [AppKit 重开](#通知与托盘ux-07)原主窗口后，按 F4、Shift+F6、⌘⇧F、Esc、F6，在中英文下依次核对设备、接收、查找框、查找按钮和草稿。对照 [系统焦点](../../e2e/macos-focus.swift)和页面焦点，查 `macos-restore/focus.json` 与 `restore.json` 的候选、架构、进程、窗口和会话代次。VoiceOver 实听另验。
 
 **Linux 辅助功能焦点。** [候选 `c0751567`](https://github.com/YanChao001/serial-workbench/actions/runs/51019473134) 在 Linux x64 实测通过。中英文各四次定位，系统依次返回组合框（`combo box`）、日志（`log`）和两个输入框（`entry`）。用 [`linux-virtual` 预检](../testing.md#原生预检)打开 Virtual Echo 并输入未发送草稿。依次按 F4、Shift+F6、Ctrl+Shift+F、F6，核对设备选择、接收、查找和草稿在 [WebView](../../e2e/specs/atspi-focus.spec.mjs) 与 [AT-SPI](../../e2e/atspi-focus.py) 中的焦点一致。切至中文再走一遍，控件名称应随语言更新，角色和顺序保持一致。会话、代次与草稿不变，Host 不出现发送意图或写入。查 `artifacts/e2e/atspi-focus/atspi-focus.json`，实际发声和听感另验。
 
