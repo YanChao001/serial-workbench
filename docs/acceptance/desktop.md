@@ -35,6 +35,8 @@
 
 [一次回归](https://github.com/YanChao001/serial-workbench/actions/runs/51106597566/attempts/2)按 Home 后系统焦点仍在滑块，数值变为 0，Orca 只读窗口标题。[候选 `106e733a`](https://github.com/YanChao001/serial-workbench/actions/runs/51110438057) 和[候选 `e251d61c`](https://github.com/YanChao001/serial-workbench/actions/runs/51112246864) 的读屏用例均通过。若再遇漏读，保留按键前后焦点与窗口激活事件，和同帧重复朗读分开排查。
 
+[候选 `e64b201a`](https://github.com/YanChao001/serial-workbench/actions/runs/51190124536/job/158106771522) 曾在按一次左方向键后连续收到两次 `accessible-value` 事件，Orca 两次读出同一个第 4 帧的 82 V。[双屏预检](https://github.com/YanChao001/serial-workbench/actions/runs/51194197394)中的独立 X11 回归通过，仍要求每次只读一次。复现时对齐单次按键的滑块属性变化、AT-SPI 事件与实际语音输出，区分重复提交和平台重复通知。
+
 **主次窗口往返。** 在标题栏、快捷操作或「设置 → 窗口与运行」选择「打开另一窗口」。首次打开次窗口，再从次窗口切回主窗口。已打开的窗口应直接复用，原页面、会话和未发送草稿保留。托盘分别提供主窗口和次窗口入口。用 `desktop-ui.spec.ts` 核对中英文键盘选择、仅调用一次、焦点返回及零发送，用 `fresh.spec.mjs` 核对往返时的窗口句柄、页面和设置同步。实际前台焦点及读屏公告仍按平台复验。
 
 **组字期间的快捷键（UX-02）。** [Linux 原生复验 `b88a80fa`](https://github.com/YanChao001/serial-workbench/actions/runs/51153096282) 已通过 IBus、Fcitx 拼音选词、取消和一次明确发送，Orca 的双语焦点、错误与返回提示也通过。后续查找表单的默认回车提交修复 `edaddd48` 用无头 Chromium 复验。用[工作台焦点用例](../../e2e/browser/workbench-command-search.spec.ts)分别在草稿和字节查找框开始组字。即使后续按键没有组字标记，F4、Shift+F6、Ctrl+Shift+F、F6 和 Esc 也不能切走编辑焦点或提前关闭查找。确认组字或切换输入框后再按，快捷键恢复。按住已绑定的面板键时拦住重复事件，避免浏览器接管或工作台重复切换。核对草稿不变且零发送。[ANSI 终端](./display.md#键盘映射term-04)另验开启键盘发送后的行为。
@@ -78,7 +80,11 @@
 
 [候选 `c149b811` 四目标原生预检](https://github.com/YanChao001/serial-workbench/actions/runs/50532374895)的四份 `fresh/window-placement-size-presets.json` 均确认紧凑档为 960 × 640，重置后位置不变。Windows x64 恢复为 1008 × 720，Linux x64（X11，2 倍缩放）为 1120 × 740，macOS Apple Silicon 为 1024 × 684，macOS Intel 为 1120 × 740。此项只覆盖各自单屏环境。
 
-**从托盘找回主窗口。** 在副屏最大化或全屏时，选择「将主窗口移回主屏」。核对主窗口退出特殊状态并在主屏工作区居中，次窗口不动。主屏较小时允许临时缩小，移回大屏后应恢复偏好尺寸。系统未提供有效主屏时按现有可用工作区定位。用 `window_geometry::tests` 模拟负坐标副屏与 125% 主屏，单屏原生证据见[托盘验收](#通知与托盘ux-07)。多屏断接另验。
+**Wayland 双屏。** [候选 `aa333169`](https://github.com/YanChao001/serial-workbench/actions/runs/51194197394) 使用[隔离 Sway](../../e2e/linux-displays.sh)和 Virtual Echo。把同一浮动窗口从 1440 × 960（1×）移到 2880 × 1920（2×），停用 2× 输出后检查窗口回到剩余工作区。页面保持 1120 × 740 逻辑像素，窗口客户区从 1120 × 740 变为 2240 × 1480 物理像素，最后恢复原值。会话、代次和草稿保持不变，发送意图和实际写入均为零。
+
+复验选 [`linux-virtual`](../testing.md#原生预检)，查看 `wayland-displays/screens.json`。对照[跨屏用例](../../e2e/specs/wayland-displays.spec.mjs)的合成器窗口标识与可见区域、原生尺寸、页面像素比和显示器列表。虚拟输出验证桌面迁移和缩放，物理热插拔与清晰度另验。
+
+**从托盘找回主窗口。** 在副屏最大化或全屏时，选择「将主窗口移回主屏」。核对主窗口退出特殊状态并在主屏工作区居中，次窗口不动。主屏较小时允许临时缩小，移回大屏后应恢复偏好尺寸。主屏信息与当前显示器列表不符时，按可用工作区定位。用 `window_geometry::tests` 模拟负坐标副屏与 125% 主屏，单屏原生证据见[托盘验收](#通知与托盘ux-07)。多屏断接另验。
 
 将标准窗口部分移出屏幕左侧，切到紧凑档。按目标外框和所在屏幕的缩放计算，至少有一块有效屏幕能容纳 128 × 24 逻辑像素的标题栏拖动区时保留位置，否则移回工作区。用 `window_geometry::tests` 核对缩小后消失、125% 左屏的 160 与 159 物理像素边界、混合缩放跨屏和无效屏幕。实机再验能否拖回。
 

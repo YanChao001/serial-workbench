@@ -726,6 +726,8 @@ try {
       STARTER_E2E_PORT: String(port),
     };
     const phaseArtifacts = join(artifacts, phase);
+    if (phase === "wayland-displays")
+      env.STARTER_E2E_DISPLAYS_DIR = phaseArtifacts;
     if (["atspi-focus", "fcitx", "wayland-pinyin"].includes(phase))
       env.STARTER_E2E_ATSPI_DIR = phaseArtifacts;
     if (automated) {

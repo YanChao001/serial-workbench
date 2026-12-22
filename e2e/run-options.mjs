@@ -18,15 +18,18 @@ export const waylandLaunchScenarios = [
 export function parseE2EOptions(args, { platform, arch, env } = process) {
   const basic = ["fresh", "persisted", "centered"];
   const nested = platform === "linux" && env.SWB_E2E_WESTON_WINDOW;
+  const screens = platform === "linux" && env.SWB_E2E_DISPLAYS;
   const modes = {
     "virtual-only":
       platform === "linux"
         ? [
-            nested
-              ? "wayland-pinyin"
-              : env.SWB_E2E_FCITX_PID
-                ? "fcitx"
-                : "atspi-focus",
+            screens
+              ? "wayland-displays"
+              : nested
+                ? "wayland-pinyin"
+                : env.SWB_E2E_FCITX_PID
+                  ? "fcitx"
+                  : "atspi-focus",
           ]
         : platform === "darwin"
           ? ["macos-restore"]
@@ -92,20 +95,29 @@ export function parseE2EOptions(args, { platform, arch, env } = process) {
       platform === "linux" &&
       (env.GITHUB_ACTIONS !== "true" ||
         env.RUNNER_ENVIRONMENT !== "github-hosted" ||
-        (nested
-          ? !/^[1-9]\d*$/.test(nested) ||
+        (screens
+          ? screens !== "1" ||
+            !!nested ||
+            !!env.SWB_E2E_FCITX_PID ||
+            !!env.DISPLAY ||
+            !env.SWAYSOCK ||
             env.GDK_BACKEND !== "wayland" ||
-            env.WAYLAND_DISPLAY !== "swb-pinyin" ||
             env.XDG_SESSION_TYPE !== "wayland" ||
-            env.GTK_IM_MODULE !== "ibus" ||
-            env.SWB_E2E_ATSPI !== "1" ||
-            !!env.SWB_E2E_FCITX_PID
-          : env.GDK_BACKEND !== "x11") ||
-        !env.DISPLAY ||
+            !/^wayland-\d+$/.test(env.WAYLAND_DISPLAY ?? "")
+          : !env.DISPLAY ||
+            (nested
+              ? !/^[1-9]\d*$/.test(nested) ||
+                env.GDK_BACKEND !== "wayland" ||
+                env.WAYLAND_DISPLAY !== "swb-pinyin" ||
+                env.XDG_SESSION_TYPE !== "wayland" ||
+                env.GTK_IM_MODULE !== "ibus" ||
+                env.SWB_E2E_ATSPI !== "1" ||
+                !!env.SWB_E2E_FCITX_PID
+              : env.GDK_BACKEND !== "x11")) ||
         !env.DBUS_SESSION_BUS_ADDRESS)
     )
       throw new Error(
-        "Virtual input requires an isolated hosted Linux desktop with X11 or nested Weston.",
+        "Virtual input requires an isolated hosted Linux desktop with X11, nested Weston or headless Sway.",
       );
   }
   return {

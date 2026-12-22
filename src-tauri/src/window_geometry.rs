@@ -652,6 +652,23 @@ fn configured(app: &tauri::AppHandle, label: &str) -> (LogicalSize, Limits) {
     )
 }
 
+// Wayland 不提供可靠的窗口全局坐标，按 GTK 确认的所属输出计算尺寸。
+// 在主线程识别实际后端，避免影响同一桌面上的 XWayland 窗口。
+#[cfg(target_os = "linux")]
+fn window_output(window: &Window) -> Option<Display> {
+    use gtk::prelude::*;
+
+    if window.gtk_window().ok()?.display().type_().name() != "GdkWaylandDisplay" {
+        return None;
+    }
+    window.current_monitor().ok().flatten().map(monitor_display)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn window_output(_window: &Window) -> Option<Display> {
+    None
+}
+
 fn measure(window: &Window) -> NativeResult<(Rect, LogicalSize, Vec<Display>)> {
     let scale = window.scale_factor().map_err(window_error)?;
     if !scale.is_finite() || scale <= 0.0 {
@@ -660,6 +677,8 @@ fn measure(window: &Window) -> NativeResult<(Rect, LogicalSize, Vec<Display>)> {
     let inner = window.inner_size().map_err(window_error)?;
     let outer = window.outer_size().map_err(window_error)?;
     let position = window.outer_position().map_err(window_error)?;
+    let monitors = displays(window.app_handle());
+    let output = window_output(window);
     Ok((
         Rect {
             x: f64::from(position.x),
@@ -671,7 +690,7 @@ fn measure(window: &Window) -> NativeResult<(Rect, LogicalSize, Vec<Display>)> {
             width: f64::from(outer.width.saturating_sub(inner.width)) / scale,
             height: f64::from(outer.height.saturating_sub(inner.height)) / scale,
         },
-        displays(window.app_handle()),
+        placement_targets(&monitors, output.as_ref()).to_vec(),
     ))
 }
 
@@ -1023,9 +1042,10 @@ fn repair(window: &Window, state: &GeometryState, displays: &[Display]) -> tauri
     result.map(|_| ()).and(restored)
 }
 
-fn placement_targets<'a>(displays: &'a [Display], primary: Option<&'a Display>) -> &'a [Display] {
-    primary
-        .filter(|screen| screen.usable())
+fn placement_targets<'a>(displays: &'a [Display], requested: Option<&'a Display>) -> &'a [Display] {
+    // 屏幕列表与单屏信息分次读取，拔屏或缩放后旧工作区仍可能有合法尺寸。
+    requested
+        .filter(|screen| screen.usable() && displays.contains(screen))
         .map_or(displays, std::slice::from_ref)
 }
 
@@ -1070,7 +1090,8 @@ fn repair_normal(
         height: f64::from(outer.height.saturating_sub(inner.height)) / scale,
     };
     // 主屏未必在坐标排序的第一项。系统未指定主屏时，在可用工作区居中。
-    let targets = placement_targets(displays, primary);
+    let output = primary.is_none().then(|| window_output(window)).flatten();
+    let targets = placement_targets(displays, primary.or(output.as_ref()));
     let (placement, current, minimum_changed, changed) = {
         let Ok(mut cache) = state.cache.lock() else {
             return Ok(false);
@@ -1486,6 +1507,30 @@ mod tests {
         assert_eq!(placement_targets(&screens, None), &screens);
         let invalid = display(0.0, 0.0, 0.0, 0.0, 1.0);
         assert_eq!(placement_targets(&screens, Some(&invalid)), &screens);
+    }
+
+    #[test]
+    fn tray_recovery_ignores_stale_primary_geometry_after_display_change() {
+        let remaining = display(0.0, 0.0, 1280.0, 1024.0, 1.0);
+        let screens = [remaining];
+        let current = rect(1600.0, 40.0, 1120.0, 740.0);
+        for stale in [
+            display(1280.0, 0.0, 1920.0, 1080.0, 1.0),
+            display(0.0, 0.0, 1280.0, 1024.0, 1.5),
+            display(0.0, 0.0, 1280.0, 984.0, 1.0),
+        ] {
+            let targets = placement_targets(&screens, Some(&stale));
+            assert_eq!(targets, &screens);
+            assert_eq!(
+                centered_position(
+                    current,
+                    size(0.0, 0.0),
+                    PhysicalSize::new(1120, 740),
+                    targets
+                ),
+                Some(PhysicalPosition::new(80, 142))
+            );
+        }
     }
 
     #[test]
