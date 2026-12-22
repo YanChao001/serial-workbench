@@ -317,6 +317,7 @@ it("coalesces keyboard movement without exposing a stale frame or losing repeate
   preview();
   expect(cursor).toHaveValue("2");
   expect(cursor).toHaveAttribute("aria-valuetext", "Frame 3 · value 3");
+  expect(cursor).not.toHaveAttribute("value");
   key("End");
   const last = view();
   expect(last.cursor).toBe(3);
