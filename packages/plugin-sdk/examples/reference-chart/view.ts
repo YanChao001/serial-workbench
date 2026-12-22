@@ -16,6 +16,22 @@ const paint = plot?.getContext("2d");
 if (!status || !values || !statistics || !plot || !paint)
   throw new Error("Chart layout is missing");
 
+// 保留可读的实时计数，只让前台视图播报等待、缺口和停止。
+const sampleCount = document.createElement("span");
+const notice = document.createElement("span");
+status.setAttribute("aria-live", "off");
+status.replaceChildren(sampleCount, notice);
+function updateAnnouncement() {
+  notice.setAttribute(
+    "aria-live",
+    !document.hidden && document.hasFocus() ? "polite" : "off",
+  );
+}
+window.addEventListener("focus", updateAnnouncement);
+window.addEventListener("blur", updateAnnouncement);
+document.addEventListener("visibilitychange", updateAnnouncement);
+updateAnnouncement();
+
 const trace = new VoltageWindow();
 let samples = trace.samples;
 let cycles = voltageCycles(samples, 1);
@@ -267,19 +283,21 @@ function stopReading() {
   renderStatus();
 }
 function renderStatus() {
-  if (!status) return;
   const zh = current.locale === "zh-CN";
-  if (state === "stopped") {
-    setText(status, zh ? "图表读取已停止" : "Chart reading stopped");
-  } else if (state === "waiting") {
-    setText(status, zh ? "正在等待样本…" : "Waiting for samples…");
-  } else {
+  if (state === "reading") {
+    const unit = zh ? "个样本" : samples.length === 1 ? "sample" : "samples";
+    setText(sampleCount, `${samples.length} ${unit}${lost ? " · " : ""}`);
     setText(
-      status,
-      zh
-        ? `${samples.length} 个样本${lost ? " · 早期数据已过期" : ""}`
-        : `${samples.length} samples${lost ? " · Earlier data expired" : ""}`,
+      notice,
+      lost ? (zh ? "早期数据已过期" : "Earlier data expired") : "",
     );
+  } else {
+    setText(sampleCount, "");
+    if (state === "stopped") {
+      setText(notice, zh ? "图表读取已停止" : "Chart reading stopped");
+    } else {
+      setText(notice, zh ? "正在等待样本…" : "Waiting for samples…");
+    }
   }
 }
 

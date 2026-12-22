@@ -1383,6 +1383,67 @@ test("ANSI history jumps across retained lines and keeps receiving while frozen"
   await expect(restored.rows).not.toContainText("DURING-FREEZE");
 });
 
+test("ANSI search changes announce only in the foreground window", async ({
+  page,
+}) => {
+  const other = await page.context().newPage();
+  const screens = await Promise.all(
+    [page, other].map(async (owner, index) => {
+      const ansi = await openAnsi(owner);
+      const draft = owner.getByRole("textbox", {
+        name: "Send draft",
+        exact: true,
+      });
+      const unsent = "UNSENT " + index;
+      await draft.fill(unsent);
+      await ansi.feed("TARGET\r\n");
+      await expect(ansi.rows).toContainText("TARGET");
+      const search = ansi.viewer.locator(".workbench-ansi-search");
+      const summary = search.locator("summary");
+      await summary.click();
+      const input = search.getByRole("textbox", { name: "Search ANSI screen" });
+      await input.fill("TARGET");
+      const result = search.locator("[aria-live]");
+      return { owner, ansi, draft, unsent, input, summary, result };
+    }),
+  );
+  for (const active of screens) {
+    for (const screen of screens) {
+      const { owner, input, result } = screen;
+      await owner.evaluate((focused) => {
+        Object.defineProperty(document, "hasFocus", {
+          configurable: true,
+          value: () => focused,
+        });
+        window.dispatchEvent(new Event(focused ? "focus" : "blur"));
+      }, active === screen);
+      await input.press("Enter");
+      await expect(result).toHaveText("1/1");
+      await expect(result).toHaveAttribute(
+        "aria-live",
+        active === screen ? "polite" : "off",
+      );
+    }
+    await Promise.all(screens.map(({ ansi }) => ansi.feed("NEXT\r\n")));
+    for (const screen of screens) {
+      await expect(screen.result).toContainText("Screen changed");
+      await expect(screen.result).toHaveAttribute(
+        "aria-live",
+        screen === active ? "polite" : "off",
+      );
+    }
+  }
+  for (const { owner, draft, unsent, input, summary } of screens) {
+    await input.press("Escape");
+    await expect(summary).toBeFocused();
+    await expect(draft).toHaveValue(unsent);
+    expect(
+      await owner.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  }
+  await other.close();
+});
+
 test("ANSI screen search highlights rendered results and leaves overwritten bytes searchable", async ({
   page,
 }) => {

@@ -12,6 +12,7 @@ import {
 } from "./ansi-search";
 import type { WorkbenchLabels } from "./labels";
 import { requestAnsiSearch } from "./stream-search-client";
+import { useSessionAnnouncement } from "./use-session-announcement";
 
 type Job = {
   terminal: Terminal;
@@ -57,6 +58,7 @@ export function AnsiSearchControls({
   labels: WorkbenchLabels;
 }) {
   const id = useId();
+  const live = useSessionAnnouncement();
   const summary = useRef<HTMLElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
@@ -294,7 +296,7 @@ export function AnsiSearchControls({
           {labels.ansiSearchNext}
         </Button>
       </form>
-      <p aria-live="polite" className="min-h-5">
+      <p aria-live={live} className="min-h-5">
         {status}
       </p>
     </details>
