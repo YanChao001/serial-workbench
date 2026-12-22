@@ -134,6 +134,16 @@ try {
   const chart = phases.includes("chart-automated");
   const firmware = phases.includes("firmware");
   const offlineFixture = phases.includes("offline-fixture");
+  const unixPty = phases.includes("unix-pty");
+  if (
+    unixPty &&
+    (!["linux", "darwin"].includes(process.platform) ||
+      process.env.GITHUB_ACTIONS !== "true" ||
+      process.env.RUNNER_ENVIRONMENT !== "github-hosted")
+  )
+    throw new Error(
+      "Unix PTY acceptance requires an isolated hosted Linux or macOS desktop.",
+    );
   const recordedPeer = phases.includes("recorded-peer");
   const replayTransmit = phases.includes("replay-transmit");
   const replayReadonly = phases.includes("replay-readonly");
@@ -477,7 +487,7 @@ try {
       else suiteEnv.SWB_FIRMWARE_E2E = "1";
     }
   }
-  if (recordingAcceptance || fileTransfer || scriptCodec)
+  if (unixPty || recordingAcceptance || fileTransfer || scriptCodec)
     artifacts = mkdtempSync(join(artifacts, `${phases[0]}-`));
   if (gtkPickers) {
     // Only this owned desktop has bookmarks for the two acceptance directories.
@@ -721,6 +731,7 @@ try {
       env.STARTER_E2E_CLI = suiteCli;
       env.SWB_DEV_EXPECTED_HOST_EXECUTABLE = suiteHostBinary;
     }
+    if (unixPty) env.STARTER_E2E_UNIX_PTY_DIR = artifacts;
     if (recordedPeer) env.STARTER_E2E_RECORDED_PEER_DIR = artifacts;
     if (replayTransmit) env.STARTER_E2E_REPLAY_TRANSMIT_DIR = artifacts;
     if (replayReadonly) env.STARTER_E2E_REPLAY_READONLY_DIR = artifacts;
@@ -778,6 +789,7 @@ try {
             ...(automated ||
             chart ||
             firmware ||
+            unixPty ||
             recordingAcceptance ||
             fileTransfer ||
             marketplace ||

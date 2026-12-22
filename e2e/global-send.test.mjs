@@ -4,6 +4,7 @@ import { _setGlobal } from "@wdio/globals";
 import {
   createSendTargetProbe,
   globalSendRawReader,
+  deviceRawProbe,
   virtualEchoRawProbe,
 } from "./global-send.mjs";
 
@@ -133,6 +134,10 @@ test("the global send reader consumes the flat Raw RPC page after the exact sour
     else globals.delete("browser");
   });
 
+  await assert.rejects(
+    deviceRawProbe("another-device"),
+    /Expected one open session/,
+  );
   const { session, read } = await virtualEchoRawProbe();
   assert.deepEqual(session.configuration, configuration);
   assert.equal(session.sessionEpoch, target.sessionEpoch);

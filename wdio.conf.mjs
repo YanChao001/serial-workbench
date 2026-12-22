@@ -4,6 +4,7 @@ import { hidePairingCodes } from "./e2e/browser-takeover-locators.ts";
 
 const phase = process.env.STARTER_E2E_PHASE;
 const directoriesByPhase = {
+  "unix-pty": process.env.STARTER_E2E_UNIX_PTY_DIR,
   "recorded-peer": process.env.STARTER_E2E_RECORDED_PEER_DIR,
   "replay-transmit": process.env.STARTER_E2E_REPLAY_TRANSMIT_DIR,
   "replay-readonly": process.env.STARTER_E2E_REPLAY_READONLY_DIR,
@@ -43,6 +44,7 @@ if (
     "chart-automated",
     "firmware",
     "offline-fixture",
+    "unix-pty",
     "recorded-peer",
     "replay-transmit",
     "replay-readonly",
@@ -96,6 +98,7 @@ export const config = {
       "firmware",
       "chart-automated",
       "offline-fixture",
+      "unix-pty",
       "recorded-peer",
       "replay-transmit",
       "replay-readonly",

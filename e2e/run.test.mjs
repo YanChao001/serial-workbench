@@ -28,6 +28,7 @@ test("desktop runs require an explicit foreground choice, including reused build
     ["--terminal-automated"],
     ["--chart-automated"],
     ["--offline-fixture"],
+    ["--unix-pty"],
     ["--recorded-peer"],
     ["--replay-transmit"],
     ["--replay-readonly"],
@@ -95,6 +96,10 @@ test("desktop runs require an explicit foreground choice, including reused build
   assert.deepEqual(
     parseE2EOptions(["--interactive", "--skip-build", "--offline-fixture"]),
     { skipBuild: true, withNodeRuntime: true, phases: ["offline-fixture"] },
+  );
+  assert.deepEqual(
+    parseE2EOptions(["--interactive", "--skip-build", "--unix-pty"]),
+    { skipBuild: true, withNodeRuntime: true, phases: ["unix-pty"] },
   );
   assert.deepEqual(
     parseE2EOptions(["--interactive", "--skip-build", "--recorded-peer"]),
@@ -184,6 +189,7 @@ for (const args of [
   ["--terminal-automated"],
   ["--chart-automated"],
   ["--offline-fixture"],
+  ["--unix-pty"],
   ["--recorded-peer"],
   ["--replay-transmit"],
   ["--replay-readonly"],
@@ -338,6 +344,25 @@ test("GTK picker automation refuses an unisolated display before build or launch
   assert.equal(result.status, 1);
   assert.match(result.stderr, /isolated Linux CI desktop/);
   assert.equal(result.stdout, "");
+});
+
+test("Unix PTY acceptance refuses a personal desktop before building", () => {
+  const result = spawnSync(
+    process.execPath,
+    [
+      fileURLToPath(new URL("./run.mjs", import.meta.url)),
+      "--interactive",
+      "--unix-pty",
+    ],
+    {
+      env: { ...process.env, RUNNER_ENVIRONMENT: "self-hosted" },
+      encoding: "utf8",
+      windowsHide: true,
+      timeout: 15000,
+    },
+  );
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /isolated hosted Linux or macOS desktop/);
 });
 
 test("recorded peer acceptance requires an isolated picker before build or launch", () => {
