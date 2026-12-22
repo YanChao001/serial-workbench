@@ -183,14 +183,14 @@ private final class Picker {
         var requestedReveal = false
         var visibleFrame: CGRect?
         let row = try waitFor("the named file list entry " + name + " inside the visible panel") {
-            guard self.isForeground, let panelBounds = self.bounds(panel.element) else {
+            guard self.isForeground, let panelBounds = elementBounds(panel.element) else {
                 return nil as AXUIElement?
             }
             let matches = walk(panel.element, includingPanels: false).filter {
                 fileEntryRoles.contains(role($0)) && labels($0).contains(name)
             }
             let positions = matches.compactMap { item -> (AXUIElement, CGRect, CGRect?)? in
-                guard let rect = self.bounds(item) else { return nil }
+                guard let rect = elementBounds(item) else { return nil }
                 return (item, rect, self.listViewport(for: item, in: panelBounds))
             }
             // AppKit can expose a clipped row whose midpoint is still inside the list.
@@ -241,7 +241,7 @@ private final class Picker {
         var item = entry
         for _ in 0..<10 {
             guard let parent = relatedElement(item, "AXParent") else { return nil }
-            if role(parent) == "AXScrollArea", let frame = bounds(parent) {
+            if role(parent) == "AXScrollArea", let frame = elementBounds(parent) {
                 let viewport = panel.intersection(frame)
                 if !viewport.isEmpty { return viewport }
             }
@@ -284,25 +284,12 @@ private final class Picker {
         return false
     }
 
-    func bounds(_ element: AXUIElement) -> CGRect? {
-        guard let p = attribute(element, "AXPosition"), let s = attribute(element, "AXSize"),
-              CFGetTypeID(p) == AXValueGetTypeID(), CFGetTypeID(s) == AXValueGetTypeID() else {
-            return nil
-        }
-        var point = CGPoint.zero
-        var size = CGSize.zero
-        guard AXValueGetValue(unsafeBitCast(p, to: AXValue.self), .cgPoint, &point),
-              AXValueGetValue(unsafeBitCast(s, to: AXValue.self), .cgSize, &size),
-              size.width > 0, size.height > 0 else { return nil }
-        return CGRect(origin: point, size: size)
-    }
-
     func click(_ element: AXUIElement, in container: AXUIElement) throws {
-        guard let target = bounds(element) else {
+        guard let target = elementBounds(element) else {
             throw PickerError("The native control does not have visible bounds")
         }
         let point = CGPoint(x: target.midX, y: target.midY)
-        if let panelBounds = bounds(container), !panelBounds.contains(point) {
+        if let panelBounds = elementBounds(container), !panelBounds.contains(point) {
             throw PickerError("The control is outside the visible native panel")
         }
         try requireForeground()
@@ -426,8 +413,8 @@ private final class Picker {
                     let parent = relatedElement(item, "AXParent")
                     let parentRole = parent.map(role) ?? "unknown"
                     let selected = isSelected(item)
-                    let frame = bounds(item).map { NSStringFromRect($0) } ?? "unknown"
-                    let panelBounds = bounds(window)
+                    let frame = elementBounds(item).map { NSStringFromRect($0) } ?? "unknown"
+                    let panelBounds = elementBounds(window)
                     let panelFrame = panelBounds.map { NSStringFromRect($0) } ?? "unknown"
                     let viewport = panelBounds.flatMap { listViewport(for: item, in: $0) }
                         .map { NSStringFromRect($0) } ?? "unknown"

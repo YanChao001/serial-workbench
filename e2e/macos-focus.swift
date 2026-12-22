@@ -9,6 +9,43 @@ private func fail(_ message: String) -> Never {
     exit(1)
 }
 
+@MainActor
+private func clickStatusItem(_ app: AXUIElement, target: NSRunningApplication) {
+    guard let extras = relatedElement(app, "AXExtrasMenuBar") else {
+        fail("Missing the workbench status bar")
+    }
+    let items = elements(extras, "AXChildren").filter { role($0) == "AXMenuBarItem" }
+    guard items.count == 1, let frame = elementBounds(items[0]) else {
+        fail("Expected one visible workbench status item, found \(items.count)")
+    }
+    let point = CGPoint(x: frame.midX, y: frame.midY)
+    let system = AXUIElementCreateSystemWide()
+    var hit: AXUIElement?
+    var owner: pid_t = 0
+    guard AXUIElementCopyElementAtPosition(system, Float(point.x), Float(point.y), &hit) == .success,
+          let hit, AXUIElementGetPid(hit, &owner) == .success, owner == target.processIdentifier,
+          CFEqual(hit, items[0]), !target.isTerminated, !IsSecureEventInputEnabled() else {
+        fail("The status item is not the owned, topmost menu target")
+    }
+    // tray-icon handles mouseUp. AXPress alone would not exercise this path.
+    guard let source = CGEventSource(stateID: .combinedSessionState),
+          let original = CGEvent(source: nil)?.location,
+          let restore = CGEvent(mouseEventSource: source, mouseType: .mouseMoved,
+                                mouseCursorPosition: original, mouseButton: .left),
+          let down = CGEvent(mouseEventSource: source, mouseType: .leftMouseDown,
+                             mouseCursorPosition: point, mouseButton: .left),
+          let up = CGEvent(mouseEventSource: source, mouseType: .leftMouseUp,
+                           mouseCursorPosition: point, mouseButton: .left) else {
+        fail("Cannot construct menu bar click")
+    }
+    for event in [down, up] {
+        event.setIntegerValueField(.mouseEventClickState, value: 1)
+        event.post(tap: .cgSessionEventTap)
+    }
+    restore.post(tap: .cgSessionEventTap)
+    print(owner)
+}
+
 @main
 struct WorkbenchFocus {
     @MainActor
@@ -17,13 +54,23 @@ struct WorkbenchFocus {
         let args = CommandLine.arguments
         guard env["RUNNER_ENVIRONMENT"] == "github-hosted", env["GITHUB_ACTIONS"] == "true",
               env["STARTER_E2E_PHASE"] == "macos-restore", env["STARTER_E2E_VIRTUAL_ONLY"] == "1",
-              args.count == 3, let pid = pid_t(env["STARTER_E2E_APP_PID"] ?? ""), pid > 0,
+              args.count >= 2, let pid = pid_t(env["STARTER_E2E_APP_PID"] ?? ""), pid > 0,
               let binary = env["STARTER_E2E_BINARY"],
               let target = NSRunningApplication(processIdentifier: pid),
               let executable = target.executableURL,
               executable.resolvingSymlinksInPath() == URL(fileURLWithPath: binary).resolvingSymlinksInPath()
         else { fail("Expected the isolated virtual workbench") }
 
+        guard AXIsProcessTrusted(), CGPreflightPostEventAccess(), !IsSecureEventInputEnabled() else {
+            fail("This CI session cannot inspect accessibility and post keyboard events")
+        }
+        let app = AXUIElementCreateApplication(pid)
+        _ = AXUIElementSetMessagingTimeout(app, 1.0)
+        if args[1] == "MenuBar", args.count == 2 {
+            clickStatusItem(app, target: target)
+            return
+        }
+        guard args.count == 3 else { fail("Missing control name") }
         let key: Int
         let flags: CGEventFlags
         switch args[1] {
@@ -34,11 +81,6 @@ struct WorkbenchFocus {
         case "Escape": key = kVK_Escape; flags = []
         default: fail("Unknown focus action")
         }
-        guard AXIsProcessTrusted(), CGPreflightPostEventAccess(), !IsSecureEventInputEnabled() else {
-            fail("This CI session cannot inspect accessibility and post keyboard events")
-        }
-        let app = AXUIElementCreateApplication(pid)
-        _ = AXUIElementSetMessagingTimeout(app, 1.0)
         func requireForeground() {
             guard !target.isTerminated, NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
                   !IsSecureEventInputEnabled() else { fail("Lost the owned foreground workbench") }

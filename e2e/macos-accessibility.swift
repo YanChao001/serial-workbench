@@ -1,6 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import ApplicationServices
 import Foundation
+import CoreGraphics
+
+func elementBounds(_ element: AXUIElement) -> CGRect? {
+    guard let p = attribute(element, "AXPosition"), let s = attribute(element, "AXSize"),
+          CFGetTypeID(p) == AXValueGetTypeID(), CFGetTypeID(s) == AXValueGetTypeID() else {
+        return nil
+    }
+    var point = CGPoint.zero
+    var size = CGSize.zero
+    guard AXValueGetValue(unsafeBitCast(p, to: AXValue.self), .cgPoint, &point),
+          AXValueGetValue(unsafeBitCast(s, to: AXValue.self), .cgSize, &size),
+          size.width > 0, size.height > 0 else { return nil }
+    return CGRect(origin: point, size: size)
+}
 
 func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
     var value: CFTypeRef?
