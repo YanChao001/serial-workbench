@@ -20,6 +20,7 @@ import {
   nativeValue,
   readSettings,
 } from "../settings.mjs";
+import { driveWindowsView, windowsZoomProbe } from "../windows-view.mjs";
 import { latestViewLocale } from "../terminal-locale.mjs";
 import { measuredCaptureInputs } from "../../scripts/test-fixtures/uart/capture.ts";
 import { openTool, openVirtual } from "./workbench.mjs";
@@ -136,37 +137,9 @@ function windowEvents() {
   );
 }
 
-function windowsZoomEvents(window) {
-  return Array.from(
-    readFileSync(file("terminal-automated/native.log"), "utf8").matchAll(
-      /e2e_webview_zoom window=([\w-]+) handle=(\d+) factor=(\d+(?:\.\d+)?)/g,
-    ),
-    ([, label, handle, factor]) => ({
-      label,
-      handle,
-      factor: Number(factor),
-    }),
-  ).filter((event) => event.label === window);
-}
-
-async function currentWindowsZoom(window) {
-  let baseline;
-  await browser.waitUntil(
-    () => Boolean((baseline = windowsZoomEvents(window).at(-1))),
-    {
-      timeoutMsg: `No initial WebView2 zoom was recorded for ${window}`,
-    },
-  );
-  return baseline;
-}
-
-function driveWindowsView(action, handle, ...args) {
-  return execute(
-    process.env.SWB_E2E_WINDOWS_PICKER_BIN,
-    [process.env.STARTER_E2E_APP_PID, action, handle, ...args],
-    { windowsHide: true, timeout: 15000 },
-  );
-}
+const { windowsZoomEvents, currentWindowsZoom } = windowsZoomProbe(
+  file("terminal-automated/native.log"),
+);
 
 async function verifyWindowsZoom(window, screenshots = false) {
   if (!useWindowsPickers) return;

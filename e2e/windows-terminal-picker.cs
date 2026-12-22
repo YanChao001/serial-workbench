@@ -320,11 +320,39 @@ internal static class TerminalPickerWindow
             return;
         }
 
-        if (args.Length != 3 || (args[1] != "ZoomIn" && args[1] != "ZoomReset"))
-            throw new ArgumentException("Expected ZoomIn, ZoomReset, or ZoomCapture with an absolute destination.");
-        const ushort control = 0x11;
-        ushort key = args[1] == "ZoomIn" ? (ushort)0xBB : (ushort)'0';
-        SendKeys(new[] { Key(control, 0, 0), Key(key, 0, 0), Key(key, 0, KeyUp), Key(control, 0, KeyUp) });
+        if (args.Length != 3)
+            throw new ArgumentException("Expected a zoom or focus action.");
+
+        const ushort control = 0x11, shift = 0x10, f4 = 0x73, f6 = 0x75;
+        if (args[1] == "ZoomIn" || args[1] == "ZoomReset")
+        {
+            ushort key = args[1] == "ZoomIn" ? (ushort)0xBB : (ushort)'0';
+            SendKeys(new[] { Key(control, 0, 0), Key(key, 0, 0), Key(key, 0, KeyUp), Key(control, 0, KeyUp) });
+            return;
+        }
+
+        if (Environment.GetEnvironmentVariable("STARTER_E2E_PHASE") != "fresh" ||
+            Environment.GetEnvironmentVariable("STARTER_E2E_VIRTUAL_ONLY") != "1" ||
+            Environment.GetEnvironmentVariable("STARTER_E2E_APP_PID") != args[0])
+            throw new InvalidOperationException("Expected the owned virtual workbench.");
+        switch (args[1])
+        {
+            case "ZoomDevice":
+                SendKeys(new[] { Key(f4, 0, 0), Key(f4, 0, KeyUp) });
+                break;
+            case "ZoomDraft":
+                SendKeys(new[] { Key(f6, 0, 0), Key(f6, 0, KeyUp) });
+                break;
+            case "ZoomReceive":
+                SendKeys(new[] { Key(shift, 0, 0), Key(f6, 0, 0), Key(f6, 0, KeyUp), Key(shift, 0, KeyUp) });
+                break;
+            case "ZoomSearch":
+                SendKeys(new[] { Key(control, 0, 0), Key(shift, 0, 0), Key('F', 0, 0),
+                    Key('F', 0, KeyUp), Key(shift, 0, KeyUp), Key(control, 0, KeyUp) });
+                break;
+            default:
+                throw new ArgumentException("Unknown workbench focus action.");
+        }
     }
 
     private static void Drive(uint pid, string action, string path, string suggestedFileName)

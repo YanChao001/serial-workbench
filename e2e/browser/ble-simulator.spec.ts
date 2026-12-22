@@ -579,6 +579,73 @@ test("wireless menu distinguishes mapped ports with the same system name", async
   await sendSample(page, "second-session");
 });
 
+test.describe("compact port picker", () => {
+  test.use({
+    viewport: { width: 420, height: 360 },
+    deviceScaleFactor: 2,
+    reducedMotion: "reduce",
+  });
+
+  test("shows both long port IDs before keyboard open", async ({
+    page,
+  }, info) => {
+    const prefix = "mapped-" + "a".repeat(36);
+    const first = prefix + "-A";
+    const second = prefix + "-B";
+    await seedWorkbenchFixture(page, {
+      sidebarCollapsed: true,
+      device: mappedPort(first),
+      secondDevice: mappedPort(second),
+    });
+    await page.goto("./#/");
+    const selector = page.locator(".workbench-device-select");
+    await selector.press("Enter");
+    for (const id of [first, second]) {
+      if (id === second) await page.keyboard.press("ArrowDown");
+      const option = page.getByRole("option", {
+        name: `COM11 · ${id}`,
+        exact: true,
+      });
+      await expect(option).toBeFocused();
+      await expect(option).toBeInViewport({ ratio: 1 });
+      // 无障碍名称即使被裁切也完整，另核对实际文字能否显示到末尾。
+      await expect
+        .poll(() =>
+          option.evaluate((row) => {
+            const box = row.getBoundingClientRect();
+            const nodes = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+            const range = document.createRange();
+            while (nodes.nextNode()) {
+              range.selectNodeContents(nodes.currentNode);
+              const text = range.getBoundingClientRect();
+              if (
+                text.left < box.left - 1 ||
+                text.right > box.right + 1 ||
+                text.top < box.top - 1 ||
+                text.bottom > box.bottom + 1
+              )
+                return false;
+            }
+            return true;
+          }),
+        )
+        .toBe(true);
+    }
+    await page.screenshot({ path: info.outputPath("ports-expanded.png") });
+    await page.keyboard.press("Enter");
+    await expect(selector).toBeFocused();
+    await expect(selector).toHaveAccessibleDescription(`COM11 · ${second}`);
+    await page.screenshot({ path: info.outputPath("ports-selected.png") });
+    const calls = () =>
+      page.evaluate(() => window.workbenchFixture.connectCalls);
+    expect(await calls()).toEqual([]);
+    await page
+      .getByRole("button", { name: `Open COM11 · ${second}`, exact: true })
+      .press("Enter");
+    await expect.poll(calls).toEqual([second]);
+  });
+});
+
 test("Chinese wireless menu identifies the simulator before any connection", async ({
   page,
 }) => {

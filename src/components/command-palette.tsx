@@ -43,6 +43,13 @@ export function CommandPalette() {
       <DialogContent
         ref={content}
         returnFocusRef={context.paletteReturnFocus}
+        onCloseAutoFocus={() => {
+          // 普通关闭沿用对话框的原位置。定位命令可以指向当前滚动区之外。
+          context.paletteReturnFocus?.current?.scrollIntoView({
+            block: "nearest",
+            inline: "nearest",
+          });
+        }}
         tabIndex={-1}
         className="gap-0 overflow-hidden p-0 sm:max-w-xl"
         closeLabel={t("common.close")}

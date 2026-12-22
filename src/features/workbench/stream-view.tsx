@@ -2771,7 +2771,7 @@ export function StreamView({
           onKeyDown={(event) => {
             if (
               event.key === "Escape" &&
-              !event.nativeEvent.isComposing &&
+              isInitialShortcutPress(event.nativeEvent) &&
               event.target instanceof Node &&
               event.currentTarget.contains(event.target)
             ) {

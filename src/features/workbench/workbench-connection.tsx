@@ -772,9 +772,18 @@ export function WorkbenchConnection({
                     : labels.noDevices
                 }
               >
-                {unmatchedDeviceName
-                  ? `${unmatchedDeviceName} · ${labels.bindingUnmatched}`
-                  : selectedName}
+                {unmatchedDeviceName ? (
+                  `${unmatchedDeviceName} · ${labels.bindingUnmatched}`
+                ) : showSource && device ? (
+                  <>
+                    <span>{names.name(device)}</span> ·{" "}
+                    <span className="workbench-port-source">
+                      <bdi>{showSource}</bdi>
+                    </span>
+                  </>
+                ) : (
+                  selectedName
+                )}
               </SelectValue>
               {lan?.route && (
                 <span className="text-xs text-muted-foreground">
@@ -861,12 +870,7 @@ export function WorkbenchConnection({
                   disabled={choices.changed?.has(value.deviceId)}
                   aria-description={transportName(value, t)}
                 >
-                  <span
-                    className="workbench-port-label"
-                    title={names.label(value)}
-                  >
-                    <span>{names.label(value)}</span>
-                  </span>
+                  {names.label(value)}
                 </SelectItem>
               ))}
             </SelectContent>

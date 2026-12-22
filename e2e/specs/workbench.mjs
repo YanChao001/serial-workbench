@@ -19,6 +19,7 @@ import { observeShortcutEscape } from "../shortcut-escape.mjs";
 import { withGlobalSendPeer } from "../global-send-peer.mjs";
 import { fileDropChecks } from "./file-drop.mjs";
 import { checkPairingRevision } from "./desktop-pairing.mjs";
+import { checkWorkbenchZoom } from "./workbench-zoom.mjs";
 import { checkSessionDrag } from "./session-drag.mjs";
 import {
   checkGlobalSendRaw,
@@ -916,6 +917,18 @@ export function workbenchChecks() {
     it("drags the live tab out on both sides and restores the secondary window position without TX", async () => {
       await checkSessionDrag(xdo, focusMainWindow, sendDraft);
     });
+  }
+
+  if (
+    process.platform === "win32" &&
+    process.env.STARTER_E2E_VIRTUAL_ONLY === "1" &&
+    process.env.GITHUB_ACTIONS === "true" &&
+    process.env.RUNNER_ENVIRONMENT === "github-hosted"
+  ) {
+    it(
+      "keeps devices, receive search and the unsent draft accessible at 200% WebView2 zoom",
+      checkWorkbenchZoom,
+    );
   }
 
   it("waits for actual configuration completion and renders one TX block with its receipt", async () => {
