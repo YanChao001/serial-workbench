@@ -18,6 +18,33 @@ test("the desktop runner accepts all workbench scenarios from the isolated Wayla
   assert.deepEqual(scenarios, new Set(waylandLaunchScenarios));
 });
 
+test("WebdriverIO loads the isolated mixed-DPI suite without starting a client", () => {
+  const configUrl = new URL("../wdio.conf.mjs", import.meta.url).href;
+  const result = spawnSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      `import {config} from ${JSON.stringify(configUrl)}; console.log(JSON.stringify(config.specs));`,
+    ],
+    {
+      env: {
+        ...process.env,
+        STARTER_E2E_BINARY: process.execPath,
+        STARTER_E2E_DATA_ROOT: process.cwd(),
+        STARTER_E2E_PORT: "8123",
+        STARTER_E2E_PHASE: "wayland-displays",
+      },
+      windowsHide: true,
+      encoding: "utf8",
+    },
+  );
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), [
+    "./e2e/specs/wayland-displays.spec.mjs",
+  ]);
+});
+
 test("virtual-only runs select only the expected suite on each supported desktop", () => {
   const args = ["--interactive", "--skip-build", "--virtual-only"];
   const env = {
