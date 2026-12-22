@@ -304,6 +304,10 @@ for (const mode of [
           "ibus",
           "ibus-gtk3",
           "ibus-libpinyin",
+          "fcitx5",
+          "fcitx5-frontend-gtk3",
+          "fcitx5-pinyin",
+          "scrot",
         ])
           assert.equal(
             command.includes(required),

@@ -154,8 +154,11 @@ test("Linux virtual desktop checks Orca speech, notification recovery and explic
     "dbus-run-session -- xvfb-run -a sh -c",
     "openbox >",
     "exec bash e2e/linux-orca.sh",
+    "exec bash e2e/linux-fcitx.sh",
   ])
     assert.ok(linux.includes(field), field);
+  assert.equal(linux.match(/' \|\| status=\$\?/g)?.length, 2);
+  assert.ok(linux.includes('if ((status)); then exit "$status"; fi'));
   const code = linux.match(/node -e '([^']+)'/)?.[1];
   assert.ok(code);
   const parent = resolve(root, ".cache", "ci-workflow");
@@ -213,8 +216,20 @@ test("Linux virtual desktop checks Orca speech, notification recovery and explic
     unintendedWrites: 0,
     explicitSends: 1,
   };
+  const fcitxDir = join(cwd, "artifacts/e2e/fcitx");
+  mkdirSync(fcitxDir, { recursive: true });
+  const positions = [160, 110, 190].map((x) => ({ panel: { x } }));
   const receipts = { "atspi-focus": receipt, notification, pinyin };
   const check = (changes) => {
+    writeFileSync(
+      join(fcitxDir, "pinyin.json"),
+      JSON.stringify({
+        ...pinyin,
+        engine: "pinyin",
+        positions,
+        ...changes.fcitx,
+      }),
+    );
     for (const [name, original] of Object.entries(receipts))
       writeFileSync(
         join(dir, name + ".json"),
@@ -229,6 +244,18 @@ test("Linux virtual desktop checks Orca speech, notification recovery and explic
   };
   const valid = check({});
   assert.equal(valid.status, 0, valid.stderr);
+  for (const fcitx of [
+    { candidate: "wrong" },
+    { unintendedWrites: 1 },
+    { engine: "libpinyin" },
+    { explicitSends: 2 },
+    { positions: [] },
+    { positions: positions.map(() => positions[0]) },
+  ])
+    assert.match(
+      check({ fcitx }).stderr,
+      /Unexpected Fcitx input evidence|Missing Fcitx candidate movement/,
+    );
   for (const changes of [
     { candidate: "wrong" },
     { writes: 1 },

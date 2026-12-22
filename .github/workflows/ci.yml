@@ -1279,10 +1279,17 @@ jobs:
           WEBKIT_DMABUF_RENDERER_FORCE_SHM: "1"
           LANG: C.UTF-8
         run: |
+          # 两个独立桌面都要生成诊断，任意一项失败则本次预检失败。
+          status=0
+          dbus-run-session -- xvfb-run -a sh -c '
+            openbox >"$RUNNER_TEMP/openbox-fcitx.log" 2>&1 &
+            exec bash e2e/linux-fcitx.sh
+          ' || status=$?
           dbus-run-session -- xvfb-run -a sh -c '
             openbox >"$RUNNER_TEMP/openbox.log" 2>&1 &
             exec bash e2e/linux-orca.sh
-          '
+          ' || status=$?
+          if ((status)); then exit "$status"; fi
           node -e '
             const receipt = require("./artifacts/e2e/atspi-focus/atspi-focus.json");
             const heard = (speech, name) => typeof speech === "string" && typeof name === "string" && name.length > 0 && speech.includes(name);
@@ -1320,6 +1327,10 @@ jobs:
               engine: "libpinyin", confirmed: "你好", cancelled: true, focused: true,
               unintendedWrites: 0, explicitSends: 1,
             }, "Unexpected Pinyin input evidence");
+            const { positions, ...fcitx } = require("./artifacts/e2e/fcitx/pinyin.json");
+            assert.deepEqual(fcitx, { ...pinyin, engine: "pinyin" }, "Unexpected Fcitx input evidence");
+            assert.ok(Array.isArray(positions) && positions.length === 3 &&
+              positions[2].panel.x > positions[1].panel.x + 20, "Missing Fcitx candidate movement");
           '
       - name: 保留同一候选的构建收据、截图和日志
         if: always()

@@ -29,6 +29,8 @@
 
 **实时图表游标。** [Linux x64 候选 `2b6aecfe`](https://github.com/YanChao001/serial-workbench/actions/runs/51098800005) 用[受控 TCP 对端](../../e2e/specs/atspi-chart.mjs)分批送入 41、53、71、82、95 五个字节（十进制）。Tab 聚焦第 3 帧，读出 71 V。收到第 4、5 帧时焦点和读数保持不变，Orca 无新公告。连续三轮按 Home、右、End、左，依次读出第 1、2、5、4 帧的 41、53、95、82 V。查 `atspi-focus.json` 的 `chart`，13 次操作各有一次读数，接收字节逐个一致，零写入。回到 Virtual Echo 后原草稿和会话代次不变。另验[字节定位和过期提示](./charts.md#实时字段图表viz-02)。
 
+[一次回归](https://github.com/YanChao001/serial-workbench/actions/runs/51106597566/attempts/2)按 Home 后系统焦点仍在滑块，数值变为 0，Orca 只读窗口标题。[候选 `106e733a`](https://github.com/YanChao001/serial-workbench/actions/runs/51110438057) 和[候选 `e251d61c`](https://github.com/YanChao001/serial-workbench/actions/runs/51112246864) 的读屏用例均通过。若再遇漏读，保留按键前后焦点与窗口激活事件，和同帧重复朗读分开排查。
+
 **主次窗口往返。** 在标题栏、快捷操作或「设置 → 窗口与运行」选择「打开另一窗口」。首次打开次窗口，再从次窗口切回主窗口。已打开的窗口应直接复用，原页面、会话和未发送草稿保留。托盘分别提供主窗口和次窗口入口。用 `desktop-ui.spec.ts` 核对中英文键盘选择、仅调用一次、焦点返回及零发送，用 `fresh.spec.mjs` 核对往返时的窗口句柄、页面和设置同步。实际前台焦点及读屏公告仍按平台复验。
 
 **组字与交接（UX-02、UX-14）。** 在 `session-window.spec.ts` 模拟另一窗口接管会话。焦点到达标签后，带组字标记或键码 229 的方向键和 Delete 不应切换或关闭视图。正常长按方向键仍可切换。用 `plugin-transport.spec.ts` 的三种管道参数模拟选词，Enter 不打开，Esc 不关窗，Tab 移出再返回后可以明确提交一次。另验[原生拼音与发送草稿](./io.md#一键与热键发送io-08)和[全局热键](./io.md#桌面全局发送热键)。

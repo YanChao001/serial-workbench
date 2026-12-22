@@ -49,7 +49,8 @@ install_linux_dependencies() {
         packages+=(at-spi2-core gir1.2-atspi-2.0 python3-gi)
       fi
       if [[ "$mode" == native-orca ]]; then
-        packages+=(orca util-linux speech-dispatcher python3-dbus ibus ibus-gtk3 ibus-libpinyin)
+        packages+=(orca util-linux speech-dispatcher python3-dbus ibus ibus-gtk3 ibus-libpinyin
+          fcitx5 fcitx5-frontend-gtk3 fcitx5-pinyin scrot)
       fi
       if [[ "$mode" == native-wss ]]; then
         packages+=(dbus gnome-keyring libglib2.0-bin libsecret-tools opensc p11-kit softhsm2)
