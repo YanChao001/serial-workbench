@@ -142,6 +142,19 @@ for (const [platform, modifier] of [
       await page.keyboard.down("Enter");
       await page.keyboard.up("Enter");
       await expect(draft).toHaveValue("\n\n");
+      // 组字事件由测试注入，重复回车使用浏览器按键，核对默认换行不会覆盖选区。
+      await draft.fill("AT+保留");
+      await page.keyboard.down("Enter");
+      await expect(draft).toHaveValue("AT+保留\n");
+      await draft.selectText();
+      await draft.dispatchEvent("compositionstart");
+      await draft.dispatchEvent("keydown", { key: "Enter", isComposing: true });
+      await draft.dispatchEvent("compositionend");
+      await page.keyboard.down("Enter");
+      await page.keyboard.up("Enter");
+      await expect(draft).toHaveValue("AT+保留\n");
+      await page.keyboard.press("Enter");
+      await expect(draft).toHaveValue("\n");
       expect(
         await page.evaluate(() => window.workbenchFixture.sentBytes),
       ).toEqual([]);

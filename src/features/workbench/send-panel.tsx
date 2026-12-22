@@ -1254,11 +1254,19 @@ export function SendPanel({
             className="workbench-draft font-mono"
             style={terminalTypographyStyle(terminalSettings?.typography)}
             rows={3}
+            onCompositionStart={() => {
+              draftOwnsEnter.current = false;
+            }}
             onBlur={() => {
               draftOwnsEnter.current = false;
             }}
             onKeyDown={(event) => {
               const key = event.nativeEvent;
+              // 选词确认留给输入法。组合结束后仍按住的回车不能接管草稿换行。
+              if (key.isComposing || key.keyCode === 229) {
+                draftOwnsEnter.current = false;
+                return;
+              }
               const sendShortcut = matchesShortcut(key, SEND_EDITOR_SHORTCUT);
               // 仅延续编辑器内的换行。发送后先松开修饰键或焦点移入时，重复键不能覆盖选区。
               if (key.key === "Enter") {
@@ -1269,12 +1277,7 @@ export function SendPanel({
                 if (!key.repeat)
                   draftOwnsEnter.current = !lineInput && !sendShortcut;
               }
-              if (
-                lineInput &&
-                key.key === "Enter" &&
-                !key.isComposing &&
-                key.keyCode !== 229
-              ) {
+              if (lineInput && key.key === "Enter") {
                 const submit =
                   matchesShortcut(key, {
                     key: "Enter",

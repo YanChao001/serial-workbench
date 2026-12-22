@@ -597,6 +597,35 @@ it.each([
   },
 );
 
+it("keeps IME confirmation out of multiline draft editing and sending", () => {
+  const send = vi.fn();
+  render(
+    <SendPanel
+      session={session()}
+      draft="AT+保留"
+      onDraftChange={vi.fn()}
+      labels={labels}
+      onSend={send}
+    />,
+  );
+  const input = screen.getByRole("textbox", { name: labels.draft });
+  const enter = { key: "Enter" };
+  for (const ime of [{ isComposing: true }, { keyCode: 229 }]) {
+    fireEvent.compositionStart(input);
+    expect(fireEvent.keyDown(input, { ...enter, ctrlKey: true, ...ime })).toBe(
+      true,
+    );
+    fireEvent.compositionEnd(input);
+    expect(fireEvent.keyDown(input, { ...enter, repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(input, enter)).toBe(true);
+    expect(fireEvent.keyDown(input, { ...enter, repeat: true })).toBe(true);
+    fireEvent.compositionStart(input);
+    fireEvent.compositionEnd(input);
+    expect(fireEvent.keyDown(input, { ...enter, repeat: true })).toBe(false);
+  }
+  expect(send).not.toHaveBeenCalled();
+});
+
 it("preserves converted CRLF when editing and submitting a multiline draft", async () => {
   const user = userEvent.setup();
   const send = vi.fn().mockResolvedValue(operation());
