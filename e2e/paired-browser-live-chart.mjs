@@ -653,16 +653,16 @@ try {
         }
         function selectedOrigin(total) {
           const cursor = element.querySelector(
-            'input[type="range"][id$="-cursor"]',
+            '[id$="-cursor"] [role="slider"]',
           );
           if (
-            cursor?.valueAsNumber !== total - 1 ||
-            Number(cursor.max) !== total - 1
+            cursor?.getAttribute("aria-valuenow") !== String(total - 1) ||
+            cursor.getAttribute("aria-valuemax") !== String(total - 1)
           )
             return;
-          const text =
-            cursor.closest("label")?.nextElementSibling?.firstElementChild
-              ?.textContent;
+          const text = element.querySelector(
+            "[data-chart-origin]",
+          )?.textContent;
           const match = text?.match(
             /^Events \[(\d+), (\d+)\) · Bytes \[(\d+), (\d+)\)$/,
           );

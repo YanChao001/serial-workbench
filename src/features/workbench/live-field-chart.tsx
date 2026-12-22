@@ -9,6 +9,7 @@ import { notifyMessage } from "@/lib/notifications";
 import { parseHex } from "@serial-workbench/host-client";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Slider } from "@/components/ui/slider";
 import { ChartWindowInput } from "./chart-window-input";
 import type { HostConnection } from "@/lib/host-client";
 import { nativeErrorCode } from "@/lib/native-error";
@@ -90,7 +91,9 @@ export function LiveFieldChart({
     ended: boolean;
     oldest: number;
   } | null>(null);
-  const slider = useRef<HTMLInputElement>(null);
+  const slider = useRef<HTMLSpanElement>(null);
+  const thumb = () =>
+    slider.current?.querySelector<HTMLElement>('[role="slider"]');
   const revealButton = useRef<HTMLButtonElement>(null);
   const selectionVersion = useRef(0);
   const expired = useRef<HTMLSpanElement>(null);
@@ -150,8 +153,7 @@ export function LiveFieldChart({
   }
 
   function leaveCursor(next: EventTarget | null) {
-    if (next && (next === slider.current || next === revealButton.current))
-      return;
+    if (next && (next === thumb() || next === revealButton.current)) return;
     if (following && view.current.cursor !== undefined) requestView();
   }
 
@@ -248,7 +250,7 @@ export function LiveFieldChart({
           const cursorExpired =
             view.current.cursor !== undefined &&
             view.current.cursor < next.oldest &&
-            (document.activeElement === slider.current ||
+            (document.activeElement === thumb() ||
               document.activeElement === revealButton.current);
           const trigger = focusFrom.current;
           focusFrom.current = null;
@@ -273,7 +275,7 @@ export function LiveFieldChart({
             view.current.version === version &&
             next.sample?.index === view.current.cursor
           )
-            slider.current?.focus();
+            thumb()?.focus();
         },
         alarm.observe(signal),
       );
@@ -615,37 +617,40 @@ export function LiveFieldChart({
               );
             })}
           </div>
-          {/* 标签包住滑块时，WebKitGTK 会把读数同时拼进控件名称。 */}
+          {/* 原生 range 还会为默认值单独发出读屏事件。共享滑块在同一滑块柄上提交位置和读数。 */}
           <div className="grid gap-1">
-            <label htmlFor={id + "-cursor"}>
+            <span id={id + "-cursor-label"}>
               {t("workbench.fieldChart.cursor")}
-            </label>
-            <input
+            </span>
+            <Slider
               ref={slider}
               id={id + "-cursor"}
-              type="range"
+              aria-labelledby={id + "-cursor-label"}
               min={preview.start}
               max={preview.end - 1}
-              value={frame.index}
+              value={[frame.index]}
+              className="h-5"
               disabled={!running}
               aria-valuetext={cursorText()}
               onFocus={() => {
                 // 暂时固定焦点读数，只有主动移动游标才改变跟随设置。
-                if (following || (view.current.cursor ?? -1) < preview.oldest)
+                if ((view.current.cursor ?? -1) < preview.oldest)
                   requestView(preview.start, frame.index);
               }}
               onBlur={(event) => leaveCursor(event.relatedTarget)}
+              onKeyDownCapture={(event) => {
+                if (isImeKey(event.nativeEvent)) event.stopPropagation();
+              }}
               onKeyDown={(event) => {
                 if (
                   event.defaultPrevented ||
                   event.altKey ||
                   event.ctrlKey ||
                   event.metaKey ||
-                  event.shiftKey ||
-                  isImeKey(event.nativeEvent)
+                  event.shiftKey
                 )
                   return;
-                // 原生滑块先移动再被受控值复位，会让 Orca 重读。预览到达时一起提交位置和读数。
+                // 连按时从已请求的位置继续，避免在预览到达前丢掉步数。
                 const current = view.current.cursor ?? frame.index;
                 const first = preview.start;
                 const last = preview.end - 1;
@@ -671,13 +676,16 @@ export function LiveFieldChart({
                 event.preventDefault();
                 if (next !== current) show(first, next);
               }}
-              onChange={(event) =>
-                show(preview.start, event.currentTarget.valueAsNumber)
-              }
+              onValueChange={([index]) => {
+                if (index !== undefined) show(preview.start, index);
+              }}
             />
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="min-w-0 wrap-anywhere text-muted-foreground tabular-nums">
+            <span
+              data-chart-origin=""
+              className="min-w-0 wrap-anywhere text-muted-foreground tabular-nums"
+            >
               {t("workbench.fieldChart.liveOrigin", {
                 first: frame.eventStart,
                 after: frame.eventEnd,

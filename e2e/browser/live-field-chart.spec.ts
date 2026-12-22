@@ -418,18 +418,20 @@ test("live field chart rolls two million-point channels under an independent Raw
   const left = count - 4096;
   const firstVoltage = left % 32768;
   const number = new Intl.NumberFormat("en-US");
-  await cursor.click({ position: { x: 1, y: 5 } });
-  await expect(cursor).toHaveValue(String(left));
+  await chart
+    .locator('[data-slot="slider"][id$="-cursor"]')
+    .click({ position: { x: 0, y: 5 } });
+  await expect(cursor).toHaveAttribute("aria-valuenow", String(left));
   await cursor.press("Tab");
-  await expect(cursor).toHaveValue(String(left));
+  await expect(cursor).toHaveAttribute("aria-valuenow", String(left));
   await chart
     .getByRole("button", { name: "Resume chart follow", exact: true })
     .click();
-  await expect(cursor).toHaveValue(String(count - 1));
+  await expect(cursor).toHaveAttribute("aria-valuenow", String(count - 1));
   await chart
     .getByRole("img", { name: "Live trace for voltage" })
     .click({ position: { x: 2, y: 32 } });
-  await expect(cursor).toHaveValue(String(left));
+  await expect(cursor).toHaveAttribute("aria-valuenow", String(left));
   await expect(cursor).toHaveAttribute(
     "aria-valuetext",
     `Frame ${left + 1} · voltage ${number.format(firstVoltage)} V · current ${number.format(32767 - firstVoltage)} mA`,
@@ -444,7 +446,7 @@ test("live field chart rolls two million-point channels under an independent Raw
   });
   const widthPx = await currentPlot.evaluate((element) => element.clientWidth);
   await currentPlot.click({ position: { x: widthPx - 2, y: 32 } });
-  await expect(cursor).toHaveValue(String(count - 1));
+  await expect(cursor).toHaveAttribute("aria-valuenow", String(count - 1));
   await expect(
     chart.getByRole("button", { name: "Resume chart follow", exact: true }),
   ).toBeEnabled();
@@ -480,7 +482,10 @@ test("live field chart rolls two million-point channels under an independent Raw
   );
   await cursor.press("Home");
   await expect(cursor).toBeFocused();
-  await expect(cursor).toHaveValue(String(count + tail - 1 - 4096));
+  await expect(cursor).toHaveAttribute(
+    "aria-valuenow",
+    String(count + tail - 1 - 4096),
+  );
   await expect
     .poll(() =>
       chart.evaluate((element) => {
@@ -527,16 +532,16 @@ test("live field chart rolls two million-point channels under an independent Raw
   await windowStart.fill("");
   await windowStart.pressSequentially("12");
   await expect(windowStart).toHaveValue("12");
-  await expect(cursor).toHaveAttribute("min", "11");
+  await expect(cursor).toHaveAttribute("aria-valuemin", "11");
   await windowStart.fill("1");
   await windowStart.press("Tab");
   await expect(windowStart).toHaveValue("12");
-  await expect(cursor).toHaveAttribute("min", "11");
+  await expect(cursor).toHaveAttribute("aria-valuemin", "11");
   await windowStart.fill(String(tail));
-  await expect(cursor).toHaveAttribute("min", String(tail - 1));
+  await expect(cursor).toHaveAttribute("aria-valuemin", String(tail - 1));
   await expect(missing).toHaveCount(0);
   await cursor.press("Home");
-  await expect(cursor).toHaveValue(String(tail - 1));
+  await expect(cursor).toHaveAttribute("aria-valuenow", String(tail - 1));
   await reveal.click();
   const discard = page.getByRole("button", {
     name: "Discard and continue",
@@ -551,7 +556,10 @@ test("live field chart rolls two million-point channels under an independent Raw
     { exact: true },
   );
   await expect(expired).toBeVisible();
-  await expect(chart.locator('input[type="range"]')).toHaveValue(String(tail));
+  // 确认框暂时隐藏了背后的无障碍树，直接核对仍在接收的滑块位置。
+  await expect(
+    chart.locator('[id$="-cursor"] [role="slider"]'),
+  ).toHaveAttribute("aria-valuenow", String(tail));
   await expect(
     chart.getByText(/Missing frame slots|Invalid readings/),
   ).toHaveCount(0);
@@ -746,7 +754,7 @@ test("live field chart rolls two million-point channels under an independent Raw
     await expect(cursor).toBeEnabled();
     await expect(previewTone).toHaveCount(0);
     if (direction === "high") {
-      await expect(cursor).toHaveValue("6000");
+      await expect(cursor).toHaveAttribute("aria-valuenow", "6000");
       await cursor.focus();
       const held = "Frame 6001 · voltage 6,000 V · current 26,767 mA";
       await expect(cursor).toHaveAttribute("aria-valuetext", held);
@@ -754,22 +762,22 @@ test("live field chart rolls two million-point channels under an independent Raw
       await releaseAlarm(3);
       await expect(countText).toHaveText("6,003 retained / 6,003 sampled");
       await expect(cursor).toBeFocused();
-      await expect(cursor).toHaveValue("6000");
+      await expect(cursor).toHaveAttribute("aria-valuenow", "6000");
       await expect(cursor).toHaveAttribute("aria-valuetext", held);
       await cursor.press("Tab");
       await expect(reveal).toBeFocused();
-      await expect(cursor).toHaveValue("6000");
+      await expect(cursor).toHaveAttribute("aria-valuenow", "6000");
       await expect(cursor).toHaveAttribute("aria-valuetext", held);
       await reveal.press("Tab");
-      await expect(cursor).toHaveValue("6002");
+      await expect(cursor).toHaveAttribute("aria-valuenow", "6002");
     }
     await chart
       .getByRole("button", { name: "Pause chart follow", exact: true })
       .click();
     await windowStart.fill("1");
-    await expect(cursor).toHaveAttribute("min", "0");
+    await expect(cursor).toHaveAttribute("aria-valuemin", "0");
     await cursor.press("Home");
-    await expect(cursor).toHaveValue("0");
+    await expect(cursor).toHaveAttribute("aria-valuenow", "0");
   }
   const alarms = alarmRegion.getByRole("listitem");
   await restartFromHistory("high");
@@ -843,7 +851,7 @@ test("live field chart rolls two million-point channels under an independent Raw
   await expect(cursor).toBeFocused();
   await expect(alarms.first()).toContainText(/Recovered.*voltage.*\b6\b/);
   await expect(alarms.last()).toContainText(/Alarm.*voltage.*\b12\b/);
-  await expect(cursor).toHaveValue("0");
+  await expect(cursor).toHaveAttribute("aria-valuenow", "0");
   await expect(exportAlarms).toHaveAccessibleDescription(
     en["workbench.alarm.exportAll"],
   );
@@ -900,7 +908,7 @@ test("live field chart rolls two million-point channels under an independent Raw
       },
     ],
   });
-  await expect(cursor).toHaveValue("0");
+  await expect(cursor).toHaveAttribute("aria-valuenow", "0");
   // Move away before the worker replies. The late preview must not reclaim focus.
   await alarms
     .first()
@@ -912,11 +920,11 @@ test("live field chart rolls two million-point channels under an independent Raw
       button.click();
       button.blur();
     });
-  await expect(cursor).not.toHaveValue("0");
+  await expect(cursor).not.toHaveAttribute("aria-valuenow", "0");
   await expect(cursor).not.toBeFocused();
   const alarmLink = alarms.last().getByRole("button");
   await alarmLink.press("Enter");
-  await expect(cursor).toHaveValue("6003");
+  await expect(cursor).toHaveAttribute("aria-valuenow", "6003");
   await expect(cursor).toBeFocused();
   await expect(cursor).toHaveAttribute(
     "aria-valuetext",
@@ -924,9 +932,9 @@ test("live field chart rolls two million-point channels under an independent Raw
   );
   await expect(countText).toHaveAttribute("aria-live", "off");
   await page.keyboard.press("ArrowLeft");
-  await expect(cursor).toHaveValue("6002");
+  await expect(cursor).toHaveAttribute("aria-valuenow", "6002");
   await page.keyboard.press("ArrowRight");
-  await expect(cursor).toHaveValue("6003");
+  await expect(cursor).toHaveAttribute("aria-valuenow", "6003");
   await expect(voltage).not.toHaveClass(/text-destructive/);
   await expect(voltage.locator("circle")).toHaveCount(2);
   await expect(voltage.locator("circle title")).toHaveText([
@@ -937,9 +945,9 @@ test("live field chart rolls two million-point channels under an independent Raw
     .getByRole("region", { name: "Alarm events" })
     .screenshot({ path: info.outputPath("alarm-history.png") });
   await windowStart.fill("1");
-  await expect(cursor).toHaveAttribute("min", "0");
+  await expect(cursor).toHaveAttribute("aria-valuemin", "0");
   await cursor.press("Home");
-  await expect(cursor).toHaveValue("0");
+  await expect(cursor).toHaveAttribute("aria-valuenow", "0");
   await reveal.click();
   await expect(discard).toBeVisible();
   await page.evaluate(() => {
@@ -978,7 +986,7 @@ test("live field chart rolls two million-point channels under an independent Raw
   // 只在试听和前台下限触发时播放，隐藏、恢复、再次进入前台均不补播。
   expect(await audioCalls()).toEqual([...tone, "close", "close", ...tone]);
   expect(await notices()).toEqual(["Alarm · voltage 12 V"]);
-  await expect(cursor).toHaveValue("0");
+  await expect(cursor).toHaveAttribute("aria-valuenow", "0");
   await chart
     .getByRole("region", { name: "Alarm events" })
     .screenshot({ path: info.outputPath("alarm-low.png") });
@@ -1049,7 +1057,7 @@ test("live field chart rolls two million-point channels under an independent Raw
   await releaseAlarm(5);
   await expect(alarms).toHaveCount(2);
   await cursor.press("ArrowRight");
-  await expect(cursor).toHaveValue("1");
+  await expect(cursor).toHaveAttribute("aria-valuenow", "1");
   await expect(cursor).toHaveAttribute(
     "aria-valuetext",
     "Frame 2 · voltage 1 V · current 32,766 mA",

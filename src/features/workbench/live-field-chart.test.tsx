@@ -128,7 +128,7 @@ it("invalidates a pending reveal only when the paused frame expires", () => {
   const { chart, view, reveal, preview } = startChart();
   const reading = () => screen.getByLabelText("value", { selector: "output" });
   expect(reading()).toHaveTextContent("2");
-  fireEvent.change(screen.getByRole("slider"), { target: { value: "0" } });
+  fireEvent.keyDown(screen.getByRole("slider"), { key: "Home" });
   preview(0);
   expect(reading()).toHaveTextContent("1");
   fireEvent.click(screen.getByRole("button", { name: "History" }));
@@ -150,7 +150,7 @@ it("invalidates a pending reveal only when the paused frame expires", () => {
   const warning = en["workbench.fieldChart.liveWindowExpired"];
   expect(screen.queryByText(warning)).not.toBeInTheDocument();
   preview(1);
-  expect(screen.getByRole("slider")).toHaveValue("1");
+  expect(screen.getByRole("slider")).toHaveAttribute("aria-valuenow", "1");
   expect(screen.getByText(warning)).toBeVisible();
   expect(check?.()).toBe(false);
   fireEvent.click(screen.getByText(en["workbench.fieldChart.liveResume"]));
@@ -219,15 +219,15 @@ it("holds the focused reading across new samples and resumes only without a sele
     "off",
   );
   expect(cursor).toHaveFocus();
-  expect(cursor).toHaveValue("1");
+  expect(cursor).toHaveAttribute("aria-valuenow", "1");
   expect(cursor).toHaveAttribute("aria-valuetext", "Frame 2 · value 2");
   act(() => cursor.blur());
   preview();
   preview(0, held);
-  expect(cursor).toHaveValue("3");
+  expect(cursor).toHaveAttribute("aria-valuenow", "3");
   expect(cursor).toHaveAttribute("aria-valuetext", "Frame 4 · value 4");
   act(() => cursor.focus());
-  fireEvent.change(cursor, { target: { value: "2" } });
+  fireEvent.keyDown(cursor, { key: "ArrowLeft" });
   act(() => cursor.blur());
   preview();
   expect(cursor).toHaveAttribute("aria-valuetext", "Frame 3 · value 3");
@@ -268,7 +268,7 @@ it("keeps the frame under review when tabbing to its bytes, including across a c
   const button = screen.getByText(en["workbench.fieldChart.showReceiveBytes"]);
   expect(button).toHaveFocus();
   preview();
-  expect(cursor).toHaveValue("1");
+  expect(cursor).toHaveAttribute("aria-valuenow", "1");
   await user.keyboard("{Enter}");
   expect(reveal).toHaveBeenCalledOnce();
   const [selection, valid] = reveal.mock.calls[0]!;
@@ -277,9 +277,9 @@ it("keeps the frame under review when tabbing to its bytes, including across a c
   expect(selection.range.end.offset).toBe(2n);
   act(() => button.blur());
   preview();
-  expect(cursor).toHaveValue("3");
+  expect(cursor).toHaveAttribute("aria-valuenow", "3");
   expect(valid?.()).toBe(true);
-  fireEvent.change(cursor, { target: { value: "0" } });
+  fireEvent.keyDown(cursor, { key: "Home" });
   expect(valid?.()).toBe(false);
 });
 
@@ -292,7 +292,7 @@ it("can reveal the focused frame before the worker updates, but rejects a pendin
   await user.click(button);
   expect(reveal).toHaveBeenCalledOnce();
   expect(reveal.mock.calls[0]![0].hex).toBe("02");
-  fireEvent.change(cursor, { target: { value: "0" } });
+  fireEvent.keyDown(cursor, { key: "Home" });
   await user.click(button);
   expect(reveal).toHaveBeenCalledOnce();
 });
@@ -312,10 +312,10 @@ it("coalesces keyboard movement without exposing a stale frame or losing repeate
   expect(key("ArrowRight", true)).toBe(false);
   expect(view().cursor).toBe(2);
   preview(0, first);
-  expect(cursor).toHaveValue("3");
+  expect(cursor).toHaveAttribute("aria-valuenow", "3");
   expect(cursor).toHaveAttribute("aria-valuetext", "Frame 4 · value 4");
   preview();
-  expect(cursor).toHaveValue("2");
+  expect(cursor).toHaveAttribute("aria-valuenow", "2");
   expect(cursor).toHaveAttribute("aria-valuetext", "Frame 3 · value 3");
   key("End");
   const last = view();
