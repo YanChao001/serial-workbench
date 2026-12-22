@@ -3266,6 +3266,32 @@ export const en = {
   "ruleTrigger.plan":
     "Condition {condition} · Effect {effect} · Observe for {ms} ms",
   "ruleTrigger.regex": "UTF-8 line pattern",
+  "monitor.revoked":
+    "Access revoked. Events cleared. Check the task status before starting again.",
+  "monitor.queued": "Queued. Waiting for the task to start.",
+  "monitor.title": "Continuous field monitor",
+  "monitor.hint":
+    "The monitor keeps reading when this panel closes. Pause the sender and confirm the next {bytes}-byte frame starts at the next byte.",
+  "monitor.limit": "Alarm threshold",
+  "monitor.boundary": "Next byte starts a frame",
+  "monitor.start": "Start monitoring",
+  "monitor.stop": "Stop monitoring",
+  "monitor.checking": "Checking the session and permissions…",
+  "monitor.submitting": "Waiting for the monitor to be accepted…",
+  "monitor.running": "Monitoring this session.",
+  "monitor.stopping": "Waiting for the monitor to stop…",
+  "monitor.stopped": "Monitoring stopped.",
+  "monitor.failed": "Could not confirm monitoring. Check the task in Activity.",
+  "monitor.already_armed": "This field is already monitored in this session.",
+  "monitor.source_changed":
+    "The source changed. Confirm the frame boundary again.",
+  "monitor.disconnected": "The session disconnected. Monitoring ended.",
+  "monitor.interrupted": "Reading paused. The task may still be running.",
+  "monitor.retry": "Resume reading",
+  "monitor.reset": "Clear and set up again",
+  "monitor.mute": "Mute tone and tray alerts",
+  "monitor.gap": "Some events are unavailable. The history is incomplete.",
+  "monitor.events": "Latest 64 changes, newest first",
   "ruleTrigger.chart": "Create a notification from a workspace chart",
   "ruleTrigger.chartHint":
     "Uses the saved field definition ({bytes} B per frame). Arm at a frame boundary. The independent task stops on the first match or after 30 seconds.",

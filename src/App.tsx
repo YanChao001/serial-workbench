@@ -28,6 +28,7 @@ import { useBrowserPairing } from "@/features/browser/use-browser-pairing";
 import { LanWorkbench, LanWorkbenchPage } from "@/features/lan/lan-workbench";
 import { getLocalHostClient } from "@/lib/host-client";
 import { TestSuiteSessionsContext } from "@/features/workbench/test-suite-sessions";
+import { useHost } from "@/providers/host-context";
 import {
   createRuleTaskObservations,
   RuleTaskObservationsContext,
@@ -49,6 +50,23 @@ function AppEffects({
   useLayoutEffect(() => {
     ruleTasks.setBackgroundEnabled(runInBackground);
   }, [ruleTasks, runInBackground]);
+  const {
+    connection,
+    state: { sessions, status },
+  } = useHost();
+  useLayoutEffect(() => {
+    // 面板切换保留观察器，会话代次或连接失效时立即清空该窗口的读数和提醒。
+    for (const [key, monitor] of ruleTasks.monitors) {
+      if (
+        status === "ready" &&
+        connection &&
+        monitor.current(connection, sessions)
+      )
+        continue;
+      monitor.dispose();
+      ruleTasks.monitors.delete(key);
+    }
+  }, [connection, sessions, status, ruleTasks]);
   useExternalLinks();
   useRevealWindow();
   useDesktopContextMenu();

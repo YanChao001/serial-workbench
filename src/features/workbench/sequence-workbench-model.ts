@@ -72,7 +72,7 @@ export async function verifyAutomationSession(
     throw { code: "AUTOMATION_SESSION_CHANGED" };
 }
 
-export async function readWritableAutomationSession(
+export async function readAutomationSession(
   connection: HostConnection,
   target: Target,
   expected: SessionSnapshot,
@@ -91,14 +91,29 @@ export async function readWritableAutomationSession(
   )
     throw { code: "AUTOMATION_SESSION_CHANGED" };
   const current = result.value;
-  requireNoWriteConflict(current);
   if (
     current.state !== "open" ||
-    current.readOnly ||
-    current.txGate !== "ready" ||
     current.deviceId !== expected.deviceId ||
     current.configurationRevision !== expected.configurationRevision
   )
+    throw { code: "AUTOMATION_SESSION_CHANGED" };
+  return current;
+}
+
+export async function readWritableAutomationSession(
+  connection: HostConnection,
+  target: Target,
+  expected: SessionSnapshot,
+  signal?: AbortSignal,
+) {
+  const current = await readAutomationSession(
+    connection,
+    target,
+    expected,
+    signal,
+  );
+  requireNoWriteConflict(current);
+  if (current.readOnly || current.txGate !== "ready")
     throw { code: "AUTOMATION_SESSION_CHANGED" };
   return current;
 }

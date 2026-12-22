@@ -148,9 +148,13 @@ cargo test --locked -p serial-workbench-cli --test commands headless_offline_ --
 
 ### 独立连续监测（VIZ-14）
 
-自动化参考包 0.1.13 新增 `swb.reference.automation.monitor`。它在一次任务中反复报告报警和恢复，仅读取指定会话。随包 0.1.12 仍只支持上文的一次性规则，工作台尚未接入连续任务。
+**工作台操作。** 连接具备监测动作的 Host，打开已保存图表绑定的工程视图，在「规则触发」展开「连续字段监测」。随包 0.1.12 只有上文的一次性规则，不显示此入口。自动化参考包 0.1.13 提供 `swb.reference.automation.monitor`。
 
-以具有 `content.read` 的会话为目标。暂停对端发送，确认下一个字节是帧首，再设 `startAtBoundary=true`。传入当前 `configurationRevision` 和同代会话 `stream.cursor` 的 `cursor.position + 1` 作为 `startEventSeq`，两者均用十进制字符串。将下例序列化为 `definition`。下限监测用 `low` 代替 `high`。
+1. 选择字段和上下限方向，输入阈值、滞回及连续点数，核对恢复边界。按需启用可见窗口提示音或后台托盘提醒。暂停对端发送，勾选「下一字节是帧首」，点击「开始监测」。
+2. 关闭面板或切到设置，恢复发送。回到原会话，核对最近 64 条报警和恢复记录的时间、字段值及 RX 区间。当前窗口为每个会话代次保留一轮监测。变更工程绑定不会改写运行中的规则。
+3. 点「停止监测」，等待 Host 确认终态。读取中断时可恢复读取，沿用原操作和游标。撤权后清空读数，会话或 Host 连接失效时释放本窗口的观察器。重启客户端后到「活动」核对原任务。
+
+**动作参数。** 以具有 `content.read` 的会话为目标。暂停对端发送，确认下一个字节是帧首，再设 `startAtBoundary=true`。传入当前 `configurationRevision` 和同代会话 `stream.cursor` 的 `cursor.position + 1` 作为 `startEventSeq`，两者均用十进制字符串。将下例序列化为 `definition`。下限监测用 `low` 代替 `high`。
 
 ```json
 {
@@ -177,7 +181,7 @@ cargo test --locked -p serial-workbench-cli --test commands headless_offline_ --
 - 监听建立后，按十进制依次输入字节 11、12、9、8、7、6。用该操作 ID 从 `after="0"` [读取派生流](../contracts/stream-and-operations-v0.md#原始事件与独立-reader)。核对 12 报警、6 恢复，`value.active` 依次为真、假，时间及 RX 区间指向各自的确认帧。按 `nextPosition` 续读。每条流最多留存 64 个样本，遇 `CURSOR_EXPIRED` 先报告缺口。
 - 同一会话代次、同一字段重复启动返回 `already_armed`。尾部已前移、字节断续、来源缺口或下一次 RX 修订不符时返回 `source_changed`，重新确认帧首再启动。断开返回 `disconnected`，结果中的 `lastPosition` 为最后一次发布回执的位置，无事件时为 `"0"`。撤权、取消和后端故障按任务终态处理。
 
-运行 `node --test scripts/threshold-monitor.test.mjs scripts/node-backend-cancellation.test.mjs scripts/product-automation.test.mjs`。真实 Node 启动器与受控 Host 已验证分批收帧、连续判定、发布和关闭读取器。待接入工作台后，用签名包和真实 Host 验证离页续读、撤权清理及同一事件的变色、声音、系统通知与记录。
+运行 `node --test scripts/threshold-monitor.test.mjs scripts/node-backend-cancellation.test.mjs scripts/product-automation.test.mjs`。真实 Node 启动器与受控 Host 已验证分批收帧、连续判定、发布和关闭读取器。运行 `pnpm test threshold-reader` 和 `pnpm test:ui e2e/browser/threshold-monitor.spec.ts e2e/browser/workspace-configuration.spec.ts --workers=1`，用受控 Host 核对离页提醒和停止。两字节工程帧的报警与恢复应分别指向 RX [2, 4) 和 [10, 12)。补验签名包、真实 Host 和三平台系统通知与声音。
 
 ### SQLite 事件记录
 

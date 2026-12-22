@@ -4,6 +4,7 @@ import {
   type Operation,
   type Target,
 } from "@serial-workbench/contracts";
+import type { ThresholdTask } from "./threshold-task";
 import { isOperationActive } from "@/lib/operation-state";
 import { notifyMessage } from "@/lib/notifications";
 import { isRecord } from "@/lib/settings-model";
@@ -88,6 +89,7 @@ async function observeRule(
 }
 
 export function createRuleTaskObservations() {
+  const monitors = new Map<string, ThresholdTask>();
   let backgroundEnabled = false;
   const entries = new Map<string, Entry>();
   let revision = 0;
@@ -145,6 +147,8 @@ export function createRuleTaskObservations() {
     }
   };
   return {
+    monitors,
+    backgroundEnabled: () => backgroundEnabled,
     revision: () => revision,
     setBackgroundEnabled(enabled: boolean) {
       if (enabled === backgroundEnabled) return;
@@ -305,6 +309,8 @@ export function createRuleTaskObservations() {
       return { recent, matches, interrupted, active: [...tasks.values()] };
     },
     dispose() {
+      for (const monitor of monitors.values()) monitor.dispose();
+      monitors.clear();
       for (const entry of entries.values()) entry.controller.abort();
       entries.clear();
     },

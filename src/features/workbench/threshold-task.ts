@@ -1,0 +1,400 @@
+import {
+  ContractValidationError,
+  type SessionSnapshot,
+  type Operation,
+  type Target,
+} from "@serial-workbench/contracts";
+import {
+  delayWithSignal,
+  HostRequestError,
+} from "@serial-workbench/host-client";
+import type { HostConnection } from "@/lib/host-client";
+import { readVerifiedFile } from "@/lib/host-reader";
+import { readNextEventSeq } from "@/lib/host-stream-cursor";
+import {
+  matchesOperationUpdate,
+  matchesSessionOperation,
+} from "@/lib/host-target";
+import { dismissNotification, notifyMessage } from "@/lib/notifications";
+import { isOperationActive } from "@/lib/operation-state";
+import { isRecord } from "@/lib/settings-model";
+import {
+  presentBackgroundRuleAlert,
+  type BackgroundAlertResult,
+} from "@/lib/tauri";
+import { parseU64 } from "@/lib/u64";
+import type {
+  HostContextValue,
+  HostInvocation,
+} from "@/providers/host-context";
+import { createAlarmTone } from "./alarm-tone";
+import type { LiveThreshold } from "./live-field-threshold";
+import { readThresholdPage, type ThresholdEvent } from "./threshold-reader";
+
+export type ThresholdAccess = Pick<
+  HostContextValue,
+  "invoke" | "watchActions" | "refreshOperation" | "readFile"
+> & {
+  scope: string;
+  actionId?: string;
+  connection: HostConnection;
+  target: Target;
+  port: string;
+  configurationRevision: string;
+  check(input: HostInvocation, signal: AbortSignal): Promise<void>;
+  cancel(operation: Operation, signal: AbortSignal): Promise<void>;
+};
+type Phase =
+  | "checking"
+  | "submitting"
+  | "queued"
+  | "running"
+  | "stopping"
+  | "stopped"
+  | "failed"
+  | "already_armed"
+  | "source_changed"
+  | "disconnected"
+  | "interrupted";
+type Snapshot = {
+  phase: Phase;
+  events: ThresholdEvent[];
+  gap: boolean;
+  error?: unknown;
+  soundFailed?: boolean;
+  trayResult?: BackgroundAlertResult | "unavailable" | "requesting";
+  muted?: boolean;
+  revoked?: boolean;
+  operationId?: string;
+};
+
+async function readOutcome(
+  access: ThresholdAccess,
+  operation: Operation,
+  signal: AbortSignal,
+): Promise<{
+  phase: "source_changed" | "already_armed" | "disconnected";
+  lastPosition: string;
+}> {
+  const ref =
+    operation.result?.kind === "reference"
+      ? operation.result.value.resultRef
+      : undefined;
+  if (
+    ref?.kind !== "plugin_result" ||
+    ref.id !== operation.operationId ||
+    ref.hostId !== access.target.hostId
+  )
+    throw new ContractValidationError();
+  const bytes = await readVerifiedFile(ref, access.readFile, signal);
+  const value: unknown = JSON.parse(
+    new TextDecoder("utf-8", { fatal: true }).decode(bytes),
+  );
+  if (
+    !isRecord(value) ||
+    (value.outcome !== "source_changed" &&
+      value.outcome !== "already_armed" &&
+      value.outcome !== "disconnected") ||
+    typeof value.lastPosition !== "string" ||
+    parseU64(value.lastPosition) === undefined
+  )
+    throw new ContractValidationError();
+  return {
+    phase: value.outcome,
+    lastPosition: value.lastPosition,
+  };
+}
+
+export type ThresholdTask = ReturnType<typeof startThresholdTask>;
+export function startThresholdTask(
+  access: ThresholdAccess,
+  options: {
+    rule: LiveThreshold;
+    definition: string;
+    sound: boolean;
+    tray: boolean;
+    backgroundEnabled: () => boolean;
+    label: (event: ThresholdEvent) => string;
+  },
+) {
+  const { connection, target, configurationRevision, actionId } = access;
+  const owner = new AbortController();
+  const { signal } = owner;
+  const listeners = new Set<() => void>();
+  let snapshot: Snapshot = { phase: "checking", events: [], gap: false };
+  function update(patch: Partial<Snapshot>) {
+    if (signal.aborted) return;
+    snapshot = { ...snapshot, ...patch };
+    for (const listener of listeners) listener();
+  }
+  let tone: ReturnType<typeof createAlarmTone> | undefined;
+  let latestNotice = 0;
+  let operation: Operation | undefined;
+  let after = "0";
+  let stopRequested = false;
+  let revoked = false;
+  let unsubscribe: (() => void) | undefined;
+  const toastId = "monitor-" + access.scope;
+  function revoke() {
+    if (revoked || signal.aborted) return;
+    revoked = true;
+    clear();
+    update({ gap: true, revoked: true });
+  }
+  function mute() {
+    tone?.close();
+    tone = undefined;
+    update({ muted: true });
+  }
+  function announce(events: ThresholdEvent[]) {
+    const latest = events[0];
+    if (!latest || stopRequested) return;
+    notifyMessage(
+      latest.active ? "warning" : "success",
+      options.label(latest),
+      { id: toastId },
+    );
+    const raised = events.find((event) => event.active);
+    if (!raised || snapshot.muted || performance.now() < latestNotice) return;
+    latestNotice = performance.now() + 5000;
+    if (tone && !document.hidden) tone.play();
+    if (
+      !options.tray ||
+      !options.backgroundEnabled() ||
+      snapshot.trayResult === "requesting"
+    )
+      return;
+    update({ trayResult: "requesting" });
+    void presentBackgroundRuleAlert(options.label(raised)).then(
+      (trayResult) => !revoked && update({ trayResult }),
+      () => !revoked && update({ trayResult: "unavailable" }),
+    );
+  }
+  function dispose() {
+    owner.abort();
+    unsubscribe?.();
+    tone?.close();
+    dismissNotification(toastId);
+    listeners.clear();
+  }
+  function finish(phase: Phase, error?: unknown) {
+    tone?.close();
+    update({ phase, error });
+  }
+  function clear() {
+    dismissNotification(toastId);
+    mute();
+    update({ events: [], trayResult: undefined });
+  }
+  async function cancel() {
+    if (!operation) return;
+    const stopping = operation;
+    try {
+      await access.cancel(stopping, signal);
+    } catch (error) {
+      if (!signal.aborted && snapshot.phase === "stopping") {
+        stopRequested = false;
+        update({ phase: "running", error });
+      }
+    }
+  }
+  function stop() {
+    if (signal.aborted || stopRequested) return;
+    if (snapshot.phase === "checking") {
+      finish("stopped");
+      dispose();
+      return;
+    }
+    const resume = snapshot.phase === "interrupted";
+    stopRequested = true;
+    update({ phase: "stopping", error: undefined });
+    if (operation) void cancel();
+    if (resume) void observe();
+  }
+  async function drain(id: string, final: boolean) {
+    for (let attempt = 0; !revoked && (final || attempt < 2); attempt++) {
+      let page: Awaited<ReturnType<typeof readThresholdPage>>;
+      try {
+        page = await readThresholdPage(
+          connection,
+          target,
+          id,
+          options.rule.field,
+          configurationRevision,
+          after,
+          signal,
+          actionId,
+        );
+      } catch (error) {
+        if (
+          error instanceof HostRequestError &&
+          error.code === "NOT_FOUND" &&
+          after === "0"
+        )
+          return;
+        throw error;
+      }
+      signal.throwIfAborted();
+      if (revoked) return;
+      if (page.events.length || page.gap) {
+        after = page.nextPosition;
+        const events = page.events.reverse();
+        update({
+          events: events.concat(snapshot.events).slice(0, 64),
+          gap: snapshot.gap || page.gap,
+        });
+        if (!final) announce(events);
+      }
+      if (!page.hasMore) return;
+    }
+  }
+  // 串行取页。接纳后，即使面板已关闭，停止也只发给本次确认的操作。
+  async function observe() {
+    let refreshAt = 0;
+    try {
+      while (operation && isOperationActive(operation.state)) {
+        if (performance.now() >= refreshAt || stopRequested) {
+          const next = await access.refreshOperation(operation, signal);
+          signal.throwIfAborted();
+          if (!matchesOperationUpdate(next, operation))
+            throw new ContractValidationError();
+          operation = next;
+          if (!isOperationActive(next.state)) break;
+          if (next.state === "running" && snapshot.phase === "queued")
+            update({ phase: "running" });
+          refreshAt = performance.now() + 1000;
+        }
+        if (operation.state !== "queued")
+          await drain(operation.operationId, false);
+        await delayWithSignal(250, signal);
+      }
+      if (!operation) return;
+      if (operation.state !== "cancelled" && operation.state !== "succeeded") {
+        clear();
+        finish("failed", operation.error);
+        return;
+      }
+      const result =
+        operation.state === "cancelled"
+          ? undefined
+          : await readOutcome(access, operation, signal);
+      // 已确认的终态不因末页被淘汰或撤权而丢失。
+      try {
+        if (result?.lastPosition !== after)
+          await drain(operation.operationId, true);
+        if (result && result.lastPosition !== after) update({ gap: true });
+      } catch (error) {
+        if (signal.aborted) return;
+        if (
+          error instanceof HostRequestError &&
+          error.code === "PERMISSION_DENIED"
+        )
+          revoke();
+        else update({ gap: true });
+      }
+      finish(result?.phase ?? "stopped");
+    } catch (error) {
+      if (signal.aborted) return;
+      if (
+        error instanceof HostRequestError &&
+        error.code === "PERMISSION_DENIED"
+      )
+        revoke();
+      else if (error instanceof ContractValidationError) clear();
+      if (operation && isOperationActive(operation.state)) {
+        update({ phase: "interrupted", error });
+        return;
+      }
+      finish("failed", error);
+    }
+  }
+  async function start() {
+    try {
+      if (!actionId) throw new ContractValidationError();
+      if (options.sound) {
+        const fail = () => update({ soundFailed: true });
+        try {
+          tone = createAlarmTone(fail);
+        } catch {
+          fail();
+        }
+      }
+      const startEventSeq = await readNextEventSeq(connection, target, signal);
+      const input: HostInvocation = {
+        actionId,
+        target,
+        executionMode: "independent",
+        params: {
+          definition: options.definition,
+          configurationRevision,
+          startEventSeq,
+          startAtBoundary: true,
+        },
+      };
+      await access.check(input, signal);
+      signal.throwIfAborted();
+      update({ phase: "submitting" });
+      const accepted = await access.invoke(input);
+      if (
+        accepted.actionId !== actionId ||
+        accepted.executionMode !== "independent" ||
+        !matchesSessionOperation(accepted, target)
+      )
+        throw new ContractValidationError();
+      operation = accepted;
+      if (signal.aborted) return;
+      update({
+        operationId: accepted.operationId,
+        phase: stopRequested
+          ? "stopping"
+          : accepted.state === "queued"
+            ? "queued"
+            : "running",
+      });
+      if (stopRequested && isOperationActive(accepted.state)) void cancel();
+      unsubscribe = access.watchActions(
+        [{ actionId, target, params: input.params }],
+        ([check]) => {
+          if (check?.result?.allowed === false) {
+            revoke();
+          }
+        },
+      );
+      await observe();
+    } catch (error) {
+      if (!signal.aborted) finish("failed", error);
+    }
+  }
+  void start();
+  return {
+    rule: options.rule,
+    stopping: () => stopRequested,
+    alerts: options.sound || options.tray,
+    current: (client: HostConnection, sessions: SessionSnapshot[]) =>
+      client === connection &&
+      sessions.some(
+        (s) =>
+          s.sessionId === target.sessionId &&
+          s.sessionEpoch === target.sessionEpoch &&
+          s.state === "open",
+      ),
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    snapshot: () => snapshot,
+    dispose,
+    stop,
+    mute,
+    retry() {
+      if (snapshot.phase !== "interrupted") return;
+      update({
+        phase: stopRequested ? "stopping" : "running",
+        error: undefined,
+      });
+      void observe();
+    },
+  };
+}

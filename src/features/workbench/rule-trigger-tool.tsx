@@ -41,6 +41,8 @@ import {
   selectRetainedRx,
   type ChartSourceReveal,
 } from "./stream-chart-selection";
+import { ThresholdPanel } from "./threshold-panel";
+import type { ThresholdAccess } from "./threshold-task";
 import { ChartFieldRule } from "./chart-field-rule";
 import { inspectRuleDefinition, ruleDefinitionLimit } from "./rule-definition";
 
@@ -118,6 +120,7 @@ export function RuleTriggerTool({
   sourceItems,
   onRevealSource,
   chart,
+  monitor,
   access,
   operations,
   catalog,
@@ -126,6 +129,7 @@ export function RuleTriggerTool({
   sourceItems?: readonly StreamItem[];
   onRevealSource?: ChartSourceReveal;
   chart?: WorkspaceChartBinding;
+  monitor?: ThresholdAccess;
   access?: Access;
   operations: readonly Operation[];
   catalog: readonly ActionSpec[];
@@ -452,6 +456,7 @@ export function RuleTriggerTool({
     }
   }
 
+  const destination = access ?? (monitor?.actionId ? monitor : undefined);
   const statusRegion = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (starting === "preparing" || starting === "submitting")
@@ -461,13 +466,24 @@ export function RuleTriggerTool({
   return (
     <section className="grid min-w-0 gap-3">
       <p className="text-sm font-medium wrap-anywhere">
-        {access
+        {destination
           ? t("repeatSend.destination", {
-              port: access.port,
-              epoch: access.target.sessionEpoch ?? "",
+              port: destination.port,
+              epoch: destination.target.sessionEpoch ?? "",
             })
           : t("repeatSend.selectSession")}
       </p>
+      {monitor &&
+        observations &&
+        (monitor.actionId || observations.monitors.has(monitor.scope)) && (
+          <ThresholdPanel
+            key={monitor.scope}
+            access={monitor}
+            chart={chart}
+            tasks={observations.monitors}
+            backgroundEnabled={observations.backgroundEnabled}
+          />
+        )}
       {!actionId ? (
         <p className="text-sm">{t("ruleTrigger.unavailable")}</p>
       ) : null}
