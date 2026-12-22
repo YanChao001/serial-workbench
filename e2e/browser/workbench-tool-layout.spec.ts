@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import type {
   DeviceDescriptor,
   Operation,
@@ -678,17 +678,21 @@ for (const { width, language, words } of [
   });
 }
 
-test("the open device library follows unplug, recovery and replug in place", async ({
-  page,
-}) => {
+async function openDeviceDirectory(page: Page) {
   const first: DeviceDescriptor = {
     deviceId: "serial-first",
     hostId: "workbench-gui-host",
     systemName: "COM4",
+    manufacturer: "串口",
     fingerprint: { transport: "serial", evidence: "unreliable" },
     capabilities: session().capabilities,
   };
-  const second = { ...first, deviceId: "serial-second", systemName: "COM5" };
+  const second = {
+    ...first,
+    deviceId: "serial-second",
+    systemName: "COM5",
+    manufacturer: "ACME",
+  };
   await page.setViewportSize({ width: 1240, height: 760 });
   await seedWorkbenchFixture(page, {
     device: first,
@@ -705,6 +709,71 @@ test("the open device library follows unplug, recovery and replug in place", asy
   const search = panel.getByRole("searchbox", {
     name: en["workbench.tools.filterDevices"],
   });
+  return { first, second, panel, kept, unplugged, search };
+}
+
+test("device filter waits for confirmed input before replacing the visible device", async ({
+  page,
+}, info) => {
+  const { panel, kept, search, unplugged } = await openDeviceDirectory(page);
+  await search.focus();
+  // 部分输入法先打开候选，再产生首个预编辑字符。
+  await search.dispatchEvent("compositionstart");
+  await search.dispatchEvent("keydown", { key: "Escape" });
+  await expect(search).toBeFocused();
+  await search.dispatchEvent("compositionend");
+  const ime = await page.context().newCDPSession(page);
+  const compose = (text: string) =>
+    ime.send("Input.imeSetComposition", {
+      text,
+      selectionStart: text.length,
+      selectionEnd: text.length,
+    });
+  try {
+    await compose("chuan");
+    await expect(search).toHaveValue("chuan");
+    await expect(kept).toHaveAttribute("aria-pressed", "true");
+    await panel.screenshot({
+      path: info.outputPath("device-filter-composition.png"),
+    });
+    await search.dispatchEvent("keydown", { key: "ArrowDown" });
+    await expect(search).toBeFocused();
+    await compose("");
+    await expect(search).toHaveValue("");
+    await expect(kept).toHaveAttribute("aria-pressed", "true");
+    await compose("chuan");
+    await ime.send("Input.insertText", { text: "串" });
+    await expect(search).toHaveValue("串");
+    await expect(kept).toHaveCount(0);
+    await search.dispatchEvent("keydown", { key: "ArrowDown", keyCode: 229 });
+    await expect(search).toBeFocused();
+    await search.dispatchEvent("keydown", { key: "Escape", keyCode: 229 });
+    await search.dispatchEvent("keydown", { key: "Escape", repeat: true });
+    await expect(search).toHaveValue("串");
+    await search.press("ArrowDown");
+    await expect(unplugged).toBeFocused();
+    await search.press("Escape");
+    await expect(search).toHaveValue("");
+    await expect(kept).toHaveAttribute("aria-pressed", "true");
+    await search.press("Escape");
+    await expect(panel).toHaveCount(0);
+    expect(
+      await page.evaluate(() => [
+        window.workbenchFixture.connectCalls,
+        window.workbenchFixture.connectRequests,
+        window.workbenchFixture.workspaceWrites,
+      ]),
+    ).toEqual([[], [], []]);
+  } finally {
+    await ime.detach();
+  }
+});
+
+test("the open device library follows unplug, recovery and replug in place", async ({
+  page,
+}) => {
+  const { first, second, panel, kept, unplugged, search } =
+    await openDeviceDirectory(page);
   await search.press("ArrowDown");
   await expect(kept).toBeFocused();
   await kept.press("ArrowUp");
