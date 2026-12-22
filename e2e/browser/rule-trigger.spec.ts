@@ -1104,7 +1104,15 @@ test("muting an armed tray alert from the keyboard keeps the rule and its local 
   ).toEqual([]);
 });
 
-for (const scenario of ["recheck", "activate", "editing", "expired"]) {
+for (const scenario of [
+  "recheck",
+  "activate",
+  "editing",
+  "expired",
+  "late-edit",
+  "restore-failed",
+  "late-epoch",
+]) {
   const interrupted = scenario === "recheck";
   test(`background rule on another session keeps focus until requested (${scenario})`, async ({
     page,
@@ -1188,6 +1196,59 @@ for (const scenario of ["recheck", "activate", "editing", "expired"]) {
       page.evaluate(() => window.workbenchFixture.activateRuleAlert());
     const focusCount = () =>
       page.evaluate(() => window.workbenchFixture.ruleWindowFocus);
+    if (
+      scenario === "late-edit" ||
+      scenario === "restore-failed" ||
+      scenario === "late-epoch"
+    ) {
+      await peer.focus();
+      await page.evaluate((fail) => {
+        const fixture = window.workbenchFixture;
+        fixture.restoreRuleFocus = async () => {
+          if (fail) throw new Error("Cannot restore focus");
+          await new Promise<void>((resolve) => {
+            fixture.releaseRuleFocus = resolve;
+          });
+        };
+      }, scenario === "restore-failed");
+      await activate();
+      await expect.poll(focusCount).toBe(1);
+      if (scenario !== "restore-failed") {
+        if (scenario === "late-epoch") {
+          await publishSessionChange(page, 2, { sessionEpoch: "2" });
+          await expect(original).toHaveAccessibleDescription("Connected");
+        } else {
+          await draft.focus();
+        }
+        await page.evaluate(() => window.workbenchFixture.releaseRuleFocus!());
+      }
+      await expect(
+        page
+          .getByText(
+            scenario === "restore-failed"
+              ? en["ruleTrigger.returnFailed"]
+              : scenario === "late-epoch"
+                ? en["ruleTrigger.returnExpired"]
+                : en["ruleTrigger.returnBlocked"],
+          )
+          .first(),
+      ).toBeVisible();
+      await expect(dialog).toBeHidden();
+      await expect(peer).toHaveAttribute("aria-selected", "true");
+      await expect(draft).toHaveValue("DO NOT SEND");
+      if (scenario === "late-edit") await expect(draft).toBeFocused();
+      await activate();
+      expect(await focusCount()).toBe(1);
+      if (scenario === "late-epoch") {
+        await expect(original.locator("[data-rule-status]")).toHaveCount(0);
+        expect(await invocations(page)).toHaveLength(1);
+        expect(await invocations(page, "operation.cancel")).toHaveLength(0);
+        expect(
+          await page.evaluate(() => window.workbenchFixture.sentBytes),
+        ).toEqual([]);
+        return;
+      }
+    }
     if (scenario === "editing") {
       await activate();
       await expect.poll(focusCount).toBe(1);

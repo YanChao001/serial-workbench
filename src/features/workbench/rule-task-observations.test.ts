@@ -64,6 +64,17 @@ it("returns to the exact alert once even for identical messages, ignores skipped
   expect(match?.current()).toBe(false);
   expect(observations.takeActivation(second!)).toBeUndefined();
   expect(alert).toHaveBeenCalledTimes(3);
+  let refuse!: () => void;
+  const receipt = new Promise<desktop.BackgroundAlertResult>((resolve) => {
+    refuse = () => resolve("permissionRequired");
+  });
+  alert.mockReturnValueOnce(receipt);
+  await observations.observe(access, { ...task, operationId: "pending" }, true);
+  const pending = observations.takeActivation(alert.mock.calls[3]![1]!);
+  expect(pending?.current()).toBe(true);
+  refuse();
+  await receipt;
+  expect(pending?.current()).toBe(false);
   observations.dispose();
 });
 
