@@ -50,7 +50,7 @@ install_linux_dependencies() {
       fi
       if [[ "$mode" == native-orca ]]; then
         packages+=(orca util-linux speech-dispatcher python3-dbus ibus ibus-gtk3 ibus-libpinyin
-          fcitx5 fcitx5-frontend-gtk3 fcitx5-pinyin scrot)
+          fcitx5 fcitx5-frontend-gtk3 fcitx5-pinyin scrot weston x11-xserver-utils)
       fi
       if [[ "$mode" == native-wss ]]; then
         packages+=(dbus gnome-keyring libglib2.0-bin libsecret-tools opensc p11-kit softhsm2)
