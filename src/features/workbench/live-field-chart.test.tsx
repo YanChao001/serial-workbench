@@ -296,3 +296,36 @@ it("can reveal the focused frame before the worker updates, but rejects a pendin
   await user.click(button);
   expect(reveal).toHaveBeenCalledOnce();
 });
+
+it("coalesces keyboard movement without exposing a stale frame or losing repeated steps", () => {
+  const { view, preview, append } = startChart();
+  append();
+  preview();
+  const cursor = screen.getByRole("slider");
+  act(() => cursor.focus());
+  const key = (key: string, repeat = false) =>
+    fireEvent.keyDown(cursor, { key, repeat });
+  expect(key("Home")).toBe(false);
+  const first = view();
+  expect(first.cursor).toBe(0);
+  expect(key("ArrowRight")).toBe(false);
+  expect(key("ArrowRight", true)).toBe(false);
+  expect(view().cursor).toBe(2);
+  preview(0, first);
+  expect(cursor).toHaveValue("3");
+  expect(cursor).toHaveAttribute("aria-valuetext", "Frame 4 · value 4");
+  preview();
+  expect(cursor).toHaveValue("2");
+  expect(cursor).toHaveAttribute("aria-valuetext", "Frame 3 · value 3");
+  key("End");
+  const last = view();
+  expect(last.cursor).toBe(3);
+  key("ArrowUp");
+  expect(view()).toBe(last);
+  key("ArrowDown");
+  key("ArrowLeft");
+  expect(view().cursor).toBe(1);
+  expect(key("Tab")).toBe(true);
+  expect(fireEvent.keyDown(cursor, { key: "Home", keyCode: 229 })).toBe(true);
+  expect(view().cursor).toBe(1);
+});

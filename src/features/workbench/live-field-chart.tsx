@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import type { DashboardPage } from "@serial-workbench/contracts";
 import { DashboardView } from "./dashboard-view";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { isImeKey } from "@/commands/shortcuts";
 import { selectPlotFrame } from "@/lib/chart-selection";
 import { notifyMessage } from "@/lib/notifications";
 import { parseHex } from "@serial-workbench/host-client";
@@ -634,6 +635,42 @@ export function LiveFieldChart({
                   requestView(preview.start, frame.index);
               }}
               onBlur={(event) => leaveCursor(event.relatedTarget)}
+              onKeyDown={(event) => {
+                if (
+                  event.defaultPrevented ||
+                  event.altKey ||
+                  event.ctrlKey ||
+                  event.metaKey ||
+                  event.shiftKey ||
+                  isImeKey(event.nativeEvent)
+                )
+                  return;
+                // 原生滑块先移动再被受控值复位，会让 Orca 重读。预览到达时一起提交位置和读数。
+                const current = view.current.cursor ?? frame.index;
+                const first = preview.start;
+                const last = preview.end - 1;
+                let next: number;
+                switch (event.key) {
+                  case "Home":
+                    next = first;
+                    break;
+                  case "End":
+                    next = last;
+                    break;
+                  case "ArrowRight":
+                  case "ArrowUp":
+                    next = Math.min(last, current + 1);
+                    break;
+                  case "ArrowLeft":
+                  case "ArrowDown":
+                    next = Math.max(first, current - 1);
+                    break;
+                  default:
+                    return;
+                }
+                event.preventDefault();
+                if (next !== current) show(first, next);
+              }}
               onChange={(event) =>
                 show(preview.start, event.currentTarget.valueAsNumber)
               }
