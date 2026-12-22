@@ -3,7 +3,8 @@ import { execFile } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { $ } from "@wdio/globals";
+import { Key } from "webdriverio";
+import { $, browser } from "@wdio/globals";
 import { virtualEchoRawProbe } from "../global-send.mjs";
 import { language, navigate, ready } from "../helpers.mjs";
 import { focusMainWindow, hostQuery } from "../settings.mjs";
@@ -46,8 +47,18 @@ async function checkError(search, regex, invalid) {
   if ((await toggle.getAttribute("aria-pressed")) !== "true")
     await click(toggle);
   const query = $("input.workbench-search");
+  if (await query.getValue()) {
+    // 再次按快捷键会选中上次的查询。先用真实按键清除，避免误认上次的错误。
+    assert.ok(await query.isFocused());
+    await browser.keys(Key.Backspace);
+    await browser.waitUntil(
+      async () =>
+        (await query.getValue()) === "" &&
+        (await query.getAttribute("aria-invalid")) !== "true" &&
+        !(await $(".workbench-stream-search [role='status']").getText()),
+    );
+  }
   await click(query);
-  if (await query.getValue()) await query.clearValue();
   const error = await drive("bracketleft", search, invalid);
   assert.equal(await query.getValue(), "[");
   assert.equal(await query.getAttribute("aria-invalid"), "true");

@@ -962,7 +962,7 @@ it("locates HEX matches by original byte offset and displays a real reader gap",
   );
 });
 
-it("announces only the fixed error for the focused query, never its content", async () => {
+it("announces only the label and focused error, never the query", async () => {
   const speak = vi.spyOn(tauri, "announceAccessibility").mockResolvedValue();
   try {
     render(<StreamView items={[first]} labels={labels} />);
@@ -982,6 +982,8 @@ it("announces only the fixed error for the focused query, never its content", as
     await search("[private", true);
     expect(speak).not.toHaveBeenCalled();
     input.focus();
+    expect(speak).toHaveBeenCalledExactlyOnceWith(labels.search);
+    speak.mockClear();
     await search("[draft", false);
     expect(speak).toHaveBeenCalledExactlyOnceWith(labels.searchInvalid);
   } finally {

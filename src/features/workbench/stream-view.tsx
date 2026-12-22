@@ -2805,6 +2805,11 @@ export function StreamView({
         >
           <Input
             ref={searchInput}
+            onFocus={({ currentTarget }) => {
+              // WebKitGTK 选中已有查询时，Orca 可能只读出选区。
+              if (currentTarget.value && currentTarget.ownerDocument.hasFocus())
+                void announceAccessibility(labels.search).catch(() => {});
+            }}
             onKeyDown={(event) => {
               if (
                 event.key !== "Enter" ||
