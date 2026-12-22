@@ -1302,6 +1302,16 @@ jobs:
             assert.equal(r.relaunch.writes, 0);
             assert.deepEqual(r.tray, r.relaunch);
           '
+      - name: 核对 Windows 主窗口中英文系统焦点和零写入
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          node -e '
+            const { verifyWindowsFocus } = require("./e2e/windows-focus.mjs");
+            const dir = "./artifacts/e2e/fresh/";
+            verifyWindowsFocus(require(dir + "windows-focus.json"), process.env.GITHUB_SHA,
+              require(dir + "tray-restore.json").relaunch);
+          '
       - name: 核对 Linux 虚拟桌面的 Orca 朗读、通知恢复和拼音输入
         if: runner.os == 'Linux'
         env:

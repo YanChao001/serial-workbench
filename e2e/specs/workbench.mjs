@@ -20,7 +20,7 @@ import { withGlobalSendPeer } from "../global-send-peer.mjs";
 import { fileDropChecks } from "./file-drop.mjs";
 import { checkPairingRevision } from "./desktop-pairing.mjs";
 import { driveWindowsView, windowsZoomProbe } from "../windows-view.mjs";
-import { checkWorkbenchZoom } from "./workbench-zoom.mjs";
+import { checkWorkbenchZoom, checkWindowsFocus } from "./workbench-zoom.mjs";
 import { checkSessionDrag } from "./session-drag.mjs";
 import {
   checkGlobalSendRaw,
@@ -1005,6 +1005,10 @@ export function workbenchChecks() {
     it(
       "keeps devices, receive search and the unsent draft accessible at 200% WebView2 zoom",
       checkWorkbenchZoom,
+    );
+    it(
+      "matches system and WebView focus in both languages without sending",
+      checkWindowsFocus,
     );
   }
 
