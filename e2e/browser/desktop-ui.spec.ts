@@ -47,6 +47,15 @@ test("settings search opens over the page without moving settings or stealing in
   await expect(suggestions.getByRole("button").first()).toBeInViewport();
   await expect(search).toBeFocused();
   expect(await layout()).toEqual(before);
+  // 部分输入法在 compositionend 前发出的按键没有 isComposing 或 229 标记。
+  await search.dispatchEvent("compositionstart", { data: "" });
+  for (const key of ["ArrowDown", "Enter", "Escape"]) {
+    await page.keyboard.press(key);
+    await expect(search).toBeFocused();
+    await expect(search).toHaveValue("font");
+    await expect(suggestions).toBeVisible();
+  }
+  await search.dispatchEvent("compositionend", { data: "" });
   await search.press("Escape");
   await expect(
     page.getByRole("dialog", { name: "Search settings", exact: true }),

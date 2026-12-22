@@ -20,6 +20,7 @@ import {
   searchSettings,
   SETTINGS_SEARCH_ENTRIES,
 } from "@/commands/settings-search";
+import { isImeKey } from "@/commands/shortcuts";
 import { useI18n } from "@/providers/i18n";
 import { isTauri } from "@/lib/tauri";
 
@@ -89,11 +90,7 @@ export function SettingsSearch({
             placeholder={t("settings.searchPlaceholder")}
             className="pl-9"
             onKeyDown={(event) => {
-              if (
-                event.nativeEvent.isComposing ||
-                event.nativeEvent.keyCode === 229
-              )
-                return;
+              if (isImeKey(event.nativeEvent)) return;
               if (event.key === "Enter" && results[0]) {
                 event.preventDefault();
                 chooseSetting(results[0].anchor);
@@ -123,7 +120,12 @@ export function SettingsSearch({
           )
             event.preventDefault();
         }}
-        onEscapeKeyDown={() => {
+        onEscapeKeyDown={(event) => {
+          // 弹层在输入框之前收到 Esc，取消选词时保留搜索词和结果。
+          if (isImeKey(event)) {
+            event.preventDefault();
+            return;
+          }
           setQuery("");
           input.current?.focus({ preventScroll: true });
         }}
