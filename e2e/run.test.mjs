@@ -44,6 +44,32 @@ test("virtual-only runs select only the expected suite on each supported desktop
     }),
     { ...options, phases: ["fcitx"] },
   );
+  const displays = {
+    ...env,
+    DISPLAY: "",
+    SWB_E2E_DISPLAYS: "1",
+    SWAYSOCK: "/tmp/sway-ipc.1000.123.sock",
+    GDK_BACKEND: "wayland",
+    XDG_SESSION_TYPE: "wayland",
+    WAYLAND_DISPLAY: "wayland-1",
+  };
+  assert.deepEqual(parseE2EOptions(args, { ...linux, env: displays }), {
+    ...options,
+    phases: ["wayland-displays"],
+  });
+  for (const invalid of [
+    { SWAYSOCK: "" },
+    { DISPLAY: ":0" },
+    { WAYLAND_DISPLAY: "" },
+    { GDK_BACKEND: "x11" },
+    { SWB_E2E_WESTON_WINDOW: "23" },
+    { RUNNER_ENVIRONMENT: "self-hosted" },
+  ])
+    assert.throws(
+      () =>
+        parseE2EOptions(args, { ...linux, env: { ...displays, ...invalid } }),
+      /isolated hosted Linux desktop/,
+    );
   const nested = {
     ...env,
     SWB_E2E_ATSPI: "1",

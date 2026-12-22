@@ -204,6 +204,7 @@ test("Linux virtual desktop checks Orca speech, notification recovery and explic
     "LANG: C.UTF-8",
     "dbus-run-session -- xvfb-run -a sh -c",
     "openbox >",
+    "dbus-run-session -- bash e2e/linux-displays.sh || status=$?",
     "exec bash e2e/linux-orca.sh",
     "exec bash e2e/linux-fcitx.sh",
     "dbus-run-session -- xvfb-run -a -s '-screen 0 1480x1040x24' bash e2e/linux-wayland-pinyin.sh || status=$?",
@@ -282,6 +283,21 @@ test("Linux virtual desktop checks Orca speech, notification recovery and explic
     unintendedWrites: 0,
     explicitSends: 1,
   };
+  const screensDir = join(cwd, "artifacts/e2e/wayland-displays");
+  mkdirSync(screensDir, { recursive: true });
+  writeFileSync(
+    join(screensDir, "screens.json"),
+    JSON.stringify({
+      candidate,
+      draftPreserved: true,
+      writes: 0,
+      stages: [
+        { scale: 1, outputs: 2 },
+        { scale: 2, outputs: 2 },
+        { scale: 1, outputs: 1 },
+      ],
+    }),
+  );
   const waylandDir = join(cwd, "artifacts/e2e/wayland-pinyin");
   mkdirSync(waylandDir, { recursive: true });
   const fcitxDir = join(cwd, "artifacts/e2e/fcitx");

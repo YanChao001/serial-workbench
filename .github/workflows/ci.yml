@@ -1334,8 +1334,9 @@ jobs:
           WEBKIT_DMABUF_RENDERER_FORCE_SHM: "1"
           LANG: C.UTF-8
         run: |
-          # 三个独立桌面都要生成诊断，任意一项失败则本次预检失败。
+          # 各独立桌面都要生成诊断，任意一项失败则本次预检失败。
           status=0
+          dbus-run-session -- bash e2e/linux-displays.sh || status=$?
           dbus-run-session -- xvfb-run -a -s '-screen 0 1480x1040x24' bash e2e/linux-wayland-pinyin.sh || status=$?
           dbus-run-session -- xvfb-run -a sh -c '
             openbox >"$RUNNER_TEMP/openbox-fcitx.log" 2>&1 &
@@ -1370,6 +1371,10 @@ jobs:
                 !verified(receipt.zhControls, receipt.zhErrors, "表达式无效", "查找字节"))
               throw new Error("Missing Orca speech evidence for this candidate");
             const assert = require("node:assert/strict");
+            const screens = require("./artifacts/e2e/wayland-displays/screens.json");
+            assert.equal(screens.candidate, process.env.GITHUB_SHA);
+            assert.deepEqual(screens.stages.map(s => [s.scale, s.outputs]), [[1,2],[2,2],[1,1]]);
+            assert.ok(screens.draftPreserved && screens.writes === 0);
             const notification = require("./artifacts/e2e/atspi-focus/notification.json");
             assert.deepEqual(notification, {
               candidate: process.env.GITHUB_SHA,
