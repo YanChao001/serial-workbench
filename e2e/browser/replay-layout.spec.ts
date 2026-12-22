@@ -1658,10 +1658,28 @@ test("replay decodes split UTF-8 within a page and clears pending bytes on seek"
   const receive = panel.getByRole("log", { name: "Receive", exact: true });
   const payload = receive.locator(".workbench-payload");
   const ordinal = panel.getByRole("textbox", { name: "Seek to record" });
+  const seeks = () =>
+    page.evaluate(
+      () =>
+        window.workbenchFixture.invocations.filter(
+          (op) =>
+            op.actionId === "replay.control" &&
+            op.params.seekRecord !== undefined,
+        ).length,
+    );
   const seekAndStep = async (record: string) => {
+    const before = await seeks();
     await ordinal.fill(record);
+    await ordinal.dispatchEvent("compositionstart", { data: "" });
+    await ordinal.press("Enter");
+    await ordinal.dispatchEvent("compositionend", { data: "" });
+    await ordinal.dispatchEvent("keydown", { key: "Enter", keyCode: 229 });
+    await ordinal.dispatchEvent("keydown", { key: "Enter", repeat: true });
+    await ordinal.press("Meta+Enter");
+    expect(await seeks()).toBe(before);
     await ordinal.press("Enter");
     await expect(payload).toHaveCount(0);
+    expect(await seeks()).toBe(before + 1);
     await panel.getByRole("button", { name: "Step one record" }).click();
   };
 

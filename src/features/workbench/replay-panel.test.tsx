@@ -466,9 +466,20 @@ it("reads only on request, renders checked referenced records, and seeks with th
     page.records[0],
     expect.any(AbortSignal),
   );
-  fireEvent.change(screen.getByRole("textbox", { name: "Seek to record" }), {
-    target: { value: "9007199254740999" },
-  });
+  const seek = screen.getByRole("textbox", { name: "Seek to record" });
+  fireEvent.change(seek, { target: { value: "9007199254740999" } });
+  for (const state of [
+    { repeat: true },
+    { keyCode: 229 },
+    { isComposing: true },
+    { metaKey: true },
+    { ctrlKey: true },
+    { shiftKey: true },
+    { altKey: true },
+  ]) {
+    fireEvent.keyDown(seek, { key: "Enter", ...state });
+  }
+  expect(control).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Seek to record" }));
   await waitFor(() =>
     expect(control).toHaveBeenCalledWith(
