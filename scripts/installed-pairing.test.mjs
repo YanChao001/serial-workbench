@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import test from "node:test";
+import pkg from "../package.json" with { type: "json" };
 import { fileSha256 } from "./artifact-lib.mjs";
 import {
   installedPrograms,
   programDigests,
   readInstalledPairing,
+  verifyProgramManifest,
 } from "./installed-pairing.mjs";
 import { desktopNotices } from "./license-inventory.mjs";
 import { builtWorkbench } from "./installed-workbench.mjs";
@@ -36,6 +38,21 @@ function stage(t, target, layout, resourcePath, binPath, ext = "") {
   });
   writeFileSync(installer, "installer");
   const components = installedPrograms(resources, target, layout);
+  const manifest = join(root, "components.json");
+  const built = {
+    target,
+    version: pkg.version,
+    components: components
+      .map(({ path, sha256 }) => ({ path: basename(path), sha256 }))
+      .reverse(),
+  };
+  writeFileSync(manifest, JSON.stringify(built));
+  const issue = () =>
+    verifyProgramManifest(
+      manifest,
+      target,
+      installedPrograms(resources, target, layout),
+    );
   const materials = ["LICENSE", "NOTICE"].map((path) => {
     const file = join(resources, path);
     writeFileSync(file, path);
@@ -47,6 +64,7 @@ function stage(t, target, layout, resourcePath, binPath, ext = "") {
     layout,
     installerSha256: fileSha256(installer),
     files: desktopNotices(resources, materials),
+    componentsSha256: issue(),
     pairedPrograms: programDigests(components),
     workbench: builtWorkbench(assets),
   };
@@ -70,6 +88,9 @@ function stage(t, target, layout, resourcePath, binPath, ext = "") {
     resources,
     assets,
     paths,
+    manifest,
+    built,
+    issue,
     installer,
     notices,
     source,
@@ -93,8 +114,23 @@ for (const spec of [
     "Contents/MacOS",
   ]),
 ]) {
+  test(
+    "reject replaced programs before the first receipt on " + spec[0],
+    (t) => {
+      const { paths, issue } = stage(t, ...spec);
+      for (const [i, name] of ["host", "cli", "mcp"].entries()) {
+        writeFileSync(paths[i], "other build of same version");
+        assert.throws(issue, /component digest/);
+        writeFileSync(paths[i], name);
+      }
+      issue();
+    },
+  );
   test("use installed programs and workbench on " + spec[0], (t) => {
-    const { read, assets, paths, notices, installer } = stage(t, ...spec);
+    const { read, assets, paths, notices, installer, manifest } = stage(
+      t,
+      ...spec,
+    );
     const build = read();
     assert.deepEqual(
       build.components.map((item) => item.path),
@@ -105,11 +141,46 @@ for (const spec of [
       layout: spec[1],
       installerSha256: fileSha256(installer),
       noticesSha256: fileSha256(notices),
+      componentsSha256: fileSha256(manifest),
     });
     writeFileSync(join(assets, "assets/lazy.js"), "changed");
     assert.throws(() => read(), /installed workbench/);
   });
 }
+
+test("bind installed pairing to the original component inventory", (t) => {
+  const { read, issue, save, built, manifest } = stage(t, ...windows);
+  const rows = built.components;
+  for (const [changes, reason] of [
+    [{ version: "wrong" }, /component version/],
+    [{ target: "other" }, /component target/],
+    [{ components: rows.slice(1) }, /component count/],
+    [{ components: [...rows, rows[0]] }, /component count/],
+    [{ components: [rows[0], rows[0], rows[2]] }, /component digest/],
+    [
+      {
+        components: [
+          { ...rows[0], path: "../" + rows[0].path },
+          ...rows.slice(1),
+        ],
+      },
+      /component digest/,
+    ],
+  ]) {
+    writeFileSync(manifest, JSON.stringify({ ...built, ...changes }));
+    assert.throws(issue, reason);
+  }
+  writeFileSync(manifest, JSON.stringify(built));
+  save({ componentsSha256: undefined });
+  assert.throws(() => read(), /component manifest digest/);
+  save();
+  read();
+  writeFileSync(
+    manifest,
+    JSON.stringify({ ...built, components: rows.toReversed() }),
+  );
+  assert.throws(() => read(), /component manifest digest/);
+});
 
 test("reject unrelated, incomplete or failed staging receipts before launching a program", (t) => {
   const { read, save, record, installer, source } = stage(t, ...windows);

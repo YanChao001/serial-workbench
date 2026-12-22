@@ -1588,7 +1588,14 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
         'node scripts/ci-desktop-notices.mjs "' + resources + '"',
       ),
     );
-    assert.ok(runner.includes(layout + ' > "$output/desktop-notices.json"'));
+    const issue = runner.indexOf(
+      '"$output/components.json" ' +
+        layout +
+        ' > "$output/desktop-notices.json"',
+    );
+    const copy = runner.indexOf('/components.json" "$output/components.json"');
+    assert.ok(copy >= 0 && issue > copy);
+    assert.ok(runtime.includes("artifacts/" + folder + "/components.json"));
     assert.ok(
       runtime.includes("artifacts/" + folder + "/desktop-notices.json"),
     );
