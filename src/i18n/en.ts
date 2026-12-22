@@ -65,7 +65,23 @@ export const en = {
   "plugins.market.installed": "Installed {name} {version}.",
   "plugins.market.query": "Name or tag",
   "plugins.runtimeMissing":
-    "The bundled Node runtime is missing. Use the full installer or prepare the runtime and retry.",
+    "The bundled Node runtime is missing. Repair the Host installation with the full installer.",
+  "plugins.runtimeDependencyMissing":
+    "The bundled Node runtime is missing a dependency. Check the Host system prerequisites and the installation.",
+  "plugins.runtimeTargetUnsupported":
+    "The Node runtime doesn’t support this Host platform. Check the installer’s operating system and CPU architecture.",
+  "plugins.runtimeIntegrityFailed":
+    "The bundled Node runtime failed verification. Repair the Host with a full installer from a trusted source before enabling the plugin.",
+  "plugins.runtimeIncompatible":
+    "The Node runtime is incompatible. Check the plugin and Host requirements. This client expects Node.js {version}.",
+  "plugins.runtimeStartFailed":
+    "The Node runtime couldn’t start. Check the Host permissions and installation files before enabling the plugin again.",
+  "plugins.runtimeStartTimeout":
+    "Node runtime checks or startup timed out. Refresh the plugin details and check its status before retrying.",
+  "plugins.backendInterrupted":
+    "The plugin backend was interrupted. Refresh the details and check the task outcome before retrying.",
+  "plugins.backendExitUnknown":
+    "Plugin process exit is unconfirmed. Check the process and task status on the Host device first.",
   "plugins.productSourceChanged":
     "The bundled plugin signature changed. Restart the Host with the current build.",
   "plugins.product.automation.name": "Serial Automation",

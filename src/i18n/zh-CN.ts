@@ -55,7 +55,23 @@ export const zhCN = {
   "plugins.market.installed": "已安装 {name} {version}。",
   "plugins.market.query": "名称或标签",
   "plugins.runtimeMissing":
-    "缺少随包 Node 运行时，请使用完整安装包或准备运行时后重试。",
+    "缺少随包 Node 运行时。请在 Host 所在设备上使用完整安装包修复。",
+  "plugins.runtimeDependencyMissing":
+    "随包 Node 运行时缺少依赖。请核对 Host 的系统依赖和安装包是否完整。",
+  "plugins.runtimeTargetUnsupported":
+    "Node 运行时与 Host 平台不匹配。请核对安装包支持的系统和处理器架构。",
+  "plugins.runtimeIntegrityFailed":
+    "随包 Node 运行时未通过完整性检查。请从可信来源获取完整安装包，修复 Host 后再启用。",
+  "plugins.runtimeIncompatible":
+    "Node 运行时不兼容。请核对插件和 Host 的版本要求。当前客户端配套 Node.js {version}。",
+  "plugins.runtimeStartFailed":
+    "Node 运行时启动失败。请检查 Host 运行权限和安装文件，再重新启用。",
+  "plugins.runtimeStartTimeout":
+    "Node 运行时检查或启动超时。请先刷新插件详情，确认状态后再试。",
+  "plugins.backendInterrupted":
+    "插件后台已中断。请刷新详情，核对任务执行结果后再试。",
+  "plugins.backendExitUnknown":
+    "尚未确认插件进程已退出。请先在 Host 所在设备上核对进程和任务状态。",
   "plugins.productSourceChanged":
     "随包插件的签名已更换，请用当前版本重启 Host。",
   "plugins.product.automation.name": "串口自动化",

@@ -2446,6 +2446,73 @@ test("hidden statistics drafts warn before leaving and are cleared on uninstall"
   await expect(input).toHaveValue("");
 });
 
+for (const language of ["zh", "en"] as const) {
+  test(`offline plugin diagnostics follow the installed archive (${language})`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 390, height: 650 });
+    const plugin = statisticsPlugin();
+    const { manifest, archiveSha256, verifiedSource } = plugin.installation;
+    await seedWorkbenchFixture(page, {
+      language,
+      plugin: { ...plugin, source: { ...source, ...verifiedSource } },
+    });
+    await page.goto("./#/plugins");
+    const card = page.getByRole("button", {
+      name: /Sample Window Statistics and XY Alignment/,
+    });
+    await expect(card).toBeVisible();
+    const t = createTranslator(getLocale(language).messages);
+    const code = "NODE_RUNTIME_INTEGRITY_FAILED";
+    const openFailed = async (digest: string) => {
+      const value = {
+        id: manifest.id,
+        archiveSha256: digest,
+        generation: "1",
+        phase: "failed",
+        error: { code, message: "private runtime path", retryable: false },
+      } satisfies NodePackageRuntimeStatus;
+      await page.evaluate(
+        (value) =>
+          window.workbenchFixture.setExtensionQueryReply(
+            "node.packages.runtime",
+            { kind: "node_package_runtime", value },
+          ),
+        value,
+      );
+      await card.click();
+    };
+    const details = page.getByRole("dialog");
+    const retry = details.getByRole("button", {
+      name: t("plugins.retryActivation"),
+    });
+    await openFailed(archiveSha256);
+    const notice = details.getByRole("status").filter({ hasText: code });
+    await expect(notice).toContainText(t("plugins.runtimeIntegrityFailed"));
+    await expect(retry).toBeEnabled();
+    await expect(page.locator("body")).not.toContainText(
+      "private runtime path",
+    );
+    expect(
+      await notice.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+    ).toBe(true);
+    await details.screenshot({
+      path: info.outputPath(`node-recovery-${language}.png`),
+    });
+    await page.keyboard.press("Escape");
+    await expect(details).toHaveCount(0);
+    await openFailed("a".repeat(64));
+    await expect(
+      details.getByRole("button", { name: t("plugins.moreActions") }),
+    ).toBeEnabled();
+    await expect(details).not.toContainText(code);
+    await expect(retry).toHaveCount(0);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.pluginIntents),
+    ).toEqual([]);
+  });
+}
+
 test("statistics drafts survive details closure and explicit runtime recovery", async ({
   page,
 }) => {

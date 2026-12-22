@@ -227,7 +227,10 @@ export function PackageDetails({
         </p>
       ) : null}
       {status ? (
-        <p role="status" className="text-sm text-muted-foreground">
+        <p
+          role="status"
+          className="wrap-anywhere text-sm text-muted-foreground"
+        >
           {status === "plugins.failed"
             ? pluginErrorText(runtime?.error, status, t)
             : t(status)}
