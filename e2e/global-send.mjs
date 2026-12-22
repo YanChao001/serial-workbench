@@ -3,15 +3,16 @@ import { randomUUID } from "node:crypto";
 import { sessionScopes } from "./session-scopes.mjs";
 import { hostQuery, nativeValue } from "./settings.mjs";
 
-export function createSendTargetProbe() {
+export function createSendTargetProbe(enabled = true) {
   let previous;
   return (trace) => {
     const line = trace.findLast((entry) =>
       entry.includes("target: window=main "),
     );
-    const revision = line?.match(
-      /target: window=main revision=(\d+) enabled=true\s*$/,
-    )?.[1];
+    const match = line?.match(
+      /target: window=main revision=(\d+) enabled=(true|false)\s*$/,
+    );
+    const revision = match?.[2] === String(enabled) ? match[1] : undefined;
     const ready = revision !== undefined && revision === previous;
     previous = revision;
     return { line, ready };

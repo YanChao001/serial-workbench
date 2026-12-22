@@ -496,9 +496,15 @@ function readGlobalSendNativeTrace(directory) {
     .filter((line) => line.includes("E2E global send "));
 }
 
-// 前一次发送可能触发权限预览刷新。等最新目标在相邻两次观察中保持同一授权版本。
-async function waitForSendTarget(directory, traceStart, receipt, field) {
-  const probe = createSendTargetProbe();
+// 发送或开关面板会更新授权。连续两次观察同一版本及预期状态后再按键。
+async function waitForSendTarget(
+  directory,
+  traceStart,
+  receipt,
+  field,
+  enabled = true,
+) {
+  const probe = createSendTargetProbe(enabled);
   await browser.waitUntil(
     () => {
       const { line, ready } = probe(
@@ -509,9 +515,92 @@ async function waitForSendTarget(directory, traceStart, receipt, field) {
     },
     {
       timeoutMsg:
-        "The native global send target did not stay enabled before " + field,
+        "The native global send target did not stabilize before " + field,
     },
   );
+}
+
+async function checkPreprocessedGlobalSend(
+  directory,
+  traceStart,
+  receipt,
+  press,
+  payload,
+) {
+  const trace = () => readGlobalSendNativeTrace(directory);
+  const read = await globalSendRawReader();
+  const trigger = $("button[aria-label='Send preprocessing']");
+  const expected = Buffer.from(JSON.stringify({ data: payload }));
+  await waitForSendTarget(directory, traceStart, receipt, "before");
+  const opened = trace().length;
+  await click(trigger);
+  const panel = $("[role='dialog'][aria-label='Send preprocessing']");
+  const toggle = panel.$("[role='switch']");
+  const definition = panel.$("textarea");
+  await panel.waitForDisplayed();
+  assert.equal(await toggle.getAttribute("aria-checked"), "false");
+  const original = await definition.getValue();
+
+  async function blockedPress(field) {
+    const start = trace().length;
+    await press();
+    await browser.waitUntil(
+      () => {
+        receipt[field] = trace()
+          .slice(start)
+          .find((line) =>
+            line.includes("input: window=main pressed=true first=true "),
+          );
+        return !!receipt[field];
+      },
+      { timeoutMsg: "No native hotkey input during " + field },
+    );
+    assert.match(receipt[field], /revision=\d+ enabled=false\s*$/);
+    const { events } = await read();
+    assert.deepEqual(
+      events.filter(({ kind }) => ["tx_intent", "tx", "rx"].includes(kind)),
+      [],
+    );
+  }
+
+  await waitForSendTarget(directory, opened, receipt, "disabled", false);
+  await blockedPress("panelInput");
+  await click(toggle);
+  await click(dialogButton("Load JSON example"));
+  await click(dialogButton("Generate preview"));
+  const preview = panel.$("[role='region'] pre");
+  await preview.waitForDisplayed();
+  const hex = (await preview.getProperty("textContent"))
+    .replace(/\s/g, "")
+    .toLowerCase();
+  assert.equal(hex, expected.toString("hex"));
+  receipt.previewHex = hex;
+  await blockedPress("previewInput");
+
+  const closing = trace().length;
+  await browser.keys(Key.Escape);
+  await panel.waitForDisplayed({ reverse: true });
+  await checkWorkbenchForegroundSend(
+    receipt,
+    async () => {
+      await waitForSendTarget(directory, closing, receipt, "after");
+      return press();
+    },
+    expected,
+  );
+  // 从打开面板前的同一游标复查，覆盖被禁止的两次按键可能产生的迟到写入。
+  checkGlobalSendRaw(await read(), expected);
+
+  await click(trigger);
+  const restoredPanel = $("[role='dialog'][aria-label='Send preprocessing']");
+  await click(restoredPanel.$("[role='switch']"));
+  const restoredDefinition = restoredPanel.$("textarea");
+  await restoredDefinition.setValue(original);
+  assert.equal(await restoredDefinition.getValue(), original);
+  const restoring = trace().length;
+  await browser.keys(Key.Escape);
+  await restoredPanel.waitForDisplayed({ reverse: true });
+  await waitForSendTarget(directory, restoring, receipt, "restored");
 }
 
 export async function checkTrayHiddenGlobalSend(receipt, press) {
@@ -1382,6 +1471,12 @@ export function workbenchChecks() {
                 try {
                   const pid = Number(process.env.STARTER_E2E_APP_PID);
                   assert.ok(Number.isSafeInteger(pid) && pid > 0);
+                  const pressWorkbench = async () => {
+                    const posted = await command("press-workbench");
+                    assert.equal(posted.foreground, true);
+                    assert.equal(posted.foregroundPID, pid);
+                    return posted;
+                  };
                   await checkWorkbenchForegroundSend(
                     receipt,
                     async () => {
@@ -1391,13 +1486,20 @@ export function workbenchChecks() {
                         receipt,
                         "workbenchTarget",
                       );
-                      const posted = await command("press-workbench");
-                      assert.equal(posted.foreground, true);
-                      assert.equal(posted.foregroundPID, pid);
-                      return posted;
+                      return pressWorkbench();
                     },
                     bytes,
                   );
+                  if (process.platform === "win32") {
+                    receipt.preprocess = {};
+                    await checkPreprocessedGlobalSend(
+                      directory,
+                      traceStart,
+                      receipt.preprocess,
+                      pressWorkbench,
+                      payload,
+                    );
+                  }
                 } catch (error) {
                   dispatchFailure = { error };
                   receipt.workbenchFailure =
