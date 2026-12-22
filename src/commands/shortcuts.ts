@@ -92,8 +92,38 @@ export function validShortcutBinding({
   );
 }
 
+// 部分输入法在 compositionend 前会发出没有组字标记的功能键。
+const composing = new WeakMap<Document, EventTarget>();
+
+export function trackComposition(doc: Document) {
+  function start(event: CompositionEvent) {
+    if (event.target) composing.set(doc, event.target);
+  }
+  function finish(event: Event) {
+    if (event.target !== composing.get(doc)) return;
+    // 切到后台时编辑器可能仍持有未确认的候选。
+    if (event.type === "blur" && doc.activeElement === event.target) return;
+    composing.delete(doc);
+  }
+  doc.addEventListener("compositionstart", start, true);
+  doc.addEventListener("compositionend", finish, true);
+  doc.addEventListener("blur", finish, true);
+  return () => {
+    doc.removeEventListener("compositionstart", start, true);
+    doc.removeEventListener("compositionend", finish, true);
+    doc.removeEventListener("blur", finish, true);
+    composing.delete(doc);
+  };
+}
+
 export function isImeKey(event: KeyboardEvent) {
-  return event.isComposing || event.keyCode === 229;
+  const target = event.target;
+  return (
+    event.isComposing ||
+    event.keyCode === 229 ||
+    (target instanceof Element &&
+      composing.get(target.ownerDocument) === target)
+  );
 }
 
 // AltGr 在部分键盘布局上也会置位 Ctrl+Alt。录入与执行都要让出字符输入。

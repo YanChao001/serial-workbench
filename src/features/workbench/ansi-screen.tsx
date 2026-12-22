@@ -19,7 +19,7 @@ import type {
   TextEncoding,
 } from "@serial-workbench/contracts";
 import { defaults } from "@serial-workbench/contracts";
-import { shortcutClaimsKey } from "@/commands/shortcuts";
+import { isImeKey, shortcutClaimsKey } from "@/commands/shortcuts";
 import { shortcutAvailable } from "@/commands/types";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
@@ -371,8 +371,7 @@ export default function AnsiScreen({
         !enabled ||
         !event.isTrusted ||
         event.defaultPrevented ||
-        event.isComposing ||
-        event.keyCode === 229 ||
+        isImeKey(event) ||
         event.target !== terminal.textarea ||
         terminal.textarea?.ownerDocument.activeElement !== terminal.textarea ||
         event.metaKey

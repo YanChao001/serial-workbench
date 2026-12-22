@@ -96,8 +96,14 @@ it("keeps the new selection when an aborted query finishes late", async () => {
 
 it("leaves composition alone and cancels on Escape before a late reply can scroll", async () => {
   const { original, query, toggle, signal, finishLate } = startSearch();
-  fireEvent.keyDown(query, { key: "Escape", isComposing: true });
-  expect(signal.aborted).toBe(false);
+  for (const flags of [
+    { isComposing: true },
+    { keyCode: 229 },
+    { repeat: true },
+  ]) {
+    fireEvent.keyDown(query, { key: "Escape", ...flags });
+    expect(signal.aborted).toBe(false);
+  }
   fireEvent.keyDown(query, { key: "Enter" });
   expect(requestAnsiSearch).toHaveBeenCalledTimes(1);
   fireEvent.keyDown(query, { key: "Escape" });

@@ -67,6 +67,7 @@ import {
   ariaShortcut,
   formatShortcut,
   isInitialShortcutPress,
+  isImeKey,
 } from "@/commands/shortcuts";
 import { useByteSearchCommand } from "./use-byte-search-command";
 import { WorkbenchIconButton } from "./workbench-icon-button";
@@ -1672,7 +1673,7 @@ export function StreamView({
   function navigateRecord(event: ReactKeyboardEvent<HTMLDivElement>) {
     if (
       showMapped ||
-      event.nativeEvent.isComposing ||
+      isImeKey(event.nativeEvent) ||
       event.altKey ||
       event.ctrlKey ||
       event.metaKey
@@ -2811,12 +2812,7 @@ export function StreamView({
                 void announceAccessibility(labels.search).catch(() => {});
             }}
             onKeyDown={(event) => {
-              if (
-                event.key !== "Enter" ||
-                event.nativeEvent.isComposing ||
-                event.nativeEvent.keyCode === 229
-              )
-                return;
+              if (event.key !== "Enter" || isImeKey(event.nativeEvent)) return;
               event.preventDefault();
               if (
                 !isInitialShortcutPress(event.nativeEvent) ||

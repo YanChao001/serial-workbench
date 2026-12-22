@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { IBufferRange, Terminal } from "@xterm/xterm";
+import { isImeKey, isInitialShortcutPress } from "@/commands/shortcuts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -199,7 +200,7 @@ export function AnsiSearchControls({
       onKeyDown={(event) => {
         if (
           event.key !== "Escape" ||
-          event.nativeEvent.isComposing ||
+          !isInitialShortcutPress(event.nativeEvent) ||
           !event.currentTarget.open
         )
           return;
@@ -226,15 +227,15 @@ export function AnsiSearchControls({
           id={id}
           className="w-48"
           onKeyDown={(event) => {
+            if (event.key !== "Enter" || isImeKey(event.nativeEvent)) return;
+            event.preventDefault();
             if (
-              event.key !== "Enter" ||
-              event.nativeEvent.isComposing ||
+              !isInitialShortcutPress(event.nativeEvent) ||
               event.altKey ||
               event.ctrlKey ||
               event.metaKey
             )
               return;
-            event.preventDefault();
             if (results?.count) step(event.shiftKey ? -1 : 1);
             else if (visible?.kind !== "searching") void search(event.shiftKey);
           }}

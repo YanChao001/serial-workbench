@@ -205,6 +205,72 @@ test("pane shortcuts reveal the focused control beside a wrapped search error", 
   );
 });
 
+test("active IME preedit keeps unmarked pane keys and Escape in the editor", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    watchSessionChanges: true,
+  });
+  await page.goto("./#/");
+  const draft = page.locator("textarea.workbench-draft");
+  await draft.fill("KEEP");
+  const query = page.locator("input.workbench-search");
+  await draft.dispatchEvent("compositionstart", { data: "" });
+  for (const shortcut of ["F4", "Shift+F6", "Control+Shift+f"]) {
+    await page.keyboard.press(shortcut);
+    await expect(draft).toBeFocused();
+    await expect(query).toHaveCount(0);
+  }
+  await draft.dispatchEvent("compositionend", { data: "" });
+  await draft.press("Control+Shift+f");
+  await expect(query).toBeFocused();
+  await query.dispatchEvent("compositionstart", { data: "" });
+  await page.keyboard.press("Escape");
+  await expect(query).toBeFocused();
+  await page.keyboard.press("F6");
+  await expect(query).toBeFocused();
+  await query.dispatchEvent("compositionend", { data: "" });
+  await query.press("Escape");
+  await expect(query).toHaveCount(0);
+  await page.keyboard.press("F6");
+  await expect(draft).toBeFocused();
+  await expect(draft).toHaveValue("KEEP");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("held pane keys stay reserved without taking focus a second time", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    watchSessionChanges: true,
+  });
+  await page.goto("./#/");
+  const draft = page.locator("textarea.workbench-draft");
+  await draft.fill("KEEP");
+  await draft.press("F4");
+  const select = page.locator(".workbench-device-select");
+  await expect(select).toBeFocused();
+  const consumed = await select.evaluate((target) => {
+    const event = new KeyboardEvent("keydown", {
+      key: "F6",
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    target.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  expect(consumed).toBe(true);
+  await expect(select).toBeFocused();
+  await page.keyboard.press("F6");
+  await expect(draft).toBeFocused();
+  await expect(draft).toHaveValue("KEEP");
+});
+
 test("device focus keeps the selected port and waits for an explicit open", async ({
   page,
 }) => {

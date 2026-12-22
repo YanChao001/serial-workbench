@@ -57,18 +57,21 @@ async function visibleControl(selector, focused = true) {
   return state;
 }
 
-async function resumeLive(locale) {
-  // 搜索会冻结显示。Esc 只收起搜索栏，后续用例仍需观察实时回执。
-  const toolbar = ".workbench-receive-toolbar button";
-  const resume = locale === "en" ? "Resume" : "恢复显示";
+async function checkLive(locale) {
   const freeze = locale === "en" ? "Freeze" : "冻结显示";
-  const button = toolbar + `[aria-label='${resume}'][aria-pressed='true']`;
-  await visibleControl(button, false);
-  await click($(button));
   return visibleControl(
-    toolbar + `[aria-label='${freeze}'][aria-pressed='false']`,
+    `.workbench-receive-toolbar button[aria-label='${freeze}'][aria-pressed='false']`,
     false,
   );
+}
+
+async function resumeLive() {
+  // 搜索会冻结显示。Esc 只收起搜索栏，后续用例仍需观察实时回执。
+  const toolbar = ".workbench-receive-toolbar button";
+  const button = toolbar + "[aria-label='Resume'][aria-pressed='true']";
+  await visibleControl(button, false);
+  await click($(button));
+  return checkLive("en");
 }
 
 export async function checkWindowsFocus() {
@@ -108,7 +111,8 @@ export async function checkWindowsFocus() {
           await browser.keys(Key.Escape);
           await $(selector).waitForExist({ reverse: true });
           await visibleControl(`button[aria-label='${name}']`);
-          await resumeLive(locale);
+          // 未输入查询时，退出查找不应冻结实时显示。
+          await checkLive(locale);
         }
       }
       assert.equal(await draft(), original);
@@ -227,7 +231,7 @@ export async function checkWorkbenchZoom() {
     receipt.returned = await visibleControl(
       "button[aria-label='Search bytes']",
     );
-    receipt.live = await resumeLive("en");
+    receipt.live = await resumeLive();
     await drive("ZoomDraft");
     await visibleControl("textarea.workbench-draft");
     assert.equal(await draft.getValue(), original);

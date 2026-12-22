@@ -10,6 +10,7 @@ import {
   shortcutClaimsKey,
   shortcutFromEvent,
   shortcutSearch,
+  trackComposition,
 } from "./shortcuts";
 
 it("exposes platform modifier names for assistive technology", () => {
@@ -19,6 +20,41 @@ it("exposes platform modifier names for assistive technology", () => {
   expect(formatShortcut(binding, true)).toBe("⌥⇧⌘K");
   expect(ariaShortcut({ key: "F11" }, true)).toBe("F11");
   expect(ariaShortcut({ key: ",", primary: true }, false)).toBe("Control+,");
+});
+
+it("tracks unmarked preedit keys only for their editor until blur, end or disposal", () => {
+  const stop = trackComposition(document);
+  const first = document.createElement("input");
+  const second = document.createElement("textarea");
+  document.body.append(first, second);
+  const begin = () =>
+    first.dispatchEvent(new CompositionEvent("compositionstart"));
+  const claims = (field: HTMLElement) => {
+    const event = new KeyboardEvent("keydown", { key: "F6" });
+    field.dispatchEvent(event);
+    return shortcutClaimsKey(event, { key: "F6", allowInEditable: true });
+  };
+  try {
+    first.focus();
+    begin();
+    expect(claims(first)).toBe(false);
+    expect(claims(second)).toBe(true);
+    first.dispatchEvent(new FocusEvent("blur"));
+    expect(claims(first)).toBe(false);
+    second.focus();
+    first.focus();
+    expect(claims(first)).toBe(true);
+    begin();
+    first.dispatchEvent(new CompositionEvent("compositionend"));
+    expect(claims(first)).toBe(true);
+    begin();
+    stop();
+    expect(claims(first)).toBe(true);
+  } finally {
+    stop();
+    first.remove();
+    second.remove();
+  }
 });
 
 describe("shortcut search", () => {
