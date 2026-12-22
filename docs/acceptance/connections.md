@@ -444,6 +444,7 @@ Windows x64 隔离 Host 加载随包签名插件。内存对端先确认 DTR、R
 | Windows com0com  | [首次暂存](https://github.com/YanChao001/serial-workbench/actions/runs/49064887976/job/150924825387) 60 秒无返回。[改用非交互 SetupAPI 后](https://github.com/YanChao001/serial-workbench/actions/runs/49068154342/job/150935318435)，系统返回 `0xE0000242`，驱动目录签名的发布者尚未受信任。卸载退出码为 0，未发现残留设备。                   | 仅在现有信任策略允许该驱动的独立环境复验端口和收发 |
 | Windows 异步 I/O | [私有管道回归](../../crates/host/src/device/serial/windows.rs) 使用真实重叠 I/O。取消未完成读取后可双向传输，断开时保留前缀及后续错误。对端读到 128 KiB 写入的前 4 字节后分两路验证。取消写入时核对原生错误 995、整段未知、句柄隔离和关闭释放。取消同一句柄上的空读时，反向短帧仍可达，原写入逐字节一致且仅交付一次，回执覆盖全段，无未知范围。 | COM 驱动枚举、DCB 生效、流控和拔插                 |
 | Windows 原生窗口 | [`abe8e3f2` 托管预检](https://github.com/YanChao001/serial-workbench/actions/runs/51131226119)确认 `virtualOnly=true`，38 项通过，覆盖空系统端口目录、万字节发送、Host 重启、跨窗焦点和[托盘恢复](./desktop.md#通知与托盘ux-07)。系统启用减少动态效果，跳过滚轮动画。                                                                           | 系统串口路径和硬件                                 |
+| macOS 原生窗口   | [两种 Mac 的虚拟预检](https://github.com/YanChao001/serial-workbench/actions/runs/51136047205)使用空系统端口目录与 Virtual Echo，关窗后用[系统重开事件](./desktop.md#通知与托盘ux-07)恢复同一会话和草稿，零发送。                                                                                                                               | 系统串口路径和硬件                                 |
 
 ### Unix 工作台与 Host
 

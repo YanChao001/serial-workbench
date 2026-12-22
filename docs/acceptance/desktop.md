@@ -98,6 +98,10 @@
 
 复验查 `windows-virtual-desktop` 的 `fresh/tray-restore.json`。本次图标直接可见，折叠区、通知横幅及点击跳转另验。
 
+**macOS 应用重开。** 候选 `ab5b7c1d` 在 [Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/51136047205/job/157919093888) 和 [Intel](https://github.com/YanChao001/serial-workbench/actions/runs/51136047205/job/157919094621) 均通过。启用后台运行，保留 Virtual Echo 草稿。[助手](../../e2e/macos-reopen.swift)核对测试进程和程序路径，分别在主窗口可见、关窗隐藏后发送系统重开事件。[用例](../../e2e/specs/macos-restore.spec.mjs)确认只有原主窗口，恢复后页面获得焦点，会话 ID、代次和草稿不变，零发送意图、零写入。
+
+复验选 `macos-virtual`。两份 `build.json` 均须为 `virtualOnly=true`，`native.log` 中的 `Reopen visible` 依次为 `true` 和 `false`。按架构核对 `restore.json` 的候选和窗口记录。实际点击 Dock、菜单栏和通知另验，次窗口可见时检查主窗口不抢焦点。
+
 **Linux 原生窗口。** [候选 `a7cb0264`](https://github.com/YanChao001/serial-workbench/actions/runs/51124853810) 在隔离 X11 桌面运行[双会话测试](../../e2e/specs/notification-return.mjs)。TCP 对端先送入 IDLE 行，切回保留草稿的 Virtual Echo。两次关窗后分别检查以下入口。
 
 1. **托盘菜单。** [私有 D-Bus 服务](../../e2e/linux-notifications.py)按工作台进程 ID 筛选注册，读取主窗口、次窗口和退出菜单项。激活可用的「显示主窗口」，确认工作台回到前台，原标签和未发送草稿保留，没有弹窗。
