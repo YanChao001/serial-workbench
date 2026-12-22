@@ -28,11 +28,13 @@
 
 **连接时编辑草稿。** 在 `workspace-layout.test.tsx` 让 Host 返回打开成功，紧接着在当前输入框键入 `AT+KEEP`。会话标签激活后，草稿应完整保留，未发送任何字节。另用 `composer-input.spec.ts` 等只读会话就绪，填入并选中草稿。按住 Ctrl+Enter 或 ⌘↵，先松开修饰键，重复回车不能替换选区。输入法选词确认后仍按住回车，也不能换行覆盖选区。全部松开再按，普通回车应能连续换行。浏览器注入组字事件并用实际重复按键核对草稿。组件另验 `isComposing` 和键码 229 不触发发送。
 
-**Linux 拼音选词（UX-02）。** 在 [X11 隔离桌面](../testing.md#持续集成)完成读屏与通知复验，退出测试启动的 Orca，按 F6 进入 Virtual Echo 草稿。用 [IBus 候选表](../../e2e/pinyin-panel.py)与 [WebKit 组字事件](../../e2e/specs/linux-pinyin.mjs)同时确认正在选词。输入 `nihao`，按空格确认「你好」，核对 `UNSENT你好` 共 12 字节。输入 `ni`，候选「你」出现时按 Esc，焦点、草稿和字节预览应恢复。再次出现「你」时按 Ctrl+Enter，检查没有发送意图、写入或回显。结束组字后再明确按一次，核对唯一一次写入、操作 ID 和完整 UTF-8 回显。
+**Linux 拼音选词（UX-02）。** 在[隔离桌面](../testing.md#持续集成)按 F6 进入 Virtual Echo 草稿。用 [IBus 候选表](../../e2e/pinyin-panel.py)与 [WebKit 组字事件](../../e2e/specs/linux-pinyin.mjs)同时确认正在选词。输入 `nihao`，按空格确认「你好」，核对 `UNSENT你好` 共 12 字节。输入 `ni`，候选「你」出现时按 Esc，焦点、草稿和字节预览应恢复。再次出现「你」时按 Ctrl+Enter，检查没有发送意图、写入或回显。结束组字后再明确按一次，核对唯一一次写入、操作 ID 和完整 UTF-8 回显。
 
-[修复前](https://github.com/YanChao001/serial-workbench/actions/runs/51075503295)在候选期间误发 12 字节。[候选 `5904da7c`](https://github.com/YanChao001/serial-workbench/actions/runs/51077252322) 已通过，查 `linux-virtual-desktop` 的 `pinyin.json`。
+**X11 与 IBus。** 读屏和通知复验结束后退出测试启动的 Orca，沿用原会话测试拼音。[修复前](https://github.com/YanChao001/serial-workbench/actions/runs/51075503295)在候选期间误发 12 字节。[修复后](https://github.com/YanChao001/serial-workbench/actions/runs/51077252322)通过。查 `linux-virtual-desktop` 中的 `atspi-focus/pinyin.json`。
 
-**Fcitx 候选定位。** [Linux x64 候选 `e251d61c`](https://github.com/YanChao001/serial-workbench/actions/runs/51112246864) 在[独立 X11 桌面](../../e2e/linux-fcitx.sh)复用同一构建和发送断言。切换拼音的提示消失后再输入，核对[候选框](../../e2e/specs/fcitx-panel.mjs)位于草稿附近、完整显示在屏幕内，确认或取消后关闭。在 `UNSENT你好` 行首和行尾分别输入 `ni`，候选框左边缘从 156 移到 232 像素。选词、取消和组字快捷键均无写入，明确发送一次。查 `linux-virtual-desktop` 中 `fcitx/pinyin.json` 的 `positions` 和三张 `candidate-*.png`。Wayland、Windows、macOS 及跨应用全局热键另验。
+**Wayland 与 IBus。** [候选 `6b3dd469`](https://github.com/YanChao001/serial-workbench/actions/runs/51182071340) 在[嵌套 Weston 桌面](../../e2e/linux-wayland-pinyin.sh)复用上述断言。外层 X11 只向合成器投递按键，工作台进程使用私有 Wayland 显示且没有 X11 显示变量。核对 `wayland-pinyin/pinyin.json` 中的候选提交、`wayland`、`libpinyin`、选词、取消、焦点、零误发和一次明确发送。该场景覆盖 GTK IBus，合成器的原生输入协议和候选框位置另验。
+
+**Fcitx 候选定位。** [Linux x64 候选 `e251d61c`](https://github.com/YanChao001/serial-workbench/actions/runs/51112246864) 在[独立 X11 桌面](../../e2e/linux-fcitx.sh)复用同一构建和发送断言。切换拼音的提示消失后再输入，核对[候选框](../../e2e/specs/fcitx-panel.mjs)位于草稿附近、完整显示在屏幕内，确认或取消后关闭。在 `UNSENT你好` 行首和行尾分别输入 `ni`，候选框左边缘从 156 移到 232 像素。选词、取消和组字快捷键均无写入，明确发送一次。查 `linux-virtual-desktop` 中 `fcitx/pinyin.json` 的 `positions` 和三张 `candidate-*.png`。Wayland 下的 Fcitx、Windows 和 macOS 输入法以及跨应用全局热键另验。
 
 [同口双视图回归](../../src/features/workbench/workspace-layout.test.tsx)覆盖发送后、接纳前和接纳后的标签切换。原视图等待期间，按钮和快捷键都不能重复提交，另一视图仍能独立发送。回到原视图可查实际回执，包括部分写入。关闭视图或会话换代只结束本地等待，旧结果不得进入新视图。
 
