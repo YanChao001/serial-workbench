@@ -1,4 +1,4 @@
-import { isContextMenuShortcut } from "@/commands/shortcuts";
+import { isContextMenuShortcut, isImeKey } from "@/commands/shortcuts";
 import { DEFAULT_CUSTOM_ACCENT } from "@/lib/accent-colors";
 import type { PointerEvent, ReactElement } from "react";
 import {
@@ -367,7 +367,7 @@ export function SessionTabs({
               onKeyDown={(event) => {
                 if (
                   event.defaultPrevented ||
-                  event.nativeEvent.isComposing ||
+                  isImeKey(event.nativeEvent) ||
                   event.altKey ||
                   event.ctrlKey ||
                   event.metaKey ||

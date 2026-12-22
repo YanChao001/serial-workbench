@@ -2163,7 +2163,8 @@ test("connection preflight checks reconnect identity and serializes components o
     "USB DFU cancels on a narrow",
   ])
     assert.ok(step.includes(name), name);
-  assert.ok(step.includes("95 passed "));
+  assert.ok(step.includes("local pipe validates against the attached"));
+  assert.ok(step.includes("98 passed "));
   assert.ok(step.includes("e2e/browser/lan-access.spec.ts"));
   assert.ok(step.includes("LAN session permissions require a fresh Enter"));
   assert.ok(step.includes("LAN connection accepts Escape"));

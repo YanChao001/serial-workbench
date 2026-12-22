@@ -316,6 +316,41 @@ test("desktop global send keeps the registered key on conflict and follows autho
   await page.keyboard.press("Escape");
   await expect.poll(enabled).toBe(true);
   await press(pendingRevision);
+  // 原生热键独立于输入框的 keydown。即使正文未变，开始选词也须立即撤销旧目标。
+  await draft.focus();
+  await expect.poll(enabled).toBe(true);
+  const beforeComposition = await draft.evaluate((element) => {
+    const probe = window.globalSendProbe;
+    const previous = probe.revision;
+    element.dispatchEvent(
+      new CompositionEvent("compositionstart", { bubbles: true }),
+    );
+    probe.press(previous);
+    return previous;
+  });
+  await expect.poll(enabled).toBe(false);
+  expect(await writes()).toEqual([]);
+  await draft.fill("AT+pin");
+  await expect(draft).toHaveValue("AT+pin");
+  // 模拟应用失焦，文档内焦点仍在草稿。不得把切窗当成选词完成。
+  await draft.dispatchEvent("focusout");
+  await expect(draft).toBeFocused();
+  await expect.poll(enabled).toBe(false);
+  const composing = await revision();
+  await press(composing);
+  await draft.fill("AT");
+  await draft.dispatchEvent("compositionend");
+  await expect.poll(enabled).toBe(true);
+  await expect.poll(revision).toBeGreaterThan(composing);
+  await press(beforeComposition);
+  await press(composing);
+  await draft.dispatchEvent("compositionstart");
+  await expect.poll(enabled).toBe(false);
+  const interrupted = await revision();
+  await draft.blur();
+  await expect.poll(enabled).toBe(true);
+  await press(interrupted);
+  expect(await writes()).toEqual([]);
   const firstTarget = await pressLive();
   await expect.poll(writes).toEqual(["QVQ="]);
 

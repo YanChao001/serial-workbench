@@ -3566,8 +3566,15 @@ it("keeps close subscribed during paused edits and waits for a new grant when th
     edit("A");
     act(() => publish[0]!(true));
     expect(registerTarget).toHaveBeenCalledOnce();
+    fireEvent.compositionStart(draft);
     edit("B");
+    // 即使输入停顿后候选正文已获得 Host 许可，组字尚未完成时也不能成为发送目标。
+    act(() => publish[1]!(true));
+    expect(registerTarget).toHaveBeenCalledOnce();
+    await act(async () => shortcuts[0]!());
+    expect(adapter.send).not.toHaveBeenCalled();
     edit("A");
+    fireEvent.compositionEnd(draft);
     expect(closeCount()).toBe(baseline);
     expect(publish).toHaveLength(3);
     act(() => publish[0]!(true));

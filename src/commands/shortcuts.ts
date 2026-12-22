@@ -92,13 +92,13 @@ export function validShortcutBinding({
   );
 }
 
+export function isImeKey(event: KeyboardEvent) {
+  return event.isComposing || event.keyCode === 229;
+}
+
 // AltGr 在部分键盘布局上也会置位 Ctrl+Alt。录入与执行都要让出字符输入。
 function isComposingOrAltGraph(event: KeyboardEvent) {
-  return (
-    event.isComposing ||
-    event.keyCode === 229 ||
-    event.getModifierState("AltGraph")
-  );
+  return isImeKey(event) || event.getModifierState("AltGraph");
 }
 
 export function isInitialShortcutPress(event: KeyboardEvent) {
