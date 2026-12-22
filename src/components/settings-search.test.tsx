@@ -76,6 +76,19 @@ describe("settings search", () => {
     fireEvent.change(input, { target: { value: "unknown-no-match" } });
     expect(screen.getByRole("status")).toHaveTextContent("没有匹配的设置");
   });
+  it.each([{ isComposing: true }, { keyCode: 229 }])(
+    "keeps the search open when Escape belongs to the IME (%o)",
+    (flags) => {
+      search();
+      const input = screen.getByRole("searchbox", { name: "搜索设置" });
+      input.focus();
+      fireEvent.change(input, { target: { value: "dark" } });
+      fireEvent.keyDown(input, { key: "Escape", ...flags });
+      expect(input).toHaveValue("dark");
+      expect(input).toHaveFocus();
+      expect(screen.getByRole("dialog")).toBeVisible();
+    },
+  );
   it("renders results in an anchored popup and keeps typing focus until selection or Escape", () => {
     const { container } = search();
     const input = screen.getByRole("searchbox", { name: "搜索设置" });
