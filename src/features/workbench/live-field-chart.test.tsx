@@ -254,3 +254,43 @@ it("moves focus to the expiration notice once and lets Tab return to a retained 
   expect(cursor).toHaveFocus();
   expect(warning).not.toBeInTheDocument();
 });
+
+it("keeps the frame under review when tabbing to its bytes, including across a confirmation", async () => {
+  const user = userEvent.setup();
+  const { preview, append, reveal } = startChart();
+  const cursor = screen.getByRole("slider");
+  act(() => cursor.focus());
+  append();
+  preview();
+  await user.tab();
+  const button = screen.getByText(en["workbench.fieldChart.showReceiveBytes"]);
+  expect(button).toHaveFocus();
+  preview();
+  expect(cursor).toHaveValue("1");
+  await user.keyboard("{Enter}");
+  expect(reveal).toHaveBeenCalledOnce();
+  const [selection, valid] = reveal.mock.calls[0]!;
+  expect(selection.hex).toBe("02");
+  expect(selection.range.start.offset).toBe(1n);
+  expect(selection.range.end.offset).toBe(2n);
+  act(() => button.blur());
+  preview();
+  expect(cursor).toHaveValue("3");
+  expect(valid?.()).toBe(true);
+  fireEvent.change(cursor, { target: { value: "0" } });
+  expect(valid?.()).toBe(false);
+});
+
+it("can reveal the focused frame before the worker updates, but rejects a pending manual move", async () => {
+  const user = userEvent.setup();
+  const { reveal } = startChart();
+  const cursor = screen.getByRole("slider");
+  const button = screen.getByText(en["workbench.fieldChart.showReceiveBytes"]);
+  act(() => cursor.focus());
+  await user.click(button);
+  expect(reveal).toHaveBeenCalledOnce();
+  expect(reveal.mock.calls[0]![0].hex).toBe("02");
+  fireEvent.change(cursor, { target: { value: "0" } });
+  await user.click(button);
+  expect(reveal).toHaveBeenCalledOnce();
+});

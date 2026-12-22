@@ -91,6 +91,8 @@ export function LiveFieldChart({
     oldest: number;
   } | null>(null);
   const slider = useRef<HTMLInputElement>(null);
+  const revealButton = useRef<HTMLButtonElement>(null);
+  const selectionVersion = useRef(0);
   const expired = useRef<HTMLSpanElement>(null);
   const focusFrom = useRef<HTMLButtonElement | null>(null);
   const view = useRef<LiveChartView>({ version: 0 });
@@ -145,6 +147,17 @@ export function LiveFieldChart({
   function show(start?: number, cursor?: number, trigger?: HTMLButtonElement) {
     setFollowing(start === undefined);
     requestView(start, cursor, trigger);
+    selectionVersion.current = view.current.version;
+  }
+
+  function leaveCursor(next: EventTarget | null) {
+    if (
+      !cursorFocused ||
+      (next && (next === slider.current || next === revealButton.current))
+    )
+      return;
+    setCursorFocused(false);
+    if (following) requestView();
   }
 
   function stop(reason: "manual" | "collapse") {
@@ -164,6 +177,7 @@ export function LiveFieldChart({
     }
     owner.current = null;
     setRunning(false);
+    setCursorFocused(false);
     setSnapshot(undefined);
     setNotice(undefined);
   }
@@ -178,11 +192,11 @@ export function LiveFieldChart({
       !onRevealSource
     )
       return;
-    // 确认期间环形窗口仍会淘汰旧帧，自动移动窗口不会改变用户操作版本。
+    // 临时固定或恢复跟随只刷新预览。确认期间仍要拒绝手动换帧和已淘汰的数据。
     const stillCurrent = () =>
       !active.ended &&
       frame.index >= active.oldest &&
-      view.current.version === snapshot.version;
+      selectionVersion.current <= snapshot.version;
     if (!stillCurrent()) return;
     const selection = selectRetainedLiveFrame(
       source.items,
@@ -240,7 +254,8 @@ export function LiveFieldChart({
           const cursorExpired =
             view.current.cursor !== undefined &&
             view.current.cursor < next.oldest &&
-            document.activeElement === slider.current;
+            (document.activeElement === slider.current ||
+              document.activeElement === revealButton.current);
           const trigger = focusFrom.current;
           focusFrom.current = null;
           // 读取器已限频。直接提交当前 Worker 预览，减少等待常规调度的时间。
@@ -623,10 +638,7 @@ export function LiveFieldChart({
                 if (following || (view.current.cursor ?? -1) < preview.oldest)
                   requestView(preview.start, frame.index);
               }}
-              onBlur={() => {
-                setCursorFocused(false);
-                if (following) requestView();
-              }}
+              onBlur={(event) => leaveCursor(event.relatedTarget)}
               onChange={(event) =>
                 show(preview.start, event.currentTarget.valueAsNumber)
               }
@@ -647,6 +659,8 @@ export function LiveFieldChart({
                 variant="outline"
                 size="sm"
                 disabled={!running}
+                ref={revealButton}
+                onBlur={(event) => leaveCursor(event.relatedTarget)}
                 onClick={revealFrame}
               >
                 {t("workbench.fieldChart.showReceiveBytes")}

@@ -88,7 +88,7 @@ def main(pid, key, expected, message):
                     if spoken:
                         raise RuntimeError("Sampling interrupted the focused chart cursor")
                 else:
-                    result["readings"] = sum(s.count("Frame ") for s in spoken if "sample" in s)
+                    result["readings"] = sum(len(re.findall(r"Frame \d+", s)) for s in spoken)
                     if result["readings"] != 1:
                         raise RuntimeError("Expected one spoken chart reading")
         except RuntimeError:

@@ -752,6 +752,10 @@ test("live field chart rolls two million-point channels under an independent Raw
       await expect(cursor).toHaveValue("6000");
       await expect(cursor).toHaveAttribute("aria-valuetext", held);
       await cursor.press("Tab");
+      await expect(reveal).toBeFocused();
+      await expect(cursor).toHaveValue("6000");
+      await expect(cursor).toHaveAttribute("aria-valuetext", held);
+      await reveal.press("Tab");
       await expect(cursor).toHaveValue("6002");
     }
     await chart
