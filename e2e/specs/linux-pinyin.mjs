@@ -36,7 +36,7 @@ const state = () =>
 async function pressWindow(...sequence) {
   const outer = process.env.SWB_E2E_WESTON_WINDOW;
   if (outer) {
-    assert.equal(await run("xdotool", "getwindowfocus"), outer);
+    assert.equal(await run("xdotool", "getwindowfocus", "-f"), outer);
     assert.ok(await browser.execute(() => document.hasFocus()));
   } else {
     assert.equal(
