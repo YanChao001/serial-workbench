@@ -33,6 +33,8 @@ Run `node scripts/doctor.mjs --disk` to check free space on the drive used for R
 
 TX shows what you sent. RX shows what came back. The virtual device echoes the bytes it receives. A physical device replies according to its protocol.
 
+To connect another serial application on Linux or macOS, choose **Devices → Virtual ports → Create port pair**. Open one endpoint in each application. Close both before choosing **Release**.
+
 ## Build and maintain
 
 - Use `pnpm app:build` for installers and `pnpm app:portable` for the Windows ZIP package. The ZIP requires WebView2 and stores settings in the current user’s profile. See [build and release](./docs/development.md#构建与发布) for artifacts and signing.

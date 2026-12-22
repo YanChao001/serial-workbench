@@ -114,7 +114,16 @@ swb_dir="$(mktemp -d)" && "$swb_cli" --profile "$swb_dir" catalog --json
 
 需要在工作台与另一个串口程序之间传输数据时使用此功能。单独体验收发可直接选 [`virtual:echo`](../README.md#不接硬件试收发)。
 
-在支持原生 PTY 的 Host 上，用 `serial-workbench-cli --profile <目录> virtual-pair create` 创建两端。返回结果给出两个系统路径，把其中一个打开在工作台，另一个给独立串口程序。`virtual-pair list` 查看当前资源。关闭工作台会话后，运行 `virtual-pair release <资源 ID>` 回收这一对。`virtual-pair status <操作 ID>` 重查实际终态，跨 CLI 进程重试可先用 `virtual-pair context --out <新文件>` 固定上下文，再沿用原请求 ID 和上下文文件。 [专项验收](./acceptance/connections.md#虚拟串口对conn-11)
+**Linux 和 macOS 桌面。** 在本地工作台打开「设备 → 虚拟串口」。窄窗从「工作区菜单」进入「设备」。
+
+1. 点「创建串口对」。复制第一条路径，在外部串口程序打开它。
+2. 点第二条路径旁的「选用」，核对连接栏后点「打开」。仅选用不会打开端口或发送草稿。若提示端点不可用，到「在线设备」刷新并核对端口后重试。
+3. 关闭自动追加行尾，发送 `PING`。外部程序收到后回复 `PONG`，在工作台 RX 核对。两端独立收发，没有自动回显。
+4. 关闭外部端口和工作台会话，再回到「虚拟串口」点「释放」。如果提示占用，先关闭占用该端点的会话。重新创建时即使路径相同，也要重新选用。
+
+**命令行。** 用 `serial-workbench-cli --profile <目录> virtual-pair create` 创建两端，`virtual-pair list` 查看当前资源。关闭会话后用 `virtual-pair release <资源 ID>` 回收。用 `virtual-pair status <操作 ID>` 查询终态。跨进程重试前用 `virtual-pair context --out <新文件>` 固定上下文，重试沿用原请求 ID 和上下文文件。
+
+**Windows。** 两个独立程序联调时使用已安装并受信任的虚拟端口对。工作台内的 Virtual Echo 不创建系统 COM 口。[各后端验收范围](./acceptance/connections.md#虚拟串口对conn-11)
 
 ### MCP 与共享配置
 

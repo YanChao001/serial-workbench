@@ -418,45 +418,57 @@ Windows x64 隔离 Host 加载随包签名插件。内存对端先确认 DTR、R
 
 ## 虚拟串口对（CONN-11）
 
-**反向软件流控（LINE-05）。** Linux [TTY 接收路径](https://github.com/torvalds/linux/blob/master/drivers/tty/n_tty.c)对 PTY 单独处理。要观察接收积压触发的控制字节，使用 [UART 驱动](https://codebrowser.dev/linux/linux/drivers/tty/serial/serial_core.c.html#uart_throttle)和独立对端。
+**按后端验收。** 用同一对端口验证创建、双向收发、占用、关闭与失败回收。Unix 工作台内建 PTY。系统驱动提供的端口由对应环境创建和回收。Windows 的 USB CDC 和 com0com 分开记账。见[无硬件联测 #379](https://github.com/YanChao001/serial-workbench/pull/379)和[虚拟串口架构](../architecture.md#虚拟串口对conn-11)。
 
-[隔离机复验](https://github.com/YanChao001/serial-workbench/actions/runs/49077770366/job/150965686910)通过。`linux-tty0tty` 专项卸载驱动后，在无网络、无设备直通的 QEMU 客体内运行[同一个 Rust 测试程序](../../crates/host/tests/pty_roundtrip.rs)。`ttyS1` 以 115200 8N1 和双向软件流控打开。[独立对端](../../scripts/fixtures/check-linux-uart.py)收到 `READY` 后送入 4000 字节。先观察到 `0x13`，再从另一条 `ttyS0` 控制台放行读取。收到 `0x11` 后才发送 `OK`。客体逐字节核对并关闭。验收需同时看到 `swb_uart_rx_bytes=4000 tail=OK` 和对端的 `XOFF=13`、`XON=11`。实体适配器门控、电平和时钟误差另验。
-
-**无硬件联测（2026-12-13）。** [PR #379](https://github.com/YanChao001/serial-workbench/pull/379) 按测试对象分别记录结果。
-
-| 测试对象         | 已核对的行为                                                                                                                                                                                                                                                                                                                                    | 仍需实测                                           |
+| 测试对象         | 已核对的行为                                                                                                                                                                                                                                                                                                                                    | 覆盖边界与待验项                                   |
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| Unix 原生工作台  | [`19bb598a` 三目标复验](https://github.com/YanChao001/serial-workbench/actions/runs/50972457657)通过。Linux x64、macOS arm64 与 x64 各创建一对 PTY，选用第二端后手动打开，占用时拒绝释放。核对 8 字节请求、9 字节应答、关闭及释放后两端路径消失。                                                                                               | 背压与重开见下方 Host 用例，实体信号另验           |
 | Linux tty0tty    | [隔离 VM](https://github.com/YanChao001/serial-workbench/actions/runs/49076225689/job/150960835487) 使用 `/dev/tnt0` 和 `/dev/tnt1`，检查权限拒绝、不同提供者竞争打开、双向报文、DTR/DSR、载波、RTS/CTS、关口重开与卸载。                                                                                                                       | 实体线路电平和设备时钟                             |
 | Windows USB CDC  | [系统 COM 实测](https://github.com/YanChao001/serial-workbench/actions/runs/49094330612/job/151017809278)通过。两端独立识别、换参读回、独占、双向二进制、重开和卸载。                                                                                                                                                                           | 实体线速、控制线、拔插和休眠                       |
 | Windows com0com  | [首次暂存](https://github.com/YanChao001/serial-workbench/actions/runs/49064887976/job/150924825387) 60 秒无返回。[改用非交互 SetupAPI 后](https://github.com/YanChao001/serial-workbench/actions/runs/49068154342/job/150935318435)，系统返回 `0xE0000242`，驱动目录签名的发布者尚未受信任。卸载退出码为 0，未发现残留设备。                   | 仅在现有信任策略允许该驱动的独立环境复验端口和收发 |
 | Windows 异步 I/O | [私有管道回归](../../crates/host/src/device/serial/windows.rs) 使用真实重叠 I/O。取消未完成读取后可双向传输，断开时保留前缀及后续错误。对端读到 128 KiB 写入的前 4 字节后分两路验证。取消写入时核对原生错误 995、整段未知、句柄隔离和关闭释放。取消同一句柄上的空读时，反向短帧仍可达，原写入逐字节一致且仅交付一次，回执覆盖全段，无未知范围。 | COM 驱动枚举、DCB 生效、流控和拔插                 |
 | Windows 原生窗口 | [`cc81cce2` 托管预检](https://github.com/YanChao001/serial-workbench/actions/runs/50896905272)确认 `virtualOnly=true`，36 项通过。核对空系统端口目录、万字节发送、Host 重启、跨窗焦点和窗口恢复。系统启用减少动态效果，跳过滚轮动画。                                                                                                           | 系统串口路径和硬件                                 |
 
-Windows 用 `cargo test --locked -p serial-workbench-host --lib device::serial::windows::tests:: -- --test-threads=1` 复验私有管道和事件句柄。模拟已收到部分字节后出现错误 995 或 1167，先交付已收到的字节，再由下一次读取报告原错。期间拒绝新写入、改参、排空、置 BREAK、线路变更和清空缓冲区，写入接纳和未知范围均为空。保留清除 BREAK 和关闭句柄的清理路径。
+### Unix 工作台与 Host
 
-Unix 用 `cargo test --locked -p serial-workbench-host --test device_runtime_host native_pty_hangup_reopens_the_bound_session_and_rejects_old_tx` 验证两对私有 PTY。关闭第一主端后核对旧 Raw 订阅结束、新会话代次递增、拒绝旧代 TX 和新代收发。[首次 Linux 验证](https://github.com/YanChao001/serial-workbench/actions/runs/49068146040/job/150937078008)通过。macOS ARM 复现目录查询期间换代后，`ca8e592f` 仅在原期限内重查失效的目录，保留写入次数、换代与拒发断言。[Linux](https://github.com/YanChao001/serial-workbench/actions/runs/49076225689/job/150960835487) 与 [macOS arm64](https://github.com/YanChao001/serial-workbench/actions/runs/49072974269/job/150955667402) 均已复验通过。绑定身份由受控目录提供，实际 USB 重识别另验。
+**原生窗口。** 按[虚拟串口对](../development.md#虚拟串口对)在本地工作台创建。创建或释放成功后等待设备重新枚举。选中第二端后焦点应返回设备选择器，仍无会话。按当前 Host、串口对 ID、端点序号和路径核对在线设备。若路径已被替换、身份不唯一或设备离线，应留在面板且不打开端口。
 
-在独立 Linux 或 macOS Host 执行 `virtual-pair create`。核对两端真实系统路径、当前用户的 `0600` 模式和目录身份。用一端接工作台、另一端接独立程序双向发送含 `00`、`0A`、`FF` 的二进制帧。暂缓读取目标端触发背压后恢复，逐字节对照传输顺序。关闭工作台会话后重新打开同一端口。重新关闭后执行 `virtual-pair release <资源 ID>`，核对原路径被释放或已断开、目录去除原端点，随后创建的同名端口仍使用新资源身份。
+在[原生预检](../testing.md#原生预检)选择 `unix-pty`。仅在托管 Linux 和 macOS 的独立桌面启动。查阅 `artifacts/e2e/unix-pty-*/native-unix-pty.json`、同级构建收据与 `unix-pty/` 下的日志。工作台打开第二端，独立进程只打开第一端。占用时释放应失败，原会话继续双向收发。关闭后再释放，核对 Host 列表、两端系统路径和创建按钮焦点。
 
-软件定向命令为 `cargo test --locked -p serial-workbench-host --lib device::serial::pty_pair::tests -- --test-threads=1` 和 `cargo test --locked -p serial-workbench-host --test virtual_serial_pairs -- --test-threads=1`。前者核对独立进程、二进制转发、从端占用、失败回收与身份，后者使用真实 Host IPC，核对本机权限、幂等请求、创建与释放终态。Windows 分别登记用户控制、系统设备和驱动适配。USB 虚拟端口通过不代表 com0com 或应用内创建端口对已经通过。Linux tty0tty 记录驱动提供的系统端点、所属组、双向传输和释放后的驱动状态。 [PTY 自动化用例](../../crates/host/src/device/serial/pty_pair_tests.rs) · [Host IPC 用例](../../crates/host/tests/virtual_serial_pairs.rs)
+**创建与释放的回执。** [受控桌面测试](https://github.com/YanChao001/serial-workbench/pull/1218)模拟等待 5 秒后仍在执行。此时焦点移到「刷新虚拟串口」。同一 Host 附着内关掉面板再打开，列表中即使已有新路径，仍不能再次创建或释放。刷新只查询原操作，查询失败可再次刷新。释放中的端点禁止复制和选用。即使重新枚举失败，也要保留成功回执、收回已释放的旧路径。端口占用时提示关闭占用会话。切换 Host 后忽略原查询的晚到结果。
+
+**[界面回归](../../e2e/browser/workbench-tool-layout.spec.ts)。** 在 420 px 中文浅色和 1,240 px 英文深色下检查键盘、焦点及对话框位置。让第二端仅在重新枚举时出现，确认选用后仍需手动打开。
+
+- 复制单端时只写该路径，按钮保留焦点。复制两端时按列表顺序用换行分隔。复制前重新读取串口对，任一端路径变化、转发停止、读取失败或关闭面板后收到结果，都不得改写剪贴板。
+- 另一窗口释放后又创建同名端口，复制与选用都应更新列表、提示变化并聚焦刷新。设备目录仍是旧身份时继续拒绝选用。
+- 释放中重复按 Enter 只提交一次。占用时保留按钮焦点，松开后可重试。已停止的串口对也可释放。
+- 释放后让列表连续两次读取失败。成功回执保留，旧路径与释放入口消失。按 Enter 只重读列表。恢复后焦点回到「创建串口对」，持续按住回车不得触发创建。
+
+**独立进程和二进制。** 在独立 Linux 或 macOS Host 执行 `virtual-pair create`。核对两端真实系统路径、当前用户的 `0600` 模式和目录身份。用一端接工作台、另一端接独立程序双向发送含 `00`、`0A`、`FF` 的二进制帧。暂缓读取目标端触发背压后恢复，逐字节对照传输顺序。关闭工作台会话后重新打开同一端口。重新关闭后执行 `virtual-pair release <资源 ID>`，核对原路径被释放或已断开、目录去除原端点，随后创建的同名端口仍使用新资源身份。
+
+软件定向命令为 `cargo test --locked -p serial-workbench-host --lib device::serial::pty_pair::tests -- --test-threads=1` 和 `cargo test --locked -p serial-workbench-host --test virtual_serial_pairs -- --test-threads=1`。前者核对独立进程、二进制转发、从端占用、失败回收与身份，后者使用真实 Host IPC，核对本机权限、幂等请求、创建与释放终态。[PTY 自动化用例](../../crates/host/src/device/serial/pty_pair_tests.rs) · [Host IPC 用例](../../crates/host/tests/virtual_serial_pairs.rs)
 
 2026-12-09，Host 候选 `0324d534` 在 Linux x64、macOS arm64 和 macOS x64 各通过四项原生端点用例与一项真实 Host IPC。Windows x64 的真实 IPC 确认普通附着被拒，受控请求得到 Unix PTY 能力不可用的实际任务终态。Linux x64 和 macOS arm64 跨目标严格 Clippy 通过。 [交付 PR #327](https://github.com/YanChao001/serial-workbench/pull/327) · [Linux x64](https://github.com/YanChao001/serial-workbench/actions/runs/48166530248) · [macOS arm64](https://github.com/YanChao001/serial-workbench/actions/runs/48166538923) · [macOS x64](https://github.com/YanChao001/serial-workbench/actions/runs/48166548478)
 
-在桌面工作台打开「设备 → 虚拟串口」。Windows 按 Host 报告的平台提供 Virtual Echo 自测和驱动端口对联调说明，前者不创建系统 COM 口。支持 PTY 时，按「选用」将对应端点放入连接栏，焦点返回设备选择器。此时不打开或发送。手动打开第二端，核对设备 ID 后关闭。选用时按当前 Host、串口对 ID、端点序号和路径核对在线设备，重名替换或设备目录未同步时留在面板。
+Unix 用 `cargo test --locked -p serial-workbench-host --test device_runtime_host native_pty_hangup_reopens_the_bound_session_and_rejects_old_tx` 验证两对私有 PTY。关闭第一主端后核对旧 Raw 订阅结束、新会话代次递增、拒绝旧代 TX 和新代收发。[首次 Linux 验证](https://github.com/YanChao001/serial-workbench/actions/runs/49068146040/job/150937078008)通过。macOS ARM 复现目录查询期间换代后，`ca8e592f` 仅在原期限内重查失效的目录，保留写入次数、换代与拒发断言。[Linux](https://github.com/YanChao001/serial-workbench/actions/runs/49076225689/job/150960835487) 与 [macOS arm64](https://github.com/YanChao001/serial-workbench/actions/runs/49072974269/job/150955667402) 均已复验通过。绑定身份由受控目录提供，实际 USB 重识别另验。
 
-**创建与释放的回执。** [受控桌面测试](https://github.com/YanChao001/serial-workbench/pull/1218)模拟等待 5 秒后仍在执行。此时焦点移到「刷新虚拟串口」。同一 Host 附着内关掉面板再打开，列表中即使已有新路径，仍不能再次创建或释放。刷新只查询原操作，查询失败可再次刷新。释放中的端点禁止复制和选用。成功后核对结果和最新列表，端口占用时提示关闭占用会话。切换 Host 后忽略原查询的晚到结果。
+### Linux 虚拟驱动与流控
 
-在每条路径旁按 Enter 单独复制给外部工具，核对没有另一端或换行，焦点保持在原按钮。「复制两端」按列表顺序以换行分隔。释放等待期间重复按 Enter 只提交一次。端口占用时拒绝释放并保留按钮焦点，松开再按可重试。释放成功后焦点回到「创建串口对」。复制前复查当前 Host 的串口对。另一窗口释放后，即使新串口对复用两端路径，也应更新列表、提示变化并聚焦刷新。任一端路径变化、转发停止、读取失败或面板关闭后才返回，均不得改写剪贴板。已停止的串口对仍可释放。释放成功后让列表连续读取失败两次。保留释放回执，旧路径与释放入口消失，按 Enter 只重读列表。刷新成功聚焦「创建串口对」时，长按的回车不能创建新端口，松开再按才能创建。恢复后核对空列表与创建焦点。Windows 无头 Chromium 的 12 项设备及工具布局回归通过。补查 420 px 中文浅色与 1,240 px 英文深色，确认剪贴板收到两端路径，窗体位置和尺寸在切换、错误和释放时保持一致。桌面 IPC 绑定由 Windows 构建核对。适用目标真实 WebView、tty0tty、com0com 和正式发行仍按原生范围分别验收。 [界面回归用例](../../e2e/browser/workbench-tool-layout.spec.ts)
+Linux 外部驱动发现的定向检查为 `cargo test --locked -p serial-workbench-host --lib tty0tty_requires_the_registered_driver_node_class_and_range`。在装有 tty0tty 的隔离 Linux 环境，使用普通 Host 用户刷新「在线设备」，核对 `/dev/tnt0` 与 `/dev/tnt1` 及驱动名称。未授权访问按系统权限拒绝，授权后用工作台和独立程序双向发送二进制帧，核对配置读回和控制线，确认隐藏不支持的 BREAK 操作。关闭会话后确认两端仍由系统驱动提供，再由环境维护者卸载驱动并验证刷新后的目录收回。 [tty0tty 的端点与权限](https://github.com/lcgamboa/tty0tty#module)
 
-本机证据位于 `.cache/conn-11-virtual-pair-20261209-0535/`。原生 Windows `windows-ipc-retry.log` 的 SHA-256 为 `1bf5c4b131840c886f3b645983054c09b6cb4feac9ca78851a7f3eee47fd4a1a`，最终中英 UI `gui-theme-copy-final.log` 为 `01711e5fcc9d9565b6ba6d1addb85ebe33b83f5d2d5b59788654ce970412d81c`，桌面 IPC `desktop-bindings-check.log` 为 `71fd1b626f7f671090c748cd6be78a5035432206c2e2157beb03d0f6431e4693`。
+`linux-tty0tty` 预检在一次性 Linux VM 对固定上游提交构建临时内核模块。加载前和卸载后，公用串口目录均未列出这对端口。加载后记录系统端点、设备号及权限。先验证普通用户在无读写权限时被系统拒绝，再赋予组读写权限完成连接。串口后端读回配置并验证两端身份，独立子进程直接打开对端，双向对照含零字节、换行及 `FF` 的不同报文。独立读回 DTR 到 DSR 和载波、RTS 到 CTS，检查关闭后双端可重开。脚本记录内核版本、源码提交与已加载模块摘要，退出时回收临时模块。 [预检入口](../testing.md#rust-与生成) · [上游源码快照](https://github.com/lcgamboa/tty0tty/tree/e2ab36ea251ab24f91925d3dfe7bf8798d29468c)
 
-Linux 外部驱动发现的定向检查为 `cargo test --locked -p serial-workbench-host --lib tty0tty_requires_the_registered_driver_node_class_and_range`。在装有 tty0tty 的隔离 Linux 环境，使用普通 Host 用户刷新「在线设备」，核对 `/dev/tnt0` 与 `/dev/tnt1` 及驱动名称。未授权访问按系统权限拒绝，授权后用工作台和独立程序双向发送二进制帧，确认配置读回和 BREAK 入口。关闭会话后确认两端仍由系统驱动提供，再由环境维护者卸载驱动并验证刷新后的目录收回。 [tty0tty 的端点与权限](https://github.com/lcgamboa/tty0tty#module)
+2026-12-09，候选 `45a01774` 在 GitHub 托管的 Ubuntu 22.04 x64 和 `6.8.0-1073-azure` 内核上通过实际驱动专项。`/dev/tnt0`、`/dev/tnt1` 的设备号分别为 `237:0` 和 `237:1`。将首端设为 `000` 后，普通用户得到 `ACCESS_DENIED`。以 `root:runner` 和 `0660` 打开后，通过默认 `9600 8N1` 配置读回、双向字节、三组控制线状态与两端关闭后重开。模块卸载后，系统节点和原串口目录均未列出这对端口。`tty0tty-native.log` 的 SHA-256 为 `e9a600b66a6ad76d765af3778a95851aaa65f4d30f3b2790287db1597ce35f6b`。 [实际 Linux 运行](https://github.com/YanChao001/serial-workbench/actions/runs/48174636719/job/147861449490) · [交付 PR #331](https://github.com/YanChao001/serial-workbench/pull/331)
 
-2026-12-09，候选 `bec36c83` 的 Linux x64 运行器通过驱动表识别用例、四项原生 PTY 回归及一项真实 Host IPC。Linux x64 和 macOS arm64 严格 Clippy 通过。 [交付 PR #328](https://github.com/YanChao001/serial-workbench/pull/328) · [Linux 测试日志](https://github.com/YanChao001/serial-workbench/actions/runs/48170836616/job/147848228135)
+驱动识别与 Host 回归见[PR #328](https://github.com/YanChao001/serial-workbench/pull/328) 和 [Linux 测试日志](https://github.com/YanChao001/serial-workbench/actions/runs/48170836616/job/147848228135)。
 
-`linux-tty0tty` 预检在一次性 Linux VM 对固定上游提交构建临时内核模块。加载前和卸载后，公用串口目录均未列出这对端口。加载后记录系统端点、设备号及权限。先验证普通用户在无读写权限时被系统拒绝，再赋予组读写权限完成连接。真实串口后端使用配置读回并验证两端身份，独立子进程直接打开对端，双向对照含零字节、换行及 `FF` 的不同报文。独立读回 DTR 到 DSR 和载波、RTS 到 CTS，检查关闭后双端可重开。脚本记录内核版本、源码提交与已加载模块摘要，退出时回收临时模块。 [预检入口](../testing.md#rust-与生成) · [上游源码快照](https://github.com/lcgamboa/tty0tty/tree/e2ab36ea251ab24f91925d3dfe7bf8798d29468c)
+**反向软件流控（LINE-05）。** Linux [TTY 接收路径](https://github.com/torvalds/linux/blob/master/drivers/tty/n_tty.c)对 PTY 单独处理。要观察接收积压触发的控制字节，使用 [UART 驱动](https://codebrowser.dev/linux/linux/drivers/tty/serial/serial_core.c.html#uart_throttle)和独立对端。
 
-2026-12-09，候选 `45a01774` 在 GitHub 托管的 Ubuntu 22.04 x64 和 `6.8.0-1073-azure` 内核上通过实际驱动专项。`/dev/tnt0`、`/dev/tnt1` 的设备号分别为 `237:0` 和 `237:1`。将首端设为 `000` 后，普通用户得到 `ACCESS_DENIED`。以 `root:runner` 和 `0660` 打开后，通过默认 `9600 8N1` 配置读回、双向字节、三组控制线状态与两端关闭后重开。模块卸载后，系统节点和原串口目录均未列出这对端口。`tty0tty-native.log` 的 SHA-256 为 `e9a600b66a6ad76d765af3778a95851aaa65f4d30f3b2790287db1597ce35f6b`。Windows com0com、真实桌面操作与发行继续按原范围验收。 [实际 Linux 运行](https://github.com/YanChao001/serial-workbench/actions/runs/48174636719/job/147861449490) · [交付 PR #331](https://github.com/YanChao001/serial-workbench/pull/331)
+[隔离机复验](https://github.com/YanChao001/serial-workbench/actions/runs/49077770366/job/150965686910)通过。`linux-tty0tty` 专项卸载驱动后，在无网络、无设备直通的 QEMU 客体内运行[同一个 Rust 测试程序](../../crates/host/tests/pty_roundtrip.rs)。`ttyS1` 以 115200 8N1 和双向软件流控打开。[独立对端](../../scripts/fixtures/check-linux-uart.py)收到 `READY` 后送入 4000 字节。先观察到 `0x13`，再从另一条 `ttyS0` 控制台放行读取。收到 `0x11` 后才发送 `OK`。客体逐字节核对并关闭。验收需同时看到 `swb_uart_rx_bytes=4000 tail=OK` 和对端的 `XOFF=13`、`XON=11`。实体适配器门控、电平和时钟误差另验。
+
+### Windows 系统端口与驱动
+
+Windows 用 `cargo test --locked -p serial-workbench-host --lib device::serial::windows::tests:: -- --test-threads=1` 复验私有管道和事件句柄。模拟已收到部分字节后出现错误 995 或 1167，先交付已收到的字节，再由下一次读取报告原错。期间拒绝新写入、改参、排空、置 BREAK、线路变更和清空缓冲区，写入接纳和未知范围均为空。保留清除 BREAK 和关闭句柄的清理路径。
 
 **Windows 无硬件联测。** 在 GitHub Actions 手动运行 `ci.yml`，选 `runtime_preflight=true`、`runtime_preflight_target=x86_64-pc-windows-msvc`、`runtime_preflight_suite=windows-usb-serial`。只在一次性托管机运行，端口号由 Windows 分配。复查 `windows-usb-serial.log`。
 
@@ -464,14 +476,8 @@ Linux 外部驱动发现的定向检查为 `cargo test --locked -p serial-workbe
 2. 用项目串口后端与独立 .NET 进程通信。[短帧](https://github.com/YanChao001/serial-workbench/actions/runs/49093598232/job/151015496816)覆盖空字节、换行、`FF`、`11`、`13`。[大帧](https://github.com/YanChao001/serial-workbench/actions/runs/49094330612/job/151017809278)从 9600 切到 115200，核对 8N1、独占打开、4,105 字节请求和 4,106 字节应答，尾部 4,099 字节逆序返回。波特率只验配置和读回。
 3. 关闭后重新枚举、比对两端序列号并重开。确认端口、临时设备和控制器均移除，驱动包无残留。物理握手、电平、真实拔插和持续线速留到 T03、T04、T06。
 
-`windows-com0com` 预检在一次性 Windows VM 核验上游 x64 安装包后，按系统当前策略请求两个标准 COM 端口。通过条件包括两个端口的 PnP 状态正常、真实串口目录可发现、配置读回一致、占用时第二个打开请求被拒绝、独立进程双向收发字节、关闭后两端可重开，以及移除后两端从目录消失。日志记录安装退出码与实际设备状态。 [预检入口](../testing.md#rust-与生成) · [上游发行包](https://sourceforge.net/projects/com0com/files/com0com/3.0.0.0/)
+**com0com。** `windows-com0com` 预检在一次性 Windows VM 核验上游 x64 安装包后，按系统当前策略请求两个标准 COM 端口。通过条件包括两个端口的 PnP 状态正常、真实串口目录可发现、配置读回一致、占用时第二个打开请求被拒绝、独立进程双向收发字节、关闭后两端可重开，以及移除后两端从目录消失。日志记录安装退出码与实际设备状态。 [预检入口](../testing.md#rust-与生成) · [上游发行包](https://sourceforge.net/projects/com0com/files/com0com/3.0.0.0/)
 
 在已装有可用 com0com 的独立 Windows 环境，先确认同一对标准 COM 端口的 PnP 状态正常。把两端名称分别设为 `SWB_COM0COM_PORT` 和 `SWB_COM0COM_PEER`，执行 `cargo test --locked -p serial-workbench-host --test com0com_native com0com_transfers_and_releases_standard_ports -- --ignored --exact --nocapture`。由测试环境维护者移除这一对端口后，保留两项环境变量，以同一命令运行 `removed_com0com_pair_is_absent`，记录结果与实际驱动版本。 [原生串口测试](../../crates/host/tests/com0com_native.rs)
 
-2026-12-09，候选 `48d79085` 在托管 Windows x64 作业完成测试编译和上游安装器签名核验。25 分钟作业时限到达时，安装器及其 `setupc` 子进程仍在运行，尚未取得 PnP 及 COM 收发结果。后续候选分开文件部署和非交互的驱动注册。 [首轮 Windows 作业](https://github.com/YanChao001/serial-workbench/actions/runs/48176364071/job/147867514937)
-
-候选 `d03e2593` 在 Windows Server 2022 Datacenter x64（`10.0.20348`，运行器的 Secure Boot 为关闭）完成原生测试编译，独立文件部署以 `0` 退出。上游 `setupc preinstall` 在非交互模式下超过 60 秒，系统未列出 com0com 设备。随后完成卸载，系统仍未列出相关设备。 [分阶段 Windows 作业](https://github.com/YanChao001/serial-workbench/actions/runs/48181344350/job/147889248613)
-
-候选 `6742966c` 改用系统 PnPUtil。Windows 记录了开始添加 `cncport.inf`，直到 6 分钟步骤时限仍未返回驱动存储结果，未进入端口创建或收发。com0com 专项仍需现有系统策略允许加载该驱动的独立环境。真实桌面操作和正式发行继续取证。 [PnPUtil 作业](https://github.com/YanChao001/serial-workbench/actions/runs/48183669269/job/147893097620)
-
-早期脚本候选 `a6b35673` 复现同一阻塞。命令等待 60 秒后退出，继续完成卸载，未发现残留的 com0com 设备，并上传了 `com0com-native.log`。该日志的 SHA-256 为 `243c4c84ab909adfb4698db3edd79da4eff2090f965419a3c2a32b5cbff72661`。 [注册超时复验](https://github.com/YanChao001/serial-workbench/actions/runs/48185380299/job/147899038201) · [日志产物](https://github.com/YanChao001/serial-workbench/actions/runs/48185380299/artifacts/16228383381)
+先确认隔离机的现有信任策略允许加载驱动。早期[安装器](https://github.com/YanChao001/serial-workbench/actions/runs/48176364071/job/147867514937)、[分阶段部署](https://github.com/YanChao001/serial-workbench/actions/runs/48181344350/job/147889248613)和 [PnPUtil](https://github.com/YanChao001/serial-workbench/actions/runs/48183669269/job/147893097620) 都在注册阶段超时。[超时复验](https://github.com/YanChao001/serial-workbench/actions/runs/48185380299/job/147899038201)已核对卸载和清理。后续非交互注册返回的错误及恢复条件见上表。
