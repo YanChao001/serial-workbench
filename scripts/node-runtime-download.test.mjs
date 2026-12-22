@@ -30,7 +30,7 @@ function fixture() {
   return mkdtempSync(join(parent, "case-"));
 }
 
-test("Jammy sources keep the signed artifact identities and use only the pinned Ubuntu snapshot", async () => {
+test("Jammy sources keep the signed artifact identities and start from the pinned Ubuntu snapshot", async () => {
   const library = loadNodeRuntimeLibrary(root);
   const base = "https://snapshot.ubuntu.com/ubuntu/20261115T000000Z/";
   const cacheDirectory = fixture();
@@ -70,6 +70,80 @@ test("Jammy sources keep the signed artifact identities and use only the pinned 
       fetch,
     });
     assert.equal(calls, 1);
+  }
+});
+
+test("Jammy retries a 503 once and only falls back for the fixed upstream GCC archive", async () => {
+  const library = loadNodeRuntimeLibrary(root);
+  for (const artifact of library.artifacts) {
+    const item = runtimeLibrarySource(library, artifact);
+    const cacheDirectory = fixture();
+    const calls = [];
+    const file = await cachePinnedRuntimeFile({
+      root,
+      cacheDirectory,
+      source: { ...item, size: source.size, sha256: source.sha256 },
+      async fetch(url, options) {
+        assert.equal(options.redirect, "manual");
+        calls.push(url);
+        return calls.length === 1
+          ? new Response(null, { status: 503 })
+          : new Response(bytes);
+      },
+    });
+    assert.deepEqual(calls, [
+      item.url,
+      item.name.endsWith(".orig.tar.gz")
+        ? library.upstream.baseUrl + artifact.filename
+        : item.url,
+    ]);
+    assert.deepEqual(readFileSync(file), bytes);
+    assert.equal(readdirSync(join(cacheDirectory, "attempts")).length, 2);
+  }
+});
+
+test("GCC fallback respects timeouts, caller cancellation and verification failures", async () => {
+  const library = loadNodeRuntimeLibrary(root);
+  const item = runtimeLibrarySource(
+    library,
+    library.artifacts.find((a) => a.filename.endsWith(".orig.tar.gz")),
+  );
+  const options = {
+    root,
+    source: { ...item, size: source.size, sha256: source.sha256 },
+  };
+  for (const mode of [
+    "timeout",
+    "cancel",
+    "digest",
+    "redirect",
+    "unavailable",
+  ]) {
+    const calls = [];
+    const controller = new AbortController();
+    const operation = cachePinnedRuntimeFile({
+      ...options,
+      cacheDirectory: fixture(),
+      signal: controller.signal,
+      async fetch(url) {
+        calls.push(url);
+        if (mode === "cancel")
+          controller.abort(new DOMException("cancel", "TimeoutError"));
+        if (mode === "digest") return new Response(Buffer.alloc(bytes.length));
+        if (mode === "redirect") return new Response(null, { status: 302 });
+        if (mode === "unavailable") return new Response(null, { status: 503 });
+        if (calls.length === 1)
+          throw new DOMException("timeout", "TimeoutError");
+        return new Response(bytes);
+      },
+    });
+    if (mode === "timeout") await operation;
+    else await assert.rejects(operation, /timeout|mismatch|HTTP status/);
+    assert.equal(
+      calls.length,
+      ["timeout", "unavailable"].includes(mode) ? 2 : 1,
+      mode,
+    );
   }
 });
 
