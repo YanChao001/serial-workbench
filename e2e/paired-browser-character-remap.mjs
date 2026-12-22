@@ -33,12 +33,23 @@ try {
     name: "Choose device",
     exact: true,
   });
-  await device.click();
-  const choice = page.getByRole("option").filter({
-    has: page.locator(`[title=${JSON.stringify(fixture.systemName)}]`),
+  assert.equal(fixture.systemName, "swb.builtin.tcp.transport");
+  const menu = page.getByRole("button", {
+    name: "Workspace menu",
+    exact: true,
   });
-  await choice.click();
-  const connection = page.getByRole("button", { name: /^Open / });
+  await menu.press("ArrowDown");
+  await page
+    .getByRole("menuitem", { name: "Wireless serial", exact: true })
+    .press("ArrowRight");
+  await page
+    .getByRole("menuitem", { name: "TCP passthrough", exact: true })
+    .press("Enter");
+  await expect(device).toBeFocused();
+  const connection = page.getByRole("button", {
+    name: "Open TCP connection",
+    exact: true,
+  });
   await connection.click();
   const transport = page.getByRole("dialog", {
     name: "TCP connection",
@@ -49,6 +60,9 @@ try {
     .fill(String(fixture.port));
   await transport.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(transport).toBeHidden({ timeout: 15_000 });
+  await expect(device).toHaveAccessibleDescription(
+    "TCP · 127.0.0.1:" + fixture.port,
+  );
   await expect(
     page.getByRole("button", { name: "Close session", exact: true }),
   ).toBeVisible();
@@ -60,10 +74,6 @@ try {
     page.getByRole("button", { name: "Close session", exact: true }),
   ).toBeEnabled();
 
-  const menu = page.getByRole("button", {
-    name: "Workspace menu",
-    exact: true,
-  });
   const dialog = page.getByRole("dialog", {
     name: "Character remapping",
     exact: true,

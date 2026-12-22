@@ -143,6 +143,7 @@ export function WorkbenchConnection({
   catalog,
   hostId,
   deviceId,
+  tcpAddress,
   deviceListOpen,
   onDeviceListOpenChange,
   presets,
@@ -200,6 +201,7 @@ export function WorkbenchConnection({
   catalog: readonly ActionSpec[];
   hostId: string | undefined;
   deviceId: string;
+  tcpAddress?: string;
   deviceListOpen: boolean;
   onDeviceListOpenChange: (open: boolean) => void;
   presets: ReturnType<typeof connectionPresets>;
@@ -280,7 +282,10 @@ export function WorkbenchConnection({
     [devices, t],
   );
   const selectedName = device && names.label(device);
-  const showSource = !unmatchedDeviceName && device && names.source(device);
+  const source = device && names.source(device);
+  const endpoint = !unmatchedDeviceName && !source && tcpAddress;
+  const showSource = !unmatchedDeviceName && (source || endpoint);
+  const selection = endpoint ? "TCP · " + endpoint : selectedName;
   const groups = [
     { label: t("workbench.tools.favorites"), entries: presets.favorites },
     { label: t("workbench.tools.recentConnections"), entries: presets.history },
@@ -755,13 +760,13 @@ export function WorkbenchConnection({
             <SelectTrigger
               size="sm"
               className="workbench-device-select"
-              title={unmatchedDeviceName || selectedName}
+              title={unmatchedDeviceName || selection}
               data-show-source={showSource ? "" : undefined}
               data-lan={lan?.route ? "" : undefined}
               aria-label={toolLabels?.chooseDevice ?? labels.devices}
               aria-description={
                 showSource
-                  ? [selectedName, lan?.description].filter(Boolean).join(" · ")
+                  ? [selection, lan?.description].filter(Boolean).join(" · ")
                   : lan?.description
               }
             >
@@ -776,7 +781,7 @@ export function WorkbenchConnection({
                   `${unmatchedDeviceName} · ${labels.bindingUnmatched}`
                 ) : showSource && device ? (
                   <>
-                    <span>{names.name(device)}</span> ·{" "}
+                    <span>{endpoint ? "TCP" : names.name(device)}</span> ·{" "}
                     <span className="workbench-port-source">
                       <bdi>{showSource}</bdi>
                     </span>

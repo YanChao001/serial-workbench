@@ -10,7 +10,7 @@ import type {
 import { en } from "../../src/i18n/en";
 import { session } from "../../src/features/workbench/test-fixtures";
 import { defaults } from "./json-fixtures";
-import { workbenchStreamItems } from "./workbench-stream.fixture";
+import { rxSource, workbenchStreamItems } from "./workbench-stream.fixture";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
 test.use({ trace: "off", screenshot: "off" });
@@ -260,13 +260,6 @@ test("an online session reports revoked reconnect permission without reopening",
   expect(await writes(page)).toEqual([]);
 });
 
-function rxSource() {
-  const source = workbenchStreamItems().find(
-    (item) => item.kind === "source" && item.event.kind === "rx",
-  );
-  if (source?.kind !== "source") throw new Error("Missing RX fixture");
-  return source.event;
-}
 function reopenedStream(): StreamItem[] {
   const event = { ...rxSource(), sessionEpoch: "2" };
   return [

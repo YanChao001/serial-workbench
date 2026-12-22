@@ -10,6 +10,7 @@ import {
 import { session } from "./test-fixtures";
 import {
   connectionSummary,
+  connectedTcpAddress,
   matchesReopen,
   reopenPrompt,
   reopenTarget,
@@ -57,6 +58,19 @@ it("prepares only the disconnected TCP client belonging to the same target, work
   })!;
   expect(target.client).toEqual({ host: params.host, port: params.port });
   expect(target).not.toHaveProperty("other");
+  expect(connectedTcpAddress(target, "a", tcp, live)).toBe(
+    "radio.example:43210",
+  );
+  expect(connectedTcpAddress(target, "a", tcp, gone)).toBeUndefined();
+  expect(connectedTcpAddress(target, "b", tcp, live)).toBeUndefined();
+  expect(
+    connectedTcpAddress(target, "a", tcp, { ...live, sessionEpoch: "22" }),
+  ).toBeUndefined();
+  expect(
+    connectedTcpAddress(target, "a", tcp, { ...live, sessionId: "other" }),
+  ).toBeUndefined();
+  const ipv6 = reopenTarget("a", tcp, live, { ...params, host: "::1" });
+  expect(connectedTcpAddress(ipv6, "a", tcp, live)).toBe("[::1]:43210");
   expect(matchesReopen(target, "a", tcp, gone)).toBe(true);
   expect(matchesReopen(target, "b", tcp, gone)).toBe(false);
   for (const changed of [
@@ -65,6 +79,9 @@ it("prepares only the disconnected TCP client belonging to the same target, work
     { systemName: "changed" },
     { deviceId: "new" },
   ]) {
+    expect(
+      connectedTcpAddress(target, "a", { ...tcp, ...changed }, live),
+    ).toBeUndefined();
     expect(matchesReopen(target, "a", { ...tcp, ...changed }, gone)).toBe(
       false,
     );

@@ -2106,6 +2106,8 @@ test("connection preflight checks reconnect identity and serializes components o
     "same archive revocation",
     "archive replacement closes",
     "offline plugin diagnostics",
+    "wireless TCP retries",
+    "mapped wireless serial",
     "BLE simulator binds UART B",
     "narrow Chinese BLE",
     "Enter in a will preserves lines",
@@ -2159,7 +2161,7 @@ test("connection preflight checks reconnect identity and serializes components o
     "USB DFU cancels on a narrow",
   ])
     assert.ok(step.includes(name), name);
-  assert.ok(step.includes("91 passed "));
+  assert.ok(step.includes("94 passed "));
   assert.ok(step.includes("e2e/browser/lan-access.spec.ts"));
   assert.ok(step.includes("LAN session permissions require a fresh Enter"));
   assert.ok(step.includes("LAN connection accepts Escape"));
