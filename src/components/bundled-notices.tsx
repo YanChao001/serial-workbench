@@ -4,20 +4,17 @@ import { FileTextIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { readLicenseDocument } from "@/lib/license-document";
 import { useI18n } from "@/providers/i18n";
+import { LicenseDigests } from "./license-digests";
 import { LicenseExportButton } from "./license-export-button";
 
 type Notice = { path: string; sha256: string };
 declare const __WEB_NOTICES__: readonly Notice[];
 
 async function checkNotice({ path, sha256 }: Notice, signal: AbortSignal) {
-  const file = await readLicenseDocument(path, signal).catch(() => null);
-  const status = !file
-    ? "missing"
-    : !file.digest
-      ? "unchecked"
-      : file.digest === sha256
-        ? "verified"
-        : "changed";
+  const file = await readLicenseDocument(path, signal, sha256).catch(
+    () => null,
+  );
+  const status = file?.verification ?? "missing";
   return { path, sha256, file, status } as const;
 }
 
@@ -39,16 +36,10 @@ function NoticeRow({ path, sha256, file, status }: Result) {
         </span>
       </summary>
       <div className="grid min-w-0 gap-2 bg-muted/50 p-2 text-xs wrap-anywhere">
-        <div>
-          {t("licenses.expected")}{" "}
-          <code className="select-all break-all">{sha256}</code>
-        </div>
-        {status === "changed" && (
-          <div>
-            {t("licenses.actual")}{" "}
-            <code className="select-all break-all">{file?.digest}</code>
-          </div>
-        )}
+        <LicenseDigests
+          expected={sha256}
+          actual={status === "changed" ? file?.digest : undefined}
+        />
         {status === "unchecked" && <p>{t("licenses.noDigest")}</p>}
         {file && !problem && (
           <>

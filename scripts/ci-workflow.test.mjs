@@ -1337,7 +1337,12 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
   const runtime = read(".github/workflows/runtime-preflight.yml");
   assert.ok(
     runtime.includes(
-      "(inputs.suite == 'all' && matrix.target == 'x86_64-apple-darwin')) && 45 || (inputs.suite == 'connection-presets' && matrix.target == 'x86_64-apple-darwin') && 35 || 25",
+      "(inputs.suite == 'all' && matrix.target == 'x86_64-apple-darwin')) && 45 || 25",
+    ),
+  );
+  assert.ok(
+    runtime.includes(
+      "(inputs.suite == 'connection-presets' && matrix.target == 'x86_64-apple-darwin')) && 50",
     ),
   );
   assert.match(job("runtime-preflight"), /if: inputs\.runtime_preflight/);
@@ -1973,6 +1978,7 @@ test("connection preflight checks reconnect identity and serializes components o
     "e2e/browser/update-notes.spec.ts",
     "src/providers/unsaved-work.test.tsx",
     "src/components/bundled-notices.test.tsx",
+    "src/components/frontend-licenses.test.tsx",
     "src/features/workbench/rule-task-observations.test.ts",
     "src/features/workbench/session-tabs.test.tsx",
     "e2e/browser/global-send.spec.ts",
@@ -1988,6 +1994,7 @@ test("connection preflight checks reconnect identity and serializes components o
     "e2e/browser/repeat-send.spec.ts",
     "e2e/browser/replay-layout.spec.ts",
     "e2e/browser/replay-transmit.spec.ts",
+    "e2e/browser/firmware.spec.ts",
     "e2e/browser/usb-dfu.spec.ts",
     "e2e/browser/framing-tool.spec.ts",
     "src/features/workbench/framing-action.test.ts",
@@ -2064,11 +2071,14 @@ test("connection preflight checks reconnect identity and serializes components o
     "broadcast confirms one payload",
     "scheduled send discards late approval",
     "previews recorded TX before",
+    "compact port picker",
+    "refresh before flashing",
+    "session marker search narrows",
     "USB DFU confirms a nonuniform",
     "USB DFU cancels on a narrow",
   ])
     assert.ok(step.includes(name), name);
-  assert.ok(step.includes("87 passed "));
+  assert.ok(step.includes("91 passed "));
   assert.ok(step.includes("e2e/browser/lan-access.spec.ts"));
   assert.ok(step.includes("LAN session permissions require a fresh Enter"));
   assert.ok(step.includes("LAN connection accepts Escape"));
@@ -2102,7 +2112,7 @@ test("connection preflight checks reconnect identity and serializes components o
       "connection-presets/access/*.json",
     ),
   );
-  assert.ok(step.includes("axe-*.json' | wc -l)\" -eq 19"));
+  assert.ok(step.includes("axe-*.json' | wc -l)\" -eq 21"));
   assert.ok(step.includes("component_options=(--maxWorkers=2)"));
   assert.match(
     step,

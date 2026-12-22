@@ -10,7 +10,7 @@
 
 每次选一个可以独立验证的用户操作，写清需求 ID、现有行为、缺口和通过条件。先修误发、数据丢失、身份错绑和阻塞使用的故障，再按[当前任务顺序](#当前任务顺序)推进。独立审查和回归可并行，共用 Rust target 的任务串行执行，开工前检查磁盘余量。
 
-**下次联验。** [局域网共享](./acceptance/lan.md#配对浏览器与-lan)已通过受控双页和四目标双 Host 回环。获准初始化隔离测试身份后，在 Windows 原生双窗口中确认旧草稿不能恢复已撤权限或解除新配对，原会话仍可收发。[更新确认](./acceptance/release.md#更新与安装确认)已用模拟 Host 验证处理草稿时活动变化会重新询问。用签名候选在多窗口推迟安装，确认会话不中断，再安装并重启复核状态。按[许可清单](./acceptance/release.md#许可清单sec-06)对照同次构建的 `dist/` 和安装包摘要，在安装版「关于」复核八份文件与导出原文。
+**下次联验。** [局域网共享](./acceptance/lan.md#配对浏览器与-lan)已通过受控双页和四目标双 Host 回环。获准初始化隔离测试身份后，在 Windows 原生双窗口中确认旧草稿不能恢复已撤权限或解除新配对，原会话仍可收发。[更新确认](./acceptance/release.md#更新与安装确认)已用模拟 Host 验证处理草稿时活动变化会重新询问。用签名候选在多窗口推迟安装，确认会话不中断，再安装并重启复核状态。按[许可清单](./acceptance/release.md#许可清单sec-06)对照同次构建的 `dist/` 和安装包摘要，在安装版「关于」复核八份随包文件、前端依赖清单及导出原文。
 
 **切换条件。** 入口可用且软件断言通过就关联证据并核对账本。若只剩硬件、驱动、签名或发行环境，记下待验对象和恢复条件，转到下一项可开发功能。正常开发阶段，约七成以上投入用于功能、集成和必要验收。每完成 3–5 项任务核对新增行为、需求状态与阻塞原因。连续多项未推进需求时调整顺序。
 
@@ -36,7 +36,7 @@
 **先做项的验收依据**
 
 - **界面。** [四目标原生窗口](https://github.com/YanChao001/serial-workbench/actions/runs/50571014516)已复验主次窗口往返与复用。[跨屏尺寸恢复](./acceptance/desktop.md#跨屏窗口尺寸ux-04)和后台窗口暂停读屏公告已有模拟验证。[Windows 虚拟桌面](./acceptance/connections.md#虚拟串口对conn-11)已复验跨窗焦点和重启恢复。[浏览器配对与撤权](./acceptance/lan.md#桌面配对与撤权恢复)已复验旧码清除与原会话保持。
-- **键盘。** [四目标预检 `0b8c0740`](https://github.com/YanChao001/serial-workbench/actions/runs/50939012807) 在 Windows、Linux 和两种 Mac 上各通过 652 项组件、94 项连接与配对、87 项交互测试。已核对[无障碍报告](./acceptance/desktop.md#可访问性矩阵ux-14)和[写权回执](./acceptance/lan.md#多客户端写入仲裁net-11)。Windows [200% 缩放](./acceptance/desktop.md#可访问性矩阵ux-14)已复验键盘定位、查找后恢复显示和草稿保留。
+- **键盘。** [三目标预检 `1138abe4`](https://github.com/YanChao001/serial-workbench/actions/runs/50959969407)和[同一提交的 Apple Silicon 补测](https://github.com/YanChao001/serial-workbench/actions/runs/50962419199) 在 Windows、Linux 和两种 Mac 上各通过 662 项组件、95 项连接与配对、91 项交互测试。已核对[无障碍报告](./acceptance/desktop.md#可访问性矩阵ux-14)和[写权回执](./acceptance/lan.md#多客户端写入仲裁net-11)。Windows [200% 缩放](./acceptance/desktop.md#可访问性矩阵ux-14)已复验键盘定位、查找后恢复显示和草稿保留。
 - **插件。** [离线开发目录](../packages/plugin-sdk/README.md#导出离线开发目录)的五个模板、示例与自建共十个包通过[四目标仓库外构建](https://github.com/YanChao001/serial-workbench/actions/runs/50626362680)。[自建分帧器](../packages/plugin-sdk/offline.md#试用自建分帧器)已用离线 ZIP 和受控 TCP 验证工作台选择、跨批解析与切换。按[四类扩展验收](./acceptance/extensions.md#四类扩展验收auto-13)核对安装版桌面及配对浏览器、关页、崩溃、撤权和卸载。
 - **安装预检。** 未签名候选 `b504a10d` 的[四目标安装材料](./acceptance/release.md#许可清单sec-06)与[八项参考测试](./acceptance/extensions.md#四类扩展验收auto-13)已复核。Debian 和两种 Mac 分断网、仅回环两组运行，Windows 只验证允许联网的 NSIS 暂存。下一步用同次构建的安装包、清单摘要和验收目录，在无 WebView2 的全新 Windows 上[断网安装并首次启动](./acceptance/release.md#windows-断网实装)。
 

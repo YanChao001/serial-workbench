@@ -337,6 +337,9 @@ const bundled = {
   text: "original license text",
 };
 const licensePath = "third-party/frontend-licenses.json";
+function inventoryPage(entries) {
+  return `<html><head><meta name="swb-frontend-licenses-sha256" content="${sha256(JSON.stringify(entries))}"></head></html>`;
+}
 const bundledLock =
   "lockfileVersion: '9.0'\nimporters: {}\npackages:\n  '@scope/ui@1.0.0': {resolution: {integrity: hash}}\n";
 
@@ -365,6 +368,7 @@ test("frontend licenses require nonempty text and distinct locked workspace pack
     "unlocked @scope/ui@2.0.0",
   ]);
   write(licensePath, [bundled]);
+  write("index.html", inventoryPage([bundled]));
   const { packages, issues } = inspect();
   assert.deepEqual(issues, []);
   assert.equal(
@@ -380,6 +384,7 @@ test("damaged UTF-8 cannot pass as a replacement character in license text", (t)
     frontendInventory(join(root, "dist"), [{ ...bundled, group: "workspace" }]);
   const entry = { ...bundled, text: "许可 \uFFFD" };
   write(file, [entry]);
+  write("dist/index.html", inventoryPage([entry]));
   const valid = inspect();
   assert.deepEqual(valid.issues, []);
   assert.equal(
@@ -532,6 +537,11 @@ test("installer inventory compares the embedded license list with its own build"
   write("src-tauri/tauri.conf.json", { bundle: { resources: {} } });
   assert.throws(() => buildNotices(root), /frontend-licenses.json: missing/);
   write("dist/" + licensePath, [bundled]);
+  const page = inventoryPage([bundled]);
+  assert.throws(() => buildNotices(root), /entry-digest-missing/);
+  write("dist/index.html", page + page);
+  assert.throws(() => buildNotices(root), /entry-digest-invalid/);
+  write("dist/index.html", page);
   const embedded = "browser-workbench/" + licensePath;
   const check = () =>
     desktopNotices(join(root, "installed"), buildNotices(root)).find(
@@ -540,9 +550,16 @@ test("installer inventory compares the embedded license list with its own build"
   assert.equal(check(), "desktop-missing");
   const original = buildNotices(root);
   const installed = join(root, "installed/browser-workbench");
-  write("installed/" + embedded, [{ ...bundled, text: "changed" }]);
+  const changed = [{ ...bundled, text: "changed" }];
+  write("installed/" + embedded, changed);
+  write("installed/browser-workbench/index.html", page);
   assert.equal(check(), "desktop-changed");
+  assert.throws(() => buildNotices(root, installed), /entry-digest-mismatch/);
+  // 即使换成另一次完整构建，原安装收据仍应拒绝。
+  write("installed/browser-workbench/index.html", inventoryPage(changed));
   assert.notDeepEqual(buildNotices(root, installed), original);
+  assert.equal(check(), "desktop-changed");
+  write("installed/browser-workbench/index.html", page);
   write("installed/" + embedded, [bundled]);
   assert.equal(check(), null);
   assert.deepEqual(buildNotices(root, installed), original);

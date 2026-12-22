@@ -119,6 +119,19 @@ for (const scenario of [
     async ({ page }, info) => {
       const label = (zh: string, en: string) => (chinese ? zh : en);
       const operationId = `firmware-receipt-${scenario}`;
+      // The button becomes busy before the effect reaches the controlled Host.
+      async function finishPending(name: "finishRefresh" | "finishPick") {
+        await page.waitForFunction(
+          (key) =>
+            typeof Reflect.get(window, "firmwareFixture")[key] === "function",
+          name,
+        );
+        await page.evaluate(
+          (key) => Reflect.get(window, "firmwareFixture")[key](),
+          name,
+        );
+      }
+
       const file = {
         reference: {
           hostId,
@@ -508,9 +521,7 @@ for (const scenario of [
         await expect(button).toBeDisabled();
         await expect(button).toBeFocused();
         await expect(review).toBeDisabled();
-        await page.evaluate(() =>
-          Reflect.get(window, "firmwareFixture").finishRefresh(),
-        );
+        await finishPending("finishRefresh");
         await expect(review).toBeEnabled();
         await expect(button).toBeFocused();
         await expect(flashTool).toHaveText(selectedLabel);
@@ -542,9 +553,7 @@ for (const scenario of [
             exact: true,
           })
           .click();
-        await page.evaluate(() =>
-          Reflect.get(window, "firmwareFixture").finishPick(),
-        );
+        await finishPending("finishPick");
         await expect(offset).toHaveValue("0x0");
         await expect(filename).toHaveValue("");
         await expect(review).toBeDisabled();
@@ -575,9 +584,7 @@ for (const scenario of [
         await switchTo(selectedLabel);
         await choose.click();
         await switchTo(other);
-        await page.evaluate(() =>
-          Reflect.get(window, "firmwareFixture").finishPick(),
-        );
+        await finishPending("finishPick");
         await expect(filename).toHaveValue("");
         await expect(review).toBeDisabled();
         expect(

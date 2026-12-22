@@ -149,6 +149,51 @@ it("finds editor keys and marks collisions between available registered commands
   expect(execute).not.toHaveBeenCalled();
 });
 
+it.each([false, true])(
+  "restores focus after the saved shortcut is enabled unless focus moved (%s)",
+  async (moved) => {
+    const user = userEvent.setup();
+    const changeBinding = vi.fn(async () => {});
+    const view = (pending: boolean) => (
+      <ShortcutReference
+        context={{
+          commands,
+          setPaletteOpen: vi.fn(),
+          globalSend: {
+            binding: undefined,
+            system: undefined,
+            registerTarget: undefined,
+            pending,
+            changeBinding,
+            openSystemSettings: vi.fn(),
+          },
+        }}
+      />
+    );
+    const { rerender } = render(view(false));
+    const change = screen.getByRole("button", {
+      name: /Change shortcut for Global send/,
+    });
+    await user.click(change);
+    const capture = screen.getByRole("textbox", { name: /Change shortcut/ });
+    fireEvent.keyDown(capture, {
+      key: "F9",
+      code: "F9",
+      ctrlKey: true,
+      shiftKey: true,
+    });
+    rerender(view(true));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(changeBinding).toHaveBeenCalledOnce();
+    expect(capture).not.toBeInTheDocument();
+    expect(change).toBeDisabled();
+    const search = screen.getByRole("searchbox");
+    if (moved) await user.click(search);
+    rerender(view(false));
+    expect(moved ? search : change).toHaveFocus();
+  },
+);
+
 it("closes shortcut search with one Escape before the dialog listener is ready", () => {
   const close = vi.fn();
   render(<ShortcutReference context={{ commands, setPaletteOpen: close }} />);

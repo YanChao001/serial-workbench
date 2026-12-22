@@ -131,6 +131,20 @@ for (const [language, t, button, label] of [
   }, info) => {
     if (!baseURL) throw new Error("Missing browser preview base URL");
     const inventory = new URL("./third-party/frontend-licenses.json", baseURL);
+    const bytes = readFileSync(
+      new URL(
+        "../../dist-web/third-party/frontend-licenses.json",
+        import.meta.url,
+      ),
+    );
+    const digest = createHash("sha256").update(bytes).digest("hex");
+    const marker = "replacement license text";
+    const changed = bytes
+      .toString("utf8")
+      .replace(/"text"\s*:\s*"/, "$&" + marker);
+    const changedDigest = createHash("sha256").update(changed).digest("hex");
+    expect(changedDigest).not.toBe(digest);
+    const changedRequest = language === "en" ? 2 : 1;
     const external: string[] = [];
     let requests = 0;
     let offline = false;
@@ -148,6 +162,11 @@ for (const [language, t, button, label] of [
         requests++;
         if (language === "en" && requests === 1)
           return route.fulfill({ status: 404 });
+        if (requests === changedRequest)
+          return route.fulfill({
+            contentType: "application/json",
+            body: changed,
+          });
       }
       if (offline) return route.abort();
       return route.continue();
@@ -163,8 +182,11 @@ for (const [language, t, button, label] of [
       exact: true,
     });
     await expect(search).toBeFocused();
+    const retry = about.getByRole("button", {
+      name: t["common.retry"],
+      exact: true,
+    });
     if (language === "en") {
-      const retry = about.getByRole("button", { name: "Retry", exact: true });
       await expect(retry).toBeEnabled();
       await expect(save).toHaveCount(0);
       expect(requests).toBe(1);
@@ -172,6 +194,26 @@ for (const [language, t, button, label] of [
     }
     await expect(search).toBeEditable();
     const entries = about.locator("details");
+    await expect(about.getByText(t["licenses.changed"])).toBeVisible();
+    await expect(about.getByText(t["licenses.expected"])).toBeVisible();
+    await expect(about.getByText(t["licenses.actual"])).toBeVisible();
+    await expect(about.locator("code")).toHaveText([digest, changedDigest]);
+    await expect(about.getByText(marker)).toHaveCount(0);
+    await auditAccessibility(page, info, "license-mismatch");
+    await page.screenshot({
+      path: info.outputPath(`license-mismatch-${language}.png`),
+    });
+    await expect(entries).toHaveCount(0);
+    await expect(save).toHaveCount(0);
+    expect(requests).toBe(changedRequest);
+    await search.fill("@xterm/xterm");
+    await retry.press("Enter");
+    await expect(about.getByText(t["licenses.verified"])).toBeVisible();
+    await expect(about.getByText(t["licenses.changed"])).toHaveCount(0);
+    await expect(search).toHaveValue("@xterm/xterm");
+    await expect(entries).toHaveCount(1);
+    await expect(entries.locator("summary")).toContainText("@xterm/xterm");
+    await search.fill("");
     await expect(entries).toHaveCount(12);
     await about
       .getByRole("button", {
@@ -204,13 +246,6 @@ for (const [language, t, button, label] of [
     await expect(summary).toBeFocused();
 
     offline = true;
-    const bytes = readFileSync(
-      new URL(
-        "../../dist-web/third-party/frontend-licenses.json",
-        import.meta.url,
-      ),
-    );
-    const digest = createHash("sha256").update(bytes).digest("hex");
     const checksum = about.locator("code").filter({ hasText: digest });
     await expect(checksum).toBeVisible();
     await expect(checksum).toHaveText(digest);
@@ -236,7 +271,7 @@ for (const [language, t, button, label] of [
     await page.screenshot({
       path: info.outputPath(`frontend-licenses-${language}-390.png`),
     });
-    expect(requests).toBe(language === "en" ? 2 : 1);
+    expect(requests).toBe(changedRequest + 1);
     await save.press("Escape");
     await expect(about).toBeHidden();
     expect(external).toEqual([]);

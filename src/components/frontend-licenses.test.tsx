@@ -1,3 +1,4 @@
+import { createHash, webcrypto } from "node:crypto";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { en } from "@/i18n/en";
@@ -18,15 +19,56 @@ const item = { name: "z", version: "1", identifier: "MIT", text: "许可" };
 const original =
   JSON.stringify([item, { ...item, name: "a" }], null, 2) + "\r\n";
 
-function open(body: string | Uint8Array<ArrayBuffer>) {
+const metaName = "swb-frontend-licenses-sha256";
+function open(
+  body: string | Uint8Array<ArrayBuffer>,
+  digests = [createHash("sha256").update(body).digest("hex")],
+) {
+  for (const digest of digests) {
+    const tag = document.createElement("meta");
+    tag.name = metaName;
+    tag.content = digest;
+    document.head.append(tag);
+  }
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(body)));
   render(<FrontendLicenses />);
   fireEvent.click(screen.getByRole("button", { name: en["licenses.open"] }));
 }
 afterEach(() => {
   cleanup();
+  document.head
+    .querySelectorAll(`meta[name="${metaName}"]`)
+    .forEach((tag) => tag.remove());
   vi.unstubAllGlobals();
   vi.resetAllMocks();
+});
+
+it.each([
+  { name: "missing", values: [] },
+  { name: "malformed", values: ["invalid"] },
+  { name: "duplicate", values: ["0".repeat(64), "1".repeat(64)] },
+])(
+  "rejects a $name build digest before loading any text",
+  async ({ values }) => {
+    open(original, values);
+    await screen.findByText(en["licenses.failed"]);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole("button", { name: en["licenses.export"] }),
+    ).toBeNull();
+  },
+);
+
+it("checks original bytes before parsing and sorting", async () => {
+  vi.stubGlobal("crypto", webcrypto);
+  const digest = createHash("sha256").update(original).digest("hex");
+  open(original.trimEnd(), [digest]);
+  await screen.findByText(en["licenses.changed"]);
+  screen.getByText(digest);
+  expect(
+    screen.queryByRole("button", { name: en["licenses.export"] }),
+  ).toBeNull();
+  expect(screen.queryByText("z")).toBeNull();
 });
 
 it("keeps the complete original through native cancellation, failure and retry", async () => {
@@ -66,6 +108,7 @@ it("keeps the inventory usable without a secure-context digest", async () => {
   vi.stubGlobal("crypto", {});
   open(original);
   await screen.findByText(en["licenses.noDigest"]);
+  screen.getByText(en["licenses.unchecked"]);
   screen.getByText("z");
   vi.mocked(saveTextExport).mockResolvedValueOnce("frontend-licenses.json");
   fireEvent.click(screen.getByRole("button", { name: en["licenses.export"] }));

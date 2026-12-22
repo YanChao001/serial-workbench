@@ -8,7 +8,7 @@
 
 ## 可访问性矩阵（UX-14）
 
-[四目标预检 `0b8c0740`](https://github.com/YanChao001/serial-workbench/actions/runs/50939012807) 已逐包核对来源和日志。每个目标零重试通过 87 项交互测试，覆盖跨窗编辑与焦点、插件撤权与列表重试、离线故障恢复和延期安装。Windows x64、Linux x64、macOS Apple Silicon 和 Intel 各有 19 份 `keyboard/**/axe-*.json`，包括中英文窄窗许可导出。按[自动检查配置](../../e2e/browser/accessibility.ts)运行的 WCAG 2.0 和 2.1 A、AA 规则均返回空违规列表。原生读屏、系统缩放和实际焦点按下表另验。[上一轮报告](https://github.com/YanChao001/serial-workbench/actions/runs/50921675277)
+[预检 `1138abe4`](https://github.com/YanChao001/serial-workbench/actions/runs/50959969407)的 Apple Silicon 任务因未分配到托管机而取消，[同一提交补测](https://github.com/YanChao001/serial-workbench/actions/runs/50962419199)已通过。四份报告均已核对来源和日志。每个目标零重试通过 91 项交互测试，覆盖端口辨识、烧录配方刷新、波形事件查找、跨窗焦点、撤权和延期安装。Windows x64、Linux x64、macOS Apple Silicon 和 Intel 各有 21 份 `keyboard/**/axe-*.json`，包括中英文窄窗的许可清单不匹配、恢复及导出。按[自动检查配置](../../e2e/browser/accessibility.ts)运行的 WCAG 2.0 和 2.1 A、AA 规则均返回空违规列表。原生读屏、系统缩放和实际焦点按下表另验。[上一轮报告](https://github.com/YanChao001/serial-workbench/actions/runs/50939012807)
 
 对工作台、内置工具和市场插件分别核对下表。按 Windows、Linux、两种架构 macOS 和配对浏览器记录候选、环境、场景、结果及证据，复用对应功能的验收记录。
 
@@ -193,7 +193,7 @@ cargo run --locked -p serial-workbench-host --example sign_reference_theme -- .c
 
 在 F1 速查中搜索 `F1`，结果不含 F10 或 F11。输入 `Control + K`（Mac 用 `Cmd + K`）查默认快速操作，增减修饰键应改变匹配结果。用屏读核对多项数量、单项名称与键位、无结果提示。焦点移到改键按钮时应能读到当前键位。
 
-F1 搜索框按 ↑ 或 ↓ 跳到最后或第一个可改键按钮，越过列表首尾回到搜索框。只匹配一个可改键项目时按 Enter 进入录入，取消后焦点回到对应按钮。多项、只读、组合输入和快捷键修饰键不能触发搜索框改键。
+F1 搜索框按 ↑ 或 ↓ 跳到最后或第一个可改键按钮，越过列表首尾回到搜索框。只匹配一个可改键项目时按 Enter 进入录入。保存或取消后，原按钮恢复可用时重新获得焦点。若用户已转到搜索框，焦点留在搜索框。多项、只读、组合输入和快捷键修饰键不能触发搜索框改键。
 
 **保存发送草稿（UX-02）。** 在同一会话的两个视图输入不同内容，清空第一个，在第二个选中末尾字符。用 Enter 保存，按钮禁用后焦点回到编辑器。按住 Enter 不应插入换行、覆盖选区或发送。核对两个视图的保存快照，再明确发送第二个草稿。用 [中英文双视图用例](../../e2e/browser/composer-input.spec.ts) 复验。
 

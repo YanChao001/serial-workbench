@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { shortcutAvailable, type AppCommand } from "@/commands/types";
@@ -40,21 +40,21 @@ export default function ShortcutReference({
   const defaultShortcut = selected?.defaultShortcut;
   const editingGlobalSend = editing === "global-send" && globalSend;
   function finishEditing() {
-    if (!searchRef.current) return;
     setEditing(undefined);
-    requestAnimationFrame(() => {
-      const search = searchRef.current;
-      if (!search) return;
-      const { activeElement, body } = search.ownerDocument;
-      if (
-        activeElement !== body &&
-        activeElement !== search.closest('[role="dialog"]')
-      )
-        return;
-      const button = trigger.current;
-      (button?.isConnected ? button : search).focus();
-    });
   }
+  // 等编辑器卸载、原按钮恢复可用后再归还焦点。用户已移到其他控件时保持原位。
+  useLayoutEffect(() => {
+    const search = searchRef.current;
+    const button = trigger.current;
+    if (editing || globalSend?.pending || !search || !button) return;
+    trigger.current = null;
+    const { activeElement, body } = search.ownerDocument;
+    if (
+      activeElement === body ||
+      activeElement === search.closest('[role="dialog"]')
+    )
+      (button.isConnected ? button : search).focus();
+  }, [editing, globalSend?.pending]);
   const bindings = available.flatMap((command) =>
     (command.shortcuts ?? []).map((shortcut) => ({
       id: command.id,
