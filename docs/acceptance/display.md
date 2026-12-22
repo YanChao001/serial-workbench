@@ -82,6 +82,8 @@ Linux 同一用例通过 [PTY 夹具](../../scripts/fixtures/ansi-size-peer.py)�
 
 在 ANSI 工具栏打开“终端键位”，核对终端聚焦时仍由应用处理的命令及当前绑定。未授权时按键不发送。开启键盘发送时，终端先解除只读再接收焦点。Shift+Tab 离开后收包不得抢回焦点。上键应发 `ESC [ A`，收到 `ESC [ ? 1 h` 后改发 `ESC O A`（均不含空格）。F2、Ctrl+A、Alt+X、Tab 分别发送 `ESC O Q`、`01`、`1B 78`、`09`，后三项为十六进制。
 
+**输入法与查找。** 开启键盘发送，在终端开始组字。即使 F4、上键和回车没有组字标记，也应保持焦点且零写入。结束组字后再按上键，核对预期字节。[ANSI 查找](../../e2e/browser/ansi-interactions.spec.ts)命中两处后，分别模拟组字标记、键码 229 和长按，Enter 不跳转，Esc 不关闭。另在组字期间按未标记的回车，确认浏览器没有提交查找表单。结束后用 Enter 和 Shift+Enter 前后切换，Esc 退出并返回查找入口。
+
 [浏览器](../../e2e/browser/ansi-screen.spec.ts)按住 F1 打开帮助，按 Escape 回到终端，继续按住 F1 不重开帮助、不发字节。在终端内按住方向键或 Enter 可重复发送。按住 Enter 取消粘贴，或按住时移出焦点再返回，均不得追加回车。Shift+Tab 回到键盘开关后不再转发。另在[原生工作台](../../e2e/specs/workbench.mjs)用 Virtual Echo 从按键前的事件游标开始，核对接受的 TX、回显 RX、帮助关闭后焦点和未发送草稿。内嵌 WebDriver 派发的合成方向键必须零写入。隔离 CI 确认前台窗口属于本次工作台进程后，以系统级按键核对上键和 F2、Ctrl+A、Alt+X 的回显。无系统按键权限时记录跳过，不能计作原生收发通过。
 
 [浏览器键盘与模式](https://github.com/YanChao001/serial-workbench/pull/672)和[原生焦点与回显](https://github.com/YanChao001/serial-workbench/pull/678)已分层验证。隔离桌面 [Linux](https://github.com/YanChao001/serial-workbench/actions/runs/49630362028/job/152849488005)、[Windows](https://github.com/YanChao001/serial-workbench/actions/runs/49633558646/job/152860969495)、[Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/49633879233/job/152862130954) 和 [Intel Mac](https://github.com/YanChao001/serial-workbench/actions/runs/49640919813/job/152887303249) 分别核对接受的 TX 和回显 RX 均为 `1B 5B 41 1B 4F 51 01 1B 78`。这些结果来自不同候选，仅用于 TERM-04 的软件验收。

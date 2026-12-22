@@ -4,6 +4,8 @@ import { resolve } from "node:path";
 import { $, browser } from "@wdio/globals";
 import { Key } from "webdriverio";
 import { virtualEchoRawProbe } from "../global-send.mjs";
+import { language, navigate } from "../helpers.mjs";
+import { focusPath, verifyWindowsFocus } from "../windows-focus.mjs";
 import { focusMainWindow } from "../settings.mjs";
 import { driveWindowsView, windowsZoomProbe } from "../windows-view.mjs";
 import { click } from "./reference-plugin.mjs";
@@ -53,6 +55,85 @@ async function visibleControl(selector, focused = true) {
     },
   );
   return state;
+}
+
+async function checkLive(locale) {
+  const freeze = locale === "en" ? "Freeze" : "冻结显示";
+  return visibleControl(
+    `.workbench-receive-toolbar button[aria-label='${freeze}'][aria-pressed='false']`,
+    false,
+  );
+}
+
+async function resumeLive() {
+  // 搜索会冻结显示。Esc 只收起搜索栏，后续用例仍需观察实时回执。
+  const toolbar = ".workbench-receive-toolbar button";
+  const button = toolbar + "[aria-label='Resume'][aria-pressed='true']";
+  await visibleControl(button, false);
+  await click($(button));
+  return checkLive("en");
+}
+
+export async function checkWindowsFocus() {
+  const file = (name) => resolve("artifacts", "e2e", "fresh", name);
+  const { handle } = await windowsZoomProbe(
+    file("native.log"),
+  ).currentWindowsZoom("main");
+  const { session, read } = await virtualEchoRawProbe();
+  const original = "ORIGINAL UNSENT";
+  const draft = () => $("textarea.workbench-draft").getValue();
+  assert.equal(await draft(), original);
+  const receipt = {
+    candidate: process.env.GITHUB_SHA,
+    sessionId: session.sessionId,
+    sessionEpoch: session.sessionEpoch,
+    controls: {},
+  };
+  const persist = () =>
+    writeFileSync(file("windows-focus.json"), JSON.stringify(receipt, null, 2));
+  try {
+    for (const locale of ["en", "zh-CN"]) {
+      if (locale === "zh-CN") {
+        await language(locale);
+        await navigate("/");
+        await $("textarea.workbench-draft").waitForDisplayed();
+      }
+      await focusMainWindow();
+      const controls = (receipt.controls[locale] = []);
+      for (const { action, selector, [locale]: name } of focusPath) {
+        await driveWindowsView(action, handle);
+        await visibleControl(selector);
+        const { stdout } = await driveWindowsView("ReadFocus", handle, name);
+        controls.push({ action, ...JSON.parse(stdout) });
+        persist();
+        assert.ok(await $(selector).isFocused(), action);
+        if (action === "ZoomSearch") {
+          await browser.keys(Key.Escape);
+          await $(selector).waitForExist({ reverse: true });
+          await visibleControl(`button[aria-label='${name}']`);
+          // 未输入查询时，退出查找不应冻结实时显示。
+          await checkLive(locale);
+        }
+      }
+      assert.equal(await draft(), original);
+    }
+  } finally {
+    await language("en");
+    await navigate("/");
+    await $("textarea.workbench-draft").waitForDisplayed();
+  }
+  const current = await virtualEchoRawProbe();
+  assert.equal(current.session.sessionId, session.sessionId);
+  assert.equal(current.session.sessionEpoch, session.sessionEpoch);
+  receipt.draftPreserved = (await draft()) === original;
+  receipt.writes = (await read()).events.filter(
+    ({ kind }) => kind === "tx" || kind === "tx_intent",
+  ).length;
+  persist();
+  verifyWindowsFocus(receipt, process.env.GITHUB_SHA, {
+    pid: Number(process.env.STARTER_E2E_APP_PID),
+    handle: Number(handle),
+  });
 }
 
 export async function checkWorkbenchZoom() {
@@ -150,15 +231,7 @@ export async function checkWorkbenchZoom() {
     receipt.returned = await visibleControl(
       "button[aria-label='Search bytes']",
     );
-    // 搜索会冻结显示。Esc 只收起搜索栏，后续用例需要继续观察实时回执。
-    const resume =
-      ".workbench-receive-toolbar button[aria-label='Resume'][aria-pressed='true']";
-    await visibleControl(resume, false);
-    await click($(resume));
-    receipt.live = await visibleControl(
-      ".workbench-receive-toolbar button[aria-label='Freeze'][aria-pressed='false']",
-      false,
-    );
+    receipt.live = await resumeLive();
     await drive("ZoomDraft");
     await visibleControl("textarea.workbench-draft");
     assert.equal(await draft.getValue(), original);

@@ -1474,6 +1474,32 @@ test("ANSI screen search highlights rendered results and leaves overwritten byte
   await expect(status).toHaveText("1/2");
   const highlights = ansi.terminal.locator(".xterm-selection > div");
   await expect(highlights.first()).toBeVisible();
+  for (const flags of [
+    { keyCode: 229 },
+    { isComposing: true },
+    { repeat: true },
+  ]) {
+    await input.dispatchEvent("keydown", { key: "Enter", ...flags });
+    await expect(status).toHaveText("1/2");
+    await input.dispatchEvent("keydown", { key: "Escape", ...flags });
+    await expect(input).toBeFocused();
+  }
+  await input.evaluate((field) => {
+    field.closest("form")?.addEventListener(
+      "submit",
+      () => {
+        field.setAttribute("data-submitted", "true");
+      },
+      { once: true },
+    );
+  });
+  await input.dispatchEvent("compositionstart");
+  await input.press("Enter");
+  expect(await input.getAttribute("data-submitted")).toBeNull();
+  await expect(status).toHaveText("1/2");
+  await input.dispatchEvent("keydown", { key: "Escape" });
+  await expect(input).toBeFocused();
+  await input.dispatchEvent("compositionend");
   await input.press("Enter");
   await expect(status).toHaveText("2/2");
   await input.press("Enter");

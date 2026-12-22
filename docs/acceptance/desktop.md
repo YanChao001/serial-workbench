@@ -23,6 +23,8 @@
 
 [Windows 虚拟桌面 `21a3628a`](https://github.com/YanChao001/serial-workbench/actions/runs/50948945471) 已核对主窗口 WebView2 的实际缩放系数 100% → 200% → 100%。在 504×360 的视口中，用系统按键 F4、Shift+F6、Ctrl+Shift+F 和 F6 定位设备、接收区、搜索框和草稿，用 WebDriver 的 Enter 和 Esc 验证展开与返回。错误可见，恢复实时显示后原会话和草稿不变，缩放用例零写入。在 `artifacts/e2e/fresh/` 查看 `zoom-workbench.json` 和两张 `zoom-*.png`。系统显示缩放、跨屏拖动和读屏另验。
 
+**Windows 辅助功能焦点。** [候选 `b88a80fa`](https://github.com/YanChao001/serial-workbench/actions/runs/51153347221) 在 `windows-virtual` 中用系统按键 F4、Shift+F6、Ctrl+Shift+F、F6 依次定位设备、接收区、查找框和草稿。中英文各四次，WebView2 焦点与 UI Automation 名称和角色（ComboBox、Group、Edit、Edit）一致。沿父级核对控件属于主窗口。空查找按 Esc 后焦点返回查找按钮，接收保持实时。切回英文后仍为原会话和草稿，零发送意图和写入。在 `windows-virtual-desktop` 查看 `artifacts/e2e/fresh/windows-focus.json`，与同目录 `tray-restore.json` 对照进程和窗口句柄。Narrator 实听另验。
+
 **Linux 辅助功能焦点。** [候选 `c0751567`](https://github.com/YanChao001/serial-workbench/actions/runs/51019473134) 在 Linux x64 实测通过。中英文各四次定位，系统依次返回组合框（`combo box`）、日志（`log`）和两个输入框（`entry`）。用 [`linux-virtual` 预检](../testing.md#原生预检)打开 Virtual Echo 并输入未发送草稿。依次按 F4、Shift+F6、Ctrl+Shift+F、F6，核对设备选择、接收、查找和草稿在 [WebView](../../e2e/specs/atspi-focus.spec.mjs) 与 [AT-SPI](../../e2e/atspi-focus.py) 中的焦点一致。切至中文再走一遍，控件名称应随语言更新，角色和顺序保持一致。会话、代次与草稿不变，Host 不出现发送意图或写入。查 `artifacts/e2e/atspi-focus/atspi-focus.json`，实际发声和听感另验。
 
 **Orca 读屏。** [Linux x64 候选 `150f320a`](https://github.com/YanChao001/serial-workbench/actions/runs/51030367547) 在同一隔离桌面用 [Orca](../../e2e/linux-orca.sh) 核对了每次按键后生成的朗读文本。中英文均读出上述四个控件名称及草稿的发送格式。查找时启用正则，输入 `[` 后读出「表达式无效」，Esc 返回「查找字节」按钮，英文分别为 “Invalid expression” 和 “Search bytes”。切换语言后重开非空查询，先核对名称，再按退格清除旧错误，重新输入并复核新提示。收据保留 `speech`、`errors` 和 `zhErrors`。此环境下中文界面的部分系统角色仍为英文（如 combo box）。中文语音环境和实际听感另验。
@@ -32,6 +34,8 @@
 [一次回归](https://github.com/YanChao001/serial-workbench/actions/runs/51106597566/attempts/2)按 Home 后系统焦点仍在滑块，数值变为 0，Orca 只读窗口标题。[候选 `106e733a`](https://github.com/YanChao001/serial-workbench/actions/runs/51110438057) 和[候选 `e251d61c`](https://github.com/YanChao001/serial-workbench/actions/runs/51112246864) 的读屏用例均通过。若再遇漏读，保留按键前后焦点与窗口激活事件，和同帧重复朗读分开排查。
 
 **主次窗口往返。** 在标题栏、快捷操作或「设置 → 窗口与运行」选择「打开另一窗口」。首次打开次窗口，再从次窗口切回主窗口。已打开的窗口应直接复用，原页面、会话和未发送草稿保留。托盘分别提供主窗口和次窗口入口。用 `desktop-ui.spec.ts` 核对中英文键盘选择、仅调用一次、焦点返回及零发送，用 `fresh.spec.mjs` 核对往返时的窗口句柄、页面和设置同步。实际前台焦点及读屏公告仍按平台复验。
+
+**组字期间的快捷键（UX-02）。** [Linux 原生复验 `b88a80fa`](https://github.com/YanChao001/serial-workbench/actions/runs/51153096282) 已通过 IBus、Fcitx 拼音选词、取消和一次明确发送，Orca 的双语焦点、错误与返回提示也通过。后续查找表单的默认回车提交修复 `edaddd48` 用无头 Chromium 复验。用[工作台焦点用例](../../e2e/browser/workbench-command-search.spec.ts)分别在草稿和字节查找框开始组字。即使后续按键没有组字标记，F4、Shift+F6、Ctrl+Shift+F、F6 和 Esc 也不能切走编辑焦点或提前关闭查找。确认组字或切换输入框后再按，快捷键恢复。按住已绑定的面板键时拦住重复事件，避免浏览器接管或工作台重复切换。核对草稿不变且零发送。[ANSI 终端](./display.md#键盘映射term-04)另验开启键盘发送后的行为。
 
 **组字与交接（UX-02、UX-14）。** 在 `session-window.spec.ts` 模拟另一窗口接管会话。焦点到达标签后，带组字标记或键码 229 的方向键和 Delete 不应切换或关闭视图。正常长按方向键仍可切换。用 `plugin-transport.spec.ts` 的三种管道参数模拟选词，Enter 不打开，Esc 不关窗，Tab 移出再返回后可以明确提交一次。另验[原生拼音与发送草稿](./io.md#一键与热键发送io-08)和[全局热键](./io.md#桌面全局发送热键)。
 

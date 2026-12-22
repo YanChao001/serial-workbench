@@ -169,6 +169,14 @@ test("ANSI keyboard sends focused keys while shortcuts and device queries stay l
   await keyboard.click();
   await expect(input).toBeFocused();
   await expect(input).toHaveAttribute("data-readonly-on-focus", "false");
+  // 组字期间，未标记的按键既不切换面板，也不写入已开放键盘的终端。
+  await input.dispatchEvent("compositionstart", { data: "" });
+  await page.keyboard.press("F4");
+  await expect(input).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Enter");
+  await input.dispatchEvent("compositionend", { data: "" });
+  await expect(input).toBeFocused();
 
   const source = workbenchStreamItems().find(
     (item) => item.kind === "source" && item.event.kind === "rx",

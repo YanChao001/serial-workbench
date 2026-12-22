@@ -126,7 +126,8 @@ internal static class TerminalPickerWindow
                 DriveAnsi(pid, args[1]);
                 return 0;
             }
-            if (args.Length == 3 && (args[1] == "TrayClick" || args[1] == "TrayForeground"))
+            if ((args.Length == 3 && (args[1] == "TrayClick" || args[1] == "TrayForeground")) ||
+                (args.Length == 4 && args[1] == "ReadFocus"))
             {
                 long handle;
                 if (Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") != "github-hosted" ||
@@ -137,7 +138,12 @@ internal static class TerminalPickerWindow
                     !long.TryParse(args[2], out handle) || handle <= 0 || !BelongsTo(new IntPtr(handle), pid))
                     throw new ArgumentException("Expected the owned virtual workbench.");
                 var window = new IntPtr(handle);
-                if (args[1] == "TrayClick")
+                if (args[1] == "ReadFocus")
+                {
+                    RequireForeground(pid, window);
+                    ReadFocus(pid, window, args[3]);
+                }
+                else if (args[1] == "TrayClick")
                 {
                     if (IsWindowVisible(window)) throw new InvalidOperationException("Main window is visible.");
                     ClickTrayIcon();
@@ -406,6 +412,50 @@ internal static class TerminalPickerWindow
             Thread.Sleep(50);
         if (!BelongsTo(window, pid) || GetForegroundWindow() != window)
             throw new InvalidOperationException("The expected application window is not in the foreground.");
+    }
+
+    // WebView2 can expose controls from a renderer process. Check ancestry rather than
+    // matching its PID against the owner of the top-level Tauri window.
+    private static bool InsideWindow(AutomationElement element, AutomationElement root)
+    {
+        for (var current = element; current != null; current = TreeWalker.RawViewWalker.GetParent(current))
+            if (root.Equals(current)) return true;
+        return false;
+    }
+
+    private static void ReadFocus(uint pid, IntPtr window, string expected)
+    {
+        var root = AutomationElement.FromHandle(window);
+        var timer = Stopwatch.StartNew();
+        string reason = "No focused control in the owned window";
+        do
+        {
+            if (GetForegroundWindow() != window || !BelongsTo(window, pid))
+                throw new InvalidOperationException("Workbench lost foreground while observing focus.");
+            try
+            {
+                var focused = AutomationElement.FocusedElement;
+                if (focused != null && InsideWindow(focused, root))
+                {
+                    var info = focused.Current;
+                    var role = info.ControlType.ProgrammaticName;
+                    var name = info.Name;
+                    var hasFocus = info.HasKeyboardFocus;
+                    if (hasFocus && name == expected && GetForegroundWindow() == window)
+                    {
+                        WriteReceipt(new { pid, handle = window.ToInt64(), name, role, hasFocus });
+                        return;
+                    }
+                    reason = String.Format("Control {0}, keyboard focus {1}, name matches {2}", role, hasFocus, name == expected);
+                }
+            }
+            catch (ElementNotAvailableException)
+            {
+                reason = "Focused control disappeared during observation";
+            }
+            Thread.Sleep(80);
+        } while (timer.Elapsed.TotalSeconds < 5);
+        throw new InvalidOperationException("Expected UI Automation focus on " + expected + ". " + reason);
     }
 
     private static void DriveZoom(uint pid, IntPtr window, string[] args)

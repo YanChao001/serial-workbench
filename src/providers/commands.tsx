@@ -45,7 +45,8 @@ import {
 } from "@/commands/types";
 import {
   isEditingShortcut,
-  matchesShortcut,
+  shortcutClaimsKey,
+  trackComposition,
   sameShortcut,
 } from "@/commands/shortcuts";
 import type { ShortcutBinding } from "@/lib/generated/bindings";
@@ -370,13 +371,15 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
     [commands, t],
   );
 
+  useEffect(() => trackComposition(document), []);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const [first, second] = commands.filter(
         (item) =>
           commandAvailable(item) &&
           item.shortcuts?.some((shortcut) =>
-            matchesShortcut(event, shortcut),
+            shortcutClaimsKey(event, shortcut),
           ) &&
           !(
             item.viewShortcut &&
@@ -388,7 +391,7 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
       );
       if (!first) return;
       event.preventDefault();
-      if (!second) void execute(first.id);
+      if (!second && !event.repeat) void execute(first.id);
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
