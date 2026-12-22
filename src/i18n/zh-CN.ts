@@ -85,6 +85,8 @@ export const zhCN = {
   "plugins.product.modbusSlave.name": "Modbus 从站",
   "plugins.product.modbusSlave.description": "模拟 Modbus 从站",
   "plugins.installed": "已安装",
+  "plugins.listChanged": "插件列表已更新，请核对详情后重新操作。",
+  "plugins.sourcesChanged": "插件来源已更新，请核对来源后重新操作。",
   "plugins.selectionChanged": "插件或连接已变化，请重新选择插件。",
   "plugins.empty": "还没有安装插件",
   "plugins.install": "安装插件",

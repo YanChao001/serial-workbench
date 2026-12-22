@@ -15,11 +15,13 @@ import type { Confirmation } from "./node-management";
 import { PermissionReview } from "./permission-details";
 
 type Props = {
+  returnFocusRef: React.RefObject<HTMLParagraphElement | null>;
   confirmation: Confirmation;
   blocked: boolean;
   onConfirm: () => void;
 };
 export function PluginConfirmation({
+  returnFocusRef,
   confirmation,
   blocked,
   onConfirm,
@@ -43,7 +45,7 @@ export function PluginConfirmation({
           ? "plugins.digestMismatch"
           : undefined;
   return (
-    <DialogContent className="sm:max-w-md">
+    <DialogContent returnFocusRef={returnFocusRef} className="sm:max-w-md">
       <DialogHeader>
         <DialogTitle>{t(confirmation.label)}</DialogTitle>
         <div className="space-y-1">
