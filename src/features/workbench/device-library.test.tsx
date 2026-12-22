@@ -251,6 +251,61 @@ it("returns focus only when the focused device disappears", () => {
   expect(search).toHaveValue("COM");
 });
 
+it("keeps the committed device filter through composition, cancellation and blur", () => {
+  const first = { ...device(), manufacturer: "串口" };
+  const other = device("device-b");
+  const view = (devices: DeviceLibraryProps["devices"]) => (
+    <DeviceLibrary devices={devices} labels={deviceLabels} />
+  );
+  const { rerender } = render(view([first, other]));
+  fireEvent.click(screen.getByRole("button", { name: "COM2" }));
+  const search = screen.getByRole("searchbox");
+  search.focus();
+  fireEvent.change(search, { target: { value: "COM" } });
+  fireEvent.compositionStart(search);
+  fireEvent.change(search, { target: { value: "COM chu" } });
+  expect(search).toHaveValue("COM chu");
+  expect(screen.getByRole("heading", { name: "COM2" })).toBeVisible();
+  rerender(view([first]));
+  expect(screen.getByRole("heading", { name: "COM9" })).toBeVisible();
+  rerender(view([other, first]));
+  expect(screen.getByRole("heading", { name: "COM2" })).toBeVisible();
+  fireEvent.keyDown(search, { key: "ArrowDown" });
+  expect(search).toHaveFocus();
+  fireEvent.keyDown(search, { key: "Escape" });
+  expect(search).toHaveValue("COM chu");
+  fireEvent.change(search, { target: { value: "COM" } });
+  fireEvent.compositionEnd(search);
+  expect(screen.getByRole("heading", { name: "COM2" })).toBeVisible();
+  fireEvent.compositionStart(search);
+  fireEvent.change(search, { target: { value: "COM 串" } });
+  fireEvent.compositionEnd(search, { data: "串" });
+  expect(screen.getByRole("heading", { name: "COM9" })).toBeVisible();
+  fireEvent.compositionStart(search);
+  fireEvent.change(search, { target: { value: "COM 串k" } });
+  fireEvent.blur(search);
+  expect(search).toHaveValue("COM 串");
+  fireEvent.keyDown(search, { key: "Escape" });
+  expect(screen.getByRole("heading", { name: "COM2" })).toBeVisible();
+});
+
+it("does not move focus or clear a filter on a trailing IME key or held Escape", () => {
+  render(<DeviceLibrary devices={[device()]} labels={deviceLabels} />);
+  const search = screen.getByRole("searchbox");
+  search.focus();
+  fireEvent.change(search, { target: { value: "COM" } });
+  for (const ime of [{ isComposing: true }, { keyCode: 229 }]) {
+    fireEvent.keyDown(search, { key: "ArrowDown", ...ime });
+    expect(search).toHaveFocus();
+    fireEvent.keyDown(search, { key: "Escape", ...ime });
+    expect(search).toHaveValue("COM");
+  }
+  fireEvent.keyDown(search, { key: "Escape", repeat: true });
+  expect(search).toHaveValue("COM");
+  fireEvent.keyDown(search, { key: "ArrowDown" });
+  expect(screen.getByRole("button", { name: "COM9" })).toHaveFocus();
+});
+
 it("filters the online list by combined identity fields without switching the saved selection", () => {
   const other = {
     ...device("device-b"),
