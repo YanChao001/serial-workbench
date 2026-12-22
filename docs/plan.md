@@ -56,7 +56,7 @@ Debian [安装版配对](./acceptance/release.md#安装版配对)已验证断网
 | CONN-13       | [无线入口及 BLE 模拟](./acceptance/connections.md#ble-uart-模拟net-12conn-13)                                                      | 接入真实 BLE 后端，验特征、分片与通知。三类设备各验身份、收发和重连。              |
 | PERF-01       | [受控短测](./acceptance/host.md#受控高吞吐短测perf-01)                                                                             | 用支持相应速率的发生器和适配器分别验 3、6、12 Mbps，对照独立对端、接收和录制计数。 |
 | XFER-07       | [工具交接与工作台确认](./acceptance/firmware.md#工作台烧录配方发现与确认auto-18xfer-07)                                            | 按工具和板卡验签名分发、烧录、取消、失败和串口交还。                               |
-| FUT-09        | [离线校时](./acceptance/analysis.md#离线-uart-波形包diag-08)                                                                       | 选定仪器 API，接入串口事件触发采集，核对同步来源和实测波形。                       |
+| FUT-09        | [事件预取与离线校时](./acceptance/analysis.md#离线-uart-波形包diag-08)                                                             | 选定仪器 API，接入串口事件触发采集，核对同步来源和实测波形。                       |
 
 **尚未开始。** CONN-14 等明确 USB 类别和目标设备后再接入直连。XFER-08 等 STM32 型号、接线和引导时序确定后再做专用配方。另有 [9 项暂缓新增投入](#合并与暂缓)。这 11 项均计入长期范围。
 

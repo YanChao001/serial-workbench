@@ -3010,6 +3010,10 @@ export const en = {
   "workbench.uart.pending.inspect": "Reading capture channels…",
   "workbench.uart.pending.decode": "Decoding UART…",
   "workbench.uart.timeline": "Source tick timeline",
+  "workbench.uart.beforeFile":
+    "Keep up to 64 recent events for alignment while data is arriving.",
+  "workbench.uart.held": "{count} events held for alignment · {clock}",
+  "workbench.uart.clearSnapshot": "Clear snapshot",
   "workbench.uart.snapshot": "Snapshot session events",
   "workbench.uart.manual": "Enter manually",
   "workbench.uart.noPair":

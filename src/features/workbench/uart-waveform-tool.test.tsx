@@ -479,6 +479,61 @@ function chooseEvent(name: string, option: RegExp) {
   fireEvent.keyDown(entry, { key: "Enter" });
 }
 
+it("keeps a pre-import pair after rollover until the user takes a fresh snapshot", async () => {
+  const { view, panel } = fixture();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Snapshot session events" }),
+  );
+  view.rerender(
+    panel(
+      "1",
+      Array.from({ length: 65 }, (_, i) =>
+        String(9007199254740993n + BigInt(i)),
+      ),
+    ),
+  );
+  await openAlignment();
+  chooseEvent("Serial ns A", /TX #2 /);
+  chooseEvent("Serial ns B", /TX #3 /);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Snapshot session events" }),
+  );
+  const a = screen.getByRole("combobox", { name: "Serial ns A" });
+  a.focus();
+  fireEvent.keyDown(a, { key: "ArrowDown" });
+  expect(screen.queryByRole("option", { name: /TX #[23] / })).toBeNull();
+  expect(screen.getByRole("option", { name: /TX #67 / })).toBeVisible();
+});
+
+it("drops pre-import events when a session is replaced, even if the old view returns", async () => {
+  const { view, panel } = fixture();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Snapshot session events" }),
+  );
+  view.rerender(panel("2", ["250"], "2"));
+  view.rerender(panel("1"));
+  await openAlignment();
+  expect(screen.getByRole("textbox", { name: "Serial ns A" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Enter manually" })).toBeNull();
+});
+
+it("keeps a snapshot for the first capture only", async () => {
+  fixture();
+  const choose = screen.getByRole("button", { name: "Choose capture" });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Snapshot session events" }),
+  );
+  fireEvent.click(choose);
+  await waitFor(() =>
+    expect(screen.getByLabelText("Capture file")).toHaveValue("logic.csv"),
+  );
+  expect(screen.getByRole("button", { name: "Clear snapshot" })).toBeVisible();
+  fireEvent.click(choose);
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: "Clear snapshot" })).toBeNull(),
+  );
+});
+
 async function exportAlignment() {
   const button = screen.getByRole("button", {
     name: en["workbench.uart.exportAlignment"],

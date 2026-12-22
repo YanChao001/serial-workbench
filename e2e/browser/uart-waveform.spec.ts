@@ -140,6 +140,26 @@ async function decodeOverlappedCsv(page: Page, withSession = false) {
     ).toContainText("OK");
   }
   const { dialog } = await openWaveformTool(page);
+  if (withSession) {
+    const take = dialog.getByRole("button", {
+      name: en["workbench.uart.snapshot"],
+    });
+    await take.press("Enter");
+    await expect(take).toBeFocused();
+    const clear = dialog.getByRole("button", {
+      name: en["workbench.uart.clearSnapshot"],
+    });
+    await clear.press("Enter");
+    await expect(take).toBeFocused();
+    await expect(clear).toHaveCount(0);
+    await take.press("Enter");
+    await expect(
+      dialog.getByRole("status").filter({ hasText: "fixture-clock" }),
+    ).toBeVisible();
+    await dialog.screenshot({
+      path: test.info().outputPath("uart-before-file.png"),
+    });
+  }
   await dialog.getByRole("button", { name: "Choose capture" }).click();
   await expect(
     dialog.getByRole("textbox", { name: "Capture file" }),
@@ -165,9 +185,9 @@ test("session marker search narrows a frozen event list and keeps explicit ancho
   await dialog.getByText(en["workbench.uart.align"], { exact: true }).click();
   await dialog.getByLabel("Tick A", { exact: true }).fill("58");
   await dialog.getByLabel("Tick B", { exact: true }).fill("1058");
-  await dialog
-    .getByRole("button", { name: en["workbench.uart.snapshot"] })
-    .press("Enter");
+  await expect(
+    dialog.getByRole("button", { name: en["workbench.uart.manual"] }),
+  ).toBeVisible();
   const combo = (name: string) =>
     dialog.getByRole("combobox", { name, exact: true });
   const direction = combo(en["workbench.uart.markerDirection"]);

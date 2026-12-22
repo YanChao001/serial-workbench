@@ -237,6 +237,8 @@ function AlignmentExport({ content }: { content?: string }) {
 }
 
 export function UartWaveformResult({
+  snapshot,
+  onSnapshot,
   access,
   markerSource,
   clock,
@@ -248,6 +250,8 @@ export function UartWaveformResult({
   clock: WaveformClock;
   page: WaveformPage;
   waveform: AlignmentWaveform;
+  snapshot?: ReturnType<typeof sessionMarkers>;
+  onSnapshot: (points: ReturnType<typeof sessionMarkers> | undefined) => void;
 }) {
   const { rx, tx, uart } = waveform;
   const dataBits = uart.dataBits;
@@ -262,13 +266,12 @@ export function UartWaveformResult({
     nsC: "",
   });
   const enteringFirstClock = useRef(false);
-  const [snapshot, setSnapshot] = useState<ReturnType<typeof sessionMarkers>>();
   const [selected, setSelected] = useState(emptyTimes);
   const [lookup, setLookup] = useState("");
   const [direction, setDirection] = useState<MarkerDirection>("both");
   const [prefix, setPrefix] = useState("");
   function replaceSnapshot(next: typeof snapshot) {
-    setSnapshot(next);
+    onSnapshot(next);
     setDirection("both");
     setPrefix("");
     setLookup("");

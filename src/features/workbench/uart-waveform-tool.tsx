@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { Target } from "@serial-workbench/contracts";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,7 @@ import { parseU64 } from "@/lib/u64";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import { useToolAction } from "./transfer-capture-actions";
-import type { MarkerSource } from "./uart-waveform-alignment";
+import { sessionMarkers, type MarkerSource } from "./uart-waveform-alignment";
 import { UartWaveformResult } from "./uart-waveform-result";
 import { WorkbenchFileField } from "./workbench-file-field";
 import {
@@ -120,6 +120,22 @@ export function UartWaveformTool({
   ];
   const segment = dirty ? undefined : page;
   const result = segment?.result;
+  const markerKey = JSON.stringify([
+    markerSource?.target.hostId,
+    markerSource?.instanceEpoch,
+    markerSource?.target.sessionId,
+    markerSource?.target.sessionEpoch,
+  ]);
+  const snapshotButton = useRef<HTMLButtonElement>(null);
+  const [held, setHeld] = useState<{
+    key: string;
+    points: ReturnType<typeof sessionMarkers>;
+    applied: boolean;
+  }>();
+  // 选文件和读取通道期间保留预取事件。解码结果失效或来源变化后不复用旧时钟。
+  if (held && (held.key !== markerKey || (held.applied && !result)))
+    setHeld(undefined);
+  else if (held && !held.applied && result) setHeld({ ...held, applied: true });
   const previous = segment?.cursor.previous;
   const rxAfter = result?.rx?.nextTick;
   const txAfter = result?.tx?.nextTick;
@@ -157,6 +173,7 @@ export function UartWaveformTool({
       const selected = await pickWaveform(access, signal);
       if (!selected) return;
       setMeasurement(undefined);
+      if (capture) setHeld(undefined);
       setCapture(selected);
       setRate("");
       setAppliedRate("");
@@ -267,6 +284,53 @@ export function UartWaveformTool({
         ariaDisabled={action.busy}
         onChoose={choose}
       />
+      {markerSource && !result && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            ref={snapshotButton}
+            disabled={action.busy}
+            onClick={() =>
+              setHeld({
+                key: markerKey,
+                points: sessionMarkers(markerSource),
+                applied: false,
+              })
+            }
+          >
+            {t("workbench.uart.snapshot")}
+          </Button>
+          {held && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={action.busy}
+              onClick={() => {
+                setHeld(undefined);
+                snapshotButton.current?.focus();
+              }}
+            >
+              {t("workbench.uart.clearSnapshot")}
+            </Button>
+          )}
+          <p
+            role="status"
+            className="text-xs text-muted-foreground wrap-anywhere"
+          >
+            {held
+              ? held.points.length < 2
+                ? t("workbench.uart.noPair")
+                : t("workbench.uart.held", {
+                    count: held.points.length,
+                    clock: held.points[0]!.clockId,
+                  })
+              : t("workbench.uart.beforeFile")}
+          </p>
+        </div>
+      )}
       <fieldset className="min-w-0 space-y-3" disabled={action.busy}>
         {capture?.format === "csv" && (
           <label className="workbench-form-row">
@@ -443,12 +507,13 @@ export function UartWaveformTool({
       {capture && clock && result && (
         <>
           <UartWaveformResult
-            key={JSON.stringify([
-              markerSource?.target.hostId,
-              markerSource?.instanceEpoch,
-              markerSource?.target.sessionId,
-              markerSource?.target.sessionEpoch,
-            ])}
+            key={markerKey}
+            snapshot={held?.points}
+            onSnapshot={(points) =>
+              setHeld(
+                points ? { key: markerKey, points, applied: true } : undefined,
+              )
+            }
             access={access}
             markerSource={markerSource}
             clock={clock}
