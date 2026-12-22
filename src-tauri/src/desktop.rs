@@ -4,16 +4,17 @@ use std::sync::{
 };
 use std::time::Instant;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use serial_workbench_core::RequestId;
 use specta::Type;
 use tauri::{
-    Manager, WebviewUrl, WebviewWindowBuilder,
+    Emitter, EventTarget, Manager, WebviewUrl, WebviewWindowBuilder,
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
 #[cfg(not(windows))]
 use tauri_plugin_autostart::ManagerExt;
-use tauri_plugin_notification::NotificationExt;
+use tauri_plugin_notification::{ActionPerformed, NotificationExt};
 
 use crate::{
     error::{ErrorCode, NativeError, NativeResult},
@@ -382,10 +383,61 @@ pub(crate) const NOTIFICATION_SOUND: &str = if cfg!(windows) {
     "message-new-instant"
 };
 
+const RULE_ALERT: &str = "ruleAlert";
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RuleAlertActivation {
+    window: String,
+    instance: u64,
+    id: RequestId,
+}
+
+fn clicked_rule_alert(action: &ActionPerformed) -> Option<RuleAlertActivation> {
+    if action.action_id() != "tap" {
+        return None;
+    }
+    let extra = action.notification()?.extra().get(RULE_ALERT)?;
+    let alert: RuleAlertActivation = serde_json::from_value(extra.clone()).ok()?;
+    crate::commands::require_host_window(&alert.window).ok()?;
+    Some(alert)
+}
+
+pub(crate) fn listen_for_rule_alerts(app: &Arc<tauri::AppHandle>) {
+    // 插件持有回调至进程退出，避免回调再强持有应用。
+    let owner = Arc::downgrade(app);
+    if let Err(error) = app.notification().on_action(move |action| {
+        let Some(alert) = clicked_rule_alert(action) else {
+            return;
+        };
+        let Some(handle) = owner.upgrade() else {
+            return;
+        };
+        let app = handle.as_ref().clone();
+        // 与窗口销毁、重建及文档切换串行核对，不能只凭可复用的窗口标签路由。
+        let _ = handle.run_on_main_thread(move || {
+            let Some(window) = app.get_webview_window(&alert.window) else {
+                return;
+            };
+            let bridge = app.state::<crate::host_bridge::DesktopHostBridge>();
+            if bridge.bind_window(&window).ok() == Some(alert.instance) {
+                let _ = app.emit_to(
+                    EventTarget::webview_window(alert.window),
+                    "app://rule-alert-activated",
+                    alert.id.as_str(),
+                );
+            }
+        });
+    }) {
+        log::warn!("Cannot listen for rule notification clicks: {error}");
+    }
+}
+
 pub(crate) fn present_background_rule_alert(
     window: &tauri::WebviewWindow,
     instance: u64,
     message: &str,
+    activation_id: Option<&str>,
 ) -> NativeResult<BackgroundAlertResult> {
     crate::error::bounded_text(message, 768, "Rule alert message")?;
     let app = window.app_handle();
@@ -427,6 +479,17 @@ pub(crate) fn present_background_rule_alert(
         .builder()
         .body(message)
         .sound(NOTIFICATION_SOUND);
+    let notification = match activation_id.and_then(|id| RequestId::try_from(id).ok()) {
+        Some(id) => notification.extra(
+            RULE_ALERT,
+            RuleAlertActivation {
+                window: window.label().to_owned(),
+                instance,
+                id,
+            },
+        ),
+        None => notification,
+    };
     if !app
         .state::<crate::host_bridge::DesktopHostBridge>()
         .bind_window(window)
@@ -446,6 +509,36 @@ pub(crate) fn present_background_rule_alert(
         )
     })?;
     Ok(BackgroundAlertResult::Submitted)
+}
+
+#[test]
+fn rule_alert_click_uses_only_the_original_notification_metadata() {
+    use serde_json::json;
+
+    let click = |action: &str, extra| {
+        let event = serde_json::from_value(json!({
+            "actionId": action,
+            "notification": {"id": 7, "body": "same alarm", "extra": extra},
+        }))
+        .unwrap();
+        clicked_rule_alert(&event)
+    };
+    let id = "00000000-0000-4000-8000-000000000001";
+    let extra = json!({"ruleAlert": {"window": "secondary", "instance": 42, "id": id}});
+    let alert = click("tap", extra.clone()).unwrap();
+    assert_eq!(alert.window, "secondary");
+    assert_eq!(alert.instance, 42);
+    assert_eq!(alert.id.as_str(), id);
+    assert!(click("dismiss", extra).is_none());
+    assert!(click("tap", json!({})).is_none());
+    for invalid in [
+        json!({"window": "plugin", "instance": 42, "id": id}),
+        json!({"window": "main", "id": id}),
+        json!({"window": "main", "instance": 42, "id": "same alarm"}),
+        json!({"window": "main", "instance": 42, "id": id, "task": "other"}),
+    ] {
+        assert!(click("tap", json!({"ruleAlert": invalid})).is_none());
+    }
 }
 
 #[test]

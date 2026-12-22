@@ -40,6 +40,7 @@ type Entry = {
   controller: AbortController;
   pending: boolean;
   alert?: BackgroundAlert;
+  activationId?: string;
   outcome?: Promise<RuleObservation>;
   notification?: RuleObservation;
   matchOrder?: number;
@@ -125,7 +126,11 @@ export function createRuleTaskObservations() {
       return;
     }
     setAlert(entry, "requesting");
-    void presentBackgroundRuleAlert(result.report.message).then(
+    entry.activationId = crypto.randomUUID();
+    void presentBackgroundRuleAlert(
+      result.report.message,
+      entry.activationId,
+    ).then(
       (result) => setAlert(entry, result),
       () => setAlert(entry, "unavailable"),
     );
@@ -145,6 +150,24 @@ export function createRuleTaskObservations() {
       if (enabled === backgroundEnabled) return;
       backgroundEnabled = enabled;
       announceChange();
+    },
+    takeActivation(id: string) {
+      if (!id) return;
+      for (const [key, entry] of entries) {
+        if (entry.activationId !== id) continue;
+        delete entry.activationId;
+        // 点击可能先于提交回执到达，只回看本窗口已核验且仍保留的命中。
+        if (
+          !entry.notification ||
+          (entry.alert !== "submitted" && entry.alert !== "requesting")
+        )
+          return;
+        return {
+          scope: entry.scope,
+          operation: entry.operation,
+          current: () => entries.get(key) === entry,
+        };
+      }
     },
     latestMatch(scope: string, target: Target) {
       // 重新打开面板会调整缓存顺序。按结果通过校验的先后选取，不按最近查看排序。

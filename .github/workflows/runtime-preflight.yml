@@ -78,7 +78,7 @@ jobs:
     name: 运行时预检（${{ matrix.target }}）
     needs: plan
     runs-on: ${{ matrix.platform }}
-    timeout-minutes: ${{ (inputs.suite == 'windows-nsis-switch' || inputs.suite == 'windows-nsis-desktop-update' || inputs.suite == 'windows-nsis-wire-v1') && 75 || (endsWith(inputs.suite, '-offline-installer') || inputs.suite == 'windows-nsis-stage' || (inputs.suite == 'connection-presets' && matrix.target == 'x86_64-apple-darwin')) && 50 || (inputs.suite == 'lan-addresses' || inputs.suite == 'host-signed-t06' || inputs.suite == 'macos-esptool-extension' || (inputs.suite == 'all' && matrix.target == 'x86_64-apple-darwin')) && 45 || 25 }}
+    timeout-minutes: ${{ (inputs.suite == 'windows-nsis-switch' || inputs.suite == 'windows-nsis-desktop-update' || inputs.suite == 'windows-nsis-wire-v1') && 75 || (endsWith(inputs.suite, '-offline-installer') || inputs.suite == 'windows-nsis-stage' || inputs.suite == 'rule-sqlite' || (inputs.suite == 'connection-presets' && matrix.target == 'x86_64-apple-darwin')) && 50 || (inputs.suite == 'lan-addresses' || inputs.suite == 'host-signed-t06' || inputs.suite == 'macos-esptool-extension' || (inputs.suite == 'all' && matrix.target == 'x86_64-apple-darwin')) && 45 || 25 }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
@@ -327,6 +327,21 @@ jobs:
           grep -F 'SQLite journal verified one committed row after permission revocation' "$output/host.log"
           pnpm test:browser e2e/browser/rule-trigger.spec.ts \
             --workers=1 --retries=0 --reporter=list --output="$output/browser" 2>&1 | tee "$output/browser.log"
+      - name: 验证规则提醒点击与原窗口归属
+        if: inputs.suite == 'rule-sqlite'
+        shell: bash
+        env:
+          CARGO_TERM_COLOR: never
+        run: |
+          set -euo pipefail
+          output=artifacts/runtime-preflight/rule-sqlite
+          pnpm test src/features/workbench/rule-task-observations.test.ts src/lib/system-bridge.test.ts 2>&1 | tee "$output/observations.log"
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            bash scripts/ci-linux-deps.sh rust
+          fi
+          pnpm build
+          cargo test --locked -p serial-workbench --lib desktop::rule_alert_click_uses_only_the_original_notification_metadata -- --exact 2>&1 | tee "$output/rule-alert.log"
+          grep -F 'test result: ok. 1 passed; 0 failed' "$output/rule-alert.log"
       - name: 验证固件符号、ESP 回执与桌面解码
         if: inputs.suite == 'firmware-symbols'
         shell: bash

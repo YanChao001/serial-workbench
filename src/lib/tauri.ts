@@ -871,8 +871,11 @@ export type BackgroundAlertResult =
   import("./generated/bindings").BackgroundAlertResult;
 export function presentBackgroundRuleAlert(
   message: string,
+  activationId: string | null = null,
 ): Promise<BackgroundAlertResult> {
-  return callNative((commands) => commands.presentBackgroundRuleAlert(message));
+  return callNative((commands) =>
+    commands.presentBackgroundRuleAlert(message, activationId),
+  );
 }
 
 export function getAutostartEnabled(): Promise<boolean> {
@@ -1058,15 +1061,18 @@ export async function sendSystemNotification(
   if (granted) notification.sendNotification({ title, body, sound });
   return granted;
 }
-export async function onSystemNotification(
-  handler: () => void,
-): Promise<() => void> {
-  if (!isTauri()) return () => {};
-  const notification = await import("@tauri-apps/plugin-notification");
-  const listener = await notification.onAction(handler);
-  return () => {
-    void listener.unregister();
-  };
+export function onRuleAlertActivated(handler: (id: string) => void) {
+  return onNativeEvent<unknown>("app://rule-alert-activated", (id) => {
+    if (typeof id === "string" && id) handler(id);
+  });
+}
+
+export async function showRuleAlertWindow() {
+  requireDesktop();
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  const current = getCurrentWindow();
+  await current.show();
+  await current.setFocus();
 }
 
 async function callHost<T>(

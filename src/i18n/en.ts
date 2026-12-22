@@ -3329,6 +3329,8 @@ export const en = {
   "ruleTrigger.backgroundAlert.permissionRequired":
     "This alert lacked notification permission. Send a test notification to check permission without sharing device data.",
   "ruleTrigger.backgroundAlert.skipped": "Tray alert skipped.",
+  "ruleTrigger.returnBlocked":
+    "Could not open the match. Finish editing or close the dialog, then check the rule results.",
   "ruleTrigger.backgroundAlert.unavailable": "System notification unavailable.",
   "ruleTrigger.revealSource": "Show matched bytes in HEX",
   "ruleTrigger.sourceUnavailable":

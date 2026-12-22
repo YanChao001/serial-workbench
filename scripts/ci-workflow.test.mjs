@@ -1845,6 +1845,16 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
     /pnpm test:browser e2e\/browser\/rule-trigger\.spec\.ts [\\]\s+--workers=1 --retries=0 --reporter=list/,
   );
   assert.doesNotMatch(rules, /pnpm build/);
+  const clicks = runtime
+    .split(/^ {6}- name: /m)
+    .find((step) => step.startsWith("验证规则提醒点击与原窗口归属"));
+  assert.ok(clicks?.includes("if: inputs.suite == 'rule-sqlite'"));
+  assert.ok(clicks.includes("rule-task-observations.test.ts"));
+  assert.match(
+    clicks,
+    /ci-linux-deps\.sh rust[^]*pnpm build[^]*cargo test --locked -p serial-workbench --lib desktop::rule_alert_click_uses_only_the_original_notification_metadata -- --exact/,
+  );
+  assert.ok(clicks.includes("test result: ok. 1 passed; 0 failed"));
   assert.ok(
     runtime.includes("            artifacts/runtime-preflight/rule-sqlite/"),
   );

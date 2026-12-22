@@ -10,6 +10,10 @@ import type { SessionTab } from "./session-tabs";
 type Host = Pick<HostContextValue, "connection" | "state">;
 type Visit = {
   request: SessionWindowRequest;
+  rule?: {
+    operationId: string;
+    current: (connection: Host["connection"]) => boolean;
+  };
   finish: (accepted: boolean) => void;
 };
 export const SessionWindowContext = createContext<Visit | null | undefined>(
@@ -73,27 +77,32 @@ export function useSessionWindow(
   show: (s: SessionSnapshot) => void,
   ready: boolean,
   blocked: boolean,
+  openRule: (trigger: HTMLElement, operationId: string) => void,
 ) {
   const visit = useContext(SessionWindowContext);
   const { t } = useI18n();
   const attempted = useRef<string | null>(null);
   useEffect(() => {
     if (!visit || !ready) return;
-    const { request, finish } = visit;
+    const { request, finish, rule } = visit;
     const session = resolveWindowTarget(host, request);
     if (!session || session === "missing" || blocked || sessionWindowBlocked())
+      return finish(false);
+    if (rule && (session.readOnly || !rule.current(host.connection)))
       return finish(false);
     if (!selected?.captureRef && selected?.sessionId === session.sessionId) {
       // 切换会话后，原焦点可能仍在操作新会话的关闭按钮上。
       const tab = selectedTabId && document.getElementById(selectedTabId);
       if (!tab) return finish(false);
       tab.focus();
-      return finish(document.activeElement === tab);
+      if (document.activeElement !== tab) return finish(false);
+      if (rule) openRule(tab, rule.operationId);
+      return finish(true);
     }
     if (attempted.current === request.requestId) return finish(false);
     attempted.current = request.requestId;
     show(session);
-  }, [visit, ready, blocked, host, selected, selectedTabId, show]);
+  }, [visit, ready, blocked, host, selected, selectedTabId, show, openRule]);
 
   const { connection } = host;
   if (

@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { onSystemNotification, sendSystemNotification } from "./tauri";
+import { sendSystemNotification } from "./tauri";
 const plugins = vi.hoisted(() => ({
   isPermissionGranted: vi.fn<() => Promise<boolean>>(),
   requestPermission: vi.fn<() => Promise<NotificationPermission>>(),
   sendNotification: vi.fn(),
-  onAction: vi.fn(),
 }));
 vi.mock("@tauri-apps/plugin-notification", () => plugins);
 function desktop() {
@@ -81,7 +80,7 @@ describe("notification permission and subscriptions", () => {
     },
   );
 
-  it("uses an existing grant without another prompt and returns subscription cleanup", async () => {
+  it("uses an existing grant without another prompt", async () => {
     desktop();
     plugins.isPermissionGranted.mockResolvedValue(true);
     await expect(
@@ -89,13 +88,6 @@ describe("notification permission and subscriptions", () => {
     ).resolves.toBe(true);
     expect(plugins.requestPermission).not.toHaveBeenCalled();
     expect(plugins.sendNotification).toHaveBeenCalledOnce();
-    const unregister = vi.fn().mockResolvedValue(undefined);
-    plugins.onAction.mockResolvedValue({ unregister });
-    const handler = vi.fn();
-    const dispose = await onSystemNotification(handler);
-    expect(plugins.onAction).toHaveBeenCalledWith(handler);
-    dispose();
-    expect(unregister).toHaveBeenCalledOnce();
   });
 
   it("rejects browser notifications before touching a native plugin", async () => {

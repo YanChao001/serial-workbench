@@ -240,6 +240,7 @@ pub fn get_desktop_status(app: tauri::AppHandle) -> NativeResult<DesktopStatus> 
 pub async fn present_background_rule_alert(
     window: tauri::WebviewWindow,
     message: String,
+    activation_id: Option<String>,
 ) -> NativeResult<desktop::BackgroundAlertResult> {
     require_host_window(window.label())?;
     let instance = window
@@ -249,7 +250,15 @@ pub async fn present_background_rule_alert(
         .map_err(|_| {
             NativeError::new(ErrorCode::WindowError, "Rule window is no longer current")
         })?;
-    blocking::run(move || desktop::present_background_rule_alert(&window, instance, &message)).await
+    blocking::run(move || {
+        desktop::present_background_rule_alert(
+            &window,
+            instance,
+            &message,
+            activation_id.as_deref(),
+        )
+    })
+    .await
 }
 
 #[tauri::command]

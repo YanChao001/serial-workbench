@@ -3051,6 +3051,8 @@ export const zhCN = {
   "ruleTrigger.backgroundAlert.permissionRequired":
     "本次提醒未获通知权限。可发送测试通知检查权限，测试不含设备数据。",
   "ruleTrigger.backgroundAlert.skipped": "已跳过托盘提醒。",
+  "ruleTrigger.returnBlocked":
+    "未能打开命中结果。请先完成编辑或关闭对话框，再查看规则结果。",
   "ruleTrigger.backgroundAlert.unavailable": "系统通知不可用。",
   "ruleTrigger.revealSource": "定位命中字节",
   "ruleTrigger.sourceUnavailable":

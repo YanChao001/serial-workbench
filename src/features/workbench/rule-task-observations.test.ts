@@ -1,5 +1,6 @@
 import type { Operation } from "@serial-workbench/contracts";
 import { afterEach, expect, it, vi } from "vitest";
+import * as desktop from "@/lib/tauri";
 import * as notifications from "@/lib/notifications";
 import * as rules from "./rule-trigger-model";
 import {
@@ -20,6 +21,51 @@ function runningRule(): Operation {
     target: { ...operation().target, sessionId: "session", sessionEpoch: "1" },
   };
 }
+
+it("returns to the exact alert once even for identical messages, ignores skipped and evicted observations", async () => {
+  const observations = createRuleTaskObservations();
+  observations.setBackgroundEnabled(true);
+  const task = runningRule();
+  const access: RuleTaskAccess = {
+    scope: "source",
+    target: task.target,
+    waitForOperation: vi.fn(async (op: Operation): Promise<Operation> => ({
+      ...op,
+      state: "succeeded",
+    })),
+    readFile: vi.fn(),
+  };
+  vi.spyOn(rules, "readRuleResult").mockResolvedValue({
+    outcome: "notification",
+    message: "Same message",
+    source: { byteStart: "2", byteEnd: "8", eventStart: "44", eventEnd: "45" },
+  });
+  vi.spyOn(notifications, "notifyMessage").mockReturnValue("toast");
+  const alert = vi
+    .spyOn(desktop, "presentBackgroundRuleAlert")
+    .mockResolvedValueOnce("submitted")
+    .mockResolvedValueOnce("submitted")
+    .mockResolvedValueOnce("permissionRequired");
+  for (const operationId of ["first", "second", "skipped"])
+    await observations.observe(access, { ...task, operationId }, true);
+  await Promise.resolve();
+  const [first, second, skipped] = alert.mock.calls.map(([, id]) => id!);
+  expect(alert).toHaveBeenCalledTimes(3);
+  expect(new Set([first, second, skipped]).size).toBe(3);
+  expect(observations.takeActivation("Same message")).toBeUndefined();
+  expect(observations.takeActivation(skipped!)).toBeUndefined();
+  const match = observations.takeActivation(first!);
+  expect(match?.operation.operationId).toBe("first");
+  expect(match?.scope).toBe("source");
+  expect(match?.current()).toBe(true);
+  expect(observations.takeActivation(first!)).toBeUndefined();
+  for (let i = 0; i < 64; i++)
+    await observations.observe(access, { ...task, operationId: "new-" + i });
+  expect(match?.current()).toBe(false);
+  expect(observations.takeActivation(second!)).toBeUndefined();
+  expect(alert).toHaveBeenCalledTimes(3);
+  observations.dispose();
+});
 
 it("keeps verified matches in their original session, bounded by the existing observation cache", async () => {
   const observations = createRuleTaskObservations();
