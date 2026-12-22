@@ -142,6 +142,7 @@ on:
           - linux-terminal
           - windows-virtual
           - linux-virtual
+          - macos-virtual
         required: true
       native_preflight_chart:
         description: 原生预检只运行签名图表和实际窗口场景
@@ -1188,7 +1189,7 @@ jobs:
       conflicting_preflight: ${{ inputs.native_preflight }}
 
   native-preflight:
-    if: inputs.native_preflight && !inputs.runtime_preflight && !inputs.paired_workbench && inputs.native_preflight_target != 'macos-input' && inputs.native_preflight_target != 'wayland-global-send' && inputs.native_preflight_target != 'linux-terminal' && inputs.native_preflight_target != 'windows-virtual' && inputs.native_preflight_target != 'linux-virtual'
+    if: inputs.native_preflight && !inputs.runtime_preflight && !inputs.paired_workbench && inputs.native_preflight_target != 'macos-input' && inputs.native_preflight_target != 'wayland-global-send' && inputs.native_preflight_target != 'linux-terminal' && inputs.native_preflight_target != 'windows-virtual' && inputs.native_preflight_target != 'linux-virtual' && inputs.native_preflight_target != 'macos-virtual'
     name: 原生桌面预检（${{ matrix.target }}）
     strategy:
       fail-fast: false
@@ -1214,9 +1215,13 @@ jobs:
       session_crash: ${{ inputs.desktop_e2e && (inputs.native_preflight_target == 'x86_64-unknown-linux-gnu' || (!inputs.native_preflight_chart && contains(fromJSON('["aarch64-apple-darwin","x86_64-apple-darwin","macos","windows-and-macos"]'), inputs.native_preflight_target)) || (inputs.native_preflight_target == 'x86_64-pc-windows-msvc' && inputs.device_tls_e2e)) }}
 
   virtual-desktop-preflight:
-    if: inputs.native_preflight && !inputs.runtime_preflight && !inputs.paired_workbench && (inputs.native_preflight_target == 'windows-virtual' || inputs.native_preflight_target == 'linux-virtual')
+    if: inputs.native_preflight && !inputs.runtime_preflight && !inputs.paired_workbench && (inputs.native_preflight_target == 'windows-virtual' || inputs.native_preflight_target == 'linux-virtual' || inputs.native_preflight_target == 'macos-virtual')
     name: 虚拟设备与原生窗口（${{ inputs.native_preflight_target }}）
-    runs-on: ${{ inputs.native_preflight_target == 'linux-virtual' && 'ubuntu-24.04' || 'windows-2022' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON(inputs.native_preflight_target == 'macos-virtual' && '["macos-15","macos-15-intel"]' || inputs.native_preflight_target == 'linux-virtual' && '["ubuntu-24.04"]' || '["windows-2022"]') }}
+    runs-on: ${{ matrix.platform }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1260,15 +1265,29 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: . -> src-tauri/target/e2e
-          key: ${{ runner.os == 'Linux' && 'e2e-virtual-x86_64-unknown-linux-gnu' || 'e2e-x86_64-pc-windows-msvc' }}
+          key: ${{ runner.os == 'macOS' && format('e2e-virtual-{0}', matrix.platform) || runner.os == 'Linux' && 'e2e-virtual-x86_64-unknown-linux-gnu' || 'e2e-x86_64-pc-windows-msvc' }}
           # 保留已成功编译的依赖缓存，桌面断言失败后仍可复用。
           cache-on-failure: true
 
       - name: 构建仅使用虚拟设备的桌面应用
         run: pnpm e2e:build --virtual-only
-      - name: 验证空系统端口目录、跨窗焦点与重启恢复
-        if: runner.os == 'Windows'
+      - name: 验证空系统端口目录和主窗口恢复
+        if: runner.os == 'Windows' || runner.os == 'macOS'
         run: pnpm test:e2e --interactive --skip-build --virtual-only
+      - name: 核对 macOS 可见与隐藏状态下的系统重开事件
+        if: runner.os == 'macOS'
+        run: |
+          node -e '
+            const assert = require("node:assert/strict");
+            const dir = "./artifacts/e2e/macos-restore/";
+            const r = require(dir + "restore.json");
+            assert.equal(r.candidate, process.env.GITHUB_SHA);
+            assert.equal(r.arch, process.arch);
+            assert.ok(r.pid > 0 && r.main && r.sessionId);
+            assert.equal(r.writes, 0);
+            assert.match(require("node:fs").readFileSync(dir + "native.log", "utf8"),
+              /macOS Reopen visible=true[\s\S]*macOS Reopen visible=false/);
+          '
       - name: 核对 Windows 托盘和再次启动恢复同一窗口
         if: runner.os == 'Windows'
         shell: bash
@@ -1350,7 +1369,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ inputs.native_preflight_target }}-desktop
+          name: ${{ inputs.native_preflight_target }}-desktop${{ runner.os == 'macOS' && format('-{0}', matrix.platform) || '' }}
           path: |
             src-tauri/target/e2e/build.json
             artifacts/e2e
@@ -1606,7 +1625,7 @@ jobs:
         env:
           NATIVE_PREFLIGHT_RESULT: >-
             ${{ inputs.native_preflight_target == 'linux-desktop' && format('{0},{1}', needs.native-preflight.result, needs.wayland-global-send-preflight.result)
-            || (inputs.native_preflight_target == 'windows-virtual' || inputs.native_preflight_target == 'linux-virtual') && needs.virtual-desktop-preflight.result
+            || (inputs.native_preflight_target == 'windows-virtual' || inputs.native_preflight_target == 'linux-virtual' || inputs.native_preflight_target == 'macos-virtual') && needs.virtual-desktop-preflight.result
             || inputs.native_preflight_target == 'macos-input' && needs.macos-input-preflight.result
             || inputs.native_preflight_target == 'wayland-global-send' && needs.wayland-global-send-preflight.result
             || inputs.native_preflight_target == 'linux-terminal' && needs.browser-smoke.result

@@ -39,6 +39,7 @@ if (
     "fresh",
     "persisted",
     "centered",
+    "macos-restore",
     "atspi-focus",
     "fcitx",
     "previews",

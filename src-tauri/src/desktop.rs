@@ -162,6 +162,9 @@ pub fn show_main(app: &tauri::AppHandle) -> NativeResult<()> {
         if !state.main_ready.load(Ordering::Acquire) {
             return Ok(());
         }
+        let _lifecycle = app
+            .state::<crate::lifecycle::LifecycleState>()
+            .begin_window_creation()?;
         window
             .unminimize()
             .and_then(|()| window.show())

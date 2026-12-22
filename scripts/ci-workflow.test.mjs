@@ -77,11 +77,11 @@ test("Unix PTY preflight runs without pickers, recording fixtures or signed refe
     assert.ok(receipt.includes(token), token);
 });
 
-test("Windows and Linux virtual desktops share an isolated build and report their own result", () => {
+test("Windows, Linux and macOS virtual desktops share an isolated build and report their own result", () => {
   const desktop = job("virtual-desktop-preflight");
   const selection =
-    "(inputs.native_preflight_target == 'windows-virtual' || inputs.native_preflight_target == 'linux-virtual')";
-  for (const target of ["windows-virtual", "linux-virtual"]) {
+    "(inputs.native_preflight_target == 'windows-virtual' || inputs.native_preflight_target == 'linux-virtual' || inputs.native_preflight_target == 'macos-virtual')";
+  for (const target of ["windows-virtual", "linux-virtual", "macos-virtual"]) {
     assert.ok(
       job("native-preflight").includes(
         "inputs.native_preflight_target != '" + target + "'",
@@ -101,7 +101,7 @@ test("Windows and Linux virtual desktops share an isolated build and report thei
   );
   assert.ok(
     desktop.includes(
-      "runs-on: ${{ inputs.native_preflight_target == 'linux-virtual' && 'ubuntu-24.04' || 'windows-2022' }}",
+      "platform: ${{ fromJSON(inputs.native_preflight_target == 'macos-virtual' && '[\"macos-15\",\"macos-15-intel\"]' || inputs.native_preflight_target == 'linux-virtual' && '[\"ubuntu-24.04\"]' || '[\"windows-2022\"]') }}",
     ),
   );
   assert.match(
@@ -110,7 +110,7 @@ test("Windows and Linux virtual desktops share an isolated build and report thei
   );
   assert.match(
     desktop,
-    /if: runner\.os == 'Windows'\n +run: pnpm test:e2e --interactive --skip-build --virtual-only/,
+    /if: runner\.os == 'Windows' \|\| runner\.os == 'macOS'\n +run: pnpm test:e2e --interactive --skip-build --virtual-only/,
   );
   assert.deepEqual(desktop.match(/pnpm (?:e2e:build|test:e2e).*/g), [
     "pnpm e2e:build --virtual-only",
@@ -121,7 +121,9 @@ test("Windows and Linux virtual desktops share an isolated build and report thei
     /sign_reference|plugin-sdk:fixture|ci-windows-usb|secrets\.|SWB_E2E_X11_GLOBAL_SEND/,
   );
   assert.ok(
-    desktop.includes("name: ${{ inputs.native_preflight_target }}-desktop"),
+    desktop.includes(
+      "name: ${{ inputs.native_preflight_target }}-desktop${{ runner.os == 'macOS' && format('-{0}', matrix.platform) || '' }}",
+    ),
   );
   assert.match(
     desktop,
@@ -1030,6 +1032,7 @@ test("preflight shares the full native runner and retains successful source rece
       "linux-terminal",
       "windows-virtual",
       "linux-virtual",
+      "macos-virtual",
     ].sort(),
   );
   assert.match(preflight, /fail-fast: false/);

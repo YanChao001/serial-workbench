@@ -272,7 +272,12 @@ test("E2E builds desktop and adjacent entrypoints in one locked Cargo selection"
     ],
   );
   const options = { virtualOnly: true, withNodeRuntime: true };
-  for (const platform of [target, "x86_64-unknown-linux-gnu"]) {
+  for (const platform of [
+    target,
+    "x86_64-unknown-linux-gnu",
+    "x86_64-apple-darwin",
+    "aarch64-apple-darwin",
+  ]) {
     const isolated = e2eBuild.e2eBuildArgs(platform, "desktop-app", options);
     assert.equal(
       isolated[isolated.indexOf("--features") + 1],
@@ -297,10 +302,6 @@ test("E2E builds desktop and adjacent entrypoints in one locked Cargo selection"
       /Virtual-only/,
     );
   for (const macTarget of ["aarch64-apple-darwin", "x86_64-apple-darwin"]) {
-    assert.throws(
-      () => e2eBuild.e2eBuildArgs(macTarget, "desktop-app", options),
-      /Virtual-only/,
-    );
     const args = e2eBuild.e2eBuildArgs(macTarget, "desktop-app");
     assert.equal(
       args[args.indexOf("--features") + 1],

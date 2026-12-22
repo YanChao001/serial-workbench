@@ -28,14 +28,12 @@ import {
   stageNodeRuntime,
 } from "../scripts/node-runtime-layout.mjs";
 
+import { virtualTargets } from "./run-options.mjs";
+
 const require = createRequire(import.meta.url);
 export const root = resolve(import.meta.dirname, "..");
 const targetDirectory = join(root, "src-tauri", "target", "e2e");
 const receiptPath = join(targetDirectory, "build.json");
-export const virtualTargets = {
-  win32: "x86_64-pc-windows-msvc",
-  linux: "x86_64-unknown-linux-gnu",
-};
 const REFERENCE_TOOLS = [
   "sign_reference_terminal",
   "terminal_capture_check",
@@ -180,12 +178,12 @@ export function e2eBuildArgs(
       firmwareFixture)
   )
     throw new Error(
-      "Virtual-only E2E requires a Windows or Linux x64 Node runtime without firmware fixtures.",
+      "Virtual-only E2E requires a supported desktop Node runtime without firmware fixtures.",
     );
   const features = ["e2e"];
   if (firmwareFixture) features.push("serial-workbench-host/firmware-e2e");
   if (virtualOnly) features.push("serial-workbench-host/virtual-e2e");
-  if (target.endsWith("-apple-darwin"))
+  if (!virtualOnly && target.endsWith("-apple-darwin"))
     features.push("serial-workbench-host/marketplace-e2e");
   return [
     "build",
