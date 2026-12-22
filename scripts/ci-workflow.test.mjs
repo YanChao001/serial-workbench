@@ -157,6 +157,8 @@ test("Linux virtual desktop checks Orca speech, notification recovery and explic
     "exec bash e2e/linux-fcitx.sh",
   ])
     assert.ok(linux.includes(field), field);
+  assert.equal(linux.match(/' \|\| status=\$\?/g)?.length, 2);
+  assert.ok(linux.includes('if ((status)); then exit "$status"; fi'));
   const code = linux.match(/node -e '([^']+)'/)?.[1];
   assert.ok(code);
   const parent = resolve(root, ".cache", "ci-workflow");
