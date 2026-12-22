@@ -7,7 +7,7 @@ set -euo pipefail
 # Orca 的诊断文件通常按块缓冲。用终端逐行读取，避免上一按键的输出延迟到下一次检查。
 SWB_E2E_ORCA_LOG=$(mktemp "$RUNNER_TEMP/orca.XXXXXXXX")
 export SWB_E2E_ORCA_LOG
-script -qefc 'exec orca --debug-file=/dev/tty' /dev/null >"$SWB_E2E_ORCA_LOG" 2>&1 &
+script -qefc 'echo $ > "$SWB_E2E_ORCA_LOG.pid"; exec orca --debug-file=/dev/tty' /dev/null >"$SWB_E2E_ORCA_LOG" 2>&1 &
 reader=$!
 input_method=
 cleanup() {
@@ -17,7 +17,7 @@ cleanup() {
   fi
   kill "$reader" 2>/dev/null || true
   wait "$reader" || true
-  rm -f -- "$SWB_E2E_ORCA_LOG"
+  rm -f -- "$SWB_E2E_ORCA_LOG" "$SWB_E2E_ORCA_LOG.pid"
 }
 trap cleanup EXIT
 

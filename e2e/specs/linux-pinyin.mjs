@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { $, browser } from "@wdio/globals";
@@ -92,6 +92,19 @@ export async function checkPinyin(read) {
   assert.equal(env.GTK_IM_MODULE, "ibus");
   assert.equal(env.GDK_BACKEND, "x11");
   assert.ok(env.DBUS_SESSION_BUS_ADDRESS && env.DISPLAY);
+  // 双语读屏已结束。释放读屏器的单字母导航按键，保留同一窗口与 Echo 会话。
+  const pid = Number(readFileSync(env.SWB_E2E_ORCA_LOG + ".pid", "utf8"));
+  assert.ok(Number.isSafeInteger(pid) && pid > 1);
+  const proc = "/proc/" + pid;
+  const args = readFileSync(proc + "/cmdline", "utf8").split("\0");
+  assert.ok(
+    args.includes("/usr/bin/orca") && args.includes("--debug-file=/dev/tty"),
+    JSON.stringify(args),
+  );
+  process.kill(pid, "SIGTERM");
+  await browser.waitUntil(() => !existsSync(proc), {
+    timeoutMsg: "The test screen reader did not release the keyboard",
+  });
   const prefix = "UNSENT";
   await focusMainWindow();
   assert.equal(await draft().getValue(), prefix);
