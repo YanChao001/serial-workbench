@@ -1,35 +1,10 @@
 import assert from "node:assert/strict";
 
-export const focusPath = [
-  {
-    action: "ZoomDevice",
-    selector: ".workbench-device-select",
-    role: "ControlType.ComboBox",
-    en: "Choose device",
-    "zh-CN": "选择设备",
-  },
-  {
-    action: "ZoomReceive",
-    selector: '[data-panel-id="terminal"] [role="log"]:not([hidden])',
-    role: "ControlType.Group",
-    en: "Receive",
-    "zh-CN": "接收",
-  },
-  {
-    action: "ZoomSearch",
-    selector: "input.workbench-search",
-    role: "ControlType.Edit",
-    en: "Search bytes",
-    "zh-CN": "查找字节",
-  },
-  {
-    action: "ZoomDraft",
-    selector: "textarea.workbench-draft",
-    role: "ControlType.Edit",
-    en: "Send draft",
-    "zh-CN": "发送草稿",
-  },
-];
+import { focusPath as controls } from "./workbench-focus.mjs";
+export const focusPath = controls.map((step) => ({
+  ...step,
+  action: "Zoom" + step.action,
+}));
 
 export function verifyWindowsFocus(receipt, candidate, owner) {
   assert.equal(receipt.candidate, candidate);
