@@ -48,6 +48,7 @@ type UpdateNotesFixture = {
   failSnapshotReads: number;
   checkCalls: number;
   holdCheck?: boolean;
+  missCheckFailure?: boolean;
   finishCheck?: () => void;
   finishSettingsSave?: (ok: boolean) => void;
   installCalls: number;
@@ -316,6 +317,7 @@ async function seedUpdateFixture(
       }
       let nextSubscription = 1;
       const callbacks = new Map<number, (value: unknown) => void>();
+      const initialUpdate = updateSnapshot.status;
       let nextCallback = 1;
       const fixture: UpdateNotesFixture = {
         openedUrls: [],
@@ -552,6 +554,46 @@ async function seedUpdateFixture(
                 return updateSnapshot;
               case "check_for_update":
                 fixture.checkCalls++;
+                if (fixture.missCheckFailure) {
+                  const operationId = updateSnapshot.operationId + 1;
+                  updateSnapshot = {
+                    operationId,
+                    stage: "checking",
+                    status: null,
+                    error: null,
+                    downloaded: null,
+                    total: null,
+                  };
+                  emit("app://update-progress", updateSnapshot);
+                  if (fixture.checkCalls === 1) {
+                    const error = {
+                      code: "UPDATE_CHECK_TIMEOUT",
+                      message: "timeout",
+                      retryable: true,
+                    } as const;
+                    updateSnapshot = {
+                      ...updateSnapshot,
+                      stage: "failed",
+                      error,
+                    };
+                    throw error;
+                  }
+                  if (!initialUpdate)
+                    throw new Error("Expected a prior update");
+                  const result = {
+                    ...initialUpdate,
+                    operationId,
+                    available: false,
+                    version: null,
+                    body: null,
+                  };
+                  fixture.updateProgress({
+                    ...updateSnapshot,
+                    stage: "checked",
+                    status: result,
+                  });
+                  return result;
+                }
                 if (fixture.holdCheck) {
                   await new Promise<void>((resolve) => {
                     fixture.finishCheck = resolve;
@@ -1052,6 +1094,54 @@ for (const fixture of [
     ).toEqual([]);
   });
 }
+
+test("failed checks recover without repeating the network call or restoring stale install actions", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 400, height: 510 });
+  await seedUpdateFixture(page, { body: "Changes", language: "zh" });
+  await page.goto("./#/settings?section=updates");
+  await expectNativeFixtureReady(page);
+  const updates = page.locator("#settings-updates");
+  const status = updates.getByRole("status");
+  const actions = updates.getByTestId("updates-actions");
+  const install = actions.getByRole("button", {
+    name: zhCN["updates.install"],
+  });
+  await expect(install).toBeEnabled();
+  const reads = await page.evaluate(() => {
+    const fixture = window.updateNotesFixture;
+    fixture.missCheckFailure = true;
+    return fixture.updateSnapshotReads;
+  });
+  await actions
+    .getByRole("button", { name: zhCN["updates.check"] })
+    .press("Enter");
+  await expect(status).toHaveText(zhCN["updates.checkTimeout"]);
+  await expect(status).toBeFocused();
+  await expect(install).toHaveCount(0);
+  const retry = actions.getByRole("button", { name: zhCN["common.retry"] });
+  await expect(retry).toBeEnabled();
+  await updates.screenshot({ path: info.outputPath("update-check-retry.png") });
+  const counts = () =>
+    page.evaluate(() => {
+      const { checkCalls, updateSnapshotReads, installCalls, relaunchCalls } =
+        window.updateNotesFixture;
+      return { checkCalls, updateSnapshotReads, installCalls, relaunchCalls };
+    });
+  const expected = {
+    checkCalls: 1,
+    updateSnapshotReads: reads + 1,
+    installCalls: 0,
+    relaunchCalls: 0,
+  };
+  expect(await counts()).toEqual(expected);
+  await retry.press("Enter");
+  await expect(status).toHaveText(zhCN["updates.latest"]);
+  await expect(status).toBeFocused();
+  expect(await counts()).toEqual({ ...expected, checkCalls: 2 });
+  await expect(install).toHaveCount(0);
+});
 
 test("refreshing a stalled update reads only local progress after a lost broadcast and failed snapshots", async ({
   page,

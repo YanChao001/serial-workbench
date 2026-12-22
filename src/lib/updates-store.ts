@@ -158,17 +158,23 @@ export function createUpdatesStore(backend: Backend) {
         error: null,
       });
     } catch (error) {
-      // 已收到新操作的广播时，只接受该操作的终态更新
-      if (owner === latestCommand && state.operationId === operationId)
+      if (owner !== latestCommand) return;
+      const current = getSnapshot();
+      if (current.operationId === operationId) {
         update({ phase: "error", status: null, error });
+      } else if (current.phase === "checking") {
+        // 检查失败的回执不含操作编号。漏收终态时只从本机恢复，不能把本窗错误归给别窗。
+        await recoverOperation(operationId, owner);
+      }
     }
   }
 
-  // 原生安装分配新编号，Windows 交接成功也会正常返回，但此时尚未安装完成。
-  async function recoverInstall(confirmedId: number) {
-    if (state.operationId !== confirmedId && !running(state.phase)) return;
+  // 原生检查和安装各自分配新编号。上次结果不能恢复本次安装确认。
+  async function recoverOperation(previousId: number, owner: number) {
+    if (state.operationId !== previousId && !running(state.phase)) return;
     const latest = await backend.snapshot().catch(() => null);
-    if (latest && latest.operationId > confirmedId) accept(latest);
+    if (owner === latestCommand && latest && latest.operationId > previousId)
+      accept(latest);
   }
 
   async function installUpdate(operationId: number) {
@@ -188,8 +194,9 @@ export function createUpdatesStore(backend: Backend) {
       failure = error;
     }
     if (owner !== latestCommand) return;
-    await recoverInstall(operationId);
-    if (state.operationId !== operationId) return;
+    // Windows 协调程序接手后命令也会成功返回，只有快照或广播能确认安装终态。
+    await recoverOperation(operationId, owner);
+    if (owner !== latestCommand || state.operationId !== operationId) return;
     // 未读回取消后的新编号时不能继续使用上次安装确认。
     const cancelled = isRecord(failure) && failure.code === "USER_CANCELLED";
     update({

@@ -82,6 +82,101 @@ describe("multi-window updater state", () => {
     expect(env.backend.install).not.toHaveBeenCalled();
   });
 
+  it("recovers a missed check failure from the native snapshot and retries only on request", async () => {
+    const env = setup();
+    await env.store.attachUpdateEvents();
+    await env.store.checkUpdates();
+    const check = deferred<UpdateStatus>();
+    env.backend.check.mockReturnValueOnce(check.promise);
+    const pending = env.store.checkUpdates();
+    env.send(progress(2, "checking"));
+    const error = {
+      code: "UPDATE_CHECK_TIMEOUT",
+      message: "timeout",
+      retryable: true,
+    } as const;
+    env.backend.snapshot.mockResolvedValueOnce(
+      progress(2, "failed", { error }),
+    );
+    check.reject(new Error("reply lost"));
+    await pending;
+    expect(env.store.getSnapshot()).toMatchObject({
+      operationId: 2,
+      phase: "error",
+      status: null,
+      error,
+    });
+    expect(env.backend.snapshot).toHaveBeenCalledTimes(2);
+    expect(env.backend.check).toHaveBeenCalledTimes(2);
+    await env.store.installUpdate(1);
+    expect(env.backend.install).not.toHaveBeenCalled();
+    env.backend.check.mockResolvedValueOnce(status(3, false));
+    await env.store.checkUpdates();
+    expect(env.store.getSnapshot()).toMatchObject({
+      operationId: 3,
+      phase: "ready",
+      status: status(3, false),
+    });
+  });
+
+  it("keeps the active operation refreshable when a check reply and automatic readback fail", async () => {
+    const env = setup();
+    await env.store.attachUpdateEvents();
+    const check = deferred<UpdateStatus>();
+    env.backend.check.mockReturnValueOnce(check.promise);
+    const pending = env.store.checkUpdates();
+    env.send(progress(2, "checking"));
+    env.backend.snapshot.mockRejectedValueOnce(
+      new Error("snapshot unavailable"),
+    );
+    check.reject({ code: "UPDATE_BUSY" });
+    await pending;
+    expect(env.backend.snapshot).toHaveBeenCalledTimes(2);
+    expect(env.store.getSnapshot()).toMatchObject({
+      phase: "checking",
+      operationId: 2,
+      error: null,
+    });
+    env.backend.snapshot.mockResolvedValueOnce(
+      progress(2, "checked", { status: status(2) }),
+    );
+    expect(await env.store.refreshUpdateStatus()).toBe(true);
+    expect(env.store.getSnapshot()).toMatchObject({
+      phase: "ready",
+      status: status(2),
+    });
+    expect(env.backend.check).toHaveBeenCalledOnce();
+  });
+
+  it("ignores a late check readback after the user has started a new check", async () => {
+    const env = setup();
+    await env.store.attachUpdateEvents();
+    const read = deferred<UpdateProgress | null>();
+    const next = deferred<UpdateStatus>();
+    env.backend.check
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockReturnValueOnce(next.promise);
+    env.backend.snapshot.mockReturnValueOnce(read.promise);
+    const pending = env.store.checkUpdates();
+    env.send(progress(1, "checking"));
+    await Promise.resolve();
+    expect(env.backend.snapshot).toHaveBeenCalledTimes(2);
+    env.send(progress(1, "failed"));
+    const retry = env.store.checkUpdates();
+    read.resolve(progress(1, "failed"));
+    await pending;
+    expect(env.store.getSnapshot()).toMatchObject({
+      phase: "checking",
+      error: null,
+    });
+    next.resolve(status(2));
+    await retry;
+    expect(env.store.getSnapshot()).toMatchObject({
+      phase: "ready",
+      status: status(2),
+    });
+  });
+
   it("requires a newer snapshot before the first install broadcast and keeps its cancellation", async () => {
     const env = setup();
     await env.store.checkUpdates();
