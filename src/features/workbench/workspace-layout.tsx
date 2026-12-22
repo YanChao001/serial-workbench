@@ -102,6 +102,7 @@ import { builtinTcpProviderId } from "../../../packages/plugin-sdk/examples/refe
 import {
   transportFormFor,
   virtualEndpoint,
+  connectedTcpAddress,
   reopenTarget,
   reopenPrompt,
   matchesReopen,
@@ -1021,7 +1022,9 @@ export function WorkspaceLayout({
     workspaceKey,
     workspaceSelection,
   ]);
-  const lastTargets = useRef(new Map<string, ReopenTarget>());
+  const [lastTargets, setLastTargets] = useState(
+    () => new Map<string, ReopenTarget>(),
+  );
   const [transportPrompt, setTransportPrompt] = useState<{
     examplePort?: number;
     reopen?: ReopenTarget;
@@ -2246,7 +2249,7 @@ export function WorkspaceLayout({
               workspaceScope,
               device,
               session,
-              lastTargets.current.get(device.systemName),
+              lastTargets.get(device.systemName),
             )
           : undefined;
       setTransportPrompt({ device, scope: transportScope, startup, reopen });
@@ -2305,8 +2308,13 @@ export function WorkspaceLayout({
           opened,
           transportParams,
         );
-        if (target) lastTargets.current.set(device.systemName, target);
-        else lastTargets.current.delete(device.systemName);
+        setLastTargets((current) => {
+          if (!target && !current.has(device.systemName)) return current;
+          const next = new Map(current);
+          if (target) next.set(device.systemName, target);
+          else next.delete(device.systemName);
+          return next;
+        });
       }
       if (startupAttempt && startupWait.current === startupAttempt)
         startupWait.current = undefined;
@@ -3762,6 +3770,12 @@ export function WorkspaceLayout({
         }
         device={device}
         session={connectionSession}
+        tcpAddress={connectedTcpAddress(
+          lastTargets.get(builtinTcpProviderId),
+          workspaceScope,
+          device,
+          connectionSession,
+        )}
         viewSessionId={
           isCapture
             ? tabs.find((tab) => tab.sessionId === connectionSession?.sessionId)

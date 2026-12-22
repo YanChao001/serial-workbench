@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { OpenParams } from "@serial-workbench/contracts";
 import { auditAccessibility } from "./accessibility";
-import { workbenchStreamItems } from "./workbench-stream.fixture";
+import { rxSource } from "./workbench-stream.fixture";
 import { simulatedStream } from "../../packages/plugin-sdk/examples/reference-ble-simulator/stream";
 import {
   resolveBinding,
@@ -122,6 +122,74 @@ function mappedPort(deviceId: string) {
   } as const;
 }
 
+// Delay a batch on the original reader, then release it after the new reader is live.
+async function checkReconnectedRx(page: Page, before: string, after: string) {
+  const log = page.getByRole("log");
+  const reader = () =>
+    page.evaluate(() => {
+      const ids = window.workbenchFixture.rawSubscriptions;
+      return ids.length === 1 ? ids[0] : undefined;
+    });
+  await expect.poll(reader).toBeTruthy();
+  const original = await reader();
+  async function deliver(
+    text: string,
+    epoch: string,
+    offset = 0,
+    hold = false,
+  ) {
+    const bytes = Buffer.from(text);
+    const event = {
+      ...rxSource(),
+      sessionEpoch: epoch,
+      eventSeq: offset ? "2" : "1",
+      payload: {
+        bytesBase64: bytes.toString("base64"),
+        byteStart: String(offset),
+        byteEnd: String(offset + bytes.length),
+      },
+    };
+    expect(
+      await page.evaluate(
+        ({ item, hold }) =>
+          window.workbenchFixture.emitRaw([item], "session", undefined, hold),
+        {
+          item: { kind: "source", event } as unknown,
+          hold,
+        },
+      ),
+    ).toBe(1);
+  }
+  await deliver(before, "1");
+  await expect(log).toContainText(before);
+  await deliver("LATE-RX", "1", Buffer.byteLength(before), true);
+  return async () => {
+    await expect
+      .poll(async () => {
+        const id = await reader();
+        return !!id && id !== original;
+      })
+      .toBe(true);
+    const subscription = await page.evaluate(() =>
+      window.workbenchFixture.queryInputs
+        .filter((query) => query.actionId === "stream.subscribe")
+        .at(-1),
+    );
+    expect(subscription).toMatchObject({
+      target: { sessionId: "session", sessionEpoch: "2" },
+      params: { after: { scopeId: "raw:session:2", position: "0" } },
+    });
+    await page.evaluate(() => window.workbenchFixture.releaseRawBatch!());
+    await deliver(after, "2");
+    await expect(log).toContainText(after);
+    await expect(log).not.toContainText(before);
+    await expect(log).not.toContainText("LATE-RX");
+    await expect(
+      page.getByRole("button", { name: "History before disconnect" }),
+    ).toHaveCount(0);
+  };
+}
+
 test("wireless TCP retries only on confirmation and never replays a draft", async ({
   page,
 }) => {
@@ -175,6 +243,12 @@ test("wireless TCP retries only on confirmation and never replays a draft", asyn
       transportParams: { role: "client", host, port: targetPort },
     }),
   });
+  const selector = page.locator(".workbench-device-select");
+  const connectedTo = async (endpoint: string) => {
+    await expect(selector).toContainText(endpoint);
+    await expect(selector).toHaveAttribute("title", "TCP · " + endpoint);
+    await expect(selector).toHaveAccessibleDescription("TCP · " + endpoint);
+  };
   const original = request("radio.example", 43210);
   await open.press("Enter");
   await remote.fill("radio.example");
@@ -184,6 +258,13 @@ test("wireless TCP retries only on confirmation and never replays a draft", asyn
   await expect(dialog).toBeHidden();
   expect(await requests()).toEqual([original]);
   const { draft, send, first } = await sendSample(page);
+  await connectedTo("radio.example:43210");
+  await page.screenshot({ path: test.info().outputPath("tcp-connected.png") });
+  const checkBackup = await checkReconnectedRx(
+    page,
+    "radio-reply",
+    "backup-reply",
+  );
   const disconnect = async (sessionEpoch: string, revision: string) => {
     await expect
       .poll(() => page.evaluate(() => window.workbenchFixture.watchingSession))
@@ -201,6 +282,7 @@ test("wireless TCP retries only on confirmation and never replays a draft", asyn
   };
   const review = async (sessionEpoch: string, revision: string) => {
     await disconnect(sessionEpoch, revision);
+    await expect(selector).toHaveText(en["tcpConnection.title"]);
     await expect(send).toBeDisabled();
     await open.press("Enter");
   };
@@ -293,6 +375,7 @@ test("wireless TCP retries only on confirmation and never replays a draft", asyn
   await expect(dialog).toBeHidden();
   const expected = [original, original, request("backup.example", 43211)];
   expect(await requests()).toEqual(expected);
+  await connectedTo("backup.example:43211");
   await expect(send).toBeEnabled();
   await expect(draft).toHaveValue("B");
   expect(await writes(page)).toEqual([first]);
@@ -304,7 +387,13 @@ test("wireless TCP retries only on confirmation and never replays a draft", asyn
     .poll(() => page.evaluate(() => window.workbenchFixture.sentBytes))
     .toEqual(["QQ==", "Qg=="]);
 
+  await checkBackup();
   await page.setViewportSize({ width: 400, height: 580 });
+  await connectedTo("backup.example:43211");
+  await expect(selector).toBeInViewport();
+  await page.screenshot({
+    path: test.info().outputPath("tcp-reconnected-narrow.png"),
+  });
   await review("2", "4");
   await expect(hint).toBeVisible();
   await expect(connect).toBeInViewport();
@@ -359,6 +448,11 @@ test("mapped wireless serial never replays a draft across a disconnect", async (
     .toBe(true);
   const { draft, send, first } = await sendSample(page);
   await draft.fill("B");
+  const checkReopened = await checkReconnectedRx(
+    page,
+    "mapped-first",
+    "mapped-reopened",
+  );
   const current = { ...session(), deviceId: port.deviceId };
   await changeSession(page, {
     ...current,
@@ -370,7 +464,15 @@ test("mapped wireless serial never replays a draft across a disconnect", async (
   await expect(send).toBeDisabled();
   await draft.press("ControlOrMeta+Enter");
   expect(await writes(page)).toEqual([first]);
-  await changeSession(page, { ...current, revision: "3", sessionEpoch: "2" });
+  await page.evaluate(() => {
+    window.workbenchFixture.reopenResponses = ["open"];
+  });
+  await page
+    .getByRole("button", { name: "Open COM11", exact: true })
+    .press("Enter");
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.connectCalls))
+    .toEqual([port.deviceId, port.deviceId]);
   await expect(send).toBeEnabled();
   await expect(draft).toHaveValue("B");
   expect(await writes(page)).toEqual([first]);
@@ -381,6 +483,7 @@ test("mapped wireless serial never replays a draft across a disconnect", async (
   await expect
     .poll(() => page.evaluate(() => window.workbenchFixture.sentBytes))
     .toEqual(["QQ==", "Qg=="]);
+  await checkReopened();
 });
 
 for (const wireless of [true, false]) {
@@ -779,11 +882,7 @@ test("BLE simulator binds UART B, renders split UTF-8 and rediscovers B before r
     const bytes = Buffer.from(encoded, "base64");
     const io = { signal: AbortSignal.timeout(5000), waitMs: 0 };
     expect(await stream.write({ ...io, bytes })).toBe(69);
-    const sample = workbenchStreamItems().find(
-      (item) => item.kind === "source" && item.event.kind === "rx",
-    );
-    if (sample?.kind !== "source" || sample.event.kind !== "rx")
-      throw new Error("Missing RX fixture");
+    const sample = { kind: "source", event: rxSource() } as const;
     let offset = 0;
     for (const [index, length] of [64, 5].entries()) {
       const chunk = await stream.read({ ...io, maxBytes: 128 });

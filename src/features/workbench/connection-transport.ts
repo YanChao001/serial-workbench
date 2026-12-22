@@ -196,7 +196,7 @@ export function reopenTarget(
     return { ...identity, binding: { ...params } };
 }
 
-export function matchesReopen(
+function matchesTarget(
   target: ReopenTarget,
   scope: string,
   device: DeviceDescriptor,
@@ -205,11 +205,39 @@ export function matchesReopen(
   return (
     target.scope === scope &&
     sameOpenDevice(target.device, device) &&
-    session?.state === "disconnected" &&
-    session.deviceId === device.deviceId &&
+    session?.deviceId === device.deviceId &&
     target.sessionId === session.sessionId &&
     target.sessionEpoch === session.sessionEpoch
   );
+}
+
+export function matchesReopen(
+  target: ReopenTarget,
+  scope: string,
+  device: DeviceDescriptor,
+  session: SessionSnapshot | undefined,
+) {
+  return (
+    session?.state === "disconnected" &&
+    matchesTarget(target, scope, device, session)
+  );
+}
+
+export function connectedTcpAddress(
+  target: ReopenTarget | undefined,
+  scope: string,
+  device: DeviceDescriptor | undefined,
+  session: SessionSnapshot | undefined,
+) {
+  if (
+    !target?.client ||
+    !device ||
+    session?.state !== "open" ||
+    !matchesTarget(target, scope, device, session)
+  )
+    return;
+  const { host, port } = target.client;
+  return (host.includes(":") ? "[" + host + "]" : host) + ":" + port;
 }
 
 // 托管 PTY 的路径可复用。拓扑格式与 Host 的 pty_pair::topology 一致。

@@ -58,3 +58,12 @@ export function workbenchStreamItems(): StreamItem[] {
     },
   ];
 }
+
+export function rxSource() {
+  const source = workbenchStreamItems().find(
+    (item) => item.kind === "source" && item.event.kind === "rx",
+  );
+  if (source?.kind !== "source" || source.event.kind !== "rx")
+    throw new Error("Missing RX fixture");
+  return source.event;
+}
