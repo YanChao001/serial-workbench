@@ -67,8 +67,9 @@ def main(pid, key, expected, message):
     with open(os.environ["SWB_E2E_ORCA_LOG"], "rb") as log:
         offset = log.seek(0, os.SEEK_END)
         if key == "observe":
-            if not 0 <= int(message) < offset:
-                raise RuntimeError("Missing Orca activity during chart sampling")
+            # 静默期间日志可以完全不增长。前后两个真实按键都必须有对应的朗读。
+            if not 0 < int(message) <= offset:
+                raise RuntimeError("Invalid or truncated Orca log during chart sampling")
             offset = int(message)
         else:
             xdo("key", "--clearmodifiers", key)
