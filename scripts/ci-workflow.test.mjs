@@ -2251,6 +2251,7 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
     ["验证百万条回放、搜索、滚动与并行录制", "replay-million"],
     ["验证慢视图下的完整录制和中途停录", "slow-receive"],
     ["验证虚拟回环、进程资源采样和退出回收", "soak-smoke"],
+    ["验证三档连续接收、录制和供数节拍", "capture-rate"],
     ["验证原始数据留存、过期恢复和独立录制", "raw-retention"],
     ["验证收藏与最近连接的恢复和重绑", "connection-presets"],
     ["定向验证 macOS 进程签名", "macos-signature"],
@@ -2743,6 +2744,35 @@ test("soak preflight checks the actual target and preserves partial samples", ()
   );
 });
 
+test("capture rate keeps every round even if an earlier cadence check fails", () => {
+  const steps = rustOnlyPreflight("capture-rate");
+  const rate = steps.find((step) =>
+    step.includes("if: inputs.suite == 'capture-rate'"),
+  );
+  assert.ok(rate);
+  for (const expected of [
+    "set -euo pipefail",
+    "output=artifacts/runtime-preflight/capture-rate",
+    '"$(git rev-parse HEAD)" "$RUNTIME_TARGET" > "$output/source.txt"',
+    "cargo test --locked -p serial-workbench-host --test device_runtime_host --no-run",
+    "for round in 1 2 3; do",
+    'log="$output/round-$round.log"',
+    "paired_browser_reconnect::controlled_capture_rate::records_and_reads_three_payload_rates",
+    '-- --ignored --exact --nocapture --test-threads=1 2>&1 | tee "$log" || failed=1',
+    `grep -Fq 'test result: ok. 1 passed; 0 failed; 0 ignored;' "$log" || failed=1`,
+    `test "$(grep -Fc 'controlled_capture_rate {' "$log")" -eq 3 || failed=1`,
+    'exit "$failed"',
+  ])
+    assert.ok(rate.includes(expected), expected);
+  assert.ok(
+    steps.some(
+      (step) =>
+        step.includes("if: always()") &&
+        step.includes("artifacts/runtime-preflight/capture-rate/**"),
+    ),
+  );
+});
+
 test("raw retention preflight runs the budget suite and requires all rounds and a verified seal", () => {
   const steps = rustOnlyPreflight("raw-retention");
   const retention = steps.find((step) =>
@@ -2984,6 +3014,7 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     "udp-interfaces",
     "replay-million",
     "slow-receive",
+    "capture-rate",
     "raw-retention",
     "soak-smoke",
     "connection-presets",
@@ -3006,6 +3037,7 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     ["aarch64-apple-darwin", "host-ipc", "macos-15"],
     ...[
       "slow-receive",
+      "capture-rate",
       "raw-retention",
       "soak-smoke",
       "connection-presets",
