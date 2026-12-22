@@ -263,7 +263,7 @@ async function checkMonitor(
           "content-security-policy": `default-src 'none'; script-src ${shellOrigin}; style-src ${shellOrigin}; frame-src ${assetOrigin}; form-action 'none'`,
         },
         body: `<!doctype html><html lang="zh-CN"><head><meta name="color-scheme" content="${scheme}"><link rel="stylesheet" href="shell.css"><script defer src="shell.js"></script></head>
-          <body data-frame="${identity}"><p role="status">Opening plugin view…</p>
+          <body data-frame="${identity}" data-title-zh="串口 &amp; 监视器" data-title-en="Serial &quot;Monitor&quot; &lt;RX&gt;"><p role="status">Opening plugin view…</p>
           <template><iframe sandbox="allow-scripts" title="Plugin view" referrerpolicy="no-referrer"
             data-src="${assetOrigin}/index.html#${identity}.zh-CN.${scheme}.locale"></iframe></template></body></html>`,
       });
@@ -319,16 +319,22 @@ async function checkMonitor(
       };
       shell.swbViewSetLocale(language);
     }, locale);
-  const view = page.frameLocator('iframe[title="Plugin view"]');
+  const view = page.frameLocator("iframe");
+  const expectTitle = async (title: string) => {
+    await expect(page).toHaveTitle(title);
+    await expect(page.locator("iframe")).toHaveAttribute("title", title);
+  };
   try {
     await page.goto(`${shellOrigin}/index.html`, {
       waitUntil: "domcontentloaded",
     });
     await expect.poll(() => snapshotRequested).toBe(true);
+    await expectTitle("串口 & 监视器");
     await expect(view.locator("html")).toHaveAttribute("lang", "zh-CN");
     await expect(view.getByRole("button", { name: "停止读取" })).toBeDisabled();
     await expect(view.getByRole("button", { name: "暂停显示" })).toBeDisabled();
     await changeShellLanguage("en");
+    await expectTitle('Serial "Monitor" <RX>');
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await expect(view.locator("html")).toHaveAttribute("lang", "zh-CN");
   } finally {
@@ -340,6 +346,7 @@ async function checkMonitor(
     `${assetOrigin}/index.html#${identity}.zh-CN.${scheme}.locale`,
   );
   await changeShellLanguage("zh-CN");
+  await expectTitle("串口 & 监视器");
   await expect(view.getByRole("status")).toHaveText("等待串口数据…");
   await expect(page.getByRole("status")).toBeHidden();
   const frameBox = await page.locator("iframe").boundingBox();

@@ -12,6 +12,7 @@ import * as assets from "./browser-view-assets";
 import * as raw from "./browser-view-raw";
 import * as derived from "./browser-view-derived";
 import { useState } from "react";
+import { pluginViewTitles } from "./plugin-card";
 import { BrowserPluginView, type BrowserViewOpen } from "./browser-plugin-view";
 
 afterEach(() => {
@@ -36,9 +37,19 @@ const viewFixture: BrowserViewOpen = {
     sessionEpoch: "1",
     sessionId: "session",
   },
-  title,
+  titles: pluginViewTitles("swb.fixture", title),
   viewId: "fixture",
 };
+
+function startInEnglish() {
+  localStorage.setItem(
+    STORAGE_KEY,
+    JSON.stringify({
+      formatVersion: "0.1",
+      value: { ...defaults.settings, language: "en" },
+    }),
+  );
+}
 
 it("keeps the plugin name, localized failure and close action accessible", async () => {
   let rejectOpen: (reason: Error) => void = () => {};
@@ -80,13 +91,7 @@ it("keeps the plugin name, localized failure and close action accessible", async
     );
   }
 
-  localStorage.setItem(
-    STORAGE_KEY,
-    JSON.stringify({
-      formatVersion: "0.1",
-      value: { ...defaults.settings, language: "en" },
-    }),
-  );
+  startInEnglish();
   const user = userEvent.setup();
   render(<Fixture />);
   const open = screen.getByRole("button", { name: "View fixture" });
@@ -100,6 +105,7 @@ it("keeps the plugin name, localized failure and close action accessible", async
   );
   await user.click(screen.getByRole("option", { name: "简体中文" }));
   expect(screen.getByRole("status")).toHaveTextContent(zhCN["common.loading"]);
+  expect(screen.getByRole("dialog", { name: title })).toBeVisible();
   rejectOpen(new Error("fixture private path"));
   expect(await screen.findByRole("alert")).toHaveTextContent(
     zhCN["plugins.viewError"],
@@ -122,6 +128,10 @@ it.each([
 ] as const)(
   "retains the stopped display until close and scopes scale refresh to the shipped chart (%s %s %s)",
   async (feed, packageId, version, legacy) => {
+    startInEnglish();
+    const user = userEvent.setup();
+    const switching = feed === "derived" && !legacy;
+    const titles = pluginViewTitles(packageId, title);
     const intervals = vi.spyOn(window, "setInterval");
     const clear = vi.spyOn(window, "clearInterval");
     const main = new AbortController();
@@ -138,6 +148,14 @@ it.each([
       ...viewFixture.target,
       capabilities: { rts: false, dtr: true, driverRs485 },
     };
+    let resume!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    const subscribe = vi.fn(async () => {
+      if (switching) await gate;
+      return unsubscribe;
+    });
     const connection = {
       browser: {
         closed: main.signal,
@@ -149,7 +167,7 @@ it.each([
         query: async () => ({ kind: "session", value: session }),
       },
       buildQuery: vi.fn(),
-      onCatalogChanged: async () => unsubscribe,
+      onCatalogChanged: subscribe,
     };
     vi.spyOn(assets, "prepareBrowserView").mockResolvedValue({
       authorize: async () => {},
@@ -171,14 +189,25 @@ it.each([
       <SettingsProvider>
         <I18nProvider>
           <BrowserPluginView
-            view={{ ...viewFixture, packageId }}
+            view={{ ...viewFixture, packageId, titles }}
             connection={connection as unknown as HostConnection}
             onClose={onClose}
           />
         </I18nProvider>
       </SettingsProvider>,
     );
-    const frame = await screen.findByTitle<HTMLIFrameElement>(title);
+    if (switching) {
+      await waitFor(() => expect(subscribe).toHaveBeenCalledOnce());
+      await user.click(screen.getByRole("combobox"));
+      await user.click(screen.getByRole("option", { name: "简体中文" }));
+      expect(screen.getByRole("dialog", { name: "电压图表" })).toBeVisible();
+      expect(document.querySelector("iframe")).toBeNull();
+      resume();
+    }
+    const frame = await screen.findByTitle<HTMLIFrameElement>(
+      switching ? "电压图表" : title,
+    );
+    if (switching) expect(new URL(frame.src).hash.split(".")[1]).toBe("zh-CN");
     const source = frame.contentWindow!;
     const transfer = vi
       .spyOn(source, "postMessage")
@@ -210,7 +239,7 @@ it.each([
     send(escape);
     expect(onClose).not.toHaveBeenCalled();
     send(stop);
-    send(frameId, [port]);
+    send(switching ? { frameId, localeUpdates: true } : frameId, [port]);
     await waitFor(() => expect(read).toHaveBeenCalledOnce());
     expect(port.postMessage).toHaveBeenCalledWith({
       ok: true,
@@ -224,6 +253,26 @@ it.each([
     });
     expect(session.capabilities.driverRs485).toBe(driverRs485);
     const signal = read.mock.calls[0]![5];
+    if (switching) {
+      expect(port.postMessage).toHaveBeenLastCalledWith({
+        kind: "viewLocale",
+        locale: "zh-CN",
+      });
+      const originalUrl = frame.src;
+      await user.click(screen.getByRole("combobox"));
+      await user.click(screen.getByRole("option", { name: "English" }));
+      expect(screen.getByRole("dialog", { name: title })).toBeVisible();
+      expect(screen.getByTitle(title)).toBe(frame);
+      expect(frame.src).toBe(originalUrl);
+      expect(screen.getByRole("combobox")).toHaveFocus();
+      expect(port.postMessage).toHaveBeenLastCalledWith({
+        kind: "viewLocale",
+        locale: "en",
+      });
+      expect(subscribe).toHaveBeenCalledOnce();
+      expect(read).toHaveBeenCalledOnce();
+      expect(signal.aborted).toBe(false);
+    }
     screen.getByRole("combobox").focus();
     expect(frame).not.toHaveFocus();
     send(escape);

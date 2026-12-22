@@ -59,7 +59,7 @@ vi.mock("@/providers/host-context", () => ({
 }));
 vi.mock("./browser-plugin-view", () => ({
   BrowserPluginView: ({ view }: { view: BrowserViewOpen }) => (
-    <div>
+    <div data-en={view.titles.en} data-zh={view.titles.zh}>
       {view.viewId} · {view.operationId}
     </div>
   ),
@@ -124,9 +124,10 @@ it("opens the bundled voltage chart on a paired browser without a user source or
   await user.clear(start);
   await user.type(start, "17");
   await user.click(open!);
-  expect(
-    await screen.findByText("swb.builtin.chart.view · chart-run"),
-  ).toBeVisible();
+  const view = await screen.findByText("swb.builtin.chart.view · chart-run");
+  expect(view).toBeVisible();
+  expect(view).toHaveAttribute("data-en", builtin.displayName);
+  expect(view).toHaveAttribute("data-zh", "电压图表");
   expect(invoke).toHaveBeenCalledTimes(1);
   expect(invoke).toHaveBeenCalledWith(
     {

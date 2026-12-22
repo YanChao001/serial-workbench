@@ -29,7 +29,7 @@ struct NativeView {
     context: Arc<ViewContext>,
     owner: ViewOwner,
     ready: Arc<AtomicBool>,
-    locale: &'static str,
+    applied_locale: Option<&'static str>,
 }
 
 struct PendingView {
@@ -89,7 +89,7 @@ struct ViewContext {
     snapshot_pending: AtomicBool,
     shell_token: String,
     frame_id: String,
-    display_name: String,
+    titles: NodeViewTitles,
     locale: &'static str,
     dark: bool,
 }
@@ -122,17 +122,6 @@ fn trace_terminal_view(
 }
 
 impl ViewContext {
-    fn title(&self, locale: &str) -> &str {
-        let display_name = self.display_name.trim();
-        if !display_name.is_empty() {
-            display_name
-        } else if locale == "zh-CN" {
-            "插件视图"
-        } else {
-            "Plugin view"
-        }
-    }
-
     fn stop(&self) {
         self.stopped.send_replace(true);
         if let Ok(mut reader) = self.reader.try_lock() {
@@ -143,8 +132,45 @@ impl ViewContext {
 
 #[derive(serde::Deserialize, serde::Serialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct NodeViewTitles {
+    en: String,
+    zh: String,
+}
+
+impl NodeViewTitles {
+    fn normalized(self) -> Self {
+        fn clean(title: &str, fallback: &str) -> String {
+            let value: String = title
+                .trim()
+                .chars()
+                .filter(|c| !c.is_control())
+                .take(128)
+                .collect();
+            if value.trim().is_empty() {
+                fallback.to_owned()
+            } else {
+                value
+            }
+        }
+        Self {
+            en: clean(&self.en, "Plugin view"),
+            zh: clean(&self.zh, "插件视图"),
+        }
+    }
+
+    fn get(&self, locale: &str) -> &str {
+        if locale == "zh-CN" {
+            &self.zh
+        } else {
+            &self.en
+        }
+    }
+}
+
+#[derive(serde::Deserialize, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct NodeViewPresentation {
-    title: String,
+    titles: NodeViewTitles,
     locale: String,
     dark: bool,
 }
@@ -188,13 +214,7 @@ pub(crate) async fn host_open_node_view(
         snapshot_pending: AtomicBool::new(true),
         shell_token: token(),
         frame_id,
-        display_name: presentation
-            .title
-            .trim()
-            .chars()
-            .filter(|character| !character.is_control())
-            .take(128)
-            .collect(),
+        titles: presentation.titles.normalized(),
         locale: if presentation.locale == "zh" {
             "zh-CN"
         } else {
@@ -293,16 +313,21 @@ pub(crate) fn refresh_locales(app: &tauri::AppHandle) -> tauri::Result<()> {
             serial_workbench_core::Language::En => "en",
         };
         VIEWS.with_borrow_mut(|views| {
-            for view in views
-                .values_mut()
-                .filter(|view| view.ready.load(Ordering::Acquire) && view.locale != locale)
-            {
+            for view in views.values_mut().filter(|view| {
+                view.ready.load(Ordering::Acquire) && view.applied_locale != Some(locale)
+            }) {
                 if let Err(error) = update_shell_locale(view, locale) {
                     log::warn!("Cannot refresh plugin view language: {error}");
                     continue;
                 }
-                view.locale = locale;
-                let _ = view.window.set_title(view.context.title(locale));
+                // 壳已更新。系统窗口失败时，下次刷新即便切回原语言也要重新同步。
+                view.applied_locale = match view.window.set_title(view.context.titles.get(locale)) {
+                    Ok(()) => Some(locale),
+                    Err(error) => {
+                        log::warn!("Cannot refresh plugin window title: {error}");
+                        None
+                    }
+                };
             }
         });
     })
@@ -334,7 +359,7 @@ fn prepare_view(
 ) -> HostResult<PendingView> {
     let window = tauri::window::WindowBuilder::new(app, id.as_str())
         .visible(false)
-        .title(context.title(context.locale))
+        .title(context.titles.get(context.locale))
         .inner_size(780.0, 440.0)
         .build()
         .map_err(|error| {
@@ -441,7 +466,7 @@ fn prepare_view(
             NativeView {
                 renderer,
                 window: window.clone(),
-                locale: context.locale,
+                applied_locale: Some(context.locale),
                 ready,
                 context,
                 owner: owner.clone(),
@@ -500,5 +525,28 @@ pub(crate) fn close_owned_views(owner: &str, instance: Option<u64>) {
     });
     for window in windows {
         let _ = window.destroy();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn view_titles_follow_the_locale_and_keep_publisher_text() {
+        let titles = NodeViewTitles {
+            en: "  Meter\n & <Tools>  ".into(),
+            zh: " \t\0 ".into(),
+        }
+        .normalized();
+        assert_eq!(titles.get("en"), "Meter & <Tools>");
+        assert_eq!(titles.get("zh-CN"), "插件视图");
+        let titles = NodeViewTitles {
+            en: String::new(),
+            zh: "电".repeat(130),
+        }
+        .normalized();
+        assert_eq!(titles.get("en"), "Plugin view");
+        assert_eq!(titles.get("zh-CN"), "电".repeat(128));
     }
 }

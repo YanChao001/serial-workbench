@@ -15,7 +15,8 @@ import {
   GaugeIcon,
   WorkflowIcon,
 } from "lucide-react";
-import type { Translate } from "@/i18n/translate";
+import { LOCALES } from "@/i18n/registry";
+import { createTranslator, type Translate } from "@/i18n/translate";
 
 const protocolLearning = {
   icon: ScanLineIcon,
@@ -55,6 +56,23 @@ export function pluginName(
   return chinese && known
     ? t(`plugins.product.${known.label}.name`)
     : (displayName ?? t("plugins.unnamed"));
+}
+
+export function pluginViewTitles(id: string, displayName: string | undefined) {
+  return {
+    en: pluginName(
+      id,
+      displayName,
+      createTranslator(LOCALES.en.messages),
+      false,
+    ),
+    zh: pluginName(
+      id,
+      displayName,
+      createTranslator(LOCALES.zh.messages),
+      true,
+    ),
+  };
 }
 
 export function pluginDescription(

@@ -1059,7 +1059,15 @@ test("offline SDK chart ZIP plots its own parser output across locales", async (
     .poll(() =>
       launcher.evaluate(() => window.workbenchFixture.openedNodeViews),
     )
-    .toEqual([manifest.id + ".view"]);
+    .toMatchObject([
+      {
+        id: manifest.id + ".view",
+        presentation: {
+          locale: "en",
+          titles: { en: "Bench voltage", zh: "Bench voltage" },
+        },
+      },
+    ]);
   const calls = await launcher.evaluate(
     () => window.workbenchFixture.invocations,
   );

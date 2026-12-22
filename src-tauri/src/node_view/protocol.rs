@@ -125,7 +125,9 @@ impl ViewContext {
                         .replace('>', "&gt;")
                 };
                 let frame_url = escape_html(asset.as_str());
-                let title = escape_html(self.title(self.locale));
+                let title = escape_html(self.titles.get(self.locale));
+                let title_en = escape_html(&self.titles.en);
+                let title_zh = escape_html(&self.titles.zh);
                 let opening = if self.locale == "zh-CN" {
                     "正在打开插件视图…"
                 } else {
@@ -139,7 +141,7 @@ impl ViewContext {
                     ""
                 };
                 let html = format!(
-                    r#"<!doctype html><html lang="{}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="{dark}"><title>{title}</title><link rel="stylesheet" href="shell.css"><script defer src="shell.js"></script></head><body data-frame="{}"{scale_hint}><p role="status">{opening}</p><template><iframe title="{title}" sandbox="allow-scripts" referrerpolicy="no-referrer" data-src="{frame_url}"></iframe></template></body></html>"#,
+                    r#"<!doctype html><html lang="{}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="{dark}"><title>{title}</title><link rel="stylesheet" href="shell.css"><script defer src="shell.js"></script></head><body data-frame="{}" data-title-en="{title_en}" data-title-zh="{title_zh}"{scale_hint}><p role="status">{opening}</p><template><iframe title="{title}" sandbox="allow-scripts" referrerpolicy="no-referrer" data-src="{frame_url}"></iframe></template></body></html>"#,
                     self.locale, self.frame_id
                 );
                 response(

@@ -5151,9 +5151,14 @@ export type NodeViewAssetReadResult_Serialize = {
 };
 
 export type NodeViewPresentation = {
-  title: string;
+  titles: NodeViewTitles;
   locale: string;
   dark: boolean;
+};
+
+export type NodeViewTitles = {
+  en: string;
+  zh: string;
 };
 
 export type ObjectReadResult =
