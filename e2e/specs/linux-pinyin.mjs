@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { createInterface } from "node:readline";
+import { execFile, spawn } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -53,14 +54,46 @@ async function waitDraft(description, predicate) {
   return observed;
 }
 
-async function start(spelling) {
-  const before = await state();
-  assert.equal(before.active, false);
-  await keys(...spelling);
-  return waitDraft(
-    "Expected native preedit",
-    (s) => s.active && s.starts > before.starts && s.updates > before.updates,
-  );
+// WebKitGTK 可只在上屏时收到 compositionend。用 IBus 的候选表确认按键发生在选词期间。
+async function withPanel(work) {
+  const child = spawn("/usr/bin/python3", ["-B", "e2e/pinyin-panel.py"], {
+    stdio: ["ignore", "pipe", "inherit"],
+    timeout: 90000,
+  });
+  const lines = createInterface({ input: child.stdout });
+  let first,
+    ready = false;
+  lines.on("line", (line) => {
+    const value = JSON.parse(line);
+    if (value === "ready") ready = true;
+    else first = value;
+  });
+  async function waitFor(predicate) {
+    await browser
+      .waitUntil(() => child.exitCode !== null || predicate())
+      .catch((error) => {
+        throw new Error("IBus first candidate: " + JSON.stringify(first), {
+          cause: error,
+        });
+      });
+    assert.equal(child.exitCode, null);
+  }
+  try {
+    await waitFor(() => ready);
+    return await work({
+      async start(spelling, expected) {
+        assert.ok(!first);
+        await keys(...spelling);
+        await waitFor(() => first === expected);
+        assert.ok(await draft().isFocused());
+      },
+      open: () => Boolean(first),
+      closed: () => waitFor(() => !first),
+    });
+  } finally {
+    lines.close();
+    if (child.exitCode === null) child.kill();
+  }
 }
 
 async function settled(expected) {
@@ -68,7 +101,7 @@ async function settled(expected) {
     "Expected committed draft " + expected,
     (s) =>
       !s.active &&
-      s.ends === s.starts &&
+      s.ends >= s.starts &&
       s.text === expected &&
       s.preview === Buffer.byteLength(expected) + " B",
   );
@@ -158,6 +191,10 @@ export async function checkPinyin(read) {
   await settled(prefix + "x");
   await keys("BackSpace");
   await settled(prefix);
+  return withPanel((panel) => checkComposition(panel, read, prefix));
+}
+
+async function checkComposition(panel, read, prefix) {
   // IBus 1.5.29 在引擎沿用默认 XKB 布局时也返回 1。回读实际引擎并验证组字。
   try {
     await run("ibus", "engine", "libpinyin");
@@ -167,34 +204,30 @@ export async function checkPinyin(read) {
   const engine = await run("ibus", "engine");
   assert.equal(engine, "libpinyin");
   await settled(prefix);
-  try {
-    await start("nihao");
-  } catch (error) {
-    // 保留失败，并区分候选只在输入法侧显示和整段按键未进入输入框。
-    if ((await state()).focused) {
-      await keys("space");
-      console.error("Draft after candidate selection", await state());
-    }
-    throw error;
-  }
+  await panel.start("nihao", "你好");
   await silent(read);
   await keys("space");
+  await panel.closed();
   const selected = await settled(prefix + "你好");
   const confirmed = selected.text.slice(prefix.length);
+  assert.ok(selected.ends > 0 && selected.inputs > 2, JSON.stringify(selected));
+  console.log("Committed Pinyin", selected);
   await silent(read);
 
-  await start("zhong");
+  await panel.start("ni", "你");
   await keys("Escape");
+  await panel.closed();
   const cancelled = (await settled(selected.text)).text === selected.text;
   await silent(read);
 
   // 输入法可能提交拼写或保留候选。两种情况都不能把组字中的快捷键当成发送。
-  await start("ni");
+  await panel.start("ni", "你");
   await keys("ctrl+Return");
-  if ((await state()).active) await keys("Escape");
+  if (panel.open()) await keys("Escape");
+  await panel.closed();
   const resolved = await waitDraft(
     "Expected the IME to release Enter",
-    (s) => !s.active && s.ends === s.starts,
+    (s) => !s.active && s.ends >= s.starts,
   );
   assert.ok(
     [selected.text, selected.text + "ni", selected.text + "你"].includes(
@@ -221,10 +254,10 @@ export async function checkPinyin(read) {
     (event) => event.kind === "tx",
   ).length;
   writeFileSync(
-    join(env.STARTER_E2E_ATSPI_DIR, "pinyin.json"),
+    join(process.env.STARTER_E2E_ATSPI_DIR, "pinyin.json"),
     JSON.stringify(
       {
-        candidate: env.GITHUB_SHA,
+        candidate: process.env.GITHUB_SHA,
         engine,
         confirmed,
         cancelled,
