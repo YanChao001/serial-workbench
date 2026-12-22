@@ -342,6 +342,11 @@ jobs:
           pnpm build
           cargo test --locked -p serial-workbench --lib desktop::rule_alert_click_uses_only_the_original_notification_metadata -- --exact 2>&1 | tee "$output/rule-alert.log"
           grep -F 'test result: ok. 1 passed; 0 failed' "$output/rule-alert.log"
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            dbus-run-session -- env SWB_TEST_PRIVATE_NOTIFICATIONS=1 cargo test --locked -p serial-workbench --lib desktop::linux_notification::notification_clicks_keep_rule_identity -- --ignored --exact --nocapture 2>&1 | tee "$output/linux-notification.log"
+            grep -F 'test result: ok. 1 passed; 0 failed' "$output/linux-notification.log"
+            grep -F 'notification service: reverse=2 closed=ignored unknown=ignored unbound=ignored' "$output/linux-notification.log"
+          fi
       - name: 验证固件符号、ESP 回执与桌面解码
         if: inputs.suite == 'firmware-symbols'
         shell: bash

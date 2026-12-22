@@ -1854,7 +1854,23 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
     clicks,
     /ci-linux-deps\.sh rust[^]*pnpm build[^]*cargo test --locked -p serial-workbench --lib desktop::rule_alert_click_uses_only_the_original_notification_metadata -- --exact/,
   );
-  assert.ok(clicks.includes("test result: ok. 1 passed; 0 failed"));
+  assert.match(clicks, /set -euo pipefail[^]*cargo test/);
+  assert.match(
+    clicks,
+    /if \[\[ "\$RUNNER_OS" == Linux \]\]; then\s+dbus-run-session -- env SWB_TEST_PRIVATE_NOTIFICATIONS=1 cargo test [^\n]+notification_clicks_keep_rule_identity -- --ignored --exact --nocapture/,
+  );
+  for (const log of ["rule-alert", "linux-notification"]) {
+    assert.ok(
+      clicks.includes(
+        `grep -F 'test result: ok. 1 passed; 0 failed' "$output/${log}.log"`,
+      ),
+    );
+  }
+  assert.ok(
+    clicks.includes(
+      "notification service: reverse=2 closed=ignored unknown=ignored unbound=ignored",
+    ),
+  );
   assert.ok(
     runtime.includes("            artifacts/runtime-preflight/rule-sqlite/"),
   );
