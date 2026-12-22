@@ -77,31 +77,93 @@ test("Unix PTY preflight runs without pickers, recording fixtures or signed refe
     assert.ok(receipt.includes(token), token);
 });
 
-test("Windows virtual desktop uses an isolated build and reports its own result", () => {
-  const windows = job("windows-virtual-preflight");
+test("Windows and Linux virtual desktops share an isolated build and report their own result", () => {
+  const desktop = job("virtual-desktop-preflight");
+  const selection =
+    "(inputs.native_preflight_target == 'windows-virtual' || inputs.native_preflight_target == 'linux-virtual')";
+  for (const target of ["windows-virtual", "linux-virtual"]) {
+    assert.ok(
+      job("native-preflight").includes(
+        "inputs.native_preflight_target != '" + target + "'",
+      ),
+    );
+  }
   assert.ok(
-    job("native-preflight").includes(
-      "inputs.native_preflight_target != 'windows-virtual'",
+    desktop.includes(
+      "if: inputs.native_preflight && !inputs.runtime_preflight && !inputs.paired_workbench && " +
+        selection,
     ),
-  );
-  assert.ok(
-    windows.includes("inputs.native_preflight_target == 'windows-virtual'"),
-  );
-  assert.match(windows, /runs-on: windows-2022/);
-  assert.ok(windows.includes("run: ./scripts/ci-windows-input.ps1"));
-  assert.deepEqual(windows.match(/pnpm (?:e2e:build|test:e2e).*/g), [
-    "pnpm e2e:build --virtual-only",
-    "pnpm test:e2e --interactive --skip-build --virtual-only",
-  ]);
-  assert.doesNotMatch(
-    windows,
-    /sign_reference|plugin-sdk:fixture|ci-windows-usb|secrets\./,
   );
   assert.ok(
     job("quality-gate").includes(
-      "target == 'windows-virtual' && needs.windows-virtual-preflight.result",
+      selection + " && needs.virtual-desktop-preflight.result",
     ),
   );
+  assert.ok(
+    desktop.includes(
+      "runs-on: ${{ inputs.native_preflight_target == 'linux-virtual' && 'ubuntu-24.04' || 'windows-2022' }}",
+    ),
+  );
+  assert.match(
+    desktop,
+    /if: runner\.os == 'Windows'\n +shell: powershell\n +timeout-minutes: 2\n +run: .\/scripts\/ci-windows-input\.ps1/,
+  );
+  assert.match(
+    desktop,
+    /if: runner\.os == 'Windows'\n +run: pnpm test:e2e --interactive --skip-build --virtual-only/,
+  );
+  assert.deepEqual(desktop.match(/pnpm (?:e2e:build|test:e2e).*/g), [
+    "pnpm e2e:build --virtual-only",
+    "pnpm test:e2e --interactive --skip-build --virtual-only",
+    "pnpm test:e2e --interactive --skip-build --virtual-only",
+  ]);
+  assert.doesNotMatch(
+    desktop,
+    /sign_reference|plugin-sdk:fixture|ci-windows-usb|secrets\.|SWB_E2E_X11_GLOBAL_SEND/,
+  );
+  assert.ok(
+    desktop.includes("name: ${{ inputs.native_preflight_target }}-desktop"),
+  );
+  assert.match(
+    desktop,
+    /if: always\(\)\n +uses: actions\/upload-artifact@[\s\S]+?src-tauri\/target\/e2e\/build.json\n +artifacts\/e2e/,
+  );
+});
+
+test("Linux virtual desktop verifies four AT-SPI controls without sending", () => {
+  const desktop = job("virtual-desktop-preflight");
+  assert.match(
+    desktop,
+    /if: runner\.os == 'Linux'\n +timeout-minutes: 12\n +run: bash scripts\/ci-linux-deps\.sh native-fixture/,
+  );
+  assert.equal(
+    desktop.match(/key: swb-linux-runtime-sources-.+/)?.[0],
+    native.match(/key: swb-linux-runtime-sources-.+/)?.[0],
+  );
+  const linux = desktop
+    .split("      - name: ")
+    .find((step) => step.includes("SWB_E2E_ATSPI:"));
+  assert.ok(linux);
+  for (const field of [
+    "if: runner.os == 'Linux'",
+    'SWB_E2E_ATSPI: "1"',
+    "GDK_BACKEND: x11",
+    "GTK_MODULES: atk-bridge",
+    'NO_AT_BRIDGE: "0"',
+    'WEBKIT_DMABUF_RENDERER_FORCE_SHM: "1"',
+    "LANG: C.UTF-8",
+    "dbus-run-session -- xvfb-run -a sh -c",
+    "openbox >",
+    "exec pnpm test:e2e --interactive --skip-build --virtual-only",
+    "artifacts/e2e/atspi-focus/atspi-focus.json",
+    "receipt.candidate !== process.env.GITHUB_SHA",
+    "receipt.writes !== 0",
+    "!Array.isArray(receipt.controls)",
+    "receipt.controls.length !== 4",
+    "!Array.isArray(receipt.zhControls)",
+    "receipt.zhControls.length !== 4",
+  ])
+    assert.ok(linux.includes(field), field);
 });
 
 test("Linux terminal preflight shares real full-screen peers with the full browser run", () => {
@@ -143,7 +205,7 @@ test("paired workbench uses four native targets and a Windows-only companion fro
     "bindings",
     "runtime-preflight",
     "native-preflight",
-    "windows-virtual-preflight",
+    "virtual-desktop-preflight",
     "macos-input-preflight",
     "wayland-global-send-preflight",
     "desktop-e2e",
@@ -749,6 +811,7 @@ test("preflight shares the full native runner and retains successful source rece
       "wayland-global-send",
       "linux-terminal",
       "windows-virtual",
+      "linux-virtual",
     ].sort(),
   );
   assert.match(preflight, /fail-fast: false/);
@@ -1037,7 +1100,7 @@ test("the gate always gathers every job, and all jobs have a time budget", () =>
   );
   assert.match(
     job("quality-gate"),
-    /needs:\s*\[\s*frontend,\s*browser-smoke,\s*rust,\s*linux-node-backend,\s*bindings,\s*desktop-e2e,\s*matlab-mdf4,\s*native-preflight,\s*windows-virtual-preflight,\s*macos-input-preflight,\s*wayland-global-send-preflight,?\s*\]/,
+    /needs:\s*\[\s*frontend,\s*browser-smoke,\s*rust,\s*linux-node-backend,\s*bindings,\s*desktop-e2e,\s*matlab-mdf4,\s*native-preflight,\s*virtual-desktop-preflight,\s*macos-input-preflight,\s*wayland-global-send-preflight,?\s*\]/,
   );
   assert.match(
     job("quality-gate"),

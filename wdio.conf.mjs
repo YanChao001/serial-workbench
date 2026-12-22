@@ -39,6 +39,7 @@ if (
     "fresh",
     "persisted",
     "centered",
+    "atspi-focus",
     "previews",
     "terminal-automated",
     "chart-automated",
@@ -95,6 +96,7 @@ export const config = {
   mochaOpts: {
     ui: "bdd",
     timeout: [
+      "atspi-focus",
       "firmware",
       "chart-automated",
       "offline-fixture",

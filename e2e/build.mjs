@@ -32,6 +32,10 @@ const require = createRequire(import.meta.url);
 export const root = resolve(import.meta.dirname, "..");
 const targetDirectory = join(root, "src-tauri", "target", "e2e");
 const receiptPath = join(targetDirectory, "build.json");
+export const virtualTargets = {
+  win32: "x86_64-pc-windows-msvc",
+  linux: "x86_64-unknown-linux-gnu",
+};
 const REFERENCE_TOOLS = [
   "sign_reference_terminal",
   "terminal_capture_check",
@@ -40,7 +44,8 @@ const REFERENCE_TOOLS = [
   "sign_reference_theme",
 ];
 
-function referenceTools(firmwareFixture, target) {
+function referenceTools(firmwareFixture, target, virtualOnly) {
+  if (virtualOnly) return [];
   if (!firmwareFixture) return REFERENCE_TOOLS;
   if (target.endsWith("-apple-darwin"))
     return [
@@ -170,9 +175,13 @@ export function e2eBuildArgs(
 ) {
   if (
     virtualOnly &&
-    (target !== "x86_64-pc-windows-msvc" || !withNodeRuntime || firmwareFixture)
+    (!Object.values(virtualTargets).includes(target) ||
+      !withNodeRuntime ||
+      firmwareFixture)
   )
-    throw new Error("Virtual-only E2E requires the Windows x64 Node runtime.");
+    throw new Error(
+      "Virtual-only E2E requires a Windows or Linux x64 Node runtime without firmware fixtures.",
+    );
   const features = ["e2e"];
   if (firmwareFixture) features.push("serial-workbench-host/firmware-e2e");
   if (virtualOnly) features.push("serial-workbench-host/virtual-e2e");
@@ -195,7 +204,7 @@ export function e2eBuildArgs(
     // Tauri CLI 已提供 --bins，透传部分只补同图构建的相邻包。
     ...COMPONENTS.flatMap((name) => ["--package", name]),
     ...(withNodeRuntime
-      ? referenceTools(firmwareFixture, target).flatMap((name) => [
+      ? referenceTools(firmwareFixture, target, virtualOnly).flatMap((name) => [
           "--example",
           name,
         ])
@@ -309,7 +318,7 @@ export async function buildE2E({
   const components = binaryReceipts(COMPONENTS, output, host);
   const toolReceipts = runtime
     ? binaryReceipts(
-        referenceTools(firmwareFixture, host),
+        referenceTools(firmwareFixture, host, virtualOnly),
         join(output, "examples"),
         host,
       )
@@ -383,7 +392,8 @@ export function readE2EBuildReceipt(
   if (
     (receipt.virtualOnly ?? false) !== virtualOnly ||
     (virtualOnly &&
-      (receipt.target !== "x86_64-pc-windows-msvc" || firmwareFixture))
+      (!Object.values(virtualTargets).includes(receipt.target) ||
+        firmwareFixture))
   )
     throw new Error("The E2E build does not match the virtual-only mode.");
   if ((withNodeRuntime || virtualOnly) && !receipt.nodeRuntime)
@@ -392,7 +402,7 @@ export function readE2EBuildReceipt(
     if (
       !binariesMatch(
         receipt.referenceTools,
-        referenceTools(firmwareFixture, receipt.target),
+        referenceTools(firmwareFixture, receipt.target, virtualOnly),
         join(expected, "examples"),
         receipt.target,
       )

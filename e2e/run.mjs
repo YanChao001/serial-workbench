@@ -14,7 +14,12 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
-import { buildE2E, readE2EBuildReceipt, root } from "./build.mjs";
+import {
+  buildE2E,
+  readE2EBuildReceipt,
+  root,
+  virtualTargets,
+} from "./build.mjs";
 import {
   waitForSuiteHost,
   probeSuiteCatalog,
@@ -127,8 +132,6 @@ try {
   const { skipBuild, withNodeRuntime, virtualOnly, phases } = parseE2EOptions(
     process.argv.slice(2),
   );
-  if (virtualOnly && process.platform !== "win32")
-    throw new Error("Virtual-only desktop preflight requires Windows.");
   const manual = phases.includes("terminal-manual");
   const automated = phases.includes("terminal-automated");
   const chart = phases.includes("chart-automated");
@@ -331,6 +334,10 @@ try {
   };
   if (!skipBuild) await buildE2E(buildOptions);
   const receipt = readE2EBuildReceipt(root, buildOptions);
+  if (virtualOnly && receipt.target !== virtualTargets[process.platform])
+    throw new Error(
+      "The virtual-only E2E candidate targets a different platform.",
+    );
   const binary = receipt.executable;
   process.on("SIGINT", interrupt);
   process.on("SIGTERM", interrupt);
@@ -717,6 +724,7 @@ try {
       STARTER_E2E_PORT: String(port),
     };
     const phaseArtifacts = join(artifacts, phase);
+    if (phase === "atspi-focus") env.STARTER_E2E_ATSPI_DIR = phaseArtifacts;
     if (automated) {
       env.STARTER_E2E_TERMINAL_DIR = artifacts;
       env.STARTER_E2E_TERMINAL_CLI = suiteCli;

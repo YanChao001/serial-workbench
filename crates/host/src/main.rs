@@ -50,12 +50,24 @@ async fn run(mut args: impl Iterator<Item = OsString>) -> HostResult<()> {
     let mut profile: Option<PathBuf> = None;
     let mut transfer = StartupTransfer::None;
     let mut owned_run = false;
-    #[cfg(all(windows, debug_assertions, feature = "virtual-e2e"))]
+    #[cfg(all(debug_assertions, feature = "virtual-e2e"))]
     let mut virtual_only = false;
     while let Some(arg) = args.next() {
         match arg.to_str() {
-            #[cfg(all(windows, debug_assertions, feature = "virtual-e2e"))]
-            Some("--e2e-virtual-only") if !virtual_only => virtual_only = true,
+            #[cfg(all(debug_assertions, feature = "virtual-e2e"))]
+            Some("--e2e-virtual-only") if !virtual_only => {
+                if !cfg!(any(
+                    windows,
+                    all(
+                        target_os = "linux",
+                        target_arch = "x86_64",
+                        target_env = "gnu"
+                    )
+                )) {
+                    return Err(invalid_args());
+                }
+                virtual_only = true;
+            }
             Some("--profile") if profile.is_none() => {
                 profile = Some(args.next().ok_or_else(invalid_args)?.into())
             }
@@ -87,7 +99,7 @@ async fn run(mut args: impl Iterator<Item = OsString>) -> HostResult<()> {
         }
         serial_workbench_ipc::require_bootstrap_pipe()?;
     }
-    #[cfg(all(windows, debug_assertions, feature = "virtual-e2e"))]
+    #[cfg(all(debug_assertions, feature = "virtual-e2e"))]
     if virtual_only || std::env::var_os("STARTER_E2E_VIRTUAL_ONLY").is_some() {
         // 旧二进制拒绝新参数。桌面或 CLI 意外自启时缺少该参数，也不能切回原生发现。
         if !virtual_only
@@ -132,7 +144,7 @@ async fn run(mut args: impl Iterator<Item = OsString>) -> HostResult<()> {
         &host,
         startup.snapshot(),
         owned_run,
-        #[cfg(all(windows, debug_assertions, feature = "virtual-e2e"))]
+        #[cfg(all(debug_assertions, feature = "virtual-e2e"))]
         virtual_only,
     )
     .await?;
@@ -166,7 +178,7 @@ async fn run(mut args: impl Iterator<Item = OsString>) -> HostResult<()> {
     })
     .await
 }
-#[cfg(all(windows, debug_assertions, feature = "virtual-e2e"))]
+#[cfg(all(debug_assertions, feature = "virtual-e2e"))]
 fn check_virtual_profile(workspace: &std::path::Path, profile: &std::path::Path) -> HostResult<()> {
     let root = workspace.canonicalize().map_err(|_| invalid_args())?;
     let temp = std::env::temp_dir()
@@ -188,9 +200,9 @@ async fn host_handler(
     host: &HostServer,
     snapshot: serial_workbench_core::StartupConfigSnapshot,
     _owned_run: bool,
-    #[cfg(all(windows, debug_assertions, feature = "virtual-e2e"))] virtual_only: bool,
+    #[cfg(all(debug_assertions, feature = "virtual-e2e"))] virtual_only: bool,
 ) -> HostResult<Host> {
-    #[cfg(all(windows, debug_assertions, feature = "virtual-e2e"))]
+    #[cfg(all(debug_assertions, feature = "virtual-e2e"))]
     if virtual_only {
         use serial_workbench_host::node_runtime::{
             NodeRuntimeLimits, installed_node_resource_root, verify_node_runtime,
