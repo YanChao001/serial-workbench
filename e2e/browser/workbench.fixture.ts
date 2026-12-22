@@ -64,6 +64,7 @@ import { validateActionSpec } from "../../packages/contracts/src/generated/valid
 import type {
   CaptureStatusResult,
   DeviceDescriptor,
+  DerivedSample,
   Operation,
   OperationInput,
 } from "@serial-workbench/contracts";
@@ -328,6 +329,7 @@ export type WorkbenchFixture = {
   holdBackgroundRuleAlert: boolean;
   releaseBackgroundRuleAlert: () => void;
   automationCursorPosition: string;
+  monitorSamples?: DerivedSample[];
   suiteConfigurationRevision?: string;
   calendarSessionRevision?: string;
   automationProtocolLease?: "active" | "revoking";
@@ -4206,6 +4208,25 @@ export async function seedWorkbenchFixture(
                 request.params.actionId === automation.action.actionId
               ) {
                 const call = request.params;
+                if (call.actionId.endsWith(".monitor")) {
+                  const operationId = "fixture-monitor";
+                  automationOperation = {
+                    ...sentOperation,
+                    operationId,
+                    rootOperationId: operationId,
+                    actionId: call.actionId,
+                    target: call.target,
+                    requestId: call.requestId,
+                    executionMode: call.executionMode ?? "independent",
+                    state: "running",
+                    settledAt: undefined,
+                    result: undefined,
+                  };
+                  return {
+                    ok: true,
+                    result: { operation: automationOperation },
+                  };
+                }
                 const sequence = call.actionId.endsWith(".sequence");
                 const sqlite = call.actionId === sqliteWatch;
                 const rule = sqlite || call.actionId.endsWith(".rule");
@@ -6196,13 +6217,58 @@ export async function seedWorkbenchFixture(
                   },
                 };
               }
+              if (
+                query.actionId === "stream.derivedRead" &&
+                automationOperation?.actionId.endsWith(".monitor")
+              ) {
+                const { operationId, target } = automationOperation;
+                const { after, maxSamples } = query.params;
+                if (
+                  command !== "host_raw_request" ||
+                  query.params.operationId !== operationId ||
+                  query.target.hostId !== target.hostId ||
+                  query.target.sessionId !== target.sessionId ||
+                  query.target.sessionEpoch !== target.sessionEpoch ||
+                  typeof after !== "string" ||
+                  typeof maxSamples !== "string"
+                )
+                  throw new Error("Unexpected monitor reader");
+                const retained = fixture.monitorSamples;
+                if (!retained?.length)
+                  return {
+                    ok: false,
+                    error: {
+                      code: "NOT_FOUND",
+                      message: "Awaiting first transition",
+                      retryable: false,
+                    },
+                  };
+                const samples = retained.slice(
+                  Number(after),
+                  Number(after) + Number(maxSamples),
+                );
+                const nextPosition = samples.at(-1)?.position ?? after;
+                return {
+                  ok: true,
+                  result: {
+                    kind: "stream_derived_read",
+                    value: {
+                      operationId,
+                      instanceEpoch: hostAttachment.attachment.instanceEpoch,
+                      samples,
+                      nextPosition,
+                      hasMore: Number(nextPosition) < retained.length,
+                    },
+                  },
+                };
+              }
               if (query.actionId === "stream.cursor") {
                 if (fixture.rawCursorGate) await fixture.rawCursorGate;
                 const sessionScoped =
                   watchSessionChanges ||
                   automation?.action.actionId === sqliteWatch ||
-                  [".sequence", ".rule", ".loopback"].some((suffix) =>
-                    automation?.action.actionId.endsWith(suffix),
+                  [".sequence", ".rule", ".loopback", ".monitor"].some(
+                    (suffix) => automation?.action.actionId.endsWith(suffix),
                   ) ||
                   hostQueryResults["catalog.list"].value.items.some(
                     (entry) =>

@@ -1,0 +1,154 @@
+import { useId, useMemo, useState } from "react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { useI18n } from "@/providers/i18n";
+import {
+  liveRecoveryBoundary,
+  validLiveThreshold,
+} from "./live-field-threshold";
+
+export function useThresholdFields(
+  fields: readonly string[],
+  channels: readonly { id: string; unit?: string }[],
+  running: boolean,
+  enabled = true,
+  continuous = false,
+) {
+  const { t } = useI18n();
+  const id = useId();
+  const [field, setField] = useState(continuous ? (fields[0] ?? "") : "");
+  const [below, setBelow] = useState(false);
+  const [draft, setDraft] = useState({
+    limit: "",
+    hysteresis: "0",
+    consecutive: "2",
+  });
+  function selectDefault() {
+    if (!field) setField(fields[0] ?? "");
+  }
+  const selected = fields.includes(field) ? field : "";
+  const { rule, invalid, recovery } = useMemo(() => {
+    if (!enabled)
+      return { rule: undefined, invalid: false, recovery: undefined };
+    const rule = {
+      field: selected,
+      ...(below ? { low: Number(draft.limit) } : { high: Number(draft.limit) }),
+      hysteresis: Number(draft.hysteresis),
+      consecutive: Number(draft.consecutive),
+    };
+    const invalid =
+      !validLiveThreshold(rule) ||
+      Object.values(draft).some((value) => !value.trim());
+    return {
+      rule,
+      invalid,
+      recovery: invalid ? undefined : liveRecoveryBoundary(rule),
+    };
+  }, [enabled, selected, below, draft]);
+  const unit = channels.find((channel) => channel.id === rule?.field)?.unit;
+  const controls = rule && (
+    <>
+      <label className="flex w-fit items-center gap-2">
+        <Checkbox
+          checked={below}
+          disabled={running}
+          onCheckedChange={(value) => setBelow(value === true)}
+        />
+        {t("workbench.alarm.below")}
+      </label>
+      <div className="grid min-w-0 gap-2 @sm:grid-cols-2 @2xl:grid-cols-4">
+        <div className="grid min-w-0 gap-1">
+          <label htmlFor={id}>{t("workbench.alarm.field")}</label>
+          <Select
+            value={rule.field}
+            onValueChange={(value) => {
+              if (!value || value === field) return;
+              setField(value);
+              setDraft({
+                limit: "",
+                hysteresis: "0",
+                consecutive: draft.consecutive,
+              });
+            }}
+            disabled={running || !fields.length}
+          >
+            <SelectTrigger
+              id={id}
+              className="w-full"
+              aria-invalid={!rule.field}
+              aria-describedby={!rule.field ? id + "-error" : undefined}
+            >
+              <SelectValue placeholder="—" />
+            </SelectTrigger>
+            <SelectContent>
+              {fields.map((name) => (
+                <SelectItem key={name} value={name}>
+                  {name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        {(["limit", "hysteresis", "consecutive"] as const).map((key) => (
+          <label className="grid min-w-0 gap-1" key={key}>
+            {key === "limit"
+              ? continuous
+                ? t("monitor.limit")
+                : t(below ? "workbench.alarm.low" : "workbench.alarm.high")
+              : t(`workbench.alarm.${key}`)}
+            {key !== "consecutive" && unit ? ` (${unit})` : null}
+            <Input
+              type="number"
+              disabled={running}
+              aria-label={
+                continuous && key === "limit" ? t("monitor.limit") : undefined
+              }
+              step={key === "consecutive" ? 1 : "any"}
+              min={key === "limit" ? undefined : key === "hysteresis" ? 0 : 1}
+              max={key === "consecutive" ? 10000 : undefined}
+              value={draft[key]}
+              onChange={(event) =>
+                setDraft({ ...draft, [key]: event.currentTarget.value })
+              }
+            />
+          </label>
+        ))}
+      </div>
+      {(!continuous || recovery) && (
+        <p className="text-muted-foreground wrap-anywhere">
+          {continuous ? (
+            <>
+              {t("workbench.alarm.active")} {below ? "≤" : "≥"} {draft.limit}
+              {unit ? " " + unit : ""} ·
+            </>
+          ) : (
+            t(below ? "workbench.alarm.lowHint" : "workbench.alarm.hint")
+          )}{" "}
+          {recovery && (
+            <span className="inline-block max-w-full font-medium text-foreground">
+              {t("workbench.alarm.recoveryBoundary", {
+                comparison: recovery.comparison,
+                value: String(recovery.value) + (unit ? " " + unit : ""),
+              })}
+            </span>
+          )}
+        </p>
+      )}
+      {invalid && (!continuous || draft.limit || !rule.field) && (
+        <p id={id + "-error"} role="alert" className="text-destructive">
+          {field && !rule.field
+            ? t("workbench.alarm.missingField", { field })
+            : t("workbench.alarm.invalid")}
+        </p>
+      )}
+    </>
+  );
+  return { rule, invalid, controls, selectDefault };
+}

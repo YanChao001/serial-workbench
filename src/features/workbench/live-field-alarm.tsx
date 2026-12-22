@@ -1,22 +1,7 @@
-import {
-  useContext,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useContext, useId, useLayoutEffect, useRef, useState } from "react";
 import { NotificationTestButton } from "@/components/notification-test-button";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { nativeErrorText } from "@/lib/native-error";
 import {
   isTauri,
@@ -26,10 +11,7 @@ import {
 } from "@/lib/tauri";
 import { SettingsContext } from "@/providers/settings-context";
 import { useI18n } from "@/providers/i18n";
-import {
-  liveRecoveryBoundary,
-  validLiveThreshold,
-} from "./live-field-threshold";
+import { useThresholdFields } from "./threshold-fields";
 import type { AlarmSnapshot, AlarmEvent } from "./live-field-chart-model";
 
 import { AlarmTonePreview } from "./alarm-tone-preview";
@@ -53,13 +35,12 @@ export function useLiveFieldAlarm(
   const id = useId();
   const enableControl = useRef<HTMLButtonElement>(null);
   const [enabled, setEnabled] = useState(false);
-  const [field, setField] = useState("");
-  const [below, setBelow] = useState(false);
-  const [draft, setDraft] = useState({
-    limit: "",
-    hysteresis: "0",
-    consecutive: "2",
-  });
+  const {
+    rule,
+    invalid,
+    controls: fieldsForm,
+    selectDefault,
+  } = useThresholdFields(fields, channels, running, enabled);
   const [tray, setTray] = useState(false);
   const [sound, setSound] = useState(false);
   const [silent, setSilent] = useState(false);
@@ -103,25 +84,6 @@ export function useLiveFieldAlarm(
   const [alerts, setAlerts] = useState<ReadonlyMap<number, TrayOutcome>>(
     () => new Map(),
   );
-  const selected = fields.includes(field) ? field : "";
-  const { rule, invalid, recovery } = useMemo(() => {
-    if (!enabled)
-      return { rule: undefined, invalid: false, recovery: undefined };
-    const rule = {
-      field: selected,
-      ...(below ? { low: Number(draft.limit) } : { high: Number(draft.limit) }),
-      hysteresis: Number(draft.hysteresis),
-      consecutive: Number(draft.consecutive),
-    };
-    const invalid =
-      !validLiveThreshold(rule) ||
-      Object.values(draft).some((value) => !value.trim());
-    return {
-      rule,
-      invalid,
-      recovery: invalid ? undefined : liveRecoveryBoundary(rule),
-    };
-  }, [enabled, selected, below, draft]);
   const title = (active: boolean) =>
     t(active ? "workbench.alarm.active" : "workbench.alarm.recovered");
   function label(name: string, event: AlarmEvent) {
@@ -321,7 +283,6 @@ export function useLiveFieldAlarm(
     };
   }
 
-  const unit = channels.find((channel) => channel.id === rule?.field)?.unit;
   const configuration = (
     <fieldset disabled={running} className="mt-2 grid min-w-0 gap-2 text-sm">
       <label className="flex w-fit items-center gap-2">
@@ -330,7 +291,7 @@ export function useLiveFieldAlarm(
           checked={enabled}
           disabled={running}
           onCheckedChange={(checked) => {
-            if (checked === true && !field) setField(fields[0] ?? "");
+            if (checked === true) selectDefault();
             setEnabled(checked === true);
             setSilent(false);
             setSound(false);
@@ -339,90 +300,7 @@ export function useLiveFieldAlarm(
         />
         {t("workbench.alarm.enable")}
       </label>
-      {rule && (
-        <>
-          <label className="flex w-fit items-center gap-2">
-            <Checkbox
-              checked={below}
-              disabled={running}
-              onCheckedChange={(value) => setBelow(value === true)}
-            />
-            {t("workbench.alarm.below")}
-          </label>
-          <div className="grid min-w-0 gap-2 @sm:grid-cols-2 @2xl:grid-cols-4">
-            <div className="grid min-w-0 gap-1">
-              <label htmlFor={id}>{t("workbench.alarm.field")}</label>
-              <Select
-                value={rule.field}
-                onValueChange={(value) => {
-                  if (!value || value === field) return;
-                  setField(value);
-                  setDraft({
-                    limit: "",
-                    hysteresis: "0",
-                    consecutive: draft.consecutive,
-                  });
-                }}
-                disabled={running || !fields.length}
-              >
-                <SelectTrigger
-                  id={id}
-                  className="w-full"
-                  aria-invalid={!rule.field}
-                  aria-describedby={!rule.field ? id + "-error" : undefined}
-                >
-                  <SelectValue placeholder="—" />
-                </SelectTrigger>
-                <SelectContent>
-                  {fields.map((name) => (
-                    <SelectItem key={name} value={name}>
-                      {name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            {(["limit", "hysteresis", "consecutive"] as const).map((key) => (
-              <label className="grid min-w-0 gap-1" key={key}>
-                {key === "limit"
-                  ? t(below ? "workbench.alarm.low" : "workbench.alarm.high")
-                  : t(`workbench.alarm.${key}`)}
-                {key !== "consecutive" && unit ? ` (${unit})` : null}
-                <Input
-                  type="number"
-                  step={key === "consecutive" ? 1 : "any"}
-                  min={
-                    key === "limit" ? undefined : key === "hysteresis" ? 0 : 1
-                  }
-                  max={key === "consecutive" ? 10000 : undefined}
-                  value={draft[key]}
-                  onChange={(event) =>
-                    setDraft({ ...draft, [key]: event.currentTarget.value })
-                  }
-                />
-              </label>
-            ))}
-          </div>
-          <p className="text-muted-foreground wrap-anywhere">
-            {t(below ? "workbench.alarm.lowHint" : "workbench.alarm.hint")}{" "}
-            {recovery && (
-              <span className="inline-block max-w-full font-medium text-foreground">
-                {t("workbench.alarm.recoveryBoundary", {
-                  comparison: recovery.comparison,
-                  value: String(recovery.value) + (unit ? " " + unit : ""),
-                })}
-              </span>
-            )}
-          </p>
-          {invalid && (
-            <p id={id + "-error"} role="alert" className="text-destructive">
-              {field && !rule.field
-                ? t("workbench.alarm.missingField", { field })
-                : t("workbench.alarm.invalid")}
-            </p>
-          )}
-        </>
-      )}
+      {fieldsForm}
     </fieldset>
   );
 

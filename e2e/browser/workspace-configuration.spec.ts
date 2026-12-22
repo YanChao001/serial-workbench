@@ -6,9 +6,13 @@ import type {
   Operation,
   WorkspaceConfiguration,
 } from "@serial-workbench/contracts";
-import { operation, session } from "../../src/features/workbench/test-fixtures";
+import { operation } from "../../src/features/workbench/test-fixtures";
 import { en } from "../../src/i18n/en";
-import { defaults, builtinAutomation } from "./json-fixtures";
+import { builtinAutomation } from "./json-fixtures";
+import {
+  meterWorkspace,
+  meterDefinition as definition,
+} from "./meter-workspace.fixture";
 import { validateActionSpec } from "../../packages/contracts/src/generated/validators.mjs";
 import { watchRuleCondition } from "../../packages/plugin-sdk/examples/reference-automation/rule-observation";
 import { seedWorkbenchFixture } from "./workbench.fixture";
@@ -25,53 +29,10 @@ declare global {
   }
 }
 
-const definition = JSON.stringify({
-  version: "1",
-  byteLength: 2,
-  fields: ["voltage", "current"].map((id, byteOffset) => ({
-    id,
-    kind: "integer",
-    byteOffset,
-    width: 1,
-    order: "big",
-  })),
-});
-
 const configuration: WorkspaceConfiguration = {
   format: "serial-workbench-configuration",
   version: 1,
-  workspace: {
-    ...defaults.workspace,
-    name: "Imported bench",
-    layout: {
-      sidebarWidth: 184,
-      panelHeight: 192,
-      fieldColumns: { nameWidth: 168, hideDetails: true },
-    },
-    bindings: [
-      {
-        bindingId: "meter",
-        hostId: "workbench-gui-host",
-        deviceId: "device",
-        fingerprint: { transport: "virtual", evidence: "unreliable" },
-        configuration: session().configuration,
-        reconnect: { enabled: false, maxDelayMs: "1000", maxAttempts: "3" },
-      },
-    ],
-    views: [
-      {
-        id: "meter-view",
-        bindingId: "meter",
-        name: "Meter",
-        color: "#2266AA",
-        icon: "terminal",
-        pinned: false,
-        receiveMode: "hex",
-        sendMode: "hex",
-        chart: { format: "json", definition, fields: ["current", "voltage"] },
-      },
-    ],
-  },
+  workspace: meterWorkspace,
   groups: [{ id: "register", name: "Registers" }],
   commands: [
     {
@@ -141,6 +102,9 @@ test("workspace chart fields create a one-shot notification only after review", 
         window.workbenchFixture.invocations.filter((i) => i.actionId === id),
       ruleId,
     );
+  await expect(
+    dialog.getByText("Continuous field monitor", { exact: true }),
+  ).toHaveCount(0);
   await dialog.getByText(en["ruleTrigger.chart"], { exact: true }).click();
   const channel = dialog.getByRole("combobox", {
     name: en["ruleTrigger.chartField"],

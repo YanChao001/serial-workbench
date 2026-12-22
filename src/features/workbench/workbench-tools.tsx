@@ -70,6 +70,7 @@ import {
   builtinCommandSequenceAction,
   commandSequenceAction,
   readWritableAutomationSession,
+  readAutomationSession,
   verifyAutomationSession,
 } from "./sequence-workbench-model";
 import { canWriteSession } from "./session-write";
@@ -1046,6 +1047,10 @@ export function WorkbenchTools({
     if (tool === "ruleTrigger") {
       const connection = host.connection;
       const hasRule = ruleActionIds.some(registered);
+      const monitorAction = [
+        "swb.builtin.automation.monitor",
+        "swb.reference.automation.monitor",
+      ].find(registered);
       return (
         <RuleTriggerTool
           key={JSON.stringify([key, context.revealedOperationId])}
@@ -1053,6 +1058,41 @@ export function WorkbenchTools({
           sourceItems={context.sourceItems}
           onRevealSource={context.onRevealChartSource}
           chart={context.workspaceChart}
+          monitor={
+            ready &&
+            connection &&
+            target?.sessionId &&
+            target.sessionEpoch &&
+            session?.state === "open" &&
+            !context.isReplay &&
+            onCancelOperation
+              ? {
+                  scope: key,
+                  actionId: monitorAction,
+                  connection,
+                  target,
+                  port:
+                    host.state.devices.find(
+                      (device) => device.deviceId === session.deviceId,
+                    )?.systemName ?? session.deviceId,
+                  configurationRevision: session.configurationRevision,
+                  async check(input, signal) {
+                    await requireAllowed(input, signal);
+                    await readAutomationSession(
+                      connection,
+                      input.target,
+                      session,
+                      signal,
+                    );
+                  },
+                  invoke: host.invoke,
+                  watchActions: host.watchActions,
+                  refreshOperation: host.refreshOperation,
+                  readFile: host.readFile,
+                  cancel: onCancelOperation,
+                }
+              : undefined
+          }
           catalog={catalog}
           operations={host.state.operations}
           access={
