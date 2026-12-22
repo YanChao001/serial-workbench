@@ -8,6 +8,7 @@ import { $, browser } from "@wdio/globals";
 import { virtualEchoRawProbe } from "../global-send.mjs";
 import { language, navigate, ready } from "../helpers.mjs";
 import { focusMainWindow, hostQuery } from "../settings.mjs";
+import { checkNotificationReturn } from "./notification-return.mjs";
 import { click } from "./reference-plugin.mjs";
 import { openVirtual } from "./workbench.mjs";
 
@@ -153,4 +154,9 @@ describe("Linux native accessibility", () => {
       ),
     );
   });
+
+  it(
+    "restores the hidden rule session on notification activation and keeps the other draft",
+    checkNotificationReturn,
+  );
 });

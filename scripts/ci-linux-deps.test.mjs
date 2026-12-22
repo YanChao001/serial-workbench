@@ -270,6 +270,7 @@ for (const mode of [
         for (const required of [
           "dbus-x11",
           "openbox",
+          "x11-utils",
           "libx11-dev",
           "gdb",
           "libc6-dbg",
@@ -295,7 +296,12 @@ for (const mode of [
             mode === "native-wss",
             required,
           );
-        for (const required of ["orca", "util-linux", "speech-dispatcher"])
+        for (const required of [
+          "orca",
+          "util-linux",
+          "speech-dispatcher",
+          "python3-dbus",
+        ])
           assert.equal(
             command.includes(required),
             mode === "native-orca",

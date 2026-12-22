@@ -604,17 +604,18 @@ async function checkPreprocessedGlobalSend(
   await waitForSendTarget(directory, restoring, receipt, "restored");
 }
 
+export async function setRunInBackground(value) {
+  await patchSettings({ runInBackground: value });
+  await nativeValue("apply_host_settings_effects");
+  const status = await nativeValue("get_desktop_status");
+  assert.equal(status.runInBackground, value);
+  return status;
+}
+
 export async function checkTrayHiddenGlobalSend(receipt, press) {
   const window = { label: "main" };
   const visible = () => nativeValue("plugin:window|is_visible", window);
   const { runInBackground } = await nativeValue("get_desktop_status");
-  async function setRunInBackground(value) {
-    await patchSettings({ runInBackground: value });
-    await nativeValue("apply_host_settings_effects");
-    const status = await nativeValue("get_desktop_status");
-    assert.equal(status.runInBackground, value);
-    return status;
-  }
 
   try {
     receipt.trayStatus = await setRunInBackground(true);
