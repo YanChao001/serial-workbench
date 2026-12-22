@@ -19,6 +19,7 @@
     "@lezer/python": "1.1.22",
     "@micropython/micropython-webassembly-pyscript": "1.29.0-6",
     "aedes": "2.1.0",
+    "dbus-native": "0.16.3",
     "fengari": "0.1.5",
     "mqtt": "5.18.0"
   }

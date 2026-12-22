@@ -4918,6 +4918,11 @@ export const en = {
   "bleSim.manual": "Enter JSON instead",
   "bleSim.query": "The service picker queries {action}.",
   "bleSim.select": "Choose a service",
+  "bleSim.peripheral": "BLE peripheral",
+  "bleSim.selectPeripheral": "Choose a peripheral",
+  "bleSim.noPeripherals":
+    "Connect a BLE peripheral in the Host’s Bluetooth settings, then refresh.",
+  "bleSim.writePayload": "Writes are split into chunks of up to {count} bytes.",
   "bleSim.payload": "Up to {count} bytes per notification.",
   "bleSim.discoveryFailed":
     "Cannot verify UART services. Refresh or enter JSON manually.",

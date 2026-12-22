@@ -1,6 +1,13 @@
 import { useEffect, useId, useState } from "react";
 import type { OpenParams } from "@serial-workbench/contracts";
 import { OptionsSelect } from "@/components/options-select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { ConnectionForm } from "./connection-form";
 import { Button } from "@/components/ui/button";
 import { useHost } from "@/providers/host-context";
@@ -13,12 +20,10 @@ import {
 } from "../../../packages/plugin-sdk/examples/reference-ble-simulator/catalog";
 import type { BleBinding } from "./connection-transport";
 import { sameJsonValue } from "./workspace-model";
-import { isUartCatalog } from "./uart-discovery";
+import { readUartDirectory, type UartDiscovery } from "./uart-discovery";
 
 const referenceCatalog = simulatedCatalog();
-type Selection = Partial<
-  Record<"service" | "notify" | "write" | "mode", string>
->;
+type Selection = Partial<BleBinding> & { peripheralId?: string };
 function byUuid({ uuid }: { uuid: string }) {
   return { value: uuid, label: uuid };
 }
@@ -31,7 +36,7 @@ export function BleConnectionParameters({
   error,
   onSubmit,
 }: {
-  discovery?: string;
+  discovery?: UartDiscovery;
   initialBinding?: BleBinding;
   requireServiceSelection?: boolean;
   opening: boolean;
@@ -45,36 +50,32 @@ export function BleConnectionParameters({
   const [result, setResult] = useState<{
     connection: typeof connection;
     attempt: number;
-    discovery?: string;
-    catalog?: typeof referenceCatalog;
+    discovery?: UartDiscovery;
+    directory: ReturnType<typeof readUartDirectory>;
   }>();
   const [edits, setEdits] = useState<Selection>();
-  const draft = edits ?? initialBinding ?? {};
-  const needsService =
-    (requireServiceSelection || !!discovery) && !draft.service;
+  const draft: Selection = edits ?? initialBinding ?? {};
   const [submitted, setSubmitted] = useState(false);
   useEffect(() => {
     if (!connection) return;
     const controller = new AbortController();
     function finish(value: unknown) {
       if (controller.signal.aborted) return;
-      const catalog = discovery
-        ? isUartCatalog(value)
-          ? value
-          : undefined
+      const directory = discovery
+        ? readUartDirectory(discovery.directory, value)
         : sameJsonValue(referenceCatalog, value)
-          ? referenceCatalog
+          ? { catalog: referenceCatalog }
           : undefined;
       if (discovery) {
         setEdits(undefined);
         setSubmitted(false);
       }
-      setResult({ connection, attempt, discovery, catalog });
+      setResult({ connection, attempt, discovery, directory });
     }
     void connection.client
       .query(
         connection.buildQuery(
-          discovery ?? bleDiscoverId,
+          discovery?.actionId ?? bleDiscoverId,
           connection.hostTarget,
         ),
         controller.signal,
@@ -90,35 +91,43 @@ export function BleConnectionParameters({
     (result?.connection !== connection ||
       result.attempt !== attempt ||
       result.discovery !== discovery);
-  const ready = !!connection && !pending && !!result?.catalog;
-  const catalog = result?.catalog ?? referenceCatalog;
+  const directory = connection && !pending ? result?.directory : undefined;
+  const ready = !!directory;
+  const peripherals = directory?.peripherals;
+  const peripheral = peripherals?.find((p) => p.id === draft.peripheralId);
+  const catalog = discovery
+    ? (peripheral ?? directory?.catalog)
+    : referenceCatalog;
   function edit(next?: Selection) {
     setEdits(next);
     setSubmitted(false);
   }
   useUnsavedWork({
     id,
-    label: discovery ?? t("bleSim.title"),
+    label: discovery?.actionId ?? t("bleSim.title"),
     dirty: edits !== undefined,
     retainAfterUnmount: false,
     discard: () => edit(),
   });
-  const service =
-    catalog.services.find((s) => s.uuid === draft.service) ??
-    catalog.services[0]!;
-  const notifications = service.characteristics.filter((c) => c.notify);
-  const writes = service.characteristics.filter((c) => c.request || c.command);
-  const write = writes.find((c) => c.uuid === draft.write) ?? writes[0]!;
-  const modes = (["request", "command"] as const).filter((m) => write[m]);
+  const service = draft.service
+    ? catalog?.services.find((s) => s.uuid === draft.service)
+    : !discovery && !requireServiceSelection
+      ? catalog?.services[0]
+      : undefined;
+  const notifications = service?.characteristics.filter((c) => c.notify) ?? [];
+  const writes =
+    service?.characteristics.filter((c) => c.request || c.command) ?? [];
+  const write = writes.find((c) => c.uuid === draft.write) ?? writes[0];
+  const modes = (["request", "command"] as const).filter((m) => write?.[m]);
   const params = {
-    revision: catalog.revision,
-    service: service.uuid,
-    notify: draft.notify ?? notifications[0]!.uuid,
-    write: write.uuid,
-    mode: draft.mode ?? modes[0]!,
+    revision: catalog?.revision ?? "",
+    service: service?.uuid ?? "",
+    notify: draft.notify ?? notifications[0]?.uuid ?? "",
+    write: write?.uuid ?? "",
+    mode: draft.mode ?? modes[0] ?? "",
   };
   const restored = initialBinding && !edits && ready;
-  const valid = ready && !needsService && resolveBinding(catalog, params);
+  const valid = ready && catalog && service && resolveBinding(catalog, params);
   const issue = pending
     ? undefined
     : !ready
@@ -127,7 +136,7 @@ export function BleConnectionParameters({
         ? error
         : undefined;
   function field(
-    key: keyof Selection,
+    key: "service" | "notify" | "write" | "mode",
     label: string,
     options: { value: string; label: string }[],
   ) {
@@ -139,17 +148,19 @@ export function BleConnectionParameters({
           aria-describedby={restored ? id : undefined}
           className="w-full min-w-0"
           disabled={opening || !ready}
-          value={needsService ? "" : params[key]}
+          value={params[key]}
           placeholder={
-            needsService
+            !service
               ? t(discovery ? "bleSim.select" : "bleSim.chooseService")
               : undefined
           }
           options={options}
           onValueChange={(value) => {
-            if (key === "service") edit({ service: value });
+            if (key === "service")
+              edit({ peripheralId: peripheral?.id, service: value });
             else if (key === "write")
               edit({
+                peripheralId: peripheral?.id,
                 service: params.service,
                 notify: params.notify,
                 write: value,
@@ -167,16 +178,69 @@ export function BleConnectionParameters({
       onSubmit={() => {
         if (!valid) return;
         setSubmitted(true);
-        onSubmit(params);
+        onSubmit(
+          peripheral ? { ...params, peripheralId: peripheral.id } : params,
+        );
       }}
     >
-      {(!discovery || ready) && (
+      {peripherals &&
+        (peripherals.length === 0 ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            {t("bleSim.noPeripherals")}
+          </p>
+        ) : (
+          <label className="grid min-w-0 gap-1 text-sm">
+            {t("bleSim.peripheral")}
+            <Select
+              value={peripheral?.id ?? ""}
+              disabled={opening}
+              onValueChange={(peripheralId) => edit({ peripheralId })}
+            >
+              <SelectTrigger
+                className="w-full min-w-0"
+                aria-label={t("bleSim.peripheral")}
+                aria-describedby={peripheral ? id : undefined}
+              >
+                <SelectValue placeholder={t("bleSim.selectPeripheral")}>
+                  {peripheral && (
+                    <span className="truncate">{peripheral.name}</span>
+                  )}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent className="w-(--radix-select-trigger-width)">
+                {peripherals.map(({ id, name }) => (
+                  <SelectItem
+                    key={id}
+                    value={id}
+                    className="whitespace-normal wrap-anywhere"
+                  >
+                    <bdi>{name}</bdi> ·{" "}
+                    <bdi className="font-mono text-xs">{id}</bdi>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {peripheral && (
+              <bdi id={id} className="font-mono text-xs wrap-anywhere">
+                {peripheral.id}
+              </bdi>
+            )}
+          </label>
+        ))}
+      {catalog && (
         <>
           <p className="text-sm text-muted-foreground" role="status">
-            {!needsService &&
-              t(discovery ? "bleSim.payload" : "bleSim.hint", {
-                count: service.payloadBytes,
-              })}
+            {service &&
+              t(
+                peripheral
+                  ? "bleSim.writePayload"
+                  : discovery
+                    ? "bleSim.payload"
+                    : "bleSim.hint",
+                {
+                  count: service.payloadBytes,
+                },
+              )}
             {restored && (
               <>
                 {" "}
@@ -196,7 +260,7 @@ export function BleConnectionParameters({
                 : s.name,
             })),
           )}
-          {!needsService && (
+          {service && (
             <>
               {field("notify", t("bleSim.notify"), notifications.map(byUuid))}
               {field("write", t("bleSim.write"), writes.map(byUuid))}
