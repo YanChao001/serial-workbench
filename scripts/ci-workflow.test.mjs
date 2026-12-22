@@ -143,11 +143,14 @@ test("Windows virtual desktop checks the same native window after relaunch and t
   const dir = join(cwd, "artifacts/e2e/fresh");
   mkdirSync(dir, { recursive: true });
   const candidate = "a".repeat(40);
+  const config = read("src-tauri/tauri.e2e.conf.json");
+  mkdirSync(join(cwd, "src-tauri"));
+  writeFileSync(join(cwd, "src-tauri/tauri.e2e.conf.json"), config);
   const original = { pid: 14, handle: 28, writes: 0 };
   function check(changes) {
     const receipt = {
       candidate,
-      icon: { name: "Serial Workbench" },
+      icon: { name: JSON.parse(config).productName },
       relaunch: original,
       tray: original,
       ...changes,
@@ -164,7 +167,9 @@ test("Windows virtual desktop checks the same native window after relaunch and t
   assert.equal(valid.status, 0, valid.stderr);
   for (const changes of [
     { candidate: "wrong" },
-    { icon: { name: "Other" } },
+    {
+      icon: { name: JSON.parse(read("src-tauri/tauri.conf.json")).productName },
+    },
     { tray: undefined },
     { tray: { ...original, handle: 29 } },
     { tray: { ...original, pid: 15 } },

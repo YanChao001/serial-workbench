@@ -1277,7 +1277,7 @@ jobs:
             const assert = require("node:assert/strict");
             const r = require("./artifacts/e2e/fresh/tray-restore.json");
             assert.equal(r.candidate, process.env.GITHUB_SHA);
-            assert.match(r.icon.name, /^serial[ -]workbench$/i);
+            assert.equal(r.icon.name, require("./src-tauri/tauri.e2e.conf.json").productName);
             assert.ok(r.relaunch.pid > 0 && r.relaunch.handle > 0);
             assert.equal(r.relaunch.writes, 0);
             assert.deepEqual(r.tray, r.relaunch);

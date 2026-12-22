@@ -354,6 +354,9 @@ internal static class TerminalPickerWindow
     private static void ClickTrayIcon()
     {
         SetProcessDPIAware();
+        var config = File.ReadAllText(Path.Combine("src-tauri", "tauri.e2e.conf.json"));
+        var product = (string)new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(config)["productName"];
+        if (String.IsNullOrWhiteSpace(product)) throw new InvalidOperationException("Missing E2E product name.");
         var bar = ShellWindow("Shell_TrayWnd");
         if (bar == null) throw new InvalidOperationException("Explorer taskbar unavailable.");
         var area = bar.FindFirst(TreeScope.Descendants,
@@ -363,7 +366,7 @@ internal static class TerminalPickerWindow
         while (wait.Elapsed.TotalSeconds < 6)
         {
             var panel = expanded ? ShellWindow("NotifyIconOverflowWindow") : area;
-            var icon = TrayButton(panel, "Serial Workbench") ?? TrayButton(panel, "serial-workbench");
+            var icon = TrayButton(panel, product);
             if (icon != null)
             {
                 var name = icon.Current.Name;
@@ -371,7 +374,8 @@ internal static class TerminalPickerWindow
                 WriteReceipt(new { name, expanded });
                 return;
             }
-            var more = expanded ? null : TrayButton(area, "Show hidden icons");
+            var more = expanded ? null :
+                TrayButton(area, "Show hidden icons") ?? TrayButton(area, "Notification Chevron");
             if (more != null)
             {
                 ClickTrayButton(more);
@@ -379,7 +383,20 @@ internal static class TerminalPickerWindow
             }
             Thread.Sleep(100);
         }
-        throw new InvalidOperationException("Workbench icon unavailable, expanded=" + expanded);
+        var details = new List<string>();
+        foreach (var surface in new[] { area, ShellWindow("NotifyIconOverflowWindow") })
+        {
+            if (surface == null) continue;
+            var nodes = surface.FindAll(TreeScope.Descendants, Condition.TrueCondition);
+            details.Add(surface.Current.ClassName + " nodes=" + nodes.Count);
+            foreach (AutomationElement node in nodes)
+            {
+                var info = node.Current;
+                if (Regex.IsMatch(info.Name ?? "", "workbench|chevron|hidden icons", RegexOptions.IgnoreCase))
+                    details.Add(info.Name + " " + info.ControlType.ProgrammaticName + " offscreen=" + info.IsOffscreen);
+            }
+        }
+        throw new InvalidOperationException("Missing " + product + ", expanded=" + expanded + ": " + String.Join(", ", details));
     }
 
     private static void RequireForeground(uint pid, IntPtr window)
