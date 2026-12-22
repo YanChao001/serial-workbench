@@ -585,6 +585,9 @@ export function WorkbenchTools({
                   content: (
                     <VirtualSerialPairsPanel
                       refreshOperation={host.refreshOperation}
+                      refreshDevices={() =>
+                        host.refresh({ enumerateDevices: true })
+                      }
                       onChoose={context.onChooseVirtualEndpoint}
                       beforeChoose={context.beforeReplace}
                       key={attachmentKey}

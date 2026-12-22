@@ -46,7 +46,7 @@ on:
         type: boolean
         default: false
       native_preflight:
-        description: 仅执行所选目标的原生全场景预检，不作为里程碑验收
+        description: 仅执行所选目标的原生桌面预检，不作为里程碑验收
         type: boolean
         default: false
         required: true
@@ -1188,7 +1188,7 @@ jobs:
 
   native-preflight:
     if: inputs.native_preflight && !inputs.runtime_preflight && !inputs.paired_workbench && inputs.native_preflight_target != 'macos-input' && inputs.native_preflight_target != 'wayland-global-send' && inputs.native_preflight_target != 'linux-terminal' && inputs.native_preflight_target != 'windows-virtual'
-    name: 原生全场景预检（${{ matrix.target }}）
+    name: 原生桌面预检（${{ matrix.target }}）
     strategy:
       fail-fast: false
       matrix:

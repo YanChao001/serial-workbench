@@ -70,6 +70,17 @@ describe("Unix virtual serial ports", () => {
     const request = Buffer.from("PTY-B_81");
     const reply = Buffer.from("PTY-A_972");
     try {
+      const devices = await hostQuery("device.list", "host");
+      assert.equal(devices.kind, "devices");
+      const selected = devices.value.devices.filter(
+        (device) =>
+          device.hostId === attachment.hostId &&
+          device.systemName === paths[1] &&
+          device.fingerprint.transport === "pty" &&
+          device.fingerprint.evidence === "topology" &&
+          device.fingerprint.topologyPath === "swb-pty:" + pairId + ":1",
+      );
+      assert.equal(selected.length, 1);
       await click(
         $(`button[aria-label="Select ${paths[1]} in the connection bar"]`),
       );
@@ -81,16 +92,6 @@ describe("Unix virtual serial ports", () => {
         ),
       );
       await expectNoSession();
-      const devices = await hostQuery("device.list", "host");
-      assert.equal(devices.kind, "devices");
-      const selected = devices.value.devices.filter(
-        (device) =>
-          device.hostId === attachment.hostId &&
-          device.systemName === paths[1] &&
-          device.fingerprint.transport === "pty" &&
-          device.fingerprint.topologyPath === "swb-pty:" + pairId + ":1",
-      );
-      assert.equal(selected.length, 1);
       await click(open());
       await close().waitForEnabled();
       const { read } = await deviceRawProbe(selected[0].deviceId);
