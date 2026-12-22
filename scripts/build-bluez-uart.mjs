@@ -25,9 +25,11 @@ const nodeTransport = {
   },
 };
 
-async function compile({ main }) {
+async function compile({ main }, stdin) {
   const result = await build({
-    entryPoints: [root + "/main.ts"],
+    ...(stdin
+      ? { stdin: { ...stdin, resolveDir: root } }
+      : { entryPoints: [root + "/main.ts"] }),
     platform: "node",
     target: "node26",
     format: "esm",
@@ -56,8 +58,8 @@ async function compile({ main }) {
   };
 }
 
-export function packBluez() {
-  return packLocalPlugin(root, [], compile);
+export function packBluez(stdin) {
+  return packLocalPlugin(root, [], (spec) => compile(spec, stdin));
 }
 
 if (import.meta.main) {

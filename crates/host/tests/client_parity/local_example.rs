@@ -46,7 +46,21 @@ pub(super) async fn install_local_archive(
     package_id: &str,
     path: &std::path::Path,
 ) -> Digest {
-    let installed = fixture.install_archive(path, json!({"kind":"local"})).await;
+    // 含虚拟传输的 Host 会先装入随包插件，清单修订可能已非零。
+    let QueryResult::NodePackages(packages) = fixture
+        .query(
+            &fixture.client,
+            &fixture.target,
+            "node.packages.list",
+            json!({}),
+        )
+        .await
+    else {
+        panic!("Expected the package registry revision")
+    };
+    let installed = fixture
+        .install_archive_at(path, json!({"kind":"local"}), packages.revision.get())
+        .await;
     let Some(ActionResult::NodePackageInstalled(receipt)) = installed.result else {
         panic!("Local installation failed: {installed:?}");
     };

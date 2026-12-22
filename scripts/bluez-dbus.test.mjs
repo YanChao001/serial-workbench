@@ -1,109 +1,14 @@
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
+import { dbus, peripheral, uart, tx, rx } from "./test-fixtures/bluez.mjs";
 import net from "node:net";
 import JSZip from "jszip";
 import { packBluez } from "./build-bluez-uart.mjs";
-import { createRequire } from "node:module";
 import test from "node:test";
 import { promisify } from "node:util";
 import Ajv from "ajv";
 import { validateNodePackageManifest } from "../packages/contracts/src/generated/validators.mjs";
 import { bluezPlugin } from "../packages/plugin-sdk/examples/reference-bluez/backend.ts";
 import manifest from "../packages/plugin-sdk/examples/reference-bluez/manifest.json" with { type: "json" };
-
-const dbus = createRequire(
-  new URL("../packages/plugin-sdk/package.json", import.meta.url),
-)("dbus-native");
-const adapter = "/org/bluez/hci0";
-const characteristic = "org.bluez.GattCharacteristic1";
-const uart = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
-const tx = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";
-const rx = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
-
-function peripheral(bus, suffix) {
-  const device = adapter + "/dev_AA_BB_CC_DD_EE_" + suffix;
-  const service = device + "/service0001";
-  const notify = service + "/char0002";
-  const calls = [];
-  const info = Object.assign(new EventEmitter(), {
-    Adapter: adapter,
-    Address: "AA:BB:CC:DD:EE:" + suffix,
-    Alias: "Bench UART",
-    Connected: true,
-    ServicesResolved: true,
-  });
-  bus.exportInterface(info, device, {
-    name: "org.bluez.Device1",
-    properties: {
-      Adapter: "o",
-      Address: "s",
-      Alias: "s",
-      Connected: "b",
-      ServicesResolved: "b",
-    },
-  });
-  bus.exportInterface(
-    Object.assign(new EventEmitter(), { Device: device, UUID: uart }),
-    service,
-    { name: "org.bluez.GattService1", properties: { Device: "o", UUID: "s" } },
-  );
-  const properties = {
-    Service: "o",
-    UUID: "s",
-    Flags: "as",
-    MTU: "q",
-    Value: "ay",
-  };
-  const common = { Service: service, MTU: 23, Value: [] };
-  bus.exportInterface(
-    Object.assign(new EventEmitter(), common, {
-      UUID: rx,
-      Flags: ["notify"],
-      StartNotify() {
-        calls.push("start");
-      },
-      StopNotify() {
-        calls.push("stop");
-      },
-    }),
-    notify,
-    {
-      name: characteristic,
-      properties,
-      methods: { StartNotify: ["", ""], StopNotify: ["", ""] },
-    },
-  );
-  bus.exportInterface(
-    Object.assign(new EventEmitter(), common, {
-      UUID: tx,
-      Flags: ["write", "write-without-response"],
-      WriteValue(bytes, options) {
-        calls.push({ bytes: [...bytes], type: options.type });
-      },
-    }),
-    service + "/char0003",
-    {
-      name: characteristic,
-      properties,
-      methods: { WriteValue: ["aya{sv}", ""] },
-    },
-  );
-  return {
-    calls,
-    changeAddress() {
-      info.Address = "00:00:00:00:00:00";
-    },
-    disconnect() {
-      info.Connected = false;
-      bus.emitPropertiesChanged(device, "org.bluez.Device1", {
-        Connected: false,
-      });
-    },
-    send(Value) {
-      bus.emitPropertiesChanged(notify, characteristic, { Value });
-    },
-  };
-}
 
 test(
   "BlueZ routes writes and notifications to the selected peripheral on a private D-Bus",
@@ -227,7 +132,7 @@ test(
     assert.equal(await reopened.write({ ...io, bytes: Uint8Array.of(255) }), 1);
     assert.deepEqual(selected.calls.at(-1), { bytes: [255], type: "command" });
     const waiting = reopened.read(io);
-    selected.disconnect();
+    selected.setConnected(false);
     assert.equal(await waiting, null);
     await reopened.close();
     const remaining = await discover({ params: {}, signal });
@@ -235,9 +140,40 @@ test(
       remaining.peripherals.map((p) => p.id),
       ["hci0/AA:BB:CC:DD:EE:01"],
     );
+    // 同一对象路径、特征和地址恢复后，必须重新选择，旧连接不得写入或接收。
+    selected.setConnected(true);
+    let returned;
+    while (!returned) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      signal.throwIfAborted();
+      returned = (await discover({ params: {}, signal })).peripherals.find(
+        (p) => p.id === target.id,
+      );
+    }
+    assert.notEqual(returned.revision, next.revision);
+    await assert.rejects(
+      open({ params: { ...params, revision: next.revision }, signal }),
+      /Refresh BLE peripherals/,
+    );
+    const back = await open({
+      params: { ...params, revision: returned.revision },
+      signal,
+    });
+    assert.equal(await reopened.write({ ...io, bytes }), 0);
+    const response = back.read(io);
+    selected.send([37, 13]);
+    assert.deepEqual([...(await response)], [37, 13]);
+    assert.equal(await reopened.read(io), null);
+    assert.equal(await back.write({ ...io, bytes: Uint8Array.of(42) }), 1);
+    assert.deepEqual(selected.calls.slice(-2), [
+      "start",
+      { bytes: [42], type: "request" },
+    ]);
+    await back.close();
+    const finalDirectory = await discover({ params: {}, signal });
     // 模拟查询后身份已变、信号尚未送达。打开时必须重新读取，不能开始订阅。
     other.changeAddress();
-    const [old] = remaining.peripherals;
+    const old = finalDirectory.peripherals.find((p) => p.id !== target.id);
     await assert.rejects(
       open({
         params: { ...params, peripheralId: old.id, revision: old.revision },
