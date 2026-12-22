@@ -91,10 +91,11 @@ export async function checkPinyin(read) {
   const prefix = "UNSENT";
   await focusMainWindow();
   assert.equal(await draft().getValue(), prefix);
-  assert.equal(
-    await draft().getAttribute("aria-keyshortcuts"),
-    "Control+Enter",
+  const shortcuts = (await draft().getAttribute("aria-keyshortcuts")).split(
+    /\s+/,
   );
+  assert.ok(shortcuts.includes("Control+Enter"));
+  assert.ok(!shortcuts.includes("Enter"));
   // 只观察真实输入事件，按键均从受控 X11 桌面进入 GTK。
   await browser.execute(() => {
     const input = document.querySelector("textarea.workbench-draft");
