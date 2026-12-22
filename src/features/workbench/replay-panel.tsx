@@ -36,6 +36,7 @@ import {
   StepForward,
 } from "lucide-react";
 import { ToolbarStatus } from "@/components/toolbar-status";
+import { matchesShortcut } from "@/commands/shortcuts";
 import { guardActionEnter } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -808,7 +809,12 @@ export function ReplayPanel({
           value={seek}
           onChange={(event) => setSeek(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+            if (
+              matchesShortcut(event.nativeEvent, {
+                key: "Enter",
+                allowInEditable: true,
+              })
+            ) {
               event.preventDefault();
               handleSeek();
             }
