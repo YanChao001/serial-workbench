@@ -142,18 +142,15 @@ function project(
   // xterm 会随设备像素比更新行高，即使外框尺寸不变。等它完成布局后再换算行列。
   const grid = terminal.element?.querySelector(".xterm-screen");
   let pending = 0;
-  let fittedScale = window.devicePixelRatio;
   const fitVisible = () => {
     if (!element.clientWidth || !element.clientHeight) return;
-    fittedScale = window.devicePixelRatio;
     fit.fit();
   };
   const observer = new ResizeObserver((entries) => {
     cancelAnimationFrame(pending);
     if (entries.some(({ target }) => target === element)) fitVisible();
-    // fit 本身也会调整网格，避免在同一比例下反复换算。
-    else if (fittedScale !== window.devicePixelRatio)
-      pending = requestAnimationFrame(fitVisible);
+    // 连续跨屏时，像素比可能先于实际行高更新。以网格尺寸为准，下一帧合并重算。
+    else pending = requestAnimationFrame(fitVisible);
   });
   observer.observe(element);
   if (grid) observer.observe(grid);
@@ -310,6 +307,7 @@ export default function AnsiScreen({
   const writer = useRef<ReturnType<typeof createAnsiKeyboardWriter> | null>(
     null,
   );
+  const heldKeys = useRef(new Set<string>());
   const [armed, setArmed] = useState<string | null>(null);
   const [mouseArmed, setMouseArmed] = useState<string | null>(null);
   const sizeHintId = useId();
@@ -367,6 +365,8 @@ export default function AnsiScreen({
   );
   const acceptsKey = useEffectEvent(
     (terminal: Terminal, event: KeyboardEvent) => {
+      const key = event.code || event.key;
+      if (event.type === "keyup") heldKeys.current.delete(key);
       if (
         !enabled ||
         !event.isTrusted ||
@@ -409,8 +409,14 @@ export default function AnsiScreen({
             shortcutClaimsKey(event, shortcut),
           ),
       );
-      if (reserved && event.repeat) event.preventDefault();
-      return !reserved;
+      // 按住按钮上的 Enter 切回终端时，重复事件不能替用户执行命令。
+      if (event.repeat && (reserved || !heldKeys.current.has(key))) {
+        event.preventDefault();
+        return false;
+      }
+      if (reserved) return false;
+      if (event.type === "keydown") heldKeys.current.add(key);
+      return true;
     },
   );
   const receiveKey = useEffectEvent((value: string, event: KeyboardEvent) => {
@@ -483,6 +489,7 @@ export default function AnsiScreen({
   }
 
   useLayoutEffect(() => {
+    heldKeys.current.clear();
     if (!enabled || !keyboardScope || pasteBlocksKeys) return;
     const current = createAnsiKeyboardWriter(
       (bytes, signal) => sendBatch(keyboardScope, bytes, signal),
@@ -1009,6 +1016,7 @@ export default function AnsiScreen({
         <div
           ref={element}
           className="workbench-ansi-screen"
+          onFocusCapture={() => heldKeys.current.clear()}
           onPasteCapture={(event) => {
             const terminal = active.current?.terminal;
             const input = terminal?.textarea;
