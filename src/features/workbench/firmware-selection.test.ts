@@ -5,7 +5,7 @@ import {
   captureFirmwareSelection,
   duplicateToolLabels,
   toolIdentity,
-  refreshedProfileKey,
+  refreshedToolKey,
   profileKey,
   firmwareSelectionForTarget,
   type FirmwareInput,
@@ -20,18 +20,15 @@ const probe = {
   probeId: "flash.profile",
 };
 it("keeps the initial profile through reorder and requires a choice after removal", () => {
-  const a = { probe };
-  const b = { probe: { ...probe, packageId: "other" } };
-  const key = profileKey(probe);
-  expect(refreshedProfileKey(undefined, [])).toBeUndefined();
-  expect(refreshedProfileKey(undefined, [a, b])).toBe(key);
-  expect(refreshedProfileKey(key, [b, a])).toBe(key);
-  const missing = refreshedProfileKey(key, [b]);
+  const a = profileKey(probe);
+  const b = profileKey({ ...probe, packageId: "other" });
+  expect(refreshedToolKey(undefined, [])).toBeUndefined();
+  expect(refreshedToolKey(undefined, [a, b])).toBe(a);
+  expect(refreshedToolKey(a, [b, a])).toBe(a);
+  const missing = refreshedToolKey(a, [b]);
   expect(missing).toBe("");
-  expect(refreshedProfileKey(missing, [a, b])).toBe("");
-  expect(refreshedProfileKey(profileKey(b.probe), [a, b])).toBe(
-    profileKey(b.probe),
-  );
+  expect(refreshedToolKey(missing, [a, b])).toBe("");
+  expect(refreshedToolKey(b, [a, b])).toBe(b);
 });
 
 it("qualifies only duplicate tool labels and keeps IDs outside a package prefix", () => {
