@@ -1132,6 +1132,7 @@ jobs:
             artifacts/offline-installer/installed-pairing/paired/receipt.json
             artifacts/offline-installer/installed-pairing/paired/failure-receipt.json
             artifacts/offline-installer/reference-mdf4/native-roundtrip.mf4
+            artifacts/windows-nsis-stage/components.json
             artifacts/windows-nsis-stage/desktop-notices.json
             artifacts/windows-nsis-stage/installed-pairing.log
             artifacts/windows-nsis-stage/installed-pairing/candidate.json

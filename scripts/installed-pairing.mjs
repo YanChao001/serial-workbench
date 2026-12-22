@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { lstatSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
+import { createHash } from "node:crypto";
+import pkg from "../package.json" with { type: "json" };
 import { fileSha256 } from "./artifact-lib.mjs";
 import { COMPONENTS } from "./components-build.mjs";
 import { builtWorkbench } from "./installed-workbench.mjs";
@@ -27,6 +29,21 @@ export function installedPrograms(resources, target, layout) {
 
 export const programDigests = (components) =>
   components.map(({ name, sha256 }) => ({ name, sha256 }));
+
+// 路径只来自固定安装布局。按文件名核对最终打包的三项程序，允许构建清单乱序。
+export function verifyProgramManifest(path, target, programs) {
+  const bytes = readFileSync(path);
+  const manifest = JSON.parse(bytes.toString("utf8"));
+  assert.equal(manifest.target, target, "component target");
+  assert.equal(manifest.version, pkg.version, "component version");
+  assert.equal(manifest.components.length, programs.length, "component count");
+  for (const { path, sha256 } of programs) {
+    const name = basename(path);
+    const built = manifest.components.find((row) => row.path === name);
+    assert.equal(built?.sha256, sha256, "component digest: " + name);
+  }
+  return createHash("sha256").update(bytes).digest("hex");
+}
 
 export function readInstalledPairing({
   resources,
@@ -69,6 +86,16 @@ export function readInstalledPairing({
     record.pairedPrograms,
     "installed program digests",
   );
+  const componentsSha256 = verifyProgramManifest(
+    join(dirname(notices), "components.json"),
+    target,
+    components,
+  );
+  assert.equal(
+    record.componentsSha256,
+    componentsSha256,
+    "component manifest digest",
+  );
   const assets = join(resolve(resources), "browser-workbench");
   assert.deepEqual(
     builtWorkbench(assets),
@@ -81,6 +108,7 @@ export function readInstalledPairing({
     assets,
     installation: {
       layout: record.layout,
+      componentsSha256,
       installerSha256: record.installerSha256,
       noticesSha256: fileSha256(notices),
     },

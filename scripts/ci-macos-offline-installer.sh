@@ -88,7 +88,7 @@ printf 'Local network usage (en): %s\nLocal network usage (zh-Hans): %s\n' "$usa
 /usr/bin/shasum -a 256 "$programs/$main" "$programs"/serial-workbench{-host,-cli,-mcp} "$resources/runtime/node-image.json"
 OFFLINE
 
-node scripts/ci-desktop-notices.mjs "$installed/Contents/Resources" "$dmg" dmg-copied > "$output/desktop-notices.json"
+node scripts/ci-desktop-notices.mjs "$installed/Contents/Resources" "$dmg" "$output/components.json" dmg-copied > "$output/desktop-notices.json"
 export SWB_NODE_RUNTIME_BUILD_IMAGE="$installed/Contents/Resources/runtime/node-image.json"
 test_bin=$(prepare_offline_references "$output")
 [[ -x "$test_bin" ]]

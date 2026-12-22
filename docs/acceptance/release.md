@@ -29,7 +29,7 @@ Vite 将打入前端的依赖名、版本、许可标识和原文写入 `third-p
 
 **运行时材料（SEC-06、SEC-11）。** `--desktop` 根据锁定版本下唯一的目标目录核对 Node 许可、两份发行声明和上游来源材料。目标缺失或不唯一时检查失败。安装预检和 Windows 离线验收包按指定平台核对。Linux 另查 libatomic 版权、GPL 原文、对应源码和来源文件，macOS 另查权限声明。期望摘要取自仓库锁定的描述符或同源文件。两份发行声明按打包器输出格式比对。可执行文件身份与平台签名仍走独立验收。
 
-安装专项在 Debian 安装后、macOS 从 DMG 复制后和 Windows NSIS 暂存后核对材料。下载 `desktop-notices.json`，将 `source`、`target`、`installerSha256` 与同一候选的提交、平台和安装包摘要比对，逐项查看 `files`。其中 `browser-workbench/third-party/frontend-licenses.json` 的预期摘要取自同次构建的 `dist`。另查 `workbench` 中相对 `browser-workbench/` 的全部文件路径和 SHA-256。新版收据的 `pairedPrograms` 另列安装目录下 Host、CLI 和 MCP 的摘要，供[安装版配对](#安装版配对)复核。安装目录必须与同次 `dist/` 完全一致，涵盖 `index.html`、脚本、样式、动态模块和许可材料。Windows 跨机工具也复核该清单。Windows 的 `nsis-staged` 只覆盖暂存。检查由 runner 在隔离安装步骤之外执行，不能证明应用离线运行。
+安装专项在 Debian 安装后、macOS 从 DMG 复制后和 Windows NSIS 暂存后核对材料。下载同一任务的 `desktop-notices.json` 和 `components.json`。将 `source`、`target`、`installerSha256` 与同一候选的提交、平台和安装包摘要比对，逐项查看 `files`。其中 `browser-workbench/third-party/frontend-licenses.json` 的预期摘要取自同次构建的 `dist`。另查 `workbench` 中相对 `browser-workbench/` 的全部文件路径和 SHA-256。安装目录必须与同次 `dist/` 完全一致，涵盖 `index.html`、脚本、样式、动态模块和许可材料。Windows 跨机工具也复核该清单。Windows 的 `nsis-staged` 只覆盖暂存。检查由 runner 在隔离安装步骤之外执行，不能证明应用离线运行。
 
 ### 已核对的候选
 
@@ -157,6 +157,8 @@ macOS 使用 `runtime_preflight_suite=macos-offline-installer`，目标选择 `a
 
 ### 安装版配对
 
+生成收据时，按固定安装布局读取 Host、CLI 和 MCP，与打包后留存的 `components.json` 核对目标、项目版本、三个程序名及 SHA-256。缺项、重复、错版或内容不同均停止。收据的 `pairedPrograms` 记录实物摘要，`componentsSha256` 绑定清单原件。启动前和配对结束后按同一份清单复核。来源及签名另验。
+
 **2026-12-22 Debian 实装。** [Linux x64 专项](https://github.com/YanChao001/serial-workbench/actions/runs/50895360169)在 Ubuntu 22.04 断网安装未签名候选 `1718abfe`。安装包 SHA-256 为 `36a89cb38c2ebe38a92e071f98a6816ec31be8354f4d9205d1b41cf17aa872b4`。核对 37 份许可与分发材料、223 个工作台文件以及 Host、CLI、MCP 摘要。仅回环配对后，断开两条连接，重连保持原 Host、身份和会话，恢复回显、共享设置与 MCP 跟随。手工录制和回放各写入两次，取消预览与意外重试均无写入。参考插件和原生窗口另验。
 
 只验安装与配对时，在上方 Linux x64 作业选 `runtime_preflight_suite=linux-pairing-offline-installer`。查看 `offline-installer/suite.txt` 确认范围。这条路径构建未签名的 Debian 包，断网安装后核对许可清单、程序和工作台资源，再验证配对。它不生成参考插件密钥，也不计入八项参考测试。完整专项 `linux-offline-installer` 另用临时密钥签署六个参考插件。
@@ -165,7 +167,7 @@ macOS 使用 `runtime_preflight_suite=macos-offline-installer`，目标选择 `a
 
 Windows 和 macOS 已接入自动配对，待在独立 runner 实跑。两者均在八项参考测试通过后运行。`windows-nsis-stage` 从暂存目录启动，查看 `windows-nsis-stage/installed-pairing.log` 和同级 `installed-pairing/`，断网实装另验。`macos-offline-installer` 从卸载映像后的应用副本启动，沿用 BLE 的回环限制，证据路径与 Debian 相同。
 
-在独立测试机准备同一候选的干净源码、项目依赖、原生 Rust 工具链及无头 Chromium。使用已核对来源的安装程序和同一轮 `desktop-notices.json`。只允许回环的环境还需预先备好全部依赖，保留网络隔离记录。旧收据缺少 `pairedPrograms` 时，随下次安装专项重新生成。
+在独立测试机准备同一候选的干净源码、项目依赖、原生 Rust 工具链及无头 Chromium。使用已核对来源的安装程序，将同一轮 `components.json` 放在 `desktop-notices.json` 旁。只允许回环的环境还需预先备好全部依赖，保留网络隔离记录。旧收据缺少程序或清单摘要时，随下次安装专项重新生成。
 
 ```sh
 node e2e/paired-workbench-acceptance.mjs <原生目标> <新证据目录> --installed <资源目录> <安装包> <desktop-notices.json>
