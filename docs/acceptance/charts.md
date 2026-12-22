@@ -108,7 +108,7 @@ Windows x64 真实 Host 与配对 Chromium 在百万行工具的 512 条预跑�
 | `traySkipReason`   | 请求跳过且原因已知时记录 `backgroundDisabled`、`trayUnavailable`、`windowVisible` 或 `permissionRequired`。              |
 | `traySuppression`  | 提醒已开启但未发起请求时，标记同批较早的触发（`coalesced`）、前次请求未返回（`pending`）或五秒限频（`cooldown`）。       |
 
-运行 `pnpm exec vitest run live-field-chart live-field-alarm` 和 `pnpm test:ui e2e/browser/live-field-chart.spec.ts --workers=1`。上限 10、滞回 3、连续 2 点。历史半帧补齐后，新值 11、12 跨批触发，9、8 保持，7、6 恢复。改用下限 10，10、9 跨批触发，11、12 保持，13、14 恢复，事件保留原值。暂停时核对游标未动，点击报警定位第 6,004 帧、RX [24012, 24016)，核对两处图点并撤权。另测校验失败、超过安全整数的偏移及 40 次变化留存 32 条。音频替身核对默认静音、同批去重、隐藏、限频、播放受限和资源释放。[工程字段通知](./automation.md#规则触发auto-07)支持独立任务首次命中后结束。窗口隐藏时，已打开的图表仍监测。折叠图表或切换会话会结束本轮。[独立连续监测](./automation.md#独立连续监测viz-14)已在参考包验证报警与恢复，待接入工作台并用签名包联验。真实前台听感、托盘通知与提示音另验。
+运行 `pnpm exec vitest run live-field-chart live-field-alarm` 和 `pnpm test:ui e2e/browser/live-field-chart.spec.ts --workers=1`。上限 10、滞回 3、连续 2 点。历史半帧补齐后，新值 11、12 跨批触发，9、8 保持，7、6 恢复。改用下限 10，10、9 跨批触发，11、12 保持，13、14 恢复，事件保留原值。暂停时核对游标未动，点击报警定位第 6,004 帧、RX [24012, 24016)，核对两处图点并撤权。另测校验失败、超过安全整数的偏移及 40 次变化留存 32 条。音频替身核对默认静音、同批去重、隐藏、限频、播放受限和资源释放。[工程字段通知](./automation.md#规则触发auto-07)支持独立任务首次命中后结束。窗口隐藏时，已打开的图表仍监测。折叠图表或切换会话会结束本轮。[独立连续监测](./automation.md#独立连续监测viz-14)已用受控 Host 验证离页报警、恢复、记录与停止，待用签名包联验。真实前台听感、托盘通知与提示音另验。
 
 ## 实时字段图表（VIZ-02）
 
