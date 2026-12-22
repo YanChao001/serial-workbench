@@ -26,7 +26,8 @@ for _ in {1..150}; do
     dpkg-query -W orca
     # 在私有桌面先保持英文布局，前两项结束后由测试切换拼音。
     dpkg-query -W ibus ibus-gtk3 ibus-libpinyin
-    ibus-daemon --panel disable --config disable &
+    # libpinyin 启动时要求 IBus 配置服务可用。
+    ibus-daemon --panel disable &
     input_method=$!
     for _ in {1..100}; do
       kill -0 "$input_method"
