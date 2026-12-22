@@ -825,6 +825,7 @@ export const en = {
   "workbench.searchPrevious": "Previous match",
   "workbench.searchClose": "Close search",
   "workbench.searchInvalid": "Invalid expression",
+  "workbench.searchFailed": "Search failed. Try again.",
   "workbench.searchTimeout": "Search timed out. Simplify the expression.",
   "workbench.searchEncoding": "Invalid text encoding. Use HEX.",
   "workbench.receiveEncoding": "Receive encoding",

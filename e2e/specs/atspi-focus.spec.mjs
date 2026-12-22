@@ -7,6 +7,7 @@ import { $ } from "@wdio/globals";
 import { virtualEchoRawProbe } from "../global-send.mjs";
 import { language, navigate, ready } from "../helpers.mjs";
 import { focusMainWindow, hostQuery } from "../settings.mjs";
+import { click } from "./reference-plugin.mjs";
 import { openVirtual } from "./workbench.mjs";
 
 const execute = promisify(execFile);
@@ -21,25 +22,64 @@ const steps = [
   ["F6", "textarea.workbench-draft", ["entry", "text"]],
 ];
 
-async function checkFocus(names) {
+async function drive(key, name, message = name) {
+  const { stdout } = await execute(
+    "/usr/bin/python3",
+    [
+      "-B",
+      "e2e/atspi-focus.py",
+      process.env.STARTER_E2E_APP_PID,
+      key,
+      name,
+      message,
+    ],
+    { timeout: 22000 },
+  );
+  const control = JSON.parse(stdout);
+  assert.equal(control.name, name);
+  assert.ok(control.speech.includes(message));
+  return control;
+}
+
+async function checkError(search, regex, invalid) {
+  const toggle = $("button[aria-label='" + regex + "']");
+  if ((await toggle.getAttribute("aria-pressed")) !== "true")
+    await click(toggle);
+  const query = $("input.workbench-search");
+  await click(query);
+  if (await query.getValue()) await query.clearValue();
+  const error = await drive("bracketleft", search, invalid);
+  assert.equal(await query.getValue(), "[");
+  assert.equal(await query.getAttribute("aria-invalid"), "true");
+  assert.equal(
+    await $(".workbench-stream-search [role='status']").getText(),
+    invalid,
+  );
+  const button = await drive("Escape", search);
+  assert.ok(
+    ["push button", "toggle button"].includes(button.role),
+    JSON.stringify(button),
+  );
+  await query.waitForExist({ reverse: true });
+  assert.ok(await $("button[aria-label='" + search + "']").isFocused());
+  return { message: error.speech, returned: button.speech };
+}
+
+async function checkFocus(names, regex, invalid) {
+  let errors;
   await focusMainWindow();
   const controls = [];
   for (const [index, [key, selector, roles]] of steps.entries()) {
     const name = names[index];
-    const { stdout } = await execute(
-      "/usr/bin/python3",
-      ["-B", "e2e/atspi-focus.py", process.env.STARTER_E2E_APP_PID, key, name],
-      { timeout: 15000 },
-    );
-    const control = JSON.parse(stdout);
-    assert.equal(control.name, name);
+    const control = await drive(key, name);
     assert.ok(roles.includes(control.role), JSON.stringify(control));
     const element = $(selector);
     await element.waitForDisplayed();
     assert.ok(await element.isFocused(), key + " should focus " + selector);
     controls.push(control);
+    if (key === "ctrl+shift+f") errors = await checkError(name, regex, invalid);
   }
-  return controls;
+  return { controls, errors };
 }
 
 describe("Linux native accessibility", () => {
@@ -58,22 +98,20 @@ describe("Linux native accessibility", () => {
     const draft = () => $("textarea.workbench-draft");
     const original = "UNSENT";
     await draft().setValue(original);
-    const controls = await checkFocus([
-      "Choose device",
-      "Receive",
-      "Search bytes",
-      "Send draft",
-    ]);
+    const { controls, errors } = await checkFocus(
+      ["Choose device", "Receive", "Search bytes", "Send draft"],
+      "Regular expression",
+      "Invalid expression",
+    );
     assert.equal(await draft().getValue(), original);
     await language("zh-CN");
     await navigate("/");
     await draft().waitForDisplayed();
-    const zhControls = await checkFocus([
-      "选择设备",
-      "接收",
-      "查找字节",
-      "发送草稿",
-    ]);
+    const { controls: zhControls, errors: zhErrors } = await checkFocus(
+      ["选择设备", "接收", "查找字节", "发送草稿"],
+      "正则表达式",
+      "表达式无效",
+    );
     assert.equal(await draft().getValue(), original);
     const current = await virtualEchoRawProbe();
     assert.equal(current.session.sessionId, session.sessionId);
@@ -85,7 +123,14 @@ describe("Linux native accessibility", () => {
     writeFileSync(
       join(process.env.STARTER_E2E_ATSPI_DIR, "atspi-focus.json"),
       JSON.stringify(
-        { candidate: process.env.GITHUB_SHA, controls, zhControls, writes },
+        {
+          candidate: process.env.GITHUB_SHA,
+          controls,
+          zhControls,
+          errors,
+          zhErrors,
+          writes,
+        },
         null,
         2,
       ),

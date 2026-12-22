@@ -184,6 +184,7 @@ export const labels: WorkbenchLabels = {
   searchPrevious: "Previous match",
   searchClose: "Close search",
   searchInvalid: "Invalid expression",
+  searchFailed: "Search failed. Try again.",
   searchTimeout: "Search timed out",
   searchEncoding: "Invalid encoding",
   searchLimit: "Narrow the search range",

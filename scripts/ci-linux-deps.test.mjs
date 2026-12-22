@@ -177,6 +177,7 @@ test(
 
 for (const [mode, runner, attempt, preserve] of [
   ["native-fixture", "github-hosted", "1", true],
+  ["native-orca", "github-hosted", "1", true],
   ["native", "github-hosted", "1", true],
   ["native-wss", "github-hosted", "1", true],
   ["native-fixture", "github-hosted", "2", false],
@@ -217,6 +218,7 @@ for (const mode of [
   "rust",
   "native",
   "native-fixture",
+  "native-orca",
   "native-wss",
   "wayland",
 ]) {
@@ -293,16 +295,23 @@ for (const mode of [
             mode === "native-wss",
             required,
           );
+        for (const required of ["orca", "util-linux", "speech-dispatcher"])
+          assert.equal(
+            command.includes(required),
+            mode === "native-orca",
+            required,
+          );
+        const fixture = mode === "native-fixture" || mode === "native-orca";
         assert.equal(
           command.includes("gir1.2-atspi-2.0"),
-          mode === "native-fixture" || mode === "native-wss",
+          fixture || mode === "native-wss",
         );
         for (const shared of ["libglib2.0-bin", "at-spi2-core", "python3-gi"])
           assert.equal(
             command.includes(shared),
             mode === "native-wss" ||
               mode === "wayland" ||
-              (mode === "native-fixture" && shared !== "libglib2.0-bin"),
+              (fixture && shared !== "libglib2.0-bin"),
             shared,
           );
         for (const required of ["xvfb", "xauth", "xdotool"])

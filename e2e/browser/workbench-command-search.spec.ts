@@ -166,6 +166,8 @@ test("pane shortcuts reveal the focused control beside a wrapped search error", 
   await query.fill("[");
   const status = page.locator('.workbench-stream-search [role="status"]');
   await expect(status).toHaveText("Invalid expression");
+  await expect(query).toHaveAttribute("aria-invalid", "true");
+  await expect(query).toHaveAccessibleDescription("Invalid expression");
   await expect(status).toBeInViewport({ ratio: 1 });
   await query.press("F6");
   await expect(draft).toBeFocused();
@@ -184,6 +186,10 @@ test("pane shortcuts reveal the focused control beside a wrapped search error", 
   await query.dispatchEvent("keydown", { key: "Escape", repeat: true });
   await expect(query).toBeFocused();
   await expect(status).toHaveText("Invalid expression");
+  await expect(query).toHaveAccessibleDescription("Invalid expression");
+  await query.fill("valid");
+  await expect(query).not.toHaveAttribute("aria-invalid", "true");
+  await expect(query).toHaveAccessibleDescription("");
   await query.press("Escape");
   await expect(
     page.getByRole("button", { name: "Search bytes", exact: true }),

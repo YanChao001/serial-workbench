@@ -164,6 +164,7 @@ export type WorkbenchLabels = {
   | "searchPrevious"
   | "searchClose"
   | "searchInvalid"
+  | "searchFailed"
   | "searchTimeout"
   | "searchEncoding"
   | "searchLimit"

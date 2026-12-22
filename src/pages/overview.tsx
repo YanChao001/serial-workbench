@@ -555,6 +555,7 @@ export default function Overview({
       searchPrevious: t("workbench.searchPrevious"),
       searchClose: t("workbench.searchClose"),
       searchInvalid: t("workbench.searchInvalid"),
+      searchFailed: t("workbench.searchFailed"),
       searchTimeout: t("workbench.searchTimeout"),
       searchEncoding: t("workbench.searchEncoding"),
       receiveEncoding: t("workbench.receiveEncoding"),

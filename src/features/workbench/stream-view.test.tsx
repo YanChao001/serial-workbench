@@ -17,6 +17,7 @@ import { en } from "@/i18n/en";
 import { zhCN } from "@/i18n/zh-CN";
 import { captureProvenanceLabels } from "./capture-provenance-labels";
 import { createTranslator } from "@/i18n/translate";
+import * as streamSearch from "./stream-search-client";
 import { StreamView } from "./stream-view";
 import { workbenchLayoutLabels } from "./layout-labels";
 import { labels, txItem } from "./test-fixtures";
@@ -958,6 +959,76 @@ it("locates HEX matches by original byte offset and displays a real reader gap",
   expect(document.querySelector('[data-offset="0"]')).toHaveTextContent(
     "HelloWorld",
   );
+});
+
+it("describes invalid regex and HEX on the search input until the query changes", async () => {
+  render(<StreamView items={[first]} labels={labels} />);
+  fireEvent.click(screen.getByRole("button", { name: labels.search }));
+  const input = screen.getByRole("textbox", { name: labels.search });
+  const status = screen.getByRole("status");
+  expect(status).toBeEmptyDOMElement();
+  fireEvent.click(screen.getByRole("button", { name: labels.searchRegex }));
+  const search = async (value: string) => {
+    fireEvent.change(input, { target: { value } });
+    expect(input).not.toHaveAttribute("aria-invalid");
+    expect(input).not.toHaveAttribute("aria-describedby");
+    expect(status).toBeEmptyDOMElement();
+    await act(async () => {
+      fireEvent.keyDown(input, { key: "Enter" });
+    });
+  };
+  await search("[");
+  expect(input).toHaveAttribute("aria-invalid", "true");
+  expect(input).toHaveAccessibleDescription(labels.searchInvalid);
+  expect(status).toHaveTextContent(labels.searchInvalid);
+  await search("unmatched");
+  expect(status).toHaveTextContent(labels.noMatches);
+  expect(input).not.toHaveAttribute("aria-invalid");
+  fireEvent.click(screen.getByRole("radio", { name: "HEX Search bytes" }));
+  await search("4");
+  expect(input).toHaveAttribute("aria-invalid", "true");
+  expect(input).toHaveAccessibleDescription(labels.invalidHex);
+  await search("48");
+  expect(screen.getByRole("status")).toBe(status);
+  expect(status).toHaveTextContent("1/1");
+  expect(input).not.toHaveAttribute("aria-invalid");
+  expect(input).not.toHaveAttribute("aria-describedby");
+});
+
+it("reports search failures and partial matches without rejecting a valid query", async () => {
+  render(<StreamView items={[first]} labels={labels} />);
+  fireEvent.click(screen.getByRole("button", { name: labels.search }));
+  const input = screen.getByRole("textbox", { name: labels.search });
+  const status = screen.getByRole("status");
+  const request = vi
+    .spyOn(streamSearch, "requestStreamSearch")
+    .mockRejectedValueOnce(new Error("SEARCH_TIMEOUT"))
+    .mockRejectedValueOnce(new Error("SEARCH_FAILED"))
+    .mockResolvedValueOnce({ matches: [], error: "encoding" })
+    .mockResolvedValueOnce({ matches: [], error: "limit" })
+    .mockResolvedValueOnce({
+      matches: [{ itemIndex: 0, offset: "0", end: "1" }],
+      partial: true,
+    });
+  try {
+    fireEvent.change(input, { target: { value: "H" } });
+    for (const message of [
+      labels.searchTimeout,
+      labels.searchFailed,
+      labels.searchEncoding,
+      labels.searchLimit,
+      labels.searchPartial,
+    ]) {
+      await act(async () => {
+        fireEvent.keyDown(input, { key: "Enter" });
+      });
+      expect(status).toHaveTextContent(message);
+      expect(input).not.toHaveAttribute("aria-invalid");
+      expect(input).not.toHaveAttribute("aria-describedby");
+    }
+  } finally {
+    request.mockRestore();
+  }
 });
 
 it("does not advance twice when a manual match beats the delayed search", async () => {

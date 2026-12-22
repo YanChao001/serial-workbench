@@ -753,6 +753,7 @@ export const zhCN = {
   "workbench.searchPrevious": "上一个匹配",
   "workbench.searchClose": "关闭查找",
   "workbench.searchInvalid": "表达式无效",
+  "workbench.searchFailed": "查找失败，请重试。",
   "workbench.searchTimeout": "搜索超时，请简化表达式",
   "workbench.searchEncoding": "文本编码无效，请使用 HEX",
   "workbench.receiveEncoding": "接收编码",

@@ -1223,7 +1223,7 @@ jobs:
       - name: 安装 Linux 桌面与无障碍依赖
         if: runner.os == 'Linux'
         timeout-minutes: 12
-        run: bash scripts/ci-linux-deps.sh native-fixture
+        run: bash scripts/ci-linux-deps.sh native-orca
 
       - name: 恢复已完整下载的 Ubuntu 固定源码
         if: runner.os == 'Linux'
@@ -1269,7 +1269,7 @@ jobs:
       - name: 验证空系统端口目录、跨窗焦点与重启恢复
         if: runner.os == 'Windows'
         run: pnpm test:e2e --interactive --skip-build --virtual-only
-      - name: 核对 Linux 虚拟桌面的 AT-SPI 焦点与禁发
+      - name: 核对 Linux 虚拟桌面的 AT-SPI 焦点、Orca 朗读与禁发
         if: runner.os == 'Linux'
         env:
           SWB_E2E_ATSPI: "1"
@@ -1281,14 +1281,19 @@ jobs:
         run: |
           dbus-run-session -- xvfb-run -a sh -c '
             openbox >"$RUNNER_TEMP/openbox.log" 2>&1 &
-            exec pnpm test:e2e --interactive --skip-build --virtual-only
+            exec bash e2e/linux-orca.sh
           '
           node -e '
             const receipt = require("./artifacts/e2e/atspi-focus/atspi-focus.json");
+            const heard = (speech, name) => typeof speech === "string" && typeof name === "string" && name.length > 0 && speech.includes(name);
+            const verified = (controls, errors, message, returned) =>
+              Array.isArray(controls) && controls.length === 4 &&
+              controls.every(({ speech, name }) => heard(speech, name)) &&
+              heard(errors?.message, message) && heard(errors?.returned, returned);
             if (receipt.candidate !== process.env.GITHUB_SHA || receipt.writes !== 0 ||
-                !Array.isArray(receipt.controls) || receipt.controls.length !== 4 ||
-                !Array.isArray(receipt.zhControls) || receipt.zhControls.length !== 4)
-              throw new Error("Missing AT-SPI evidence for this candidate");
+                !verified(receipt.controls, receipt.errors, "Invalid expression", "Search bytes") ||
+                !verified(receipt.zhControls, receipt.zhErrors, "表达式无效", "查找字节"))
+              throw new Error("Missing Orca speech evidence for this candidate");
           '
       - name: 保留同一候选的构建收据、截图和日志
         if: always()
