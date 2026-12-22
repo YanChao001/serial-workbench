@@ -629,7 +629,7 @@ export function LiveFieldChart({
               min={preview.start}
               max={preview.end - 1}
               value={[frame.index]}
-              className="h-5"
+              className="h-5 rounded-sm focus-within:outline-2 focus-within:outline-(--ui-focus-color) [&_[data-slot=slider-track]]:bg-muted-foreground [&_[data-slot=slider-track]]:forced-colors:outline"
               disabled={!running}
               aria-valuetext={cursorText()}
               onFocus={() => {

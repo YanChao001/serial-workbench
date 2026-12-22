@@ -500,9 +500,25 @@ test("live field chart rolls two million-point channels under an independent Raw
       }),
     )
     .toBe(true);
+  const slider = chart.locator('[id$="-cursor"]');
+  await expect(slider).toHaveCSS("outline-style", "solid");
+  await expect(slider).toHaveCSS("outline-width", "2px");
   await chart.screenshot({
     path: info.outputPath("live-million-field-chart-narrow.png"),
   });
+  await page.emulateMedia({ forcedColors: "active" });
+  try {
+    const rail = slider.locator('[data-slot="slider-track"]');
+    await expect(rail).toHaveCSS("outline-style", "solid");
+    await expect(cursor).toBeFocused();
+    await expect(slider).toHaveCSS("outline-style", "solid");
+    await expect(slider).toHaveCSS("outline-width", "2px");
+    await chart.screenshot({
+      path: info.outputPath("live-field-chart-contrast.png"),
+    });
+  } finally {
+    await page.emulateMedia({ forcedColors: "none" });
+  }
 
   const reveal = chart.getByRole("button", {
     name: en["workbench.fieldChart.showReceiveBytes"],
