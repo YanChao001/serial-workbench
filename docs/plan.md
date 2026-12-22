@@ -55,7 +55,7 @@ Debian [安装版配对](./acceptance/release.md#安装版配对)已验证断网
 
 | 需求          | 已有验证                                                                                                                        | 继续条件与验收                                                                                                |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| UX-07、VIZ-14 | [自检与 Linux 通知恢复](./acceptance/desktop.md#通知与托盘ux-07)、[阈值报警](./acceptance/charts.md#阈值报警viz-14)、跨会话提醒 | UX-07 在三平台实测托盘、权限、横幅点击、窗口恢复和铃声。VIZ-14 补脱离图表的独立连续监测、滞回与恢复事件。     |
+| UX-07、VIZ-14 | [自检与 Linux 通知恢复](./acceptance/desktop.md#通知与托盘ux-07)、[阈值报警](./acceptance/charts.md#阈值报警viz-14)、跨会话提醒 | UX-07 在三平台实测托盘、权限、横幅点击、窗口恢复和铃声。VIZ-14 接入连续监测事件，再验离页续读与签名包。       |
 | VIZ-02        | [四通道百万点联测](./acceptance/charts.md#四通道联合负载)与独立回放                                                             | 在固定设备上测首批长帧、合成画面、实际帧率及 RSS，同时核对采集与录制完整性。                                  |
 | CONN-11       | [虚拟串口对](./acceptance/connections.md#虚拟串口对conn-11)已验 Linux 和两种 Mac 原生 PTY、tty0tty 及 Windows USB CDC           | 在预装受信任 com0com 的隔离机验建对、收发和回收。USB 持口移除另见待验分支。                                   |
 | PERF-01       | [受控短测](./acceptance/host.md#受控高吞吐短测perf-01)                                                                          | 短测九组数据完整，第二轮 3 Mbps 迟到 15.287 ms，未满足 10 ms 节拍。按原预算复验，实机另核三档速率和录制计数。 |
@@ -65,7 +65,7 @@ Debian [安装版配对](./acceptance/release.md#安装版配对)已验证断网
 
 **待验分支。** [图表游标 #1294](https://github.com/YanChao001/serial-workbench/pull/1294)（`test/orca-chart-cursor`）已验聚焦选帧、定位和连续接收静默。[Linux 连续往返](https://github.com/YanChao001/serial-workbench/actions/runs/51047598520)仍出现同一帧重复朗读。用最小滑块分离数值和无障碍文本的系统事件后，在原分支复验三轮。
 
-[连续帧判定草稿 #639](https://github.com/YanChao001/serial-workbench/pull/639)（`feat/background-threshold`）已通过规则、图表和浏览器测试。获签名授权后更新自动化包，复验 `scripts/product-automation.test.mjs` 与桌面托盘。
+[连续帧首次命中草稿 #639](https://github.com/YanChao001/serial-workbench/pull/639)（`feat/background-threshold`）已通过规则、图表和浏览器测试。该草稿命中即结束。获签名授权后与[持续监测](./acceptance/automation.md#独立连续监测viz-14)一起核对清单并更新自动化包，复验 `scripts/product-automation.test.mjs` 与桌面托盘。
 
 `test/windows-usb-reconnect` 的 `beb155ed` 已完成 Windows 本地编译、65 项 Host 测试和 31 项工作流测试。待获准推送后在一次性 Windows x64 环境运行 `windows-usb-serial`，核对持口移除、同身份重连和旧代拒发，保留原生与模拟结果的区别。
 
