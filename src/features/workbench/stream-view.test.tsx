@@ -17,6 +17,7 @@ import { en } from "@/i18n/en";
 import { zhCN } from "@/i18n/zh-CN";
 import { captureProvenanceLabels } from "./capture-provenance-labels";
 import { createTranslator } from "@/i18n/translate";
+import * as tauri from "@/lib/tauri";
 import * as streamSearch from "./stream-search-client";
 import { StreamView } from "./stream-view";
 import { workbenchLayoutLabels } from "./layout-labels";
@@ -959,6 +960,33 @@ it("locates HEX matches by original byte offset and displays a real reader gap",
   expect(document.querySelector('[data-offset="0"]')).toHaveTextContent(
     "HelloWorld",
   );
+});
+
+it("announces only the fixed error for the focused query, never its content", async () => {
+  const speak = vi.spyOn(tauri, "announceAccessibility").mockResolvedValue();
+  try {
+    render(<StreamView items={[first]} labels={labels} />);
+    fireEvent.click(screen.getByRole("button", { name: labels.search }));
+    const input = screen.getByRole("textbox", { name: labels.search });
+    const regex = screen.getByRole("button", { name: labels.searchRegex });
+    fireEvent.click(regex);
+    input.focus();
+    const search = async (value: string, blur: boolean) => {
+      fireEvent.change(input, { target: { value } });
+      await act(async () => {
+        fireEvent.keyDown(input, { key: "Enter" });
+        if (blur) regex.focus();
+      });
+      expect(input).toHaveAccessibleDescription(labels.searchInvalid);
+    };
+    await search("[private", true);
+    expect(speak).not.toHaveBeenCalled();
+    input.focus();
+    await search("[draft", false);
+    expect(speak).toHaveBeenCalledExactlyOnceWith(labels.searchInvalid);
+  } finally {
+    speak.mockRestore();
+  }
 });
 
 it("describes invalid regex and HEX on the search input until the query changes", async () => {

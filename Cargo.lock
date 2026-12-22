@@ -4654,6 +4654,7 @@ dependencies = [
  "chrono",
  "futures-util",
  "global-hotkey",
+ "gtk",
  "image",
  "libc",
  "log",

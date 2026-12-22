@@ -1,4 +1,5 @@
 // Host errors preserve Core codes independently of the desktop system error enum.
+import { getPlatform } from "./platform";
 import {
   ContractValidationError,
   parseReply,
@@ -869,6 +870,12 @@ export function getDesktopStatus(): Promise<DesktopStatus> {
 
 export type BackgroundAlertResult =
   import("./generated/bindings").BackgroundAlertResult;
+// Linux WebKitGTK 下，页面状态文字变化不一定产生 AT-SPI 公告。
+export async function announceAccessibility(message: string) {
+  if (!isTauri() || getPlatform() !== "linux") return;
+  await callNative((commands) => commands.announceAccessibility(message));
+}
+
 export function presentBackgroundRuleAlert(
   message: string,
   activationId: string | null = null,

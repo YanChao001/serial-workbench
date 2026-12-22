@@ -170,6 +170,7 @@ import { TxReceiptFacts } from "./tx-receipt-facts";
 import { formatByteSize } from "./metric-format";
 import { requestStreamSearch } from "./stream-search-client";
 import type { StreamSearchResult } from "./stream-search";
+import { announceAccessibility } from "@/lib/tauri";
 import {
   hasVisibleHighlightStyle,
   type StreamHighlightRule,
@@ -888,6 +889,28 @@ export function StreamView({
       ? searchRows
       : undefined;
   const invalidQuery = currentSearch?.error === "syntax";
+  const searchMessage = currentSearch?.error
+    ? {
+        syntax: queryMode === "hex" ? labels.invalidHex : labels.searchInvalid,
+        timeout: labels.searchTimeout,
+        encoding: labels.searchEncoding,
+        limit: labels.searchLimit,
+        failed: labels.searchFailed,
+      }[currentSearch.error]
+    : undefined;
+  useEffect(() => {
+    const input = searchInput.current;
+    if (
+      !searchMessage ||
+      !rawSearchOpen ||
+      !input ||
+      input.ownerDocument.activeElement !== input ||
+      !input.ownerDocument.hasFocus()
+    )
+      return;
+    // 只发送固定提示。系统辅助功能不可用时保留页面状态和输入说明。
+    void announceAccessibility(searchMessage).catch(() => {});
+  }, [rawSearchOpen, searchMessage]);
   const longRecords = useMemo(
     () => collectLongStreamRecords(projected, displayed),
     [projected, displayed],
@@ -2867,16 +2890,7 @@ export function StreamView({
           >
             {currentSearch &&
               (currentSearch.error ? (
-                {
-                  syntax:
-                    queryMode === "hex"
-                      ? labels.invalidHex
-                      : labels.searchInvalid,
-                  timeout: labels.searchTimeout,
-                  encoding: labels.searchEncoding,
-                  limit: labels.searchLimit,
-                  failed: labels.searchFailed,
-                }[currentSearch.error]
+                searchMessage
               ) : currentSearch.partial ? (
                 labels.searchPartial
               ) : match ? (
