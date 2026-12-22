@@ -115,7 +115,6 @@ test("Windows and Linux virtual desktops share an isolated build and report thei
   assert.deepEqual(desktop.match(/pnpm (?:e2e:build|test:e2e).*/g), [
     "pnpm e2e:build --virtual-only",
     "pnpm test:e2e --interactive --skip-build --virtual-only",
-    "pnpm test:e2e --interactive --skip-build --virtual-only",
   ]);
   assert.doesNotMatch(
     desktop,
@@ -130,11 +129,11 @@ test("Windows and Linux virtual desktops share an isolated build and report thei
   );
 });
 
-test("Linux virtual desktop verifies four AT-SPI controls without sending", () => {
+test("Linux virtual desktop requires bilingual Orca speech without sending", (t) => {
   const desktop = job("virtual-desktop-preflight");
   assert.match(
     desktop,
-    /if: runner\.os == 'Linux'\n +timeout-minutes: 12\n +run: bash scripts\/ci-linux-deps\.sh native-fixture/,
+    /if: runner\.os == 'Linux'\n +timeout-minutes: 12\n +run: bash scripts\/ci-linux-deps\.sh native-orca/,
   );
   assert.equal(
     desktop.match(/key: swb-linux-runtime-sources-.+/)?.[0],
@@ -154,16 +153,62 @@ test("Linux virtual desktop verifies four AT-SPI controls without sending", () =
     "LANG: C.UTF-8",
     "dbus-run-session -- xvfb-run -a sh -c",
     "openbox >",
-    "exec pnpm test:e2e --interactive --skip-build --virtual-only",
-    "artifacts/e2e/atspi-focus/atspi-focus.json",
-    "receipt.candidate !== process.env.GITHUB_SHA",
-    "receipt.writes !== 0",
-    "!Array.isArray(receipt.controls)",
-    "receipt.controls.length !== 4",
-    "!Array.isArray(receipt.zhControls)",
-    "receipt.zhControls.length !== 4",
+    "exec bash e2e/linux-orca.sh",
   ])
     assert.ok(linux.includes(field), field);
+  const code = linux.match(/node -e '([^']+)'/)?.[1];
+  assert.ok(code);
+  const parent = resolve(root, ".cache", "ci-workflow");
+  mkdirSync(parent, { recursive: true });
+  const cwd = mkdtempSync(join(parent, "orca-"));
+  t.after(() => removeProjectPath(root, relative(root, cwd)));
+  const dir = join(cwd, "artifacts/e2e/atspi-focus");
+  mkdirSync(dir, { recursive: true });
+  const candidate = "a".repeat(40);
+  const spoken = (name) => ({ name, speech: name + " · text" });
+  const receipt = {
+    candidate,
+    writes: 0,
+    controls: ["Choose device", "Receive", "Search bytes", "Send draft"].map(
+      spoken,
+    ),
+    zhControls: ["选择设备", "接收", "查找字节", "发送草稿"].map(spoken),
+    errors: {
+      message: "Alert: Invalid expression",
+      returned: "Search bytes entry",
+    },
+    zhErrors: { message: "警告 表达式无效", returned: "查找字节 文本框" },
+  };
+  const check = (changes) => {
+    writeFileSync(
+      join(dir, "atspi-focus.json"),
+      JSON.stringify({ ...receipt, ...changes }),
+    );
+    return spawnSync(process.execPath, ["-e", code], {
+      cwd,
+      encoding: "utf8",
+      env: { ...process.env, GITHUB_SHA: candidate },
+      windowsHide: true,
+    });
+  };
+  const valid = check({});
+  assert.equal(valid.status, 0, valid.stderr);
+  for (const changes of [
+    { candidate: "wrong" },
+    { writes: 1 },
+    { controls: receipt.controls.slice(1) },
+    { zhControls: receipt.zhControls.slice(1) },
+    { controls: receipt.controls.map(({ name }) => ({ name })) },
+    {
+      zhControls: receipt.zhControls.map(({ name }) => ({
+        name,
+        speech: "wrong",
+      })),
+    },
+    { errors: { ...receipt.errors, message: "wrong" } },
+    { zhErrors: { ...receipt.zhErrors, returned: "Search bytes" } },
+  ])
+    assert.match(check(changes).stderr, /Missing Orca speech evidence/);
 });
 
 test("Linux terminal preflight shares real full-screen peers with the full browser run", () => {

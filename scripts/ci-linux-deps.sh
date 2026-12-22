@@ -43,10 +43,13 @@ install_linux_dependencies() {
   local packages=(build-essential libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev patchelf)
   case "$mode" in
     rust) ;;
-    native|native-fixture|native-wss)
+    native|native-fixture|native-orca|native-wss)
       packages+=(xvfb xauth dbus-x11 openbox xdotool x11-utils libx11-dev gdb libc6-dbg fonts-noto-cjk gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav)
       if [[ "$mode" != native ]]; then
         packages+=(at-spi2-core gir1.2-atspi-2.0 python3-gi)
+      fi
+      if [[ "$mode" == native-orca ]]; then
+        packages+=(orca util-linux speech-dispatcher)
       fi
       if [[ "$mode" == native-wss ]]; then
         packages+=(dbus gnome-keyring libglib2.0-bin libsecret-tools opensc p11-kit softhsm2)
@@ -62,7 +65,7 @@ install_linux_dependencies() {
         meson ninja-build gettext bubblewrap libfuse3-dev libjson-glib-dev
         libgstreamer-plugins-base1.0-dev libpipewire-0.3-dev)
       ;;
-    *) echo "Usage: bash scripts/ci-linux-deps.sh rust|native|native-fixture|native-wss|wayland" >&2; return 2 ;;
+    *) echo "Usage: bash scripts/ci-linux-deps.sh rust|native|native-fixture|native-orca|native-wss|wayland" >&2; return 2 ;;
   esac
   # 显式升级已有的 libatomic1 会连带下载同版本 GCC 工具链。缺包时仍由 APT 解析依赖。
   if [[ "$(dpkg-query -W -f='${Status}' libatomic1 2>/dev/null)" != "install ok installed" ]]; then

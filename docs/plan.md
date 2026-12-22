@@ -26,17 +26,17 @@
 
 按[需求分级](./requirements.md#归属与阶段)选取尚未通过的基座能力。已有证据见[软件验收进展](#软件验收进展)。环境不具备时跳到下一个能独立验证的操作，保留原验收条件。
 
-1. **先做键盘与窗口操作。** UX-02、UX-04、UX-10、UX-14 共用[可访问性矩阵](./acceptance/desktop.md#可访问性矩阵ux-14)。配对浏览器的 Esc 退出已通过受控隔离帧回归，获签名授权后用终端和图表实包复核焦点返回、原会话和草稿。独立桌面补原生读屏、输入法、异缩放拖动与拔屏恢复。[全局发送热键](./acceptance/io.md#桌面全局发送热键)已在 Windows 隔离桌面验证面板禁发及预览单次回显，下一步在具备系统输入权限的独立桌面补跨平台复验。
+1. **先做键盘与窗口操作。** UX-02、UX-04、UX-10、UX-14 共用[可访问性矩阵](./acceptance/desktop.md#可访问性矩阵ux-14)。下一步在 Linux 隔离桌面用 Orca 检查图表游标。手动移动应只读一次帧号和数值，连续接收时不抢读。具备系统输入权限后补[跨平台发送热键](./acceptance/io.md#桌面全局发送热键)和输入法。有异缩放双屏时复验拖动与拔屏恢复。获签名授权后在配对浏览器用终端和图表实包复核 Esc 退出、焦点返回、原会话和草稿。
 2. **核验整套更新。** SEC-04 和 SEC-11 共用两版[安装材料](./acceptance/release.md#安装材料与构建来源)。三平台验在途任务推迟、结算后整套切换和失败恢复。SEC-04 核对签名与兼容组合，SEC-11 对照切换前后的依赖、运行时、工具版本及来源摘要。
 3. **先短测，再做长稳。** PERF-08 按[长稳证据](./acceptance/host.md#长稳证据perf-08)检查采样和资源回收。候选固定后，在三平台跑满 72 小时。
-4. **用隔离桌面补读屏证据。** UX-10、UX-14 已在 [Linux 原生桌面](./acceptance/desktop.md#可访问性矩阵ux-14)核对中英文设备、接收、查找和草稿焦点。下一步用 Orca 核对实际生成的控件名称、错误提示与焦点返回，另记声音、连续接收期间的公告和人工听感。
 
 ### 软件验收进展
 
 **桌面交互**
 
 - **界面。** [四目标原生窗口](https://github.com/YanChao001/serial-workbench/actions/runs/50571014516)已复验主次窗口往返与复用。[跨屏尺寸恢复](./acceptance/desktop.md#跨屏窗口尺寸ux-04)和后台窗口暂停读屏公告已有模拟验证。[Windows 虚拟桌面](./acceptance/connections.md#虚拟串口对conn-11)已复验跨窗焦点和重启恢复。[浏览器配对与撤权](./acceptance/lan.md#桌面配对与撤权恢复)已复验旧码清除与原会话保持。
-- **键盘。** [四目标连接专项](https://github.com/YanChao001/serial-workbench/actions/runs/51007684736)已覆盖[草稿确认](https://github.com/YanChao001/serial-workbench/pull/1289)、[组字期间的全局发送、窗口交接与插件参数](https://github.com/YanChao001/serial-workbench/pull/1290)。已核对[无障碍报告](./acceptance/desktop.md#可访问性矩阵ux-14)和[写权回执](./acceptance/lan.md#多客户端写入仲裁net-11)。Windows 200% 缩放已复验键盘定位、查找后恢复显示和草稿保留。
+- **键盘。** [四目标连接专项](https://github.com/YanChao001/serial-workbench/actions/runs/51007684736)已覆盖[草稿确认](https://github.com/YanChao001/serial-workbench/pull/1289)、[组字期间的全局发送、窗口交接与插件参数](https://github.com/YanChao001/serial-workbench/pull/1290)。已核对[无障碍报告](./acceptance/desktop.md#可访问性矩阵ux-14)和[写权回执](./acceptance/lan.md#多客户端写入仲裁net-11)。Windows 已验证 200% 缩放下的键盘定位、查找后恢复显示和草稿保留，以及全局发送热键的面板禁发与预览单次回显。配对浏览器已用受控隔离帧验证 Esc 退出。
+- **读屏。** [Linux 原生桌面](./acceptance/desktop.md#可访问性矩阵ux-14)已核对中英文设备、接收、查找和草稿焦点。Orca 生成了控件名称、表达式错误、Esc 返回提示和发送格式。草稿保留，零写入。
 - **待验。** UX-02 复核输入法、跨平台热键及实包退出焦点。UX-04 核对随包图表在尺寸不变、像素比变化时的静态重绘。UX-10 逐平台实听名称、错误和游标公告，UX-14 分别记录内置与市场插件在多窗口下的走查结果。
 
 **已通过软件验收，实机和发行另验**

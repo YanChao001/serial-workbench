@@ -169,6 +169,8 @@ import { streamNumberSample, type StreamNumberSample } from "./stream-number";
 import { TxReceiptFacts } from "./tx-receipt-facts";
 import { formatByteSize } from "./metric-format";
 import { requestStreamSearch } from "./stream-search-client";
+import type { StreamSearchResult } from "./stream-search";
+import { announceAccessibility } from "@/lib/tauri";
 import {
   hasVisibleHighlightStyle,
   type StreamHighlightRule,
@@ -564,16 +566,14 @@ export function StreamView({
     source: readonly StreamItem[];
     ranges?: ReturnType<typeof streamMatchRanges>;
     partial?: true;
+    error?: StreamSearchResult["error"] | "timeout" | "failed";
   }>();
   const [match, setMatch] = useState<StreamMatch | null>(null);
-  const [searched, setSearched] = useState(false);
-  const [invalid, setInvalid] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const rawSearchOpen = searchOpen && !showMapped && !readDenied;
   const [caseSensitive, setCaseSensitive] = useState(false);
   const [wholeWord, setWholeWord] = useState(false);
   const [regex, setRegex] = useState(false);
-  const [searchError, setSearchError] = useState<string>();
   const [searchCount, setSearchCount] = useState(0);
   const [searchIndex, setSearchIndex] = useState(0);
   const searching = useRef<AbortController | null>(null);
@@ -823,7 +823,6 @@ export function StreamView({
     found.current = undefined;
     setSearchRows(undefined);
     setMatch(null);
-    setSearched(false);
     setMatchVisibility("all");
     setLocationTarget(undefined);
     setFreeze(null);
@@ -889,6 +888,29 @@ export function StreamView({
     searchRows?.key === searchKey && searchRows.source === displayed
       ? searchRows
       : undefined;
+  const invalidQuery = currentSearch?.error === "syntax";
+  const searchMessage = currentSearch?.error
+    ? {
+        syntax: queryMode === "hex" ? labels.invalidHex : labels.searchInvalid,
+        timeout: labels.searchTimeout,
+        encoding: labels.searchEncoding,
+        limit: labels.searchLimit,
+        failed: labels.searchFailed,
+      }[currentSearch.error]
+    : undefined;
+  useEffect(() => {
+    const input = searchInput.current;
+    if (
+      !searchMessage ||
+      !rawSearchOpen ||
+      !input ||
+      input.ownerDocument.activeElement !== input ||
+      !input.ownerDocument.hasFocus()
+    )
+      return;
+    // 只发送固定提示。系统辅助功能不可用时保留页面状态和输入说明。
+    void announceAccessibility(searchMessage).catch(() => {});
+  }, [rawSearchOpen, searchMessage]);
   const longRecords = useMemo(
     () => collectLongStreamRecords(projected, displayed),
     [projected, displayed],
@@ -1402,7 +1424,6 @@ export function StreamView({
       anchor?: { source: readonly StreamItem[]; match: StreamMatch },
     ) => {
       clearTimeout(delayedSearch.current);
-      setSearched(true);
       const key = searchKey;
       const cached = found.current;
       if (
@@ -1423,9 +1444,6 @@ export function StreamView({
       setFreeze(
         (current) => current ?? { display: displayed, source: rawItems },
       );
-      setInvalid(false);
-      setSearchError(undefined);
-      setSearchRows(undefined);
       try {
         const result = await requestStreamSearch(
           displayed,
@@ -1468,11 +1486,10 @@ export function StreamView({
         setSearchCount(result.matches.length);
         setSearchIndex(index);
         setMatch(result.matches[index] ?? null);
-        setInvalid(Boolean(result.error));
-        setSearchError(result.error);
         setSearchRows({
           key,
           source: displayed,
+          error: result.error,
           ranges:
             result.error || result.partial
               ? undefined
@@ -1481,12 +1498,14 @@ export function StreamView({
         });
       } catch (error) {
         if (!controller.signal.aborted) {
-          setInvalid(true);
-          setSearchError(
-            error instanceof Error && error.message === "SEARCH_TIMEOUT"
-              ? "timeout"
-              : "syntax",
-          );
+          setSearchRows({
+            key,
+            source: displayed,
+            error:
+              error instanceof Error && error.message === "SEARCH_TIMEOUT"
+                ? "timeout"
+                : "failed",
+          });
           setMatch(null);
           setSearchCount(0);
         }
@@ -1520,7 +1539,6 @@ export function StreamView({
     setMatch(null);
     setSearchCount(0);
     setSearchRows(undefined);
-    setSearched(false);
     if (!rawSearchOpen || !query) return;
     delayedSearch.current = setTimeout(
       () => void latestFind.current(1, anchor),
@@ -2787,6 +2805,11 @@ export function StreamView({
         >
           <Input
             ref={searchInput}
+            onFocus={({ currentTarget }) => {
+              // WebKitGTK 选中已有查询时，Orca 可能只读出选区。
+              if (currentTarget.value && currentTarget.ownerDocument.hasFocus())
+                void announceAccessibility(labels.search).catch(() => {});
+            }}
             onKeyDown={(event) => {
               if (
                 event.key !== "Enter" ||
@@ -2807,12 +2830,13 @@ export function StreamView({
               void find(event.shiftKey ? -1 : 1);
             }}
             aria-label={labels.search}
+            aria-invalid={invalidQuery || undefined}
+            aria-describedby={invalidQuery ? id + "-search-status" : undefined}
             placeholder={labels.search}
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);
               setMatch(null);
-              setSearched(false);
             }}
             className="workbench-search"
           />
@@ -2864,21 +2888,15 @@ export function StreamView({
           >
             <Regex aria-hidden="true" />
           </WorkbenchIconButton>
-          {searched && (
-            <span role="status">
-              {invalid ? (
-                searchError === "timeout" ? (
-                  labels.searchTimeout
-                ) : searchError === "encoding" ? (
-                  labels.searchEncoding
-                ) : searchError === "limit" ? (
-                  labels.searchLimit
-                ) : queryMode === "hex" ? (
-                  labels.invalidHex
-                ) : (
-                  labels.searchInvalid
-                )
-              ) : currentSearch?.partial ? (
+          <span
+            id={id + "-search-status"}
+            role="status"
+            className={currentSearch ? undefined : "sr-only"}
+          >
+            {currentSearch &&
+              (currentSearch.error ? (
+                searchMessage
+              ) : currentSearch.partial ? (
                 labels.searchPartial
               ) : match ? (
                 <>
@@ -2887,9 +2905,8 @@ export function StreamView({
                 </>
               ) : (
                 labels.noMatches
-              )}
-            </span>
-          )}
+              ))}
+          </span>
           <WorkbenchIconButton
             label={labels.searchPrevious}
             aria-keyshortcuts="Shift+Enter"

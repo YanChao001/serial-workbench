@@ -235,6 +235,28 @@ pub fn get_desktop_status(app: tauri::AppHandle) -> NativeResult<DesktopStatus> 
     Ok(desktop::status(&app))
 }
 
+/// Linux WebKitGTK 可能只更新状态文字，不向读屏器发送公告。
+/// 保持同步执行，GTK 对象只能在当前主线程内访问。
+#[tauri::command]
+#[specta::specta]
+pub fn announce_accessibility(window: tauri::WebviewWindow, message: String) -> NativeResult<()> {
+    require_host_window(window.label())?;
+    crate::error::bounded_text(&message, 256, "Accessibility announcement")?;
+    #[cfg(target_os = "linux")]
+    {
+        use gtk::{glib::subclass::SignalId, prelude::*};
+
+        if let Ok(window) = window.gtk_window()
+            && window.is_active()
+            && let Some(accessible) = window.accessible()
+            && let Some(signal) = SignalId::lookup("announcement", accessible.type_())
+        {
+            accessible.emit::<()>(signal, &[&message]);
+        }
+    }
+    Ok(())
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn present_background_rule_alert(

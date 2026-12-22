@@ -522,6 +522,14 @@ export const commands = {
     typedError<DesktopStatus, NativeError>(
       __TAURI_INVOKE("get_desktop_status"),
     ),
+  /**
+   *  Linux WebKitGTK 可能只更新状态文字，不向读屏器发送公告。
+   *  保持同步执行，GTK 对象只能在当前主线程内访问。
+   */
+  announceAccessibility: (message: string) =>
+    typedError<null, NativeError>(
+      __TAURI_INVOKE("announce_accessibility", { message }),
+    ),
   presentBackgroundRuleAlert: (message: string, activationId: string | null) =>
     typedError<BackgroundAlertResult, NativeError>(
       __TAURI_INVOKE("present_background_rule_alert", {

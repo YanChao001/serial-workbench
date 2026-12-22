@@ -4,6 +4,7 @@ import {
   paneFocusCommands,
   type WorkbenchPane,
 } from "@/commands/view-navigation";
+import { announceAccessibility } from "@/lib/tauri";
 import { CommandsContext } from "@/providers/commands-context";
 import type { PanelLayout } from "./workspace-model";
 
@@ -28,6 +29,16 @@ function focusTarget(root: HTMLElement | null, pane: WorkbenchPane) {
   );
 }
 
+function focusPane(target: HTMLElement) {
+  const doc = target.ownerDocument;
+  if (doc.activeElement === target) return;
+  target.focus();
+  // WebKitGTK 有时只朗读 F6。按命令定位成功后确认发送格式，保留草稿和选区。
+  const message = target.dataset.focusAnnouncement;
+  if (message && doc.activeElement === target && doc.hasFocus())
+    void announceAccessibility(message).catch(() => {});
+}
+
 export function PaneFocus({
   root,
   deviceEnabled,
@@ -49,7 +60,7 @@ export function PaneFocus({
     if (context?.paletteOpen && context.paletteReturnFocus)
       context.paletteReturnFocus.current = target;
     else if (collapsed === pane) pending.current = target;
-    else target.focus();
+    else focusPane(target);
     if (collapsed === pane) onChange?.({ dock, collapsed: "none" });
   }
 
@@ -59,7 +70,7 @@ export function PaneFocus({
     if (collapsed === "none" && pending.current) {
       const target = pending.current;
       pending.current = null;
-      target.focus();
+      focusPane(target);
     }
   });
   useLayoutEffect(() => {

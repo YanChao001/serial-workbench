@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { defaults, type Operation } from "@serial-workbench/contracts";
 import {
   NativeBridgeError,
+  announceAccessibility,
   getDesktopStatus,
   hostApplyDocumentIntent,
   readClientState,
@@ -25,6 +26,25 @@ describe("generated native bridge", () => {
   afterEach(() => {
     Reflect.deleteProperty(window, "__TAURI_INTERNALS__");
     vi.resetAllMocks();
+  });
+
+  it("sends announcements only through the Linux desktop bridge", async () => {
+    const agent = vi.spyOn(navigator, "userAgent", "get");
+    try {
+      agent.mockReturnValue("Windows");
+      await announceAccessibility("Invalid expression");
+      expect(invoke).not.toHaveBeenCalled();
+      agent.mockReturnValue("X11; Linux x86_64");
+      await announceAccessibility("表达式无效");
+      expect(invoke).toHaveBeenCalledExactlyOnceWith("announce_accessibility", {
+        message: "表达式无效",
+      });
+      Reflect.deleteProperty(window, "__TAURI_INTERNALS__");
+      await announceAccessibility("Invalid expression");
+      expect(invoke).toHaveBeenCalledTimes(1);
+    } finally {
+      agent.mockRestore();
+    }
   });
 
   it("turns stable Rust error DTOs into errors with code and retryability", async () => {
