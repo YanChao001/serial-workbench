@@ -554,6 +554,12 @@ async function seedUpdateFixture(
                 return updateSnapshot;
               case "check_for_update":
                 fixture.checkCalls++;
+                if (updateSnapshot.stage === "installed")
+                  throw {
+                    code: "UPDATE_BUSY",
+                    message: "Restart required",
+                    retryable: false,
+                  };
                 if (fixture.missCheckFailure) {
                   const operationId = updateSnapshot.operationId + 1;
                   updateSnapshot = {
@@ -1141,6 +1147,58 @@ test("failed checks recover without repeating the network call or restoring stal
   await expect(status).toBeFocused();
   expect(await counts()).toEqual({ ...expected, checkCalls: 2 });
   await expect(install).toHaveCount(0);
+});
+
+test("a window missing the entire install restores restart from the busy response", async ({
+  page,
+}) => {
+  await seedUpdateFixture(page, { body: "Changes", language: "zh" });
+  await page.goto("./#/settings?section=updates");
+  await expectNativeFixtureReady(page);
+  const updates = page.locator("#settings-updates");
+  const actions = updates.getByTestId("updates-actions");
+  const status = updates.getByRole("status");
+  const install = actions.getByRole("button", {
+    name: zhCN["updates.install"],
+  });
+  await expect(install).toBeEnabled();
+  const reads = await page.evaluate(() => {
+    const fixture = window.updateNotesFixture;
+    fixture.updateProgress(
+      {
+        operationId: 2,
+        stage: "installed",
+        downloaded: null,
+        total: null,
+        status: null,
+        error: null,
+      },
+      false,
+    );
+    return fixture.updateSnapshotReads;
+  });
+  await actions
+    .getByRole("button", { name: zhCN["updates.check"] })
+    .press("Enter");
+  await expect(status).toHaveText(zhCN["updates.installed"]);
+  await expect(status).toBeFocused();
+  await expect(install).toHaveCount(0);
+  await expect(
+    actions.getByRole("button", { name: zhCN["updates.restart"] }),
+  ).toBeEnabled();
+  await expect(actions.getByTestId("check-updates")).toBeDisabled();
+  expect(
+    await page.evaluate(() => {
+      const { checkCalls, updateSnapshotReads, installCalls, relaunchCalls } =
+        window.updateNotesFixture;
+      return { checkCalls, updateSnapshotReads, installCalls, relaunchCalls };
+    }),
+  ).toEqual({
+    checkCalls: 1,
+    updateSnapshotReads: reads + 1,
+    installCalls: 0,
+    relaunchCalls: 0,
+  });
 });
 
 test("refreshing a stalled update reads only local progress after a lost broadcast and failed snapshots", async ({

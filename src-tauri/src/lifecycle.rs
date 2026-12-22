@@ -183,15 +183,24 @@ impl LifecycleState {
             }
             return Ok(());
         }
-        request.waiting.remove(label);
-        self.dirty
+        if !request.waiting.contains(label) {
+            return Ok(());
+        }
+        let mut dirty = self
+            .dirty
             .lock()
-            .map_err(|_| NativeError::new(ErrorCode::Internal, "Lifecycle state unavailable"))?
-            .remove(label);
+            .map_err(|_| NativeError::new(ErrorCode::Internal, "Lifecycle state unavailable"))?;
+        request.waiting.remove(label);
+        dirty.remove(label);
         if request.waiting.is_empty()
             && let Some(value) = pending.take()
         {
-            let _ = value.result.send(true);
+            // 较早确认的窗口可能在等待其他窗口时又登记了未保存工作。
+            let clean = value
+                .participants
+                .iter()
+                .all(|label| dirty.get(label).is_none_or(Vec::is_empty));
+            let _ = value.result.send(clean);
         }
         Ok(())
     }
@@ -507,6 +516,41 @@ mod tests {
         assert!(!state.is_dirty(None));
         assert_eq!(rx.try_recv(), Ok(false));
     }
+    #[test]
+    fn final_approval_preserves_new_work_in_an_already_confirmed_window() {
+        for still_dirty in [true, false] {
+            let state = LifecycleState::default();
+            let operation = state.begin(LifecycleAction::InstallUpdate).unwrap();
+            let (tx, mut rx) = oneshot::channel();
+            let participants = HashSet::from(["main".into(), "secondary".into()]);
+            *state.pending.lock().unwrap() = Some(Pending {
+                id: operation.id,
+                waiting: participants.clone(),
+                participants,
+                result: tx,
+            });
+            state.respond("main", operation.id, true).unwrap();
+            state
+                .dirty
+                .lock()
+                .unwrap()
+                .insert("main".into(), vec!["unsaved".into()]);
+            // 重复答复仍属于上一次确认，不能代替对新草稿的处理。
+            state.respond("main", operation.id, true).unwrap();
+            assert!(state.is_dirty(Some("main")));
+            if !still_dirty {
+                state
+                    .dirty
+                    .lock()
+                    .unwrap()
+                    .insert("main".into(), Vec::new());
+            }
+            state.respond("secondary", operation.id, true).unwrap();
+            assert_eq!(rx.try_recv(), Ok(!still_dirty));
+            assert_eq!(state.is_dirty(Some("main")), still_dirty);
+        }
+    }
+
     #[test]
     fn authorization_stays_exclusive_after_the_last_window_approves() {
         let state = LifecycleState::default();

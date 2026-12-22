@@ -161,6 +161,12 @@ export function createUpdatesStore(backend: Backend) {
       if (owner !== latestCommand) return;
       const current = getSnapshot();
       if (current.operationId === operationId) {
+        // 旁观窗口可能漏掉了整次安装。已安装待重启时原生端也返回忙。
+        if (isRecord(error) && error.code === "UPDATE_BUSY") {
+          await recoverOperation(operationId, owner);
+          if (owner !== latestCommand || state.operationId !== operationId)
+            return;
+        }
         update({ phase: "error", status: null, error });
       } else if (current.phase === "checking") {
         // 检查失败的回执不含操作编号。漏收终态时只从本机恢复，不能把本窗错误归给别窗。

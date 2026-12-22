@@ -89,11 +89,18 @@ export function useUnsavedWork(work: UnsavedWork) {
 type InstallActivity = {
   id: number;
   available: boolean;
-  sessions: number;
-  tasks: number;
+  generation: string | undefined;
+  sessions: ReadonlySet<string>;
+  tasks: ReadonlySet<string>;
 };
 
-type InstallReview = InstallActivity & { manual: boolean };
+type InstallReview = InstallActivity & { manual: boolean; changed: boolean };
+
+function sameIds(a: ReadonlySet<string>, b: ReadonlySet<string>) {
+  if (a.size !== b.size) return false;
+  for (const id of a) if (!b.has(id)) return false;
+  return true;
+}
 
 // 位于 LAN 路由外层，只在安装确认期间观察本机 Host，避免接收数据触发整个窗口重绘。
 function ObserveInstallActivity({
@@ -110,16 +117,26 @@ function ObserveInstallActivity({
     !state.error &&
     state.operationSummariesReady &&
     !host?.connection?.lanRoute;
-  const sessions =
-    state?.sessions.filter(
-      ({ state, reconnect }) =>
-        state === "open" ||
-        state === "opening" ||
-        state === "closing" ||
-        (state === "disconnected" &&
-          (reconnect?.state === "waiting" ||
-            reconnect?.state === "attempting")),
-    ).length ?? 0;
+  const generation = host?.connection?.generation;
+  const sessions = useMemo(
+    () =>
+      new Set(
+        state?.sessions
+          .filter(
+            ({ state, reconnect }) =>
+              state === "open" ||
+              state === "opening" ||
+              state === "closing" ||
+              (state === "disconnected" &&
+                (reconnect?.state === "waiting" ||
+                  reconnect?.state === "attempting")),
+          )
+          .map(({ sessionId, sessionEpoch, deviceId }) =>
+            JSON.stringify([sessionId, sessionEpoch, deviceId]),
+          ),
+      ),
+    [state?.sessions],
+  );
   // 操作接纳可先于摘要推送。两个入口按修订合并，终态不能被旧进度覆盖。
   const tasks = useMemo(() => {
     const latest = new Map(
@@ -130,14 +147,19 @@ function ObserveInstallActivity({
       if (!known || BigInt(op.revision) > BigInt(known.revision))
         latest.set(op.operationId, op);
     }
-    return [...latest.values()].filter(
-      (op) =>
-        op.actionId !== "client.updater.install" && isOperationActive(op.state),
-    ).length;
+    return new Set(
+      [...latest.values()]
+        .filter(
+          (op) =>
+            op.actionId !== "client.updater.install" &&
+            isOperationActive(op.state),
+        )
+        .map((op) => op.operationId),
+    );
   }, [state?.operationSummaries, state?.operations]);
   useLayoutEffect(() => {
-    report({ id, available, sessions, tasks });
-  }, [id, available, sessions, tasks, report]);
+    report({ id, available, generation, sessions, tasks });
+  }, [id, available, generation, sessions, tasks, report]);
   return null;
 }
 
@@ -159,14 +181,25 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
   const latestReview = useRef<InstallReview | undefined>(undefined);
   const reportActivity = useCallback((activity: InstallActivity) => {
     const previous = latestReview.current;
+    const changed = previous?.id === activity.id;
+    // 同一批活动的重排或进度更新不撤销确认。等量换代也不能沿用原选择。
+    if (
+      changed &&
+      previous.available === activity.available &&
+      previous.generation === activity.generation &&
+      sameIds(previous.sessions, activity.sessions) &&
+      sameIds(previous.tasks, activity.tasks)
+    )
+      return;
     const next = {
+      changed,
       ...activity,
       // 曾经要求用户确认的请求不能在任务结束时静默继续。
       manual:
         !activity.available ||
-        activity.sessions > 0 ||
-        activity.tasks > 0 ||
-        (previous?.id === activity.id && previous.manual),
+        activity.sessions.size > 0 ||
+        activity.tasks.size > 0 ||
+        changed,
     };
     latestReview.current = next;
     setReview(next);
@@ -575,10 +608,13 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
           {install?.manual && (
             <div className="space-y-1 text-sm">
               <p role="status">
+                {install.changed && (
+                  <span className="block">{t("lifecycle.installChanged")}</span>
+                )}
                 {install.available
                   ? t("lifecycle.installActivity", {
-                      sessions: install.sessions,
-                      tasks: install.tasks,
+                      sessions: install.sessions.size,
+                      tasks: install.tasks.size,
                     })
                   : t("lifecycle.installUnavailable")}
               </p>
