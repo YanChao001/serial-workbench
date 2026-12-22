@@ -279,7 +279,7 @@ test("Linux terminal preflight shares real full-screen peers with the full brows
   assert.match(smoke, /TERMINAL_ONLY: \$\{\{ inputs\.native_preflight \}\}/);
   assert.match(
     smoke,
-    /if \[\[ "\$TERMINAL_ONLY" == "true" \]\]; then\n +pnpm exec playwright test e2e\/browser\/ansi-interactions\.spec\.ts -g 'Vim\|htop\|menuconfig\|ANSI replay follows'\n +else\n +pnpm exec playwright test\n +fi/,
+    /if \[\[ "\$TERMINAL_ONLY" == "true" \]\]; then\n +pnpm exec playwright test e2e\/browser\/ansi-interactions\.spec\.ts -g 'Vim\|htop\|menuconfig\|ANSI replay follows\|fixed ANSI viewport'\n +else\n +pnpm exec playwright test\n +fi/,
   );
   assert.match(
     job("native-preflight"),

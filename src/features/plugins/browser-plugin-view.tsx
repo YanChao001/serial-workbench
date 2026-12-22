@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { ContractValidationError } from "@serial-workbench/contracts";
 import { HostRequestError } from "@serial-workbench/host-client";
 import { XIcon } from "lucide-react";
+import { watchDisplayScale } from "@/lib/display-scale";
 import type { HostConnection } from "@/lib/host-client";
 import { LanguageSwitch } from "@/components/language-switch";
 import { Button } from "@/components/ui/button";
@@ -32,7 +33,6 @@ export type BrowserViewOpen = BrowserViewRequest & {
 // 仅随包图表 0.1.3 需要父页触发 ResizeObserver。新版自行处理像素比变化。
 function watchChartScale(frame: HTMLIFrameElement, signal: AbortSignal) {
   let scale = devicePixelRatio;
-  let timer: number | undefined;
   let layoutFrame = 0;
   function restoreWidth() {
     cancelAnimationFrame(layoutFrame);
@@ -48,19 +48,23 @@ function watchChartScale(frame: HTMLIFrameElement, signal: AbortSignal) {
       layoutFrame = requestAnimationFrame(restoreWidth);
     });
   }
-  function pause() {
-    clearInterval(timer);
-    restoreWidth();
-  }
-  function refresh() {
-    pause();
-    if (document.hidden) return;
-    check();
-    timer = window.setInterval(check, 1000);
-  }
-  document.addEventListener("visibilitychange", refresh, { signal });
-  signal.addEventListener("abort", pause, { once: true });
-  refresh();
+  const stopWatching = watchDisplayScale(check);
+  document.addEventListener(
+    "visibilitychange",
+    () => {
+      if (document.hidden) restoreWidth();
+      else check();
+    },
+    { signal },
+  );
+  signal.addEventListener(
+    "abort",
+    () => {
+      stopWatching();
+      restoreWidth();
+    },
+    { once: true },
+  );
 }
 
 export function BrowserPluginView({

@@ -228,7 +228,7 @@ jobs:
           TERMINAL_ONLY: ${{ inputs.native_preflight }}
         run: |
           if [[ "$TERMINAL_ONLY" == "true" ]]; then
-            pnpm exec playwright test e2e/browser/ansi-interactions.spec.ts -g 'Vim|htop|menuconfig|ANSI replay follows'
+            pnpm exec playwright test e2e/browser/ansi-interactions.spec.ts -g 'Vim|htop|menuconfig|ANSI replay follows|fixed ANSI viewport'
           else
             pnpm exec playwright test
           fi

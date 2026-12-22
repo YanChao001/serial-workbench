@@ -1,3 +1,4 @@
+import { checkDisplayScale } from "./display-scale";
 import { appConfig } from "./json-fixtures";
 import { seedBrowserSettings } from "./browser-settings.fixture";
 /// <reference lib="dom" />
@@ -54,18 +55,27 @@ for (const theme of ["dark", "light"] as const) {
     await expect(choice).toBeChecked();
     const thumbnail = card.locator("img");
     await expect(thumbnail).toHaveAttribute("src", /^data:image\/png;base64,/);
-    const preview = await thumbnail.evaluate(
-      async (image: HTMLImageElement) => {
-        await image.decode();
-        return {
-          width: image.naturalWidth,
-          target: Math.ceil(
-            image.getBoundingClientRect().width * devicePixelRatio,
-          ),
-        };
-      },
-    );
-    expect(preview.width).toBe(preview.target);
+    const layout = await thumbnail.evaluate((image) => {
+      const { width, height } = image.getBoundingClientRect();
+      return { width, height };
+    });
+    await checkDisplayScale(page, [2, 1, 1.25, 2], async (ratio) => {
+      await expect
+        .poll(() =>
+          thumbnail.evaluate((image: HTMLImageElement) => {
+            const { width, height } = image.getBoundingClientRect();
+            return [width, height, image.naturalWidth, image.naturalHeight];
+          }),
+        )
+        .toEqual([
+          layout.width,
+          layout.height,
+          Math.ceil(layout.width * ratio),
+          Math.ceil(layout.height * ratio),
+        ]);
+      await expect(choice).toBeChecked();
+      await expect(background).toHaveAttribute("src", original.src);
+    });
 
     await gallery.locator('label:has(input[value="plain"])').click();
     await expect(background).toHaveCount(0);
