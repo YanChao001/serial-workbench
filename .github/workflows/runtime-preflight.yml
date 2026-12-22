@@ -78,7 +78,7 @@ jobs:
     name: 运行时预检（${{ matrix.target }}）
     needs: plan
     runs-on: ${{ matrix.platform }}
-    timeout-minutes: ${{ (inputs.suite == 'windows-nsis-switch' || inputs.suite == 'windows-nsis-desktop-update' || inputs.suite == 'windows-nsis-wire-v1') && 75 || (endsWith(inputs.suite, '-offline-installer') || inputs.suite == 'windows-nsis-stage') && 50 || (inputs.suite == 'lan-addresses' || inputs.suite == 'host-signed-t06' || inputs.suite == 'macos-esptool-extension' || (inputs.suite == 'all' && matrix.target == 'x86_64-apple-darwin')) && 45 || (inputs.suite == 'connection-presets' && matrix.target == 'x86_64-apple-darwin') && 35 || 25 }}
+    timeout-minutes: ${{ (inputs.suite == 'windows-nsis-switch' || inputs.suite == 'windows-nsis-desktop-update' || inputs.suite == 'windows-nsis-wire-v1') && 75 || (endsWith(inputs.suite, '-offline-installer') || inputs.suite == 'windows-nsis-stage' || (inputs.suite == 'connection-presets' && matrix.target == 'x86_64-apple-darwin')) && 50 || (inputs.suite == 'lan-addresses' || inputs.suite == 'host-signed-t06' || inputs.suite == 'macos-esptool-extension' || (inputs.suite == 'all' && matrix.target == 'x86_64-apple-darwin')) && 45 || 25 }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}

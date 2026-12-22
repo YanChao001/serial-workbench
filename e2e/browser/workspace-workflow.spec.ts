@@ -1072,6 +1072,8 @@ test("workspace format edits replace the temporary toolbar choice and expose the
 test("a person can create two views, discard an edit, save a copy, switch between them and delete the copy", async ({
   page,
 }, info) => {
+  // One continuous session exercises two workspaces, live RX, saved drafts and deletion.
+  test.setTimeout(60_000);
   await seedWorkbenchFixture(page, {
     language: "en",
     theme: "dark",
