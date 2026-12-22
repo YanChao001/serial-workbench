@@ -147,7 +147,7 @@ Linux 托管桌面首次运行保留运行器的 Ubuntu 镜像顺序，重跑时
 | `unix-pty`                                                                  | Linux x64 和两种 Mac 的[原生虚拟串口对](./acceptance/connections.md#虚拟串口对conn-11)。仅连接新建的 PTY，核对双向字节、占用与释放。                               |
 | `linux-virtual`                                                             | Linux x64 托管 X11 桌面验[双语焦点、通知恢复](./acceptance/desktop.md)和[拼音发送](./acceptance/io.md#一键与热键发送io-08)。查 `linux-virtual-desktop`。           |
 | `windows-virtual`                                                           | Windows x64 `--virtual-only` 验空串口目录、Virtual Echo、跨窗焦点、200% 缩放、重启恢复及居中。见 `windows-virtual-desktop`。不含签名、驱动和文件拖放。             |
-| `linux-terminal`                                                            | Ubuntu 22.04 上用无头 Chromium 验证 [Vim、htop、menuconfig 和独立回放](./acceptance/display.md#全屏与尺寸回放term-02)，不启动桌面矩阵。                            |
+| `linux-terminal`                                                            | Ubuntu 22.04 上用无头 Chromium 验证 [Vim、htop、menuconfig、独立回放和跨屏行数](./acceptance/display.md#全屏与尺寸回放term-02)，不启动桌面矩阵。                   |
 | `linux-desktop`                                                             | Ubuntu 22.04 X11 与 Ubuntu 26.04 KDE Wayland v1/v2。                                                                                                               |
 | `file-drop`                                                                 | 四目标真实系统文件拖放和命令槽，X11 使用 2 倍缩放。 [文件拖放](./acceptance/transfer.md#文件拖放发送io-18)                                                         |
 | `device-tls`                                                                | 四目标原生 WSS。单独复验 Windows 对话框或同配置恢复时，选 `x86_64-pc-windows-msvc` 并加选 `device_tls_e2e=true`。                                                  |

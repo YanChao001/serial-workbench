@@ -51,6 +51,11 @@
 
 ## 跨屏窗口尺寸（UX-04）
 
+**[终端与壁纸](https://github.com/YanChao001/serial-workbench/pull/1300)。** 用 `pnpm test:ui e2e/browser/ansi-interactions.spec.ts e2e/browser/bundled-wallpapers.spec.ts -g "fixed ANSI viewport|bundled wallpaper keeps"` 复验固定窗口。两种场景分别覆盖系统发出尺寸事件和仅像素比变化。
+
+- 终端在 100% 下容纳 15 行。启用键盘，保持 CSI 尺寸上报关闭。依次模拟 125%、150%、175%、200% 再回到 100%，每次派发窗口 resize。末行完整可见，原文保留，回到 15 行，全程零写入。
+- 壁纸预览在深浅主题下从 200% 切到 100%、125% 再回到 200%，不额外派发 resize。缩略图宽高按显示尺寸乘像素比向上取整。原图与选中项保持不变。窗口隐藏时暂停共用检查，恢复后按当前比例更新。
+
 **静态电压图。** [随包 0.1.3 与 SDK 候选](https://github.com/YanChao001/serial-workbench/pull/1298)已用 [无头浏览器](../../e2e/browser/chart-view.spec.ts)在无新样本、窗口尺寸固定时模拟 100% → 125% → 200% → 100%。两版画布均随像素比重绘，最终布局和读数保持不变，隐藏或关闭后停止检查。
 
 仅随包 0.1.3 由可信父页将视图临时收窄 1 CSS 像素，下一帧还原，触发原有尺寸监听。[配对页单测](../../src/features/plugins/browser-plugin-view.test.tsx)已验版本范围、宽度还原和撤权。真实配对页和原生跨屏复验时，检查坐标刻度、读数和短暂布局变化，确认视图没有重载。拔屏按下文另验。
