@@ -3,11 +3,13 @@ import { flushSync } from "react-dom";
 import type { DashboardPage } from "@serial-workbench/contracts";
 import { DashboardView } from "./dashboard-view";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { isImeKey } from "@/commands/shortcuts";
 import { selectPlotFrame } from "@/lib/chart-selection";
 import { notifyMessage } from "@/lib/notifications";
 import { parseHex } from "@serial-workbench/host-client";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Slider } from "@/components/ui/slider";
 import { ChartWindowInput } from "./chart-window-input";
 import type { HostConnection } from "@/lib/host-client";
 import { nativeErrorCode } from "@/lib/native-error";
@@ -89,7 +91,12 @@ export function LiveFieldChart({
     ended: boolean;
     oldest: number;
   } | null>(null);
-  const slider = useRef<HTMLInputElement>(null);
+  const slider = useRef<HTMLSpanElement>(null);
+  const thumb = () =>
+    slider.current?.querySelector<HTMLElement>('[role="slider"]');
+  const revealButton = useRef<HTMLButtonElement>(null);
+  const selectionVersion = useRef(0);
+  const expired = useRef<HTMLSpanElement>(null);
   const focusFrom = useRef<HTMLButtonElement | null>(null);
   const view = useRef<LiveChartView>({ version: 0 });
   const [viewChanges] = useState(() => new EventTarget());
@@ -119,7 +126,6 @@ export function LiveFieldChart({
   function cursorText() {
     if (!preview || !frame) return;
     const label = t("workbench.fieldChart.frame", { value: frame.index + 1 });
-    if (following) return label;
     const values = preview.traces.map((trace, index) => {
       const value = frame.values[index]!;
       if (!Number.isFinite(value))
@@ -130,11 +136,25 @@ export function LiveFieldChart({
     return [label, ...values].join(" · ");
   }
 
-  function show(start?: number, cursor?: number, trigger?: HTMLButtonElement) {
+  function requestView(
+    start?: number,
+    cursor?: number,
+    trigger?: HTMLButtonElement,
+  ) {
     focusFrom.current = trigger ?? null;
-    setFollowing(start === undefined);
     view.current = { start, cursor, version: view.current.version + 1 };
     viewChanges.dispatchEvent(new Event("change"));
+  }
+
+  function show(start?: number, cursor?: number, trigger?: HTMLButtonElement) {
+    setFollowing(start === undefined);
+    requestView(start, cursor, trigger);
+    selectionVersion.current = view.current.version;
+  }
+
+  function leaveCursor(next: EventTarget | null) {
+    if (next && (next === thumb() || next === revealButton.current)) return;
+    if (following && view.current.cursor !== undefined) requestView();
   }
 
   function stop(reason: "manual" | "collapse") {
@@ -168,11 +188,11 @@ export function LiveFieldChart({
       !onRevealSource
     )
       return;
-    // 确认期间环形窗口仍会淘汰旧帧，自动移动窗口不会改变用户操作版本。
+    // 临时固定或恢复跟随只刷新预览。确认期间仍要拒绝手动换帧和已淘汰的数据。
     const stillCurrent = () =>
       !active.ended &&
       frame.index >= active.oldest &&
-      view.current.version === snapshot.version;
+      selectionVersion.current <= snapshot.version;
     if (!stillCurrent()) return;
     const selection = selectRetainedLiveFrame(
       source.items,
@@ -227,10 +247,17 @@ export function LiveFieldChart({
           if (signal.aborted || view.current.version !== version) return;
           run.oldest = next.oldest;
           const requestedStart = view.current.start;
+          const cursorExpired =
+            view.current.cursor !== undefined &&
+            view.current.cursor < next.oldest &&
+            (document.activeElement === thumb() ||
+              document.activeElement === revealButton.current);
           const trigger = focusFrom.current;
           focusFrom.current = null;
           // 读取器已限频。直接提交当前 Worker 预览，减少等待常规调度的时间。
           flushSync(() => {
+            // 过期后保留暂停和提示，避免失焦恢复跟随时移除焦点目标。
+            if (cursorExpired) setFollowing(false);
             setSnapshot({
               preview: next,
               version,
@@ -239,6 +266,7 @@ export function LiveFieldChart({
                 requestedStart !== undefined && requestedStart < next.oldest,
             });
           });
+          if (cursorExpired) expired.current?.focus();
           // Only the requested frame may take focus, while the user is still on its alarm.
           if (
             trigger &&
@@ -247,7 +275,7 @@ export function LiveFieldChart({
             view.current.version === version &&
             next.sample?.index === view.current.cursor
           )
-            slider.current?.focus();
+            thumb()?.focus();
         },
         alarm.observe(signal),
       );
@@ -443,7 +471,12 @@ export function LiveFieldChart({
               </span>
             )}
             {snapshot?.windowExpired && (
-              <span className="text-muted-foreground" aria-live={live}>
+              <span
+                ref={expired}
+                tabIndex={-1}
+                className="text-muted-foreground"
+                aria-live={live}
+              >
                 {t("workbench.fieldChart.liveWindowExpired")}
               </span>
             )}
@@ -584,24 +617,75 @@ export function LiveFieldChart({
               );
             })}
           </div>
-          <label className="grid gap-1" htmlFor={id + "-cursor"}>
-            {t("workbench.fieldChart.cursor")}
-            <input
+          {/* 原生 range 还会为默认值单独发出读屏事件。共享滑块在同一滑块柄上提交位置和读数。 */}
+          <div className="grid gap-1">
+            <span id={id + "-cursor-label"}>
+              {t("workbench.fieldChart.cursor")}
+            </span>
+            <Slider
               ref={slider}
               id={id + "-cursor"}
-              type="range"
+              aria-labelledby={id + "-cursor-label"}
               min={preview.start}
               max={preview.end - 1}
-              value={frame.index}
+              value={[frame.index]}
+              className="h-5 rounded-sm focus-within:outline-2 focus-within:outline-(--ui-focus-color) [&_[data-slot=slider-track]]:bg-muted-foreground [&_[data-slot=slider-track]]:forced-colors:outline"
               disabled={!running}
               aria-valuetext={cursorText()}
-              onChange={(event) =>
-                show(preview.start, event.currentTarget.valueAsNumber)
-              }
+              onFocus={() => {
+                // 暂时固定焦点读数，只有主动移动游标才改变跟随设置。
+                if ((view.current.cursor ?? -1) < preview.oldest)
+                  requestView(preview.start, frame.index);
+              }}
+              onBlur={(event) => leaveCursor(event.relatedTarget)}
+              onKeyDownCapture={(event) => {
+                if (isImeKey(event.nativeEvent)) event.stopPropagation();
+              }}
+              onKeyDown={(event) => {
+                if (
+                  event.defaultPrevented ||
+                  event.altKey ||
+                  event.ctrlKey ||
+                  event.metaKey ||
+                  event.shiftKey
+                )
+                  return;
+                // 连按时从已请求的位置继续，避免在预览到达前丢掉步数。
+                const current = view.current.cursor ?? frame.index;
+                const first = preview.start;
+                const last = preview.end - 1;
+                let next: number;
+                switch (event.key) {
+                  case "Home":
+                    next = first;
+                    break;
+                  case "End":
+                    next = last;
+                    break;
+                  case "ArrowRight":
+                  case "ArrowUp":
+                    next = Math.min(last, current + 1);
+                    break;
+                  case "ArrowLeft":
+                  case "ArrowDown":
+                    next = Math.max(first, current - 1);
+                    break;
+                  default:
+                    return;
+                }
+                event.preventDefault();
+                if (next !== current) show(first, next);
+              }}
+              onValueChange={([index]) => {
+                if (index !== undefined) show(preview.start, index);
+              }}
             />
-          </label>
+          </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="min-w-0 wrap-anywhere text-muted-foreground tabular-nums">
+            <span
+              data-chart-origin=""
+              className="min-w-0 wrap-anywhere text-muted-foreground tabular-nums"
+            >
               {t("workbench.fieldChart.liveOrigin", {
                 first: frame.eventStart,
                 after: frame.eventEnd,
@@ -615,6 +699,8 @@ export function LiveFieldChart({
                 variant="outline"
                 size="sm"
                 disabled={!running}
+                ref={revealButton}
+                onBlur={(event) => leaveCursor(event.relatedTarget)}
                 onClick={revealFrame}
               >
                 {t("workbench.fieldChart.showReceiveBytes")}

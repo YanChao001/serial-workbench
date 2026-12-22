@@ -68,7 +68,7 @@ Windows x64 真实 Host 与配对 Chromium 在百万行工具的 512 条预跑�
 
 用 `pnpm test:ui e2e/browser/replay-layout.spec.ts e2e/browser/replay-range-chart.spec.ts e2e/browser/plugins.spec.ts -g "replay chart traces|recording range|professional XY|professional spectrum" --workers=1` 复验选点。在字段折线、XY、长录制范围、插件 XY 和频谱瀑布图上，对同一位置依次右击、按中键、左击。前两次应保留当前帧、样本或时间窗，左击才切换。核对关联字节、采样时间和频谱峰值。
 
-在串口工作台扫描固定帧并填写字段定义，展开「实时字段图表」。暂停跟随可用键盘移动游标。选中图点后点「在接收视图中显示字节」，工作台在 HEX 视图中选中该帧对应的原始区间。跨接收块时核对两端事件。留存缺口会提示无法定位，撤权会清除图表。离开有改动的字段定义沿用未保存工作确认。
+在串口工作台扫描固定帧并填写字段定义，展开「实时字段图表」。用 Tab 进入帧游标，当前读数暂时固定，后台继续采样。再按 Tab 到「在接收视图中显示字节」，应仍指向同一帧。未选点时移出这两个控件会恢复跟随。用方向键、Home、End 或鼠标选点后保持暂停，主动恢复才回到最新帧。所选帧过期时，焦点从这两个控件移至提示，按 Tab 可回到仍保留的帧。点击「在接收视图中显示字节」，工作台在 HEX 视图中选中该帧对应的原始区间。跨接收块时核对两端事件。留存缺口会提示无法定位，撤权会清除图表。离开有改动的字段定义沿用未保存工作确认。
 
 用 `pnpm test:ui e2e/browser/live-field-chart.spec.ts e2e/browser/framing-tool.spec.ts e2e/browser/replay-layout.spec.ts --grep 'live field chart rolls|structured field table follows|scans only visible receive data|replay chart traces' --workers=1` 复跑。Windows x64 无头 Chromium 四项通过。实时图表的两个通道各采样 1,000,008 点，核对滚动留存、暂停、窄窗键盘游标与已淘汰来源。确认期间撤权会清除曲线、关闭独立读者并撤销待交接选区。恢复采样后所选字段值为 1 和 32,766，事件区间 `[3, 5)`、字节区间 `[4, 8)` 对应精确选中的 `00 01 7F FE`。分帧与回放同时复验字段表、压缩曲线、原始字节的双向定位、缺口和跨录制记录选区。另有 83 项定向 Vitest 通过，覆盖 64 位偏移、配置与时钟身份、缺口和留存。
 
@@ -112,7 +112,7 @@ Windows x64 真实 Host 与配对 Chromium 在百万行工具的 512 条预跑�
 
 ## 实时字段图表（VIZ-02）
 
-在串口工作台的分帧工具扫描无头尾标记、无空闲断帧条件的固定长度 RX 帧，填写等长字段定义，展开「实时字段图表」并开始采样。图表用已核对的起始帧定位授权 Raw 读页，最多选 4 个数值字段。Worker 为各通道保留最近 1,000,000 个位置，图表窗口最多保留 4,096 个采样位置，各通道按连续段选点。两通道列缓存占 41,000,000 字节，四通道占 57,000,000 字节，额外运行开销用 RSS 单独测量。采样时点击任一曲线，按横坐标定位原始窗口中的帧，所有通道共用游标。点击左右边缘分别选中首帧和末帧，不能用降采样后的点号代替帧号。暂停跟随期间继续采样，恢复后回到最新窗口。游标可读到原始事件和半开字节区间。用方向键移动游标，核对无障碍值中的帧号、各通道名、读数和单位。无效值应提示不可用，恢复自动跟随后只保留帧号（UX-10）。已知接收缺口分段显示，撤权时清除缓存和图表。
+在串口工作台的分帧工具扫描无头尾标记、无空闲断帧条件的固定长度 RX 帧，填写等长字段定义，展开「实时字段图表」并开始采样。图表用已核对的起始帧定位授权 Raw 读页，最多选 4 个数值字段。Worker 为各通道保留最近 1,000,000 个位置，图表窗口最多保留 4,096 个采样位置，各通道按连续段选点。两通道列缓存占 41,000,000 字节，四通道占 57,000,000 字节，额外运行开销用 RSS 单独测量。采样时点击任一曲线，按横坐标定位原始窗口中的帧，所有通道共用游标。点击左右边缘分别选中首帧和末帧，不能用降采样后的点号代替帧号。暂停跟随期间继续采样，恢复后回到最新窗口。游标可读到原始事件和半开字节区间。用方向键移动游标，核对无障碍值中的帧号、各通道名、读数和单位。无效值应提示不可用。自动跟随时也保留完整读数，游标名称只含标签。聚焦时读数不变，连续接收不触发朗读（UX-10）。已知接收缺口分段显示，撤权时清除缓存和图表。
 
 Windows x64 无头 Chromium 用 `pnpm test:ui e2e/browser/live-field-chart.spec.ts e2e/browser/replay-range-chart.spec.ts e2e/browser/framing-tool.spec.ts --grep 'live field chart rolls|recording range decodes|structured field table follows' --workers=1`。实时测试经 168 个夹具 Raw 数据页将 1,000,000 个固定帧送入真实 Worker 和浏览器图表，核对双通道、跨事件帧、滚动淘汰、暂停与恢复、精确来源和撤权清除。另用 `cargo test --locked -p serial-workbench-host --test stream_budget host_raw_read_credit_and_close_use_real_dispatch_and_writer -- --test-threads=1` 核对真实 Host 的 Raw 读页、预算与资源释放。
 

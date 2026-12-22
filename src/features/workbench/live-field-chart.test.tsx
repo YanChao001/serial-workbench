@@ -5,6 +5,7 @@ import {
   render,
   screen,
 } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { en } from "@/i18n/en";
 import type { HostConnection } from "@/lib/host-client";
@@ -85,7 +86,7 @@ function openChart() {
   return { event, reveal };
 }
 
-it("invalidates a pending reveal only when the paused frame expires", () => {
+function startChart() {
   vi.mocked(readLiveChart).mockImplementationOnce(
     (_connection, _target, _first, _input, signal) =>
       new Promise<void>((resolve) => {
@@ -99,8 +100,7 @@ it("invalidates a pending reveal only when the paused frame expires", () => {
   const chart = createLiveChart(input);
   chart.push([event]);
   // 在预览交接处模拟淘汰，只保留两个可定位的原始字节。
-  function preview(oldest: number) {
-    const current = view();
+  function preview(oldest = 0, current = view()) {
     const next = chart.preview({
       ...current,
       cursor:
@@ -110,10 +110,25 @@ it("invalidates a pending reveal only when the paused frame expires", () => {
     });
     act(() => publish({ ...next, oldest, start: oldest }, current.version));
   }
-  preview(0);
+  preview();
+  function append() {
+    chart.push([
+      {
+        ...event,
+        eventSeq: "2",
+        time: { ...event.time, sourceMonoNs: "2" },
+        payload: { byteStart: "2", byteEnd: "4", bytesBase64: "AwQ=" },
+      },
+    ]);
+  }
+  return { chart, view, reveal, preview, append };
+}
+
+it("invalidates a pending reveal only when the paused frame expires", () => {
+  const { chart, view, reveal, preview } = startChart();
   const reading = () => screen.getByLabelText("value", { selector: "output" });
   expect(reading()).toHaveTextContent("2");
-  fireEvent.change(screen.getByRole("slider"), { target: { value: "0" } });
+  fireEvent.keyDown(screen.getByRole("slider"), { key: "Home" });
   preview(0);
   expect(reading()).toHaveTextContent("1");
   fireEvent.click(screen.getByRole("button", { name: "History" }));
@@ -135,7 +150,7 @@ it("invalidates a pending reveal only when the paused frame expires", () => {
   const warning = en["workbench.fieldChart.liveWindowExpired"];
   expect(screen.queryByText(warning)).not.toBeInTheDocument();
   preview(1);
-  expect(screen.getByRole("slider")).toHaveValue("1");
+  expect(screen.getByRole("slider")).toHaveAttribute("aria-valuenow", "1");
   expect(screen.getByText(warning)).toBeVisible();
   expect(check?.()).toBe(false);
   fireEvent.click(screen.getByText(en["workbench.fieldChart.liveResume"]));
@@ -186,4 +201,131 @@ it("keeps the last valid alarms exportable on a source boundary but clears them 
       expect(screen.getByText(en["workbench.alarm.stopped"])).toBeVisible();
     }
   }
+});
+
+it("holds the focused reading across new samples and resumes only without a selection", () => {
+  const { view, preview, append } = startChart();
+  const cursor = screen.getByRole("slider");
+  expect(cursor).toHaveAccessibleName("Frame cursor");
+  expect(cursor).toHaveAttribute("aria-valuetext", "Frame 2 · value 2");
+  const beforeFocus = view();
+  act(() => cursor.focus());
+  const held = view();
+  append();
+  preview(0, beforeFocus);
+  preview();
+  expect(screen.getByText("4 retained / 4 sampled")).toHaveAttribute(
+    "aria-live",
+    "off",
+  );
+  expect(cursor).toHaveFocus();
+  expect(cursor).toHaveAttribute("aria-valuenow", "1");
+  expect(cursor).toHaveAttribute("aria-valuetext", "Frame 2 · value 2");
+  act(() => cursor.blur());
+  preview();
+  preview(0, held);
+  expect(cursor).toHaveAttribute("aria-valuenow", "3");
+  expect(cursor).toHaveAttribute("aria-valuetext", "Frame 4 · value 4");
+  act(() => cursor.focus());
+  fireEvent.keyDown(cursor, { key: "ArrowLeft" });
+  act(() => cursor.blur());
+  preview();
+  expect(cursor).toHaveAttribute("aria-valuetext", "Frame 3 · value 3");
+  expect(screen.getByText(en["workbench.fieldChart.liveResume"])).toBeEnabled();
+});
+
+it("moves focus to the expiration notice once and lets Tab return to a retained point", async () => {
+  const user = userEvent.setup();
+  const { preview, append } = startChart();
+  const cursor = screen.getByRole("slider");
+  act(() => cursor.focus());
+  append();
+  preview(1);
+  expect(cursor).toHaveFocus();
+  preview(2);
+  const warning = screen.getByText(
+    en["workbench.fieldChart.liveWindowExpired"],
+  );
+  expect(warning).toHaveFocus();
+  expect(screen.getByText(en["workbench.fieldChart.liveResume"])).toBeEnabled();
+  preview(3);
+  expect(warning).toHaveFocus();
+  expect(cursor).toHaveAttribute("aria-valuetext", "Frame 4 · value 4");
+  await user.tab();
+  preview(3);
+  expect(cursor).toHaveFocus();
+  expect(warning).not.toBeInTheDocument();
+});
+
+it("keeps the frame under review when tabbing to its bytes, including across a confirmation", async () => {
+  const user = userEvent.setup();
+  const { preview, append, reveal } = startChart();
+  const cursor = screen.getByRole("slider");
+  act(() => cursor.focus());
+  append();
+  preview();
+  await user.tab();
+  const button = screen.getByText(en["workbench.fieldChart.showReceiveBytes"]);
+  expect(button).toHaveFocus();
+  preview();
+  expect(cursor).toHaveAttribute("aria-valuenow", "1");
+  await user.keyboard("{Enter}");
+  expect(reveal).toHaveBeenCalledOnce();
+  const [selection, valid] = reveal.mock.calls[0]!;
+  expect(selection.hex).toBe("02");
+  expect(selection.range.start.offset).toBe(1n);
+  expect(selection.range.end.offset).toBe(2n);
+  act(() => button.blur());
+  preview();
+  expect(cursor).toHaveAttribute("aria-valuenow", "3");
+  expect(valid?.()).toBe(true);
+  fireEvent.keyDown(cursor, { key: "Home" });
+  expect(valid?.()).toBe(false);
+});
+
+it("can reveal the focused frame before the worker updates, but rejects a pending manual move", async () => {
+  const user = userEvent.setup();
+  const { reveal } = startChart();
+  const cursor = screen.getByRole("slider");
+  const button = screen.getByText(en["workbench.fieldChart.showReceiveBytes"]);
+  act(() => cursor.focus());
+  await user.click(button);
+  expect(reveal).toHaveBeenCalledOnce();
+  expect(reveal.mock.calls[0]![0].hex).toBe("02");
+  fireEvent.keyDown(cursor, { key: "Home" });
+  await user.click(button);
+  expect(reveal).toHaveBeenCalledOnce();
+});
+
+it("coalesces keyboard movement without exposing a stale frame or losing repeated steps", () => {
+  const { view, preview, append } = startChart();
+  append();
+  preview();
+  const cursor = screen.getByRole("slider");
+  act(() => cursor.focus());
+  const key = (key: string, repeat = false) =>
+    fireEvent.keyDown(cursor, { key, repeat });
+  expect(key("Home")).toBe(false);
+  const first = view();
+  expect(first.cursor).toBe(0);
+  expect(key("ArrowRight")).toBe(false);
+  expect(key("ArrowRight", true)).toBe(false);
+  expect(view().cursor).toBe(2);
+  preview(0, first);
+  expect(cursor).toHaveAttribute("aria-valuenow", "3");
+  expect(cursor).toHaveAttribute("aria-valuetext", "Frame 4 · value 4");
+  preview();
+  expect(cursor).toHaveAttribute("aria-valuenow", "2");
+  expect(cursor).toHaveAttribute("aria-valuetext", "Frame 3 · value 3");
+  key("End");
+  const last = view();
+  expect(last.cursor).toBe(3);
+  key("ArrowUp");
+  expect(view()).toBe(last);
+  key("ArrowDown");
+  key("ArrowLeft");
+  expect(view().cursor).toBe(1);
+  expect(key("Tab")).toBe(true);
+  expect(fireEvent.keyDown(cursor, { key: "Home", keyCode: 229 })).toBe(true);
+  expect(view().cursor).toBe(1);
 });

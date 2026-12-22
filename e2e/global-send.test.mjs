@@ -65,6 +65,8 @@ test("the global send reader consumes the flat Raw RPC page after the exact sour
     parity: "none",
     stopBits: "one",
   };
+  let retiredError = "NOT_FOUND";
+  const retired = { ...target, id: "retired", sessionId: "retired" };
   const native = {
     async invoke(command, args) {
       if (command === "host_attachment") return { attachment, generation: "9" };
@@ -76,10 +78,17 @@ test("the global send reader consumes the flat Raw RPC page after the exact sour
             ok: true,
             result: {
               kind: "scopes",
-              value: { scopes: [{ scopeId: `session:${target.id}`, target }] },
+              value: {
+                scopes: [retired, target].map((item) => ({
+                  scopeId: "session:" + item.id,
+                  target: item,
+                })),
+              },
             },
           };
         case "session.get":
+          if (request.params.target.id === retired.id)
+            return { ok: false, error: { code: retiredError } };
           return {
             ok: true,
             result: {
@@ -138,6 +147,9 @@ test("the global send reader consumes the flat Raw RPC page after the exact sour
     deviceRawProbe("another-device"),
     /Expected one open session/,
   );
+  retiredError = "PERMISSION_DENIED";
+  await assert.rejects(virtualEchoRawProbe(), /session.get: PERMISSION_DENIED/);
+  retiredError = "NOT_FOUND";
   const { session, read } = await virtualEchoRawProbe();
   assert.deepEqual(session.configuration, configuration);
   assert.equal(session.sessionEpoch, target.sessionEpoch);

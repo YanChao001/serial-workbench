@@ -166,8 +166,21 @@ test("Linux virtual desktop checks Orca speech, notification recovery and explic
   mkdirSync(dir, { recursive: true });
   const candidate = "a".repeat(40);
   const spoken = (name) => ({ name, speech: name + " · text" });
+  const rx = [41, 53, 71, 82, 95];
+  const sweep = ["Home", "Right", "End", "Left"];
+  const moves = ["Tab", ...sweep, ...sweep, ...sweep].map((key) => {
+    const frame = { Tab: 3, Home: 1, Right: 2, End: 5, Left: 4 }[key];
+    return {
+      key,
+      role: "slider",
+      speech: "Frame " + frame + " · sample " + rx[frame - 1] + " V",
+      readings: 1,
+    };
+  });
+  const chart = { rx, moves, whileReceiving: 0, writes: 0 };
   const receipt = {
     candidate,
+    chart,
     writes: 0,
     controls: ["Choose device", "Receive", "Search bytes", "Send draft"].map(
       spoken,
@@ -219,6 +232,23 @@ test("Linux virtual desktop checks Orca speech, notification recovery and explic
   for (const changes of [
     { candidate: "wrong" },
     { writes: 1 },
+    { chart: undefined },
+    { chart: { ...chart, whileReceiving: 1 } },
+    { chart: { ...chart, writes: 1 } },
+    { chart: { ...chart, rx: rx.slice(1) } },
+    { chart: { ...chart, moves: moves.slice(1) } },
+    {
+      chart: {
+        ...chart,
+        moves: moves.map((move) => ({ ...move, readings: 2 })),
+      },
+    },
+    {
+      chart: {
+        ...chart,
+        moves: moves.map((move) => ({ ...move, speech: "Frame 1" })),
+      },
+    },
     { controls: receipt.controls.slice(1) },
     { zhControls: receipt.zhControls.slice(1) },
     { controls: receipt.controls.map(({ name }) => ({ name })) },

@@ -1,5 +1,5 @@
 import { useSessionAnnouncement } from "./use-session-announcement";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useI18n } from "@/providers/i18n";
 
 type FrameCursorProps = {
@@ -13,6 +13,7 @@ type FrameCursorProps = {
 export function ChartFrameCursor(props: FrameCursorProps) {
   const { t } = useI18n();
   const { min, max, value, readout, onSelect } = props;
+  const cursorId = useId();
   const [focused, setFocused] = useState(false);
   const locked = props.mode === "field" && props.locked;
   // 键盘移动时由滑块报读完整数值。通过图形或翻页选择时由下方文本报读。
@@ -20,9 +21,10 @@ export function ChartFrameCursor(props: FrameCursorProps) {
   const live = focused && !locked ? "off" : announcement;
   return (
     <>
-      <label className="grid gap-1">
-        {t("workbench.fieldChart.cursor")}
+      <div className="grid gap-1">
+        <label htmlFor={cursorId}>{t("workbench.fieldChart.cursor")}</label>
         <input
+          id={cursorId}
           type="range"
           min={min}
           max={max}
@@ -45,7 +47,7 @@ export function ChartFrameCursor(props: FrameCursorProps) {
               onSelect(value);
           }}
         />
-      </label>
+      </div>
       {locked && (
         <p className="text-muted-foreground">
           {t("workbench.fieldChart.selectionLocked")}

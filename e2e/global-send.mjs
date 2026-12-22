@@ -61,6 +61,8 @@ export async function deviceRawProbe(deviceId) {
       target,
       {},
     );
+    // 已关闭的会话在作用域快照中可能仍有记录，目标设备仍须恰好有一个打开的会话。
+    if (result === null) continue;
     assert.equal(result.kind, "session");
     if (result.value.deviceId === deviceId && result.value.state === "open")
       open.push({ target, session: result.value });
@@ -133,6 +135,12 @@ export async function deviceRawProbe(deviceId) {
         },
       },
     });
+    if (
+      actionId === "session.get" &&
+      reply.ok === false &&
+      reply.error?.code === "NOT_FOUND"
+    )
+      return null;
     assert.equal(reply.ok, true, `${actionId}: ${reply.error?.code}`);
     return reply.result;
   }

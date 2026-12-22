@@ -25,7 +25,9 @@
 
 **Linux 辅助功能焦点。** [候选 `c0751567`](https://github.com/YanChao001/serial-workbench/actions/runs/51019473134) 在 Linux x64 实测通过。中英文各四次定位，系统依次返回组合框（`combo box`）、日志（`log`）和两个输入框（`entry`）。用 [`linux-virtual` 预检](../testing.md#原生预检)打开 Virtual Echo 并输入未发送草稿。依次按 F4、Shift+F6、Ctrl+Shift+F、F6，核对设备选择、接收、查找和草稿在 [WebView](../../e2e/specs/atspi-focus.spec.mjs) 与 [AT-SPI](../../e2e/atspi-focus.py) 中的焦点一致。切至中文再走一遍，控件名称应随语言更新，角色和顺序保持一致。会话、代次与草稿不变，Host 不出现发送意图或写入。查 `artifacts/e2e/atspi-focus/atspi-focus.json`，实际发声和听感另验。
 
-**Orca 读屏。** [Linux x64 候选 `150f320a`](https://github.com/YanChao001/serial-workbench/actions/runs/51030367547) 在同一隔离桌面用 [Orca](../../e2e/linux-orca.sh) 核对了每次按键后生成的朗读文本。中英文均读出上述四个控件名称及草稿的发送格式。查找时启用正则，输入 `[` 后读出「表达式无效」，Esc 返回「查找字节」按钮，英文分别为 “Invalid expression” 和 “Search bytes”。切换语言后重开非空查询，先核对名称，再按退格清除旧错误，重新输入并复核新提示。收据保留 `speech`、`errors` 和 `zhErrors`。此环境下中文界面的部分系统角色仍为英文（如 combo box）。中文语音环境、实际听感、连续接收与游标公告另验。
+**Orca 读屏。** [Linux x64 候选 `150f320a`](https://github.com/YanChao001/serial-workbench/actions/runs/51030367547) 在同一隔离桌面用 [Orca](../../e2e/linux-orca.sh) 核对了每次按键后生成的朗读文本。中英文均读出上述四个控件名称及草稿的发送格式。查找时启用正则，输入 `[` 后读出「表达式无效」，Esc 返回「查找字节」按钮，英文分别为 “Invalid expression” 和 “Search bytes”。切换语言后重开非空查询，先核对名称，再按退格清除旧错误，重新输入并复核新提示。收据保留 `speech`、`errors` 和 `zhErrors`。此环境下中文界面的部分系统角色仍为英文（如 combo box）。中文语音环境和实际听感另验。
+
+**实时图表游标。** [Linux x64 候选 `2b6aecfe`](https://github.com/YanChao001/serial-workbench/actions/runs/51098800005) 用[受控 TCP 对端](../../e2e/specs/atspi-chart.mjs)分批送入 41、53、71、82、95 五个字节（十进制）。Tab 聚焦第 3 帧，读出 71 V。收到第 4、5 帧时焦点和读数保持不变，Orca 无新公告。连续三轮按 Home、右、End、左，依次读出第 1、2、5、4 帧的 41、53、95、82 V。查 `atspi-focus.json` 的 `chart`，13 次操作各有一次读数，接收字节逐个一致，零写入。回到 Virtual Echo 后原草稿和会话代次不变。另验[字节定位和过期提示](./charts.md#实时字段图表viz-02)。
 
 **主次窗口往返。** 在标题栏、快捷操作或「设置 → 窗口与运行」选择「打开另一窗口」。首次打开次窗口，再从次窗口切回主窗口。已打开的窗口应直接复用，原页面、会话和未发送草稿保留。托盘分别提供主窗口和次窗口入口。用 `desktop-ui.spec.ts` 核对中英文键盘选择、仅调用一次、焦点返回及零发送，用 `fresh.spec.mjs` 核对往返时的窗口句柄、页面和设置同步。实际前台焦点及读屏公告仍按平台复验。
 
