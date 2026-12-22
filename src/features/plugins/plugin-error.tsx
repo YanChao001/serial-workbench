@@ -5,6 +5,19 @@ import { SurfaceState } from "@/components/native-page";
 import { ScopedNotice } from "@/components/scoped-notice";
 import type { MessageKey } from "@/i18n/zh-CN";
 import { useI18n } from "@/providers/i18n";
+import { version as runtimeVersion } from "../../../resources/runtime/node-release.json";
+
+const runtimeMessages = new Map<string, MessageKey>([
+  ["NODE_RUNTIME_MISSING", "plugins.runtimeMissing"],
+  ["NODE_RUNTIME_DEPENDENCY_MISSING", "plugins.runtimeDependencyMissing"],
+  ["NODE_RUNTIME_TARGET_UNSUPPORTED", "plugins.runtimeTargetUnsupported"],
+  ["NODE_RUNTIME_INTEGRITY_FAILED", "plugins.runtimeIntegrityFailed"],
+  ["NODE_RUNTIME_INCOMPATIBLE", "plugins.runtimeIncompatible"],
+  ["NODE_RUNTIME_START_FAILED", "plugins.runtimeStartFailed"],
+  ["NODE_RUNTIME_START_TIMEOUT", "plugins.runtimeStartTimeout"],
+  ["NODE_BACKEND_INTERRUPTED", "plugins.backendInterrupted"],
+  ["NODE_OWNER_EXIT_UNCONFIRMED", "plugins.backendExitUnknown"],
+]);
 
 export function PluginError({
   error,
@@ -75,8 +88,13 @@ export function pluginErrorText(
         }
       }
     }
-    if (hostError.code === "NODE_RUNTIME_MISSING")
-      return t("plugins.runtimeMissing");
+    if (typeof hostError.code === "string") {
+      const key = runtimeMessages.get(hostError.code);
+      if (key)
+        return (
+          t(key, { version: runtimeVersion }) + " (" + hostError.code + ")"
+        );
+    }
     if (
       hostError.code === "PERMISSION_DENIED" &&
       isRecord(hostError.details) &&
