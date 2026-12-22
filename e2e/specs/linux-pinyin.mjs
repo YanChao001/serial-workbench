@@ -54,7 +54,7 @@ async function waitDraft(description, predicate) {
   return observed;
 }
 
-// WebKitGTK 可只在上屏时收到 compositionend。用 IBus 的候选表确认按键发生在选词期间。
+// 同时核对 IBus 的真实候选和 WebKit 的组字事件，避免只凭上屏文本判定成功。
 async function withPanel(work) {
   const child = spawn("/usr/bin/python3", ["-B", "e2e/pinyin-panel.py"], {
     stdio: ["ignore", "pipe", "inherit"],
@@ -83,9 +83,14 @@ async function withPanel(work) {
     return await work({
       async start(spelling, expected) {
         assert.ok(!first);
+        const before = await state();
         await keys(...spelling);
         await waitFor(() => first === expected);
-        assert.ok(await draft().isFocused());
+        await waitDraft(
+          "Expected active WebKit preedit",
+          (s) =>
+            s.active && s.starts > before.starts && s.updates > before.updates,
+        );
       },
       open: () => Boolean(first),
       closed: () => waitFor(() => !first),
@@ -101,7 +106,7 @@ async function settled(expected) {
     "Expected committed draft " + expected,
     (s) =>
       !s.active &&
-      s.ends >= s.starts &&
+      s.ends === s.starts &&
       s.text === expected &&
       s.preview === Buffer.byteLength(expected) + " B",
   );
@@ -227,7 +232,7 @@ async function checkComposition(panel, read, prefix) {
   await panel.closed();
   const resolved = await waitDraft(
     "Expected the IME to release Enter",
-    (s) => !s.active && s.ends >= s.starts,
+    (s) => !s.active && s.ends === s.starts,
   );
   assert.ok(
     [selected.text, selected.text + "ni", selected.text + "你"].includes(

@@ -218,6 +218,17 @@ fn create_window(app: &tauri::AppHandle, label: &str) -> NativeResult<()> {
     let window = builder
         .build()
         .map_err(|e| NativeError::operation(ErrorCode::WindowError, "Cannot create window", e))?;
+    // Wry 在 Linux 关闭了预编辑。工作台需要组字事件来区分候选键和发送快捷键。
+    #[cfg(target_os = "linux")]
+    if let Err(error) = window.with_webview(|webview| {
+        use webkit2gtk::{InputMethodContextExt, WebViewExt};
+
+        if let Some(context) = webview.inner().input_method_context() {
+            context.set_enable_preedit(true);
+        }
+    }) {
+        log::warn!("Cannot enable input method preedit: {error}");
+    }
     #[cfg(all(windows, feature = "e2e"))]
     if label == "main" && crate::e2e_zoom::enabled() {
         let owner = window.as_ref().window();
