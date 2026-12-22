@@ -3007,13 +3007,6 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     { target: "aarch64-apple-darwin", platform: "macos-15" },
     { target: "x86_64-apple-darwin", platform: "macos-15-intel" },
   ]);
-  const rateMatrix = {
-    include: matrix.include.map((item) =>
-      item.target === "aarch64-apple-darwin"
-        ? { ...item, platform: "macos-26" }
-        : item,
-    ),
-  };
   for (const suite of [
     "remote-serial",
     "lan-write",
@@ -3037,18 +3030,14 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     assert.equal(focused.result.status, 0, focused.result.stderr);
     assert.deepEqual(
       JSON.parse(readFileSync(focused.output, "utf8").trim().slice(7)),
-      suite === "capture-rate" ? rateMatrix : matrix,
+      matrix,
     );
   }
   for (const [target, suite, platform] of [
-    ...rateMatrix.include.map(({ target, platform }) => [
-      target,
-      "capture-rate",
-      platform,
-    ]),
     ["aarch64-apple-darwin", "host-ipc", "macos-15"],
     ...[
       "slow-receive",
+      "capture-rate",
       "raw-retention",
       "soak-smoke",
       "connection-presets",
