@@ -57,7 +57,7 @@
 
 **[终端与壁纸](https://github.com/YanChao001/serial-workbench/pull/1300)。** 用 `pnpm test:ui e2e/browser/ansi-interactions.spec.ts e2e/browser/bundled-wallpapers.spec.ts -g "fixed ANSI viewport|bundled wallpaper keeps"` 复验固定窗口。两种场景分别覆盖系统发出尺寸事件和仅像素比变化。
 
-- 终端在 100% 下容纳 15 行。启用键盘，保持 CSI 尺寸上报关闭。依次模拟 125%、150%、175%、200% 再回到 100%，每次派发窗口 resize。末行完整可见，原文保留，回到 15 行，全程零写入。
+- 终端在 100% 下容纳 15 行。启用键盘，保持 CSI 尺寸上报关闭。依次模拟 125%、150%、175%、200%、100%，再往返一次 200% 和 100%。每次派发窗口 resize，末行完整可见，原文保留。两次回到 100% 均恢复 15 行，全程零写入。[Linux 终端专项](https://github.com/YanChao001/serial-workbench/actions/runs/51122897994)已复验此流程、独立回放和四项真实 PTY 场景。
 - 壁纸预览在深浅主题下从 200% 切到 100%、125% 再回到 200%，不额外派发 resize。缩略图宽高按显示尺寸乘像素比向上取整。原图与选中项保持不变。窗口隐藏时暂停共用检查，恢复后按当前比例更新。
 
 **静态电压图。** [随包 0.1.3 与 SDK 候选](https://github.com/YanChao001/serial-workbench/pull/1298)已用 [无头浏览器](../../e2e/browser/chart-view.spec.ts)在无新样本、窗口尺寸固定时模拟 100% → 125% → 200% → 100%。两版画布均随像素比重绘，最终布局和读数保持不变，隐藏或关闭后停止检查。

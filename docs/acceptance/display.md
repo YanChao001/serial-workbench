@@ -82,13 +82,13 @@ Linux 同一用例通过 [PTY 夹具](../../scripts/fixtures/ansi-size-peer.py)�
 
 在 ANSI 工具栏打开“终端键位”，核对终端聚焦时仍由应用处理的命令及当前绑定。未授权时按键不发送。开启键盘发送时，终端先解除只读再接收焦点。Shift+Tab 离开后收包不得抢回焦点。上键应发 `ESC [ A`，收到 `ESC [ ? 1 h` 后改发 `ESC O A`（均不含空格）。F2、Ctrl+A、Alt+X、Tab 分别发送 `ESC O Q`、`01`、`1B 78`、`09`，后三项为十六进制。
 
-[浏览器](../../e2e/browser/ansi-screen.spec.ts)按住 F1 打开帮助，按 Escape 回到终端，继续按住 F1 不重开帮助、不发字节。按住方向键仍可重复发送。Shift+Tab 回到键盘开关后不再转发。另在[原生工作台](../../e2e/specs/workbench.mjs)用 Virtual Echo 从按键前的事件游标开始，核对接受的 TX、回显 RX、帮助关闭后焦点和未发送草稿。内嵌 WebDriver 派发的合成方向键必须零写入。隔离 CI 确认前台窗口属于本次工作台进程后，以系统级按键核对上键和 F2、Ctrl+A、Alt+X 的回显。无系统按键权限时记录跳过，不能计作原生收发通过。
+[浏览器](../../e2e/browser/ansi-screen.spec.ts)按住 F1 打开帮助，按 Escape 回到终端，继续按住 F1 不重开帮助、不发字节。在终端内按住方向键或 Enter 可重复发送。按住 Enter 取消粘贴，或按住时移出焦点再返回，均不得追加回车。Shift+Tab 回到键盘开关后不再转发。另在[原生工作台](../../e2e/specs/workbench.mjs)用 Virtual Echo 从按键前的事件游标开始，核对接受的 TX、回显 RX、帮助关闭后焦点和未发送草稿。内嵌 WebDriver 派发的合成方向键必须零写入。隔离 CI 确认前台窗口属于本次工作台进程后，以系统级按键核对上键和 F2、Ctrl+A、Alt+X 的回显。无系统按键权限时记录跳过，不能计作原生收发通过。
 
 [浏览器键盘与模式](https://github.com/YanChao001/serial-workbench/pull/672)和[原生焦点与回显](https://github.com/YanChao001/serial-workbench/pull/678)已分层验证。隔离桌面 [Linux](https://github.com/YanChao001/serial-workbench/actions/runs/49630362028/job/152849488005)、[Windows](https://github.com/YanChao001/serial-workbench/actions/runs/49633558646/job/152860969495)、[Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/49633879233/job/152862130954) 和 [Intel Mac](https://github.com/YanChao001/serial-workbench/actions/runs/49640919813/job/152887303249) 分别核对接受的 TX 和回显 RX 均为 `1B 5B 41 1B 4F 51 01 1B 78`。这些结果来自不同候选，仅用于 TERM-04 的软件验收。
 
 ## Shell 环境（TERM-12）
 
-仅在当前会话的空 POSIX shell 提示符处使用。开启键盘发送，选择真彩色，设置 `screen-256color`、37 行、112 列。预览应为 `export TERM=screen-256color COLORTERM=truecolor LINES=37 COLUMNS=112`。无效名称或越界尺寸禁用插入。在输入框按 Enter 不发送。点击插入只发送预览内容，回到终端按 Enter 才追加 CR。
+仅在当前会话的空 POSIX shell 提示符处使用。开启键盘发送，选择真彩色，设置 `screen-256color`、37 行、112 列。预览应为 `export TERM=screen-256color COLORTERM=truecolor LINES=37 COLUMNS=112`。无效名称或越界尺寸禁用插入。在输入框按 Enter 不发送。点击或按住 Enter 插入，只发送预览内容。焦点回到终端后松开再按 Enter 才追加 CR。
 
 [浏览器用例](../../e2e/browser/ansi-interactions.spec.ts)核对发送字节、留空跟随屏幕及冻结后关闭入口。另在 Git Bash 的 POSIX 模式执行上述命令，由子进程读取四个变量，再切换到单色、24 行、80 列，确认依次得到 `vt100`、空值、`24`、`80`。普通 UART 不自动协商这些变量，入队提示不代表对端执行成功。
 
