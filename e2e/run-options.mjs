@@ -17,10 +17,17 @@ export const waylandLaunchScenarios = [
 /** 原生窗口测试会主动激活窗口，必须在启动构建或进程前明确选择前台运行。 */
 export function parseE2EOptions(args, { platform, arch, env } = process) {
   const basic = ["fresh", "persisted", "centered"];
+  const nested = platform === "linux" && env.SWB_E2E_WESTON_WINDOW;
   const modes = {
     "virtual-only":
       platform === "linux"
-        ? [env.SWB_E2E_FCITX_PID ? "fcitx" : "atspi-focus"]
+        ? [
+            nested
+              ? "wayland-pinyin"
+              : env.SWB_E2E_FCITX_PID
+                ? "fcitx"
+                : "atspi-focus",
+          ]
         : platform === "darwin"
           ? ["macos-restore"]
           : basic,
@@ -85,12 +92,20 @@ export function parseE2EOptions(args, { platform, arch, env } = process) {
       platform === "linux" &&
       (env.GITHUB_ACTIONS !== "true" ||
         env.RUNNER_ENVIRONMENT !== "github-hosted" ||
-        env.GDK_BACKEND !== "x11" ||
+        (nested
+          ? !/^[1-9]\d*$/.test(nested) ||
+            env.GDK_BACKEND !== "wayland" ||
+            env.WAYLAND_DISPLAY !== "swb-pinyin" ||
+            env.XDG_SESSION_TYPE !== "wayland" ||
+            env.GTK_IM_MODULE !== "ibus" ||
+            env.SWB_E2E_ATSPI !== "1" ||
+            !!env.SWB_E2E_FCITX_PID
+          : env.GDK_BACKEND !== "x11") ||
         !env.DISPLAY ||
         !env.DBUS_SESSION_BUS_ADDRESS)
     )
       throw new Error(
-        "AT-SPI focus acceptance requires an isolated hosted Linux X11 desktop.",
+        "Virtual input requires an isolated hosted Linux desktop with X11 or nested Weston.",
       );
   }
   return {

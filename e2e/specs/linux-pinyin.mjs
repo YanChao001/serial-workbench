@@ -5,9 +5,15 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { $, browser } from "@wdio/globals";
-import { checkGlobalSendRaw, rawRxBytes } from "../global-send.mjs";
+import {
+  checkGlobalSendRaw,
+  rawRxBytes,
+  virtualEchoRawProbe,
+} from "../global-send.mjs";
 import { fcitxPanel } from "./fcitx-panel.mjs";
-import { focusMainWindow } from "../settings.mjs";
+import { language, navigate, ready } from "../helpers.mjs";
+import { focusMainWindow, hostQuery } from "../settings.mjs";
+import { openVirtual } from "./workbench.mjs";
 
 const execute = promisify(execFile);
 async function run(command, ...args) {
@@ -28,10 +34,16 @@ const state = () =>
   });
 
 async function pressWindow(...sequence) {
-  assert.equal(
-    await run("xdotool", "getactivewindow", "getwindowpid"),
-    process.env.STARTER_E2E_APP_PID,
-  );
+  const outer = process.env.SWB_E2E_WESTON_WINDOW;
+  if (outer) {
+    assert.equal(await run("xdotool", "getwindowfocus", "-f"), outer);
+    assert.ok(await browser.execute(() => document.hasFocus()));
+  } else {
+    assert.equal(
+      await run("xdotool", "getactivewindow", "getwindowpid"),
+      process.env.STARTER_E2E_APP_PID,
+    );
+  }
   await run("xdotool", "key", "--clearmodifiers", "--delay", "80", ...sequence);
 }
 
@@ -114,6 +126,22 @@ async function silent(read) {
   return writes.length;
 }
 
+export async function checkVirtualPinyin() {
+  assert.equal(process.env.STARTER_E2E_VIRTUAL_ONLY, "1");
+  await ready();
+  await language("en");
+  await navigate("/");
+  const devices = await hostQuery("device.list", "host");
+  assert.equal(devices.kind, "devices");
+  assert.ok(
+    !devices.value.devices.some((d) => d.fingerprint.transport === "serial"),
+  );
+  await openVirtual();
+  const { read } = await virtualEchoRawProbe();
+  await $("textarea.workbench-draft").setValue("UNSENT");
+  await checkPinyin(read);
+}
+
 export async function checkPinyin(read) {
   const env = process.env;
   assert.equal(env.RUNNER_ENVIRONMENT, "github-hosted");
@@ -122,10 +150,22 @@ export async function checkPinyin(read) {
   assert.equal(env.SWB_E2E_ATSPI, "1");
   const fcitx = env.STARTER_E2E_PHASE === "fcitx";
   assert.equal(env.GTK_IM_MODULE, fcitx ? "fcitx" : "ibus");
-  assert.equal(env.GDK_BACKEND, "x11");
+  const wayland = env.STARTER_E2E_PHASE === "wayland-pinyin";
+  assert.equal(env.GDK_BACKEND, wayland ? "wayland" : "x11");
+  if (wayland) {
+    assert.match(env.SWB_E2E_WESTON_WINDOW, /^[1-9]\d*$/);
+    const pid = env.STARTER_E2E_APP_PID;
+    assert.match(pid, /^[1-9]\d*$/);
+    const native = readFileSync("/proc/" + pid + "/environ", "utf8").split(
+      "\0",
+    );
+    assert.ok(native.includes("GDK_BACKEND=wayland"));
+    assert.ok(native.includes("WAYLAND_DISPLAY=swb-pinyin"));
+    assert.ok(!native.some((entry) => entry.startsWith("DISPLAY=")));
+  }
   assert.ok(env.DBUS_SESSION_BUS_ADDRESS && env.DISPLAY);
   // 双语读屏已结束。释放读屏器的单字母导航按键，保留同一窗口与 Echo 会话。
-  if (!fcitx) {
+  if (env.STARTER_E2E_PHASE === "atspi-focus") {
     const pid = Number(readFileSync(env.SWB_E2E_ORCA_LOG + ".pid", "utf8"));
     assert.ok(Number.isSafeInteger(pid) && pid > 1);
     const proc = "/proc/" + pid;
@@ -151,7 +191,7 @@ export async function checkPinyin(read) {
   await pressWindow("F6");
   await browser.waitUntil(() => draft().isFocused());
   await keys("End");
-  // 只观察真实输入事件，按键均从受控 X11 桌面进入 GTK。
+  // 只观察真实输入事件，按键均从隔离桌面进入 GTK。
   await browser.execute(() => {
     const input = document.querySelector("textarea.workbench-draft");
     const probe = {
@@ -283,6 +323,7 @@ async function checkComposition(panel, read, prefix) {
     JSON.stringify(
       {
         candidate: process.env.GITHUB_SHA,
+        backend: process.env.GDK_BACKEND,
         engine,
         positions,
         confirmed,

@@ -726,7 +726,7 @@ try {
       STARTER_E2E_PORT: String(port),
     };
     const phaseArtifacts = join(artifacts, phase);
-    if (phase === "atspi-focus" || phase === "fcitx")
+    if (["atspi-focus", "fcitx", "wayland-pinyin"].includes(phase))
       env.STARTER_E2E_ATSPI_DIR = phaseArtifacts;
     if (automated) {
       env.STARTER_E2E_TERMINAL_DIR = artifacts;
@@ -765,7 +765,8 @@ try {
     }
     const app = spawnOwned(binary, [], {
       cwd: root,
-      env,
+      // 外层显示只留给 WebDriver 的按键助手，避免工作台退回 X11。
+      env: phase === "wayland-pinyin" ? { ...env, DISPLAY: undefined } : env,
       logPath: join(phaseArtifacts, "native.log"),
       windowsJobReceipt:
         process.platform === "win32"

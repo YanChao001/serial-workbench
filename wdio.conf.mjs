@@ -42,6 +42,7 @@ if (
     "macos-restore",
     "atspi-focus",
     "fcitx",
+    "wayland-pinyin",
     "previews",
     "terminal-automated",
     "chart-automated",
@@ -100,6 +101,7 @@ export const config = {
     timeout: [
       "atspi-focus",
       "fcitx",
+      "wayland-pinyin",
       "firmware",
       "chart-automated",
       "offline-fixture",

@@ -44,6 +44,34 @@ test("virtual-only runs select only the expected suite on each supported desktop
     }),
     { ...options, phases: ["fcitx"] },
   );
+  const nested = {
+    ...env,
+    SWB_E2E_ATSPI: "1",
+    SWB_E2E_WESTON_WINDOW: "234",
+    GDK_BACKEND: "wayland",
+    WAYLAND_DISPLAY: "swb-pinyin",
+    XDG_SESSION_TYPE: "wayland",
+    GTK_IM_MODULE: "ibus",
+  };
+  assert.deepEqual(parseE2EOptions(args, { ...linux, env: nested }), {
+    ...options,
+    phases: ["wayland-pinyin"],
+  });
+  for (const invalid of [
+    { GDK_BACKEND: "x11" },
+    { WAYLAND_DISPLAY: "wayland-0" },
+    { SWB_E2E_WESTON_WINDOW: "0" },
+    { GTK_IM_MODULE: "fcitx" },
+    { SWB_E2E_FCITX_PID: "123" },
+    { RUNNER_ENVIRONMENT: "self-hosted" },
+    { XDG_SESSION_TYPE: "x11" },
+    { DISPLAY: "" },
+    { SWB_E2E_ATSPI: "" },
+  ])
+    assert.throws(
+      () => parseE2EOptions(args, { ...linux, env: { ...nested, ...invalid } }),
+      /isolated hosted Linux desktop/,
+    );
   for (const invalid of [
     { GITHUB_ACTIONS: "" },
     { RUNNER_ENVIRONMENT: "self-hosted" },
@@ -53,7 +81,7 @@ test("virtual-only runs select only the expected suite on each supported desktop
   ])
     assert.throws(
       () => parseE2EOptions(args, { ...linux, env: { ...env, ...invalid } }),
-      /isolated hosted Linux X11 desktop/,
+      /isolated hosted Linux desktop/,
     );
   for (const arch of ["x64", "arm64"]) {
     const mac = { platform: "darwin", arch, env };

@@ -308,6 +308,7 @@ for (const mode of [
           "fcitx5-frontend-gtk3",
           "fcitx5-pinyin",
           "scrot",
+          "weston",
         ])
           assert.equal(
             command.includes(required),

@@ -206,6 +206,7 @@ test("Linux virtual desktop checks Orca speech, notification recovery and explic
     "openbox >",
     "exec bash e2e/linux-orca.sh",
     "exec bash e2e/linux-fcitx.sh",
+    "dbus-run-session -- xvfb-run -a -s '-screen 0 1480x1040x24' bash e2e/linux-wayland-pinyin.sh || status=$?",
   ])
     assert.ok(linux.includes(field), field);
   assert.equal(linux.match(/' \|\| status=\$\?/g)?.length, 2);
@@ -273,6 +274,7 @@ test("Linux virtual desktop checks Orca speech, notification recovery and explic
   };
   const pinyin = {
     candidate,
+    backend: "x11",
     engine: "libpinyin",
     confirmed: "你好",
     cancelled: true,
@@ -280,11 +282,17 @@ test("Linux virtual desktop checks Orca speech, notification recovery and explic
     unintendedWrites: 0,
     explicitSends: 1,
   };
+  const waylandDir = join(cwd, "artifacts/e2e/wayland-pinyin");
+  mkdirSync(waylandDir, { recursive: true });
   const fcitxDir = join(cwd, "artifacts/e2e/fcitx");
   mkdirSync(fcitxDir, { recursive: true });
   const positions = [160, 110, 190].map((x) => ({ panel: { x } }));
   const receipts = { "atspi-focus": receipt, notification, pinyin };
   const check = (changes) => {
+    writeFileSync(
+      join(waylandDir, "pinyin.json"),
+      JSON.stringify({ ...pinyin, backend: "wayland", ...changes.wayland }),
+    );
     writeFileSync(
       join(fcitxDir, "pinyin.json"),
       JSON.stringify({
@@ -308,6 +316,17 @@ test("Linux virtual desktop checks Orca speech, notification recovery and explic
   };
   const valid = check({});
   assert.equal(valid.status, 0, valid.stderr);
+  for (const wayland of [
+    { backend: "x11" },
+    { candidate: "stale" },
+    { unintendedWrites: 1 },
+    { explicitSends: 2 },
+    { cancelled: false },
+  ])
+    assert.match(
+      check({ wayland }).stderr,
+      /Unexpected Wayland Pinyin evidence/,
+    );
   for (const fcitx of [
     { candidate: "wrong" },
     { unintendedWrites: 1 },
