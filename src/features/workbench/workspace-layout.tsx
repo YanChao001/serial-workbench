@@ -42,6 +42,7 @@ import type {
   HostContextValue,
 } from "@/providers/host-context";
 import { ActivityNavigationContext } from "@/providers/commands-context";
+import { isEditableTarget } from "@/commands/shortcuts";
 import { nativeErrorCode } from "@/lib/native-error";
 import type { UserLogInput, UserLogModule } from "@/lib/user-log";
 import type { ConnectionConfigurations } from "@/lib/client-connection-defaults";
@@ -383,13 +384,6 @@ function activityPanel(
     case "logs":
       return panel;
   }
-}
-
-function editingField(element: EventTarget | null): boolean {
-  return (
-    element instanceof HTMLElement &&
-    !!element.closest('textarea, input, [contenteditable="true"]')
-  );
 }
 
 type StartupConnection = {
@@ -3645,7 +3639,7 @@ export function WorkspaceLayout({
       className="workbench"
       ref={workbenchRoot}
       style={panelStyle}
-      onFocusCapture={(event) => setEditing(editingField(event.target))}
+      onFocusCapture={(event) => setEditing(isEditableTarget(event.target))}
       onBlurCapture={(event) => {
         if (
           !(event.relatedTarget instanceof Node) ||

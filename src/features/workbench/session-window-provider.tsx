@@ -14,6 +14,7 @@ import {
   onSessionWindow,
   type SessionWindowRequest,
 } from "@/lib/tauri";
+import { parseU64 } from "@/lib/u64";
 import { useHost } from "@/providers/host-context";
 import {
   SessionWindowContext,
@@ -27,27 +28,38 @@ export function SessionWindowProvider({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const [visit, setVisit] =
     useState<ContextType<typeof SessionWindowContext>>(null);
-  const last = useRef<string | null>(null);
-  const refresh = useRef<{ requestId: string; failed: boolean } | null>(null);
+  const latest = useRef<{
+    id: bigint;
+    phase: "refreshing" | "failed" | "handled";
+  } | null>(null);
   const receive = useEffectEvent((request: SessionWindowRequest) => {
     const { requestId } = request;
-    // 新窗初始化期间由原生端重试，已处理过的请求不能再次抢焦点。
-    if (last.current === requestId || host.state.status !== "ready") return;
+    // 原生端按窗口进程递增编号。仅刷新中的同号重投可以重新核对，旧请求不能抢焦点。
+    const id = parseU64(requestId);
+    const previous = latest.current;
+    if (
+      id === undefined ||
+      host.state.status !== "ready" ||
+      (previous &&
+        (id < previous.id ||
+          (id === previous.id && previous.phase === "handled")))
+    )
+      return;
     const target = resolveWindowTarget(host, request);
     const blocked = sessionWindowBlocked();
     if (target === "missing" && !blocked) {
-      // 只刷新一次。由原生端同号重投重新读取当前状态，超时后的异步结果不能切换页面。
-      if (refresh.current?.requestId !== requestId) {
-        const pending = { requestId, failed: false };
-        refresh.current = pending;
+      if (previous?.id !== id) {
+        const pending = { id, phase: "refreshing" } as const;
+        latest.current = pending;
         void host.refresh().catch(() => {
-          pending.failed = true;
+          if (latest.current === pending)
+            latest.current = { id, phase: "failed" };
         });
+        return;
       }
-      if (!refresh.current.failed) return;
+      if (previous.phase === "refreshing") return;
     }
-    refresh.current = null;
-    last.current = requestId;
+    latest.current = { id, phase: "handled" };
     let done = false;
     function finish(accepted: boolean) {
       if (done) return;
