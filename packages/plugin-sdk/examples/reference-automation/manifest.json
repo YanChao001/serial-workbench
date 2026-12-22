@@ -1,7 +1,7 @@
 {
   "schemaVersion": "0.1",
   "id": "swb.reference.automation",
-  "version": "0.1.12",
+  "version": "0.1.13",
   "displayName": "Serial Workbench Automation",
   "description": "Run serial schedules, response checks and Modbus transactions",
   "license": "Apache-2.0",
@@ -1058,6 +1058,64 @@
         "targetKinds": ["session"],
         "executionLocation": "resource_host",
         "permissions": ["metadata.read", "content.read", "device.modify"],
+        "stateScopes": [],
+        "eventTypes": [],
+        "cancellation": "cooperative",
+        "revealTarget": {
+          "pageId": "workbench",
+          "panelId": "activity"
+        }
+      },
+      {
+        "actionId": "swb.reference.automation.monitor",
+        "kind": "action",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "definition": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 32768
+            },
+            "startEventSeq": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,19}$"
+            },
+            "configurationRevision": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]{0,19})$"
+            },
+            "startAtBoundary": {
+              "type": "boolean",
+              "const": true
+            }
+          },
+          "required": [
+            "definition",
+            "startEventSeq",
+            "configurationRevision",
+            "startAtBoundary"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "outcome": {
+              "type": "string",
+              "enum": ["disconnected", "source_changed", "already_armed"]
+            },
+            "lastPosition": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]{0,19})$"
+            }
+          },
+          "required": ["outcome", "lastPosition"],
+          "additionalProperties": false
+        },
+        "targetKinds": ["session"],
+        "executionLocation": "resource_host",
+        "permissions": ["content.read"],
         "stateScopes": [],
         "eventTypes": [],
         "cancellation": "cooperative",

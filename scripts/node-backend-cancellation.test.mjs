@@ -5,12 +5,14 @@ import { once } from "node:events";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import test from "node:test";
+import { build } from "esbuild";
 import { sessionHooksSource } from "../src/features/workbench/script-session-hooks.ts";
 import { removeProjectPath } from "./fs-utils.mjs";
 
 const project = resolve(import.meta.dirname, "..");
 const backend = join(project, "crates/host/src/node_backend");
 const rawFlag = 0x8000_0000;
+const derivedFlag = 0x4000_0000;
 
 async function* frames(stream) {
   let buffered = Buffer.alloc(0);
@@ -19,12 +21,13 @@ async function* frames(stream) {
     while (buffered.length >= 4) {
       const header = buffered.readUInt32LE();
       const raw = header >= rawFlag;
-      const length = raw ? header - rawFlag : header;
+      const derived = !raw && header >= derivedFlag;
+      const length = header - (raw ? rawFlag : derived ? derivedFlag : 0);
       assert.ok(length > 0 && length <= 1024 * 1024);
       if (buffered.length < 4 + length) break;
       const frame = JSON.parse(buffered.subarray(4, 4 + length).toString());
       buffered = buffered.subarray(4 + length);
-      yield { raw, frame };
+      yield { raw, derived, frame };
     }
   }
 }
@@ -913,6 +916,153 @@ function sessionHookFixture() {
   };
   return { source, events, end };
 }
+
+test("the automation bundle publishes successive alarm events through the real task lanes", async (t) => {
+  const id = "swb.reference.automation";
+  const actionId = id + ".monitor";
+  const { source, events, end } = sessionHookFixture();
+  const entryPoint = join(
+    project,
+    "packages/plugin-sdk/examples/reference-automation/main.ts",
+  );
+  const bundle = await build({
+    entryPoints: [entryPoint],
+    write: false,
+    bundle: true,
+    platform: "node",
+    target: "node26",
+    format: "esm",
+  });
+  const definition = JSON.stringify({
+    protocol: {
+      version: "1",
+      byteLength: 1,
+      fields: [
+        {
+          id: "voltage",
+          kind: "integer",
+          width: 1,
+          byteOffset: 0,
+          order: "big",
+        },
+      ],
+    },
+    field: "voltage",
+    high: 10,
+    hysteresis: 3,
+    consecutive: 2,
+  });
+  await withBackend(
+    t,
+    bundle.outputFiles[0].text,
+    async ({ root, entry, send, output }) => {
+      const observed = [];
+      const requests = [];
+      for await (const { raw, derived, frame } of output) {
+        if (raw || derived) {
+          assert.equal(frame.taskContext, "owned");
+          assert.equal(frame.parentOperationId, "parent");
+          const { params, requestId } = frame;
+          const reply = (result) =>
+            send(
+              { requestId, reply: { ok: true, result } },
+              derived ? derivedFlag : rawFlag,
+            );
+          if (derived) {
+            observed.push([
+              params.value.active,
+              params.value.value,
+              params.sources[0].byteStart,
+            ]);
+            reply({ operationId: "parent", position: String(observed.length) });
+          } else {
+            requests.push(params.kind ?? "stream_read");
+            if (params.kind === "session_events") {
+              reply({
+                kind: "session_events",
+                events: [
+                  {
+                    ...events[1],
+                    eventSeq: "1",
+                    payload: {
+                      byteStart: "0",
+                      byteEnd: "6",
+                      bytesBase64: Buffer.from([11, 12, 9, 8, 7, 6]).toString(
+                        "base64",
+                      ),
+                    },
+                  },
+                ],
+                nextEventSeq: "2",
+                hasMore: false,
+                end: {
+                  ...end,
+                  after: { ...end.after, position: "1" },
+                  reason: { kind: "closed" },
+                },
+              });
+            } else if (params.kind === "close_session_events")
+              reply({ kind: "session_events_closed" });
+            else
+              reply({
+                kind: "stream_read",
+                events: [],
+                nextEventSeq: "1",
+                hasMore: false,
+              });
+          }
+        } else if (frame.kind === "ready")
+          send({ kind: "activate", requestId: "1", id, root, entry });
+        else if (frame.requestId === "1") {
+          assert.equal(frame.kind, "registered");
+          assert.ok(frame.contributes.actions.includes(actionId));
+          send({
+            kind: "invoke",
+            requestId: "2",
+            id,
+            call: {
+              actionId,
+              hostId: source.hostId,
+              instanceEpoch: source.instanceEpoch,
+              target: {
+                kind: "session",
+                id: source.sessionId,
+                hostId: source.hostId,
+                sessionId: source.sessionId,
+                sessionEpoch: source.sessionEpoch,
+              },
+              params: {
+                definition,
+                startAtBoundary: true,
+                startEventSeq: "1",
+                configurationRevision: "1",
+              },
+            },
+            taskContext: "owned",
+            parentOperationId: "parent",
+          });
+        } else if (frame.requestId === "2") {
+          assert.equal(frame.kind, "action_completed", JSON.stringify(frame));
+          assert.deepEqual(requests, [
+            "stream_read",
+            "session_events",
+            "close_session_events",
+          ]);
+          assert.deepEqual(observed, [
+            [true, 12, "1"],
+            [false, 6, "5"],
+          ]);
+          assert.deepEqual(frame.value, {
+            outcome: "disconnected",
+            lastPosition: "2",
+          });
+          return;
+        }
+      }
+      assert.fail("Node exited before the monitor closed");
+    },
+  );
+});
 
 async function runSessionHooks(
   t,

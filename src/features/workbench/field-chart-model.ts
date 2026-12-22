@@ -3,9 +3,12 @@ import { formatHex, parseHex } from "@serial-workbench/host-client";
 import { sameSessionIdentity } from "@/lib/host-target";
 import { parseU64 } from "@/lib/u64";
 import { streamSourceKey } from "@/lib/stream-source";
-import type { compileProtocolFieldDocument } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-field-document";
 import {
-  compileIntegerSampler,
+  checksumFailed,
+  chartReadingValue,
+  isChartField,
+} from "../../../packages/plugin-sdk/examples/reference-framing/field-sampler";
+import {
   ProtocolFieldError,
   type FieldReading,
   type compileProtocolFields,
@@ -17,6 +20,11 @@ import {
   retainedChartSelection,
   type ChartSourceSelection,
 } from "./stream-chart-selection";
+
+export {
+  isChartField,
+  compileChartSampler,
+} from "../../../packages/plugin-sdk/examples/reference-framing/field-sampler";
 
 type Span = { event: string; start: bigint; end: bigint };
 export type FieldChartFrame = {
@@ -32,10 +40,6 @@ export type FieldChartFrame = {
   };
   breakBefore?: boolean;
 };
-
-export function isChartField(reading: FieldReading) {
-  return reading.rawValue !== undefined;
-}
 
 export function retainedSource(
   frame: FramingFrame,
@@ -169,47 +173,6 @@ export function fieldChartFrames(
 export function chartValue(entry: FieldChartFrame, field: string) {
   if (entry.source && entry.readings && !checksumFailed(entry.readings))
     return chartReadingValue(entry.readings, field);
-}
-
-function checksumFailed(readings: readonly FieldReading[]) {
-  return readings.some((reading) => reading.checksum?.valid === false);
-}
-
-function chartReadingValue(readings: readonly FieldReading[], field: string) {
-  const reading = readings.find(({ id }) => id === field);
-  if (
-    !reading ||
-    !isChartField(reading) ||
-    reading.calibration?.status === "unmapped"
-  )
-    return;
-  const value = Number(reading.value);
-  if (Number.isFinite(value)) return value;
-}
-
-export function compileChartSampler(
-  { codec, definition }: ReturnType<typeof compileProtocolFieldDocument>,
-  fields: readonly string[],
-): (bytes: Uint8Array, values: Float64Array) => void | "checksum" | "decode" {
-  const sample = compileIntegerSampler(definition, codec.byteLength, fields);
-  if (sample) return sample;
-  // 标定、校验等复杂定义仍须完整解码。缺失值保留断点，避免复用上一帧读数。
-  return (bytes: Uint8Array, values: Float64Array) => {
-    try {
-      const readings = codec.decode(bytes);
-      if (checksumFailed(readings)) {
-        values.fill(NaN);
-        return "checksum";
-      }
-      for (const [index, field] of fields.entries()) {
-        values[index] = chartReadingValue(readings, field) ?? NaN;
-      }
-    } catch (error) {
-      if (!(error instanceof ProtocolFieldError)) throw error;
-      values.fill(NaN);
-      return "decode";
-    }
-  };
 }
 
 type FieldPair = { index: number; x: number; y: number };
