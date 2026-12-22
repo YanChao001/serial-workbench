@@ -26,7 +26,7 @@
 
 按[需求分级](./requirements.md#归属与阶段)选取尚未通过的基座能力。已有证据见[软件验收进展](#软件验收进展)。环境不具备时跳到下一个能独立验证的操作，保留原验收条件。
 
-1. **先做键盘与窗口操作。** UX-02、UX-04、UX-10、UX-14 共用[可访问性矩阵](./acceptance/desktop.md#可访问性矩阵ux-14)。图表游标的重复朗读见[待验分支](#软件验收进展)。UX-04 的[静态图表、终端末行和壁纸缩放](./acceptance/desktop.md#跨屏窗口尺寸ux-04)已通过无头回归。具备系统输入权限后补[跨平台发送热键](./acceptance/io.md#桌面全局发送热键)。有异缩放双屏时复验拖动与拔屏恢复。获签名授权后在配对浏览器用终端和图表实包复核 Esc 退出、焦点返回、原会话和草稿。
+1. **先做键盘与窗口操作。** UX-02、UX-04、UX-10、UX-14 共用[可访问性矩阵](./acceptance/desktop.md#可访问性矩阵ux-14)。UX-04 的[静态图表、终端末行和壁纸缩放](./acceptance/desktop.md#跨屏窗口尺寸ux-04)已通过无头回归。具备系统输入权限后补[跨平台发送热键](./acceptance/io.md#桌面全局发送热键)。有异缩放双屏时复验拖动与拔屏恢复。获签名授权后在配对浏览器用终端和图表实包复核 Esc 退出、焦点返回、原会话和草稿。
 2. **核验整套更新。** SEC-04 和 SEC-11 共用两版[安装材料](./acceptance/release.md#安装材料与构建来源)。三平台验在途任务推迟、结算后整套切换和失败恢复。SEC-04 核对签名与兼容组合，SEC-11 对照切换前后的依赖、运行时、工具版本及来源摘要。
 3. **先短测，再做长稳。** PERF-08 按[长稳证据](./acceptance/host.md#长稳证据perf-08)检查采样和资源回收。候选固定后，在三平台跑满 72 小时。
 
@@ -36,7 +36,7 @@
 
 - **界面。** [四目标原生窗口](https://github.com/YanChao001/serial-workbench/actions/runs/50571014516)已复验主次窗口往返与复用。[跨屏尺寸恢复](./acceptance/desktop.md#跨屏窗口尺寸ux-04)和后台窗口暂停读屏公告已有模拟验证。[Windows 虚拟桌面](./acceptance/connections.md#虚拟串口对conn-11)已复验跨窗焦点和重启恢复。[浏览器配对与撤权](./acceptance/lan.md#桌面配对与撤权恢复)已复验旧码清除与原会话保持。
 - **键盘。** [四目标连接专项](https://github.com/YanChao001/serial-workbench/actions/runs/51007684736)已覆盖[草稿确认](https://github.com/YanChao001/serial-workbench/pull/1289)、[组字期间的全局发送、窗口交接与插件参数](https://github.com/YanChao001/serial-workbench/pull/1290)。已核对[无障碍报告](./acceptance/desktop.md#可访问性矩阵ux-14)和[写权回执](./acceptance/lan.md#多客户端写入仲裁net-11)。Windows 已验证 200% 缩放下的键盘定位、查找后恢复显示和草稿保留，以及全局发送热键的面板禁发与预览单次回显。配对浏览器已用受控隔离帧验证 Esc 退出。
-- **读屏。** [Linux 原生桌面](./acceptance/desktop.md#可访问性矩阵ux-14)已核对中英文设备、接收、查找和草稿焦点。Orca 生成了控件名称、表达式错误、Esc 返回提示和发送格式。草稿保留，零写入。
+- **读屏。** [Linux 原生桌面](./acceptance/desktop.md#可访问性矩阵ux-14)已核对中英文设备、接收、查找和草稿焦点。Orca 生成了控件名称、表达式错误、Esc 返回提示和发送格式。实时图表在连续接收时保持静默，聚焦及三轮选帧共 13 次读数均只播报一次。草稿保留，零写入。
 - **待验。** UX-02 已修复 [Linux 拼音选词期间误发草稿](./acceptance/io.md#一键与热键发送io-08)，补验 Fcitx 候选定位、其他平台输入法、全局热键及实包退出焦点。UX-10 逐平台实听名称、错误和游标公告，UX-14 分别记录内置与市场插件在多窗口下的走查结果。
 
 **已通过软件验收，实机和发行另验**
@@ -63,9 +63,7 @@ Debian [安装版配对](./acceptance/release.md#安装版配对)已验证断网
 
 **尚未开始。** CONN-14 等明确 USB 类别和目标设备后再接入直连。XFER-08 等 STM32 型号、接线和引导时序确定后再做专用配方。另有 [9 项暂缓新增投入](#合并与暂缓)。这 11 项均计入长期范围。
 
-**待验分支。** [图表游标 #1294](https://github.com/YanChao001/serial-workbench/pull/1294)（`test/orca-chart-cursor`）已验聚焦选帧、定位和连续接收静默。[Linux 连续往返](https://github.com/YanChao001/serial-workbench/actions/runs/51047598520)仍出现同一帧重复朗读。用最小滑块分离数值和无障碍文本的系统事件后，在原分支复验三轮。
-
-[连续帧首次命中草稿 #639](https://github.com/YanChao001/serial-workbench/pull/639)（`feat/background-threshold`）已通过规则、图表和浏览器测试。该草稿命中即结束。获签名授权后与[持续监测](./acceptance/automation.md#独立连续监测viz-14)一起核对清单并更新自动化包，复验 `scripts/product-automation.test.mjs` 与桌面托盘。
+**待验分支。** [连续帧首次命中草稿 #639](https://github.com/YanChao001/serial-workbench/pull/639)（`feat/background-threshold`）已通过规则、图表和浏览器测试。该草稿命中即结束。获签名授权后与[持续监测](./acceptance/automation.md#独立连续监测viz-14)一起核对清单并更新自动化包，复验 `scripts/product-automation.test.mjs` 与桌面托盘。
 
 `test/windows-usb-reconnect` 的 `beb155ed` 已完成 Windows 本地编译、65 项 Host 测试和 31 项工作流测试。待获准推送后在一次性 Windows x64 环境运行 `windows-usb-serial`，核对持口移除、同身份重连和旧代拒发，保留原生与模拟结果的区别。
 
