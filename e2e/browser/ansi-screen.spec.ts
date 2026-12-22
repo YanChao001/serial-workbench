@@ -229,10 +229,19 @@ test("ANSI keyboard sends focused keys while shortcuts and device queries stay l
   await page.keyboard.up("ArrowDown");
   const afterRepeat = Buffer.concat([expected, Buffer.from("\x1bOB\x1bOB")]);
   await expect.poll(sent).toEqual(afterRepeat);
+
+  // 按键仍未释放时移出焦点再返回，不沿用此前的按键。
+  await page.keyboard.down("Enter");
+  await keyboard.focus();
+  await input.focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  const afterReturn = Buffer.concat([afterRepeat, Buffer.from("\r")]);
+  await expect.poll(sent).toEqual(afterReturn);
   await page.keyboard.press("Shift+Tab");
   await expect(keyboard).toBeFocused();
   await page.keyboard.press("X");
-  expect(await sent()).toEqual(afterRepeat);
+  expect(await sent()).toEqual(afterReturn);
 });
 
 test("ANSI clipboard waits for confirmation and submits one paced paste", async ({
@@ -321,7 +330,11 @@ test("ANSI clipboard waits for confirmation and submits one paced paste", async 
   if (!confirmation || !terminal) throw new Error("Missing ANSI layout");
   expect(confirmation.y + confirmation.height).toBeLessThanOrEqual(terminal.y);
   expect(await pasteCalls()).toEqual([]);
-  await group.getByRole("button", { name: "Cancel" }).click();
+  await group.getByRole("button", { name: "Cancel" }).focus();
+  await page.keyboard.down("Enter");
+  await expect(input).toBeFocused();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
   await expect(group).toBeHidden();
   expect(await pasteCalls()).toEqual([]);
 

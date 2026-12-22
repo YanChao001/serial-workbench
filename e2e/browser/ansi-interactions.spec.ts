@@ -570,29 +570,33 @@ test("fixed ANSI viewport keeps whole rows across display scales without sending
     ansi.viewer.getByRole("switch", { name: "Send CSI window size" }),
   ).not.toBeChecked();
   // CDP 只覆盖像素比。模拟系统另发 resize，xterm 会重测行高，外框保持不变。
-  await checkDisplayScale(page, [1.25, 1.5, 1.75, 2, 1], async (ratio) => {
-    await page.evaluate(() => window.dispatchEvent(new Event("resize")));
-    await expect
-      .poll(
-        () =>
-          screen.evaluate((area, expectedHeight) => {
-            const bounds = area.getBoundingClientRect();
-            const last = area
-              .querySelector(".xterm-rows > div:last-child")!
-              .getBoundingClientRect();
-            const gap = bounds.bottom - last.bottom;
-            return (
-              bounds.height === expectedHeight &&
-              gap >= -1 &&
-              gap < last.height + 1
-            );
-          }, fixedHeight),
-        { message: "Last row visible at " + ratio },
-      )
-      .toBe(true);
-    if (ratio === 1) await expect(lines).toHaveCount(15);
-    await expect(ansi.rows).toContainText("STATIC-TERM");
-  });
+  await checkDisplayScale(
+    page,
+    [1.25, 1.5, 1.75, 2, 1, 2, 1],
+    async (ratio) => {
+      await page.evaluate(() => window.dispatchEvent(new Event("resize")));
+      await expect
+        .poll(
+          () =>
+            screen.evaluate((area, expectedHeight) => {
+              const bounds = area.getBoundingClientRect();
+              const last = area
+                .querySelector(".xterm-rows > div:last-child")!
+                .getBoundingClientRect();
+              const gap = bounds.bottom - last.bottom;
+              return (
+                bounds.height === expectedHeight &&
+                gap >= -1 &&
+                gap < last.height + 1
+              );
+            }, fixedHeight),
+          { message: "Last row visible at " + ratio },
+        )
+        .toBe(true);
+      if (ratio === 1) await expect(lines).toHaveCount(15);
+      await expect(ansi.rows).toContainText("STATIC-TERM");
+    },
+  );
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
     [],
   );
@@ -992,13 +996,20 @@ test("ANSI inserts session shell settings and leaves execution to the terminal E
   await term.press("Enter");
   await expect(term).toBeFocused();
   expect(await sent()).toBe("");
-  await insert.click();
+  await insert.focus();
+  await page.keyboard.down("Enter");
   await expect(shell.getByRole("status")).toContainText("Command queued");
   await expect(shell.getByRole("status")).toContainText(override);
   await expect(ansi.input).toBeFocused();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
   await expect.poll(sent).toBe(override);
-  await ansi.input.press("Enter");
-  await expect.poll(sent).toBe(override + "\r");
+
+  // 在终端重新按下后仍可正常长按。
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect.poll(sent).toBe(override + "\r\r");
 
   await shell.getByRole("combobox", { name: "Color capability" }).click();
   await page.getByRole("option", { name: "Monochrome" }).click();
@@ -1010,7 +1021,7 @@ test("ANSI inserts session shell settings and leaves execution to the terminal E
   expect(actual).toContain(
     `export TERM=vt100 COLORTERM= LINES=${await ansi.rows.locator(":scope > div").count()} COLUMNS=`,
   );
-  await expect.poll(sent).toBe(override + "\r" + actual);
+  await expect.poll(sent).toBe(override + "\r\r" + actual);
 
   await page
     .getByRole("region", { name: "Receive", exact: true })
