@@ -174,10 +174,25 @@ test("pane shortcuts reveal the focused control beside a wrapped search error", 
   await draft.press("Control+Shift+f");
   await expect(query).toBeFocused();
   await expect(query).toBeInViewport({ ratio: 1 });
+  await quickActions(page)("Focus send draft", true, "F6");
+  await expect(draft).toBeFocused();
+  await expect(draft).toBeInViewport({ ratio: 1 });
+  await quickActions(page)("Search bytes", true, "Ctrl+Shift+F");
+  await expect(query).toBeFocused();
+  await expect(query).toBeInViewport({ ratio: 1 });
+  await query.dispatchEvent("keydown", { key: "Escape", keyCode: 229 });
+  await query.dispatchEvent("keydown", { key: "Escape", repeat: true });
+  await expect(query).toBeFocused();
+  await expect(status).toHaveText("Invalid expression");
   await query.press("Escape");
   await expect(
     page.getByRole("button", { name: "Search bytes", exact: true }),
   ).toBeFocused();
+  const toolbar = page.locator(".workbench-receive-toolbar");
+  await toolbar.getByRole("button", { name: "Resume", exact: true }).click();
+  await expect(
+    toolbar.getByRole("button", { name: "Freeze", exact: true }),
+  ).toHaveAttribute("aria-pressed", "false");
   await expect(draft).toHaveValue("KEEP DRAFT");
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
     [],

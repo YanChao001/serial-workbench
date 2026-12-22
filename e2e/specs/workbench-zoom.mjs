@@ -150,6 +150,15 @@ export async function checkWorkbenchZoom() {
     receipt.returned = await visibleControl(
       "button[aria-label='Search bytes']",
     );
+    // 搜索会冻结显示。Esc 只收起搜索栏，后续用例需要继续观察实时回执。
+    const resume =
+      ".workbench-receive-toolbar button[aria-label='Resume'][aria-pressed='true']";
+    await visibleControl(resume, false);
+    await click($(resume));
+    receipt.live = await visibleControl(
+      ".workbench-receive-toolbar button[aria-label='Freeze'][aria-pressed='false']",
+      false,
+    );
     await drive("ZoomDraft");
     await visibleControl("textarea.workbench-draft");
     assert.equal(await draft.getValue(), original);

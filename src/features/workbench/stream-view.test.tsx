@@ -998,6 +998,16 @@ it("opens search next to the stream and returns focus to its trigger on Escape",
   fireEvent.click(search);
   const input = screen.getByRole("textbox", { name: "Search bytes" });
   expect(input).toHaveFocus();
+  fireEvent.change(input, { target: { value: "测试" } });
+  for (const event of [
+    { isComposing: true },
+    { keyCode: 229 },
+    { repeat: true },
+  ]) {
+    fireEvent.keyDown(input, { key: "Escape", ...event });
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue("测试");
+  }
   fireEvent.keyDown(input, { key: "Escape" });
   expect(
     screen.queryByRole("textbox", { name: "Search bytes" }),
