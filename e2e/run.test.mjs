@@ -18,7 +18,7 @@ test("the desktop runner accepts all workbench scenarios from the isolated Wayla
   assert.deepEqual(scenarios, new Set(waylandLaunchScenarios));
 });
 
-test("virtual-only runs retain the Windows suite and restrict Linux to hosted AT-SPI checks", () => {
+test("virtual-only runs select only the expected suite on each supported desktop", () => {
   const args = ["--interactive", "--skip-build", "--virtual-only"];
   const env = {
     GITHUB_ACTIONS: "true",
@@ -55,7 +55,25 @@ test("virtual-only runs retain the Windows suite and restrict Linux to hosted AT
       () => parseE2EOptions(args, { ...linux, env: { ...env, ...invalid } }),
       /isolated hosted Linux X11 desktop/,
     );
-  for (const invalid of [{ platform: "darwin" }, { arch: "arm64" }])
+  for (const arch of ["x64", "arm64"]) {
+    const mac = { platform: "darwin", arch, env };
+    assert.deepEqual(parseE2EOptions(args, mac), {
+      ...options,
+      phases: ["macos-restore"],
+    });
+    for (const invalid of [
+      { GITHUB_ACTIONS: "" },
+      { RUNNER_ENVIRONMENT: "self-hosted" },
+    ])
+      assert.throws(
+        () => parseE2EOptions(args, { ...mac, env: { ...env, ...invalid } }),
+        /isolated hosted macOS/,
+      );
+  }
+  for (const invalid of [
+    { platform: "darwin", arch: "ia32" },
+    { arch: "arm64" },
+  ])
     assert.throws(
       () => parseE2EOptions(args, { ...linux, ...invalid }),
       /Windows or Linux x64/,

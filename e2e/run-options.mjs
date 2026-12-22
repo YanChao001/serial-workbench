@@ -1,3 +1,10 @@
+export const virtualTargets = {
+  "win32-x64": "x86_64-pc-windows-msvc",
+  "linux-x64": "x86_64-unknown-linux-gnu",
+  "darwin-x64": "x86_64-apple-darwin",
+  "darwin-arm64": "aarch64-apple-darwin",
+};
+
 export const waylandLaunchScenarios = [
   "approve",
   "cancel",
@@ -14,7 +21,9 @@ export function parseE2EOptions(args, { platform, arch, env } = process) {
     "virtual-only":
       platform === "linux"
         ? [env.SWB_E2E_FCITX_PID ? "fcitx" : "atspi-focus"]
-        : basic,
+        : platform === "darwin"
+          ? ["macos-restore"]
+          : basic,
     "terminal-manual": ["terminal-manual"],
     "terminal-automated": ["terminal-automated"],
     "chart-automated": ["chart-automated"],
@@ -60,9 +69,17 @@ export function parseE2EOptions(args, { platform, arch, env } = process) {
         "日常界面检查请运行 pnpm test:ui。需要前台验收时，显式运行 pnpm test:e2e --interactive。",
     );
   if (specialized[0] === "virtual-only") {
-    if (arch !== "x64" || !["linux", "win32"].includes(platform))
+    if (!virtualTargets[`${platform}-${arch}`])
       throw new Error(
-        "Virtual-only desktop preflight requires Windows or Linux x64.",
+        "Virtual-only desktop preflight requires Windows or Linux x64, or macOS x64/arm64.",
+      );
+    if (
+      platform === "darwin" &&
+      (env.GITHUB_ACTIONS !== "true" ||
+        env.RUNNER_ENVIRONMENT !== "github-hosted")
+    )
+      throw new Error(
+        "Reopen acceptance requires an isolated hosted macOS desktop.",
       );
     if (
       platform === "linux" &&

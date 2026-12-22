@@ -14,12 +14,7 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
-import {
-  buildE2E,
-  readE2EBuildReceipt,
-  root,
-  virtualTargets,
-} from "./build.mjs";
+import { buildE2E, readE2EBuildReceipt, root } from "./build.mjs";
 import {
   waitForSuiteHost,
   probeSuiteCatalog,
@@ -27,7 +22,11 @@ import {
   serveSuiteHostRestarts,
 } from "./suite-host.mjs";
 import { Resvg } from "@resvg/resvg-js";
-import { parseE2EOptions, waylandLaunchScenarios } from "./run-options.mjs";
+import {
+  virtualTargets,
+  parseE2EOptions,
+  waylandLaunchScenarios,
+} from "./run-options.mjs";
 import {
   prepareFirmwareFixtures,
   prepareLinuxUsbFirmwareFixture,
@@ -334,7 +333,10 @@ try {
   };
   if (!skipBuild) await buildE2E(buildOptions);
   const receipt = readE2EBuildReceipt(root, buildOptions);
-  if (virtualOnly && receipt.target !== virtualTargets[process.platform])
+  if (
+    virtualOnly &&
+    receipt.target !== virtualTargets[`${process.platform}-${process.arch}`]
+  )
     throw new Error(
       "The virtual-only E2E candidate targets a different platform.",
     );

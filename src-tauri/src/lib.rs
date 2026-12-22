@@ -303,6 +303,19 @@ pub fn run() {
     let alert_app = std::sync::Arc::new(app.handle().clone());
     desktop::listen_for_rule_alerts(&alert_app);
     app.run(|app, event| {
+        #[cfg(target_os = "macos")]
+        if let tauri::RunEvent::Reopen {
+            has_visible_windows,
+            ..
+        } = &event
+        {
+            #[cfg(feature = "e2e")]
+            eprintln!("macOS Reopen visible={has_visible_windows}");
+            if !has_visible_windows {
+                desktop::request_show_main(app);
+            }
+        }
+
         if let tauri::RunEvent::ExitRequested { api, code, .. } = event {
             let state = app.state::<lifecycle::LifecycleState>();
             let reservation = match state.reserve_exit() {
