@@ -18,14 +18,8 @@ import type {
   SessionSnapshot,
   WorkspaceView,
 } from "@serial-workbench/contracts";
-import {
-  BellRing,
-  MessageSquareText,
-  RefreshCw,
-  PinIcon,
-  Plus,
-  X,
-} from "lucide-react";
+import { PinIcon, Plus, X } from "lucide-react";
+import { RuleTabCommand, type RuleShortcut } from "./rule-shortcuts";
 import { WorkspaceViewIcon } from "./workspace-view-icon";
 import { Button } from "@/components/ui/button";
 import { WorkbenchIconButton } from "./workbench-icon-button";
@@ -48,13 +42,9 @@ export function visibleTabOrder(tabs: SessionTab[]) {
     ? [...pinned, ...tabs.filter((tab) => !tab.view?.pinned)]
     : tabs;
 }
-const ruleIcons = {
-  interrupted: RefreshCw,
-  armed: BellRing,
-  matched: MessageSquareText,
-};
 export type SessionTabStatus = {
-  rule?: keyof typeof ruleIcons;
+  rules?: readonly RuleShortcut[];
+  openRule?: (trigger: HTMLElement, operationId: string) => void;
   state: "connected" | "pending" | "disconnected";
   label: string;
 };
@@ -345,7 +335,9 @@ export function SessionTabs({
         {tabs.map((tab, index) => {
           const label = names.get(tab.id);
           const connection = status(tab);
-          const RuleIcon = connection?.rule && ruleIcons[connection.rule];
+          const rule = connection?.rules?.[0];
+          const RuleIcon = rule?.icon;
+          const openRule = connection?.openRule;
           const button = (
             <Button
               variant={tab.id === selected ? "secondary" : "outline"}
@@ -424,10 +416,34 @@ export function SessionTabs({
               {RuleIcon && (
                 <RuleIcon
                   aria-hidden="true"
-                  data-rule-status={connection?.rule}
+                  data-rule-status={rule.kind}
                   className="shrink-0 text-primary"
                 />
               )}
+              {commandScope &&
+                label &&
+                openRule &&
+                connection.rules?.map((shortcut) => (
+                  <RuleTabCommand
+                    key={JSON.stringify([
+                      commandScope,
+                      tab.id,
+                      shortcut.scope,
+                      shortcut.kind,
+                      shortcut.id,
+                    ])}
+                    name={label}
+                    shortcut={shortcut}
+                    onOpen={() => {
+                      const trigger = document.getElementById(
+                        `${panelId}-tab-${index}`,
+                      );
+                      if (!trigger || !shortcut.current()) return;
+                      onSelect(tab.id);
+                      openRule(trigger, shortcut.id);
+                    }}
+                  />
+                ))}
               {tab.view?.pinned && <PinIcon aria-hidden="true" />}
               <span className="min-w-0 truncate">{label}</span>
             </Button>
