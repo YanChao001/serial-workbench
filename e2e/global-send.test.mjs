@@ -23,6 +23,19 @@ test("a native press needs two observations of the latest enabled main target", 
   assert.equal(probe(trace).ready, false);
 });
 
+test("a disabled main target must remain disabled across both observations", () => {
+  const probe = createSendTargetProbe(false);
+  const trace = ["target: window=main revision=33 enabled=true"];
+  assert.equal(probe(trace).ready, false);
+  assert.equal(probe(trace).ready, false);
+  trace.push("target: window=main revision=34 enabled=false");
+  assert.equal(probe(trace).ready, false);
+  trace.push("target: window=main-2 revision=34 enabled=true");
+  assert.deepEqual(probe(trace), { line: trace[1], ready: true });
+  trace.push("target: window=main revision=35 enabled=true");
+  assert.equal(probe(trace).ready, false);
+});
+
 test("the global send reader consumes the flat Raw RPC page after the exact source tail", async (t) => {
   const attachment = {
     protocolVersion: "1.0",
