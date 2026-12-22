@@ -122,7 +122,8 @@ export async function readLiveChart(
       throw new Error("Live chart decoding failed");
     total = reply.total;
     stopped = reply.stopped;
-    if (reply.alarm && !stopped) onAlarm?.(reply.alarm);
+    // 同批边界前的有效帧仍归本轮。Worker 已在首个边界处停止解码。
+    if (reply.alarm) onAlarm?.(reply.alarm);
     if (!selectedView) return;
     if (!reply.preview) throw new Error("Live chart window is unavailable");
     if (needsPreview(selectedView)) publishPreview(reply.preview, selectedView);

@@ -208,7 +208,7 @@ export function useLiveFieldAlarm(
       if (!signal.aborted) setSaving(false);
     }
   }
-  // A manual stop releases the reader. Only the bounded event list can still be exported.
+  // 主动停止或读到来源边界后，只保留可导出的有限事件列表。
   const retained = useRef<AbortController | null>(null);
   useLayoutEffect(() => () => retained.current?.abort(), []);
   function resetExport() {
