@@ -25,7 +25,7 @@ test("WebdriverIO loads the isolated mixed-DPI suite without starting a client",
     [
       "--input-type=module",
       "-e",
-      `import {config} from ${JSON.stringify(configUrl)}; console.log(JSON.stringify(config.specs));`,
+      `import {config} from ${JSON.stringify(configUrl)}; console.log(JSON.stringify([config.specs,config.autoXvfb]));`,
     ],
     {
       env: {
@@ -41,7 +41,8 @@ test("WebdriverIO loads the isolated mixed-DPI suite without starting a client",
   );
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout), [
-    "./e2e/specs/wayland-displays.spec.mjs",
+    ["./e2e/specs/wayland-displays.spec.mjs"],
+    false,
   ]);
 });
 

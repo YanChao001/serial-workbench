@@ -76,6 +76,8 @@ mkdirSync(outputDir, { recursive: true });
 
 export const config = {
   runner: "local",
+  // 双屏用例只连接私有 Wayland，不让本地运行器再创建 X11 显示。
+  autoXvfb: phase !== "wayland-displays",
   hostname: "127.0.0.1",
   port: Number(process.env.STARTER_E2E_PORT),
   path: "/",
