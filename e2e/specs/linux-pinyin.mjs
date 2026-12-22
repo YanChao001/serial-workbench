@@ -25,13 +25,17 @@ const state = () =>
     };
   });
 
-async function keys(...sequence) {
+async function pressWindow(...sequence) {
   assert.equal(
     await run("xdotool", "getactivewindow", "getwindowpid"),
     process.env.STARTER_E2E_APP_PID,
   );
+  await run("xdotool", "key", "--clearmodifiers", "--delay", "80", ...sequence);
+}
+
+async function keys(...sequence) {
   assert.ok(await draft().isFocused());
-  await run("xdotool", "key", "--delay", "80", ...sequence);
+  await pressWindow(...sequence);
 }
 
 async function waitDraft(description, predicate) {
@@ -96,12 +100,27 @@ export async function checkPinyin(read) {
   );
   assert.ok(shortcuts.includes("Control+Enter"));
   assert.ok(!shortcuts.includes("Enter"));
+  // 通过真实焦点切换让 GTK、读屏器和工作台同时切换到输入状态。
+  await pressWindow("F6");
+  await browser.waitUntil(() => draft().isFocused());
+  await keys("End");
   // 只观察真实输入事件，按键均从受控 X11 桌面进入 GTK。
   await browser.execute(() => {
     const input = document.querySelector("textarea.workbench-draft");
-    input.focus();
-    input.setSelectionRange(input.value.length, input.value.length);
-    const probe = { starts: 0, updates: 0, ends: 0, active: false };
+    const probe = {
+      starts: 0,
+      updates: 0,
+      ends: 0,
+      active: false,
+      keys: 0,
+      inputs: 0,
+    };
+    input.addEventListener("keydown", (event) => {
+      if (event.isTrusted) probe.keys++;
+    });
+    input.addEventListener("input", (event) => {
+      if (event.isTrusted) probe.inputs++;
+    });
     input.imeProbe = probe;
     for (const type of [
       "compositionstart",
@@ -122,6 +141,10 @@ export async function checkPinyin(read) {
       });
     }
   });
+  await keys("x");
+  await settled(prefix + "x");
+  await keys("BackSpace");
+  await settled(prefix);
   // IBus 1.5.29 在引擎沿用默认 XKB 布局时也返回 1。回读实际引擎并验证组字。
   try {
     await run("ibus", "engine", "libpinyin");
@@ -131,7 +154,16 @@ export async function checkPinyin(read) {
   const engine = await run("ibus", "engine");
   assert.equal(engine, "libpinyin");
   await settled(prefix);
-  await start("nihao");
+  try {
+    await start("nihao");
+  } catch (error) {
+    // 保留失败，并区分候选只在输入法侧显示和整段按键未进入输入框。
+    if ((await state()).focused) {
+      await keys("space");
+      console.error("Draft after candidate selection", await state());
+    }
+    throw error;
+  }
   await silent(read);
   await keys("space");
   const selected = await settled(prefix + "你好");
