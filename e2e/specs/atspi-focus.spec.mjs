@@ -65,13 +65,17 @@ async function checkError(search, regex, invalid) {
   return { message: error.speech, returned: button.speech };
 }
 
-async function checkFocus(names, regex, invalid) {
+async function checkFocus(names, regex, invalid, format) {
   let errors;
   await focusMainWindow();
   const controls = [];
   for (const [index, [key, selector, roles]] of steps.entries()) {
     const name = names[index];
-    const control = await drive(key, name);
+    const control = await drive(
+      key,
+      name,
+      key === "F6" ? name + ", " + format : name,
+    );
     assert.ok(roles.includes(control.role), JSON.stringify(control));
     const element = $(selector);
     await element.waitForDisplayed();
@@ -102,6 +106,7 @@ describe("Linux native accessibility", () => {
       ["Choose device", "Receive", "Search bytes", "Send draft"],
       "Regular expression",
       "Invalid expression",
+      "Text",
     );
     assert.equal(await draft().getValue(), original);
     await language("zh-CN");
@@ -111,6 +116,7 @@ describe("Linux native accessibility", () => {
       ["选择设备", "接收", "查找字节", "发送草稿"],
       "正则表达式",
       "表达式无效",
+      "文本",
     );
     assert.equal(await draft().getValue(), original);
     const current = await virtualEchoRawProbe();

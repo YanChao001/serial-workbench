@@ -1226,6 +1226,7 @@ export function SendPanel({
             readOnly={draftReadOnly}
             ref={draftInput}
             id={`${id}-draft`}
+            data-focus-announcement={`${labels.draft}, ${lineInput ? labels.lineInput : labels[mode]}`}
             spellCheck={false}
             aria-keyshortcuts={`${lineInput ? "Enter " : ""}${isMacOS() ? "Meta" : "Control"}+Enter`}
             placeholder={lineInput ? labels.lineHint : undefined}

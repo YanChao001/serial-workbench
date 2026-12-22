@@ -587,10 +587,18 @@ it.each([
     expect(screen.getByRole("textbox", { name: "Send input" })).toHaveValue(
       formatHex(new TextEncoder().encode(draft)),
     );
+    expect(screen.getByRole("textbox", { name: "Send input" })).toHaveAttribute(
+      "data-focus-announcement",
+      "Send input, HEX",
+    );
     expect(observed).toHaveBeenLastCalledWith(expected);
     fireEvent.click(screen.getByRole("radio", { name: "Text" }));
     expect(screen.getByRole("textbox", { name: "Send input" })).toHaveValue(
       draft.replace(/\r\n/g, "\n"),
+    );
+    expect(screen.getByRole("textbox", { name: "Send input" })).toHaveAttribute(
+      "data-focus-announcement",
+      "Send input, Text",
     );
     expect(observed).toHaveBeenLastCalledWith(expected);
     expect(send).not.toHaveBeenCalled();
