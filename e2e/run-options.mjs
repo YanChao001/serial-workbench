@@ -8,10 +8,10 @@ export const waylandLaunchScenarios = [
 ];
 
 /** 原生窗口测试会主动激活窗口，必须在启动构建或进程前明确选择前台运行。 */
-export function parseE2EOptions(args) {
+export function parseE2EOptions(args, { platform, arch, env } = process) {
   const basic = ["fresh", "persisted", "centered"];
   const modes = {
-    "virtual-only": basic,
+    "virtual-only": platform === "linux" ? ["atspi-focus"] : basic,
     "terminal-manual": ["terminal-manual"],
     "terminal-automated": ["terminal-automated"],
     "chart-automated": ["chart-automated"],
@@ -56,6 +56,23 @@ export function parseE2EOptions(args) {
       "真实桌面 E2E 会显示、激活和切换窗口，可能打断当前输入；默认不启动。\n" +
         "日常界面检查请运行 pnpm test:ui。需要前台验收时，显式运行 pnpm test:e2e --interactive。",
     );
+  if (specialized[0] === "virtual-only") {
+    if (arch !== "x64" || !["linux", "win32"].includes(platform))
+      throw new Error(
+        "Virtual-only desktop preflight requires Windows or Linux x64.",
+      );
+    if (
+      platform === "linux" &&
+      (env.GITHUB_ACTIONS !== "true" ||
+        env.RUNNER_ENVIRONMENT !== "github-hosted" ||
+        env.GDK_BACKEND !== "x11" ||
+        !env.DISPLAY ||
+        !env.DBUS_SESSION_BUS_ADDRESS)
+    )
+      throw new Error(
+        "AT-SPI focus acceptance requires an isolated hosted Linux X11 desktop.",
+      );
+  }
   return {
     skipBuild: args.includes("--skip-build"),
     ...(specialized[0] === "virtual-only" && { virtualOnly: true }),

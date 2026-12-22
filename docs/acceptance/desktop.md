@@ -23,6 +23,8 @@
 
 [Windows 虚拟桌面 `21a3628a`](https://github.com/YanChao001/serial-workbench/actions/runs/50948945471) 已核对主窗口 WebView2 的实际缩放系数 100% → 200% → 100%。在 504×360 的视口中，用系统按键 F4、Shift+F6、Ctrl+Shift+F 和 F6 定位设备、接收区、搜索框和草稿，用 WebDriver 的 Enter 和 Esc 验证展开与返回。错误可见，恢复实时显示后原会话和草稿不变，缩放用例零写入。在 `artifacts/e2e/fresh/` 查看 `zoom-workbench.json` 和两张 `zoom-*.png`。系统显示缩放、跨屏拖动和读屏另验。
 
+**Linux 辅助功能焦点。** [候选 `c0751567`](https://github.com/YanChao001/serial-workbench/actions/runs/51019473134) 在 Linux x64 实测通过。中英文各四次定位，系统依次返回组合框（`combo box`）、日志（`log`）和两个输入框（`entry`）。用 [`linux-virtual` 预检](../testing.md#原生预检)打开 Virtual Echo 并输入未发送草稿。依次按 F4、Shift+F6、Ctrl+Shift+F、F6，核对设备选择、接收、查找和草稿在 [WebView](../../e2e/specs/atspi-focus.spec.mjs) 与 [AT-SPI](../../e2e/atspi-focus.py) 中的焦点一致。切至中文再走一遍，控件名称应随语言更新，角色和顺序保持一致。会话、代次与草稿不变，Host 不出现发送意图或写入。查 `artifacts/e2e/atspi-focus/atspi-focus.json`，实际 Orca 播报另验。
+
 **主次窗口往返。** 在标题栏、快捷操作或「设置 → 窗口与运行」选择「打开另一窗口」。首次打开次窗口，再从次窗口切回主窗口。已打开的窗口应直接复用，原页面、会话和未发送草稿保留。托盘分别提供主窗口和次窗口入口。用 `desktop-ui.spec.ts` 核对中英文键盘选择、仅调用一次、焦点返回及零发送，用 `fresh.spec.mjs` 核对往返时的窗口句柄、页面和设置同步。实际前台焦点及读屏公告仍按平台复验。
 
 **组字与交接（UX-02、UX-14）。** 在 `session-window.spec.ts` 模拟另一窗口接管会话。焦点到达标签后，带组字标记或键码 229 的方向键和 Delete 不应切换或关闭视图。正常长按方向键仍可切换。用 `plugin-transport.spec.ts` 的三种管道参数模拟选词，Enter 不打开，Esc 不关窗，Tab 移出再返回后可以明确提交一次。另验[发送草稿与全局热键](./io.md#桌面全局发送热键)。

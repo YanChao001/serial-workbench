@@ -18,6 +18,43 @@ test("the desktop runner accepts all workbench scenarios from the isolated Wayla
   assert.deepEqual(scenarios, new Set(waylandLaunchScenarios));
 });
 
+test("virtual-only runs retain the Windows suite and restrict Linux to hosted AT-SPI checks", () => {
+  const args = ["--interactive", "--skip-build", "--virtual-only"];
+  const env = {
+    GITHUB_ACTIONS: "true",
+    RUNNER_ENVIRONMENT: "github-hosted",
+    GDK_BACKEND: "x11",
+    DISPLAY: ":99",
+    DBUS_SESSION_BUS_ADDRESS: "unix:path=/tmp/test-session",
+  };
+  const linux = { platform: "linux", arch: "x64", env };
+  const options = { skipBuild: true, withNodeRuntime: true, virtualOnly: true };
+  assert.deepEqual(parseE2EOptions(args, { platform: "win32", arch: "x64" }), {
+    ...options,
+    phases: ["fresh", "persisted", "centered"],
+  });
+  assert.deepEqual(parseE2EOptions(args, linux), {
+    ...options,
+    phases: ["atspi-focus"],
+  });
+  for (const invalid of [
+    { GITHUB_ACTIONS: "" },
+    { RUNNER_ENVIRONMENT: "self-hosted" },
+    { GDK_BACKEND: "wayland" },
+    { DISPLAY: "" },
+    { DBUS_SESSION_BUS_ADDRESS: "" },
+  ])
+    assert.throws(
+      () => parseE2EOptions(args, { ...linux, env: { ...env, ...invalid } }),
+      /isolated hosted Linux X11 desktop/,
+    );
+  for (const invalid of [{ platform: "darwin" }, { arch: "arm64" }])
+    assert.throws(
+      () => parseE2EOptions(args, { ...linux, ...invalid }),
+      /Windows or Linux x64/,
+    );
+});
+
 test("desktop runs require an explicit foreground choice, including reused builds", () => {
   for (const args of [
     [],
@@ -41,10 +78,6 @@ test("desktop runs require an explicit foreground choice, including reused build
   ])
     assert.throws(() => parseE2EOptions(args), /默认不启动/);
   const phases = ["fresh", "persisted", "centered"];
-  assert.deepEqual(
-    parseE2EOptions(["--interactive", "--skip-build", "--virtual-only"]),
-    { skipBuild: true, withNodeRuntime: true, virtualOnly: true, phases },
-  );
   assert.throws(
     () => parseE2EOptions(["--interactive", "--virtual-only", "--firmware"]),
     /Usage/,
@@ -185,6 +218,7 @@ test("invalid foreground flags fail without enabling the desktop runner", () => 
 for (const args of [
   [],
   ["--skip-build"],
+  ["--virtual-only"],
   ["--terminal-manual"],
   ["--terminal-automated"],
   ["--chart-automated"],

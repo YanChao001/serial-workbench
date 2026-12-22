@@ -141,6 +141,7 @@ on:
           - wayland-global-send
           - linux-terminal
           - windows-virtual
+          - linux-virtual
         required: true
       native_preflight_chart:
         description: 原生预检只运行签名图表和实际窗口场景
@@ -1187,7 +1188,7 @@ jobs:
       conflicting_preflight: ${{ inputs.native_preflight }}
 
   native-preflight:
-    if: inputs.native_preflight && !inputs.runtime_preflight && !inputs.paired_workbench && inputs.native_preflight_target != 'macos-input' && inputs.native_preflight_target != 'wayland-global-send' && inputs.native_preflight_target != 'linux-terminal' && inputs.native_preflight_target != 'windows-virtual'
+    if: inputs.native_preflight && !inputs.runtime_preflight && !inputs.paired_workbench && inputs.native_preflight_target != 'macos-input' && inputs.native_preflight_target != 'wayland-global-send' && inputs.native_preflight_target != 'linux-terminal' && inputs.native_preflight_target != 'windows-virtual' && inputs.native_preflight_target != 'linux-virtual'
     name: 原生桌面预检（${{ matrix.target }}）
     strategy:
       fail-fast: false
@@ -1212,14 +1213,31 @@ jobs:
       device_files: ${{ inputs.device_files_e2e && inputs.native_preflight_target != 'unix-pty' }}
       session_crash: ${{ inputs.desktop_e2e && (inputs.native_preflight_target == 'x86_64-unknown-linux-gnu' || (!inputs.native_preflight_chart && contains(fromJSON('["aarch64-apple-darwin","x86_64-apple-darwin","macos","windows-and-macos"]'), inputs.native_preflight_target)) || (inputs.native_preflight_target == 'x86_64-pc-windows-msvc' && inputs.device_tls_e2e)) }}
 
-  windows-virtual-preflight:
-    if: inputs.native_preflight && !inputs.runtime_preflight && !inputs.paired_workbench && inputs.native_preflight_target == 'windows-virtual'
-    name: Windows 虚拟设备与原生窗口
-    runs-on: windows-2022
+  virtual-desktop-preflight:
+    if: inputs.native_preflight && !inputs.runtime_preflight && !inputs.paired_workbench && (inputs.native_preflight_target == 'windows-virtual' || inputs.native_preflight_target == 'linux-virtual')
+    name: 虚拟设备与原生窗口（${{ inputs.native_preflight_target }}）
+    runs-on: ${{ inputs.native_preflight_target == 'linux-virtual' && 'ubuntu-24.04' || 'windows-2022' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: 安装 Linux 桌面与无障碍依赖
+        if: runner.os == 'Linux'
+        timeout-minutes: 12
+        run: bash scripts/ci-linux-deps.sh native-fixture
+
+      - name: 恢复已完整下载的 Ubuntu 固定源码
+        if: runner.os == 'Linux'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .cache/node-runtime/sources/*/*.tar.xz
+            .cache/node-runtime/sources/*/*.tar.gz
+            .cache/node-runtime/sources/*/*.dsc
+            .cache/node-runtime/sources/*/*.deb
+          key: swb-linux-runtime-sources-${{ hashFiles('resources/runtime/node-release.json', 'resources/runtime/libatomic-jammy.json', 'resources/runtime/SHASUMS256.txt.asc', 'resources/runtime/ubuntu-jammy-InRelease.asc') }}
+
       - name: 准备隔离桌面键盘助手
+        if: runner.os == 'Windows'
         shell: powershell
         timeout-minutes: 2
         run: ./scripts/ci-windows-input.ps1
@@ -1242,19 +1260,41 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: . -> src-tauri/target/e2e
-          key: e2e-x86_64-pc-windows-msvc
+          key: ${{ runner.os == 'Linux' && 'e2e-virtual-x86_64-unknown-linux-gnu' || 'e2e-x86_64-pc-windows-msvc' }}
           # 保留已成功编译的依赖缓存，桌面断言失败后仍可复用。
           cache-on-failure: true
 
       - name: 构建仅使用虚拟设备的桌面应用
         run: pnpm e2e:build --virtual-only
       - name: 验证空系统端口目录、跨窗焦点与重启恢复
+        if: runner.os == 'Windows'
         run: pnpm test:e2e --interactive --skip-build --virtual-only
+      - name: 核对 Linux 虚拟桌面的 AT-SPI 焦点与禁发
+        if: runner.os == 'Linux'
+        env:
+          SWB_E2E_ATSPI: "1"
+          GDK_BACKEND: x11
+          GTK_MODULES: atk-bridge
+          NO_AT_BRIDGE: "0"
+          WEBKIT_DMABUF_RENDERER_FORCE_SHM: "1"
+          LANG: C.UTF-8
+        run: |
+          dbus-run-session -- xvfb-run -a sh -c '
+            openbox >"$RUNNER_TEMP/openbox.log" 2>&1 &
+            exec pnpm test:e2e --interactive --skip-build --virtual-only
+          '
+          node -e '
+            const receipt = require("./artifacts/e2e/atspi-focus/atspi-focus.json");
+            if (receipt.candidate !== process.env.GITHUB_SHA || receipt.writes !== 0 ||
+                !Array.isArray(receipt.controls) || receipt.controls.length !== 4 ||
+                !Array.isArray(receipt.zhControls) || receipt.zhControls.length !== 4)
+              throw new Error("Missing AT-SPI evidence for this candidate");
+          '
       - name: 保留同一候选的构建收据、截图和日志
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: windows-virtual-desktop
+          name: ${{ inputs.native_preflight_target }}-desktop
           path: |
             src-tauri/target/e2e/build.json
             artifacts/e2e
@@ -1462,7 +1502,7 @@ jobs:
         desktop-e2e,
         matlab-mdf4,
         native-preflight,
-        windows-virtual-preflight,
+        virtual-desktop-preflight,
         macos-input-preflight,
         wayland-global-send-preflight,
       ]
@@ -1510,7 +1550,7 @@ jobs:
         env:
           NATIVE_PREFLIGHT_RESULT: >-
             ${{ inputs.native_preflight_target == 'linux-desktop' && format('{0},{1}', needs.native-preflight.result, needs.wayland-global-send-preflight.result)
-            || inputs.native_preflight_target == 'windows-virtual' && needs.windows-virtual-preflight.result
+            || (inputs.native_preflight_target == 'windows-virtual' || inputs.native_preflight_target == 'linux-virtual') && needs.virtual-desktop-preflight.result
             || inputs.native_preflight_target == 'macos-input' && needs.macos-input-preflight.result
             || inputs.native_preflight_target == 'wayland-global-send' && needs.wayland-global-send-preflight.result
             || inputs.native_preflight_target == 'linux-terminal' && needs.browser-smoke.result

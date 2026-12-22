@@ -197,6 +197,15 @@ test("E2E rejects changed source, missing or substituted adjacent components and
     e2eBuild.readE2EBuildReceipt(root, { withNodeRuntime: true }),
     provisioned,
   );
+  const isolated = { ...provisioned, virtualOnly: true, referenceTools: [] };
+  save(isolated);
+  assert.deepEqual(
+    e2eBuild.readE2EBuildReceipt(root, {
+      virtualOnly: true,
+      withNodeRuntime: true,
+    }),
+    isolated,
+  );
   save({ ...provisioned, referenceTools: referenceTools.slice(0, -1) });
   assert.throws(
     () => e2eBuild.readE2EBuildReceipt(root, { withNodeRuntime: true }),
@@ -263,17 +272,28 @@ test("E2E builds desktop and adjacent entrypoints in one locked Cargo selection"
     ],
   );
   const options = { virtualOnly: true, withNodeRuntime: true };
-  const isolated = e2eBuild.e2eBuildArgs(target, "desktop-app", options);
-  assert.equal(
-    isolated[isolated.indexOf("--features") + 1],
-    "e2e,serial-workbench-host/virtual-e2e",
-  );
-  for (const mode of [
-    { virtualOnly: true },
-    { ...options, firmwareFixture: true },
+  for (const platform of [target, "x86_64-unknown-linux-gnu"]) {
+    const isolated = e2eBuild.e2eBuildArgs(platform, "desktop-app", options);
+    assert.equal(
+      isolated[isolated.indexOf("--features") + 1],
+      "e2e,serial-workbench-host/virtual-e2e",
+    );
+    assert.ok(!isolated.includes("--example"));
+    for (const mode of [
+      { virtualOnly: true },
+      { ...options, firmwareFixture: true },
+    ])
+      assert.throws(
+        () => e2eBuild.e2eBuildArgs(platform, "desktop-app", mode),
+        /Virtual-only/,
+      );
+  }
+  for (const platform of [
+    "aarch64-unknown-linux-gnu",
+    "x86_64-unknown-linux-musl",
   ])
     assert.throws(
-      () => e2eBuild.e2eBuildArgs(target, "desktop-app", mode),
+      () => e2eBuild.e2eBuildArgs(platform, "desktop-app", options),
       /Virtual-only/,
     );
   for (const macTarget of ["aarch64-apple-darwin", "x86_64-apple-darwin"]) {
