@@ -60,9 +60,9 @@ node scripts/create-sdk-plugin.mjs ble-simulator lab.demo.uart "Lab UART"
 node scripts/build-sdk-plugin.mjs examples/lab.demo.uart uart.zip
 ```
 
-在桌面端安装、核对并启用后，打开 `lab.demo.uart.transport`，点「选择 UART 服务」。工作台会查询 `lab.demo.uart.discover`。选择服务，核对通知特征、写入特征和写入模式，再点「打开」。刷新后需要重选服务。
+在桌面端安装、核对并启用后，从「工作区菜单 → 无线串口」选择「BLE UART · lab.demo.uart」。确认连接栏显示 `lab.demo.uart.transport` 后点「打开」。默认显示 JSON，点「选择 UART 服务」才会查询 `lab.demo.uart.discover`。选择服务，核对通知特征、写入特征和写入模式，再点「打开」。刷新后需要重选服务。
 
-也可以直接粘贴 `examples/lab.demo.uart/uart-a.json` 或 `uart-b.json` 的完整内容。切回 JSON 输入会保留草稿。修改了查询契约、未显示服务入口时，使用 JSON 连接。两份参数文件仅供开发，不放进 ZIP。
+也可以直接粘贴 `examples/lab.demo.uart/uart-a.json` 或 `uart-b.json` 的完整内容。切回 JSON 输入会保留草稿。修改查询契约后若无线菜单不再列出插件，从设备列表选择 `lab.demo.uart.transport`，用 JSON 连接。两份参数文件仅供开发，不放进 ZIP。
 
 - UART A 使用请求写入。关闭行尾和校验，发送 21 个 ASCII 字符，应原样回显，模拟对端分为 20 和 1 字节两次通知。
 - 断开后切换到 UART B 的参数，使用无响应写入。发送 65 个 ASCII 字符，模拟对端分为 64 和 1 字节两次通知。工作台可能合并显示。

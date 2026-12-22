@@ -1,5 +1,6 @@
 import { lazy } from "react";
 import type {
+  ActionSpec,
   DeviceDescriptor,
   VirtualSerialPair,
   OpenParams,
@@ -7,6 +8,7 @@ import type {
   SerialConfiguration,
 } from "@serial-workbench/contracts";
 import type { Translate } from "@/i18n/translate";
+import { uartDiscoveryFor } from "./uart-discovery";
 import { sameOpenDevice } from "./workspace-model";
 import { formatSerialLine } from "./serial-configuration";
 import {
@@ -230,19 +232,26 @@ export function virtualEndpoint(
 }
 
 // A mapped SPP port is a normal system serial port. Only the user knows its pairing.
-export function wirelessRoutes(devices: readonly DeviceDescriptor[]) {
+export function wirelessRoutes(
+  devices: readonly DeviceDescriptor[],
+  catalog: readonly ActionSpec[],
+  hostId: string | undefined,
+) {
   const ports: DeviceDescriptor[] = [];
   const adapters: {
     device: DeviceDescriptor;
-    title: "workbench.wireless.tcp" | "bleSim.title";
+    title:
+      "workbench.wireless.tcp" | "bleSim.title" | "workbench.wireless.uart";
   }[] = [];
   for (const device of devices) {
     if (device.fingerprint.transport === "serial") ports.push(device);
     const provider = transportFormFor(device)?.provider;
     if (provider === builtinTcpProviderId)
       adapters.push({ device, title: "workbench.wireless.tcp" });
-    if (provider === bleProviderId)
+    else if (provider === bleProviderId)
       adapters.push({ device, title: "bleSim.title" });
+    else if (!provider && uartDiscoveryFor(device, catalog, hostId))
+      adapters.push({ device, title: "workbench.wireless.uart" });
   }
   return { ports, adapters };
 }

@@ -1586,6 +1586,7 @@ export const zhCN = {
   "workbench.tools.status": "状态",
   "workbench.tools.readback": "驱动回读",
   "workbench.wireless.title": "无线串口",
+  "workbench.wireless.uart": "BLE UART · {packageId}",
   "workbench.wireless.tcp": "TCP 透传",
   "workbench.wireless.spp": "SPP · 请从全部系统串口中选择已配对的端口",
   "workbench.transport.serial": "串口",

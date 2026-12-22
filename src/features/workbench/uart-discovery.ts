@@ -10,8 +10,10 @@ type Catalog = ReturnType<typeof simulatedCatalog>;
 export function uartDiscoveryFor(
   device: DeviceDescriptor,
   actions: readonly ActionSpec[],
+  hostId: string | undefined,
 ) {
   if (
+    device.hostId !== hostId ||
     !device.driver ||
     device.fingerprint.transport !== "plugin" ||
     device.systemName !== device.driver + ".transport"

@@ -1728,6 +1728,7 @@ export const en = {
   "workbench.tools.status": "Status",
   "workbench.tools.readback": "Driver readback",
   "workbench.wireless.title": "Wireless serial",
+  "workbench.wireless.uart": "BLE UART · {packageId}",
   "workbench.wireless.tcp": "TCP passthrough",
   "workbench.wireless.spp":
     "SPP · Select the paired port from all system serial ports",

@@ -227,7 +227,11 @@ it("keeps mapped ports distinct from verified wireless transport forms", () => {
     systemName: "swb.market.ble-simulator.transport",
   };
   expect(
-    wirelessRoutes([serial, device, tcp, { ...ble, driver: "other" }, ble]),
+    wirelessRoutes(
+      [serial, device, tcp, { ...ble, driver: "other" }, ble],
+      [],
+      device.hostId,
+    ),
   ).toEqual({
     ports: [serial],
     adapters: [

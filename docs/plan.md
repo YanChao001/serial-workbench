@@ -53,7 +53,7 @@ Debian [安装版配对](./acceptance/release.md#安装版配对)已验证断网
 | UX-07、VIZ-14 | [通知自检与跨会话提醒](./acceptance/desktop.md#通知与托盘ux-07)、[阈值报警](./acceptance/charts.md#阈值报警viz-14)、一次性规则通知 | 三平台核对权限、真实托盘、声音和后台监测。连续帧判定见下方待验分支。               |
 | VIZ-02        | [四通道百万点联测](./acceptance/charts.md#四通道联合负载)与独立回放                                                                | 在固定设备上测首批长帧、合成画面、实际帧率及 RSS，同时核对采集与录制完整性。       |
 | CONN-11       | [虚拟串口对](./acceptance/connections.md#虚拟串口对conn-11)                                                                        | 分后端核对创建、双向字节、释放和失败回收。Windows 持口移除见待验分支。             |
-| CONN-13       | [无线入口及 BLE 模拟](./acceptance/connections.md#ble-uart-模拟net-12conn-13)                                                      | 接入真实 BLE 后端，按 SPP、BLE、透传设备分别验分片、通知和重连。                   |
+| CONN-13       | [无线入口及 BLE 模拟](./acceptance/connections.md#ble-uart-模拟net-12conn-13)                                                      | 接入真实 BLE 后端，验特征、分片与通知。三类设备各验身份、收发和重连。              |
 | PERF-01       | [受控短测](./acceptance/host.md#受控高吞吐短测perf-01)                                                                             | 用支持相应速率的发生器和适配器分别验 3、6、12 Mbps，对照独立对端、接收和录制计数。 |
 | XFER-07       | [工具交接与工作台确认](./acceptance/firmware.md#工作台烧录配方发现与确认auto-18xfer-07)                                            | 按工具和板卡验签名分发、烧录、取消、失败和串口交还。                               |
 | FUT-09        | [离线校时](./acceptance/analysis.md#离线-uart-波形包diag-08)                                                                       | 选定仪器 API，接入串口事件触发采集，核对同步来源和实测波形。                       |
