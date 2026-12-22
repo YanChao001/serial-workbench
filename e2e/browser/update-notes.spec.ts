@@ -1384,7 +1384,8 @@ for (const [language, approve] of [
     await expect(close).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(initial.dialog).toBeVisible();
-    expect(await replies()).toEqual([{ id: 42, approved: false }]);
+    // The dialog enters cancelling before the native bridge receives the reply.
+    await expect.poll(replies).toEqual([{ id: 42, approved: false }]);
     await initial.dialog.screenshot({
       path: test.info().outputPath("install-cancelling.png"),
     });
@@ -1413,6 +1414,10 @@ for (const [language, approve] of [
       await expect(
         retry.dialog.getByText(messages["lifecycle.waiting"]),
       ).toBeVisible();
+      await expect.poll(replies).toEqual([
+        { id: 42, approved: false },
+        { id: 43, approved: true },
+      ]);
       await page.evaluate(() => window.updateNotesFixture.completeInstall(43));
       await expect(retry.dialog).toBeHidden();
       await expect(
