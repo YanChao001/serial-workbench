@@ -196,6 +196,7 @@ export const enShell = {
     "Save or finish your work first. All {count} windows must be ready to continue.",
   "lifecycle.save": "Save and continue",
   "lifecycle.discard": "Discard and continue",
+  "lifecycle.cancelling": "Waiting for cancellation to be confirmed…",
   "lifecycle.saving": "Saving…",
   "lifecycle.executing": "All windows are ready. Running the action…",
   "lifecycle.waiting":

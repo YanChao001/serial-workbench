@@ -174,6 +174,7 @@ export const zhShell = {
     "先保存或处理未完成的工作，{count} 个窗口全部就绪后才会继续。",
   "lifecycle.save": "保存并继续",
   "lifecycle.discard": "放弃并继续",
+  "lifecycle.cancelling": "正在等待取消确认…",
   "lifecycle.saving": "正在保存…",
   "lifecycle.executing": "所有窗口已就绪，正在执行…",
   "lifecycle.waiting": "此窗口已就绪，等待其他窗口；仍可取消整个操作。",

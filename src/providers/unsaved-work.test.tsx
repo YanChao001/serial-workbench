@@ -166,6 +166,122 @@ describe("unsaved work lifecycle", () => {
     );
   });
 
+  it("keeps drafts untouched while declining installation and retries a failed decline", async () => {
+    const reply = deferred();
+    vi.mocked(native.respondLifecycle).mockReturnValueOnce(reply.promise);
+    const work = {
+      id: "notes",
+      label: "Notes",
+      dirty: true,
+      save: vi.fn(),
+      discard: vi.fn(),
+    };
+    render(localWindow({ sessions: [session()] }, work));
+    act(() =>
+      request?.({ id: 51, action: "install-update", windows: ["main"] }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Discard and continue" }),
+    );
+    expect(work.discard).not.toHaveBeenCalled();
+    expect(work.save).not.toHaveBeenCalled();
+    expect(native.respondLifecycle).toHaveBeenCalledExactlyOnceWith(51, false);
+
+    await act(async () => reply.reject(new Error("Decline failed")));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Decline failed",
+    );
+    expect(screen.getByRole("dialog")).toHaveTextContent(work.label);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(vi.mocked(native.respondLifecycle).mock.calls).toEqual([
+      [51, false],
+      [51, false],
+    ]);
+    expect(work.discard).not.toHaveBeenCalled();
+    expect(work.save).not.toHaveBeenCalled();
+  });
+
+  it("ignores duplicate deferral and approval while install later is pending", async () => {
+    const reply = deferred();
+    vi.mocked(native.respondLifecycle).mockReturnValueOnce(reply.promise);
+    render(localWindow({ sessions: [session()] }));
+    act(() =>
+      request?.({ id: 52, action: "install-update", windows: ["main"] }),
+    );
+    const later = screen.getByRole("button", { name: "Install later" });
+    fireEvent.click(later);
+    fireEvent.click(later);
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Continue installation" }),
+    );
+    await act(async () => reply.resolve());
+    expect(native.respondLifecycle).toHaveBeenCalledExactlyOnceWith(52, false);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("does not auto-approve a cancelled quit when a draft becomes clean", async () => {
+    const reply = deferred();
+    vi.mocked(native.respondLifecycle).mockReturnValueOnce(reply.promise);
+    const work = {
+      id: "notes",
+      label: "Notes",
+      dirty: true,
+      save: vi.fn(),
+      discard: vi.fn(),
+    };
+    const view = render(localWindow({}, work));
+    const quit = () => request?.({ id: 55, action: "quit", windows: ["main"] });
+    act(quit);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    view.rerender(localWindow({}, { ...work, dirty: false }));
+    expect(screen.getByRole("dialog")).toHaveAttribute(
+      "data-lifecycle-phase",
+      "cancelling",
+    );
+    await act(async () => reply.resolve());
+    act(quit);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(native.respondLifecycle).toHaveBeenCalledExactlyOnceWith(55, false);
+  });
+
+  it("keeps a newer deferral locked after an older window request finishes", async () => {
+    const previous = deferred();
+    const current = deferred();
+    vi.mocked(native.respondLifecycle)
+      .mockReturnValueOnce(previous.promise)
+      .mockReturnValueOnce(current.promise);
+    render(localWindow({ sessions: [session()] }));
+    for (const id of [53, 54]) {
+      act(() =>
+        request?.({
+          id,
+          action: "install-update",
+          windows: ["main", "secondary"],
+        }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Install later" }));
+      if (id === 53) act(() => finished?.(id));
+    }
+    await act(async () => previous.reject(new Error("Request expired")));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("dialog")).toHaveAttribute(
+      "data-lifecycle-request",
+      "54",
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Continue installation" }),
+    );
+    await act(async () => current.resolve());
+    expect(vi.mocked(native.respondLifecycle).mock.calls).toEqual([
+      [53, false],
+      [54, false],
+    ]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it.each([
     {
       choice: "Save",
@@ -817,6 +933,35 @@ describe("unsaved work lifecycle", () => {
     );
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
+  it("preserves an independent window state failure after another window cancels", async () => {
+    const report = deferred();
+    vi.mocked(native.setWindowWorkState).mockReturnValueOnce(report.promise);
+    render(localWindow({ sessions: [session()] }));
+    await waitFor(() => expect(native.setWindowWorkState).toHaveBeenCalled());
+    act(() =>
+      request?.({
+        id: 56,
+        action: "install-update",
+        windows: ["main", "secondary"],
+      }),
+    );
+    await act(async () =>
+      report.reject(new Error("Cannot report draft state")),
+    );
+    act(() => finished?.(56));
+    expect(
+      await screen.findByRole("dialog", {
+        name: "Window close protection unavailable",
+      }),
+    ).toHaveTextContent("Cannot report draft state");
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() =>
+      expect(native.setWindowWorkState).toHaveBeenCalledTimes(2),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(native.respondLifecycle).not.toHaveBeenCalled();
+  });
+
   it("stops automatic approval after an IPC failure and allows an explicit retry", async () => {
     vi.mocked(native.respondLifecycle).mockRejectedValueOnce(
       new Error("Lifecycle response failed"),
@@ -931,6 +1076,13 @@ describe("unsaved work lifecycle", () => {
     expect(screen.getByRole("dialog")).toHaveAttribute(
       "data-lifecycle-request",
       "8",
+    );
+    vi.mocked(native.respondLifecycle).mockRejectedValueOnce(
+      new Error("Request expired"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Request expired",
     );
     act(() => finished?.(8));
     await waitFor(() =>

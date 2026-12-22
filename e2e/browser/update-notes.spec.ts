@@ -39,6 +39,8 @@ type UpdateNotesFixture = {
   subscriptions: string[];
   lifecycleReplies: { id: number; approved: boolean }[];
   reviewInstall(id: number): void;
+  holdDecline?: boolean;
+  acknowledgeDecline?: () => void;
   holdCancellation?: boolean;
   releaseCancellation?: () => void;
   clientStateReads: number;
@@ -583,6 +585,12 @@ async function seedUpdateFixture(
                   break;
                 fixture.lifecycleReplies.push({ id, approved });
                 if (!approved) {
+                  if (fixture.holdDecline) {
+                    fixture.holdDecline = false;
+                    await new Promise<void>((resolve) => {
+                      fixture.acknowledgeDecline = resolve;
+                    });
+                  }
                   emit("app://lifecycle-finished", id);
                   fixture.updateProgress({
                     ...updateSnapshot,
@@ -1355,11 +1363,36 @@ for (const [language, approve] of [
     await initial.dialog.screenshot({
       path: test.info().outputPath("install-activity.png"),
     });
-    if (approve)
-      await page.evaluate(() => {
-        window.updateNotesFixture.holdCancellation = true;
-      });
-    await initial.later.click();
+    await page.evaluate((hold) => {
+      window.updateNotesFixture.holdDecline = true;
+      window.updateNotesFixture.holdCancellation = hold;
+    }, approve);
+    const close = initial.dialog.getByRole("button", {
+      name: messages["common.close"],
+      exact: true,
+    });
+    await expect(close).toBeVisible();
+    await initial.later.press("Enter");
+    await expect(
+      initial.dialog.getByText(messages["lifecycle.cancelling"]),
+    ).toBeVisible();
+    await expect(
+      initial.dialog.locator("[data-lifecycle-status]"),
+    ).toBeFocused();
+    await expect(initial.later).toBeDisabled();
+    await expect(initial.proceed).toBeDisabled();
+    await expect(close).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(initial.dialog).toBeVisible();
+    expect(await replies()).toEqual([{ id: 42, approved: false }]);
+    await initial.dialog.screenshot({
+      path: test.info().outputPath("install-cancelling.png"),
+    });
+    await page.evaluate(() => {
+      const release = window.updateNotesFixture.acknowledgeDecline;
+      if (!release) throw new Error("Missing pending deferral");
+      release();
+    });
     await expect(initial.dialog).toBeHidden();
     expect(await replies()).toEqual([{ id: 42, approved: false }]);
     await expect(install).toBeEnabled();
