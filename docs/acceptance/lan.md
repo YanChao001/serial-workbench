@@ -161,6 +161,8 @@ pnpm exec esbuild packages/plugin-sdk/examples/reference-chart/view.ts --bundle 
 
 #### 桌面配对与撤权恢复
 
+[Linux 浏览器访问](https://github.com/YanChao001/serial-workbench/actions/runs/50878201449)已验证旧窗口不能覆盖新配对，撤权后原会话保持可用。[Windows 原生双窗口](https://github.com/YanChao001/serial-workbench/actions/runs/50906480515)在 `bcb5be99` 复验访问变更、旧码清除与原会话保持。局域网共享的同指纹重配另验。
+
 用 `pnpm test:ui e2e/browser/browser-access.spec.ts --workers=1 --retries=0` 核对中英文、宽窄窗、键盘焦点及接管时的端口、客户端和确认编号。受控服务先执行配对或停用，再丢弃操作回执和首次状态查询回执。
 
 - 状态未确认时，旧配对码、复制、打开和生成入口都应消失。长按回车不会自动查询或重试停用。
@@ -308,7 +310,7 @@ Windows 原生用例复用桌面 CI 的同源构建，在隔离桌面运行 `pnp
 
 四目标 `connection-presets` 专项在 `access/` 留存两端回执。中文浏览器配对后应切到 Host 的英文界面。在只读状态选中草稿，按住 Ctrl+Enter（macOS 用 ⌘↵），恢复写入后先松开修饰键，再松开 Enter。核对 `browser-receipt.json` 的 `heldShortcutIgnoredAfterUnlock`，重复键不得覆盖选区或触发发送。重新按快捷键才允许写一次。主机侧接纳量见下方回执。
 
-[四目标预检 `0bee7db7`](https://github.com/YanChao001/serial-workbench/actions/runs/50921675277) 在 Windows、Linux 和两种 Mac 上各通过 94 项连接与配对测试。两端回执确认只读拒发、保留草稿、解锁后忽略长按、接管后拒绝旧端写入、撤权后保持原会话。每个平台的受控对端都只打开一次。跨窗口撤权与重新配对另用受控双页复验。[早期分平台记录](https://github.com/YanChao001/serial-workbench/pull/1250)
+[四目标预检 `0b8c0740`](https://github.com/YanChao001/serial-workbench/actions/runs/50939012807) 在 Windows、Linux 和两种 Mac 上各通过 94 项连接与配对测试。两端回执确认只读拒发、保留草稿、解锁后忽略长按、接管后拒绝旧端写入、撤权后保持原会话。每个平台的受控对端都只打开一次。跨窗口撤权与重新配对另用受控双页复验。[早期分平台记录](https://github.com/YanChao001/serial-workbench/pull/1250)
 
 2026-12-13 在 Windows 上切到只读后，浏览器保留草稿并继续接收，Host 拒绝写入。恢复写入后显式发送，经确认接管后，指定 MCP 角色仍可读，不能再写。撤回浏览器访问后，CLI 角色可继续写。内存对端只打开一次，按顺序收到 `WEB`、`MCP`、`CLI`，会话代次未变。[联测源码](../../crates/host/tests/support/paired_browser_access.rs)
 
