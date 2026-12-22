@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdtempSync,
   readdirSync,
+  realpathSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -19,13 +20,17 @@ const root = resolve(import.meta.dirname, "..");
 for (const mode of ["production", "web-preview"]) {
   test(`Vite ${mode} output carries the project license and third-party notices`, async (t) => {
     const temporary = mkdtempSync(
-      join(tmpdir(), "serial-workbench-vite-license-"),
+      join(realpathSync.native(tmpdir()), "serial-workbench-vite-license-"),
     );
     t.after(() => rmSync(temporary, { recursive: true, force: true }));
-    const entry = join(temporary, "entry.js");
-    const require = createRequire(import.meta.url);
+    const entry = join(temporary, "index.html");
     writeFileSync(
       entry,
+      '<!doctype html><html><head></head><body><script type="module" src="./entry.js"></script></body></html>',
+    );
+    const require = createRequire(import.meta.url);
+    writeFileSync(
+      join(temporary, "entry.js"),
       `import React from ${JSON.stringify(require.resolve("react"))};console.log(React.version);`,
     );
     const loaded = await loadConfigFromFile(
@@ -91,9 +96,20 @@ for (const mode of ["production", "web-preview"]) {
     }
     // Windows 上 LICENSES 也会命中随包的 licenses 目录，核对实际文件名。
     assert.equal(readdirSync(output).includes("LICENSES"), false);
-    const packages = JSON.parse(
-      readFileSync(join(output, "third-party/frontend-licenses.json"), "utf8"),
+    const inventory = readFileSync(
+      join(output, "third-party/frontend-licenses.json"),
     );
+    const html = readFileSync(join(output, "index.html"), "utf8");
+    assert.deepEqual(
+      Array.from(
+        html.matchAll(
+          /<meta name="swb-frontend-licenses-sha256" content="([a-f0-9]+)"/g,
+        ),
+        (match) => match[1],
+      ),
+      [createHash("sha256").update(inventory).digest("hex")],
+    );
+    const packages = JSON.parse(inventory.toString("utf8"));
     assert.equal(packages.length, 1);
     const [react] = packages;
     assert.equal(react.name, "react");

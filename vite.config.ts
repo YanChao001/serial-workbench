@@ -13,6 +13,7 @@ import {
 } from "./scripts/vite-linked-packages.ts";
 
 const host = process.env.TAURI_DEV_HOST;
+const inventoryPath = "third-party/frontend-licenses.json";
 
 // https://vite.dev/config/
 export default defineConfig(({ mode, command, isPreview }) => {
@@ -47,11 +48,31 @@ export default defineConfig(({ mode, command, isPreview }) => {
       {
         name: "project-license-files",
         apply: "build",
-        generateBundle() {
-          for (const { fileName, source, bytes } of notices) {
-            if (!source.startsWith("public/"))
-              this.emitFile({ type: "asset", fileName, source: bytes });
-          }
+        generateBundle: {
+          // 依赖许可由 Vite 在产出阶段生成，摘要必须来自这次构建的原始字节。
+          order: "post",
+          handler(_, bundle) {
+            for (const { fileName, source, bytes } of notices) {
+              if (!source.startsWith("public/"))
+                this.emitFile({ type: "asset", fileName, source: bytes });
+            }
+            const html = bundle["index.html"];
+            const inventory = bundle[inventoryPath];
+            if (html?.type !== "asset" || inventory?.type !== "asset")
+              throw new Error(
+                "Missing application entry or frontend license inventory",
+              );
+            const page = Buffer.from(html.source).toString("utf8");
+            if (!page.includes("</head>"))
+              throw new Error("Missing application head");
+            const digest = createHash("sha256")
+              .update(inventory.source)
+              .digest("hex");
+            html.source = page.replace(
+              "</head>",
+              `<meta name="swb-frontend-licenses-sha256" content="${digest}">\n</head>`,
+            );
+          },
         },
       },
       ...(mode === "web-preview"
@@ -88,7 +109,7 @@ export default defineConfig(({ mode, command, isPreview }) => {
     base: mode === "web-preview" ? "./" : "/",
     build: {
       outDir: mode === "web-preview" ? "dist-web" : "dist",
-      license: { fileName: "third-party/frontend-licenses.json" },
+      license: { fileName: inventoryPath },
       // 校验器和语言包独立缓存，切换文案无需重新传输整份 Host 契约。
       rolldownOptions: {
         output: {

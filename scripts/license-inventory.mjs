@@ -273,6 +273,19 @@ export function frontendInventory(dist, pnpm) {
       textSha256: sha256(text),
     });
   }
+  if (!result.issues.length) {
+    // 仅核对 Vite 写出的固定标记。安装目录仍须另与原候选收据比对。
+    const html = optional(() => text(projectFile(dist, "index.html")));
+    const tags = html?.match(
+      /<meta name="swb-frontend-licenses-sha256"[^>]*>/g,
+    );
+    const expected = tags?.[0]?.match(/ content="([a-f0-9]{64})">$/)?.[1];
+    if (!tags) result.issues.push("entry-digest-missing");
+    else if (tags.length !== 1 || !expected)
+      result.issues.push("entry-digest-invalid");
+    else if (expected !== result.sha256)
+      result.issues.push("entry-digest-mismatch");
+  }
   return result;
 }
 

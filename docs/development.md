@@ -520,7 +520,9 @@ macOS 的 DMG 验收构建用 `pnpm app:build --bundles app,dmg`，保留 `.app`
 
 交付从 `artifacts/<version>/<target-triple>/installers/` 或 `portable/` 取文件，manifest 记录版本、target 和文件 SHA-256。同一版本/target 的该类产物整体替换，保留其他版本和另一类，失败恢复旧 bundle。Windows 产出 NSIS/MSI，macOS app/DMG，Linux 格式由 Tauri bundle.targets 决定。
 
-在「关于 → 随包许可与归属」可离线核对并导出各份原文。若文件缺失或摘要不符，先检查安装来源并恢复同一构建的文件，再选择「重新核对随包文件」。按包名、版本或许可查找依赖时，使用同一窗口的「前端依赖许可」。[发行核对步骤](./acceptance/release.md#许可清单sec-06)
+在「关于 → 随包许可与归属」可离线核对并导出各份原文。若文件缺失或摘要不符，先检查安装来源并恢复同一构建的文件，再选择「重新核对随包文件」。
+
+「前端依赖许可」按包名、版本或许可筛选，导出始终保留完整清单。若提示「摘要不符」，核对构建和文件的两份摘要，恢复同一次构建的文件后点「重试」，原筛选条件会保留。若显示「未核实」，可导出后与原构建收据核对。[发行核对步骤](./acceptance/release.md#许可清单sec-06)
 
 Windows portable 包含程序、组件和许可证，需要 WebView2，数据写当前用户目录；应用内更新会转为安装版。`--skip-build` 核对构建收据、配置和组件哈希，源码变化需重新构建，复用 speed 时同时指定策略。macOS 和 Linux 分别使用 app/DMG 与 AppImage/系统包。
 

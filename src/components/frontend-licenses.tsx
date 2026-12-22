@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/providers/i18n";
 import { readLicenseDocument } from "@/lib/license-document";
+import { LicenseDigests } from "./license-digests";
 import { LicenseExportButton } from "./license-export-button";
 import { isRecord } from "@/lib/settings-model";
 
@@ -25,10 +26,19 @@ function validLicense(entry: unknown): entry is License {
 }
 
 async function readLicenses(signal: AbortSignal) {
-  const { content, digest } = await readLicenseDocument(
+  const tags = document.head.querySelectorAll<HTMLMetaElement>(
+    'meta[name="swb-frontend-licenses-sha256"]',
+  );
+  const expected = tags[0]?.content;
+  if (tags.length !== 1 || !expected || !/^[a-f0-9]{64}$/.test(expected))
+    throw new Error();
+  const { content, digest, verification } = await readLicenseDocument(
     "third-party/frontend-licenses.json",
     signal,
+    expected,
   );
+  if (verification === "changed")
+    return { verification, expected, digest } as const;
   const entries: unknown = JSON.parse(content);
   if (
     !Array.isArray(entries) ||
@@ -42,6 +52,7 @@ async function readLicenses(signal: AbortSignal) {
   return {
     content,
     digest,
+    verification,
     entries: entries.sort(
       (a, b) =>
         a.name.localeCompare(b.name) || a.version.localeCompare(b.version),
@@ -51,7 +62,11 @@ async function readLicenses(signal: AbortSignal) {
 
 type Inventory = Awaited<ReturnType<typeof readLicenses>>;
 
-function LicenseExport({ content, digest }: Inventory) {
+function LicenseExport({
+  content,
+  digest,
+  verification,
+}: Exclude<Inventory, { verification: "changed" }>) {
   const { t } = useI18n();
   return (
     <div className="grid min-w-0 gap-1 text-xs">
@@ -61,6 +76,7 @@ function LicenseExport({ content, digest }: Inventory) {
         getContent={() => content}
       />
       <div className="min-w-0 text-muted-foreground">
+        <span>{t(`licenses.${verification}`)}</span>{" "}
         {digest ? (
           <>
             SHA-256 <code className="select-all break-all">{digest}</code>
@@ -123,12 +139,14 @@ export function FrontendLicenses() {
       </Button>
     );
   const term = query.trim().toLowerCase();
-  const matches =
-    typeof status === "object"
-      ? status.entries.filter(({ name, version, identifier }) =>
-          `${name}@${version} ${identifier}`.toLowerCase().includes(term),
-        )
-      : [];
+  const result = typeof status === "object" ? status : undefined;
+  const changed = result?.verification === "changed" ? result : undefined;
+  const inventory = result?.verification === "changed" ? undefined : result;
+  const matches = inventory
+    ? inventory.entries.filter(({ name, version, identifier }) =>
+        `${name}@${version} ${identifier}`.toLowerCase().includes(term),
+      )
+    : [];
   return (
     <section className="grid min-w-0 gap-2" aria-label={t("licenses.open")}>
       <label className="grid min-w-0 gap-1 text-sm font-medium">
@@ -145,19 +163,31 @@ export function FrontendLicenses() {
           }}
         />
       </label>
-      <p role="status" className="text-xs text-muted-foreground">
+      <p
+        role="status"
+        className={
+          changed ? "text-xs text-destructive" : "text-xs text-muted-foreground"
+        }
+      >
         {status === "loading"
           ? t("common.loading")
           : status === "failed"
             ? t("licenses.failed")
-            : matches.length
-              ? t("licenses.found", {
-                  count: matches.length,
-                  total: status.entries.length,
-                })
-              : t("licenses.empty")}
+            : changed
+              ? t("licenses.changed")
+              : matches.length && inventory
+                ? t("licenses.found", {
+                    count: matches.length,
+                    total: inventory.entries.length,
+                  })
+                : t("licenses.empty")}
       </p>
-      {status === "failed" && (
+      {changed && (
+        <div className="grid min-w-0 gap-1 text-xs">
+          <LicenseDigests expected={changed.expected} actual={changed.digest} />
+        </div>
+      )}
+      {(status === "failed" || changed) && (
         <Button
           type="button"
           variant="outline"
@@ -167,7 +197,7 @@ export function FrontendLicenses() {
           {t("common.retry")}
         </Button>
       )}
-      {typeof status === "object" && <LicenseExport {...status} />}
+      {inventory && <LicenseExport {...inventory} />}
       {matches.length > 0 && (
         <div
           ref={list}
