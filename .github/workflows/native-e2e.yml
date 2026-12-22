@@ -27,7 +27,7 @@ on:
       linux_firmware_suite:
         type: string
         default: tty0tty
-      recording_suite:
+      standalone_suite:
         type: string
         default: ""
       session_crash:
@@ -65,17 +65,18 @@ jobs:
     timeout-minutes: ${{ (inputs.marketplace || inputs.send_preprocess || inputs.device_files) && 75 || 60 }}
     env:
       MACOSX_DEPLOYMENT_TARGET: "14.0"
-      RECORDING_SUITE: ${{ inputs.recording_suite }}
+      STANDALONE_SUITE: ${{ inputs.standalone_suite }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: 核对录制验收场景
-        if: inputs.recording_suite != ''
+      - name: 核对独立桌面验收场景
+        if: inputs.standalone_suite != ''
         shell: bash
         run: |
-          case "$RECORDING_SUITE" in
+          case "$STANDALONE_SUITE" in
             offline-fixture|recorded-peer|replay-transmit|replay-readonly) ;;
-            *) echo "Unsupported recording scenario"; exit 1 ;;
+            unix-pty) [[ "$RUNNER_OS" == Linux || "$RUNNER_OS" == macOS ]] ;;
+            *) echo "Unsupported standalone scenario"; exit 1 ;;
           esac
 
       - name: 构建 Windows 文件对话框与热键辅助程序
@@ -85,7 +86,7 @@ jobs:
         run: ./scripts/ci-windows-input.ps1
 
       - name: 构建 Windows 系统文件拖放源
-        if: runner.os == 'Windows' && !inputs.chart_only && !inputs.windows_reference_only && !inputs.firmware_only && inputs.recording_suite == '' && !inputs.device_tls_only
+        if: runner.os == 'Windows' && !inputs.chart_only && !inputs.windows_reference_only && !inputs.firmware_only && inputs.standalone_suite == '' && !inputs.device_tls_only
         shell: powershell
         timeout-minutes: 2
         run: |
@@ -94,7 +95,7 @@ jobs:
           "SWB_E2E_FILE_DRAG=$fileDrag" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: 构建 macOS 热键与文件拖放辅助程序
-        if: runner.os == 'macOS' && !inputs.chart_only && !inputs.firmware_only && inputs.recording_suite == '' && !inputs.device_tls_only
+        if: runner.os == 'macOS' && !inputs.chart_only && !inputs.firmware_only && inputs.standalone_suite == '' && !inputs.device_tls_only
         shell: bash
         timeout-minutes: 2
         run: |
@@ -106,7 +107,7 @@ jobs:
           echo "SWB_E2E_FILE_DRAG=$file_drag" >> "$GITHUB_ENV"
 
       - name: 编译 macOS 系统选择器助手并核对原生权限
-        if: runner.os == 'macOS' && (inputs.recording_suite != '' || inputs.device_tls || inputs.marketplace || inputs.file_transfer || inputs.device_files || inputs.chart_only || inputs.chart_with_desktop || inputs.firmware_only)
+        if: runner.os == 'macOS' && inputs.standalone_suite != 'unix-pty' && (inputs.standalone_suite != '' || inputs.device_tls || inputs.marketplace || inputs.file_transfer || inputs.device_files || inputs.chart_only || inputs.chart_with_desktop || inputs.firmware_only)
         shell: bash
         env:
           SWB_E2E_MACOS_NATIVE_PICKERS: "1"
@@ -121,7 +122,7 @@ jobs:
       - name: 安装 Linux 桌面依赖
         if: runner.os == 'Linux'
         timeout-minutes: 12
-        run: bash scripts/ci-linux-deps.sh ${{ inputs.device_tls && 'native-wss' || (inputs.recording_suite != '' || inputs.marketplace || inputs.file_transfer || inputs.device_files || inputs.chart_only || inputs.chart_with_desktop || inputs.firmware_only) && 'native-fixture' || 'native' }}
+        run: bash scripts/ci-linux-deps.sh ${{ inputs.device_tls && 'native-wss' || (inputs.standalone_suite != '' || inputs.marketplace || inputs.file_transfer || inputs.device_files || inputs.chart_only || inputs.chart_with_desktop || inputs.firmware_only) && 'native-fixture' || 'native' }}
 
       - name: 恢复已完整下载的 Ubuntu 固定源码
         if: runner.os == 'Linux'
@@ -162,7 +163,7 @@ jobs:
         run: pnpm e2e:build ${{ inputs.firmware_only && '--firmware-fixture' || '--with-node-runtime' }}
 
       - name: 准备桌面验收用签名参考包
-        if: ${{ !inputs.firmware_only && inputs.recording_suite == '' && !inputs.device_tls_only }}
+        if: ${{ !inputs.firmware_only && inputs.standalone_suite == '' && !inputs.device_tls_only }}
         shell: bash
         env:
           REFERENCES: ${{ inputs.chart_only && 'chart mdf4 theme' || (inputs.chart_with_desktop && 'terminal chart mdf4 theme' || 'terminal') }}
@@ -211,19 +212,19 @@ jobs:
           esac
 
       - name: 封存 Windows 验收录制
-        if: runner.os == 'Windows' && inputs.recording_suite != ''
+        if: runner.os == 'Windows' && inputs.standalone_suite != ''
         shell: pwsh
         env:
           SWB_E2E_FIXTURE_TARGET: ${{ inputs.target }}
         run: |
           $recording = Join-Path $env:RUNNER_TEMP '示例录制'
-          $fixtureMode = if ($env:RECORDING_SUITE -eq 'replay-readonly') { '--readonly-replay' } else { '--offline-fixture' }
+          $fixtureMode = if ($env:STANDALONE_SUITE -eq 'replay-readonly') { '--readonly-replay' } else { '--offline-fixture' }
           cargo run --locked --target "$env:SWB_E2E_FIXTURE_TARGET" --target-dir src-tauri/target/e2e -p serial-workbench-host --example capture_fixture -- "$fixtureMode" "$recording"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "SWB_E2E_OFFLINE_RECORDING=$recording" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: 封存 Linux 或 macOS 验收录制
-        if: runner.os != 'Windows' && inputs.recording_suite != ''
+        if: runner.os != 'Windows' && inputs.standalone_suite != '' && inputs.standalone_suite != 'unix-pty'
         shell: bash
         env:
           SWB_E2E_FIXTURE_TARGET: ${{ inputs.target }}
@@ -232,33 +233,33 @@ jobs:
           mkdir -p "$source"
           recording="$source/示例录制"
           fixture_mode=--offline-fixture
-          if [[ "$RECORDING_SUITE" == replay-readonly ]]; then fixture_mode=--readonly-replay; fi
+          if [[ "$STANDALONE_SUITE" == replay-readonly ]]; then fixture_mode=--readonly-replay; fi
           cargo run --locked --target "$SWB_E2E_FIXTURE_TARGET" --target-dir src-tauri/target/e2e -p serial-workbench-host --example capture_fixture -- "$fixture_mode" "$recording"
           echo "SWB_E2E_OFFLINE_RECORDING=$recording" >> "$GITHUB_ENV"
 
       - name: Windows 录制专项真实文件选择器
-        if: runner.os == 'Windows' && inputs.recording_suite != ''
+        if: runner.os == 'Windows' && inputs.standalone_suite != ''
         env:
           SWB_E2E_WINDOWS_NATIVE_PICKERS: "1"
-        run: pnpm test:e2e --interactive --skip-build "--$env:RECORDING_SUITE"
+        run: pnpm test:e2e --interactive --skip-build "--$env:STANDALONE_SUITE"
 
-      - name: macOS 录制专项真实文件选择器
-        if: runner.os == 'macOS' && inputs.recording_suite != ''
+      - name: macOS 独立桌面验收
+        if: runner.os == 'macOS' && inputs.standalone_suite != ''
         env:
-          SWB_E2E_MACOS_NATIVE_PICKERS: "1"
+          SWB_E2E_MACOS_NATIVE_PICKERS: ${{ inputs.standalone_suite == 'unix-pty' && '0' || '1' }}
           LC_ALL: en_US.UTF-8
-        run: pnpm test:e2e --interactive --skip-build --"$RECORDING_SUITE"
+        run: pnpm test:e2e --interactive --skip-build --"$STANDALONE_SUITE"
 
       - name: 桌面 E2E（Windows / macOS）
-        if: runner.os != 'Linux' && !inputs.chart_only && !inputs.firmware_only && inputs.recording_suite == '' && !(runner.os == 'Windows' && inputs.windows_reference_only) && !inputs.device_tls_only
+        if: runner.os != 'Linux' && !inputs.chart_only && !inputs.firmware_only && inputs.standalone_suite == '' && !(runner.os == 'Windows' && inputs.windows_reference_only) && !inputs.device_tls_only
         run: pnpm test:e2e --interactive --skip-build
 
       - name: 会话帧脚本编解码（Windows / macOS）
-        if: ${{ !cancelled() && steps.desktop-build.outcome == 'success' && runner.os != 'Linux' && !inputs.chart_only && !inputs.firmware_only && inputs.recording_suite == '' && !(runner.os == 'Windows' && inputs.windows_reference_only) && !inputs.device_tls_only }}
+        if: ${{ !cancelled() && steps.desktop-build.outcome == 'success' && runner.os != 'Linux' && !inputs.chart_only && !inputs.firmware_only && inputs.standalone_suite == '' && !(runner.os == 'Windows' && inputs.windows_reference_only) && !inputs.device_tls_only }}
         run: pnpm test:e2e --interactive --skip-build --script-codec
 
       - name: 准备桌面配对用无头 Chromium
-        if: inputs.chart_only || inputs.chart_with_desktop || (runner.os == 'Windows' && !inputs.windows_reference_only && !inputs.firmware_only && inputs.recording_suite == '' && !inputs.device_tls_only)
+        if: inputs.chart_only || inputs.chart_with_desktop || (runner.os == 'Windows' && !inputs.windows_reference_only && !inputs.firmware_only && inputs.standalone_suite == '' && !inputs.device_tls_only)
         shell: bash
         run: |
           test -s dist/index.html
@@ -269,27 +270,27 @@ jobs:
           fi
 
       - name: 桌面配对与浏览器接管（Windows）
-        if: runner.os == 'Windows' && !inputs.chart_only && !inputs.windows_reference_only && !inputs.firmware_only && inputs.recording_suite == '' && !inputs.device_tls_only
+        if: runner.os == 'Windows' && !inputs.chart_only && !inputs.windows_reference_only && !inputs.firmware_only && inputs.standalone_suite == '' && !inputs.device_tls_only
         run: pnpm test:e2e --interactive --skip-build --browser-takeover
 
       - name: 双 Host 串口共享与接管（Windows）
-        if: runner.os == 'Windows' && !inputs.chart_only && !inputs.windows_reference_only && !inputs.firmware_only && inputs.recording_suite == '' && !inputs.device_tls_only
+        if: runner.os == 'Windows' && !inputs.chart_only && !inputs.windows_reference_only && !inputs.firmware_only && inputs.standalone_suite == '' && !inputs.device_tls_only
         env:
           SWB_E2E_WINDOWS_NATIVE_PICKERS: ${{ inputs.native_file_dialogs && '1' || '0' }}
         run: pnpm test:e2e --interactive --skip-build --lan
 
       - name: 签名终端与文件选择夹具（Windows / macOS）
-        if: runner.os != 'Linux' && !inputs.chart_only && !inputs.firmware_only && inputs.recording_suite == '' && !(runner.os == 'Windows' && inputs.native_file_dialogs) && !inputs.device_tls_only
+        if: runner.os != 'Linux' && !inputs.chart_only && !inputs.firmware_only && inputs.standalone_suite == '' && !(runner.os == 'Windows' && inputs.native_file_dialogs) && !inputs.device_tls_only
         run: pnpm test:e2e --interactive --skip-build --terminal-automated
 
       - name: Windows 实际文件对话框与焦点
-        if: runner.os == 'Windows' && inputs.native_file_dialogs && !inputs.chart_only && !inputs.firmware_only && inputs.recording_suite == '' && !inputs.device_tls_only
+        if: runner.os == 'Windows' && inputs.native_file_dialogs && !inputs.chart_only && !inputs.firmware_only && inputs.standalone_suite == '' && !inputs.device_tls_only
         env:
           SWB_E2E_WINDOWS_NATIVE_PICKERS: "1"
         run: pnpm test:e2e --interactive --skip-build --terminal-automated
 
       - name: 签名图表实际窗口与系统保存（VIZ-13）
-        if: ${{ !inputs.firmware_only && inputs.recording_suite == '' && (inputs.chart_only || inputs.chart_with_desktop) && !inputs.device_tls_only }}
+        if: ${{ !inputs.firmware_only && inputs.standalone_suite == '' && (inputs.chart_only || inputs.chart_with_desktop) && !inputs.device_tls_only }}
         shell: bash
         env:
           SWB_E2E_WINDOWS_NATIVE_PICKERS: ${{ runner.os == 'Windows' && '1' || '0' }}
@@ -333,9 +334,12 @@ jobs:
           mkdir -p artifacts/e2e/crash
           sudo sysctl -w "kernel.core_pattern=$GITHUB_WORKSPACE/artifacts/e2e/crash/core.%p"
           ulimit -c unlimited
-          if [[ -n "$RECORDING_SUITE" ]]; then
-            export SWB_E2E_GTK_NATIVE_PICKERS=1 GDK_BACKEND=x11 GTK_USE_PORTAL=0 NO_AT_BRIDGE=0 GTK_MODULES=atk-bridge LANG=C.UTF-8
-            dbus-run-session -- xvfb-run -a sh -c 'openbox >/tmp/serial-workbench-openbox.log 2>&1 & exec pnpm test:e2e --interactive --skip-build --"$1"' sh "$RECORDING_SUITE"
+          if [[ -n "$STANDALONE_SUITE" ]]; then
+            export GDK_BACKEND=x11 LANG=C.UTF-8
+            if [[ "$STANDALONE_SUITE" != unix-pty ]]; then
+              export SWB_E2E_GTK_NATIVE_PICKERS=1 GTK_USE_PORTAL=0 NO_AT_BRIDGE=0 GTK_MODULES=atk-bridge
+            fi
+            dbus-run-session -- xvfb-run -a sh -c 'openbox >/tmp/serial-workbench-openbox.log 2>&1 & exec pnpm test:e2e --interactive --skip-build --"$1"' sh "$STANDALONE_SUITE"
           else
             export SWB_E2E_X11_GRAB_HELPER="$RUNNER_TEMP/serial-workbench-x11-grab"
             cc -std=c17 -Wall -Wextra -Werror e2e/x11-global-send-grab.c -lX11 -o "$SWB_E2E_X11_GRAB_HELPER"
@@ -480,7 +484,7 @@ jobs:
           NODE
 
       - name: 核对系统文件拖放收据
-        if: ${{ !inputs.chart_only && !inputs.windows_reference_only && !inputs.firmware_only && inputs.recording_suite == '' && !inputs.device_tls_only }}
+        if: ${{ !inputs.chart_only && !inputs.windows_reference_only && !inputs.firmware_only && inputs.standalone_suite == '' && !inputs.device_tls_only }}
         run: >-
           node -e 'const platform = {linux:"x11", win32:"windows", darwin:"macos"}[process.platform];
           const receipt = require("./artifacts/e2e/fresh/" + platform + "-file-drop-receipt.json");
@@ -506,8 +510,25 @@ jobs:
             const result=JSON.parse(fs.readFileSync(root+"/"+runs[0]+"/native-session-crash.json","utf8"));
             if(result.candidate!==process.env.GITHUB_SHA || result.rxHex!=="00FF52580D0A" || result.oldState!=="unknown" || result.oldChildren!=="0" || result.newDeviceEffects.length!==0) throw new Error("Missing native crash recovery evidence for this candidate");'
 
+      - name: 核对工作台 PTY 收发和释放收据
+        if: inputs.standalone_suite == 'unix-pty'
+        shell: bash
+        run: >-
+          node -e 'const { readdirSync, readFileSync } = require("node:fs");
+          const root = "artifacts/e2e";
+          const dirs = readdirSync(root).filter((name) => name.startsWith("unix-pty-"));
+          if (dirs.length !== 1) throw new Error("Expected one Unix PTY run");
+          const result = JSON.parse(readFileSync(`${root}/${dirs[0]}/native-unix-pty.json`, "utf8"));
+          if (result.candidate !== process.env.GITHUB_SHA || result.architecture !== process.arch ||
+            result.platform !== process.platform || !Array.isArray(result.paths) ||
+            result.paths.length !== 2 || new Set(result.paths).size !== 2 ||
+            !result.paths.every((path) => path.startsWith("/dev/")) || result.selectedIndex !== 1 ||
+            result.requestHex !== "5054592d425f3831" || result.replyHex !== "5054592d415f393732" ||
+            result.busyRejected !== true || result.released !== true)
+            throw new Error("Missing Unix PTY evidence for this candidate");'
+
       - name: 核对录制交互模拟收据
-        if: inputs.recording_suite == 'recorded-peer'
+        if: inputs.standalone_suite == 'recorded-peer'
         shell: bash
         run: >-
           node -e 'const { readdirSync, readFileSync } = require("node:fs");
@@ -521,7 +542,7 @@ jobs:
             throw new Error("Missing recorded-peer evidence for this candidate");'
 
       - name: 核对发送式回放收据
-        if: inputs.recording_suite == 'replay-transmit'
+        if: inputs.standalone_suite == 'replay-transmit'
         shell: bash
         run: >-
           node -e 'const { readdirSync, readFileSync } = require("node:fs");
@@ -539,7 +560,7 @@ jobs:
             throw new Error("Missing replay-transmit evidence for this candidate");'
 
       - name: 核对只读回放收据
-        if: inputs.recording_suite == 'replay-readonly'
+        if: inputs.standalone_suite == 'replay-readonly'
         shell: bash
         run: >-
           node -e 'const { readdirSync, readFileSync } = require("node:fs");
@@ -567,7 +588,7 @@ jobs:
           binary="$(node --input-type=module -e 'import { readE2EBuildReceipt } from "./e2e/build.mjs"; process.stdout.write(readE2EBuildReceipt(undefined, { firmwareFixture: process.env.FIRMWARE_FIXTURE === "true" }).executable);')"
           shopt -s nullglob
           found=0
-          for native_log in artifacts/e2e/*/native.log artifacts/e2e/signed-*/*-automated/native.log artifacts/e2e/signed-firmware-*/firmware/native.log artifacts/e2e/offline-fixture-*/offline-fixture/native.log artifacts/e2e/recorded-peer-*/recorded-peer/native.log artifacts/e2e/replay-transmit-*/replay-transmit/native.log artifacts/e2e/replay-readonly-*/replay-readonly/native.log artifacts/e2e/file-transfer-*/file-transfer/native.log; do
+          for native_log in artifacts/e2e/*/native.log artifacts/e2e/signed-*/*-automated/native.log artifacts/e2e/signed-firmware-*/firmware/native.log artifacts/e2e/offline-fixture-*/offline-fixture/native.log artifacts/e2e/unix-pty-*/unix-pty/native.log artifacts/e2e/recorded-peer-*/recorded-peer/native.log artifacts/e2e/replay-transmit-*/replay-transmit/native.log artifacts/e2e/replay-readonly-*/replay-readonly/native.log artifacts/e2e/file-transfer-*/file-transfer/native.log; do
             pid="$(sed -n 's/.*owned-process-exit .* pid=\([0-9][0-9]*\)$/\1/p' "$native_log" | tail -n 1)"
             [[ "$pid" =~ ^[0-9]+$ ]] || continue
             core="artifacts/e2e/crash/core.$pid"

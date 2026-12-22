@@ -36,12 +36,14 @@ const changes = new WeakMap<Refresh, PairChange>();
 export function VirtualSerialPairsPanel({
   generation,
   refreshOperation,
+  refreshDevices,
   platform,
   onChoose,
   beforeChoose,
 }: {
   generation: U64;
   refreshOperation: Refresh;
+  refreshDevices: () => Promise<void>;
   onChoose?: (pair: VirtualSerialPair, side: number) => boolean;
   beforeChoose?: () => Promise<boolean>;
   platform?: NodeRuntimePlatform;
@@ -182,7 +184,6 @@ export function VirtualSerialPairsPanel({
         throw new ContractValidationError();
       }
       if (intent.kind === "release") returnFocus.current = "create";
-      setNotice(intent.kind === "create" ? "created" : "released");
     } else {
       throw new HostRequestError({
         code: "INTERNAL",
@@ -190,7 +191,15 @@ export function VirtualSerialPairsPanel({
         retryable: false,
       });
     }
-    if (!(await load(signal))) returnFocus.current = "refresh";
+    // Host 已完成操作时，设备目录可能还没更新。枚举错误由 Host 展示，
+    // 不覆盖已确认的操作结果，也不保留已释放的路径。
+    const [updated] = await Promise.all([
+      load(signal),
+      refreshDevices().catch(() => undefined),
+    ]);
+    signal.throwIfAborted();
+    if (!updated) returnFocus.current = "refresh";
+    setNotice(intent.kind === "create" ? "created" : "released");
   }
 
   function change(intent: LocalVirtualPairChange) {

@@ -44,6 +44,7 @@ const running: Operation = {
   target: { kind: "host", id: "host", hostId: "host" },
 };
 const list = vi.mocked(hostListVirtualSerialPairs);
+const refreshDevices = vi.fn(async () => {});
 const copy = () => screen.findByRole("button", { name: /Copy ports for/ });
 const refresh = () =>
   screen.getByRole("button", { name: en["virtualPairs.refresh"] });
@@ -57,6 +58,7 @@ function panel(refreshOperation = query(), generation = "11") {
   list.mockResolvedValueOnce({ canCreatePty: true, pairs: [pair] });
   return render(
     <VirtualSerialPairsPanel
+      refreshDevices={refreshDevices}
       generation={generation}
       refreshOperation={refreshOperation}
     />,
@@ -110,6 +112,7 @@ it.each(["win32", "linux", undefined] as const)(
     list.mockResolvedValueOnce({ canCreatePty: false, pairs: [] });
     render(
       <VirtualSerialPairsPanel
+        refreshDevices={refreshDevices}
         generation="11"
         refreshOperation={vi.fn()}
         platform={platform}
@@ -148,6 +151,7 @@ it("cancels selection on a declined leave or a late pair response", async () => 
   list.mockResolvedValueOnce(directory);
   const view = render(
     <VirtualSerialPairsPanel
+      refreshDevices={refreshDevices}
       generation="11"
       refreshOperation={vi.fn()}
       onChoose={onChoose}
@@ -240,6 +244,7 @@ it("refreshes only the accepted create through query failure and a newer revisio
   list.mockResolvedValueOnce({ canCreatePty: true, pairs: [pair] });
   fireEvent.click(refresh());
   await screen.findByText(en["virtualPairs.created"]);
+  expect(refreshDevices).toHaveBeenCalledTimes(1);
   expect(check.mock.calls.map(([op]) => op.revision)).toEqual(["1", "1", "2"]);
   expect(await create()).toBeEnabled();
   expect(change).toHaveBeenCalledTimes(1);
@@ -345,7 +350,36 @@ it("rejects a successful release receipt for a different pair", async () => {
   await pending();
   fireEvent.click(refresh());
   await screen.findByRole("alert");
+  expect(refreshDevices).not.toHaveBeenCalled();
   expect(screen.queryByText(en["virtualPairs.released"])).toBeNull();
   expect(change).toHaveBeenCalledTimes(1);
   expect(list).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the release receipt and removes old paths if device enumeration fails", async () => {
+  panel();
+  list.mockResolvedValueOnce({ canCreatePty: true, pairs: [] });
+  refreshDevices.mockRejectedValueOnce({ code: "INTERNAL" });
+  change.mockResolvedValueOnce({
+    ...running,
+    actionId: "device.virtualPairRelease",
+    state: "succeeded",
+    result: {
+      kind: "virtual_serial_pair",
+      value: { ...pair, active: false },
+    },
+  });
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: en["virtualPairs.releaseNamed"].replace(
+        "{port}",
+        pair.endpoints[0],
+      ),
+    }),
+  );
+  await screen.findByText(en["virtualPairs.released"]);
+  expect(screen.queryByText(pair.endpoints[0])).toBeNull();
+  expect(refreshDevices).toHaveBeenCalledTimes(1);
+  expect(change).toHaveBeenCalledTimes(1);
+  expect(await create()).toHaveFocus();
 });

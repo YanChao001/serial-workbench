@@ -144,6 +144,7 @@ Linux 托管桌面首次运行保留运行器的 Ubuntu 镜像顺序，重跑时
 
 | 预检目标                                                                    | 复验范围与附加条件                                                                                                                                                 |
 | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `unix-pty`                                                                  | Linux x64 和两种 Mac 的[原生虚拟串口对](./acceptance/connections.md#虚拟串口对conn-11)。仅连接新建的 PTY，核对双向字节、占用与释放。                               |
 | `windows-virtual`                                                           | Windows x64 `--virtual-only` 验空串口目录、Virtual Echo、跨窗焦点、200% 缩放、重启恢复及居中。见 `windows-virtual-desktop`。不含签名、驱动和文件拖放。             |
 | `linux-terminal`                                                            | Ubuntu 22.04 上用无头 Chromium 验证 [Vim、htop、menuconfig 和独立回放](./acceptance/display.md#全屏与尺寸回放term-02)，不启动桌面矩阵。                            |
 | `linux-desktop`                                                             | Ubuntu 22.04 X11 与 Ubuntu 26.04 KDE Wayland v1/v2。                                                                                                               |

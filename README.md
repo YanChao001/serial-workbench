@@ -33,6 +33,8 @@ pnpm app:dev
 
 TX 表示发送，RX 表示收到的数据。虚拟设备会把数据原样送回。真实设备是否回复取决于它的协议。[常见问题](./docs/development.md#收发与录制排障) · [更多收发操作](./docs/development.md#接收与发送)
 
+要接入另一个串口程序，Linux 和 macOS 可在「设备 → 虚拟串口」[创建串口对](./docs/development.md#虚拟串口对)，两个程序各开一端。用完先关闭两端，再点「释放」。
+
 ## 构建与维护
 
 - 用 `pnpm app:build` 构建安装包，Windows 免安装包用 `pnpm app:portable`。免安装包仍需 WebView2，设置保存在当前用户目录。产物与签名见[构建与发布](./docs/development.md#构建与发布)。

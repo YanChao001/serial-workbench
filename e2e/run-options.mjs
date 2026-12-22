@@ -17,6 +17,7 @@ export function parseE2EOptions(args) {
     "chart-automated": ["chart-automated"],
     firmware: ["firmware"],
     "offline-fixture": ["offline-fixture"],
+    "unix-pty": ["unix-pty"],
     "recorded-peer": ["recorded-peer"],
     "replay-transmit": ["replay-transmit"],
     "replay-readonly": ["replay-readonly"],
@@ -48,7 +49,7 @@ export function parseE2EOptions(args) {
     )
   )
     throw new Error(
-      "Usage: pnpm test:e2e --interactive [--skip-build] [--with-node-runtime] [--virtual-only | --terminal-manual | --terminal-automated | --chart-automated | --browser-takeover | --wayland-global-send | --firmware | --offline-fixture | --recorded-peer | --replay-transmit | --replay-readonly | --session-crash | --script-codec | --file-transfer | --device-tls | --marketplace | --send-preprocess | --protocol-learning | --device-files | --lan].",
+      "Usage: pnpm test:e2e --interactive [--skip-build] [--with-node-runtime] [--virtual-only | --terminal-manual | --terminal-automated | --chart-automated | --browser-takeover | --wayland-global-send | --firmware | --offline-fixture | --unix-pty | --recorded-peer | --replay-transmit | --replay-readonly | --session-crash | --script-codec | --file-transfer | --device-tls | --marketplace | --send-preprocess | --protocol-learning | --device-files | --lan].",
     );
   if (!args.includes("--interactive"))
     throw new Error(
@@ -65,6 +66,7 @@ export function parseE2EOptions(args) {
           /^(terminal|chart)-/.test(mode) ||
           mode === "firmware" ||
           mode === "offline-fixture" ||
+          mode === "unix-pty" ||
           mode === "recorded-peer" ||
           mode === "replay-transmit" ||
           mode === "replay-readonly" ||

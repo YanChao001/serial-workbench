@@ -18,6 +18,65 @@ const job = (name, source = ci) => {
 
 // These assertions lock repository policy; actionlint and an actual manual run
 // validate GitHub syntax, runner availability and the commands themselves.
+test("Unix PTY preflight runs without pickers, recording fixtures or signed references", () => {
+  const preflight = job("native-preflight");
+  assert.match(
+    preflight,
+    /standalone_suite: .*contains\(fromJSON\('\["unix-pty",/,
+  );
+  assert.match(
+    native,
+    /unix-pty\) \[\[ "\$RUNNER_OS" == Linux \|\| "\$RUNNER_OS" == macOS \]\]/,
+  );
+  assert.match(
+    native,
+    /封存 Linux 或 macOS 验收录制\n +if: .*inputs\.standalone_suite != 'unix-pty'/,
+  );
+  assert.match(
+    native,
+    /编译 macOS 系统选择器助手.*\n +if: .*inputs\.standalone_suite != 'unix-pty'/,
+  );
+  assert.match(
+    native,
+    /SWB_E2E_MACOS_NATIVE_PICKERS: .*inputs\.standalone_suite == 'unix-pty' && '0' \|\| '1'/,
+  );
+  assert.match(
+    native,
+    /if \[\[ "\$STANDALONE_SUITE" != unix-pty \]\]; then\n +export SWB_E2E_GTK_NATIVE_PICKERS=1/,
+  );
+  assert.match(
+    native,
+    /准备桌面验收用签名参考包\n +if: .*inputs\.standalone_suite == ''/,
+  );
+  assert.ok(
+    native.includes(
+      'pnpm test:e2e --interactive --skip-build --"$STANDALONE_SUITE"',
+    ),
+  );
+  assert.ok(
+    native.includes(
+      'pnpm test:e2e --interactive --skip-build --"$1"\' sh "$STANDALONE_SUITE"',
+    ),
+  );
+  const receipt = native
+    .split("核对工作台 PTY 收发和释放收据")[1]
+    ?.split("\n      - name:")[0];
+  assert.ok(receipt);
+  for (const token of [
+    "inputs.standalone_suite == 'unix-pty'",
+    "native-unix-pty.json",
+    "result.candidate !== process.env.GITHUB_SHA",
+    "result.architecture !== process.arch",
+    "result.platform !== process.platform",
+    "result.selectedIndex !== 1",
+    "result.requestHex",
+    "result.replyHex",
+    "result.busyRejected !== true",
+    "result.released !== true",
+  ])
+    assert.ok(receipt.includes(token), token);
+});
+
 test("Windows virtual desktop uses an isolated build and reports its own result", () => {
   const windows = job("windows-virtual-preflight");
   assert.ok(
@@ -344,7 +403,7 @@ test("device-files milestone binds the four signed Host and native desktop runs"
   );
   assert.match(
     job("native-preflight"),
-    /device_files: \$\{\{ inputs\.device_files_e2e \}\}/,
+    /device_files: \$\{\{ inputs\.device_files_e2e && inputs\.native_preflight_target != 'unix-pty' \}\}/,
   );
   assert.match(native, /run_market_desktop --device-files/);
   assert.match(
@@ -526,7 +585,7 @@ test("both native matrices cover all four targets without scope or tree reuse", 
     if (name === "desktop-e2e") {
       assert.match(
         runner,
-        /bash scripts\/ci-linux-deps\.sh \$\{\{ inputs\.device_tls && 'native-wss' \|\| \(inputs\.recording_suite != '' \|\| inputs\.marketplace \|\| inputs\.file_transfer \|\| inputs\.device_files \|\| inputs\.chart_only \|\| inputs\.chart_with_desktop \|\| inputs\.firmware_only\) && 'native-fixture' \|\| 'native' \}\}/,
+        /bash scripts\/ci-linux-deps\.sh \$\{\{ inputs\.device_tls && 'native-wss' \|\| \(inputs\.standalone_suite != '' \|\| inputs\.marketplace \|\| inputs\.file_transfer \|\| inputs\.device_files \|\| inputs\.chart_only \|\| inputs\.chart_with_desktop \|\| inputs\.firmware_only\) && 'native-fixture' \|\| 'native' \}\}/,
       );
     } else {
       assert.match(runner, /bash scripts\/ci-linux-deps\.sh rust/);
@@ -667,6 +726,11 @@ test("preflight shares the full native runner and retains successful source rece
     "windows-offline-fixture": ["x86_64-pc-windows-msvc"],
     "linux-offline-fixture": ["x86_64-unknown-linux-gnu"],
     "macos-offline-fixture": ["aarch64-apple-darwin", "x86_64-apple-darwin"],
+    "unix-pty": [
+      "x86_64-unknown-linux-gnu",
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin",
+    ],
     "recorded-peer": allTargets,
     "replay-transmit": allTargets,
     "replay-readonly": allTargets,
@@ -708,11 +772,11 @@ test("preflight shares the full native runner and retains successful source rece
   );
   assert.match(
     native,
-    /if: runner\.os != 'Linux' && !inputs\.chart_only && !inputs\.firmware_only && inputs\.recording_suite == '' && !\(runner\.os == 'Windows' && inputs\.native_file_dialogs\) && !inputs\.device_tls_only\n\s+run: pnpm test:e2e --interactive --skip-build --terminal-automated/,
+    /if: runner\.os != 'Linux' && !inputs\.chart_only && !inputs\.firmware_only && inputs\.standalone_suite == '' && !\(runner\.os == 'Windows' && inputs\.native_file_dialogs\) && !inputs\.device_tls_only\n\s+run: pnpm test:e2e --interactive --skip-build --terminal-automated/,
   );
   assert.match(
     native,
-    /if: runner\.os == 'Windows' && inputs\.native_file_dialogs && !inputs\.chart_only && !inputs\.firmware_only && inputs\.recording_suite == '' && !inputs\.device_tls_only\n\s+env:\n\s+SWB_E2E_WINDOWS_NATIVE_PICKERS: "1"\n\s+run: pnpm test:e2e --interactive --skip-build --terminal-automated/,
+    /if: runner\.os == 'Windows' && inputs\.native_file_dialogs && !inputs\.chart_only && !inputs\.firmware_only && inputs\.standalone_suite == '' && !inputs\.device_tls_only\n\s+env:\n\s+SWB_E2E_WINDOWS_NATIVE_PICKERS: "1"\n\s+run: pnpm test:e2e --interactive --skip-build --terminal-automated/,
   );
   const firmwareTargets = preflight.match(
     /firmware_only: \$\{\{ contains\(fromJSON\('([^']+)'\), inputs\.native_preflight_target\) \}\}/,
@@ -755,7 +819,7 @@ test("preflight shares the full native runner and retains successful source rece
   );
   assert.match(
     native,
-    /if: \$\{\{ !inputs\.chart_only && !inputs\.windows_reference_only && !inputs\.firmware_only && inputs\.recording_suite == '' && !inputs\.device_tls_only \}\}\n\s+run: >-\n[\s\S]+?-file-drop-receipt\.json/,
+    /if: \$\{\{ !inputs\.chart_only && !inputs\.windows_reference_only && !inputs\.firmware_only && inputs\.standalone_suite == '' && !inputs\.device_tls_only \}\}\n\s+run: >-\n[\s\S]+?-file-drop-receipt\.json/,
   );
   const triggers = native.split(/^on:\s*$/m)[1]?.split(/^\S/m)[0];
   assert.deepEqual(
@@ -766,7 +830,7 @@ test("preflight shares the full native runner and retains successful source rece
   assert.match(native, /保留原生收据、截图与测试日志\n {8}if: always\(\)/);
   assert.match(
     native,
-    /if: runner\.os != 'Linux' && !inputs\.chart_only && !inputs\.firmware_only && inputs\.recording_suite == '' && !\(runner\.os == 'Windows' && inputs\.windows_reference_only\) && !inputs\.device_tls_only\n\s+run: pnpm test:e2e --interactive --skip-build$/m,
+    /if: runner\.os != 'Linux' && !inputs\.chart_only && !inputs\.firmware_only && inputs\.standalone_suite == '' && !\(runner\.os == 'Windows' && inputs\.windows_reference_only\) && !inputs\.device_tls_only\n\s+run: pnpm test:e2e --interactive --skip-build$/m,
   );
   assert.match(
     preflight,
@@ -774,11 +838,11 @@ test("preflight shares the full native runner and retains successful source rece
   );
   assert.match(
     preflight,
-    /chart_only: \$\{\{ inputs\.native_preflight_chart && inputs\.native_preflight_target != 'linux-desktop' && inputs\.native_preflight_target != 'file-drop' \}\}/,
+    /chart_only: \$\{\{ inputs\.native_preflight_chart && inputs\.native_preflight_target != 'linux-desktop' && inputs\.native_preflight_target != 'file-drop' && inputs\.native_preflight_target != 'unix-pty' \}\}/,
   );
   assert.match(
     native,
-    /if: \$\{\{ !cancelled\(\) && steps\.desktop-build\.outcome == 'success' && runner\.os != 'Linux' && !inputs\.chart_only && !inputs\.firmware_only && inputs\.recording_suite == '' && !\(runner\.os == 'Windows' && inputs\.windows_reference_only\) && !inputs\.device_tls_only \}\}\n\s+run: pnpm test:e2e --interactive --skip-build --script-codec$/m,
+    /if: \$\{\{ !cancelled\(\) && steps\.desktop-build\.outcome == 'success' && runner\.os != 'Linux' && !inputs\.chart_only && !inputs\.firmware_only && inputs\.standalone_suite == '' && !\(runner\.os == 'Windows' && inputs\.windows_reference_only\) && !inputs\.device_tls_only \}\}\n\s+run: pnpm test:e2e --interactive --skip-build --script-codec$/m,
   );
   assert.match(
     native,

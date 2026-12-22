@@ -27,7 +27,7 @@ export function rawRxBytes({ events }) {
   );
 }
 
-export function checkGlobalSendRaw(page, bytes) {
+export function checkGlobalSendRaw(page, bytes, expectedRx = bytes) {
   const tx = page.events.filter(({ kind }) => kind === "tx");
   const intents = page.events.filter(({ kind }) => kind === "tx_intent");
   assert.equal(tx.length, 1, "One confirmed send must produce one TX");
@@ -36,7 +36,7 @@ export function checkGlobalSendRaw(page, bytes) {
   assert.equal(tx[0].payload.outcome, "accepted");
   assert.deepEqual(tx[0].payload.unknownRanges, []);
   assert.deepEqual(Buffer.from(tx[0].payload.bytesBase64, "base64"), bytes);
-  assert.deepEqual(rawRxBytes(page), bytes);
+  assert.deepEqual(rawRxBytes(page), expectedRx);
 }
 
 export async function globalSendRawReader() {
@@ -44,7 +44,11 @@ export async function globalSendRawReader() {
   return read;
 }
 
-export async function virtualEchoRawProbe() {
+export function virtualEchoRawProbe() {
+  return deviceRawProbe("virtual:echo");
+}
+
+export async function deviceRawProbe(deviceId) {
   const { attachment, generation } = await nativeValue("host_attachment");
   const scopes = await hostQuery("state.scopes", "host");
   assert.equal(scopes.kind, "scopes");
@@ -58,13 +62,10 @@ export async function virtualEchoRawProbe() {
       {},
     );
     assert.equal(result.kind, "session");
-    if (
-      result.value.deviceId === "virtual:echo" &&
-      result.value.state === "open"
-    )
+    if (result.value.deviceId === deviceId && result.value.state === "open")
       open.push({ target, session: result.value });
   }
-  assert.equal(open.length, 1, "Expected one open Virtual Echo session");
+  assert.equal(open.length, 1, "Expected one open session for " + deviceId);
   const [{ target: scope, session }] = open;
   const target = {
     ...scope,

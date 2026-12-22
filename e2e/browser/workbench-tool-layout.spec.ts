@@ -177,6 +177,11 @@ for (const { width, language, theme, words } of [
         .click();
       return bounds;
     }
+    // 创建回执可先于设备目录事件抵达，第二端要等实际枚举才能选用。
+    await page.evaluate(
+      (first) => window.workbenchFixture.publishDeviceDirectory([first]),
+      endpointDevice(0),
+    );
     const selector = workbench.locator(".workbench-device-select");
     await selector.press("Enter");
     await page
@@ -213,6 +218,12 @@ for (const { width, language, theme, words } of [
       dialog.getByText(pair.endpoints[0], { exact: true }),
     ).toBeVisible();
     await expect(create).toBeDisabled();
+    await page.evaluate(
+      (devices) => {
+        window.workbenchFixture.nextDeviceRefresh = devices;
+      },
+      [secondDevice, endpointDevice(0)],
+    );
     await refresh.press("Enter");
     expect(await changes()).toBe(1);
     for (const endpoint of pair.endpoints)
