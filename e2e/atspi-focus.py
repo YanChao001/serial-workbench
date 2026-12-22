@@ -95,8 +95,13 @@ def main(pid, key, expected, message):
         except RuntimeError:
             print(f"{key} focused objects: {observed}", file=sys.stderr)
             log.seek(offset)
-            lines = [line for line in log.read().splitlines() if b"SPEECH OUTPUT:" in line]
-            for line in lines[-8:]:
+            # 只保留隔离桌面本次按键的事件和读数，区分焦点、值变化及键盘回显。
+            markers = (b"SPEECH OUTPUT:",)
+            if expected == "Frame cursor":
+                markers += (b"AXValue:", b"OBJECT EVENT", b"accessible-value", b"KEYBOARD EVENT:",
+                            b"GENERATING SPEECH", b"object:property-change:", b"object:state-changed:focused")
+            lines = [line for line in log.read().splitlines() if any(m in line for m in markers)]
+            for line in lines[-48:]:
                 print(line.decode("utf-8", "replace")[:180], file=sys.stderr)
             raise
     if xdo("getactivewindow") != owner:

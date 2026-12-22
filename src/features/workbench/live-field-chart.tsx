@@ -12,7 +12,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { ChartWindowInput } from "./chart-window-input";
 import type { HostConnection } from "@/lib/host-client";
 import { nativeErrorCode } from "@/lib/native-error";
-import { useChartSlider } from "./use-chart-slider";
 import { useSessionAnnouncement } from "./use-session-announcement";
 import { useI18n } from "@/providers/i18n";
 import { fieldChartNumbers, fieldAxis } from "./field-chart-scale";
@@ -91,6 +90,7 @@ export function LiveFieldChart({
     ended: boolean;
     oldest: number;
   } | null>(null);
+  const slider = useRef<HTMLInputElement>(null);
   const revealButton = useRef<HTMLButtonElement>(null);
   const selectionVersion = useRef(0);
   const expired = useRef<HTMLSpanElement>(null);
@@ -111,7 +111,6 @@ export function LiveFieldChart({
 
   const preview = snapshot?.preview;
   const frame = preview?.sample;
-  const slider = useChartSlider(frame?.index);
   const latest = preview
     ? Math.max(preview.oldest, preview.total - liveChartWindow)
     : 0;
@@ -627,6 +626,7 @@ export function LiveFieldChart({
               type="range"
               min={preview.start}
               max={preview.end - 1}
+              value={frame.index}
               disabled={!running}
               aria-valuetext={cursorText()}
               onFocus={() => {

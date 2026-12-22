@@ -1,4 +1,3 @@
-import { useChartSlider } from "./use-chart-slider";
 import { useSessionAnnouncement } from "./use-session-announcement";
 import { useId, useState } from "react";
 import { useI18n } from "@/providers/i18n";
@@ -15,7 +14,6 @@ export function ChartFrameCursor(props: FrameCursorProps) {
   const { t } = useI18n();
   const { min, max, value, readout, onSelect } = props;
   const cursorId = useId();
-  const slider = useChartSlider(value);
   const [focused, setFocused] = useState(false);
   const locked = props.mode === "field" && props.locked;
   // 键盘移动时由滑块报读完整数值。通过图形或翻页选择时由下方文本报读。
@@ -30,7 +28,7 @@ export function ChartFrameCursor(props: FrameCursorProps) {
           type="range"
           min={min}
           max={max}
-          ref={slider}
+          value={value}
           disabled={locked}
           aria-valuetext={readout}
           onFocus={() => setFocused(true)}
