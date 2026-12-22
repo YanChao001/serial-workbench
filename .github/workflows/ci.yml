@@ -1269,6 +1269,19 @@ jobs:
       - name: 验证空系统端口目录、跨窗焦点与重启恢复
         if: runner.os == 'Windows'
         run: pnpm test:e2e --interactive --skip-build --virtual-only
+      - name: 核对 Windows 托盘和再次启动恢复同一窗口
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          node -e '
+            const assert = require("node:assert/strict");
+            const r = require("./artifacts/e2e/fresh/tray-restore.json");
+            assert.equal(r.candidate, process.env.GITHUB_SHA);
+            assert.match(r.icon.name, /^serial[ -]workbench$/i);
+            assert.ok(r.relaunch.pid > 0 && r.relaunch.handle > 0);
+            assert.equal(r.relaunch.writes, 0);
+            assert.deepEqual(r.tray, r.relaunch);
+          '
       - name: 核对 Linux 虚拟桌面的 Orca 朗读、通知恢复和拼音输入
         if: runner.os == 'Linux'
         env:

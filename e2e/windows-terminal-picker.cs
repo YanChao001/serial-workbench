@@ -126,6 +126,29 @@ internal static class TerminalPickerWindow
                 DriveAnsi(pid, args[1]);
                 return 0;
             }
+            if (args.Length == 3 && (args[1] == "TrayClick" || args[1] == "TrayForeground"))
+            {
+                long handle;
+                if (Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") != "github-hosted" ||
+                    Environment.GetEnvironmentVariable("STARTER_E2E_PHASE") != "fresh" ||
+                    Environment.GetEnvironmentVariable("STARTER_E2E_VIRTUAL_ONLY") != "1" ||
+                    Environment.GetEnvironmentVariable("STARTER_E2E_APP_PID") != args[0] ||
+                    !uint.TryParse(args[0], out pid) || pid == 0 ||
+                    !long.TryParse(args[2], out handle) || handle <= 0 || !BelongsTo(new IntPtr(handle), pid))
+                    throw new ArgumentException("Expected the owned virtual workbench.");
+                var window = new IntPtr(handle);
+                if (args[1] == "TrayClick")
+                {
+                    if (IsWindowVisible(window)) throw new InvalidOperationException("Main window is visible.");
+                    ClickTrayIcon();
+                }
+                else
+                {
+                    RequireForeground(pid, window);
+                    WriteReceipt(new { pid, handle });
+                }
+                return 0;
+            }
             if (args.Length >= 3 && args[1].StartsWith("Zoom", StringComparison.Ordinal))
             {
                 long handle;
@@ -297,13 +320,80 @@ internal static class TerminalPickerWindow
         WriteReceipt(new { owner = pid, action });
     }
 
-    private static void DriveZoom(uint pid, IntPtr window, string[] args)
+    private static AutomationElement ShellWindow(string name)
+    {
+        return AutomationElement.RootElement.FindFirst(TreeScope.Children,
+            new PropertyCondition(AutomationElement.ClassNameProperty, name));
+    }
+
+    private static AutomationElement TrayButton(AutomationElement area, string name)
+    {
+        if (area == null) return null;
+        return area.FindFirst(TreeScope.Descendants, new AndCondition(
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
+            new PropertyCondition(AutomationElement.NameProperty, name, PropertyConditionFlags.IgnoreCase),
+            new PropertyCondition(AutomationElement.IsOffscreenProperty, false)));
+    }
+
+    private static void ClickTrayButton(AutomationElement button)
+    {
+        System.Windows.Point point;
+        if (!button.Current.IsEnabled || !button.TryGetClickablePoint(out point))
+            throw new InvalidOperationException("The tray button is not clickable.");
+        Cursor.Position = new Point((int)point.X, (int)point.Y);
+        if (!button.Equals(AutomationElement.FromPoint(point)))
+            throw new InvalidOperationException("The tray button is obscured.");
+        var clicks = new[] {
+            new Input { Data = new InputData { Mouse = new MouseInput { Flags = 2 } } },
+            new Input { Data = new InputData { Mouse = new MouseInput { Flags = 4 } } },
+        };
+        if (SendInput(2, clicks, Marshal.SizeOf(typeof(Input))) != 2)
+            throw new InvalidOperationException("Windows did not accept the tray click.");
+    }
+
+    private static void ClickTrayIcon()
+    {
+        SetProcessDPIAware();
+        var bar = ShellWindow("Shell_TrayWnd");
+        if (bar == null) throw new InvalidOperationException("Explorer taskbar unavailable.");
+        var area = bar.FindFirst(TreeScope.Descendants,
+            new PropertyCondition(AutomationElement.ClassNameProperty, "TrayNotifyWnd")) ?? bar;
+        bool expanded = false;
+        var wait = Stopwatch.StartNew();
+        while (wait.Elapsed.TotalSeconds < 6)
+        {
+            var panel = expanded ? ShellWindow("NotifyIconOverflowWindow") : area;
+            var icon = TrayButton(panel, "Serial Workbench") ?? TrayButton(panel, "serial-workbench");
+            if (icon != null)
+            {
+                var name = icon.Current.Name;
+                ClickTrayButton(icon);
+                WriteReceipt(new { name, expanded });
+                return;
+            }
+            var more = expanded ? null : TrayButton(area, "Show hidden icons");
+            if (more != null)
+            {
+                ClickTrayButton(more);
+                expanded = true;
+            }
+            Thread.Sleep(100);
+        }
+        throw new InvalidOperationException("Workbench icon unavailable, expanded=" + expanded);
+    }
+
+    private static void RequireForeground(uint pid, IntPtr window)
     {
         var observation = Stopwatch.StartNew();
         while (GetForegroundWindow() != window && observation.Elapsed.TotalSeconds < 8)
             Thread.Sleep(50);
         if (!BelongsTo(window, pid) || GetForegroundWindow() != window)
             throw new InvalidOperationException("The expected application window is not in the foreground.");
+    }
+
+    private static void DriveZoom(uint pid, IntPtr window, string[] args)
+    {
+        RequireForeground(pid, window);
 
         if (args[1] == "ZoomCapture" && args.Length == 4 && Path.IsPathRooted(args[3]))
         {

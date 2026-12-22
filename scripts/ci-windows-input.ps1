@@ -1,11 +1,12 @@
 $ErrorActionPreference = 'Stop'
 $picker = Join-Path $env:RUNNER_TEMP 'serial-workbench-terminal-picker.exe'
 Write-Output 'Compiling the native file dialog helper'
-Add-Type -AssemblyName 'UIAutomationClient','UIAutomationTypes'
+Add-Type -AssemblyName 'UIAutomationClient','UIAutomationTypes','WindowsBase'
 $references = @(
   'System.Web.Extensions.dll'
   'System.Drawing.dll'
   'System.Windows.Forms.dll'
+  [System.Windows.Point].Assembly.Location
   [System.Windows.Automation.AutomationElement].Assembly.Location
   [System.Windows.Automation.ControlType].Assembly.Location
 )

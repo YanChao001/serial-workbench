@@ -19,6 +19,7 @@ import { observeShortcutEscape } from "../shortcut-escape.mjs";
 import { withGlobalSendPeer } from "../global-send-peer.mjs";
 import { fileDropChecks } from "./file-drop.mjs";
 import { checkPairingRevision } from "./desktop-pairing.mjs";
+import { driveWindowsView, windowsZoomProbe } from "../windows-view.mjs";
 import { checkWorkbenchZoom } from "./workbench-zoom.mjs";
 import { checkSessionDrag } from "./session-drag.mjs";
 import {
@@ -640,6 +641,77 @@ export async function checkTrayHiddenGlobalSend(receipt, press) {
   }
 }
 
+async function checkWindowsTrayRestore() {
+  const directory = join("artifacts", "e2e", "fresh");
+  const { currentWindowsZoom } = windowsZoomProbe(
+    join(directory, "native.log"),
+  );
+  const { handle } = await currentWindowsZoom("main");
+  const main = await browser.getWindowHandle();
+  const target = { label: "main" };
+  const visible = () => nativeValue("plugin:window|is_visible", target);
+  const { runInBackground } = await nativeValue("get_desktop_status");
+  const { session, read } = await virtualEchoRawProbe();
+  const draft = await sendDraft().getValue();
+  assert.equal(draft, "ORIGINAL UNSENT");
+  const receipt = { candidate: process.env.GITHUB_SHA };
+  const drive = async (action) =>
+    JSON.parse((await driveWindowsView(action, handle)).stdout);
+
+  async function restore(activate) {
+    assert.equal(await visible(), true);
+    await nativeValue("plugin:window|close", target);
+    await browser.waitUntil(async () => !(await visible()));
+    await activate();
+    // 只观察应用自行恢复，不切换窗口或代为请求焦点。
+    await browser.waitUntil(visible, {
+      timeoutMsg: "Main window stayed hidden",
+    });
+    const foreground = await drive("TrayForeground");
+    assert.equal(foreground.pid, Number(process.env.STARTER_E2E_APP_PID));
+    assert.equal(String(foreground.handle), handle);
+    await browser.waitUntil(documentFocused);
+    assert.deepEqual(await browser.getWindowHandles(), [main]);
+    assert.equal(
+      await byText("*[@role='tab']", "Original view").getAttribute(
+        "aria-selected",
+      ),
+      "true",
+    );
+    assert.equal(await sendDraft().getValue(), draft);
+    const { session: current } = await virtualEchoRawProbe();
+    assert.equal(current.sessionId, session.sessionId);
+    assert.equal(current.sessionEpoch, session.sessionEpoch);
+    const writes = (await read()).events.filter(
+      ({ kind }) => kind === "tx" || kind === "tx_intent",
+    );
+    assert.deepEqual(writes, []);
+    return { ...foreground, writes: writes.length };
+  }
+
+  try {
+    assert.equal((await setRunInBackground(true)).trayAvailable, true);
+    receipt.relaunch = await restore(() =>
+      execute(process.env.STARTER_E2E_BINARY, [], {
+        windowsHide: true,
+        timeout: 7000,
+        maxBuffer: 64 * 1024,
+      }),
+    );
+    receipt.tray = await restore(async () => {
+      receipt.icon = await drive("TrayClick");
+      assert.match(receipt.icon.name, /^serial[ -]workbench$/i);
+    });
+  } finally {
+    writeFileSync(
+      join(directory, "tray-restore.json"),
+      JSON.stringify(receipt, null, 2),
+    );
+    if (!(await visible())) await nativeValue("plugin:window|show", target);
+    await setRunInBackground(runInBackground);
+  }
+}
+
 export function workbenchChecks() {
   it("guides the first port refresh on the local OS without opening a session", async () => {
     await openDeepLink("/");
@@ -926,6 +998,10 @@ export function workbenchChecks() {
     process.env.GITHUB_ACTIONS === "true" &&
     process.env.RUNNER_ENVIRONMENT === "github-hosted"
   ) {
+    it(
+      "restores the hidden Virtual Echo session by relaunch and by tray click without sending",
+      checkWindowsTrayRestore,
+    );
     it(
       "keeps devices, receive search and the unsent draft accessible at 200% WebView2 zoom",
       checkWorkbenchZoom,
