@@ -76,6 +76,8 @@
 
 [候选 `c149b811` 四目标原生预检](https://github.com/YanChao001/serial-workbench/actions/runs/50532374895)的四份 `fresh/window-placement-size-presets.json` 均确认紧凑档为 960 × 640，重置后位置不变。Windows x64 恢复为 1008 × 720，Linux x64（X11，2 倍缩放）为 1120 × 740，macOS Apple Silicon 为 1024 × 684，macOS Intel 为 1120 × 740。此项只覆盖各自单屏环境。
 
+**从托盘找回主窗口。** 在副屏最大化或全屏时，选择「将主窗口移回主屏」。核对主窗口退出特殊状态并在主屏工作区居中，次窗口不动。主屏较小时允许临时缩小，移回大屏后应恢复偏好尺寸。系统未提供有效主屏时按现有可用工作区定位。用 `window_geometry::tests` 模拟负坐标副屏与 125% 主屏，单屏原生证据见[托盘验收](#通知与托盘ux-07)。多屏断接另验。
+
 将标准窗口部分移出屏幕左侧，切到紧凑档。按目标外框和所在屏幕的缩放计算，至少有一块有效屏幕能容纳 128 × 24 逻辑像素的标题栏拖动区时保留位置，否则移回工作区。用 `window_geometry::tests` 核对缩小后消失、125% 左屏的 160 与 159 物理像素边界、混合缩放跨屏和无效屏幕。实机再验能否拖回。
 
 拔掉副屏时，若系统暂时返回空工作区列表，保留原任务，下一轮重新读取，无需再移动或聚焦窗口。最小化、最大化或全屏时拔屏，恢复普通窗口后应先完整移回剩余工作区，后续仍允许用户将窗口部分拖出。`window_geometry::tests` 模拟两种时序，原生复验还要核对双窗各自的尺寸偏好和会话草稿。
@@ -104,20 +106,21 @@
 
 **Linux 通知服务。** [候选 `5993ac8e`](https://github.com/YanChao001/serial-workbench/actions/runs/51015334976) 已通过 Linux x64 [`rule-sqlite` 专项](../testing.md#持续集成)。复验查 `artifacts/runtime-preflight/rule-sqlite/linux-notification.log`。用私有 D-Bus 会话和无窗口测试运行时调用[桌面通知构造与点击解析](../../src-tauri/src/desktop.rs)。[受控通知服务](../../src-tauri/src/desktop/linux_notification.rs)应收到三条同文案通知，均带默认动作和 `message-new-instant` 音效名。按相反顺序点击两条规则通知，应返回对应窗口、实例和请求 ID。未知编号、关闭后的点击和无规则标识的提醒不得定位任务。此项不检查实际显示、发声或窗口恢复。
 
-**Windows 原生窗口。** [候选 `abe8e3f2`](https://github.com/YanChao001/serial-workbench/actions/runs/51131226119) 在托管桌面用 Virtual Echo 保留一份未发送草稿。启用后台运行，两次关窗隐藏，分别通过再次启动应用和点击通知区域的测试版图标唤回主窗口。[测试助手](../../e2e/windows-terminal-picker.cs)按测试版产品名定位图标并确认点击位置。[工作台用例](../../e2e/specs/workbench.mjs)核对原进程和前台窗口句柄、页面焦点、唯一窗口、原标签、会话 ID 和代次、草稿，以及零发送意图和写入。
+**Windows 原生窗口。** [候选 `0d7cdf35`](https://github.com/YanChao001/serial-workbench/actions/runs/51172488490) 在托管桌面用 Virtual Echo 保留一份未发送草稿。启用后台运行，两次关窗隐藏，分别通过再次启动应用和点击通知区域的测试版图标唤回主窗口。[测试助手](../../e2e/windows-terminal-picker.cs)按测试版产品名定位图标并确认点击位置。[工作台用例](../../e2e/specs/workbench.mjs)核对原进程和前台窗口句柄、页面焦点、唯一窗口、原标签、会话 ID 和代次、草稿，以及零发送意图和写入。
 
-复验查 `windows-virtual-desktop` 的 `fresh/tray-restore.json`。本次图标直接可见，折叠区、通知横幅及点击跳转另验。
+复验查 `windows-virtual-desktop` 的 `fresh/tray-restore.json`。本次图标直接可见。折叠区、菜单移回主屏、通知横幅及点击跳转另验。
 
 **macOS 应用重开。** 候选 `ab5b7c1d` 在 [Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/51136047205/job/157919093888) 和 [Intel](https://github.com/YanChao001/serial-workbench/actions/runs/51136047205/job/157919094621) 均通过。启用后台运行，保留 Virtual Echo 草稿。[助手](../../e2e/macos-reopen.swift)核对测试进程和程序路径，分别在主窗口可见、关窗隐藏后发送系统重开事件。[用例](../../e2e/specs/macos-restore.spec.mjs)确认只有原主窗口，恢复后页面获得焦点，会话 ID、代次和草稿不变，零发送意图、零写入。
 
 复验选 `macos-virtual`。两份 `build.json` 均须为 `virtualOnly=true`，`native.log` 中的 `Reopen visible` 依次为 `true` 和 `false`。按架构核对 `restore.json` 的候选和窗口记录。实际点击 Dock、菜单栏和通知另验，次窗口可见时检查主窗口不抢焦点。
 
-**Linux 原生窗口。** [候选 `a7cb0264`](https://github.com/YanChao001/serial-workbench/actions/runs/51124853810) 在隔离 X11 桌面运行[双会话测试](../../e2e/specs/notification-return.mjs)。TCP 对端先送入 IDLE 行，切回保留草稿的 Virtual Echo。两次关窗后分别检查以下入口。
+**Linux 原生窗口。** [候选 `0d7cdf35`](https://github.com/YanChao001/serial-workbench/actions/runs/51172384332) 在隔离 X11 单屏运行[双会话测试](../../e2e/specs/notification-return.mjs)。TCP 对端送入 IDLE 行，切回保留草稿的 Virtual Echo，把主窗口移到工作区角落。每次关窗后依次验证一个入口。
 
-1. **托盘菜单。** [私有 D-Bus 服务](../../e2e/linux-notifications.py)按工作台进程 ID 筛选注册，读取主窗口、次窗口和退出菜单项。激活可用的「显示主窗口」，确认工作台回到前台，原标签和未发送草稿保留，没有弹窗。
-2. **通知点击。** 再次隐藏后送入 ALARM 行。检查正文、默认动作和音效名，激活唯一一条通知。核对前台焦点、原任务和 RX 范围 `[5, 11)`。Esc 返回规则所属标签，切回原会话草稿仍在。
+1. **显示主窗口。** [私有 D-Bus 服务](../../e2e/linux-notifications.py)按进程 ID 找到托盘菜单。激活后核对前台焦点、原位置、原标签和草稿，无弹窗。
+2. **将主窗口移回主屏。** 此次在 1280 × 1024 工作区从 (30, 30) 移到中心位置 (80, 142)。外框保持 1120 × 740，会话和草稿保留，无弹窗。
+3. **通知点击。** 再次隐藏后送入 ALARM 行。检查正文、默认动作和音效名，激活唯一一条通知。核对前台焦点、原任务和 RX 范围 `[5, 11)`。Esc 返回规则所属标签，切回原会话草稿仍在。
 
-复验查 `linux-virtual-desktop` 中的 `notification.json`。共接收 11 字节，两会话均无发送意图或写入，对端收到 0 字节。真实桌面的图标可见性、系统权限、横幅和声音另验。
+复验查 `linux-virtual-desktop` 中的 `tray-placement.json` 和 `notification.json`。共接收 11 字节，两会话均无发送意图或写入，对端收到 0 字节。真实桌面的图标可见性、系统权限、横幅和声音另验。
 
 **跨会话查找提醒。** 在 A 会话武装托盘提醒，转到 B 输入草稿。A 标签应保留连接状态和铃铛。分别模拟 A 在后台命中、首次读取结果失败。检查 A 标签的图标、悬停说明和无障碍描述，B 不显示 A 的入口，焦点与草稿不变。按方向键返回 A，从接收工具栏回看或重查。核对只发起一次通知请求，无重复武装、取消或发送。静音后等待标记消失，换代后不显示旧结果。用 `rule-trigger.spec.ts` 的双会话用例复验。
 

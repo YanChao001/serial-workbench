@@ -58,7 +58,7 @@ class TrayWatcher(dbus.service.Object):
             print(json.dumps("registered"), flush=True)
         self.item = (sender, path)
 
-    def show_main(self):
+    def select(self, label):
         sender, path = self.item
         bus = dbus.SessionBus()
         props = dbus.Interface(bus.get_object(sender, path), dbus.PROPERTIES_IFACE)
@@ -66,13 +66,13 @@ class TrayWatcher(dbus.service.Object):
         menu = dbus.Interface(bus.get_object(sender, menu_path), "com.canonical.dbusmenu")
         _, (_, _, items) = menu.GetLayout(0, 1, ["label", "enabled", "visible"])
         labels = [str(fields.get("label", "")) for _, fields, _ in items]
-        if labels != ["Show main window", "Open secondary window", "Quit"]:
+        if labels != ["Show main window", "Move main window to primary display", "Open secondary window", "Quit"]:
             raise RuntimeError(f"Unexpected tray menu {labels!r}")
-        item, fields, _ = items[0]
+        item, fields, _ = items[labels.index(label)]
         if not fields.get("enabled", True) or not fields.get("visible", True):
-            raise RuntimeError("Show main window is unavailable")
+            raise RuntimeError(f"{label} is unavailable")
         menu.Event(item, "clicked", dbus.Int32(0), dbus.UInt32(0))
-        print(json.dumps(labels[0]), flush=True)
+        print(json.dumps(label), flush=True)
 
 
 def main():
@@ -94,8 +94,8 @@ def main():
 
     def command(stream, condition):
         message = stream.readline()
-        if message == "show\n":
-            watcher.show_main()
+        if message in ("show\n", "recover\n"):
+            watcher.select("Show main window" if message == "show\n" else "Move main window to primary display")
             return True
         if message == "activate\n" and peer.deliveries == 1 and not peer.actions:
             peer.ActionInvoked(1, "default")
