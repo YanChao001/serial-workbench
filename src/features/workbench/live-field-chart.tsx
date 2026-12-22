@@ -77,6 +77,7 @@ export function LiveFieldChart({
   const [running, setRunning] = useState(false);
   const alarm = useLiveFieldAlarm(fields, running, channels, live);
   const [following, setFollowing] = useState(true);
+  const [cursorFocused, setCursorFocused] = useState(false);
   const [snapshot, setSnapshot] = useState<{
     preview: LiveChartPreview;
     version: number;
@@ -90,6 +91,7 @@ export function LiveFieldChart({
     oldest: number;
   } | null>(null);
   const slider = useRef<HTMLInputElement>(null);
+  const expired = useRef<HTMLSpanElement>(null);
   const focusFrom = useRef<HTMLButtonElement | null>(null);
   const view = useRef<LiveChartView>({ version: 0 });
   const [viewChanges] = useState(() => new EventTarget());
@@ -119,7 +121,7 @@ export function LiveFieldChart({
   function cursorText() {
     if (!preview || !frame) return;
     const label = t("workbench.fieldChart.frame", { value: frame.index + 1 });
-    if (following) return label;
+    if (following && !cursorFocused) return label;
     const values = preview.traces.map((trace, index) => {
       const value = frame.values[index]!;
       if (!Number.isFinite(value))
@@ -130,11 +132,19 @@ export function LiveFieldChart({
     return [label, ...values].join(" · ");
   }
 
-  function show(start?: number, cursor?: number, trigger?: HTMLButtonElement) {
+  function requestView(
+    start?: number,
+    cursor?: number,
+    trigger?: HTMLButtonElement,
+  ) {
     focusFrom.current = trigger ?? null;
-    setFollowing(start === undefined);
     view.current = { start, cursor, version: view.current.version + 1 };
     viewChanges.dispatchEvent(new Event("change"));
+  }
+
+  function show(start?: number, cursor?: number, trigger?: HTMLButtonElement) {
+    setFollowing(start === undefined);
+    requestView(start, cursor, trigger);
   }
 
   function stop(reason: "manual" | "collapse") {
@@ -227,10 +237,16 @@ export function LiveFieldChart({
           if (signal.aborted || view.current.version !== version) return;
           run.oldest = next.oldest;
           const requestedStart = view.current.start;
+          const cursorExpired =
+            view.current.cursor !== undefined &&
+            view.current.cursor < next.oldest &&
+            document.activeElement === slider.current;
           const trigger = focusFrom.current;
           focusFrom.current = null;
           // 读取器已限频。直接提交当前 Worker 预览，减少等待常规调度的时间。
           flushSync(() => {
+            // 过期后保留暂停和提示，避免失焦恢复跟随时移除焦点目标。
+            if (cursorExpired) setFollowing(false);
             setSnapshot({
               preview: next,
               version,
@@ -239,6 +255,7 @@ export function LiveFieldChart({
                 requestedStart !== undefined && requestedStart < next.oldest,
             });
           });
+          if (cursorExpired) expired.current?.focus();
           // Only the requested frame may take focus, while the user is still on its alarm.
           if (
             trigger &&
@@ -443,7 +460,12 @@ export function LiveFieldChart({
               </span>
             )}
             {snapshot?.windowExpired && (
-              <span className="text-muted-foreground" aria-live={live}>
+              <span
+                ref={expired}
+                tabIndex={-1}
+                className="text-muted-foreground"
+                aria-live={live}
+              >
                 {t("workbench.fieldChart.liveWindowExpired")}
               </span>
             )}
@@ -595,6 +617,16 @@ export function LiveFieldChart({
               value={frame.index}
               disabled={!running}
               aria-valuetext={cursorText()}
+              onFocus={() => {
+                setCursorFocused(true);
+                // 暂时固定焦点读数，只有主动移动游标才改变跟随设置。
+                if (following || (view.current.cursor ?? -1) < preview.oldest)
+                  requestView(preview.start, frame.index);
+              }}
+              onBlur={() => {
+                setCursorFocused(false);
+                if (following) requestView();
+              }}
               onChange={(event) =>
                 show(preview.start, event.currentTarget.valueAsNumber)
               }

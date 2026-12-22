@@ -5,6 +5,7 @@ import {
   render,
   screen,
 } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { en } from "@/i18n/en";
 import type { HostConnection } from "@/lib/host-client";
@@ -85,7 +86,7 @@ function openChart() {
   return { event, reveal };
 }
 
-it("invalidates a pending reveal only when the paused frame expires", () => {
+function startChart() {
   vi.mocked(readLiveChart).mockImplementationOnce(
     (_connection, _target, _first, _input, signal) =>
       new Promise<void>((resolve) => {
@@ -99,8 +100,7 @@ it("invalidates a pending reveal only when the paused frame expires", () => {
   const chart = createLiveChart(input);
   chart.push([event]);
   // 在预览交接处模拟淘汰，只保留两个可定位的原始字节。
-  function preview(oldest: number) {
-    const current = view();
+  function preview(oldest = 0, current = view()) {
     const next = chart.preview({
       ...current,
       cursor:
@@ -110,7 +110,22 @@ it("invalidates a pending reveal only when the paused frame expires", () => {
     });
     act(() => publish({ ...next, oldest, start: oldest }, current.version));
   }
-  preview(0);
+  preview();
+  function append() {
+    chart.push([
+      {
+        ...event,
+        eventSeq: "2",
+        time: { ...event.time, sourceMonoNs: "2" },
+        payload: { byteStart: "2", byteEnd: "4", bytesBase64: "AwQ=" },
+      },
+    ]);
+  }
+  return { chart, view, reveal, preview, append };
+}
+
+it("invalidates a pending reveal only when the paused frame expires", () => {
+  const { chart, view, reveal, preview } = startChart();
   const reading = () => screen.getByLabelText("value", { selector: "output" });
   expect(reading()).toHaveTextContent("2");
   fireEvent.change(screen.getByRole("slider"), { target: { value: "0" } });
@@ -186,4 +201,56 @@ it("keeps the last valid alarms exportable on a source boundary but clears them 
       expect(screen.getByText(en["workbench.alarm.stopped"])).toBeVisible();
     }
   }
+});
+
+it("holds the focused reading across new samples and resumes only without a selection", () => {
+  const { view, preview, append } = startChart();
+  const cursor = screen.getByRole("slider");
+  const beforeFocus = view();
+  act(() => cursor.focus());
+  const held = view();
+  append();
+  preview(0, beforeFocus);
+  preview();
+  expect(screen.getByText("4 retained / 4 sampled")).toHaveAttribute(
+    "aria-live",
+    "off",
+  );
+  expect(cursor).toHaveFocus();
+  expect(cursor).toHaveValue("1");
+  expect(cursor).toHaveAttribute("aria-valuetext", "Frame 2 · value 2");
+  act(() => cursor.blur());
+  preview();
+  preview(0, held);
+  expect(cursor).toHaveValue("3");
+  expect(cursor).toHaveAttribute("aria-valuetext", "Frame 4");
+  act(() => cursor.focus());
+  fireEvent.change(cursor, { target: { value: "2" } });
+  act(() => cursor.blur());
+  preview();
+  expect(cursor).toHaveAttribute("aria-valuetext", "Frame 3 · value 3");
+  expect(screen.getByText(en["workbench.fieldChart.liveResume"])).toBeEnabled();
+});
+
+it("moves focus to the expiration notice once and lets Tab return to a retained point", async () => {
+  const user = userEvent.setup();
+  const { preview, append } = startChart();
+  const cursor = screen.getByRole("slider");
+  act(() => cursor.focus());
+  append();
+  preview(1);
+  expect(cursor).toHaveFocus();
+  preview(2);
+  const warning = screen.getByText(
+    en["workbench.fieldChart.liveWindowExpired"],
+  );
+  expect(warning).toHaveFocus();
+  expect(screen.getByText(en["workbench.fieldChart.liveResume"])).toBeEnabled();
+  preview(3);
+  expect(warning).toHaveFocus();
+  expect(cursor).toHaveAttribute("aria-valuetext", "Frame 4 · value 4");
+  await user.tab();
+  preview(3);
+  expect(cursor).toHaveFocus();
+  expect(warning).not.toBeInTheDocument();
 });

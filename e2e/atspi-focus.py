@@ -5,20 +5,22 @@ import json
 import os
 import re
 import sys
+import time
 
 from linux_atspi import Atspi, GLib, children, descendants, wait_for, with_state, xdo
 
 
-def speech_after_key(log, offset, expected):
+def speech_since(log, offset):
     # 诊断日志还包含对象名、事件和候选语句，只接受读屏器最终交给语音层的文本。
     log.seek(offset)
     for line in log.read().splitlines():
         match = re.match(rb"^\d\d:\d\d:\d\d\.\d+ - SPEECH OUTPUT: '(.*?)' ", line)
         if match:
-            speech = match[1].decode("utf-8")
-            if expected in speech:
-                return speech
-    return None
+            yield match[1].decode("utf-8")
+
+
+def speech_after_key(log, offset, expected):
+    return next((s for s in speech_since(log, offset) if expected in s), None)
 
 
 def main(pid, key, expected, message):
@@ -32,7 +34,10 @@ def main(pid, key, expected, message):
         or not os.environ.get("DISPLAY")
         or not os.environ.get("DBUS_SESSION_BUS_ADDRESS")
         or int(pid) <= 0
-        or key not in ("F4", "shift+F6", "ctrl+shift+f", "F6", "bracketleft", "Escape")
+        or key not in (
+            "F4", "shift+F6", "ctrl+shift+f", "F6", "bracketleft", "Escape",
+            "Tab", "Home", "End", "Left", "Right", "observe",
+        )
     ):
         raise RuntimeError("Expected a hosted virtual X11 desktop and a workbench shortcut")
 
@@ -61,13 +66,31 @@ def main(pid, key, expected, message):
         raise RuntimeError("The workbench does not own the active window")
     with open(os.environ["SWB_E2E_ORCA_LOG"], "rb") as log:
         offset = log.seek(0, os.SEEK_END)
-        xdo("key", "--clearmodifiers", key)
+        if key == "observe":
+            if not 0 <= int(message) < offset:
+                raise RuntimeError("Missing Orca activity during chart sampling")
+            offset = int(message)
+        else:
+            xdo("key", "--clearmodifiers", key)
         try:
             result = wait_for(f"AT-SPI focus on {expected!r}", focused)
-            result["speech"] = wait_for(
-                f"Orca to speak {message!r}",
-                lambda: speech_after_key(log, offset, message),
-            )
+            if key != "observe":
+                result["speech"] = wait_for(
+                    f"Orca to speak {message!r}",
+                    lambda: speech_after_key(log, offset, message),
+                )
+            if expected == "Frame cursor":
+                # 等候可能迟到的第二次朗读，也检查采样期间是否抢读。
+                time.sleep(0.65)
+                spoken = list(speech_since(log, offset))
+                if key == "observe":
+                    result["utterances"] = len(spoken)
+                    if spoken:
+                        raise RuntimeError("Sampling interrupted the focused chart cursor")
+                else:
+                    result["readings"] = sum(s.count("Frame ") for s in spoken if "sample" in s)
+                    if result["readings"] != 1:
+                        raise RuntimeError("Expected one spoken chart reading")
         except RuntimeError:
             print(f"{key} focused objects: {observed}", file=sys.stderr)
             log.seek(offset)

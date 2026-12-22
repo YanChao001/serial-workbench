@@ -10,6 +10,7 @@ import { language, navigate, ready } from "../helpers.mjs";
 import { focusMainWindow, hostQuery } from "../settings.mjs";
 import { checkPinyin } from "./linux-pinyin.mjs";
 import { checkNotificationReturn } from "./notification-return.mjs";
+import { chartSpeech } from "./atspi-chart.mjs";
 import { click } from "./reference-plugin.mjs";
 import { openVirtual } from "./workbench.mjs";
 
@@ -40,7 +41,7 @@ async function drive(key, name, message = name) {
   );
   const control = JSON.parse(stdout);
   assert.equal(control.name, name);
-  assert.ok(control.speech.includes(message));
+  if (key !== "observe") assert.ok(control.speech.includes(message));
   return control;
 }
 
@@ -141,6 +142,17 @@ describe("Linux native accessibility", () => {
       ({ kind }) => kind === "tx_intent" || kind === "tx",
     ).length;
     assert.equal(writes, 0);
+    await language("en");
+    await navigate("/");
+    await click($("button[aria-label='Close session']"));
+    await $("button[aria-label='Open virtual:echo']").waitForEnabled();
+    const tcp = devices.value.devices.filter(
+      (device) =>
+        device.driver === "swb.builtin.tcp" &&
+        device.systemName === "swb.builtin.tcp.transport",
+    );
+    assert.equal(tcp.length, 1);
+    const chart = await chartSpeech(tcp[0].deviceId, drive);
     writeFileSync(
       join(process.env.STARTER_E2E_ATSPI_DIR, "atspi-focus.json"),
       JSON.stringify(
@@ -150,6 +162,7 @@ describe("Linux native accessibility", () => {
           zhControls,
           errors,
           zhErrors,
+          chart,
           writes,
         },
         null,

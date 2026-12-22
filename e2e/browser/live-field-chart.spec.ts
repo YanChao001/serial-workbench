@@ -418,6 +418,14 @@ test("live field chart rolls two million-point channels under an independent Raw
   const left = count - 4096;
   const firstVoltage = left % 32768;
   const number = new Intl.NumberFormat("en-US");
+  await cursor.click({ position: { x: 1, y: 5 } });
+  await expect(cursor).toHaveValue(String(left));
+  await cursor.press("Tab");
+  await expect(cursor).toHaveValue(String(left));
+  await chart
+    .getByRole("button", { name: "Resume chart follow", exact: true })
+    .click();
+  await expect(cursor).toHaveValue(String(count - 1));
   await chart
     .getByRole("img", { name: "Live trace for voltage" })
     .click({ position: { x: 2, y: 32 } });
@@ -606,6 +614,10 @@ test("live field chart rolls two million-point channels under an independent Raw
       });
       window.dispatchEvent(new Event(active ? "focus" : "blur"));
     }, focused);
+  const releaseAlarm = (available: number) =>
+    page.evaluate((count) => {
+      Reflect.get(window, "liveChartRaw").release(count);
+    }, available);
   async function restartFromHistory(direction: "high" | "low") {
     await expect
       .poll(() =>
@@ -728,6 +740,20 @@ test("live field chart rolls two million-point channels under an independent Raw
       .click();
     await expect(cursor).toBeEnabled();
     await expect(previewTone).toHaveCount(0);
+    if (direction === "high") {
+      await expect(cursor).toHaveValue("6000");
+      await cursor.focus();
+      const held = "Frame 6001 · voltage 6,000 V · current 26,767 mA";
+      await expect(cursor).toHaveAttribute("aria-valuetext", held);
+      await expect(alarms).toHaveCount(0);
+      await releaseAlarm(3);
+      await expect(countText).toHaveText("6,003 retained / 6,003 sampled");
+      await expect(cursor).toBeFocused();
+      await expect(cursor).toHaveValue("6000");
+      await expect(cursor).toHaveAttribute("aria-valuetext", held);
+      await cursor.press("Tab");
+      await expect(cursor).toHaveValue("6002");
+    }
     await chart
       .getByRole("button", { name: "Pause chart follow", exact: true })
       .click();
@@ -736,20 +762,13 @@ test("live field chart rolls two million-point channels under an independent Raw
     await cursor.press("Home");
     await expect(cursor).toHaveValue("0");
   }
+  const alarms = alarmRegion.getByRole("listitem");
   await restartFromHistory("high");
   await expect(expired).toHaveCount(0);
-  const alarms = alarmRegion.getByRole("listitem");
   const exportAlarms = chart.getByRole("button", {
     name: "Export alarm events",
     exact: true,
   });
-  const releaseAlarm = (available: number) =>
-    page.evaluate((count) => {
-      Reflect.get(window, "liveChartRaw").release(count);
-    }, available);
-  await expect(alarms).toHaveCount(0);
-  await releaseAlarm(3);
-  await expect(countText).toHaveText("6,003 retained / 6,003 sampled");
   await expect(alarms).toHaveCount(0);
   await expect(cursor).toBeFocused();
   const tone = [

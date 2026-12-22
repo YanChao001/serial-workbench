@@ -1290,7 +1290,18 @@ jobs:
               Array.isArray(controls) && controls.length === 4 &&
               controls.every(({ speech, name }) => heard(speech, name)) &&
               heard(errors?.message, message) && heard(errors?.returned, returned);
-            if (receipt.candidate !== process.env.GITHUB_SHA || receipt.writes !== 0 ||
+            const { chart } = receipt;
+            const samples = [41, 53, 71, 82, 95];
+            const moves = [["Tab", 3], ["Home", 1], ["Right", 2], ["End", 5], ["Left", 4]];
+            const chartVerified = chart?.whileReceiving === 0 && chart.writes === 0 &&
+              JSON.stringify(chart.rx) === JSON.stringify(samples) &&
+              Array.isArray(chart.moves) && chart.moves.length === moves.length &&
+              moves.every(([key, frame], i) => {
+                const actual = chart.moves[i];
+                return actual?.key === key && actual.role === "slider" && actual.readings === 1 &&
+                  heard(actual.speech, "Frame " + frame + " · sample " + samples[frame - 1] + " V");
+              });
+            if (receipt.candidate !== process.env.GITHUB_SHA || receipt.writes !== 0 || !chartVerified ||
                 !verified(receipt.controls, receipt.errors, "Invalid expression", "Search bytes") ||
                 !verified(receipt.zhControls, receipt.zhErrors, "表达式无效", "查找字节"))
               throw new Error("Missing Orca speech evidence for this candidate");
