@@ -129,6 +129,55 @@ test("Windows and Linux virtual desktops share an isolated build and report thei
   );
 });
 
+test("Windows virtual desktop checks the same native window after relaunch and tray activation", (t) => {
+  const step = job("virtual-desktop-preflight")
+    .split("      - name: ")
+    .find((part) => part.includes("tray-restore.json"));
+  assert.ok(step?.includes("if: runner.os == 'Windows'"));
+  const code = step.match(/node -e '([^']+)'/)?.[1];
+  assert.ok(code);
+  const parent = resolve(root, ".cache", "ci-workflow");
+  mkdirSync(parent, { recursive: true });
+  const cwd = mkdtempSync(join(parent, "tray-"));
+  t.after(() => removeProjectPath(root, relative(root, cwd)));
+  const dir = join(cwd, "artifacts/e2e/fresh");
+  mkdirSync(dir, { recursive: true });
+  const candidate = "a".repeat(40);
+  const config = read("src-tauri/tauri.e2e.conf.json");
+  mkdirSync(join(cwd, "src-tauri"));
+  writeFileSync(join(cwd, "src-tauri/tauri.e2e.conf.json"), config);
+  const original = { pid: 14, handle: 28, writes: 0 };
+  function check(changes) {
+    const receipt = {
+      candidate,
+      icon: { name: JSON.parse(config).productName },
+      relaunch: original,
+      tray: original,
+      ...changes,
+    };
+    writeFileSync(join(dir, "tray-restore.json"), JSON.stringify(receipt));
+    return spawnSync(process.execPath, ["-e", code], {
+      cwd,
+      encoding: "utf8",
+      env: { ...process.env, GITHUB_SHA: candidate },
+      windowsHide: true,
+    });
+  }
+  const valid = check({});
+  assert.equal(valid.status, 0, valid.stderr);
+  for (const changes of [
+    { candidate: "wrong" },
+    {
+      icon: { name: JSON.parse(read("src-tauri/tauri.conf.json")).productName },
+    },
+    { tray: undefined },
+    { tray: { ...original, handle: 29 } },
+    { tray: { ...original, pid: 15 } },
+    { tray: { ...original, writes: 1 }, relaunch: { ...original, writes: 1 } },
+  ])
+    assert.notEqual(check(changes).status, 0);
+});
+
 test("Linux virtual desktop checks Orca speech, notification recovery and explicit sends after Pinyin input", (t) => {
   const desktop = job("virtual-desktop-preflight");
   assert.match(

@@ -94,6 +94,10 @@
 
 **Linux 通知服务。** [候选 `5993ac8e`](https://github.com/YanChao001/serial-workbench/actions/runs/51015334976) 已通过 Linux x64 [`rule-sqlite` 专项](../testing.md#持续集成)。复验查 `artifacts/runtime-preflight/rule-sqlite/linux-notification.log`。用私有 D-Bus 会话和无窗口测试运行时调用[桌面通知构造与点击解析](../../src-tauri/src/desktop.rs)。[受控通知服务](../../src-tauri/src/desktop/linux_notification.rs)应收到三条同文案通知，均带默认动作和 `message-new-instant` 音效名。按相反顺序点击两条规则通知，应返回对应窗口、实例和请求 ID。未知编号、关闭后的点击和无规则标识的提醒不得定位任务。此项不检查实际显示、发声或窗口恢复。
 
+**Windows 原生窗口。** [候选 `abe8e3f2`](https://github.com/YanChao001/serial-workbench/actions/runs/51131226119) 在托管桌面用 Virtual Echo 保留一份未发送草稿。启用后台运行，两次关窗隐藏，分别通过再次启动应用和点击通知区域的测试版图标唤回主窗口。[测试助手](../../e2e/windows-terminal-picker.cs)按测试版产品名定位图标并确认点击位置。[工作台用例](../../e2e/specs/workbench.mjs)核对原进程和前台窗口句柄、页面焦点、唯一窗口、原标签、会话 ID 和代次、草稿，以及零发送意图和写入。
+
+复验查 `windows-virtual-desktop` 的 `fresh/tray-restore.json`。本次图标直接可见，折叠区、通知横幅及点击跳转另验。
+
 **Linux 原生窗口。** [候选 `a7cb0264`](https://github.com/YanChao001/serial-workbench/actions/runs/51124853810) 在隔离 X11 桌面运行[双会话测试](../../e2e/specs/notification-return.mjs)。TCP 对端先送入 IDLE 行，切回保留草稿的 Virtual Echo。两次关窗后分别检查以下入口。
 
 1. **托盘菜单。** [私有 D-Bus 服务](../../e2e/linux-notifications.py)按工作台进程 ID 筛选注册，读取主窗口、次窗口和退出菜单项。激活可用的「显示主窗口」，确认工作台回到前台，原标签和未发送草稿保留，没有弹窗。
