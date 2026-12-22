@@ -43,6 +43,8 @@ async function reopen(hasVisibleWindows) {
 }
 
 async function checkFocus(restored, draft, read) {
+  // 切换语言时按稳定选择器找草稿，控件名称由系统焦点收据逐项核对。
+  const draftField = () => $("textarea.workbench-draft");
   const receipt = { controls: {} };
   const persist = () =>
     writeFileSync(
@@ -54,7 +56,7 @@ async function checkFocus(restored, draft, read) {
       if (locale === "zh-CN") {
         await language(locale);
         await navigate("/");
-        await sendDraft().waitForDisplayed();
+        await draftField().waitForDisplayed();
       }
       await focusMainWindow();
       const controls = (receipt.controls[locale] = []);
@@ -71,12 +73,12 @@ async function checkFocus(restored, draft, read) {
         );
         assert.ok(await control.isFocused(), action);
       }
-      assert.equal(await sendDraft().getValue(), draft);
+      assert.equal(await draftField().getValue(), draft);
     }
   } finally {
     await language("en");
     await navigate("/");
-    await sendDraft().waitForDisplayed();
+    await draftField().waitForDisplayed();
   }
   const { session } = await virtualEchoRawProbe();
   assert.deepEqual(await browser.getWindowHandles(), [restored.main]);
@@ -87,7 +89,7 @@ async function checkFocus(restored, draft, read) {
     main: await browser.getWindowHandle(),
     sessionId: session.sessionId,
     sessionEpoch: session.sessionEpoch,
-    draftPreserved: (await sendDraft().getValue()) === draft,
+    draftPreserved: (await draftField().getValue()) === draft,
     writes: (await read()).events.filter(
       ({ kind }) => kind === "tx" || kind === "tx_intent",
     ).length,
