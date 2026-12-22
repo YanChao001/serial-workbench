@@ -254,6 +254,14 @@ test("held pane keys stay reserved without taking focus a second time", async ({
   await draft.press("F4");
   const select = page.locator(".workbench-device-select");
   await expect(select).toBeFocused();
+  await expect(select).toHaveAttribute("aria-keyshortcuts", "F4");
+  await expect(page.getByRole("log", { name: "Receive" })).toHaveAttribute(
+    "aria-keyshortcuts",
+    "Shift+F6",
+  );
+  await expect(
+    page.getByRole("region", { name: "Receive", exact: true }),
+  ).not.toHaveAttribute("aria-keyshortcuts");
   const consumed = await select.evaluate((target) => {
     const event = new KeyboardEvent("keydown", {
       key: "F6",
@@ -410,6 +418,15 @@ test("pane shortcuts leave live ANSI safely and may be rebound without interferi
   await page.locator(".xterm-helper-textarea").focus();
   const receive = page.getByRole("region", { name: "Receive", exact: true });
   const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  await expect(receive).toHaveAttribute("aria-keyshortcuts", "Shift+F6");
+  await expect(receive.locator('[role="log"]')).not.toHaveAttribute(
+    "aria-keyshortcuts",
+  );
+  await expect(page.locator(".xterm-helper-textarea")).not.toHaveAttribute(
+    "aria-keyshortcuts",
+    /Shift\+F6/,
+  );
+  await expect(draft).toHaveAttribute("aria-keyshortcuts", /\bF6\b/);
   await page.keyboard.press("Shift+F6");
   await expect(receive).toBeFocused();
   await page.keyboard.press("F6");
@@ -438,7 +455,15 @@ test("pane shortcuts leave live ANSI safely and may be rebound without interferi
   await expect(capture).toBeHidden();
   await page.keyboard.press("Escape");
   await expect(draft).toBeFocused();
+  await expect(draft).toHaveAttribute("aria-keyshortcuts", /\bF7\b/);
+  await expect(draft).not.toHaveAttribute("aria-keyshortcuts", /\bF6\b/);
+  await expect(draft).toHaveAttribute(
+    "aria-keyshortcuts",
+    /(Control|Meta)\+Enter/,
+  );
   await page.keyboard.press("Shift+F6");
+  await expect(receive).toBeFocused();
+  await page.keyboard.press("F6");
   await expect(receive).toBeFocused();
   await page.keyboard.press("F7");
   await expect(draft).toBeFocused();

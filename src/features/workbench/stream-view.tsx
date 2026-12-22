@@ -50,6 +50,7 @@ import { copyText } from "@/lib/clipboard";
 import { Button } from "@/components/ui/button";
 import { WindowReadingFrost } from "@/components/window-background";
 import { DEFAULT_ANSI_SCROLLBACK_LINES } from "@/lib/client-settings";
+import { CommandsContext } from "@/providers/commands-context";
 import { SettingsContext } from "@/providers/settings-context";
 import { NotificationDetails } from "@/components/notification-content";
 import { TextEncodingSelect } from "./text-encoding-select";
@@ -69,6 +70,7 @@ import {
   isInitialShortcutPress,
   isImeKey,
 } from "@/commands/shortcuts";
+import { paneShortcut } from "@/commands/view-navigation";
 import { searchEnterStep } from "@/commands/guard-action-enter";
 import { useByteSearchCommand } from "./use-byte-search-command";
 import { WorkbenchIconButton } from "./workbench-icon-button";
@@ -468,6 +470,11 @@ export function StreamView({
   const showMapped =
     receiveRules !== undefined && receiveRules !== unmappedRules && !error;
   const showAnsi = ansiSelected && !showMapped;
+  const commands = useContext(CommandsContext);
+  // 只有当前工作台的主接收区响应定位键。历史及回放视图也会挂载 StreamView。
+  const receiveShortcut = onRevealSearch
+    ? paneShortcut(commands?.commands, "receive")
+    : undefined;
   const [displayOpen, setDisplayOpen] = useState(false);
   const displayTrigger = useRef<HTMLButtonElement>(null);
   const openingHighlights = useRef(false);
@@ -2168,6 +2175,7 @@ export function StreamView({
       aria-label={labels.terminal}
       className="workbench-stream"
       data-panel-id="terminal"
+      aria-keyshortcuts={showAnsi ? receiveShortcut : undefined}
       tabIndex={showAnsi ? -1 : undefined}
     >
       <div
@@ -3001,6 +3009,7 @@ export function StreamView({
           <div
             hidden={showAnsi}
             role="log"
+            aria-keyshortcuts={showAnsi ? undefined : receiveShortcut}
             aria-label={labels.terminal}
             aria-description={
               !showMapped ? labels.receiveNavigation : undefined
