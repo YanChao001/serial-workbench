@@ -2767,6 +2767,10 @@ export const zhCN = {
   "workbench.uart.pending.inspect": "正在读取采样通道…",
   "workbench.uart.pending.decode": "正在解码 UART…",
   "workbench.uart.timeline": "原始采样时间轴",
+  "workbench.uart.beforeFile":
+    "持续收数时，可先保留最多 64 条会话事件用于校时。",
+  "workbench.uart.held": "已保留 {count} 条校时事件 · {clock}",
+  "workbench.uart.clearSnapshot": "清除快照",
   "workbench.uart.snapshot": "提取会话事件",
   "workbench.uart.manual": "手动填写",
   "workbench.uart.noPair":
