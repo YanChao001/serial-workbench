@@ -197,6 +197,12 @@ test("Linux virtual desktop checks Orca speech, notification recovery and explic
   };
   const notification = {
     candidate,
+    tray: {
+      menu: "Show main window",
+      focused: true,
+      sameSession: true,
+      draftPreserved: true,
+    },
     hidden: true,
     restored: true,
     focused: true,
@@ -294,6 +300,11 @@ test("Linux virtual desktop checks Orca speech, notification recovery and explic
     );
   for (const changes of [
     { candidate: "wrong" },
+    { tray: undefined },
+    { tray: { ...notification.tray, menu: "Open secondary window" } },
+    { tray: { ...notification.tray, focused: false } },
+    { tray: { ...notification.tray, sameSession: false } },
+    { tray: { ...notification.tray, draftPreserved: false } },
     { hidden: false },
     { restored: false },
     { focused: false },

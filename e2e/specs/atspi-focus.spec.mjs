@@ -180,7 +180,7 @@ describe("Linux native accessibility", () => {
   });
 
   it(
-    "restores the hidden rule session on notification activation and keeps the other draft",
+    "restores the original draft via the tray, then opens the rule session from its notification",
     checkNotificationReturn,
   );
 
