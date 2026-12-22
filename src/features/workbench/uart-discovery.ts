@@ -1,17 +1,23 @@
 import type { ActionSpec, DeviceDescriptor } from "@serial-workbench/contracts";
 import { isRecord } from "@/lib/settings-model";
 import manifest from "../../../packages/plugin-sdk/examples/reference-ble-simulator/manifest.json";
+import bluez from "../../../packages/plugin-sdk/examples/reference-bluez/manifest.json";
 import type { simulatedCatalog } from "../../../packages/plugin-sdk/examples/reference-ble-simulator/catalog";
 import { sameJsonValue } from "./workspace-model";
 
 type Catalog = ReturnType<typeof simulatedCatalog>;
+export type UartDiscovery = {
+  actionId: string;
+  directory: "services" | "peripherals";
+};
+type UartPeripheral = Catalog & { id: string; name: string };
 
 // 传输由 Host 列为设备，不在动作目录中。查询仅用于提供可选编辑器，不代表已获连接权限。
 export function uartDiscoveryFor(
   device: DeviceDescriptor,
   actions: readonly ActionSpec[],
   hostId: string | undefined,
-) {
+): UartDiscovery | undefined {
   if (
     device.hostId !== hostId ||
     !device.driver ||
@@ -30,10 +36,18 @@ export function uartDiscoveryFor(
     sameJsonValue(spec.revealTarget, template.revealTarget) &&
     sameJsonValue(spec.permissions, template.permissions) &&
     sameJsonValue(spec.targetKinds, template.targetKinds) &&
-    sameJsonValue(spec.inputSchema, template.inputSchema) &&
-    sameJsonValue(spec.outputSchema, template.outputSchema)
-  )
-    return spec.actionId;
+    sameJsonValue(spec.inputSchema, template.inputSchema)
+  ) {
+    if (sameJsonValue(spec.outputSchema, template.outputSchema))
+      return { actionId: spec.actionId, directory: "services" };
+    if (
+      sameJsonValue(
+        spec.outputSchema,
+        bluez.contributes.queries[0]!.outputSchema,
+      )
+    )
+      return { actionId: spec.actionId, directory: "peripherals" };
+  }
 }
 
 function validText(value: unknown, length: number): value is string {
@@ -80,4 +94,40 @@ export function isUartCatalog(value: unknown): value is Catalog {
       characteristics.some((c) => c.notify) &&
       characteristics.some((c) => c.command || c.request),
   );
+}
+
+// 不同外设可以发布同一组 UUID。服务和版本必须取自明确选中的同一项。
+export function readUartDirectory(
+  directory: UartDiscovery["directory"],
+  value: unknown,
+) {
+  if (!isRecord(value)) return;
+  if (directory === "services")
+    return !("peripherals" in value) && isUartCatalog(value)
+      ? { catalog: value }
+      : undefined;
+  const { peripherals } = value;
+  if (
+    Object.keys(value).length !== 1 ||
+    !Array.isArray(peripherals) ||
+    peripherals.length > 16
+  )
+    return;
+  const seen = new Set<string>();
+  if (
+    peripherals.every((item: unknown): item is UartPeripheral => {
+      if (!isRecord(item)) return false;
+      const { id, name } = item;
+      if (
+        !validText(id, 64) ||
+        seen.has(id) ||
+        !validText(name, 64) ||
+        !isUartCatalog(item)
+      )
+        return false;
+      seen.add(id);
+      return true;
+    })
+  )
+    return { peripherals };
 }

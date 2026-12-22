@@ -1323,7 +1323,7 @@ async fn active_runtime(
     .expect("Signed transport registration")
 }
 
-async fn discover_provider(
+pub(super) async fn discover_provider(
     client: &HostClient,
     host_target: &Target,
     package_id: &str,
@@ -1350,14 +1350,14 @@ async fn discover_provider(
                     && device.system_name == provider_id
             });
             if let Some(provider) = providers.next() {
-                assert!(providers.next().is_none(), "Duplicate signed provider");
+                assert!(providers.next().is_none(), "Duplicate transport provider");
                 break provider;
             }
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
     })
     .await
-    .unwrap_or_else(|_| panic!("Signed provider {provider_id} was not discovered"));
+    .unwrap_or_else(|_| panic!("Transport provider {provider_id} was not discovered"));
     assert_eq!(provider.host_id, host_target.host_id);
     assert_eq!(provider.driver.as_deref(), Some(package_id));
     assert_eq!(provider.capabilities.semantics, TransportSemantics::Stream);
@@ -2618,7 +2618,7 @@ fn call(client: &HostClient, action: &str, target: &Target, params: Value) -> Ca
     }
 }
 
-fn tx_call(client: &HostClient, session: &Target, bytes: &[u8]) -> Call {
+pub(super) fn tx_call(client: &HostClient, session: &Target, bytes: &[u8]) -> Call {
     call(
         client,
         "session.tx",
@@ -2675,7 +2675,7 @@ async fn wait_for_terminal(client: &HostClient, host: &Target, result: RpcResult
     .unwrap_or_else(|_| panic!("Transport operation {action} ({operation_id}) did not settle within {budget:?}, last state {state:?}"))
 }
 
-async fn completed(client: &HostClient, host: &Target, call: Call) -> Operation {
+pub(super) async fn completed(client: &HostClient, host: &Target, call: Call) -> Operation {
     settlement(
         client,
         host,
@@ -2684,7 +2684,7 @@ async fn completed(client: &HostClient, host: &Target, call: Call) -> Operation 
     .await
 }
 
-async fn open_session(
+pub(super) async fn open_session(
     client: &HostClient,
     host: &Target,
     device: &Target,
@@ -2717,7 +2717,7 @@ async fn connect_peer(listener: Option<&TcpListener>, endpoint: std::net::Socket
     }
 }
 
-async fn plugin_open_failure(
+pub(super) async fn plugin_open_failure(
     client: &HostClient,
     host_target: &Target,
     device: &Target,

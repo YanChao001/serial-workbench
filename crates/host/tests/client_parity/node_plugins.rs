@@ -15,6 +15,8 @@ mod local_example;
 use local_example::{install_local_example, local_action};
 #[path = "at_state.rs"]
 mod at_state;
+#[path = "bluez.rs"]
+mod bluez;
 #[path = "http_push.rs"]
 mod http_push;
 #[path = "recorded_exchange.rs"]

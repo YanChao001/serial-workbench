@@ -65,6 +65,12 @@ pub(crate) fn registry_copy_input(resources: usize, uri_bytes: usize, conditions
     })
 }
 
+enum Devices {
+    Opener(serial_workbench_host::device::TransportOpener),
+    VirtualOnly,
+    Native,
+}
+
 pub(crate) struct Fixture {
     pub(crate) host: Host,
     pub(crate) client: HostClient,
@@ -288,6 +294,26 @@ impl Fixture {
         provision_bundled: bool,
         dir: support::Profile,
     ) -> Self {
+        let devices = opener.map_or(Devices::Native, Devices::Opener);
+        Self::start(permissions, devices, provision_bundled, dir).await
+    }
+
+    pub(crate) async fn virtual_transports(permissions: Vec<String>) -> Self {
+        Self::start(
+            permissions,
+            Devices::VirtualOnly,
+            false,
+            support::Profile::isolated("host-virtual-transport-"),
+        )
+        .await
+    }
+
+    async fn start(
+        permissions: Vec<String>,
+        devices: Devices,
+        provision_bundled: bool,
+        dir: support::Profile,
+    ) -> Self {
         let runtime = tokio::task::spawn_blocking(|| {
             verify_node_runtime(
                 std::path::Path::new(&std::env::var_os("SWB_NODE_RUNTIME_TEST_ROOT").unwrap()),
@@ -329,17 +355,24 @@ impl Fixture {
         let operator = auth
             .authenticate_user_control(&support::id("action-user"), &credential)
             .unwrap();
-        let (client_name, client_kind) = if opener.is_some() {
+        let (client_name, client_kind) = if !matches!(devices, Devices::Native) {
             ("action-client", ClientKind::Cli)
         } else {
             ("action-user", ClientKind::Desktop)
         };
         let clock = Arc::new(SystemClock::new().unwrap());
-        let host = match opener {
-            Some(opener) => {
+        let host = match devices {
+            Devices::VirtualOnly => {
+                let config =
+                    serial_workbench_ipc::startup_config::resolve(Some(dir.path().to_path_buf()))
+                        .unwrap();
+                Host::with_bundled_virtual_devices(store, auth.clone(), config.snapshot(), runtime)
+                    .await
+            }
+            Devices::Opener(opener) => {
                 Host::with_verified_node_runtime(store, auth.clone(), clock, opener, runtime).await
             }
-            None => {
+            Devices::Native => {
                 Host::with_verified_node_runtime_native(store, auth.clone(), clock, runtime).await
             }
         }

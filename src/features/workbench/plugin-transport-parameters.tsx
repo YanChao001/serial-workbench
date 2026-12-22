@@ -9,7 +9,7 @@ import { useUnsavedWork } from "@/providers/unsaved-work";
 import { useHost } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
 import { BleConnectionParameters } from "./ble-connection-parameters";
-import { uartDiscoveryFor } from "./uart-discovery";
+import { uartDiscoveryFor, type UartDiscovery } from "./uart-discovery";
 import type { WorkbenchLabels } from "./labels";
 
 export function PluginTransportParameters({
@@ -35,8 +35,15 @@ export function PluginTransportParameters({
     state.catalog,
     connection?.hostTarget.hostId,
   );
-  const [mode, setMode] = useState<"json" | "uart" | "withdrawn">("json");
-  if (mode === "uart" && !discovery) setMode("withdrawn");
+  const [mode, setMode] = useState<"json" | "withdrawn" | UartDiscovery>(
+    "json",
+  );
+  if (
+    typeof mode === "object" &&
+    (mode.actionId !== discovery?.actionId ||
+      mode.directory !== discovery.directory)
+  )
+    setMode("withdrawn");
   const [text, setText] = useState("{}");
   const [invalid, setInvalid] = useState(false);
   useUnsavedWork({
@@ -77,24 +84,24 @@ export function PluginTransportParameters({
             aria-disabled={opening}
             onKeyDown={guardActionEnter}
             onClick={() => {
-              if (!opening) setMode(mode === "json" ? "uart" : "json");
+              if (!opening)
+                setMode(mode === "json" && discovery ? discovery : "json");
             }}
           >
             {t(mode === "json" ? "bleSim.discover" : "bleSim.manual")}
           </Button>
           <p className="text-sm text-muted-foreground wrap-anywhere">
             {mode === "json" && discovery
-              ? t("bleSim.query", { action: discovery })
+              ? t("bleSim.query", { action: discovery.actionId })
               : device}
           </p>
         </div>
       )}
       {mode === "withdrawn" ? (
         <p role="alert">{t("bleSim.discoveryFailed")}</p>
-      ) : mode === "uart" && discovery ? (
+      ) : mode !== "json" ? (
         <BleConnectionParameters
-          key={discovery}
-          discovery={discovery}
+          discovery={mode}
           opening={opening}
           error={error}
           onSubmit={onSubmit}

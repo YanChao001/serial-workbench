@@ -277,7 +277,7 @@ DTR 和 RTS 分别显示本次面板最近一次手动操作的回执。核对�
 
 **连接表单键盘重试（UX-02）。** 在 BLE、MQTT 和通用插件表单聚焦提交按钮，按住 Enter。模拟设备忙后焦点仍在按钮，参数不变，持续按键只有一次连接请求。松开再按才可重试。服务目录失效时仅可刷新，刷新失败后保留刷新按钮焦点。MQTT 遗嘱和 JSON 编辑器中的回车只换行。用 `pnpm test:ui e2e/browser/ble-simulator.spec.ts e2e/browser/mqtt-transport.spec.ts e2e/browser/plugin-transport.spec.ts` 复验，覆盖共用提交逻辑的 TCP、UDP、管道、WebSocket 和 RFC 2217。
 
-**无线串口入口。** 在可选择设备的视图打开「工作区菜单 → 无线串口」。SPP 列出系统串口，由操作者对照设备所在电脑的配对结果选择映射端口。TCP 透传使用已有 TCP 连接表单。安装并启用 BLE UART 模拟器后可选择模拟服务。菜单只切换连接栏目标，焦点返回设备选择框，仍须明确打开并核对参数。目录过期时禁止选择。
+**无线串口入口。** 在可选择设备的视图打开「工作区菜单 → 无线串口」。SPP 列出系统串口，由操作者对照设备所在电脑的配对结果选择映射端口。TCP 透传使用已有 TCP 连接表单。启用 BLE UART 模拟器后可选择模拟服务，启用 [Linux BlueZ 包](#linux-ble-uartbluez)后可选择已连接的外设。菜单只切换连接栏目标，焦点返回设备选择框，仍须明确打开并核对参数。目录过期时禁止选择。
 
 - 无线菜单或设备列表展开后，聚焦 `COM11` 再模拟同名、同 ID 换板。原项应禁用并提示重新核对，按回车保留原目标。其他端口仍可选，重新展开后同一身份的刷新不打断选择。运行 `pnpm test:ui e2e/browser/ble-simulator.spec.ts --workers=1`，核对键盘切换和中文窄窗。
 - 同名端口按设备库规则附加来源，菜单、选择框和打开按钮应指向同一设备。仅有同名提示时保持未匹配。仿真目录中用键盘选第二个 `COM11`，明确打开后只有该设备收到一次请求。
@@ -299,7 +299,18 @@ DTR 和 RTS 分别显示本次面板最近一次手动操作的回执。核对�
 
 **配对工作台与独立 TCP 对端。** Windows x64 的[配对浏览器](../../e2e/paired-browser-character-remap.mjs)经无线菜单打开内置 TCP，在连接栏核对回环地址和动态端口。[虚拟设备 Host](../../crates/host/tests/support/mapped_capture_browser.rs)核对对端实际收到的 8 字节、原始记录和发送回执，封存的录制包含两条 RX 和一条 TX。改址重连和映射端口的迟到帧隔离由上面的浏览器夹具验证。
 
-NET-12 通过模拟 GATT 软件验收。另在[安装版与暂存版](./extensions.md#签名运行时与-sdk)核对签名包发现、请求写入和 41 字节回环。CONN-13 仍在进行。模拟结果不计入实机验收，后续分平台核对权限、设备身份、实际通知、协商长度、断连重连，并分别验证 SPP 和网络透传。
+NET-12 通过模拟 GATT 软件验收。另在[安装版与暂存版](./extensions.md#签名运行时与-sdk)核对签名包发现、请求写入和 41 字节回环。CONN-13 通过受控软件验收。SPP 使用映射端口仿真，TCP 另验独立回环，BLE 增加下述私有总线与 Host 联测。各平台的系统权限、物理 SPP、BLE 和网络模组仍待实机验收。
+
+### Linux BLE UART（BlueZ）
+
+按 [SDK 指南](../../packages/plugin-sdk/README.md#linux-ble-uart)构建独立包。先用私有对端验软件，再在有权限的 Linux Host 上连接两台同名、服务 UUID 相同的测试设备。
+
+- 运行 `node --test scripts/bluez-dbus.test.mjs scripts/bluez-uart.test.mjs scripts/build-bluez-uart.test.mjs`。Linux 从 ZIP 加载入口，测试将系统总线地址重定向到私有 Unix 套接字。其他平台向同一后端注入私有回环总线。核对修订错配和打开前地址变化均不订阅，通知只来自选择的外设。零等待不发送，通知溢出中止，断开唤醒等待读取。
+- 固定 Node 运行时就绪并设置 `SWB_NODE_RUNTIME_TEST_ROOT` 后，运行 `node scripts/test-bluez-host.mjs`。测试专用 ZIP 只连接脚本创建的回环总线。隔离 Host 从本地安装、确认执行信任并启用。查询可用时，未授权设备仍禁止打开。授权后分别以有响应、无响应模式发送 41 字节，逐片核对 20、20、1 字节、完整 TX 回执和 RX 原文。重开使用新的目录修订与会话，另一台设备不收任何写入。
+- 运行 `pnpm test:ui e2e/browser/plugin-transport.spec.ts -g BlueZ`。空目录禁用打开，键盘切换同名外设后必须重选服务。刷新清空外设，连接请求仅带本次选择。400 × 760 窗口应直接看到操作按钮。缩至 400 × 360 后，从写入模式按两次 Tab，焦点依次到「刷新服务」和「打开」，按钮应完整可见。
+- 实机另验系统权限、服务解析、通知、协商长度、断线和重连。断开再连同一外设，旧目录应被拒绝。关闭会话不应断开系统中的设备。记录系统、BlueZ 版本、适配器和外设型号。
+
+**本轮证据。** [Linux x64 连接专项](https://github.com/YanChao001/serial-workbench/actions/runs/51001028547)（`682db0df`）核对 ZIP、私有 Unix 总线和窄窗表单。查看 `connection-presets` 的 `bluez.log` 和 `keyboard.log`。Windows x64 在 [#1288](https://github.com/YanChao001/serial-workbench/pull/1288) 的 `901caf58` 复验隔离 Host 与私有回环总线。同地址、同服务外设重新上线后，旧连接无法继续读写，重新选择后恢复收发。两次构建的交付包内五个文件逐字节相同。Windows 运行了测试专用入口，未接入 Windows 系统蓝牙。
 
 ## 连接类型与能力（CONN-15）
 

@@ -2,6 +2,7 @@ import { builtinTcp, device, networkCapabilities } from "./transport.fixture";
 import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { expect, test } from "@playwright/test";
 import { once } from "node:events";
+import { createRequire } from "node:module";
 import { createServer as createHttpServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import { register as registerPipe } from "../../packages/plugin-sdk/examples/reference-pipe/main";
@@ -411,6 +412,130 @@ for (const picker of [false, true]) {
     }
   });
 }
+
+test("BlueZ requires a fresh peripheral and service choice for identical UART UUIDs", async ({
+  page,
+}, info) => {
+  const manifest: unknown = createRequire(import.meta.url)(
+    "../../packages/plugin-sdk/examples/reference-bluez/manifest.json",
+  );
+  if (!validateNodePackageManifest(manifest))
+    throw new Error("Invalid BlueZ manifest");
+  const action = manifest.contributes.queries[0]!;
+  const provider = manifest.contributes.transports[0]!.actionId;
+  const { services } = simulatedCatalog();
+  const a = { ...services[0]!, name: "UART" };
+  const b = { ...services[1]!, name: a.name, uuid: a.uuid };
+  await page.setViewportSize({ width: 400, height: 760 });
+  await seedWorkbenchFixture(page, {
+    extraActions: [action],
+    device: {
+      ...device,
+      driver: manifest.id,
+      systemName: provider,
+      capabilities: networkCapabilities,
+    },
+    extensionQueryResults: {
+      [action.actionId]: { kind: "extension", value: { peripherals: [] } },
+    },
+  });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: `Open ${provider}`, exact: true })
+    .press("Enter");
+  const dialog = page.getByRole("dialog", {
+    name: en["workbench.pluginTransportParameters"],
+  });
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  const select = (name: string) =>
+    dialog.getByRole("combobox", { name, exact: true });
+  const choose = async (name: string, option: string) => {
+    await select(name).press("Enter");
+    await page
+      .getByRole("option", { name: option, exact: true })
+      .press("Enter");
+  };
+  const connect = button(en["workbench.open"]);
+  const peripheral = en["bleSim.peripheral"];
+  const service = en["bleSim.service"];
+  await button(en["bleSim.discover"]).press("Enter");
+  await expect(dialog.getByText(en["bleSim.noPeripherals"])).toBeVisible();
+  await expect(connect).toBeDisabled();
+
+  const refresh = async (revision: string) => {
+    await page.evaluate(
+      ({ actionId, peripherals }) =>
+        window.workbenchFixture.setExtensionQueryReply(actionId, {
+          kind: "extension",
+          value: { peripherals },
+        }),
+      {
+        actionId: action.actionId,
+        peripherals: [
+          { id: "A", name: "Bench", revision: "a1", services: [a] },
+          { id: "B", name: "Bench", revision, services: [b] },
+        ],
+      },
+    );
+    await button(en["bleSim.refresh"]).press("Enter");
+    await expect(select(peripheral)).toHaveText(en["bleSim.selectPeripheral"]);
+    await expect(select(service)).toBeHidden();
+    await expect(connect).toBeDisabled();
+  };
+  await refresh("b1");
+  await choose(peripheral, "Bench · A");
+  await expect(select(peripheral)).toHaveAccessibleDescription("A");
+  await expect(select(service)).toHaveText(en["bleSim.select"]);
+  await expect(connect).toBeDisabled();
+  await choose(service, a.name);
+  await expect(connect).toBeEnabled();
+  await choose(peripheral, "Bench · B");
+  await expect(select(peripheral)).toHaveAccessibleDescription("B");
+  await expect(select(service)).toHaveText(en["bleSim.select"]);
+  await expect(connect).toBeDisabled();
+  await choose(service, b.name);
+  await expect(connect).toBeEnabled();
+  await refresh("b2");
+  await choose(peripheral, "Bench · B");
+  await expect(select(service)).toHaveText(en["bleSim.select"]);
+  await expect(connect).toBeDisabled();
+  await choose(service, b.name);
+  await expect(select(en["bleSim.mode"])).toHaveText(en["bleSim.command"]);
+  await expect(connect).toBeEnabled();
+  await expect(
+    dialog.getByText(
+      en["bleSim.writePayload"].replace("{count}", String(b.payloadBytes)),
+    ),
+  ).toBeVisible();
+  await expect(connect).toBeInViewport({ ratio: 1 });
+  await expect(button(en["bleSim.refresh"])).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: info.outputPath("bluez-peripheral.png") });
+  await page.setViewportSize({ width: 400, height: 360 });
+  await select(en["bleSim.mode"]).focus();
+  await page.keyboard.press("Tab");
+  await expect(button(en["bleSim.refresh"])).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(connect).toBeFocused();
+  await expect(connect).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: info.outputPath("bluez-short.png") });
+  const requests = () =>
+    page.evaluate(() => window.workbenchFixture.connectRequests);
+  expect(await requests()).toEqual([]);
+  await connect.press("Enter");
+  await expect(dialog).toBeHidden();
+  const opened = await requests();
+  expect(opened).toHaveLength(1);
+  expect(opened[0]?.deviceId).toBe(device.deviceId);
+  expect((opened[0]?.params as OpenParams).transportParams).toEqual({
+    peripheralId: "B",
+    revision: "b2",
+    service: b.uuid,
+    notify: b.characteristics[0]!.uuid,
+    write: b.characteristics[1]!.uuid,
+    mode: "command",
+  });
+});
 
 const pipe = {
   ...device,

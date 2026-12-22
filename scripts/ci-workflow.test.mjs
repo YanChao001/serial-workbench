@@ -2131,6 +2131,8 @@ test("connection preflight checks reconnect identity and serializes components o
     "offline SDK chart ZIP",
     "offline SDK framing ZIP",
     "offline SDK BLE ZIP",
+    "BlueZ requires a fresh peripheral",
+    "node --test scripts/bluez-dbus.test.mjs scripts/bluez-uart.test.mjs scripts/build-bluez-uart.test.mjs",
     "offline SDK terminal ZIP",
     "plugin theme",
     "desktop startup checks a configured",
@@ -2161,7 +2163,7 @@ test("connection preflight checks reconnect identity and serializes components o
     "USB DFU cancels on a narrow",
   ])
     assert.ok(step.includes(name), name);
-  assert.ok(step.includes("94 passed "));
+  assert.ok(step.includes("95 passed "));
   assert.ok(step.includes("e2e/browser/lan-access.spec.ts"));
   assert.ok(step.includes("LAN session permissions require a fresh Enter"));
   assert.ok(step.includes("LAN connection accepts Escape"));
