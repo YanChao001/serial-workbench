@@ -5,6 +5,7 @@ import type {
   SerialToolRecipeSummary,
   Target,
 } from "@serial-workbench/contracts";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -26,6 +27,7 @@ import {
 import {
   firmwareSelectionForTarget,
   duplicateToolLabels,
+  refreshedToolKey,
   toolIdentity,
   toolLabel,
   type SerialFirmwareSelection,
@@ -316,7 +318,13 @@ function FirmwareForm({
   const [refresh, setRefresh] = useState(0);
   const [list, setList] = useState<SerialToolRecipeList>();
   const [listError, setListError] = useState<string>();
-  const [selected, setSelected] = useState<string>();
+  const [loading, setLoading] = useState(true);
+  const [selection, setSelection] = useState<{ key?: string; offset?: number }>(
+    () => ({
+      key: initialSelection && recipeKey(initialSelection),
+      offset: initialSelection?.offset,
+    }),
+  );
   const { hostId, id: sessionId, sessionEpoch } = target;
 
   useEffect(() => {
@@ -329,31 +337,54 @@ function FirmwareForm({
       sessionEpoch,
     })
       .then((value) => {
-        if (!ignore) setList(value);
+        if (ignore) return;
+        const keys = value.recipes.map(recipeKey);
+        setSelection((previous) => {
+          const key = refreshedToolKey(previous.key, keys);
+          return key === previous.key ? previous : { key };
+        });
+        setList(value);
+        setLoading(false);
       })
       .catch((error: unknown) => {
-        if (!ignore) setListError(nativeErrorCode(error) ?? "INTERNAL");
+        if (ignore) return;
+        setListError(nativeErrorCode(error) ?? "INTERNAL");
+        setLoading(false);
       });
     return () => {
       ignore = true;
     };
   }, [generation, hostId, refresh, sessionEpoch, sessionId]);
 
-  const requested =
-    selected ?? (initialSelection && recipeKey(initialSelection));
-  const recipe = requested
-    ? list?.recipes.find((item) => recipeKey(item) === requested)
-    : list?.recipes[0];
+  const recipe = list?.recipes.find(
+    (item) => recipeKey(item) === selection.key,
+  );
+  const refreshButton = (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      aria-busy={loading}
+      aria-disabled={loading}
+      onKeyDown={guardActionEnter}
+      onClick={() => {
+        if (loading) return;
+        setLoading(true);
+        setListError(undefined);
+        setRefresh((value) => value + 1);
+      }}
+    >
+      {t(
+        list?.recipes.length
+          ? "workbench.firmware.refreshTools"
+          : "workbench.firmware.refresh",
+      )}
+    </Button>
+  );
 
-  function reload() {
-    setList(undefined);
-    setListError(undefined);
-    setRefresh((value) => value + 1);
-  }
-
-  if (!list && !listError)
+  if (!list?.recipes.length && loading)
     return <p role="status">{t("workbench.firmware.loading")}</p>;
-  if (!list?.recipes.length || listError)
+  if (!list?.recipes.length || listError === "UNSUPPORTED_CAPABILITY")
     return (
       <div className="grid gap-2">
         <p role="status">
@@ -371,15 +402,12 @@ function FirmwareForm({
               <Link to="/plugins">{t("workbench.firmware.plugins")}</Link>
             </Button>
           )}
-          {listError !== "UNSUPPORTED_CAPABILITY" && (
-            <Button type="button" variant="outline" size="sm" onClick={reload}>
-              {t("workbench.firmware.refresh")}
-            </Button>
-          )}
+          {listError !== "UNSUPPORTED_CAPABILITY" && refreshButton}
         </div>
       </div>
     );
 
+  const unavailable = loading || !!listError;
   const duplicates = duplicateToolLabels(list.recipes);
   return (
     <div className="grid min-w-0 gap-3">
@@ -388,14 +416,18 @@ function FirmwareForm({
           <span className="text-muted-foreground">
             {t("workbench.firmware.device")}
           </span>
-          <p className="wrap-anywhere">{deviceName}</p>
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+            <p className="wrap-anywhere">{deviceName}</p>
+            {refreshButton}
+          </div>
         </div>
         <div className="workbench-form-row">
           <label htmlFor={id}>{t("workbench.firmware.recipe")}</label>
           <Select
-            value={recipe ? recipeKey(recipe) : ""}
+            disabled={unavailable}
+            value={selection.key ?? ""}
             onValueChange={(key) => {
-              if (key) setSelected(key);
+              if (key) setSelection({ key });
             }}
           >
             <SelectTrigger
@@ -416,20 +448,29 @@ function FirmwareForm({
           </Select>
         </div>
       </div>
+      {unavailable && (
+        <p role="status">
+          {t(
+            loading
+              ? "workbench.firmware.loading"
+              : "workbench.firmware.listFailed",
+          )}
+        </p>
+      )}
       {!recipe ? (
         <p role="status" id={id + "-unavailable"}>
           {t("workbench.firmware.reselect")}
         </p>
       ) : (
-        <SerialRecipeReview
-          key={recipeKey(recipe)}
-          {...form}
-          recipe={recipe}
-          installRevision={list.installRevision}
-          initialOffset={
-            selected === undefined ? initialSelection?.offset : undefined
-          }
-        />
+        <fieldset disabled={unavailable} className="contents">
+          <SerialRecipeReview
+            key={recipeKey(recipe)}
+            {...form}
+            recipe={recipe}
+            installRevision={list.installRevision}
+            initialOffset={selection.offset}
+          />
+        </fieldset>
       )}
     </div>
   );

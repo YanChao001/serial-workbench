@@ -33,7 +33,7 @@ import { WorkbenchFileField } from "./workbench-file-field";
 import {
   duplicateToolLabels,
   profileKey,
-  refreshedProfileKey,
+  refreshedToolKey,
   toolIdentity,
   toolLabel,
   type FirmwareProfileSelection,
@@ -87,7 +87,12 @@ export function FirmwareProfiles<Profile extends FirmwareProfile>({
     void load(generation, { hostId, kind: "host", id: hostId })
       .then(({ profiles }) => {
         if (expired) return;
-        setSelected((previous) => refreshedProfileKey(previous, profiles));
+        setSelected((previous) =>
+          refreshedToolKey(
+            previous,
+            profiles.map(({ probe }) => profileKey(probe)),
+          ),
+        );
         setProfiles({ value: profiles });
       })
       .catch((error: unknown) => {

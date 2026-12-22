@@ -65,6 +65,8 @@ const bossacSelection: SerialToolRecipeSummary = {
 for (const scenario of [
   "wide",
   "switch-recipe",
+  "refresh-replaced",
+  "refresh-removed",
   "removed-recipe",
   "replaced-archive",
   "unknown",
@@ -77,6 +79,7 @@ for (const scenario of [
   const unknown = scenario === "unknown" || scenario === "reserved";
   const chinese = scenario === "narrow";
   const replaced = scenario === "replaced-archive";
+  const refreshing = scenario.startsWith("refresh-");
   const wholeFlash = scenario === "whole-flash";
   const binaryRequired = scenario === "binary-required";
   const formatUnsupported = scenario === "format-unsupported";
@@ -110,7 +113,9 @@ for (const scenario of [
                 ? "a signed recipe format rejection gives a readable file hint"
                 : scenario === "switch-recipe"
                   ? "switching valid flash recipes clears the file and offset and ignores a late selection"
-                  : "wide firmware confirmation submits the selected signed recipe and shows verified return",
+                  : refreshing
+                    ? `refresh before flashing preserves reordered drafts and rejects a ${scenario === "refresh-replaced" ? "replaced" : "removed"} recipe`
+                    : "wide firmware confirmation submits the selected signed recipe and shows verified return",
     async ({ page }, info) => {
       const label = (zh: string, en: string) => (chinese ? zh : en);
       const operationId = `firmware-receipt-${scenario}`;
@@ -174,7 +179,13 @@ for (const scenario of [
           };
           const original = api.invoke.bind(api);
           const calls: Record<string, unknown>[] = [];
-          const fixture = { calls, starts: 0, cancels: 0, finish: false };
+          const fixture = {
+            calls,
+            starts: 0,
+            cancels: 0,
+            finish: false,
+            list: { installRevision: "9", recipes },
+          };
           Reflect.set(window, "firmwareFixture", fixture);
           let admitted: Operation | undefined;
           let firmware: ToolHandoffParams | undefined;
@@ -182,7 +193,8 @@ for (const scenario of [
           api.invoke = async (command, args = {}) => {
             if (command === "choose_file_resource") picks++;
             if (
-              scenario === "switch-recipe" &&
+              (scenario === "switch-recipe" ||
+                scenario.startsWith("refresh-")) &&
               command === "choose_file_resource" &&
               picks === 2
             ) {
@@ -224,7 +236,13 @@ for (const scenario of [
                 };
               if (scenario === "removed-recipe" && fixture.starts)
                 return { installRevision: "10", recipes: recipes.slice(1) };
-              return { installRevision: "9", recipes };
+              if (scenario === "refresh-replaced" && calls.length === 2)
+                throw { code: "INTERNAL" };
+              if (fixture.list.installRevision === "10")
+                await new Promise<void>((resolve) => {
+                  Reflect.set(fixture, "finishRefresh", resolve);
+                });
+              return fixture.list;
             }
             if (command === "host_start_firmware") {
               fixture.starts++;
@@ -458,6 +476,87 @@ for (const scenario of [
       const offset = panel.getByRole("textbox", {
         name: label("写入偏移", "Write offset"),
       });
+      if (refreshing) {
+        const button = panel.getByRole("button", {
+          name: "Refresh flash tools",
+          exact: true,
+        });
+        async function refresh(
+          installRevision: string,
+          recipes: SerialToolRecipeSummary[],
+        ) {
+          await page.evaluate(
+            (list) => {
+              Reflect.get(window, "firmwareFixture").list = list;
+            },
+            { installRevision, recipes },
+          );
+          await button.press("Enter");
+        }
+        await offset.fill("0x1000");
+        await expect(review).toBeEnabled();
+        if (scenario === "refresh-replaced") {
+          await button.press("Enter");
+          await expect(
+            panel.getByText("Could not load flash tools."),
+          ).toBeVisible();
+          await expect(review).toBeDisabled();
+          await expect(flashTool).toBeDisabled();
+          await expect(choose).toBeDisabled();
+        }
+        await refresh("10", [...recipes, bossacSelection].reverse());
+        await expect(button).toBeDisabled();
+        await expect(button).toBeFocused();
+        await expect(review).toBeDisabled();
+        await page.evaluate(() =>
+          Reflect.get(window, "firmwareFixture").finishRefresh(),
+        );
+        await expect(review).toBeEnabled();
+        await expect(button).toBeFocused();
+        await expect(flashTool).toHaveText(selectedLabel);
+        await expect(filename).toHaveValue(file.name);
+        await expect(offset).toHaveValue("0x1000");
+        await expect(
+          panel.getByText("Could not load flash tools."),
+        ).toHaveCount(0);
+        await page.screenshot({
+          path: info.outputPath("refreshed-recipe.png"),
+        });
+
+        const removed = scenario === "refresh-removed";
+        await choose.click();
+        await expect(choose).toBeDisabled();
+        await refresh("11", [
+          ...(removed ? [] : [{ ...selected, archiveSha256: "c".repeat(64) }]),
+          ...recipes.slice(1),
+          bossacSelection,
+        ]);
+        await expect(flashTool).toHaveAccessibleDescription(
+          /Previous recipe unavailable/,
+        );
+        await expect(review).toHaveCount(0);
+        await flashTool.click();
+        await page
+          .getByRole("option", {
+            name: removed ? "Serial Flash Fixture 1.0.0" : selectedLabel,
+            exact: true,
+          })
+          .click();
+        await page.evaluate(() =>
+          Reflect.get(window, "firmwareFixture").finishPick(),
+        );
+        await expect(offset).toHaveValue("0x0");
+        await expect(filename).toHaveValue("");
+        await expect(review).toBeDisabled();
+        expect(
+          await page.evaluate(
+            () => Reflect.get(window, "firmwareFixture").starts,
+          ),
+        ).toBe(0);
+        if (removed) return;
+        await choose.click();
+        await expect(filename).toHaveValue(file.name);
+      }
       if (scenario === "switch-recipe") {
         const other = "Serial Flash Fixture 1.0.0";
         async function switchTo(name: string) {
@@ -568,10 +667,10 @@ for (const scenario of [
         generation: "1",
         target: { hostId, kind: "session", sessionEpoch: "1" },
         params: {
-          expectedInstallRevision: "9",
+          expectedInstallRevision: refreshing ? "11" : "9",
           timeoutMs: wholeFlash ? "120008" : "129000",
           packageId: selected.packageId,
-          archiveSha256: selected.archiveSha256,
+          archiveSha256: refreshing ? "c".repeat(64) : selected.archiveSha256,
           recipe: {
             recipeId: selected.recipeId,
             sourceRef: file.reference,

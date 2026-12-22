@@ -2345,6 +2345,7 @@ export const en = {
   "workbench.firmware.unavailable": "Open a writable local serial port.",
   "workbench.firmware.empty": "No flash tools are available for this session.",
   "workbench.firmware.plugins": "Manage plugins",
+  "workbench.firmware.refreshTools": "Refresh flash tools",
   "workbench.firmware.refresh": "Refresh",
   "workbench.firmware.listFailed": "Could not load flash tools.",
   "workbench.firmware.fileFailed": "Could not choose firmware.",

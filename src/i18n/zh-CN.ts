@@ -2163,6 +2163,7 @@ export const zhCN = {
   "workbench.firmware.unavailable": "请打开可写的本机原生串口。",
   "workbench.firmware.empty": "当前会话没有可用的烧录工具。",
   "workbench.firmware.plugins": "管理插件",
+  "workbench.firmware.refreshTools": "刷新烧录工具",
   "workbench.firmware.refresh": "重新查询",
   "workbench.firmware.listFailed": "无法查询烧录工具。",
   "workbench.firmware.fileFailed": "无法选择固件。",

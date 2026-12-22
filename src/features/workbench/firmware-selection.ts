@@ -67,15 +67,12 @@ export function profileKey(probe: FirmwareProfileSelection) {
 }
 
 // undefined 是首次加载，空值表示工具已移除，必须由操作者重新选择。
-export function refreshedProfileKey(
+export function refreshedToolKey(
   previous: string | undefined,
-  profiles: readonly { probe: FirmwareProfileSelection }[],
+  keys: readonly string[],
 ) {
-  if (previous === undefined)
-    return profiles[0] && profileKey(profiles[0].probe);
-  return profiles.some(({ probe }) => profileKey(probe) === previous)
-    ? previous
-    : "";
+  if (previous === undefined) return keys[0];
+  return keys.includes(previous) ? previous : "";
 }
 
 type FirmwareSelection =
