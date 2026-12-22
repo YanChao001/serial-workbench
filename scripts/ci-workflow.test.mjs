@@ -129,7 +129,7 @@ test("Windows and Linux virtual desktops share an isolated build and report thei
   );
 });
 
-test("Linux virtual desktop requires bilingual Orca speech without sending", (t) => {
+test("Linux virtual desktop requires bilingual Orca speech and notification recovery without sending", (t) => {
   const desktop = job("virtual-desktop-preflight");
   assert.match(
     desktop,
@@ -179,7 +179,23 @@ test("Linux virtual desktop requires bilingual Orca speech without sending", (t)
     },
     zhErrors: { message: "警告 表达式无效", returned: "查找字节 文本框" },
   };
-  const check = (changes) => {
+  const notification = {
+    candidate,
+    hidden: true,
+    restored: true,
+    focused: true,
+    actions: 1,
+    notifications: 1,
+    matched: true,
+    draftPreserved: true,
+    rxBytes: 11,
+    txBytes: 0,
+  };
+  const check = (changes, notificationChanges = {}) => {
+    writeFileSync(
+      join(dir, "notification.json"),
+      JSON.stringify({ ...notification, ...notificationChanges }),
+    );
     writeFileSync(
       join(dir, "atspi-focus.json"),
       JSON.stringify({ ...receipt, ...changes }),
@@ -209,6 +225,22 @@ test("Linux virtual desktop requires bilingual Orca speech without sending", (t)
     { zhErrors: { ...receipt.zhErrors, returned: "Search bytes" } },
   ])
     assert.match(check(changes).stderr, /Missing Orca speech evidence/);
+  for (const changes of [
+    { candidate: "wrong" },
+    { hidden: false },
+    { restored: false },
+    { focused: false },
+    { actions: 2 },
+    { notifications: 2 },
+    { matched: false },
+    { draftPreserved: false },
+    { rxBytes: 10 },
+    { txBytes: 1 },
+  ])
+    assert.match(
+      check({}, changes).stderr,
+      /Unexpected notification recovery evidence/,
+    );
 });
 
 test("Linux terminal preflight shares real full-screen peers with the full browser run", () => {

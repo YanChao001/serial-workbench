@@ -1,0 +1,224 @@
+import assert from "node:assert/strict";
+import { execFile, spawn } from "node:child_process";
+import { once } from "node:events";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { promisify } from "node:util";
+import { $, browser } from "@wdio/globals";
+import { Key } from "webdriverio";
+import { withFileTransferPeer } from "../file-transfer-peer.mjs";
+import {
+  deviceRawProbe,
+  rawRxBytes,
+  virtualEchoRawProbe,
+} from "../global-send.mjs";
+import { language, navigate } from "../helpers.mjs";
+import {
+  documentFocused,
+  focusMainWindow,
+  hostQuery,
+  nativeValue,
+} from "../settings.mjs";
+import { click, dialogButton } from "./reference-plugin.mjs";
+import { connectTcp, openTool, setRunInBackground } from "./workbench.mjs";
+
+const execute = promisify(execFile);
+const main = { label: "main" };
+const visible = () => nativeValue("plugin:window|is_visible", main);
+const activeTab = () => $(".workbench-tablist [role=tab][aria-selected=true]");
+const tab = (id) => $("[role=tab][id=" + JSON.stringify(id) + "]");
+const draft = () => $("textarea.workbench-draft");
+const status = () => $("[role=dialog] [role=status][data-surface=reading]");
+const dialog = () => $("[role=dialog]");
+
+async function foreground() {
+  const { stdout } = await execute(
+    "xdotool",
+    ["getactivewindow", "getwindowpid"],
+    { timeout: 3000 },
+  );
+  return (
+    stdout.trim() === process.env.STARTER_E2E_APP_PID &&
+    (await documentFocused())
+  );
+}
+
+async function withNotifications(check) {
+  const child = spawn(
+    "/usr/bin/python3",
+    ["-B", "e2e/linux-notifications.py"],
+    { stdio: ["pipe", "pipe", "inherit"], timeout: 90000 },
+  );
+  const done = once(child, "close");
+  const lines = createInterface({ input: child.stdout });
+  const messages = [];
+  lines.on("line", (line) => messages.push(line));
+  async function receive(description) {
+    await browser.waitUntil(
+      () => messages.length > 0 || child.exitCode !== null,
+      { timeout: 16000, timeoutMsg: description },
+    );
+    assert.ok(messages.length, description);
+    return JSON.parse(messages.shift());
+  }
+  try {
+    assert.equal(await receive("Notification service startup"), "ready");
+    const results = await check(async () => {
+      assert.deepEqual(await receive("Missing background notification"), {
+        body: "ALARM",
+        actions: ["default", ""],
+        sound: "message-new-instant",
+      });
+      assert.equal(await visible(), false);
+      child.stdin.write("activate\n");
+    });
+    child.stdin.end();
+    const counts = await receive("Notification service summary");
+    assert.deepEqual(counts, { notifications: 1, actions: 1 });
+    assert.deepEqual(await done, [0, null]);
+    return { ...results, ...counts };
+  } finally {
+    if (child.exitCode === null) child.kill();
+    lines.close();
+  }
+}
+
+async function armRule() {
+  await openTool("Rule triggers");
+  await click(dialogButton("Load example"));
+  await click($("[role=dialog] [id$='-background-alert']"));
+  assert.equal(
+    await $("[role=dialog] [id$='-background-alert']").getAttribute(
+      "aria-checked",
+    ),
+    "true",
+  );
+  await click(dialogButton("Arm rule"));
+  let text;
+  await browser
+    .waitUntil(
+      async () => {
+        text = await status().getText();
+        return (
+          text.includes("Tray alert armed for this rule.") &&
+          text.includes("Rule armed and waiting for a match.")
+        );
+      },
+      { timeoutMsg: "Expected the Host to arm a notification rule" },
+    )
+    .catch((error) => {
+      throw new Error("Rule status: " + text, { cause: error });
+    });
+  const task = text.match(/Task \S+/)?.[0];
+  assert.ok(task);
+  await browser.keys(Key.Escape);
+  await click(dialogButton("Discard and continue"));
+  await dialog().waitForExist({ reverse: true });
+  return task;
+}
+
+async function checkReturn(peer, activate) {
+  const echo = await virtualEchoRawProbe();
+  const original = await activeTab().getAttribute("id");
+  const unsent = "UNSENT";
+  assert.equal(await draft().getValue(), unsent);
+  const devices = await hostQuery("device.list", "host");
+  const tcp = devices.value.devices.find(
+    (d) =>
+      d.driver === "swb.builtin.tcp" &&
+      d.systemName === "swb.builtin.tcp.transport",
+  );
+  assert.ok(tcp);
+  await connectTcp(peer.port);
+  await peer.connected();
+  const alarm = await deviceRawProbe(tcp.deviceId);
+  await browser.waitUntil(
+    async () => (await activeTab().getAttribute("id")) !== original,
+  );
+  const source = await activeTab().getAttribute("id");
+  assert.notEqual(source, original);
+  const task = await armRule();
+  const idle = Buffer.from("IDLE\n");
+  const match = Buffer.from("ALARM\n");
+  await peer.write(idle);
+  await browser.waitUntil(async () =>
+    rawRxBytes(await alarm.read()).equals(idle),
+  );
+  await click(tab(original));
+  assert.equal(await draft().getValue(), unsent);
+  await focusMainWindow();
+  await browser.execute(() =>
+    document
+      .querySelector(".workbench-tablist [role=tab][aria-selected=true]")
+      .focus(),
+  );
+  assert.ok(await activeTab().isFocused());
+  assert.ok(await foreground());
+  await nativeValue("plugin:window|close", main);
+  await browser.waitUntil(async () => !(await visible()));
+  const hidden = !(await visible());
+  await peer.write(match);
+  await activate();
+  await browser.waitUntil(visible, {
+    timeoutMsg: "The notification did not restore the window",
+  });
+  const restored = await visible();
+  await browser.waitUntil(foreground, {
+    timeoutMsg: "The application did not receive focus",
+  });
+  const focused = await foreground();
+  await status().waitForDisplayed();
+  await browser.waitUntil(async () =>
+    (await status().getText()).includes("System notification requested."),
+  );
+  const result = await status().getText();
+  assert.ok(result.includes(task), result);
+  assert.ok(result.includes("ALARM"), result);
+  const matched = result.includes("RX bytes [5, 11)");
+  assert.ok(matched, result);
+  await browser.keys(Key.Escape);
+  await dialog().waitForExist({ reverse: true });
+  assert.equal(await activeTab().getAttribute("id"), source);
+  await browser.waitUntil(() => activeTab().isFocused());
+  await click(tab(original));
+  const draftPreserved = (await draft().getValue()) === unsent;
+  assert.ok(draftPreserved);
+  const raw = await alarm.read();
+  const rx = rawRxBytes(raw);
+  assert.deepEqual(rx, Buffer.concat([idle, match]));
+  for (const page of [raw, await echo.read()])
+    assert.ok(
+      !page.events.some((e) => e.kind === "tx" || e.kind === "tx_intent"),
+    );
+  assert.equal(peer.received(), 0);
+  return {
+    hidden,
+    restored,
+    focused,
+    matched,
+    draftPreserved,
+    rxBytes: rx.length,
+    txBytes: peer.received(),
+  };
+}
+
+export async function checkNotificationReturn() {
+  assert.equal(process.env.STARTER_E2E_VIRTUAL_ONLY, "1");
+  await language("en");
+  await navigate("/");
+  const { runInBackground } = await nativeValue("get_desktop_status");
+  try {
+    assert.equal((await setRunInBackground(true)).trayAvailable, true);
+    const result = await withNotifications((activate) =>
+      withFileTransferPeer((peer) => checkReturn(peer, activate)),
+    );
+    writeFileSync(
+      join(process.env.STARTER_E2E_ATSPI_DIR, "notification.json"),
+      JSON.stringify({ candidate: process.env.GITHUB_SHA, ...result }, null, 2),
+    );
+  } finally {
+    if (!(await visible())) await nativeValue("plugin:window|show", main);
+    await setRunInBackground(runInBackground);
+  }
+}

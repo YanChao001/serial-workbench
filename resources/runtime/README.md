@@ -10,7 +10,7 @@
 
 [`libatomic-jammy.json`](./libatomic-jammy.json) 由 [`NodeRuntimeLibraryRelease`](../../crates/core/src/node_runtime_library.rs) 约束，锁定 Ubuntu Jammy 的 libatomic1/gcc-12-base、实际库/SONAME、copyright 和三份完整对应源码。Ubuntu 公钥、InRelease 及两个原始压缩索引作为约 5.5 MiB 的固定构建证据保留；[`node-runtime-library-source.mjs`](../../scripts/node-runtime-library-source.mjs) 断网验证签名、索引及每个二进制/源码条目的身份与摘要，避免依赖已更新的滚动索引。签名者指纹参照 [Ubuntu 官方说明](https://wiki.ubuntu.com/SecurityTeam/FAQ)。
 
-Ubuntu 滚动仓库会移除旧包。版本 `12.3.0-1ubuntu1~22.04.3` 的两个 deb 和三份对应源码从 [Ubuntu 官方快照](https://snapshot.ubuntu.com/) `20261115T000000Z` 下载，与仓库内 11 月 14 日的签名索引逐项核对。更新版本时重新核对五份材料及其快照时间，下载收据保留实际 URL。
+Ubuntu 滚动仓库会移除旧包。版本 `12.3.0-1ubuntu1~22.04.3` 的两个 deb 和三份对应源码从 [Ubuntu 官方快照](https://snapshot.ubuntu.com/) `20261115T000000Z` 下载，与仓库内 11 月 14 日的签名索引逐项核对。快照返回 503 时最多重试一次。仅原版 GCC 源码包在暂时性连接故障、503 或下载超时时改从 Ubuntu 官方归档重试，仍须匹配同一长度和摘要。取消或校验失败不重试。更新版本时重新核对五份材料及其快照时间，下载收据保留实际 URL。
 
 [`libatomic.COPYRIGHT`](./libatomic.COPYRIGHT) 保留选中包的原始许可全文；libatomic 对应 `GPL-3.0-or-later WITH GCC-exception-3.1`，完整源码和 Debian 补丁/描述文件在准备缓存中按 SHA-256 锁定。后续 Linux 分发收集这些对应材料及来源收据，实际动态依赖、私有加载与安装验收继续独立记录。
 

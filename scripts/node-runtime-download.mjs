@@ -81,12 +81,33 @@ class RuntimeConnectionError extends Error {
   }
 }
 
+class RuntimeServiceUnavailable extends Error {}
+
 /** 有界获取锁定的字节；错误原件保留，已有缓存从不覆盖，不跟随 HTTP 重定向。 */
 export async function cachePinnedRuntimeFile(options) {
   try {
     return await downloadPinnedRuntimeFile(options);
   } catch (error) {
-    if (!(error.cause instanceof RuntimeConnectionError)) throw error;
+    const { source, signal } = options;
+    const temporary =
+      error.cause instanceof RuntimeConnectionError ||
+      error.cause instanceof RuntimeServiceUnavailable;
+    if (signal?.aborted) throw error;
+    // 滚动归档保留了原版 GCC 源码。发行版补丁与二进制仍只用固定快照。
+    const tarball = "pool/main/g/gcc-12/gcc-12_12.3.0.orig.tar.gz";
+    if (
+      source.url === jammySnapshot + tarball &&
+      (temporary || error.cause?.name === "TimeoutError")
+    ) {
+      return downloadPinnedRuntimeFile({
+        ...options,
+        source: {
+          ...source,
+          url: "https://archive.ubuntu.com/ubuntu/" + tarball,
+        },
+      });
+    }
+    if (!temporary) throw error;
     return downloadPinnedRuntimeFile(options);
   }
 }
@@ -142,6 +163,8 @@ async function downloadPinnedRuntimeFile({
         throw new RuntimeConnectionError(error);
       throw error;
     });
+    if (response.status === 503 && source.url.startsWith(jammySnapshot))
+      throw new RuntimeServiceUnavailable("Runtime download HTTP status 503");
     if (response.status !== 200 || !response.body)
       throw new Error(`Runtime download HTTP status ${response.status}`);
     const encoding = response.headers.get("content-encoding"),
