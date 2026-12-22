@@ -8,7 +8,7 @@
 
 ## 可访问性矩阵（UX-14）
 
-[预检 `1138abe4`](https://github.com/YanChao001/serial-workbench/actions/runs/50959969407)的 Apple Silicon 任务因未分配到托管机而取消，[同一提交补测](https://github.com/YanChao001/serial-workbench/actions/runs/50962419199)已通过。四份报告均已核对来源和日志。每个目标零重试通过 91 项交互测试，覆盖端口辨识、烧录配方刷新、波形事件查找、跨窗焦点、撤权和延期安装。Windows x64、Linux x64、macOS Apple Silicon 和 Intel 各有 21 份 `keyboard/**/axe-*.json`，包括中英文窄窗的许可清单不匹配、恢复及导出。按[自动检查配置](../../e2e/browser/accessibility.ts)运行的 WCAG 2.0 和 2.1 A、AA 规则均返回空违规列表。原生读屏、系统缩放和实际焦点按下表另验。[上一轮报告](https://github.com/YanChao001/serial-workbench/actions/runs/50939012807)
+[连接专项 `c5011802`](https://github.com/YanChao001/serial-workbench/actions/runs/51007684736)在 Windows x64、Linux x64、macOS Apple Silicon 和 Intel 各通过 669 项组件、95 项连接与配对、98 项交互测试。两组浏览器测试均为零重试，覆盖组字期间的全局发送、跨窗焦点、管道参数、撤权和延期安装。核对各平台来源、日志和 21 份 `keyboard/**/axe-*.json`，含中英文窄窗的许可清单不匹配、恢复及导出。[自动检查](../../e2e/browser/accessibility.ts)启用的 WCAG 2.0、2.1 A 和 AA 规则均未检出违规。系统输入法、原生读屏、缩放和实际焦点按下表另验。
 
 对工作台、内置工具和市场插件分别核对下表。按 Windows、Linux、两种架构 macOS 和配对浏览器记录候选、环境、场景、结果及证据，复用对应功能的验收记录。
 

@@ -29,14 +29,14 @@
 1. **先做键盘与窗口操作。** UX-02、UX-04、UX-10、UX-14 共用[可访问性矩阵](./acceptance/desktop.md#可访问性矩阵ux-14)。配对浏览器的 Esc 退出已通过受控隔离帧回归，获签名授权后用终端和图表实包复核焦点返回、原会话和草稿。独立桌面补原生读屏、输入法、异缩放拖动与拔屏恢复。[全局发送热键](./acceptance/io.md#桌面全局发送热键)已在 Windows 隔离桌面验证面板禁发及预览单次回显，下一步在具备系统输入权限的独立桌面补跨平台复验。
 2. **核验整套更新。** SEC-04 和 SEC-11 共用两版[安装材料](./acceptance/release.md#安装材料与构建来源)。三平台验在途任务推迟、结算后整套切换和失败恢复。SEC-04 核对签名与兼容组合，SEC-11 对照切换前后的依赖、运行时、工具版本及来源摘要。
 3. **先短测，再做长稳。** PERF-08 按[长稳证据](./acceptance/host.md#长稳证据perf-08)检查采样和资源回收。候选固定后，在三平台跑满 72 小时。
-4. **缺独立桌面或签名候选时，继续键盘和无障碍验收。** [工作台草稿](https://github.com/YanChao001/serial-workbench/pull/1289)已验证组字结束后重复回车不会覆盖选区。UX-02、UX-14 接着查跨窗切换和插件输入框的确认键，核对组字时不提交、焦点返回后不误发。
+4. **缺独立桌面或签名候选时，补通知点击验证。** UX-07 先在 Linux 私有会话总线核对[通知与托盘](./acceptance/desktop.md#通知与托盘ux-07)。两条同文案提醒逆序点击，应各自返回原窗口实例和请求。关闭后再点不能激活。真实横幅、声音和窗口恢复另验。
 
 ### 软件验收进展
 
 **桌面交互**
 
 - **界面。** [四目标原生窗口](https://github.com/YanChao001/serial-workbench/actions/runs/50571014516)已复验主次窗口往返与复用。[跨屏尺寸恢复](./acceptance/desktop.md#跨屏窗口尺寸ux-04)和后台窗口暂停读屏公告已有模拟验证。[Windows 虚拟桌面](./acceptance/connections.md#虚拟串口对conn-11)已复验跨窗焦点和重启恢复。[浏览器配对与撤权](./acceptance/lan.md#桌面配对与撤权恢复)已复验旧码清除与原会话保持。
-- **键盘。** [三目标预检 `1138abe4`](https://github.com/YanChao001/serial-workbench/actions/runs/50959969407)和[同一提交的 Apple Silicon 补测](https://github.com/YanChao001/serial-workbench/actions/runs/50962419199) 在 Windows、Linux 和两种 Mac 上各通过 662 项组件、95 项连接与配对、91 项交互测试。已核对[无障碍报告](./acceptance/desktop.md#可访问性矩阵ux-14)和[写权回执](./acceptance/lan.md#多客户端写入仲裁net-11)。Windows [200% 缩放](./acceptance/desktop.md#可访问性矩阵ux-14)已复验键盘定位、查找后恢复显示和草稿保留。
+- **键盘。** [四目标连接专项](https://github.com/YanChao001/serial-workbench/actions/runs/51007684736)已覆盖[草稿确认](https://github.com/YanChao001/serial-workbench/pull/1289)、[组字期间的全局发送、窗口交接与插件参数](https://github.com/YanChao001/serial-workbench/pull/1290)。已核对[无障碍报告](./acceptance/desktop.md#可访问性矩阵ux-14)和[写权回执](./acceptance/lan.md#多客户端写入仲裁net-11)。Windows 200% 缩放已复验键盘定位、查找后恢复显示和草稿保留。
 - **待验。** UX-02 复核输入法、跨平台热键及实包退出焦点。UX-04 核对随包图表在尺寸不变、像素比变化时的静态重绘。UX-10 逐平台实听名称、错误和游标公告，UX-14 分别记录内置与市场插件在多窗口下的走查结果。
 
 **已通过软件验收，实机和发行另验**
