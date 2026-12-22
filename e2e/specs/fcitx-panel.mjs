@@ -48,12 +48,15 @@ export async function fcitxPanel(run) {
   await browser.waitUntil(
     async () => (await run("fcitx5-remote", "-n")) === "pinyin",
   );
+  // 切换拼音时 Fcitx 也会短暂显示状态框。每次开始前先确认没有旧窗口。
+  const closed = () =>
+    browser.waitUntil(async () => !(await popup()), {
+      timeoutMsg: "Fcitx popup remained visible outside composition",
+    });
   return {
     engine: "pinyin",
     positions,
-    async before() {
-      assert.equal(await popup(), undefined);
-    },
+    before: closed,
     async visible() {
       let id;
       await browser
@@ -68,7 +71,14 @@ export async function fcitxPanel(run) {
       const rect = await browser.execute(() => {
         const draft = document.querySelector("textarea.workbench-draft");
         const { x, y, width, height } = draft.getBoundingClientRect();
-        return { x, y, width, height, scale: window.devicePixelRatio };
+        return {
+          x,
+          y,
+          width,
+          height,
+          scale: window.devicePixelRatio,
+          desktop: { width: screen.width, height: screen.height },
+        };
       });
       assert.equal(rect.scale, 1);
       const draft = {
@@ -78,7 +88,7 @@ export async function fcitxPanel(run) {
         height: rect.height,
       };
       const panel = await geometry(id);
-      const position = { draft, panel };
+      const position = { draft, panel, desktop: rect.desktop };
       console.log("Fcitx candidate", position);
       positions.push(position);
       await run(
@@ -90,6 +100,13 @@ export async function fcitxPanel(run) {
       );
       assert.ok(panel.width > 0 && panel.height > 0);
       assert.ok(
+        panel.x >= 0 &&
+          panel.y >= 0 &&
+          panel.x + panel.width <= rect.desktop.width &&
+          panel.y + panel.height <= rect.desktop.height,
+        JSON.stringify(position),
+      );
+      assert.ok(
         panel.x + panel.width > draft.x && panel.x < draft.x + draft.width,
       );
       // 候选框可在当前行之上或之下，保留主题边框和阴影。
@@ -99,6 +116,6 @@ export async function fcitxPanel(run) {
       );
     },
     open: popup,
-    closed: () => browser.waitUntil(async () => !(await popup())),
+    closed,
   };
 }
