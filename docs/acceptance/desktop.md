@@ -51,7 +51,9 @@
 
 ## 跨屏窗口尺寸（UX-04）
 
-[SDK 电压图候选](../../packages/plugin-sdk/examples/reference-chart/view.ts)在无新样本、布局不变时也要适配显示比例。用 `chart-view.spec.ts` 模拟 100% → 125% → 200% → 100%，核对画布像素尺寸随比例更新、样本保持不变，隐藏或关闭后停止检查。已签随包版本、原生跨屏和拔屏分别复验。
+**静态电压图。** [随包 0.1.3 与 SDK 候选](https://github.com/YanChao001/serial-workbench/pull/1298)已用 [无头浏览器](../../e2e/browser/chart-view.spec.ts)在无新样本、窗口尺寸固定时模拟 100% → 125% → 200% → 100%。两版画布均随像素比重绘，最终布局和读数保持不变，隐藏或关闭后停止检查。
+
+仅随包 0.1.3 由可信父页将视图临时收窄 1 CSS 像素，下一帧还原，触发原有尺寸监听。[配对页单测](../../src/features/plugins/browser-plugin-view.test.tsx)已验版本范围、宽度还原和撤权。真实配对页和原生跨屏复验时，检查坐标刻度、读数和短暂布局变化，确认视图没有重载。拔屏按下文另验。
 
 [候选 `c149b811` 四目标原生预检](https://github.com/YanChao001/serial-workbench/actions/runs/50532374895)的四份 `fresh/window-placement-size-presets.json` 均确认紧凑档为 960 × 640，重置后位置不变。Windows x64 恢复为 1008 × 720，Linux x64（X11，2 倍缩放）为 1120 × 740，macOS Apple Silicon 为 1024 × 684，macOS Intel 为 1120 × 740。此项只覆盖各自单屏环境。
 
