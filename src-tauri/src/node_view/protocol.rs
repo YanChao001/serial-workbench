@@ -131,8 +131,15 @@ impl ViewContext {
                 } else {
                     "Opening plugin view…"
                 };
+                let scale_hint = if self.host.entry.package_id.as_str() == "swb.builtin.chart"
+                    && self.host.entry.version.as_str() == "0.1.3"
+                {
+                    " data-chart-scale"
+                } else {
+                    ""
+                };
                 let html = format!(
-                    r#"<!doctype html><html lang="{}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="{dark}"><title>{title}</title><link rel="stylesheet" href="shell.css"><script defer src="shell.js"></script></head><body data-frame="{}"><p role="status">{opening}</p><template><iframe title="{title}" sandbox="allow-scripts" referrerpolicy="no-referrer" data-src="{frame_url}"></iframe></template></body></html>"#,
+                    r#"<!doctype html><html lang="{}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="{dark}"><title>{title}</title><link rel="stylesheet" href="shell.css"><script defer src="shell.js"></script></head><body data-frame="{}"{scale_hint}><p role="status">{opening}</p><template><iframe title="{title}" sandbox="allow-scripts" referrerpolicy="no-referrer" data-src="{frame_url}"></iframe></template></body></html>"#,
                     self.locale, self.frame_id
                 );
                 response(

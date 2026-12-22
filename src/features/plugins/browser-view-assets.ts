@@ -152,5 +152,5 @@ export async function prepareBrowserView(
   for (const path of styles)
     payload.styles.push(await bytes(await page(0, path)));
   await authorize();
-  return { authorize, feed: entry.view.feed, payload };
+  return { authorize, feed: entry.view.feed, version: entry.version, payload };
 }

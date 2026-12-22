@@ -17,6 +17,7 @@ import { BrowserPluginView, type BrowserViewOpen } from "./browser-plugin-view";
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   localStorage.clear();
 });
 
@@ -114,9 +115,15 @@ it("keeps the plugin name, localized failure and close action accessible", async
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
-it.each([undefined, "derived"] as const)(
-  "only the active plugin can stop its reader and retain the display until close (feed %s)",
-  async (feed) => {
+it.each([
+  [undefined, "swb.fixture", "0.1.3", false],
+  ["derived", "swb.builtin.chart", "0.1.3", true],
+  ["derived", "swb.builtin.chart", "0.1.4", false],
+] as const)(
+  "retains the stopped display until close and scopes scale refresh to the shipped chart (%s %s %s)",
+  async (feed, packageId, version, legacy) => {
+    const intervals = vi.spyOn(window, "setInterval");
+    const clear = vi.spyOn(window, "clearInterval");
     const main = new AbortController();
     const unsubscribe = vi.fn();
     const driverRs485 = {
@@ -146,6 +153,7 @@ it.each([undefined, "derived"] as const)(
     };
     vi.spyOn(assets, "prepareBrowserView").mockResolvedValue({
       authorize: async () => {},
+      version,
       feed,
       payload: {
         kind: "signed-view-assets",
@@ -163,7 +171,7 @@ it.each([undefined, "derived"] as const)(
       <SettingsProvider>
         <I18nProvider>
           <BrowserPluginView
-            view={viewFixture}
+            view={{ ...viewFixture, packageId }}
             connection={connection as unknown as HostConnection}
             onClose={onClose}
           />
@@ -237,7 +245,30 @@ it.each([undefined, "derived"] as const)(
     expect(frame.isConnected).toBe(true);
     if (feed !== "derived") send(escape);
     expect(onClose).toHaveBeenCalledOnce();
+    const index = intervals.mock.calls.findIndex(
+      ([, period]) => period === 1000,
+    );
+    expect(index >= 0).toBe(legacy);
+    if (legacy) {
+      const check = intervals.mock.calls[index]![0];
+      if (typeof check !== "function") throw new Error("Missing scale check");
+      Object.defineProperty(frame, "clientWidth", { value: 760 });
+      vi.stubGlobal("devicePixelRatio", 2);
+      const frames: FrameRequestCallback[] = [];
+      vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) =>
+        frames.push(callback),
+      );
+      check();
+      frames.shift()!(0);
+      expect(frame.style.maxWidth).toBe("759px");
+      frames.shift()!(16);
+      expect(frame.style.maxWidth).toBe("");
+      check();
+      expect(frames).toHaveLength(0);
+    }
     main.abort();
+    if (legacy)
+      expect(clear).toHaveBeenCalledWith(intervals.mock.results[index]!.value);
     expect(unsubscribe).toHaveBeenCalledOnce();
     expect(frame.isConnected).toBe(false);
     unmount();
