@@ -233,7 +233,7 @@ node scripts/check-soak.mjs --smoke soak-check
 
 关闭会话、停止 Host 和移除隔离 profile 后才有 `smoke.json`。缺收据时先查日志及 `<target>/samples.jsonl`。预演只检查采集链路和回收，不据此判定长期资源趋势。正式采样须覆盖实际发行进程树和负载，`--progress` 和 `--release` 均拒绝预演样本。
 
-[候选 `4adb0110` 的专项预检](https://github.com/YanChao001/serial-workbench/actions/runs/51147382375)已在 Windows x64、Linux x64 和 Intel Mac 核对六轮双向收发与退出回收，三者首尾句柄或描述符净增长均为零。Apple Silicon 结果待核对。
+[候选 `4adb0110` 的专项预检](https://github.com/YanChao001/serial-workbench/actions/runs/51147382375)已在 Windows x64、Linux x64 和 Intel Mac 核对六轮双向收发与退出回收，三者首尾句柄或描述符净增长均为零。Apple Silicon 在原预检及[主线单目标补跑](https://github.com/YanChao001/serial-workbench/actions/runs/51151256024)中均未分配到托管运行器，测试未启动。待容量恢复后单独运行 `soak-smoke`。
 
 **复核 T06 和正式长稳。** [离线核对工具](../../scripts/check-soak.mjs)只读已有文件。用 `node scripts/check-soak.mjs --t06 <T06收据目录>` 复核 600 秒预演，输出 `rehearsal`。保留 `producer-probe.json`。报告与独立探针中的生成、送达字节和 SHA-256 必须与快速 Raw 读者及封存录制一致，丢弃和待投递均为零。另核对末偏移、容器完整和源连续，带解析器时再核对解析器结果。仅有通过标记或缺少前缀的旧录制不能证明全程字节一致。[正式验收](./release.md#安装与发行验收)另建目录，保留以下原始文件。可参照[单测中的字段样例](../../scripts/check-soak.test.mjs)，其中的模拟数值不作为预算。
 
