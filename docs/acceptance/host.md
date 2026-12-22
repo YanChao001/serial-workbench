@@ -222,7 +222,20 @@ Windows x64、Node 26.13.0 三轮确认阻塞后又送入 355、365、364 批，
 
 ## 长稳证据（PERF-08）
 
-[离线核对工具](../../scripts/check-soak.mjs)只读已有文件。用 `node scripts/check-soak.mjs --t06 <T06收据目录>` 复核 600 秒预演，输出 `rehearsal`。保留 `producer-probe.json`。报告与独立探针中的生成、送达字节和 SHA-256 必须与快速 Raw 读者及封存录制一致，丢弃和待投递均为零。另核对末偏移、容器完整和源连续，带解析器时再核对解析器结果。仅有通过标记或缺少前缀的旧录制不能证明全程字节一致。[正式验收](./release.md#安装与发行验收)另建目录，保留以下原始文件。可参照[单测中的字段样例](../../scripts/check-soak.test.mjs)，其中的模拟数值不作为预算。
+**先核对采样和退出回收。** 从仓库根目录运行以下命令。输出目录须不存在，重跑时换目录以保留原始样本。
+
+```sh
+cargo run --locked -j 2 -p serial-workbench-host --example software_scenarios -- --soak-smoke soak-check
+node scripts/check-soak.mjs --smoke soak-check
+```
+
+[预演程序](../../crates/host/examples/software_scenarios/soak.rs)让 Host 与 Rust 客户端在同一进程内通过本地 IPC 连接，只开放 `virtual:echo`。六轮各写 1,024 字节，逐轮核对发送回执、事件序号、接收偏移和原始字节。每轮回显后等待一秒采样，间隔上限五秒。首末样本累计各方向从 1,024 增至 6,144 字节，报告中的增量均为 5,120。CPU 按进程内核与用户时间增量除以单调时间差计算，单核满载记 100%。Windows 计进程句柄，Linux 和 macOS 计打开的描述符并扣除采样目录自身。
+
+关闭会话、停止 Host 和移除隔离 profile 后才有 `smoke.json`。缺收据时先查日志及 `<target>/samples.jsonl`。预演只检查采集链路和回收，不据此判定长期资源趋势。正式采样须覆盖实际发行进程树和负载，`--progress` 和 `--release` 均拒绝预演样本。
+
+[候选 `4adb0110` 的专项预检](https://github.com/YanChao001/serial-workbench/actions/runs/51147382375)已在 Windows x64、Linux x64 和 Intel Mac 核对六轮双向收发与退出回收，三者首尾句柄或描述符净增长均为零。Apple Silicon 结果待核对。
+
+**复核 T06 和正式长稳。** [离线核对工具](../../scripts/check-soak.mjs)只读已有文件。用 `node scripts/check-soak.mjs --t06 <T06收据目录>` 复核 600 秒预演，输出 `rehearsal`。保留 `producer-probe.json`。报告与独立探针中的生成、送达字节和 SHA-256 必须与快速 Raw 读者及封存录制一致，丢弃和待投递均为零。另核对末偏移、容器完整和源连续，带解析器时再核对解析器结果。仅有通过标记或缺少前缀的旧录制不能证明全程字节一致。[正式验收](./release.md#安装与发行验收)另建目录，保留以下原始文件。可参照[单测中的字段样例](../../scripts/check-soak.test.mjs)，其中的模拟数值不作为预算。
 
 1. **运行前**写入 `plan.json`，用 `node scripts/check-soak.mjs --plan <长稳目录>` 检查，单独留存输出的计划摘要。候选 `candidate` 用完整提交号，`runs` 至少覆盖 Windows、macOS、Linux。每项登记 `target`（Rust 目标）、`artifactSha256`（发行包）、`machine`（机器和系统）、`workload`、`reconnect`、`handleSource`（句柄或描述符统计口径）、`roles`（常驻进程角色）及最大采样间隔 `maxGapSeconds`。
 2. **提前确定预算**。各项 `limits` 填进程树 RSS 和三个队列的峰值上限（沿用下方字节字段名）、同负载首尾净增长上限 `rssGrowthBytes` 和 `handleGrowth`、控制延迟 `controlP95Ms`。

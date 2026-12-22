@@ -89,6 +89,7 @@ on:
           - replay-million
           - slow-receive
           - raw-retention
+          - soak-smoke
           - connection-presets
           - firmware-symbols
           - rule-sqlite

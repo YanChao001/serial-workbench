@@ -84,6 +84,57 @@ function fixture(t) {
   return { root, plan, samples, write };
 }
 
+test("smoke requires a stopped Host, released profile and complete echo from one process", async (t) => {
+  const { root, samples, plan, write } = fixture(t);
+  const target = plan.runs[0].target;
+  samples.length = 6;
+  samples.forEach((s, i) => {
+    s.mode = "smoke";
+    s.elapsedSeconds = i + 1;
+    s.bytesObserved = s.bytesSent = (i + 1) * 1024;
+    s.ownedProcesses = [
+      { pid: 1, role: "Host + Rust client", rssBytes: 200, handles: 7 },
+    ];
+  });
+  plan.runs[0].roles = ["Host + Rust client"];
+  write();
+  const receipt = {
+    mode: "smoke",
+    target,
+    pid: 1,
+    blockBytes: 1024,
+    sampleCount: 6,
+    hostStopped: true,
+    profileRemoved: true,
+  };
+  const finish = (patch) =>
+    writeFileSync(
+      join(root, "smoke.json"),
+      JSON.stringify({ ...receipt, ...patch }),
+    );
+  await assert.rejects(checkSoak("--smoke", root), /Missing evidence/);
+  finish({ hostStopped: false });
+  await assert.rejects(checkSoak("--smoke", root), /Host did not stop/);
+  finish({ profileRemoved: false });
+  await assert.rejects(checkSoak("--smoke", root), /Profile was not removed/);
+  finish({ pid: 2 });
+  await assert.rejects(checkSoak("--smoke", root), /Changed smoke PID/);
+  finish();
+  const report = await checkSoak("--smoke", root);
+  assert.equal(report.mode, "smoke");
+  assert.equal(report.run.rx, 5120);
+  assert.equal(report.run.tx, 5120);
+  await assert.rejects(checkSoak("--release", root), /rehearsal only/);
+  await assert.rejects(checkSoak("--progress", root, target), /rehearsal only/);
+  samples[4].bytesObserved--;
+  write();
+  await assert.rejects(checkSoak("--smoke", root), /Incomplete smoke RX/);
+  samples[4].bytesObserved++;
+  samples.pop();
+  write();
+  await assert.rejects(checkSoak("--smoke", root), /Invalid sample count/);
+});
+
 test("plan and raw three-platform verification stay distinct from acceptance", async (t) => {
   const { root, plan, write } = fixture(t);
   write();
