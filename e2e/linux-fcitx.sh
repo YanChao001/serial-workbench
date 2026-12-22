@@ -32,12 +32,15 @@ cleanup() {
 trap cleanup EXIT
 for _ in {1..100}; do
   kill -0 "$input_method"
-  if fcitx5-remote 2>/dev/null | grep -qx '1'; then
+  # 直接查询总线。提前调用 fcitx5-remote 会激活另一个实例，抢占本次进程的服务名。
+  owner=$(gdbus call --session --timeout 5 --dest org.freedesktop.DBus \
+    --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.GetConnectionUnixProcessID \
+    org.fcitx.Fcitx5 2>/dev/null || true)
+  if [[ $owner == "(uint32 $input_method,)" ]]; then
     SWB_E2E_FCITX_PID=$input_method GTK_IM_MODULE=fcitx pnpm test:e2e --interactive --skip-build --virtual-only
     exit 0
   fi
   sleep 0.2
 done
-echo "Fcitx did not start with the US keyboard" >&2
-fcitx5-remote -n
+echo "Fcitx bus owner: $owner, expected PID $input_method" >&2
 exit 1
