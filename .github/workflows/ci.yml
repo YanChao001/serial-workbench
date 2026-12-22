@@ -1269,7 +1269,7 @@ jobs:
       - name: 验证空系统端口目录、跨窗焦点与重启恢复
         if: runner.os == 'Windows'
         run: pnpm test:e2e --interactive --skip-build --virtual-only
-      - name: 核对 Linux 虚拟桌面的 Orca 朗读、通知恢复与禁发
+      - name: 核对 Linux 虚拟桌面的 Orca 朗读、通知恢复和拼音输入
         if: runner.os == 'Linux'
         env:
           SWB_E2E_ATSPI: "1"
@@ -1294,13 +1294,20 @@ jobs:
                 !verified(receipt.controls, receipt.errors, "Invalid expression", "Search bytes") ||
                 !verified(receipt.zhControls, receipt.zhErrors, "表达式无效", "查找字节"))
               throw new Error("Missing Orca speech evidence for this candidate");
+            const assert = require("node:assert/strict");
             const notification = require("./artifacts/e2e/atspi-focus/notification.json");
-            require("node:assert/strict").deepEqual(notification, {
+            assert.deepEqual(notification, {
               candidate: process.env.GITHUB_SHA,
               hidden: true, restored: true, focused: true,
               actions: 1, notifications: 1, matched: true,
               draftPreserved: true, rxBytes: 11, txBytes: 0,
             }, "Unexpected notification recovery evidence");
+            const pinyin = require("./artifacts/e2e/atspi-focus/pinyin.json");
+            assert.deepEqual(pinyin, {
+              candidate: process.env.GITHUB_SHA,
+              engine: "libpinyin", confirmed: "你好", cancelled: true, focused: true,
+              unintendedWrites: 0, explicitSends: 1,
+            }, "Unexpected Pinyin input evidence");
           '
       - name: 保留同一候选的构建收据、截图和日志
         if: always()
