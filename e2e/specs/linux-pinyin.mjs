@@ -122,7 +122,12 @@ export async function checkPinyin(read) {
       });
     }
   });
-  await run("ibus", "engine", "libpinyin");
+  // IBus 1.5.29 在引擎沿用默认 XKB 布局时也返回 1。回读实际引擎并验证组字。
+  try {
+    await run("ibus", "engine", "libpinyin");
+  } catch (error) {
+    if (error.code !== 1 || error.stderr) throw error;
+  }
   const engine = await run("ibus", "engine");
   assert.equal(engine, "libpinyin");
   await settled(prefix);
