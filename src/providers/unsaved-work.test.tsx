@@ -14,6 +14,7 @@ import {
   type HostContextValue,
   type HostState,
 } from "./host-context";
+import { device } from "@/features/workbench/device-library.test-fixtures";
 import { operation, session } from "@/features/workbench/test-fixtures";
 import {
   UnsavedWorkProvider,
@@ -71,9 +72,11 @@ function localWindow(
   generation = "1",
 ) {
   const host = {
-    connection: { generation },
+    connection: { generation, attachment: { hostId: "host" } },
     state: {
       status: "ready",
+      devices: [],
+      devicesStale: false,
       operationSummariesReady: true,
       sessions: [],
       operationSummaries: [],
@@ -107,6 +110,135 @@ describe("unsaved work lifecycle", () => {
     );
   });
   afterEach(cleanup);
+
+  it("shows local ports and current tasks without exposing IDs or borrowing another session epoch", async () => {
+    const first = { ...session("private-session"), deviceId: "device-a" };
+    const second = {
+      ...session("retry"),
+      deviceId: "device-b",
+      state: "disconnected" as const,
+      reconnect: { state: "waiting" as const, attempts: "1" },
+    };
+    const task = {
+      ...operation("private-task", first.sessionId),
+      actionId: "capture.start",
+      state: "queued" as const,
+      target: {
+        hostId: "host",
+        kind: "session" as const,
+        id: first.sessionId,
+        sessionId: first.sessionId,
+        sessionEpoch: "1",
+      },
+    };
+    const patch: Partial<HostState> = {
+      devices: [device(), device("device-b")],
+      sessions: [first, second],
+      operationSummaries: [
+        task,
+        {
+          ...task,
+          operationId: "other",
+          actionId: "private-plugin-action",
+          target: { ...task.target, hostId: "different" },
+        },
+        {
+          ...task,
+          operationId: "old",
+          actionId: "session.tx",
+          target: { ...task.target, sessionEpoch: "9" },
+        },
+        {
+          ...task,
+          operationId: "installer",
+          actionId: "client.updater.install",
+        },
+      ],
+      operations: [{ ...task, revision: "2", state: "running" }],
+    };
+    const view = render(localWindow(patch));
+    act(() =>
+      request?.({ id: 60, action: "install-update", windows: ["main"] }),
+    );
+    const details = screen.getByText("Review sessions and tasks");
+    expect(screen.queryByText("Start capture")).toBeNull();
+    fireEvent.click(details);
+    const ports = await screen.findByRole("list", { name: "Sessions" });
+    const tasks = screen.getByRole("list", { name: "Tasks" });
+    expect(ports.children[0]).toHaveTextContent("Session 1 · COM9 · Connected");
+    expect(ports.children[1]).toHaveTextContent(
+      "Session 2 · COM2 · Waiting to retry",
+    );
+    expect(tasks.children).toHaveLength(3);
+    expect(tasks.children[0]).toHaveTextContent(
+      "Start capture · Running · Session 1",
+    );
+    expect(tasks.children[1]).toHaveTextContent(/^Operation · Queued$/);
+    expect(tasks.children[2]).not.toHaveTextContent("Session");
+    expect(screen.getByRole("dialog")).not.toHaveTextContent(
+      /private-|serial-42|usb\/1/,
+    );
+    view.rerender(
+      localWindow({
+        ...patch,
+        sessions: [second, first],
+        devicesStale: true,
+        operations: [{ ...task, revision: "3", state: "cancel_requested" }],
+      }),
+    );
+    expect(tasks.children[0]).toHaveTextContent(
+      "Start capture · Stop requested · Session 1",
+    );
+    expect(ports).not.toHaveTextContent(/COM9|COM2/);
+    expect(screen.getByRole("status")).not.toHaveTextContent(
+      "Local activity changed",
+    );
+    view.rerender(
+      localWindow({
+        ...patch,
+        sessions: [{ ...first, sessionEpoch: "2" }, second],
+      }),
+    );
+    expect(tasks.children[0]).not.toHaveTextContent("Session");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Local activity changed",
+    );
+    screen.getByRole("region", { name: "Review sessions and tasks" }).focus();
+    view.rerender(localWindow({ ...patch, error: new Error("private-error") }));
+    expect(screen.getByRole("button", { name: "Install later" })).toHaveFocus();
+    expect(screen.queryByText("Review sessions and tasks")).toBeNull();
+    expect(screen.getByRole("dialog")).not.toHaveTextContent(
+      /COM9|Start capture|private-/,
+    );
+    expect(native.respondLifecycle).not.toHaveBeenCalled();
+  });
+
+  it("keeps the expanded review and asks for a decision after the last operation settles", async () => {
+    const task = { ...operation(), state: "running" as const };
+    const view = render(localWindow({ operations: [task] }));
+    act(() =>
+      request?.({ id: 61, action: "install-update", windows: ["main"] }),
+    );
+    const summary = screen.getByText("Review sessions and tasks");
+    fireEvent.click(summary);
+    await screen.findByRole("list", { name: "Tasks" });
+    const region = screen.getByRole("region", {
+      name: "Review sessions and tasks",
+    });
+    region.focus();
+    view.rerender(
+      localWindow({
+        operations: [task],
+        operationSummaries: [{ ...task, revision: "2", state: "succeeded" }],
+      }),
+    );
+    expect(region).toHaveFocus();
+    expect(
+      screen.getByText("No active sessions or unfinished tasks remain."),
+    ).toBeVisible();
+    expect(screen.queryByRole("list", { name: "Tasks" })).toBeNull();
+    expect(native.respondLifecycle).not.toHaveBeenCalled();
+  });
 
   it("keeps an installation on hold when the last active task settles, then lets this window defer it", async () => {
     const view = render(

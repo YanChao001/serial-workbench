@@ -25,8 +25,11 @@ import {
 import { confirmationKeys } from "@/commands/confirmation-keys";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/providers/i18n";
-import { HostContext } from "./host-context";
-import { isOperationActive } from "@/lib/operation-state";
+import {
+  ObserveInstallActivity,
+  InstallActivityDetails,
+  type InstallActivity,
+} from "./install-activity";
 import { nativeErrorText } from "@/lib/native-error";
 import {
   isTauri,
@@ -86,81 +89,12 @@ export function useUnsavedWork(work: UnsavedWork) {
   useEffect(() => () => registry?.unregister(work.id), [registry, work.id]);
 }
 
-type InstallActivity = {
-  id: number;
-  available: boolean;
-  generation: string | undefined;
-  sessions: ReadonlySet<string>;
-  tasks: ReadonlySet<string>;
-};
-
 type InstallReview = InstallActivity & { manual: boolean; changed: boolean };
 
 function sameIds(a: ReadonlySet<string>, b: ReadonlySet<string>) {
   if (a.size !== b.size) return false;
   for (const id of a) if (!b.has(id)) return false;
   return true;
-}
-
-// 位于 LAN 路由外层，只在安装确认期间观察本机 Host，避免接收数据触发整个窗口重绘。
-function ObserveInstallActivity({
-  id,
-  report,
-}: {
-  id: number;
-  report: (activity: InstallActivity) => void;
-}) {
-  const host = useContext(HostContext);
-  const state = host?.state;
-  const available =
-    state?.status === "ready" &&
-    !state.error &&
-    state.operationSummariesReady &&
-    !host?.connection?.lanRoute;
-  const generation = host?.connection?.generation;
-  const sessions = useMemo(
-    () =>
-      new Set(
-        state?.sessions
-          .filter(
-            ({ state, reconnect }) =>
-              state === "open" ||
-              state === "opening" ||
-              state === "closing" ||
-              (state === "disconnected" &&
-                (reconnect?.state === "waiting" ||
-                  reconnect?.state === "attempting")),
-          )
-          .map(({ sessionId, sessionEpoch, deviceId }) =>
-            JSON.stringify([sessionId, sessionEpoch, deviceId]),
-          ),
-      ),
-    [state?.sessions],
-  );
-  // 操作接纳可先于摘要推送。两个入口按修订合并，终态不能被旧进度覆盖。
-  const tasks = useMemo(() => {
-    const latest = new Map(
-      state?.operationSummaries.map((op) => [op.operationId, op]),
-    );
-    for (const op of state?.operations ?? []) {
-      const known = latest.get(op.operationId);
-      if (!known || BigInt(op.revision) > BigInt(known.revision))
-        latest.set(op.operationId, op);
-    }
-    return new Set(
-      [...latest.values()]
-        .filter(
-          (op) =>
-            op.actionId !== "client.updater.install" &&
-            isOperationActive(op.state),
-        )
-        .map((op) => op.operationId),
-    );
-  }, [state?.operationSummaries, state?.operations]);
-  useLayoutEffect(() => {
-    report({ id, available, generation, sessions, tasks });
-  }, [id, available, generation, sessions, tasks, report]);
-  return null;
 }
 
 export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
@@ -537,9 +471,17 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
           : "prompt";
   const canContinue = phase === "prompt" && !checkingInstall;
   const status = useRef<HTMLDivElement>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     if (phase === "cancelling") status.current?.focus();
-  }, [phase]);
+    // 本机状态失效时清单会卸载，焦点不能落到弹窗外或继续安装上。
+    else if (
+      phase === "prompt" &&
+      install?.available === false &&
+      document.activeElement === document.body
+    )
+      cancelButton.current?.focus();
+  }, [phase, install?.available]);
   const installOnly =
     installId !== undefined && !presented.current?.labels.length;
   return (
@@ -580,6 +522,7 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
       >
         <DialogContent
           className="min-w-0 sm:max-w-xl"
+          initialFocusRef={installId !== undefined ? cancelButton : undefined}
           showCloseButton={!cancelling && !executing}
           {...confirmationKeys(
             busy || cancelling || executing,
@@ -619,6 +562,9 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
                   : t("lifecycle.installUnavailable")}
               </p>
               {!installOnly && <p>{t("lifecycle.installDescription")}</p>}
+              {install.available && !waiting && !executing && !cancelling && (
+                <InstallActivityDetails key={install.id} review={install} />
+              )}
             </div>
           )}
           {!installOnly && (
@@ -647,7 +593,7 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
             ) : null}
           </div>
           <DialogFooter className="sm:flex-wrap [&>button]:whitespace-normal">
-            <DialogCancel disabled={executing || cancelling}>
+            <DialogCancel ref={cancelButton} disabled={executing || cancelling}>
               {t(installOnly ? "lifecycle.installLater" : "common.cancel")}
             </DialogCancel>
             {!installOnly && (
