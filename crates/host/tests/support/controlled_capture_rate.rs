@@ -295,7 +295,15 @@ async fn measure(
         let mut first_full = None;
         for (index, bytes) in source.chunks_exact(size).enumerate() {
             let deadline = start + PERIOD * (index as u32 + 1);
-            std::thread::sleep(deadline.saturating_duration_since(Instant::now()));
+            // 隔离 Mac 上休眠曾晚醒数十毫秒，导致连续追发。仅在这项手动短测中
+            // 让出调度机会并保持可运行，仍按同一绝对时点计迟到和满槽。
+            if cfg!(target_os = "macos") {
+                while Instant::now() < deadline {
+                    std::thread::yield_now();
+                }
+            } else {
+                std::thread::sleep(deadline.saturating_duration_since(Instant::now()));
+            }
             let wake = Instant::now();
             let wake_late = wake.saturating_duration_since(deadline);
             latest_wake = latest_wake.max(wake_late);
