@@ -98,6 +98,8 @@ export function useLiveFieldAlarm(
     threshold: NonNullable<typeof rule>;
     unit?: string;
   }>();
+  // 自检入口属于本轮监测，触发它的事件可能已滚出列表。
+  const [needsPermission, setNeedsPermission] = useState(false);
   const [alerts, setAlerts] = useState<ReadonlyMap<number, TrayOutcome>>(
     () => new Map(),
   );
@@ -233,6 +235,7 @@ export function useLiveFieldAlarm(
     resetExport();
     setHistory(undefined);
     setAlerts(new Map());
+    setNeedsPermission(false);
   }
 
   // 通知与图表共用同一次状态变化。后台只合并提醒，不合并事件计数。
@@ -295,6 +298,8 @@ export function useLiveFieldAlarm(
       nextNotice = now + 5000;
       const update = (result: BackgroundAlertResult | "unavailable") => {
         if (signal.aborted) return;
+        if (result === "permissionRequired" || result === "submitted")
+          setNeedsPermission(result === "permissionRequired");
         const outcome: TrayOutcome =
           result === "submitted" ||
           result === "unavailable" ||
@@ -475,20 +480,6 @@ export function useLiveFieldAlarm(
         : outcome.trayNotification;
     return <p>{t(`ruleTrigger.backgroundAlert.${status}`)}</p>;
   }
-  // 只看最近一次有明确权限结果的提醒。合并、冷却和前台跳过不代表权限已恢复。
-  function needsPermission() {
-    for (const event of history?.alarm.events ?? []) {
-      const outcome = alerts.get(event.index);
-      if (!outcome || !("trayNotification" in outcome)) continue;
-      if (outcome.trayNotification === "submitted") return false;
-      if (
-        outcome.trayNotification === "skipped" &&
-        outcome.traySkipReason === "permissionRequired"
-      )
-        return true;
-    }
-    return false;
-  }
   function log(
     oldest: number,
     total: number,
@@ -629,7 +620,7 @@ export function useLiveFieldAlarm(
               </span>
             )}
           </div>
-          {needsPermission() && (
+          {needsPermission && (
             <div>
               <NotificationTestButton />
             </div>
