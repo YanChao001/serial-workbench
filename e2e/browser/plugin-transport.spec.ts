@@ -579,6 +579,24 @@ for (const [platform, invalid, endpoint] of [
     ).toEqual([]);
     await field.fill(endpoint);
     await expect(dialog.getByRole("alert")).toHaveCount(0);
+    // 未给按键打组字标记时，确认和取消选词仍属于正在编辑的输入框。
+    await field.dispatchEvent("compositionstart");
+    await field.press("Enter");
+    await field.press("Escape");
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue(endpoint);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.connectRequests),
+    ).toEqual([]);
+    await field.dispatchEvent("compositionend");
+    // 即使切换焦点时没有收到 compositionend，返回输入框后也应能正常确认。
+    await field.dispatchEvent("compositionstart");
+    await field.press("Tab");
+    await expect(
+      dialog.getByRole("button", { name: "Open", exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(field).toBeFocused();
     await field.press("Enter");
     await expect(dialog).toBeHidden();
     expect(

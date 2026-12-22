@@ -71,6 +71,7 @@ import {
 } from "@/components/ui/select";
 import {
   formatShortcut,
+  isImeKey,
   matchesShortcut,
   SEND_EDITOR_SHORTCUT,
 } from "@/commands/shortcuts";
@@ -300,6 +301,7 @@ export function SendPanel({
   const composer = useComposerLayout();
   const draftInput = useRef<HTMLTextAreaElement>(null);
   const draftOwnsEnter = useRef(false);
+  const [composing, setComposing] = useState(false);
   const currentDraft = useRef(draft);
   currentDraft.current = draft;
   const id = useId();
@@ -669,6 +671,7 @@ export function SendPanel({
   async function send(scopeSignal?: AbortSignal) {
     const prepared = preview.prepared;
     if (
+      composing ||
       disabled ||
       preview.invalid ||
       busy ||
@@ -757,6 +760,7 @@ export function SendPanel({
     }
   }
   const canHold =
+    !composing &&
     !turnaround?.enabled &&
     !!holdSend &&
     !disabled &&
@@ -1255,15 +1259,25 @@ export function SendPanel({
             style={terminalTypographyStyle(terminalSettings?.typography)}
             rows={3}
             onCompositionStart={() => {
+              // 原生热键可在本次渲染撤销发送目标前到达。
+              globalSend.current = undefined;
+              setComposing(true);
               draftOwnsEnter.current = false;
             }}
-            onBlur={() => {
+            onCompositionEnd={() => setComposing(false)}
+            onBlur={(event) => {
+              // 窗口切到后台时，草稿仍可能持有文档焦点和未确认的候选。
+              if (
+                event.currentTarget.ownerDocument.activeElement !==
+                event.currentTarget
+              )
+                setComposing(false);
               draftOwnsEnter.current = false;
             }}
             onKeyDown={(event) => {
               const key = event.nativeEvent;
               // 选词确认留给输入法。组合结束后仍按住的回车不能接管草稿换行。
-              if (key.isComposing || key.keyCode === 229) {
+              if (composing || isImeKey(key)) {
                 draftOwnsEnter.current = false;
                 return;
               }

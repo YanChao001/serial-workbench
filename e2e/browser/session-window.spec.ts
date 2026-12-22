@@ -94,6 +94,22 @@ for (const switchPort of [false, true]) {
     await page.keyboard.press("Enter");
     await assertNoTransmissionOrClose(page);
     await expect(tab).toBeFocused();
+    if (switchPort) {
+      // 焦点刚移到会话标签时，输入法的残留按键不能切换或关闭视图。
+      for (const ime of [{ isComposing: true }, { keyCode: 229 }]) {
+        for (const key of ["ArrowRight", "Delete"]) {
+          await tab.dispatchEvent("keydown", { key, ...ime });
+          await expect(tab).toHaveAttribute("aria-selected", "true");
+          await expect(tab).toBeFocused();
+        }
+      }
+      await tab.dispatchEvent("keydown", { key: "ArrowRight", repeat: true });
+      await expect(tab).toHaveAttribute("aria-selected", "false");
+      await page.keyboard.press("ArrowLeft");
+      await expect(tab).toHaveAttribute("aria-selected", "true");
+      await expect(tab).toBeFocused();
+      await assertNoTransmissionOrClose(page);
+    }
     const draft = page.getByRole("textbox", {
       name: "Send draft",
       exact: true,
