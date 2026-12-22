@@ -3360,7 +3360,7 @@ export const en = {
   "ruleTrigger.returnFailed":
     "Could not bring the window to the front. Open the workbench to review the match.",
   "ruleTrigger.returnBlocked":
-    "Could not open the match. Finish editing or close the dialog, then check the rule results.",
+    "Kept your current view. Select the session marked “Notification rule matched” to review the result.",
   "ruleTrigger.backgroundAlert.unavailable": "System notification unavailable.",
   "ruleTrigger.revealSource": "Show matched bytes in HEX",
   "ruleTrigger.sourceUnavailable":

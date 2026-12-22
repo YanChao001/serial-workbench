@@ -40,6 +40,7 @@ export function SessionWindowProvider({
   const host = useHost();
   const navigate = useNavigate();
   const { pathname, key } = useLocation();
+  const ruleNavigation = useRef<string | null>(null);
   const restoring = useRef<{
     request: SessionWindowRequest;
     rule: RuleWindowVisit;
@@ -92,6 +93,7 @@ export function SessionWindowProvider({
     }
     if (!target || target === "missing" || blocked) return finish(false);
     restoring.current = null;
+    ruleNavigation.current = null;
     startTransition(() => {
       if (pathname !== "/") void navigate("/");
       setVisit({ request, finish });
@@ -120,11 +122,25 @@ export function SessionWindowProvider({
       setVisit((active) => (active?.request === request ? null : active));
       if (!accepted) notifyMessage("warning", t("ruleTrigger.returnBlocked"));
     };
-    if (pending.from !== key || visit || sessionWindowBlocked())
+    if (
+      ruleNavigation.current !== id ||
+      pending.from !== key ||
+      visit ||
+      sessionWindowBlocked()
+    )
       return finish(false);
     startTransition(() => {
       if (pathname !== "/") void navigate("/");
-      setVisit({ request, finish, rule });
+      setVisit({
+        request,
+        finish,
+        rule: {
+          operationId: rule.operationId,
+          // 挂载工作台或切到目标标签时仍可能收到新的用户操作。
+          current: (owner) =>
+            ruleNavigation.current === id && rule.current(owner),
+        },
+      });
     });
   });
   const activate = useEffectEvent((id: string) => {
@@ -155,6 +171,7 @@ export function SessionWindowProvider({
     )
       return;
     // 唤起窗口不授予切换会话的权限。等待期间若有新点击，只有最后一次能继续。
+    ruleNavigation.current = id;
     restoring.current = {
       request,
       rule: { operationId, current },
@@ -168,6 +185,13 @@ export function SessionWindowProvider({
   useEffect(() => {
     if (!isTauri()) return;
     let active = true;
+    // 恢复窗口期间可能已编辑后移焦，或在同一路由切换标签。用户的新操作优先。
+    const interrupt = () => {
+      ruleNavigation.current = null;
+    };
+    const events = ["pointerdown", "keydown", "input", "click"] as const;
+    for (const event of events)
+      document.addEventListener(event, interrupt, true);
     const activation = onRuleAlertActivated((id) => {
       if (active) activate(id);
     });
@@ -177,6 +201,9 @@ export function SessionWindowProvider({
     return () => {
       active = false;
       restoring.current = null;
+      ruleNavigation.current = null;
+      for (const event of events)
+        document.removeEventListener(event, interrupt, true);
       void listener.then((stop) => stop());
       void activation.then((stop) => stop());
     };

@@ -1110,6 +1110,9 @@ for (const scenario of [
   "editing",
   "expired",
   "late-edit",
+  "late-edit-blur",
+  "late-tab-switch",
+  "late-tab-click",
   "restore-failed",
   "late-epoch",
 ]) {
@@ -1194,10 +1197,15 @@ for (const scenario of [
     await page.screenshot({ path: info.outputPath("rule-tabs.png") });
     const activate = () =>
       page.evaluate(() => window.workbenchFixture.activateRuleAlert());
+    const expectedDraft =
+      scenario === "late-edit-blur" ? "EDIT DURING RESTORE" : "DO NOT SEND";
     const focusCount = () =>
       page.evaluate(() => window.workbenchFixture.ruleWindowFocus);
     if (
       scenario === "late-edit" ||
+      scenario === "late-edit-blur" ||
+      scenario === "late-tab-switch" ||
+      scenario === "late-tab-click" ||
       scenario === "restore-failed" ||
       scenario === "late-epoch"
     ) {
@@ -1217,6 +1225,19 @@ for (const scenario of [
         if (scenario === "late-epoch") {
           await publishSessionChange(page, 2, { sessionEpoch: "2" });
           await expect(original).toHaveAccessibleDescription("Connected");
+        } else if (scenario === "late-edit-blur") {
+          await draft.fill(expectedDraft);
+          await peer.focus();
+        } else if (scenario === "late-tab-click") {
+          await original.click();
+          await expect(original).toHaveAttribute("aria-selected", "true");
+          await peer.click();
+          await expect(peer).toHaveAttribute("aria-selected", "true");
+        } else if (scenario === "late-tab-switch") {
+          await peer.press("ArrowLeft");
+          await expect(original).toHaveAttribute("aria-selected", "true");
+          await original.press("ArrowRight");
+          await expect(peer).toHaveAttribute("aria-selected", "true");
         } else {
           await draft.focus();
         }
@@ -1235,7 +1256,7 @@ for (const scenario of [
       ).toBeVisible();
       await expect(dialog).toBeHidden();
       await expect(peer).toHaveAttribute("aria-selected", "true");
-      await expect(draft).toHaveValue("DO NOT SEND");
+      await expect(draft).toHaveValue(expectedDraft);
       if (scenario === "late-edit") await expect(draft).toBeFocused();
       await activate();
       expect(await focusCount()).toBe(1);
@@ -1301,7 +1322,7 @@ for (const scenario of [
       expect(await focusCount()).toBe(0);
     }
     await peer.click();
-    await expect(draft).toHaveValue("DO NOT SEND");
+    await expect(draft).toHaveValue(expectedDraft);
     expect(
       await page.evaluate(() => window.workbenchFixture.sentBytes),
     ).toEqual([]);
