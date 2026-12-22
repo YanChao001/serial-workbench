@@ -77,7 +77,6 @@ export function LiveFieldChart({
   const [running, setRunning] = useState(false);
   const alarm = useLiveFieldAlarm(fields, running, channels, live);
   const [following, setFollowing] = useState(true);
-  const [cursorFocused, setCursorFocused] = useState(false);
   const [snapshot, setSnapshot] = useState<{
     preview: LiveChartPreview;
     version: number;
@@ -123,7 +122,6 @@ export function LiveFieldChart({
   function cursorText() {
     if (!preview || !frame) return;
     const label = t("workbench.fieldChart.frame", { value: frame.index + 1 });
-    if (following && !cursorFocused) return label;
     const values = preview.traces.map((trace, index) => {
       const value = frame.values[index]!;
       if (!Number.isFinite(value))
@@ -151,13 +149,9 @@ export function LiveFieldChart({
   }
 
   function leaveCursor(next: EventTarget | null) {
-    if (
-      !cursorFocused ||
-      (next && (next === slider.current || next === revealButton.current))
-    )
+    if (next && (next === slider.current || next === revealButton.current))
       return;
-    setCursorFocused(false);
-    if (following) requestView();
+    if (following && view.current.cursor !== undefined) requestView();
   }
 
   function stop(reason: "manual" | "collapse") {
@@ -177,7 +171,6 @@ export function LiveFieldChart({
     }
     owner.current = null;
     setRunning(false);
-    setCursorFocused(false);
     setSnapshot(undefined);
     setNotice(undefined);
   }
@@ -621,8 +614,11 @@ export function LiveFieldChart({
               );
             })}
           </div>
-          <label className="grid gap-1" htmlFor={id + "-cursor"}>
-            {t("workbench.fieldChart.cursor")}
+          {/* 标签包住滑块时，WebKitGTK 会把读数同时拼进控件名称。 */}
+          <div className="grid gap-1">
+            <label htmlFor={id + "-cursor"}>
+              {t("workbench.fieldChart.cursor")}
+            </label>
             <input
               ref={slider}
               id={id + "-cursor"}
@@ -633,7 +629,6 @@ export function LiveFieldChart({
               disabled={!running}
               aria-valuetext={cursorText()}
               onFocus={() => {
-                setCursorFocused(true);
                 // 暂时固定焦点读数，只有主动移动游标才改变跟随设置。
                 if (following || (view.current.cursor ?? -1) < preview.oldest)
                   requestView(preview.start, frame.index);
@@ -643,7 +638,7 @@ export function LiveFieldChart({
                 show(preview.start, event.currentTarget.valueAsNumber)
               }
             />
-          </label>
+          </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="min-w-0 wrap-anywhere text-muted-foreground tabular-nums">
               {t("workbench.fieldChart.liveOrigin", {

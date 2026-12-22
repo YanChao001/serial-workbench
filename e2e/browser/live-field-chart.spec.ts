@@ -472,7 +472,12 @@ test("live field chart rolls two million-point channels under an independent Raw
   });
 
   await page.setViewportSize({ width: 550, height: 560 });
-  await expect(cursor).toHaveAttribute("aria-valuetext", /^Frame [\d,]+$/);
+  const lastVoltage = (count + tail - 2) % 32768;
+  await expect(cursor).toHaveAccessibleName("Frame cursor");
+  await expect(cursor).toHaveAttribute(
+    "aria-valuetext",
+    `Frame ${count + tail - 1} · voltage ${number.format(lastVoltage)} V · current ${number.format(32767 - lastVoltage)} mA`,
+  );
   await cursor.press("Home");
   await expect(cursor).toBeFocused();
   await expect(cursor).toHaveValue(String(count + tail - 1 - 4096));

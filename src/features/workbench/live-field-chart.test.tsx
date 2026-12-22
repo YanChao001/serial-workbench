@@ -206,6 +206,8 @@ it("keeps the last valid alarms exportable on a source boundary but clears them 
 it("holds the focused reading across new samples and resumes only without a selection", () => {
   const { view, preview, append } = startChart();
   const cursor = screen.getByRole("slider");
+  expect(cursor).toHaveAccessibleName("Frame cursor");
+  expect(cursor).toHaveAttribute("aria-valuetext", "Frame 2 · value 2");
   const beforeFocus = view();
   act(() => cursor.focus());
   const held = view();
@@ -223,7 +225,7 @@ it("holds the focused reading across new samples and resumes only without a sele
   preview();
   preview(0, held);
   expect(cursor).toHaveValue("3");
-  expect(cursor).toHaveAttribute("aria-valuetext", "Frame 4");
+  expect(cursor).toHaveAttribute("aria-valuetext", "Frame 4 · value 4");
   act(() => cursor.focus());
   fireEvent.change(cursor, { target: { value: "2" } });
   act(() => cursor.blur());
