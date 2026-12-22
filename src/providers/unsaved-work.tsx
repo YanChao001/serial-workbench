@@ -66,7 +66,7 @@ export function useRequestLeave() {
 
 type RegisteredWork = { work: UnsavedWork; scope?: string };
 type LeaveRequest =
-  | { kind: "native"; value: LifecycleRequest }
+  | { kind: "native"; value: LifecycleRequest; cancelling?: true }
   | { kind: "scope"; scope: string; settle: (allowed: boolean) => void };
 
 function belongsTo(entry: RegisteredWork, request: LeaveRequest) {
@@ -150,6 +150,7 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
   const [revision, setRevision] = useState(0);
   const activeRequest = useRef<LeaveRequest | null>(null);
   const [request, setRequest] = useState<LeaveRequest | null>(null);
+  const cancelling = request?.kind === "native" && request.cancelling === true;
   const installId =
     request?.kind === "native" && request.value.action === "install-update"
       ? request.value.id
@@ -179,7 +180,10 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
   const [listening, setListening] = useState(false);
   const workReport = useRef<Promise<void> | undefined>(undefined);
   const [attempt, setAttempt] = useState(0);
-  const [error, setError] = useState<unknown>(null);
+  // 监听与脏状态上报失败需要独立重试，单次请求失败只在对应弹窗里处理。
+  const [protectionError, setProtectionError] = useState<unknown>(null);
+  const [requestError, setError] = useState<unknown>(null);
+  const error = request ? requestError : protectionError;
   const errorText = error === null ? null : nativeErrorText(error, t);
   const register = useCallback((work: UnsavedWork, scope?: string) => {
     const previous = items.current.get(work.id)?.work;
@@ -258,7 +262,7 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
           [...items.current.values()].some(({ work }) => work.dirty),
         );
       } catch (reason) {
-        if (!stopped) setError(reason);
+        if (!stopped) setProtectionError(reason);
       }
     };
     // 上一份投影结算后再发送，跳过等待期间已经过时的快照。
@@ -306,6 +310,7 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
           requestId.current = null;
           setBusy(operation.current !== null);
           setRequest(null);
+          setError(null);
           setWaiting(false);
           setExecuting(false);
         }
@@ -323,7 +328,7 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
         }
       })
       .catch((reason: unknown) => {
-        if (!stopped) setError(reason);
+        if (!stopped) setProtectionError(reason);
       });
     const warn = (event: BeforeUnloadEvent) => {
       if ([...items.current.values()].some((v) => v.work.dirty)) {
@@ -346,20 +351,27 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
       if (
         !request ||
         activeRequest.current !== request ||
+        cancelling ||
         executing ||
         ((operation.current || waiting) && choice !== "cancel")
       )
         return;
       if (choice === "cancel") {
-        operation.current?.abort();
         if (request.kind === "scope") {
           finishScoped(request, false);
           return;
         }
+        // 先交接请求，再中止保存。旧回调和自动批准都不能覆盖正在提交的取消。
+        const pending: LeaveRequest = { ...request, cancelling: true };
+        activeRequest.current = pending;
+        setRequest(pending);
+        setError(null);
+        operation.current?.abort();
         const id = request.value.id;
         try {
           await respondLifecycle(id, false);
-          if (activeRequest.current === request) {
+          completedThrough.current = Math.max(completedThrough.current, id);
+          if (activeRequest.current === pending) {
             activeRequest.current = null;
             requestId.current = null;
             setRequest(null);
@@ -367,7 +379,11 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
             setBusy(operation.current !== null);
           }
         } catch (reason) {
-          if (requestId.current === id) setError(reason);
+          if (activeRequest.current === pending) {
+            activeRequest.current = request;
+            setRequest(request);
+            setError(reason);
+          }
         }
         return;
       }
@@ -423,11 +439,12 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
         }
       }
     },
-    [request, waiting, executing, finishScoped, install],
+    [request, cancelling, waiting, executing, finishScoped, install],
   );
   useEffect(() => {
     if (
       request &&
+      !cancelling &&
       !checkingInstall &&
       !install?.manual &&
       !busy &&
@@ -438,6 +455,7 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
       void answer("save");
   }, [
     request,
+    cancelling,
     revision,
     busy,
     waiting,
@@ -475,6 +493,20 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
         count: request.kind === "native" ? request.value.windows.length : 1,
       };
   }
+  const phase = executing
+    ? "executing"
+    : cancelling
+      ? "cancelling"
+      : waiting
+        ? "waiting"
+        : busy
+          ? "saving"
+          : "prompt";
+  const canContinue = phase === "prompt" && !checkingInstall;
+  const status = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (phase === "cancelling") status.current?.focus();
+  }, [phase]);
   const installOnly =
     installId !== undefined && !presented.current?.labels.length;
   return (
@@ -497,7 +529,7 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
           <DialogFooter>
             <Button
               onClick={() => {
-                setError(null);
+                setProtectionError(null);
                 setListening(false);
                 setAttempt((value) => value + 1);
               }}
@@ -515,19 +547,15 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
       >
         <DialogContent
           className="min-w-0 sm:max-w-xl"
-          {...confirmationKeys(busy, () => void answer("cancel"))}
+          showCloseButton={!cancelling && !executing}
+          {...confirmationKeys(
+            busy || cancelling || executing,
+            () => void answer("cancel"),
+          )}
           data-lifecycle-request={
             request?.kind === "native" ? request.value.id : undefined
           }
-          data-lifecycle-phase={
-            executing
-              ? "executing"
-              : waiting
-                ? "waiting"
-                : busy
-                  ? "saving"
-                  : "prompt"
-          }
+          data-lifecycle-phase={phase}
           onInteractOutside={(event) => event.preventDefault()}
         >
           <DialogHeader>
@@ -570,33 +598,26 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
                 ? "overflow-y-auto text-sm empty:hidden"
                 : "h-16 overflow-y-auto text-sm"
             }
-            tabIndex={errorText ? 0 : undefined}
+            ref={status}
+            tabIndex={errorText || cancelling ? 0 : undefined}
             data-lifecycle-status
           >
             {errorText ? (
               <p role="alert" className="text-destructive">
                 {errorText}
               </p>
-            ) : busy || waiting || executing ? (
-              <p role="status">
-                {t(
-                  executing
-                    ? "lifecycle.executing"
-                    : waiting
-                      ? "lifecycle.waiting"
-                      : "lifecycle.saving",
-                )}
-              </p>
+            ) : phase !== "prompt" ? (
+              <p role="status">{t(`lifecycle.${phase}`)}</p>
             ) : null}
           </div>
           <DialogFooter className="sm:flex-wrap [&>button]:whitespace-normal">
-            <DialogCancel disabled={executing}>
+            <DialogCancel disabled={executing || cancelling}>
               {t(installOnly ? "lifecycle.installLater" : "common.cancel")}
             </DialogCancel>
             {!installOnly && (
               <Button
                 variant="secondary"
-                disabled={busy || waiting || checkingInstall}
+                disabled={!canContinue}
                 onClick={() => void answer("discard")}
               >
                 {t("lifecycle.discard")}
@@ -604,7 +625,7 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
             )}
             {presented.current?.canSave && (
               <Button
-                disabled={busy || waiting || checkingInstall}
+                disabled={!canContinue}
                 onClick={() => void answer("save")}
               >
                 {installOnly
