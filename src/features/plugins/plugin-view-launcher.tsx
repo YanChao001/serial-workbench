@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { isRecord } from "@/lib/settings-model";
 import { parseU64 } from "@/lib/u64";
 import { Label } from "@/components/ui/label";
+import { pluginViewTitles } from "./plugin-card";
 import { PluginSessionSelect } from "./plugin-session-select";
 import { usePluginSessions } from "./use-plugin-sessions";
 import { PluginNotice } from "./plugin-error";
@@ -85,7 +86,7 @@ export function PluginViewLauncher({
 }: {
   connection: HostConnection;
   packageId: string;
-  displayName: string;
+  displayName: string | undefined;
   generation: string;
   archiveSha256: string;
   views: readonly NodePackageView[];
@@ -371,13 +372,13 @@ export function PluginViewLauncher({
         return;
       }
       const presentation = {
-        title: displayName,
+        titles: pluginViewTitles(packageId, displayName),
         locale: language,
         dark: document.documentElement.classList.contains("dark"),
       };
       if (connection.browser) {
         setBrowserView({
-          title: presentation.title,
+          titles: presentation.titles,
           dark: presentation.dark,
           operationId,
           viewId: view.id,

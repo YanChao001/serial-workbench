@@ -43,6 +43,12 @@ globalThis.swbViewSetLocale = (value) => {
   if (value !== "en" && value !== "zh-CN") return;
   locale = value;
   document.documentElement.lang = locale;
+  const { titleZh, titleEn } = document.body.dataset;
+  const title = locale === "zh-CN" ? titleZh : titleEn;
+  if (title) {
+    document.title = title;
+    frame.title = title;
+  }
   if (retirementCode !== undefined) {
     status.textContent =
       locale === "zh-CN"

@@ -131,12 +131,8 @@ export function PackageDetails({
     connection.browser ? true : undefined,
   );
   const manifest = data?.installation.manifest;
-  const name = pluginName(
-    id,
-    manifest?.displayName ?? summary.displayName,
-    t,
-    language === "zh",
-  );
+  const displayName = manifest?.displayName ?? summary.displayName;
+  const name = pluginName(id, displayName, t, language === "zh");
   const description = manifest
     ? pluginDescription(id, manifest.description, t, language === "zh")
     : undefined;
@@ -355,7 +351,7 @@ export function PackageDetails({
           generation={runtime.generation}
           connection={connection}
           packageId={id}
-          displayName={name}
+          displayName={displayName}
           archiveSha256={archiveSha256}
           views={manifest.contributes.views}
         />

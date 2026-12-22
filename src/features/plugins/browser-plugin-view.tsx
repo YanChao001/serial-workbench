@@ -3,6 +3,7 @@ import { ContractValidationError } from "@serial-workbench/contracts";
 import { HostRequestError } from "@serial-workbench/host-client";
 import { XIcon } from "lucide-react";
 import { watchDisplayScale } from "@/lib/display-scale";
+import type { NodeViewPresentation } from "@/lib/generated/bindings";
 import type { HostConnection } from "@/lib/host-client";
 import { LanguageSwitch } from "@/components/language-switch";
 import { Button } from "@/components/ui/button";
@@ -23,12 +24,11 @@ import { readBrowserViewRaw } from "./browser-view-raw";
 import { SurfaceState } from "@/components/native-page";
 import { PluginError } from "./plugin-error";
 
-export type BrowserViewOpen = BrowserViewRequest & {
-  title: string;
-  dark: boolean;
-  opener?: HTMLElement;
-  forgetFeed?: () => void;
-};
+export type BrowserViewOpen = BrowserViewRequest &
+  Pick<NodeViewPresentation, "titles" | "dark"> & {
+    opener?: HTMLElement;
+    forgetFeed?: () => void;
+  };
 
 // 仅随包图表 0.1.3 需要父页触发 ResizeObserver。新版自行处理像素比变化。
 function watchChartScale(frame: HTMLIFrameElement, signal: AbortSignal) {
@@ -79,16 +79,18 @@ export function BrowserPluginView({
   const { language, t } = useI18n();
   const closeView = useEffectEvent(onClose);
   const locale = getLocale(language).documentLang;
-  const latestLocale = useRef(locale);
+  const title = view.titles[language];
+  const currentPresentation = useEffectEvent(() => ({ locale, title }));
   const localePort = useRef<MessagePort | null>(null);
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const [reading, setReading] = useState(false);
   const [error, setError] = useState<unknown>(null);
 
   useEffect(() => {
-    latestLocale.current = locale;
+    const frame = container?.querySelector("iframe");
+    if (frame) frame.title = title;
     localePort.current?.postMessage({ kind: "viewLocale", locale });
-  }, [locale]);
+  }, [container, locale, title]);
 
   useEffect(() => {
     const browser = connection.browser;
@@ -150,7 +152,6 @@ export function BrowserPluginView({
       const frame = document.createElement("iframe");
       frame.setAttribute("sandbox", "allow-scripts");
       frame.referrerPolicy = "no-referrer";
-      frame.title = view.title;
       frame.className =
         "block h-[min(28rem,60dvh)] w-full rounded-md bg-background";
       const frameId = btoa(
@@ -159,13 +160,6 @@ export function BrowserPluginView({
         .replaceAll("+", "-")
         .replaceAll("/", "_")
         .replace(/=+$/, "");
-      const url = new URL("/browser-plugin-frame", location.origin);
-      url.hash = [
-        frameId,
-        latestLocale.current,
-        view.dark ? "dark" : "light",
-        "locale",
-      ].join(".");
       let loaded = false;
       let transferred = false;
       function onLoad() {
@@ -260,7 +254,7 @@ export function BrowserPluginView({
               localePort.current = opened;
               opened.postMessage({
                 kind: "viewLocale",
-                locale: latestLocale.current,
+                locale: currentPresentation().locale,
               });
             }
             snapshotSent = true;
@@ -307,6 +301,16 @@ export function BrowserPluginView({
         () => fail(new ContractValidationError("Plugin frame unavailable")),
         10000,
       );
+      // 订阅目录期间语言可能改变，挂载前再读取标题和初始语言。
+      const presentation = currentPresentation();
+      frame.title = presentation.title;
+      const url = new URL("/browser-plugin-frame", location.origin);
+      url.hash = [
+        frameId,
+        presentation.locale,
+        view.dark ? "dark" : "light",
+        "locale",
+      ].join(".");
       frame.src = url.href;
       container.append(frame);
       if (
@@ -338,7 +342,7 @@ export function BrowserPluginView({
       >
         <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2">
           <DialogTitle className="col-span-3 leading-snug wrap-anywhere sm:col-span-1">
-            {view.title}
+            {title}
           </DialogTitle>
           <LanguageSwitch className="col-start-2 w-fit" />
           <DialogClose asChild>

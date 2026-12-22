@@ -258,7 +258,7 @@ export type WorkbenchFixture = {
   manualSendUnknownBytes?: number;
   manualSendState?: "queued" | "running" | "cancelled";
   invocations: Call[];
-  openedNodeViews: string[];
+  openedNodeViews: { id: string; presentation: unknown }[];
   queuedView?: Operation;
   sessionAnnotations: SessionAnnotation[];
   confirmedScripts: import("../../src/lib/tauri").LocalScriptIntent[];
@@ -3280,7 +3280,10 @@ export async function seedWorkbenchFixture(
                 args.operationId !== "fixture-derived-" + view.actionId
               )
                 break;
-              fixture.openedNodeViews.push(view.id);
+              fixture.openedNodeViews.push({
+                id: view.id,
+                presentation: args.presentation,
+              });
               return "fixture-view";
             }
             case "host_apply_document_intent": {

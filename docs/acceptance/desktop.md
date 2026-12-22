@@ -159,7 +159,11 @@ Arduino 发送 `READ` 加 CRLF，核对 `3.250` 及 CRLF。Arduino 真板上传�
 
 Windows 上使用 `main@1dbb7d1b` 的同源 Host 和工作台、固定 Node 26.13.0。签名终端 0.1.3、签名参考图表 0.1.5 与两份原签名 0.1.2 归档均通过。加载期间工作台从 `zh-CN` 切换到 `en`，现行视图进入 `en`，0.1.2 保持 `zh-CN`。四组均核对原读连接继续收取并确认数据，关闭、重开和撤销信任按各自的场景核对。日志和浏览器、Host 收据在 `.cache/plugin-view-locale/rerun/`。
 
-`pnpm test:ui e2e/browser/plugin-view.spec.ts e2e/browser/chart-view.spec.ts --workers=1` 的两项无头用例通过。终端用例运行实际 `shell.js`，收到首个快照请求后暂缓响应，切换壳语言再释放，在同一 iframe 核对插件语言和后续 Raw。另有 18 项词典和插件视图单测通过。
+**标题与焦点（UX-14）。** 用 [插件组件测试](../../src/features/plugins/browser-plugin-view.test.tsx)暂缓目录订阅，在挂载前切到中文。确认内置电压图表按当前语言打开。首批数据后切回英文，对话框和 iframe 名称同步，语言选择器保留焦点，iframe 地址、读取任务和订阅不变。第三方名称沿用清单。
+
+用 `pnpm test:ui e2e/browser/plugin-view.spec.ts e2e/browser/chart-view.spec.ts --retries=0` 复验。[终端场景](../../e2e/browser/plugin-view.spec.ts)运行桌面可信壳脚本，暂缓首个快照，核对壳文档和 iframe 的中英文标题，含引号、尖括号和 &。放行后检查原视图继续接收数据。[离线 SDK 图表](../../e2e/browser/chart-view.spec.ts)核对交给模拟桌面入口的两个名称均为发布者原名。
+
+原生联验时同时打开主次窗口的插件视图，切换共享语言，核对系统标题栏、读屏名称、当前焦点和后续收数。下列历史作业只验证壳语言和收数，系统标题栏另验。
 
 [四目标候选 `b7f50a74`](https://github.com/YanChao001/serial-workbench/actions/runs/49662939135) 的 Windows、Ubuntu 和两种 Mac 原生作业均通过。终端场景在已打开的 Wry 视图中往返切换中英文，核对主窗口保存的设置、壳语言和后续字节。
 
