@@ -69,7 +69,17 @@ export function chartSpeech(deviceId, drive) {
     await waitForSamples(3);
     const pause = byText("button", "Pause chart follow", chart);
     await pause.waitForEnabled();
-    await browser.execute((button) => button.focus(), pause);
+    await browser.execute(() => {
+      const button = [
+        ...document.querySelectorAll('[role="dialog"] button'),
+      ].find(
+        (node) =>
+          node.textContent.trim() === "Pause chart follow" &&
+          node.getClientRects().length,
+      );
+      if (!button) throw new Error("Expected a visible chart follow control");
+      button.focus();
+    });
     assert.ok(await pause.isFocused());
 
     const moves = [];
