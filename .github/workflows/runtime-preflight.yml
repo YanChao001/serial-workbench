@@ -48,8 +48,8 @@ jobs:
           const requested = process.env.RUNTIME_TARGET;
           if (requested !== 'all' && !Object.hasOwn(platforms, requested)) throw new Error('Unsupported runtime preflight target');
           const suite = process.env.RUNTIME_SUITE;
-          if (!['all', 'host-ipc', 'host-signed-t06', 'sqlite-startup', 'linux-capture-enospc', 'linux-tty0tty', 'linux-usb-dfu', 'linux-openocd', 'windows-com0com', 'windows-usb-serial', 'linux-ser2net', 'remote-serial', 'firmware-symbols', 'rule-sqlite', 'paired-theme', 'worker-isolation', 'plugin-sdk', 'lan-write', 'lan-addresses', 'udp-interfaces', 'replay-million', 'slow-receive', 'raw-retention', 'soak-smoke', 'connection-presets', 'credential-sequence', 'macos-signature', 'macos-tool-owner', 'macos-signed-serial', 'macos-avrdude', 'macos-bossac', 'macos-esptool-extension', 'windows-nsis-stage', 'windows-nsis-switch', 'windows-nsis-desktop-update', 'windows-nsis-wire-v1', 'linux-pairing-offline-installer', 'linux-offline-installer', 'macos-offline-installer'].includes(suite)) throw new Error('Unsupported runtime preflight suite');
-          if (!['all', 'host-signed-t06', 'sqlite-startup', 'remote-serial', 'firmware-symbols', 'rule-sqlite', 'paired-theme', 'worker-isolation', 'plugin-sdk', 'lan-write', 'lan-addresses', 'udp-interfaces', 'replay-million', 'slow-receive', 'raw-retention', 'soak-smoke', 'connection-presets'].includes(suite) && requested === 'all') throw new Error('A focused runtime preflight needs one target');
+          if (!['all', 'host-ipc', 'host-signed-t06', 'sqlite-startup', 'linux-capture-enospc', 'linux-tty0tty', 'linux-usb-dfu', 'linux-openocd', 'windows-com0com', 'windows-usb-serial', 'linux-ser2net', 'remote-serial', 'firmware-symbols', 'rule-sqlite', 'paired-theme', 'worker-isolation', 'plugin-sdk', 'lan-write', 'lan-addresses', 'udp-interfaces', 'replay-million', 'slow-receive', 'capture-rate', 'raw-retention', 'soak-smoke', 'connection-presets', 'credential-sequence', 'macos-signature', 'macos-tool-owner', 'macos-signed-serial', 'macos-avrdude', 'macos-bossac', 'macos-esptool-extension', 'windows-nsis-stage', 'windows-nsis-switch', 'windows-nsis-desktop-update', 'windows-nsis-wire-v1', 'linux-pairing-offline-installer', 'linux-offline-installer', 'macos-offline-installer'].includes(suite)) throw new Error('Unsupported runtime preflight suite');
+          if (!['all', 'host-signed-t06', 'sqlite-startup', 'remote-serial', 'firmware-symbols', 'rule-sqlite', 'paired-theme', 'worker-isolation', 'plugin-sdk', 'lan-write', 'lan-addresses', 'udp-interfaces', 'replay-million', 'slow-receive', 'capture-rate', 'raw-retention', 'soak-smoke', 'connection-presets'].includes(suite) && requested === 'all') throw new Error('A focused runtime preflight needs one target');
           if (suite === 'macos-signature' && !requested.endsWith('-apple-darwin')) throw new Error('The signature suite requires macOS');
           if (suite === 'macos-tool-owner' && !requested.endsWith('-apple-darwin')) throw new Error('The tool owner suite requires macOS');
           if (suite === 'macos-signed-serial' && !requested.endsWith('-apple-darwin')) throw new Error('The signed serial tool suite requires macOS');
@@ -91,9 +91,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-        if: inputs.suite != 'macos-tool-owner' && inputs.suite != 'macos-signed-serial' && inputs.suite != 'sqlite-startup' && inputs.suite != 'linux-capture-enospc' && inputs.suite != 'raw-retention' && inputs.suite != 'soak-smoke'
+        if: inputs.suite != 'macos-tool-owner' && inputs.suite != 'macos-signed-serial' && inputs.suite != 'sqlite-startup' && inputs.suite != 'linux-capture-enospc' && inputs.suite != 'capture-rate' && inputs.suite != 'raw-retention' && inputs.suite != 'soak-smoke'
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        if: inputs.suite != 'macos-tool-owner' && inputs.suite != 'macos-signed-serial' && inputs.suite != 'sqlite-startup' && inputs.suite != 'linux-capture-enospc' && inputs.suite != 'raw-retention' && inputs.suite != 'soak-smoke'
+        if: inputs.suite != 'macos-tool-owner' && inputs.suite != 'macos-signed-serial' && inputs.suite != 'sqlite-startup' && inputs.suite != 'linux-capture-enospc' && inputs.suite != 'capture-rate' && inputs.suite != 'raw-retention' && inputs.suite != 'soak-smoke'
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -101,7 +101,7 @@ jobs:
             pnpm-lock.yaml
             packages/*/package.json
       - name: 安装依赖
-        if: inputs.suite != 'macos-tool-owner' && inputs.suite != 'macos-signed-serial' && inputs.suite != 'sqlite-startup' && inputs.suite != 'linux-capture-enospc' && inputs.suite != 'raw-retention' && inputs.suite != 'soak-smoke'
+        if: inputs.suite != 'macos-tool-owner' && inputs.suite != 'macos-signed-serial' && inputs.suite != 'sqlite-startup' && inputs.suite != 'linux-capture-enospc' && inputs.suite != 'capture-rate' && inputs.suite != 'raw-retention' && inputs.suite != 'soak-smoke'
         run: pnpm install --frozen-lockfile
       - name: 安装 Rust 工具链
         if: inputs.suite != 'macos-tool-owner' && inputs.suite != 'plugin-sdk'
@@ -113,12 +113,12 @@ jobs:
           key: native-${{ matrix.target }}
           cache-on-failure: true
       - name: 准备 macOS 验签工具
-        if: runner.os == 'macOS' && inputs.suite != 'lan-write' && inputs.suite != 'replay-million' && inputs.suite != 'slow-receive' && inputs.suite != 'connection-presets' && inputs.suite != 'macos-tool-owner' && inputs.suite != 'plugin-sdk' && inputs.suite != 'macos-signed-serial' && inputs.suite != 'macos-avrdude' && inputs.suite != 'macos-bossac' && inputs.suite != 'macos-esptool-extension' && inputs.suite != 'sqlite-startup' && inputs.suite != 'linux-capture-enospc' && inputs.suite != 'raw-retention' && inputs.suite != 'soak-smoke'
+        if: runner.os == 'macOS' && inputs.suite != 'lan-write' && inputs.suite != 'replay-million' && inputs.suite != 'slow-receive' && inputs.suite != 'connection-presets' && inputs.suite != 'macos-tool-owner' && inputs.suite != 'plugin-sdk' && inputs.suite != 'macos-signed-serial' && inputs.suite != 'macos-avrdude' && inputs.suite != 'macos-bossac' && inputs.suite != 'macos-esptool-extension' && inputs.suite != 'sqlite-startup' && inputs.suite != 'linux-capture-enospc' && inputs.suite != 'capture-rate' && inputs.suite != 'raw-retention' && inputs.suite != 'soak-smoke'
         run: |
           if ! command -v gpgv >/dev/null 2>&1; then brew install gnupg; fi
           gpgv --version
       - name: 验签并准备固定原生运行时
-        if: ${{ inputs.suite != 'linux-tty0tty' && inputs.suite != 'linux-usb-dfu' && inputs.suite != 'linux-openocd' && inputs.suite != 'windows-com0com' && inputs.suite != 'windows-usb-serial' && inputs.suite != 'lan-write' && inputs.suite != 'replay-million' && inputs.suite != 'slow-receive' && inputs.suite != 'connection-presets' && inputs.suite != 'macos-tool-owner' && inputs.suite != 'plugin-sdk' && inputs.suite != 'macos-signed-serial' && inputs.suite != 'macos-avrdude' && inputs.suite != 'macos-bossac' && inputs.suite != 'macos-esptool-extension' && inputs.suite != 'sqlite-startup' && inputs.suite != 'linux-capture-enospc' && inputs.suite != 'raw-retention' && inputs.suite != 'soak-smoke' && !endsWith(inputs.suite, '-offline-installer') && !startsWith(inputs.suite, 'windows-nsis-') }}
+        if: ${{ inputs.suite != 'linux-tty0tty' && inputs.suite != 'linux-usb-dfu' && inputs.suite != 'linux-openocd' && inputs.suite != 'windows-com0com' && inputs.suite != 'windows-usb-serial' && inputs.suite != 'lan-write' && inputs.suite != 'replay-million' && inputs.suite != 'slow-receive' && inputs.suite != 'connection-presets' && inputs.suite != 'macos-tool-owner' && inputs.suite != 'plugin-sdk' && inputs.suite != 'macos-signed-serial' && inputs.suite != 'macos-avrdude' && inputs.suite != 'macos-bossac' && inputs.suite != 'macos-esptool-extension' && inputs.suite != 'sqlite-startup' && inputs.suite != 'linux-capture-enospc' && inputs.suite != 'capture-rate' && inputs.suite != 'raw-retention' && inputs.suite != 'soak-smoke' && !endsWith(inputs.suite, '-offline-installer') && !startsWith(inputs.suite, 'windows-nsis-') }}
         run: node scripts/ci-prepare-node-runtime.mjs
       - name: 验证录制卷实际写满及同步前缀恢复
         if: inputs.suite == 'linux-capture-enospc'
@@ -481,6 +481,27 @@ jobs:
           cargo run --locked -p serial-workbench-host --example software_scenarios -- --soak-smoke "$output/run" 2>&1 | tee "$output/host.log"
           test -s "$output/run/$RUNTIME_TARGET/samples.jsonl"
           node scripts/check-soak.mjs --smoke "$output/run" | tee "$output/report.json"
+      - name: 验证三档连续接收、录制和供数节拍
+        if: inputs.suite == 'capture-rate'
+        shell: bash
+        env:
+          CARGO_TERM_COLOR: never
+        run: |
+          set -euo pipefail
+          output=artifacts/runtime-preflight/capture-rate
+          mkdir -p "$output"
+          printf 'source=%s\ntarget=%s\n' "$(git rev-parse HEAD)" "$RUNTIME_TARGET" > "$output/source.txt"
+          cargo test --locked -p serial-workbench-host --test device_runtime_host --no-run
+          failed=0
+          for round in 1 2 3; do
+            log="$output/round-$round.log"
+            cargo test --locked -p serial-workbench-host --test device_runtime_host \
+              paired_browser_reconnect::controlled_capture_rate::records_and_reads_three_payload_rates \
+              -- --ignored --exact --nocapture --test-threads=1 2>&1 | tee "$log" || failed=1
+            grep -Fq 'test result: ok. 1 passed; 0 failed; 0 ignored;' "$log" || failed=1
+            test "$(grep -Fc 'controlled_capture_rate {' "$log")" -eq 3 || failed=1
+          done
+          exit "$failed"
       - name: 验证原始数据留存、过期恢复和独立录制
         if: inputs.suite == 'raw-retention'
         shell: bash
@@ -1142,6 +1163,7 @@ jobs:
             artifacts/runtime-preflight/connection-presets/access/*.json
             artifacts/runtime-preflight/connection-presets/keyboard/**/*.png
             artifacts/runtime-preflight/connection-presets/keyboard/**/*.json
+            artifacts/runtime-preflight/capture-rate/**
             artifacts/runtime-preflight/raw-retention/**
             artifacts/runtime-preflight/soak-smoke/**
             artifacts/runtime-preflight/slow-receive/**/*.log
