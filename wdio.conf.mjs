@@ -40,6 +40,7 @@ if (
     "persisted",
     "centered",
     "atspi-focus",
+    "fcitx",
     "previews",
     "terminal-automated",
     "chart-automated",
@@ -97,6 +98,7 @@ export const config = {
     ui: "bdd",
     timeout: [
       "atspi-focus",
+      "fcitx",
       "firmware",
       "chart-automated",
       "offline-fixture",

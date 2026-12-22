@@ -724,7 +724,8 @@ try {
       STARTER_E2E_PORT: String(port),
     };
     const phaseArtifacts = join(artifacts, phase);
-    if (phase === "atspi-focus") env.STARTER_E2E_ATSPI_DIR = phaseArtifacts;
+    if (phase === "atspi-focus" || phase === "fcitx")
+      env.STARTER_E2E_ATSPI_DIR = phaseArtifacts;
     if (automated) {
       env.STARTER_E2E_TERMINAL_DIR = artifacts;
       env.STARTER_E2E_TERMINAL_CLI = suiteCli;

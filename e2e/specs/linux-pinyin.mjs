@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { $, browser } from "@wdio/globals";
 import { checkGlobalSendRaw, rawRxBytes } from "../global-send.mjs";
+import { fcitxPanel } from "./fcitx-panel.mjs";
 import { focusMainWindow } from "../settings.mjs";
 
 const execute = promisify(execFile);
@@ -81,17 +82,9 @@ async function withPanel(work) {
   try {
     await waitFor(() => ready);
     return await work({
-      async start(spelling, expected) {
-        assert.ok(!first);
-        const before = await state();
-        await keys(...spelling);
-        await waitFor(() => first === expected);
-        await waitDraft(
-          "Expected active WebKit preedit",
-          (s) =>
-            s.active && s.starts > before.starts && s.updates > before.updates,
-        );
-      },
+      engine: await activateIBus(),
+      before: () => assert.ok(!first),
+      visible: (expected) => waitFor(() => first === expected),
       open: () => Boolean(first),
       closed: () => waitFor(() => !first),
     });
@@ -127,22 +120,25 @@ export async function checkPinyin(read) {
   assert.equal(env.GITHUB_ACTIONS, "true");
   assert.equal(env.STARTER_E2E_VIRTUAL_ONLY, "1");
   assert.equal(env.SWB_E2E_ATSPI, "1");
-  assert.equal(env.GTK_IM_MODULE, "ibus");
+  const fcitx = env.STARTER_E2E_PHASE === "fcitx";
+  assert.equal(env.GTK_IM_MODULE, fcitx ? "fcitx" : "ibus");
   assert.equal(env.GDK_BACKEND, "x11");
   assert.ok(env.DBUS_SESSION_BUS_ADDRESS && env.DISPLAY);
   // 双语读屏已结束。释放读屏器的单字母导航按键，保留同一窗口与 Echo 会话。
-  const pid = Number(readFileSync(env.SWB_E2E_ORCA_LOG + ".pid", "utf8"));
-  assert.ok(Number.isSafeInteger(pid) && pid > 1);
-  const proc = "/proc/" + pid;
-  const args = readFileSync(proc + "/cmdline", "utf8").split("\0");
-  assert.ok(
-    args.includes("/usr/bin/orca") && args.includes("--debug-file=/dev/tty"),
-    JSON.stringify(args),
-  );
-  process.kill(pid, "SIGTERM");
-  await browser.waitUntil(() => !existsSync(proc), {
-    timeoutMsg: "The test screen reader did not release the keyboard",
-  });
+  if (!fcitx) {
+    const pid = Number(readFileSync(env.SWB_E2E_ORCA_LOG + ".pid", "utf8"));
+    assert.ok(Number.isSafeInteger(pid) && pid > 1);
+    const proc = "/proc/" + pid;
+    const args = readFileSync(proc + "/cmdline", "utf8").split("\0");
+    assert.ok(
+      args.includes("/usr/bin/orca") && args.includes("--debug-file=/dev/tty"),
+      JSON.stringify(args),
+    );
+    process.kill(pid, "SIGTERM");
+    await browser.waitUntil(() => !existsSync(proc), {
+      timeoutMsg: "The test screen reader did not release the keyboard",
+    });
+  }
   const prefix = "UNSENT";
   await focusMainWindow();
   assert.equal(await draft().getValue(), prefix);
@@ -196,10 +192,11 @@ export async function checkPinyin(read) {
   await settled(prefix + "x");
   await keys("BackSpace");
   await settled(prefix);
+  if (fcitx) return checkComposition(await fcitxPanel(run), read, prefix);
   return withPanel((panel) => checkComposition(panel, read, prefix));
 }
 
-async function checkComposition(panel, read, prefix) {
+async function activateIBus() {
   // IBus 1.5.29 在引擎沿用默认 XKB 布局时也返回 1。回读实际引擎并验证组字。
   try {
     await run("ibus", "engine", "libpinyin");
@@ -208,8 +205,22 @@ async function checkComposition(panel, read, prefix) {
   }
   const engine = await run("ibus", "engine");
   assert.equal(engine, "libpinyin");
+  return engine;
+}
+async function checkComposition(panel, read, prefix) {
+  const { engine, positions } = panel;
+  async function start(spelling, expected) {
+    await panel.before();
+    const before = await state();
+    await keys(...spelling);
+    await panel.visible(expected);
+    await waitDraft(
+      "Expected active WebKit preedit",
+      (s) => s.active && s.starts > before.starts && s.updates > before.updates,
+    );
+  }
   await settled(prefix);
-  await panel.start("nihao", "你好");
+  await start("nihao", "你好");
   await silent(read);
   await keys("space");
   await panel.closed();
@@ -219,16 +230,25 @@ async function checkComposition(panel, read, prefix) {
   console.log("Committed Pinyin", selected);
   await silent(read);
 
-  await panel.start("ni", "你");
+  if (positions) await keys("Home");
+  await start("ni", "你");
   await keys("Escape");
   await panel.closed();
   const cancelled = (await settled(selected.text)).text === selected.text;
   await silent(read);
 
   // 输入法可能提交拼写或保留候选。两种情况都不能把组字中的快捷键当成发送。
-  await panel.start("ni", "你");
+  if (positions) await keys("End");
+  await start("ni", "你");
+  if (positions) {
+    // 同一行首尾输入相同拼写，窗口也要跟随插入点移动。
+    assert.ok(
+      positions[2].panel.x > positions[1].panel.x + 20,
+      JSON.stringify(positions),
+    );
+  }
   await keys("ctrl+Return");
-  if (panel.open()) await keys("Escape");
+  if (await panel.open()) await keys("Escape");
   await panel.closed();
   const resolved = await waitDraft(
     "Expected the IME to release Enter",
@@ -264,6 +284,7 @@ async function checkComposition(panel, read, prefix) {
       {
         candidate: process.env.GITHUB_SHA,
         engine,
+        positions,
         confirmed,
         cancelled,
         focused,

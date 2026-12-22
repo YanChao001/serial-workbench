@@ -11,7 +11,10 @@ export const waylandLaunchScenarios = [
 export function parseE2EOptions(args, { platform, arch, env } = process) {
   const basic = ["fresh", "persisted", "centered"];
   const modes = {
-    "virtual-only": platform === "linux" ? ["atspi-focus"] : basic,
+    "virtual-only":
+      platform === "linux"
+        ? [env.SWB_E2E_FCITX_PID ? "fcitx" : "atspi-focus"]
+        : basic,
     "terminal-manual": ["terminal-manual"],
     "terminal-automated": ["terminal-automated"],
     "chart-automated": ["chart-automated"],

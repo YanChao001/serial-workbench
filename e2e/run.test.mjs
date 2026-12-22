@@ -37,6 +37,13 @@ test("virtual-only runs retain the Windows suite and restrict Linux to hosted AT
     ...options,
     phases: ["atspi-focus"],
   });
+  assert.deepEqual(
+    parseE2EOptions(args, {
+      ...linux,
+      env: { ...env, SWB_E2E_FCITX_PID: "123" },
+    }),
+    { ...options, phases: ["fcitx"] },
+  );
   for (const invalid of [
     { GITHUB_ACTIONS: "" },
     { RUNNER_ENVIRONMENT: "self-hosted" },
