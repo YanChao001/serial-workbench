@@ -22,7 +22,7 @@ vi.mock("@/providers/i18n", async () => {
 
 afterEach(cleanup);
 
-it("invalidates a pending reveal only when the paused frame expires", () => {
+function openChart() {
   const identity = { hostId: "host", sessionId: "serial", sessionEpoch: "1" };
   const event = {
     ...identity,
@@ -46,12 +46,6 @@ it("invalidates a pending reveal only when the paused frame expires", () => {
     eventEnd: "2",
   };
   const reveal = vi.fn<ChartSourceReveal>();
-  vi.mocked(readLiveChart).mockImplementationOnce(
-    (_connection, _target, _first, _input, signal) =>
-      new Promise<void>((resolve) => {
-        signal.addEventListener("abort", () => resolve(), { once: true });
-      }),
-  );
   render(
     <LiveFieldChart
       connection={{} as HostConnection}
@@ -88,6 +82,17 @@ it("invalidates a pending reveal only when the paused frame expires", () => {
     />,
   );
   fireEvent.click(screen.getByText(en["workbench.fieldChart.liveTitle"]));
+  return { event, reveal };
+}
+
+it("invalidates a pending reveal only when the paused frame expires", () => {
+  vi.mocked(readLiveChart).mockImplementationOnce(
+    (_connection, _target, _first, _input, signal) =>
+      new Promise<void>((resolve) => {
+        signal.addEventListener("abort", () => resolve(), { once: true });
+      }),
+  );
+  const { event, reveal } = openChart();
   fireEvent.click(screen.getByText(en["workbench.fieldChart.liveStart"]));
   const [, , , input, , view, , publish] =
     vi.mocked(readLiveChart).mock.lastCall!;
@@ -136,4 +141,49 @@ it("invalidates a pending reveal only when the paused frame expires", () => {
   fireEvent.click(screen.getByText(en["workbench.fieldChart.liveResume"]));
   preview(1);
   expect(screen.queryByText(warning)).not.toBeInTheDocument();
+});
+
+it("keeps the last valid alarms exportable on a source boundary but clears them on reader failure", async () => {
+  const { event } = openChart();
+  fireEvent.click(screen.getByText(en["workbench.alarm.enable"]));
+  fireEvent.change(screen.getByLabelText(en["workbench.alarm.high"]), {
+    target: { value: "1" },
+  });
+  const start = () =>
+    fireEvent.click(screen.getByText(en["workbench.fieldChart.liveStart"]));
+  for (const fail of [false, true]) {
+    vi.mocked(readLiveChart).mockImplementationOnce(
+      async (
+        _connection,
+        _target,
+        _first,
+        input,
+        _owner,
+        _view,
+        _changes,
+        _publish,
+        onAlarm,
+      ) => {
+        const { alarm } = createLiveChart(input).push([event], 0n);
+        if (!alarm || !onAlarm) throw new Error("Expected a monitored value");
+        onAlarm(alarm);
+        if (fail) throw new Error("Reader failed");
+      },
+    );
+    await act(async () => {
+      start();
+    });
+    const exportButton = screen.queryByRole("button", {
+      name: en["workbench.alarm.export"],
+    });
+    if (fail) {
+      expect(exportButton).not.toBeInTheDocument();
+      expect(
+        screen.queryByText(en["workbench.alarm.stopped"]),
+      ).not.toBeInTheDocument();
+    } else {
+      expect(exportButton).toBeEnabled();
+      expect(screen.getByText(en["workbench.alarm.stopped"])).toBeVisible();
+    }
+  }
 });

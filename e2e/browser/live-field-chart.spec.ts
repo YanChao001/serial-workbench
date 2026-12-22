@@ -88,6 +88,7 @@ test("live field chart rolls two million-point channels under an independent Raw
   );
   await seedWorkbenchFixture(page, {
     language: "en",
+    sharedSettings: { runInBackground: true },
     framing: {
       action,
       page: {
@@ -650,6 +651,14 @@ test("live field chart rolls two million-point channels under an independent Raw
       ).not.toBeChecked();
       const low = direction === "low";
       await chart
+        .getByRole("checkbox", { name: en["workbench.alarm.sound"] })
+        .check();
+      const tray = chart.getByRole("checkbox", {
+        name: en["workbench.alarm.tray"],
+      });
+      await expect(tray).not.toBeChecked();
+      if (!low) await tray.check();
+      await chart
         .getByRole("checkbox", { name: "Alarm on low values" })
         .setChecked(low);
       const limit = low ? "Low threshold" : "High threshold";
@@ -743,15 +752,29 @@ test("live field chart rolls two million-point channels under an independent Raw
   await expect(countText).toHaveText("6,003 retained / 6,003 sampled");
   await expect(alarms).toHaveCount(0);
   await expect(cursor).toBeFocused();
+  const tone = [
+    ["start", 880, 0],
+    ["stop", 0.16],
+  ];
+  const audioCalls = () =>
+    page.evaluate(() => Reflect.get(window, "alarmAudioCalls"));
+  const notices = () =>
+    page.evaluate(() => window.workbenchFixture.backgroundRuleAlerts);
   await setWindowFocus(false);
+  await page.evaluate(() => {
+    window.workbenchFixture.backgroundRuleAlertResult = "submitted";
+    Object.defineProperty(document, "hidden", {
+      configurable: true,
+      value: true,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
   await expect(announcement).toHaveAttribute("aria-live", "off");
   // 暂停跟随时仍跨页判定连续超限。9、8 均在滞回区，不应提前恢复。
   await releaseAlarm(4);
   await expect(countText).toHaveText("6,006 retained / 6,006 sampled");
   await expect(alarms).toHaveCount(1);
-  expect(
-    await page.evaluate(() => Reflect.get(window, "alarmAudioCalls")),
-  ).toEqual([["start", 880, 0], ["stop", 0.16], "close"]);
+  expect(await audioCalls()).toEqual([...tone, "close"]);
   await expect(
     chart.getByRole("checkbox", { name: /Play a tone/ }),
   ).toBeEnabled();
@@ -765,6 +788,14 @@ test("live field chart rolls two million-point channels under an independent Raw
     "datetime",
     anchorEvent.time.receivedWallTime,
   );
+  await expect(alarms.first()).toContainText(
+    en["ruleTrigger.backgroundAlert.submitted"],
+  );
+  expect(await notices()).toEqual(["Alarm · voltage 12 V"]);
+  await page.evaluate(() => {
+    Reflect.deleteProperty(document, "hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
   await setWindowFocus(true);
   await expect(announcement).toHaveAttribute("aria-live", "polite");
   await expect(announcement).toHaveText("Alarm · voltage 12 V");
@@ -802,13 +833,17 @@ test("live field chart rolls two million-point channels under an independent Raw
     /Last save included 2 events through event #2/,
   );
   // 页面倒序，文件按发生顺序供离线复盘，保留原始 RX 的左闭右开范围。
-  expect(JSON.parse(report.content)).toMatchObject({
+  expect(await notices()).toEqual(["Alarm · voltage 12 V"]);
+  const exported = JSON.parse(report.content);
+  expect(exported.events[1]).not.toHaveProperty("trayNotification");
+  expect(exported).toMatchObject({
     field: "voltage",
     total: 2,
     dropped: 0,
     events: [
       {
         index: 6003,
+        trayNotification: "submitted",
         source: {
           hostId,
           instanceEpoch: anchorEvent.instanceEpoch,
@@ -912,12 +947,28 @@ test("live field chart rolls two million-point channels under an independent Raw
   await releaseAlarm(5);
   await expect(alarms).toHaveCount(2);
   await expect(alarms.first()).toContainText(/Recovered.*voltage.*\b14\b/);
+  // 只在试听和前台下限触发时播放，隐藏、恢复、再次进入前台均不补播。
+  expect(await audioCalls()).toEqual([...tone, "close", "close", ...tone]);
+  expect(await notices()).toEqual(["Alarm · voltage 12 V"]);
   await expect(cursor).toHaveValue("0");
   await chart
     .getByRole("region", { name: "Alarm events" })
     .screenshot({ path: info.outputPath("alarm-low.png") });
   // 手动停止只保留上轮记录。修改下一轮草稿不得改写历史条件或恢复定位。
   await chart.getByRole("button", { name: "Stop sampling" }).click();
+  expect(await audioCalls()).toEqual([
+    ...tone,
+    "close",
+    "close",
+    ...tone,
+    "close",
+  ]);
+  // 停止后保留本轮开关，用户可在下轮采样前关闭声音。
+  const sound = chart.getByRole("checkbox", {
+    name: en["workbench.alarm.sound"],
+  });
+  await expect(sound).toBeChecked();
+  await sound.uncheck();
   const stopped = chart.getByText(en["workbench.alarm.stopped"], {
     exact: true,
   });

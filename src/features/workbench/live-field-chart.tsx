@@ -253,6 +253,7 @@ export function LiveFieldChart({
       );
       if (!signal.aborted) {
         run.ended = true;
+        alarm.retainOnStop();
         setNotice("boundary");
       }
     } catch (error) {

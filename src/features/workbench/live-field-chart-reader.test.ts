@@ -119,7 +119,7 @@ it("publishes the current chart view before closing at a source boundary", async
         else queueMicrotask(finish);
         return;
       }
-      const progress = chart.push(request.events);
+      const progress = chart.push(request.events, request.watermark);
       const preview = request.view && chart.preview(request.view);
       const finish = () => reply({ kind: "progress", ...progress, preview });
       if (progress.stopped) finishBoundaryPage = finish;
@@ -209,11 +209,15 @@ it("publishes the current chart view before closing at a source boundary", async
   const committed: { version: number; sample: LiveChartPreview["sample"] }[] =
     [];
   const owner = new AbortController();
+  const onAlarm = vi.fn();
   const reading = readLiveChart(
     connection,
     target,
     "1",
-    input,
+    {
+      ...input,
+      alarm: { field: "value", high: 10, hysteresis: 2, consecutive: 1 },
+    },
     owner.signal,
     () => current,
     changes,
@@ -222,6 +226,7 @@ it("publishes the current chart view before closing at a source boundary", async
       if (version === current.version)
         committed.push({ version, sample: preview.sample });
     },
+    onAlarm,
   );
   void reading.catch(() => undefined);
 
@@ -230,7 +235,14 @@ it("publishes the current chart view before closing at a source boundary", async
     deliver!(batch("0", "1", 0n, [0, 1, 0, 2], "1"));
     await vi.waitFor(() => expect(acknowledged).toEqual([cursor("1")]));
 
-    deliver!(batch("1", "2", 4n, [0, 99], "2"));
+    // 同批先触发再恢复。新配置下的 99 不能计入原规则。
+    const prefix = batch("1", "2", 4n, [0, 11, 0, 8], "1");
+    const boundary = batch("2", "3", 8n, [0, 99], "2");
+    deliver!({
+      ...prefix,
+      cursor: boundary.cursor,
+      items: [...prefix.items, ...boundary.items],
+    });
     await vi.waitFor(() => expect(finishBoundaryPage).toBeDefined());
     show(1, 1);
     finishBoundaryPage!();
@@ -240,6 +252,25 @@ it("publishes the current chart view before closing at a source boundary", async
     finishTerminalPreview!();
     await reading;
 
+    expect(onAlarm).toHaveBeenCalledOnce();
+    expect(onAlarm.mock.calls[0]![0]).toMatchObject({
+      total: 2,
+      active: false,
+      events: [
+        {
+          index: 3,
+          active: false,
+          value: 8,
+          source: { configurationRevision: "1", eventSeq: "2" },
+        },
+        {
+          index: 2,
+          active: true,
+          value: 11,
+          source: { configurationRevision: "1", eventSeq: "2" },
+        },
+      ],
+    });
     const sampled = committed.filter(({ sample }) => sample !== undefined);
     expect(sampled.map(({ version }) => version)).toEqual([0, 2]);
     expect(committed.at(-1)?.sample).toEqual({
