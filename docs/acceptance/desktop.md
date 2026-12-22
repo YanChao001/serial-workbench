@@ -94,7 +94,12 @@
 
 **Linux 通知服务。** [候选 `5993ac8e`](https://github.com/YanChao001/serial-workbench/actions/runs/51015334976) 已通过 Linux x64 [`rule-sqlite` 专项](../testing.md#持续集成)。复验查 `artifacts/runtime-preflight/rule-sqlite/linux-notification.log`。用私有 D-Bus 会话和无窗口测试运行时调用[桌面通知构造与点击解析](../../src-tauri/src/desktop.rs)。[受控通知服务](../../src-tauri/src/desktop/linux_notification.rs)应收到三条同文案通知，均带默认动作和 `message-new-instant` 音效名。按相反顺序点击两条规则通知，应返回对应窗口、实例和请求 ID。未知编号、关闭后的点击和无规则标识的提醒不得定位任务。此项不检查实际显示、发声或窗口恢复。
 
-**Linux 原生窗口。** [候选 `a8353fdd`](https://github.com/YanChao001/serial-workbench/actions/runs/51055815098) 在隔离 X11 桌面运行[双会话测试](../../e2e/specs/notification-return.mjs)。TCP 对端先送入一行 IDLE，切回保留草稿的 Virtual Echo 并关闭窗口。确认已隐藏后送入 ALARM 行。私有 D-Bus 服务检查正文、默认动作和音效名，再激活唯一一条通知。核对窗口自行恢复、前台进程与页面焦点、原任务和 RX 范围 `[5, 11)`。Esc 返回规则所属标签，切回另一会话草稿仍在。两会话无发送意图或写入，对端收零字节。复验查 `linux-virtual-desktop` 中的 `notification.json`。仍须实测托盘图标、系统权限、横幅和声音。
+**Linux 原生窗口。** [候选 `a7cb0264`](https://github.com/YanChao001/serial-workbench/actions/runs/51124853810) 在隔离 X11 桌面运行[双会话测试](../../e2e/specs/notification-return.mjs)。TCP 对端先送入 IDLE 行，切回保留草稿的 Virtual Echo。两次关窗后分别检查以下入口。
+
+1. **托盘菜单。** [私有 D-Bus 服务](../../e2e/linux-notifications.py)按工作台进程 ID 筛选注册，读取主窗口、次窗口和退出菜单项。激活可用的「显示主窗口」，确认工作台回到前台，原标签和未发送草稿保留，没有弹窗。
+2. **通知点击。** 再次隐藏后送入 ALARM 行。检查正文、默认动作和音效名，激活唯一一条通知。核对前台焦点、原任务和 RX 范围 `[5, 11)`。Esc 返回规则所属标签，切回原会话草稿仍在。
+
+复验查 `linux-virtual-desktop` 中的 `notification.json`。共接收 11 字节，两会话均无发送意图或写入，对端收到 0 字节。真实桌面的图标可见性、系统权限、横幅和声音另验。
 
 **跨会话查找提醒。** 在 A 会话武装托盘提醒，转到 B 输入草稿。A 标签应保留连接状态和铃铛。分别模拟 A 在后台命中、首次读取结果失败。检查 A 标签的图标、悬停说明和无障碍描述，B 不显示 A 的入口，焦点与草稿不变。按方向键返回 A，从接收工具栏回看或重查。核对只发起一次通知请求，无重复武装、取消或发送。静音后等待标记消失，换代后不显示旧结果。用 `rule-trigger.spec.ts` 的双会话用例复验。
 
