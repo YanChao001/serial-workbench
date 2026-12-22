@@ -433,6 +433,30 @@ pub(crate) fn listen_for_rule_alerts(app: &Arc<tauri::AppHandle>) {
     }
 }
 
+#[cfg(all(test, target_os = "linux"))]
+mod linux_notification;
+
+fn rule_notification<R: tauri::Runtime>(
+    notification: tauri_plugin_notification::NotificationBuilder<R>,
+    message: &str,
+    window: &str,
+    instance: u64,
+    activation_id: Option<&str>,
+) -> tauri_plugin_notification::NotificationBuilder<R> {
+    let notification = notification.body(message).sound(NOTIFICATION_SOUND);
+    match activation_id.and_then(|id| RequestId::try_from(id).ok()) {
+        Some(id) => notification.extra(
+            RULE_ALERT,
+            RuleAlertActivation {
+                window: window.to_owned(),
+                instance,
+                id,
+            },
+        ),
+        None => notification,
+    }
+}
+
 pub(crate) fn present_background_rule_alert(
     window: &tauri::WebviewWindow,
     instance: u64,
@@ -475,21 +499,13 @@ pub(crate) fn present_background_rule_alert(
     if permission != tauri::plugin::PermissionState::Granted {
         return Ok(BackgroundAlertResult::PermissionRequired);
     }
-    let notification = notification
-        .builder()
-        .body(message)
-        .sound(NOTIFICATION_SOUND);
-    let notification = match activation_id.and_then(|id| RequestId::try_from(id).ok()) {
-        Some(id) => notification.extra(
-            RULE_ALERT,
-            RuleAlertActivation {
-                window: window.label().to_owned(),
-                instance,
-                id,
-            },
-        ),
-        None => notification,
-    };
+    let notification = rule_notification(
+        notification.builder(),
+        message,
+        window.label(),
+        instance,
+        activation_id,
+    );
     if !app
         .state::<crate::host_bridge::DesktopHostBridge>()
         .bind_window(window)

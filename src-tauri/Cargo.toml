@@ -86,6 +86,9 @@ futures-util = "0.3"
 tokio = { version = "1", features = ["macros"] }
 zbus = "5"
 
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+tauri = { version = "2", features = ["test"] }
+
 [[bin]]
 name = "export-bindings"
 path = "src/bin/export-bindings.rs"
