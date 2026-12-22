@@ -322,10 +322,16 @@ struct Entry {
     minimum: Option<PhysicalSize<u32>>,
     was_special: bool,
     topology: Vec<Display>,
-    initial_position: Option<WindowPosition>,
+    initial_position: Option<PositionIntent>,
     initial_origin: Option<PhysicalPosition<i32>>,
     initial_confirmations: u8,
     initial_target: Option<InitialTarget>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum PositionIntent {
+    Startup(WindowPosition),
+    Primary,
 }
 
 #[derive(Debug, PartialEq)]
@@ -336,6 +342,15 @@ enum InitialProgress {
 }
 
 impl Entry {
+    fn request_primary(&mut self) {
+        // 托盘操作只覆盖本次定位，不能把小屏幕适配后的尺寸存成用户偏好。
+        self.initial_position = Some(PositionIntent::Primary);
+        self.initial_origin = None;
+        self.initial_target = None;
+        self.initial_confirmations = 0;
+        self.schedule(false, true);
+    }
+
     fn initial_rect(&self, current: Rect) -> Rect {
         if self.initial_position.is_some()
             && let Some(position) = self.initial_origin
@@ -570,23 +585,25 @@ impl GeometryState {
     }
 }
 
+fn monitor_display(monitor: tauri::Monitor) -> Display {
+    let area = monitor.work_area();
+    Display {
+        area: Rect {
+            x: f64::from(area.position.x),
+            y: f64::from(area.position.y),
+            width: f64::from(area.size.width),
+            height: f64::from(area.size.height),
+        },
+        scale: monitor.scale_factor(),
+    }
+}
+
 fn displays(app: &tauri::AppHandle) -> Vec<Display> {
     let mut displays = app
         .available_monitors()
         .unwrap_or_default()
         .into_iter()
-        .map(|monitor| {
-            let area = monitor.work_area();
-            Display {
-                area: Rect {
-                    x: f64::from(area.position.x),
-                    y: f64::from(area.position.y),
-                    width: f64::from(area.size.width),
-                    height: f64::from(area.size.height),
-                },
-                scale: monitor.scale_factor(),
-            }
-        })
+        .map(monitor_display)
         .filter(Display::usable)
         .collect::<Vec<_>>();
     displays.sort_by(|a, b| {
@@ -933,12 +950,14 @@ fn repair(window: &Window, state: &GeometryState, displays: &[Display]) -> tauri
         }
         entry.initial_position
     };
-    let center = initial_position == Some(WindowPosition::Center);
+    let primary = initial_position == Some(PositionIntent::Primary);
+    let center =
+        primary || initial_position == Some(PositionIntent::Startup(WindowPosition::Center));
     let maximized = center && window.is_maximized().unwrap_or(false);
     let fullscreen = center && window.is_fullscreen().unwrap_or(false);
     let minimized = center && window.is_minimized().unwrap_or(false);
     let result = (|| {
-        if initial_position.is_some() {
+        if initial_position.is_some() && !primary {
             normalize_initial_frame(window)?;
         }
         // 最大化与全屏仍保留；先调整正常窗口位置，再恢复原显示状态。
@@ -951,11 +970,21 @@ fn repair(window: &Window, state: &GeometryState, displays: &[Display]) -> tauri
         if minimized {
             window.unminimize()?;
         }
-        repair_normal(window, state, displays, center)
+        let target = if primary {
+            window.primary_monitor().ok().flatten().map(monitor_display)
+        } else {
+            None
+        };
+        repair_normal(window, state, displays, center, target.as_ref())
     })();
     // 异步还原尚未进入正常态时保留原显示状态，避免反复还原、最大化造成闪烁。
-    let unavailable = center && (maximized || fullscreen || minimized) && special(window);
+    let unavailable =
+        !primary && center && (maximized || fullscreen || minimized) && special(window);
     let restored = (|| {
+        // 显式找回需要可拖动的普通窗口。异步退出全屏等状态后继续核对居中结果。
+        if primary {
+            return Ok(());
+        }
         if maximized {
             window.maximize()?;
         }
@@ -993,11 +1022,18 @@ fn repair(window: &Window, state: &GeometryState, displays: &[Display]) -> tauri
     result.map(|_| ()).and(restored)
 }
 
+fn placement_targets<'a>(displays: &'a [Display], primary: Option<&'a Display>) -> &'a [Display] {
+    primary
+        .filter(|screen| screen.usable())
+        .map_or(displays, std::slice::from_ref)
+}
+
 fn repair_normal(
     window: &Window,
     state: &GeometryState,
     displays: &[Display],
     center: bool,
+    primary: Option<&Display>,
 ) -> tauri::Result<bool> {
     if interacting(window) {
         if let Ok(mut cache) = state.cache.lock()
@@ -1032,6 +1068,8 @@ fn repair_normal(
         width: f64::from(outer.width.saturating_sub(inner.width)) / scale,
         height: f64::from(outer.height.saturating_sub(inner.height)) / scale,
     };
+    // 主屏未必在坐标排序的第一项。系统未指定主屏时，在可用工作区居中。
+    let targets = placement_targets(displays, primary);
     let (placement, current, minimum_changed, changed) = {
         let Ok(mut cache) = state.cache.lock() else {
             return Ok(false);
@@ -1049,13 +1087,12 @@ fn repair_normal(
             frame,
             entry.preferred,
             entry.limits,
-            displays,
+            targets,
             topology_changed || pending.is_some_and(|pending| pending.constrain_position),
         ) else {
             return Ok(false);
         };
-        if center
-            && let Some(position) = centered_position(current, frame, placement.size, displays)
+        if center && let Some(position) = centered_position(current, frame, placement.size, targets)
         {
             placement.position = position;
         }
@@ -1093,7 +1130,7 @@ fn repair_normal(
                     height: 0.0,
                 },
                 target_outer,
-                displays,
+                targets,
             )
             .unwrap_or(placement.position)
         } else {
@@ -1128,6 +1165,18 @@ fn repair_normal(
         state.dirty.store(true, Ordering::Release);
     }
     Ok(!center)
+}
+
+/// 交给已有的主线程布局队列，避免在托盘回调里等待窗口事件。
+pub fn request_primary(window: &tauri::WebviewWindow) -> NativeResult<()> {
+    let state = window.state::<Arc<GeometryState>>();
+    let mut cache = state.cache.lock().map_err(|_| geometry_unavailable())?;
+    cache
+        .entries
+        .get_mut(window.label())
+        .ok_or_else(geometry_unavailable)?
+        .request_primary();
+    Ok(())
 }
 
 /// 由主线程显示入口准备初始布局，异步窗口系统在配置事件后确认最终位置。
@@ -1192,7 +1241,7 @@ fn track(window: Window) {
                 minimum: None,
                 was_special,
                 topology: monitors.clone(),
-                initial_position: Some(initial_position),
+                initial_position: Some(PositionIntent::Startup(initial_position)),
                 initial_origin,
                 initial_confirmations: 0,
                 initial_target: None,
@@ -1382,6 +1431,37 @@ mod tests {
             width,
             height,
         }
+    }
+
+    #[test]
+    fn tray_recovery_targets_primary_and_preserves_the_requested_size() {
+        let left = display(-1920.0, 0.0, 1920.0, 1080.0, 1.0);
+        let primary = display(0.0, 40.0, 1200.0, 880.0, 1.25);
+        let screens = [left, primary.clone()];
+        let mut entry = starting_entry();
+        entry.initial_origin = Some(PhysicalPosition::new(-1880, 30));
+        entry.initial_confirmations = INITIAL_CONFIRMATIONS - 1;
+        entry.request_primary();
+        assert_eq!(entry.initial_position, Some(PositionIntent::Primary));
+        assert!(entry.initial_target.is_none());
+        assert!(entry.initial_origin.is_none());
+        assert!(entry.pending.is_some_and(|pending| pending.preserve));
+        assert_eq!(entry.confirm_initial(true, false), InitialProgress::Waiting);
+        let targets = placement_targets(&screens, Some(&primary));
+        let current = rect(-1800.0, 10.0, 1000.0, 680.0);
+        let frame = size(0.0, 0.0);
+        let placed = fit_window(current, frame, entry.preferred, limits(), targets, true).unwrap();
+        assert_eq!(placed.size, PhysicalSize::new(1200, 850));
+        assert_eq!(
+            centered_position(current, frame, placed.size, targets),
+            Some(PhysicalPosition::new(0, 55))
+        );
+        assert_eq!(entry.preferred, size(1000.0, 680.0));
+        assert_eq!(entry.confirm_initial(true, true), InitialProgress::Complete);
+        assert_eq!(entry.initial_position, None);
+        assert_eq!(placement_targets(&screens, None), &screens);
+        let invalid = display(0.0, 0.0, 0.0, 0.0, 1.0);
+        assert_eq!(placement_targets(&screens, Some(&invalid)), &screens);
     }
 
     #[test]
@@ -1848,7 +1928,7 @@ mod tests {
                 minimum: None,
                 was_special: false,
                 topology: Vec::new(),
-                initial_position: Some(policy),
+                initial_position: Some(PositionIntent::Startup(policy)),
                 initial_origin: None,
                 initial_confirmations: 0,
                 initial_target: None,
@@ -1877,7 +1957,7 @@ mod tests {
             minimum: None,
             was_special: false,
             topology: Vec::new(),
-            initial_position: Some(WindowPosition::Center),
+            initial_position: Some(PositionIntent::Startup(WindowPosition::Center)),
             initial_origin: None,
             initial_confirmations: 0,
             initial_target: Some(InitialTarget {
@@ -1948,21 +2028,30 @@ mod tests {
         assert_eq!(entry.initial_confirmations, 0);
         assert!(!entry.pending.unwrap().preserve);
         assert_eq!(entry.confirm_initial(true, false), InitialProgress::Waiting);
-        assert_eq!(entry.initial_position, Some(WindowPosition::Center));
+        assert_eq!(
+            entry.initial_position,
+            Some(PositionIntent::Startup(WindowPosition::Center))
+        );
         entry.observe_initial(
             true,
             PhysicalSize::new(1120, 740),
             PhysicalSize::new(1120, 740),
             PhysicalPosition::new(12, 44),
         );
-        assert_eq!(entry.initial_position, Some(WindowPosition::Center));
+        assert_eq!(
+            entry.initial_position,
+            Some(PositionIntent::Startup(WindowPosition::Center))
+        );
         entry.observe_initial(
             true,
             PhysicalSize::new(1000, 680),
             PhysicalSize::new(0, 0),
             PhysicalPosition::new(12, 44),
         );
-        assert_eq!(entry.initial_position, Some(WindowPosition::Center));
+        assert_eq!(
+            entry.initial_position,
+            Some(PositionIntent::Startup(WindowPosition::Center))
+        );
     }
 
     #[test]
@@ -2003,7 +2092,10 @@ mod tests {
             PhysicalSize::new(1016, 718),
             PhysicalPosition::new(12, 44),
         );
-        assert_eq!(entry.initial_position, Some(WindowPosition::Center));
+        assert_eq!(
+            entry.initial_position,
+            Some(PositionIntent::Startup(WindowPosition::Center))
+        );
         entry.initial_target = Some(InitialTarget {
             size: PhysicalSize::new(1000, 680),
             outer: PhysicalSize::new(1016, 718),
@@ -2099,7 +2191,7 @@ mod tests {
         let (cache, _) = Cache::load(&geometry_path, &positions_path);
         let mut entry = starting_entry();
         entry.preferred = cache.saved.windows["main"];
-        entry.initial_position = Some(WindowPosition::Remember);
+        entry.initial_position = Some(PositionIntent::Startup(WindowPosition::Remember));
         entry.initial_origin = cache.positions.get("main").copied();
         let monitors = [display(0.0, 25.0, 1024.0, 684.0, 1.0)];
         // 重放初始大窗口、系统夹紧、缩小后复核和重复准备；存档目标不能丢失。
@@ -2131,7 +2223,10 @@ mod tests {
             PhysicalSize::new(1000, 680),
             PhysicalPosition::new(0, 25),
         );
-        assert_eq!(entry.initial_position, Some(WindowPosition::Remember));
+        assert_eq!(
+            entry.initial_position,
+            Some(PositionIntent::Startup(WindowPosition::Remember))
+        );
         entry.observe_initial(
             true,
             PhysicalSize::new(1000, 680),

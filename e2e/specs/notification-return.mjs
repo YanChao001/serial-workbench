@@ -13,7 +13,12 @@ import {
   rawRxBytes,
   virtualEchoRawProbe,
 } from "../global-send.mjs";
-import { language, navigate } from "../helpers.mjs";
+import {
+  language,
+  navigate,
+  placeNearWorkAreaCorner,
+  windowPlacement,
+} from "../helpers.mjs";
 import {
   documentFocused,
   focusMainWindow,
@@ -67,10 +72,13 @@ async function withNotifications(check) {
       await receive("Missing workbench tray registration"),
       "registered",
     );
-    const showMain = async () => {
-      child.stdin.write("show\n");
+    const showMain = async (recover = false) => {
+      child.stdin.write(recover ? "recover\n" : "show\n");
       const label = await receive("Missing tray menu action");
-      assert.equal(label, "Show main window");
+      assert.equal(
+        label,
+        recover ? "Move main window to primary display" : "Show main window",
+      );
       return label;
     };
     const results = await check(showMain, async () => {
@@ -169,6 +177,9 @@ async function checkReturn(peer, showMain, activate) {
   );
   assert.ok(await activeTab().isFocused());
   assert.ok(await foreground());
+  await placeNearWorkAreaCorner();
+  const corner = await windowPlacement();
+  assert.equal(corner.centered, false);
   await hideMain();
   const menu = await showMain();
   await browser.waitUntil(visible, {
@@ -185,6 +196,43 @@ async function checkReturn(peer, showMain, activate) {
   };
   assert.ok(tray.focused && tray.sameSession && tray.draftPreserved);
   assert.equal(await dialog().isExisting(), false);
+
+  const ordinary = await windowPlacement();
+  assert.deepEqual(ordinary.position, corner.position);
+  await hideMain();
+  const recoverMenu = await showMain(true);
+  await browser.waitUntil(visible);
+  await browser.waitUntil(foreground);
+  await browser.waitUntil(async () => (await windowPlacement()).centered, {
+    timeoutMsg: "The tray recovery did not center the main window",
+  });
+  const after = await windowPlacement();
+  assert.equal(after.label, "main");
+  assert.equal(after.workAreas.length, 1);
+  const recovery = {
+    menu: recoverMenu,
+    centered: after.centered,
+    sizePreserved:
+      after.outerSize.width === corner.outerSize.width &&
+      after.outerSize.height === corner.outerSize.height,
+    sameSession: (await activeTab().getAttribute("id")) === original,
+    draftPreserved: (await draft().getValue()) === unsent,
+  };
+  assert.ok(
+    recovery.centered &&
+      recovery.sizePreserved &&
+      recovery.sameSession &&
+      recovery.draftPreserved,
+  );
+  assert.equal(await dialog().isExisting(), false);
+  writeFileSync(
+    join(process.env.STARTER_E2E_ATSPI_DIR, "tray-placement.json"),
+    JSON.stringify(
+      { candidate: process.env.GITHUB_SHA, corner, ordinary, after },
+      null,
+      2,
+    ),
+  );
 
   // 通知恢复单独验证，后台提醒要求窗口处于隐藏状态。
   await hideMain();
@@ -225,6 +273,7 @@ async function checkReturn(peer, showMain, activate) {
   assert.equal(peer.received(), 0);
   return {
     tray,
+    recovery,
     hidden,
     restored,
     focused,

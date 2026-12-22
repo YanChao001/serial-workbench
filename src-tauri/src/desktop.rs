@@ -96,19 +96,25 @@ pub fn dispatch(app: &tauri::AppHandle, action: fn(&tauri::AppHandle) -> NativeR
 
 struct TrayMenu {
     show: MenuItem<tauri::Wry>,
+    recover: MenuItem<tauri::Wry>,
     secondary: MenuItem<tauri::Wry>,
     quit: MenuItem<tauri::Wry>,
 }
 
-fn tray_labels(app: &tauri::AppHandle) -> [&'static str; 3] {
+fn tray_labels(app: &tauri::AppHandle) -> [&'static str; 4] {
     let english = app
         .state::<PlatformSettings>()
         .value()
         .is_ok_and(|value| value.language == serial_workbench_core::Language::En);
     if english {
-        ["Show main window", "Open secondary window", "Quit"]
+        [
+            "Show main window",
+            "Move main window to primary display",
+            "Open secondary window",
+            "Quit",
+        ]
     } else {
-        ["显示主窗口", "打开次窗口", "退出"]
+        ["显示主窗口", "将主窗口移回主屏", "打开次窗口", "退出"]
     }
 }
 
@@ -127,8 +133,9 @@ pub fn refresh_tray(app: &tauri::AppHandle) -> NativeResult<()> {
         let labels = tray_labels(app);
         menu.show
             .set_text(labels[0])
-            .and_then(|()| menu.secondary.set_text(labels[1]))
-            .and_then(|()| menu.quit.set_text(labels[2]))
+            .and_then(|()| menu.recover.set_text(labels[1]))
+            .and_then(|()| menu.secondary.set_text(labels[2]))
+            .and_then(|()| menu.quit.set_text(labels[3]))
             .map_err(|e| {
                 NativeError::operation(ErrorCode::WindowError, "Cannot update tray language", e)
             })?;
@@ -144,6 +151,14 @@ pub struct DesktopStatus {
     pub secondary_open: bool,
     pub autostart_supported: bool,
     pub run_in_background: bool,
+}
+
+fn recover_main(app: &tauri::AppHandle) -> NativeResult<()> {
+    show_main(app)?;
+    if let Some(window) = app.get_webview_window("main") {
+        window_geometry::request_primary(&window)?;
+    }
+    Ok(())
 }
 
 pub fn show_main(app: &tauri::AppHandle) -> NativeResult<()> {
@@ -645,9 +660,10 @@ pub fn set_autostart(app: &tauri::AppHandle, enabled: bool) -> NativeResult<bool
 pub fn install_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     let labels = tray_labels(app);
     let show = MenuItem::with_id(app, "show", labels[0], true, None::<&str>)?;
-    let secondary = MenuItem::with_id(app, "secondary", labels[1], true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", labels[2], true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show, &secondary, &quit])?;
+    let recover = MenuItem::with_id(app, "recover", labels[1], true, None::<&str>)?;
+    let secondary = MenuItem::with_id(app, "secondary", labels[2], true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", labels[3], true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&show, &recover, &secondary, &quit])?;
     let mut builder = TrayIconBuilder::with_id("main-tray")
         .menu(&menu)
         .tooltip(app.package_info().name.clone())
@@ -656,6 +672,7 @@ pub fn install_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
             "show" => {
                 request_show_main(app);
             }
+            "recover" => dispatch(app, recover_main),
             "secondary" => {
                 dispatch(app, open_secondary);
             }
@@ -683,6 +700,7 @@ pub fn install_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     if let Ok(mut menu) = app.state::<DesktopState>().menu.lock() {
         *menu = Some(TrayMenu {
             show,
+            recover,
             secondary,
             quit,
         });
