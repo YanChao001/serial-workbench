@@ -2250,6 +2250,7 @@ test("runtime diagnostics stay separate from the milestone gate and isolate desk
     ["验证签名 UDP 的广播、组播和单播", "udp-interfaces"],
     ["验证百万条回放、搜索、滚动与并行录制", "replay-million"],
     ["验证慢视图下的完整录制和中途停录", "slow-receive"],
+    ["验证虚拟回环、进程资源采样和退出回收", "soak-smoke"],
     ["验证原始数据留存、过期恢复和独立录制", "raw-retention"],
     ["验证收藏与最近连接的恢复和重绑", "connection-presets"],
     ["定向验证 macOS 进程签名", "macos-signature"],
@@ -2723,6 +2724,25 @@ function rustOnlyPreflight(suite) {
   return steps;
 }
 
+test("soak preflight checks the actual target and preserves partial samples", () => {
+  const steps = rustOnlyPreflight("soak-smoke");
+  const collect = steps.find((step) => step.includes("--soak-smoke"));
+  assert.match(collect, /set -euo pipefail/);
+  assert.ok(
+    collect.includes('test -s "$output/run/$RUNTIME_TARGET/samples.jsonl"'),
+  );
+  assert.ok(
+    collect.includes('node scripts/check-soak.mjs --smoke "$output/run"'),
+  );
+  assert.ok(
+    steps.some(
+      (step) =>
+        step.includes("if: always()") &&
+        step.includes("artifacts/runtime-preflight/soak-smoke/**"),
+    ),
+  );
+});
+
 test("raw retention preflight runs the budget suite and requires all rounds and a verified seal", () => {
   const steps = rustOnlyPreflight("raw-retention");
   const retention = steps.find((step) =>
@@ -2965,6 +2985,7 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     "replay-million",
     "slow-receive",
     "raw-retention",
+    "soak-smoke",
     "connection-presets",
     "firmware-symbols",
     "rule-sqlite",
@@ -2986,6 +3007,7 @@ test("runtime preflight executes a fixed four-target plan and rejects conflictin
     ...[
       "slow-receive",
       "raw-retention",
+      "soak-smoke",
       "connection-presets",
       "firmware-symbols",
       "rule-sqlite",

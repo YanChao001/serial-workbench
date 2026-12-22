@@ -71,7 +71,7 @@ pub(super) async fn owned_host(
 fn timestamp() -> String {
     chrono::DateTime::<chrono::Utc>::from(SystemTime::now()).to_rfc3339()
 }
-fn target() -> String {
+pub(super) fn target() -> String {
     let arch = std::env::consts::ARCH;
     if cfg!(windows) {
         format!("{arch}-pc-windows-msvc")

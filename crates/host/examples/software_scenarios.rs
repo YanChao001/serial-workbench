@@ -28,6 +28,8 @@ mod process;
 mod runner;
 #[path = "software_scenarios/scenarios.rs"]
 mod scenarios;
+#[path = "software_scenarios/soak.rs"]
+mod soak;
 
 fn main() {
     #[cfg(windows)]

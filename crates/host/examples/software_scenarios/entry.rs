@@ -66,6 +66,11 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Options, String> {
 
 pub(super) async fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let args: Vec<_> = args.into_iter().collect();
+    if let [mode, root] = args.as_slice()
+        && mode == "--soak-smoke"
+    {
+        return Box::pin(super::soak::run(std::path::Path::new(root))).await;
+    }
     if args.first().is_some_and(|arg| arg == "--owned-fault-host") {
         if !matches!(args.len(), 5 | 7)
             || args[1] != "--profile"

@@ -151,7 +151,7 @@ function trackIdle() {
   };
 }
 
-async function readSamples(root, run, expectedSamples) {
+async function readSamples(root, run, expectedSamples, smoke) {
   const input = createReadStream(
     evidencePath(root, run.target + "/samples.jsonl"),
   );
@@ -195,6 +195,28 @@ async function readSamples(root, run, expectedSamples) {
         );
       }
       checkProcesses(sample, run.roles);
+      if (smoke) {
+        assert.equal(sample.mode, "smoke");
+        assert.equal(
+          sample.ownedProcesses.length,
+          1,
+          "Unexpected smoke process",
+        );
+        assert.equal(
+          sample.ownedProcesses[0].pid,
+          smoke.pid,
+          "Changed smoke PID",
+        );
+        const bytes = (latencies.length + 1) * smoke.blockBytes;
+        assert.equal(sample.bytesSent, bytes, "Incomplete smoke TX");
+        assert.equal(sample.bytesObserved, bytes, "Incomplete smoke RX");
+      } else {
+        assert.notEqual(
+          sample.mode,
+          "smoke",
+          "Smoke samples are rehearsal only",
+        );
+      }
       for (const key of queues) count(sample[key], key);
       for (const key of [
         "processTreeRssBytes",
@@ -229,7 +251,7 @@ async function readSamples(root, run, expectedSamples) {
   };
   const observed = { ...peak, ...growth };
   const exceeded = budgets
-    .filter((field) => observed[field] > run.limits[field])
+    .filter((field) => !smoke && observed[field] > run.limits[field])
     .map(
       (field) =>
         field +
@@ -255,6 +277,26 @@ async function readSamples(root, run, expectedSamples) {
 }
 
 export async function checkSoak(mode, root, target) {
+  if (mode === "--smoke") {
+    const smoke = json(root, "smoke.json");
+    assert.equal(smoke.mode, "smoke");
+    assert.match(smoke.target, /^[a-z0-9_-]+$/);
+    assert.equal(smoke.hostStopped, true, "Host did not stop");
+    assert.equal(smoke.profileRemoved, true, "Profile was not removed");
+    assert.equal(smoke.sampleCount, 6);
+    assert.equal(smoke.blockBytes, 1024);
+    const run = {
+      target: smoke.target,
+      roles: ["Host + Rust client"],
+      maxGapSeconds: 5,
+    };
+    const report = await readSamples(root, run, smoke.sampleCount, smoke);
+    assert.ok(
+      report.seconds >= smoke.sampleCount - 1,
+      "Short smoke sample span",
+    );
+    return { mode: "smoke", run: report };
+  }
   if (mode === "--t06") {
     const result = json(root, "result.json");
     const summary = json(root, "summary.json");
@@ -338,8 +380,9 @@ if (
       root &&
         (mode === "--progress"
           ? extra.length === 1
-          : ["--plan", "--t06", "--release"].includes(mode) && !extra.length),
-      "Usage: node scripts/check-soak.mjs --plan|--t06|--release <directory> or --progress <directory> <target>",
+          : ["--plan", "--smoke", "--t06", "--release"].includes(mode) &&
+            !extra.length),
+      "Usage: node scripts/check-soak.mjs --plan|--smoke|--t06|--release <directory> or --progress <directory> <target>",
     );
     const report = await checkSoak(mode, root, extra[0]);
     console.log(JSON.stringify(report, null, 2));

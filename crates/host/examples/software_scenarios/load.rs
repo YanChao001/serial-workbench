@@ -21,6 +21,16 @@ use std::{
     time::{Duration, Instant},
 };
 
+pub(super) fn verify_owner(metrics: &HostMetrics, user: &HostClient, pid: u32) -> Result<()> {
+    if metrics.process_id.get() != u64::from(pid)
+        || metrics.host_id != user.attachment().host_id
+        || metrics.instance_epoch != user.attachment().instance_epoch
+    {
+        return Err("host.metrics identity does not match the owned Host process".into());
+    }
+    Ok(())
+}
+
 struct Fast {
     bytes: u64,
     hash: String,
@@ -158,12 +168,7 @@ pub(super) async fn run(
     case.artifact("T06-samples.jsonl");
     let mut peaks = [0_u64; 3];
     let mut sample = |metrics: HostMetrics, elapsed: f64, latency: f64| -> Result<()> {
-        if metrics.process_id.get() != u64::from(pid)
-            || metrics.host_id != user.attachment().host_id
-            || metrics.instance_epoch != user.attachment().instance_epoch
-        {
-            return Err("host.metrics identity does not match the owned Host process".into());
-        }
+        verify_owner(&metrics, user, pid)?;
         for (index, budget) in [&metrics.source, &metrics.reader, &metrics.capture_queue]
             .iter()
             .enumerate()
