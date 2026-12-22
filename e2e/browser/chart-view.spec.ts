@@ -289,6 +289,37 @@ for (const load of [shippedChart, unsignedChart]) {
   });
 }
 
+test("chart counts stay quiet while only the focused view announces gaps", async ({
+  page,
+}) => {
+  const { sample, read, payloads, open } = await chartFixture(page);
+  const view = await open();
+  const status = view.getByRole("status");
+  const notice = status.locator("[aria-live]");
+  const channels = view.locator("#channels");
+  await channels.focus();
+  await expect(status).toHaveAttribute("aria-live", "off");
+  await expect(notice).toHaveAttribute("aria-live", "polite");
+  payloads.push(read("0", "0", [sample("1", 1)]));
+  await expect(status).toHaveText("1 sample");
+  await expect(notice).toBeEmpty();
+  payloads.push(read("1", "2", [sample("3", 2)]));
+  await expect(notice).toHaveText("Earlier data expired");
+  await page.evaluate(() => {
+    const button = document.createElement("button");
+    document.body.append(button);
+    button.focus();
+  });
+  await expect(notice).toHaveAttribute("aria-live", "off");
+  payloads.push(read("3", "3", [sample("4", 3)]));
+  await switchToChinese(page);
+  await expect(status).toHaveText("3 个样本 · 早期数据已过期");
+  await expect(notice).toHaveAttribute("aria-live", "off");
+  await channels.focus();
+  await expect(notice).toHaveAttribute("aria-live", "polite");
+  await expect(notice).toHaveText("早期数据已过期");
+});
+
 test("derived pages advance while only the latest plot waits for a frame", async ({
   page,
 }) => {
@@ -586,7 +617,9 @@ test("a failed deferred draw stops the chart reader", async ({ page }) => {
     };
   });
   payloads.push(read("0", "0", [sample("1", 2)]));
-  await expect(view.getByRole("status")).toHaveText("Chart reading stopped");
+  await expect(view.getByRole("status").locator("[aria-live]")).toHaveText(
+    "Chart reading stopped",
+  );
   await stopped;
   const count = pulls();
   await page.clock.runFor(500);
