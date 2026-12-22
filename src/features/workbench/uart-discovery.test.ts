@@ -4,6 +4,7 @@ import { validateNodePackageManifest } from "../../../packages/contracts/src/gen
 import template from "../../../packages/plugin-sdk/examples/reference-ble-simulator/manifest.json";
 import { simulatedCatalog } from "../../../packages/plugin-sdk/examples/reference-ble-simulator/catalog";
 import { session } from "./test-fixtures";
+import { wirelessRoutes } from "./connection-transport";
 import { isUartCatalog, uartDiscoveryFor } from "./uart-discovery";
 
 const manifest: unknown = template;
@@ -23,16 +24,41 @@ const query = {
 };
 
 describe("UART picker", () => {
-  it("pairs a plugin device with its own published host query", () => {
-    expect(uartDiscoveryFor(device, [query])).toBe(query.actionId);
-    expect(uartDiscoveryFor(device, [])).toBeUndefined();
+  it("offers only a compatible UART query from the current host in the wireless menu", () => {
+    const other = { ...device, hostId: "other" };
+    const matches = wirelessRoutes([device, other], [query], device.hostId);
+    expect(matches.adapters).toEqual([
+      { device, title: "workbench.wireless.uart" },
+    ]);
+    expect(wirelessRoutes([device], [query], undefined).adapters).toEqual([]);
+    expect(wirelessRoutes([device], [], device.hostId).adapters).toEqual([]);
     expect(
-      uartDiscoveryFor({ ...device, driver: "lab.other" }, [query]),
+      wirelessRoutes(
+        [device],
+        [{ ...query, actionId: "lab.other.discover" }],
+        device.hostId,
+      ).adapters,
+    ).toEqual([]);
+  });
+
+  it("pairs a plugin device with its own published host query", () => {
+    expect(uartDiscoveryFor(device, [query], device.hostId)).toBe(
+      query.actionId,
+    );
+    expect(uartDiscoveryFor(device, [], device.hostId)).toBeUndefined();
+    expect(
+      uartDiscoveryFor(
+        { ...device, driver: "lab.other" },
+        [query],
+        device.hostId,
+      ),
     ).toBeUndefined();
     expect(
-      uartDiscoveryFor({ ...device, systemName: "lab.demo.uart.other" }, [
-        query,
-      ]),
+      uartDiscoveryFor(
+        { ...device, systemName: "lab.demo.uart.other" },
+        [query],
+        device.hostId,
+      ),
     ).toBeUndefined();
     for (const changed of [
       { actionId: "lab.other.discover" },
@@ -43,7 +69,7 @@ describe("UART picker", () => {
       { outputSchema: {} },
     ])
       expect(
-        uartDiscoveryFor(device, [{ ...query, ...changed }]),
+        uartDiscoveryFor(device, [{ ...query, ...changed }], device.hostId),
       ).toBeUndefined();
   });
 

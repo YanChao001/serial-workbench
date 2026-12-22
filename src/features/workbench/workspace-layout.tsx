@@ -3726,6 +3726,8 @@ export function WorkspaceLayout({
             : undefined
         }
         devices={state.devices}
+        catalog={catalog}
+        hostId={host.connection?.hostTarget.hostId}
         deviceId={deviceId}
         deviceListOpen={deviceListOpen}
         onDeviceListOpenChange={(open) => {

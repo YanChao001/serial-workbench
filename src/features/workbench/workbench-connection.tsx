@@ -1,4 +1,5 @@
 import type {
+  ActionSpec,
   DeviceDescriptor,
   ReconnectStatus,
   SessionSnapshot,
@@ -139,6 +140,8 @@ export function WorkbenchConnection({
   workspaceName,
   hasWorkspace,
   devices,
+  catalog,
+  hostId,
   deviceId,
   deviceListOpen,
   onDeviceListOpenChange,
@@ -194,6 +197,8 @@ export function WorkbenchConnection({
   workspaceName: string;
   hasWorkspace: boolean;
   devices: readonly DeviceDescriptor[];
+  catalog: readonly ActionSpec[];
+  hostId: string | undefined;
   deviceId: string;
   deviceListOpen: boolean;
   onDeviceListOpenChange: (open: boolean) => void;
@@ -329,7 +334,10 @@ export function WorkbenchConnection({
   const reviewDisabled = !toolsAvailable || disabled;
   const restoreDisabled = disabled || opening !== null || devicesStale;
   const openDisabled = restoreDisabled || !device;
-  const wireless = useMemo(() => wirelessRoutes(devices), [devices]);
+  const wireless = useMemo(
+    () => wirelessRoutes(devices, catalog, hostId),
+    [devices, catalog, hostId],
+  );
   const choices = useDeviceChoices(devices, presets);
   const changedHint = choices.changed?.size ? (
     <p role="status" className="max-w-72 px-2 py-1 text-xs whitespace-normal">
@@ -1083,7 +1091,12 @@ export function WorkbenchConnection({
                         }
                         onSelect={() => chooseWireless(target)}
                       >
-                        {names.label(target, t(title))}
+                        {names.label(
+                          target,
+                          t(title, {
+                            packageId: target.driver ?? target.systemName,
+                          }),
+                        )}
                       </DropdownMenuItem>
                     ))}
                     {wireless.ports.length > 0 && (

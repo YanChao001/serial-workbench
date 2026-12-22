@@ -228,6 +228,9 @@ for (const picker of [false, true]) {
       expect(discovered).toEqual(catalog);
       await seedWorkbenchFixture(page, {
         extraActions: [action],
+        secondDevice: picker
+          ? { ...builtinTcp, deviceId: "other-tcp" }
+          : undefined,
         extensionQueryResults: {
           [action.actionId]: { kind: "extension", value: discovered },
         },
@@ -239,6 +242,56 @@ for (const picker of [false, true]) {
         },
       });
       await page.goto("./#/");
+      const discoveries = () =>
+        page.evaluate(() =>
+          window.workbenchFixture.hostQueries.filter((id) =>
+            id.endsWith(".discover"),
+          ),
+        );
+      if (picker) {
+        const menu = async () => {
+          await page
+            .getByRole("button", {
+              name: en["workbench.tools.more"],
+              exact: true,
+            })
+            .press("ArrowDown");
+          await page
+            .getByRole("menuitem", {
+              name: en["workbench.wireless.title"],
+              exact: true,
+            })
+            .press("ArrowRight");
+        };
+        await menu();
+        await page
+          .getByRole("menuitem", {
+            name: en["workbench.wireless.tcp"],
+            exact: true,
+          })
+          .press("Enter");
+        await expect(
+          page.getByRole("button", {
+            name: en["workbench.open"] + " " + en["tcpConnection.title"],
+            exact: true,
+          }),
+        ).toBeVisible();
+        await menu();
+        const uart = page.getByRole("menuitem", {
+          name: "BLE UART · " + id,
+          exact: true,
+        });
+        await expect(uart).toBeVisible();
+        await page.screenshot({
+          path: testInfo.outputPath("wireless-uart.png"),
+        });
+        await uart.press("Enter");
+        await expect(page.locator(".workbench-device-select")).toBeFocused();
+        expect(await discoveries()).toEqual([]);
+        expect(
+          await page.evaluate(() => window.workbenchFixture.connectRequests),
+        ).toEqual([]);
+      }
       await page
         .getByRole("button", {
           name: en["workbench.open"] + " " + provider,
@@ -251,12 +304,6 @@ for (const picker of [false, true]) {
 
       const input = dialog.getByRole("textbox", { name: provider });
       await expect(input).toBeVisible();
-      const discoveries = () =>
-        page.evaluate(() =>
-          window.workbenchFixture.hostQueries.filter((id) =>
-            id.endsWith(".discover"),
-          ),
-        );
       expect(await discoveries()).toEqual([]);
       await input.fill(draft);
       if (picker) {
@@ -324,7 +371,20 @@ for (const picker of [false, true]) {
         ).toHaveText(en["bleSim.command"]);
         await expect(dialog.getByRole("status")).toContainText("64");
         await page.screenshot({ path: testInfo.outputPath("uart.png") });
-        expect(await discoveries()).toEqual(Array(4).fill(action.actionId));
+        const queries = await page.evaluate(() =>
+          window.workbenchFixture.queryInputs.filter((q) =>
+            q.actionId.endsWith(".discover"),
+          ),
+        );
+        expect(queries).toMatchObject(
+          Array(4).fill({
+            actionId: id + ".discover",
+            hostId: device.hostId,
+            target: { kind: "host", hostId: device.hostId, id: device.hostId },
+            params: {},
+            revealTarget: { pageId: "workbench" },
+          }),
+        );
       }
       await dialog.getByRole("button", { name: en["workbench.open"] }).click();
       await expect(dialog).toBeHidden();
@@ -332,6 +392,7 @@ for (const picker of [false, true]) {
         () => window.workbenchFixture.connectRequests,
       );
       expect(requests).toHaveLength(1);
+      expect(requests[0]?.deviceId).toBe(device.deviceId);
       const params = (requests[0]?.params as OpenParams).transportParams;
       expect(params).toEqual(JSON.parse(draft));
       if (!params) throw new Error("Missing BLE parameters");

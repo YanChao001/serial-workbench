@@ -30,10 +30,11 @@ export function PluginTransportParameters({
   const id = useId();
   const { t } = useI18n();
   const { connection, state } = useHost();
-  const discovery =
-    connection?.hostTarget.hostId === descriptor.hostId
-      ? uartDiscoveryFor(descriptor, state.catalog)
-      : undefined;
+  const discovery = uartDiscoveryFor(
+    descriptor,
+    state.catalog,
+    connection?.hostTarget.hostId,
+  );
   const [mode, setMode] = useState<"json" | "uart" | "withdrawn">("json");
   if (mode === "uart" && !discovery) setMode("withdrawn");
   const [text, setText] = useState("{}");
