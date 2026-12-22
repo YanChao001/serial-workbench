@@ -1104,8 +1104,9 @@ test("muting an armed tray alert from the keyboard keeps the rule and its local 
   ).toEqual([]);
 });
 
-for (const interrupted of [true, false]) {
-  test(`background rule on another session shows ${interrupted ? "a missed report" : "a verified match"} without taking focus`, async ({
+for (const scenario of ["recheck", "activate", "editing", "expired"]) {
+  const interrupted = scenario === "recheck";
+  test(`background rule on another session keeps focus until requested (${scenario})`, async ({
     page,
   }, info) => {
     await page.setViewportSize({ width: 1240, height: 710 });
@@ -1183,7 +1184,39 @@ for (const interrupted of [true, false]) {
       .poll(alerts)
       .toEqual(interrupted ? [] : ["Bench alert received"]);
     await page.screenshot({ path: info.outputPath("rule-tabs.png") });
-    await peer.press("ArrowLeft");
+    const activate = () =>
+      page.evaluate(() => window.workbenchFixture.activateRuleAlert());
+    const focusCount = () =>
+      page.evaluate(() => window.workbenchFixture.ruleWindowFocus);
+    if (scenario === "editing") {
+      await activate();
+      await expect.poll(focusCount).toBe(1);
+      await expect(
+        page.getByText(en["ruleTrigger.returnBlocked"]).first(),
+      ).toBeVisible();
+      await expect(draft).toBeFocused();
+      await expect(dialog).toBeHidden();
+      await expect(peer).toHaveAttribute("aria-selected", "true");
+    }
+    if (scenario === "activate") {
+      await peer.focus();
+      await activate();
+      await expect.poll(focusCount).toBe(1);
+      await expect(dialog.getByRole("status")).toContainText(
+        "Task fixture-rule",
+      );
+      await expect(dialog.getByRole("status")).toContainText("[2, 8)");
+      await page.screenshot({ path: info.outputPath("rule-return.png") });
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+      await expect(original).toHaveAttribute("aria-selected", "true");
+      await expect(original).toBeFocused();
+      await activate();
+      await expect(dialog).toBeHidden();
+      expect(await focusCount()).toBe(1);
+    } else {
+      await peer.press("ArrowLeft");
+    }
     await expect(original).toHaveAttribute("aria-selected", "true");
     const shortcut = interrupted
       ? page.getByRole("button", {
@@ -1201,6 +1234,11 @@ for (const interrupted of [true, false]) {
     await publishSessionChange(page, 2, { sessionEpoch: "2" });
     await expect(original).toHaveAccessibleDescription("Connected");
     await expect(original.locator("[data-rule-status]")).toHaveCount(0);
+    if (scenario === "expired") {
+      await activate();
+      await expect(dialog).toBeHidden();
+      expect(await focusCount()).toBe(0);
+    }
     await peer.click();
     await expect(draft).toHaveValue("DO NOT SEND");
     expect(

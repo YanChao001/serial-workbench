@@ -99,7 +99,9 @@ export default function App() {
                               element={
                                 <XyCaptureProvider>
                                   <RecoveryGate>
-                                    <SessionWindowProvider>
+                                    <SessionWindowProvider
+                                      ruleTasks={ruleTasks}
+                                    >
                                       <AppShell />
                                     </SessionWindowProvider>
                                   </RecoveryGate>

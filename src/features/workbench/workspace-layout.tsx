@@ -1947,14 +1947,6 @@ export function WorkspaceLayout({
     },
     [state.devices, state.sessions, draftStore, initialWorkspace],
   );
-  const windowAction = useSessionWindow(
-    host,
-    selectedTab,
-    selectedTabId,
-    showObservedSession,
-    draftsReady,
-    Boolean(dialog || opening || editing),
-  );
   const showDialog = useCallback(
     (
       next: WorkbenchEntry,
@@ -1975,6 +1967,18 @@ export function WorkspaceLayout({
       setDialog(next);
     },
     [dialog],
+  );
+  const windowAction = useSessionWindow(
+    host,
+    selectedTab,
+    selectedTabId,
+    showObservedSession,
+    draftsReady,
+    Boolean(dialog || opening || editing),
+    (trigger, id) => {
+      setFollowing(false);
+      showDialog("ruleTrigger", trigger, { id });
+    },
   );
   const revealActivity = useCallback(
     (location: NonNullable<ReturnType<typeof resolveActivity>>) => {

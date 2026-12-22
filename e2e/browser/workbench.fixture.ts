@@ -319,6 +319,8 @@ export type WorkbenchFixture = {
     captureNameHint: CaptureNameHint | null;
   }[];
   backgroundRuleAlerts: string[];
+  activateRuleAlert: () => void;
+  ruleWindowFocus: number;
   backgroundRuleAlertResult: import("../../src/lib/tauri").BackgroundAlertResult;
   readWindowGeometry?: (geometry: WindowGeometry) => Promise<WindowGeometry>;
   holdBackgroundRuleAlert: boolean;
@@ -1486,6 +1488,8 @@ export async function seedWorkbenchFixture(
         });
     }
     const sessionWindowListeners = new Set<number>();
+    const ruleListeners = new Set<number>();
+    let ruleActivation: string | undefined;
     const dropListeners = new Set<number>();
     let experimentRecordingReadable = true;
     let devicePosition = 0;
@@ -1939,6 +1943,17 @@ export async function seedWorkbenchFixture(
       },
       filePickerCalls: [],
       backgroundRuleAlerts: [],
+      ruleWindowFocus: 0,
+      activateRuleAlert() {
+        if (!ruleActivation || !ruleListeners.size)
+          throw new Error("No clickable rule alert");
+        for (const id of ruleListeners)
+          callbacks.get(id)?.({
+            event: "app://rule-alert-activated",
+            id,
+            payload: ruleActivation,
+          });
+      },
       backgroundRuleAlertResult: "windowVisible",
       holdBackgroundRuleAlert: false,
       releaseBackgroundRuleAlert() {
@@ -2211,6 +2226,7 @@ export async function seedWorkbenchFixture(
         unregisterListener: (_event: string, id: number) => {
           catalogListeners.delete(id);
           sessionWindowListeners.delete(id);
+          ruleListeners.delete(id);
           dropListeners.delete(id);
           return callbacks.delete(id);
         },
@@ -2602,7 +2618,17 @@ export async function seedWorkbenchFixture(
             case "open_session_window":
             case "confirm_session_window":
               return window.sessionWindowCommand(command, args);
+            case "plugin:window|show":
+              return null;
+            case "plugin:window|set_focus":
+              fixture.ruleWindowFocus++;
+              return null;
             case "plugin:event|listen":
+              if (
+                args.event === "app://rule-alert-activated" &&
+                typeof args.handler === "number"
+              )
+                ruleListeners.add(args.handler);
               if (
                 args.event === "app://session-window" &&
                 typeof args.handler === "number"
@@ -6599,6 +6625,8 @@ export async function seedWorkbenchFixture(
             case "present_background_rule_alert":
               if (typeof args.message !== "string")
                 throw new Error("Expected a rule alert message");
+              if (typeof args.activationId === "string")
+                ruleActivation = args.activationId;
               fixture.backgroundRuleAlerts.push(args.message);
               if (fixture.holdBackgroundRuleAlert) {
                 fixture.holdBackgroundRuleAlert = false;

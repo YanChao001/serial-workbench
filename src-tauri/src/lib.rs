@@ -228,7 +228,7 @@ pub fn run() {
         Ok(())
     });
 
-    builder
+    let app = builder
         .on_page_load(|webview, payload| {
             if payload.event() == tauri::webview::PageLoadEvent::Started {
                 #[cfg(all(feature = "e2e", target_os = "linux"))]
@@ -298,53 +298,56 @@ pub fn run() {
         })
         .invoke_handler(bindings::builder().invoke_handler())
         .build(context)
-        .expect("error while building tauri application")
-        .run(|app, event| {
-            if let tauri::RunEvent::ExitRequested { api, code, .. } = event {
-                let state = app.state::<lifecycle::LifecycleState>();
-                let reservation = match state.reserve_exit() {
-                    Ok(Some(reservation)) => reservation,
-                    Ok(None) => {
-                        api.prevent_exit();
-                        lifecycle::defer_exit_for_window_creation(app, code);
-                        return;
-                    }
-                    Err(error) => {
-                        api.prevent_exit();
-                        log::warn!("Cannot reserve application exit: {error}");
-                        return;
-                    }
-                };
-                let mut can_exit = true;
-                if !state
-                    .approved_exit
-                    .load(std::sync::atomic::Ordering::Acquire)
-                {
-                    if let Some(action) = state.active_action() {
-                        // 已授权 Close 销毁最后一个窗口后可正常退出，不能留下无窗口进程。
-                        if action != lifecycle::LifecycleAction::Close
-                            || !app.webview_windows().is_empty()
-                        {
-                            api.prevent_exit();
-                            can_exit = false;
-                        }
-                    } else if state.is_dirty(None) {
-                        api.prevent_exit();
-                        drop(reservation);
-                        lifecycle::request_action(app, lifecycle::LifecycleAction::Quit, None);
-                        return;
-                    }
+        .expect("error while building tauri application");
+    // 插件在 build 中完成初始化，先注册监听再由 run 的 setup 创建首个窗口。
+    let alert_app = std::sync::Arc::new(app.handle().clone());
+    desktop::listen_for_rule_alerts(&alert_app);
+    app.run(|app, event| {
+        if let tauri::RunEvent::ExitRequested { api, code, .. } = event {
+            let state = app.state::<lifecycle::LifecycleState>();
+            let reservation = match state.reserve_exit() {
+                Ok(Some(reservation)) => reservation,
+                Ok(None) => {
+                    api.prevent_exit();
+                    lifecycle::defer_exit_for_window_creation(app, code);
+                    return;
                 }
-                if can_exit {
-                    if let Err(error) = reservation.commit() {
+                Err(error) => {
+                    api.prevent_exit();
+                    log::warn!("Cannot reserve application exit: {error}");
+                    return;
+                }
+            };
+            let mut can_exit = true;
+            if !state
+                .approved_exit
+                .load(std::sync::atomic::Ordering::Acquire)
+            {
+                if let Some(action) = state.active_action() {
+                    // 已授权 Close 销毁最后一个窗口后可正常退出，不能留下无窗口进程。
+                    if action != lifecycle::LifecycleAction::Close
+                        || !app.webview_windows().is_empty()
+                    {
                         api.prevent_exit();
-                        log::warn!("Cannot confirm application exit: {error}");
-                        return;
+                        can_exit = false;
                     }
-                    state
-                        .approved_exit
-                        .store(true, std::sync::atomic::Ordering::Release);
+                } else if state.is_dirty(None) {
+                    api.prevent_exit();
+                    drop(reservation);
+                    lifecycle::request_action(app, lifecycle::LifecycleAction::Quit, None);
+                    return;
                 }
             }
-        });
+            if can_exit {
+                if let Err(error) = reservation.commit() {
+                    api.prevent_exit();
+                    log::warn!("Cannot confirm application exit: {error}");
+                    return;
+                }
+                state
+                    .approved_exit
+                    .store(true, std::sync::atomic::Ordering::Release);
+            }
+        }
+    });
 }
