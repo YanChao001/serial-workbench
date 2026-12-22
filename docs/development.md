@@ -52,6 +52,12 @@
 
 准备阶段和桌面均使用 `src-tauri` 工作目录，相对 `SWB_PROFILE` 从此解析。target、release、target-dir、profile 和 config 参数同步给准备构建；命令行自定义 runner 被拒绝。Cargo env 注入、配置内 runner 或自定义 cwd 组合尚未验证。IDE 的 Windows Job 禁止独立启动时，可在允许独立运行的终端启动 Host，再连接同一绝对 profile。
 
+### 安装更新前查看本机活动
+
+在「设置 → 应用更新」确认下载后，如有活动会话或未结束的任务，展开「查看会话和任务」。清单只列出当前窗口可见的本机活动。设备目录有效时，串口显示端口名，其他连接显示传输类型。会话编号只用于在当前清单中核对任务归属。等候重连的会话和已请求停止的任务仍可能受到安装影响。
+
+按 Tab 进入清单，用方向键或 Home、End 浏览。选择「稍后安装」或「取消」可保留会话和草稿。清单变空后仍需确认。无法核实本机状态时，先推迟安装并在工作台核对。[安装前复核](./acceptance/release.md#更新与安装确认)
+
 ### 前端热更新与首屏排查
 
 React Provider 的组件模块只导出组件，Context、工厂和 Hook 放在相邻模块，避免实现编辑时触发 Fast Refresh 不兼容并使整个页面重载。草稿 Provider 的回归使用当前安装的 Vite React runtime 检查实际导出兼容性，见 [react-refresh.test.mjs](../scripts/react-refresh.test.mjs)。

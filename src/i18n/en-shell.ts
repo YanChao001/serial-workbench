@@ -184,6 +184,9 @@ export const enShell = {
   "lifecycle.installTitle": "Review before installing",
   "lifecycle.installChanged":
     "Local activity changed. Review it before installing.",
+  "lifecycle.installDetails": "Review sessions and tasks",
+  "lifecycle.installSession": "Session {number}",
+  "lifecycle.installIdle": "No active sessions or unfinished tasks remain.",
   "lifecycle.installActivity":
     "Local activity · Active sessions {sessions} · Unfinished tasks {tasks}",
   "lifecycle.installUnavailable":

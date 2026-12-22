@@ -162,6 +162,9 @@ export const zhShell = {
   "lifecycle.scopeDescription": "请先保存或放弃修改，再继续。",
   "lifecycle.installTitle": "安装更新前确认",
   "lifecycle.installChanged": "本机活动已变化，请重新确认是否安装。",
+  "lifecycle.installDetails": "查看会话和任务",
+  "lifecycle.installSession": "会话 {number}",
+  "lifecycle.installIdle": "本机已没有活动会话或未结束的任务。",
   "lifecycle.installActivity":
     "本机当前可见的活动会话 {sessions} 个，未结束的任务 {tasks} 个。",
   "lifecycle.installUnavailable": "暂时无法确认本机的会话和任务状态。",

@@ -10,6 +10,7 @@ import { auditAccessibility } from "./accessibility";
 import AxeBuilder from "@axe-core/playwright";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
+import { device } from "../../src/features/workbench/device-library.test-fixtures";
 import { operation, session } from "../../src/features/workbench/test-fixtures";
 import type {
   Query,
@@ -124,6 +125,7 @@ async function seedUpdateFixture(
     theme = "light",
     version = "2.0.0",
     activeSession = false,
+    activeTasks = 0,
     coldStart,
     recovery = { active: false, reason: null, pending: false, archiveId: null },
   }: {
@@ -132,6 +134,7 @@ async function seedUpdateFixture(
     theme?: "light" | "dark";
     version?: string;
     activeSession?: boolean;
+    activeTasks?: number;
     coldStart?: "fresh" | "opted-in";
     recovery?: RecoveryStatus;
   },
@@ -265,7 +268,15 @@ async function seedUpdateFixture(
       kind: "catalog",
       value: { catalogVersion: "1", items: [] },
     },
-    "device.list": { kind: "devices", value: { devices: [], stale: false } },
+    "device.list": {
+      kind: "devices",
+      value: {
+        devices: activeSession
+          ? [{ ...device("device"), hostId, systemName: "COM42" }]
+          : [],
+        stale: false,
+      },
+    },
     "settings.read": { kind: "settings", value: settingsDocument },
     "workspace.read": { kind: "workspace", value: workspaceDocument },
   } satisfies Record<string, QueryResult>;
@@ -293,6 +304,7 @@ async function seedUpdateFixture(
       hostAttachment,
       hostQueryResults,
       currentSession,
+      taskSummaries,
       settingsState,
       workspaceState,
       initialClientState,
@@ -454,6 +466,36 @@ async function seedUpdateFixture(
                     ok: true,
                     result: { kind: "settings", value: settingsState },
                   };
+                if (query.actionId === "operation.get") {
+                  const task = taskSummaries.find(
+                    (item) => item.operationId === query.params.operationId,
+                  );
+                  if (!task) break;
+                  return {
+                    ok: true,
+                    result: {
+                      kind: "operation",
+                      value: {
+                        operation: {
+                          ...task,
+                          requestId:
+                            "00000000-0000-4000-8000-" +
+                            String(taskSummaries.indexOf(task) + 2).padStart(
+                              12,
+                              "0",
+                            ),
+                          rootOperationId: task.operationId,
+                          childHighWatermark: "0",
+                          admission: {
+                            kind: "request",
+                            requestContextDigest: "0".repeat(64),
+                          },
+                          owner: { kind: "host", id: task.executionHostId },
+                        },
+                      },
+                    },
+                  };
+                }
                 if (query.actionId === "state.snapshot") {
                   const scopeId = query.params.scopeId;
                   const activity =
@@ -485,7 +527,7 @@ async function seedUpdateFixture(
                           scopeId,
                           position: activity?.revision ?? "0",
                         },
-                        state: state ?? activity ?? { items: [] },
+                        state: state ?? activity ?? { items: taskSummaries },
                       },
                     },
                   };
@@ -669,6 +711,28 @@ async function seedUpdateFixture(
       hostAttachment: attachment,
       hostQueryResults: queryResults,
       currentSession: current,
+      taskSummaries: Array.from({ length: activeTasks }, (_, index) => ({
+        operationId: "internal-task-" + index,
+        executionHostId: hostId,
+        actorId: "client",
+        actionId: index === 0 ? "capture.start" : "session.tx",
+        target: {
+          kind: "session",
+          hostId,
+          id: "session",
+          sessionId: "session",
+          sessionEpoch: "1",
+        },
+        executionMode: "interactive",
+        state: index === 0 ? "running" : "queued",
+        revision: "1",
+        revealTarget: {
+          pageId: "workbench",
+          sessionId: "session",
+          panelId: "send",
+        },
+        acceptedAt: "2026-11-08T00:00:00Z",
+      })),
       settingsState: settingsDocument,
       workspaceState: workspaceDocument,
       initialClientState: clientState,
@@ -1470,6 +1534,56 @@ test("narrow updates keep the download stage visible and focus it after confirma
   ).toEqual([]);
 });
 
+test("installation review scrolls through current tasks without acting on them", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 460 });
+  await seedUpdateFixture(page, {
+    body: null,
+    activeSession: true,
+    activeTasks: 18,
+  });
+  await page.goto("./#/settings?section=updates");
+  await expectNativeFixtureReady(page);
+  await expect
+    .poll(() => page.evaluate(() => window.updateNotesFixture.subscriptions))
+    .toEqual(expect.arrayContaining(["session:session", "host.operations"]));
+  await startDesktopInstall(page);
+  await page.evaluate(() => window.updateNotesFixture.reviewInstall(73));
+  const dialog = page.getByRole("dialog", {
+    name: en["lifecycle.installTitle"],
+  });
+  await expect(dialog.getByRole("status")).toContainText("Unfinished tasks 18");
+  await dialog
+    .getByText(en["lifecycle.installDetails"], { exact: true })
+    .press("Enter");
+  const region = dialog.getByRole("region", {
+    name: en["lifecycle.installDetails"],
+  });
+  const rows = region
+    .getByRole("list", { name: en["workbench.tasks"] })
+    .getByRole("listitem");
+  await expect(rows).toHaveCount(18);
+  await expect(rows.first()).toContainText("Session 1");
+  await expect(region).toContainText("Start capture · Running");
+  await expect(region).not.toContainText("internal-task-");
+  await page.keyboard.press("Tab");
+  await expect(region).toBeFocused();
+  await region.press("End");
+  await expect(rows.last()).toBeInViewport({ ratio: 1 });
+  await expect(
+    dialog.getByRole("button", { name: en["lifecycle.installLater"] }),
+  ).toBeInViewport({ ratio: 1 });
+  await dialog.screenshot({ path: info.outputPath("install-tasks.png") });
+  expect(
+    await page.evaluate(() => window.updateNotesFixture.lifecycleReplies),
+  ).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect
+    .poll(() => page.evaluate(() => window.updateNotesFixture.lifecycleReplies))
+    .toEqual([{ id: 73, approved: false }]);
+});
+
 for (const [language, approve] of [
   ["en", false],
   ["zh", true],
@@ -1507,6 +1621,21 @@ for (const [language, approve] of [
       page.evaluate(() => window.updateNotesFixture.lifecycleReplies);
     const initial = await start(1);
     expect(initial.id).toBe("42");
+    expect(await replies()).toEqual([]);
+    await expect(initial.later).toBeFocused();
+    const summary = initial.dialog.getByText(
+      messages["lifecycle.installDetails"],
+      { exact: true },
+    );
+    await initial.later.press("Shift+Tab");
+    await expect(summary).toBeFocused();
+    await summary.press("Enter");
+    const ports = initial.dialog.getByRole("list", {
+      name: messages["workbench.sessions"],
+    });
+    await expect(ports).toContainText("COM42");
+    await expect(ports).toContainText(messages["workbench.connected"]);
+    await expect(initial.proceed).toBeInViewport({ ratio: 1 });
     expect(await replies()).toEqual([]);
     await initial.dialog.screenshot({
       path: test.info().outputPath("install-activity.png"),
