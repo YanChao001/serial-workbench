@@ -9,7 +9,12 @@ SWB_E2E_ORCA_LOG=$(mktemp "$RUNNER_TEMP/orca.XXXXXXXX")
 export SWB_E2E_ORCA_LOG
 script -qefc 'exec orca --debug-file=/dev/tty' /dev/null >"$SWB_E2E_ORCA_LOG" 2>&1 &
 reader=$!
+input_method=
 cleanup() {
+  if [[ -n ${input_method:-} ]]; then
+    kill "$input_method" 2>/dev/null || true
+    wait "$input_method" || true
+  fi
   kill "$reader" 2>/dev/null || true
   wait "$reader" || true
   rm -f -- "$SWB_E2E_ORCA_LOG"
@@ -19,8 +24,21 @@ trap cleanup EXIT
 for _ in {1..150}; do
   if grep -qF 'ORCA: Starting ATSPI registry' "$SWB_E2E_ORCA_LOG"; then
     dpkg-query -W orca
-    pnpm test:e2e --interactive --skip-build --virtual-only
-    exit 0
+    # 在私有桌面先保持英文布局，前两项结束后由测试切换拼音。
+    dpkg-query -W ibus ibus-gtk3 ibus-libpinyin
+    ibus-daemon --panel disable --config disable &
+    input_method=$!
+    for _ in {1..100}; do
+      kill -0 "$input_method"
+      if ibus list-engine 2>/dev/null | grep 'libpinyin' >/dev/null; then
+        ibus engine xkb:us::eng
+        GTK_IM_MODULE=ibus pnpm test:e2e --interactive --skip-build --virtual-only
+        exit 0
+      fi
+      sleep 0.2
+    done
+    echo "IBus did not register libpinyin" >&2
+    exit 1
   fi
   kill -0 "$reader" 2>/dev/null || break
   sleep 0.2

@@ -129,7 +129,7 @@ test("Windows and Linux virtual desktops share an isolated build and report thei
   );
 });
 
-test("Linux virtual desktop requires bilingual Orca speech and notification recovery without sending", (t) => {
+test("Linux virtual desktop checks Orca speech, notification recovery and explicit sends after Pinyin input", (t) => {
   const desktop = job("virtual-desktop-preflight");
   assert.match(
     desktop,
@@ -191,15 +191,22 @@ test("Linux virtual desktop requires bilingual Orca speech and notification reco
     rxBytes: 11,
     txBytes: 0,
   };
-  const check = (changes, notificationChanges = {}) => {
-    writeFileSync(
-      join(dir, "notification.json"),
-      JSON.stringify({ ...notification, ...notificationChanges }),
-    );
-    writeFileSync(
-      join(dir, "atspi-focus.json"),
-      JSON.stringify({ ...receipt, ...changes }),
-    );
+  const pinyin = {
+    candidate,
+    engine: "libpinyin",
+    confirmed: "你好",
+    cancelled: true,
+    focused: true,
+    unintendedWrites: 0,
+    explicitSends: 1,
+  };
+  const receipts = { "atspi-focus": receipt, notification, pinyin };
+  const check = (changes) => {
+    for (const [name, original] of Object.entries(receipts))
+      writeFileSync(
+        join(dir, name + ".json"),
+        JSON.stringify({ ...original, ...changes[name] }),
+      );
     return spawnSync(process.execPath, ["-e", code], {
       cwd,
       encoding: "utf8",
@@ -224,7 +231,10 @@ test("Linux virtual desktop requires bilingual Orca speech and notification reco
     { errors: { ...receipt.errors, message: "wrong" } },
     { zhErrors: { ...receipt.zhErrors, returned: "Search bytes" } },
   ])
-    assert.match(check(changes).stderr, /Missing Orca speech evidence/);
+    assert.match(
+      check({ "atspi-focus": changes }).stderr,
+      /Missing Orca speech evidence/,
+    );
   for (const changes of [
     { candidate: "wrong" },
     { hidden: false },
@@ -238,8 +248,22 @@ test("Linux virtual desktop requires bilingual Orca speech and notification reco
     { txBytes: 1 },
   ])
     assert.match(
-      check({}, changes).stderr,
+      check({ notification: changes }).stderr,
       /Unexpected notification recovery evidence/,
+    );
+  for (const changes of [
+    { candidate: "wrong" },
+    { engine: "xkb" },
+    { confirmed: "nihao" },
+    { cancelled: false },
+    { focused: false },
+    { unintendedWrites: 1 },
+    { explicitSends: 0 },
+    { explicitSends: 2 },
+  ])
+    assert.match(
+      check({ pinyin: changes }).stderr,
+      /Unexpected Pinyin input evidence/,
     );
 });
 

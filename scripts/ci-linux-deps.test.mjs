@@ -301,6 +301,9 @@ for (const mode of [
           "util-linux",
           "speech-dispatcher",
           "python3-dbus",
+          "ibus",
+          "ibus-gtk3",
+          "ibus-libpinyin",
         ])
           assert.equal(
             command.includes(required),
