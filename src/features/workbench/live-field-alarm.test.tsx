@@ -11,6 +11,8 @@ import { en } from "@/i18n/en";
 import { DEFAULT_SETTINGS } from "@/lib/settings-model";
 import { SettingsContext } from "@/providers/settings-context";
 import {
+  getDesktopStatus,
+  sendSystemNotification,
   isTauri,
   presentBackgroundRuleAlert,
   type BackgroundAlertResult,
@@ -21,6 +23,8 @@ import { useLiveFieldAlarm } from "./live-field-alarm";
 import type { AlarmSnapshot } from "./live-field-chart-model";
 
 vi.mock("@/lib/tauri", () => ({
+  getDesktopStatus: vi.fn(),
+  sendSystemNotification: vi.fn(),
   isTauri: vi.fn(() => true),
   presentBackgroundRuleAlert: vi.fn(),
   saveTextExport: vi.fn(),
@@ -32,6 +36,7 @@ vi.mock("@/providers/i18n", async () => {
 afterEach(() => {
   cleanup();
   vi.mocked(isTauri).mockReset();
+  vi.mocked(presentBackgroundRuleAlert).mockReset();
   vi.clearAllMocks();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -733,7 +738,10 @@ it("does not accept a late tray result or restore a cleared alarm export", async
   fireEvent.click(start);
   send(1, true);
   fireEvent.click(screen.getByRole("button", { name: "Stop" }));
-  await act(async () => tray.resolve("submitted"));
+  await act(async () => tray.resolve("permissionRequired"));
+  expect(
+    screen.queryByRole("button", { name: en["desktop.testNotification"] }),
+  ).toBeNull();
   expect(screen.getByText(en["workbench.alarm.unconfirmed"])).toBeVisible();
   const save = pendingReply<string>();
   vi.mocked(saveTextExport).mockReturnValueOnce(save.promise);
@@ -789,6 +797,74 @@ it("keeps a single permission check through alarm cooldown until a later submiss
     screen.getByText(en["ruleTrigger.backgroundAlert.permissionRequired"]),
   ).toBeVisible();
 });
+
+it.each(["before", "after"])(
+  "keeps the permission check when a reply arrives %s its alarm rolls out of history",
+  async (timing) => {
+    const clock = vi.spyOn(performance, "now").mockReturnValue(1);
+    const tray = pendingReply<BackgroundAlertResult>();
+    vi.mocked(presentBackgroundRuleAlert)
+      .mockReturnValueOnce(tray.promise)
+      .mockResolvedValueOnce("submitted");
+    const { start, send } = fixture(true);
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /Tray notification/ }),
+    );
+    fireEvent.click(start);
+    send(1, true);
+    const check = () =>
+      screen.queryByRole("button", { name: en["desktop.testNotification"] });
+    const permission = pendingReply<boolean>();
+    if (timing === "before") {
+      await act(async () => tray.resolve("permissionRequired"));
+      vi.mocked(getDesktopStatus).mockResolvedValueOnce({
+        autostartSupported: true,
+        notificationSound: "Default",
+        trayAvailable: true,
+        secondaryOpen: false,
+        runInBackground: true,
+      });
+      vi.mocked(sendSystemNotification).mockReturnValueOnce(permission.promise);
+      const button = screen.getByRole("button", {
+        name: en["desktop.testNotification"],
+      });
+      button.focus();
+      await act(async () => {
+        fireEvent.click(button);
+      });
+    }
+    // 模拟下一批的 32 条变化，第一条已淘汰。
+    for (let i = 2; i <= 33; i++) send(i, i % 2 === 1, i > 2, i < 33);
+    if (timing === "after") {
+      expect(check()).toBeNull();
+      await act(async () => tray.resolve("permissionRequired"));
+    }
+    if (timing === "before") {
+      const waiting = screen.getByRole("button", {
+        name: en["desktop.notificationPending"],
+      });
+      expect(waiting).toHaveFocus();
+      expect(waiting).toHaveAttribute("aria-busy", "true");
+      expect(sendSystemNotification).toHaveBeenCalledTimes(1);
+      expect(
+        vi.mocked(sendSystemNotification).mock.calls[0]?.[2]?.signal?.aborted,
+      ).toBe(false);
+      await act(async () => permission.resolve(true));
+      expect(check()).toHaveFocus();
+    }
+    expect(check()).toBeVisible();
+    expect(screen.getAllByRole("listitem")).toHaveLength(32);
+    expect(
+      screen.queryByText(en["ruleTrigger.backgroundAlert.permissionRequired"]),
+    ).toBeNull();
+    expect(presentBackgroundRuleAlert).toHaveBeenCalledTimes(1);
+    clock.mockReturnValue(5002);
+    send(34, false, false, true);
+    await act(async () => send(35, true, true));
+    expect(presentBackgroundRuleAlert).toHaveBeenCalledTimes(2);
+    expect(check()).toBeNull();
+  },
+);
 
 it("explains unsent tray alerts and preserves their reasons when a receipt arrives", async () => {
   vi.spyOn(performance, "now").mockReturnValue(1);
