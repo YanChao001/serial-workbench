@@ -69,6 +69,7 @@ import {
   isInitialShortcutPress,
   isImeKey,
 } from "@/commands/shortcuts";
+import { searchEnterStep } from "@/commands/guard-action-enter";
 import { useByteSearchCommand } from "./use-byte-search-command";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import { WorkbenchNotice } from "./workbench-notice";
@@ -2812,18 +2813,9 @@ export function StreamView({
                 void announceAccessibility(labels.search).catch(() => {});
             }}
             onKeyDown={(event) => {
-              if (event.key !== "Enter" || isImeKey(event.nativeEvent)) return;
-              event.preventDefault();
-              if (
-                !isInitialShortcutPress(event.nativeEvent) ||
-                event.altKey ||
-                event.ctrlKey ||
-                event.metaKey ||
-                !query ||
-                matchVisibility === "hide"
-              )
-                return;
-              void find(event.shiftKey ? -1 : 1);
+              const direction = searchEnterStep(event);
+              if (direction && query && matchVisibility !== "hide")
+                void find(direction);
             }}
             aria-label={labels.search}
             aria-invalid={invalidQuery || undefined}

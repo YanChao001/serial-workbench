@@ -1484,8 +1484,18 @@ test("ANSI screen search highlights rendered results and leaves overwritten byte
     await input.dispatchEvent("keydown", { key: "Escape", ...flags });
     await expect(input).toBeFocused();
   }
+  await input.evaluate((field) => {
+    field.closest("form")?.addEventListener(
+      "submit",
+      () => {
+        field.setAttribute("data-submitted", "true");
+      },
+      { once: true },
+    );
+  });
   await input.dispatchEvent("compositionstart");
-  await input.dispatchEvent("keydown", { key: "Enter" });
+  await input.press("Enter");
+  expect(await input.getAttribute("data-submitted")).toBeNull();
   await expect(status).toHaveText("1/2");
   await input.dispatchEvent("keydown", { key: "Escape" });
   await expect(input).toBeFocused();
