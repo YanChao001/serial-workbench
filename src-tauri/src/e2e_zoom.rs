@@ -4,8 +4,12 @@ use webview2_com::{
 };
 
 pub(crate) fn enabled() -> bool {
-    std::env::var("STARTER_E2E_PHASE").as_deref() == Ok("terminal-automated")
-        && std::env::var("SWB_E2E_WINDOWS_NATIVE_PICKERS").as_deref() == Ok("1")
+    let flag = |key: &str| std::env::var(key).as_deref() == Ok("1");
+    match std::env::var("STARTER_E2E_PHASE").as_deref() {
+        Ok("terminal-automated") => flag("SWB_E2E_WINDOWS_NATIVE_PICKERS"),
+        Ok("fresh") => flag("STARTER_E2E_VIRTUAL_ONLY"),
+        _ => false,
+    }
 }
 
 pub(crate) fn observe(window: &tauri::Window, controller: ICoreWebView2Controller) {

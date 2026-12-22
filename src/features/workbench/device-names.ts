@@ -24,7 +24,7 @@ export function deviceNames(
     const suffix = source(device);
     return suffix ? title + " · " + suffix : title;
   }
-  return { source, label };
+  return { name, source, label };
 }
 
 // 会话和设备来自同一 Host 的当前目录。
