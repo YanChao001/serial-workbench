@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef } from "react";
 import type { SessionSnapshot } from "@serial-workbench/contracts";
+import { isEditableTarget } from "@/commands/shortcuts";
 import { notifyMessage } from "@/lib/notifications";
 import { openSessionWindow, type SessionWindowRequest } from "@/lib/tauri";
 import type { HostContextValue } from "@/providers/host-context";
@@ -58,6 +59,8 @@ export function resolveWindowTarget(
 }
 
 export function sessionWindowBlocked() {
+  // 切页会让设置输入框失焦并应用内容，须在导航前检查目标窗口。
+  if (isEditableTarget(document.activeElement)) return true;
   return !!document.querySelector(
     ':is([role="dialog"][aria-modal="true"], [role="alertdialog"], [role="menu"], [role="listbox"]):not([data-state="closed"])',
   );

@@ -306,6 +306,57 @@ test("a settings window refreshes a missing local session on repeated delivery w
   expect(confirmations).toHaveLength(1);
 });
 
+test("window handoff preserves a settings edit until a fresh request after revert", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, {
+    currentPage: "settings",
+    existingSessionEpoch: "1",
+  });
+  const offer = await receiveOffers(page);
+  await page.goto("./#/settings?focus=terminalTypography");
+  const group = page.locator("#settings-terminalTypography");
+  const family = group.getByRole("textbox", {
+    name: "Terminal font family",
+    exact: true,
+  });
+  await expect(family).toHaveValue("ui-monospace");
+  const writes = () =>
+    page.evaluate(() => window.workbenchFixture.settingsWrites);
+  await expect(page).toHaveURL(/#\/settings$/);
+  const settingsUrl = page.url();
+  const before = await writes();
+  await family.fill("monospace");
+  await family.press("Shift+ArrowLeft");
+  const selection = () =>
+    family.evaluate((input: HTMLInputElement) => [
+      input.selectionStart,
+      input.selectionEnd,
+    ]);
+  expect(await selection()).toEqual([8, 9]);
+  await offer("0", false);
+  await offer("63", false);
+  await expect(page).toHaveURL(settingsUrl);
+  await expect(family).toBeFocused();
+  await expect(family).toHaveValue("monospace");
+  expect(await selection()).toEqual([8, 9]);
+  await group.screenshot({
+    path: info.outputPath("handoff-settings-edit.png"),
+  });
+  await group
+    .getByRole("button", { name: "Revert terminal typography" })
+    .click();
+  await expect(family).toHaveValue("ui-monospace");
+  await offer("63");
+  await offer("0");
+  await offer("64", true);
+  await expect(
+    page.getByRole("tab", { name: "Virtual serial", exact: true }),
+  ).toBeFocused();
+  expect(await writes()).toEqual(before);
+  await assertNoTransmissionOrClose(page);
+});
+
 test("session offers respect an open command palette and succeed after dismissal", async ({
   page,
 }) => {
