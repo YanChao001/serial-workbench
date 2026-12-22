@@ -36,8 +36,8 @@
 
 - **界面。** [四目标原生窗口](https://github.com/YanChao001/serial-workbench/actions/runs/50571014516)已复验主次窗口往返与复用。[跨屏尺寸恢复](./acceptance/desktop.md#跨屏窗口尺寸ux-04)和后台窗口暂停读屏公告已有模拟验证。[Windows 虚拟桌面](./acceptance/connections.md#虚拟串口对conn-11)已复验跨窗焦点和重启恢复。[浏览器配对与撤权](./acceptance/lan.md#桌面配对与撤权恢复)已复验旧码清除与原会话保持。
 - **键盘。** [四目标连接专项](https://github.com/YanChao001/serial-workbench/actions/runs/51007684736)已覆盖[草稿确认](https://github.com/YanChao001/serial-workbench/pull/1289)、[组字期间的全局发送、窗口交接与插件参数](https://github.com/YanChao001/serial-workbench/pull/1290)。已核对[无障碍报告](./acceptance/desktop.md#可访问性矩阵ux-14)和[写权回执](./acceptance/lan.md#多客户端写入仲裁net-11)。Windows 已验证 200% 缩放下的键盘定位、查找后恢复显示和草稿保留，以及全局发送热键的面板禁发与预览单次回显。配对浏览器已用受控隔离帧验证 Esc 退出。
-- **读屏。** [Windows UI Automation 和 Linux AT-SPI](./acceptance/desktop.md#可访问性矩阵ux-14)已核对中英文设备、接收、查找和草稿焦点。Linux 上 Orca 生成了控件名称、表达式错误、Esc 返回提示和发送格式。实时图表在连续接收时保持静默，聚焦及三轮选帧共 13 次读数均只播报一次。草稿保留，零写入。
-- **待验。** UX-02 的 [IBus 与 Fcitx 拼音](./acceptance/io.md#一键与热键发送io-08)已通过 X11 验证，补验 Wayland、Windows 和 macOS 输入法、跨应用全局热键及实包退出焦点。UX-10 补验 macOS 系统焦点，逐平台实听名称、错误和游标公告。UX-14 已验[多窗口公告](./acceptance/desktop.md#可访问性矩阵ux-14)与[插件标题切换](./acceptance/desktop.md#已打开视图的语言切换ux-13)的页面状态。下一步在主次窗口同时打开签名插件，核对系统标题栏、读屏名称和焦点。
+- **读屏。** [Windows UI Automation、Linux AT-SPI 与 Intel Mac 辅助功能](./acceptance/desktop.md#可访问性矩阵ux-14)已核对中英文设备、接收、查找和草稿焦点。Linux 上 Orca 生成了控件名称、表达式错误、Esc 返回提示和发送格式。实时图表在连续接收时保持静默，聚焦及三轮选帧共 13 次读数均只播报一次。草稿保留，零写入。
+- **待验。** UX-02 的 [IBus 与 Fcitx 拼音](./acceptance/io.md#一键与热键发送io-08)已通过 X11 验证，补验 Wayland、Windows 和 macOS 输入法、跨应用全局热键及实包退出焦点。UX-10 待 Apple Silicon 运行器可用时补验重开后的系统焦点，逐平台实听名称、错误和游标公告。UX-14 已验[多窗口公告](./acceptance/desktop.md#可访问性矩阵ux-14)与[插件标题切换](./acceptance/desktop.md#已打开视图的语言切换ux-13)的页面状态。下一步在主次窗口同时打开签名插件，核对系统标题栏、读屏名称和焦点。
 
 **已通过软件验收，实机和发行另验**
 

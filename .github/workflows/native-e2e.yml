@@ -114,7 +114,7 @@ jobs:
         timeout-minutes: 3
         run: |
           picker="$RUNNER_TEMP/serial-workbench-macos-file-picker"
-          xcrun swiftc -parse-as-library -swift-version 5 e2e/macos-file-picker.swift -o "$picker" \
+          xcrun swiftc -parse-as-library -swift-version 5 e2e/macos-accessibility.swift e2e/macos-file-picker.swift -o "$picker" \
             -framework AppKit -framework ApplicationServices -framework CoreGraphics -framework Carbon
           "$picker" --check
           echo "SWB_E2E_MACOS_PICKER_BIN=$picker" >> "$GITHUB_ENV"

@@ -19,11 +19,13 @@
 | 对比度与缩放 | 深浅主题分别核对普通文字、选中态和焦点。放大到 200% 后仍可到达主操作，窄窗能读完整错误。          |
 | 中英与多窗口 | 切换语言，核对已打开插件的名称、说明和单位。切换主次窗口后焦点回到正确会话，另一窗口不重复公告。  |
 
-**放大与减动。** 用 [同名端口测试](../../e2e/browser/ble-simulator.spec.ts)核对 420×360、减少动态效果下的两个长 ID。列表应静态换行，完整显示不同的末尾。收起后应能同时辨认短端口名和来源末尾。按方向键选择不打开设备，确认打开才连接所选目标。用 [面板快捷键测试](../../e2e/browser/workbench-command-search.spec.ts)在 440×330 下输入无效正则表达式，用 F6 定位发送草稿，用 Ctrl+Shift+F 回到搜索框，再通过「快速操作」往返一次。每次定位后输入框都应完整可见。组字、键码 229 和重复 Esc 不应关闭搜索。松开后再按 Esc，焦点返回查找按钮，草稿和发送记录不变。点「恢复显示」后应能看到后续收发回执。
+**放大与减动。** 用 [同名端口测试](../../e2e/browser/ble-simulator.spec.ts)核对 420×360、减少动态效果下的两个长 ID。列表应静态换行，完整显示不同的末尾。收起后应能同时辨认短端口名和来源末尾。按方向键选择不打开设备，确认打开才连接所选目标。用 [面板快捷键测试](../../e2e/browser/workbench-command-search.spec.ts)在 440×330 下输入无效正则表达式，用 F6 定位发送草稿，用 Ctrl+Shift+F 回到搜索框，再通过「快速操作」往返一次。每次定位后输入框都应完整可见。设备选择、接收和草稿的辅助功能快捷键应与当前绑定一致。改键后旧键失效，草稿仍可用原发送组合键。ANSI 模式只标记接收外框，定位不进入直发输入框。组字、键码 229 和重复 Esc 不应关闭搜索。松开后再按 Esc，焦点返回查找按钮，草稿和发送记录不变。点「恢复显示」后应能看到后续收发回执。
 
 [Windows 虚拟桌面 `21a3628a`](https://github.com/YanChao001/serial-workbench/actions/runs/50948945471) 已核对主窗口 WebView2 的实际缩放系数 100% → 200% → 100%。在 504×360 的视口中，用系统按键 F4、Shift+F6、Ctrl+Shift+F 和 F6 定位设备、接收区、搜索框和草稿，用 WebDriver 的 Enter 和 Esc 验证展开与返回。错误可见，恢复实时显示后原会话和草稿不变，缩放用例零写入。在 `artifacts/e2e/fresh/` 查看 `zoom-workbench.json` 和两张 `zoom-*.png`。系统显示缩放、跨屏拖动和读屏另验。
 
 **Windows 辅助功能焦点。** [候选 `b88a80fa`](https://github.com/YanChao001/serial-workbench/actions/runs/51153347221) 在 `windows-virtual` 中用系统按键 F4、Shift+F6、Ctrl+Shift+F、F6 依次定位设备、接收区、查找框和草稿。中英文各四次，WebView2 焦点与 UI Automation 名称和角色（ComboBox、Group、Edit、Edit）一致。沿父级核对控件属于主窗口。空查找按 Esc 后焦点返回查找按钮，接收保持实时。切回英文后仍为原会话和草稿，零发送意图和写入。在 `windows-virtual-desktop` 查看 `artifacts/e2e/fresh/windows-focus.json`，与同目录 `tray-restore.json` 对照进程和窗口句柄。Narrator 实听另验。
+
+**macOS 辅助功能焦点。** [Intel 候选 `9546920a`](https://github.com/YanChao001/serial-workbench/actions/runs/51162417378/job/158010885287) 已验证中英文共十次定位，系统依次返回 AXComboBox、AXGroup、AXTextField、AXButton 和 AXTextArea。原会话、代次和草稿不变，零写入。Apple Silicon待验。在 `macos-virtual` 用 [AppKit 重开](#通知与托盘ux-07)原主窗口后，按 F4、Shift+F6、⌘⇧F、Esc、F6，在中英文下依次核对设备、接收、查找框、查找按钮和草稿。对照 [系统焦点](../../e2e/macos-focus.swift)和页面焦点，查 `macos-restore/focus.json` 与 `restore.json` 的候选、架构、进程、窗口和会话代次。VoiceOver 实听另验。
 
 **Linux 辅助功能焦点。** [候选 `c0751567`](https://github.com/YanChao001/serial-workbench/actions/runs/51019473134) 在 Linux x64 实测通过。中英文各四次定位，系统依次返回组合框（`combo box`）、日志（`log`）和两个输入框（`entry`）。用 [`linux-virtual` 预检](../testing.md#原生预检)打开 Virtual Echo 并输入未发送草稿。依次按 F4、Shift+F6、Ctrl+Shift+F、F6，核对设备选择、接收、查找和草稿在 [WebView](../../e2e/specs/atspi-focus.spec.mjs) 与 [AT-SPI](../../e2e/atspi-focus.py) 中的焦点一致。切至中文再走一遍，控件名称应随语言更新，角色和顺序保持一致。会话、代次与草稿不变，Host 不出现发送意图或写入。查 `artifacts/e2e/atspi-focus/atspi-focus.json`，实际发声和听感另验。
 

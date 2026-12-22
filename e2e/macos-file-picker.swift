@@ -12,32 +12,6 @@ private struct PickerError: LocalizedError {
     }
 }
 
-private func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
-    var value: CFTypeRef?
-    guard AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success else {
-        return nil
-    }
-    return value
-}
-
-private func elements(_ element: AXUIElement, _ name: String) -> [AXUIElement] {
-    attribute(element, name) as? [AXUIElement] ?? []
-}
-
-private func relatedElement(_ element: AXUIElement, _ name: String) -> AXUIElement? {
-    guard let value = attribute(element, name),
-          CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
-    return unsafeBitCast(value, to: AXUIElement.self)
-}
-
-private func focusedElement(_ app: AXUIElement) -> AXUIElement? {
-    relatedElement(app, "AXFocusedUIElement")
-}
-
-private func role(_ element: AXUIElement) -> String {
-    attribute(element, "AXRole") as? String ?? ""
-}
-
 private func labels(_ element: AXUIElement) -> [String] {
     ["AXTitle", "AXDescription", "AXValue"].compactMap { attribute(element, $0) as? String }
 }

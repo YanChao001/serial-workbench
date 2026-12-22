@@ -3,12 +3,18 @@ import { execFile } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { browser } from "@wdio/globals";
+import { $, browser } from "@wdio/globals";
 import { virtualEchoRawProbe } from "../global-send.mjs";
 import { language, navigate, ready } from "../helpers.mjs";
-import { documentFocused, hostQuery, nativeValue } from "../settings.mjs";
+import {
+  documentFocused,
+  focusMainWindow,
+  hostQuery,
+  nativeValue,
+} from "../settings.mjs";
 import { openVirtual, sendDraft, setRunInBackground } from "./workbench.mjs";
 
+import { macFocusPath, verifyMacFocus } from "../workbench-focus.mjs";
 const directory = join("artifacts", "e2e", "macos-restore");
 const target = { label: "main" };
 const visible = () => nativeValue("plugin:window|is_visible", target);
@@ -34,6 +40,62 @@ async function reopen(hasVisibleWindows) {
       timeoutMsg: "Missing AppKit Reopen with visible=" + hasVisibleWindows,
     },
   );
+}
+
+async function checkFocus(restored, draft, read) {
+  // 切换语言时按稳定选择器找草稿，控件名称由系统焦点收据逐项核对。
+  const draftField = () => $("textarea.workbench-draft");
+  const receipt = { controls: {} };
+  const persist = () =>
+    writeFileSync(
+      join(directory, "focus.json"),
+      JSON.stringify(receipt, null, 2),
+    );
+  try {
+    for (const locale of ["en", "zh-CN"]) {
+      if (locale === "zh-CN") {
+        await language(locale);
+        await navigate("/");
+        await draftField().waitForDisplayed();
+      }
+      await focusMainWindow();
+      const controls = (receipt.controls[locale] = []);
+      for (const { action, selector, [locale]: name } of macFocusPath) {
+        const { stdout } = await promisify(execFile)(
+          process.env.SWB_E2E_MACOS_FOCUS_BIN,
+          [action, name],
+          { timeout: 15000 },
+        );
+        controls.push(JSON.parse(stdout));
+        persist();
+        const control = $(
+          action === "Escape" ? `button[aria-label='${name}']` : selector,
+        );
+        assert.ok(await control.isFocused(), action);
+      }
+      assert.equal(await draftField().getValue(), draft);
+    }
+  } finally {
+    await language("en");
+    await navigate("/");
+    await draftField().waitForDisplayed();
+  }
+  const { session } = await virtualEchoRawProbe();
+  assert.deepEqual(await browser.getWindowHandles(), [restored.main]);
+  Object.assign(receipt, {
+    candidate: process.env.GITHUB_SHA,
+    arch: process.arch,
+    pid: Number(process.env.STARTER_E2E_APP_PID),
+    main: await browser.getWindowHandle(),
+    sessionId: session.sessionId,
+    sessionEpoch: session.sessionEpoch,
+    draftPreserved: (await draftField().getValue()) === draft,
+    writes: (await read()).events.filter(
+      ({ kind }) => kind === "tx" || kind === "tx_intent",
+    ).length,
+  });
+  persist();
+  verifyMacFocus(receipt, restored);
 }
 
 describe("macOS Reopen", () => {
@@ -75,23 +137,26 @@ describe("macOS Reopen", () => {
         ({ kind }) => kind === "tx" || kind === "tx_intent",
       );
       assert.deepEqual(writes, []);
+      const restored = {
+        candidate: process.env.GITHUB_SHA,
+        arch: process.arch,
+        pid: Number(process.env.STARTER_E2E_APP_PID),
+        main,
+        sessionId: current.sessionId,
+        sessionEpoch: current.sessionEpoch,
+        writes: writes.length,
+      };
       writeFileSync(
         join(directory, "restore.json"),
-        JSON.stringify(
-          {
-            candidate: process.env.GITHUB_SHA,
-            arch: process.arch,
-            pid: Number(process.env.STARTER_E2E_APP_PID),
-            main,
-            sessionId: current.sessionId,
-            sessionEpoch: current.sessionEpoch,
-            writes: writes.length,
-          },
-          null,
-          2,
-        ),
+        JSON.stringify(restored, null, 2),
         { flag: "wx" },
       );
+      if (
+        process.env.GITHUB_ACTIONS === "true" &&
+        process.env.RUNNER_ENVIRONMENT === "github-hosted"
+      ) {
+        await checkFocus(restored, draft, read);
+      }
     } finally {
       if (!(await visible())) await nativeValue("plugin:window|show", target);
       await setRunInBackground(runInBackground);

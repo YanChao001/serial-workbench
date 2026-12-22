@@ -115,6 +115,7 @@ import type {
   SendSourceMetadata,
   SendTurnaround,
 } from "@/providers/host-context";
+import { paneShortcut } from "@/commands/view-navigation";
 import { CommandsContext } from "@/providers/commands-context";
 import {
   characterRemapTransform,
@@ -795,8 +796,9 @@ export function SendPanel({
   function sendOnce() {
     if (!hold.isHolding()) void send();
   }
-  const registerGlobalTarget =
-    useContext(CommandsContext)?.globalSend?.registerTarget;
+  const commands = useContext(CommandsContext);
+  const registerGlobalTarget = commands?.globalSend?.registerTarget;
+  const draftShortcut = paneShortcut(commands?.commands, "send");
   // 预检查按草稿防抖，授权快照只能启用对应的最终字节。
   const globalDraft =
     globalSendPreview === preview.prepared ? globalSendPreview : undefined;
@@ -1228,7 +1230,13 @@ export function SendPanel({
             id={`${id}-draft`}
             data-focus-announcement={`${labels.draft}, ${lineInput ? labels.lineInput : labels[mode]}`}
             spellCheck={false}
-            aria-keyshortcuts={`${lineInput ? "Enter " : ""}${isMacOS() ? "Meta" : "Control"}+Enter`}
+            aria-keyshortcuts={[
+              draftShortcut,
+              lineInput && "Enter",
+              isMacOS() ? "Meta+Enter" : "Control+Enter",
+            ]
+              .filter(Boolean)
+              .join(" ")}
             placeholder={lineInput ? labels.lineHint : undefined}
             data-surface="transparent"
             onValueChange={(value) => {

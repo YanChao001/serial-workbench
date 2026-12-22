@@ -7,6 +7,7 @@ import type {
 } from "@serial-workbench/contracts";
 import { guardActionEnter } from "@/commands/guard-action-enter";
 import { registerScopedCommands } from "@/commands/register-scoped";
+import { paneShortcut } from "@/commands/view-navigation";
 import { CommandsContext } from "@/providers/commands-context";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -760,6 +761,11 @@ export function WorkbenchConnection({
             <SelectTrigger
               size="sm"
               className="workbench-device-select"
+              aria-keyshortcuts={
+                disabled
+                  ? undefined
+                  : paneShortcut(commands?.commands, "device")
+              }
               title={unmatchedDeviceName || selection}
               data-show-source={showSource ? "" : undefined}
               data-lan={lan?.route ? "" : undefined}

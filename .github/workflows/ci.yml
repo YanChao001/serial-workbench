@@ -1242,6 +1242,16 @@ jobs:
             .cache/node-runtime/sources/*/*.deb
           key: swb-linux-runtime-sources-${{ hashFiles('resources/runtime/node-release.json', 'resources/runtime/libatomic-jammy.json', 'resources/runtime/SHASUMS256.txt.asc', 'resources/runtime/ubuntu-jammy-InRelease.asc') }}
 
+      - name: 准备 macOS 辅助功能焦点检查
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          helper="$RUNNER_TEMP/workbench-focus"
+          xcrun swiftc -typecheck -parse-as-library -swift-version 5 e2e/macos-accessibility.swift e2e/macos-file-picker.swift
+          xcrun swiftc -parse-as-library -swift-version 5 e2e/macos-accessibility.swift e2e/macos-focus.swift -o "$helper" \
+            -framework AppKit -framework ApplicationServices -framework CoreGraphics -framework Carbon
+          echo "SWB_E2E_MACOS_FOCUS_BIN=$helper" >> "$GITHUB_ENV"
+
       - name: 准备隔离桌面键盘助手
         if: runner.os == 'Windows'
         shell: powershell
@@ -1286,6 +1296,7 @@ jobs:
             assert.equal(r.arch, process.arch);
             assert.ok(r.pid > 0 && r.main && r.sessionId);
             assert.equal(r.writes, 0);
+            require("./e2e/workbench-focus.mjs").verifyMacFocus(require(dir + "focus.json"), r);
             assert.match(require("node:fs").readFileSync(dir + "native.log", "utf8"),
               /macOS Reopen visible=true[\s\S]*macOS Reopen visible=false/);
           '

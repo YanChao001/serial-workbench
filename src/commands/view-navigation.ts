@@ -1,4 +1,5 @@
-import type { AppCommand } from "./types";
+import { ariaShortcut } from "./shortcuts";
+import { commandAvailable, type AppCommand } from "./types";
 
 export type WorkbenchPane = "send" | "receive" | "device";
 
@@ -16,6 +17,17 @@ export function byteSearchCommand(open?: () => void): AppCommand {
     available: () => !!open,
     run: () => open?.(),
   };
+}
+
+export function paneShortcut(
+  commands: readonly AppCommand[] | undefined,
+  pane: WorkbenchPane,
+) {
+  const command = commands?.find(({ id }) => id === "focus-" + pane);
+  const shortcut = command?.shortcuts?.[0];
+  return command && shortcut && commandAvailable(command)
+    ? ariaShortcut(shortcut)
+    : undefined;
 }
 
 export function paneFocusCommands(
