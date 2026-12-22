@@ -1292,7 +1292,8 @@ jobs:
               heard(errors?.message, message) && heard(errors?.returned, returned);
             const { chart } = receipt;
             const samples = [41, 53, 71, 82, 95];
-            const moves = [["Tab", 3], ["Home", 1], ["Right", 2], ["End", 5], ["Left", 4]];
+            const sweep = [["Home", 1], ["Right", 2], ["End", 5], ["Left", 4]];
+            const moves = [["Tab", 3], ...sweep, ...sweep, ...sweep];
             const chartVerified = chart?.whileReceiving === 0 && chart.writes === 0 &&
               JSON.stringify(chart.rx) === JSON.stringify(samples) &&
               Array.isArray(chart.moves) && chart.moves.length === moves.length &&

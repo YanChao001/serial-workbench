@@ -105,10 +105,13 @@ export function chartSpeech(deviceId, drive) {
     const quiet = await drive("observe", "Frame cursor", String(offset));
     assert.equal(quiet.role, "slider");
     assert.equal(quiet.utterances, 0);
-    await move("Home", 1);
-    await move("Right", 2);
-    await move("End", 5);
-    await move("Left", 4);
+    // 同一个焦点连续往返，捕获偶发的重复读数。任一次失败即停止。
+    for (let round = 0; round < 3; round++) {
+      await move("Home", 1);
+      await move("Right", 2);
+      await move("End", 5);
+      await move("Left", 4);
+    }
     await click(byText("button", "Stop sampling", chart));
     const page = await read();
     assert.deepEqual(rawRxBytes(page), Buffer.from(values));

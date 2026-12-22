@@ -167,8 +167,9 @@ test("Linux virtual desktop checks Orca speech, notification recovery and explic
   const candidate = "a".repeat(40);
   const spoken = (name) => ({ name, speech: name + " · text" });
   const rx = [41, 53, 71, 82, 95];
-  const moves = ["Tab", "Home", "Right", "End", "Left"].map((key, i) => {
-    const frame = [3, 1, 2, 5, 4][i];
+  const sweep = ["Home", "Right", "End", "Left"];
+  const moves = ["Tab", ...sweep, ...sweep, ...sweep].map((key) => {
+    const frame = { Tab: 3, Home: 1, Right: 2, End: 5, Left: 4 }[key];
     return {
       key,
       role: "slider",
