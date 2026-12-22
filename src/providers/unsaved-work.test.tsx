@@ -65,8 +65,13 @@ function CloseTool({
     </button>
   );
 }
-function localWindow(patch: Partial<HostState>, work?: UnsavedWork) {
+function localWindow(
+  patch: Partial<HostState>,
+  work?: UnsavedWork,
+  generation = "1",
+) {
   const host = {
+    connection: { generation },
     state: {
       status: "ready",
       operationSummariesReady: true,
@@ -285,6 +290,49 @@ describe("unsaved work lifecycle", () => {
   it.each([
     {
       choice: "Save",
+      change: "the Host reconnects with the same activity IDs",
+      generation: "2",
+      before: { sessions: [session()] },
+      patch: {},
+      transient: false,
+    },
+    {
+      choice: "Discard",
+      change: "a different device takes the session",
+      before: { sessions: [session()] },
+      patch: { sessions: [{ ...session(), deviceId: "new-device" }] },
+      transient: false,
+    },
+    {
+      choice: "Save",
+      change: "a different session replaces the active session",
+      before: { sessions: [session("A")] },
+      patch: { sessions: [session("B")] },
+      transient: false,
+    },
+    {
+      choice: "Discard",
+      change: "the same session reopens with a new epoch",
+      before: { sessions: [session()] },
+      patch: { sessions: [{ ...session(), sessionEpoch: "2" }] },
+      transient: false,
+    },
+    {
+      choice: "Save",
+      change: "a new task replaces the running task",
+      before: {
+        operations: [{ ...operation("A"), state: "running" as const }],
+      },
+      patch: {
+        operationSummaries: [
+          { ...operation("A"), revision: "2" },
+          { ...operation("B"), state: "queued" as const },
+        ],
+      },
+      transient: false,
+    },
+    {
+      choice: "Save",
       change: "a session opens",
       patch: { sessions: [session()] },
       transient: false,
@@ -303,7 +351,7 @@ describe("unsaved work lifecycle", () => {
     },
   ])(
     "rechecks installation if $change during $choice",
-    async ({ choice, patch, transient }) => {
+    async ({ choice, patch, transient, before, generation }) => {
       const pending = deferred();
       const work = {
         id: "script",
@@ -312,7 +360,7 @@ describe("unsaved work lifecycle", () => {
         save: vi.fn(() => pending.promise),
         discard: vi.fn(() => pending.promise),
       };
-      const initial = transient ? { sessions: [session()] } : {};
+      const initial = before ?? (transient ? { sessions: [session()] } : {});
       const view = render(localWindow(initial, work));
       act(() =>
         request?.({ id: 50, action: "install-update", windows: ["main"] }),
@@ -322,7 +370,7 @@ describe("unsaved work lifecycle", () => {
       );
       const action = choice === "Save" ? work.save : work.discard;
       expect(action).toHaveBeenCalledOnce();
-      view.rerender(localWindow({ ...initial, ...patch }, work));
+      view.rerender(localWindow({ ...initial, ...patch }, work, generation));
       if (transient) view.rerender(localWindow(initial, work));
       await act(async () => {
         pending.resolve();
@@ -330,6 +378,10 @@ describe("unsaved work lifecycle", () => {
       });
       expect(native.respondLifecycle).not.toHaveBeenCalled();
       expect(screen.queryByText(work.label)).toBeNull();
+      if (before)
+        expect(screen.getByRole("status")).toHaveTextContent(
+          "Local activity changed",
+        );
       const proceed = choice === "Save";
       fireEvent.click(
         screen.getByRole("button", {
@@ -343,6 +395,46 @@ describe("unsaved work lifecycle", () => {
       expect(action).toHaveBeenCalledOnce();
     },
   );
+
+  it("keeps confirmation when only ordering, progress and duplicate projections change", async () => {
+    const pending = deferred();
+    const save = vi.fn(() => pending.promise);
+    const work = {
+      id: "script",
+      label: "Script",
+      dirty: true,
+      save,
+      discard: vi.fn(),
+    };
+    const sessions = [session("A"), session("B")];
+    const tasks = ["A", "B"].map((id) => ({
+      ...operation(id),
+      state: "running" as const,
+    }));
+    const view = render(localWindow({ sessions, operations: tasks }, work));
+    act(() =>
+      request?.({ id: 51, action: "install-update", windows: ["main"] }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save and continue" }));
+    view.rerender(
+      localWindow(
+        {
+          sessions: [...sessions]
+            .reverse()
+            .map((value) => ({ ...value, revision: "2" })),
+          operations: tasks,
+          operationSummaries: [...tasks]
+            .reverse()
+            .map((value) => ({ ...value, revision: "2" })),
+        },
+        work,
+      ),
+    );
+    await act(async () => pending.resolve());
+    expect(native.respondLifecycle).toHaveBeenCalledWith(51, true);
+    expect(native.respondLifecycle).toHaveBeenCalledOnce();
+    expect(save).toHaveBeenCalledOnce();
+  });
 
   it("counts a newly admitted task before its projection and uses the latest revision only once", () => {
     const admitted = { ...operation(), state: "running" as const };

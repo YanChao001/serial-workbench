@@ -182,6 +182,8 @@ export const enShell = {
   "nativeError.busy": "Too many operations are running. Try again shortly.",
   "lifecycle.scopeDescription": "Save or discard changes before continuing.",
   "lifecycle.installTitle": "Review before installing",
+  "lifecycle.installChanged":
+    "Local activity changed. Review it before installing.",
   "lifecycle.installActivity":
     "Local activity · Active sessions {sessions} · Unfinished tasks {tasks}",
   "lifecycle.installUnavailable":

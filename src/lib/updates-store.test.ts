@@ -616,6 +616,63 @@ describe("multi-window updater state", () => {
     expect(env.stop).toHaveBeenCalledOnce();
   });
 
+  it.each(["installing", "installed"] as const)(
+    "recovers a missed %s broadcast when another window owns the update",
+    async (stage) => {
+      const env = setup();
+      await env.store.checkUpdates();
+      env.backend.check.mockRejectedValueOnce({ code: "UPDATE_BUSY" });
+      env.backend.snapshot.mockResolvedValueOnce(
+        progress(2, stage, { status: status(2) }),
+      );
+      await env.store.checkUpdates();
+      expect(env.store.getSnapshot()).toMatchObject({
+        phase: stage,
+        operationId: 2,
+        error: null,
+      });
+      await env.store.checkUpdates();
+      expect(env.backend.check).toHaveBeenCalledTimes(2);
+      expect(env.backend.snapshot).toHaveBeenCalledOnce();
+      expect(env.backend.install).not.toHaveBeenCalled();
+    },
+  );
+
+  it("does not restore old approval or overwrite a newer event during busy recovery", async () => {
+    const env = setup();
+    await env.store.attachUpdateEvents();
+    await env.store.checkUpdates();
+    const busy = { code: "UPDATE_BUSY" };
+    env.backend.check.mockRejectedValue(busy);
+    env.backend.snapshot.mockResolvedValueOnce(
+      progress(1, "checked", { status: status(1) }),
+    );
+    await env.store.checkUpdates();
+    expect(env.store.getSnapshot()).toMatchObject({
+      phase: "error",
+      status: null,
+      error: busy,
+    });
+    env.backend.snapshot.mockRejectedValueOnce(new Error("no snapshot"));
+    await env.store.checkUpdates();
+    expect(env.store.getSnapshot()).toMatchObject({
+      phase: "error",
+      status: null,
+      error: busy,
+    });
+    const snapshot = deferred<UpdateProgress>();
+    env.backend.snapshot.mockReturnValueOnce(snapshot.promise);
+    const pending = env.store.checkUpdates();
+    await Promise.resolve();
+    env.send(progress(3, "installed"));
+    snapshot.resolve(progress(2, "checking"));
+    await pending;
+    expect(env.store.getSnapshot()).toMatchObject({
+      phase: "installed",
+      operationId: 3,
+    });
+  });
+
   it("does not turn another window's active operation into an error when a local request is rejected", async () => {
     const env = setup();
     await env.store.attachUpdateEvents();

@@ -161,6 +161,7 @@ export const zhShell = {
   "nativeError.busy": "操作繁忙，请稍后重试。",
   "lifecycle.scopeDescription": "请先保存或放弃修改，再继续。",
   "lifecycle.installTitle": "安装更新前确认",
+  "lifecycle.installChanged": "本机活动已变化，请重新确认是否安装。",
   "lifecycle.installActivity":
     "本机当前可见的活动会话 {sessions} 个，未结束的任务 {tasks} 个。",
   "lifecycle.installUnavailable": "暂时无法确认本机的会话和任务状态。",
