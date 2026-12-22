@@ -63,8 +63,17 @@ async function withNotifications(check) {
     return JSON.parse(messages.shift());
   }
   try {
-    assert.equal(await receive("Notification service startup"), "ready");
-    const results = await check(async () => {
+    assert.equal(
+      await receive("Missing workbench tray registration"),
+      "registered",
+    );
+    const showMain = async () => {
+      child.stdin.write("show\n");
+      const label = await receive("Missing tray menu action");
+      assert.equal(label, "Show main window");
+      return label;
+    };
+    const results = await check(showMain, async () => {
       assert.deepEqual(await receive("Missing background notification"), {
         body: "ALARM",
         actions: ["default", ""],
@@ -118,7 +127,12 @@ async function armRule() {
   return task;
 }
 
-async function checkReturn(peer, activate) {
+async function hideMain() {
+  await nativeValue("plugin:window|close", main);
+  await browser.waitUntil(async () => !(await visible()));
+}
+
+async function checkReturn(peer, showMain, activate) {
   const echo = await virtualEchoRawProbe();
   const original = await activeTab().getAttribute("id");
   const unsent = "UNSENT";
@@ -155,8 +169,25 @@ async function checkReturn(peer, activate) {
   );
   assert.ok(await activeTab().isFocused());
   assert.ok(await foreground());
-  await nativeValue("plugin:window|close", main);
-  await browser.waitUntil(async () => !(await visible()));
+  await hideMain();
+  const menu = await showMain();
+  await browser.waitUntil(visible, {
+    timeoutMsg: "The tray menu did not restore the window",
+  });
+  await browser.waitUntil(foreground, {
+    timeoutMsg: "The tray menu did not focus the original window",
+  });
+  const tray = {
+    menu,
+    focused: await foreground(),
+    sameSession: (await activeTab().getAttribute("id")) === original,
+    draftPreserved: (await draft().getValue()) === unsent,
+  };
+  assert.ok(tray.focused && tray.sameSession && tray.draftPreserved);
+  assert.equal(await dialog().isExisting(), false);
+
+  // 通知恢复单独验证，后台提醒要求窗口处于隐藏状态。
+  await hideMain();
   const hidden = !(await visible());
   await peer.write(match);
   await activate();
@@ -193,6 +224,7 @@ async function checkReturn(peer, activate) {
     );
   assert.equal(peer.received(), 0);
   return {
+    tray,
     hidden,
     restored,
     focused,
@@ -210,8 +242,8 @@ export async function checkNotificationReturn() {
   const { runInBackground } = await nativeValue("get_desktop_status");
   try {
     assert.equal((await setRunInBackground(true)).trayAvailable, true);
-    const result = await withNotifications((activate) =>
-      withFileTransferPeer((peer) => checkReturn(peer, activate)),
+    const result = await withNotifications((showMain, activate) =>
+      withFileTransferPeer((peer) => checkReturn(peer, showMain, activate)),
     );
     writeFileSync(
       join(process.env.STARTER_E2E_ATSPI_DIR, "notification.json"),

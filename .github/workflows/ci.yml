@@ -1317,6 +1317,7 @@ jobs:
             const notification = require("./artifacts/e2e/atspi-focus/notification.json");
             assert.deepEqual(notification, {
               candidate: process.env.GITHUB_SHA,
+              tray: { menu: "Show main window", focused: true, sameSession: true, draftPreserved: true },
               hidden: true, restored: true, focused: true,
               actions: 1, notifications: 1, matched: true,
               draftPreserved: true, rxBytes: 11, txBytes: 0,
