@@ -246,6 +246,100 @@ export function PackageDetails({
         </Button>
       )}
 
+      {/* Keep management controls above panels that load and resize asynchronously. */}
+      {!connection.browser && (data || !loading) ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {!executionApproved ? (
+            <Button
+              size="sm"
+              disabled={!canConfirmTrust}
+              onClick={() => {
+                if (!canConfirmTrust) return;
+                confirm({
+                  label: "plugins.confirmExecution",
+                  description: "plugins.confirmExecutionDescription",
+                  identity,
+                  source: sourceLabel,
+                  permissions: manifest.permissions,
+                  intent: {
+                    kind: "confirmExecutionTrust",
+                    expectedRevision: revision,
+                    params,
+                  },
+                });
+              }}
+            >
+              {t("plugins.confirmExecution")}
+            </Button>
+          ) : !enabled || phase === "failed" ? (
+            <Button
+              size="sm"
+              disabled={blocked || transitional}
+              onClick={() => setEnabled(true)}
+            >
+              {t(enabled ? "plugins.retryActivation" : "plugins.enable")}
+            </Button>
+          ) : null}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="sm" variant="outline" disabled={blocked}>
+                <EllipsisIcon aria-hidden="true" />
+                {t("plugins.moreActions")}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              {enabled ? (
+                <DropdownMenuItem onSelect={() => setEnabled(false)}>
+                  {t("plugins.disable")}
+                </DropdownMenuItem>
+              ) : null}
+              {executionApproved ? (
+                <DropdownMenuItem
+                  onSelect={() =>
+                    confirm({
+                      label: "plugins.revokeExecution",
+                      description: "plugins.revokeExecutionDescription",
+                      identity,
+                      intent: {
+                        kind: "revokeExecutionTrust",
+                        expectedRevision: revision,
+                        params,
+                      },
+                    })
+                  }
+                >
+                  {t("plugins.revokeExecution")}
+                </DropdownMenuItem>
+              ) : null}
+              <DropdownMenuItem
+                disabled={loading}
+                onSelect={() => void reload()}
+              >
+                {t("plugins.refreshDetails")}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                variant="destructive"
+                onSelect={() =>
+                  confirm({
+                    label: "plugins.uninstall",
+                    description: "plugins.uninstallDescription",
+                    identity,
+                    intent: {
+                      kind: "uninstall",
+                      expectedRevision: revision,
+                      params,
+                    },
+                  })
+                }
+              >
+                {t("plugins.uninstall")}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      ) : null}
+
       {manifest &&
       runtime &&
       !blocked &&
@@ -372,99 +466,6 @@ export function PackageDetails({
             />
           ) : null}
         </Suspense>
-      ) : null}
-
-      {!connection.browser ? (
-        <div className="flex flex-wrap items-center gap-2">
-          {!executionApproved ? (
-            <Button
-              size="sm"
-              disabled={!canConfirmTrust}
-              onClick={() => {
-                if (!canConfirmTrust) return;
-                confirm({
-                  label: "plugins.confirmExecution",
-                  description: "plugins.confirmExecutionDescription",
-                  identity,
-                  source: sourceLabel,
-                  permissions: manifest.permissions,
-                  intent: {
-                    kind: "confirmExecutionTrust",
-                    expectedRevision: revision,
-                    params,
-                  },
-                });
-              }}
-            >
-              {t("plugins.confirmExecution")}
-            </Button>
-          ) : !enabled || phase === "failed" ? (
-            <Button
-              size="sm"
-              disabled={blocked || transitional}
-              onClick={() => setEnabled(true)}
-            >
-              {t(enabled ? "plugins.retryActivation" : "plugins.enable")}
-            </Button>
-          ) : null}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button size="sm" variant="outline" disabled={blocked}>
-                <EllipsisIcon aria-hidden="true" />
-                {t("plugins.moreActions")}
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start">
-              {enabled ? (
-                <DropdownMenuItem onSelect={() => setEnabled(false)}>
-                  {t("plugins.disable")}
-                </DropdownMenuItem>
-              ) : null}
-              {executionApproved ? (
-                <DropdownMenuItem
-                  onSelect={() =>
-                    confirm({
-                      label: "plugins.revokeExecution",
-                      description: "plugins.revokeExecutionDescription",
-                      identity,
-                      intent: {
-                        kind: "revokeExecutionTrust",
-                        expectedRevision: revision,
-                        params,
-                      },
-                    })
-                  }
-                >
-                  {t("plugins.revokeExecution")}
-                </DropdownMenuItem>
-              ) : null}
-              <DropdownMenuItem
-                disabled={loading}
-                onSelect={() => void reload()}
-              >
-                {t("plugins.refreshDetails")}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                variant="destructive"
-                onSelect={() =>
-                  confirm({
-                    label: "plugins.uninstall",
-                    description: "plugins.uninstallDescription",
-                    identity,
-                    intent: {
-                      kind: "uninstall",
-                      expectedRevision: revision,
-                      params,
-                    },
-                  })
-                }
-              >
-                {t("plugins.uninstall")}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
       ) : null}
     </div>
   );

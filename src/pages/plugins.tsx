@@ -202,7 +202,11 @@ const PluginManager = memo(function PluginManager({
   const market = usePluginMarketSearch(connection.generation);
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const sourcesId = useId();
-  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const [review, setConfirmation] = useState<
+    Confirmation | "plugins.listChanged" | "plugins.sourcesChanged" | null
+  >(null);
+  const confirmation = typeof review === "string" ? null : review;
+  const recoveryFocus = useRef<HTMLParagraphElement>(null);
   const location = useLocation();
   const [active, setActive] = useState<{
     entry: string;
@@ -311,6 +315,25 @@ const PluginManager = memo(function PluginManager({
   const sourceUnavailable = sourceChoice !== "local" && !selectedSource;
   const blocked = busy || loading || Boolean(error);
   const { inputRef: search, setOpenId } = market;
+  const intent = confirmation?.intent;
+  const sourceIntent =
+    intent?.kind === "approveSource" || intent?.kind === "revokeSource";
+  const currentRevision = sourceIntent
+    ? sources?.revision
+    : installed?.revision;
+  // 确认只适用于打开时的那份清单。即使归档未变，也不能沿用旧决定。
+  const stale =
+    intent &&
+    !loading &&
+    (Boolean(error) || intent.expectedRevision !== currentRevision);
+  useEffect(() => {
+    if (!stale) return;
+    if (error || (!sourceIntent && !activeItem)) setConfirmation(null);
+    else
+      setConfirmation(
+        sourceIntent ? "plugins.sourcesChanged" : "plugins.listChanged",
+      );
+  }, [stale, error, sourceIntent, activeItem]);
   useEffect(() => {
     // 安装回执可能先于清单返回。只用当前页面刷新成功的清单判定换包。
     if (blocked || data?.entry !== location.key) return;
@@ -324,7 +347,12 @@ const PluginManager = memo(function PluginManager({
     } else if (!selection || activeItem) return;
     setActive({ entry: location.key, selection: null, closed: "changed" });
     setConfirmation((current) =>
-      current && "archiveSha256" in current.intent.params ? null : current,
+      current === "plugins.listChanged" ||
+      (current &&
+        typeof current !== "string" &&
+        "archiveSha256" in current.intent.params)
+        ? null
+        : current,
     );
   }, [
     selection,
@@ -343,7 +371,12 @@ const PluginManager = memo(function PluginManager({
   }, [active, location.key, search, setOpenId]);
   const listRecovery = error ? (
     <div className="mb-3 grid gap-2 text-sm">
-      <p role="alert" className="wrap-anywhere text-destructive">
+      <p
+        ref={recoveryFocus}
+        tabIndex={-1}
+        role="alert"
+        className="wrap-anywhere text-destructive"
+      >
         {pluginErrorText(error, "plugins.loadError", t)}
       </p>
       <Button
@@ -357,6 +390,10 @@ const PluginManager = memo(function PluginManager({
         {t("plugins.retryList")}
       </Button>
     </div>
+  ) : typeof review === "string" ? (
+    <p ref={recoveryFocus} tabIndex={-1} role="alert" className="mb-3 text-sm">
+      {t(review)}
+    </p>
   ) : null;
 
   async function run(
@@ -910,7 +947,10 @@ const PluginManager = memo(function PluginManager({
             (tab === "installed" || market.openId === activeItem.id),
           )}
           onOpenChange={(open) => {
-            if (!open) selectPlugin(null);
+            if (!open) {
+              setConfirmation(null);
+              selectPlugin(null);
+            }
           }}
         >
           {activeItem && installed && sources ? (
@@ -960,7 +1000,13 @@ const PluginManager = memo(function PluginManager({
       </AnalysisDraftProvider>
 
       {!connection.browser && sources ? (
-        <Dialog open={sourcesOpen} onOpenChange={setSourcesOpen}>
+        <Dialog
+          open={sourcesOpen}
+          onOpenChange={(open) => {
+            if (!open) setConfirmation(null);
+            setSourcesOpen(open);
+          }}
+        >
           <DialogContent
             id={sourcesId}
             className="app-scroll-dialog sm:max-w-xl"
@@ -1030,13 +1076,14 @@ const PluginManager = memo(function PluginManager({
       ) : null}
 
       <Dialog
-        open={Boolean(confirmation)}
+        open={Boolean(confirmation) && !stale}
         onOpenChange={(open) => {
           if (!open) setConfirmation(null);
         }}
       >
-        {confirmation ? (
+        {confirmation && !stale ? (
           <PluginConfirmation
+            returnFocusRef={recoveryFocus}
             key={
               confirmation.intent.kind === "confirmExecutionTrust"
                 ? confirmation.intent.params.archiveSha256

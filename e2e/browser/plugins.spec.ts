@@ -1241,6 +1241,41 @@ for (const language of ["en", "zh"] as const) {
   });
 }
 
+test("source revision changes dismiss stale removal without submitting it", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 390, height: 650 });
+  await seedWorkbenchFixture(page, {
+    plugin: { ...statisticsPlugin(), source },
+    language: "zh",
+  });
+  await page.goto("./#/plugins");
+  const manage = "管理来源";
+  await page.getByRole("button", { name: manage }).click();
+  const form = page.getByRole("dialog", { name: manage });
+  const draft = form.getByLabel("来源名称");
+  await draft.fill("lab.demo");
+  const remove = "取消来源信任";
+  await form.getByRole("button", { name: remove }).click();
+  const prompt = page.getByRole("dialog", { name: remove });
+  await expect(prompt).toBeVisible();
+  await page.evaluate((key) => {
+    window.workbenchFixture.setExtensionQueryReply("node.sources.list", {
+      kind: "node_package_sources",
+      value: { revision: "3", keys: [{ ...key, approved: false }] },
+    });
+    window.workbenchFixture.revokePluginExternally();
+  }, source);
+  await expect(prompt).toHaveCount(0);
+  await expect(form.getByText("已取消信任")).toBeVisible();
+  await expect(form.getByRole("alert")).toBeFocused();
+  await expect(draft).toHaveValue("lab.demo");
+  await form.screenshot({ path: info.outputPath("source-updated-zh.png") });
+  expect(
+    await page.evaluate(() => window.workbenchFixture.pluginIntents),
+  ).toEqual([]);
+});
+
 test("native plugin recovery distinguishes Host reconnect from catalog retry", async ({
   page,
 }) => {
@@ -1641,7 +1676,12 @@ async function checkPermissionDetails(
 async function openUninstall(page: Page, name: RegExp) {
   await page.goto("./#/plugins");
   await page.getByRole("button", { name }).click();
-  await page.getByRole("button", { name: "More actions" }).click();
+  const details = page.getByRole("dialog", { name });
+  await details.getByRole("button", { name: "More actions" }).click();
+  await expect(page.getByRole("menu")).toBeVisible();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.pluginIntents),
+  ).toEqual([]);
   await page.getByRole("menuitem", { name: "Uninstall" }).click();
   const confirm = page.getByRole("dialog", { name: "Uninstall" });
   await expect(confirm).toBeVisible();
@@ -1708,6 +1748,85 @@ test("archive replacement closes the stale plugin details and uninstall confirma
   expect(
     await page.evaluate(() => window.workbenchFixture.pluginIntents),
   ).toEqual([]);
+});
+
+test("a refresh failure dismisses plugin confirmation and offers a safe list retry", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    plugin: statisticsPlugin(),
+    language: "en",
+  });
+  const name = /Sample Window Statistics and XY Alignment/;
+  const confirm = await openUninstall(page, name);
+  await page.evaluate(() => {
+    window.workbenchFixture.setExtensionQueryReply("node.sources.list", {
+      error: { code: "HOST_BUSY", message: "Busy", retryable: true },
+    });
+    window.workbenchFixture.revokePluginExternally();
+  });
+  await expect(confirm).toHaveCount(0);
+  const details = page.getByRole("dialog", { name });
+  const retry = details.getByRole("button", { name: "Retry plugin list" });
+  await expect(
+    details.getByRole("button", { name: "More actions" }),
+  ).toBeDisabled();
+  await expect(retry).toBeVisible();
+  await page.evaluate(() =>
+    window.workbenchFixture.setExtensionQueryReply("node.sources.list", {
+      kind: "node_package_sources",
+      value: { revision: "2", keys: [] },
+    }),
+  );
+  await retry.press("Enter");
+  await expect(retry).toHaveCount(0);
+  await expect(
+    details.getByRole("button", { name: "More actions" }),
+  ).toBeEnabled();
+  await expect(confirm).toHaveCount(0);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.pluginIntents),
+  ).toEqual([]);
+});
+
+test("same archive revocation invalidates uninstall confirmation until the user reviews it again", async ({
+  page,
+}, info) => {
+  const plugin = statisticsPlugin();
+  await seedWorkbenchFixture(page, { plugin, language: "en" });
+  const name = /Sample Window Statistics and XY Alignment/;
+  const confirm = await openUninstall(page, name);
+  await confirm.focus();
+  await page.evaluate(() => window.workbenchFixture.revokePluginExternally());
+  await expect(confirm).toHaveCount(0);
+  const details = page.getByRole("dialog", { name });
+  const notice = details.getByRole("alert").filter({
+    hasText:
+      "The plugin list changed. Review the current details and try again.",
+  });
+  await expect(notice).toBeFocused();
+  await expect(
+    details.getByRole("button", { name: "Trust this plugin" }),
+  ).toBeEnabled();
+  await details.screenshot({ path: info.outputPath("package-updated-en.png") });
+  const intents = () =>
+    page.evaluate(() => window.workbenchFixture.pluginIntents);
+  expect(await intents()).toEqual([]);
+
+  await details.getByRole("button", { name: "More actions" }).press("Enter");
+  await page.getByRole("menuitem", { name: "Uninstall" }).press("Enter");
+  await expect(confirm).toBeEnabled();
+  expect(await intents()).toEqual([]);
+  await confirm.press("Enter");
+  await expectUninstallClosed(page);
+  const { manifest, archiveSha256 } = plugin.installation;
+  expect(await intents()).toEqual([
+    {
+      kind: "uninstall",
+      expectedRevision: "2",
+      params: { id: manifest.id, archiveSha256 },
+    },
+  ]);
 });
 
 test("successful uninstall returns focus to plugin search without a stale selection warning", async ({
