@@ -321,6 +321,8 @@ export type WorkbenchFixture = {
   backgroundRuleAlerts: string[];
   activateRuleAlert: () => void;
   ruleWindowFocus: number;
+  restoreRuleFocus?: () => Promise<void>;
+  releaseRuleFocus?: () => void;
   backgroundRuleAlertResult: import("../../src/lib/tauri").BackgroundAlertResult;
   readWindowGeometry?: (geometry: WindowGeometry) => Promise<WindowGeometry>;
   holdBackgroundRuleAlert: boolean;
@@ -2622,6 +2624,7 @@ export async function seedWorkbenchFixture(
               return null;
             case "plugin:window|set_focus":
               fixture.ruleWindowFocus++;
+              await fixture.restoreRuleFocus?.();
               return null;
             case "plugin:event|listen":
               if (

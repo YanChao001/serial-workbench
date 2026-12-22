@@ -8,12 +8,13 @@ import { useI18n } from "@/providers/i18n";
 import type { SessionTab } from "./session-tabs";
 
 type Host = Pick<HostContextValue, "connection" | "state">;
+export type RuleWindowVisit = {
+  operationId: string;
+  current: (connection: Host["connection"]) => boolean;
+};
 type Visit = {
   request: SessionWindowRequest;
-  rule?: {
-    operationId: string;
-    current: (connection: Host["connection"]) => boolean;
-  };
+  rule?: RuleWindowVisit;
   finish: (accepted: boolean) => void;
 };
 export const SessionWindowContext = createContext<Visit | null | undefined>(

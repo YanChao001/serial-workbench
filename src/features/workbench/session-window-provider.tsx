@@ -23,6 +23,7 @@ import { sessionToolKey, toolAttachmentKey } from "./use-workbench-tool-access";
 import { parseU64 } from "@/lib/u64";
 import { useHost } from "@/providers/host-context";
 import {
+  type RuleWindowVisit,
   SessionWindowContext,
   resolveWindowTarget,
   sessionWindowBlocked,
@@ -38,7 +39,12 @@ export function SessionWindowProvider({
   const { t } = useI18n();
   const host = useHost();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, key } = useLocation();
+  const restoring = useRef<{
+    request: SessionWindowRequest;
+    rule: RuleWindowVisit;
+    from?: string;
+  } | null>(null);
   const [visit, setVisit] =
     useState<ContextType<typeof SessionWindowContext>>(null);
   const latest = useRef<{
@@ -85,9 +91,40 @@ export function SessionWindowProvider({
       });
     }
     if (!target || target === "missing" || blocked) return finish(false);
+    restoring.current = null;
     startTransition(() => {
       if (pathname !== "/") void navigate("/");
       setVisit({ request, finish });
+    });
+  });
+  const restored = useEffectEvent((id: string, shown: boolean) => {
+    const pending = restoring.current;
+    if (!pending || pending.request.requestId !== id) return;
+    restoring.current = null;
+    if (!shown) {
+      notifyMessage("warning", t("ruleTrigger.returnFailed"));
+      return;
+    }
+    const { request, rule } = pending;
+    const session = resolveWindowTarget(host, request);
+    if (
+      !rule.current(host.connection) ||
+      !session ||
+      session === "missing" ||
+      session.readOnly
+    ) {
+      notifyMessage("warning", t("ruleTrigger.returnExpired"));
+      return;
+    }
+    const finish = (accepted: boolean) => {
+      setVisit((active) => (active?.request === request ? null : active));
+      if (!accepted) notifyMessage("warning", t("ruleTrigger.returnBlocked"));
+    };
+    if (pending.from !== key || visit || sessionWindowBlocked())
+      return finish(false);
+    startTransition(() => {
+      if (pathname !== "/") void navigate("/");
+      setVisit({ request, finish, rule });
     });
   });
   const activate = useEffectEvent((id: string) => {
@@ -117,22 +154,16 @@ export function SessionWindowProvider({
       session.readOnly
     )
       return;
-    const failed = () =>
-      notifyMessage("warning", t("ruleTrigger.returnBlocked"));
-    void showRuleAlertWindow().catch(failed);
-    if (visit || sessionWindowBlocked()) {
-      failed();
-      return;
-    }
-    // 本窗口已有命中，沿用会话切换和草稿保护，不能回执为另一窗口的请求。
-    const finish = (accepted: boolean) => {
-      setVisit((active) => (active?.request === request ? null : active));
-      if (!accepted) failed();
+    // 唤起窗口不授予切换会话的权限。等待期间若有新点击，只有最后一次能继续。
+    restoring.current = {
+      request,
+      rule: { operationId, current },
+      from: visit || sessionWindowBlocked() ? undefined : key,
     };
-    startTransition(() => {
-      if (pathname !== "/") void navigate("/");
-      setVisit({ request, finish, rule: { operationId, current } });
-    });
+    void showRuleAlertWindow().then(
+      () => restored(id, true),
+      () => restored(id, false),
+    );
   });
   useEffect(() => {
     if (!isTauri()) return;
@@ -145,6 +176,7 @@ export function SessionWindowProvider({
     });
     return () => {
       active = false;
+      restoring.current = null;
       void listener.then((stop) => stop());
       void activation.then((stop) => stop());
     };

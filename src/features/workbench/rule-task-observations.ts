@@ -165,7 +165,9 @@ export function createRuleTaskObservations() {
         return {
           scope: entry.scope,
           operation: entry.operation,
-          current: () => entries.get(key) === entry,
+          current: () =>
+            entries.get(key) === entry &&
+            (entry.alert === "submitted" || entry.alert === "requesting"),
         };
       }
     },
