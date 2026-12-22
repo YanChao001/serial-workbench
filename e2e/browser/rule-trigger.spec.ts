@@ -1106,6 +1106,8 @@ test("muting an armed tray alert from the keyboard keeps the rule and its local 
 
 for (const scenario of [
   "recheck",
+  "quick-match",
+  "quick-recheck",
   "activate",
   "editing",
   "expired",
@@ -1116,7 +1118,8 @@ for (const scenario of [
   "restore-failed",
   "late-epoch",
 ]) {
-  const interrupted = scenario === "recheck";
+  const interrupted = scenario === "recheck" || scenario === "quick-recheck";
+  const quick = scenario.startsWith("quick-");
   test(`background rule on another session keeps focus until requested (${scenario})`, async ({
     page,
   }, info) => {
@@ -1167,6 +1170,21 @@ for (const scenario of [
     const draft = page.getByRole("textbox", { name: "Send draft" });
     await draft.fill("DO NOT SEND");
     await expect(original).toHaveAccessibleDescription(/Tray alert pending/);
+    const palette = page.getByRole("dialog", { name: "Quick actions" });
+    const search = palette.getByRole("combobox");
+    const ruleAction = (label: string) =>
+      palette.getByRole("option", {
+        name: "Virtual serial · " + label,
+        exact: true,
+      });
+    if (quick) {
+      await page.keyboard.press("Control+k");
+      await search.fill("Virtual serial");
+      await expect(ruleAction(en["ruleTrigger.armedShortcut"])).toBeVisible();
+      await expect(ruleAction(en["ruleTrigger.latestShortcut"])).toHaveCount(0);
+      await page.keyboard.press("Escape");
+      await expect(draft).toBeFocused();
+    }
     await page.evaluate((fail) => {
       const fixture = window.workbenchFixture;
       fixture.automationReadFailures = fail ? 1 : 0;
@@ -1280,7 +1298,26 @@ for (const scenario of [
       await expect(dialog).toBeHidden();
       await expect(peer).toHaveAttribute("aria-selected", "true");
     }
-    if (scenario === "activate") {
+    if (quick) {
+      const action = interrupted
+        ? en["ruleTrigger.interruptedShortcut"]
+        : en["ruleTrigger.latestShortcut"];
+      await page.keyboard.press("Control+k");
+      await search.fill("Virtual serial · " + action);
+      await expect(ruleAction(action)).toHaveAttribute("aria-selected", "true");
+      await page.screenshot({ path: info.outputPath("quick-rule.png") });
+      await page.keyboard.press("Enter");
+      await expect(palette).toBeHidden();
+      await expect(dialog.getByRole("status")).toContainText(
+        "Task fixture-rule",
+      );
+      await expect(dialog.getByRole("status")).toContainText("[2, 8)");
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+      await expect(original).toHaveAttribute("aria-selected", "true");
+      await expect(original).toBeFocused();
+      expect(await focusCount()).toBe(0);
+    } else if (scenario === "activate") {
       await peer.focus();
       await activate();
       await expect.poll(focusCount).toBe(1);
@@ -1300,11 +1337,19 @@ for (const scenario of [
       await peer.press("ArrowLeft");
     }
     await expect(original).toHaveAttribute("aria-selected", "true");
-    const shortcut = interrupted
-      ? page.getByRole("button", {
+    if (quick) {
+      await expect(
+        page.getByRole("button", {
           name: en["ruleTrigger.interruptedShortcut"],
-        })
-      : latestShortcut(page);
+        }),
+      ).toHaveCount(0);
+    }
+    const shortcut =
+      scenario === "recheck"
+        ? page.getByRole("button", {
+            name: en["ruleTrigger.interruptedShortcut"],
+          })
+        : latestShortcut(page);
     await shortcut.press("Enter");
     await expect(dialog.getByRole("status")).toContainText("[2, 8)");
     await page.keyboard.press("Escape");
@@ -1313,7 +1358,27 @@ for (const scenario of [
     await expect(original).toHaveAccessibleDescription(
       /Notification rule matched/,
     );
+    if (scenario === "quick-match") {
+      await latestShortcut(page).press("Enter");
+      await expect(dialog.getByRole("status")).toContainText("[2, 8)");
+    } else if (quick) {
+      await page.keyboard.press("Control+k");
+      await search.fill(en["ruleTrigger.latestShortcut"]);
+      await expect(ruleAction(en["ruleTrigger.latestShortcut"])).toBeVisible();
+    }
     await publishSessionChange(page, 2, { sessionEpoch: "2" });
+    if (scenario === "quick-match") {
+      await expect(
+        dialog.getByText(en["ruleTrigger.returnExpired"]),
+      ).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+    } else if (quick) {
+      await expect(ruleAction(en["ruleTrigger.latestShortcut"])).toHaveCount(0);
+      await page.keyboard.press("Escape");
+      await expect(palette).toBeHidden();
+      await expect(dialog).toBeHidden();
+    }
     await expect(original).toHaveAccessibleDescription("Connected");
     await expect(original.locator("[data-rule-status]")).toHaveCount(0);
     if (scenario === "expired") {

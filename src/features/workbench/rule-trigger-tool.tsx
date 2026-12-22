@@ -224,7 +224,10 @@ export function RuleTriggerTool({
   }
   const target = access?.target;
   const tasks = access && observations?.tasks(access, operations);
-  const watched = selected ?? tasks?.recent ?? tasks?.active.at(-1);
+  // 定向回看在面板加载前可能已过期。不能替用户选中或重查另一项任务。
+  const watched =
+    selected ??
+    (revealedOperationId ? undefined : (tasks?.recent ?? tasks?.active.at(-1)));
   const matches = tasks ? [...tasks.matches.values()].reverse() : [];
   const alternatives = [
     ...(tasks?.active ?? []),
@@ -462,6 +465,9 @@ export function RuleTriggerTool({
     if (starting === "preparing" || starting === "submitting")
       statusRegion.current?.scrollIntoView({ block: "nearest" });
   }, [starting]);
+
+  if (revealedOperationId && !watched)
+    return <p role="status">{t("ruleTrigger.returnExpired")}</p>;
 
   return (
     <section className="grid min-w-0 gap-3">

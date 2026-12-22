@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import * as desktop from "@/lib/tauri";
 import * as notifications from "@/lib/notifications";
 import * as rules from "./rule-trigger-model";
+import { getRuleShortcuts } from "./rule-shortcuts";
 import {
   createRuleTaskObservations,
   type RuleTaskAccess,
@@ -103,6 +104,12 @@ it("keeps verified matches in their original session, bounded by the existing ob
   const peer = { ...task, operationId: "peer" };
   const latest = () => observations.latestMatch(access.scope, access.target);
   expect(latest()).toBe(task.operationId);
+  const [shortcut] = getRuleShortcuts(
+    observations,
+    access.scope,
+    access.target,
+  );
+  expect(shortcut?.current()).toBe(true);
   expect(observations.latestMatch("other", access.target)).toBeUndefined();
   expect(
     observations.latestMatch(access.scope, {
@@ -128,6 +135,7 @@ it("keeps verified matches in their original session, bounded by the existing ob
   expect(notify).toHaveBeenCalledTimes(1);
   await observations.observe(access, peer);
   expect(latest()).toBe("peer");
+  expect(shortcut?.current()).toBe(false);
   // Revisiting the earlier match only changes the selected task.
   expect(observations.observe(access, task)).toBe(first);
   expect(observations.tasks(access, []).recent?.operationId).toBe(
@@ -209,7 +217,14 @@ it("keeps the interrupted receipt selectable beside another armed rule without c
   expect(observations.armedOperation(access.scope, access.target)).toBe(
     peer.operationId,
   );
+  const shortcuts = getRuleShortcuts(observations, access.scope, access.target);
+  expect(shortcuts.map(({ kind, id }) => [kind, id])).toEqual([
+    ["interrupted", task.operationId],
+    ["armed", peer.operationId],
+  ]);
   observations.muteBackgroundAlert(access, task);
+  expect(shortcuts[0]?.current()).toBe(false);
+  expect(shortcuts[1]?.current()).toBe(true);
   expect(interrupted()).toBeUndefined();
   await observations.observe(access, task);
   expect(observations.backgroundAlert(access, task)).toBe("muted");

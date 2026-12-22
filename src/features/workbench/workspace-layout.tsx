@@ -117,7 +117,7 @@ import { PanelDockHandle } from "./panel-dock-handle";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import { useRuleTaskObservations } from "./rule-task-observations";
 import { sessionToolKey, toolAttachmentKey } from "./use-workbench-tool-access";
-import { RuleShortcuts } from "./rule-shortcuts";
+import { RuleShortcuts, getRuleShortcuts } from "./rule-shortcuts";
 import { Button } from "@/components/ui/button";
 import { useFramingScanner, supportsModbusSlave } from "./framing-action";
 import {
@@ -1571,30 +1571,22 @@ export function WorkspaceLayout({
       if (!target || !ruleTasks)
         return { state: "connected", label: connected };
       const scope = sessionToolKey(ruleAttachment, target);
-      const interrupted = ruleTasks.armedOperation(
-        scope,
-        target,
-        "interrupted",
-      );
-      const armed = ruleTasks.armedOperation(scope, target);
-      const matched = ruleTasks.latestMatch(scope, target);
+      const rules = getRuleShortcuts(ruleTasks, scope, target);
+      if (!rules.length) return { state: "connected", label: connected };
       return {
         state: "connected",
-        rule: interrupted
-          ? "interrupted"
-          : armed
-            ? "armed"
-            : matched
-              ? "matched"
-              : undefined,
-        label: [
-          connected,
-          interrupted && t("ruleTrigger.tabInterrupted"),
-          armed && t("ruleTrigger.tabArmed"),
-          matched && t("ruleTrigger.tabMatched"),
-        ]
-          .filter(Boolean)
-          .join(" · "),
+        rules,
+        label: [connected, ...rules.map((rule) => t(rule.status))].join(" · "),
+        openRule:
+          !disabled &&
+          !dialog &&
+          !opening &&
+          !editing &&
+          renderTool &&
+          toolLabels?.ruleTrigger &&
+          !isClosing(current)
+            ? (trigger, id) => showDialog("ruleTrigger", trigger, { id })
+            : undefined,
       };
     }
     if (current?.state === "opening" || current?.state === "closing")
