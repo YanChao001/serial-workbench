@@ -1957,6 +1957,7 @@ test("connection preflight checks reconnect identity and serializes components o
     "e2e/browser/desktop-ui.spec.ts",
     "e2e/browser/http-push.spec.ts",
     "e2e/browser/plugins.spec.ts",
+    "e2e/browser/session-window.spec.ts",
     "e2e/browser/workbench-command-search.spec.ts",
     "e2e/browser/workbench-tool-layout.spec.ts",
     "e2e/browser/panel-dock.spec.ts",
@@ -1981,6 +1982,7 @@ test("connection preflight checks reconnect identity and serializes components o
     "e2e/browser/rule-trigger.spec.ts",
     "src/features/plugins/node-management.test.ts",
     "src/features/plugins/package-details.test.tsx",
+    "src/features/plugins/plugin-error.test.tsx",
     "src/features/plugins/http-push.test.tsx",
     "e2e/browser/broadcast-send.spec.ts",
     "e2e/browser/repeat-send.spec.ts",
@@ -2008,6 +2010,14 @@ test("connection preflight checks reconnect identity and serializes components o
   assert.ok(step.includes(' --output="$output/keyboard"'));
   assert.ok(step.includes('tee "$output/keyboard.log"'));
   for (const name of [
+    "window handoff",
+    "session offers respect",
+    "settings window refreshes",
+    "source revision changes",
+    "refresh failure dismisses",
+    "same archive revocation",
+    "archive replacement closes",
+    "offline plugin diagnostics",
     "BLE simulator binds UART B",
     "narrow Chinese BLE",
     "Enter in a will preserves lines",
@@ -2058,7 +2068,7 @@ test("connection preflight checks reconnect identity and serializes components o
     "USB DFU cancels on a narrow",
   ])
     assert.ok(step.includes(name), name);
-  assert.ok(step.includes("75 passed "));
+  assert.ok(step.includes("87 passed "));
   assert.ok(step.includes("e2e/browser/lan-access.spec.ts"));
   assert.ok(step.includes("LAN session permissions require a fresh Enter"));
   assert.ok(step.includes("LAN connection accepts Escape"));
