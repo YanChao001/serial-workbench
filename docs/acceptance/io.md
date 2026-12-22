@@ -26,7 +26,11 @@
 
 ## 一键与热键发送（IO-08）
 
-**连接时编辑草稿。** 在 `workspace-layout.test.tsx` 让 Host 返回打开成功，紧接着在当前输入框键入 `AT+KEEP`。会话标签激活后，草稿应完整保留，未发送任何字节。另用 `composer-input.spec.ts` 等只读会话就绪，填入并选中草稿。按住 Ctrl+Enter 或 ⌘↵，先松开修饰键，重复回车不能替换选区。输入法选词确认后仍按住回车，也不能换行覆盖选区。全部松开再按，普通回车应能连续换行。浏览器注入组字事件并用实际重复按键核对草稿。组件另验 `isComposing` 和键码 229 不触发发送。原生输入法按平台另验。
+**连接时编辑草稿。** 在 `workspace-layout.test.tsx` 让 Host 返回打开成功，紧接着在当前输入框键入 `AT+KEEP`。会话标签激活后，草稿应完整保留，未发送任何字节。另用 `composer-input.spec.ts` 等只读会话就绪，填入并选中草稿。按住 Ctrl+Enter 或 ⌘↵，先松开修饰键，重复回车不能替换选区。输入法选词确认后仍按住回车，也不能换行覆盖选区。全部松开再按，普通回车应能连续换行。浏览器注入组字事件并用实际重复按键核对草稿。组件另验 `isComposing` 和键码 229 不触发发送。
+
+**Linux 拼音选词（UX-02）。** 在 [X11 隔离桌面](../testing.md#持续集成)完成读屏与通知复验，退出测试启动的 Orca，按 F6 进入 Virtual Echo 草稿。用 [IBus 候选表](../../e2e/pinyin-panel.py)与 [WebKit 组字事件](../../e2e/specs/linux-pinyin.mjs)同时确认正在选词。输入 `nihao`，按空格确认「你好」，核对 `UNSENT你好` 共 12 字节。输入 `ni`，候选「你」出现时按 Esc，焦点、草稿和字节预览应恢复。再次出现「你」时按 Ctrl+Enter，检查没有发送意图、写入或回显。结束组字后再明确按一次，核对唯一一次写入、操作 ID 和完整 UTF-8 回显。
+
+[修复前](https://github.com/YanChao001/serial-workbench/actions/runs/51075503295)在候选期间误发 12 字节。[候选 `5904da7c`](https://github.com/YanChao001/serial-workbench/actions/runs/51077252322) 已通过，查 `linux-virtual-desktop` 的 `pinyin.json`。另验 Fcitx 候选框位置、Wayland、Windows、macOS 及跨应用全局热键。
 
 [同口双视图回归](../../src/features/workbench/workspace-layout.test.tsx)覆盖发送后、接纳前和接纳后的标签切换。原视图等待期间，按钮和快捷键都不能重复提交，另一视图仍能独立发送。回到原视图可查实际回执，包括部分写入。关闭视图或会话换代只结束本地等待，旧结果不得进入新视图。
 
