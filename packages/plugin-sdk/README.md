@@ -211,7 +211,18 @@ pnpm exec esbuild packages/plugin-sdk/examples/reference-rule-sqlite/main.ts --b
 
 启用后在「规则触发」载入 SQLite 示例。监听动作 `swb.market.rule-sqlite.watch` 接受规则定义和接收游标，只能转交 `swb.market.rule-sqlite.append`。写入参数为 `{"label":"ALARM","value":72}`，标签最多 128 个字符，数值须有限。目录、文件名和 SQL 均不接受规则参数。首次写入创建 `rule-events.sqlite`。表 `rule_events` 记录 UTC 时间、标签、数值、Host、会话、代次、调用者和请求标识。新行返回 `inserted: true`，同请求重复写入返回 `inserted: false`。数据库由操作者保管，卸载插件不清除记录。
 
-### HTTP 单批推送
+### Linux BLE UART
+
+在仓库根目录安装锁定依赖，用 Node 26 运行 `pnpm plugin-sdk:bluez bluez-uart.zip`。输出文件须不存在。将 [BlueZ 插件](./examples/reference-bluez/)作为本地 ZIP 安装到 Linux Host。核对来源和命令打印的 SHA-256，确认执行信任并启用。这是未签名的可选包。启用后随 Host 注册，用户查询时才访问系统总线。
+
+1. 在 Host 的蓝牙设置中连接外设，等待服务就绪。Host 需要能访问系统 D-Bus 上的 BlueZ。插件不扫描、配对或连接系统设备。
+2. 在工作台「无线串口」选择 `BLE UART · swb.market.bluez-uart`，打开参数窗口，点「选择 UART 服务」。查询需要 `metadata.read`。目录仅显示已连接、服务解析完成并且同一服务支持通知和写入的设备。
+3. 按适配器和设备地址区分同名外设，再选择服务、通知特征、写入特征和模式。打开需要 `device.modify`。按外设协议选择写入方式，无响应写入不能证明设备已处理数据。
+4. 同一插件一次打开一台外设。关闭会话会释放订阅，系统蓝牙连接仍由操作者管理。两分钟未打开、断开、服务变化或重新连接后，点「刷新服务」重新选择。发送结果不明时先核对对端，插件不自动补发。
+
+协议依据见 [BlueZ 设备状态](https://bluez.readthedocs.io/en/latest/device-api/)和 [GATT 接口](https://bluez.readthedocs.io/en/latest/gatt-api/)。当前验证范围见[无线串口验收](../../docs/acceptance/connections.md#linux-ble-uartbluez)。
+
+### MQTT 发布订阅
 
 [MQTT](./examples/reference-mqtt/) 使用 MQTT 3.1.1。运行 `node scripts/build-mqtt-transport.mjs`，从本地安装 `.cache/plugin-sdk/examples/reference-mqtt/mqtt.zip`。启动 Host 前将 `SWB_MQTT_URL` 设为指定的 `mqtts://主机:端口` 或本机测试地址（如 `mqtt://127.0.0.1:1883`）。打开 MQTT 连接，填入相同地址，分别订阅和发布到不同主题，例如 `line/1/rx` 与 `line/1/tx`。选择 QoS 0–2。插件 0.2.0 起可勾选「忽略订阅时的保留消息」（`ignoreRetained: true`），跳过服务器在订阅时下发的保留值。0.2.1 起，忽略的旧值不再触发接收队列的大小限制。默认接收保留值。实际接收的每条消息仍限 128 KiB。过滤依据为投递的 RETAIN 标记，不按内容去重，也不能阻止实时消息回环。可选遗嘱需另设主题，内容会发给订阅者，勿填口令。传输不自动重连、补发或转发其他会话。
 
@@ -228,6 +239,8 @@ serial-workbench-cli mqtt-credential --profile <本机目录> --params-json brok
 匿名 MQTTS 默认使用 Node 的受信根，Host 认证使用系统信任。私有服务器可在启动 Host 前将 `SWB_MQTT_CA_DER_BASE64` 设为一张 CA 公共证书的 DER 单行标准 Base64（解码后最多 32 KiB），仅该插件的指定服务器改用这张 CA，仍校验主机名。更改后重启 Host。勿填私钥、服务器叶证书或 PEM 文本。使用明文环回时须取消此变量。
 
 npm 开发依赖 mqtt 5.18.0 与 Aedes 2.1.0 均为 MIT，前者随可选插件打包并附依赖许可，后者仅用于[本机测试](../../docs/acceptance/lan.md#mqtt-发布订阅net-04)。Node 26 构建的本地包约 175 KiB，默认应用不加载。接收队列最多 256 条、合计 1 MiB，单条最多 128 KiB，超限断开。
+
+### HTTP 单批推送
 
 [HTTP Push](./examples/reference-http-push/) 预览需要会话 `content.read`。提交还需要本机操作者为客户端授予 `http.push`。目标 `kind` 为 `swb.market.http-push:receiver`，保留来源的 `hostId`、`sessionId`、`sessionEpoch`，`id` 为完整规范 URL 的 UTF-8 字节的 SHA-256 小写十六进制。已有读取授权的客户端也需要[单独授权发送](../../docs/acceptance/lan.md#单批-http-推送net-05)。
 

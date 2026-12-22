@@ -1367,6 +1367,12 @@
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
 }
+.workbench-dialog:has(.workbench-ble-connection) {
+  --workbench-dialog-height: 32rem;
+}
+.workbench-dialog-body:has(.workbench-ble-connection) {
+  scroll-padding-block: var(--workbench-dialog-spacing);
+}
 .workbench-dialog-body:has(.workbench-rfc2217-connection) {
   display: grid;
   grid-template-rows: minmax(0, 1fr);

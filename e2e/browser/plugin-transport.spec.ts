@@ -508,7 +508,17 @@ test("BlueZ requires a fresh peripheral and service choice for identical UART UU
       en["bleSim.writePayload"].replace("{count}", String(b.payloadBytes)),
     ),
   ).toBeVisible();
+  await expect(connect).toBeInViewport({ ratio: 1 });
+  await expect(button(en["bleSim.refresh"])).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: info.outputPath("bluez-peripheral.png") });
+  await page.setViewportSize({ width: 400, height: 360 });
+  await select(en["bleSim.mode"]).focus();
+  await page.keyboard.press("Tab");
+  await expect(button(en["bleSim.refresh"])).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(connect).toBeFocused();
+  await expect(connect).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: info.outputPath("bluez-short.png") });
   const requests = () =>
     page.evaluate(() => window.workbenchFixture.connectRequests);
   expect(await requests()).toEqual([]);

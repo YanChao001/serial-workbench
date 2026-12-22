@@ -173,7 +173,7 @@ export function BleConnectionParameters({
   }
   return (
     <ConnectionForm
-      className="grid min-w-0 gap-2"
+      className="workbench-ble-connection grid min-w-0 gap-2 pb-2"
       busy={pending || opening}
       onSubmit={() => {
         if (!valid) return;
