@@ -141,6 +141,49 @@ async function enableAnsiInput(page: Page) {
   return terminal;
 }
 
+test("pane shortcuts reveal the focused control beside a wrapped search error", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 440, height: 330 });
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    watchSessionChanges: true,
+    sidebarCollapsed: true,
+  });
+  await page.goto("./#/");
+  await page.getByRole("button", { name: "Open Virtual serial" }).click();
+  await expect(
+    page.getByRole("button", { name: "Close session", exact: true }),
+  ).toBeEnabled();
+  const draft = page.locator("textarea.workbench-draft");
+  await draft.fill("KEEP DRAFT");
+  await draft.press("Control+Shift+f");
+  const query = page.locator("input.workbench-search");
+  await expect(query).toBeFocused();
+  await page
+    .getByRole("button", { name: "Regular expression", exact: true })
+    .click();
+  await query.fill("[");
+  const status = page.locator('.workbench-stream-search [role="status"]');
+  await expect(status).toHaveText("Invalid expression");
+  await expect(status).toBeInViewport({ ratio: 1 });
+  await query.press("F6");
+  await expect(draft).toBeFocused();
+  await expect(draft).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: info.outputPath("zoom-draft.png") });
+  await draft.press("Control+Shift+f");
+  await expect(query).toBeFocused();
+  await expect(query).toBeInViewport({ ratio: 1 });
+  await query.press("Escape");
+  await expect(
+    page.getByRole("button", { name: "Search bytes", exact: true }),
+  ).toBeFocused();
+  await expect(draft).toHaveValue("KEEP DRAFT");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("device focus keeps the selected port and waits for an explicit open", async ({
   page,
 }) => {

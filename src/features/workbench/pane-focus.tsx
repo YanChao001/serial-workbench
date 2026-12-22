@@ -49,7 +49,7 @@ export function PaneFocus({
     if (context?.paletteOpen && context.paletteReturnFocus)
       context.paletteReturnFocus.current = target;
     else if (collapsed === pane) pending.current = target;
-    else target.focus({ preventScroll: true });
+    else target.focus();
     if (collapsed === pane) onChange?.({ dock, collapsed: "none" });
   }
 
@@ -59,7 +59,7 @@ export function PaneFocus({
     if (collapsed === "none" && pending.current) {
       const target = pending.current;
       pending.current = null;
-      target.focus({ preventScroll: true });
+      target.focus();
     }
   });
   useLayoutEffect(() => {
