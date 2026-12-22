@@ -91,6 +91,8 @@ Ubuntu 手动 CI 在联网安装/构建后运行 `scripts/test-host-offline.mjs`
 | 2    |           16.082 ms | 2.404 ms | 11.691 ms | 未通过 |
 | 3    |            3.718 ms | 2.703 ms |  2.911 ms | 通过   |
 
+**隔离复验。** 在[运行时预检](../testing.md#运行时预检)选 `capture-rate` 和目标平台。各平台独立编译，在同一运行器串行执行三轮。查 `runtime-preflight-<目标>` 产物的 `capture-rate/source.txt` 和 `round-1.log` 至 `round-3.log`。每轮三档必须各有一份 `controlled_capture_rate`，三路序号完整、摘要一致、释放回到基线，且每组 `cadenceMet=true`。任何一轮失败均保留日志并判该平台失败。任务未启动、取消或缺收据均不算通过。
+
 第二轮 3、12 Mbps 供数线程醒来时已分别迟到 16.073、11.685 ms。九组均无满槽。保留失败结果，待有独立定时发生器或隔离调度环境时按原预算复验。实机逐档固定适配器、发生器、流控和持续时间，核对对端、接收、录制的缺失、重复和乱序。慢读者、Node 组合负载和长稳分别验收。
 
 **失败定位。** 任一档超时、断言失败或未达节拍，整轮失败。先查 `controlled_source_rate`，再查 `controlled_capture_rate` 的封存与释放结果。
