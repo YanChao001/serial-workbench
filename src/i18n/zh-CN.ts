@@ -3080,7 +3080,7 @@ export const zhCN = {
   "ruleTrigger.returnFailed":
     "无法将窗口切换到前台。请打开工作台查看命中结果。",
   "ruleTrigger.returnBlocked":
-    "未能打开命中结果。请先完成编辑或关闭对话框，再查看规则结果。",
+    "已保留当前视图。请选择标有「通知规则已命中」的会话查看结果。",
   "ruleTrigger.backgroundAlert.unavailable": "系统通知不可用。",
   "ruleTrigger.revealSource": "定位命中字节",
   "ruleTrigger.sourceUnavailable":
