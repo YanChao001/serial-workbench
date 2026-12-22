@@ -374,7 +374,8 @@ impl Entry {
             self.initial_target = None;
             return InitialProgress::Complete;
         }
-        if visible {
+        // 启动要等首帧可见。托盘找回后用户可能立即再次隐藏，不再无限等待。
+        if visible || self.initial_position == Some(PositionIntent::Primary) {
             self.initial_confirmations = self.initial_confirmations.saturating_add(1);
             if self.initial_confirmations >= INITIAL_CONFIRMATIONS {
                 self.initial_position = None;
@@ -960,7 +961,7 @@ fn repair(window: &Window, state: &GeometryState, displays: &[Display]) -> tauri
         if initial_position.is_some() && !primary {
             normalize_initial_frame(window)?;
         }
-        // 最大化与全屏仍保留；先调整正常窗口位置，再恢复原显示状态。
+        // 启动时调整普通窗口再恢复原显示状态，托盘找回则保持普通窗口。
         if fullscreen {
             window.set_fullscreen(false)?;
         }
@@ -1167,16 +1168,18 @@ fn repair_normal(
     Ok(!center)
 }
 
-/// 交给已有的主线程布局队列，避免在托盘回调里等待窗口事件。
-pub fn request_primary(window: &tauri::WebviewWindow) -> NativeResult<()> {
-    let state = window.state::<Arc<GeometryState>>();
-    let mut cache = state.cache.lock().map_err(|_| geometry_unavailable())?;
-    cache
-        .entries
-        .get_mut(window.label())
-        .ok_or_else(geometry_unavailable)?
-        .request_primary();
-    Ok(())
+/// 在主线程排入找回请求，避免先前的布局确认覆盖新请求。
+pub fn request_primary(app: &tauri::AppHandle) -> NativeResult<()> {
+    let state = app.state::<Arc<GeometryState>>().inner().clone();
+    on_main_thread(app, move || {
+        let mut cache = state.cache.lock().map_err(|_| geometry_unavailable())?;
+        cache
+            .entries
+            .get_mut("main")
+            .ok_or_else(geometry_unavailable)?
+            .request_primary();
+        Ok(())
+    })
 }
 
 /// 由主线程显示入口准备初始布局，异步窗口系统在配置事件后确认最终位置。
@@ -1431,6 +1434,27 @@ mod tests {
             width,
             height,
         }
+    }
+
+    #[test]
+    fn hiding_after_tray_recovery_does_not_poll_indefinitely() {
+        let mut entry = starting_entry();
+        entry.request_primary();
+        for _ in 1..INITIAL_CONFIRMATIONS {
+            entry.pending.take();
+            assert_eq!(
+                entry.confirm_initial(false, false),
+                InitialProgress::Waiting
+            );
+            assert!(entry.pending.is_some());
+        }
+        entry.pending.take();
+        assert_eq!(
+            entry.confirm_initial(false, false),
+            InitialProgress::Unconfirmed
+        );
+        assert!(entry.initial_position.is_none());
+        assert!(entry.pending.is_none());
     }
 
     #[test]

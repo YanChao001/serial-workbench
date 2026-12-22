@@ -155,10 +155,7 @@ pub struct DesktopStatus {
 
 fn recover_main(app: &tauri::AppHandle) -> NativeResult<()> {
     show_main(app)?;
-    if let Some(window) = app.get_webview_window("main") {
-        window_geometry::request_primary(&window)?;
-    }
-    Ok(())
+    window_geometry::request_primary(app)
 }
 
 pub fn show_main(app: &tauri::AppHandle) -> NativeResult<()> {
