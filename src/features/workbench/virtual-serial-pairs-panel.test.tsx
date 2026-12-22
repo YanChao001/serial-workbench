@@ -4,6 +4,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type {
@@ -80,7 +81,7 @@ it.each<[string, VirtualSerialPair[]]>([
     list.mockResolvedValueOnce({ canCreatePty: true, pairs });
     fireEvent.click(await copy());
     await screen.findByText(en["virtualPairs.changed"]);
-    expect(refresh()).toHaveFocus();
+    await waitFor(() => expect(refresh()).toHaveFocus());
     expect(writeSystemClipboard).not.toHaveBeenCalled();
     if (!pairs.length) expect(screen.queryByText(pair.endpoints[0])).toBeNull();
     else {
@@ -102,7 +103,7 @@ it("checks both paths even when copying only the unchanged endpoint", async () =
     }),
   );
   await screen.findByText(en["virtualPairs.changed"]);
-  expect(refresh()).toHaveFocus();
+  await waitFor(() => expect(refresh()).toHaveFocus());
   expect(writeSystemClipboard).not.toHaveBeenCalled();
 });
 
@@ -136,7 +137,7 @@ it("clears the old pair when rechecking fails", async () => {
   list.mockRejectedValueOnce({ code: "INTERNAL" });
   fireEvent.click(await copy());
   await screen.findByRole("alert");
-  expect(refresh()).toHaveFocus();
+  await waitFor(() => expect(refresh()).toHaveFocus());
   expect(screen.queryByText(pair.endpoints[0])).toBeNull();
   expect(writeSystemClipboard).not.toHaveBeenCalled();
 });
@@ -230,7 +231,7 @@ it("refreshes only the accepted create through query failure and a newer revisio
   panel(check);
   fireEvent.click(await create());
   await pending();
-  expect(refresh()).toHaveFocus();
+  await waitFor(() => expect(refresh()).toHaveFocus());
   expect(await create()).toBeDisabled();
   fireEvent.click(await create());
   fireEvent.click(refresh());
@@ -381,5 +382,6 @@ it("keeps the release receipt and removes old paths if device enumeration fails"
   expect(screen.queryByText(pair.endpoints[0])).toBeNull();
   expect(refreshDevices).toHaveBeenCalledTimes(1);
   expect(change).toHaveBeenCalledTimes(1);
-  expect(await create()).toHaveFocus();
+  const button = await create();
+  await waitFor(() => expect(button).toHaveFocus());
 });
