@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
 import { expect, test, type Page } from "@playwright/test";
+import { checkDisplayScale } from "./display-scale";
 import { spawnSync } from "node:child_process";
 import {
   observeTerminalEffects,
@@ -544,6 +545,57 @@ test("real Vim redraws on a Linux PTY after each agreed CSI size report", async 
   } finally {
     await peer.dispose();
   }
+});
+
+test("fixed ANSI viewport keeps whole rows across display scales without sending", async ({
+  page,
+}) => {
+  const ansi = await openAnsi(page);
+  await ansi.feed("STATIC-TERM");
+  await expect(ansi.rows).toContainText("STATIC-TERM");
+  const screen = ansi.viewer.locator(".workbench-ansi-screen");
+  const lines = ansi.rows.locator(":scope > div");
+  const height = await lines
+    .first()
+    .evaluate((row) => row.getBoundingClientRect().height);
+  const fixedHeight = Math.ceil(height * 15);
+  await screen.evaluate((element, size) => {
+    element.style.height = size + "px";
+  }, fixedHeight);
+  await expect(lines).toHaveCount(15);
+  await ansi.viewer
+    .getByRole("switch", { name: "Send keyboard input" })
+    .click();
+  await expect(
+    ansi.viewer.getByRole("switch", { name: "Send CSI window size" }),
+  ).not.toBeChecked();
+  // CDP 只覆盖像素比。模拟系统另发 resize，xterm 会重测行高，外框保持不变。
+  await checkDisplayScale(page, [1.25, 1.5, 1.75, 2, 1], async (ratio) => {
+    await page.evaluate(() => window.dispatchEvent(new Event("resize")));
+    await expect
+      .poll(
+        () =>
+          screen.evaluate((area, expectedHeight) => {
+            const bounds = area.getBoundingClientRect();
+            const last = area
+              .querySelector(".xterm-rows > div:last-child")!
+              .getBoundingClientRect();
+            const gap = bounds.bottom - last.bottom;
+            return (
+              bounds.height === expectedHeight &&
+              gap >= -1 &&
+              gap < last.height + 1
+            );
+          }, fixedHeight),
+        { message: "Last row visible at " + ratio },
+      )
+      .toBe(true);
+    if (ratio === 1) await expect(lines).toHaveCount(15);
+    await expect(ansi.rows).toContainText("STATIC-TERM");
+  });
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
 });
 
 test("ANSI full-screen peer redraws from the reported size after shrink and grow", async ({

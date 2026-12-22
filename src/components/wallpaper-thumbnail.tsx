@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { watchDisplayScale } from "@/lib/display-scale";
 
 /** 卡片按显示尺寸生成平滑预览；壁纸原图和存档内容保持独立。 */
 export function WallpaperThumbnail({
@@ -83,7 +84,7 @@ export function WallpaperThumbnail({
 
     const observer = new ResizeObserver(draw);
     observer.observe(target);
-    window.addEventListener("resize", draw);
+    const stopWatching = watchDisplayScale(draw);
     image.src = dataUrl;
     void image
       .decode()
@@ -100,7 +101,7 @@ export function WallpaperThumbnail({
       cancelled = true;
       reader?.abort();
       observer.disconnect();
-      window.removeEventListener("resize", draw);
+      stopWatching();
       image.src = "";
     };
   }, [dataUrl]);

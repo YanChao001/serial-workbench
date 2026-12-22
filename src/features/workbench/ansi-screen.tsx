@@ -97,7 +97,7 @@ type Projection = {
   fit: FitAddon;
   cast: ReturnType<typeof createAnsiCast>;
   decodeBatch: ReturnType<typeof createAnsiBatchDecoder>;
-  observer: ResizeObserver;
+  stopFitting: () => void;
   wanted: readonly AnsiReceive[];
   offset: number;
   writing: boolean;
@@ -139,14 +139,33 @@ function project(
   const fit = new FitAddon();
   terminal.loadAddon(fit);
   terminal.open(element);
-  const observer = new ResizeObserver(() => fit.fit());
+  // xterm 会随设备像素比更新行高，即使外框尺寸不变。等它完成布局后再换算行列。
+  const grid = terminal.element?.querySelector(".xterm-screen");
+  let pending = 0;
+  let fittedScale = window.devicePixelRatio;
+  const fitVisible = () => {
+    if (!element.clientWidth || !element.clientHeight) return;
+    fittedScale = window.devicePixelRatio;
+    fit.fit();
+  };
+  const observer = new ResizeObserver((entries) => {
+    cancelAnimationFrame(pending);
+    if (entries.some(({ target }) => target === element)) fitVisible();
+    // fit 本身也会调整网格，避免在同一比例下反复换算。
+    else if (fittedScale !== window.devicePixelRatio)
+      pending = requestAnimationFrame(fitVisible);
+  });
   observer.observe(element);
+  if (grid) observer.observe(grid);
   return {
     terminal,
     fit,
     cast: createAnsiCast(),
     decodeBatch: createAnsiBatchDecoder(encoding),
-    observer,
+    stopFitting() {
+      observer.disconnect();
+      cancelAnimationFrame(pending);
+    },
     wanted: [],
     offset: 0,
     writing: false,
@@ -161,7 +180,7 @@ function project(
 function dispose(projection: Projection | null) {
   if (!projection) return;
   projection.disposed = true;
-  projection.observer.disconnect();
+  projection.stopFitting();
   projection.disposeMouse?.();
   projection.disposeHistory?.();
   projection.terminal.dispose();

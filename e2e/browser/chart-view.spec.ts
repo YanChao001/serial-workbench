@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { checkDisplayScale } from "./display-scale";
 import { build } from "esbuild";
 import { fixtureDevice, seedWorkbenchFixture } from "./workbench.fixture";
 import { session as fixtureSession } from "../../src/features/workbench/test-fixtures";
@@ -208,9 +209,6 @@ for (const load of [shippedChart, unsignedChart]) {
     payloads.push(read("0", "0", [sample("1", 0.5), sample("2", 1.25)]));
     const rows = view.locator("#values tr");
     await expect(rows).toHaveText(["10.5", "21.25"]);
-    const viewport = page.viewportSize();
-    if (!viewport) throw new Error("Expected fixed viewport");
-    const screen = await page.context().newCDPSession(page);
     const layout = await plot.evaluate((node) => [
       node.clientWidth,
       node.clientHeight,
@@ -228,25 +226,15 @@ for (const load of [shippedChart, unsignedChart]) {
             node.height === Math.ceil(height * devicePixelRatio),
         };
       });
-    try {
-      await expect.poll(pixels).toMatchObject({ correct: true });
-      for (const ratio of [1.25, 2, 1]) {
-        await screen.send("Emulation.setDeviceMetricsOverride", {
-          ...viewport,
-          deviceScaleFactor: ratio,
-          mobile: false,
+    await expect.poll(pixels).toMatchObject({ correct: true });
+    await checkDisplayScale(page, [1.25, 2, 1], async (ratio) => {
+      await expect.poll(pixels).toEqual({ ratio, layout, correct: true });
+      if (ratio === 2)
+        await plot.screenshot({
+          path: test.info().outputPath("chart-2x.png"),
         });
-        await expect.poll(pixels).toEqual({ ratio, layout, correct: true });
-        if (ratio === 2)
-          await plot.screenshot({
-            path: test.info().outputPath("chart-2x.png"),
-          });
-        await expect(rows).toHaveText(["10.5", "21.25"]);
-      }
-    } finally {
-      await screen.send("Emulation.clearDeviceMetricsOverride");
-      await screen.detach();
-    }
+      await expect(rows).toHaveText(["10.5", "21.25"]);
+    });
   });
 
   test(`hidden and closed charts release the display density check (${load.name})`, async ({
