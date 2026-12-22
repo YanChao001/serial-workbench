@@ -144,8 +144,10 @@ describe("Linux native accessibility", () => {
     assert.equal(writes, 0);
     await language("en");
     await navigate("/");
-    await click($("button[aria-label='Close session']"));
-    await $("button[aria-label='Open virtual:echo']").waitForEnabled();
+    const originalTab = await $(
+      ".workbench-tablist [role=tab][aria-selected=true]",
+    ).getAttribute("id");
+    assert.ok(originalTab);
     const tcp = devices.value.devices.filter(
       (device) =>
         device.driver === "swb.builtin.tcp" &&
@@ -153,6 +155,12 @@ describe("Linux native accessibility", () => {
     );
     assert.equal(tcp.length, 1);
     const chart = await chartSpeech(tcp[0].deviceId, drive);
+    await click($("[role=tab][id=" + JSON.stringify(originalTab) + "]"));
+    assert.equal(await draft().getValue(), original);
+    assert.equal(
+      (await virtualEchoRawProbe()).session.sessionEpoch,
+      session.sessionEpoch,
+    );
     writeFileSync(
       join(process.env.STARTER_E2E_ATSPI_DIR, "atspi-focus.json"),
       JSON.stringify(

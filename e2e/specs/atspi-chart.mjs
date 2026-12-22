@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { $, browser } from "@wdio/globals";
+import { fieldDraftPrompt } from "../chart-draft-locators.ts";
 import { withFileTransferPeer } from "../file-transfer-peer.mjs";
 import { deviceRawProbe, rawRxBytes } from "../global-send.mjs";
 import { codecLocators } from "../script-codec-scenario.ts";
@@ -53,8 +54,88 @@ async function waitForSamples(count) {
   ).waitForDisplayed();
 }
 
+// 在同一个 WebKitGTK 窗口内隔离浏览器属性事件。此处不读取工作台会话数据。
+async function compareSliderEvents() {
+  const log = process.env.SWB_E2E_ORCA_LOG;
+  const steps = [
+    "value",
+    "default",
+    "text",
+    "value text",
+    "text value default",
+    "value text default",
+    "text value",
+    "text value default",
+  ];
+  for (const native of [true, false]) {
+    await browser.execute((native) => {
+      const probe = document.createElement(native ? "input" : "div");
+      probe.id = "swb-slider-probe";
+      probe.setAttribute("aria-label", "Probe slider");
+      if (native) {
+        probe.type = "range";
+        probe.min = "0";
+        probe.max = "10";
+        probe.value = "0";
+        probe.defaultValue = "0";
+      } else {
+        probe.tabIndex = 0;
+        probe.setAttribute("role", "slider");
+        probe.setAttribute("aria-valuemin", "0");
+        probe.setAttribute("aria-valuemax", "10");
+        probe.setAttribute("aria-valuenow", "0");
+        probe.textContent = "Probe";
+      }
+      probe.setAttribute("aria-valuetext", "Probe 0");
+      probe.style.cssText =
+        "position:fixed;inset:8px auto auto 8px;z-index:9999;width:150px;";
+      document.body.append(probe);
+      probe.focus();
+    }, native);
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 900));
+      for (const [i, step] of steps.entries()) {
+        if (!native && step === "default") continue;
+        const offset = statSync(log).size;
+        const focus = await browser.execute(
+          (step, v) => {
+            const probe = document.getElementById("swb-slider-probe");
+            for (const prop of step.split(" ")) {
+              if (prop === "value") {
+                if (probe instanceof HTMLInputElement) probe.value = v;
+                else probe.setAttribute("aria-valuenow", v);
+              } else if (prop === "default") {
+                if (probe instanceof HTMLInputElement) probe.defaultValue = v;
+              } else probe.setAttribute("aria-valuetext", "Probe " + v);
+            }
+            return document.activeElement === probe;
+          },
+          step,
+          String(i + 1),
+        );
+        await new Promise((resolve) => setTimeout(resolve, 650));
+        const events = readFileSync(log)
+          .subarray(offset)
+          .toString()
+          .split("\n")
+          .filter((line) => /SPEECH OUTPUT:|accessible-value/.test(line))
+          .map((line) => line.slice(0, 160));
+        console.log(
+          "SWB_SLIDER",
+          JSON.stringify({ native, step, focus, events }),
+        );
+      }
+    } finally {
+      await browser.execute(() =>
+        document.getElementById("swb-slider-probe").remove(),
+      );
+    }
+  }
+}
+
 export function chartSpeech(deviceId, drive) {
   return withFileTransferPeer(async (peer) => {
+    await compareSliderEvents();
     await connectTcp(peer.port);
     await peer.connected();
     const { read } = await deviceRawProbe(deviceId);
@@ -120,6 +201,10 @@ export function chartSpeech(deviceId, drive) {
     ).length;
     assert.equal(writes, 0);
     assert.equal(peer.received(), 0);
+    await click($(dialog).$("button[data-slot='dialog-close']"));
+    await click(byText("button", "Discard and continue", fieldDraftPrompt));
+    await $(dialog).waitForExist({ reverse: true });
+    await click($("button[aria-label='Close session']"));
     return {
       moves,
       whileReceiving: quiet.utterances,
