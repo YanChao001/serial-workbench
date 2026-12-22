@@ -29,6 +29,40 @@ export type BrowserViewOpen = BrowserViewRequest & {
   forgetFeed?: () => void;
 };
 
+// 仅随包图表 0.1.3 需要父页触发 ResizeObserver。新版自行处理像素比变化。
+function watchChartScale(frame: HTMLIFrameElement, signal: AbortSignal) {
+  let scale = devicePixelRatio;
+  let timer: number | undefined;
+  let layoutFrame = 0;
+  function restoreWidth() {
+    cancelAnimationFrame(layoutFrame);
+    frame.style.maxWidth = "";
+  }
+  function check() {
+    if (scale === devicePixelRatio) return;
+    restoreWidth();
+    layoutFrame = requestAnimationFrame(() => {
+      if (frame.clientWidth < 2) return;
+      scale = devicePixelRatio;
+      frame.style.maxWidth = `${frame.clientWidth - 1}px`;
+      layoutFrame = requestAnimationFrame(restoreWidth);
+    });
+  }
+  function pause() {
+    clearInterval(timer);
+    restoreWidth();
+  }
+  function refresh() {
+    pause();
+    if (document.hidden) return;
+    check();
+    timer = window.setInterval(check, 1000);
+  }
+  document.addEventListener("visibilitychange", refresh, { signal });
+  signal.addEventListener("abort", pause, { once: true });
+  refresh();
+}
+
 export function BrowserPluginView({
   connection,
   view,
@@ -271,6 +305,11 @@ export function BrowserPluginView({
       );
       frame.src = url.href;
       container.append(frame);
+      if (
+        view.packageId === "swb.builtin.chart" &&
+        prepared.version === "0.1.3"
+      )
+        watchChartScale(frame, signal);
     })().catch(fail);
 
     return () => owner.abort();

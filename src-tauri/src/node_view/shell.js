@@ -16,6 +16,29 @@ let initialLoad = true;
 let localeUpdates = false;
 let snapshotSent = false;
 
+// 随包图表 0.1.3 只监听画布尺寸。借用可见时的拉取，在跨屏后触发一次布局往返。
+const legacyChart = document.body.hasAttribute("data-chart-scale");
+let scale = legacyChart ? devicePixelRatio : 0;
+let layoutFrame;
+let lastScaleCheck = -Infinity;
+function restoreWidth() {
+  cancelAnimationFrame(layoutFrame);
+  frame.style.maxWidth = "";
+}
+function checkChartScale() {
+  const now = performance.now();
+  if (now - lastScaleCheck < 1000) return;
+  lastScaleCheck = now;
+  if (scale === devicePixelRatio) return;
+  restoreWidth();
+  layoutFrame = requestAnimationFrame(() => {
+    if (document.hidden || retired || frame.clientWidth < 2) return;
+    scale = devicePixelRatio;
+    frame.style.maxWidth = `${frame.clientWidth - 1}px`;
+    layoutFrame = requestAnimationFrame(restoreWidth);
+  });
+}
+
 globalThis.swbViewSetLocale = (value) => {
   if (value !== "en" && value !== "zh-CN") return;
   locale = value;
@@ -37,6 +60,7 @@ function retire(code) {
   if (retired) return;
   retired = true;
   retirementCode = code;
+  if (legacyChart) restoreWidth();
   clearTimeout(timer);
   clearTimeout(watchdog);
   script?.remove();
@@ -52,6 +76,7 @@ function retire(code) {
 function pull() {
   if (retired || !port || script || awaiting !== undefined || document.hidden)
     return;
+  if (legacyChart) checkChartScale();
   // 短暂隐藏后立即恢复拉取，撤掉上次空响应留下的轮询。
   clearTimeout(timer);
   script = document.createElement("script");
@@ -144,11 +169,18 @@ frame.addEventListener("load", () => {
   else if (!initialLoad) retire("FRAME_CHANGED");
   initialLoad = false;
 });
-document.addEventListener("visibilitychange", pull);
+document.addEventListener("visibilitychange", () => {
+  if (legacyChart) {
+    lastScaleCheck = -Infinity;
+    if (document.hidden) restoreWidth();
+  }
+  pull();
+});
 window.addEventListener(
   "pagehide",
   () => {
     retired = true;
+    if (legacyChart) restoreWidth();
     clearTimeout(timer);
     clearTimeout(watchdog);
     port?.close();
