@@ -49,7 +49,8 @@ type UpdateNotesFixture = {
   failSnapshotReads: number;
   checkCalls: number;
   holdCheck?: boolean;
-  missCheckFailure?: boolean;
+  missCheckFailure?: true | "all";
+  releaseInitialSnapshot?: () => void;
   finishCheck?: () => void;
   finishSettingsSave?: (ok: boolean) => void;
   installCalls: number;
@@ -127,6 +128,7 @@ async function seedUpdateFixture(
     activeSession = false,
     activeTasks = 0,
     coldStart,
+    holdInitialSnapshot = false,
     recovery = { active: false, reason: null, pending: false, archiveId: null },
   }: {
     body: string | null;
@@ -136,6 +138,7 @@ async function seedUpdateFixture(
     activeSession?: boolean;
     activeTasks?: number;
     coldStart?: "fresh" | "opted-in";
+    holdInitialSnapshot?: boolean;
     recovery?: RecoveryStatus;
   },
 ) {
@@ -311,6 +314,7 @@ async function seedUpdateFixture(
       settingsEffects,
       saveOperation,
       updateSnapshot,
+      holdInitialSnapshot,
       coldStart,
       recoveryStatus,
       appVersion,
@@ -330,6 +334,7 @@ async function seedUpdateFixture(
       let nextSubscription = 1;
       const callbacks = new Map<number, (value: unknown) => void>();
       const initialUpdate = updateSnapshot.status;
+      let firstReads: Promise<void> | undefined;
       let nextCallback = 1;
       const fixture: UpdateNotesFixture = {
         openedUrls: [],
@@ -587,6 +592,16 @@ async function seedUpdateFixture(
                 return [];
               case "get_update_snapshot":
                 fixture.updateSnapshotReads++;
+                // 窗口订阅与设置页挂载都会读取。让两次请求都保留启动时的旧结果。
+                if (holdInitialSnapshot && fixture.checkCalls === 0) {
+                  const initial = updateSnapshot;
+                  firstReads ??= new Promise<void>((resolve) => {
+                    fixture.releaseInitialSnapshot = resolve;
+                  });
+                  await firstReads;
+                  delete fixture.releaseInitialSnapshot;
+                  return initial;
+                }
                 if (fixture.failSnapshotReads > 0) {
                   fixture.failSnapshotReads--;
                   throw new Error("Snapshot unavailable");
@@ -612,7 +627,8 @@ async function seedUpdateFixture(
                     downloaded: null,
                     total: null,
                   };
-                  emit("app://update-progress", updateSnapshot);
+                  if (fixture.missCheckFailure !== "all")
+                    emit("app://update-progress", updateSnapshot);
                   if (fixture.checkCalls === 1) {
                     const error = {
                       code: "UPDATE_CHECK_TIMEOUT",
@@ -747,6 +763,7 @@ async function seedUpdateFixture(
         revealTarget: { pageId: "settings" },
       } as Record<string, unknown>,
       updateSnapshot: snapshot,
+      holdInitialSnapshot,
       coldStart,
       recoveryStatus: recovery,
       appVersion: status.currentVersion,
@@ -1164,6 +1181,60 @@ for (const fixture of [
     ).toEqual([]);
   });
 }
+
+test("a delayed startup snapshot cannot replace a failed check or restore installation", async ({
+  page,
+}) => {
+  await seedUpdateFixture(page, {
+    body: "Old release",
+    holdInitialSnapshot: true,
+  });
+  await page.goto("./#/settings?section=updates");
+  await expectNativeFixtureReady(page);
+  const updates = page.locator("#settings-updates");
+  const actions = updates.getByTestId("updates-actions");
+  const status = updates.getByRole("status");
+  const install = actions.getByRole("button", { name: en["updates.install"] });
+  await expect
+    .poll(() =>
+      page.evaluate(() => !!window.updateNotesFixture.releaseInitialSnapshot),
+    )
+    .toBe(true);
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.updateNotesFixture.updateSnapshotReads),
+    )
+    .toBeGreaterThanOrEqual(2);
+  await expect(install).toHaveCount(0);
+  await page.evaluate(() => {
+    window.updateNotesFixture.missCheckFailure = "all";
+  });
+  await actions
+    .getByRole("button", { name: en["updates.check"], exact: true })
+    .press("Enter");
+  await expect(status).toHaveText(en["updates.checkTimeout"]);
+  await page.evaluate(() =>
+    window.updateNotesFixture.releaseInitialSnapshot?.(),
+  );
+  await expect
+    .poll(() =>
+      page.evaluate(() => !!window.updateNotesFixture.releaseInitialSnapshot),
+    )
+    .toBe(false);
+  await expect(install).toHaveCount(0);
+  await expect(status).toHaveText(en["updates.checkTimeout"]);
+  await actions
+    .getByRole("button", { name: en["common.retry"] })
+    .press("Enter");
+  await expect(status).toHaveText(en["updates.latest"]);
+  expect(
+    await page.evaluate(() => {
+      const { checkCalls, installCalls, relaunchCalls } =
+        window.updateNotesFixture;
+      return [checkCalls, installCalls, relaunchCalls];
+    }),
+  ).toEqual([2, 0, 0]);
+});
 
 test("failed checks recover without repeating the network call or restoring stale install actions", async ({
   page,
