@@ -58,6 +58,73 @@ function setup() {
 }
 
 describe("multi-window updater state", () => {
+  it("restores missed operations on return without reusing approval or initiating a command", async () => {
+    const { store, backend } = setup();
+    backend.snapshot
+      .mockResolvedValueOnce(progress(1, "checked", { status: status() }))
+      .mockResolvedValueOnce(
+        progress(2, "failed", {
+          error: {
+            code: "UPDATE_CHECK_TIMEOUT",
+            message: "timeout",
+            retryable: true,
+          },
+        }),
+      )
+      .mockRejectedValueOnce(new Error("unavailable"))
+      .mockResolvedValueOnce(progress(1, "checked", { status: status() }))
+      .mockResolvedValueOnce(progress(3, "installed"));
+    await store.restoreUpdateStatus();
+    expect(store.getSnapshot()).toMatchObject({
+      phase: "ready",
+      operationId: 1,
+    });
+    await store.restoreUpdateStatus();
+    const failed = store.getSnapshot();
+    expect(failed).toMatchObject({
+      phase: "error",
+      operationId: 2,
+      status: null,
+    });
+    await store.restoreUpdateStatus();
+    await store.restoreUpdateStatus();
+    expect(store.getSnapshot()).toBe(failed);
+    await store.restoreUpdateStatus();
+    await store.restoreUpdateStatus();
+    expect(store.getSnapshot()).toMatchObject({
+      phase: "installed",
+      operationId: 3,
+    });
+    expect(backend.snapshot).toHaveBeenCalledTimes(5);
+    expect(backend.check).not.toHaveBeenCalled();
+    expect(backend.install).not.toHaveBeenCalled();
+  });
+
+  it("drops a returning window's snapshot once a manual check has started", async () => {
+    const { store, backend } = setup();
+    const stale = deferred<UpdateProgress>();
+    const check = deferred<UpdateStatus>();
+    backend.snapshot.mockReturnValueOnce(stale.promise);
+    backend.check.mockReturnValueOnce(check.promise);
+    const restoring = store.restoreUpdateStatus();
+    const checking = store.checkUpdates();
+    await store.restoreUpdateStatus();
+    expect(backend.snapshot).toHaveBeenCalledOnce();
+    stale.resolve(progress(1, "checked", { status: status() }));
+    await restoring;
+    expect(store.getSnapshot()).toMatchObject({
+      phase: "checking",
+      status: null,
+    });
+    check.resolve(status(2, false));
+    await checking;
+    expect(store.getSnapshot()).toMatchObject({
+      phase: "ready",
+      operationId: 2,
+      status: { available: false },
+    });
+  });
+
   it("refreshes an unanswered check before any broadcast and ignores the delayed reply", async () => {
     const env = setup();
     const check = deferred<UpdateStatus>();

@@ -29,6 +29,7 @@ import {
   checkUpdates,
   installUpdate,
   refreshUpdateStatus,
+  restoreUpdateStatus,
 } from "@/lib/updates-store";
 import { isTauri, relaunchApp, type UpdateStatus } from "@/lib/tauri";
 import { repositoryLink } from "@/config/repository";
@@ -85,6 +86,19 @@ export function UpdateSettings() {
       mounted.current = false;
     };
   }, []);
+  useEffect(() => {
+    if (!native) return;
+    const restore = () => {
+      if (!document.hidden) void restoreUpdateStatus();
+    };
+    restore();
+    window.addEventListener("focus", restore);
+    document.addEventListener("visibilitychange", restore);
+    return () => {
+      window.removeEventListener("focus", restore);
+      document.removeEventListener("visibilitychange", restore);
+    };
+  }, [native]);
   const busy = ["checking", "downloading", "installing"].includes(phase);
   const canRefresh = native && busy;
   const [refreshFailed, setRefreshFailed] = useState<typeof snapshot | null>(

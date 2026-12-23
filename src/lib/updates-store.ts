@@ -183,6 +183,12 @@ export function createUpdatesStore(backend: Backend) {
       accept(latest);
   }
 
+  // 返回更新页时可能已漏收另一窗口的整次操作。仅恢复更新的编号，运行中由用户手动刷新。
+  async function restoreUpdateStatus() {
+    if (running(state.phase) || state.phase === "installed") return;
+    await recoverOperation(state.operationId, latestCommand);
+  }
+
   async function installUpdate(operationId: number) {
     if (
       operationId !== state.operationId ||
@@ -263,6 +269,7 @@ export function createUpdatesStore(backend: Backend) {
     checkUpdates,
     installUpdate,
     refreshUpdateStatus,
+    restoreUpdateStatus,
     attachUpdateEvents,
   };
 }
@@ -276,6 +283,7 @@ const store = createUpdatesStore({
 export const checkUpdates = store.checkUpdates;
 export const installUpdate = store.installUpdate;
 export const refreshUpdateStatus = store.refreshUpdateStatus;
+export const restoreUpdateStatus = store.restoreUpdateStatus;
 export const attachUpdateEvents = store.attachUpdateEvents;
 export const getUpdatesSnapshot = store.getSnapshot;
 export function useUpdates() {
