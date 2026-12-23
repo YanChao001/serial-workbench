@@ -149,6 +149,28 @@ impl LifecycleState {
             .unwrap_or(true)
     }
 
+    fn participants(
+        &self,
+        action: LifecycleAction,
+        only: Option<&str>,
+        open: impl Iterator<Item = String>,
+    ) -> NativeResult<Vec<String>> {
+        // 首次编辑的状态上报可能迟到或失败。整套应用离开前由每个工作台自行确认。
+        if action != LifecycleAction::Close {
+            return Ok(open
+                .filter(|label| matches!(label.as_str(), "main" | "secondary"))
+                .collect());
+        }
+        Ok(self
+            .dirty
+            .lock()
+            .map_err(|_| NativeError::new(ErrorCode::Internal, "Lifecycle state unavailable"))?
+            .iter()
+            .filter(|(label, names)| !names.is_empty() && only.is_none_or(|only| *label == only))
+            .map(|(label, _)| label.clone())
+            .collect())
+    }
+
     fn cancel(&self, id: u32) {
         cancel_pending(&self.pending, id);
     }
@@ -321,25 +343,7 @@ pub async fn authorize(
         operation: state.begin(action)?,
         requested: false,
     };
-    let mut windows: Vec<String> = state
-        .dirty
-        .lock()
-        .map_err(|_| NativeError::new(ErrorCode::Internal, "Lifecycle state unavailable"))?
-        .iter()
-        .filter(|(label, names)| !names.is_empty() && only.is_none_or(|only| *label == only))
-        .map(|(label, _)| label.clone())
-        .collect();
-    // 安装器运行前冻结全部应用窗口，包含当前没有脏稿的窗口。
-    if action == LifecycleAction::InstallUpdate
-        || (!windows.is_empty()
-            && matches!(action, LifecycleAction::Quit | LifecycleAction::Restart))
-    {
-        windows = app
-            .webview_windows()
-            .into_keys()
-            .filter(|label| matches!(label.as_str(), "main" | "secondary"))
-            .collect();
-    }
+    let windows = state.participants(action, only, app.webview_windows().into_keys())?;
     if windows.is_empty() {
         return Ok(authorization);
     }
@@ -516,6 +520,66 @@ mod tests {
         assert!(!state.is_dirty(None));
         assert_eq!(rx.try_recv(), Ok(false));
     }
+    #[test]
+    fn app_actions_wait_for_an_unreported_edit_in_a_second_window() {
+        for action in [
+            LifecycleAction::Restart,
+            LifecycleAction::Quit,
+            LifecycleAction::InstallUpdate,
+        ] {
+            let state = LifecycleState::default();
+            let operation = state.begin(action).unwrap();
+            let open = ["main", "auxiliary", "secondary"]
+                .into_iter()
+                .map(String::from);
+            let windows = state.participants(action, None, open).unwrap();
+            assert_eq!(windows, ["main", "secondary"]);
+            assert!(!state.is_dirty(None));
+            let participants: HashSet<_> = windows.into_iter().collect();
+            let (tx, mut rx) = oneshot::channel();
+            *state.pending.lock().unwrap() = Some(Pending {
+                id: operation.id,
+                waiting: participants.clone(),
+                participants,
+                result: tx,
+            });
+            state.respond("main", operation.id, true).unwrap();
+            assert_eq!(rx.try_recv(), Err(oneshot::error::TryRecvError::Empty));
+            state.respond("secondary", operation.id, false).unwrap();
+            assert_eq!(rx.try_recv(), Ok(false));
+            assert!(!state.approved_exit.load(Ordering::Acquire));
+        }
+    }
+
+    #[test]
+    fn closing_one_window_does_not_include_another_windows_drafts() {
+        let state = LifecycleState::default();
+        let open = || ["main", "secondary"].into_iter().map(String::from);
+        state
+            .dirty
+            .lock()
+            .unwrap()
+            .insert("secondary".into(), vec!["unsaved".into()]);
+        assert!(
+            state
+                .participants(LifecycleAction::Close, Some("main"), open())
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(
+            state
+                .participants(LifecycleAction::Close, Some("secondary"), open())
+                .unwrap(),
+            ["secondary"]
+        );
+        assert!(
+            state
+                .participants(LifecycleAction::Restart, None, std::iter::empty())
+                .unwrap()
+                .is_empty()
+        );
+    }
+
     #[test]
     fn final_approval_preserves_new_work_in_an_already_confirmed_window() {
         for still_dirty in [true, false] {

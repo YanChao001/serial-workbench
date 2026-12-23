@@ -301,7 +301,11 @@ export type WorkbenchFixture = {
   releaseReopen?: () => void;
   connectRequests: { deviceId: string; params: unknown }[];
   windowWorkNames: string[];
-  requestQuit: (id: number) => void;
+  requestLifecycle: (
+    id: number,
+    action: "quit" | "restart",
+    windows?: string[],
+  ) => void;
   lifecycleReplies: { id: number; approved: boolean }[];
   mediaQueue: FixtureMediaResource[];
   mediaResources: Record<string, FixtureMediaResource>;
@@ -1953,12 +1957,12 @@ export async function seedWorkbenchFixture(
       connectRequests: [],
       windowWorkNames: [],
       lifecycleReplies: [],
-      requestQuit(id) {
+      requestLifecycle(id, action, windows = ["main"]) {
         for (const listener of lifecycleListeners)
           callbacks.get(listener)?.({
             event: "app://lifecycle-request",
             id: listener,
-            payload: { id, action: "quit", windows: ["main"] },
+            payload: { id, action, windows },
           });
       },
       mediaQueue: [],
