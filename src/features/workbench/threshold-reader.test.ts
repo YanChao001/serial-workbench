@@ -5,6 +5,8 @@ import {
   type Target,
 } from "@serial-workbench/contracts";
 import type { Operation } from "@serial-workbench/contracts";
+import * as reader from "@/lib/host-reader";
+import * as audio from "./alarm-tone";
 import * as cursor from "@/lib/host-stream-cursor";
 import * as notices from "@/lib/notifications";
 import * as tauri from "@/lib/tauri";
@@ -277,11 +279,11 @@ function monitorFixture(...pages: (DerivedReadResult | undefined)[]) {
   const tray = vi
     .spyOn(tauri, "presentBackgroundRuleAlert")
     .mockResolvedValue("submitted");
-  const start = () =>
+  const start = (sound = false) =>
     startThresholdTask(access, {
       rule: { field: "voltage", high: 10, hysteresis: 2, consecutive: 2 },
       definition: "{}",
-      sound: false,
+      sound,
       tray: true,
       backgroundEnabled: () => true,
       label: (e, alarm) =>
@@ -368,6 +370,115 @@ it("sends one stop to a late admission and preserves its terminal state when the
   }
   expect(f.unwatch).toHaveBeenCalledTimes(1);
 });
+
+it.each([
+  ["source_changed", "2", true],
+  ["source_changed", "3", false],
+  ["cancelled", "2", false],
+] as const)(
+  "checks the final alarm batch against %s at %s",
+  async (outcome, lastPosition, shouldAlert) => {
+    vi.useFakeTimers();
+    const recovery = page("2");
+    recovery.samples[0]!.value = { ...value, active: false, value: 7 };
+    const f = monitorFixture({ ...page(), hasMore: true }, recovery);
+    const resultRef = {
+      hostId: target.hostId,
+      kind: "plugin_result" as const,
+      id: operationId,
+      revision: "1",
+    };
+    f.refresh.mockResolvedValueOnce({
+      ...f.active,
+      revision: "2",
+      ...(outcome === "cancelled"
+        ? { state: "cancelled" as const }
+        : {
+            state: "succeeded" as const,
+            result: { kind: "reference" as const, value: { resultRef } },
+          }),
+    });
+    vi.spyOn(reader, "readVerifiedFile").mockResolvedValue(
+      new TextEncoder().encode(JSON.stringify({ outcome, lastPosition })),
+    );
+    const play = vi.fn<(ended?: () => void) => void>();
+    const close = vi.fn();
+    vi.spyOn(audio, "createAlarmTone").mockReturnValue({
+      play,
+      close,
+      preview: vi.fn(),
+    });
+    const task = f.start(true);
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      expect(task.snapshot()).toMatchObject({
+        phase: outcome === "cancelled" ? "stopped" : outcome,
+        gap: lastPosition === "3",
+      });
+      expect(task.snapshot().events.map((e) => e.position)).toEqual(["2", "1"]);
+      if (shouldAlert) {
+        expect(play).toHaveBeenCalledExactlyOnceWith(close);
+        expect(close).not.toHaveBeenCalled();
+        play.mock.calls[0]![0]!();
+        expect(close).toHaveBeenCalledOnce();
+        expect(f.tray).toHaveBeenCalledExactlyOnceWith(
+          "7 after 10.5",
+          expect.any(String),
+        );
+        expect(
+          task.takeActivation(f.tray.mock.calls[0]![1]!)?.monitorPosition,
+        ).toBe("1");
+      } else {
+        expect(play).not.toHaveBeenCalled();
+        expect(close).toHaveBeenCalledOnce();
+        expect(f.tray).not.toHaveBeenCalled();
+        expect(f.toast).not.toHaveBeenCalled();
+      }
+    } finally {
+      task.dispose();
+    }
+  },
+);
+
+it.each([false, true])(
+  "ignores cleared alert receipts and preserves mute=%s on retry",
+  async (muted) => {
+    vi.useFakeTimers();
+    const f = monitorFixture(page(), page("3"), page("2"));
+    let release!: (result: tauri.BackgroundAlertResult) => void;
+    f.tray.mockReturnValueOnce(
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+    );
+    const task = f.start();
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      expect(task.snapshot().trayResult).toBe("requesting");
+      const old = task.takeActivation(f.tray.mock.calls[0]![1]!);
+      if (muted) task.mute();
+      await vi.advanceTimersByTimeAsync(250);
+      expect(task.snapshot()).toMatchObject({
+        phase: "interrupted",
+        events: [],
+        trayResult: undefined,
+      });
+      expect(old?.current()).toBe(false);
+      task.retry();
+      await vi.advanceTimersByTimeAsync(0);
+      const expected = muted ? undefined : "submitted";
+      expect(task.snapshot().trayResult).toBe(expected);
+      release("permissionRequired");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(task.snapshot().trayResult).toBe(expected);
+      expect(task.snapshot().events[0]?.position).toBe("2");
+      expect(f.tray).toHaveBeenCalledTimes(muted ? 1 : 2);
+      expect(f.invoke).toHaveBeenCalledTimes(1);
+    } finally {
+      task.dispose();
+    }
+  },
+);
 
 it("combines a transient alarm and recovery across both pages of one poll", async () => {
   vi.useFakeTimers();

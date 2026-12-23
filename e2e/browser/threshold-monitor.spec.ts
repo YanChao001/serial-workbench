@@ -6,6 +6,7 @@ import { builtinAutomation, referenceAutomation } from "./json-fixtures";
 import { session } from "../../src/features/workbench/test-fixtures";
 import { en } from "../../src/i18n/en";
 import { meterDefinition, meterWorkspace } from "./meter-workspace.fixture";
+import { mockNotifications } from "./notifications.fixture";
 import {
   seedWorkbenchFixture,
   waitForAutomationCancellation,
@@ -65,9 +66,7 @@ async function openPanel(page: Page) {
   return page.getByRole("dialog", { name: "Rule triggers", exact: true });
 }
 
-test("keeps the continuous monitor reading alarms and recoveries off-page until Host confirms cancellation", async ({
-  page,
-}, info) => {
+async function startMonitor(page: Page) {
   const action = referenceAutomation.contributes.actions.find(
     (entry) => entry.actionId === monitor,
   );
@@ -155,6 +154,81 @@ test("keeps the continuous monitor reading alarms and recoveries off-page until 
     hysteresis: 3,
     consecutive: 2,
   });
+  return { dialog, calls, lastCursor };
+}
+
+test("tests notification permission on demand without restarting the monitor or replaying the alarm", async ({
+  page,
+}, info) => {
+  const probe = await mockNotifications(page, "delayed");
+  const { dialog, calls } = await startMonitor(page);
+  await page.evaluate((sample) => {
+    window.workbenchFixture.backgroundRuleAlertResult = "permissionRequired";
+    window.workbenchFixture.monitorSamples = [sample];
+  }, transition(true));
+  const check = dialog.getByRole("button", {
+    name: en["desktop.testNotification"],
+    exact: true,
+  });
+  const alarm = dialog.getByRole("listitem").filter({ hasText: "RX [2, 4)" });
+  const operation = dialog.getByText("fixture-monitor", { exact: true });
+  await expect(operation).toBeVisible();
+  await expect(alarm).toContainText("Alarm · current 12");
+  await expect(dialog).toContainText(
+    en["ruleTrigger.backgroundAlert.permissionRequired"],
+  );
+  await expect(check).toBeEnabled();
+  expect(await probe()).toEqual({ requests: 0, sent: [] });
+  await check.scrollIntoViewIfNeeded();
+  expect(
+    await dialog.evaluate(
+      (element) => element.scrollWidth <= element.clientWidth + 1,
+    ),
+  ).toBe(true);
+  await dialog.screenshot({ path: info.outputPath("monitor-permission.png") });
+  await check.press("Enter");
+  await expect.poll(probe).toEqual({ requests: 1, sent: [] });
+  await expect(
+    dialog.getByRole("button", { name: en["desktop.notificationPending"] }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("grant-test-notification")),
+  );
+  await openPanel(page);
+  await expect(check).toBeEnabled();
+  expect(await probe()).toEqual({ requests: 1, sent: [] });
+  await check.press("Space");
+  await expect.poll(probe).toEqual({
+    requests: 1,
+    sent: [
+      {
+        title: en["shell.title"],
+        body: en["desktop.testNotificationBody"],
+        sound: "Default",
+      },
+    ],
+  });
+  await expect(check).toBeFocused();
+  await expect(operation).toBeVisible();
+  await expect(alarm).toContainText("Alarm · current 12");
+  await expect(
+    dialog.getByRole("button", { name: "Stop monitoring" }),
+  ).toBeEnabled();
+  expect(await calls()).toHaveLength(1);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.backgroundRuleAlerts),
+  ).toEqual(["Virtual serial Alarm · current 12"]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("keeps the continuous monitor reading alarms and recoveries off-page until Host confirms cancellation", async ({
+  page,
+}, info) => {
+  const { dialog, calls, lastCursor } = await startMonitor(page);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   const original = page.getByRole("tab", {

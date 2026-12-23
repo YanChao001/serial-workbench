@@ -131,6 +131,8 @@ export function startThresholdTask(
   // 标识随报警记录淘汰。点击可以早于系统回执，消费后保留有效性供窗口恢复时复核。
   const activations = new WeakMap<ThresholdEvent, string | null>();
   let latestNotice = 0;
+  let pendingNotice: string | undefined;
+  let closeOnToneEnd = false;
   let operation: Operation | undefined;
   let after = "0";
   let stopRequested = false;
@@ -140,6 +142,7 @@ export function startThresholdTask(
   function revoke() {
     if (revoked || signal.aborted) return;
     revoked = true;
+    mute();
     clear();
     update({ gap: true, revoked: true });
   }
@@ -148,9 +151,9 @@ export function startThresholdTask(
     tone = undefined;
     update({ muted: true });
   }
-  function announce(events: ThresholdEvent[]) {
+  function announce(events: ThresholdEvent[], final = false) {
     const latest = events[0];
-    if (!latest || stopRequested) return;
+    if (!latest || stopRequested || revoked || signal.aborted) return;
     const raised = events.find((event) => event.active);
     const message = options.label(latest, latest.active ? undefined : raised);
     notifyMessage(latest.active ? "warning" : "success", message, {
@@ -158,19 +161,27 @@ export function startThresholdTask(
     });
     if (!raised || snapshot.muted || performance.now() < latestNotice) return;
     latestNotice = performance.now() + 5000;
-    if (tone && !document.hidden) tone.play();
+    if (tone && !document.hidden) {
+      closeOnToneEnd = final;
+      tone.play(final ? tone.close : undefined);
+    }
     if (
       !options.tray ||
       !options.backgroundEnabled() ||
-      snapshot.trayResult === "requesting"
+      pendingNotice !== undefined
     )
       return;
     const id = crypto.randomUUID();
+    pendingNotice = id;
     activations.set(raised, id);
-    update({ trayResult: "requesting" });
+    // 新回执到达前保留正在进行的权限自检。
+    if (snapshot.trayResult !== "permissionRequired")
+      update({ trayResult: "requesting" });
     const settle = (trayResult: BackgroundAlertResult | "unavailable") => {
+      if (pendingNotice !== id) return;
+      pendingNotice = undefined;
       if (trayResult !== "submitted") activations.delete(raised);
-      if (!revoked) update({ trayResult });
+      update({ trayResult });
     };
     void presentBackgroundRuleAlert(message, id).then(settle, () =>
       settle("unavailable"),
@@ -184,12 +195,13 @@ export function startThresholdTask(
     listeners.clear();
   }
   function finish(phase: Phase, error?: unknown) {
-    tone?.close();
+    if (!closeOnToneEnd) tone?.close();
     update({ phase, error });
   }
   function clear() {
     dismissNotification(toastId);
-    mute();
+    pendingNotice = undefined;
+    latestNotice = 0;
     update({ events: [], trayResult: undefined });
   }
   async function cancel() {
@@ -291,9 +303,18 @@ export function startThresholdTask(
           : await readOutcome(access, operation, signal);
       // 已确认的终态不因末页被淘汰或撤权而丢失。
       try {
+        const previous = after;
         if (result?.lastPosition !== after)
           await drain(operation.operationId, true);
         if (result && result.lastPosition !== after) update({ gap: true });
+        else if (result?.phase === "source_changed" && previous !== after) {
+          // 最后一次轮询可能直接看到终态。只合并本次读到、仍可回看的变化。
+          const cutoff = BigInt(previous);
+          announce(
+            snapshot.events.filter((event) => BigInt(event.position) > cutoff),
+            true,
+          );
+        }
       } catch (error) {
         if (signal.aborted) return;
         if (
