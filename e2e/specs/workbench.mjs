@@ -271,6 +271,23 @@ async function selectVirtual() {
 }
 export async function openVirtual() {
   await selectVirtual();
+  await connectSelectedEcho();
+}
+
+export async function openIsolatedEcho() {
+  assert.equal(process.env.STARTER_E2E_VIRTUAL_ONLY, "1");
+  // 启动兜底可先显示窗口。等工作台拿到目录并选中 Echo，再核对授权下的设备。
+  await selectVirtual();
+  const devices = await hostQuery("device.list", "host");
+  assert.equal(devices.kind, "devices");
+  assert.ok(
+    !devices.value.devices.some((d) => d.fingerprint.transport === "serial"),
+  );
+  await connectSelectedEcho();
+  return devices.value.devices;
+}
+
+async function connectSelectedEcho() {
   await clickRenderedButton("button[aria-label='Open virtual:echo']");
   await $("button[aria-label='Close session']").waitForEnabled();
 }

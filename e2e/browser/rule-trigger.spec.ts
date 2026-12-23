@@ -1265,6 +1265,7 @@ for (const scenario of [
       await expect(peer).toHaveAttribute("aria-selected", "true");
       await expect(draft).toHaveValue(expectedDraft);
       if (scenario === "late-edit") await expect(draft).toBeFocused();
+      if (scenario === "restore-failed") await expect(peer).toBeFocused();
       await activate();
       expect(await focusCount()).toBe(1);
       if (scenario === "late-epoch") {
