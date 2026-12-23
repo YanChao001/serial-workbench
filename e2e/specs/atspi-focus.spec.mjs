@@ -41,7 +41,8 @@ async function drive(key, name, message = name) {
   );
   const control = JSON.parse(stdout);
   assert.equal(control.name, name);
-  if (key !== "observe") assert.ok(control.speech.includes(message));
+  if (key === "alt+Tab") assert.equal(control.window, message);
+  else if (key !== "observe") assert.ok(control.speech.includes(message));
   return control;
 }
 
@@ -63,12 +64,16 @@ async function checkError(search, regex, invalid) {
   }
   await click(query);
   const error = await drive("bracketleft", search, invalid);
-  assert.equal(await query.getValue(), "[");
-  assert.equal(await query.getAttribute("aria-invalid"), "true");
-  assert.equal(
-    await $(".workbench-stream-search [role='status']").getText(),
-    invalid,
+  // 读屏器可能先读到旧查询的迟到提示，等待本次异步查找与输入框一致。
+  await browser.waitUntil(
+    async () =>
+      (await query.getValue()) === "[" &&
+      (await query.getAttribute("aria-invalid")) === "true" &&
+      (await $(".workbench-stream-search [role='status']").getText()) ===
+        invalid,
+    { timeoutMsg: "Expected the current search and its syntax error to agree" },
   );
+  assert.ok(await query.isFocused());
   const button = await drive("Escape", search);
   assert.ok(
     ["push button", "toggle button"].includes(button.role),
@@ -138,10 +143,6 @@ describe("Linux native accessibility", () => {
     const current = await virtualEchoRawProbe();
     assert.equal(current.session.sessionId, session.sessionId);
     assert.equal(current.session.sessionEpoch, session.sessionEpoch);
-    const writes = (await read()).events.filter(
-      ({ kind }) => kind === "tx_intent" || kind === "tx",
-    ).length;
-    assert.equal(writes, 0);
     await language("en");
     await navigate("/");
     const originalTab = await $(
@@ -161,6 +162,10 @@ describe("Linux native accessibility", () => {
       (await virtualEchoRawProbe()).session.sessionEpoch,
       session.sessionEpoch,
     );
+    const writes = (await read()).events.filter(
+      ({ kind }) => kind === "tx_intent" || kind === "tx",
+    ).length;
+    assert.equal(writes, 0);
     writeFileSync(
       join(process.env.STARTER_E2E_ATSPI_DIR, "atspi-focus.json"),
       JSON.stringify(
@@ -177,6 +182,8 @@ describe("Linux native accessibility", () => {
         2,
       ),
     );
+    const repeated = chart.moves.filter((move) => move.readings !== 1);
+    assert.deepEqual(repeated, [], "Expected one spoken chart reading per key");
   });
 
   it(

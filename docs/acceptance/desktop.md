@@ -31,11 +31,13 @@
 
 **Orca 读屏。** [Linux x64 候选 `150f320a`](https://github.com/YanChao001/serial-workbench/actions/runs/51030367547) 在同一隔离桌面用 [Orca](../../e2e/linux-orca.sh) 核对了每次按键后生成的朗读文本。中英文均读出上述四个控件名称及草稿的发送格式。查找时启用正则，输入 `[` 后读出「表达式无效」，Esc 返回「查找字节」按钮，英文分别为 “Invalid expression” 和 “Search bytes”。切换语言后重开非空查询，先核对名称，再按退格清除旧错误，重新输入并复核新提示。收据保留 `speech`、`errors` 和 `zhErrors`。此环境下中文界面的部分系统角色仍为英文（如 combo box）。中文语音环境和实际听感另验。
 
-**实时图表游标。** [Linux x64 候选 `2b6aecfe`](https://github.com/YanChao001/serial-workbench/actions/runs/51098800005) 用[受控 TCP 对端](../../e2e/specs/atspi-chart.mjs)分批送入 41、53、71、82、95 五个字节（十进制）。Tab 聚焦第 3 帧，读出 71 V。收到第 4、5 帧时焦点和读数保持不变，Orca 无新公告。连续三轮按 Home、右、End、左，依次读出第 1、2、5、4 帧的 41、53、95、82 V。查 `atspi-focus.json` 的 `chart`，13 次操作各有一次读数，接收字节逐个一致，零写入。回到 Virtual Echo 后原草稿和会话代次不变。另验[字节定位和过期提示](./charts.md#实时字段图表viz-02)。
+**实时图表游标与双窗口。** [Linux x64 双窗口复验](https://github.com/YanChao001/serial-workbench/actions/runs/51262735698/job/158348465100)使用 [TCP 对端](../../e2e/specs/atspi-chart.mjs)和 Orca。查 `linux-virtual-desktop` 的 `atspi-focus.json`，候选 `ef8c6ba8` 在以下 14 次操作中每次只读出一个帧值。
 
-[一次回归](https://github.com/YanChao001/serial-workbench/actions/runs/51106597566/attempts/2)按 Home 后系统焦点仍在滑块，数值变为 0，Orca 只读窗口标题。[候选 `106e733a`](https://github.com/YanChao001/serial-workbench/actions/runs/51110438057) 和[候选 `e251d61c`](https://github.com/YanChao001/serial-workbench/actions/runs/51112246864) 的读屏用例均通过。若再遇漏读，保留按键前后焦点与窗口激活事件，和同帧重复朗读分开排查。
+1. 依次送入 41、53、71，Tab 聚焦第 3 帧，读出 71 V。再送入 82、95，仍在原帧，接收不插播。连续三轮按 Home、右、End、左，依次核对第 1、2、5、4 帧的 41、53、95、82 V。
+2. 在次窗口按 F4 聚焦设备选择框。送入 106，次窗口的 Raw 读者应收到该字节，`chart.background.utterances` 为零。Alt+Tab 回到原主窗口，核对 X11 窗口、AT-SPI 滑块焦点及保留的第 4 帧。切窗提示与手动选帧分开记录。
+3. 按一次 End，读出第 6 帧 106 V。核对六个字节、原会话代次、未发送草稿和零写入。另验[字节定位和过期提示](./charts.md#实时字段图表viz-02)。
 
-[候选 `e64b201a`](https://github.com/YanChao001/serial-workbench/actions/runs/51190124536/job/158106771522) 曾在按一次左方向键后连续收到两次 `accessible-value` 事件，Orca 两次读出同一个第 4 帧的 82 V。[双屏预检](https://github.com/YanChao001/serial-workbench/actions/runs/51194197394)中的独立 X11 回归通过，仍要求每次只读一次。复现时对齐单次按键的滑块属性变化、AT-SPI 事件与实际语音输出，区分重复提交和平台重复通知。
+滑块和「查看接收字节」按钮暂时失去窗口焦点时应保留当前帧。若用户已移焦则不能抢回。遇到[漏读](https://github.com/YanChao001/serial-workbench/actions/runs/51259013219/job/158336372752)或[重复朗读](https://github.com/YanChao001/serial-workbench/actions/runs/51190124536/job/158106771522)，对齐 `background.returned.focusTrace`、每次操作的属性变化、系统事件和实际语音。其他系统的读屏效果另验。
 
 **主次窗口往返。** 在标题栏、快捷操作或「设置 → 窗口与运行」选择「打开另一窗口」。首次打开次窗口，再从次窗口切回主窗口。已打开的窗口应直接复用，原页面、会话和未发送草稿保留。托盘分别提供主窗口和次窗口入口。用 `desktop-ui.spec.ts` 核对中英文键盘选择、仅调用一次、焦点返回及零发送，用 `fresh.spec.mjs` 核对往返时的窗口句柄、页面和设置同步。实际前台焦点及读屏公告仍按平台复验。
 
