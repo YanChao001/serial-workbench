@@ -49,7 +49,7 @@
 
 **安装预检。** 未签名候选 `b504a10d` 的[四目标安装材料](./acceptance/release.md#许可清单sec-06)与[八项参考测试](./acceptance/extensions.md#四类扩展验收auto-13)已复核。Debian 和两种 Mac 分断网、仅回环两组运行，Windows 只验证允许联网的 NSIS 暂存。下一步用同次构建的安装包、清单摘要和验收目录，在无 WebView2 的全新 Windows 上[断网安装并首次启动](./acceptance/release.md#windows-断网实装)。
 
-Debian [安装版配对](./acceptance/release.md#安装版配对)已验证断网安装、程序与构建清单一致、仅回环配对、录制回放和重连。macOS 的 DMG 副本和 Windows 的 NSIS 暂存目录已接入同一核对流程。获签名授权后执行完整预检，Windows 断网实装单独记录。
+Debian [安装版配对](./acceptance/release.md#安装版配对)已验证断网安装、三个程序与内置包清单、仅回环配对、录制回放和重连。获签名授权后，在两种 Mac 的 DMG 副本和 Windows 的 NSIS 暂存目录复验。Windows 另核对跨机包与原始 `components.json`，再单独记录断网实装。
 
 **跟进与按需项的下一步**
 

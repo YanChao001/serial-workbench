@@ -11,6 +11,7 @@ import {
   readInstalledPairing,
   verifyProgramManifest,
 } from "./installed-pairing.mjs";
+import { componentMetadata } from "./components-build.mjs";
 import { desktopNotices } from "./license-inventory.mjs";
 import { builtWorkbench } from "./installed-workbench.mjs";
 
@@ -40,7 +41,7 @@ function stage(t, target, layout, resourcePath, binPath, ext = "") {
   const components = installedPrograms(resources, target, layout);
   const manifest = join(root, "components.json");
   const built = {
-    target,
+    ...componentMetadata(target),
     version: pkg.version,
     components: components
       .map(({ path, sha256 }) => ({ path: basename(path), sha256 }))
@@ -123,6 +124,41 @@ for (const spec of [
         assert.throws(issue, /component digest/);
         writeFileSync(paths[i], name);
       }
+      issue();
+    },
+  );
+  test(
+    "bind platform, protocol and built-in package metadata on " + spec[0],
+    (t) => {
+      const { built, manifest, issue, read } = stage(t, ...spec);
+      const [first, ...rest] = built.bundledNodePackages;
+      const replacePackage = (fields) => ({
+        bundledNodePackages: [{ ...first, ...fields }, ...rest],
+      });
+      for (const change of [
+        { architecture: "other" },
+        { protocol: "wrong" },
+        { bundledNodePackages: undefined },
+        { bundledNodePackages: rest },
+        { bundledNodePackages: [rest[0], ...rest] },
+        replacePackage({ version: "other" }),
+        replacePackage({ archiveSha256: "a".repeat(64) }),
+        replacePackage({ hostComponent: "other" }),
+      ]) {
+        writeFileSync(manifest, JSON.stringify({ ...built, ...change }));
+        assert.throws(
+          issue,
+          /component architecture|component protocol|bundled package/,
+        );
+        assert.throws(
+          read,
+          /component architecture|component protocol|bundled package/,
+        );
+      }
+      writeFileSync(
+        manifest,
+        JSON.stringify({ ...built, bundledNodePackages: [...rest, first] }),
+      );
       issue();
     },
   );

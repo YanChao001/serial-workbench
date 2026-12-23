@@ -140,6 +140,8 @@ Host 未换代时，收据记录新旧桌面的进程号及 Host 发现代次。
 
 ### Windows 断网实装
 
+[制作离线包](../../scripts/windows-offline-kit.mjs)前，重新核对 Host、CLI、MCP 与首次暂存收据、原始 `components.json`。桌面程序和 Node 必须与暂存检查的摘要一致。替换任一程序或混入另一份清单都不能生成验收包。
+
 `windows-nsis-stage` 在构建机准备 `artifacts/windows-nsis-stage/离线 验收`。从同一次构建另存原 NSIS 安装包和日志中的 `offline_kit manifest_sha256`，按可信构建记录核对候选提交。CI 的验收材料不含安装包，不可混用另一次构建。隔离机无需源码、Git、pnpm 或 Cargo。安装前将材料目录和原安装包的绝对路径赋给 `$kit`、`$installer`，从独立保存的构建记录取得完整提交 `$candidate` 和清单摘要 `$digest`。在 PowerShell 中核对安装包、WebView2 提取收据和全部验收文件。缺件或摘要不符时，先从原构建补齐。
 
 ```powershell
@@ -170,7 +172,14 @@ if ($LASTEXITCODE -ne 0) { throw 'reference tests' }
 
 [Windows 暂存候选 `b504a10d`](https://github.com/YanChao001/serial-workbench/actions/runs/50627574840) 通过 8 项参考测试。下载后复核 `manifest.json` 与构建日志、三份结果收据的摘要一致。清单内 17 份文件、25 份许可及运行时材料、224 个工作台文件与对应记录相符。两处 `webview2.json` 内容一致，内嵌安装程序版本为 `1.3.327.25`，大小 295,136,992 字节。暂存保留网络，全新 Windows 断网实装仍待验。
 
-运行前工具复核桌面许可和整个配对工作台目录。缺件、文件内容变化或工作台混入旧资源时不启动测试。核对 `verified-notices.json` 和 `verified-workbench.json` 的候选、安装包及清单摘要，后者的 `files` 应与清单的 `workbench` 一致。页面实际加载与配对另验。测试进程正常退出后，工具还要核对八项全部通过、主题恢复、分帧恢复至三帧 16 字节、BLE 隔离回环 41 字节、MDF4 实际长度与摘要。全部相符才写入 `verified-references.json`，其中的候选、安装包和清单摘要应与许可收据一致。`webviewInstallerVersion` 和 `webviewInstallerSha256` 来自同一 NSIS 的 `webview2.json`，记录内嵌安装程序。安装后的 WebView2 运行时版本另从目标机读取。暂存作业将三份收据和 `native-roundtrip.mf4` 存入 `results/`。仅在结果目录改写收据副本的归档路径。暂存 CI 使用同一入口验证搬运，保留网络，不计作断网实装。
+[隔离机入口](../../scripts/windows-offline-run.mjs)复核程序、随包文件、许可和配对工作台目录。缺件、内容变化或混入旧资源时不启动测试。测试进程退出后核对八项全部通过、主题恢复、分帧恢复至三帧 16 字节、BLE 回环 41 字节及 MDF4 文件长度和摘要。
+
+核对 `results/` 下三份收据的候选、安装包和离线包清单摘要一致。`componentsSha256` 必须与随包 `components.json` 的 SHA-256、原 `desktop-notices.json` 的同名字段一致。
+
+- `verified-notices.json` 和 `verified-workbench.json` 分别记录安装后的许可及工作台文件。后者的 `files` 应与清单的 `workbench` 相同。
+- `verified-references.json` 只在八项结果全部核对通过后生成。内嵌 WebView2 安装程序版本与摘要来自 `webview2.json`，已装运行时版本另从目标机读取。保留同目录的 `native-roundtrip.mf4`。
+
+仅结果目录里的收据副本改写归档路径。暂存 CI 使用同一入口，保留网络，不能计作断网实装。页面实际加载与配对另验。
 
 M6 用发行候选在预先未安装 WebView2 Runtime 的独立 Windows x64 环境验证 NSIS。将本轮发行候选的安装包和同源验收材料转移到环境中，记录 WebView2 的系统和当前用户注册信息、网络状态及安装前后的版本。断网状态下实际安装并首次启动，使用已安装的程序运行与暂存预检相同的六个签名参考包和随包分帧器。记录系统版本、安装退出码、组件摘要、首次打开窗口及用例结果。历史 M2 和 M3 证据覆盖固定 Node 安装布局与软件参考场景。M6 离线候选须按运行时契约记录生效的 `offlineInstaller` 配置和安装包 SHA-256，再检查其包含的 WebView2 离线材料和实装结果。最低系统和正式发行签名按 M6 矩阵验收。 [Windows 离线分发契约](../contracts/runtime-distribution.md#全新离线环境与-linux-libatomic) · [Microsoft 离线部署](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution#offline-deployment)
 
@@ -182,9 +191,9 @@ macOS 使用 `runtime_preflight_suite=macos-offline-installer`，目标选择 `a
 
 ### 安装版配对
 
-生成收据时，按固定安装布局读取 Host、CLI 和 MCP，与打包后留存的 `components.json` 核对目标、项目版本、三个程序名及 SHA-256。缺项、重复、错版或内容不同均停止。收据的 `pairedPrograms` 记录实物摘要，`componentsSha256` 绑定清单原件。启动前和配对结束后按同一份清单复核。来源及签名另验。
+生成收据时，按固定安装布局读取 Host、CLI 和 MCP，与 `components.json` 核对目标、架构、项目和协议版本、三个程序名及 SHA-256。按 ID 核对全部内置 Node 包的版本、归档摘要及所属 Host。缺件、重复、错版或混入其他平台的程序均停止。`pairedPrograms` 记录安装后程序的摘要，`componentsSha256` 绑定构建清单原件。启动前和配对结束后各核对一次。平台签名另验。
 
-**2026-12-22 Debian 实装。** [Linux x64 专项](https://github.com/YanChao001/serial-workbench/actions/runs/50966094654/attempts/2)在 Ubuntu 22.04 断网安装未签名候选 `d308bf44`。安装包 SHA-256 为 `bc120e560491ae7d9319ee4cfc2a4666710be48623cce434bff46fe316a36b8e`。三项程序在构建清单、安装日志和配对收据中的摘要一致，37 份许可与分发材料、225 个工作台文件通过核对。仅回环配对后断开两条连接，重连保持原 Host、身份和会话，恢复回显、共享设置与 MCP 跟随。手工录制和回放各写入两次，取消预览与意外重试均无写入。参考插件和原生窗口另验。[上次实装](https://github.com/YanChao001/serial-workbench/actions/runs/50895360169)
+**2026-12-23 Debian 实装。** [Linux x64 断网实装](https://github.com/YanChao001/serial-workbench/actions/runs/51254755454/job/158322552183)已通过，未签名候选 `2cf2ac29`。三个程序的摘要与安装日志、清单及配对收据一致，12 个内置包、37 份许可和分发材料、228 个工作台文件已核对。断开两条连接后保留原 Host、身份和会话，手工录制和回放各写入两次，取消预览、意外重试均零写入。安装包摘要见同次运行的 `installer.sha256.txt`，原件清单与收据互验。参考插件和原生窗口另验。[上次实装](https://github.com/YanChao001/serial-workbench/actions/runs/50966094654/attempts/2)
 
 只验安装与配对时，在上方 Linux x64 作业选 `runtime_preflight_suite=linux-pairing-offline-installer`。查看 `offline-installer/suite.txt` 确认范围。这条路径构建未签名的 Debian 包，断网安装后核对许可清单、程序和工作台资源，再验证配对。它不生成参考插件密钥，也不计入八项参考测试。完整专项 `linux-offline-installer` 另用临时密钥签署六个参考插件。
 
