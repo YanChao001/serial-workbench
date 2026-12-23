@@ -10,6 +10,14 @@ import {
   setGlobalSendTarget,
 } from "@/lib/tauri";
 
+const sendBlockingOverlays = [
+  '[data-slot="dialog-content"]',
+  '[data-slot="popover-content"]',
+  '[data-slot="select-content"]',
+  '[data-slot="dropdown-menu-content"]',
+  '[data-slot="context-menu-content"]',
+].join(", ");
+
 type SendTarget = (signal: AbortSignal) => void;
 
 export function useGlobalSendShortcut(suspended: boolean) {
@@ -73,11 +81,7 @@ export function useGlobalSendShortcut(suspended: boolean) {
     (send: SendTarget) => {
       let detach: (() => void) | undefined;
       const sync = () => {
-        if (
-          document.querySelector(
-            '[data-slot="dialog-content"], [data-slot="popover-content"]',
-          )
-        ) {
+        if (document.querySelector(sendBlockingOverlays)) {
           detach?.();
           detach = undefined;
         } else {
