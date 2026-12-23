@@ -5,16 +5,13 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { $, browser } from "@wdio/globals";
 import { withNativePeer } from "../native-peer.mjs";
+import { withFileTransferPeer } from "../file-transfer-peer.mjs";
 import { language, navigate, ready } from "../helpers.mjs";
 import { activateWindow, documentFocused, nativeValue } from "../settings.mjs";
 import { latestViewLocale } from "../terminal-locale.mjs";
 import { chartWindow } from "./chart-window.mjs";
-import {
-  closePluginDetails,
-  revealPlugin,
-  sendHex,
-} from "./reference-plugin.mjs";
-import { openVirtual } from "./workbench.mjs";
+import { closePluginDetails, revealPlugin } from "./reference-plugin.mjs";
+import { connectTcp } from "./workbench.mjs";
 
 const directory = process.env.STARTER_E2E_TERMINAL_DIR;
 const title = "Voltage Chart";
@@ -75,6 +72,47 @@ describe("Bundled chart in two native workbenches", () => {
 });
 
 async function verifyWindows(observe) {
+  await ready();
+  await language("en");
+  await navigate("/");
+  await withFileTransferPeer(async (peer) => {
+    await connectTcp(peer.port);
+    await peer.connected();
+    const values = [];
+    async function emit(value) {
+      await peer.write(Buffer.from(value + "\n"));
+      values.push(value);
+    }
+    // 图表在连续 5 秒未收数据时结束任务。对端独立供数，不能让操作耗时决定采样寿命。
+    await emit(1.25);
+    let pending = Promise.resolve();
+    let failure;
+    const timer = setInterval(() => {
+      if (!failure)
+        pending = pending
+          .then(() => emit(values.length + 1))
+          .catch((error) => {
+            failure = error;
+          });
+    }, 1000);
+    try {
+      await checkReaders(observe, async () => {
+        clearInterval(timer);
+        await pending;
+        if (failure) throw failure;
+        await emit(-2);
+        assert.ok(values.length < 128);
+        return values;
+      });
+      assert.equal(peer.received(), 0);
+    } finally {
+      clearInterval(timer);
+      await pending;
+    }
+  });
+}
+
+async function checkReaders(observe, finish) {
   async function snapshot(name, count) {
     const result = await observe(name, count);
     assert.ok(await documentFocused());
@@ -85,10 +123,6 @@ async function verifyWindows(observe) {
     assert.ok(result.owner && !result.windows.includes(result.owner));
     return result;
   }
-  await ready();
-  await language("en");
-  await navigate("/");
-  await openVirtual();
   const main = await browser.getWindowHandle();
   await nativeValue("open_other_window");
   await browser.waitUntil(
@@ -101,20 +135,19 @@ async function verifyWindows(observe) {
   await browser.switchToWindow(secondary);
   await ready("secondary");
   await activateWindow(main, "main");
-  const first = await openChart();
+  const first = await openChart(undefined, 128);
   await activateWindow(main, "main");
-  await sendHex(Buffer.from("1.25\n").toString("hex"));
   const initial = await snapshot(title, 1);
   await revealPlugin(first);
-  const live = await acceptedSamples(first, 1);
-  assert.deepEqual(live.values, [1.25]);
+  const live = await acceptedSamples(first);
+  assert.equal(live.values[0], 1.25);
   await activateWindow(secondary, "secondary");
 
   const gate = join(directory, "hold-terminal-shell");
   writeFileSync(gate, "", { flag: "wx" });
   let second, offset, loading;
   try {
-    second = await openChart(first);
+    second = await openChart(first, 128);
     await waitForMatch(
       (log) => log.includes(`e2e_terminal_shell_waiting view=${second}`),
       "Missing delayed second shell",
@@ -134,8 +167,8 @@ async function verifyWindows(observe) {
   await shell(second, "zh-CN", offset);
   await expectSelectorFocus();
   await revealPlugin(second);
-  const peer = await acceptedSamples(second, 1);
-  assert.deepEqual(peer.values, [1.25]);
+  const peer = await acceptedSamples(second);
+  assert.equal(peer.values[0], 1.25);
   assert.notEqual(peer.operation, live.operation);
 
   await activateWindow(secondary, "secondary");
@@ -154,15 +187,15 @@ async function verifyWindows(observe) {
   await browser.waitUntil(() =>
     browser.execute(() => document.documentElement.lang === "en"),
   );
-  await sendHex(Buffer.from("-2\n").toString("hex"));
+  const values = await finish();
   const readers = [];
   for (const [view, { operation }] of [
     [first, live],
     [second, peer],
   ]) {
     await revealPlugin(view);
-    const samples = await acceptedSamples(view, 2);
-    assert.deepEqual(samples, { operation, values: [1.25, -2] });
+    const samples = await acceptedSamples(view, values.length);
+    assert.deepEqual(samples, { operation, values });
     readers.push({ view, ...samples });
   }
   await activateWindow(secondary, "secondary");
@@ -181,6 +214,7 @@ async function verifyWindows(observe) {
         restored,
         remaining,
         readers,
+        values,
       },
       null,
       2,
