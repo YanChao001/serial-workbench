@@ -31,11 +31,18 @@
 
 **Orca 读屏。** [Linux x64 候选 `150f320a`](https://github.com/YanChao001/serial-workbench/actions/runs/51030367547) 在同一隔离桌面用 [Orca](../../e2e/linux-orca.sh) 核对了每次按键后生成的朗读文本。中英文均读出上述四个控件名称及草稿的发送格式。查找时启用正则，输入 `[` 后读出「表达式无效」，Esc 返回「查找字节」按钮，英文分别为 “Invalid expression” 和 “Search bytes”。切换语言后重开非空查询，先核对名称，再按退格清除旧错误，重新输入并复核新提示。收据保留 `speech`、`errors` 和 `zhErrors`。此环境下中文界面的部分系统角色仍为英文（如 combo box）。中文语音环境和实际听感另验。
 
-**实时图表游标与双窗口。** [Linux x64 双窗口复验](https://github.com/YanChao001/serial-workbench/actions/runs/51262735698/job/158348465100)使用 [TCP 对端](../../e2e/specs/atspi-chart.mjs)和 Orca。查 `linux-virtual-desktop` 的 `atspi-focus.json`，候选 `ef8c6ba8` 在以下 14 次操作中每次只读出一个帧值。
+**实时图表游标与双窗口。** [Linux x64 双窗口复验](https://github.com/YanChao001/serial-workbench/actions/runs/51266414948/job/158360540840)使用 [TCP 对端](../../e2e/specs/chart-samples.mjs)和 [Orca](../../e2e/specs/atspi-chart.mjs)。查 `linux-virtual-desktop` 的 `atspi-focus.json`，候选 `33ec85cf` 在以下 14 次操作中每次只读出一个帧值。
 
 1. 依次送入 41、53、71，Tab 聚焦第 3 帧，读出 71 V。再送入 82、95，仍在原帧，接收不插播。连续三轮按 Home、右、End、左，依次核对第 1、2、5、4 帧的 41、53、95、82 V。
 2. 在次窗口按 F4 聚焦设备选择框。送入 106，次窗口的 Raw 读者应收到该字节，`chart.background.utterances` 为零。Alt+Tab 回到原主窗口，核对 X11 窗口、AT-SPI 滑块焦点及保留的第 4 帧。切窗提示与手动选帧分开记录。
 3. 按一次 End，读出第 6 帧 106 V。核对六个字节、原会话代次、未发送草稿和零写入。另验[字节定位和过期提示](./charts.md#实时字段图表viz-02)。
+
+**Windows 与 macOS 系统读数。** [共用操作](../../e2e/specs/native-chart-focus.mjs)从第 3 帧开始，只在起点聚焦滑块。读取初始状态、两次追加、三轮各四次按键、切回和最后一次 End，共 17 次。次窗口 F4 后核对接收 106 前后焦点都在同一个设备选择框。重新激活主窗口，滑块仍停在第 4 帧 82 V，按 End 才到第 6 帧 106 V。原会话、代次和草稿保留，图表会话和原会话均零写入。
+
+- [Windows x64 `796e68e3`](https://github.com/YanChao001/serial-workbench/actions/runs/51268417242) 在 `fresh/windows-focus.json` 记录 UI Automation 滑块序号和带单位的值。主窗沿用原句柄，次窗由前台窗口和进程归属确认。
+- [Apple Silicon 与 Intel `33ec85cf`](https://github.com/YanChao001/serial-workbench/actions/runs/51266399901) 在 `macos-restore/focus.json` 记录 `AXValue` 和 `AXValueDescription`。同一辅助进程用窗口对象区分两个同名窗口。
+
+这里按窗口身份激活，核对系统暴露的值。另用 Narrator 和 VoiceOver 实际键盘切窗，复验后台静默和每次手动选帧的播报次数。
 
 滑块和「查看接收字节」按钮暂时失去窗口焦点时应保留当前帧。若用户已移焦则不能抢回。遇到[漏读](https://github.com/YanChao001/serial-workbench/actions/runs/51259013219/job/158336372752)或[重复朗读](https://github.com/YanChao001/serial-workbench/actions/runs/51190124536/job/158106771522)，对齐 `background.returned.focusTrace`、每次操作的属性变化、系统事件和实际语音。其他系统的读屏效果另验。
 

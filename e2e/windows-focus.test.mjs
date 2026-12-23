@@ -36,12 +36,12 @@ test("Windows focus requires ordered bilingual controls in the original window w
     },
   };
   verifyWindowsFocus(receipt, candidate, owner);
-  receipt.chart.moves[0].text = "Frame 3 · sample 71 V";
-  receipt.chart.moves[0].index = null;
-  verifyWindowsFocus(receipt, candidate, owner);
   for (const change of [
     (r) => {
       delete r.chart;
+    },
+    (r) => {
+      r.chart.moves[0].index = null;
     },
     (r) => {
       r.chart.moves[0].text = "";

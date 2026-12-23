@@ -43,11 +43,6 @@ test("macOS binds bilingual focus, Escape and chart windows to the reopened sess
     },
   };
   verifyMacFocus(receipt, restored);
-  const descriptionOnly = structuredClone(receipt);
-  const first = descriptionOnly.chart.moves[0];
-  delete first.index;
-  first.text = "Frame 3 · sample 71 V";
-  verifyMacFocus(descriptionOnly, restored);
   for (const change of [
     (r) => r.sessionEpoch++,
     (r) => (r.main = "other"),
@@ -59,6 +54,7 @@ test("macOS binds bilingual focus, Escape and chart windows to the reopened sess
     (r) => (r.chart = chartFixture({ ...chart, pid: restored.pid + 1 })),
     (r) => (r.chart = chartFixture({ ...chart, handle: 3 })),
     (r) => delete r.chart.moves[0].index,
+    (r) => delete r.chart.moves[0].text,
     (r) => (r.chart.moves[0].text = "Frame 1 · sample 41 V"),
     (r) => r.chart.background.after.handle++,
     (r) => r.controls.en[0].pid++,

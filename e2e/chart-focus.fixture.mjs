@@ -6,6 +6,7 @@ export function chartFixture({ pid, handle, slider, device }) {
     role: device,
     hasFocus: true,
   };
+  const rx = [41, 53, 71, 82, 95, 106];
   const move = (action, index) => ({
     pid,
     handle,
@@ -14,9 +15,10 @@ export function chartFixture({ pid, handle, slider, device }) {
     hasFocus: true,
     action,
     index,
+    text: `Frame ${index + 1} · sample ${rx[index]} V`,
   });
   return {
-    rx: [41, 53, 71, 82, 95, 106],
+    rx,
     writes: 0,
     peerBytes: 0,
     background: { before: secondary, after: { ...secondary }, rx: [106] },

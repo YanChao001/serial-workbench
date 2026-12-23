@@ -38,24 +38,15 @@ export function verifyChartFocus(chart, { pid, handle, slider, device }) {
   ];
   assert.equal(chart.moves.length, frames.length);
   for (const [i, [action, frame]] of frames.entries()) {
-    const { index, text, ...control } = chart.moves[i];
-    assert.deepEqual(control, {
+    assert.deepEqual(chart.moves[i], {
       action,
       pid,
       handle,
       role: slider,
       name: "Frame cursor",
       hasFocus: true,
+      index: frame - 1,
+      text: reading(frame),
     });
-    assert.ok(
-      index != null || text,
-      "Missing native cursor value at " + action,
-    );
-    if (index != null) assert.equal(index, frame - 1, action);
-    if (text)
-      assert.ok(
-        text === reading(frame) || text === String(frame - 1),
-        action + " received " + text,
-      );
   }
 }
