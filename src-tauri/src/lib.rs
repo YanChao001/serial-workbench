@@ -246,33 +246,31 @@ pub fn run() {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 let app = window.app_handle();
                 let lifecycle = app.state::<lifecycle::LifecycleState>();
-                if lifecycle.active_action().is_some()
-                    && !lifecycle
-                        .approved_exit
-                        .load(std::sync::atomic::Ordering::Acquire)
+                if !lifecycle
+                    .approved_exit
+                    .load(std::sync::atomic::Ordering::Acquire)
                 {
-                    // 协商完成后仍可能正在安装；窗口关闭不能穿透执行期的占用。
-                    api.prevent_close();
-                } else if matches!(window.label(), "main" | "secondary")
-                    && app
-                        .state::<platform_settings::PlatformSettings>()
-                        .run_in_background()
-                    && desktop::status(app).tray_available
-                {
-                    api.prevent_close();
-                    if let Err(error) = window.hide() {
-                        log::warn!("Cannot hide window: {error}");
+                    if lifecycle.active_action().is_some() {
+                        // 安装或协商期间不能关闭窗口。
+                        api.prevent_close();
+                    } else if lifecycle::is_workbench(window.label()) {
+                        api.prevent_close();
+                        if app
+                            .state::<platform_settings::PlatformSettings>()
+                            .run_in_background()
+                            && desktop::status(app).tray_available
+                        {
+                            if let Err(error) = window.hide() {
+                                log::warn!("Cannot hide window: {error}");
+                            }
+                        } else {
+                            lifecycle::request_action(
+                                app,
+                                lifecycle::LifecycleAction::Close,
+                                Some(window.label().into()),
+                            );
+                        }
                     }
-                } else if app
-                    .state::<lifecycle::LifecycleState>()
-                    .is_dirty(Some(window.label()))
-                {
-                    api.prevent_close();
-                    lifecycle::request_action(
-                        app,
-                        lifecycle::LifecycleAction::Close,
-                        Some(window.label().into()),
-                    );
                 }
             }
             if let tauri::WindowEvent::Destroyed = event {
@@ -344,7 +342,11 @@ pub fn run() {
                         api.prevent_exit();
                         can_exit = false;
                     }
-                } else if state.is_dirty(None) {
+                } else if app
+                    .webview_windows()
+                    .keys()
+                    .any(|label| lifecycle::is_workbench(label))
+                {
                     api.prevent_exit();
                     drop(reservation);
                     lifecycle::request_action(app, lifecycle::LifecycleAction::Quit, None);

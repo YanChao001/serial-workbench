@@ -359,42 +359,64 @@ describe("unsaved work lifecycle", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("can cancel a restart by keyboard before the first dirty report or save settles", async () => {
-    const report = deferred();
-    const saving = deferred();
-    vi.mocked(native.setWindowWorkState).mockReturnValueOnce(report.promise);
-    const work = {
-      id: "draft",
-      label: "Draft",
-      dirty: true,
-      save: vi.fn(() => saving.promise),
-      discard: vi.fn(),
-    };
-    render(localWindow({}, work));
-    await waitFor(() =>
-      expect(native.setWindowWorkState).toHaveBeenCalledWith(true),
-    );
-    act(() =>
-      request?.({ id: 54, action: "restart", windows: ["main", "secondary"] }),
-    );
-    const save = screen.getByRole("button", { name: "Save and continue" });
-    save.focus();
-    fireEvent.click(save);
-    const cancel = screen.getByRole("button", { name: "Cancel" });
-    expect(cancel).toHaveFocus();
-    fireEvent.keyDown(cancel, { key: "Escape", repeat: true });
-    fireEvent.keyDown(cancel, { key: "Escape", isComposing: true });
-    expect(native.respondLifecycle).not.toHaveBeenCalled();
-    fireEvent.keyDown(cancel, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    await act(async () => {
-      report.resolve();
-      saving.resolve();
-    });
-    expect(native.respondLifecycle).toHaveBeenCalledExactlyOnceWith(54, false);
-    expect(work.save).toHaveBeenCalledOnce();
-    expect(work.discard).not.toHaveBeenCalled();
-  });
+  it.each(["restart", "close"] as const)(
+    "cancels a repeated %s by keyboard while the first dirty report and save are pending",
+    async (action) => {
+      const report = deferred();
+      const saving = deferred();
+      const reply = deferred();
+      vi.mocked(native.setWindowWorkState).mockReturnValueOnce(report.promise);
+      vi.mocked(native.respondLifecycle).mockReturnValueOnce(reply.promise);
+      const work = {
+        id: "draft",
+        label: "Draft",
+        dirty: true,
+        save: vi.fn<(signal?: AbortSignal) => Promise<void>>(
+          () => saving.promise,
+        ),
+        discard: vi.fn(),
+      };
+      render(localWindow({}, work));
+      await waitFor(() =>
+        expect(native.setWindowWorkState).toHaveBeenCalledWith(true),
+      );
+      const windows = action === "close" ? ["main"] : ["main", "secondary"];
+      const deliver = () => request?.({ id: 54, action, windows });
+      act(deliver);
+      const save = screen.getByRole("button", { name: "Save and continue" });
+      save.focus();
+      fireEvent.click(save);
+      const cancel = screen.getByRole("button", { name: "Cancel" });
+      act(deliver);
+      const signal = work.save.mock.calls[0]?.[0];
+      expect(signal?.aborted).toBe(false);
+      expect(cancel).toHaveFocus();
+      fireEvent.keyDown(cancel, { key: "Escape", repeat: true });
+      fireEvent.keyDown(cancel, { key: "Escape", isComposing: true });
+      expect(native.respondLifecycle).not.toHaveBeenCalled();
+      fireEvent.keyDown(cancel, { key: "Escape" });
+      expect(signal?.aborted).toBe(true);
+      act(deliver);
+      expect(screen.getByRole("dialog")).toHaveAttribute(
+        "data-lifecycle-phase",
+        "cancelling",
+      );
+      await act(async () => reply.resolve());
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      await act(async () => {
+        report.resolve();
+        saving.resolve();
+      });
+      act(deliver);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(native.respondLifecycle).toHaveBeenCalledExactlyOnceWith(
+        54,
+        false,
+      );
+      expect(work.save).toHaveBeenCalledOnce();
+      expect(work.discard).not.toHaveBeenCalled();
+    },
+  );
 
   it("does not auto-approve a cancelled quit when a draft becomes clean", async () => {
     const reply = deferred();
