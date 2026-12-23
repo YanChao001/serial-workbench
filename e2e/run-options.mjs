@@ -39,6 +39,8 @@ export function parseE2EOptions(args, { platform, arch, env = {} } = process) {
   const fcitxPid = env.SWB_E2E_FCITX_PID;
   const nestedPhase = nested && nestedInputPhase(env);
   const pluginWindows = env.SWB_E2E_PLUGIN_WINDOWS === "1";
+  const hosted =
+    env.GITHUB_ACTIONS === "true" && env.RUNNER_ENVIRONMENT === "github-hosted";
   const modes = {
     "virtual-only": pluginWindows
       ? ["plugin-windows"]
@@ -99,15 +101,21 @@ export function parseE2EOptions(args, { platform, arch, env = {} } = process) {
       "真实桌面 E2E 会显示、激活和切换窗口，可能打断当前输入；默认不启动。\n" +
         "日常界面检查请运行 pnpm test:ui。需要前台验收时，显式运行 pnpm test:e2e --interactive。",
     );
-  if (specialized[0] === "virtual-only") {
+  if (env.SWB_E2E_WINDOWS_NOTIFICATION === "1") {
     if (
-      pluginWindows &&
-      (env.GITHUB_ACTIONS !== "true" ||
-        env.RUNNER_ENVIRONMENT !== "github-hosted" ||
-        nested ||
-        screens ||
-        fcitxPid)
+      specialized[0] !== "virtual-only" ||
+      !hosted ||
+      platform !== "win32" ||
+      arch !== "x64" ||
+      pluginWindows
     )
+      throw new Error(
+        "Windows notifications require a separate virtual-only run on a GitHub-hosted Windows x64 desktop.",
+      );
+    modes["virtual-only"] = ["windows-notification"];
+  }
+  if (specialized[0] === "virtual-only") {
+    if (pluginWindows && (!hosted || nested || screens || fcitxPid))
       throw new Error(
         "Plugin windows require an isolated hosted desktop without an input fixture.",
       );
@@ -115,18 +123,13 @@ export function parseE2EOptions(args, { platform, arch, env = {} } = process) {
       throw new Error(
         "Virtual-only desktop preflight requires Windows or Linux x64, or macOS x64/arm64.",
       );
-    if (
-      platform === "darwin" &&
-      (env.GITHUB_ACTIONS !== "true" ||
-        env.RUNNER_ENVIRONMENT !== "github-hosted")
-    )
+    if (platform === "darwin" && !hosted)
       throw new Error(
         "Reopen acceptance requires an isolated hosted macOS desktop.",
       );
     if (
       platform === "linux" &&
-      (env.GITHUB_ACTIONS !== "true" ||
-        env.RUNNER_ENVIRONMENT !== "github-hosted" ||
+      (!hosted ||
         (screens
           ? screens !== "1" ||
             !!nested ||

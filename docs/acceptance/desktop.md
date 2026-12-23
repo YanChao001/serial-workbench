@@ -134,7 +134,14 @@
 
 **Linux 通知服务。** [候选 `5993ac8e`](https://github.com/YanChao001/serial-workbench/actions/runs/51015334976) 已通过 Linux x64 [`rule-sqlite` 专项](../testing.md#持续集成)。复验查 `artifacts/runtime-preflight/rule-sqlite/linux-notification.log`。用私有 D-Bus 会话和无窗口测试运行时调用[桌面通知构造与点击解析](../../src-tauri/src/desktop.rs)。[受控通知服务](../../src-tauri/src/desktop/linux_notification.rs)应收到三条同文案通知，均带默认动作和 `message-new-instant` 音效名。按相反顺序点击两条规则通知，应返回对应窗口、实例和请求 ID。未知编号、关闭后的点击和无规则标识的提醒不得定位任务。此项不检查实际显示、发声或窗口恢复。
 
-**Windows 原生窗口。** [候选 `1c942b13`](https://github.com/YanChao001/serial-workbench/actions/runs/51233814188) 在托管桌面用 Virtual Echo 保留一份未发送草稿。启用后台运行，两次关窗隐藏，分别通过再次启动应用和点击通知区域的测试版图标唤回主窗口。[测试助手](../../e2e/windows-terminal-picker.cs)按测试版产品名定位图标，在鼠标移入后复核实际命中位置。单击一次，核对 `native.log` 新增 `Windows main-tray left up`。[工作台用例](../../e2e/specs/workbench.mjs)核对原进程和前台窗口句柄、页面焦点、唯一窗口、原标签、会话 ID 和代次、草稿，以及零发送意图和写入。
+**Windows 报警回看。** `windows-virtual` 另起测试进程。[用例](../../e2e/specs/windows-notification.spec.mjs)只点击系统横幅中同时匹配测试版标题和本次唯一正文的目标。查 `windows-virtual-desktop` 的 `windows-notification/notification.json`，按候选提交核对 `path`。
+
+- `toast` 表示点击横幅后原窗口自动定位到规则，Esc 返回所属标签。点击后未跳转即失败。
+- `manual` 表示未观察到可安全点击的横幅。此时从托盘唤回，选择有命中标记的会话，手动查看最近一次命中。单独记录横幅待验。系统设置为 `unavailable` 只表示未读到状态。
+
+两条路径都核对原进程和窗口、任务、通知正文、RX 范围 `[5, 11)`、原会话和草稿。两会话均不得有发送意图或写入。[候选 `98a6840f`](https://github.com/YanChao001/serial-workbench/actions/runs/51342840864) 在 Windows 通过手动回看，接收 11 字节，系统设置不可读，未观察到横幅。[同版 Linux](https://github.com/YanChao001/serial-workbench/actions/runs/51342849902) 通过下述私有通知服务的激活和回跳。
+
+**Windows 原生窗口。** [候选 `1c942b13`](https://github.com/YanChao001/serial-workbench/actions/runs/51233814188) 在托管桌面用 Virtual Echo 保留一份未发送草稿。启用后台运行，两次关窗隐藏，分别通过再次启动应用和点击通知区域的测试版图标唤回主窗口。[测试助手](../../e2e/windows-terminal-picker.cs)按测试版产品名定位图标，鼠标移入后复核图标唯一且命中。同名或移位时重新定位。单击一次，核对 `native.log` 新增 `Windows main-tray left up`。[工作台用例](../../e2e/specs/workbench.mjs)核对原进程和前台窗口句柄、页面焦点、唯一窗口、原标签、会话 ID 和代次、草稿，以及零发送意图和写入。
 
 [Windows 托盘菜单复验 `637a00ec`](https://github.com/YanChao001/serial-workbench/actions/runs/51285019341)在单屏工作区先将窗口移至左上方。左键唤回保持原位。再次隐藏，右键选择「将主窗口移回主屏」。工作区为 1024 × 728，外框由 (30, 30) 移至 (64, 60)，尺寸保持 896 × 608。再次启动、左键和菜单唤回均回到原窗口，焦点、会话和草稿符合预期，写入均为零。图标直接可见，未验折叠区。复验查 `windows-virtual-desktop` 的 `fresh/tray-restore.json`，核对三次唤回的进程、窗口句柄、零写入以及主窗口移动前后的外框。多屏断接、通知横幅及点击跳转另验。
 

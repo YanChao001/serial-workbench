@@ -7,7 +7,7 @@ pub(crate) fn enabled() -> bool {
     let flag = |key: &str| std::env::var(key).as_deref() == Ok("1");
     match std::env::var("STARTER_E2E_PHASE").as_deref() {
         Ok("terminal-automated") => flag("SWB_E2E_WINDOWS_NATIVE_PICKERS"),
-        Ok("fresh") => flag("STARTER_E2E_VIRTUAL_ONLY"),
+        Ok("fresh" | "windows-notification") => flag("STARTER_E2E_VIRTUAL_ONLY"),
         _ => false,
     }
 }

@@ -41,6 +41,7 @@ if (
     "centered",
     "macos-restore",
     "plugin-windows",
+    "windows-notification",
     "atspi-focus",
     "fcitx",
     "wayland-pinyin",
@@ -107,6 +108,7 @@ export const config = {
     timeout: [
       "macos-restore",
       "plugin-windows",
+      "windows-notification",
       "atspi-focus",
       "fcitx",
       "wayland-pinyin",
