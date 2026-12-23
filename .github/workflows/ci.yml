@@ -1377,9 +1377,13 @@ jobs:
             const primary = chart?.moves?.[0]?.window;
             const background = chart?.background;
             const focus = background?.focus;
+            const returned = background?.returned;
             const chartVerified = chart?.whileReceiving === 0 && chart.writes === 0 &&
               primary && focus?.window && focus.window !== primary && focus.key === "F4" &&
               heard(focus.speech, "Choose device") && background.utterances === 0 &&
+              returned?.key === "alt+Tab" && returned.window === primary && returned.role === "slider" &&
+              returned.name === "Frame cursor" && typeof returned.speech === "string" &&
+              /Serial Workbench|Frame cursor|Frame \d+ ·/.test(returned.speech) &&
               JSON.stringify(background.rx) === JSON.stringify(samples.slice(5)) &&
               JSON.stringify(chart.rx) === JSON.stringify(samples) &&
               Array.isArray(chart.moves) && chart.moves.length === moves.length &&

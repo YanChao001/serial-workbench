@@ -254,6 +254,12 @@ test("Linux virtual desktop checks Orca speech, notification recovery and explic
   });
   const background = {
     focus: { ...spoken("Choose device"), key: "F4", window: "2" },
+    returned: {
+      ...spoken("Frame cursor"),
+      key: "alt+Tab",
+      role: "slider",
+      window: "1",
+    },
     rx: [106],
     utterances: 0,
   };
@@ -393,6 +399,13 @@ test("Linux virtual desktop checks Orca speech, notification recovery and explic
     { chart: { ...chart, background: undefined } },
     { chart: { ...chart, background: { ...background, utterances: 1 } } },
     { chart: { ...chart, background: { ...background, rx: [] } } },
+    ...[
+      undefined,
+      { ...background.returned, window: "2" },
+      { ...background.returned, speech: "" },
+    ].map((returned) => ({
+      chart: { ...chart, background: { ...background, returned } },
+    })),
     {
       chart: {
         ...chart,

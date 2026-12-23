@@ -26,7 +26,7 @@ const steps = [
   ["F6", "textarea.workbench-draft", ["entry", "text"]],
 ];
 
-async function drive(key, name, message = name, activationOffset) {
+async function drive(key, name, message = name) {
   const { stdout } = await execute(
     "/usr/bin/python3",
     [
@@ -36,13 +36,13 @@ async function drive(key, name, message = name, activationOffset) {
       key,
       name,
       message,
-      ...(activationOffset === undefined ? [] : [String(activationOffset)]),
     ],
     { timeout: 22000 },
   );
   const control = JSON.parse(stdout);
   assert.equal(control.name, name);
-  if (key !== "observe") assert.ok(control.speech.includes(message));
+  if (key === "alt+Tab") assert.equal(control.window, message);
+  else if (key !== "observe") assert.ok(control.speech.includes(message));
   return control;
 }
 

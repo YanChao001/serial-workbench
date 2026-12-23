@@ -88,10 +88,12 @@ async function sampleInBackground(deviceId, peer, drive, primary, onReturn) {
     assert.equal(quiet.utterances, 0);
     assert.ok(await selector.isFocused());
     // 保持两窗同时存在，避免销毁次窗口干扰读屏器切换活动上下文。
-    const activationOffset = statSync(process.env.SWB_E2E_ORCA_LOG).size;
-    await activateWindow(main, "main");
-    await onReturn(activationOffset);
-    return { focus, rx: [...received], utterances: quiet.utterances };
+    const returned = await drive("alt+Tab", "Frame cursor", primary);
+    assert.equal(returned.window, primary);
+    assert.equal(returned.role, "slider");
+    await browser.switchToWindow(main);
+    await onReturn();
+    return { focus, returned, rx: [...received], utterances: quiet.utterances };
   } finally {
     if ((await browser.getWindowHandle()) !== main)
       await activateWindow(main, "main");
@@ -141,7 +143,7 @@ export function chartSpeech(deviceId, drive) {
       );
       assert.equal(await cursor.getAttribute("aria-valuetext"), reading(frame));
     }
-    async function move(key, frame, activationOffset) {
+    async function move(key, frame) {
       await browser.execute(
         (node) => {
           const changes = [];
@@ -168,12 +170,7 @@ export function chartSpeech(deviceId, drive) {
       );
       let control, changes;
       try {
-        control = await drive(
-          key,
-          "Frame cursor",
-          reading(frame),
-          activationOffset,
-        );
+        control = await drive(key, "Frame cursor", reading(frame));
       } finally {
         changes = await browser.execute(() => window.finishCursorObservation());
         if (!control) console.error("Missing cursor speech", key, changes);
@@ -208,11 +205,10 @@ export function chartSpeech(deviceId, drive) {
       peer,
       drive,
       primary,
-      async (activationOffset) => {
+      async () => {
         await waitForSamples(values.length);
         await checkFrame(4);
-        await move("End", values.length, activationOffset);
-        assert.ok(moves.at(-1).activation);
+        await move("End", values.length);
       },
     );
     assert.ok(moves.every(({ window }) => window === primary));
