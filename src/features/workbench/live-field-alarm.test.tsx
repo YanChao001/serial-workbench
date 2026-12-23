@@ -425,6 +425,22 @@ it("keeps local transitions when background alerts are unavailable", () => {
   );
   expect(presentBackgroundRuleAlert).not.toHaveBeenCalled();
 });
+it("reports a same-batch recovery without losing the triggering frame receipt", async () => {
+  vi.mocked(presentBackgroundRuleAlert).mockResolvedValueOnce("submitted");
+  const { start, send } = fixture(true);
+  fireEvent.click(screen.getByRole("checkbox", { name: /Tray notification/ }));
+  fireEvent.click(start);
+  send(1, true, true, true);
+  await act(async () => send(2, false, true));
+  expect(presentBackgroundRuleAlert).toHaveBeenCalledExactlyOnceWith(
+    "Recovered · voltage 7 V (Alarm 12 V)",
+  );
+  expect(
+    screen.getByText("System notification requested.").closest("li"),
+  ).toHaveTextContent("Frame 2");
+  expect(screen.getAllByRole("listitem")).toHaveLength(2);
+});
+
 it("switches tray alerts without restarting sampling, replaying events or resetting the cooldown", async () => {
   const clock = vi.spyOn(performance, "now").mockReturnValue(1);
   vi.mocked(presentBackgroundRuleAlert)

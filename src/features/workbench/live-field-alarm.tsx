@@ -11,6 +11,7 @@ import {
 } from "@/lib/tauri";
 import { SettingsContext } from "@/providers/settings-context";
 import { useI18n } from "@/providers/i18n";
+import { thresholdMessage } from "./live-field-threshold";
 import { useThresholdFields } from "./threshold-fields";
 import type { AlarmSnapshot, AlarmEvent } from "./live-field-chart-model";
 
@@ -84,17 +85,13 @@ export function useLiveFieldAlarm(
   const [alerts, setAlerts] = useState<ReadonlyMap<number, TrayOutcome>>(
     () => new Map(),
   );
-  const title = (active: boolean) =>
-    t(active ? "workbench.alarm.active" : "workbench.alarm.recovered");
-  function label(name: string, event: AlarmEvent) {
+  function label(name: string, event: AlarmEvent, raised?: AlarmEvent) {
     const unit = channels.find((c) => c.id === name)?.unit;
-    return (
-      title(event.active) +
-      " · " +
-      name +
-      " " +
-      String(event.value) +
-      (unit ? " " + unit : "")
+    return thresholdMessage(
+      t,
+      name,
+      { ...event, unit },
+      raised && { ...raised, unit },
     );
   }
   const dropped = history
@@ -275,7 +272,9 @@ export function useLiveFieldAlarm(
             : previous,
         );
       };
-      void presentBackgroundRuleAlert(label(rule.field, raised))
+      void presentBackgroundRuleAlert(
+        label(rule.field, alarm.events[0]!, raised),
+      )
         .then(update, () => update("unavailable"))
         .finally(() => {
           pending = false;

@@ -154,6 +154,8 @@ cargo test --locked -p serial-workbench-cli --test commands headless_offline_ --
 2. 关闭面板或切到设置，恢复发送。回到原会话，核对最近 64 条报警和恢复记录的时间、字段值及 RX 区间。当前窗口为每个会话代次保留一轮监测。变更工程绑定不会改写运行中的规则。
 3. 点「停止监测」，等待 Host 确认终态。读取中断时可恢复读取，沿用原操作和游标。撤权后清空读数，会话或 Host 连接失效时释放本窗口的观察器。重启客户端后到「活动」核对原任务。
 
+**同批报警与恢复。** 一次轮询最多读取两页。先报警后恢复时，窗口提示和托盘消息都显示恢复值及最近的触发值。仅恢复不另发托盘提醒。第二页读取中断时，恢复读取从上次确认的位置重试，不重复提交监测任务。撤权后清空记录。
+
 **动作参数。** 以具有 `content.read` 的会话为目标。暂停对端发送，确认下一个字节是帧首，再设 `startAtBoundary=true`。传入当前 `configurationRevision` 和同代会话 `stream.cursor` 的 `cursor.position + 1` 作为 `startEventSeq`，两者均用十进制字符串。将下例序列化为 `definition`。下限监测用 `low` 代替 `high`。
 
 ```json

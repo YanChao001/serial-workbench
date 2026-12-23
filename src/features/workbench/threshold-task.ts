@@ -114,7 +114,7 @@ export function startThresholdTask(
     sound: boolean;
     tray: boolean;
     backgroundEnabled: () => boolean;
-    label: (event: ThresholdEvent) => string;
+    label: (latest: ThresholdEvent, raised?: ThresholdEvent) => string;
   },
 ) {
   const { connection, target, configurationRevision, actionId } = access;
@@ -149,12 +149,11 @@ export function startThresholdTask(
   function announce(events: ThresholdEvent[]) {
     const latest = events[0];
     if (!latest || stopRequested) return;
-    notifyMessage(
-      latest.active ? "warning" : "success",
-      options.label(latest),
-      { id: toastId },
-    );
     const raised = events.find((event) => event.active);
+    const message = options.label(latest, latest.active ? undefined : raised);
+    notifyMessage(latest.active ? "warning" : "success", message, {
+      id: toastId,
+    });
     if (!raised || snapshot.muted || performance.now() < latestNotice) return;
     latestNotice = performance.now() + 5000;
     if (tone && !document.hidden) tone.play();
@@ -165,7 +164,7 @@ export function startThresholdTask(
     )
       return;
     update({ trayResult: "requesting" });
-    void presentBackgroundRuleAlert(options.label(raised)).then(
+    void presentBackgroundRuleAlert(message).then(
       (trayResult) => !revoked && update({ trayResult }),
       () => !revoked && update({ trayResult: "unavailable" }),
     );
@@ -212,6 +211,10 @@ export function startThresholdTask(
     if (resume) void observe();
   }
   async function drain(id: string, final: boolean) {
+    // 一次轮询最多两页。先收齐再发提醒，第二页失败时下次从未提交的游标重读。
+    let cursor = after;
+    let gap = snapshot.gap;
+    const batch: ThresholdEvent[] = [];
     for (let attempt = 0; !revoked && (final || attempt < 2); attempt++) {
       let page: Awaited<ReturnType<typeof readThresholdPage>>;
       try {
@@ -221,7 +224,7 @@ export function startThresholdTask(
           id,
           options.rule.field,
           configurationRevision,
-          after,
+          cursor,
           signal,
           actionId,
         );
@@ -229,21 +232,22 @@ export function startThresholdTask(
         if (
           error instanceof HostRequestError &&
           error.code === "NOT_FOUND" &&
-          after === "0"
+          cursor === "0"
         )
           return;
         throw error;
       }
       signal.throwIfAborted();
       if (revoked) return;
-      if (page.events.length || page.gap) {
-        after = page.nextPosition;
-        const events = page.events.reverse();
-        update({
-          events: events.concat(snapshot.events).slice(0, 64),
-          gap: snapshot.gap || page.gap,
-        });
-        if (!final) announce(events);
+      cursor = page.nextPosition;
+      gap ||= page.gap;
+      batch.unshift(...page.events.reverse());
+      if (!final && page.hasMore && attempt === 0) continue;
+      if (cursor !== after) {
+        after = cursor;
+        update({ events: batch.concat(snapshot.events).slice(0, 64), gap });
+        if (!final) announce(batch);
+        batch.length = 0;
       }
       if (!page.hasMore) return;
     }
