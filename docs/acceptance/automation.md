@@ -154,6 +154,10 @@ cargo test --locked -p serial-workbench-cli --test commands headless_offline_ --
 2. 关闭面板或切到设置，恢复发送。回到原会话，核对最近 64 条报警和恢复记录的时间、字段值及 RX 区间。当前窗口为每个会话代次保留一轮监测。变更工程绑定不会改写运行中的规则。
 3. 点「停止监测」，等待 Host 确认终态。读取中断时可恢复读取，沿用原操作和游标。撤权后清空读数，会话或 Host 连接失效时释放本窗口的观察器。重启客户端后到「活动」核对原任务。
 
+**点击监测通知（UX-07、VIZ-14）。** [候选 `886e9e77`](https://github.com/YanChao001/serial-workbench/pull/1332) 已在 Windows 无头 Chromium 验证以下模拟点击流程。用[双会话用例](../../e2e/browser/threshold-monitor.spec.ts)在 440×780 下启用后台提醒。启动 A 的监测，在 B 留下草稿，焦点移到标签后切到设置。依次送入报警、恢复和同批报警与恢复。模拟点击首条通知，核对 A 的原操作 ID、四条历史和焦点所在的第一条报警 `RX [2, 4)`，整行可见。按 Esc 返回 A 标签。切到 B，草稿未变，重复点击不再唤起窗口。回到 A 手动打开监测面板，停止前只启动一次，发送零字节。系统横幅、声音及点击回调按[通知专项](./desktop.md#通知与托盘ux-07)另验。
+
+用[监测单测](../../src/features/workbench/threshold-reader.test.ts)核对通知先于系统回执被点击、任务移除、撤权、原记录被第 65 条变化淘汰时的失效处理。同批触发后恢复时，定位对应的触发值。
+
 **同批报警与恢复。** 一次轮询最多读取两页。先报警后恢复时，窗口提示和托盘消息都显示恢复值及最近的触发值。仅恢复不另发托盘提醒。第二页读取中断时，恢复读取从上次确认的位置重试，不重复提交监测任务。撤权后清空记录。
 
 **动作参数。** 以具有 `content.read` 的会话为目标。暂停对端发送，确认下一个字节是帧首，再设 `startAtBoundary=true`。传入当前 `configurationRevision` 和同代会话 `stream.cursor` 的 `cursor.position + 1` 作为 `startEventSeq`，两者均用十进制字符串。将下例序列化为 `definition`。下限监测用 `low` 代替 `high`。
