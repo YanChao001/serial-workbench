@@ -11,6 +11,9 @@ import { Key } from "webdriverio";
 import {
   clickRenderedButton,
   invoke,
+  observeLifecycle,
+  lifecycleEvents,
+  waitForLifecycleDialogToClose,
   openDeepLink,
   placeNearWorkAreaCorner,
   ready,
@@ -920,7 +923,8 @@ export function workbenchChecks() {
       assert.equal(current.sessionEpoch, session.sessionEpoch);
     }
     const sourceTab = () => byText("*[@role='tab']", "Original view");
-    let secondary;
+    let secondary,
+      closingFromSecondary = false;
     try {
       assert.equal((await invoke("open_other_window")).ok, true);
       await browser.waitUntil(
@@ -1003,7 +1007,8 @@ export function workbenchChecks() {
       if (process.env.STARTER_E2E_VIRTUAL_ONLY === "1") {
         // 模拟首次编辑上报迟到。原生端看到空登记，页面仍持有真实草稿。
         const draft = await sendDraft();
-        const original = await draft.getValue();
+        closingFromSecondary = true;
+        await observeLifecycle();
         const save = $("button[aria-label='Save drafts']");
         const edited = "SECONDARY CLOSE UNSENT";
         await draft.setValue(edited);
@@ -1014,26 +1019,61 @@ export function workbenchChecks() {
           "[data-lifecycle-request][data-lifecycle-phase='prompt']",
         );
         await prompt.waitForDisplayed();
+        const first = Number(
+          await prompt.getAttribute("data-lifecycle-request"),
+        );
+        const expected = { id: first, action: "close", windows: ["secondary"] };
+        assert.deepEqual((await lifecycleEvents()).requests.at(-1), expected);
         await browser.keys(Key.Escape);
-        await prompt.waitForExist({ reverse: true });
+        await waitForLifecycleDialogToClose();
+        await browser.waitUntil(async () =>
+          (await lifecycleEvents()).finished.includes(first),
+        );
         assert.equal(await sendDraft().getValue(), edited);
         assert.equal(await save.isEnabled(), true);
-        await draft.setValue(original);
-        await save.waitForEnabled({ reverse: true });
         await assertOriginalSession();
-        console.log("native_window_close secondary=cancelled draft=preserved");
-      }
-      assert.deepEqual(
-        (await browser.getWindowHandles()).sort(),
-        [main, secondary].sort(),
-      );
-    } finally {
-      await browser.switchToWindow(main);
-      if (secondary && (await browser.getWindowHandles()).includes(secondary)) {
-        await invoke("plugin:window|close", { label: "secondary" });
+        assert.deepEqual(
+          (await browser.getWindowHandles()).sort(),
+          [main, secondary].sort(),
+        );
+        // 未建稿和显式空稿是不同状态。用下一次关闭的明确丢弃确认结束测试。
+        await nativeValue("plugin:window|close", { label: "secondary" });
+        const discard = dialogButton("Discard and continue");
+        await discard.waitForEnabled();
+        const next = (await lifecycleEvents()).requests.at(-1);
+        assert.ok(next.id > first);
+        assert.deepEqual(next, { ...expected, id: next.id });
+        await click(discard);
+        await browser.switchToWindow(main);
         await browser.waitUntil(
           async () => (await browser.getWindowHandles()).length === 1,
+          {
+            timeoutMsg:
+              "The secondary draft was explicitly discarded but the window did not close",
+          },
         );
+        console.log(
+          "native_window_close secondary=cancelled draft=preserved discard=closed",
+        );
+      } else {
+        assert.deepEqual(
+          (await browser.getWindowHandles()).sort(),
+          [main, secondary].sort(),
+        );
+      }
+    } finally {
+      // 保留失败时的原始异常和次窗口现场，避免再次请求关闭掩盖首个故障。
+      if (!closingFromSecondary) {
+        await browser.switchToWindow(main);
+        if (
+          secondary &&
+          (await browser.getWindowHandles()).includes(secondary)
+        ) {
+          await nativeValue("plugin:window|close", { label: "secondary" });
+          await browser.waitUntil(
+            async () => (await browser.getWindowHandles()).length === 1,
+          );
+        }
       }
     }
     await assertOriginalSession();
