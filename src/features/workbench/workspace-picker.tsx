@@ -5,6 +5,8 @@ import {
   type WorkspaceDocumentResult,
   type WorkspaceSummary,
 } from "@serial-workbench/contracts";
+import { guardActionEnter } from "@/commands/guard-action-enter";
+import { isImeKey } from "@/commands/shortcuts";
 import type { HostContextValue } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
 import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
@@ -33,6 +35,10 @@ import {
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import { WorkbenchNotice } from "./workbench-notice";
 import { copyWorkspace, distinctWorkspaceLabels } from "./workspace-model";
+
+function guardWorkspaceEscape(event: KeyboardEvent) {
+  if (event.repeat || isImeKey(event)) event.preventDefault();
+}
 
 /** 目录只读取摘要；明确选择后才加载文档，创建只复用工作区 CAS 保存。 */
 export function WorkspacePicker({
@@ -251,6 +257,7 @@ export function WorkspacePicker({
   const nameForm = (
     <form
       className="grid gap-2"
+      onKeyDown={guardActionEnter}
       onSubmit={(event) => {
         event.preventDefault();
         create();
@@ -305,6 +312,7 @@ export function WorkspacePicker({
       </PopoverTrigger>
       <PopoverContent
         align="end"
+        onEscapeKeyDown={guardWorkspaceEscape}
         aria-label={t("workbench.tools.saveWorkspaceAs")}
         className="workbench-detail-popover workbench-form-popover"
       >
@@ -370,6 +378,7 @@ export function WorkspacePicker({
             </PopoverTrigger>
             <PopoverContent
               align="end"
+              onEscapeKeyDown={guardWorkspaceEscape}
               aria-label={panelLabel}
               layout={panel === "actions" ? "actions" : undefined}
               className={
