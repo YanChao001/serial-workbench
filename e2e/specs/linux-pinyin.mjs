@@ -352,6 +352,38 @@ async function checkComposition(panel, read, prefix) {
     const { read: readHotkey } = await virtualEchoRawProbe();
     await waitForSendTarget(directory, 0, hotkey, "before");
     const preedit = traceLength();
+    // 仅记录隔离样例的真实输入事件，区分系统收起候选与重复提交。
+    await browser.execute(() => {
+      const input = document.querySelector("textarea.workbench-draft");
+      const trace = [];
+      input.imeProbe.trace = trace;
+      for (const type of [
+        "keydown",
+        "keyup",
+        "beforeinput",
+        "input",
+        "compositionstart",
+        "compositionupdate",
+        "compositionend",
+        "blur",
+        "focus",
+      ]) {
+        input.addEventListener(type, (event) => {
+          if (event.isTrusted && trace.length < 64)
+            trace.push([
+              event.timeStamp,
+              type,
+              event.key ?? event.inputType,
+              event.data,
+              event.isComposing,
+              event.cancelable,
+              input.selectionStart,
+              input.selectionEnd,
+              input.value,
+            ]);
+        });
+      }
+    });
     await start("ni", "你");
     await waitForSendTarget(directory, preedit, hotkey, "disabled", false);
     assert.ok(await panel.open());
@@ -366,6 +398,10 @@ async function checkComposition(panel, read, prefix) {
     );
     if (await panel.open()) await keys("Escape");
     await panel.closed();
+    writeFileSync(
+      join(directory, "composition.json"),
+      JSON.stringify(await state(), null, 2),
+    );
     const after = await waitDraft(
       "Expected composition to settle after the global press",
       (s) => !s.active && s.ends === s.starts,
