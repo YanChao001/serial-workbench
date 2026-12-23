@@ -196,11 +196,13 @@ Windows 上使用 `main@1dbb7d1b` 的同源 Host 和工作台、固定 Node 26.1
 2. 放行后核对第二个壳和 iframe 的名称及首个样本。次窗口切回英文，两个图表窗口身份不变，标题恢复为 `Voltage Chart`，焦点留在次窗口的语言选择器。
 3. 对端以 `-2` 结束供数。两个视图应在各自原采样任务中按序确认全部样本，对端收到的应用写入为零。从次窗口关闭第二个视图，核对留下的是第一个窗口，再由主窗口关闭。
 
-[Linux `7550e880`](https://github.com/YanChao001/serial-workbench/actions/runs/51232703661) 和 [Windows `1c942b13`](https://github.com/YanChao001/serial-workbench/actions/runs/51233814188) 已通过双样本回环。系统名称由 Windows UI Automation、Linux AT-SPI 和 macOS 辅助功能接口读取。macOS 遮住图表时会暂停拉取，先核对语言选择器焦点，再依次显示原视图并检查补收。实听和插件内部文案另验。下列终端历史作业仅验证壳语言和收数。
+候选 `3426e1f7` 四目标均通过。两视图各自确认的样本数为 [Windows 9 个](https://github.com/YanChao001/serial-workbench/actions/runs/51237576020)、[Linux 11 个](https://github.com/YanChao001/serial-workbench/actions/runs/51237554646)、[Apple Silicon 13 个](https://github.com/YanChao001/serial-workbench/actions/runs/51237529522/job/158276628802)、[Intel Mac 17 个](https://github.com/YanChao001/serial-workbench/actions/runs/51237529522/job/158265992216)。数量随操作用时变化，按同次供数序列逐项比对，应用写入为零。
+
+系统名称由 Windows UI Automation、Linux AT-SPI 和 macOS 辅助功能接口读取。macOS 遮住图表时会暂停拉取，先核对语言选择器焦点，再依次显示原视图并检查补收。实听和插件内部文案另验。下列终端历史作业仅验证壳语言和收数。
 
 [四目标候选 `b7f50a74`](https://github.com/YanChao001/serial-workbench/actions/runs/49662939135) 的 Windows、Ubuntu 和两种 Mac 原生作业均通过。终端场景在已打开的 Wry 视图中往返切换中英文，核对主窗口保存的设置、壳语言和后续字节。
 
-加载期间切换语言用 `--terminal-automated` 的首次打开场景。仅在测试构建暂缓壳脚本，按视图 ID 等到 `e2e_terminal_shell_waiting`。主窗保存中文后放行，核对同一视图的 `e2e_node_view_locale` 先为 `zh-CN`，切回英文后为 `en`，再核对原始字节摘要与关窗释放。超时或关窗应中止等待。[Ubuntu 原生作业 `0dddb7a5`](https://github.com/YanChao001/serial-workbench/actions/runs/49681702313/job/153032470006) 已通过，首个视图等待加载后依次确认中文、英文，收到 21 字节并关闭。Windows 和两种 Mac 的加载时序随下轮原生回归核对。
+加载期间切换语言用 `--terminal-automated` 的首次打开场景。仅在测试构建暂缓壳脚本，按视图 ID 等到 `e2e_terminal_shell_waiting`。主窗保存中文后放行，核对同一视图的 `e2e_node_view_locale` 先为 `zh-CN`，切回英文后为 `en`，再核对原始字节摘要与关窗释放。超时或关窗应中止等待。[Ubuntu 原生作业 `0dddb7a5`](https://github.com/YanChao001/serial-workbench/actions/runs/49681702313/job/153032470006) 已通过，首个视图等待加载后依次确认中文、英文，收到 21 字节并关闭。终端首次加载时序在 Windows 和两种 Mac 上仍需单独复验。
 
 [编码与语言切换](../../e2e/browser/text-encoding.spec.ts)在已连接的受控会话中从英文切到中文，核对 GBK 分片 `C4 E3 BA C3` 显示为「你好」，UTF-8 草稿不变。切换本身无发送，点击发送只得到一次 `E4 BD A0 E5 A5 BD`。词典完整性与插值参数由 `src/i18n/registry.test.ts` 核对。
 
