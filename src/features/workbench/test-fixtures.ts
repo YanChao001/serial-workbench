@@ -489,6 +489,7 @@ export const labels: WorkbenchLabels = {
   ansiPasteLineInterval: "Line interval",
   ansiPasteAutoChunk: "Auto chunking",
   ansiPasteBracketed: "Use bracketed paste for this send",
+  ansiPasteModeChanged: "Paste mode changed. Review and confirm again.",
   ansiPasteBytes: "Bytes to send",
   ansiPasteTooLarge: "Paste exceeds 128 KiB after encoding.",
   ansiPasteInvalidBracket:

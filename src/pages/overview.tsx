@@ -845,6 +845,7 @@ export default function Overview({
       ansiPasteLineInterval: t("workbench.ansiPasteLineInterval"),
       ansiPasteAutoChunk: t("workbench.ansiPasteAutoChunk"),
       ansiPasteBracketed: t("workbench.ansiPasteBracketed"),
+      ansiPasteModeChanged: t("workbench.ansiPasteModeChanged"),
       ansiPasteBytes: t("workbench.ansiPasteBytes"),
       ansiPasteTooLarge: t("workbench.ansiPasteTooLarge"),
       ansiPasteInvalidBracket: t("workbench.ansiPasteInvalidBracket"),

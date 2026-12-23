@@ -19,6 +19,7 @@ import type {
   TextEncoding,
 } from "@serial-workbench/contracts";
 import { defaults } from "@serial-workbench/contracts";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import { isImeKey, shortcutClaimsKey } from "@/commands/shortcuts";
 import { shortcutAvailable } from "@/commands/types";
 import { OptionsSelect } from "@/components/options-select";
@@ -54,6 +55,7 @@ import { appendAnsiLocalEcho } from "./ansi-local-echo";
 import { terminalTypographyStyle } from "./stream-presentation";
 import { PASTE_INTERVALS, type PasteInterval } from "./ansi-paste";
 import { createPtyResize, type PtyControl } from "./ansi-pty";
+import { useSessionAnnouncement } from "./use-session-announcement";
 import { useAnsiPaste } from "./use-ansi-paste";
 
 const intervalOptions = PASTE_INTERVALS.map((value) => ({
@@ -310,6 +312,8 @@ export default function AnsiScreen({
   const heldKeys = useRef(new Set<string>());
   const [armed, setArmed] = useState<string | null>(null);
   const [mouseArmed, setMouseArmed] = useState<string | null>(null);
+  const live = useSessionAnnouncement();
+  const pasteHintId = useId();
   const sizeHintId = useId();
   const [writtenSize, setWrittenSize] = useState<string | null>(null);
   const [sizeRequested, setSizeRequested] = useState(false);
@@ -347,6 +351,12 @@ export default function AnsiScreen({
     !!ptyState && ptyState.scope === ptyScope && ptyState.result !== "error";
   const hasPastePreview = !!paste.preview;
   const pasteBlocksKeys = hasPastePreview || paste.busy;
+  const canReplySize =
+    sizeRequested &&
+    !ptyEnabled &&
+    !sizeReportEnabled &&
+    !pasteBlocksKeys &&
+    !oncePending;
   if ((!enabled || pasteBlocksKeys) && oncePending) setOncePending(false);
   const { resolvedTheme } = useTheme();
   const palette =
@@ -688,6 +698,7 @@ export default function AnsiScreen({
         <div className="workbench-ansi-controls">
           <label className="flex items-center gap-2">
             <Switch
+              onKeyDown={guardActionEnter}
               ref={keyboardSwitch}
               checked={enabled}
               disabled={!keyboardScope}
@@ -701,6 +712,7 @@ export default function AnsiScreen({
           {enabled && (
             <label className="flex items-center gap-2">
               <Switch
+                onKeyDown={guardActionEnter}
                 checked={mouseEnabled}
                 disabled={pasteBlocksKeys}
                 onCheckedChange={(next) => {
@@ -717,6 +729,7 @@ export default function AnsiScreen({
               title={labels.ansiSizeReportHint}
             >
               <Switch
+                onKeyDown={guardActionEnter}
                 aria-describedby={sizeHintId}
                 checked={sizeReportEnabled}
                 disabled={pasteBlocksKeys || oncePending || ptyEnabled}
@@ -732,6 +745,7 @@ export default function AnsiScreen({
           {ptyScope && (
             <label className="flex items-center gap-2">
               <Switch
+                onKeyDown={guardActionEnter}
                 aria-describedby={sizeHintId + "-status"}
                 checked={ptyEnabled}
                 disabled={pasteBlocksKeys || oncePending || sizeReportEnabled}
@@ -751,14 +765,11 @@ export default function AnsiScreen({
               aria-describedby={
                 sizeRequested ? sizeHintId + "-status" : undefined
               }
-              disabled={
-                ptyEnabled ||
-                !sizeRequested ||
-                sizeReportEnabled ||
-                pasteBlocksKeys ||
-                oncePending
-              }
+              aria-disabled={!canReplySize}
+              tabIndex={canReplySize ? undefined : -1}
+              onKeyDown={guardActionEnter}
               onClick={() => {
+                if (!canReplySize) return;
                 const terminal = active.current?.terminal;
                 if (
                   terminal &&
@@ -780,6 +791,7 @@ export default function AnsiScreen({
           {enabled && (
             <label className="flex items-center gap-2">
               <Switch
+                onKeyDown={guardActionEnter}
                 checked={localEcho !== null}
                 onCheckedChange={(next) => {
                   setLocalEcho(next ? "" : null);
@@ -792,7 +804,7 @@ export default function AnsiScreen({
           {keyboardScope && <AnsiKeyHelp label={labels.ansiKeyHelp} />}
           {enabled && <span>{labels.ansiKeyboardExit}</span>}
           {failure && (
-            <span role="status">
+            <span role="status" aria-live={live}>
               {
                 {
                   encoding: labels.unrepresentableEncoding,
@@ -817,7 +829,9 @@ export default function AnsiScreen({
           </Button>
           {snapshotStatus?.kind === "error" &&
             snapshotStatus.projection.terminal === history?.terminal && (
-              <span role="status">{snapshotStatus.message}</span>
+              <span role="status" aria-live={live}>
+                {snapshotStatus.message}
+              </span>
             )}
         </div>
         {enabled && (
@@ -827,7 +841,7 @@ export default function AnsiScreen({
             </p>
             <p
               id={sizeHintId + "-status"}
-              aria-live="polite"
+              aria-live={live}
               className="block overflow-x-auto whitespace-nowrap tabular-nums"
             >
               {sizeStatus()}
@@ -864,6 +878,7 @@ export default function AnsiScreen({
         {enabled && keyboardScope && (
           <AnsiShellControls
             key={keyboardScope}
+            live={live}
             disabled={pasteBlocksKeys || !history}
             labels={labels}
             size={history?.snapshot}
@@ -914,6 +929,7 @@ export default function AnsiScreen({
             {paste.preview.bracketAvailable && (
               <label className="flex items-center gap-2">
                 <Switch
+                  onKeyDown={guardActionEnter}
                   checked={paste.preview.bracketed}
                   onCheckedChange={paste.setBracketed}
                 />
@@ -936,23 +952,24 @@ export default function AnsiScreen({
                 onChange={(ms) => paste.setIntervalMs("lineMs", ms)}
               />
             )}
-            {"bytes" in paste.payload ? (
-              <span role="status">
-                {labels.ansiPasteBytes} {paste.payload.bytes.length}
-              </span>
-            ) : (
-              <span role="status">
+            <span role="status" aria-live={live} id={pasteHintId}>
+              {paste.preview.modeChanged && labels.ansiPasteModeChanged + " "}
+              {"bytes" in paste.payload ? (
+                <>
+                  {labels.ansiPasteBytes} {paste.payload.bytes.length}
+                </>
+              ) : (
                 {
-                  {
-                    encoding: labels.unrepresentableEncoding,
-                    overflow: labels.ansiPasteTooLarge,
-                    bracket: labels.ansiPasteInvalidBracket,
-                  }[paste.payload.error]
-                }
-              </span>
-            )}
+                  encoding: labels.unrepresentableEncoding,
+                  overflow: labels.ansiPasteTooLarge,
+                  bracket: labels.ansiPasteInvalidBracket,
+                }[paste.payload.error]
+              )}
+            </span>
             <Button
               size="sm"
+              aria-describedby={pasteHintId}
+              onKeyDown={guardActionEnter}
               disabled={!("bytes" in paste.payload)}
               onClick={() => {
                 const terminal = active.current?.terminal;
@@ -969,6 +986,7 @@ export default function AnsiScreen({
             <Button
               size="sm"
               variant="outline"
+              onKeyDown={guardActionEnter}
               onClick={() => {
                 void paste.cancel();
                 active.current?.terminal.focus();
@@ -980,7 +998,7 @@ export default function AnsiScreen({
         )}
         {paste.current && (
           <div className="workbench-ansi-controls">
-            <span role="status">
+            <span role="status" aria-live={live}>
               {
                 {
                   sending: labels.ansiPasteSending,
@@ -1003,6 +1021,7 @@ export default function AnsiScreen({
                 size="sm"
                 variant="outline"
                 disabled={paste.current.phase === "cancelling"}
+                onKeyDown={guardActionEnter}
                 onClick={() => void paste.cancel()}
               >
                 {labels.cancel}
@@ -1034,7 +1053,7 @@ export default function AnsiScreen({
           }}
         />
       ) : (
-        <p role="status">
+        <p role="status" aria-live={live}>
           {status === "error"
             ? labels.encodingLoadFailed
             : labels.encodingLoading}

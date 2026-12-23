@@ -349,7 +349,18 @@ test("ANSI clipboard waits for confirmation and submits one paced paste", async 
   await paste();
   await brackets.click();
   await expect(group.getByRole("status")).toHaveText("Bytes to send 1204");
-  await group.getByRole("button", { name: "Send paste" }).click();
+  const sendPaste = group.getByRole("button", { name: "Send paste" });
+  await group.focus();
+  await page.keyboard.down("Enter");
+  try {
+    await sendPaste.focus();
+    await page.keyboard.down("Enter");
+  } finally {
+    await page.keyboard.up("Enter");
+  }
+  await expect(sendPaste).toBeFocused();
+  expect(await pasteCalls()).toEqual([]);
+  await page.keyboard.press("Enter");
   await expect(screen.getByRole("status")).toHaveText(
     "Paste sent. Bytes written 1204",
   );

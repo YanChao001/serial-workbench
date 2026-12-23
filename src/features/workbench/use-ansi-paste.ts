@@ -15,6 +15,7 @@ type PasteDraft = {
   scope: string;
   text: string;
   bracketAvailable: boolean;
+  modeChanged?: boolean;
   bracketed: boolean;
   pacing: PastePacing;
 };
@@ -96,6 +97,7 @@ export function useAnsiPaste(
     if (preview.bracketAvailable !== bracketAvailable) {
       setDraft({
         ...preview,
+        modeChanged: true,
         bracketAvailable,
         bracketed: bracketAvailable,
         pacing: {},

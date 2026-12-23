@@ -709,7 +709,9 @@ test("ANSI answers a split CSI 18t query only on explicit one-shot consent", asy
     if (!size) throw new Error("Missing terminal geometry");
     const [, cols, rows] = size;
     await expect(ansi.rows.locator(":scope > div")).toHaveCount(Number(rows));
-    await once.click();
+    await once.focus();
+    await page.keyboard.press("Enter");
+    await expect(once).toBeFocused();
     expected.push(
       Buffer.from("\x1b[8;" + rows + ";" + cols + "t").toString("base64"),
     );
@@ -718,6 +720,8 @@ test("ANSI answers a split CSI 18t query only on explicit one-shot consent", asy
       "Last Host write: CSI 8;" + rows + ";" + cols + "t · Peer unconfirmed",
     );
     await expect(once).toBeDisabled();
+    await expect(once).toBeFocused();
+    await page.keyboard.press("Enter");
     await expect(summary).toContainText(cols + " × " + rows);
     await expect(report).not.toBeChecked();
     return cols;
@@ -733,6 +737,19 @@ test("ANSI answers a split CSI 18t query only on explicit one-shot consent", asy
   await ansi.feed("\x1b[1");
   await expect(request).toHaveCount(0);
   await ansi.feed("8t");
+  await expect(once).toBeEnabled();
+  await summary.focus();
+  await page.keyboard.down("Enter");
+  try {
+    await once.focus();
+    await page.keyboard.down("Enter");
+  } finally {
+    await page.keyboard.up("Enter");
+  }
+  await expect(once).toBeEnabled();
+  expect(await writes()).toEqual([]);
+  // Close the history opened by the first Enter before measuring the grid.
+  await summary.press("Enter");
   const firstCols = await replyOnce();
 
   await page.setViewportSize({ width: 950, height: 650 });
@@ -960,6 +977,60 @@ test("ANSI local echo clears when keyboard sending stops or the TX gate closes",
   await expect(ansi.rows).toHaveText("");
 });
 
+test("ANSI paste requires a fresh confirmation after a peer mode change", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.setViewportSize({ width: 950, height: 650 });
+  const ansi = await openAnsi(page, "dark");
+  await ansi.feed("\x1b[?2004hREADY");
+  await expect(ansi.rows).toContainText("READY");
+  await ansi.viewer
+    .getByRole("switch", { name: "Send keyboard input" })
+    .click();
+  await page.evaluate(() => navigator.clipboard.writeText("echo 7\n"));
+  await ansi.input.press("ControlOrMeta+v");
+  const group = ansi.viewer.getByRole("group", { name: "Send paste" });
+  const send = group.getByRole("button", { name: "Send paste" });
+  const writes = () =>
+    page.evaluate(() =>
+      window.workbenchFixture.invocations.filter(
+        (call) =>
+          call.actionId === "transfer.paste" || call.actionId === "session.tx",
+      ),
+    );
+  await expect(group.getByRole("status")).toHaveText("Bytes to send 19");
+  await ansi.feed("\x1b[?2004lCHANGED");
+  await expect(ansi.rows).toContainText("CHANGED");
+  await send.focus();
+  await page.keyboard.down("Enter");
+  try {
+    await expect(group.getByRole("status")).toHaveText(
+      "Paste mode changed. Review and confirm again. Bytes to send 7",
+    );
+    await page.keyboard.down("Enter");
+  } finally {
+    await page.keyboard.up("Enter");
+  }
+  expect(await writes()).toEqual([]);
+  await expect(send).toBeFocused();
+  await expect(send).toHaveAccessibleDescription(
+    "Paste mode changed. Review and confirm again. Bytes to send 7",
+  );
+  await group.screenshot({ path: test.info().outputPath("paste-mode.png") });
+  await page.keyboard.press("Enter");
+  await expect(ansi.viewer.getByRole("status")).toContainText(
+    "Paste sent. Bytes written 7",
+  );
+  expect(await writes()).toMatchObject([
+    {
+      actionId: "transfer.paste",
+      params: { bytesBase64: Buffer.from("echo 7\r").toString("base64") },
+    },
+  ]);
+});
+
 test("ANSI inserts session shell settings and leaves execution to the terminal Enter key", async ({
   page,
 }) => {
@@ -995,8 +1066,18 @@ test("ANSI inserts session shell settings and leaves execution to the terminal E
   await expect(shell.locator("code")).toHaveText(override);
   await term.press("Enter");
   await expect(term).toBeFocused();
+  await cols.focus();
+  await page.keyboard.down("Enter");
+  try {
+    await page.keyboard.press("Tab");
+    await expect(insert).toBeFocused();
+    await page.keyboard.down("Enter");
+  } finally {
+    await page.keyboard.up("Enter");
+  }
+  await expect(insert).toBeFocused();
+  await expect(shell.getByRole("status")).toContainText("Preview");
   expect(await sent()).toBe("");
-  await insert.focus();
   await page.keyboard.down("Enter");
   await expect(shell.getByRole("status")).toContainText("Command queued");
   await expect(shell.getByRole("status")).toContainText(override);
@@ -1383,7 +1464,7 @@ test("ANSI history jumps across retained lines and keeps receiving while frozen"
   await expect(restored.rows).not.toContainText("DURING-FREEZE");
 });
 
-test("ANSI search changes announce only in the foreground window", async ({
+test("ANSI search changes and size requests announce only in the foreground window", async ({
   page,
 }) => {
   const other = await page.context().newPage();
@@ -1396,6 +1477,9 @@ test("ANSI search changes announce only in the foreground window", async ({
       });
       const unsent = "UNSENT " + index;
       await draft.fill(unsent);
+      await ansi.viewer
+        .getByRole("switch", { name: "Send keyboard input" })
+        .click();
       await ansi.feed("TARGET\r\n");
       await expect(ansi.rows).toContainText("TARGET");
       const search = ansi.viewer.locator(".workbench-ansi-search");
@@ -1424,8 +1508,17 @@ test("ANSI search changes announce only in the foreground window", async ({
         active === screen ? "polite" : "off",
       );
     }
-    await Promise.all(screens.map(({ ansi }) => ansi.feed("NEXT\r\n")));
+    await Promise.all(screens.map(({ ansi }) => ansi.feed("NEXT\r\n\x1b[18t")));
     for (const screen of screens) {
+      const request = screen.ansi.viewer.getByText(
+        /Peer requested the window size/,
+      );
+      await expect(request).toBeVisible();
+      await expect(request).toHaveAttribute(
+        "aria-live",
+        screen === active ? "polite" : "off",
+      );
+      await expect(screen.input).toBeFocused();
       await expect(screen.result).toContainText("Screen changed");
       await expect(screen.result).toHaveAttribute(
         "aria-live",
