@@ -46,7 +46,7 @@
 
 滑块和「查看接收字节」按钮暂时失去窗口焦点时应保留当前帧。若用户已移焦则不能抢回。遇到[漏读](https://github.com/YanChao001/serial-workbench/actions/runs/51259013219/job/158336372752)或[重复朗读](https://github.com/YanChao001/serial-workbench/actions/runs/51190124536/job/158106771522)，对齐 `background.returned.focusTrace`、每次操作的属性变化、系统事件和实际语音。其他系统的读屏效果另验。
 
-**主次窗口往返。** 在标题栏、快捷操作或「设置 → 窗口与运行」选择「打开另一窗口」。首次打开次窗口，再从次窗口切回主窗口。已打开的窗口应直接复用，原页面、会话和未发送草稿保留。托盘分别提供主窗口和次窗口入口。用 `desktop-ui.spec.ts` 核对中英文键盘选择、仅调用一次、焦点返回及零发送，用 `fresh.spec.mjs` 核对往返时的窗口句柄、页面和设置同步。实际前台焦点及读屏公告仍按平台复验。
+**主次窗口往返。** 在标题栏、快捷操作或「设置 → 窗口与运行」选择「打开另一窗口」。首次打开次窗口，再从次窗口切回主窗口。已打开的窗口应直接复用，原页面、会话和未发送草稿保留。托盘分别提供主窗口和次窗口入口。[关闭确认期间](./io.md#一键与热键发送io-08)拒绝双向唤起，取消后可复用原窗口。用 `desktop-ui.spec.ts` 核对中英文键盘选择、仅调用一次、焦点返回及零发送，用 `fresh.spec.mjs` 核对往返时的窗口句柄、页面和设置同步。实际前台焦点及读屏公告仍按平台复验。
 
 **macOS 组合输入（UX-02、UX-14）。** [候选 `793bfb61`](https://github.com/YanChao001/serial-workbench/actions/runs/51323446398) 在 macOS 26 Apple Silicon 与 macOS 15 Intel 核对重开后的草稿。按 F6 后用 ⌘→ 移至末尾，按 ⌥N 再按 A，核对[原生组字事件](../../e2e/specs/draft-composition.mjs)和 `macos-restore/focus.json` 的 `composition`。草稿从 `UNSENT ON MAC` 变为 `UNSENT ON MACã`（15 字节），一次退格恢复原文和插入点，焦点仍在原草稿，零发送。中文候选选择、取消和组字时的发送键另验。
 
@@ -136,7 +136,7 @@
 
 **Windows 原生窗口。** [候选 `1c942b13`](https://github.com/YanChao001/serial-workbench/actions/runs/51233814188) 在托管桌面用 Virtual Echo 保留一份未发送草稿。启用后台运行，两次关窗隐藏，分别通过再次启动应用和点击通知区域的测试版图标唤回主窗口。[测试助手](../../e2e/windows-terminal-picker.cs)按测试版产品名定位图标，在鼠标移入后复核实际命中位置。单击一次，核对 `native.log` 新增 `Windows main-tray left up`。[工作台用例](../../e2e/specs/workbench.mjs)核对原进程和前台窗口句柄、页面焦点、唯一窗口、原标签、会话 ID 和代次、草稿，以及零发送意图和写入。
 
-[Windows 托盘菜单复验 `637a00ec`](https://github.com/YanChao001/serial-workbench/actions/runs/51285019341)在单屏工作区先将窗口移至左上方。左键唤回保持原位。再次隐藏，右键选择「将主窗口移回主屏」。工作区为 1024 × 728，外框由 (30, 30) 移至 (64, 60)，尺寸保持 896 × 608。再次启动、左键和菜单唤回均回到原窗口，焦点、会话和草稿符合预期，写入均为零。图标直接可见，未验折叠区。 复验查 `windows-virtual-desktop` 的 `fresh/tray-restore.json`，核对三次唤回的进程、窗口句柄、零写入以及主窗口移动前后的外框。多屏断接、通知横幅及点击跳转另验。
+[Windows 托盘菜单复验 `637a00ec`](https://github.com/YanChao001/serial-workbench/actions/runs/51285019341)在单屏工作区先将窗口移至左上方。左键唤回保持原位。再次隐藏，右键选择「将主窗口移回主屏」。工作区为 1024 × 728，外框由 (30, 30) 移至 (64, 60)，尺寸保持 896 × 608。再次启动、左键和菜单唤回均回到原窗口，焦点、会话和草稿符合预期，写入均为零。图标直接可见，未验折叠区。复验查 `windows-virtual-desktop` 的 `fresh/tray-restore.json`，核对三次唤回的进程、窗口句柄、零写入以及主窗口移动前后的外框。多屏断接、通知横幅及点击跳转另验。
 
 **macOS 重开、菜单栏和 Dock 恢复。** 复验选 `macos-virtual`，核对两份 `build.json` 的 `virtualOnly=true`。[用例](../../e2e/specs/macos-restore.spec.mjs)启用后台运行，保留 Virtual Echo 草稿。
 
