@@ -80,8 +80,13 @@ test("Unix PTY preflight runs without pickers, recording fixtures or signed refe
 test("Windows, Linux and macOS virtual desktops share an isolated build and report their own result", () => {
   const desktop = job("virtual-desktop-preflight");
   const selection =
-    "(inputs.native_preflight_target == 'windows-virtual' || inputs.native_preflight_target == 'linux-virtual' || inputs.native_preflight_target == 'macos-virtual')";
-  for (const target of ["windows-virtual", "linux-virtual", "macos-virtual"]) {
+    "(inputs.native_preflight_target == 'windows-virtual' || inputs.native_preflight_target == 'linux-virtual' || inputs.native_preflight_target == 'macos-virtual' || inputs.native_preflight_target == 'macos-virtual-arm26')";
+  for (const target of [
+    "windows-virtual",
+    "linux-virtual",
+    "macos-virtual",
+    "macos-virtual-arm26",
+  ]) {
     assert.ok(
       job("native-preflight").includes(
         "inputs.native_preflight_target != '" + target + "'",
@@ -101,7 +106,7 @@ test("Windows, Linux and macOS virtual desktops share an isolated build and repo
   );
   assert.ok(
     desktop.includes(
-      "platform: ${{ fromJSON(inputs.native_preflight_target == 'macos-virtual' && '[\"macos-15\",\"macos-15-intel\"]' || inputs.native_preflight_target == 'linux-virtual' && '[\"ubuntu-24.04\"]' || '[\"windows-2022\"]') }}",
+      "platform: ${{ fromJSON(inputs.native_preflight_target == 'macos-virtual-arm26' && '[\"macos-26\",\"macos-15-intel\"]' || inputs.native_preflight_target == 'macos-virtual' && '[\"macos-15\",\"macos-15-intel\"]' || inputs.native_preflight_target == 'linux-virtual' && '[\"ubuntu-24.04\"]' || '[\"windows-2022\"]') }}",
     ),
   );
   assert.match(
@@ -1316,6 +1321,7 @@ test("preflight shares the full native runner and retains successful source rece
       "windows-virtual",
       "linux-virtual",
       "macos-virtual",
+      "macos-virtual-arm26",
     ].sort(),
   );
   assert.match(preflight, /fail-fast: false/);

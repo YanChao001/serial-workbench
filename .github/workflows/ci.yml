@@ -145,6 +145,7 @@ on:
           - windows-virtual
           - linux-virtual
           - macos-virtual
+          - macos-virtual-arm26
         required: true
       native_preflight_chart:
         description: 原生预检只运行签名图表和实际窗口场景
@@ -1191,7 +1192,7 @@ jobs:
       conflicting_preflight: ${{ inputs.native_preflight }}
 
   native-preflight:
-    if: inputs.native_preflight && !inputs.runtime_preflight && !inputs.paired_workbench && inputs.native_preflight_target != 'macos-input' && inputs.native_preflight_target != 'wayland-global-send' && inputs.native_preflight_target != 'linux-terminal' && inputs.native_preflight_target != 'windows-virtual' && inputs.native_preflight_target != 'linux-virtual' && inputs.native_preflight_target != 'macos-virtual'
+    if: inputs.native_preflight && !inputs.runtime_preflight && !inputs.paired_workbench && inputs.native_preflight_target != 'macos-input' && inputs.native_preflight_target != 'wayland-global-send' && inputs.native_preflight_target != 'linux-terminal' && inputs.native_preflight_target != 'windows-virtual' && inputs.native_preflight_target != 'linux-virtual' && inputs.native_preflight_target != 'macos-virtual' && inputs.native_preflight_target != 'macos-virtual-arm26'
     name: 原生桌面预检（${{ matrix.target }}）
     strategy:
       fail-fast: false
@@ -1217,12 +1218,12 @@ jobs:
       session_crash: ${{ inputs.desktop_e2e && (inputs.native_preflight_target == 'x86_64-unknown-linux-gnu' || (!inputs.native_preflight_chart && contains(fromJSON('["aarch64-apple-darwin","x86_64-apple-darwin","macos","windows-and-macos"]'), inputs.native_preflight_target)) || (inputs.native_preflight_target == 'x86_64-pc-windows-msvc' && inputs.device_tls_e2e)) }}
 
   virtual-desktop-preflight:
-    if: inputs.native_preflight && !inputs.runtime_preflight && !inputs.paired_workbench && (inputs.native_preflight_target == 'windows-virtual' || inputs.native_preflight_target == 'linux-virtual' || inputs.native_preflight_target == 'macos-virtual')
+    if: inputs.native_preflight && !inputs.runtime_preflight && !inputs.paired_workbench && (inputs.native_preflight_target == 'windows-virtual' || inputs.native_preflight_target == 'linux-virtual' || inputs.native_preflight_target == 'macos-virtual' || inputs.native_preflight_target == 'macos-virtual-arm26')
     name: 虚拟设备与原生窗口（${{ inputs.native_preflight_target }}）
     strategy:
       fail-fast: false
       matrix:
-        platform: ${{ fromJSON(inputs.native_preflight_target == 'macos-virtual' && '["macos-15","macos-15-intel"]' || inputs.native_preflight_target == 'linux-virtual' && '["ubuntu-24.04"]' || '["windows-2022"]') }}
+        platform: ${{ fromJSON(inputs.native_preflight_target == 'macos-virtual-arm26' && '["macos-26","macos-15-intel"]' || inputs.native_preflight_target == 'macos-virtual' && '["macos-15","macos-15-intel"]' || inputs.native_preflight_target == 'linux-virtual' && '["ubuntu-24.04"]' || '["windows-2022"]') }}
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 60
     steps:
@@ -1737,7 +1738,7 @@ jobs:
         env:
           NATIVE_PREFLIGHT_RESULT: >-
             ${{ inputs.native_preflight_target == 'linux-desktop' && format('{0},{1}', needs.native-preflight.result, needs.wayland-global-send-preflight.result)
-            || (inputs.native_preflight_target == 'windows-virtual' || inputs.native_preflight_target == 'linux-virtual' || inputs.native_preflight_target == 'macos-virtual') && needs.virtual-desktop-preflight.result
+            || (inputs.native_preflight_target == 'windows-virtual' || inputs.native_preflight_target == 'linux-virtual' || inputs.native_preflight_target == 'macos-virtual' || inputs.native_preflight_target == 'macos-virtual-arm26') && needs.virtual-desktop-preflight.result
             || inputs.native_preflight_target == 'macos-input' && needs.macos-input-preflight.result
             || inputs.native_preflight_target == 'wayland-global-send' && needs.wayland-global-send-preflight.result
             || inputs.native_preflight_target == 'linux-terminal' && needs.browser-smoke.result
