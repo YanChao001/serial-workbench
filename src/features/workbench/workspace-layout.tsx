@@ -190,6 +190,7 @@ import {
   type ManualRecordingLabels,
 } from "./manual-recording-controls";
 import { CredentialSendControl } from "./credential-send-control";
+import type { ClientDraftStore } from "./client-drafts";
 import { createDraftStore } from "./draft-store";
 import { useViewSend } from "./view-send";
 import {
@@ -640,10 +641,7 @@ export type WorkspaceLayoutProps = {
     signal?: AbortSignal,
   ) => Promise<unknown>;
   onStopCapture?: CaptureStopper;
-  onSaveDrafts?: (
-    drafts: Readonly<Record<string, string>>,
-    signal?: AbortSignal,
-  ) => Promise<void>;
+  onSaveDrafts?: ClientDraftStore["save"];
 };
 function sessionToolTarget(
   hostId: string | undefined,
@@ -831,7 +829,6 @@ export function WorkspaceLayout({
     ),
   );
   const setDrafts = draftStore.update;
-  const setSavedDrafts = draftStore.setSaved;
   const draftsRestored = useRef(draftsReady);
   useLayoutEffect(() => {
     if (!draftsReady || draftsRestored.current) return;
@@ -1394,7 +1391,6 @@ export function WorkspaceLayout({
     state.devices,
     draftStore,
     setDrafts,
-    setSavedDrafts,
     initialDrafts.unconnected,
     existingLocalConnection,
     keepLanFollow,
@@ -2072,9 +2068,7 @@ export function WorkspaceLayout({
   ]);
   const saveDrafts = async (signal?: AbortSignal) => {
     if (!draftsReady || !onSaveDrafts) throw new Error(labels.unavailable);
-    const snapshot = { ...draftStore.snapshot() };
-    await onSaveDrafts(snapshot, signal);
-    if (!signal?.aborted) setSavedDrafts(snapshot);
+    await onSaveDrafts(draftStore.snapshot(), signal, draftStore.trackSave);
   };
   function configurationKeyFor(id: string) {
     const device = state.devices.find((value) => value.deviceId === id);

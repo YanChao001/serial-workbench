@@ -5489,6 +5489,7 @@ it("shares the existing unconnected draft owner across capture tabs without chan
     expect(save).toHaveBeenCalledWith(
       { unconnected: "34 31", "view/unconnected": "DEVICE" },
       expect.any(AbortSignal),
+      expect.any(Function),
     ),
   );
   fireEvent.click(screen.getByRole("tab", { name: "Device view" }));
@@ -5575,6 +5576,7 @@ it("keeps capture draft saving directly reachable while disclosing its layout bl
     expect(save).toHaveBeenCalledWith(
       { unconnected: "EDIT KEPT" },
       expect.any(AbortSignal),
+      expect.any(Function),
     ),
   );
   expect(layoutSave).not.toHaveBeenCalled();

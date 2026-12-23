@@ -95,13 +95,17 @@ export function createClientDraftStore(port: ClientDraftPort) {
     async save(
       drafts: Readonly<Record<string, string>>,
       signal?: AbortSignal,
+      track?: (
+        submitted: Readonly<Record<string, string>>,
+        receipt: Promise<void>,
+      ) => Promise<void>,
     ): Promise<void> {
       signal?.throwIfAborted();
       const submitted = { ...drafts };
       // 停止等待不会撤销在途写入。下一笔必须等真实回执，单次失败不阻塞后续保存。
       const saved = writes.then(() => persist(submitted, signal));
       writes = saved.catch(() => {});
-      return wait(saved, signal);
+      return wait(track ? track(submitted, saved) : saved, signal);
     },
   };
 }
