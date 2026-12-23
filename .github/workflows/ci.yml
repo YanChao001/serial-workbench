@@ -1286,6 +1286,7 @@ jobs:
           cache-on-failure: true
 
       - name: 构建仅使用虚拟设备的桌面应用
+        id: virtual_build
         run: pnpm e2e:build --virtual-only
       - name: 验证空系统端口目录和主窗口恢复
         if: runner.os == 'Windows' || runner.os == 'macOS'
@@ -1413,7 +1414,7 @@ jobs:
               positions[2].panel.x > positions[1].panel.x + 20, "Missing Fcitx candidate movement");
           '
       - name: 核对主次工作台的原生插件标题、焦点与持续收数
-        if: runner.os == 'Windows' || runner.os == 'macOS'
+        if: ${{ !cancelled() && steps.virtual_build.outcome == 'success' && (runner.os == 'Windows' || runner.os == 'macOS') }}
         env:
           SWB_E2E_PLUGIN_WINDOWS: "1"
         run: pnpm test:e2e --interactive --skip-build --virtual-only

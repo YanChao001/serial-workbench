@@ -360,8 +360,13 @@ internal static class TerminalPickerWindow
         if (!button.Current.IsEnabled || !button.TryGetClickablePoint(out point))
             throw new InvalidOperationException("The tray button is not clickable.");
         Cursor.Position = new Point((int)point.X, (int)point.Y);
-        if (!button.Equals(AutomationElement.FromPoint(point)))
-            throw new InvalidOperationException("The tray button is obscured.");
+        // Explorer may still be laying out notification icons after the window hides.
+        // Confirm the pointer is actually over the same button before the single click.
+        Thread.Sleep(120);
+        var actual = Cursor.Position;
+        if (actual.X != (int)point.X || actual.Y != (int)point.Y ||
+            !button.Equals(AutomationElement.FromPoint(new System.Windows.Point(actual.X, actual.Y))))
+            throw new InvalidOperationException("The tray button moved or is obscured.");
         var clicks = new[] {
             new Input { Data = new InputData { Mouse = new MouseInput { Flags = 2 } } },
             new Input { Data = new InputData { Mouse = new MouseInput { Flags = 4 } } },
