@@ -10,7 +10,7 @@
 
 每次选一个可以独立验证的用户操作，写清需求 ID、现有行为、缺口和通过条件。先修误发、数据丢失、身份错绑和阻塞使用的故障，再按[当前任务顺序](#当前任务顺序)推进。独立审查和回归可并行，共用 Rust target 的任务串行执行，开工前检查磁盘余量。
 
-**待回传。** [Windows 托盘找回 #1359](https://github.com/YanChao001/serial-workbench/pull/1359)（`test/windows-tray-recovery`）已通过 36 项窗口几何和 46 项工作流检查。待[隔离预检](https://github.com/YanChao001/serial-workbench/actions/runs/51282852940)完成，核对 `fresh/tray-restore.json` 的原窗口、位置、尺寸和零写入，再更新 UX-04、UX-07。
+**待回传。** [Windows 托盘找回 #1359](https://github.com/YanChao001/serial-workbench/pull/1359)（`test/windows-tray-recovery`）已通过 36 项窗口几何和 46 项工作流检查。[首次预检](https://github.com/YanChao001/serial-workbench/actions/runs/51282852940)的默认外框占满小屏，无法区分居中和原位恢复。改用系统允许的最小尺寸后等待[复验](https://github.com/YanChao001/serial-workbench/actions/runs/51285019341)，核对 `fresh/tray-restore.json` 的原窗口、位置、尺寸和零写入，再更新 UX-04、UX-07。
 
 **下次联验。** [局域网共享](./acceptance/lan.md#配对浏览器与-lan)已通过受控双页和四目标双 Host 回环。获准初始化隔离测试身份后，在 Windows 原生双窗口中确认旧草稿不能恢复已撤权限或解除新配对，原会话仍可收发。[更新流程](./acceptance/release.md#更新与安装确认)已用受控测试核对启动时旧快照失效、窗口恢复与手动刷新共用读取、新操作独立刷新、安装前活动清单，以及处理草稿时会话换代或任务替换后的再次确认。用签名候选在多窗口推迟安装，确认会话不中断，再安装并重启复核状态。按[许可清单](./acceptance/release.md#许可清单sec-06)对照同次构建的 `dist/` 和安装包摘要，在安装版「关于」复核八份随包文件、前端依赖清单及导出原文。
 
