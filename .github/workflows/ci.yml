@@ -1252,6 +1252,10 @@ jobs:
           xcrun swiftc -parse-as-library -swift-version 5 e2e/macos-accessibility.swift e2e/macos-focus.swift -o "$helper" \
             -framework AppKit -framework ApplicationServices -framework CoreGraphics -framework Carbon
           echo "SWB_E2E_MACOS_FOCUS_BIN=$helper" >> "$GITHUB_ENV"
+          # 三次重开共用一个助手，避免把 Swift 冷编译计入窗口恢复时间。
+          reopen="$RUNNER_TEMP/workbench-reopen"
+          xcrun swiftc -swift-version 5 e2e/macos-reopen.swift -o "$reopen" -framework AppKit -framework Carbon
+          echo "SWB_E2E_MACOS_REOPEN_BIN=$reopen" >> "$GITHUB_ENV"
 
       - name: 准备隔离桌面键盘助手
         if: runner.os == 'Windows'
@@ -1286,7 +1290,7 @@ jobs:
       - name: 验证空系统端口目录和主窗口恢复
         if: runner.os == 'Windows' || runner.os == 'macOS'
         run: pnpm test:e2e --interactive --skip-build --virtual-only
-      - name: 核对 macOS 重开、次窗口焦点与菜单栏点击恢复
+      - name: 核对 macOS 重开、次窗口焦点、菜单栏与 Dock 点击恢复
         if: runner.os == 'macOS'
         run: |
           node -e '
@@ -1301,8 +1305,11 @@ jobs:
             const {secondary, ...menu} = require(dir + "menu.json");
             assert.ok(secondary && secondary !== r.main);
             assert.deepEqual(menu, {...r, secondaryKeptFocus: true, secondaryHidden: true, draftPreserved: true});
+            const {dockPid, ...dock} = require(dir + "dock.json");
+            assert.ok(Number.isSafeInteger(dockPid) && dockPid > 0 && dockPid !== r.pid);
+            assert.deepEqual(dock, {...r, secondary, secondaryHidden: true, draftPreserved: true});
             assert.match(require("node:fs").readFileSync(dir + "native.log", "utf8"),
-              /macOS Reopen visible=true[\s\S]*macOS Reopen visible=false[\s\S]*macOS Reopen visible=true[\s\S]*macOS main-tray left up/);
+              /macOS Reopen visible=true[\s\S]*macOS Reopen visible=false[\s\S]*macOS Reopen visible=true[\s\S]*macOS main-tray left up[\s\S]*macOS Reopen visible=false/);
           '
       - name: 核对 Windows 托盘和再次启动恢复同一窗口
         if: runner.os == 'Windows'

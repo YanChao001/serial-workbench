@@ -18,14 +18,52 @@ private func clickStatusItem(_ app: AXUIElement, target: NSRunningApplication) {
     guard items.count == 1, let frame = elementBounds(items[0]) else {
         fail("Expected one visible workbench status item, found \(items.count)")
     }
+    clickItem(items[0], frame: frame, owner: target, target: target)
+}
+
+@MainActor
+private func clickDockItem(_ target: NSRunningApplication, executable: URL) {
+    let docks = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock")
+    guard docks.count == 1, let dock = docks.first,
+          dock.bundleURL?.path == "/System/Library/CoreServices/Dock.app" else {
+        fail("Cannot verify the system Dock")
+    }
+    // The AX owner is Dock. Identify this unbundled test application by executable, never by title.
+    let path = executable.resolvingSymlinksInPath().path
+    let instances = NSWorkspace.shared.runningApplications.filter {
+        $0.executableURL?.resolvingSymlinksInPath().path == path
+    }
+    guard instances.count == 1, instances.first?.processIdentifier == target.processIdentifier else {
+        fail("The virtual workbench process is not unique")
+    }
+    let app = AXUIElementCreateApplication(dock.processIdentifier)
+    _ = AXUIElementSetMessagingTimeout(app, 1.0)
+    let icons = elements(app, "AXChildren").filter { role($0) == "AXList" }
+        .flatMap { elements($0, "AXChildren") }
+        .filter { attribute($0, "AXSubrole") as? String == kAXApplicationDockItemSubrole }
+    let candidates = icons.filter {
+        guard let url = attribute($0, "AXURL") as? URL, url.isFileURL else { return false }
+        return url.resolvingSymlinksInPath().path == path
+    }
+    guard candidates.count == 1, let item = candidates.first,
+          attribute(item, kAXIsApplicationRunningAttribute) as? Bool == true,
+          let frame = elementBounds(item) else {
+        fail("Expected one running Dock icon for the test executable; matched \(candidates.count) of \(icons.count)")
+    }
+    clickItem(item, frame: frame, owner: dock, target: target)
+}
+
+@MainActor
+private func clickItem(_ item: AXUIElement, frame: CGRect,
+                       owner: NSRunningApplication, target: NSRunningApplication) {
     let point = CGPoint(x: frame.midX, y: frame.midY)
     let system = AXUIElementCreateSystemWide()
     var hit: AXUIElement?
-    var owner: pid_t = 0
+    var hitPid: pid_t = 0
     guard AXUIElementCopyElementAtPosition(system, Float(point.x), Float(point.y), &hit) == .success,
-          let hit, AXUIElementGetPid(hit, &owner) == .success, owner == target.processIdentifier,
-          CFEqual(hit, items[0]), !target.isTerminated, !IsSecureEventInputEnabled() else {
-        fail("The status item is not the owned, topmost menu target")
+          let hit, AXUIElementGetPid(hit, &hitPid) == .success, hitPid == owner.processIdentifier,
+          CFEqual(hit, item), !owner.isTerminated, !target.isTerminated, !IsSecureEventInputEnabled() else {
+        fail("The selected icon is not the verified topmost target")
     }
     // tray-icon handles mouseUp. AXPress alone would not exercise this path.
     guard let source = CGEventSource(stateID: .combinedSessionState),
@@ -36,14 +74,14 @@ private func clickStatusItem(_ app: AXUIElement, target: NSRunningApplication) {
                              mouseCursorPosition: point, mouseButton: .left),
           let up = CGEvent(mouseEventSource: source, mouseType: .leftMouseUp,
                            mouseCursorPosition: point, mouseButton: .left) else {
-        fail("Cannot construct menu bar click")
+        fail("Cannot construct the icon click")
     }
     for event in [down, up] {
         event.setIntegerValueField(.mouseEventClickState, value: 1)
         event.post(tap: .cgSessionEventTap)
     }
     restore.post(tap: .cgSessionEventTap)
-    print(owner)
+    print(hitPid)
 }
 
 @main
@@ -68,6 +106,10 @@ struct WorkbenchFocus {
         _ = AXUIElementSetMessagingTimeout(app, 1.0)
         if args[1] == "MenuBar", args.count == 2 {
             clickStatusItem(app, target: target)
+            return
+        }
+        if args[1] == "Dock", args.count == 2 {
+            clickDockItem(target, executable: executable)
             return
         }
         guard args.count == 3 else { fail("Missing control name") }
