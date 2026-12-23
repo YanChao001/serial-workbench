@@ -17,6 +17,7 @@ import {
   checkUpdates,
   installUpdate,
   refreshUpdateStatus,
+  restoreUpdateStatus,
 } from "@/lib/updates-store";
 import { UpdateSettings } from "./update-settings";
 // 交互使用预载的真实 Markdown，浏览器回归覆盖产物的冷加载。
@@ -54,6 +55,7 @@ vi.mock("@/lib/updates-store", () => ({
   useUpdates: () => ui,
   checkUpdates: vi.fn(),
   refreshUpdateStatus: vi.fn(),
+  restoreUpdateStatus: vi.fn(),
   installUpdate: vi.fn(),
 }));
 vi.mock("@/config/app", async (importOriginal) => {
@@ -439,6 +441,26 @@ describe("updater controls", () => {
     fireEvent.click(screen.getByText("Update source"));
     expect(screen.getByRole("link", { name: "Version history" })).toBeVisible();
   });
+  it("only restores the local snapshot while the desktop settings page is visible", () => {
+    const panel = (mode: "hidden" | "visible") => (
+      <Activity mode={mode}>
+        <UpdateSettings />
+      </Activity>
+    );
+    const { rerender } = render(panel("visible"));
+    expect(restoreUpdateStatus).toHaveBeenCalledOnce();
+    rerender(panel("hidden"));
+    fireEvent.focus(window);
+    fireEvent(document, new Event("visibilitychange"));
+    expect(restoreUpdateStatus).toHaveBeenCalledOnce();
+    rerender(panel("visible"));
+    expect(restoreUpdateStatus).toHaveBeenCalledTimes(2);
+    fireEvent.focus(window);
+    expect(restoreUpdateStatus).toHaveBeenCalledTimes(3);
+    expect(checkUpdates).not.toHaveBeenCalled();
+    expect(installUpdate).not.toHaveBeenCalled();
+  });
+
   it("releases refresh while the settings route is hidden without reviving an error", async () => {
     ui.phase = "installing";
     ui.progress = {
@@ -539,6 +561,7 @@ describe("updater controls", () => {
     const automatic = screen.getByRole("switch", {
       name: "Check for updates on startup",
     });
+    expect(restoreUpdateStatus).not.toHaveBeenCalled();
     expect(check).toBeDisabled();
     expect(automatic).toBeDisabled();
     expect(screen.getByRole("status")).toHaveTextContent(
