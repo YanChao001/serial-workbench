@@ -587,6 +587,50 @@ test("the exclusive end bounds the preview and stops the cursor after delivery",
   expect(await pushCalls(page)).toHaveLength(3);
 });
 
+test("holding Enter across batch controls never confirms a new HTTP action", async ({
+  page,
+}) => {
+  const panel = await openPush(page, "en");
+  await panel.getByLabel("HTTP endpoint").fill("http://127.0.0.1:8765/rx");
+  const preview = panel.getByRole("button", { name: "Preview batch" });
+  const summary = panel.getByRole("group", { name: "Batch preview" });
+  const discard = panel.getByRole("button", { name: "Discard preview" });
+  const consent = panel.getByRole("checkbox");
+  const send = panel.getByRole("button", { name: "Send RX batch" });
+  await preview.press("Enter");
+  await expect(summary).toBeFocused();
+  await consent.check();
+  await expect(send).toBeEnabled();
+  await page.evaluate(
+    (result) => window.workbenchFixture.setFramingResult(result),
+    receipt("delivered"),
+  );
+  await summary.focus();
+  await page.keyboard.down("Enter");
+  try {
+    await page.keyboard.press("Tab");
+    await expect(discard).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(consent).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(send).toBeFocused();
+    await page.keyboard.down("Enter");
+  } finally {
+    await page.keyboard.up("Enter");
+  }
+  expect((await pushCalls(page)).map((call) => call.actionId)).toEqual([
+    previewId,
+  ]);
+  await expect(send).toBeEnabled();
+  await expect(consent).toBeChecked();
+  await page.keyboard.press("Enter");
+  await expect(panel.getByLabel("First event")).toHaveValue("3");
+  expect((await pushCalls(page)).map((call) => call.actionId)).toEqual([
+    previewId,
+    actionId,
+  ]);
+});
+
 test("keyboard preview and discard return focus without stealing it after a delayed read", async ({
   page,
 }) => {
@@ -615,8 +659,17 @@ test("keyboard preview and discard return focus without stealing it after a dela
   await expect(send).toBeEnabled();
   await page.keyboard.press("Shift+Tab");
   await expect(discard).toBeFocused();
-  await page.keyboard.press("Enter");
+  await page.keyboard.down("Enter");
+  try {
+    await expect(preview).toBeFocused();
+    await page.keyboard.down("Enter");
+  } finally {
+    await page.keyboard.up("Enter");
+  }
   await expect(preview).toBeFocused();
+  expect((await pushCalls(page)).map((call) => call.actionId)).toEqual([
+    previewId,
+  ]);
   await expect(panel.getByLabel("First event")).toHaveValue("1");
   await expect(consent).not.toBeChecked();
   await expect(send).toBeDisabled();
