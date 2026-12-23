@@ -43,11 +43,7 @@ import {
   shortcutAvailable,
   type AppCommand,
 } from "@/commands/types";
-import {
-  isEditingShortcut,
-  trackComposition,
-  sameShortcut,
-} from "@/commands/shortcuts";
+import { isEditingShortcut, sameShortcut } from "@/commands/shortcuts";
 import type { ShortcutBinding } from "@/lib/generated/bindings";
 import { SETTINGS_SEARCH_ENTRIES } from "@/commands/settings-search";
 import { SETTINGS_ICONS } from "@/lib/settings-icons";
@@ -383,8 +379,6 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
     },
     [commands, t],
   );
-
-  useEffect(() => trackComposition(document), []);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
