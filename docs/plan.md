@@ -10,7 +10,7 @@
 
 每次选一个可以独立验证的用户操作，写清需求 ID、现有行为、缺口和通过条件。先修误发、数据丢失、身份错绑和阻塞使用的故障，再按[当前任务顺序](#当前任务顺序)推进。独立审查和回归可并行，共用 Rust target 的任务串行执行，开工前检查磁盘余量。
 
-**待回传。** [Wayland 拼音候选定位 #1356](https://github.com/YanChao001/serial-workbench/pull/1356)（`test/wayland-fcitx-panel`）已通过本地运行器、窗口解析和工作流检查。待[原生预检](https://github.com/YanChao001/serial-workbench/actions/runs/51277230123)结束后核对 `wayland-fcitx/pinyin.json`、行首行尾候选截图和零误发，再更新 UX-02。
+**待回传。** [Wayland 拼音候选定位 #1356](https://github.com/YanChao001/serial-workbench/pull/1356)（`test/wayland-fcitx-panel`）本地运行器、窗口解析和工作流检查通过。[首次预检](https://github.com/YanChao001/serial-workbench/actions/runs/51277230123)中 Fcitx 接入 Weston 时退出。已将守护进程限于私有总线，待[复验](https://github.com/YanChao001/serial-workbench/actions/runs/51279337257)后核对 `wayland-fcitx/pinyin.json`、候选截图和零误发，更新 UX-02。
 
 **下次联验。** [局域网共享](./acceptance/lan.md#配对浏览器与-lan)已通过受控双页和四目标双 Host 回环。获准初始化隔离测试身份后，在 Windows 原生双窗口中确认旧草稿不能恢复已撤权限或解除新配对，原会话仍可收发。[更新流程](./acceptance/release.md#更新与安装确认)已用受控测试核对启动时旧快照失效、窗口恢复与手动刷新共用读取、新操作独立刷新、安装前活动清单，以及处理草稿时会话换代或任务替换后的再次确认。用签名候选在多窗口推迟安装，确认会话不中断，再安装并重启复核状态。按[许可清单](./acceptance/release.md#许可清单sec-06)对照同次构建的 `dist/` 和安装包摘要，在安装版「关于」复核八份随包文件、前端依赖清单及导出原文。
 
