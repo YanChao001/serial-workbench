@@ -71,6 +71,11 @@ pub(super) async fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), 
     {
         return Box::pin(super::soak::run(std::path::Path::new(root))).await;
     }
+    if let [mode, profile] = args.as_slice()
+        && mode == "--owned-soak-host"
+    {
+        return Box::pin(super::soak::owned_host(std::path::Path::new(profile))).await;
+    }
     if args.first().is_some_and(|arg| arg == "--owned-fault-host") {
         if !matches!(args.len(), 5 | 7)
             || args[1] != "--profile"

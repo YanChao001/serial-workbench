@@ -135,6 +135,61 @@ test("smoke requires a stopped Host, released profile and complete echo from one
   await assert.rejects(checkSoak("--smoke", root), /Invalid sample count/);
 });
 
+test("two-process smoke binds both owners, one restart and a clean Host exit", async (t) => {
+  const { root, samples, plan, write } = fixture(t);
+  const target = plan.runs[0].target;
+  samples.length = 6;
+  samples.forEach((s, i) => {
+    s.mode = "smoke";
+    s.elapsedSeconds = i + 1;
+    s.bytesObserved = s.bytesSent = (i + 1) * 1024;
+    s.sessionId = "echo";
+    s.sessionEpoch = i < 3 ? "1" : "2";
+    s.ownedProcesses[1].role = "Rust client";
+  });
+  write();
+  writeFileSync(
+    join(root, "smoke.json"),
+    JSON.stringify({
+      mode: "smoke",
+      target,
+      hostPid: 1,
+      pid: 2,
+      blockBytes: 1024,
+      sampleCount: 6,
+      hostStopped: true,
+      profileRemoved: true,
+    }),
+  );
+  const record = (exited, forced) =>
+    JSON.stringify({
+      event: exited ? "waited" : "spawned",
+      process: {
+        pid: 1,
+        role: "Host",
+        forced,
+        exited,
+        exit_code: exited ? 0 : null,
+      },
+    });
+  const ledger = (forced) =>
+    writeFileSync(
+      join(root, target, "owned-processes.jsonl"),
+      record(false, false) + "\n" + record(true, forced) + "\n",
+    );
+  ledger(true);
+  await assert.rejects(checkSoak("--smoke", root), /Missing clean Host exit/);
+  ledger(false);
+  assert.equal((await checkSoak("--smoke", root)).run.rx, 5120);
+  samples[3].sessionEpoch = "1";
+  write();
+  await assert.rejects(checkSoak("--smoke", root), /session transition/);
+  samples[3].sessionEpoch = "2";
+  samples[5].ownedProcesses[0].pid = 3;
+  write();
+  await assert.rejects(checkSoak("--smoke", root), /Changed smoke PID/);
+});
+
 test("plan and raw three-platform verification stay distinct from acceptance", async (t) => {
   const { root, plan, write } = fixture(t);
   write();

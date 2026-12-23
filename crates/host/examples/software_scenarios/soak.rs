@@ -1,8 +1,8 @@
-//! Short, single-process IPC rehearsal. Never starts system serial discovery.
+//! Short, two-process IPC rehearsal. Never starts system serial discovery.
 use super::{
     client::{action, ask, connect, grant, host_target, open, operator, raw_ask},
     containment::rss,
-    process::{Result, checked},
+    process::{Owned, Result, checked},
     runner::target,
     scenarios::tx,
 };
@@ -13,12 +13,17 @@ use serial_workbench_core::*;
 use serial_workbench_host::{Host, clock::SystemClock, device::DeviceService, ipc::HostServer};
 use std::{
     fs::{self, File},
-    io::Write,
+    io::{BufRead, Write},
     path::Path,
+    process::Stdio,
     sync::Arc,
     time::{Duration, Instant},
 };
-use tokio::time::{sleep, timeout};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+    process::{ChildStdout, Command},
+    time::{sleep, timeout},
+};
 
 const ROUNDS: u64 = 6;
 const BLOCK: usize = 1024;
@@ -30,7 +35,40 @@ pub(super) async fn run(root: &Path) -> Result<()> {
     let profile = checked(tempfile::tempdir_in(checked(
         std::env::temp_dir().canonicalize(),
     )?))?;
-    let mut server = checked(HostServer::bind(profile.path()).await)?;
+    let mut command = Command::new(checked(std::env::current_exe())?);
+    command
+        .arg("--owned-soak-host")
+        .arg(profile.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped());
+    let mut host = Owned::spawn(command, "Host", &output)?;
+    let pid = host.record.pid;
+    let result = timeout(
+        Duration::from_secs(45),
+        collect(profile.path(), &output, &mut host),
+    )
+    .await;
+    // EOF on the private request pipe is the normal shutdown signal, even on sampling errors.
+    drop(host.child.stdin.take());
+    if let Err(error) = host.wait(15).await {
+        host.force_stop().await?;
+        return Err(error);
+    }
+    checked(profile.close())?;
+    result.map_err(|_| "Timed out collecting virtual echo samples")??;
+    let receipt = json!({
+        "mode":"smoke", "target":target(), "sampleCount":ROUNDS,
+        "pid":std::process::id(),"hostPid":pid, "blockBytes":BLOCK,
+        "hostStopped":true, "profileRemoved":true,
+    });
+    checked(fs::write(
+        root.join("smoke.json"),
+        checked(serde_json::to_vec(&receipt))?,
+    ))
+}
+
+pub(super) async fn owned_host(profile: &Path) -> Result<()> {
+    let mut server = checked(HostServer::bind(profile).await)?;
     let host = checked(
         Host::with_runtime(
             server.store(),
@@ -41,47 +79,100 @@ pub(super) async fn run(root: &Path) -> Result<()> {
         .await,
     )?;
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
-    let task = tokio::spawn(async move {
+    let sampler = tokio::task::spawn_blocking(move || -> Result<()> {
+        let _stop = stop;
+        let mut output = std::io::stdout().lock();
+        for line in std::io::stdin().lock().lines() {
+            if checked(line)? != "measure" {
+                return Err("Unknown sampler request".into());
+            }
+            let sample = measure("Host")?;
+            checked(serde_json::to_writer(&mut output, &sample))?;
+            checked(writeln!(output))?;
+            checked(output.flush())?;
+        }
+        Ok(())
+    });
+    checked(
         server
             .serve_until(Arc::new(host), async {
                 let _ = stopped.await;
             })
-            .await
-    });
-    let result = timeout(Duration::from_secs(45), collect(profile.path(), &output)).await;
-    let _ = stop.send(());
-    let joined = timeout(Duration::from_secs(15), task)
-        .await
-        .map_err(|_| "Timed out waiting for Host shutdown")?;
-    let shutdown = checked(joined)?;
-    checked(shutdown)?;
-    checked(profile.close())?;
-    result.map_err(|_| "Timed out collecting virtual echo samples")??;
-    let receipt = json!({
-        "mode":"smoke", "target":target(), "sampleCount":ROUNDS,
-        "pid":std::process::id(), "blockBytes":BLOCK,
-        "hostStopped":true, "profileRemoved":true,
-    });
-    checked(fs::write(
-        root.join("smoke.json"),
-        checked(serde_json::to_vec(&receipt))?,
-    ))
+            .await,
+    )?;
+    checked(sampler.await)?
 }
 
-async fn collect(profile: &Path, output: &Path) -> Result<()> {
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Measurement {
+    pid: u32,
+    role: String,
+    rss_bytes: u64,
+    handles: u64,
+    cpu: Duration,
+}
+
+fn measure(role: &str) -> Result<Measurement> {
+    let pid = std::process::id();
+    let (cpu, handles) = usage()?;
+    Ok(Measurement {
+        pid,
+        role: role.into(),
+        rss_bytes: rss(pid)?,
+        handles,
+        cpu,
+    })
+}
+
+async fn measure_host(
+    host: &mut Owned,
+    output: &mut BufReader<ChildStdout>,
+) -> Result<Measurement> {
+    let pipe = host
+        .child
+        .stdin
+        .as_mut()
+        .ok_or("Missing Host request pipe")?;
+    checked(pipe.write_all(b"measure\n").await)?;
+    let mut line = String::new();
+    checked(output.read_line(&mut line).await)?;
+    let sample: Measurement = checked(serde_json::from_str(&line))?;
+    if sample.pid != host.record.pid || sample.role != "Host" {
+        return Err("Unexpected Host sample identity".into());
+    }
+    Ok(sample)
+}
+
+async fn collect(profile: &Path, output: &Path, host: &mut Owned) -> Result<()> {
+    let mut pipe = BufReader::new(host.child.stdout.take().ok_or("Missing Host sample pipe")?);
     let user = connect(profile, "scenario-user", ClientKind::Desktop).await?;
     let control = operator(profile, "scenario-user").await?;
     grant(&control, "scenario-user", vec![host_target(&user)]).await?;
-    let session = open(&user, "virtual:echo").await?;
-    let raw = checked(user.connect_raw().await)?;
+    let mut session = open(&user, "virtual:echo").await?;
+    let mut raw = checked(user.connect_raw().await)?;
     let mut file = checked(File::create_new(output.join("samples.jsonl")))?;
     let mut next = 1_u64;
     let mut observed = 0_u64;
     let mut sent = 0_u64;
-    let (mut previous_cpu, _) = usage()?;
+    let mut previous_cpu = measure_host(host, &mut pipe).await?.cpu + usage()?.0;
+    let mut prior_rx = 0;
     let start = Instant::now();
     let mut previous = start;
     for round in 1..=ROUNDS {
+        if round == ROUNDS / 2 + 1 {
+            action(&user, "session.close", &session, json!({})).await?;
+            drop(raw);
+            let reopened = open(&user, "virtual:echo").await?;
+            if reopened.id == session.id && reopened.session_epoch == session.session_epoch {
+                return Err("Reopened the same session instance".into());
+            }
+            session = reopened;
+            raw = checked(user.connect_raw().await)?;
+            next = 1;
+            prior_rx = observed;
+            observed = 0;
+        }
         let block = [round as u8; BLOCK];
         let write = tx(&user, &session, &block).await?;
         let Some(ActionResult::Tx(receipt)) = write.result else {
@@ -137,8 +228,10 @@ async fn collect(profile: &Path, output: &Path) -> Result<()> {
             return Err(format!("Echo mismatch at round {round}"));
         }
         sleep(Duration::from_secs(1)).await;
-        let mut sample = metrics(&user).await?;
-        let (cpu, handles) = usage()?;
+        let mut sample = metrics(&user, host.record.pid).await?;
+        let server = measure_host(host, &mut pipe).await?;
+        let client = measure("Rust client")?;
+        let cpu = server.cpu + client.cpu;
         let now = Instant::now();
         let used = cpu
             .checked_sub(previous_cpu)
@@ -146,14 +239,13 @@ async fn collect(profile: &Path, output: &Path) -> Result<()> {
         sample["cpuPercent"] = json!(100. * used.as_secs_f64() / (now - previous).as_secs_f64());
         previous_cpu = cpu;
         previous = now;
-        let pid = std::process::id();
-        let memory = rss(pid)?;
         sample["elapsedSeconds"] = json!((now - start).as_secs_f64());
-        sample["processTreeRssBytes"] = json!(memory);
-        sample["processTreeHandles"] = json!(handles);
-        sample["ownedProcesses"] =
-            json!([{"pid":pid,"role":"Host + Rust client","rssBytes":memory,"handles":handles}]);
-        sample["bytesObserved"] = json!(observed);
+        sample["processTreeRssBytes"] = json!(server.rss_bytes + client.rss_bytes);
+        sample["processTreeHandles"] = json!(server.handles + client.handles);
+        sample["ownedProcesses"] = json!([server, client]);
+        sample["sessionId"] = json!(session.id);
+        sample["sessionEpoch"] = json!(session.session_epoch);
+        sample["bytesObserved"] = json!(prior_rx + observed);
         sample["bytesSent"] = json!(sent);
         checked(writeln!(file, "{sample}"))?;
     }
@@ -161,7 +253,7 @@ async fn collect(profile: &Path, output: &Path) -> Result<()> {
     Ok(())
 }
 
-async fn metrics(user: &HostClient) -> Result<Value> {
+async fn metrics(user: &HostClient, pid: u32) -> Result<Value> {
     let sent = Instant::now();
     let QueryResult::HostMetrics(metrics) =
         ask(user, "host.metrics", &host_target(user), json!({})).await?
@@ -169,7 +261,7 @@ async fn metrics(user: &HostClient) -> Result<Value> {
         return Err("Missing host.metrics".into());
     };
     let latency = sent.elapsed().as_secs_f64() * 1000.;
-    super::load::verify_owner(&metrics, user, std::process::id())?;
+    super::load::verify_owner(&metrics, user, pid)?;
     Ok(json!({
         "mode":"smoke", "target":target(), "controlLatencyMs":latency,
         "sourceQueueBytes":metrics.source.used_bytes.get(),

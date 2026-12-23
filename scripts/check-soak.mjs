@@ -151,6 +151,44 @@ function trackIdle() {
   };
 }
 
+function checkSmokeSample(sample, smoke, previous, index) {
+  assert.equal(sample.mode, "smoke");
+  const pids = Object.fromEntries(
+    sample.ownedProcesses.map(({ role, pid }) => [role, pid]),
+  );
+  if (smoke.hostPid === undefined) {
+    // Archived single-process rehearsals predate the session restart.
+    assert.deepEqual(
+      pids,
+      { "Host + Rust client": smoke.pid },
+      "Changed smoke PID",
+    );
+  } else {
+    assert.deepEqual(
+      pids,
+      { Host: smoke.hostPid, "Rust client": smoke.pid },
+      "Changed smoke PID",
+    );
+    assert.ok(
+      requiredText(sample.sessionId) && requiredText(sample.sessionEpoch),
+      "Missing smoke session",
+    );
+    if (previous) {
+      const changed =
+        sample.sessionId !== previous.sessionId ||
+        sample.sessionEpoch !== previous.sessionEpoch;
+      assert.equal(
+        changed,
+        index === smoke.sampleCount / 2,
+        "Unexpected smoke session transition",
+      );
+    }
+  }
+  const bytes = (index + 1) * smoke.blockBytes;
+  assert.equal(sample.bytesSent, bytes, "Incomplete smoke TX");
+  assert.equal(sample.bytesObserved, bytes, "Incomplete smoke RX");
+}
+
 async function readSamples(root, run, expectedSamples, smoke) {
   const input = createReadStream(
     evidencePath(root, run.target + "/samples.jsonl"),
@@ -196,20 +234,12 @@ async function readSamples(root, run, expectedSamples, smoke) {
       }
       checkProcesses(sample, run.roles);
       if (smoke) {
-        assert.equal(sample.mode, "smoke");
         assert.equal(
           sample.ownedProcesses.length,
-          1,
+          run.roles.length,
           "Unexpected smoke process",
         );
-        assert.equal(
-          sample.ownedProcesses[0].pid,
-          smoke.pid,
-          "Changed smoke PID",
-        );
-        const bytes = (latencies.length + 1) * smoke.blockBytes;
-        assert.equal(sample.bytesSent, bytes, "Incomplete smoke TX");
-        assert.equal(sample.bytesObserved, bytes, "Incomplete smoke RX");
+        checkSmokeSample(sample, smoke, last, latencies.length);
       } else {
         assert.notEqual(
           sample.mode,
@@ -287,9 +317,36 @@ export async function checkSoak(mode, root, target) {
     assert.equal(smoke.blockBytes, 1024);
     const run = {
       target: smoke.target,
-      roles: ["Host + Rust client"],
+      roles:
+        smoke.hostPid === undefined
+          ? ["Host + Rust client"]
+          : ["Host", "Rust client"],
       maxGapSeconds: 5,
     };
+    if (smoke.hostPid !== undefined) {
+      const records = readFileSync(
+        evidencePath(root, run.target + "/owned-processes.jsonl"),
+        "utf8",
+      )
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line));
+      const owner = { pid: smoke.hostPid, role: "Host", forced: false };
+      assert.deepEqual(
+        records,
+        [
+          {
+            event: "spawned",
+            process: { ...owner, exited: false, exit_code: null },
+          },
+          {
+            event: "waited",
+            process: { ...owner, exited: true, exit_code: 0 },
+          },
+        ],
+        "Missing clean Host exit",
+      );
+    }
     const report = await readSamples(root, run, smoke.sampleCount, smoke);
     assert.ok(
       report.seconds >= smoke.sampleCount - 1,
