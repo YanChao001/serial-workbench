@@ -1484,7 +1484,9 @@ jobs:
             $notifier = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType=WindowsRuntime]::CreateToastNotifier($appId)
             $env:SWB_E2E_TOAST_SETTING = $notifier.Setting.ToString()
           } catch {
-            $env:SWB_E2E_TOAST_SETTING = 'unavailable-{0:X8}' -f $_.Exception.GetBaseException().HResult
+            $cause = $_.Exception.GetBaseException()
+            $env:SWB_E2E_TOAST_SETTING = 'unavailable-{0:X8}' -f $cause.HResult
+            Write-Output "Cannot query notification setting ($($cause.GetType().Name)): $($cause.Message)"
           }
           Write-Output "Windows toast setting for $appId is $env:SWB_E2E_TOAST_SETTING"
           pnpm test:e2e --interactive --skip-build --virtual-only

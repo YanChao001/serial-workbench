@@ -15,6 +15,24 @@ const chart =
   dialog + "//details[./summary[normalize-space()='Live field chart']]";
 export const slider = () => $(chart + "//*[@role='slider']");
 
+// 在长对话框里先完成滚动，再让 WebDriver 单击。避免展开时点击落到相邻协议。
+async function clickChartControl(control) {
+  await control.waitForDisplayed();
+  await control.waitForEnabled();
+  await browser.execute((node) => {
+    node.scrollIntoView({ block: "center", behavior: "instant" });
+  }, control);
+  await browser.waitUntil(() =>
+    browser.execute((node) => {
+      const { x, y, width, height } = node.getBoundingClientRect();
+      return node.contains(
+        document.elementFromPoint(x + width / 2, y + height / 2),
+      );
+    }, control),
+  );
+  await control.click();
+}
+
 async function startChart() {
   await openTool("Protocol framing");
   const length = $(codecLocators.length);
@@ -42,8 +60,9 @@ async function startChart() {
       ],
     }),
   );
-  await click(byText("summary", "Live field chart", dialog));
-  await click(byText("button", "Start sampling", chart));
+  await clickChartControl(byText("summary", "Live field chart", dialog));
+  await clickChartControl(byText("button", "Start sampling", chart));
+  await byText("button", "Stop sampling", chart).waitForDisplayed();
 }
 
 export async function waitForSamples(count) {

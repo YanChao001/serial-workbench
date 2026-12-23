@@ -188,7 +188,7 @@ internal static class TerminalPickerWindow
                 else if (args[1] == "TrayClick" || args[1] == "TrayRecover")
                 {
                     if (IsWindowVisible(window)) throw new InvalidOperationException("Main window is visible.");
-                    ClickTrayIcon(pid, args[1] == "TrayRecover");
+                    ClickTrayIcon(pid, window, args[1] == "TrayRecover");
                 }
                 else
                 {
@@ -374,29 +374,45 @@ internal static class TerminalPickerWindow
             new PropertyCondition(AutomationElement.ClassNameProperty, name));
     }
 
-    private static AutomationElement TrayButton(AutomationElement area, string name)
+    private static Condition TrayButton(string name)
     {
-        if (area == null) return null;
-        return area.FindFirst(TreeScope.Descendants, new AndCondition(
+        return new AndCondition(
             new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
             new PropertyCondition(AutomationElement.NameProperty, name, PropertyConditionFlags.IgnoreCase),
-            new PropertyCondition(AutomationElement.IsOffscreenProperty, false)));
+            new PropertyCondition(AutomationElement.IsOffscreenProperty, false));
     }
 
-    private static void ClickTrayButton(AutomationElement button, bool right = false)
+    private static List<AutomationElement> TrayIcons(AutomationElement area, Condition product)
     {
-        System.Windows.Point point;
-        if (!button.Current.IsEnabled || !button.TryGetClickablePoint(out point))
-            throw new InvalidOperationException("The tray button is not clickable.");
-        Cursor.Position = new Point((int)point.X, (int)point.Y);
-        // Explorer may still be laying out notification icons after the window hides.
-        // Confirm the pointer is actually over the same button before the single click.
-        Thread.Sleep(120);
-        var actual = Cursor.Position;
-        if (actual.X != (int)point.X || actual.Y != (int)point.Y ||
-            !button.Equals(AutomationElement.FromPoint(new System.Windows.Point(actual.X, actual.Y))))
-            throw new InvalidOperationException("The tray button moved or is obscured.");
-        SendClick(right);
+        var icons = new List<AutomationElement>();
+        foreach (AutomationElement icon in area.FindAll(TreeScope.Descendants, product)) icons.Add(icon);
+        var overflow = ShellWindow("NotifyIconOverflowWindow");
+        if (overflow != null && IsWindowVisible(new IntPtr(overflow.Current.NativeWindowHandle)))
+            foreach (AutomationElement icon in overflow.FindAll(TreeScope.Descendants, product)) icons.Add(icon);
+        return icons;
+    }
+
+    // Explorer can replace the icon or move it between the taskbar and overflow.
+    // Retry only lookup and hit testing. Never retry a click.
+    private static bool AimAtTrayButton(Func<AutomationElement> locate)
+    {
+        try
+        {
+            var button = locate();
+            System.Windows.Point point;
+            if (button == null || button.Current.IsOffscreen || !button.Current.IsEnabled ||
+                !button.TryGetClickablePoint(out point)) return false;
+            string name = button.Current.Name;
+            var target = new Point((int)point.X, (int)point.Y);
+            Cursor.Position = target;
+            Thread.Sleep(120);
+            return button.Equals(locate()) && button.Current.IsEnabled && !button.Current.IsOffscreen &&
+                button.Current.Name == name &&
+                button.Equals(AutomationElement.FromPoint(new System.Windows.Point(target.X, target.Y))) &&
+                Cursor.Position == target;
+        }
+        catch (ElementNotAvailableException) { return false; }
+        catch (COMException) { return false; }
     }
 
     private static void SendClick(bool right)
@@ -503,7 +519,14 @@ internal static class TerminalPickerWindow
         WriteReceipt(new { status = observed ? "not-actionable" : "not-observed", shellSeen });
     }
 
-    private static string ClickRecoveryMenu(uint pid)
+    private static void ClickWhileHidden(uint pid, IntPtr window, bool right)
+    {
+        if (!BelongsTo(window, pid) || IsWindowVisible(window))
+            throw new InvalidOperationException("The original hidden workbench is no longer available.");
+        SendClick(right);
+    }
+
+    private static string ClickRecoveryMenu(uint pid, IntPtr window)
     {
         const string action = "Move main window to primary display";
         var menu = new AndCondition(
@@ -515,11 +538,13 @@ internal static class TerminalPickerWindow
         var wait = Stopwatch.StartNew();
         while (wait.Elapsed.TotalSeconds < 5)
         {
-            var popup = AutomationElement.RootElement.FindFirst(TreeScope.Children, menu);
-            var recover = popup == null ? null : popup.FindFirst(TreeScope.Descendants, item);
-            if (recover != null && !recover.Current.IsOffscreen)
+            if (AimAtTrayButton(() =>
             {
-                ClickTrayButton(recover);
+                var popup = AutomationElement.RootElement.FindFirst(TreeScope.Children, menu);
+                return popup == null ? null : popup.FindFirst(TreeScope.Descendants, item);
+            }))
+            {
+                ClickWhileHidden(pid, window, false);
                 return action;
             }
             Thread.Sleep(100);
@@ -527,55 +552,68 @@ internal static class TerminalPickerWindow
         throw new InvalidOperationException("Missing recovery action in the workbench tray menu.");
     }
 
-    private static void ClickTrayIcon(uint pid, bool recover)
+    private static void ClickTrayIcon(uint pid, IntPtr window, bool recover)
     {
         SetProcessDPIAware();
         var config = File.ReadAllText(Path.Combine("src-tauri", "tauri.e2e.conf.json"));
         var product = (string)new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(config)["productName"];
         if (String.IsNullOrWhiteSpace(product)) throw new InvalidOperationException("Missing E2E product name.");
-        var bar = ShellWindow("Shell_TrayWnd");
-        if (bar == null) throw new InvalidOperationException("Explorer taskbar unavailable.");
-        var area = bar.FindFirst(TreeScope.Descendants,
-            new PropertyCondition(AutomationElement.ClassNameProperty, "TrayNotifyWnd")) ?? bar;
-        bool expanded = false;
+        var notifyArea = new PropertyCondition(AutomationElement.ClassNameProperty, "TrayNotifyWnd");
+        var productButton = TrayButton(product);
+        var chevron = new OrCondition(TrayButton("Show hidden icons"), TrayButton("Notification Chevron"));
+        bool expanded = false, iconSeen = false, chevronSeen = false;
+        int duplicate = 0;
         var wait = Stopwatch.StartNew();
         while (wait.Elapsed.TotalSeconds < 6)
         {
-            var panel = expanded ? ShellWindow("NotifyIconOverflowWindow") : area;
-            var icon = TrayButton(panel, product);
-            if (icon != null)
+            bool expand = false;
+            string name = null;
+            if (AimAtTrayButton(() =>
             {
-                var name = icon.Current.Name;
-                ClickTrayButton(icon, recover);
+                var bar = ShellWindow("Shell_TrayWnd");
+                if (bar == null) return null;
+                var area = bar.FindFirst(TreeScope.Descendants, notifyArea) ?? bar;
+                var icons = TrayIcons(area, productButton);
+                if (icons.Count > 0)
+                {
+                    iconSeen = true;
+                    // A prior E2E process may leave a stale icon until Explorer sees a hover.
+                    // Cycle over duplicates without clicking until exactly one remains.
+                    if (icons.Count > 1)
+                    {
+                        System.Windows.Point point;
+                        if (icons[duplicate++ % icons.Count].TryGetClickablePoint(out point))
+                            Cursor.Position = new Point((int)point.X, (int)point.Y);
+                        return null;
+                    }
+                    name = icons[0].Current.Name;
+                    return icons[0];
+                }
+                if (expanded) return null;
+                var more = area.FindFirst(TreeScope.Descendants, chevron);
+                expand = more != null;
+                chevronSeen |= expand;
+                return more;
+            }))
+            {
+                ClickWhileHidden(pid, window, !expand && recover);
+                if (expand)
+                {
+                    expanded = true;
+                    Thread.Sleep(100);
+                    continue;
+                }
                 if (recover)
-                    WriteReceipt(new { name, expanded, action = ClickRecoveryMenu(pid) });
+                    WriteReceipt(new { name, expanded, action = ClickRecoveryMenu(pid, window) });
                 else
                     WriteReceipt(new { name, expanded });
                 return;
             }
-            var more = expanded ? null :
-                TrayButton(area, "Show hidden icons") ?? TrayButton(area, "Notification Chevron");
-            if (more != null)
-            {
-                ClickTrayButton(more);
-                expanded = true;
-            }
             Thread.Sleep(100);
         }
-        var details = new List<string>();
-        foreach (var surface in new[] { area, ShellWindow("NotifyIconOverflowWindow") })
-        {
-            if (surface == null) continue;
-            var nodes = surface.FindAll(TreeScope.Descendants, Condition.TrueCondition);
-            details.Add(surface.Current.ClassName + " nodes=" + nodes.Count);
-            foreach (AutomationElement node in nodes)
-            {
-                var info = node.Current;
-                if (Regex.IsMatch(info.Name ?? "", "workbench|chevron|hidden icons", RegexOptions.IgnoreCase))
-                    details.Add(info.Name + " " + info.ControlType.ProgrammaticName + " offscreen=" + info.IsOffscreen);
-            }
-        }
-        throw new InvalidOperationException("Missing " + product + ", expanded=" + expanded + ": " + String.Join(", ", details));
+        throw new InvalidOperationException(String.Format(
+            "No stable hit for {0}. iconSeen={1}, chevronSeen={2}, expanded={3}, duplicateHovers={4}.",
+            product, iconSeen, chevronSeen, expanded, duplicate));
     }
 
     private static void RequireForeground(uint pid, IntPtr window)
