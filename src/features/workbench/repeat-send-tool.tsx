@@ -485,10 +485,12 @@ export function RepeatSendTool({
           )}
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-2">
+      <div
+        className="flex flex-wrap items-center gap-2"
+        onKeyDown={guardActionEnter}
+      >
         <Button
           type="button"
-          onKeyDown={guardActionEnter}
           onClick={() => void start()}
           size="sm"
           disabled={!access || blocked || !actionId || !prepared.params || busy}
