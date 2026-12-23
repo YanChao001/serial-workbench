@@ -116,10 +116,10 @@ describe("multi-window updater state", () => {
     const read = deferred<UpdateProgress>();
     backend.snapshot.mockReturnValueOnce(read.promise);
     const returning = store.restoreUpdateStatus();
-    await store.restoreUpdateStatus();
+    const refocused = store.restoreUpdateStatus();
     expect(backend.snapshot).toHaveBeenCalledTimes(3);
     read.resolve(progress(2, "installed"));
-    await returning;
+    await Promise.all([returning, refocused]);
     expect(store.getSnapshot().phase).toBe("installed");
     expect(backend.check).not.toHaveBeenCalled();
     expect(backend.install).not.toHaveBeenCalled();
@@ -342,15 +342,59 @@ describe("multi-window updater state", () => {
     const read = deferred<UpdateProgress | null>();
     env.backend.snapshot.mockReturnValueOnce(read.promise);
     const first = env.store.refreshUpdateStatus();
-    await env.store.refreshUpdateStatus();
+    const second = env.store.refreshUpdateStatus();
     expect(env.backend.snapshot).toHaveBeenCalledTimes(3);
     read.resolve(progress(2, "installed"));
-    await first;
+    expect(await Promise.all([first, second])).toEqual([true, true]);
     expect(env.store.getSnapshot().phase).toBe("installed");
     await env.store.refreshUpdateStatus();
     expect(env.backend.snapshot).toHaveBeenCalledTimes(3);
     expect(env.backend.install).toHaveBeenCalledOnce();
     expect(env.backend.check).toHaveBeenCalledOnce();
+  });
+
+  it("shares an automatic read failure with manual refresh and allows a retry", async () => {
+    const { store, backend, send } = setup();
+    await store.attachUpdateEvents();
+    send(progress(2, "installing"));
+    const read = deferred<UpdateProgress | null>();
+    backend.snapshot.mockReturnValueOnce(read.promise);
+    const automatic = store.restoreUpdateStatus();
+    const manual = store.refreshUpdateStatus();
+    expect(backend.snapshot).toHaveBeenCalledTimes(2);
+    read.reject(new Error("offline"));
+    await automatic;
+    expect(await manual).toBe(false);
+    expect(store.getSnapshot().phase).toBe("installing");
+    backend.snapshot.mockResolvedValueOnce(progress(2, "installed"));
+    expect(await store.refreshUpdateStatus()).toBe(true);
+    expect(store.getSnapshot().phase).toBe("installed");
+    expect(backend.install).not.toHaveBeenCalled();
+    expect(backend.check).not.toHaveBeenCalled();
+  });
+
+  it("releases only the read owned by the completed operation", async () => {
+    const { store, backend, send } = setup();
+    await store.attachUpdateEvents();
+    send(progress(2, "downloading"));
+    const old = deferred<UpdateProgress | null>();
+    const next = deferred<UpdateProgress | null>();
+    backend.snapshot
+      .mockReturnValueOnce(old.promise)
+      .mockReturnValueOnce(next.promise);
+    const stale = store.refreshUpdateStatus();
+    send(progress(2, "cancelled"));
+    send(progress(3, "installing"));
+    const current = store.refreshUpdateStatus();
+    expect(backend.snapshot).toHaveBeenCalledTimes(3);
+    old.resolve(progress(2, "failed"));
+    await stale;
+    expect(store.getSnapshot().phase).toBe("installing");
+    const joined = store.refreshUpdateStatus();
+    expect(backend.snapshot).toHaveBeenCalledTimes(3);
+    next.resolve(progress(3, "installed"));
+    expect(await Promise.all([current, joined])).toEqual([true, true]);
+    expect(store.getSnapshot().phase).toBe("installed");
   });
 
   it("reports missing progress without dropping active state and ignores failures after newer events", async () => {

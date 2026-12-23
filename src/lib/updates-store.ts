@@ -57,7 +57,8 @@ export function createUpdatesStore(backend: Backend) {
   };
   // 阶段同步阻止重复提交。原生终态可能先于命令返回，旧回执只属于发起它的操作。
   let latestCommand = 0;
-  let refreshing = false;
+  let refreshing:
+    { owner: number; operationId: number; pending: Promise<void> } | undefined;
   let stage: keyof typeof STAGES | null = null;
   const listeners = new Set<() => void>();
   const getSnapshot = () => state;
@@ -228,21 +229,31 @@ export function createUpdatesStore(backend: Backend) {
   // 仅读取本机快照。失去广播的旁观窗口也能恢复，不能再发起检查或安装。
   async function refreshUpdateStatus() {
     const before = state;
-    if (refreshing || !running(before.phase)) return true;
+    if (!running(before.phase)) return true;
     const owner = latestCommand;
-    refreshing = true;
+    const { operationId } = before;
+    // 窗口恢复和手动刷新可共用一次读取。新命令或新编号无需等旧请求结束。
+    if (refreshing?.owner !== owner || refreshing.operationId !== operationId) {
+      const pending = backend
+        .snapshot()
+        .catch(() => null)
+        .then((latest) => {
+          // 首条广播可能丢失。新编号到达前不能用上次检查的快照恢复安装确认。
+          if (
+            owner === latestCommand &&
+            latest &&
+            (before.progress || latest.operationId > operationId)
+          )
+            accept(latest);
+        });
+      refreshing = { owner, operationId, pending };
+    }
+    const request = refreshing;
     try {
-      const latest = await backend.snapshot().catch(() => null);
-      // 首个广播可能丢失。命令等待期间旧编号仍属于上次检查，不能用它恢复安装确认。
-      if (
-        owner === latestCommand &&
-        latest &&
-        (before.progress || latest.operationId > before.operationId)
-      )
-        accept(latest);
+      await request.pending;
       return state !== before;
     } finally {
-      refreshing = false;
+      if (refreshing === request) refreshing = undefined;
     }
   }
 
