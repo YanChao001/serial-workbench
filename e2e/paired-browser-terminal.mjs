@@ -49,6 +49,7 @@ const terminal = {
   instanceEpoch: fixture.instanceEpoch,
   stages: [],
   subscriptions: [],
+  sendRequests: 0,
   cleanups: [],
   phase: "launch-chromium",
   diagnostics: {
@@ -122,6 +123,7 @@ function observeWire(socket) {
     }
     const request = body.request;
     if (!request) return;
+    if (request.params?.actionId === "session.tx") terminal.sendRequests++;
     if (
       channel === "control" &&
       request.method === "action.invoke" &&
@@ -379,6 +381,24 @@ try {
   await pairingCode.fill(fixture.pairingCode);
   await page.getByRole("button", { name: /^(Connect|连接)$/ }).click();
   await expect(pairingCode).toHaveCount(0, wait);
+  terminal.phase = "prepare-session-draft";
+  const device = page.getByRole("combobox", {
+    name: /^(Choose device|选择设备)$/,
+  });
+  await device.click();
+  await page.getByRole("option", { name: "virtual:echo", exact: true }).click();
+  const tab = page.getByRole("tab", { name: "virtual:echo", exact: true });
+  const attach = page.getByRole("button", {
+    name: /^(Open|打开) virtual:echo$/,
+  });
+  await attach.or(tab).first().waitFor();
+  if (await attach.isVisible()) await attach.click();
+  await expect(tab).toHaveAttribute("aria-selected", "true", wait);
+  const draft = page.getByRole("textbox", { name: /^(Send draft|发送草稿)$/ });
+  const unsent = `AT+${scenario}\n保留草稿`;
+  await draft.fill(unsent);
+  await expect(draft).toHaveValue(unsent, wait);
+
   terminal.phase = "open-plugin-catalog";
   await page.getByRole("link", { name: /^(Plugins|插件)$/ }).click();
   await expect(page).toHaveURL(/#\/plugins$/, wait);
@@ -658,10 +678,16 @@ try {
     terminal.postLocalePosition = batch.position;
   }
   const closeView = async (fromFrame) => {
-    if (fromFrame) await fromFrame.press("Escape");
-    else await dialog.getByRole("button", { name: /^(Close|关闭)$/ }).click();
+    if (fromFrame) {
+      await fromFrame.focus();
+      await expect(fromFrame).toBeFocused(wait);
+      await page.keyboard.press("Escape");
+    } else {
+      await dialog.getByRole("button", { name: /^(Close|关闭)$/ }).click();
+    }
     await expect(dialog).toHaveCount(0, wait);
     await expect(open).toBeFocused(wait);
+    if (fromFrame) terminal.escapeFocusReturned = true;
   };
   const checkStop = !chart && mode !== "legacy";
   let activeReader = firstReader;
@@ -719,6 +745,16 @@ try {
         /Needs your approval|等待授权/,
         wait,
       );
+    if (!revoked) {
+      terminal.phase = "verify-session-after-close";
+      await page
+        .getByRole("link", { name: /^(Serial Workbench|串口工作台)$/ })
+        .click();
+      await expect(tab).toHaveAttribute("aria-selected", "true", wait);
+      await expect(draft).toHaveValue(unsent, wait);
+      terminal.draftPreserved = true;
+      await page.getByRole("link", { name: /^(Plugins|插件)$/ }).click();
+    }
     const before = workbenchReads.length;
     await installedPackage.click();
     await expect(namedDialogs).toHaveCount(1, wait);
@@ -780,6 +816,7 @@ try {
   await expect(open).toHaveCount(0, wait);
   terminal.phase = "read-workbench-after-revoke";
   terminal.workbenchAfterRevoke = await reopenDetails(true);
+  assert.equal(terminal.sendRequests, 0);
   announce("VIEW_RETIRED");
   terminal.phase = "done";
 } catch (error) {
