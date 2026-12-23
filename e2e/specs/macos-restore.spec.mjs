@@ -13,7 +13,12 @@ import {
   hostQuery,
   nativeValue,
 } from "../settings.mjs";
-import { macFocusPath, verifyMacFocus } from "../workbench-focus.mjs";
+import { macDraft, macFocusPath, verifyMacFocus } from "../workbench-focus.mjs";
+import {
+  observeDraftComposition,
+  waitDraft,
+  settled,
+} from "./draft-composition.mjs";
 import { checkNativeChartFocus } from "./native-chart-focus.mjs";
 import { openVirtual, sendDraft, setRunInBackground } from "./workbench.mjs";
 
@@ -149,6 +154,62 @@ async function checkIconRestore(restored, draft, read) {
   );
 }
 
+async function focusAction(action, name) {
+  const { stdout } = await promisify(execFile)(
+    process.env.SWB_E2E_MACOS_FOCUS_BIN,
+    [action, name],
+    { timeout: 15000 },
+  );
+  return JSON.parse(stdout);
+}
+
+// 在当前键盘布局中按 Option+N 和 A。只接受 WebKit 的真实组字与最终 UTF-8 预览。
+async function checkComposition(pid, draft) {
+  const name = macFocusPath.at(-1).en;
+  async function press(action) {
+    assert.deepEqual(await focusAction(action, name), {
+      pid,
+      action,
+      role: "AXTextArea",
+      name,
+      hasFocus: true,
+    });
+  }
+  await observeDraftComposition();
+  await press("DraftEnd");
+  await waitDraft(
+    "Expected the original draft at the end",
+    (s) => s.text === draft && s.caret === draft.length,
+  );
+  await press("Tilde");
+  const pending = await waitDraft(
+    "Missing macOS preedit",
+    (s) => s.active && s.starts === 1 && s.ends === 0,
+  );
+  await press("ComposeA");
+  const result = await waitDraft(
+    "Expected one composed character",
+    (s) =>
+      !s.active &&
+      s.starts === 1 &&
+      s.ends === 1 &&
+      s.inputs > 0 &&
+      s.text.normalize("NFC") === draft + "ã" &&
+      s.preview === Buffer.byteLength(s.text) + " B" &&
+      s.caret === s.text.length,
+  );
+  await press("DeleteBackward");
+  const restored = await settled(draft);
+  assert.equal(restored.caret, draft.length);
+  return {
+    started: pending.starts,
+    ended: result.ends,
+    suffix: result.text.slice(draft.length),
+    preview: result.preview,
+    restored: restored.text === draft,
+  };
+}
+
 async function checkFocus(restored, draft, read) {
   // 切换语言时按稳定选择器找草稿，控件名称由系统焦点收据逐项核对。
   const draftField = () => $("textarea.workbench-draft");
@@ -168,12 +229,7 @@ async function checkFocus(restored, draft, read) {
       await focusMainWindow();
       const controls = (receipt.controls[locale] = []);
       for (const { action, selector, [locale]: name } of macFocusPath) {
-        const { stdout } = await promisify(execFile)(
-          process.env.SWB_E2E_MACOS_FOCUS_BIN,
-          [action, name],
-          { timeout: 15000 },
-        );
-        controls.push(JSON.parse(stdout));
+        controls.push(await focusAction(action, name));
         persist();
         const control = $(
           action === "Escape" ? `button[aria-label='${name}']` : selector,
@@ -181,6 +237,10 @@ async function checkFocus(restored, draft, read) {
         assert.ok(await control.isFocused(), action);
       }
       assert.equal(await draftField().getValue(), draft);
+      if (locale === "en") {
+        receipt.composition = await checkComposition(restored.pid, draft);
+        persist();
+      }
     }
   } finally {
     await language("en");
@@ -240,7 +300,7 @@ describe("macOS Reopen", () => {
     await openVirtual();
     const main = await browser.getWindowHandle();
     const { session, read } = await virtualEchoRawProbe();
-    const draft = "UNSENT ON MAC";
+    const draft = macDraft;
     await sendDraft().setValue(draft);
     const { runInBackground } = await nativeValue("get_desktop_status");
     try {

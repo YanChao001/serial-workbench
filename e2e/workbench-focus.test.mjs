@@ -36,6 +36,13 @@ test("macOS binds bilingual focus, Escape and chart windows to the reopened sess
   const receipt = {
     ...restored,
     draftPreserved: true,
+    composition: {
+      started: 1,
+      ended: 1,
+      suffix: "ã",
+      preview: "15 B",
+      restored: true,
+    },
     chart: chartFixture(chart),
     controls: {
       en: controls("Choose device", "Receive", "Search bytes", "Send draft"),
@@ -43,7 +50,24 @@ test("macOS binds bilingual focus, Escape and chart windows to the reopened sess
     },
   };
   verifyMacFocus(receipt, restored);
+  verifyMacFocus(
+    {
+      ...receipt,
+      composition: {
+        ...receipt.composition,
+        suffix: "a\u0303",
+        preview: "16 B",
+      },
+    },
+    restored,
+  );
   for (const change of [
+    (r) => delete r.composition,
+    (r) => r.composition.started++,
+    (r) => r.composition.ended--,
+    (r) => (r.composition.suffix = "~a"),
+    (r) => (r.composition.preview = "14 B"),
+    (r) => (r.composition.restored = false),
     (r) => r.sessionEpoch++,
     (r) => (r.main = "other"),
     (r) => (r.candidate = "other"),

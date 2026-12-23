@@ -37,6 +37,7 @@ export const focusPath = [
 ];
 
 const [device, receive, search, draft] = focusPath;
+export const macDraft = "UNSENT ON MAC";
 export const macFocusPath = [
   device,
   receive,
@@ -78,6 +79,15 @@ export function verifyMacFocus(receipt, restored) {
       });
     }
   }
+  const suffix = receipt.composition?.suffix;
+  assert.ok(suffix === "ã" || suffix === "a\u0303");
+  assert.deepEqual(receipt.composition, {
+    started: 1,
+    ended: 1,
+    suffix,
+    preview: Buffer.byteLength(macDraft + suffix) + " B",
+    restored: true,
+  });
   verifyChartFocus(receipt.chart, {
     pid: restored.pid,
     handle: 1,
