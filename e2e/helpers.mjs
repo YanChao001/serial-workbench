@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { browser, $ } from "@wdio/globals";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -238,6 +239,20 @@ export function windowPlacement() {
       ),
     };
   });
+}
+
+export async function resizeWorkbench(width, height) {
+  assert.equal((await invoke("set_window_size", { width, height })).ok, true);
+  await browser.waitUntil(
+    async () => {
+      const { value } = await invoke("get_window_geometry");
+      return (
+        Math.abs(value.width - width) <= 1 &&
+        Math.abs(value.height - height) <= 1
+      );
+    },
+    { timeoutMsg: "The workbench did not reach the requested size" },
+  );
 }
 
 export async function placeNearWorkAreaCorner() {
