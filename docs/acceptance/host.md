@@ -241,7 +241,7 @@ node scripts/check-soak.mjs --smoke soak-check
 
 关闭会话、Host 正常退出并移除临时 profile 后才有 `smoke.json`。用同目录下 `<target>/owned-processes.jsonl` 复核 Host 启动和退出。核对工具也能读取[旧版单进程收据](https://github.com/YanChao001/serial-workbench/actions/runs/51147382375)。预演只检查采样、重开和回收，`--progress` 和 `--release` 均拒绝预演样本。
 
-Windows x64 本地六轮收发通过，首尾句柄净增长为零。
+[候选 `794f4635` 的双进程预演](https://github.com/YanChao001/serial-workbench/actions/runs/51204210857)在 Windows x64、Linux x64 与 Intel Mac 通过。独立复核三份原始样本，会话均在第三轮后切换，六轮收发完整，Host 正常退出，句柄或描述符首尾净增长为零。[Apple Silicon 作业](https://github.com/YanChao001/serial-workbench/actions/runs/51204210857/job/158154744752)未获运行器，工作流总体失败。恢复容量后单独跑 `soak-smoke`。
 
 **复核 T06 和正式长稳。** [离线核对工具](../../scripts/check-soak.mjs)只读已有文件。用 `node scripts/check-soak.mjs --t06 <T06收据目录>` 复核 600 秒预演，输出 `rehearsal`。保留 `producer-probe.json`。报告与独立探针中的生成、送达字节和 SHA-256 必须与快速 Raw 读者及封存录制一致，丢弃和待投递均为零。另核对末偏移、容器完整和源连续，带解析器时再核对解析器结果。仅有通过标记或缺少前缀的旧录制不能证明全程字节一致。[正式验收](./release.md#安装与发行验收)另建目录，保留以下原始文件。可参照[单测中的字段样例](../../scripts/check-soak.test.mjs)，其中的模拟数值不作为预算。
 
