@@ -14,13 +14,30 @@ export const waylandLaunchScenarios = [
   "unavailable",
 ];
 
+function nestedInputPhase(env) {
+  const pid = env.SWB_E2E_FCITX_PID;
+  if (pid && !/^[1-9]\d*$/.test(pid)) return;
+  if (env.SWAYSOCK) {
+    if (
+      pid &&
+      env.GTK_IM_MODULE === "wayland" &&
+      /^wayland-\d+$/.test(env.WAYLAND_DISPLAY ?? "")
+    )
+      return "sway-fcitx";
+    return;
+  }
+  if (env.WAYLAND_DISPLAY !== "swb-pinyin") return;
+  if (pid && env.GTK_IM_MODULE === "fcitx") return "wayland-fcitx";
+  if (!pid && env.GTK_IM_MODULE === "ibus") return "wayland-pinyin";
+}
+
 /** 原生窗口测试会主动激活窗口，必须在启动构建或进程前明确选择前台运行。 */
 export function parseE2EOptions(args, { platform, arch, env = {} } = process) {
   const basic = ["fresh", "persisted", "centered"];
-  const nested = platform === "linux" && env.SWB_E2E_WESTON_WINDOW;
+  const nested = platform === "linux" && env.SWB_E2E_COMPOSITOR_WINDOW;
   const screens = platform === "linux" && env.SWB_E2E_DISPLAYS;
   const fcitxPid = env.SWB_E2E_FCITX_PID;
-  const westonPhase = fcitxPid ? "wayland-fcitx" : "wayland-pinyin";
+  const nestedPhase = nested && nestedInputPhase(env);
   const pluginWindows = env.SWB_E2E_PLUGIN_WINDOWS === "1";
   const modes = {
     "virtual-only": pluginWindows
@@ -30,7 +47,7 @@ export function parseE2EOptions(args, { platform, arch, env = {} } = process) {
             screens
               ? "wayland-displays"
               : nested
-                ? westonPhase
+                ? nestedPhase
                 : fcitxPid
                   ? "fcitx"
                   : "atspi-focus",
@@ -106,9 +123,6 @@ export function parseE2EOptions(args, { platform, arch, env = {} } = process) {
       throw new Error(
         "Reopen acceptance requires an isolated hosted macOS desktop.",
       );
-    const westonInput = fcitxPid
-      ? env.GTK_IM_MODULE === "fcitx" && /^[1-9]\d*$/.test(fcitxPid)
-      : env.GTK_IM_MODULE === "ibus";
     if (
       platform === "linux" &&
       (env.GITHUB_ACTIONS !== "true" ||
@@ -126,15 +140,16 @@ export function parseE2EOptions(args, { platform, arch, env = {} } = process) {
             (nested
               ? !/^[1-9]\d*$/.test(nested) ||
                 env.GDK_BACKEND !== "wayland" ||
-                env.WAYLAND_DISPLAY !== "swb-pinyin" ||
                 env.XDG_SESSION_TYPE !== "wayland" ||
-                !westonInput ||
+                !nestedPhase ||
                 env.SWB_E2E_ATSPI !== "1"
-              : env.GDK_BACKEND !== "x11")) ||
+              : env.GDK_BACKEND !== "x11" ||
+                !!env.SWAYSOCK ||
+                env.GTK_IM_MODULE === "wayland")) ||
         !env.DBUS_SESSION_BUS_ADDRESS)
     )
       throw new Error(
-        "Virtual input requires an isolated hosted Linux desktop with X11, nested Weston or headless Sway.",
+        "Virtual input requires an isolated hosted Linux desktop with X11, nested Weston or Sway, or headless Sway.",
       );
   }
   return {

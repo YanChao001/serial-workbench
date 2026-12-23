@@ -1375,6 +1375,7 @@ jobs:
           dbus-run-session -- bash e2e/linux-displays.sh || status=$?
           dbus-run-session -- xvfb-run -a -s '-screen 0 1480x1040x24' bash e2e/linux-wayland-pinyin.sh || status=$?
           dbus-run-session -- xvfb-run -a -s '-screen 0 1480x1040x24' bash e2e/linux-wayland-pinyin.sh fcitx || status=$?
+          dbus-run-session -- xvfb-run -a -s '-screen 0 1480x1040x24' bash e2e/linux-wayland-pinyin.sh sway || status=$?
           dbus-run-session -- xvfb-run -a sh -c '
             openbox >"$RUNNER_TEMP/openbox-fcitx.log" 2>&1 &
             exec bash e2e/linux-fcitx.sh
@@ -1444,6 +1445,16 @@ jobs:
             }, "Unexpected Pinyin input evidence");
             const wayland = require("./artifacts/e2e/wayland-pinyin/pinyin.json");
             assert.deepEqual(wayland, { ...pinyin, backend: "wayland" }, "Unexpected Wayland Pinyin evidence");
+            const { cursors, ...sway } = require("./artifacts/e2e/sway-fcitx/pinyin.json");
+            assert.deepEqual(sway, {
+              ...wayland, engine: "pinyin", protocol: "text-input-v3",
+            }, "Unexpected Sway composition evidence");
+            assert.ok(Array.isArray(cursors) && cursors.length === 3 && cursors.every((rect) =>
+              rect && Object.keys(rect).length === 4 &&
+              [rect.x, rect.y, rect.width, rect.height].every(Number.isSafeInteger) &&
+              rect.x >= 0 && rect.y >= 0 && rect.width >= 0 && rect.height > 0
+            ), "Invalid Sway cursor rectangles");
+            assert.ok(cursors[2].x > cursors[1].x + 20, "Missing Sway cursor movement");
             for (const [name, expected] of [["fcitx", pinyin], ["wayland-fcitx", wayland]]) {
               const { positions, globalSend, ...fcitx } = require("./artifacts/e2e/" + name + "/pinyin.json");
               assert.deepEqual(fcitx, { ...expected, engine: "pinyin" }, "Unexpected Fcitx input evidence " + name);

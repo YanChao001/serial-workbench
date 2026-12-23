@@ -726,10 +726,14 @@ try {
       STARTER_E2E_PORT: String(port),
     };
     const phaseArtifacts = join(artifacts, phase);
-    const westonInput = phase === "wayland-pinyin" || phase === "wayland-fcitx";
+    const nestedInput = [
+      "wayland-pinyin",
+      "wayland-fcitx",
+      "sway-fcitx",
+    ].includes(phase);
     if (phase === "wayland-displays")
       env.STARTER_E2E_DISPLAYS_DIR = phaseArtifacts;
-    if (westonInput || phase === "atspi-focus" || phase === "fcitx")
+    if (nestedInput || phase === "atspi-focus" || phase === "fcitx")
       env.STARTER_E2E_ATSPI_DIR = phaseArtifacts;
     if (phase === "plugin-windows")
       env.STARTER_E2E_TERMINAL_DIR = phaseArtifacts;
@@ -771,7 +775,7 @@ try {
     const app = spawnOwned(binary, [], {
       cwd: root,
       // 外层显示只留给 WebDriver 的按键助手，避免工作台退回 X11。
-      env: westonInput ? { ...env, DISPLAY: undefined } : env,
+      env: nestedInput ? { ...env, DISPLAY: undefined } : env,
       logPath: join(phaseArtifacts, "native.log"),
       windowsJobReceipt:
         process.platform === "win32"

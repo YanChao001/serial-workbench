@@ -52,12 +52,13 @@ test("WebdriverIO loads the isolated mixed-DPI suite without starting a client",
   ]);
 });
 
-test("Weston reuses the Fcitx spec but keeps separate evidence from X11 and IBus", () => {
-  assert.deepEqual(readWebdriverConfig("wayland-fcitx"), [
-    ["./e2e/specs/fcitx.spec.mjs"],
-    true,
-    resolve("artifacts/e2e/wayland-fcitx"),
-  ]);
+test("Weston and Sway reuse the Fcitx spec with separate evidence from X11 and IBus", () => {
+  for (const phase of ["wayland-fcitx", "sway-fcitx"])
+    assert.deepEqual(readWebdriverConfig(phase), [
+      ["./e2e/specs/fcitx.spec.mjs"],
+      true,
+      resolve("artifacts/e2e", phase),
+    ]);
 });
 
 test("virtual-only runs select only the expected suite on each supported desktop", () => {
@@ -128,7 +129,7 @@ test("virtual-only runs select only the expected suite on each supported desktop
     { DISPLAY: ":0" },
     { WAYLAND_DISPLAY: "" },
     { GDK_BACKEND: "x11" },
-    { SWB_E2E_WESTON_WINDOW: "23" },
+    { SWB_E2E_COMPOSITOR_WINDOW: "23" },
     { RUNNER_ENVIRONMENT: "self-hosted" },
   ])
     assert.throws(
@@ -139,7 +140,7 @@ test("virtual-only runs select only the expected suite on each supported desktop
   const nested = {
     ...env,
     SWB_E2E_ATSPI: "1",
-    SWB_E2E_WESTON_WINDOW: "234",
+    SWB_E2E_COMPOSITOR_WINDOW: "234",
     GDK_BACKEND: "wayland",
     WAYLAND_DISPLAY: "swb-pinyin",
     XDG_SESSION_TYPE: "wayland",
@@ -158,33 +159,66 @@ test("virtual-only runs select only the expected suite on each supported desktop
     ...options,
     phases: ["wayland-fcitx"],
   });
-  for (const pid of ["", "0", "-1", "12a", " 123"]) {
+  const swayFcitx = {
+    ...westonFcitx,
+    SWAYSOCK: displays.SWAYSOCK,
+    WAYLAND_DISPLAY: displays.WAYLAND_DISPLAY,
+    GTK_IM_MODULE: "wayland",
+  };
+  assert.deepEqual(parseE2EOptions(args, { ...linux, env: swayFcitx }), {
+    ...options,
+    phases: ["sway-fcitx"],
+  });
+  for (const pid of ["", "0", "-1", "12a", " 123"])
+    for (const input of [westonFcitx, swayFcitx])
+      assert.throws(
+        () =>
+          parseE2EOptions(args, {
+            ...linux,
+            env: { ...input, SWB_E2E_FCITX_PID: pid },
+          }),
+        /isolated hosted Linux desktop/,
+      );
+  for (const invalid of [
+    { SWAYSOCK: "" },
+    { WAYLAND_DISPLAY: "swb-pinyin" },
+    { WAYLAND_DISPLAY: "wayland-test" },
+    { GTK_IM_MODULE: "fcitx" },
+    { GTK_IM_MODULE: "ibus" },
+  ])
     assert.throws(
       () =>
-        parseE2EOptions(args, {
-          ...linux,
-          env: { ...westonFcitx, SWB_E2E_FCITX_PID: pid },
-        }),
+        parseE2EOptions(args, { ...linux, env: { ...swayFcitx, ...invalid } }),
       /isolated hosted Linux desktop/,
     );
-  }
   for (const invalid of [
     { GDK_BACKEND: "x11" },
-    { WAYLAND_DISPLAY: "wayland-0" },
-    { SWB_E2E_WESTON_WINDOW: "0" },
-    { SWB_E2E_WESTON_WINDOW: "" },
+    { WAYLAND_DISPLAY: "" },
+    { SWB_E2E_COMPOSITOR_WINDOW: "0" },
+    { SWB_E2E_COMPOSITOR_WINDOW: "" },
     { GTK_IM_MODULE: "" },
     { SWB_E2E_DISPLAYS: "1" },
     { DBUS_SESSION_BUS_ADDRESS: "" },
+    { GITHUB_ACTIONS: "" },
     { RUNNER_ENVIRONMENT: "self-hosted" },
     { XDG_SESSION_TYPE: "x11" },
     { DISPLAY: "" },
     { SWB_E2E_ATSPI: "" },
   ])
-    for (const input of [nested, westonFcitx])
+    for (const input of [nested, westonFcitx, swayFcitx])
       assert.throws(
         () =>
           parseE2EOptions(args, { ...linux, env: { ...input, ...invalid } }),
+        /isolated hosted Linux desktop/,
+      );
+  for (const input of [nested, westonFcitx])
+    for (const mismatch of [
+      { WAYLAND_DISPLAY: "wayland-0" },
+      { SWAYSOCK: displays.SWAYSOCK },
+    ])
+      assert.throws(
+        () =>
+          parseE2EOptions(args, { ...linux, env: { ...input, ...mismatch } }),
         /isolated hosted Linux desktop/,
       );
   for (const mismatch of [

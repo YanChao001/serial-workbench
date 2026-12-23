@@ -45,7 +45,7 @@ const state = () =>
   });
 
 async function pressWindow(...sequence) {
-  const outer = process.env.SWB_E2E_WESTON_WINDOW;
+  const outer = process.env.SWB_E2E_COMPOSITOR_WINDOW;
   if (outer) {
     assert.equal(await run("xdotool", "getwindowfocus", "-f"), outer);
     assert.ok(await browser.execute(() => document.hasFocus()));
@@ -171,12 +171,17 @@ export async function checkPinyin(read) {
   assert.equal(env.STARTER_E2E_VIRTUAL_ONLY, "1");
   assert.equal(env.SWB_E2E_ATSPI, "1");
   const phase = env.STARTER_E2E_PHASE;
-  const fcitx = phase === "fcitx" || phase === "wayland-fcitx";
-  assert.equal(env.GTK_IM_MODULE, fcitx ? "fcitx" : "ibus");
-  const wayland = phase === "wayland-pinyin" || phase === "wayland-fcitx";
+  const nativeInput = phase === "sway-fcitx";
+  const fcitx = nativeInput || phase === "fcitx" || phase === "wayland-fcitx";
+  assert.equal(
+    env.GTK_IM_MODULE,
+    nativeInput ? "wayland" : fcitx ? "fcitx" : "ibus",
+  );
+  const wayland =
+    nativeInput || phase === "wayland-pinyin" || phase === "wayland-fcitx";
   assert.equal(env.GDK_BACKEND, wayland ? "wayland" : "x11");
   if (wayland) {
-    assert.match(env.SWB_E2E_WESTON_WINDOW, /^[1-9]\d*$/);
+    assert.match(env.SWB_E2E_COMPOSITOR_WINDOW, /^[1-9]\d*$/);
     const pid = env.STARTER_E2E_APP_PID;
     assert.match(pid, /^[1-9]\d*$/);
     const native = readFileSync("/proc/" + pid + "/environ", "utf8").split(
@@ -184,7 +189,9 @@ export async function checkPinyin(read) {
     );
     assert.ok(native.includes("GDK_BACKEND=wayland"));
     assert.ok(native.includes("GTK_IM_MODULE=" + env.GTK_IM_MODULE));
-    assert.ok(native.includes("WAYLAND_DISPLAY=swb-pinyin"));
+    if (nativeInput) assert.match(env.WAYLAND_DISPLAY, /^wayland-\d+$/);
+    else assert.equal(env.WAYLAND_DISPLAY, "swb-pinyin");
+    assert.ok(native.includes("WAYLAND_DISPLAY=" + env.WAYLAND_DISPLAY));
     assert.ok(!native.some((entry) => entry.startsWith("DISPLAY=")));
   }
   assert.ok(env.DBUS_SESSION_BUS_ADDRESS && env.DISPLAY);
@@ -256,7 +263,8 @@ export async function checkPinyin(read) {
   await settled(prefix + "x");
   await keys("BackSpace");
   await settled(prefix);
-  if (fcitx) return checkComposition(await fcitxPanel(run), read, prefix);
+  if (fcitx)
+    return checkComposition(await fcitxPanel(run, state), read, prefix);
   return withPanel((panel) => checkComposition(panel, read, prefix));
 }
 
@@ -272,7 +280,7 @@ async function activateIBus() {
   return engine;
 }
 async function checkComposition(panel, read, prefix) {
-  const { engine, positions } = panel;
+  const { engine, positions, cursors } = panel;
   async function start(spelling, expected) {
     await panel.before();
     const before = await state();
@@ -294,7 +302,7 @@ async function checkComposition(panel, read, prefix) {
   console.log("Committed Pinyin", selected);
   await silent(read);
 
-  if (positions) await keys("Home");
+  if (positions || cursors) await keys("Home");
   await start("ni", "你");
   await keys("Escape");
   await panel.closed();
@@ -302,7 +310,7 @@ async function checkComposition(panel, read, prefix) {
   await silent(read);
 
   // 输入法可能提交拼写或保留候选。两种情况都不能把组字中的快捷键当成发送。
-  if (positions) await keys("End");
+  if (positions || cursors) await keys("End");
   await start("ni", "你");
   if (positions) {
     // 同一行首尾输入相同拼写，窗口也要跟随插入点移动。
@@ -419,6 +427,7 @@ async function checkComposition(panel, read, prefix) {
       ).length,
     };
   }
+  if (cursors) panel.verify();
   writeFileSync(
     join(process.env.STARTER_E2E_ATSPI_DIR, "pinyin.json"),
     JSON.stringify(
@@ -427,6 +436,7 @@ async function checkComposition(panel, read, prefix) {
         backend: process.env.GDK_BACKEND,
         engine,
         positions,
+        ...(cursors && { protocol: "text-input-v3", cursors }),
         confirmed,
         cancelled,
         focused,
