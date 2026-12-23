@@ -26,7 +26,7 @@ const steps = [
   ["F6", "textarea.workbench-draft", ["entry", "text"]],
 ];
 
-async function drive(key, name, message = name) {
+async function drive(key, name, message = name, activationOffset) {
   const { stdout } = await execute(
     "/usr/bin/python3",
     [
@@ -36,6 +36,7 @@ async function drive(key, name, message = name) {
       key,
       name,
       message,
+      ...(activationOffset === undefined ? [] : [String(activationOffset)]),
     ],
     { timeout: 22000 },
   );

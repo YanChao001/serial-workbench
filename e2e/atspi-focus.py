@@ -10,6 +10,9 @@ import time
 from linux_atspi import Atspi, GLib, children, descendants, wait_for, with_state, xdo
 
 
+SPEECH_INTERVAL = 0.65
+
+
 def speech_since(log, offset):
     # 诊断日志还包含对象名、事件和候选语句，只接受读屏器最终交给语音层的文本。
     log.seek(offset)
@@ -23,7 +26,7 @@ def speech_after_key(log, offset, expected):
     return next((s for s in speech_since(log, offset) if expected in s), None)
 
 
-def main(pid, key, expected, message):
+def main(pid, key, expected, message, activation_offset=None):
     if (
         sys.platform != "linux"
         or os.environ.get("GITHUB_ACTIONS") != "true"
@@ -70,6 +73,19 @@ def main(pid, key, expected, message):
         raise RuntimeError("The workbench does not own the active window")
     with open(os.environ["SWB_E2E_ORCA_LOG"], "rb") as log:
         offset = log.seek(0, os.SEEK_END)
+        activation = None
+        if activation_offset is not None:
+            # 原生窗口和 AT-SPI 焦点可能先于 Orca 的活动上下文切换。
+            if key != "End" or not 0 < int(activation_offset) <= offset:
+                raise RuntimeError("Invalid chart return observation")
+            activation = wait_for(
+                "Orca to announce the returning window or its cursor",
+                lambda: next((s for s in speech_since(log, int(activation_offset))
+                              if "Serial Workbench" in s or "Frame cursor" in s
+                              or re.search(r"Frame \d+ ·", s)), None),
+            )
+            # 与普通游标按键使用同一语音观察窗口，分开切窗报读与按键报读。
+            time.sleep(SPEECH_INTERVAL)
         if key == "observe":
             # 静默期间日志可以完全不增长。前后两个真实按键都必须有对应的朗读。
             if not 0 < int(message) <= offset:
@@ -80,9 +96,12 @@ def main(pid, key, expected, message):
                 wait_for("active AT-SPI cursor before navigation", focused)
                 if xdo("getactivewindow") != owner:
                     raise RuntimeError("Window changed before cursor navigation")
+            offset = log.seek(0, os.SEEK_END)
             xdo("key", "--clearmodifiers", key)
         try:
             result = wait_for(f"AT-SPI focus on {expected!r}", focused)
+            if activation:
+                result["activation"] = activation
             if key != "observe":
                 result["speech"] = wait_for(
                     f"Orca to speak {message!r}",
@@ -90,7 +109,7 @@ def main(pid, key, expected, message):
                 )
             if expected == "Frame cursor" or key == "observe":
                 # 等候可能迟到的第二次朗读，也检查采样期间是否抢读。
-                time.sleep(0.65)
+                time.sleep(SPEECH_INTERVAL)
                 spoken = list(speech_since(log, offset))
                 if key == "observe":
                     result["utterances"] = len(spoken)
