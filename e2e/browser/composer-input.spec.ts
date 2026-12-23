@@ -74,7 +74,7 @@ test("cancelling quit keeps a late draft save as the baseline for the next edit"
   await expect.poll(work).toEqual(["unsaved"]);
   await page.evaluate(() => {
     window.workbenchFixture.holdNextClientSave = true;
-    window.workbenchFixture.requestQuit(1);
+    window.workbenchFixture.requestLifecycle(1, "quit");
   });
   await proceed.click();
   await expect
@@ -96,7 +96,9 @@ test("cancelling quit keeps a late draft save as the baseline for the next edit"
   await draft.fill("A");
   await expect(save).toBeEnabled();
   await expect.poll(work).toEqual(["unsaved"]);
-  await page.evaluate(() => window.workbenchFixture.requestQuit(2));
+  await page.evaluate(() =>
+    window.workbenchFixture.requestLifecycle(2, "quit"),
+  );
   await expect(dialog).toBeVisible();
   await proceed.click();
   await expect.poll(replies).toEqual([
@@ -110,6 +112,75 @@ test("cancelling quit keeps a late draft save as the baseline for the next edit"
   await page.reload();
   await expect(draft).toHaveValue("A");
   await expect(save).toBeDisabled();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("cancelling restart with Escape while saving keeps the draft editable", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { drafts: { unconnected: "A" } });
+  await page.goto("./#/");
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  const save = page.getByRole("button", { name: "Save drafts", exact: true });
+  const dialog = page.getByRole("dialog", { name: en["lifecycle.title"] });
+  const cancel = dialog.getByRole("button", {
+    name: en["common.cancel"],
+    exact: true,
+  });
+  const replies = () =>
+    page.evaluate(() => window.workbenchFixture.lifecycleReplies);
+  await expect(draft).toHaveValue("A");
+  await draft.fill("B");
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.windowWorkNames))
+    .toEqual(["unsaved"]);
+  const original = await page.evaluate(() => {
+    const fixture = window.workbenchFixture;
+    fixture.holdNextClientSave = true;
+    fixture.requestLifecycle(3, "restart", ["main", "secondary"]);
+    return performance.timeOrigin;
+  });
+  await expect(dialog).toHaveAccessibleDescription(
+    en["lifecycle.description"].replace("{count}", "2"),
+  );
+  await dialog
+    .getByRole("button", { name: en["lifecycle.save"] })
+    .press("Enter");
+  await expect
+    .poll(() =>
+      page.evaluate(() => !!window.workbenchFixture.releaseClientSave),
+    )
+    .toBe(true);
+  await expect(cancel).toBeFocused();
+  for (const flags of [{ repeat: true }, { isComposing: true }]) {
+    await cancel.dispatchEvent("keydown", { key: "Escape", ...flags });
+    await expect(dialog).toHaveAttribute("data-lifecycle-phase", "saving");
+    await expect(cancel).toBeFocused();
+    expect(await replies()).toEqual([]);
+  }
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(draft).toBeFocused();
+  await expect.poll(replies).toEqual([{ id: 3, approved: false }]);
+  await page.evaluate(() => window.workbenchFixture.releaseClientSave?.());
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          window.workbenchFixture.clientStateWrites.at(-1)?.drafts.unconnected,
+      ),
+    )
+    .toBe("B");
+  await expect(save).toBeDisabled();
+  await expect(draft).toBeFocused();
+  await expect(draft).toHaveValue("B");
+  await draft.fill("C");
+  await expect(save).toBeEnabled();
+  await expect(draft).toHaveValue("C");
+  expect(await replies()).toEqual([{ id: 3, approved: false }]);
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(original);
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
     [],
   );

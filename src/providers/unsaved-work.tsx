@@ -474,6 +474,8 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
   const cancelButton = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     if (phase === "cancelling") status.current?.focus();
+    // 保存或丢弃后原按钮停用，将焦点交给仍可取消本次离开的按钮。
+    else if (phase === "saving") cancelButton.current?.focus();
     // 本机状态失效时清单会卸载，焦点不能落到弹窗外或继续安装上。
     else if (
       phase === "prompt" &&
@@ -525,7 +527,7 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
           initialFocusRef={installId !== undefined ? cancelButton : undefined}
           showCloseButton={!cancelling && !executing}
           {...confirmationKeys(
-            busy || cancelling || executing,
+            cancelling || executing,
             () => void answer("cancel"),
           )}
           data-lifecycle-request={
