@@ -462,6 +462,22 @@ export async function waitForAutomationCancellation(
     .toBe(true);
 }
 
+export async function holdSessionClose(page: Page) {
+  const pending = () =>
+    page.evaluate(() => !!window.workbenchFixture.finishSessionClose);
+  await page.evaluate(() => {
+    window.workbenchFixture.holdOpenSessionClose = true;
+  });
+  await page
+    .getByRole("button", { name: "Close session", exact: true })
+    .click();
+  await expect.poll(pending).toBe(true);
+  return async () => {
+    await page.evaluate(() => window.workbenchFixture.finishSessionClose!());
+    await expect.poll(pending).toBe(false);
+  };
+}
+
 export async function publishSessionChange(
   page: Page,
   revision: number,
