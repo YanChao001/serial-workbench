@@ -309,6 +309,8 @@ export type WorkbenchFixture = {
   nextMediaId: number;
   attachmentCalls: number;
   clientStateWrites: ClientWindowState[];
+  holdNextClientSave?: boolean;
+  releaseClientSave?: () => void;
   workspaceWrites: WorkspaceDocument[];
   importWorkspace: (
     document: WorkspaceDocumentResult,
@@ -6648,6 +6650,13 @@ export async function seedWorkbenchFixture(
                 };
               return clientSnapshot;
             case "client_state_save":
+              if (fixture.holdNextClientSave) {
+                fixture.holdNextClientSave = false;
+                await new Promise<void>((resolve) => {
+                  fixture.releaseClientSave = resolve;
+                });
+                delete fixture.releaseClientSave;
+              }
               if (args.expectedRevision !== clientSnapshot.revision)
                 throw { code: "CONFLICT" };
               clientSnapshot = {

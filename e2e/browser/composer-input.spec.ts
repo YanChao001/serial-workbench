@@ -4,6 +4,53 @@ import { seedWorkbenchFixture } from "./workbench.fixture";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 
+test("a second draft save survives a delayed first write and a window reload without sending", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { drafts: { unconnected: "SAVED" } });
+  await page.goto("./#/");
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  const save = page.getByRole("button", { name: "Save drafts", exact: true });
+  await expect(draft).toHaveValue("SAVED");
+  await draft.fill("FIRST");
+  const offset = await page.evaluate(() => {
+    window.workbenchFixture.holdNextClientSave = true;
+    return window.workbenchFixture.clientStateWrites.length;
+  });
+  await save.click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => !!window.workbenchFixture.releaseClientSave),
+    )
+    .toBe(true);
+  await draft.fill("LATEST");
+  await save.click();
+  await expect(draft).toBeFocused();
+  await page.evaluate(() => window.workbenchFixture.releaseClientSave?.());
+  await expect
+    .poll(() =>
+      page.evaluate(
+        (offset) =>
+          window.workbenchFixture.clientStateWrites
+            .slice(offset)
+            .map((s) => Object.values(s.drafts)),
+        offset,
+      ),
+    )
+    .toEqual([["FIRST"], ["LATEST"]]);
+  await expect(save).toBeDisabled();
+  await expect(draft).toHaveValue("LATEST");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+  await page.reload();
+  await expect(draft).toHaveValue("LATEST");
+  await expect(save).toBeDisabled();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 for (const language of ["en", "zh"] as const)
   test(`clearing a send draft preserves the other view and immediately saves and sends its latest text (${language})`, async ({
     page,
