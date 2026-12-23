@@ -4194,9 +4194,8 @@ export const zhCN = {
     "实时采样已停止，请检查来源访问权限。",
   "workbench.fieldChart.liveWindowExpired":
     "暂停查看的部分样本已过期，窗口已移至最早留存帧。",
-  "workbench.fieldChart.liveFrameNumber": "帧号",
-  "workbench.fieldChart.liveFrameRange":
-    "请输入 {first} 至 {last} 之间的帧号。",
+  "workbench.fieldChart.frameNumber": "帧号",
+  "workbench.fieldChart.frameRange": "请输入 {first} 至 {last} 之间的帧号。",
   "workbench.fieldChart.liveWindowStart": "首个可见点",
   "workbench.fieldChart.livePlot": "{field} 实时曲线",
   "workbench.fieldChart.liveOrigin":

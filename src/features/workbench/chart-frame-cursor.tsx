@@ -1,5 +1,6 @@
 import { useSessionAnnouncement } from "./use-session-announcement";
-import { useId, useState } from "react";
+import { useId, useState, type Ref } from "react";
+import { isImeKey } from "@/commands/shortcuts";
 import { useI18n } from "@/providers/i18n";
 
 type FrameCursorProps = {
@@ -8,7 +9,15 @@ type FrameCursorProps = {
   value: number;
   readout: string;
   onSelect: (value: number) => void;
-} & ({ mode: "field"; locked: boolean } | { mode: "range"; origin?: string });
+} & (
+  | { mode: "field"; locked: boolean }
+  | {
+      mode: "range";
+      origin?: string;
+      inputRef: Ref<HTMLInputElement>;
+      total: number;
+    }
+);
 
 export function ChartFrameCursor(props: FrameCursorProps) {
   const { t } = useI18n();
@@ -24,6 +33,7 @@ export function ChartFrameCursor(props: FrameCursorProps) {
       <div className="grid gap-1">
         <label htmlFor={cursorId}>{t("workbench.fieldChart.cursor")}</label>
         <input
+          ref={props.mode === "range" ? props.inputRef : undefined}
           id={cursorId}
           type="range"
           min={min}
@@ -39,11 +49,35 @@ export function ChartFrameCursor(props: FrameCursorProps) {
               onSelect(event.currentTarget.valueAsNumber);
           }}
           onKeyDown={(event) => {
-            if (
-              props.mode === "field" &&
-              event.key === "Enter" &&
-              !event.nativeEvent.isComposing
-            )
+            if (props.mode === "range") {
+              if (
+                event.defaultPrevented ||
+                event.altKey ||
+                event.ctrlKey ||
+                event.metaKey ||
+                event.shiftKey ||
+                isImeKey(event.nativeEvent)
+              )
+                return;
+              // 页内仍由原生滑块操作，只在边界接续相邻帧。
+              if (
+                value === max &&
+                value + 1 < props.total &&
+                (event.key === "ArrowRight" || event.key === "ArrowUp")
+              ) {
+                event.preventDefault();
+                onSelect(value + 1);
+              } else if (
+                value === min &&
+                value > 0 &&
+                (event.key === "ArrowLeft" || event.key === "ArrowDown")
+              ) {
+                event.preventDefault();
+                onSelect(value - 1);
+              }
+              return;
+            }
+            if (event.key === "Enter" && !event.nativeEvent.isComposing)
               onSelect(value);
           }}
         />

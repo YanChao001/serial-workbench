@@ -4599,9 +4599,8 @@ export const en = {
     "Live sampling stopped. Check source access.",
   "workbench.fieldChart.liveWindowExpired":
     "Some paused samples expired. The window moved to the earliest retained frame.",
-  "workbench.fieldChart.liveFrameNumber": "Frame number",
-  "workbench.fieldChart.liveFrameRange":
-    "Enter a frame from {first} to {last}.",
+  "workbench.fieldChart.frameNumber": "Frame number",
+  "workbench.fieldChart.frameRange": "Enter a frame from {first} to {last}.",
   "workbench.fieldChart.liveWindowStart": "First visible point",
   "workbench.fieldChart.livePlot": "Live trace for {field}",
   "workbench.fieldChart.liveOrigin":

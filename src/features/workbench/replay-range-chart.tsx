@@ -1,10 +1,17 @@
 import { selectPlotFrame } from "@/lib/chart-selection";
 import { ChartFrameCursor } from "./chart-frame-cursor";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ChartWindowInput } from "./chart-window-input";
+import { ChartFrameJump, ChartWindowInput } from "./chart-window-input";
 import { useI18n } from "@/providers/i18n";
 import { fieldAxis, fieldChartNumbers } from "./field-chart-scale";
 import { WorkbenchIconButton } from "./workbench-icon-button";
@@ -177,8 +184,17 @@ function RangePlot({
   input: RangeInput;
 }) {
   const { t, language } = useI18n();
-  const [windowStart, setWindowStart] = useState(0);
   const [cursor, setCursor] = useState(0);
+  const thumb = useRef<HTMLInputElement>(null);
+  const focusFrom = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (focusFrom.current && focusFrom.current === document.activeElement)
+      thumb.current?.focus();
+    focusFrom.current = null;
+  }, [cursor]);
+
+  const page = Math.floor(cursor / replayChartWindow);
+  const windowStart = page * replayChartWindow;
   const { end, x, plot } = useMemo(() => {
     const { segments, min, max, scale, end } = replayChartSegments(
       columns,
@@ -219,9 +235,13 @@ function RangePlot({
     [language],
   );
 
-  function shift(nextWindow: number) {
-    setWindowStart(nextWindow);
-    setCursor(nextWindow);
+  function jumpToFrame(index: number, trigger: HTMLElement) {
+    if (index === cursor) thumb.current?.focus();
+    else {
+      // 先更新滑块范围和读数，避免读屏报出上一窗口的帧号。
+      focusFrom.current = trigger;
+      setCursor(index);
+    }
   }
 
   return (
@@ -230,14 +250,14 @@ function RangePlot({
         <WorkbenchIconButton
           label={t("workbench.fieldChart.rangePrevious")}
           disabled={windowStart === 0}
-          onClick={() => shift(windowStart - replayChartWindow)}
+          onClick={() => setCursor(windowStart - replayChartWindow)}
         >
           <ChevronLeft aria-hidden="true" />
         </WorkbenchIconButton>
         <WorkbenchIconButton
           label={t("workbench.fieldChart.rangeNext")}
           disabled={end === columns.length}
-          onClick={() => shift(end)}
+          onClick={() => setCursor(end)}
         >
           <ChevronRight aria-hidden="true" />
         </WorkbenchIconButton>
@@ -247,10 +267,11 @@ function RangePlot({
             className="w-25 tabular-nums"
             min={1}
             max={Math.ceil(columns.length / replayChartWindow)}
-            value={Math.floor(windowStart / replayChartWindow) + 1}
-            onSelect={(page) => shift((page - 1) * replayChartWindow)}
+            value={page + 1}
+            onSelect={(next) => setCursor((next - 1) * replayChartWindow)}
           />
         </label>
+        <ChartFrameJump first={1} last={columns.length} onJump={jumpToFrame} />
         <span className="ml-auto tabular-nums">
           {format.format(windowStart + 1)}–{format.format(end)}
         </span>
@@ -276,6 +297,8 @@ function RangePlot({
       </svg>
       <ChartFrameCursor
         mode="range"
+        inputRef={thumb}
+        total={columns.length}
         min={windowStart}
         max={end - 1}
         value={cursor}
