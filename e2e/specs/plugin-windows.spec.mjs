@@ -134,6 +134,12 @@ async function checkReaders(observe, finish) {
   assert.ok(secondary);
   await browser.switchToWindow(secondary);
   await ready("secondary");
+  // X11 映射窗口早于首次激活。等新窗口真正取得焦点，再把焦点交回主窗口。
+  if (process.platform === "linux") {
+    await browser.waitUntil(documentFocused, {
+      timeoutMsg: "Secondary workbench did not receive initial X11 focus",
+    });
+  }
   await activateWindow(main, "main");
   const first = await openChart(undefined, 128);
   await activateWindow(main, "main");

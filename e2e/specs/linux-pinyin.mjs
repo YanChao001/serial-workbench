@@ -303,12 +303,6 @@ async function checkComposition(panel, read, prefix) {
 
   // 输入法可能提交拼写或保留候选。两种情况都不能把组字中的快捷键当成发送。
   if (positions) await keys("End");
-  const directory = process.env.STARTER_E2E_ATSPI_DIR;
-  const hotkey = process.env.STARTER_E2E_PHASE === "fcitx" ? {} : undefined;
-  const traceLength = () => readGlobalSendNativeTrace(directory).length;
-  const press = () => keys("ctrl+shift+F9");
-  if (hotkey) await waitForSendTarget(directory, 0, hotkey, "before");
-  const preedit = hotkey && traceLength();
   await start("ni", "你");
   if (positions) {
     // 同一行首尾输入相同拼写，窗口也要跟随插入点移动。
@@ -317,15 +311,6 @@ async function checkComposition(panel, read, prefix) {
       JSON.stringify(positions),
     );
   }
-  if (hotkey) {
-    await waitForSendTarget(directory, preedit, hotkey, "disabled", false);
-    assert.ok(await panel.open());
-    assert.ok((await state()).active);
-    await checkBlockedGlobalSend(directory, press, read, hotkey, "pressed");
-    assert.ok(await panel.open());
-    assert.ok((await state()).active);
-  }
-  const commit = hotkey && traceLength();
   await keys("ctrl+Return");
   if (await panel.open()) await keys("Escape");
   await panel.closed();
@@ -358,18 +343,53 @@ async function checkComposition(panel, read, prefix) {
     (event) => event.kind === "tx",
   ).length;
   let globalSend;
-  if (hotkey) {
-    // 新游标只核对解除组字后主动按下的系统热键。上面的 Ctrl+Enter 仍独立验一次。
+  if (process.env.STARTER_E2E_PHASE === "fcitx") {
+    // 全局按键可能收起候选，不能复用 Ctrl+Enter 的同一次组字。
+    const directory = process.env.STARTER_E2E_ATSPI_DIR;
+    const traceLength = () => readGlobalSendNativeTrace(directory).length;
+    const press = () => keys("ctrl+shift+F9");
+    const hotkey = {};
+    const { read: readHotkey } = await virtualEchoRawProbe();
+    await waitForSendTarget(directory, 0, hotkey, "before");
+    const preedit = traceLength();
+    await start("ni", "你");
+    await waitForSendTarget(directory, preedit, hotkey, "disabled", false);
+    assert.ok(await panel.open());
+    assert.ok((await state()).active);
+    const commit = traceLength();
+    await checkBlockedGlobalSend(
+      directory,
+      press,
+      readHotkey,
+      hotkey,
+      "pressed",
+    );
+    if (await panel.open()) await keys("Escape");
+    await panel.closed();
+    const after = await waitDraft(
+      "Expected composition to settle after the global press",
+      (s) => !s.active && s.ends === s.starts,
+    );
+    assert.ok(
+      [resolved.text, resolved.text + "ni", resolved.text + "你"].includes(
+        after.text,
+      ),
+      JSON.stringify(after),
+    );
+    await settled(after.text);
     await waitForSendTarget(directory, commit, hotkey, "restored");
-    const revision = (line) => Number(line.match(/revision=(\d+) /)[1]);
+    const writes = await silent(readHotkey);
+    const expected = Buffer.from(after.text);
     const echo = {};
-    await checkWorkbenchForegroundSend(echo, press, bytes);
+    await checkWorkbenchForegroundSend(echo, press, expected);
+    checkGlobalSendRaw(await readHotkey(), expected);
+    const revision = (line) => Number(line.match(/revision=(\d+) /)[1]);
     globalSend = {
       before: revision(hotkey.before),
       disabled: revision(hotkey.disabled),
       pressed: revision(hotkey.pressed),
       restored: revision(hotkey.restored),
-      unintendedWrites,
+      unintendedWrites: writes,
       explicitSends: echo.workbenchFocusedRaw.events.filter(
         (event) => event.kind === "tx",
       ).length,

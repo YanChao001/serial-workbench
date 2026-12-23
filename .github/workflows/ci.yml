@@ -1447,7 +1447,7 @@ jobs:
             for (const [name, expected] of [["fcitx", pinyin], ["wayland-fcitx", wayland]]) {
               const { positions, globalSend, ...fcitx } = require("./artifacts/e2e/" + name + "/pinyin.json");
               assert.deepEqual(fcitx, { ...expected, engine: "pinyin" }, "Unexpected Fcitx input evidence " + name);
-              assert.ok(Array.isArray(positions) && positions.length === 3 &&
+              assert.ok(Array.isArray(positions) && positions.length === (name === "fcitx" ? 4 : 3) &&
                 positions[2].panel.x > positions[1].panel.x + 20, "Missing Fcitx candidate movement " + name);
               if (name === "fcitx") {
                 const { before, disabled, restored } = globalSend ?? {};

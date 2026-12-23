@@ -425,7 +425,7 @@ test("Linux virtual desktop checks Orca speech, notification recovery and explic
       JSON.stringify({
         ...pinyin,
         engine: "pinyin",
-        positions,
+        positions: [...positions, { panel: { x: 190 } }],
         globalSend,
         ...changes.fcitx,
       }),
@@ -495,7 +495,8 @@ test("Linux virtual desktop checks Orca speech, notification recovery and explic
     { engine: "libpinyin" },
     { explicitSends: 2 },
     { positions: [] },
-    { positions: positions.map(() => positions[0]) },
+    { positions },
+    { positions: Array(4).fill(positions[0]) },
   ])
     assert.match(
       check({ fcitx }).stderr,
