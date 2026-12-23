@@ -118,10 +118,13 @@
 
 复验查 `windows-virtual-desktop` 的 `fresh/tray-restore.json`。本次图标直接可见。折叠区、菜单移回主屏、通知横幅及点击跳转另验。
 
-**macOS 重开和菜单栏恢复。** 候选 `b343557c` 在 [Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/51200279565/job/158141335117) 和 [Intel](https://github.com/YanChao001/serial-workbench/actions/runs/51200279565/job/158141335696) 均通过。复验选 `macos-virtual`，核对两份 `build.json` 的 `virtualOnly=true`。[用例](../../e2e/specs/macos-restore.spec.mjs)启用后台运行，保留 Virtual Echo 草稿。
+**macOS 重开、菜单栏和 Dock 恢复。** 复验选 `macos-virtual`，核对两份 `build.json` 的 `virtualOnly=true`。[用例](../../e2e/specs/macos-restore.spec.mjs)启用后台运行，保留 Virtual Echo 草稿。
 
 1. 主窗可见和关窗隐藏后分别发送[系统重开事件](../../e2e/macos-reopen.swift)。打开次窗、隐藏主窗后再重开，次窗保持焦点，主窗仍隐藏。`native.log` 中的 `Reopen visible` 依次为 `true`、`false`、`true`。
-2. 两窗均隐藏后，[助手](../../e2e/macos-focus.swift)核对菜单栏图标位置、命中项与测试进程，再发送鼠标左键按下和抬起。日志出现 `macOS main-tray left up`，原主窗恢复焦点，次窗保持隐藏。对照 `restore.json` 与 `menu.json`，窗口无新增，会话和代次不变、草稿保留、零发送意图和写入。点击 Dock 和系统通知另验。
+2. 两窗均隐藏后，[助手](../../e2e/macos-focus.swift)核对菜单栏图标位置、命中项与测试进程，再发送鼠标左键按下和抬起。日志出现 `macOS main-tray left up`，原主窗恢复焦点，次窗保持隐藏。对照 `restore.json` 与 `menu.json`，窗口无新增，会话和代次不变、草稿保留、零发送意图和写入。
+3. 主次窗口再次隐藏后，核对系统 Dock、运行中图标指向的可执行文件、唯一测试进程和鼠标命中项。无法确认归属时终止检查。点击一次 Dock 图标，检查从本次点击前开始的新日志中出现 `macOS Reopen visible=false`。主窗恢复焦点，次窗保持隐藏。对照 `dock.json`、`menu.json` 和 `restore.json`，确认应用进程与 Dock 进程不同，窗口、会话、代次和草稿不变，发送意图和写入为零。
+
+[Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/51221258448/job/158219857128) 和 [Intel](https://github.com/YanChao001/serial-workbench/actions/runs/51221258448/job/158211622970) 在同一候选 `4bc6646d` 通过以上三步和双语焦点检查。测试使用未打包的虚拟设备应用，安装版和系统通知另验。
 
 **Linux 原生窗口。** [候选 `0d7cdf35`](https://github.com/YanChao001/serial-workbench/actions/runs/51172384332) 在隔离 X11 单屏运行[双会话测试](../../e2e/specs/notification-return.mjs)。TCP 对端送入 IDLE 行，切回保留草稿的 Virtual Echo，把主窗口移到工作区角落。每次关窗后依次验证一个入口。
 
