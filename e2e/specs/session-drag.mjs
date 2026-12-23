@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { browser, $ } from "@wdio/globals";
-import { invoke, ready, windowPlacement } from "../helpers.mjs";
+import {
+  invoke,
+  ready,
+  resizeWorkbench,
+  windowPlacement,
+} from "../helpers.mjs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
@@ -47,20 +52,6 @@ async function expectPosition(expected) {
   );
 }
 
-async function resize(width, height) {
-  assert.equal((await invoke("set_window_size", { width, height })).ok, true);
-  await browser.waitUntil(
-    async () => {
-      const { value } = await invoke("get_window_geometry");
-      return (
-        Math.abs(value.width - width) <= 1 &&
-        Math.abs(value.height - height) <= 1
-      );
-    },
-    { timeoutMsg: "Could not size the workbench for dragging" },
-  );
-}
-
 // 预留窗口两侧的落点，在小屏工作区也能看到真实的越界手势。
 async function prepareWindow(area) {
   const { outerSize, scaleFactor } = await windowPlacement();
@@ -71,7 +62,7 @@ async function prepareWindow(area) {
     value.width -
       Math.ceil((96 + outerSize.width - area.size.width) / scaleFactor),
   );
-  await resize(width, value.height);
+  await resizeWorkbench(width, value.height);
 }
 
 async function dragTab(xdo, id, side, pid) {
@@ -262,7 +253,7 @@ export async function checkSessionDrag(xdo, focusMainWindow, sendDraft) {
     await focusMainWindow();
     const { value: current } = await invoke("get_window_geometry");
     if (current.width !== saved.width || current.height !== saved.height)
-      await resize(saved.width, saved.height);
+      await resizeWorkbench(saved.width, saved.height);
     await moveWindow(xdo, id, original);
   }
   mkdirSync("artifacts/e2e/fresh", { recursive: true });

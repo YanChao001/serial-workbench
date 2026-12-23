@@ -142,7 +142,7 @@ test("Windows, Linux and macOS virtual desktops share an isolated build and repo
   );
 });
 
-test("Windows virtual desktop checks the same native window after relaunch and tray activation", (t) => {
+test("Windows virtual desktop checks the same native window after relaunch, tray activation and recovery", (t) => {
   const step = job("virtual-desktop-preflight")
     .split("      - name: ")
     .find((part) => part.includes("tray-restore.json"));
@@ -160,12 +160,24 @@ test("Windows virtual desktop checks the same native window after relaunch and t
   mkdirSync(join(cwd, "src-tauri"));
   writeFileSync(join(cwd, "src-tauri/tauri.e2e.conf.json"), config);
   const original = { pid: 14, handle: 28, writes: 0 };
+  const menu = {
+    name: JSON.parse(config).productName,
+    expanded: false,
+    action: "Move main window to primary display",
+  };
+  const work = { x: -1200, y: 40, width: 1200, height: 800 };
+  const after = { x: -1100, y: 90, width: 1000, height: 700 };
+  const before = { ...after, x: after.x - 16 };
+  const placement = { before, after, work };
   function check(changes) {
     const receipt = {
       candidate,
-      icon: { name: JSON.parse(config).productName },
+      icon: { name: menu.name },
       relaunch: original,
       tray: original,
+      recovery: original,
+      menu,
+      placement,
       ...changes,
     };
     writeFileSync(join(dir, "tray-restore.json"), JSON.stringify(receipt));
@@ -178,6 +190,16 @@ test("Windows virtual desktop checks the same native window after relaunch and t
   }
   const valid = check({});
   assert.equal(valid.status, 0, valid.stderr);
+  const expanded = check({
+    menu: { ...menu, expanded: true },
+    placement: {
+      work,
+      before: { ...after, y: after.y + 15 },
+      after: { ...after, x: after.x + 1, y: after.y - 1 },
+    },
+  });
+  assert.equal(expanded.status, 0, expanded.stderr);
+  const written = { ...original, writes: 1 };
   for (const changes of [
     { candidate: "wrong" },
     {
@@ -187,8 +209,38 @@ test("Windows virtual desktop checks the same native window after relaunch and t
     { tray: { ...original, handle: 29 } },
     { tray: { ...original, pid: 15 } },
     { tray: { ...original, writes: 1 }, relaunch: { ...original, writes: 1 } },
+    { recovery: undefined },
+    { recovery: { ...original, handle: 29 } },
+    { recovery: { ...original, pid: 15 } },
+    { recovery: written },
+    { relaunch: written, tray: written, recovery: written },
+    { menu: undefined },
+    { menu: { ...menu, name: "Other product" } },
+    { menu: { ...menu, expanded: 1 } },
+    { menu: { ...menu, action: "Show main window" } },
+    { placement: undefined },
+    { placement: { ...placement, before: { ...before, x: before.x + 0.5 } } },
+    { placement: { ...placement, before: { ...before, width: 999 } } },
+    { placement: { ...placement, after: { ...after, height: 699 } } },
+    { placement: { ...placement, work: { ...work, width: 0 } } },
+    { placement: { ...placement, work: { ...work, y: "40" } } },
+    { placement: { ...placement, after: { ...after, x: after.x + 2 } } },
+    { placement: { ...placement, after: { ...after, y: after.y - 2 } } },
+    { placement: { ...placement, work: { ...after, x: after.x + 1 } } },
+    {
+      placement: {
+        ...placement,
+        before: { ...after, x: after.x - 15, y: after.y + 15 },
+      },
+    },
+    {
+      placement: {
+        ...placement,
+        before: { ...before, x: Number.MAX_SAFE_INTEGER + 1 },
+      },
+    },
   ])
-    assert.notEqual(check(changes).status, 0);
+    assert.notEqual(check(changes).status, 0, JSON.stringify(changes));
 });
 
 test("Linux virtual desktop checks Orca speech, notification recovery and explicit sends after Pinyin input", (t) => {

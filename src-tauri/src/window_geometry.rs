@@ -351,6 +351,19 @@ impl Entry {
         self.schedule(false, true);
     }
 
+    fn wait_for_primary(&mut self, displays: &[Display], primary: Option<&Display>) -> bool {
+        // 分次读取时缩放或工作区可能刚好改变。多屏下不能把副屏居中当作找回成功。
+        // 复用布局确认次数，最后一次仍允许回到可用工作区。
+        if displays.len() > 1
+            && self.initial_confirmations < INITIAL_CONFIRMATIONS - 1
+            && primary.is_some_and(|screen| !displays.contains(screen))
+        {
+            self.initial_target = None;
+            return true;
+        }
+        false
+    }
+
     fn initial_rect(&self, current: Rect) -> Rect {
         if self.initial_position.is_some()
             && let Some(position) = self.initial_origin
@@ -1099,6 +1112,9 @@ fn repair_normal(
         let Some(entry) = cache.entries.get_mut(window.label()) else {
             return Ok(false);
         };
+        if entry.wait_for_primary(displays, primary) {
+            return Ok(false);
+        }
         // 系统尺寸事件可能早于轮询，重新检查布局，防止覆盖上一次正常逻辑尺寸。
         let topology_changed = entry.topology != displays;
         entry.capture_resize(pending, scale, inner, is_special, topology_changed);
@@ -1507,6 +1523,55 @@ mod tests {
         assert_eq!(placement_targets(&screens, None), &screens);
         let invalid = display(0.0, 0.0, 0.0, 0.0, 1.0);
         assert_eq!(placement_targets(&screens, Some(&invalid)), &screens);
+    }
+
+    #[test]
+    fn tray_recovery_resamples_before_confirming_the_wrong_monitor() {
+        let left = display(-1920.0, 0.0, 1920.0, 1080.0, 1.0);
+        let old = display(0.0, 0.0, 1280.0, 1024.0, 1.0);
+        let primary = display(0.0, 0.0, 1280.0, 984.0, 1.0);
+        let screens = [left.clone(), old];
+        let current = rect(-1800.0, 10.0, 1120.0, 740.0);
+        let mut entry = starting_entry();
+        entry.request_primary();
+        assert_eq!(choose_display(current, &screens), Some(&left));
+        assert!(entry.wait_for_primary(&screens, Some(&primary)));
+        assert_eq!(entry.confirm_initial(true, false), InitialProgress::Waiting);
+        assert_eq!(entry.initial_position, Some(PositionIntent::Primary));
+
+        let refreshed = [left, primary.clone()];
+        assert!(!entry.wait_for_primary(&refreshed, Some(&primary)));
+        let targets = placement_targets(&refreshed, Some(&primary));
+        assert_eq!(
+            centered_position(
+                current,
+                size(0.0, 0.0),
+                PhysicalSize::new(1120, 740),
+                targets
+            ),
+            Some(PhysicalPosition::new(80, 122))
+        );
+        assert_eq!(entry.confirm_initial(true, true), InitialProgress::Complete);
+    }
+
+    #[test]
+    fn tray_recovery_keeps_a_bounded_fallback_for_unavailable_primary() {
+        let screens = [
+            display(-1920.0, 0.0, 1920.0, 1080.0, 1.0),
+            display(0.0, 0.0, 1280.0, 1024.0, 1.0),
+        ];
+        let stale = display(0.0, 0.0, 1280.0, 1024.0, 1.5);
+        let mut entry = starting_entry();
+        entry.request_primary();
+        assert!(!entry.wait_for_primary(&screens, None));
+        assert!(!entry.wait_for_primary(&screens[..1], Some(&stale)));
+        for _ in 1..INITIAL_CONFIRMATIONS {
+            assert!(entry.wait_for_primary(&screens, Some(&stale)));
+            assert_eq!(entry.confirm_initial(true, false), InitialProgress::Waiting);
+        }
+        assert!(!entry.wait_for_primary(&screens, Some(&stale)));
+        assert_eq!(placement_targets(&screens, Some(&stale)), &screens);
+        assert_eq!(entry.confirm_initial(true, true), InitialProgress::Complete);
     }
 
     #[test]

@@ -12,8 +12,11 @@ import {
   clickRenderedButton,
   invoke,
   openDeepLink,
+  placeNearWorkAreaCorner,
   ready,
   reloadDocument,
+  resizeWorkbench,
+  windowPlacement,
 } from "../helpers.mjs";
 import { observeShortcutEscape } from "../shortcut-escape.mjs";
 import { withGlobalSendPeer } from "../global-send-peer.mjs";
@@ -651,6 +654,7 @@ async function checkWindowsTrayRestore() {
   const target = { label: "main" };
   const visible = () => nativeValue("plugin:window|is_visible", target);
   const { runInBackground } = await nativeValue("get_desktop_status");
+  const original = await nativeValue("get_window_geometry");
   const { session, read } = await virtualEchoRawProbe();
   const draft = await sendDraft().getValue();
   assert.equal(draft, "ORIGINAL UNSENT");
@@ -698,6 +702,12 @@ async function checkWindowsTrayRestore() {
         maxBuffer: 64 * 1024,
       }),
     );
+    // 托管桌面的默认窗口可能占满工作区，先预留能区分原位唤回与居中的空间。
+    await resizeWorkbench(original.minWidth, original.minHeight);
+    await placeNearWorkAreaCorner();
+    const corner = await windowPlacement();
+    assert.equal(corner.workAreas.length, 1);
+    assert.equal(corner.centered, false, JSON.stringify(corner));
     receipt.tray = await restore(async () => {
       const trace = () => readFileSync(join(directory, "native.log"), "utf8");
       const offset = trace().length;
@@ -711,6 +721,29 @@ async function checkWindowsTrayRestore() {
         },
       );
     });
+    const before = await windowPlacement();
+    assert.deepEqual(before.position, corner.position);
+    assert.deepEqual(before.outerSize, corner.outerSize);
+    receipt.recovery = await restore(async () => {
+      receipt.menu = await drive("TrayRecover");
+      assert.equal(receipt.menu.action, "Move main window to primary display");
+    });
+    // 显示和前台激活可能早于布局修复，等实际外框居中后再读一次系统焦点。
+    await browser.waitUntil(async () => (await windowPlacement()).centered, {
+      timeoutMsg: "The tray recovery did not center the main window",
+    });
+    const after = await windowPlacement();
+    assert.deepEqual(after.workAreas, before.workAreas);
+    assert.deepEqual(after.outerSize, before.outerSize);
+    const [work] = after.workAreas;
+    const rect = ({ x, y }, { width, height }) => ({ x, y, width, height });
+    receipt.placement = {
+      before: rect(before.position, before.outerSize),
+      after: rect(after.position, after.outerSize),
+      work: rect(work.position, work.size),
+    };
+    assert.equal(String((await drive("TrayForeground")).handle), handle);
+    assert.ok(await documentFocused());
   } finally {
     writeFileSync(
       join(directory, "tray-restore.json"),
@@ -718,6 +751,7 @@ async function checkWindowsTrayRestore() {
     );
     if (!(await visible())) await nativeValue("plugin:window|show", target);
     await setRunInBackground(runInBackground);
+    await resizeWorkbench(original.width, original.height);
   }
 }
 
@@ -1008,7 +1042,7 @@ export function workbenchChecks() {
     process.env.RUNNER_ENVIRONMENT === "github-hosted"
   ) {
     it(
-      "restores the hidden Virtual Echo session by relaunch and by tray click without sending",
+      "restores the hidden Virtual Echo session by relaunch, tray click and recovery menu without sending",
       checkWindowsTrayRestore,
     );
     it(
