@@ -1445,10 +1445,20 @@ jobs:
             const wayland = require("./artifacts/e2e/wayland-pinyin/pinyin.json");
             assert.deepEqual(wayland, { ...pinyin, backend: "wayland" }, "Unexpected Wayland Pinyin evidence");
             for (const [name, expected] of [["fcitx", pinyin], ["wayland-fcitx", wayland]]) {
-              const { positions, ...fcitx } = require("./artifacts/e2e/" + name + "/pinyin.json");
+              const { positions, globalSend, ...fcitx } = require("./artifacts/e2e/" + name + "/pinyin.json");
               assert.deepEqual(fcitx, { ...expected, engine: "pinyin" }, "Unexpected Fcitx input evidence " + name);
               assert.ok(Array.isArray(positions) && positions.length === 3 &&
                 positions[2].panel.x > positions[1].panel.x + 20, "Missing Fcitx candidate movement " + name);
+              if (name === "fcitx") {
+                const { before, disabled, restored } = globalSend ?? {};
+                assert.ok([before, disabled, restored].every(Number.isSafeInteger) &&
+                  0 < before && before < disabled && disabled < restored, "Invalid Fcitx global send revisions");
+                assert.deepEqual(globalSend, {
+                  before, disabled, pressed: disabled, restored, unintendedWrites: 0, explicitSends: 1,
+                }, "Unexpected Fcitx global send evidence");
+              } else {
+                assert.equal(globalSend, undefined, "Unexpected Fcitx global send evidence " + name);
+              }
             }
           '
       - name: 核对主次工作台的原生插件标题、焦点与持续收数

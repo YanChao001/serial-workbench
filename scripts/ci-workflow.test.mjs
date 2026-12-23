@@ -406,6 +406,14 @@ test("Linux virtual desktop checks Orca speech, notification recovery and explic
   const fcitxDir = join(cwd, "artifacts/e2e/fcitx");
   mkdirSync(fcitxDir, { recursive: true });
   const positions = [160, 110, 190].map((x) => ({ panel: { x } }));
+  const globalSend = {
+    before: 3,
+    disabled: 5,
+    pressed: 5,
+    restored: 8,
+    unintendedWrites: 0,
+    explicitSends: 1,
+  };
   const receipts = { "atspi-focus": receipt, notification, pinyin };
   const check = (changes) => {
     writeFileSync(
@@ -418,6 +426,7 @@ test("Linux virtual desktop checks Orca speech, notification recovery and explic
         ...pinyin,
         engine: "pinyin",
         positions,
+        globalSend,
         ...changes.fcitx,
       }),
     );
@@ -457,6 +466,7 @@ test("Linux virtual desktop checks Orca speech, notification recovery and explic
       /Unexpected Wayland Pinyin evidence/,
     );
   for (const waylandFcitx of [
+    { globalSend },
     { backend: "x11" },
     { engine: "libpinyin" },
     { candidate: "stale" },
@@ -464,6 +474,21 @@ test("Linux virtual desktop checks Orca speech, notification recovery and explic
     { positions: [] },
   ])
     assert.match(check({ waylandFcitx }).stderr, /Fcitx .* wayland-fcitx/);
+  for (const invalid of [
+    undefined,
+    { ...globalSend, before: 0 },
+    { ...globalSend, before: 1.5 },
+    { ...globalSend, disabled: 3, pressed: 3 },
+    { ...globalSend, pressed: 3 },
+    { ...globalSend, restored: 5 },
+    { ...globalSend, restored: Number.MAX_SAFE_INTEGER + 1 },
+    { ...globalSend, unintendedWrites: 1 },
+    { ...globalSend, explicitSends: 2 },
+  ])
+    assert.match(
+      check({ fcitx: { globalSend: invalid } }).stderr,
+      /Fcitx global send/,
+    );
   for (const fcitx of [
     { candidate: "wrong" },
     { unintendedWrites: 1 },

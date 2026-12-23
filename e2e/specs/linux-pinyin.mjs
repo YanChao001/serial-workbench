@@ -13,7 +13,18 @@ import {
 import { fcitxPanel } from "./fcitx-panel.mjs";
 import { language, navigate, ready } from "../helpers.mjs";
 import { focusMainWindow, hostQuery } from "../settings.mjs";
-import { openVirtual } from "./workbench.mjs";
+import {
+  captureGlobalSendKey,
+  checkBlockedGlobalSend,
+  checkWorkbenchForegroundSend,
+  closeShortcutHelp,
+  disableGlobalSend,
+  editGlobalSend,
+  globalShortcutKey,
+  openVirtual,
+  readGlobalSendNativeTrace,
+  waitForSendTarget,
+} from "./workbench.mjs";
 
 const execute = promisify(execFile);
 async function run(command, ...args) {
@@ -139,7 +150,18 @@ export async function checkVirtualPinyin() {
   await openVirtual();
   const { read } = await virtualEchoRawProbe();
   await $("textarea.workbench-draft").setValue("UNSENT");
-  await checkPinyin(read);
+  if (process.env.STARTER_E2E_PHASE !== "fcitx") return checkPinyin(read);
+  await editGlobalSend();
+  assert.equal(await (await globalShortcutKey()).getText(), "Off");
+  await captureGlobalSendKey("F9");
+  await $("#shortcut-capture").waitForExist({ reverse: true });
+  assert.match(await (await globalShortcutKey()).getText(), /F9$/);
+  await closeShortcutHelp();
+  try {
+    await checkPinyin(read);
+  } finally {
+    await disableGlobalSend();
+  }
 }
 
 export async function checkPinyin(read) {
@@ -281,6 +303,12 @@ async function checkComposition(panel, read, prefix) {
 
   // 输入法可能提交拼写或保留候选。两种情况都不能把组字中的快捷键当成发送。
   if (positions) await keys("End");
+  const directory = process.env.STARTER_E2E_ATSPI_DIR;
+  const hotkey = process.env.STARTER_E2E_PHASE === "fcitx" ? {} : undefined;
+  const traceLength = () => readGlobalSendNativeTrace(directory).length;
+  const press = () => keys("ctrl+shift+F9");
+  if (hotkey) await waitForSendTarget(directory, 0, hotkey, "before");
+  const preedit = hotkey && traceLength();
   await start("ni", "你");
   if (positions) {
     // 同一行首尾输入相同拼写，窗口也要跟随插入点移动。
@@ -289,6 +317,15 @@ async function checkComposition(panel, read, prefix) {
       JSON.stringify(positions),
     );
   }
+  if (hotkey) {
+    await waitForSendTarget(directory, preedit, hotkey, "disabled", false);
+    assert.ok(await panel.open());
+    assert.ok((await state()).active);
+    await checkBlockedGlobalSend(directory, press, read, hotkey, "pressed");
+    assert.ok(await panel.open());
+    assert.ok((await state()).active);
+  }
+  const commit = hotkey && traceLength();
   await keys("ctrl+Return");
   if (await panel.open()) await keys("Escape");
   await panel.closed();
@@ -320,6 +357,24 @@ async function checkComposition(panel, read, prefix) {
   const explicitSends = raw.events.filter(
     (event) => event.kind === "tx",
   ).length;
+  let globalSend;
+  if (hotkey) {
+    // 新游标只核对解除组字后主动按下的系统热键。上面的 Ctrl+Enter 仍独立验一次。
+    await waitForSendTarget(directory, commit, hotkey, "restored");
+    const revision = (line) => Number(line.match(/revision=(\d+) /)[1]);
+    const echo = {};
+    await checkWorkbenchForegroundSend(echo, press, bytes);
+    globalSend = {
+      before: revision(hotkey.before),
+      disabled: revision(hotkey.disabled),
+      pressed: revision(hotkey.pressed),
+      restored: revision(hotkey.restored),
+      unintendedWrites,
+      explicitSends: echo.workbenchFocusedRaw.events.filter(
+        (event) => event.kind === "tx",
+      ).length,
+    };
+  }
   writeFileSync(
     join(process.env.STARTER_E2E_ATSPI_DIR, "pinyin.json"),
     JSON.stringify(
@@ -333,6 +388,7 @@ async function checkComposition(panel, read, prefix) {
         focused,
         unintendedWrites,
         explicitSends,
+        globalSend,
       },
       null,
       2,

@@ -477,7 +477,7 @@ export async function disableGlobalSend() {
   await closeShortcutHelp();
 }
 
-async function checkWorkbenchForegroundSend(receipt, press, bytes) {
+export async function checkWorkbenchForegroundSend(receipt, press, bytes) {
   await focusMainWindow();
   const read = await globalSendRawReader();
   receipt.workbenchFocus = await press();
@@ -498,14 +498,14 @@ async function checkWorkbenchForegroundSend(receipt, press, bytes) {
   assert.equal(receipt.workbenchKeptFocus, true);
 }
 
-function readGlobalSendNativeTrace(directory) {
+export function readGlobalSendNativeTrace(directory) {
   return readFileSync(join(directory, "native.log"), "utf8")
     .split("\n")
     .filter((line) => line.includes("E2E global send "));
 }
 
 // 发送或开关面板会更新授权。连续两次观察同一版本及预期状态后再按键。
-async function waitForSendTarget(
+export async function waitForSendTarget(
   directory,
   traceStart,
   receipt,
@@ -525,6 +525,35 @@ async function waitForSendTarget(
       timeoutMsg:
         "The native global send target did not stabilize before " + field,
     },
+  );
+}
+
+export async function checkBlockedGlobalSend(
+  directory,
+  press,
+  read,
+  receipt,
+  field,
+) {
+  const trace = () => readGlobalSendNativeTrace(directory);
+  const start = trace().length;
+  await press();
+  await browser.waitUntil(
+    () => {
+      receipt[field] = trace()
+        .slice(start)
+        .find((line) =>
+          line.includes("input: window=main pressed=true first=true "),
+        );
+      return !!receipt[field];
+    },
+    { timeoutMsg: "No native hotkey input during " + field },
+  );
+  assert.match(receipt[field], /revision=\d+ enabled=false\s*$/);
+  const { events } = await read();
+  assert.deepEqual(
+    events.filter(({ kind }) => ["tx_intent", "tx", "rx"].includes(kind)),
+    [],
   );
 }
 
@@ -549,30 +578,8 @@ async function checkPreprocessedGlobalSend(
   assert.equal(await toggle.getAttribute("aria-checked"), "false");
   const original = await definition.getValue();
 
-  async function blockedPress(field) {
-    const start = trace().length;
-    await press();
-    await browser.waitUntil(
-      () => {
-        receipt[field] = trace()
-          .slice(start)
-          .find((line) =>
-            line.includes("input: window=main pressed=true first=true "),
-          );
-        return !!receipt[field];
-      },
-      { timeoutMsg: "No native hotkey input during " + field },
-    );
-    assert.match(receipt[field], /revision=\d+ enabled=false\s*$/);
-    const { events } = await read();
-    assert.deepEqual(
-      events.filter(({ kind }) => ["tx_intent", "tx", "rx"].includes(kind)),
-      [],
-    );
-  }
-
   await waitForSendTarget(directory, opened, receipt, "disabled", false);
-  await blockedPress("panelInput");
+  await checkBlockedGlobalSend(directory, press, read, receipt, "panelInput");
   await click(toggle);
   await click(dialogButton("Load JSON example"));
   await click(dialogButton("Generate preview"));
@@ -583,7 +590,7 @@ async function checkPreprocessedGlobalSend(
     .toLowerCase();
   assert.equal(hex, expected.toString("hex"));
   receipt.previewHex = hex;
-  await blockedPress("previewInput");
+  await checkBlockedGlobalSend(directory, press, read, receipt, "previewInput");
 
   const closing = trace().length;
   await browser.keys(Key.Escape);
