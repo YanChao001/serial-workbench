@@ -10,6 +10,7 @@ import { useObservedActions } from "../workbench/use-tool-action-availability";
 import { HostRequestError } from "@serial-workbench/host-client";
 import { isOperationTerminal } from "@/lib/operation-state";
 import type { Operation, Target } from "@serial-workbench/contracts";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -892,6 +893,7 @@ function PushForm({
             size="sm"
             variant="outline"
             disabled={busy || !ready || !end}
+            onKeyDown={guardActionEnter}
             onClick={() => void previewBatch("backlog")}
           >
             {t("httpPush.inspectBacklog")}
@@ -979,6 +981,7 @@ function PushForm({
                 variant="outline"
                 className="h-auto justify-self-start whitespace-normal"
                 disabled={busy}
+                onKeyDown={guardActionEnter}
                 onClick={() => void previewBatch(entry)}
               >
                 {t("httpPush.previewSaved", {
@@ -996,6 +999,7 @@ function PushForm({
           size="sm"
           variant="outline"
           className="justify-self-start"
+          onKeyDown={guardActionEnter}
           onClick={stopWaiting}
         >
           {t("httpPush.stop")}
@@ -1058,6 +1062,7 @@ function PushForm({
             variant="outline"
             className="justify-self-start"
             disabled={busy}
+            onKeyDown={guardActionEnter}
             onClick={() => {
               nextFocus.current = "preview";
               reset();
@@ -1073,6 +1078,7 @@ function PushForm({
           className="justify-self-start"
           ref={previewButton}
           disabled={!ready || busy}
+          onKeyDown={guardActionEnter}
           onClick={() => void previewBatch()}
         >
           {t("httpPush.preview")}
@@ -1091,6 +1097,7 @@ function PushForm({
         size="sm"
         className="justify-self-start"
         disabled={busy || !ready || !confirmed || !preview || waiting || denied}
+        onKeyDown={guardActionEnter}
         onClick={() => void submit()}
       >
         {t("httpPush.send")}
@@ -1114,6 +1121,7 @@ function PushForm({
           size="sm"
           variant="outline"
           className="justify-self-start"
+          onKeyDown={guardActionEnter}
           onClick={stopWaiting}
         >
           {t("httpPush.stopWaiting")}
@@ -1177,6 +1185,7 @@ function PushForm({
                         start,
                         end: batch.endEventSeq,
                       })}
+                      onKeyDown={guardActionEnter}
                       onClick={() => void previewBatch(row)}
                     >
                       {t("httpPush.recheck")}
