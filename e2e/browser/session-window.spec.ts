@@ -2,7 +2,7 @@ import { session } from "../../src/features/workbench/test-fixtures";
 import { expect, test, type Page } from "@playwright/test";
 import { expectReceiveFollowing } from "./receive-view";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
-import { seedWorkbenchFixture } from "./workbench.fixture";
+import { holdSessionClose, seedWorkbenchFixture } from "./workbench.fixture";
 
 const target = {
   hostId: "workbench-gui-host",
@@ -122,6 +122,30 @@ for (const switchPort of [false, true]) {
     await assertNoTransmissionOrClose(page);
   });
 }
+
+test("a pending close prevents offering or accepting the same session", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { watchSessionChanges: true });
+  const offer = await receiveOffers(page);
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "Open Virtual serial", exact: true })
+    .click();
+  await offer("61", true);
+  const finishClose = await holdSessionClose(page);
+  await offer("62", false);
+  const tab = page.getByRole("tab", { name: "Virtual serial", exact: true });
+  await tab.press("Shift+F10");
+  await expect(
+    page.getByRole("menuitem", { name: "Open in another window" }),
+  ).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await finishClose();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
 
 test("window handoff preserves a workspace menu or device list", async ({
   page,

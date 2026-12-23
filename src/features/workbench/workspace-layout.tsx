@@ -1975,6 +1975,7 @@ export function WorkspaceLayout({
     showObservedSession,
     draftsReady,
     Boolean(dialog || opening || editing),
+    isClosing,
     (trigger, { operationId, monitorPosition }) => {
       setFollowing(false);
       showDialog("ruleTrigger", trigger, { id: operationId, monitorPosition });

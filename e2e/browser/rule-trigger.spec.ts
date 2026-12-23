@@ -11,6 +11,7 @@ import { session } from "../../src/features/workbench/test-fixtures";
 import { builtinAutomation } from "./json-fixtures";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 import {
+  holdSessionClose,
   publishSessionChange,
   seedWorkbenchFixture,
   waitForAutomationCancellation,
@@ -1109,6 +1110,7 @@ for (const scenario of [
   "quick-match",
   "quick-recheck",
   "activate",
+  "closing",
   "editing",
   "preprocessing",
   "expired",
@@ -1220,6 +1222,35 @@ for (const scenario of [
       scenario === "late-edit-blur" ? "EDIT DURING RESTORE" : "DO NOT SEND";
     const focusCount = () =>
       page.evaluate(() => window.workbenchFixture.ruleWindowFocus);
+    if (scenario === "closing") {
+      await original.click();
+      await expect(original).toHaveAttribute("aria-selected", "true");
+      const finishClose = await holdSessionClose(page);
+      await peer.click();
+      await expect(peer).toHaveAttribute("aria-selected", "true");
+      await peer.focus();
+      const connections = () =>
+        page.evaluate(() => window.workbenchFixture.connectCalls);
+      const opens = await connections();
+      await activate();
+      await expect.poll(focusCount).toBe(1);
+      await expect(
+        page.getByText(en["ruleTrigger.returnBlocked"]).first(),
+      ).toBeVisible();
+      await expect(dialog).toBeHidden();
+      await expect(peer).toBeFocused();
+      await expect(draft).toHaveValue(expectedDraft);
+      await finishClose();
+      await expect(peer).toHaveAttribute("aria-selected", "true");
+      await expect(draft).toHaveValue(expectedDraft);
+      expect(await connections()).toEqual(opens);
+      expect(await invocations(page, "session.close")).toHaveLength(1);
+      expect(await invocations(page)).toHaveLength(1);
+      expect(
+        await page.evaluate(() => window.workbenchFixture.sentBytes),
+      ).toEqual([]);
+      return;
+    }
     if (
       scenario === "late-edit" ||
       scenario === "late-edit-blur" ||

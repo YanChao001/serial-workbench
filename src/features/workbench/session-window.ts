@@ -79,6 +79,7 @@ export function useSessionWindow(
   show: (s: SessionSnapshot) => void,
   ready: boolean,
   blocked: boolean,
+  isClosing: (session: SessionSnapshot) => boolean,
   openRule: (trigger: HTMLElement, rule: RuleWindowVisit) => void,
 ) {
   const visit = useContext(SessionWindowContext);
@@ -88,7 +89,14 @@ export function useSessionWindow(
     if (!visit || !ready) return;
     const { request, finish, rule } = visit;
     const session = resolveWindowTarget(host, request);
-    if (!session || session === "missing" || blocked || sessionWindowBlocked())
+    // 本窗口请求关闭后，Host 快照可能仍为 open。切换前和聚焦时都要核对。
+    if (
+      !session ||
+      session === "missing" ||
+      isClosing(session) ||
+      blocked ||
+      sessionWindowBlocked()
+    )
       return finish(false);
     if (rule && (session.readOnly || !rule.current(host.connection)))
       return finish(false);
@@ -104,7 +112,17 @@ export function useSessionWindow(
     if (attempted.current === request.requestId) return finish(false);
     attempted.current = request.requestId;
     show(session);
-  }, [visit, ready, blocked, host, selected, selectedTabId, show, openRule]);
+  }, [
+    visit,
+    ready,
+    blocked,
+    isClosing,
+    host,
+    selected,
+    selectedTabId,
+    show,
+    openRule,
+  ]);
 
   const { connection } = host;
   if (
@@ -117,7 +135,7 @@ export function useSessionWindow(
   const { hostId, instanceEpoch } = connection.attachment;
   function target(tab: SessionTab) {
     const session = !tab.captureRef && localSession(host, tab.sessionId);
-    if (session)
+    if (session && !isClosing(session))
       return {
         hostId,
         instanceEpoch,
