@@ -63,8 +63,7 @@ function AppEffects({
         monitor.current(connection, sessions)
       )
         continue;
-      monitor.dispose();
-      ruleTasks.monitors.delete(key);
+      ruleTasks.setMonitor(key);
     }
   }, [connection, sessions, status, ruleTasks]);
   useExternalLinks();

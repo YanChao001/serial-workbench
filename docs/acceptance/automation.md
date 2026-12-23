@@ -158,7 +158,9 @@ cargo test --locked -p serial-workbench-cli --test commands headless_offline_ --
 
 **点击监测通知（UX-07、VIZ-14）。** [候选 `886e9e77`](https://github.com/YanChao001/serial-workbench/pull/1332) 已在 Windows 无头 Chromium 验证以下模拟点击流程。用[双会话用例](../../e2e/browser/threshold-monitor.spec.ts)在 440×780 下启用后台提醒。启动 A 的监测，在 B 留下草稿，焦点移到标签后切到设置。依次送入报警、恢复和同批报警与恢复。模拟点击首条通知，核对 A 的原操作 ID、四条历史和焦点所在的第一条报警 `RX [2, 4)`，整行可见。按 Esc 返回 A 标签。切到 B，草稿未变，重复点击不再唤起窗口。回到 A 手动打开监测面板，停止前只启动一次，发送零字节。系统横幅、声音及点击回调按[通知专项](./desktop.md#通知与托盘ux-07)另验。
 
-用[监测单测](../../src/features/workbench/threshold-reader.test.ts)核对通知先于系统回执被点击、任务移除、撤权、原记录被第 65 条变化淘汰时的失效处理。同批触发后恢复时，定位对应的触发值。
+**从其他会话回看最近报警（UX-02、VIZ-14）。** 在上面的 B 会话按 Ctrl+K，按会话名选择 A 的「回看最近一次监测报警」。焦点应落在最近一次报警 `RX [14, 16)`，即使同批最后一条是恢复 `RX [16, 18)`。Esc 返回 A 标签。重置后入口消失，B 的草稿保留，总共只启动一次监测，发送零字节。
+
+用[监测单测](../../src/features/workbench/threshold-reader.test.ts)核对通知先于系统回执被点击、任务移除、撤权、原记录被第 65 条变化淘汰时的失效处理。同批触发后恢复时，定位对应的触发值。手动回看在执行时读取原任务的最新报警。撤权或任务被替换后旧入口失效。
 
 **同批报警与恢复。** 一次轮询最多读取两页。先报警后恢复时，窗口提示和托盘消息都显示恢复值及最近的触发值。仅恢复不另发托盘提醒。第二页读取中断时，恢复读取从上次确认的位置重试，不重复提交监测任务。撤权后清空记录。
 
@@ -192,6 +194,8 @@ cargo test --locked -p serial-workbench-cli --test commands headless_offline_ --
 运行 `node --test scripts/threshold-monitor.test.mjs scripts/node-backend-cancellation.test.mjs scripts/product-automation.test.mjs`。真实 Node 启动器与受控 Host 已验证分批收帧、连续判定、发布和关闭读取器。运行 `pnpm test threshold-reader` 和 `pnpm test:ui e2e/browser/threshold-monitor.spec.ts e2e/browser/workspace-configuration.spec.ts --workers=1`，用受控 Host 核对离页提醒和停止。两字节工程帧的报警与恢复应分别指向 RX [2, 4) 和 [10, 12)。补验签名包、真实 Host 和三平台系统通知与声音。
 
 ### SQLite 事件记录
+
+先用[浏览器用例](../../e2e/browser/rule-trigger.spec.ts)验证构建后的工作台。SQLite 的监听和写入动作均可用时，加载示例后应能武装，先预检写入权限，再启动对应的监听任务。缺任一动作时不得武装该规则。
 
 按 [SDK 说明](../../packages/plugin-sdk/README.md#sqlite-事件记录)准备独立插件和本地目录。打开 Virtual Echo，在「规则触发」空白编辑器中选择「载入 SQLite 示例」。核对 `swb.market.rule-sqlite.append` 的目标、标签和数值，武装后发送 `\nALARM\n`。首个换行确定行边界，随后命中 6 字节。确认状态区给出的写入操作 ID 对应当前会话，数据库 `rule_events` 只有一条标签为 ALARM、值为 72 的记录。标签和值由规则定义提供，未从正文提取。
 

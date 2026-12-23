@@ -3007,6 +3007,8 @@ export const zhCN = {
   "ruleTrigger.regex": "UTF-8 行正则",
   "monitor.revoked": "读取权限已撤销，事件已清空。请核对任务状态后再启动。",
   "monitor.queued": "任务已排队，等待开始监测。",
+  "monitor.latestShortcut": "回看最近一次监测报警",
+  "monitor.tabAlarm": "有监测报警记录",
   "monitor.title": "连续字段监测",
   "monitor.hint":
     "关闭面板后继续监测。请先暂停对端发送，确认下一个字节是 {bytes} 字节定长帧的起点。",

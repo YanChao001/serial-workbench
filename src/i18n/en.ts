@@ -3277,6 +3277,8 @@ export const en = {
   "monitor.revoked":
     "Access revoked. Events cleared. Check the task status before starting again.",
   "monitor.queued": "Queued. Waiting for the task to start.",
+  "monitor.latestShortcut": "Review latest monitor alarm",
+  "monitor.tabAlarm": "Monitor alarm recorded",
   "monitor.title": "Continuous field monitor",
   "monitor.hint":
     "The monitor keeps reading when this panel closes. Pause the sender and confirm the next {bytes}-byte frame starts at the next byte.",

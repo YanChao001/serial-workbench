@@ -226,7 +226,45 @@ test("keeps the continuous monitor reading alarms and recoveries off-page until 
   await expect.poll(focusCount).toBe(1);
   await expect(dialog).toBeHidden();
   await expect(peer).toHaveAttribute("aria-selected", "true");
+
+  // The notification referred to the first hit. Quick actions should find the
+  // latest alarm, even though a recovery followed it in the same batch.
+  const palette = page.getByRole("dialog", { name: "Quick actions" });
+  const search = palette.getByRole("combobox");
+  const label = "Meter · Review latest monitor alarm";
+  const review = palette.getByRole("option", { name: label, exact: true });
+  await page.keyboard.press("Control+k");
+  await search.fill(label);
+  await expect(review).toHaveAttribute("aria-selected", "true");
+  await palette.screenshot({ path: info.outputPath("monitor-search.png") });
+  await page.keyboard.press("Enter");
+  await expect(palette).toBeHidden();
+  const latest = dialog
+    .getByRole("listitem")
+    .filter({ hasText: "RX [14, 16)" });
+  await expect(latest).toBeFocused();
+  await expect(latest).toContainText("Alarm · current 12");
+  await expect(latest).toBeInViewport({ ratio: 1 });
+  await expect(
+    dialog.getByText("fixture-monitor", { exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(original).toHaveAttribute("aria-selected", "true");
+  await expect(original).toBeFocused();
+  expect(await focusCount()).toBe(1);
+  await peer.click();
+  await expect(draft).toHaveValue("UNSENT");
   await original.click();
+  const toolbarReview = page.getByRole("button", {
+    name: en["monitor.latestShortcut"],
+    exact: true,
+  });
+  await toolbarReview.press("Enter");
+  await expect(latest).toBeFocused();
+  await dialog.screenshot({ path: info.outputPath("monitor-latest.png") });
+  await page.keyboard.press("Escape");
+  await expect(toolbarReview).toBeFocused();
   const reopened = await openPanel(page);
   const events = reopened.getByRole("listitem").filter({ hasText: "RX [" });
   await expect(events).toHaveCount(4);
@@ -255,6 +293,20 @@ test("keeps the continuous monitor reading alarms and recoveries off-page until 
   );
   await expect(stopped).toBeVisible();
   await expect(stop).toBeHidden();
+  await reopened
+    .getByRole("button", { name: en["monitor.reset"] })
+    .press("Enter");
+  await expect(events).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(reopened).toBeHidden();
+  await expect(toolbarReview).toHaveCount(0);
+  await peer.click();
+  await expect(draft).toHaveValue("UNSENT");
+  await page.keyboard.press("Control+k");
+  await search.fill(label);
+  await expect(review).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(palette).toBeHidden();
   expect(await calls()).toHaveLength(1);
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
     [],

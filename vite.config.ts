@@ -136,7 +136,8 @@ export default defineConfig(({ mode, command, isPreview }) => {
               {
                 name: "workbench-models",
                 includeDependenciesRecursively: false,
-                test: /\/src\/features\/workbench\/(?:workspace-model|view-device|serial-configuration|reconnect-status|stream-model|rule-trigger-model)\.ts$/,
+                // 规则列表初始化时即读取动作 ID，不能从稍后才执行的入口分块反向导入。
+                test: /\/(?:src\/features\/workbench\/(?:workspace-model|view-device|serial-configuration|reconnect-status|stream-model|rule-trigger-model)|packages\/plugin-sdk\/examples\/reference-rule-sqlite\/actions)\.ts$/,
               },
               {
                 name: "workbench-actions",
