@@ -1,4 +1,5 @@
 import { createRequire } from "node:module";
+import { mockNotifications } from "./notifications.fixture";
 import {
   sqliteAppendAction,
   sqliteRuleAction,
@@ -724,55 +725,6 @@ test("a stop during admission waits for and cancels only the returned operation"
   );
   await expect(status).toContainText("Host confirmed that the task stopped.");
 });
-
-async function mockNotifications(page: Page, permission: boolean | "delayed") {
-  await page.addInitScript((allowed) => {
-    class TestNotification {
-      // "default" would route the permission check through the native plugin.
-      static permission = allowed === true ? "granted" : "denied";
-      static requests = 0;
-      static sent: unknown[] = [];
-
-      static requestPermission() {
-        TestNotification.requests++;
-        if (allowed !== "delayed")
-          return Promise.resolve(TestNotification.permission);
-        return new Promise<string>((resolve) => {
-          window.addEventListener(
-            "grant-test-notification",
-            () => {
-              TestNotification.permission = "granted";
-              resolve("granted");
-            },
-            { once: true },
-          );
-        });
-      }
-
-      constructor(
-        title: string,
-        options: NotificationOptions & { sound?: string },
-      ) {
-        TestNotification.sent.push({
-          title,
-          body: options.body,
-          sound: options.sound,
-        });
-      }
-    }
-    Object.defineProperty(window, "Notification", {
-      value: TestNotification,
-    });
-  }, permission);
-  return () =>
-    page.evaluate(() => {
-      const { requests, sent } = window.Notification as typeof Notification & {
-        requests: number;
-        sent: unknown[];
-      };
-      return { requests, sent };
-    });
-}
 
 test("returning to settings does not revive a pending notification self-check", async ({
   page,

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { WorkspaceChartBinding } from "@serial-workbench/contracts";
 import { guardActionEnter } from "@/commands/guard-action-enter";
+import { NotificationTestButton } from "@/components/notification-test-button";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { nativeErrorText } from "@/lib/native-error";
@@ -177,6 +178,9 @@ export function MonitorStatus({
         <p>{t(`ruleTrigger.backgroundAlert.${state.trayResult}`)}</p>
       )}
       <div onKeyDown={guardActionEnter} className="flex flex-wrap gap-2">
+        {state.trayResult === "permissionRequired" && (
+          <NotificationTestButton key={state.operationId} />
+        )}
         {active ? (
           <>
             <Button
