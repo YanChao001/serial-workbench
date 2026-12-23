@@ -221,6 +221,7 @@ test("Linux virtual desktop checks Orca speech, notification recovery and explic
     "exec bash e2e/linux-orca.sh",
     "exec bash e2e/linux-fcitx.sh",
     "dbus-run-session -- xvfb-run -a -s '-screen 0 1480x1040x24' bash e2e/linux-wayland-pinyin.sh || status=$?",
+    "dbus-run-session -- xvfb-run -a -s '-screen 0 1480x1040x24' bash e2e/linux-wayland-pinyin.sh fcitx || status=$?",
   ])
     assert.ok(linux.includes(field), field);
   assert.equal(linux.match(/' \|\| status=\$\?/g)?.length, 3);
@@ -348,6 +349,8 @@ test("Linux virtual desktop checks Orca speech, notification recovery and explic
   );
   const waylandDir = join(cwd, "artifacts/e2e/wayland-pinyin");
   mkdirSync(waylandDir, { recursive: true });
+  const waylandFcitxDir = join(cwd, "artifacts/e2e/wayland-fcitx");
+  mkdirSync(waylandFcitxDir, { recursive: true });
   const fcitxDir = join(cwd, "artifacts/e2e/fcitx");
   mkdirSync(fcitxDir, { recursive: true });
   const positions = [160, 110, 190].map((x) => ({ panel: { x } }));
@@ -364,6 +367,16 @@ test("Linux virtual desktop checks Orca speech, notification recovery and explic
         engine: "pinyin",
         positions,
         ...changes.fcitx,
+      }),
+    );
+    writeFileSync(
+      join(waylandFcitxDir, "pinyin.json"),
+      JSON.stringify({
+        ...pinyin,
+        engine: "pinyin",
+        backend: "wayland",
+        positions,
+        ...changes.waylandFcitx,
       }),
     );
     for (const [name, original] of Object.entries(receipts))
@@ -391,6 +404,14 @@ test("Linux virtual desktop checks Orca speech, notification recovery and explic
       check({ wayland }).stderr,
       /Unexpected Wayland Pinyin evidence/,
     );
+  for (const waylandFcitx of [
+    { backend: "x11" },
+    { engine: "libpinyin" },
+    { candidate: "stale" },
+    { unintendedWrites: 1 },
+    { positions: [] },
+  ])
+    assert.match(check({ waylandFcitx }).stderr, /Fcitx .* wayland-fcitx/);
   for (const fcitx of [
     { candidate: "wrong" },
     { unintendedWrites: 1 },

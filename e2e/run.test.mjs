@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { parseE2EOptions, waylandLaunchScenarios } from "./run-options.mjs";
@@ -18,14 +19,14 @@ test("the desktop runner accepts all workbench scenarios from the isolated Wayla
   assert.deepEqual(scenarios, new Set(waylandLaunchScenarios));
 });
 
-test("WebdriverIO loads the isolated mixed-DPI suite without starting a client", () => {
+function readWebdriverConfig(phase) {
   const configUrl = new URL("../wdio.conf.mjs", import.meta.url).href;
   const result = spawnSync(
     process.execPath,
     [
       "--input-type=module",
       "-e",
-      `import {config} from ${JSON.stringify(configUrl)}; console.log(JSON.stringify([config.specs,config.autoXvfb]));`,
+      `import {config} from ${JSON.stringify(configUrl)}; console.log(JSON.stringify([config.specs,config.autoXvfb,config.outputDir]));`,
     ],
     {
       env: {
@@ -33,16 +34,29 @@ test("WebdriverIO loads the isolated mixed-DPI suite without starting a client",
         STARTER_E2E_BINARY: process.execPath,
         STARTER_E2E_DATA_ROOT: process.cwd(),
         STARTER_E2E_PORT: "8123",
-        STARTER_E2E_PHASE: "wayland-displays",
+        STARTER_E2E_PHASE: phase,
       },
       windowsHide: true,
       encoding: "utf8",
     },
   );
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(JSON.parse(result.stdout), [
+  return JSON.parse(result.stdout);
+}
+
+test("WebdriverIO loads the isolated mixed-DPI suite without starting a client", () => {
+  assert.deepEqual(readWebdriverConfig("wayland-displays"), [
     ["./e2e/specs/wayland-displays.spec.mjs"],
     false,
+    resolve("artifacts/e2e/wayland-displays"),
+  ]);
+});
+
+test("Weston reuses the Fcitx spec but keeps separate evidence from X11 and IBus", () => {
+  assert.deepEqual(readWebdriverConfig("wayland-fcitx"), [
+    ["./e2e/specs/fcitx.spec.mjs"],
+    true,
+    resolve("artifacts/e2e/wayland-fcitx"),
   ]);
 });
 
@@ -135,19 +149,51 @@ test("virtual-only runs select only the expected suite on each supported desktop
     ...options,
     phases: ["wayland-pinyin"],
   });
+  const westonFcitx = {
+    ...nested,
+    GTK_IM_MODULE: "fcitx",
+    SWB_E2E_FCITX_PID: "123",
+  };
+  assert.deepEqual(parseE2EOptions(args, { ...linux, env: westonFcitx }), {
+    ...options,
+    phases: ["wayland-fcitx"],
+  });
+  for (const pid of ["", "0", "-1", "12a", " 123"]) {
+    assert.throws(
+      () =>
+        parseE2EOptions(args, {
+          ...linux,
+          env: { ...westonFcitx, SWB_E2E_FCITX_PID: pid },
+        }),
+      /isolated hosted Linux desktop/,
+    );
+  }
   for (const invalid of [
     { GDK_BACKEND: "x11" },
     { WAYLAND_DISPLAY: "wayland-0" },
     { SWB_E2E_WESTON_WINDOW: "0" },
-    { GTK_IM_MODULE: "fcitx" },
-    { SWB_E2E_FCITX_PID: "123" },
+    { SWB_E2E_WESTON_WINDOW: "" },
+    { GTK_IM_MODULE: "" },
+    { SWB_E2E_DISPLAYS: "1" },
+    { DBUS_SESSION_BUS_ADDRESS: "" },
     { RUNNER_ENVIRONMENT: "self-hosted" },
     { XDG_SESSION_TYPE: "x11" },
     { DISPLAY: "" },
     { SWB_E2E_ATSPI: "" },
   ])
+    for (const input of [nested, westonFcitx])
+      assert.throws(
+        () =>
+          parseE2EOptions(args, { ...linux, env: { ...input, ...invalid } }),
+        /isolated hosted Linux desktop/,
+      );
+  for (const mismatch of [
+    { GTK_IM_MODULE: "fcitx" },
+    { SWB_E2E_FCITX_PID: "123" },
+  ])
     assert.throws(
-      () => parseE2EOptions(args, { ...linux, env: { ...nested, ...invalid } }),
+      () =>
+        parseE2EOptions(args, { ...linux, env: { ...nested, ...mismatch } }),
       /isolated hosted Linux desktop/,
     );
   for (const invalid of [

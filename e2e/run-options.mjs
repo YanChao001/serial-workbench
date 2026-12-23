@@ -19,6 +19,8 @@ export function parseE2EOptions(args, { platform, arch, env = {} } = process) {
   const basic = ["fresh", "persisted", "centered"];
   const nested = platform === "linux" && env.SWB_E2E_WESTON_WINDOW;
   const screens = platform === "linux" && env.SWB_E2E_DISPLAYS;
+  const fcitxPid = env.SWB_E2E_FCITX_PID;
+  const westonPhase = fcitxPid ? "wayland-fcitx" : "wayland-pinyin";
   const pluginWindows = env.SWB_E2E_PLUGIN_WINDOWS === "1";
   const modes = {
     "virtual-only": pluginWindows
@@ -28,8 +30,8 @@ export function parseE2EOptions(args, { platform, arch, env = {} } = process) {
             screens
               ? "wayland-displays"
               : nested
-                ? "wayland-pinyin"
-                : env.SWB_E2E_FCITX_PID
+                ? westonPhase
+                : fcitxPid
                   ? "fcitx"
                   : "atspi-focus",
           ]
@@ -87,7 +89,7 @@ export function parseE2EOptions(args, { platform, arch, env = {} } = process) {
         env.RUNNER_ENVIRONMENT !== "github-hosted" ||
         nested ||
         screens ||
-        env.SWB_E2E_FCITX_PID)
+        fcitxPid)
     )
       throw new Error(
         "Plugin windows require an isolated hosted desktop without an input fixture.",
@@ -104,6 +106,9 @@ export function parseE2EOptions(args, { platform, arch, env = {} } = process) {
       throw new Error(
         "Reopen acceptance requires an isolated hosted macOS desktop.",
       );
+    const westonInput = fcitxPid
+      ? env.GTK_IM_MODULE === "fcitx" && /^[1-9]\d*$/.test(fcitxPid)
+      : env.GTK_IM_MODULE === "ibus";
     if (
       platform === "linux" &&
       (env.GITHUB_ACTIONS !== "true" ||
@@ -111,7 +116,7 @@ export function parseE2EOptions(args, { platform, arch, env = {} } = process) {
         (screens
           ? screens !== "1" ||
             !!nested ||
-            !!env.SWB_E2E_FCITX_PID ||
+            !!fcitxPid ||
             !!env.DISPLAY ||
             !env.SWAYSOCK ||
             env.GDK_BACKEND !== "wayland" ||
@@ -123,9 +128,8 @@ export function parseE2EOptions(args, { platform, arch, env = {} } = process) {
                 env.GDK_BACKEND !== "wayland" ||
                 env.WAYLAND_DISPLAY !== "swb-pinyin" ||
                 env.XDG_SESSION_TYPE !== "wayland" ||
-                env.GTK_IM_MODULE !== "ibus" ||
-                env.SWB_E2E_ATSPI !== "1" ||
-                !!env.SWB_E2E_FCITX_PID
+                !westonInput ||
+                env.SWB_E2E_ATSPI !== "1"
               : env.GDK_BACKEND !== "x11")) ||
         !env.DBUS_SESSION_BUS_ADDRESS)
     )

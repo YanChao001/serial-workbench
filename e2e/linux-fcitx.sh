@@ -1,7 +1,16 @@
 #!/usr/bin/env bash
-# 单独使用托管 X11 和会话总线，不与 IBus、Orca 共享按键或用户配置。
+# 每种桌面使用独立的会话总线，不与 IBus、Orca 共享按键或用户配置。
 set -euo pipefail
-[[ ${RUNNER_ENVIRONMENT:-} == github-hosted && ${GITHUB_ACTIONS:-} == true && ${GDK_BACKEND:-} == x11 ]]
+[[ ${RUNNER_ENVIRONMENT:-} == github-hosted && ${GITHUB_ACTIONS:-} == true ]]
+if [[ ${GDK_BACKEND:-} == wayland ]]; then
+  [[ ${SWB_E2E_WESTON_WINDOW:-} =~ ^[1-9][0-9]*$ && ${WAYLAND_DISPLAY:-} == swb-pinyin ]]
+  [[ -S ${XDG_RUNTIME_DIR:?}/$WAYLAND_DISPLAY ]]
+  # Weston 已占用输入法接口。Fcitx 只经本次会话总线服务 GTK，由工作台绘制候选框。
+  launcher=(env -u DISPLAY -u WAYLAND_DISPLAY)
+else
+  [[ ${GDK_BACKEND:-} == x11 ]]
+  launcher=()
+fi
 : "${DISPLAY:?}" "${DBUS_SESSION_BUS_ADDRESS:?}" "${RUNNER_TEMP:?}"
 export XDG_CONFIG_HOME
 XDG_CONFIG_HOME=$(mktemp -d "$RUNNER_TEMP/fcitx.XXXXXXXX")
@@ -23,7 +32,7 @@ Name=pinyin
 0=Default
 EOF
 dpkg-query -W fcitx5 fcitx5-frontend-gtk3 fcitx5-pinyin
-fcitx5 -D --disable=ibus &
+"${launcher[@]}" fcitx5 -D --disable=ibus &
 input_method=$!
 cleanup() {
   kill "$input_method" 2>/dev/null || true

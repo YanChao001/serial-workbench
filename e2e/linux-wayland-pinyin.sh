@@ -17,10 +17,15 @@ compositor=
 trap cleanup EXIT
 export XDG_CONFIG_HOME="$XDG_RUNTIME_DIR/config"
 mkdir -p "$XDG_CONFIG_HOME"
+case ${1:-ibus} in
+  ibus) debug=() ;;
+  fcitx) debug=(--debug) ;; # 仅在本次私有显示中读取窗口位置。
+  *) exit 2 ;;
+esac
 dpkg-query -W weston
 xset r off
 log="$XDG_RUNTIME_DIR/weston.log"
-weston --backend=x11-backend.so --renderer=pixman --idle-time=0 \
+weston "${debug[@]}" --backend=x11-backend.so --renderer=pixman --idle-time=0 \
   --width=1440 --height=1000 --socket=swb-pinyin 2>"$log" &
 compositor=$!
 # Weston 不保证设置 X11 窗口标题。只取本次进程报告的输出窗口。
@@ -37,4 +42,8 @@ done
 [[ ${SWB_E2E_WESTON_WINDOW:-} =~ ^[1-9][0-9]*$ ]]
 timeout 10 xdotool windowfocus --sync "$SWB_E2E_WESTON_WINDOW"
 [[ $(xdotool getwindowfocus -f) == "$SWB_E2E_WESTON_WINDOW" ]]
-bash e2e/linux-ibus.sh
+if [[ ${1:-ibus} == fcitx ]]; then
+  bash e2e/linux-fcitx.sh
+else
+  bash e2e/linux-ibus.sh
+fi

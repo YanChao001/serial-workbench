@@ -1,13 +1,21 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { browser } from "@wdio/globals";
+import { westonWindows } from "../weston-windows.mjs";
 
 // GTK 可以在应用内绘制候选框，Classic UI 则由输入法进程绘制。
 export async function fcitxPanel(run) {
   const app = process.env.STARTER_E2E_APP_PID;
   const daemon = process.env.SWB_E2E_FCITX_PID;
   const positions = [];
+  const wayland = process.env.STARTER_E2E_PHASE === "wayland-fcitx";
+  let scene;
   async function popup() {
+    if (wayland) {
+      scene = await run("weston-debug", "scene-graph");
+      const { origin, panel } = westonWindows(scene, app);
+      return panel && { origin, panel };
+    }
     for (const pid of [app, daemon]) {
       let ids;
       try {
@@ -58,16 +66,24 @@ export async function fcitxPanel(run) {
     positions,
     before: closed,
     async visible() {
-      let id;
+      let placement;
       await browser
-        .waitUntil(async () => Boolean((id = await popup())))
+        .waitUntil(async () => Boolean((placement = await popup())))
         .catch(async (error) => {
-          console.error(await run("xwininfo", "-root", "-tree"));
+          console.error(
+            wayland ? scene : await run("xwininfo", "-root", "-tree"),
+          );
           throw error;
         });
-      const active = await run("xdotool", "getactivewindow");
-      assert.equal(await run("xdotool", "getwindowpid", active), app);
-      const origin = await geometry(active);
+      if (!wayland) {
+        const active = await run("xdotool", "getactivewindow");
+        assert.equal(await run("xdotool", "getwindowpid", active), app);
+        placement = {
+          origin: await geometry(active),
+          panel: await geometry(placement),
+        };
+      }
+      const { origin, panel } = placement;
       const rect = await browser.execute(() => {
         const draft = document.querySelector("textarea.workbench-draft");
         const { x, y, width, height } = draft.getBoundingClientRect();
@@ -87,7 +103,6 @@ export async function fcitxPanel(run) {
         width: rect.width,
         height: rect.height,
       };
-      const panel = await geometry(id);
       const position = { draft, panel, desktop: rect.desktop };
       console.log("Fcitx candidate", position);
       positions.push(position);
