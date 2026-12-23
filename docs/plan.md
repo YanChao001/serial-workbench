@@ -28,7 +28,7 @@
 
 1. **先做键盘与窗口操作。** UX-02、UX-04、UX-10、UX-14 共用[可访问性矩阵](./acceptance/desktop.md#可访问性矩阵ux-14)。已用无头浏览器复验[终端焦点交接不误发](./acceptance/display.md#键盘映射term-04)和[静态图表、终端末行与壁纸缩放](./acceptance/desktop.md#跨屏窗口尺寸ux-04)。具备系统输入权限后补[跨平台发送热键](./acceptance/io.md#桌面全局发送热键)。在三平台异缩放实体双屏复验跨屏拖动、拔屏自动恢复和托盘手动找回。获签名授权后在配对浏览器用终端和图表实包复核 Esc 退出、焦点返回、原会话和草稿。
 2. **核验整套更新。** SEC-04 和 SEC-11 共用两版[安装材料](./acceptance/release.md#安装材料与构建来源)。三平台验在途任务推迟、结算后整套切换和失败恢复。SEC-04 核对签名与兼容组合，SEC-11 对照切换前后的依赖、运行时、工具版本及来源摘要。
-3. **用发行候选验证长稳。** PERF-08 已用[单进程回环](./acceptance/host.md#长稳证据perf-08)核对采样和退出回收。候选固定后，先核对实际进程树、负载和重连预算，再在三平台各跑满 72 小时。
+3. **用发行候选验证长稳。** PERF-08 已用[双进程回环](./acceptance/host.md#长稳证据perf-08)核对会话重开、采样和退出回收。在 `test/soak-session-reopen`（[#1327](https://github.com/YanChao001/serial-workbench/pull/1327)）核对[四目标预演](https://github.com/YanChao001/serial-workbench/actions/runs/51204210857)收据。本地 Windows 已通过。候选固定后，先核对实际进程树、负载和重连预算，再在三平台各跑满 72 小时。
 
 ### 软件验收进展
 

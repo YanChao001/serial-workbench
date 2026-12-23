@@ -97,7 +97,7 @@ Ubuntu 手动 CI 在联网安装/构建后运行 `scripts/test-host-offline.mjs`
 
 [Windows x64](https://github.com/YanChao001/serial-workbench/actions/runs/51159884082/job/158002294657) 和 [Linux x64](https://github.com/YanChao001/serial-workbench/actions/runs/51159884082/job/158002294591) 在 `4925a5f6` 各通过九组，最大入队迟到分别为 1.302、1.357 ms。每平台 6,300 万字节，三路摘要与独立生成的序号流一致，零满槽。
 
-[Intel Mac 首测](https://github.com/YanChao001/serial-workbench/actions/runs/51159884082/job/158002294614)和[供数复验](https://github.com/YanChao001/serial-workbench/actions/runs/51163004996/job/158013158382)均因晚醒后满槽中断，未取得完整收据。待有独立定时发生器或专用机器，再按原预算复验。Apple Silicon 待有可用运行器后单独验。实机逐档固定适配器、发生器、流控和持续时间，核对对端、接收、录制的缺失、重复和乱序。慢读者、Node 组合负载和长稳分别验收。
+[Intel Mac 首测](https://github.com/YanChao001/serial-workbench/actions/runs/51159884082/job/158002294614)和[供数复验](https://github.com/YanChao001/serial-workbench/actions/runs/51163004996/job/158013158382)均因晚醒后满槽中断，未取得完整收据。待有独立定时发生器或专用机器，再按原预算复验。[Apple Silicon 单目标复验](https://github.com/YanChao001/serial-workbench/actions/runs/51200378407/job/158141849480)因托管运行器容量不足被取消，测试未启动。恢复供给后单独验。实机逐档固定适配器、发生器、流控和持续时间，核对对端、接收、录制的缺失、重复和乱序。慢读者、Node 组合负载和长稳分别验收。
 
 **失败定位。** 任一档超时、断言失败或未达节拍，整轮失败。先查 `controlled_source_rate`，再查 `controlled_capture_rate` 的封存与释放结果。
 
@@ -235,11 +235,13 @@ cargo run --locked -j 2 -p serial-workbench-host --example software_scenarios --
 node scripts/check-soak.mjs --smoke soak-check
 ```
 
-[预演程序](../../crates/host/examples/software_scenarios/soak.rs)让 Host 与 Rust 客户端在同一进程内通过本地 IPC 连接，只开放 `virtual:echo`。六轮各写 1,024 字节，逐轮核对发送回执、事件序号、接收偏移和原始字节。每轮回显后等待一秒采样，间隔上限五秒。首末样本累计各方向从 1,024 增至 6,144 字节，报告中的增量均为 5,120。CPU 按进程内核与用户时间增量除以单调时间差计算，单核满载记 100%。Windows 计进程句柄，Linux 和 macOS 计打开的描述符并扣除采样目录自身。
+[预演程序](../../crates/host/examples/software_scenarios/soak.rs)用临时 profile 启动独立 Host，只开放 `virtual:echo`。Rust 客户端通过本地 IPC 写六轮，每轮 1,024 字节。第三轮后关闭会话，重开设备并重新连接 Raw。逐轮核对回执、事件序号、接收偏移和原始字节。新会话的游标重新计数，累计收发不中断。每方向共 6,144 字节，首末样本增量各 5,120 字节。
 
-关闭会话、停止 Host 和移除隔离 profile 后才有 `smoke.json`。缺收据时先查日志及 `<target>/samples.jsonl`。预演只检查采集链路和回收，不据此判定长期资源趋势。正式采样须覆盖实际发行进程树和负载，`--progress` 和 `--release` 均拒绝预演样本。
+每轮回显后等一秒采样，间隔上限五秒。核对 `<target>/samples.jsonl` 的两个进程身份、各自及合计的 RSS 和句柄。Windows 计进程句柄，Linux 与 macOS 计描述符并扣除采样目录自身。CPU 按两进程内核与用户时间增量之和除以单调时间差计算，单核满载记 100%。
 
-[候选 `4adb0110` 的专项预检](https://github.com/YanChao001/serial-workbench/actions/runs/51147382375)已在 Windows x64、Linux x64 和 Intel Mac 核对六轮双向收发与退出回收，三者首尾句柄或描述符净增长均为零。Apple Silicon 在原预检及[主线单目标补跑](https://github.com/YanChao001/serial-workbench/actions/runs/51151256024)中均未分配到托管运行器，测试未启动。待容量恢复后单独运行 `soak-smoke`。
+关闭会话、Host 正常退出并移除临时 profile 后才有 `smoke.json`。用同目录下 `<target>/owned-processes.jsonl` 复核 Host 启动和退出。核对工具也能读取[旧版单进程收据](https://github.com/YanChao001/serial-workbench/actions/runs/51147382375)。预演只检查采样、重开和回收，`--progress` 和 `--release` 均拒绝预演样本。
+
+Windows x64 本地六轮收发通过，首尾句柄净增长为零。
 
 **复核 T06 和正式长稳。** [离线核对工具](../../scripts/check-soak.mjs)只读已有文件。用 `node scripts/check-soak.mjs --t06 <T06收据目录>` 复核 600 秒预演，输出 `rehearsal`。保留 `producer-probe.json`。报告与独立探针中的生成、送达字节和 SHA-256 必须与快速 Raw 读者及封存录制一致，丢弃和待投递均为零。另核对末偏移、容器完整和源连续，带解析器时再核对解析器结果。仅有通过标记或缺少前缀的旧录制不能证明全程字节一致。[正式验收](./release.md#安装与发行验收)另建目录，保留以下原始文件。可参照[单测中的字段样例](../../scripts/check-soak.test.mjs)，其中的模拟数值不作为预算。
 
