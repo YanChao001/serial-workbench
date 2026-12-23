@@ -1292,6 +1292,8 @@ export const en = {
   "workbench.ansiPasteLineInterval": "Line interval",
   "workbench.ansiPasteAutoChunk": "Auto chunking",
   "workbench.ansiPasteBracketed": "Use bracketed paste for this send",
+  "workbench.ansiPasteModeChanged":
+    "Paste mode changed. Review and confirm again.",
   "workbench.ansiPasteBytes": "Bytes to send",
   "workbench.ansiPasteTooLarge": "Paste exceeds 128 KiB after encoding.",
   "workbench.ansiPasteInvalidBracket":

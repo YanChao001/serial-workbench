@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -23,11 +24,13 @@ const COLORS = ["mono", "basic", "indexed", "truecolor"] as const;
 export function AnsiShellControls({
   disabled,
   labels,
+  live,
   size,
   insert,
 }: {
   disabled: boolean;
   labels: WorkbenchLabels;
+  live: "off" | "polite";
   size: { rows: number; cols: number } | undefined;
   insert: (command: string) => boolean;
 }) {
@@ -123,6 +126,7 @@ export function AnsiShellControls({
         />
         <Button
           type="submit"
+          onKeyDown={guardActionEnter}
           size="sm"
           variant="outline"
           disabled={disabled || !command}
@@ -133,7 +137,7 @@ export function AnsiShellControls({
       <p
         className="workbench-ansi-command"
         role="status"
-        aria-live={queued ? "polite" : "off"}
+        aria-live={queued ? live : "off"}
       >
         {queued ? labels.ansiShellQueued : labels.ansiShellPreview}{" "}
         <code>{command ?? "—"}</code>

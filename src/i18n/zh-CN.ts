@@ -1178,6 +1178,7 @@ export const zhCN = {
   "workbench.ansiPasteLineInterval": "行间隔",
   "workbench.ansiPasteAutoChunk": "自动分块",
   "workbench.ansiPasteBracketed": "本次使用括号粘贴",
+  "workbench.ansiPasteModeChanged": "对端粘贴模式已变更，请核对后再次确认。",
   "workbench.ansiPasteBytes": "待发送字节",
   "workbench.ansiPasteTooLarge": "粘贴内容编码后超过 128 KiB。",
   "workbench.ansiPasteInvalidBracket": "剪贴板中包含括号粘贴的结束序列。",
