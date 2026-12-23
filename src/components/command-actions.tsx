@@ -35,6 +35,12 @@ export default function CommandActions({
       (command.label ?? t(command.labelKey)).trim().toLowerCase(),
     ),
   );
+  const localizedKeywords = new Set(
+    visible.flatMap(
+      (command) =>
+        command.keywordKeys?.map((key) => t(key).trim().toLowerCase()) ?? [],
+    ),
+  );
   return (
     /* Reserve Ctrl+K for the workbench palette toggle. */
     <Command
@@ -45,6 +51,12 @@ export default function CommandActions({
         const term = search.trim().toLowerCase();
         if (titles.has(term))
           return keywords?.[0]?.trim().toLowerCase() === term ? 1 : 0;
+        if (localizedKeywords.has(term))
+          return keywords?.some(
+            (keyword) => keyword.trim().toLowerCase() === term,
+          )
+            ? 1
+            : 0;
         return defaultFilter(value, search, keywords);
       }}
       label={t("commands.title")}

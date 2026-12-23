@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import { promisify } from "node:util";
+import { isDeepStrictEqual, promisify } from "node:util";
 import { $, browser } from "@wdio/globals";
 import { Key } from "webdriverio";
 import { withFileTransferPeer } from "../file-transfer-peer.mjs";
@@ -17,9 +17,11 @@ import {
   language,
   navigate,
   placeNearWorkAreaCorner,
+  ready,
   windowPlacement,
 } from "../helpers.mjs";
 import {
+  activateWindow,
   documentFocused,
   focusMainWindow,
   hostQuery,
@@ -284,6 +286,128 @@ async function checkReturn(peer, showMain, activate) {
   };
 }
 
+async function checkCommandRecovery() {
+  const id = "recover-main-window";
+  const label = "Move main window to primary display";
+  const handle = await browser.getWindowHandle();
+  assert.deepEqual(await browser.getWindowHandles(), [handle]);
+  const activeWindow = async () =>
+    (
+      await execute("xdotool", ["getactivewindow"], { timeout: 3000 })
+    ).stdout.trim();
+  const { session, read } = await virtualEchoRawProbe();
+  const original = await activeTab().getAttribute("id");
+  assert.equal(await draft().getValue(), "UNSENT");
+  await placeNearWorkAreaCorner();
+  const before = await windowPlacement();
+  assert.equal(before.label, "main");
+  assert.equal(before.centered, false);
+  assert.ok(await foreground());
+  const primary = await activeWindow();
+  await nativeValue("open_other_window");
+  await browser.waitUntil(
+    async () => (await browser.getWindowHandles()).length === 2,
+  );
+  const other = (await browser.getWindowHandles()).find(
+    (value) => value !== handle,
+  );
+  assert.ok(other);
+  let secondaryBefore;
+  let secondaryAfter;
+  let hidden;
+  try {
+    await hideMain();
+    hidden = !(await visible());
+    assert.ok(hidden);
+    await browser.switchToWindow(other);
+    await ready("secondary");
+    await activateWindow(other, "secondary");
+    await placeNearWorkAreaCorner();
+    secondaryBefore = await windowPlacement();
+    assert.equal(secondaryBefore.label, "secondary");
+    assert.equal(secondaryBefore.centered, false);
+    assert.notEqual(await activeWindow(), primary);
+    await execute("xdotool", ["key", "--clearmodifiers", "ctrl+k"], {
+      timeout: 3000,
+    });
+    const search = $("[role=dialog] input[role=combobox]");
+    await search.waitForDisplayed();
+    await browser.waitUntil(() => search.isFocused());
+    await search.setValue(label);
+    const command = $(
+      `[role=dialog] [role=option][data-value="${id}"][aria-selected=true]`,
+    );
+    await command.waitForDisplayed();
+    assert.equal(await command.getText(), label);
+    await browser.keys(Key.Enter);
+    await dialog().waitForExist({ reverse: true });
+    // 先观察原生焦点，再切换 WebDriver 上下文，避免测试本身唤起主窗。
+    await browser.waitUntil(async () => (await activeWindow()) === primary, {
+      timeoutMsg: "The command did not focus the original main window",
+    });
+    secondaryAfter = await windowPlacement();
+    await browser.switchToWindow(handle);
+    await browser.waitUntil(visible);
+    await browser.waitUntil(foreground);
+    await browser.waitUntil(async () => (await windowPlacement()).centered, {
+      timeoutMsg: "The command did not center the main window",
+    });
+  } finally {
+    if ((await browser.getWindowHandle()) !== handle)
+      await browser.switchToWindow(handle);
+    if (!(await visible())) await nativeValue("plugin:window|show", main);
+    // 后台运行开启时，关闭次窗只会隐藏它。销毁次窗后再交给主窗拼音测试。
+    await setRunInBackground(false);
+    await nativeValue("plugin:window|close", { label: "secondary" });
+    await browser.waitUntil(
+      async () => (await browser.getWindowHandles()).length === 1,
+    );
+  }
+  const after = await windowPlacement();
+  assert.equal(after.label, "main");
+  assert.equal(after.workAreas.length, 1);
+  writeFileSync(
+    join(process.env.STARTER_E2E_ATSPI_DIR, "command-placement.json"),
+    JSON.stringify(
+      {
+        candidate: process.env.GITHUB_SHA,
+        before,
+        after,
+        secondaryBefore,
+        secondaryAfter,
+      },
+      null,
+      2,
+    ),
+  );
+  const { session: current } = await virtualEchoRawProbe();
+  const result = {
+    id,
+    label,
+    hidden,
+    focused: await foreground(),
+    sameSession:
+      current.sessionId === session.sessionId &&
+      current.sessionEpoch === session.sessionEpoch &&
+      (await activeTab().getAttribute("id")) === original,
+    draftPreserved: (await draft().getValue()) === "UNSENT",
+    writes: (await read()).events.filter(
+      ({ kind }) => kind === "tx_intent" || kind === "tx",
+    ).length,
+    centered: after.centered,
+    sizePreserved:
+      after.outerSize.width === before.outerSize.width &&
+      after.outerSize.height === before.outerSize.height,
+    secondaryUnchanged: isDeepStrictEqual(secondaryBefore, secondaryAfter),
+  };
+  assert.ok(
+    result.centered && result.sizePreserved && result.secondaryUnchanged,
+  );
+  assert.ok(result.focused && result.sameSession && result.draftPreserved);
+  assert.equal(result.writes, 0);
+  return result;
+}
+
 export async function checkNotificationReturn() {
   assert.equal(process.env.STARTER_E2E_VIRTUAL_ONLY, "1");
   await language("en");
@@ -294,6 +418,7 @@ export async function checkNotificationReturn() {
     const result = await withNotifications((showMain, activate) =>
       withFileTransferPeer((peer) => checkReturn(peer, showMain, activate)),
     );
+    result.commandRecovery = await checkCommandRecovery();
     writeFileSync(
       join(process.env.STARTER_E2E_ATSPI_DIR, "notification.json"),
       JSON.stringify({ candidate: process.env.GITHUB_SHA, ...result }, null, 2),

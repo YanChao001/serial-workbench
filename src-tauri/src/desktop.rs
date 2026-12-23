@@ -153,7 +153,7 @@ pub struct DesktopStatus {
     pub run_in_background: bool,
 }
 
-fn recover_main(app: &tauri::AppHandle) -> NativeResult<()> {
+pub(crate) fn recover_main(app: &tauri::AppHandle) -> NativeResult<()> {
     show_main(app)?;
     window_geometry::request_primary(app)
 }
