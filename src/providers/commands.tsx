@@ -44,8 +44,8 @@ import {
   type AppCommand,
 } from "@/commands/types";
 import {
+  commandClaimsKey,
   isEditingShortcut,
-  shortcutClaimsKey,
   trackComposition,
   sameShortcut,
 } from "@/commands/shortcuts";
@@ -375,19 +375,8 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      const [first, second] = commands.filter(
-        (item) =>
-          commandAvailable(item) &&
-          item.shortcuts?.some((shortcut) =>
-            shortcutClaimsKey(event, shortcut),
-          ) &&
-          !(
-            item.viewShortcut &&
-            event.target instanceof Element &&
-            event.target.closest(
-              '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]',
-            )
-          ),
+      const [first, second] = commands.filter((item) =>
+        commandClaimsKey(event, item),
       );
       if (!first) return;
       event.preventDefault();

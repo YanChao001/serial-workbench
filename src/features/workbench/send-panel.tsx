@@ -70,6 +70,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
+  commandClaimsKey,
   formatShortcut,
   isImeKey,
   matchesShortcut,
@@ -1306,6 +1307,12 @@ export function SendPanel({
                     key: "Enter",
                     allowInEditable: true,
                   }) || sendShortcut;
+                // 已绑定的组合键交给应用统一派发，其他回车仍禁止插入换行。
+                if (
+                  !submit &&
+                  commands?.commands.some((item) => commandClaimsKey(key, item))
+                )
+                  return;
                 event.preventDefault();
                 if (submit) sendOnce();
                 return;

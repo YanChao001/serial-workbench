@@ -1,5 +1,6 @@
 import { isMacOS } from "@/lib/platform";
 import type { ShortcutBinding } from "@/lib/generated/bindings";
+import { commandAvailable, type AppCommand } from "./types";
 
 export type Shortcut = {
   key: string;
@@ -200,6 +201,25 @@ export function shortcutClaimsKey(
       (!!shortcut.allowInTerminal &&
         event.target instanceof Element &&
         !!event.target.closest(".workbench-ansi-screen")))
+  );
+}
+
+export function commandClaimsKey(
+  event: KeyboardEvent,
+  command: AppCommand,
+): boolean {
+  return (
+    commandAvailable(command) &&
+    !!command.shortcuts?.some((shortcut) =>
+      shortcutClaimsKey(event, shortcut),
+    ) &&
+    !(
+      command.viewShortcut &&
+      event.target instanceof Element &&
+      event.target.closest(
+        '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]',
+      )
+    )
   );
 }
 
