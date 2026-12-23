@@ -700,6 +700,50 @@ describe("multi-window updater state", () => {
     });
   });
 
+  it.each([
+    "before subscription",
+    "during subscription",
+    "during snapshot",
+  ] as const)(
+    "does not let startup restore a prior approval when checking %s",
+    async (timing) => {
+      const { store, backend } = setup();
+      const hydration = deferred<UpdateProgress | null>();
+      const reply = deferred<UpdateStatus>();
+      backend.snapshot.mockReturnValueOnce(hydration.promise);
+      backend.check.mockReturnValueOnce(reply.promise);
+      const pending =
+        timing === "before subscription" ? store.checkUpdates() : undefined;
+      const attaching = store.attachUpdateEvents();
+      if (timing === "during snapshot") await attaching;
+      const checking = pending ?? store.checkUpdates();
+      const stop = await attaching;
+      hydration.resolve(progress(7, "checked", { status: status(7) }));
+      await Promise.resolve();
+      expect(store.getSnapshot()).toMatchObject({
+        phase: "checking",
+        status: null,
+      });
+      await store.installUpdate(7);
+      expect(backend.install).not.toHaveBeenCalled();
+      const timeout = { code: "UPDATE_CHECK_TIMEOUT" };
+      reply.reject(timeout);
+      await checking;
+      expect(store.getSnapshot()).toMatchObject({
+        phase: "error",
+        status: null,
+        error: timeout,
+      });
+      backend.check.mockResolvedValueOnce(status(9, false));
+      await store.checkUpdates();
+      expect(store.getSnapshot()).toMatchObject({
+        phase: "ready",
+        status: status(9, false),
+      });
+      stop();
+    },
+  );
+
   it("subscribes before hydration and ignores stale hydration snapshots", async () => {
     const env = setup();
     const hydration = deferred<UpdateProgress | null>();

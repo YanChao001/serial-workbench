@@ -247,20 +247,24 @@ export function createUpdatesStore(backend: Backend) {
   }
 
   async function attachUpdateEvents() {
+    // 订阅本身也可能晚于本窗的新命令完成。尚未取得操作编号时，旧快照不能恢复安装确认。
+    const owner = latestCommand;
+    const waitingForId = running(state.phase) && !state.progress;
     let stopped = false;
     const stop = await backend.listen((value) => {
       if (!stopped) accept(value);
     });
-    // 先订阅再读取快照，避免旧快照覆盖更新的事件
-    void backend
-      .snapshot()
-      .then((value) => {
-        if (!stopped && value) accept(value);
-      })
-      .catch((error: unknown) => {
-        if (!stopped && state.phase === "idle")
-          update({ phase: "error", error });
-      });
+    if (!waitingForId && owner === latestCommand) {
+      void backend
+        .snapshot()
+        .then((value) => {
+          if (!stopped && owner === latestCommand && value) accept(value);
+        })
+        .catch((error: unknown) => {
+          if (!stopped && state.phase === "idle")
+            update({ phase: "error", error });
+        });
+    }
     return () => {
       if (!stopped) {
         stopped = true;
