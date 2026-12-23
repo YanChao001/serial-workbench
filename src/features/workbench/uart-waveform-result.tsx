@@ -236,6 +236,73 @@ function AlignmentExport({ content }: { content?: string }) {
   );
 }
 
+export function SnapshotButtons({
+  source,
+  disabled,
+  clearLabel,
+  onChange,
+}: {
+  source: MarkerSource;
+  disabled?: boolean;
+  clearLabel?: string;
+  onChange: (points: ReturnType<typeof sessionMarkers> | undefined) => void;
+}) {
+  const { t } = useI18n();
+  const first = useRef<HTMLButtonElement>(null);
+  const [missing, setMissing] = useState(false);
+  function capture(focus?: "match") {
+    const points = sessionMarkers(source, focus);
+    const unavailable = focus === "match" && !points.length;
+    setMissing(unavailable);
+    if (!unavailable) onChange(points);
+  }
+  return (
+    <>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        ref={first}
+        disabled={disabled}
+        onClick={() => capture()}
+      >
+        {t("workbench.uart.snapshot")}
+      </Button>
+      {source.readMatch && (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={disabled}
+          onClick={() => capture("match")}
+        >
+          {t("workbench.uart.matchSnapshot")}
+        </Button>
+      )}
+      {clearLabel && (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          disabled={disabled}
+          onClick={() => {
+            setMissing(false);
+            onChange(undefined);
+            first.current?.focus();
+          }}
+        >
+          {clearLabel}
+        </Button>
+      )}
+      {missing && (
+        <p role="alert" className="w-full text-xs text-destructive">
+          {t("workbench.uart.matchMissing")}
+        </p>
+      )}
+    </>
+  );
+}
+
 export function UartWaveformResult({
   snapshot,
   onSnapshot,
@@ -547,37 +614,25 @@ export function UartWaveformResult({
         </p>
         {markerSource && (
           <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                replaceSnapshot(sessionMarkers(markerSource));
+            <SnapshotButtons
+              source={markerSource}
+              clearLabel={snapshot && t("workbench.uart.manual")}
+              onChange={(points) => {
+                replaceSnapshot(points);
                 setSelected(emptyTimes);
               }}
-            >
-              {t("workbench.uart.snapshot")}
-            </Button>
-            {snapshot && (
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  replaceSnapshot(undefined);
-                  setSelected(emptyTimes);
-                }}
-              >
-                {t("workbench.uart.manual")}
-              </Button>
-            )}
+            />
           </div>
         )}
         {snapshot && (
           <p role="status" className="break-all text-xs">
             {snapshot.length < 2
               ? t("workbench.uart.noPair")
-              : t("workbench.uart.frozen", { clock: snapshot[0]!.clockId })}
+              : t("workbench.uart.frozen", {
+                  clock: snapshot[0]!.clockId,
+                  first: snapshot[0]!.seq,
+                  last: snapshot.at(-1)!.seq,
+                })}
           </p>
         )}
         {snapshot && snapshot.length >= 2 && (

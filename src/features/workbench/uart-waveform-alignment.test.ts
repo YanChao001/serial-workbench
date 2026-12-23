@@ -247,6 +247,112 @@ it("picks only retained RX blocks of the latest rule match in the frozen session
   ).toEqual([]);
 });
 
+it("centers the retained match and fills the available side without splitting it", () => {
+  const items = Array.from({ length: 200 }, (_, i) => receive(i + 1));
+  function capture(first: number, last: number, stream: StreamItem[] = items) {
+    return sessionMarkers(
+      {
+        target,
+        instanceEpoch: "1",
+        items: stream,
+        readMatch: () => ({
+          eventStart: String(first),
+          eventEnd: String(last + 1),
+          byteStart: String(first - 1),
+          byteEnd: String(last),
+        }),
+      },
+      "match",
+    );
+  }
+  const centered = capture(80, 81);
+  expect(centered).toHaveLength(64);
+  expect(centered[0]?.seq).toBe("49");
+  expect(centered.at(-1)?.seq).toBe("112");
+  expect(centered.filter((p) => p.matched).map((p) => p.seq)).toEqual([
+    "80",
+    "81",
+  ]);
+  expect(capture(1, 1).at(-1)?.seq).toBe("64");
+  expect(capture(200, 200)[0]?.seq).toBe("137");
+  expect(capture(30, 93).filter((p) => p.matched)).toHaveLength(64);
+  expect(capture(30, 94)).toEqual([]);
+  expect(capture(1, 2, items.slice(1))).toEqual([]);
+  expect(
+    capture(
+      1,
+      2,
+      items.filter((item) => item.event.eventSeq !== "150"),
+    ),
+  ).toEqual([]);
+  expect(
+    sessionMarkers({ target, instanceEpoch: "1", items }, "match"),
+  ).toEqual([]);
+});
+
+it("reattaches exported points still in the continuous segment beyond the latest 64 events", () => {
+  const { channels, ...timing } = clock;
+  const waveform = {
+    ...timing,
+    format: "vcd" as const,
+    rx: channels[0],
+    sha256: "a".repeat(64),
+    uart: {
+      baud: "9600",
+      dataBits: 8,
+      parity: "none",
+      stopBits: "1",
+      inverted: false,
+    },
+  };
+  const record = {
+    schemaVersion: 1,
+    mode: "session",
+    waveform,
+    clockId: "clock",
+    session: { ...target, instanceEpoch: "1" },
+    anchors: [
+      { tick: "-5", eventSeq: "5", sourceMonoNs: "5", direction: "RX" },
+      { tick: "5", eventSeq: "10", sourceMonoNs: "10", direction: "RX" },
+    ],
+    check: {
+      tick: "0",
+      eventSeq: "8",
+      sourceMonoNs: "8",
+      direction: "RX",
+      estimatedNs: "8",
+      residualNs: "0",
+    },
+    durationDeltaNs: "2",
+  };
+  const source = {
+    target,
+    instanceEpoch: "1",
+    items: Array.from({ length: 130 }, (_, i) => receive(i + 1)),
+  };
+  expect(parseAlignment(record, waveform, clock, source)).toMatchObject({
+    mode: "session",
+    selected: { nsA: "5", nsB: "10", nsC: "8" },
+    snapshot: expect.arrayContaining([expect.objectContaining({ seq: "8" })]),
+  });
+  for (const skipped of [5, 8, 10, 110]) {
+    const items = source.items.filter(
+      (item) => item.event.eventSeq !== String(skipped),
+    );
+    expect(
+      parseAlignment(record, waveform, clock, { ...source, items }).mode,
+    ).toBe("detached");
+  }
+  expect(
+    parseAlignment(
+      { ...record, check: { ...record.check, direction: "TX" } },
+      waveform,
+      clock,
+      source,
+    ).mode,
+  ).toBe("detached");
+});
+
 it("matches complete leading bytes in either direction without keeping the rest of a frame", () => {
   const rx = receive(3);
   const bytes = Buffer.from("48656c6c6f00ff0102030405aabb", "hex");

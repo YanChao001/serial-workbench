@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import type { Target } from "@serial-workbench/contracts";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,7 @@ import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import { useToolAction } from "./transfer-capture-actions";
 import { sessionMarkers, type MarkerSource } from "./uart-waveform-alignment";
-import { UartWaveformResult } from "./uart-waveform-result";
+import { SnapshotButtons, UartWaveformResult } from "./uart-waveform-result";
 import { WorkbenchFileField } from "./workbench-file-field";
 import {
   baudMeasurement,
@@ -126,7 +126,6 @@ export function UartWaveformTool({
     markerSource?.target.sessionId,
     markerSource?.target.sessionEpoch,
   ]);
-  const snapshotButton = useRef<HTMLButtonElement>(null);
   const [held, setHeld] = useState<{
     key: string;
     points: ReturnType<typeof sessionMarkers>;
@@ -286,36 +285,15 @@ export function UartWaveformTool({
       />
       {markerSource && !result && (
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            ref={snapshotButton}
+          <SnapshotButtons
+            key={markerKey}
+            source={markerSource}
             disabled={action.busy}
-            onClick={() =>
-              setHeld({
-                key: markerKey,
-                points: sessionMarkers(markerSource),
-                applied: false,
-              })
+            clearLabel={held && t("workbench.uart.clearSnapshot")}
+            onChange={(points) =>
+              setHeld(points && { key: markerKey, points, applied: false })
             }
-          >
-            {t("workbench.uart.snapshot")}
-          </Button>
-          {held && (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              disabled={action.busy}
-              onClick={() => {
-                setHeld(undefined);
-                snapshotButton.current?.focus();
-              }}
-            >
-              {t("workbench.uart.clearSnapshot")}
-            </Button>
-          )}
+          />
           <p
             role="status"
             className="text-xs text-muted-foreground wrap-anywhere"
@@ -325,6 +303,8 @@ export function UartWaveformTool({
                 ? t("workbench.uart.noPair")
                 : t("workbench.uart.held", {
                     count: held.points.length,
+                    first: held.points[0]!.seq,
+                    last: held.points.at(-1)!.seq,
                     clock: held.points[0]!.clockId,
                   })
               : t("workbench.uart.beforeFile")}

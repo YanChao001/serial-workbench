@@ -123,7 +123,10 @@ export function parseAlignment(
     source.target.sessionId === session.sessionId &&
     source.target.sessionEpoch === session.sessionEpoch
   ) {
-    const snapshot = sessionMarkers(source);
+    const snapshot = sessionMarkers(source, {
+      first: a.eventSeq!,
+      last: b.eventSeq!,
+    });
     const matches = (p: typeof a) =>
       snapshot.some(
         (item) =>

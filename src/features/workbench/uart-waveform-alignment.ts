@@ -1,4 +1,4 @@
-import type { StreamItem, Target } from "@serial-workbench/contracts";
+import type { RawEvent, StreamItem, Target } from "@serial-workbench/contracts";
 import { formatHex, parseHex } from "@serial-workbench/host-client";
 import { base64ToBytes } from "@/lib/base64";
 import { sameSessionIdentity } from "@/lib/host-target";
@@ -27,16 +27,27 @@ type SessionMarker = {
   matched?: true;
 };
 
-export function sessionMarkers({
-  target,
-  instanceEpoch,
-  items,
-  readMatch,
-}: MarkerSource) {
-  const points: SessionMarker[] = [];
-  let next: Extract<StreamItem, { kind: "source" }>["event"] | undefined;
-  let i = items.length - 1;
-  for (; i >= 0 && points.length < 64; i--) {
+const markerLimit = 64;
+type MarkerRange = { first: string; last: string };
+
+function isMarker(
+  event: RawEvent,
+): event is Extract<RawEvent, { kind: "rx" | "tx" }> {
+  return (
+    event.kind === "rx" ||
+    (event.kind === "tx" && event.payload.outcome === "accepted")
+  );
+}
+
+// 从最新事件向前核对连续性。即使要找旧锚点，也不能跳过它与当前时刻之间的缺口。
+function markerWindow(
+  { items, target, instanceEpoch }: MarkerSource,
+  range?: MarkerRange,
+) {
+  const indices: number[] = [];
+  let next: RawEvent | undefined;
+  let span = 0;
+  for (let i = items.length - 1; i >= 0 && indices.length < markerLimit; i--) {
     const item = items[i];
     if (item?.kind !== "source") break;
     const event = item.event;
@@ -57,28 +68,62 @@ export function sessionMarkers({
     )
       break;
     next = event;
-    if (
-      event.kind === "rx" ||
-      (event.kind === "tx" && event.payload.outcome === "accepted")
-    ) {
-      const encoded = event.payload.bytesBase64;
-      const hex = formatHex(base64ToBytes(encoded.slice(0, prefixChars)));
-      points.push({
-        preview: encoded.length > prefixChars ? hex + " …" : hex,
-        seq: event.eventSeq,
-        ns: event.time.sourceMonoNs,
-        clockId: event.time.clockId,
-        direction: event.kind === "rx" ? "RX" : "TX",
-      });
-    }
+    if (!isMarker(event)) continue;
+    if (range && !indices.length && event.eventSeq !== range.last) continue;
+    indices.push(i);
+    if (event.eventSeq === range?.first) span = indices.length;
   }
-  // 只在提取快照时读取一次。跨块命中须在同一段快照中完整保留。
-  const match = readMatch?.();
-  if (
-    match &&
-    next &&
-    selectRetainedRx(items.slice(i + 1), streamSourceKey(next), match)
-  ) {
+  const last = indices[0];
+  if (last === undefined || (range && !span)) return;
+  if (!range) return items.slice(indices.at(-1));
+
+  // 两侧尽量均分剩余名额，某侧数据不足时由另一侧补齐。
+  const after = Math.max(
+    markerLimit - indices.length,
+    Math.ceil((markerLimit - span) / 2),
+  );
+  let added = 0;
+  let end = last + 1;
+  while (end < items.length && added < after) {
+    const item = items[end++];
+    if (item?.kind === "source" && isMarker(item.event)) added++;
+  }
+  return items.slice(
+    indices[Math.min(indices.length, markerLimit - added) - 1],
+    end,
+  );
+}
+
+export function sessionMarkers(
+  source: MarkerSource,
+  focus?: "match" | MarkerRange,
+): SessionMarker[] {
+  const match = source.readMatch?.();
+  let range = focus;
+  if (range === "match") {
+    const after = parseU64(match?.eventEnd);
+    if (!match || !after) return [];
+    range = { first: match.eventStart, last: String(after - 1n) };
+  }
+  const window = markerWindow(source, range);
+  const start = window?.[0];
+  if (!window || start?.kind !== "source") return [];
+  const points: SessionMarker[] = [];
+  for (const item of window) {
+    if (item.kind !== "source") continue;
+    const event = item.event;
+    if (!isMarker(event)) continue;
+    const encoded = event.payload.bytesBase64;
+    const hex = formatHex(base64ToBytes(encoded.slice(0, prefixChars)));
+    points.push({
+      preview: encoded.length > prefixChars ? hex + " …" : hex,
+      seq: event.eventSeq,
+      ns: event.time.sourceMonoNs,
+      clockId: event.time.clockId,
+      direction: event.kind === "rx" ? "RX" : "TX",
+    });
+  }
+  if (match && selectRetainedRx(window, streamSourceKey(start.event), match)) {
     const first = BigInt(match.eventStart);
     const after = BigInt(match.eventEnd);
     for (const point of points) {
@@ -89,8 +134,8 @@ export function sessionMarkers({
       )
         point.matched = true;
     }
-  }
-  return points.reverse();
+  } else if (focus === "match") return [];
+  return points;
 }
 
 export type MarkerFilter = "both" | "RX" | "TX" | "matched";
