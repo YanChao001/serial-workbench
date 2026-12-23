@@ -13,7 +13,18 @@ import {
 import { fcitxPanel } from "./fcitx-panel.mjs";
 import { language, navigate, ready } from "../helpers.mjs";
 import { focusMainWindow, hostQuery } from "../settings.mjs";
-import { openVirtual } from "./workbench.mjs";
+import {
+  captureGlobalSendKey,
+  checkBlockedGlobalSend,
+  checkWorkbenchForegroundSend,
+  closeShortcutHelp,
+  disableGlobalSend,
+  editGlobalSend,
+  globalShortcutKey,
+  openVirtual,
+  readGlobalSendNativeTrace,
+  waitForSendTarget,
+} from "./workbench.mjs";
 
 const execute = promisify(execFile);
 async function run(command, ...args) {
@@ -139,7 +150,18 @@ export async function checkVirtualPinyin() {
   await openVirtual();
   const { read } = await virtualEchoRawProbe();
   await $("textarea.workbench-draft").setValue("UNSENT");
-  await checkPinyin(read);
+  if (process.env.STARTER_E2E_PHASE !== "fcitx") return checkPinyin(read);
+  await editGlobalSend();
+  assert.equal(await (await globalShortcutKey()).getText(), "Off");
+  await captureGlobalSendKey("F9");
+  await $("#shortcut-capture").waitForExist({ reverse: true });
+  assert.match(await (await globalShortcutKey()).getText(), /F9$/);
+  await closeShortcutHelp();
+  try {
+    await checkPinyin(read);
+  } finally {
+    await disableGlobalSend();
+  }
 }
 
 export async function checkPinyin(read) {
@@ -320,6 +342,83 @@ async function checkComposition(panel, read, prefix) {
   const explicitSends = raw.events.filter(
     (event) => event.kind === "tx",
   ).length;
+  let globalSend;
+  if (process.env.STARTER_E2E_PHASE === "fcitx") {
+    // 全局按键可能收起候选，不能复用 Ctrl+Enter 的同一次组字。
+    const directory = process.env.STARTER_E2E_ATSPI_DIR;
+    const traceLength = () => readGlobalSendNativeTrace(directory).length;
+    const press = () => keys("ctrl+shift+F9");
+    const hotkey = {};
+    const { read: readHotkey } = await virtualEchoRawProbe();
+    await waitForSendTarget(directory, 0, hotkey, "before");
+    const preedit = traceLength();
+    await browser.execute(() => {
+      const input = document.querySelector("textarea.workbench-draft");
+      input.imeProbe.commits = [];
+      input.addEventListener("beforeinput", (event) => {
+        if (event.isTrusted && event.inputType === "insertFromComposition")
+          input.imeProbe.commits.push({
+            text: event.data,
+            cancelled: event.defaultPrevented,
+          });
+      });
+    });
+    await start("ni", "你");
+    await waitForSendTarget(directory, preedit, hotkey, "disabled", false);
+    assert.ok(await panel.open());
+    assert.ok((await state()).active);
+    const commit = traceLength();
+    await checkBlockedGlobalSend(
+      directory,
+      press,
+      readHotkey,
+      hotkey,
+      "pressed",
+    );
+    if (await panel.open()) await keys("Escape");
+    await panel.closed();
+    // GTK 可为被取消的重复提交再发一次结束事件。只接受一次有效上屏。
+    const expectedText = resolved.text + "ni";
+    const after = await waitDraft(
+      "Expected a single commit after the global press",
+      (s) =>
+        !s.active &&
+        s.text === expectedText &&
+        s.preview === Buffer.byteLength(expectedText) + " B",
+    );
+    console.log("Global shortcut composition", after);
+    assert.equal(after.starts, resolved.starts + 1);
+    assert.deepEqual(
+      after.commits.filter((c) => !c.cancelled),
+      [{ text: "ni", cancelled: false }],
+    );
+    const cancelledCommits = after.commits.filter((c) => c.cancelled);
+    assert.ok(
+      cancelledCommits.length <= 1 &&
+        cancelledCommits.every((c) => c.text === "ni"),
+    );
+    assert.ok(
+      after.ends === after.starts ||
+        (cancelledCommits.length === 1 && after.ends === after.starts + 1),
+    );
+    await waitForSendTarget(directory, commit, hotkey, "restored");
+    const writes = await silent(readHotkey);
+    const expected = Buffer.from(after.text);
+    const echo = {};
+    await checkWorkbenchForegroundSend(echo, press, expected);
+    checkGlobalSendRaw(await readHotkey(), expected);
+    const revision = (line) => Number(line.match(/revision=(\d+) /)[1]);
+    globalSend = {
+      before: revision(hotkey.before),
+      disabled: revision(hotkey.disabled),
+      pressed: revision(hotkey.pressed),
+      restored: revision(hotkey.restored),
+      unintendedWrites: writes,
+      explicitSends: echo.workbenchFocusedRaw.events.filter(
+        (event) => event.kind === "tx",
+      ).length,
+    };
+  }
   writeFileSync(
     join(process.env.STARTER_E2E_ATSPI_DIR, "pinyin.json"),
     JSON.stringify(
@@ -333,6 +432,7 @@ async function checkComposition(panel, read, prefix) {
         focused,
         unintendedWrites,
         explicitSends,
+        globalSend,
       },
       null,
       2,

@@ -605,6 +605,83 @@ it.each([
   },
 );
 
+it("rejects only the replayed IME commit when a system shortcut closes the candidate", async () => {
+  const current = session();
+  const send = vi.fn().mockResolvedValue(operation());
+  function Editor() {
+    const [draft, setDraft] = useState("AT\r\n!");
+    return (
+      <SendPanel
+        draft={draft}
+        onDraftChange={setDraft}
+        session={current}
+        labels={labels}
+        onSend={send}
+      />
+    );
+  }
+  render(<Editor />);
+  const input = screen.getByRole<HTMLTextAreaElement>("textbox", {
+    name: labels.draft,
+  });
+  input.focus();
+  input.setSelectionRange(3, 3);
+  const insertion = {
+    data: "ni",
+    isComposing: true,
+    inputType: "insertFromComposition",
+  };
+  function insert(data = "ni") {
+    return fireEvent(
+      input,
+      new InputEvent("beforeinput", {
+        ...insertion,
+        data,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  }
+  function commit(value: string) {
+    fireEvent.compositionStart(input);
+    expect(insert()).toBe(true);
+    fireEvent.input(input, {
+      ...insertion,
+      target: {
+        value,
+        selectionStart: value.length - 1,
+        selectionEnd: value.length - 1,
+      },
+    });
+    fireEvent.compositionEnd(input, { data: "ni" });
+  }
+  // WebKitGTK 在提交后补送时间戳早于 compositionend 的原按键。
+  function replay() {
+    const key = new KeyboardEvent("keydown", {
+      key: "Unidentified",
+      bubbles: true,
+    });
+    Object.defineProperty(key, "timeStamp", { value: 1 });
+    fireEvent(input, key);
+  }
+  commit("AT\nni!");
+  replay();
+  expect(insert()).toBe(false);
+  fireEvent.compositionEnd(input, { data: "ni" });
+  expect(input).toHaveValue("AT\nni!");
+  expect([input.selectionStart, input.selectionEnd]).toEqual([5, 5]);
+  replay();
+  commit("AT\nnini!");
+  replay();
+  expect(insert("你")).toBe(true);
+  expect(send).not.toHaveBeenCalled();
+  fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
+  await waitFor(() => expect(send).toHaveBeenCalledOnce());
+  expect(send.mock.calls[0]![0]).toEqual(
+    new TextEncoder().encode("AT\r\nnini!"),
+  );
+});
+
 it("keeps IME confirmation out of multiline draft editing and sending", () => {
   const send = vi.fn();
   render(
