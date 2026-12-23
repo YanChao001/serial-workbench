@@ -2236,6 +2236,28 @@ for (const [language, t, command] of [
     await expect.poll(requests).toEqual([{}]);
     await expect(trigger).toBeFocused();
     await expect(draft).toHaveValue("unsent window draft");
+
+    // 只唤起另一窗口和主动找回主窗是两个独立操作。
+    const recoveries = () =>
+      page.evaluate(() => window.workbenchFixture.recoverMainRequests);
+    expect(await recoveries()).toEqual([]);
+    await page.keyboard.press("Control+k");
+    await expect(search).toBeFocused();
+    await search.fill(language === "zh" ? "找回" : "recover window");
+    const move = palette.getByRole("option", {
+      name: t["commands.recoverMainWindow"],
+      exact: true,
+    });
+    await expect(move).toHaveAttribute("aria-selected", "true");
+    await palette.screenshot({
+      path: testInfo.outputPath(`recover-window-${language}.png`),
+    });
+    await search.press("Enter");
+    await expect(palette).toBeHidden();
+    await expect.poll(recoveries).toEqual([{}]);
+    expect(await requests()).toEqual([{}]);
+    await expect(trigger).toBeFocused();
+    await expect(draft).toHaveValue("unsent window draft");
     expect(
       await page.evaluate(() => window.workbenchFixture.sentBytes),
     ).toEqual([]);

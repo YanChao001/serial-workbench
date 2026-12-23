@@ -294,7 +294,7 @@ describe("unified application commands", () => {
     );
     fireEvent.click(screen.getByText("Palette"));
     const input = await screen.findByRole("combobox");
-    for (const label of ["重新加载", "复制地址", "全选"]) {
+    for (const label of ["重新加载", "复制地址", "全选", "将主窗口移回主屏"]) {
       fireEvent.change(input, {
         target: { value: label },
       });

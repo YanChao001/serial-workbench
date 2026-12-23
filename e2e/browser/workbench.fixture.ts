@@ -216,6 +216,7 @@ export type WorkbenchFixture = {
   endRaw: (error: HostError, sessionId?: string, readerId?: string) => number;
   unexpectedCommands: string[];
   otherWindowRequests: Record<string, unknown>[];
+  recoverMainRequests: Record<string, unknown>[];
   hostQueries: string[];
   pluginIntents: LocalNodeIntent[];
   revokePluginExternally: () => void;
@@ -1856,6 +1857,7 @@ export async function seedWorkbenchFixture(
       },
       unexpectedCommands: [],
       otherWindowRequests: [],
+      recoverMainRequests: [],
       hostQueries: [],
       pluginIntents: [],
       reinstallPluginExternally() {
@@ -6700,6 +6702,9 @@ export async function seedWorkbenchFixture(
               return false;
             case "get_desktop_status":
               return desktop;
+            case "recover_main_window":
+              fixture.recoverMainRequests.push(args);
+              return null;
             case "open_other_window":
               fixture.otherWindowRequests.push(args);
               return null;

@@ -58,6 +58,7 @@ import { nativeErrorText } from "@/lib/native-error";
 import {
   closeWindow,
   openOtherWindow,
+  recoverMainWindow,
   isTauri,
   minimizeWindow,
   openExternal,
@@ -286,6 +287,15 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
         icon: AppWindowIcon,
         available: isTauri,
         run: () => openOtherWindow(),
+      },
+      {
+        id: "recover-main-window",
+        labelKey: "commands.recoverMainWindow",
+        keywordKeys: ["commands.findWindow"],
+        group: "window",
+        icon: MonitorIcon,
+        available: isTauri,
+        run: () => recoverMainWindow(),
       },
       {
         id: "check-updates",

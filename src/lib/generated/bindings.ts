@@ -496,6 +496,8 @@ export const commands = {
     ),
   openOtherWindow: () =>
     typedError<null, NativeError>(__TAURI_INVOKE("open_other_window")),
+  recoverMainWindow: () =>
+    typedError<null, NativeError>(__TAURI_INVOKE("recover_main_window")),
   openSessionWindow: (target: SessionWindowTarget) =>
     typedError<null, NativeError>(
       __TAURI_INVOKE("open_session_window", { target }),

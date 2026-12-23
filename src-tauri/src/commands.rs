@@ -199,6 +199,16 @@ pub async fn open_other_window(
 
 #[tauri::command]
 #[specta::specta]
+pub async fn recover_main_window(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+) -> NativeResult<()> {
+    require_host_window(window.label())?;
+    blocking::run(move || desktop::recover_main(&app)).await
+}
+
+#[tauri::command]
+#[specta::specta]
 pub async fn complete_frontend_startup(window: tauri::WebviewWindow) -> NativeResult<()> {
     blocking::run(move || desktop::complete_frontend_startup(window)).await
 }

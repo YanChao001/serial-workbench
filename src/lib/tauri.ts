@@ -864,6 +864,11 @@ export async function openOtherWindow(): Promise<void> {
   await callNative((commands) => commands.openOtherWindow());
 }
 
+/** 请求主窗口回到主屏，沿用托盘找回时的尺寸与定位策略。 */
+export async function recoverMainWindow(): Promise<void> {
+  await callNative((commands) => commands.recoverMainWindow());
+}
+
 export function getDesktopStatus(): Promise<DesktopStatus> {
   return callNative((commands) => commands.getDesktopStatus());
 }
