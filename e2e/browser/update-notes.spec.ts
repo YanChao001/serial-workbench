@@ -1213,10 +1213,16 @@ test("failed checks recover without repeating the network call or restoring stal
   await expect(install).toHaveCount(0);
 });
 
-for (const via of ["window focus", "busy response"] as const) {
-  test(`a window missing the entire install restores restart via ${via}`, async ({
-    page,
-  }) => {
+for (const via of [
+  "window focus",
+  "busy response",
+  "focus during install",
+] as const) {
+  const name =
+    via === "focus during install"
+      ? "returning during an install recovers its missed completion without taking focus"
+      : `a window missing the entire install restores restart via ${via}`;
+  test(name, async ({ page }) => {
     await seedUpdateFixture(page, { body: "Changes", language: "zh" });
     await page.goto("./#/settings?section=updates");
     await expectNativeFixtureReady(page);
@@ -1227,6 +1233,20 @@ for (const via of ["window focus", "busy response"] as const) {
       name: zhCN["updates.install"],
     });
     await expect(install).toBeEnabled();
+    if (via === "focus during install") {
+      await page.evaluate(() => {
+        window.updateNotesFixture.updateProgress({
+          operationId: 2,
+          stage: "installing",
+          downloaded: null,
+          total: null,
+          status: null,
+          error: null,
+        });
+      });
+      await expect(status).toHaveText(zhCN["updates.installing"]);
+      await status.focus();
+    }
     const reads = await page.evaluate(() => {
       const fixture = window.updateNotesFixture;
       fixture.updateProgress(
@@ -1242,7 +1262,7 @@ for (const via of ["window focus", "busy response"] as const) {
       );
       return fixture.updateSnapshotReads;
     });
-    if (via === "window focus") {
+    if (via !== "busy response") {
       await page.evaluate(() => {
         window.dispatchEvent(new Event("focus"));
       });
@@ -1252,7 +1272,7 @@ for (const via of ["window focus", "busy response"] as const) {
         .press("Enter");
     }
     await expect(status).toHaveText(zhCN["updates.installed"]);
-    if (via === "busy response") await expect(status).toBeFocused();
+    if (via !== "window focus") await expect(status).toBeFocused();
     await expect(install).toHaveCount(0);
     await expect(
       actions.getByRole("button", { name: zhCN["updates.restart"] }),
