@@ -94,8 +94,14 @@ def main(pid, key, expected, message):
                         raise RuntimeError("Sampling interrupted the focused control")
                 else:
                     result["readings"] = sum(len(re.findall(r"Frame \d+", s)) for s in spoken)
+                    # 由桌面用例写完收据后统一断言，保留同一候选的双窗口结果。
+                    log.seek(offset)
+                    result["valueEvents"] = sum(
+                        b"OBJECT EVENT: object:property-change:accessible-value" in line
+                        and b"Frame cursor" in line for line in log
+                    )
                     if result["readings"] != 1:
-                        raise RuntimeError("Expected one spoken chart reading")
+                        result["utterances"] = spoken
         except RuntimeError:
             print(f"{key} focused objects: {observed}", file=sys.stderr)
             log.seek(offset)

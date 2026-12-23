@@ -177,6 +177,8 @@ describe("Linux native accessibility", () => {
         2,
       ),
     );
+    const repeated = chart.moves.filter((move) => move.readings !== 1);
+    assert.deepEqual(repeated, [], "Expected one spoken chart reading per key");
   });
 
   it(

@@ -137,7 +137,40 @@ export function chartSpeech(deviceId, drive) {
       assert.equal(await cursor.getAttribute("aria-valuetext"), reading(frame));
     }
     async function move(key, frame) {
-      const control = await drive(key, "Frame cursor", reading(frame));
+      await browser.execute(
+        (node) => {
+          const changes = [];
+          const observer = new MutationObserver((records) => {
+            for (const record of records) {
+              changes.push([
+                record.attributeName,
+                record.oldValue,
+                node.getAttribute(record.attributeName),
+              ]);
+            }
+          });
+          observer.observe(node, {
+            attributeOldValue: true,
+            attributeFilter: ["aria-valuenow", "aria-valuetext"],
+          });
+          window.finishCursorObservation = () => {
+            observer.disconnect();
+            delete window.finishCursorObservation;
+            return changes;
+          };
+        },
+        await slider(),
+      );
+      let control, changes;
+      try {
+        control = await drive(key, "Frame cursor", reading(frame));
+      } finally {
+        changes = await browser.execute(() => window.finishCursorObservation());
+        if (!control) console.error("Missing cursor speech", key, changes);
+      }
+      control.changes = changes;
+      if (control.readings !== 1)
+        console.error("Orca cursor", JSON.stringify(control));
       assert.equal(control.role, "slider");
       await checkFrame(frame);
       moves.push(control);
@@ -152,7 +185,7 @@ export function chartSpeech(deviceId, drive) {
     const quiet = await drive("observe", "Frame cursor", String(offset));
     assert.equal(quiet.role, "slider");
     assert.equal(quiet.utterances, 0);
-    // 同一个焦点连续往返，捕获偶发的重复读数。任一次失败即停止。
+    // 同一个焦点连续往返，收集每次按键对应的属性、系统通知和实际读数。
     for (let round = 0; round < 3; round++) {
       await move("Home", 1);
       await move("Right", 2);
