@@ -94,7 +94,7 @@ for (const { language, width, height, strings } of [
   });
 }
 
-async function emitRuleMatch(page: Page) {
+async function emitRuleMatch(page: Page, count: number) {
   await page
     .getByRole("button", { name: en["workbench.tools.more"], exact: true })
     .press("ArrowDown");
@@ -117,21 +117,22 @@ async function emitRuleMatch(page: Page) {
   // 通知只覆盖 #44 的 RX [2, 8)。后一条内容相同，但已经位于 [10, 20)。
   const source = rxSource();
   const data = Buffer.from("x\nALARM\nyy");
-  const items = ["9007199254740993", "9007199255240993"].map(
-    (sourceMonoNs, index) => ({
-      kind: "source",
-      event: {
-        ...source,
-        eventSeq: String(44 + index),
-        time: { ...source.time, sourceMonoNs },
-        payload: {
-          bytesBase64: data.toString("base64"),
-          byteStart: String(index * data.length),
-          byteEnd: String((index + 1) * data.length),
-        },
+  const items = Array.from({ length: count }, (_, index) => ({
+    kind: "source",
+    event: {
+      ...source,
+      eventSeq: String(44 + index),
+      time: {
+        ...source.time,
+        sourceMonoNs: String(9007199254740993n + BigInt(index) * 500000n),
       },
-    }),
-  );
+      payload: {
+        bytesBase64: data.toString("base64"),
+        byteStart: String(index * data.length),
+        byteEnd: String((index + 1) * data.length),
+      },
+    },
+  }));
   expect(
     await page.evaluate(
       (batch) => window.workbenchFixture.emitRaw(batch),
@@ -145,7 +146,10 @@ async function emitRuleMatch(page: Page) {
   await expect(rule).toBeHidden();
 }
 
-async function decodeOverlappedCsv(page: Page, session?: "markers" | "rule") {
+async function decodeOverlappedCsv(
+  page: Page,
+  session?: "markers" | "rule" | "busyRule",
+) {
   await page.setViewportSize({ width: 410, height: 600 });
   const [, capture] = measuredCaptureInputs(
     measuredSamples("rx-tx-overlapped"),
@@ -155,10 +159,11 @@ async function decodeOverlappedCsv(page: Page, session?: "markers" | "rule") {
     ],
     2_000_000,
   );
+  const notificationRule = session === "rule" || session === "busyRule";
   const { calls, pickAlignment } = await seedMeasuredUartWorkbench(page, {
     ...capture,
     name: "overlapped.csv",
-    notificationRule: session === "rule",
+    notificationRule,
   });
   if (session) {
     await page.getByRole("button", { name: "Open Virtual serial" }).click();
@@ -168,8 +173,8 @@ async function decodeOverlappedCsv(page: Page, session?: "markers" | "rule") {
       )
       .toBe(1);
   }
-  if (session === "rule") {
-    await emitRuleMatch(page);
+  if (notificationRule) {
+    await emitRuleMatch(page, session === "busyRule" ? 65 : 2);
   } else if (session === "markers") {
     const items = workbenchStreamItems();
     for (const item of items) {
@@ -282,6 +287,56 @@ test("UART last match selects only the notified RX event among identical samples
   );
 });
 
+test("UART recovers a notified RX just outside the latest 64 identical events", async ({
+  page,
+}) => {
+  const { dialog } = await decodeOverlappedCsv(page, "busyRule");
+  await dialog.getByText(en["workbench.uart.align"], { exact: true }).click();
+  const a = dialog.getByRole("combobox", {
+    name: en["workbench.uart.nsA"],
+    exact: true,
+  });
+  const options = page.getByRole("option");
+  await a.press("Enter");
+  await expect(options).toHaveCount(64);
+  await expect(options.first()).toContainText("RX #45 ·");
+  await page.keyboard.press("Escape");
+
+  const recover = dialog.getByRole("button", {
+    name: en["workbench.uart.matchSnapshot"],
+    exact: true,
+  });
+  const status = dialog
+    .getByRole("status")
+    .filter({ hasText: "fixture-clock" });
+  await expect(status).toContainText("#45–#108");
+  await recover.press("Enter");
+  await expect(recover).toBeFocused();
+  await expect(status).toContainText("#44–#107");
+  await dialog
+    .getByRole("combobox", {
+      name: en["workbench.uart.markerDirection"],
+      exact: true,
+    })
+    .press("Enter");
+  await page
+    .getByRole("option", {
+      name: en["workbench.uart.markerMatch"],
+      exact: true,
+    })
+    .press("Enter");
+  await a.press("Enter");
+  await expect(options).toHaveCount(1);
+  await options.press("Enter");
+  await expect(a).toHaveText(/RX #44 · .* · 9007199254740993 ns/);
+  expect(
+    await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("session marker search narrows a frozen event list and keeps explicit anchors at 410px", async ({
   page,
 }, info) => {
@@ -323,6 +378,16 @@ test("session marker search narrows a frozen event list and keeps explicit ancho
   await expect(a).toContainText("TX #2");
   await expect(a).toContainText("9007199254740993 ns");
   await expect(b).toContainText("RX #3");
+  const recover = dialog.getByRole("button", {
+    name: en["workbench.uart.matchSnapshot"],
+  });
+  await recover.press("Enter");
+  await expect(recover).toBeFocused();
+  await expect(
+    dialog.getByText(en["workbench.uart.matchMissing"]),
+  ).toBeVisible();
+  await expect(a).toContainText("TX #2");
+  await expect(direction).toHaveText("TX");
   await expect(b).toContainText("36 37 … · 9007199255240993 ns");
   for (const trigger of [a, b]) {
     const value = trigger.locator('[data-slot="select-value"]');

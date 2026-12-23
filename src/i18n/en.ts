@@ -3016,14 +3016,17 @@ export const en = {
   "workbench.uart.timeline": "Source tick timeline",
   "workbench.uart.beforeFile":
     "Keep up to 64 recent events for alignment while data is arriving.",
-  "workbench.uart.held": "{count} events held for alignment · {clock}",
+  "workbench.uart.held": "{count} events held · #{first}–#{last} · {clock}",
   "workbench.uart.clearSnapshot": "Clear snapshot",
+  "workbench.uart.matchSnapshot": "Snapshot around last match",
+  "workbench.uart.matchMissing":
+    "No complete notification match is available in the current stream segment. Alignment points are unchanged.",
   "workbench.uart.snapshot": "Snapshot session events",
   "workbench.uart.manual": "Enter manually",
   "workbench.uart.noPair":
     "No pair available in the latest continuous segment. Capture more RX or accepted TX events and try again.",
   "workbench.uart.frozen":
-    "Frozen events · {clock}. Match event times to capture ticks. Host timestamps may include buffering delays.",
+    "Frozen events #{first}–#{last} · {clock}. Match event times to capture ticks. Host timestamps may include buffering delays.",
   "workbench.uart.markerDirection": "Events",
   "workbench.uart.markerMatch": "Last match",
   "workbench.uart.markerMatchHint":

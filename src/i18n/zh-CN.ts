@@ -2772,14 +2772,18 @@ export const zhCN = {
   "workbench.uart.timeline": "原始采样时间轴",
   "workbench.uart.beforeFile":
     "持续收数时，可先保留最多 64 条会话事件用于校时。",
-  "workbench.uart.held": "已保留 {count} 条校时事件 · {clock}",
+  "workbench.uart.held":
+    "已保留 {count} 条校时事件 · #{first}–#{last} · {clock}",
   "workbench.uart.clearSnapshot": "清除快照",
+  "workbench.uart.matchSnapshot": "提取命中附近事件",
+  "workbench.uart.matchMissing":
+    "当前连续段中没有可完整提取的通知命中。原校时点保持不变。",
   "workbench.uart.snapshot": "提取会话事件",
   "workbench.uart.manual": "手动填写",
   "workbench.uart.noPair":
     "最近连续区间内的事件不足。收到更多数据或确认发送后再提取。",
   "workbench.uart.frozen":
-    "事件快照 · {clock}。请选择与波形 tick 对应的事件，Host 时间可能包含缓冲延迟。",
+    "事件快照 #{first}–#{last} · {clock}。请选择与波形 tick 对应的事件，Host 时间可能包含缓冲延迟。",
   "workbench.uart.markerDirection": "事件",
   "workbench.uart.markerMatch": "最近命中",
   "workbench.uart.markerMatchHint":

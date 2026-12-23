@@ -59,7 +59,7 @@ Debian [安装版配对](./acceptance/release.md#安装版配对)已验证断网
 | VIZ-02        | [四通道百万点联测](./acceptance/charts.md#四通道联合负载)、[按帧回看](./acceptance/charts.md#实时字段图表viz-02)与独立回放                                                  | 在固定设备上测首批长帧、合成画面、实际帧率及 RSS，同时核对采集与录制完整性。                            |
 | CONN-11       | [虚拟串口对](./acceptance/connections.md#虚拟串口对conn-11)已验 Linux 和两种 Mac 原生 PTY、tty0tty 及 Windows USB CDC                                                       | 在预装受信任 com0com 的隔离机验建对、收发和回收。USB 持口移除另见待验分支。                             |
 | PERF-01       | [受控短测](./acceptance/host.md#受控高吞吐短测perf-01)                                                                                                                      | Windows、Linux 各九组通过。两种 Mac 均因供数超时中断，换独立定时发生器或专用机复验。实机另核。          |
-| FUT-09        | [通知命中定位与离线校时](./acceptance/analysis.md#离线-uart-波形包diag-08)                                                                                                  | 选定仪器 API，接入串口事件触发采集，核对同步来源和实测波形。                                            |
+| FUT-09        | [命中附近取点与校时记录恢复](./acceptance/analysis.md#离线-uart-波形包diag-08)                                                                                              | 选定仪器 API，接入串口事件触发采集，核对同步来源和实测波形。                                            |
 
 **尚未开始。** CONN-14 等明确 USB 类别和目标设备后再接入直连。XFER-08 等 STM32 型号、接线和引导时序确定后再做专用配方。另有 [9 项暂缓新增投入](#合并与暂缓)。这 11 项均计入长期范围。
 
