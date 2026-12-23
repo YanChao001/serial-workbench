@@ -64,12 +64,16 @@ async function checkError(search, regex, invalid) {
   }
   await click(query);
   const error = await drive("bracketleft", search, invalid);
-  assert.equal(await query.getValue(), "[");
-  assert.equal(await query.getAttribute("aria-invalid"), "true");
-  assert.equal(
-    await $(".workbench-stream-search [role='status']").getText(),
-    invalid,
+  // 读屏器可能先读到旧查询的迟到提示，等待本次异步查找与输入框一致。
+  await browser.waitUntil(
+    async () =>
+      (await query.getValue()) === "[" &&
+      (await query.getAttribute("aria-invalid")) === "true" &&
+      (await $(".workbench-stream-search [role='status']").getText()) ===
+        invalid,
+    { timeoutMsg: "Expected the current search and its syntax error to agree" },
   );
+  assert.ok(await query.isFocused());
   const button = await drive("Escape", search);
   assert.ok(
     ["push button", "toggle button"].includes(button.role),
