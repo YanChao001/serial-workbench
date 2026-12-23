@@ -10,6 +10,12 @@ import {
   rawRxBytes,
   virtualEchoRawProbe,
 } from "../global-send.mjs";
+import {
+  observeDraftComposition,
+  waitDraft,
+  state,
+  settled,
+} from "./draft-composition.mjs";
 import { fcitxPanel } from "./fcitx-panel.mjs";
 import { language, navigate, ready } from "../helpers.mjs";
 import { focusMainWindow, hostQuery } from "../settings.mjs";
@@ -33,17 +39,6 @@ async function run(command, ...args) {
 }
 
 const draft = () => $("textarea.workbench-draft");
-const state = () =>
-  browser.execute(() => {
-    const input = document.querySelector("textarea.workbench-draft");
-    return {
-      ...input.imeProbe,
-      text: input.value,
-      preview: document.querySelector(".workbench-draft-bytes").textContent,
-      focused: document.hasFocus() && document.activeElement === input,
-    };
-  });
-
 async function pressWindow(...sequence) {
   const outer = process.env.SWB_E2E_COMPOSITOR_WINDOW;
   if (outer) {
@@ -61,21 +56,6 @@ async function pressWindow(...sequence) {
 async function keys(...sequence) {
   assert.ok(await draft().isFocused());
   await pressWindow(...sequence);
-}
-
-async function waitDraft(description, predicate) {
-  let observed;
-  await browser
-    .waitUntil(async () => {
-      observed = await state();
-      return observed.focused && predicate(observed);
-    })
-    .catch((error) => {
-      throw new Error(description + " " + JSON.stringify(observed), {
-        cause: error,
-      });
-    });
-  return observed;
 }
 
 // 同时核对 IBus 的真实候选和 WebKit 的组字事件，避免只凭上屏文本判定成功。
@@ -115,17 +95,6 @@ async function withPanel(work) {
     lines.close();
     if (child.exitCode === null) child.kill();
   }
-}
-
-async function settled(expected) {
-  return waitDraft(
-    "Expected committed draft " + expected,
-    (s) =>
-      !s.active &&
-      s.ends === s.starts &&
-      s.text === expected &&
-      s.preview === Buffer.byteLength(expected) + " B",
-  );
 }
 
 async function silent(read) {
@@ -222,43 +191,7 @@ export async function checkPinyin(read) {
   await pressWindow("F6");
   await browser.waitUntil(() => draft().isFocused());
   await keys("End");
-  // 只观察真实输入事件，按键均从隔离桌面进入 GTK。
-  await browser.execute(() => {
-    const input = document.querySelector("textarea.workbench-draft");
-    const probe = {
-      starts: 0,
-      updates: 0,
-      ends: 0,
-      active: false,
-      keys: 0,
-      inputs: 0,
-    };
-    input.addEventListener("keydown", (event) => {
-      if (event.isTrusted) probe.keys++;
-    });
-    input.addEventListener("input", (event) => {
-      if (event.isTrusted) probe.inputs++;
-    });
-    input.imeProbe = probe;
-    for (const type of [
-      "compositionstart",
-      "compositionupdate",
-      "compositionend",
-    ]) {
-      input.addEventListener(type, (event) => {
-        if (!event.isTrusted) return;
-        if (type === "compositionstart") {
-          probe.starts++;
-          probe.active = true;
-        }
-        if (type === "compositionupdate") probe.updates++;
-        if (type === "compositionend") {
-          probe.ends++;
-          probe.active = false;
-        }
-      });
-    }
-  });
+  await observeDraftComposition();
   await keys("x");
   await settled(prefix + "x");
   await keys("BackSpace");

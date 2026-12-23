@@ -124,7 +124,8 @@ private func requireForeground(_ target: NSRunningApplication) {
 }
 
 @MainActor
-private func press(_ action: String, app: AXUIElement, target: NSRunningApplication) {
+private func press(_ action: String, app: AXUIElement, target: NSRunningApplication,
+                   draftName: String? = nil) {
     let key: Int
     let flags: CGEventFlags
     switch action {
@@ -132,6 +133,10 @@ private func press(_ action: String, app: AXUIElement, target: NSRunningApplicat
     case "Receive": key = kVK_F6; flags = [.maskShift, .maskSecondaryFn]
     case "Search": key = kVK_ANSI_F; flags = [.maskCommand, .maskShift]
     case "Draft": key = kVK_F6; flags = .maskSecondaryFn
+    case "DraftEnd": key = kVK_RightArrow; flags = [.maskCommand, .maskSecondaryFn, .maskNumericPad]
+    case "Tilde": key = kVK_ANSI_N; flags = .maskAlternate
+    case "ComposeA": key = kVK_ANSI_A; flags = []
+    case "DeleteBackward": key = kVK_Delete; flags = []
     case "Escape": key = kVK_Escape; flags = []
     case "Home": key = kVK_Home; flags = .maskSecondaryFn
     case "End": key = kVK_End; flags = .maskSecondaryFn
@@ -141,7 +146,7 @@ private func press(_ action: String, app: AXUIElement, target: NSRunningApplicat
     }
     requireForeground(target)
     // Start WebKit accessibility before the first shortcut. Address only this test PID.
-    _ = focusedElement(app)
+    let initial = focusedElement(app)
     let code = CGKeyCode(key)
     guard let source = CGEventSource(stateID: .combinedSessionState),
           let down = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: true),
@@ -149,6 +154,13 @@ private func press(_ action: String, app: AXUIElement, target: NSRunningApplicat
     else { fail("Cannot construct the keyboard event pair") }
     down.flags = flags
     up.flags = flags
+    if let draftName {
+        guard let initial, role(initial) == "AXTextArea",
+              matchedName(initial, expected: draftName) != nil,
+              let current = focusedElement(app), CFEqual(current, initial) else {
+            fail("Expected the focused workbench draft before \(action)")
+        }
+    }
     requireForeground(target)
     down.postToPid(target.processIdentifier)
     Thread.sleep(forTimeInterval: 0.12)
@@ -278,10 +290,11 @@ struct WorkbenchFocus {
             clickDockItem(target, executable: executable)
             return
         }
-        guard args.count == 3, ["Device", "Receive", "Search", "Draft", "Escape"].contains(args[1]) else {
+        let editsDraft = ["DraftEnd", "Tilde", "ComposeA", "DeleteBackward"].contains(args[1])
+        guard args.count == 3, editsDraft || ["Device", "Receive", "Search", "Draft", "Escape"].contains(args[1]) else {
             fail("Expected a focus action and control name")
         }
-        press(args[1], app: app, target: target)
+        press(args[1], app: app, target: target, draftName: editsDraft ? args[2] : nil)
 
         let deadline = ProcessInfo.processInfo.systemUptime + 7
         var lastRole = "none"
@@ -291,6 +304,7 @@ struct WorkbenchFocus {
                 lastRole = role(control)
                 // Only match a known label. Never collect AXValue (it can contain the draft).
                 if let name = matchedName(control, expected: args[2]),
+                   !editsDraft || lastRole == "AXTextArea",
                    args[1] != "Escape" || lastRole == "AXButton",
                    args[1] != "Search" || lastRole == "AXTextField",
                    let current = focusedElement(app), CFEqual(current, control) {
