@@ -924,6 +924,66 @@ test("command drafts undo and redo across fields without writing or sending", as
   await expect(redo).toBeDisabled();
 });
 
+test("IME confirmation in a command name does not save an unfinished edit", async ({
+  page,
+}) => {
+  const { entry, dialog } = await mockLibrary(page);
+  await entry.click();
+  await dialog.getByRole("button", { name: "Modem", exact: true }).click();
+  await dialog.getByRole("button", { name: "Command 3", exact: true }).click();
+  const name = dialog.getByRole("textbox", { name: "Name", exact: true });
+  await name.fill("状态");
+  await name.dispatchEvent("compositionstart", { data: "" });
+  await page.keyboard.press("Enter");
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue("状态");
+  expect(
+    await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+  ).toBe(0);
+  await name.dispatchEvent("compositionend", { data: "态" });
+  await name.press("Enter");
+  await letSaveFinish(page, 1);
+  await expect(
+    dialog.getByRole("button", { name: "状态", exact: true }),
+  ).toBeEnabled();
+  expect(
+    await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+  ).toBe(1);
+});
+
+test("IME confirmation in a template variable preserves the existing send draft", async ({
+  page,
+}) => {
+  const { entry, dialog } = await mockLibrary(page);
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  await draft.fill("AT+STATUS");
+  await entry.click();
+  await dialog.getByRole("button", { name: "Modem", exact: true }).click();
+  await dialog.getByRole("button", { name: "Command 0", exact: true }).click();
+  await dialog
+    .getByRole("button", { name: "Set variable optional to an empty value" })
+    .click();
+  const slot = dialog.getByRole("textbox", {
+    name: "Variable slot",
+    exact: true,
+  });
+  await slot.fill("中");
+  await slot.dispatchEvent("compositionstart", { data: "" });
+  await page.keyboard.press("Enter");
+  await expect(slot).toBeFocused();
+  await expect(slot).toHaveValue("中");
+  await slot.dispatchEvent("compositionend", { data: "中" });
+  await slot.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(draft).toHaveValue("AT+STATUS");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+  expect(
+    await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+  ).toBe(0);
+});
+
 test("command editing follows the keyboard across open, cancel and delayed save", async ({
   page,
 }) => {

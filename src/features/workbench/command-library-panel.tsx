@@ -9,6 +9,7 @@ import {
   type Ref,
   type RefObject,
 } from "react";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import {
   matchesShortcut,
   REDO_EDIT_ALTERNATE,
@@ -582,14 +583,12 @@ export default function CommandLibraryPanel({
       className="grid gap-3"
       aria-busy={busy}
       onKeyDownCapture={(event) => {
-        // 同一次长按不能确认删除，也不能在切换焦点后提交表单或重新打开条目。
+        // 选词和长按不能保存命令、替换草稿或确认删除。正文仍可连续换行。
         if (
-          event.key === "Enter" &&
-          event.repeat &&
-          (event.target instanceof HTMLButtonElement ||
-            event.target instanceof HTMLInputElement)
+          event.target instanceof HTMLButtonElement ||
+          event.target instanceof HTMLInputElement
         )
-          event.preventDefault();
+          guardActionEnter(event);
       }}
     >
       <div className="flex min-h-8 flex-wrap items-center gap-2 empty:hidden">
