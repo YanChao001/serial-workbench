@@ -48,6 +48,8 @@
 
 **主次窗口往返。** 在标题栏、快捷操作或「设置 → 窗口与运行」选择「打开另一窗口」。首次打开次窗口，再从次窗口切回主窗口。已打开的窗口应直接复用，原页面、会话和未发送草稿保留。托盘分别提供主窗口和次窗口入口。用 `desktop-ui.spec.ts` 核对中英文键盘选择、仅调用一次、焦点返回及零发送，用 `fresh.spec.mjs` 核对往返时的窗口句柄、页面和设置同步。实际前台焦点及读屏公告仍按平台复验。
 
+**macOS 组合输入（UX-02、UX-14）。** [Intel](https://github.com/YanChao001/serial-workbench/actions/runs/51301211781/attempts/1) 用候选 `77644c65` 复验重开后的草稿。按 F6 后用 ⌘→ 移至末尾，按 ⌥N 再按 A，核对[原生组字事件](../../e2e/specs/draft-composition.mjs)和 `macos-restore/focus.json` 的 `composition`。草稿从 `UNSENT ON MAC` 变为 `UNSENT ON MACã`（15 字节），一次退格恢复原文和插入点，焦点仍在原草稿，零发送。Apple Silicon 另验。中文候选选择、取消和组字时的发送键另验。
+
 **组字期间的快捷键（UX-02）。** [Linux 原生复验 `b88a80fa`](https://github.com/YanChao001/serial-workbench/actions/runs/51153096282) 已通过 IBus、Fcitx 拼音选词、取消和一次明确发送，Orca 的双语焦点、错误与返回提示也通过。后续查找表单的默认回车提交修复 `edaddd48` 用无头 Chromium 复验。用[工作台焦点用例](../../e2e/browser/workbench-command-search.spec.ts)分别在草稿和字节查找框开始组字。即使后续按键没有组字标记，F4、Shift+F6、Ctrl+Shift+F、F6 和 Esc 也不能切走编辑焦点或提前关闭查找。确认组字或切换输入框后再按，快捷键恢复。按住已绑定的面板键时拦住重复事件，避免浏览器接管或工作台重复切换。核对草稿不变且零发送。[ANSI 终端](./display.md#键盘映射term-04)另验开启键盘发送后的行为。
 
 **工作区菜单（UX-02、SESS-01）。** 在 A 打开两个视图，等待 B 连接时用键盘聚焦「关闭其他视图」。B 连上并切换后，旧菜单应关闭，焦点回到入口，三个视图均保留。重新打开菜单并明确执行后只保留 B，两个会话都保持连接。按住 Enter 移到菜单项、新建或关闭按钮时，视图数不变。用[工作区命令测试](../../e2e/browser/workbench-command-search.spec.ts)的 `workspace menu` 场景复验。
