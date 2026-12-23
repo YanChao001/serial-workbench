@@ -47,6 +47,8 @@
 
 **确认与取消（UX-02）。** 用 [插件连接](../../e2e/browser/plugin-transport.spec.ts) 的 `plugin connection sends only valid JSON` 模拟连接失败。按住回车重试，按 Esc 后从取消切到丢弃。重复回车不能丢弃草稿。长按 Esc 或输入法组字时不得跳过确认。重新按一次 Esc，返回后 JSON 不变，连接请求没有增加。再次关闭并主动丢弃，焦点回到连接入口。[下载与重启确认](./release.md#更新与安装确认)也要松开回车再按。
 
+**工作区命名（UX-02）。** 用[工作区管理场景](../../e2e/browser/workbench-tools-layout.spec.ts)分别新建和另存副本。名称输入框组字时按 Enter 和 Esc，焦点、名称和原工作区不变，目录没有写入。结束组字后重新按 Enter，只保存一次并切到新工作区，不连接设备。[组件测试](../../src/features/workbench/workspace-picker.test.tsx)另验组字标记、键码 229、长按和正常 Esc 退出。系统输入法另验。
+
 **设置搜索选词（UX-02）。** 在[设置搜索](../../e2e/browser/desktop-ui.spec.ts)输入有匹配结果的词。模拟组字开始，用浏览器键盘依次按 ↓、Enter、Esc，搜索词、焦点和结果列表应保留。结束组字后再按 Esc 应正常关闭列表。用[组件测试](../../src/components/settings-search.test.tsx)补验标有 `isComposing` 和键码 229 的 Esc，以及普通回车选中结果。实际输入法候选另验。
 
 **设置保存失败。** 用 `update-notes.spec.ts` 的 `unsaved startup` 模拟写入失败。全局通知只播报一次，设置页不重复公告。通知消失后聚焦「重试」仍能读到失败原因。按住 Enter 重试，等待时焦点保留，再次失败后长按不得触发新请求。松开再按，保存成功后焦点交给设置搜索。等待期间主动移开焦点则不抢回。遇到未来格式只提供说明，不允许重试覆盖。实际语音在平台读屏矩阵复验。
