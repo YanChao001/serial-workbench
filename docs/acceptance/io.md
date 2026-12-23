@@ -40,11 +40,13 @@
 
 **X11 与 IBus。** 读屏和通知复验结束后退出测试启动的 Orca，沿用原会话测试拼音。[修复前](https://github.com/YanChao001/serial-workbench/actions/runs/51075503295)在候选期间误发 12 字节。[修复后](https://github.com/YanChao001/serial-workbench/actions/runs/51077252322)通过。查 `linux-virtual-desktop` 中的 `atspi-focus/pinyin.json`。
 
-**Wayland 与 IBus。** [候选 `6b3dd469`](https://github.com/YanChao001/serial-workbench/actions/runs/51182071340) 在[嵌套 Weston 桌面](../../e2e/linux-wayland-pinyin.sh)复用上述断言。外层 X11 只向合成器投递按键，工作台进程使用私有 Wayland 显示且没有 X11 显示变量。核对 `wayland-pinyin/pinyin.json` 中的候选提交、`wayland`、`libpinyin`、选词、取消、焦点、零误发和一次明确发送。该场景覆盖 GTK IBus，合成器的原生输入协议和候选框位置另验。
+**Wayland 与 IBus。** [候选 `6b3dd469`](https://github.com/YanChao001/serial-workbench/actions/runs/51182071340) 在[嵌套 Weston 桌面](../../e2e/linux-wayland-pinyin.sh)复用上述断言。外层 X11 只向合成器投递按键，工作台进程使用私有 Wayland 显示且没有 X11 显示变量。核对 `wayland-pinyin/pinyin.json` 中的候选提交、`wayland`、`libpinyin`、选词、取消、焦点、零误发和一次明确发送。该场景覆盖 GTK IBus。原生输入协议与候选框位置见下文。
 
 **Fcitx 候选定位。** [Linux x64 候选 `e251d61c`](https://github.com/YanChao001/serial-workbench/actions/runs/51112246864) 在[独立 X11 桌面](../../e2e/linux-fcitx.sh)复用同一构建和发送断言。切换拼音的提示消失后再输入，核对[候选框](../../e2e/specs/fcitx-panel.mjs)位于草稿附近、完整显示在屏幕内，确认或取消后关闭。在 `UNSENT你好` 行首和行尾分别输入 `ni`，候选框左边缘从 156 移到 232 像素。选词、取消和组字快捷键均无写入，明确发送一次。查 `linux-virtual-desktop` 中 `fcitx/pinyin.json` 的 `positions` 和三张 `candidate-*.png`。
 
-**Wayland 与 Fcitx。** [Linux x64 候选 `f02618d1`](https://github.com/YanChao001/serial-workbench/actions/runs/51279337257) 用私有 D-Bus 连接 Fcitx 和 GTK 输入模块。工作台只连接 Weston，从[合成器窗口信息](../../e2e/weston-windows.mjs)核对同一进程的主窗与候选框。行首和行尾输入 `ni` 时，候选框左边缘分别在 179 和 257 像素处，截图中完整可见。选词「你好」和取消后草稿仍有焦点，零误发，主动发送一次。查 `wayland-fcitx/pinyin.json` 和同目录的三张候选截图。合成器原生输入协议、Windows 和 macOS 输入法以及跨应用全局热键另验。
+**Wayland 与 Fcitx。** [Linux x64 候选 `f02618d1`](https://github.com/YanChao001/serial-workbench/actions/runs/51279337257) 用私有 D-Bus 连接 Fcitx 和 GTK 输入模块。工作台只连接 Weston，从[合成器窗口信息](../../e2e/weston-windows.mjs)核对同一进程的主窗与候选框。行首和行尾输入 `ni` 时，候选框左边缘分别在 179 和 257 像素处，截图中完整可见。选词「你好」和取消后草稿仍有焦点，零误发，主动发送一次。查 `wayland-fcitx/pinyin.json` 和同目录的三张候选截图。另验 Windows 和 macOS 输入法与跨应用全局热键。
+
+**Wayland 原生输入（UX-02）。** [Linux x64 候选 `208ef502`](https://github.com/YanChao001/serial-workbench/actions/runs/51315981351) 在隔离的 Sway 1.9 中通过 Fcitx 的 `input-method-v2` 和工作台的 `text-input-v3` 核对组字与提交。选词「你好」、取消和组字时按 Ctrl+Enter 均未误发，确认后主动发送一次，回显字节一致。查 `sway-fcitx/pinyin.json` 和 `preedit-*.png`。行首和行尾输入 `ni` 时，光标横坐标从 76 移到 154，截图可见组字文本。该环境没有显示候选浮窗。在[支持浮窗的 Sway 版本](https://fcitx-im.org/wiki/Using_Fcitx_5_on_Wayland#Sway)复验浮窗跟随与屏幕边界。
 
 [同口双视图回归](../../src/features/workbench/workspace-layout.test.tsx)覆盖发送后、接纳前和接纳后的标签切换。原视图等待期间，按钮和快捷键都不能重复提交，另一视图仍能独立发送。回到原视图可查实际回执，包括部分写入。关闭视图或会话换代只结束本地等待，旧结果不得进入新视图。
 

@@ -274,6 +274,7 @@ test("Linux virtual desktop checks Orca speech, notification recovery and explic
     "exec bash e2e/linux-fcitx.sh",
     "dbus-run-session -- xvfb-run -a -s '-screen 0 1480x1040x24' bash e2e/linux-wayland-pinyin.sh || status=$?",
     "dbus-run-session -- xvfb-run -a -s '-screen 0 1480x1040x24' bash e2e/linux-wayland-pinyin.sh fcitx || status=$?",
+    "dbus-run-session -- xvfb-run -a -s '-screen 0 1480x1040x24' bash e2e/linux-wayland-pinyin.sh sway || status=$?",
   ])
     assert.ok(linux.includes(field), field);
   assert.equal(linux.match(/' \|\| status=\$\?/g)?.length, 3);
@@ -403,6 +404,9 @@ test("Linux virtual desktop checks Orca speech, notification recovery and explic
   mkdirSync(waylandDir, { recursive: true });
   const waylandFcitxDir = join(cwd, "artifacts/e2e/wayland-fcitx");
   mkdirSync(waylandFcitxDir, { recursive: true });
+  const swayDir = join(cwd, "artifacts/e2e/sway-fcitx");
+  mkdirSync(swayDir, { recursive: true });
+  const cursors = [0, 110, 131].map((x) => ({ x, y: 0, width: 0, height: 18 }));
   const fcitxDir = join(cwd, "artifacts/e2e/fcitx");
   mkdirSync(fcitxDir, { recursive: true });
   const positions = [160, 110, 190].map((x) => ({ panel: { x } }));
@@ -440,6 +444,18 @@ test("Linux virtual desktop checks Orca speech, notification recovery and explic
         ...changes.waylandFcitx,
       }),
     );
+    if (changes.sway !== null)
+      writeFileSync(
+        join(swayDir, "pinyin.json"),
+        JSON.stringify({
+          ...pinyin,
+          backend: "wayland",
+          engine: "pinyin",
+          protocol: "text-input-v3",
+          cursors,
+          ...changes.sway,
+        }),
+      );
     for (const [name, original] of Object.entries(receipts))
       writeFileSync(
         join(dir, name + ".json"),
@@ -452,8 +468,40 @@ test("Linux virtual desktop checks Orca speech, notification recovery and explic
       windowsHide: true,
     });
   };
+  assert.match(check({ sway: null }).stderr, /sway-fcitx\/pinyin\.json/);
   const valid = check({});
   assert.equal(valid.status, 0, valid.stderr);
+  for (const sway of [
+    { candidate: "stale" },
+    { backend: "x11" },
+    { engine: "libpinyin" },
+    { protocol: "text-input-v1" },
+    { confirmed: "" },
+    { cancelled: false },
+    { focused: false },
+    { unintendedWrites: 1 },
+    { explicitSends: 0 },
+    { explicitSends: 2 },
+  ])
+    assert.match(
+      check({ sway }).stderr,
+      /Unexpected Sway composition evidence/,
+    );
+  for (const invalid of [
+    undefined,
+    cursors.slice(1),
+    ...[{ x: -1 }, { y: -1 }, { width: -1 }, { height: 0 }, { x: 0.5 }].map(
+      (delta) => [{ ...cursors[0], ...delta }, cursors[1], cursors[2]],
+    ),
+  ])
+    assert.match(
+      check({ sway: { cursors: invalid } }).stderr,
+      /Invalid Sway cursor rectangles/,
+    );
+  for (const x of [110, 130]) {
+    const sway = { cursors: [cursors[0], cursors[1], { ...cursors[2], x }] };
+    assert.match(check({ sway }).stderr, /Missing Sway cursor movement/);
+  }
   for (const wayland of [
     { backend: "x11" },
     { candidate: "stale" },

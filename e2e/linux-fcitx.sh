@@ -2,14 +2,21 @@
 # 每种桌面使用独立的会话总线，不与 IBus、Orca 共享按键或用户配置。
 set -euo pipefail
 [[ ${RUNNER_ENVIRONMENT:-} == github-hosted && ${GITHUB_ACTIONS:-} == true ]]
+module=fcitx
+launcher=()
 if [[ ${GDK_BACKEND:-} == wayland ]]; then
-  [[ ${SWB_E2E_WESTON_WINDOW:-} =~ ^[1-9][0-9]*$ && ${WAYLAND_DISPLAY:-} == swb-pinyin ]]
-  [[ -S ${XDG_RUNTIME_DIR:?}/$WAYLAND_DISPLAY ]]
-  # Weston 已占用输入法接口。Fcitx 只经本次会话总线服务 GTK，由工作台绘制候选框。
-  launcher=(env -u DISPLAY -u WAYLAND_DISPLAY)
+  [[ ${SWB_E2E_COMPOSITOR_WINDOW:-} =~ ^[1-9][0-9]*$ && -S ${XDG_RUNTIME_DIR:?}/${WAYLAND_DISPLAY:?} ]]
+  launcher=(env -u DISPLAY)
+  if [[ -S ${SWAYSOCK:-} ]]; then
+    # 直接经合成器收发原生输入协议。
+    module=wayland
+  else
+    [[ $WAYLAND_DISPLAY == swb-pinyin ]]
+    # Weston 已占用输入法接口。Fcitx 只经本次会话总线服务 GTK。
+    launcher+=(-u WAYLAND_DISPLAY)
+  fi
 else
   [[ ${GDK_BACKEND:-} == x11 ]]
-  launcher=()
 fi
 : "${DISPLAY:?}" "${DBUS_SESSION_BUS_ADDRESS:?}" "${RUNNER_TEMP:?}"
 export XDG_CONFIG_HOME
@@ -46,7 +53,7 @@ for _ in {1..100}; do
     --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.GetConnectionUnixProcessID \
     org.fcitx.Fcitx5 2>/dev/null || true)
   if [[ $owner == "(uint32 $input_method,)" ]]; then
-    SWB_E2E_FCITX_PID=$input_method GTK_IM_MODULE=fcitx pnpm test:e2e --interactive --skip-build --virtual-only
+    SWB_E2E_FCITX_PID=$input_method GTK_IM_MODULE=$module pnpm test:e2e --interactive --skip-build --virtual-only
     exit 0
   fi
   sleep 0.2
