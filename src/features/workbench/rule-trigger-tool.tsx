@@ -511,8 +511,7 @@ export function RuleTriggerTool({
             key={monitor.scope}
             access={monitor}
             chart={chart}
-            tasks={observations.monitors}
-            backgroundEnabled={observations.backgroundEnabled}
+            observations={observations}
           />
         )}
       {!actionId ? (

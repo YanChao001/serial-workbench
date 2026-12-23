@@ -9,6 +9,7 @@ import * as cursor from "@/lib/host-stream-cursor";
 import * as notices from "@/lib/notifications";
 import * as tauri from "@/lib/tauri";
 import { operation } from "./test-fixtures";
+import { getRuleShortcuts } from "./rule-shortcuts";
 import { createRuleTaskObservations } from "./rule-task-observations";
 import { startThresholdTask, type ThresholdAccess } from "./threshold-task";
 import { bindHostConnection } from "@/lib/host-client";
@@ -382,7 +383,19 @@ it("combines a transient alarm and recovery across both pages of one poll", asyn
       expect.any(String),
     );
     const observations = createRuleTaskObservations();
-    observations.monitors.set("source", task);
+    observations.setMonitor("source", task);
+    const [shortcut] = getRuleShortcuts(observations, "source", target);
+    expect(shortcut?.kind).toBe("monitor");
+    expect(shortcut?.resolve()).toEqual({
+      id: operationId,
+      monitorPosition: "1",
+    });
+    expect(
+      getRuleShortcuts(observations, "source", {
+        ...target,
+        sessionEpoch: "4",
+      }),
+    ).toEqual([]);
     const id = f.tray.mock.calls[0]![1]!;
     const match = observations.takeActivation(id);
     expect(match).toMatchObject({
@@ -392,7 +405,9 @@ it("combines a transient alarm and recovery across both pages of one poll", asyn
     });
     expect(match?.current()).toBe(true);
     expect(observations.takeActivation(id)).toBeUndefined();
-    observations.monitors.delete("source");
+    expect(shortcut?.resolve()?.monitorPosition).toBe("1");
+    observations.setMonitor("source");
+    expect(shortcut?.resolve()).toBeUndefined();
     expect(match?.current()).toBe(false);
     expect(f.toast).toHaveBeenCalledExactlyOnceWith(
       "success",
@@ -440,14 +455,21 @@ it("retires a clicked notification if its triggering event leaves the retained h
   });
   const f = monitorFixture(page(), fullPage(2), fullPage(34));
   const task = f.start();
+  const observations = createRuleTaskObservations();
+  observations.setMonitor("source", task);
   try {
     await vi.advanceTimersByTimeAsync(0);
+    const [review] = getRuleShortcuts(observations, "source", target);
+    expect(review?.resolve()?.monitorPosition).toBe("1");
+    const revision = observations.revision();
     const match = task.takeActivation(f.tray.mock.calls[0]![1]!);
     await vi.advanceTimersByTimeAsync(250);
     expect(match?.current()).toBe(true);
     await vi.advanceTimersByTimeAsync(250);
     expect(task.snapshot().events).toHaveLength(64);
     expect(task.snapshot().events.at(-1)?.position).toBe("2");
+    expect(review?.resolve()?.monitorPosition).toBe("65");
+    expect(observations.revision()).toBe(revision);
     expect(match?.current()).toBe(false);
     expect(f.tray).toHaveBeenCalledOnce();
   } finally {
@@ -490,8 +512,20 @@ it("coalesces tray alerts, then clears samples on revocation and ignores a late 
     }),
   );
   const task = f.start();
+  const observations = createRuleTaskObservations();
+  observations.setMonitor("source", task);
+  const shortcuts = () => getRuleShortcuts(observations, "source", target);
+  const changed = vi.fn();
+  observations.subscribeBackgroundAlerts(changed);
   try {
+    expect(shortcuts()).toEqual([]);
     await vi.advanceTimersByTimeAsync(270);
+    const [review] = shortcuts();
+    expect(review?.resolve()).toEqual({
+      id: operationId,
+      monitorPosition: "1",
+    });
+    expect(changed).toHaveBeenCalledOnce();
     expect(task.snapshot().events.map((e) => e.position)).toEqual(["2", "1"]);
     expect(f.tray).toHaveBeenCalledExactlyOnceWith("10.5", expect.any(String));
     const match = task.takeActivation(f.tray.mock.calls[0]![1]!);
@@ -513,6 +547,9 @@ it("coalesces tray alerts, then clears samples on revocation and ignores a late 
       trayResult: undefined,
     });
     expect(match?.current()).toBe(false);
+    expect(review?.resolve()).toBeUndefined();
+    expect(shortcuts()).toEqual([]);
+    expect(changed).toHaveBeenCalledTimes(2);
     expect(f.toast).toHaveBeenCalledTimes(2);
   } finally {
     task.dispose();

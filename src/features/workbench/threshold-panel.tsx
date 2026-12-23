@@ -8,6 +8,7 @@ import { useI18n } from "@/providers/i18n";
 import { useSettings } from "@/providers/settings";
 import { workspaceChartSource } from "./workspace-chart-model";
 import { thresholdMessage } from "./live-field-threshold";
+import type { createRuleTaskObservations } from "./rule-task-observations";
 import { useThresholdFields } from "./threshold-fields";
 import {
   startThresholdTask,
@@ -17,8 +18,7 @@ import {
 
 type Props = {
   access: ThresholdAccess;
-  tasks: Map<string, ThresholdTask>;
-  backgroundEnabled: () => boolean;
+  observations: ReturnType<typeof createRuleTaskObservations>;
   chart?: WorkspaceChartBinding;
 };
 
@@ -27,8 +27,9 @@ function MonitorForm({
   chart,
   backgroundEnabled,
   onStart,
-}: Omit<Props, "tasks" | "chart"> & {
+}: Omit<Props, "observations" | "chart"> & {
   chart: WorkspaceChartBinding;
+  backgroundEnabled: () => boolean;
   onStart: (task: ThresholdTask) => void;
 }) {
   const { t } = useI18n();
@@ -253,14 +254,9 @@ export function MonitorStatus({
   );
 }
 
-export function ThresholdPanel({
-  access,
-  chart,
-  tasks,
-  backgroundEnabled,
-}: Props) {
+export function ThresholdPanel({ access, chart, observations }: Props) {
   const { t } = useI18n();
-  const [task, setTask] = useState(() => tasks.get(access.scope));
+  const task = observations.monitors.get(access.scope);
   if (!task && !chart) return null;
   return (
     <details
@@ -274,11 +270,7 @@ export function ThresholdPanel({
         {task ? (
           <MonitorStatus
             task={task}
-            reset={() => {
-              task.dispose();
-              tasks.delete(access.scope);
-              setTask(undefined);
-            }}
+            reset={() => observations.setMonitor(access.scope)}
           />
         ) : (
           chart &&
@@ -292,11 +284,8 @@ export function ThresholdPanel({
               ])}
               chart={chart}
               access={access}
-              backgroundEnabled={backgroundEnabled}
-              onStart={(next) => {
-                tasks.set(access.scope, next);
-                setTask(next);
-              }}
+              backgroundEnabled={observations.backgroundEnabled}
+              onStart={(next) => observations.setMonitor(access.scope, next)}
             />
           )
         )}

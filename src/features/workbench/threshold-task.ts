@@ -380,6 +380,18 @@ export function startThresholdTask(
   return {
     rule: options.rule,
     dismissNotice: () => dismissNotification(toastId),
+    latestAlarm(expected: Target = target) {
+      if (
+        !operation ||
+        signal.aborted ||
+        revoked ||
+        !matchesSessionOperation(operation, expected)
+      )
+        return;
+      const alarm = snapshot.events.find((event) => event.active);
+      if (alarm)
+        return { id: operation.operationId, monitorPosition: alarm.position };
+    },
     takeActivation(id: string) {
       if (!operation || signal.aborted) return;
       const event = snapshot.events.find(

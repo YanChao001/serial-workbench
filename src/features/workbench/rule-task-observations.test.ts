@@ -118,7 +118,7 @@ it("keeps verified matches in their original session, bounded by the existing ob
     access.scope,
     access.target,
   );
-  expect(shortcut?.current()).toBe(true);
+  expect(shortcut?.resolve()).toEqual({ id: task.operationId });
   expect(observations.latestMatch("other", access.target)).toBeUndefined();
   expect(
     observations.latestMatch(access.scope, {
@@ -144,7 +144,7 @@ it("keeps verified matches in their original session, bounded by the existing ob
   expect(notify).toHaveBeenCalledTimes(1);
   await observations.observe(access, peer);
   expect(latest()).toBe("peer");
-  expect(shortcut?.current()).toBe(false);
+  expect(shortcut?.resolve()).toBeUndefined();
   // Revisiting the earlier match only changes the selected task.
   expect(observations.observe(access, task)).toBe(first);
   expect(observations.tasks(access, []).recent?.operationId).toBe(
@@ -232,8 +232,8 @@ it("keeps the interrupted receipt selectable beside another armed rule without c
     ["armed", peer.operationId],
   ]);
   observations.muteBackgroundAlert(access, task);
-  expect(shortcuts[0]?.current()).toBe(false);
-  expect(shortcuts[1]?.current()).toBe(true);
+  expect(shortcuts[0]?.resolve()).toBeUndefined();
+  expect(shortcuts[1]?.resolve()).toEqual({ id: peer.operationId });
   expect(interrupted()).toBeUndefined();
   await observations.observe(access, task);
   expect(observations.backgroundAlert(access, task)).toBe("muted");

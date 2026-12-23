@@ -1,4 +1,4 @@
-import { BellRing, MessageSquareText, RefreshCw } from "lucide-react";
+import { Activity, BellRing, MessageSquareText, RefreshCw } from "lucide-react";
 import { useContext, useId, useLayoutEffect, useRef } from "react";
 import type { Target } from "@serial-workbench/contracts";
 import { registerScopedCommands } from "@/commands/register-scoped";
@@ -28,7 +28,15 @@ const shortcuts = [
     status: "ruleTrigger.tabMatched",
     icon: MessageSquareText,
   },
+  {
+    kind: "monitor",
+    label: "monitor.latestShortcut",
+    status: "monitor.tabAlarm",
+    icon: Activity,
+  },
 ] as const;
+
+export type RuleLocation = { id: string; monitorPosition?: string };
 
 // 标签、快速操作和接收工具栏共用任务选择顺序。执行前再确认缓存中的原任务。
 export function getRuleShortcuts(
@@ -36,17 +44,30 @@ export function getRuleShortcuts(
   scope: string,
   target: Target,
 ) {
+  const monitor = observations.monitors.get(scope);
   return shortcuts.flatMap((item) => {
-    const read = () =>
-      item.kind === "matched"
-        ? observations.latestMatch(scope, target)?.id
-        : observations.armedOperation(
-            scope,
-            target,
-            item.kind === "armed" ? "waiting" : "interrupted",
-          );
-    const id = read();
-    return id ? [{ ...item, scope, id, current: () => read() === id }] : [];
+    const read = (): RuleLocation | undefined => {
+      if (item.kind === "monitor")
+        return monitor && observations.monitors.get(scope) === monitor
+          ? monitor.latestAlarm(target)
+          : undefined;
+      const id =
+        item.kind === "matched"
+          ? observations.latestMatch(scope, target)?.id
+          : observations.armedOperation(
+              scope,
+              target,
+              item.kind === "armed" ? "waiting" : "interrupted",
+            );
+      return id ? { id } : undefined;
+    };
+    const id = read()?.id;
+    if (!id) return [];
+    const resolve = () => {
+      const next = read();
+      return next?.id === id ? next : undefined;
+    };
+    return [{ ...item, scope, id, resolve }];
   });
 }
 
@@ -93,21 +114,22 @@ export function RuleShortcuts({
 }: {
   connection: HostContextValue["connection"];
   target: Target;
-  onOpen: (trigger: HTMLButtonElement, id: string) => void;
+  onOpen: (trigger: HTMLButtonElement, location: RuleLocation) => void;
 }) {
   const { t } = useI18n();
   const observations = useRuleTaskObservations();
   if (!observations) return null;
   const scope = sessionToolKey(toolAttachmentKey(connection), target);
   return getRuleShortcuts(observations, scope, target).map(
-    ({ kind, id, label, icon: Icon, current }) => (
+    ({ kind, label, icon: Icon, resolve }) => (
       <WorkbenchIconButton
         key={kind}
         label={t(label)}
         aria-haspopup="dialog"
         className={kind === "armed" ? "text-primary" : undefined}
         onClick={(event) => {
-          if (current()) onOpen(event.currentTarget, id);
+          const location = resolve();
+          if (location) onOpen(event.currentTarget, location);
         }}
       >
         <Icon aria-hidden="true" />

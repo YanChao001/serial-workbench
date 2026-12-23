@@ -147,7 +147,25 @@ export function createRuleTaskObservations() {
     }
   };
   return {
-    monitors,
+    monitors: monitors as ReadonlyMap<string, ThresholdTask>,
+    setMonitor(scope: string, task?: ThresholdTask) {
+      const prior = monitors.get(scope);
+      if (prior === task) return;
+      prior?.dispose();
+      monitors.delete(scope);
+      if (task) {
+        monitors.set(scope, task);
+        // 只在入口出现或失效时刷新标签。实际报警位置由用户打开时读取。
+        let available = !!task.latestAlarm();
+        task.subscribe(() => {
+          const next = !!task.latestAlarm();
+          if (next === available) return;
+          available = next;
+          announceChange();
+        });
+      }
+      announceChange();
+    },
     backgroundEnabled: () => backgroundEnabled,
     revision: () => revision,
     setBackgroundEnabled(enabled: boolean) {

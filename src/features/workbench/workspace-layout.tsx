@@ -1586,7 +1586,8 @@ export function WorkspaceLayout({
           renderTool &&
           toolLabels?.ruleTrigger &&
           !isClosing(current)
-            ? (trigger, id) => showDialog("ruleTrigger", trigger, { id })
+            ? (trigger, location) =>
+                showDialog("ruleTrigger", trigger, location)
             : undefined,
       };
     }
@@ -4124,8 +4125,8 @@ export function WorkspaceLayout({
                       <RuleShortcuts
                         connection={host.connection}
                         target={target}
-                        onOpen={(trigger, id) =>
-                          showDialog("ruleTrigger", trigger, { id })
+                        onOpen={(trigger, location) =>
+                          showDialog("ruleTrigger", trigger, location)
                         }
                       />
                     )}

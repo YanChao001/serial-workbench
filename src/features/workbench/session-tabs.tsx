@@ -19,7 +19,11 @@ import type {
   WorkspaceView,
 } from "@serial-workbench/contracts";
 import { PinIcon, Plus, X } from "lucide-react";
-import { RuleTabCommand, type RuleShortcut } from "./rule-shortcuts";
+import {
+  RuleTabCommand,
+  type RuleLocation,
+  type RuleShortcut,
+} from "./rule-shortcuts";
 import { WorkspaceViewIcon } from "./workspace-view-icon";
 import { Button } from "@/components/ui/button";
 import { WorkbenchIconButton } from "./workbench-icon-button";
@@ -44,7 +48,7 @@ export function visibleTabOrder(tabs: SessionTab[]) {
 }
 export type SessionTabStatus = {
   rules?: readonly RuleShortcut[];
-  openRule?: (trigger: HTMLElement, operationId: string) => void;
+  openRule?: (trigger: HTMLElement, location: RuleLocation) => void;
   state: "connected" | "pending" | "disconnected";
   label: string;
 };
@@ -438,9 +442,10 @@ export function SessionTabs({
                       const trigger = document.getElementById(
                         `${panelId}-tab-${index}`,
                       );
-                      if (!trigger || !shortcut.current()) return;
+                      const location = shortcut.resolve();
+                      if (!trigger || !location) return;
                       onSelect(tab.id);
-                      openRule(trigger, shortcut.id);
+                      openRule(trigger, location);
                     }}
                   />
                 ))}
