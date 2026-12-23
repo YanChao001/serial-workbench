@@ -1286,7 +1286,7 @@ jobs:
       - name: 验证空系统端口目录和主窗口恢复
         if: runner.os == 'Windows' || runner.os == 'macOS'
         run: pnpm test:e2e --interactive --skip-build --virtual-only
-      - name: 核对 macOS 可见与隐藏状态下的系统重开事件
+      - name: 核对 macOS 重开、次窗口焦点与菜单栏点击恢复
         if: runner.os == 'macOS'
         run: |
           node -e '
@@ -1298,8 +1298,11 @@ jobs:
             assert.ok(r.pid > 0 && r.main && r.sessionId);
             assert.equal(r.writes, 0);
             require("./e2e/workbench-focus.mjs").verifyMacFocus(require(dir + "focus.json"), r);
+            const {secondary, ...menu} = require(dir + "menu.json");
+            assert.ok(secondary && secondary !== r.main);
+            assert.deepEqual(menu, {...r, secondaryKeptFocus: true, secondaryHidden: true, draftPreserved: true});
             assert.match(require("node:fs").readFileSync(dir + "native.log", "utf8"),
-              /macOS Reopen visible=true[\s\S]*macOS Reopen visible=false/);
+              /macOS Reopen visible=true[\s\S]*macOS Reopen visible=false[\s\S]*macOS Reopen visible=true[\s\S]*macOS main-tray left up/);
           '
       - name: 核对 Windows 托盘和再次启动恢复同一窗口
         if: runner.os == 'Windows'
