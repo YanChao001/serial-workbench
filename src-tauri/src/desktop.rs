@@ -159,6 +159,14 @@ pub(crate) fn recover_main(app: &tauri::AppHandle) -> NativeResult<()> {
 }
 
 pub fn show_main(app: &tauri::AppHandle) -> NativeResult<()> {
+    show_or_create(app, "main")
+}
+
+pub fn open_secondary(app: &tauri::AppHandle) -> NativeResult<()> {
+    show_or_create(app, "secondary")
+}
+
+fn show_or_create(app: &tauri::AppHandle, label: &str) -> NativeResult<()> {
     let state = app.try_state::<DesktopState>().ok_or_else(|| {
         NativeError::new(
             ErrorCode::WindowError,
@@ -169,31 +177,27 @@ pub fn show_main(app: &tauri::AppHandle) -> NativeResult<()> {
         .window_creation
         .lock()
         .map_err(|_| NativeError::new(ErrorCode::Internal, "Window creation is unavailable"))?;
-    if let Some(window) = app.get_webview_window("main") {
+    // 复用窗口也会改变可见性和焦点，与创建窗口共用生命周期预约。
+    let _lifecycle = app
+        .state::<crate::lifecycle::LifecycleState>()
+        .begin_window_creation()?;
+    if let Some(window) = app.get_webview_window(label) {
         // 重复启动需等待首帧完成，由渲染进程或三秒兜底显示窗口。
-        if !state.main_ready.load(Ordering::Acquire) {
+        if label == "main" && !state.main_ready.load(Ordering::Acquire) {
             return Ok(());
         }
-        let _lifecycle = app
-            .state::<crate::lifecycle::LifecycleState>()
-            .begin_window_creation()?;
-        window
+        return window
             .unminimize()
             .and_then(|()| window.show())
             .and_then(|()| window.set_focus())
             .map_err(|e| {
-                NativeError::operation(ErrorCode::WindowError, "Cannot show main window", e)
-            })?;
-    } else {
-        create_window(app, "main")?;
+                NativeError::operation(ErrorCode::WindowError, "Cannot show workbench window", e)
+            });
     }
-    Ok(())
+    create_window(app, label)
 }
 
 fn create_window(app: &tauri::AppHandle, label: &str) -> NativeResult<()> {
-    let _lifecycle = app
-        .state::<crate::lifecycle::LifecycleState>()
-        .begin_window_creation()?;
     let config = app
         .config()
         .app
@@ -325,25 +329,6 @@ pub fn reveal_after_timeout(window: tauri::WebviewWindow) {
             }
         });
     });
-}
-
-pub fn open_secondary(app: &tauri::AppHandle) -> NativeResult<()> {
-    let state = app.state::<DesktopState>();
-    let _creation = state
-        .window_creation
-        .lock()
-        .map_err(|_| NativeError::new(ErrorCode::Internal, "Window creation is unavailable"))?;
-    if let Some(window) = app.get_webview_window("secondary") {
-        window
-            .unminimize()
-            .and_then(|()| window.show())
-            .and_then(|()| window.set_focus())
-            .map_err(|e| {
-                NativeError::operation(ErrorCode::WindowError, "Cannot focus secondary window", e)
-            })
-    } else {
-        create_window(app, "secondary")
-    }
 }
 
 pub fn persist_secondary_closed(app: &tauri::AppHandle) {

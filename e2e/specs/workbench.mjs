@@ -1031,11 +1031,26 @@ export function workbenchChecks() {
         );
         const expected = { id: first, action: "close", windows: ["secondary"] };
         assert.deepEqual((await lifecycleEvents()).requests.at(-1), expected);
+        // 次窗已存在。关闭协商期间，两个方向都不得抢占待确认的窗口。
+        for (const source of [secondary, main]) {
+          await browser.switchToWindow(source);
+          const blocked = await invoke("open_other_window");
+          assert.equal(blocked.ok, false);
+          assert.equal(blocked.failure.code, "CONFLICT");
+        }
+        await browser.switchToWindow(secondary);
+        assert.equal(
+          Number(await prompt.getAttribute("data-lifecycle-request")),
+          first,
+        );
         await browser.keys(Key.Escape);
         await waitForLifecycleDialogToClose();
         await browser.waitUntil(async () =>
           (await lifecycleEvents()).finished.includes(first),
         );
+        await browser.switchToWindow(main);
+        await nativeValue("open_other_window");
+        await browser.switchToWindow(secondary);
         assert.equal(await sendDraft().getValue(), edited);
         assert.equal(await save.isEnabled(), true);
         await assertOriginalSession();
@@ -1060,7 +1075,7 @@ export function workbenchChecks() {
           },
         );
         console.log(
-          "native_window_close secondary=cancelled draft=preserved discard=closed",
+          "native_window_close secondary=cancelled draft=preserved discard=closed reuse=blocked-both-then-restored",
         );
       } else {
         assert.deepEqual(
