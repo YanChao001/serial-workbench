@@ -352,37 +352,16 @@ async function checkComposition(panel, read, prefix) {
     const { read: readHotkey } = await virtualEchoRawProbe();
     await waitForSendTarget(directory, 0, hotkey, "before");
     const preedit = traceLength();
-    // 仅记录隔离样例的真实输入事件，区分系统收起候选与重复提交。
     await browser.execute(() => {
       const input = document.querySelector("textarea.workbench-draft");
-      const trace = [];
-      input.imeProbe.trace = trace;
-      for (const type of [
-        "keydown",
-        "keyup",
-        "beforeinput",
-        "input",
-        "compositionstart",
-        "compositionupdate",
-        "compositionend",
-        "blur",
-        "focus",
-      ]) {
-        input.addEventListener(type, (event) => {
-          if (event.isTrusted && trace.length < 64)
-            trace.push([
-              event.timeStamp,
-              type,
-              event.key ?? event.inputType,
-              event.data,
-              event.isComposing,
-              event.cancelable,
-              input.selectionStart,
-              input.selectionEnd,
-              input.value,
-            ]);
-        });
-      }
+      input.imeProbe.commits = [];
+      input.addEventListener("beforeinput", (event) => {
+        if (event.isTrusted && event.inputType === "insertFromComposition")
+          input.imeProbe.commits.push({
+            text: event.data,
+            cancelled: event.defaultPrevented,
+          });
+      });
     });
     await start("ni", "你");
     await waitForSendTarget(directory, preedit, hotkey, "disabled", false);
@@ -398,21 +377,30 @@ async function checkComposition(panel, read, prefix) {
     );
     if (await panel.open()) await keys("Escape");
     await panel.closed();
-    writeFileSync(
-      join(directory, "composition.json"),
-      JSON.stringify(await state(), null, 2),
-    );
+    // GTK 可为被取消的重复提交再发一次结束事件。只接受一次有效上屏。
+    const expectedText = resolved.text + "ni";
     const after = await waitDraft(
-      "Expected composition to settle after the global press",
-      (s) => !s.active && s.ends === s.starts,
+      "Expected a single commit after the global press",
+      (s) =>
+        !s.active &&
+        s.text === expectedText &&
+        s.preview === Buffer.byteLength(expectedText) + " B",
+    );
+    console.log("Global shortcut composition", after);
+    assert.equal(after.starts, resolved.starts + 1);
+    assert.deepEqual(
+      after.commits.filter((c) => !c.cancelled),
+      [{ text: "ni", cancelled: false }],
+    );
+    const cancelledCommits = after.commits.filter((c) => c.cancelled);
+    assert.ok(
+      cancelledCommits.length <= 1 &&
+        cancelledCommits.every((c) => c.text === "ni"),
     );
     assert.ok(
-      [resolved.text, resolved.text + "ni", resolved.text + "你"].includes(
-        after.text,
-      ),
-      JSON.stringify(after),
+      after.ends === after.starts ||
+        (cancelledCommits.length === 1 && after.ends === after.starts + 1),
     );
-    await settled(after.text);
     await waitForSendTarget(directory, commit, hotkey, "restored");
     const writes = await silent(readHotkey);
     const expected = Buffer.from(after.text);

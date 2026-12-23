@@ -67,6 +67,69 @@ function restoreSelection(
   input.setSelectionRange(selection.start, selection.end, selection.direction);
 }
 
+// 在 X11 上，系统热键收起 Fcitx 候选时，WebKitGTK 会在组字结束后
+// 补送更早的按键并再次提交同一段拼写。只在第二次写入前取消，保留原生撤销。
+function guardCompositionCommit(input: HTMLTextAreaElement) {
+  const controller = new AbortController();
+  const options = { signal: controller.signal };
+  let active = false;
+  let commit: { time: number; text: string; caret: number } | undefined;
+  let replay = false;
+  input.addEventListener(
+    "compositionstart",
+    () => {
+      active = true;
+      commit = undefined;
+    },
+    options,
+  );
+  input.addEventListener(
+    "compositionend",
+    (event) => {
+      const caret = input.selectionStart;
+      commit =
+        active &&
+        event.data &&
+        caret === input.selectionEnd &&
+        input.value.slice(caret - event.data.length, caret) === event.data
+          ? { time: event.timeStamp, text: event.data, caret }
+          : undefined;
+      active = false;
+      replay = false;
+    },
+    options,
+  );
+  input.addEventListener(
+    "keydown",
+    (event) => {
+      replay =
+        !!commit &&
+        event.key === "Unidentified" &&
+        event.timeStamp <= commit.time;
+      if (!replay) commit = undefined;
+    },
+    options,
+  );
+  input.addEventListener(
+    "beforeinput",
+    (event) => {
+      if (
+        replay &&
+        commit &&
+        event.isComposing &&
+        event.inputType === "insertFromComposition" &&
+        event.data === commit.text &&
+        input.selectionStart === commit.caret &&
+        input.selectionEnd === commit.caret
+      )
+        event.preventDefault();
+      commit = undefined;
+    },
+    options,
+  );
+  return () => controller.abort();
+}
+
 export function SendDraftEditor({
   value,
   onValueChange,
@@ -100,6 +163,10 @@ export function SendDraftEditor({
     },
     [providedRef],
   );
+
+  useLayoutEffect(() => {
+    if (input.current) return guardCompositionCommit(input.current);
+  }, []);
 
   // 相邻的 CRLF 和 LF 在屏幕上都是空行，单靠前后缀无法确定删掉的是哪一行。
   useLayoutEffect(() => {
