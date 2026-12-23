@@ -499,6 +499,35 @@ test("desktop global send keeps the registered key on conflict and follows autho
   });
   await draft.fill("NEW");
   await expect.poll(enabled).toBe(true);
+  const ending = page.getByRole("combobox", {
+    name: "Line ending",
+    exact: true,
+  });
+  const layout = page.getByRole("button", { name: "Send panel layout" });
+  for (const [trigger, key, role] of [
+    [ending, "Enter", "listbox"],
+    [layout, "Enter", "menu"],
+    [selectedTab("Peer serial"), "Shift+F10", "menu"],
+  ] as const) {
+    const before = await revision();
+    await trigger.press(key);
+    const popup = page.getByRole(role);
+    await expect(popup).toBeVisible();
+    if (role === "listbox") await page.keyboard.press("ArrowDown");
+    const during = await revision();
+    await press(before);
+    await press(during);
+    expect(await writes()).toEqual(["QVQ=", "T0s="]);
+    expect(await enabled()).toBe(false);
+    await page.keyboard.press("Escape");
+    await expect(popup).toBeHidden();
+    await expect.poll(enabled).toBe(true);
+    await expect.poll(revision).toBeGreaterThan(during);
+    await press(before);
+    await press(during);
+    await expect(draft).toHaveValue("NEW");
+    expect(await writes()).toEqual(["QVQ=", "T0s="]);
+  }
   const beforeSystemChange = await revision();
   await page.evaluate(() =>
     window.globalSendProbe.changeSystemBinding("Ctrl+Alt+F8"),
