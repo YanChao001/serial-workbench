@@ -183,9 +183,13 @@ export function createUpdatesStore(backend: Backend) {
       accept(latest);
   }
 
-  // 返回更新页时可能已漏收另一窗口的整次操作。仅恢复更新的编号，运行中由用户手动刷新。
   async function restoreUpdateStatus() {
-    if (running(state.phase) || state.phase === "installed") return;
+    if (state.phase === "installed") return;
+    if (running(state.phase)) {
+      // 已收到首条广播时，同一编号也可能有新进度或终态。新命令尚未取得编号时保留等待。
+      if (state.progress) await refreshUpdateStatus();
+      return;
+    }
     await recoverOperation(state.operationId, latestCommand);
   }
 
@@ -225,11 +229,13 @@ export function createUpdatesStore(backend: Backend) {
   async function refreshUpdateStatus() {
     const before = state;
     if (refreshing || !running(before.phase)) return true;
+    const owner = latestCommand;
     refreshing = true;
     try {
       const latest = await backend.snapshot().catch(() => null);
       // 首个广播可能丢失。命令等待期间旧编号仍属于上次检查，不能用它恢复安装确认。
       if (
+        owner === latestCommand &&
         latest &&
         (before.progress || latest.operationId > before.operationId)
       )

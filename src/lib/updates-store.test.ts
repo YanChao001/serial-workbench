@@ -100,6 +100,58 @@ describe("multi-window updater state", () => {
     expect(backend.install).not.toHaveBeenCalled();
   });
 
+  it("catches up an observed operation on return without retrying or granting approval", async () => {
+    const { store, backend, send } = setup();
+    await store.attachUpdateEvents();
+    send(progress(2, "downloading", { downloaded: 20, total: 100 }));
+    backend.snapshot.mockResolvedValueOnce(
+      progress(2, "downloading", { downloaded: 75 }),
+    );
+    await store.restoreUpdateStatus();
+    expect(store.getSnapshot().progress).toMatchObject({
+      downloaded: 75,
+      total: 100,
+    });
+    send(progress(2, "installing"));
+    const read = deferred<UpdateProgress>();
+    backend.snapshot.mockReturnValueOnce(read.promise);
+    const returning = store.restoreUpdateStatus();
+    await store.restoreUpdateStatus();
+    expect(backend.snapshot).toHaveBeenCalledTimes(3);
+    read.resolve(progress(2, "installed"));
+    await returning;
+    expect(store.getSnapshot().phase).toBe("installed");
+    expect(backend.check).not.toHaveBeenCalled();
+    expect(backend.install).not.toHaveBeenCalled();
+  });
+
+  it("keeps a new check in charge when a focus readback arrives late", async () => {
+    const { store, backend, send } = setup();
+    await store.attachUpdateEvents();
+    send(progress(2, "checking"));
+    const read = deferred<UpdateProgress>();
+    backend.snapshot.mockReturnValueOnce(read.promise);
+    const returning = store.restoreUpdateStatus();
+    expect(backend.snapshot).toHaveBeenCalledTimes(2);
+    send(progress(2, "checked", { status: status(2) }));
+    const check = deferred<UpdateStatus>();
+    backend.check.mockReturnValueOnce(check.promise);
+    const pending = store.checkUpdates();
+    read.resolve(progress(3, "checked", { status: status(3) }));
+    await returning;
+    expect(store.getSnapshot()).toMatchObject({
+      phase: "checking",
+      status: null,
+    });
+    check.resolve(status(4, false));
+    await pending;
+    expect(store.getSnapshot()).toMatchObject({
+      phase: "ready",
+      operationId: 4,
+      status: { available: false },
+    });
+  });
+
   it("drops a returning window's snapshot once a manual check has started", async () => {
     const { store, backend } = setup();
     const stale = deferred<UpdateProgress>();
