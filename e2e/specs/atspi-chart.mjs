@@ -4,6 +4,8 @@ import { $, browser } from "@wdio/globals";
 import { fieldDraftPrompt } from "../chart-draft-locators.ts";
 import { withFileTransferPeer } from "../file-transfer-peer.mjs";
 import { deviceRawProbe, rawRxBytes } from "../global-send.mjs";
+import { ready } from "../helpers.mjs";
+import { activateWindow, nativeValue } from "../settings.mjs";
 import { codecLocators } from "../script-codec-scenario.ts";
 import { dialog } from "./marketplace-controls.mjs";
 import { byText, click, dialogButton } from "./reference-plugin.mjs";
@@ -12,7 +14,7 @@ import { connectTcp, openTool } from "./workbench.mjs";
 const chart =
   dialog + "//details[./summary[normalize-space()='Live field chart']]";
 const slider = () => $(chart + "//*[@role='slider']");
-const values = [41, 53, 71, 82, 95];
+const values = [41, 53, 71, 82, 95, 106];
 const reading = (frame) => `Frame ${frame} · sample ${values[frame - 1]} V`;
 
 async function startChart() {
@@ -52,6 +54,47 @@ async function waitForSamples(count) {
     `${count} retained / ${count} sampled`,
     chart,
   ).waitForDisplayed();
+}
+
+async function sampleInBackground(deviceId, peer, drive, primary) {
+  const main = await browser.getWindowHandle();
+  await nativeValue("open_other_window");
+  await browser.waitUntil(
+    async () => (await browser.getWindowHandles()).length === 2,
+  );
+  const other = (await browser.getWindowHandles()).find((id) => id !== main);
+  assert.ok(other);
+  try {
+    await browser.switchToWindow(other);
+    await ready("secondary");
+    await activateWindow(other, "secondary");
+    const selector = $(".workbench-device-select");
+    await selector.waitForDisplayed();
+    const { read } = await deviceRawProbe(deviceId);
+    const focus = await drive("F4", "Choose device");
+    assert.notEqual(focus.window, primary);
+    assert.ok(await selector.isFocused());
+
+    // 留在次窗口读同一会话的 Raw 流，避免切回主窗取样打断观察。
+    const offset = statSync(process.env.SWB_E2E_ORCA_LOG).size;
+    const extra = Buffer.from(values.slice(5));
+    await peer.write(extra);
+    const received = await browser.waitUntil(async () => {
+      const rx = rawRxBytes(await read());
+      return rx.equals(extra) && rx;
+    });
+    const quiet = await drive("observe", focus.name, String(offset));
+    assert.equal(quiet.window, focus.window);
+    assert.equal(quiet.utterances, 0);
+    assert.ok(await selector.isFocused());
+    return { focus, rx: [...received], utterances: quiet.utterances };
+  } finally {
+    await activateWindow(main, "main");
+    await nativeValue("plugin:window|close", { label: "secondary" });
+    await browser.waitUntil(
+      async () => (await browser.getWindowHandles()).length === 1,
+    );
+  }
 }
 
 export function chartSpeech(deviceId, drive) {
@@ -116,6 +159,12 @@ export function chartSpeech(deviceId, drive) {
       await move("End", 5);
       await move("Left", 4);
     }
+    const primary = quiet.window;
+    const background = await sampleInBackground(deviceId, peer, drive, primary);
+    await waitForSamples(values.length);
+    await checkFrame(4);
+    await move("End", values.length);
+    assert.ok(moves.every(({ window }) => window === primary));
     await click(byText("button", "Stop sampling", chart));
     const page = await read();
     assert.deepEqual(rawRxBytes(page), Buffer.from(values));
@@ -130,6 +179,7 @@ export function chartSpeech(deviceId, drive) {
     await click($("button[aria-label='Close session']"));
     return {
       moves,
+      background,
       whileReceiving: quiet.utterances,
       rx: [...rawRxBytes(page)],
       writes,

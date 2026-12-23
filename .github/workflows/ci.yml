@@ -1371,15 +1371,21 @@ jobs:
               controls.every(({ speech, name }) => heard(speech, name)) &&
               heard(errors?.message, message) && heard(errors?.returned, returned);
             const { chart } = receipt;
-            const samples = [41, 53, 71, 82, 95];
+            const samples = [41, 53, 71, 82, 95, 106];
             const sweep = [["Home", 1], ["Right", 2], ["End", 5], ["Left", 4]];
-            const moves = [["Tab", 3], ...sweep, ...sweep, ...sweep];
+            const moves = [["Tab", 3], ...sweep, ...sweep, ...sweep, ["End", 6]];
+            const primary = chart?.moves?.[0]?.window;
+            const background = chart?.background;
+            const focus = background?.focus;
             const chartVerified = chart?.whileReceiving === 0 && chart.writes === 0 &&
+              primary && focus?.window && focus.window !== primary && focus.key === "F4" &&
+              heard(focus.speech, "Choose device") && background.utterances === 0 &&
+              JSON.stringify(background.rx) === JSON.stringify(samples.slice(5)) &&
               JSON.stringify(chart.rx) === JSON.stringify(samples) &&
               Array.isArray(chart.moves) && chart.moves.length === moves.length &&
               moves.every(([key, frame], i) => {
                 const actual = chart.moves[i];
-                return actual?.key === key && actual.role === "slider" && actual.readings === 1 &&
+                return actual?.key === key && actual.window === primary && actual.role === "slider" && actual.readings === 1 &&
                   heard(actual.speech, "Frame " + frame + " · sample " + samples[frame - 1] + " V");
               });
             if (receipt.candidate !== process.env.GITHUB_SHA || receipt.writes !== 0 || !chartVerified ||

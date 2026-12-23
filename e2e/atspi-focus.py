@@ -53,13 +53,17 @@ def main(pid, key, expected, message):
         for app in children(desktop):
             if app.get_process_id() != int(pid):
                 continue
-            for node in descendants(app):
-                if not with_state(node, Atspi.StateType.FOCUSED):
+            windows = list(children(app))
+            for window in windows:
+                if len(windows) > 1 and not with_state(window, Atspi.StateType.ACTIVE):
                     continue
-                name, role = node.get_name(), node.get_role_name()
-                observed.append((name, role))
-                if name == expected and (key != "Escape" or "button" in role):
-                    return {"key": key, "name": name, "role": role}
+                for node in descendants(window):
+                    if not with_state(node, Atspi.StateType.FOCUSED):
+                        continue
+                    name, role = node.get_name(), node.get_role_name()
+                    observed.append((name, role))
+                    if name == expected and (key != "Escape" or "button" in role):
+                        return {"key": key, "name": name, "role": role, "window": owner}
 
     owner = xdo("getactivewindow")
     if xdo("getwindowpid", owner) != pid:
@@ -80,14 +84,14 @@ def main(pid, key, expected, message):
                     f"Orca to speak {message!r}",
                     lambda: speech_after_key(log, offset, message),
                 )
-            if expected == "Frame cursor":
+            if expected == "Frame cursor" or key == "observe":
                 # 等候可能迟到的第二次朗读，也检查采样期间是否抢读。
                 time.sleep(0.65)
                 spoken = list(speech_since(log, offset))
                 if key == "observe":
                     result["utterances"] = len(spoken)
                     if spoken:
-                        raise RuntimeError("Sampling interrupted the focused chart cursor")
+                        raise RuntimeError("Sampling interrupted the focused control")
                 else:
                     result["readings"] = sum(len(re.findall(r"Frame \d+", s)) for s in spoken)
                     if result["readings"] != 1:

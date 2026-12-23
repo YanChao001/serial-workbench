@@ -235,7 +235,7 @@ test("Linux virtual desktop checks Orca speech, notification recovery and explic
   mkdirSync(dir, { recursive: true });
   const candidate = "a".repeat(40);
   const spoken = (name) => ({ name, speech: name + " · text" });
-  const rx = [41, 53, 71, 82, 95];
+  const rx = [41, 53, 71, 82, 95, 106];
   const sweep = ["Home", "Right", "End", "Left"];
   const moves = ["Tab", ...sweep, ...sweep, ...sweep].map((key) => {
     const frame = { Tab: 3, Home: 1, Right: 2, End: 5, Left: 4 }[key];
@@ -246,7 +246,24 @@ test("Linux virtual desktop checks Orca speech, notification recovery and explic
       readings: 1,
     };
   });
-  const chart = { rx, moves, whileReceiving: 0, writes: 0 };
+  moves.push({
+    key: "End",
+    role: "slider",
+    speech: "Frame 6 · sample 106 V",
+    readings: 1,
+  });
+  const background = {
+    focus: { ...spoken("Choose device"), key: "F4", window: "2" },
+    rx: [106],
+    utterances: 0,
+  };
+  const chart = {
+    rx,
+    moves: moves.map((move) => ({ ...move, window: "1" })),
+    background,
+    whileReceiving: 0,
+    writes: 0,
+  };
   const receipt = {
     candidate,
     chart,
@@ -373,19 +390,39 @@ test("Linux virtual desktop checks Orca speech, notification recovery and explic
     { writes: 1 },
     { chart: undefined },
     { chart: { ...chart, whileReceiving: 1 } },
-    { chart: { ...chart, writes: 1 } },
-    { chart: { ...chart, rx: rx.slice(1) } },
-    { chart: { ...chart, moves: moves.slice(1) } },
+    { chart: { ...chart, background: undefined } },
+    { chart: { ...chart, background: { ...background, utterances: 1 } } },
+    { chart: { ...chart, background: { ...background, rx: [] } } },
     {
       chart: {
         ...chart,
-        moves: moves.map((move) => ({ ...move, readings: 2 })),
+        background: {
+          ...background,
+          focus: { ...background.focus, window: "1" },
+        },
       },
     },
     {
       chart: {
         ...chart,
-        moves: moves.map((move) => ({ ...move, speech: "Frame 1" })),
+        moves: chart.moves.map((m, i) =>
+          i === 13 ? { ...m, window: "2" } : m,
+        ),
+      },
+    },
+    { chart: { ...chart, writes: 1 } },
+    { chart: { ...chart, rx: rx.slice(1) } },
+    { chart: { ...chart, moves: chart.moves.slice(1) } },
+    {
+      chart: {
+        ...chart,
+        moves: chart.moves.map((move) => ({ ...move, readings: 2 })),
+      },
+    },
+    {
+      chart: {
+        ...chart,
+        moves: chart.moves.map((move) => ({ ...move, speech: "Frame 1" })),
       },
     },
     { controls: receipt.controls.slice(1) },

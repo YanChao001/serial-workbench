@@ -138,10 +138,6 @@ describe("Linux native accessibility", () => {
     const current = await virtualEchoRawProbe();
     assert.equal(current.session.sessionId, session.sessionId);
     assert.equal(current.session.sessionEpoch, session.sessionEpoch);
-    const writes = (await read()).events.filter(
-      ({ kind }) => kind === "tx_intent" || kind === "tx",
-    ).length;
-    assert.equal(writes, 0);
     await language("en");
     await navigate("/");
     const originalTab = await $(
@@ -161,6 +157,10 @@ describe("Linux native accessibility", () => {
       (await virtualEchoRawProbe()).session.sessionEpoch,
       session.sessionEpoch,
     );
+    const writes = (await read()).events.filter(
+      ({ kind }) => kind === "tx_intent" || kind === "tx",
+    ).length;
+    assert.equal(writes, 0);
     writeFileSync(
       join(process.env.STARTER_E2E_ATSPI_DIR, "atspi-focus.json"),
       JSON.stringify(
