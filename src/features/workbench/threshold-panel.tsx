@@ -7,6 +7,7 @@ import { isTauri } from "@/lib/tauri";
 import { useI18n } from "@/providers/i18n";
 import { useSettings } from "@/providers/settings";
 import { workspaceChartSource } from "./workspace-chart-model";
+import { thresholdMessage } from "./live-field-threshold";
 import { useThresholdFields } from "./threshold-fields";
 import {
   startThresholdTask,
@@ -109,20 +110,8 @@ function MonitorForm({
               sound,
               tray: tray && settings.runInBackground,
               backgroundEnabled,
-              label: (event) =>
-                [
-                  port,
-                  t(
-                    event.active
-                      ? "workbench.alarm.active"
-                      : "workbench.alarm.recovered",
-                  ),
-                  rule.field,
-                  event.value,
-                  event.unit,
-                ]
-                  .filter((v) => v !== undefined)
-                  .join(" "),
+              label: (latest, raised) =>
+                port + " " + thresholdMessage(t, rule.field, latest, raised),
             }),
           );
         }}

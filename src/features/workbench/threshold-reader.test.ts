@@ -234,7 +234,7 @@ it("bounds attempts against a moving retention window and ignores late replies a
   await expect(pending).rejects.toMatchObject({ name: "AbortError" });
 });
 
-function monitorFixture(...pages: DerivedReadResult[]) {
+function monitorFixture(...pages: (DerivedReadResult | undefined)[]) {
   const { connection } = fixture(...pages);
   const active: Operation = {
     ...operation(operationId, target.id),
@@ -282,7 +282,8 @@ function monitorFixture(...pages: DerivedReadResult[]) {
       sound: false,
       tray: true,
       backgroundEnabled: () => true,
-      label: (e) => String(e.value),
+      label: (e, alarm) =>
+        alarm ? e.value + " after " + alarm.value : String(e.value),
     });
   return {
     active,
@@ -364,6 +365,48 @@ it("sends one stop to a late admission and preserves its terminal state when the
     task.dispose();
   }
   expect(f.unwatch).toHaveBeenCalledTimes(1);
+});
+
+it("combines a transient alarm and recovery across both pages of one poll", async () => {
+  vi.useFakeTimers();
+  const recovery = page("2");
+  recovery.samples[0]!.value = { ...value, active: false, value: 7 };
+  const f = monitorFixture({ ...page(), hasMore: true }, recovery);
+  const task = f.start();
+  try {
+    await vi.advanceTimersByTimeAsync(0);
+    expect(task.snapshot().events.map((e) => e.position)).toEqual(["2", "1"]);
+    expect(f.tray).toHaveBeenCalledExactlyOnceWith("7 after 10.5");
+    expect(f.toast).toHaveBeenCalledExactlyOnceWith(
+      "success",
+      "7 after 10.5",
+      expect.anything(),
+    );
+  } finally {
+    task.dispose();
+  }
+});
+
+it("resumes from the last confirmed cursor if the recovery page was interrupted", async () => {
+  vi.useFakeTimers();
+  const first = { ...page(), hasMore: true };
+  const recovery = page("2");
+  recovery.samples[0]!.value = { ...value, active: false, value: 7 };
+  const f = monitorFixture(first, undefined, first, recovery);
+  const task = f.start();
+  try {
+    await vi.advanceTimersByTimeAsync(0);
+    expect(task.snapshot()).toMatchObject({ phase: "interrupted", events: [] });
+    expect(f.tray).not.toHaveBeenCalled();
+    expect(f.toast).not.toHaveBeenCalled();
+    task.retry();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(task.snapshot().events.map((e) => e.position)).toEqual(["2", "1"]);
+    expect(f.tray).toHaveBeenCalledExactlyOnceWith("7 after 10.5");
+    expect(f.invoke).toHaveBeenCalledOnce();
+  } finally {
+    task.dispose();
+  }
 });
 
 it("coalesces tray alerts, then clears samples on revocation and ignores a late tray reply", async () => {

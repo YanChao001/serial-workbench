@@ -15,10 +15,13 @@ const identity = {
   sessionEpoch: "1",
 };
 
-function transition(active: boolean) {
-  const frame = active ? 2 : 6;
+function transition(
+  active: boolean,
+  position = active ? 1 : 2,
+  frame = active ? 2 : 6,
+) {
   return {
-    position: active ? "1" : "2",
+    position: String(position),
     value: {
       active,
       field: "current",
@@ -154,18 +157,28 @@ test("keeps the continuous monitor reading alarms and recoveries off-page until 
   await expect(notice).toContainText("Recovered");
   await expect(notice).toContainText("6");
   await expect.poll(lastCursor).toBe("2");
+  // One poll can contain both edges. Keep the original history and show the final state.
+  const burst = [transition(true, 3, 8), transition(false, 4, 9)];
+  await page.evaluate((samples) => {
+    window.workbenchFixture.monitorSamples?.push(...samples);
+  }, burst);
+  await expect(notice).toContainText("Recovered · current 6 (Alarm 12)");
+  await expect.poll(lastCursor).toBe("4");
   await page.evaluate(() => {
     location.hash = "#/";
   });
   const reopened = await openPanel(page);
   const events = reopened.getByRole("listitem").filter({ hasText: "RX [" });
-  await expect(events).toHaveCount(2);
+  await expect(events).toHaveCount(4);
   await expect(events).toContainText([
+    "Recovered · current 6",
+    "Alarm · current 12",
     "Recovered · current 6",
     "Alarm · current 12",
   ]);
   await expect(events.last()).toContainText("RX [2, 4)");
-  await expect(events.first()).toContainText("RX [10, 12)");
+  await expect(events.nth(2)).toContainText("RX [10, 12)");
+  await expect(events.first()).toContainText("RX [16, 18)");
   await reopened.screenshot({
     path: info.outputPath("continuous-monitor.png"),
   });
