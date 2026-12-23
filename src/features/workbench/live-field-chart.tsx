@@ -10,7 +10,7 @@ import { parseHex } from "@serial-workbench/host-client";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Slider } from "@/components/ui/slider";
-import { ChartWindowInput, LiveFrameJump } from "./chart-window-input";
+import { ChartFrameJump, ChartWindowInput } from "./chart-window-input";
 import type { HostConnection } from "@/lib/host-client";
 import { nativeErrorCode } from "@/lib/native-error";
 import { getPlatform } from "@/lib/platform";
@@ -747,7 +747,7 @@ export function LiveFieldChart({
               </Button>
             )}
             {running && (
-              <LiveFrameJump
+              <ChartFrameJump
                 first={preview.oldest + 1}
                 last={preview.total}
                 onJump={jumpToFrame}

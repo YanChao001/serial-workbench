@@ -60,7 +60,9 @@ Windows 无头 Chromium 另验跨页淘汰、选区、微伏和中英切换。�
 
 在回放「浏览归档」，选定源和起始字节并扫描固定帧，填写字段定义后使用「绘制字段」。在「录制范围」选择帧数，从当前归档页向后读取，绘图区一次显示至多 4,096 个连续位置。游标显示该帧的原始记录序号和半开字节区间。每次最多请求 1,000,000 个固定位置且对应至多 64 MiB 的源字节范围，Worker 以每位置 25 字节的列缓冲保存数值、两端记录号和断点。归档读取代次、序号、内容权限和边界沿用回放权限。
 
-Windows x64 无头 Chromium 产品夹具用 86 个数据归档页送入 1,000,000 个位置。Worker 接合跨页固定帧，保留 999,999 个有效点和一个缺口，核对首段与末段的 64 位原始字节位置。撤权后图表及缓存收回。用 `pnpm test:ui e2e/browser/replay-range-chart.spec.ts e2e/browser/replay-layout.spec.ts --grep 'recording range|replay chart traces|indexed replay displays' --workers=1` 复跑。单测包含旧读取代次、迟到页的取消与配置边界。
+**按帧号定位（UX-02、VIZ-16）。** 在「录制范围」输入从 1 开始的帧号，按 Enter 或点「跳转」。焦点移到游标，方向键可跨页逐帧移动，Home 和 End 仍选当前页首末帧。只接受已扫描范围内的正整数，输入无效时保留当前帧。缺口占用帧号，不能跳过或借用相邻帧的读数。
+
+Windows x64 无头 Chromium 用 86 个归档页送入 1,000,000 个位置，保留 999,999 个有效点和一个缺口。核对第 4,096 与 4,097 帧往返、第 500,001 帧缺口、末帧的原始记录号和 64 位字节区间。跳转和翻页不增加归档读取，撤权后图表及缓存收回。用 `pnpm test:ui e2e/browser/replay-range-chart.spec.ts e2e/browser/replay-layout.spec.ts --workers=1` 复跑。单测包含旧读取代次、迟到页的取消与配置边界。
 
 Windows x64 真实 Host 与配对 Chromium 在百万行工具的 512 条预跑中追加了录制范围验收。先构建 `dist-web`，设置 `SWB_MILLION_ROWS_PILOT=512`、`SWB_REPLAY_RANGE_PILOT=1` 及新输出目录，再运行[百万行配对验收](./archive.md#大缓冲渲染与百万行基准disp-15perf-06)的 Host 命令。读取、解析和首次绘图耗时约 1.42 秒。核对最后一帧的原始记录 512、字节区间 `[5621, 5632)` 及数值。[交付 PR #260](https://github.com/YanChao001/serial-workbench/pull/260)
 

@@ -5,7 +5,7 @@ import { useI18n } from "@/providers/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-export function LiveFrameJump({
+export function ChartFrameJump({
   first,
   last,
   onJump,
@@ -32,7 +32,7 @@ export function LiveFrameJump({
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-1">
       <label className="flex min-w-0 items-center gap-2">
-        {t("workbench.fieldChart.liveFrameNumber")}
+        {t("workbench.fieldChart.frameNumber")}
         <Input
           ref={input}
           className="w-28 tabular-nums"
@@ -67,7 +67,7 @@ export function LiveFrameJump({
       </Button>
       {invalid && (
         <span id={hint} className="text-destructive tabular-nums">
-          {t("workbench.fieldChart.liveFrameRange", { first, last })}
+          {t("workbench.fieldChart.frameRange", { first, last })}
         </span>
       )}
     </div>

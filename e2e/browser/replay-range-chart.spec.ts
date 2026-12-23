@@ -217,6 +217,49 @@ test("recording range decodes a million paged frames and releases them on revoca
   await plotWindow.press("Enter");
   await expect(plotWindow).toHaveValue("1");
   await expect(plotWindow).toBeFocused();
+
+  const archiveReads = () =>
+    page.evaluate(
+      () =>
+        window.workbenchFixture.queryInputs.filter(
+          ({ actionId, params }) =>
+            actionId === "replay.read" && params.archive !== undefined,
+        ).length,
+    );
+  const reads = await archiveReads();
+  expect(reads).toBeGreaterThan(0);
+  const frame = range.getByRole("textbox", { name: "Frame number" });
+  const jump = range.getByRole("button", { name: "Jump", exact: true });
+  for (const invalid of ["0", "1.5", "1e4", String(count + 1)]) {
+    await frame.fill(invalid);
+    await expect(jump).toBeDisabled();
+    await frame.press("Enter");
+    await expect(cursor).toHaveValue("1");
+  }
+  await frame.fill("4096");
+  await frame.press("Enter");
+  await expect(frame).toHaveValue("");
+  await expect(cursor).toBeFocused();
+  await expectReading("Frame 4,096 · voltage · 4,095");
+  await page.keyboard.press("ArrowRight");
+  await expect(plotWindow).toHaveValue("2");
+  await expectReading("Frame 4,097 · voltage · 4,096");
+  await page.keyboard.press("ArrowLeft");
+  await expect(plotWindow).toHaveValue("1");
+  await expect(cursor).toBeFocused();
+  await expectReading("Frame 4,096 · voltage · 4,095");
+
+  await frame.fill(String(gapIndex + 1));
+  await frame.press("Enter");
+  await expectReading(/^Frame 500,001 · voltage · No plotted value/);
+  await frame.fill(String(count));
+  await jump.click();
+  await expect(cursor).toBeFocused();
+  await expectReading("Frame 1,000,000 · voltage · 16,959");
+  const lastRecord = range.getByText(
+    `Record ${total} · Bytes [${origin + BigInt(count * 2 - 2)}, ${origin + BigInt(count * 2)})`,
+  );
+  await expect(lastRecord).toBeVisible();
   await plotWindow.fill(String(Math.floor(gapIndex / 4096) + 1));
   await expect(range.getByRole("img").locator("polyline")).toHaveCount(2);
   await cursor.fill(String(gapIndex));
@@ -226,14 +269,23 @@ test("recording range decodes a million paged frames and releases them on revoca
   await expect(readout).toHaveAttribute("aria-live", "off");
   await expectReading("Frame 1,000,000 · voltage · 16,959");
   await expect(missing).toBeVisible();
-  await expect(
-    range.getByText(
-      `Record ${total} · Bytes [${origin + BigInt(count * 2 - 2)}, ${origin + BigInt(count * 2)})`,
-    ),
-  ).toBeVisible();
+  await expect(lastRecord).toBeVisible();
+  expect(await archiveReads()).toBe(reads);
   await range.screenshot({
     path: info.outputPath("million-recording-range.png"),
   });
+  await page.setViewportSize({ width: 420, height: 640 });
+  await frame.fill(String(count + 1));
+  await expect(frame).toHaveAccessibleDescription(
+    "Enter a frame from 1 to 1000000.",
+  );
+  expect(
+    await range.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await range.screenshot({
+    path: info.outputPath("million-recording-range-narrow.png"),
+  });
+  await page.setViewportSize({ width: 900, height: 660 });
 
   await page.evaluate(() =>
     window.workbenchFixture.deniedReplayReads.push("range-replay"),
