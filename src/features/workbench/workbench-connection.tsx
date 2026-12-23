@@ -312,6 +312,10 @@ export function WorkbenchConnection({
     if (disabled) onDeviceListOpenChange(false);
   }, [disabled, onDeviceListOpenChange]);
   const menuTrigger = useRef<HTMLButtonElement | null>(null);
+  // 慢连接完成时可能选中另一会话，旧菜单中的操作不能跟着换目标。
+  const [menuScope, setMenuScope] = useState<string>();
+  const menuOpen = menuScope === viewCommandScope;
+  if (menuScope !== undefined && !menuOpen) setMenuScope(undefined);
   const menuOpensDialog = useRef(false);
   const menuViewFocus = useRef<HTMLElement | null>(null);
   function closeFocusTarget(id: string) {
@@ -1051,13 +1055,19 @@ export function WorkbenchConnection({
         ))}
       </div>
       <div className="workbench-view-tabs">{viewTabs}</div>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
+      <DropdownMenu
+        open={menuOpen}
+        onOpenChange={(open) =>
+          setMenuScope(open ? viewCommandScope : undefined)
+        }
+      >
+        <DropdownMenuTrigger asChild onKeyDown={guardActionEnter}>
           <WorkbenchIconButton ref={menuTrigger} label={menuLabel}>
             <MoreHorizontal aria-hidden="true" />
           </WorkbenchIconButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent
+          onKeyDownCapture={guardActionEnter}
           align="end"
           onCloseAutoFocus={(event) => {
             // 工具窗负责进入与退出焦点，菜单的退出动画可能更晚结束。
@@ -1218,6 +1228,7 @@ export function WorkbenchConnection({
               key={id}
               disabled={!enabled}
               onSelect={() => {
+                if (!menuOpen) return;
                 menuViewFocus.current = closeFocusTarget(id);
                 run();
               }}

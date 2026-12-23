@@ -50,6 +50,8 @@
 
 **组字期间的快捷键（UX-02）。** [Linux 原生复验 `b88a80fa`](https://github.com/YanChao001/serial-workbench/actions/runs/51153096282) 已通过 IBus、Fcitx 拼音选词、取消和一次明确发送，Orca 的双语焦点、错误与返回提示也通过。后续查找表单的默认回车提交修复 `edaddd48` 用无头 Chromium 复验。用[工作台焦点用例](../../e2e/browser/workbench-command-search.spec.ts)分别在草稿和字节查找框开始组字。即使后续按键没有组字标记，F4、Shift+F6、Ctrl+Shift+F、F6 和 Esc 也不能切走编辑焦点或提前关闭查找。确认组字或切换输入框后再按，快捷键恢复。按住已绑定的面板键时拦住重复事件，避免浏览器接管或工作台重复切换。核对草稿不变且零发送。[ANSI 终端](./display.md#键盘映射term-04)另验开启键盘发送后的行为。
 
+**工作区菜单（UX-02、SESS-01）。** 在 A 打开两个视图，等待 B 连接时用键盘聚焦「关闭其他视图」。B 连上并切换后，旧菜单应关闭，焦点回到入口，三个视图均保留。重新打开菜单并明确执行后只保留 B，两个会话都保持连接。按住 Enter 移到菜单项、新建或关闭按钮时，视图数不变。用[工作区命令测试](../../e2e/browser/workbench-command-search.spec.ts)的 `workspace menu` 场景复验。
+
 **组字与交接（UX-02、UX-14）。** 在 `session-window.spec.ts` 模拟另一窗口接管会话。焦点到达标签后，带组字标记或键码 229 的方向键和 Delete 不应切换或关闭视图。正常长按方向键仍可切换。用 `plugin-transport.spec.ts` 的三种管道参数模拟选词，Enter 不打开，Esc 不关窗，Tab 移出再返回后可以明确提交一次。另验[原生拼音与发送草稿](./io.md#一键与热键发送io-08)和[全局热键](./io.md#桌面全局发送热键)。
 
 **Modbus 键盘防误发（UX-02）。** 用 [framing-tool.spec.ts](../../e2e/browser/framing-tool.spec.ts) 在受控会话中按住 Enter，按 Tab 切到读取、轮询、写入、主站超时与迟到窗口、发送或从站启动控件。重复键不能新增调用。松开再按，核对 FC16 仅写一次，仪表等独立 FC03 读回后更新。主站仅提交一次事务，TCP、RTU、ASCII 从站各启动一次并能停止。
