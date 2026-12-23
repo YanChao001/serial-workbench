@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Operation, Target } from "@serial-workbench/contracts";
 import { ContractValidationError } from "@serial-workbench/contracts";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { SuiteResponseFault } from "./suite-response-fault";
 import { Textarea } from "@/components/ui/textarea";
@@ -477,7 +478,7 @@ export function TestSuiteTool({
           if (file && selection) void importCsv(file, selection);
         }}
       />
-      <div className="flex flex-wrap gap-2">
+      <div onKeyDown={guardActionEnter} className="flex flex-wrap gap-2">
         <Button
           variant="outline"
           disabled={busy || fileBusy}

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { repeatEnterAfterTab } from "./keyboard";
 import type { DerivedSample } from "@serial-workbench/contracts";
 import { validateActionSpec } from "../../packages/contracts/src/generated/validators.mjs";
 import { builtinAutomation, referenceAutomation } from "./json-fixtures";
@@ -128,6 +129,13 @@ test("keeps the continuous monitor reading alarms and recoveries off-page until 
   await dialog
     .getByRole("checkbox", { name: en["workbench.alarm.tray"] })
     .check();
+  await repeatEnterAfterTab(
+    page,
+    dialog.getByRole("checkbox", { name: "Next byte starts a frame" }),
+    start,
+  );
+  await expect(start).toBeEnabled();
+  expect(await calls()).toHaveLength(0);
   await start.press("Enter");
   await expect.poll(lastCursor).toBe("0");
   const [call] = await calls();
