@@ -18,18 +18,8 @@ export const slider = () => $(chart + "//*[@role='slider']");
 // 在长对话框里先完成滚动，再让 WebDriver 单击。避免展开时点击落到相邻协议。
 async function clickChartControl(control) {
   await control.waitForDisplayed();
-  await control.waitForEnabled();
-  await browser.execute((node) => {
-    node.scrollIntoView({ block: "center", behavior: "instant" });
-  }, control);
-  await browser.waitUntil(() =>
-    browser.execute((node) => {
-      const { x, y, width, height } = node.getBoundingClientRect();
-      return node.contains(
-        document.elementFromPoint(x + width / 2, y + height / 2),
-      );
-    }, control),
-  );
+  await control.scrollIntoView({ block: "center" });
+  await control.waitForClickable();
   await control.click();
 }
 

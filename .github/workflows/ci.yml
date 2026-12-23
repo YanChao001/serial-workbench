@@ -1482,7 +1482,8 @@ jobs:
           $appId = (Get-Content -Raw src-tauri/tauri.e2e.conf.json | ConvertFrom-Json).identifier
           try {
             $notifier = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType=WindowsRuntime]::CreateToastNotifier($appId)
-            $env:SWB_E2E_TOAST_SETTING = $notifier.Setting.ToString()
+            $setting = $notifier.Setting
+            $env:SWB_E2E_TOAST_SETTING = if ($null -eq $setting) { 'unavailable' } else { $setting.ToString() }
           } catch {
             $cause = $_.Exception.GetBaseException()
             $env:SWB_E2E_TOAST_SETTING = 'unavailable-{0:X8}' -f $cause.HResult
