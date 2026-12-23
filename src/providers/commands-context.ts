@@ -11,7 +11,7 @@ export type CommandsContextValue = {
   paletteOpen: boolean;
   paletteReturnFocus?: { current: HTMLElement | null };
   shortcutHelp: boolean;
-  changeShortcut?: (id: string, binding: ShortcutBinding) => void;
+  changeShortcut?: (id: string, binding?: ShortcutBinding) => void;
   globalSend?: ReturnType<typeof useGlobalSendShortcut>;
   setPaletteOpen: (open: boolean) => void;
   aboutOpen: boolean;

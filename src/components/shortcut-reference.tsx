@@ -56,15 +56,18 @@ export default function ShortcutReference({
       (button.isConnected ? button : search).focus();
   }, [editing, globalSend?.pending]);
   const bindings = available.flatMap((command) =>
-    (command.shortcuts ?? []).map((shortcut) => ({
-      id: command.id,
-      label: command.label ?? t(command.labelKey),
-      key: formatShortcut(shortcut),
-      editable: !!command.defaultShortcut && !!changeShortcut,
-    })),
+    (command.shortcuts ?? (command.rebindable ? [undefined] : [])).map(
+      (shortcut) => ({
+        id: command.id,
+        label: command.label ?? t(command.labelKey),
+        key: shortcut ? formatShortcut(shortcut) : "",
+        editable: !!command.rebindable && !!changeShortcut,
+      }),
+    ),
   );
   const ownersByKey = new Map<string, Set<string>>();
   for (const binding of bindings) {
+    if (!binding.key) continue;
     const key = binding.key.toLowerCase();
     const owners = ownersByKey.get(key) ?? new Set<string>();
     owners.add(binding.id);
@@ -114,6 +117,7 @@ export default function ShortcutReference({
   const rows = [
     ...bindings.map((binding) => ({
       ...binding,
+      key: binding.key || t("commands.shortcutUnassigned"),
       note:
         (ownersByKey.get(binding.key.toLowerCase())?.size ?? 0) > 1
           ? t("commands.shortcutConflict")
@@ -200,7 +204,7 @@ export default function ShortcutReference({
           {t("commands.shortcutNavigation")}
         </p>
       </div>
-      {selected && defaultShortcut && changeShortcut && (
+      {selected?.rebindable && changeShortcut && (
         <ShortcutEditor
           key={selected.id}
           label={selected.label ?? t(selected.labelKey)}
@@ -208,6 +212,14 @@ export default function ShortcutReference({
           commands={available.filter((command) => command.id !== selected.id)}
           globalConflict={globalSend?.system ? undefined : globalSend?.binding}
           onCancel={finishEditing}
+          onDisable={
+            !defaultShortcut && selected.shortcuts?.length
+              ? () => {
+                  changeShortcut(selected.id);
+                  finishEditing();
+                }
+              : undefined
+          }
           onSave={(binding) => {
             changeShortcut(selected.id, binding);
             finishEditing();
@@ -333,7 +345,7 @@ function ShortcutEditor({
   globalConflict?: ShortcutBinding;
   onCancel: () => void;
   onSave: (binding: ShortcutBinding) => void | Promise<void>;
-  onDisable?: () => Promise<void>;
+  onDisable?: () => void | Promise<void>;
   system?: { trigger: string; open?: () => Promise<void> };
 }) {
   const { t } = useI18n();
@@ -358,7 +370,7 @@ function ShortcutEditor({
     names.push(t("commands.shortcutMenu"));
   if (
     draft &&
-    (globalSend || defaultShortcut?.allowInEditable) &&
+    (!defaultShortcut || defaultShortcut.allowInEditable) &&
     isEditingShortcut(draft)
   )
     names.push(
@@ -509,7 +521,11 @@ function ShortcutEditor({
             disabled={pending}
             onClick={() => void save(onDisable)}
           >
-            {t("commands.globalSendDisable")}
+            {t(
+              globalSend
+                ? "commands.globalSendDisable"
+                : "commands.shortcutRemove",
+            )}
           </Button>
         )}
         <Button size="sm" variant="ghost" disabled={pending} onClick={onCancel}>
