@@ -9,6 +9,7 @@ import * as cursor from "@/lib/host-stream-cursor";
 import * as notices from "@/lib/notifications";
 import * as tauri from "@/lib/tauri";
 import { operation } from "./test-fixtures";
+import { createRuleTaskObservations } from "./rule-task-observations";
 import { startThresholdTask, type ThresholdAccess } from "./threshold-task";
 import { bindHostConnection } from "@/lib/host-client";
 import { readThresholdPage, thresholdMonitorAction } from "./threshold-reader";
@@ -376,7 +377,23 @@ it("combines a transient alarm and recovery across both pages of one poll", asyn
   try {
     await vi.advanceTimersByTimeAsync(0);
     expect(task.snapshot().events.map((e) => e.position)).toEqual(["2", "1"]);
-    expect(f.tray).toHaveBeenCalledExactlyOnceWith("7 after 10.5");
+    expect(f.tray).toHaveBeenCalledExactlyOnceWith(
+      "7 after 10.5",
+      expect.any(String),
+    );
+    const observations = createRuleTaskObservations();
+    observations.monitors.set("source", task);
+    const id = f.tray.mock.calls[0]![1]!;
+    const match = observations.takeActivation(id);
+    expect(match).toMatchObject({
+      scope: "source",
+      operation: f.active,
+      monitorPosition: "1",
+    });
+    expect(match?.current()).toBe(true);
+    expect(observations.takeActivation(id)).toBeUndefined();
+    observations.monitors.delete("source");
+    expect(match?.current()).toBe(false);
     expect(f.toast).toHaveBeenCalledExactlyOnceWith(
       "success",
       "7 after 10.5",
@@ -402,8 +419,60 @@ it("resumes from the last confirmed cursor if the recovery page was interrupted"
     task.retry();
     await vi.advanceTimersByTimeAsync(0);
     expect(task.snapshot().events.map((e) => e.position)).toEqual(["2", "1"]);
-    expect(f.tray).toHaveBeenCalledExactlyOnceWith("7 after 10.5");
+    expect(f.tray).toHaveBeenCalledExactlyOnceWith(
+      "7 after 10.5",
+      expect.any(String),
+    );
     expect(f.invoke).toHaveBeenCalledOnce();
+  } finally {
+    task.dispose();
+  }
+});
+
+it("retires a clicked notification if its triggering event leaves the retained history", async () => {
+  vi.useFakeTimers();
+  const fullPage = (first: number) => ({
+    ...page(String(first + 31)),
+    samples: Array.from(
+      { length: 32 },
+      (_, i) => page(String(first + i)).samples[0]!,
+    ),
+  });
+  const f = monitorFixture(page(), fullPage(2), fullPage(34));
+  const task = f.start();
+  try {
+    await vi.advanceTimersByTimeAsync(0);
+    const match = task.takeActivation(f.tray.mock.calls[0]![1]!);
+    await vi.advanceTimersByTimeAsync(250);
+    expect(match?.current()).toBe(true);
+    await vi.advanceTimersByTimeAsync(250);
+    expect(task.snapshot().events).toHaveLength(64);
+    expect(task.snapshot().events.at(-1)?.position).toBe("2");
+    expect(match?.current()).toBe(false);
+    expect(f.tray).toHaveBeenCalledOnce();
+  } finally {
+    task.dispose();
+  }
+});
+
+it("rejects an early click if the native window did not submit the alert", async () => {
+  vi.useFakeTimers();
+  const f = monitorFixture(page());
+  let resolveTray!: (result: tauri.BackgroundAlertResult) => void;
+  f.tray.mockReturnValueOnce(
+    new Promise((resolve) => {
+      resolveTray = resolve;
+    }),
+  );
+  const task = f.start();
+  try {
+    await vi.advanceTimersByTimeAsync(0);
+    const match = task.takeActivation(f.tray.mock.calls[0]![1]!);
+    expect(match?.current()).toBe(true);
+    resolveTray("windowVisible");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(match?.current()).toBe(false);
+    expect(task.snapshot().events).toHaveLength(1);
   } finally {
     task.dispose();
   }
@@ -424,7 +493,9 @@ it("coalesces tray alerts, then clears samples on revocation and ignores a late 
   try {
     await vi.advanceTimersByTimeAsync(270);
     expect(task.snapshot().events.map((e) => e.position)).toEqual(["2", "1"]);
-    expect(f.tray).toHaveBeenCalledExactlyOnceWith("10.5");
+    expect(f.tray).toHaveBeenCalledExactlyOnceWith("10.5", expect.any(String));
+    const match = task.takeActivation(f.tray.mock.calls[0]![1]!);
+    expect(match?.current()).toBe(true);
     const [inputs, listener] = f.watchActions.mock.calls[0]!;
     listener([
       {
@@ -441,6 +512,7 @@ it("coalesces tray alerts, then clears samples on revocation and ignores a late 
       muted: true,
       trayResult: undefined,
     });
+    expect(match?.current()).toBe(false);
     expect(f.toast).toHaveBeenCalledTimes(2);
   } finally {
     task.dispose();

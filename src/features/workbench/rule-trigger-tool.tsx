@@ -41,7 +41,7 @@ import {
   selectRetainedRx,
   type ChartSourceReveal,
 } from "./stream-chart-selection";
-import { ThresholdPanel } from "./threshold-panel";
+import { MonitorStatus, ThresholdPanel } from "./threshold-panel";
 import type { ThresholdAccess } from "./threshold-task";
 import { ChartFieldRule } from "./chart-field-rule";
 import { inspectRuleDefinition, ruleDefinitionLimit } from "./rule-definition";
@@ -117,6 +117,7 @@ const reservedRuleActions = new Set<string>([
 
 export function RuleTriggerTool({
   revealedOperationId,
+  monitorPosition,
   sourceItems,
   onRevealSource,
   chart,
@@ -126,6 +127,7 @@ export function RuleTriggerTool({
   catalog,
 }: {
   revealedOperationId?: string;
+  monitorPosition?: string;
   sourceItems?: readonly StreamItem[];
   onRevealSource?: ChartSourceReveal;
   chart?: WorkspaceChartBinding;
@@ -147,7 +149,8 @@ export function RuleTriggerTool({
   const [stopQueued, setStopQueued] = useState(false);
   const admitted = useRef<string | undefined>(undefined);
   const [selected, setSelected] = useState<Operation | undefined>(() => {
-    if (!access || !revealedOperationId) return;
+    if (!access || !revealedOperationId || monitorPosition !== undefined)
+      return;
     const tasks = observations?.tasks(access, operations);
     return (
       tasks?.matches.get(revealedOperationId)?.operation ??
@@ -465,6 +468,28 @@ export function RuleTriggerTool({
     if (starting === "preparing" || starting === "submitting")
       statusRegion.current?.scrollIntoView({ block: "nearest" });
   }, [starting]);
+
+  if (monitorPosition !== undefined) {
+    const task = monitor && observations?.monitors.get(monitor.scope);
+    if (
+      !task ||
+      !revealedOperationId ||
+      task.snapshot().operationId !== revealedOperationId
+    )
+      return <p role="status">{t("ruleTrigger.returnExpired")}</p>;
+    return (
+      <section className="grid min-w-0 gap-2 text-sm wrap-anywhere">
+        <h3 className="font-medium">
+          {t("monitor.title")} ·{" "}
+          {t("repeatSend.destination", {
+            port: monitor.port,
+            epoch: monitor.target.sessionEpoch ?? "",
+          })}
+        </h3>
+        <MonitorStatus task={task} position={monitorPosition} />
+      </section>
+    );
+  }
 
   if (revealedOperationId && !watched)
     return <p role="status">{t("ruleTrigger.returnExpired")}</p>;

@@ -1,4 +1,4 @@
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { WorkspaceChartBinding } from "@serial-workbench/contracts";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -122,17 +122,27 @@ function MonitorForm({
   );
 }
 
-function MonitorStatus({
+export function MonitorStatus({
   task,
   reset,
+  position,
 }: {
   task: ThresholdTask;
-  reset: () => void;
+  reset?: () => void;
+  position?: string;
 }) {
   const { t } = useI18n();
   const state = useSyncExternalStore(task.subscribe, task.snapshot);
   const { rule } = task;
   const { phase, events } = state;
+  useEffect(() => {
+    if (position !== undefined) task.dismissNotice();
+  }, [task, position]);
+  if (
+    position !== undefined &&
+    !events.some((event) => event.active && event.position === position)
+  )
+    return <p role="status">{t("ruleTrigger.returnExpired")}</p>;
   const active = [
     "checking",
     "submitting",
@@ -185,11 +195,11 @@ function MonitorStatus({
               </Button>
             )}
           </>
-        ) : (
+        ) : reset ? (
           <Button size="sm" variant="outline" onClick={reset}>
             {t("monitor.reset")}
           </Button>
-        )}
+        ) : null}
       </div>
       {state.gap && (
         <p role="alert">
@@ -201,10 +211,17 @@ function MonitorStatus({
           <p className="text-muted-foreground">{t("monitor.events")}</p>
           <ol
             aria-label={t("workbench.alarm.events")}
-            className="max-h-48 divide-y overflow-auto tabular-nums"
+            className="max-h-48 scroll-py-1 divide-y overflow-auto py-1 tabular-nums"
           >
             {events.map((event) => (
-              <li key={event.position} className="grid gap-0.5 py-1">
+              <li
+                key={event.position}
+                tabIndex={event.position === position ? -1 : undefined}
+                data-workbench-initial-focus={
+                  event.position === position ? "" : undefined
+                }
+                className="grid gap-0.5 rounded-sm px-1.5 py-1 focus:outline-2 focus:-outline-offset-2 focus:outline-ring"
+              >
                 <span
                   className={
                     event.active

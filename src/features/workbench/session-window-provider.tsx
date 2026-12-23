@@ -135,7 +135,7 @@ export function SessionWindowProvider({
         request,
         finish,
         rule: {
-          operationId: rule.operationId,
+          ...rule,
           // 挂载工作台或切到目标标签时仍可能收到新的用户操作。
           current: (owner) =>
             ruleNavigation.current === id && rule.current(owner),
@@ -174,7 +174,7 @@ export function SessionWindowProvider({
     ruleNavigation.current = id;
     restoring.current = {
       request,
-      rule: { operationId, current },
+      rule: { operationId, monitorPosition: match.monitorPosition, current },
       from: visit || sessionWindowBlocked() ? undefined : key,
     };
     void showRuleAlertWindow().then(

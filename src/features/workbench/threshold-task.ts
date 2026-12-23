@@ -128,6 +128,8 @@ export function startThresholdTask(
     for (const listener of listeners) listener();
   }
   let tone: ReturnType<typeof createAlarmTone> | undefined;
+  // 标识随报警记录淘汰。点击可以早于系统回执，消费后保留有效性供窗口恢复时复核。
+  const activations = new WeakMap<ThresholdEvent, string | null>();
   let latestNotice = 0;
   let operation: Operation | undefined;
   let after = "0";
@@ -163,10 +165,15 @@ export function startThresholdTask(
       snapshot.trayResult === "requesting"
     )
       return;
+    const id = crypto.randomUUID();
+    activations.set(raised, id);
     update({ trayResult: "requesting" });
-    void presentBackgroundRuleAlert(message).then(
-      (trayResult) => !revoked && update({ trayResult }),
-      () => !revoked && update({ trayResult: "unavailable" }),
+    const settle = (trayResult: BackgroundAlertResult | "unavailable") => {
+      if (trayResult !== "submitted") activations.delete(raised);
+      if (!revoked) update({ trayResult });
+    };
+    void presentBackgroundRuleAlert(message, id).then(settle, () =>
+      settle("unavailable"),
     );
   }
   function dispose() {
@@ -372,6 +379,23 @@ export function startThresholdTask(
   void start();
   return {
     rule: options.rule,
+    dismissNotice: () => dismissNotification(toastId),
+    takeActivation(id: string) {
+      if (!operation || signal.aborted) return;
+      const event = snapshot.events.find(
+        (item) => activations.get(item) === id,
+      );
+      if (!event) return;
+      activations.set(event, null);
+      return {
+        operation,
+        monitorPosition: event.position,
+        current: () =>
+          !signal.aborted &&
+          activations.has(event) &&
+          snapshot.events.includes(event),
+      };
+    },
     stopping: () => stopRequested,
     alerts: options.sound || options.tray,
     current: (client: HostConnection, sessions: SessionSnapshot[]) =>

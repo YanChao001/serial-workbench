@@ -342,7 +342,11 @@ const workbenchDialogSizes: Partial<
   offlineFixture: "large",
   liveComparison: "comparison",
 };
-type RevealedOperation = { id: string; draftTarget?: Target };
+type RevealedOperation = {
+  id: string;
+  draftTarget?: Target;
+  monitorPosition?: string;
+};
 type ActivityLocation = Pick<
   ActivitySummary,
   "operationId" | "target" | "revealTarget" | "actionId"
@@ -422,6 +426,7 @@ export type WorkbenchToolContext = {
     forget: (id: string) => void;
   };
   revealedOperationId?: string;
+  monitorPosition?: string;
   onConfigurationChange: (value: SerialConfiguration) => void;
   writeWaitMode: WriteWaitMode;
   draftBytes?: Uint8Array;
@@ -1970,9 +1975,9 @@ export function WorkspaceLayout({
     showObservedSession,
     draftsReady,
     Boolean(dialog || opening || editing),
-    (trigger, id) => {
+    (trigger, { operationId, monitorPosition }) => {
       setFollowing(false);
-      showDialog("ruleTrigger", trigger, { id });
+      showDialog("ruleTrigger", trigger, { id: operationId, monitorPosition });
     },
   );
   const revealActivity = useCallback(
@@ -4989,6 +4994,7 @@ export function WorkspaceLayout({
                     : session,
                 beforeReplace,
                 snapshotWorkspace,
+                monitorPosition: revealedOperation?.monitorPosition,
                 revealedOperationId:
                   !revealedOperation?.draftTarget ||
                   (!session?.readOnly &&
