@@ -84,6 +84,65 @@ private func clickItem(_ item: AXUIElement, frame: CGRect,
     print(hitPid)
 }
 
+@MainActor
+private func observePluginWindows(_ app: AXUIElement, target: NSRunningApplication) {
+    // Keep AX references for this run. Titles, window order and bounds cannot identify overlapping views.
+    var known: [AXUIElement] = []
+    func id(_ window: AXUIElement) -> String {
+        if let index = known.firstIndex(where: { CFEqual($0, window) }) {
+            return String(index + 1)
+        }
+        known.append(window)
+        return String(known.count)
+    }
+
+    func focusedWindow() -> AXUIElement {
+        guard !target.isTerminated,
+              NSWorkspace.shared.frontmostApplication?.processIdentifier == target.processIdentifier,
+              let window = relatedElement(app, "AXFocusedWindow") else {
+            fail("The workbench lost foreground focus")
+        }
+        return window
+    }
+
+    while let request = readLine() {
+        let fields = request.split(separator: " ", maxSplits: 1)
+        guard fields.count == 2, let count = Int(fields[0]), (1...2).contains(count) else {
+            fail("Expected a plugin count and title")
+        }
+        let title = String(fields[1])
+        let owner = focusedWindow()
+        let deadline = ProcessInfo.processInfo.systemUptime + 7
+        while true {
+            let windows = elements(app, "AXWindows").filter {
+                role($0) == "AXWindow" && attribute($0, "AXMinimized") as? Bool == false
+            }
+            let plugins = windows.filter { attribute($0, "AXTitle") as? String == title }
+            guard CFEqual(owner, focusedWindow()), !plugins.contains(where: { CFEqual(owner, $0) }) else {
+                fail("Focus moved during the plugin title update")
+            }
+            // Two workbenches are open. Neither plugin may replace or take focus from its owner.
+            if windows.count == count + 2, plugins.count == count,
+               windows.contains(where: { CFEqual(owner, $0) }) {
+                let ids = plugins.map(id).sorted()
+                guard Set(ids).count == count else { fail("Duplicate plugin window identity") }
+                let receipt: [String: Any] = ["owner": id(owner), "windows": ids,
+                                              "title": title, "accessible": plugins.count]
+                guard var bytes = try? JSONSerialization.data(withJSONObject: receipt) else {
+                    fail("Cannot encode the plugin window receipt")
+                }
+                bytes.append(0x0A)
+                FileHandle.standardOutput.write(bytes)
+                break
+            }
+            guard ProcessInfo.processInfo.systemUptime < deadline else {
+                fail("Expected \(count) plugin windows titled \(title), matched \(plugins.count) of \(windows.count)")
+            }
+            Thread.sleep(forTimeInterval: 0.08)
+        }
+    }
+}
+
 @main
 struct WorkbenchFocus {
     @MainActor
@@ -91,7 +150,7 @@ struct WorkbenchFocus {
         let env = ProcessInfo.processInfo.environment
         let args = CommandLine.arguments
         guard env["RUNNER_ENVIRONMENT"] == "github-hosted", env["GITHUB_ACTIONS"] == "true",
-              env["STARTER_E2E_PHASE"] == "macos-restore", env["STARTER_E2E_VIRTUAL_ONLY"] == "1",
+              env["STARTER_E2E_VIRTUAL_ONLY"] == "1",
               args.count >= 2, let pid = pid_t(env["STARTER_E2E_APP_PID"] ?? ""), pid > 0,
               let binary = env["STARTER_E2E_BINARY"],
               let target = NSRunningApplication(processIdentifier: pid),
@@ -99,11 +158,17 @@ struct WorkbenchFocus {
               executable.resolvingSymlinksInPath() == URL(fileURLWithPath: binary).resolvingSymlinksInPath()
         else { fail("Expected the isolated virtual workbench") }
 
-        guard AXIsProcessTrusted(), CGPreflightPostEventAccess(), !IsSecureEventInputEnabled() else {
-            fail("This CI session cannot inspect accessibility and post keyboard events")
-        }
+        guard AXIsProcessTrusted() else { fail("This CI session cannot inspect accessibility") }
         let app = AXUIElementCreateApplication(pid)
         _ = AXUIElementSetMessagingTimeout(app, 1.0)
+        if env["STARTER_E2E_PHASE"] == "plugin-windows", args.count == 2, args[1] == "PluginWindows" {
+            observePluginWindows(app, target: target)
+            return
+        }
+        guard env["STARTER_E2E_PHASE"] == "macos-restore",
+              CGPreflightPostEventAccess(), !IsSecureEventInputEnabled() else {
+            fail("Expected the isolated restore phase with input access")
+        }
         if args[1] == "MenuBar", args.count == 2 {
             clickStatusItem(app, target: target)
             return

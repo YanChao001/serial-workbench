@@ -730,6 +730,8 @@ try {
       env.STARTER_E2E_DISPLAYS_DIR = phaseArtifacts;
     if (["atspi-focus", "fcitx", "wayland-pinyin"].includes(phase))
       env.STARTER_E2E_ATSPI_DIR = phaseArtifacts;
+    if (phase === "plugin-windows")
+      env.STARTER_E2E_TERMINAL_DIR = phaseArtifacts;
     if (automated) {
       env.STARTER_E2E_TERMINAL_DIR = artifacts;
       env.STARTER_E2E_TERMINAL_CLI = suiteCli;

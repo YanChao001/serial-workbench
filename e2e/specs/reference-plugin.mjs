@@ -60,6 +60,12 @@ export const button = (text) => byText("button", text);
 export const dialogButton = (text) =>
   byText("button", text, "//*[@role='dialog']");
 
+export async function revealPlugin(view) {
+  // A fully occluded WKWebView suspends pulls until visibilitychange.
+  if (process.platform === "darwin")
+    await nativeValue("plugin:window|set_focus", { label: view });
+}
+
 export async function closePluginDetails() {
   if (
     !(await browser.execute(() =>

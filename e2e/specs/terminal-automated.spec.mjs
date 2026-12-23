@@ -32,6 +32,7 @@ import {
   dialogButton,
   installPlugin,
   selectWindowsFile,
+  revealPlugin,
   sendHex,
   showPluginDetails,
   trustAndEnablePlugin,
@@ -281,14 +282,8 @@ async function setTheme(dark) {
   }
 }
 
-async function revealTerminal(view) {
-  // A fully occluded WKWebView suspends pulls until visibilitychange.
-  if (process.platform === "darwin")
-    await nativeValue("plugin:window|set_focus", { label: view });
-}
-
 async function expectAcknowledgedRx(view, ...writes) {
-  await revealTerminal(view);
+  await revealPlugin(view);
   const expected = Buffer.concat(
     writes.map((write) => Buffer.from(write, "hex")),
   );
@@ -521,7 +516,7 @@ describe("Signed terminal on the real desktop", () => {
     await click(dialogButton("Remove plugin trust"));
     await button("Trust this plugin").waitForDisplayed();
     await button("Open plugin").waitForDisplayed({ reverse: true });
-    await revealTerminal(second);
+    await revealPlugin(second);
     await waitEvent(
       (entry) => entry.view === second && entry.event === "withdrawn",
       "The Host did not withdraw access to the old view",

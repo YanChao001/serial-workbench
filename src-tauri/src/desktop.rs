@@ -689,6 +689,8 @@ pub fn install_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
             ) {
                 #[cfg(all(target_os = "macos", feature = "e2e"))]
                 eprintln!("macOS main-tray left up");
+                #[cfg(all(windows, feature = "e2e"))]
+                eprintln!("Windows main-tray left up");
                 request_show_main(tray.app_handle());
             }
         });

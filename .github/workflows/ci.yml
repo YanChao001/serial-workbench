@@ -1286,6 +1286,7 @@ jobs:
           cache-on-failure: true
 
       - name: 构建仅使用虚拟设备的桌面应用
+        id: virtual_build
         run: pnpm e2e:build --virtual-only
       - name: 验证空系统端口目录和主窗口恢复
         if: runner.os == 'Windows' || runner.os == 'macOS'
@@ -1334,7 +1335,7 @@ jobs:
             verifyWindowsFocus(require(dir + "windows-focus.json"), process.env.GITHUB_SHA,
               require(dir + "tray-restore.json").relaunch);
           '
-      - name: 核对 Linux 虚拟桌面的 Orca 朗读、通知恢复和拼音输入
+      - name: 核对 Linux 虚拟桌面的双窗口插件、Orca 朗读、通知恢复和拼音输入
         if: runner.os == 'Linux'
         env:
           SWB_E2E_ATSPI: "1"
@@ -1346,6 +1347,11 @@ jobs:
         run: |
           # 各独立桌面都要生成诊断，任意一项失败则本次预检失败。
           status=0
+          dbus-run-session -- xvfb-run -a sh -c '
+            openbox >"$RUNNER_TEMP/openbox-plugin.log" 2>&1 &
+            export SWB_E2E_PLUGIN_WINDOWS=1
+            exec pnpm test:e2e --interactive --skip-build --virtual-only
+          ' || status=$?
           dbus-run-session -- bash e2e/linux-displays.sh || status=$?
           dbus-run-session -- xvfb-run -a -s '-screen 0 1480x1040x24' bash e2e/linux-wayland-pinyin.sh || status=$?
           dbus-run-session -- xvfb-run -a sh -c '
@@ -1407,6 +1413,11 @@ jobs:
             assert.ok(Array.isArray(positions) && positions.length === 3 &&
               positions[2].panel.x > positions[1].panel.x + 20, "Missing Fcitx candidate movement");
           '
+      - name: 核对主次工作台的原生插件标题、焦点与持续收数
+        if: ${{ !cancelled() && steps.virtual_build.outcome == 'success' && (runner.os == 'Windows' || runner.os == 'macOS') }}
+        env:
+          SWB_E2E_PLUGIN_WINDOWS: "1"
+        run: pnpm test:e2e --interactive --skip-build --virtual-only
       - name: 保留同一候选的构建收据、截图和日志
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

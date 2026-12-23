@@ -117,6 +117,19 @@ internal static class TerminalPickerWindow
             }
 
             uint pid;
+            if (args.Length == 4 && args[1] == "PluginWindows")
+            {
+                int count;
+                if (Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") != "github-hosted" ||
+                    Environment.GetEnvironmentVariable("STARTER_E2E_PHASE") != "plugin-windows" ||
+                    Environment.GetEnvironmentVariable("STARTER_E2E_VIRTUAL_ONLY") != "1" ||
+                    Environment.GetEnvironmentVariable("STARTER_E2E_APP_PID") != args[0] ||
+                    !uint.TryParse(args[0], out pid) || pid == 0 ||
+                    String.IsNullOrWhiteSpace(args[2]) || !int.TryParse(args[3], out count) || count <= 0)
+                    throw new ArgumentException("Expected the virtual workbench PID, plugin title and window count.");
+                ReadPluginWindows(pid, args[2], count);
+                return 0;
+            }
             if (args.Length == 2 && (args[1] == "AnsiUp" || args[1] == "AnsiSequence"))
             {
                 if (Environment.GetEnvironmentVariable("STARTER_E2E_PHASE") != "fresh" ||
@@ -347,8 +360,13 @@ internal static class TerminalPickerWindow
         if (!button.Current.IsEnabled || !button.TryGetClickablePoint(out point))
             throw new InvalidOperationException("The tray button is not clickable.");
         Cursor.Position = new Point((int)point.X, (int)point.Y);
-        if (!button.Equals(AutomationElement.FromPoint(point)))
-            throw new InvalidOperationException("The tray button is obscured.");
+        // Explorer may still be laying out notification icons after the window hides.
+        // Confirm the pointer is actually over the same button before the single click.
+        Thread.Sleep(120);
+        var actual = Cursor.Position;
+        if (actual.X != (int)point.X || actual.Y != (int)point.Y ||
+            !button.Equals(AutomationElement.FromPoint(new System.Windows.Point(actual.X, actual.Y))))
+            throw new InvalidOperationException("The tray button moved or is obscured.");
         var clicks = new[] {
             new Input { Data = new InputData { Mouse = new MouseInput { Flags = 2 } } },
             new Input { Data = new InputData { Mouse = new MouseInput { Flags = 4 } } },
@@ -456,6 +474,56 @@ internal static class TerminalPickerWindow
             Thread.Sleep(80);
         } while (timer.Elapsed.TotalSeconds < 5);
         throw new InvalidOperationException("Expected UI Automation focus on " + expected + ". " + reason);
+    }
+
+    private static void ReadPluginWindows(uint pid, string title, int count)
+    {
+        var foreground = GetForegroundWindow();
+        if (!BelongsTo(foreground, pid) || !IsWindowVisible(foreground) || !IsWindowEnabled(foreground))
+            throw new InvalidOperationException("The workbench is not in the foreground.");
+
+        var timer = Stopwatch.StartNew();
+        var windows = new List<string>();
+        int accessible;
+        do
+        {
+            windows.Clear();
+            accessible = 0;
+            // A null parent enumerates top-level windows, excluding embedded WebView2 controls.
+            var matches = new List<IntPtr>();
+            EnumChildWindows(IntPtr.Zero, (handle, extra) => {
+                if (BelongsTo(handle, pid) && IsWindowVisible(handle) && WindowCaption(handle) == title)
+                    matches.Add(handle);
+                return true;
+            }, IntPtr.Zero);
+            if (matches.Contains(foreground) || GetForegroundWindow() != foreground)
+                throw new InvalidOperationException("The plugin title update changed foreground focus.");
+            foreach (var handle in matches)
+            {
+                windows.Add(handle.ToInt64().ToString());
+                try
+                {
+                    var info = AutomationElement.FromHandle(handle).Current;
+                    if (!info.IsOffscreen && info.Name == title) accessible++;
+                }
+                catch (ElementNotAvailableException)
+                {
+                    // The window closed during the snapshot. Enumerate the remaining windows again.
+                }
+            }
+            if (GetForegroundWindow() != foreground || !BelongsTo(foreground, pid))
+                throw new InvalidOperationException("The workbench lost foreground focus.");
+            if (windows.Count == count && accessible == count)
+            {
+                windows.Sort(StringComparer.Ordinal);
+                WriteReceipt(new { owner = foreground.ToInt64().ToString(), windows, title, accessible });
+                return;
+            }
+            Thread.Sleep(80);
+        } while (timer.Elapsed.TotalSeconds < 8);
+        throw new InvalidOperationException(String.Format(
+            "Expected {0} windows titled {1}, observed {2} captions and {3} accessible names.",
+            count, title, windows.Count, accessible));
     }
 
     private static void DriveZoom(uint pid, IntPtr window, string[] args)

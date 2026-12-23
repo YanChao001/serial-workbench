@@ -148,7 +148,9 @@ fn trace_terminal_view(
                 "e2e_terminal view={label} event={event} position={position} rx_bytes={rx_bytes} digest={digest}"
             );
         }
-        Ok("chart-automated") => log::info!("e2e_chart_window view={label} event={event}"),
+        Ok("chart-automated" | "plugin-windows") => {
+            log::info!("e2e_chart_window view={label} event={event}")
+        }
         _ => {}
     }
 }
@@ -377,10 +379,13 @@ pub(crate) fn refresh_locales(app: &tauri::AppHandle) -> tauri::Result<()> {
 fn update_shell_locale(view: &NativeView, locale: &'static str) -> wry::Result<()> {
     let script = format!("globalThis.swbViewSetLocale('{locale}');");
     #[cfg(feature = "e2e")]
-    if std::env::var("STARTER_E2E_PHASE").as_deref() == Ok("terminal-automated") {
+    if matches!(
+        std::env::var("STARTER_E2E_PHASE").as_deref(),
+        Ok("terminal-automated" | "plugin-windows")
+    ) {
         let label = view.window.label().to_owned();
         return view.renderer.evaluate_script_with_callback(
-            &format!("{script} document.documentElement.lang;"),
+            &format!("{script} document.title === document.querySelector('iframe')?.title && document.title === document.body.dataset.{} && document.documentElement.lang;", if locale == "zh-CN" { "titleZh" } else { "titleEn" }),
             move |result| {
                 if serde_json::from_str::<String>(&result).as_deref().ok() == Some(locale) {
                     log::info!("e2e_node_view_locale view={label} locale={locale}");

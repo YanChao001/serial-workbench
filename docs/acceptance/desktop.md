@@ -116,7 +116,7 @@
 
 **Linux 通知服务。** [候选 `5993ac8e`](https://github.com/YanChao001/serial-workbench/actions/runs/51015334976) 已通过 Linux x64 [`rule-sqlite` 专项](../testing.md#持续集成)。复验查 `artifacts/runtime-preflight/rule-sqlite/linux-notification.log`。用私有 D-Bus 会话和无窗口测试运行时调用[桌面通知构造与点击解析](../../src-tauri/src/desktop.rs)。[受控通知服务](../../src-tauri/src/desktop/linux_notification.rs)应收到三条同文案通知，均带默认动作和 `message-new-instant` 音效名。按相反顺序点击两条规则通知，应返回对应窗口、实例和请求 ID。未知编号、关闭后的点击和无规则标识的提醒不得定位任务。此项不检查实际显示、发声或窗口恢复。
 
-**Windows 原生窗口。** [候选 `0d7cdf35`](https://github.com/YanChao001/serial-workbench/actions/runs/51172488490) 在托管桌面用 Virtual Echo 保留一份未发送草稿。启用后台运行，两次关窗隐藏，分别通过再次启动应用和点击通知区域的测试版图标唤回主窗口。[测试助手](../../e2e/windows-terminal-picker.cs)按测试版产品名定位图标并确认点击位置。[工作台用例](../../e2e/specs/workbench.mjs)核对原进程和前台窗口句柄、页面焦点、唯一窗口、原标签、会话 ID 和代次、草稿，以及零发送意图和写入。
+**Windows 原生窗口。** [候选 `1c942b13`](https://github.com/YanChao001/serial-workbench/actions/runs/51233814188) 在托管桌面用 Virtual Echo 保留一份未发送草稿。启用后台运行，两次关窗隐藏，分别通过再次启动应用和点击通知区域的测试版图标唤回主窗口。[测试助手](../../e2e/windows-terminal-picker.cs)按测试版产品名定位图标，在鼠标移入后复核实际命中位置。单击一次，核对 `native.log` 新增 `Windows main-tray left up`。[工作台用例](../../e2e/specs/workbench.mjs)核对原进程和前台窗口句柄、页面焦点、唯一窗口、原标签、会话 ID 和代次、草稿，以及零发送意图和写入。
 
 复验查 `windows-virtual-desktop` 的 `fresh/tray-restore.json`。本次图标直接可见。折叠区、菜单移回主屏、通知横幅及点击跳转另验。
 
@@ -190,11 +190,19 @@ Windows 上使用 `main@1dbb7d1b` 的同源 Host 和工作台、固定 Node 26.1
 
 在[启动器测试](../../src/features/plugins/plugin-view-launcher.test.tsx)中暂缓首次采样，切到中文后放行，模拟原生入口应收到中文和原操作 ID，采样只提交一次。用单会话打开图表，加入第二个会话并改变列表顺序，关闭后检查原会话及代次仍选中，打开按钮可聚焦。撤权和换代仍须清除失效视图。
 
-[桌面单元测试](../../src-tauri/src/node_view.rs)分别模拟壳加载延迟、标题更新失败和壳更新失败，核对重试只补未同步的一侧。原生联验时在主次窗口同时打开插件，加载期间和加载后各切换一次语言，核对系统标题栏、读屏名称、当前焦点和后续收数。下列历史作业只验证壳语言和收数。
+[桌面单元测试](../../src-tauri/src/node_view.rs)覆盖标题与壳语言分别失败，只重试未同步的一侧。原生联验使用[双窗口用例](../../e2e/specs/plugin-windows.spec.mjs)和已有签名的内置电压图表。主次窗口共用一个指向 `127.0.0.1` 受控对端的 TCP 会话。图表连续 5 秒无输入会停止，联验期间由对端每秒供数，保留实际序列。
+
+1. 主窗口打开英文图表，核对首个样本 `1.25` 和首批确认。次窗口打开同一插件，仅暂缓第二个视图的壳脚本。主窗口切到中文，两个系统标题和无障碍名称都应为「电压图表」，语言选择器保留焦点。
+2. 放行后核对第二个壳和 iframe 的名称及首个样本。次窗口切回英文，两个图表窗口身份不变，标题恢复为 `Voltage Chart`，焦点留在次窗口的语言选择器。
+3. 对端以 `-2` 结束供数。两个视图应在各自原采样任务中按序确认全部样本，对端收到的应用写入为零。从次窗口关闭第二个视图，核对留下的是第一个窗口，再由主窗口关闭。
+
+候选 `3426e1f7` 四目标均通过。两视图各自确认的样本数为 [Windows 9 个](https://github.com/YanChao001/serial-workbench/actions/runs/51237576020)、[Linux 11 个](https://github.com/YanChao001/serial-workbench/actions/runs/51237554646)、[Apple Silicon 13 个](https://github.com/YanChao001/serial-workbench/actions/runs/51237529522/job/158276628802)、[Intel Mac 17 个](https://github.com/YanChao001/serial-workbench/actions/runs/51237529522/job/158265992216)。数量随操作用时变化，按同次供数序列逐项比对，应用写入为零。
+
+系统名称由 Windows UI Automation、Linux AT-SPI 和 macOS 辅助功能接口读取。macOS 遮住图表时会暂停拉取，先核对语言选择器焦点，再依次显示原视图并检查补收。实听和插件内部文案另验。下列终端历史作业仅验证壳语言和收数。
 
 [四目标候选 `b7f50a74`](https://github.com/YanChao001/serial-workbench/actions/runs/49662939135) 的 Windows、Ubuntu 和两种 Mac 原生作业均通过。终端场景在已打开的 Wry 视图中往返切换中英文，核对主窗口保存的设置、壳语言和后续字节。
 
-加载期间切换语言用 `--terminal-automated` 的首次打开场景。仅在测试构建暂缓壳脚本，按视图 ID 等到 `e2e_terminal_shell_waiting`。主窗保存中文后放行，核对同一视图的 `e2e_node_view_locale` 先为 `zh-CN`，切回英文后为 `en`，再核对原始字节摘要与关窗释放。超时或关窗应中止等待。[Ubuntu 原生作业 `0dddb7a5`](https://github.com/YanChao001/serial-workbench/actions/runs/49681702313/job/153032470006) 已通过，首个视图等待加载后依次确认中文、英文，收到 21 字节并关闭。Windows 和两种 Mac 的加载时序随下轮原生回归核对。
+加载期间切换语言用 `--terminal-automated` 的首次打开场景。仅在测试构建暂缓壳脚本，按视图 ID 等到 `e2e_terminal_shell_waiting`。主窗保存中文后放行，核对同一视图的 `e2e_node_view_locale` 先为 `zh-CN`，切回英文后为 `en`，再核对原始字节摘要与关窗释放。超时或关窗应中止等待。[Ubuntu 原生作业 `0dddb7a5`](https://github.com/YanChao001/serial-workbench/actions/runs/49681702313/job/153032470006) 已通过，首个视图等待加载后依次确认中文、英文，收到 21 字节并关闭。终端首次加载时序在 Windows 和两种 Mac 上仍需单独复验。
 
 [编码与语言切换](../../e2e/browser/text-encoding.spec.ts)在已连接的受控会话中从英文切到中文，核对 GBK 分片 `C4 E3 BA C3` 显示为「你好」，UTF-8 草稿不变。切换本身无发送，点击发送只得到一次 `E4 BD A0 E5 A5 BD`。词典完整性与插值参数由 `src/i18n/registry.test.ts` 核对。
 

@@ -699,8 +699,17 @@ async function checkWindowsTrayRestore() {
       }),
     );
     receipt.tray = await restore(async () => {
+      const trace = () => readFileSync(join(directory, "native.log"), "utf8");
+      const offset = trace().length;
       receipt.icon = await drive("TrayClick");
       assert.ok(receipt.icon.name);
+      await browser.waitUntil(
+        () => trace().slice(offset).includes("Windows main-tray left up"),
+        {
+          timeoutMsg:
+            "Explorer did not deliver the tray click to the workbench",
+        },
+      );
     });
   } finally {
     writeFileSync(

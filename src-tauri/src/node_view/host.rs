@@ -360,7 +360,10 @@ impl ViewStream {
                 })
             }
             Self::Derived(reader)
-                if std::env::var("STARTER_E2E_PHASE").as_deref() == Ok("chart-automated") =>
+                if matches!(
+                    std::env::var("STARTER_E2E_PHASE").as_deref(),
+                    Ok("chart-automated" | "plugin-windows")
+                ) =>
             {
                 reader.e2e_trace = Some(DerivedTrace {
                     label,
