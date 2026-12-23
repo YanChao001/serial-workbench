@@ -340,8 +340,7 @@ it("keeps a newer edit registered when the previous draft finishes saving during
   async function save() {
     const snapshot = drafts.snapshot();
     saved.push(snapshot.first!);
-    await pending;
-    drafts.setSaved(snapshot);
+    await drafts.trackSave(snapshot, pending);
   }
   function Leave() {
     const leave = useRequestLeave();

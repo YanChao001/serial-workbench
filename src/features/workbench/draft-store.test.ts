@@ -19,7 +19,7 @@ it("keeps synchronous per-view drafts and tracks exact saved content without ser
   expect(store.get("constructor")).toBe("");
 });
 
-it("rechecks other views on undo and distinguishes an absent draft from an empty one", () => {
+it("rechecks other views on undo and distinguishes an absent draft from an empty one", async () => {
   const store = createDraftStore({ first: "A", second: "B" });
   store.change("first", "edited");
   store.change("second", "edited");
@@ -29,18 +29,18 @@ it("rechecks other views on undo and distinguishes an absent draft from an empty
   expect(store.isDirty()).toBe(false);
   store.clear("constructor");
   expect(store.isDirty()).toBe(true);
-  store.setSaved(store.snapshot());
+  await store.trackSave(store.snapshot(), Promise.resolve());
   store.changeEnding("first", { kind: "cr" });
   expect(store.isDirty()).toBe(false);
 });
 
-it("preserves edits made while an older save snapshot is in flight", () => {
+it("preserves edits made while an older save snapshot is in flight", async () => {
   const store = createDraftStore({ first: "A", second: "B" });
   store.change("first", "typed");
   const saving = store.snapshot();
   store.change("first", "typed-more");
   store.change("second", "also edited");
-  store.setSaved(saving);
+  await store.trackSave(saving, Promise.resolve());
   expect(saving).toEqual({ first: "typed", second: "B" });
   expect(store.snapshot()).toEqual({
     first: "typed-more",
@@ -51,6 +51,27 @@ it("preserves edits made while an older save snapshot is in flight", () => {
   expect(store.snapshot()).toEqual(saving);
   expect(store.isDirty()).toBe(false);
 });
+
+it.each([true, false])(
+  "keeps undo registered until an outstanding save settles (success: %s)",
+  async (success) => {
+    const store = createDraftStore({ first: "A" });
+    store.change("first", "B");
+    const receipt = success
+      ? Promise.resolve()
+      : Promise.reject(new Error("disk full"));
+    const saving = store.trackSave(store.snapshot(), receipt);
+    store.change("first", "A");
+    expect(store.isDirty()).toBe(true);
+    if (success) await saving;
+    else await expect(saving).rejects.toThrow("disk full");
+    expect(store.get("first")).toBe("A");
+    expect(store.isDirty()).toBe(success);
+    store.discard();
+    expect(store.get("first")).toBe(success ? "B" : "A");
+    expect(store.isDirty()).toBe(false);
+  },
+);
 
 it("reidentifies current and saved drafts atomically without confirming newer input", () => {
   const store = createDraftStore({ legacy: "OLD" });
@@ -157,7 +178,7 @@ it("claims pending manual HEX only for a free view without persisting an empty d
   expect(store.getOptions(first)).toBeUndefined();
 });
 
-it("moves the command override and manual fallback together without saving either", () => {
+it("moves the command override and manual fallback together without saving either", async () => {
   const store = createDraftStore({});
   const manual = { kind: "lf", customHex: "0d A" } as const;
   store.changeEnding("unconnected", manual);
@@ -172,7 +193,7 @@ it("moves the command override and manual fallback together without saving eithe
   expect(store.getCommand("device")?.lineEnding).toEqual({ kind: "crlf" });
   expect(store.getOptions("device")?.ending).toEqual(manual);
   expect(store.getOptions("unconnected")).toBeUndefined();
-  store.setSaved(store.snapshot());
+  await store.trackSave(store.snapshot(), Promise.resolve());
   store.changeEnding("device", { kind: "none", customHex: "" });
   expect(store.getCommand("device")?.lineEnding).toBeUndefined();
   expect(store.getCommand("device")?.mode).toBe("text");

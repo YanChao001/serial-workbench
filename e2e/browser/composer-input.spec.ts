@@ -51,6 +51,70 @@ test("a second draft save survives a delayed first write and a window reload wit
   );
 });
 
+test("cancelling quit keeps a late draft save as the baseline for the next edit", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { drafts: { unconnected: "A" } });
+  await page.goto("./#/");
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  const save = page.getByRole("button", { name: "Save drafts", exact: true });
+  const dialog = page.getByRole("dialog", { name: en["lifecycle.title"] });
+  const proceed = dialog.getByRole("button", { name: en["lifecycle.save"] });
+  const replies = () =>
+    page.evaluate(() => window.workbenchFixture.lifecycleReplies);
+  const work = () =>
+    page.evaluate(() => window.workbenchFixture.windowWorkNames);
+  const saved = () =>
+    page.evaluate(
+      () =>
+        window.workbenchFixture.clientStateWrites.at(-1)?.drafts.unconnected,
+    );
+  await expect(draft).toHaveValue("A");
+  await draft.fill("B");
+  await expect.poll(work).toEqual(["unsaved"]);
+  await page.evaluate(() => {
+    window.workbenchFixture.holdNextClientSave = true;
+    window.workbenchFixture.requestQuit(1);
+  });
+  await proceed.click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => !!window.workbenchFixture.releaseClientSave),
+    )
+    .toBe(true);
+  await dialog
+    .getByRole("button", { name: en["common.cancel"], exact: true })
+    .click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(replies).toEqual([{ id: 1, approved: false }]);
+  await page.evaluate(() => window.workbenchFixture.releaseClientSave?.());
+  await expect.poll(saved).toBe("B");
+  await expect(draft).toHaveValue("B");
+  await expect(save).toBeDisabled();
+  await expect.poll(work).toEqual([]);
+
+  await draft.fill("A");
+  await expect(save).toBeEnabled();
+  await expect.poll(work).toEqual(["unsaved"]);
+  await page.evaluate(() => window.workbenchFixture.requestQuit(2));
+  await expect(dialog).toBeVisible();
+  await proceed.click();
+  await expect.poll(replies).toEqual([
+    { id: 1, approved: false },
+    { id: 2, approved: true },
+  ]);
+  await expect.poll(saved).toBe("A");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+  await page.reload();
+  await expect(draft).toHaveValue("A");
+  await expect(save).toBeDisabled();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 for (const language of ["en", "zh"] as const)
   test(`clearing a send draft preserves the other view and immediately saves and sends its latest text (${language})`, async ({
     page,

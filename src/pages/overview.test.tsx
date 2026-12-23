@@ -2606,6 +2606,7 @@ describe("Serial Workbench 首页", () => {
       expect(draftStore.save).toHaveBeenCalledWith(
         { "session-session": "VERSION?" },
         expect.any(AbortSignal),
+        expect.any(Function),
       ),
     );
     expect(host.send).not.toHaveBeenCalled();

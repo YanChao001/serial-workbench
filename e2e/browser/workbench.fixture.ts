@@ -301,6 +301,8 @@ export type WorkbenchFixture = {
   releaseReopen?: () => void;
   connectRequests: { deviceId: string; params: unknown }[];
   windowWorkNames: string[];
+  requestQuit: (id: number) => void;
+  lifecycleReplies: { id: number; approved: boolean }[];
   mediaQueue: FixtureMediaResource[];
   mediaResources: Record<string, FixtureMediaResource>;
   selectedMedia: ObjectRef[];
@@ -1511,6 +1513,7 @@ export async function seedWorkbenchFixture(
         });
     }
     const sessionWindowListeners = new Set<number>();
+    const lifecycleListeners = new Set<number>();
     const ruleListeners = new Set<number>();
     let ruleActivation: string | undefined;
     const dropListeners = new Set<number>();
@@ -1949,6 +1952,15 @@ export async function seedWorkbenchFixture(
       },
       connectRequests: [],
       windowWorkNames: [],
+      lifecycleReplies: [],
+      requestQuit(id) {
+        for (const listener of lifecycleListeners)
+          callbacks.get(listener)?.({
+            event: "app://lifecycle-request",
+            id: listener,
+            payload: { id, action: "quit", windows: ["main"] },
+          });
+      },
       mediaQueue: [],
       mediaResources: retained?.resources ?? {},
       selectedMedia: [],
@@ -2250,6 +2262,7 @@ export async function seedWorkbenchFixture(
         unregisterListener: (_event: string, id: number) => {
           catalogListeners.delete(id);
           sessionWindowListeners.delete(id);
+          lifecycleListeners.delete(id);
           ruleListeners.delete(id);
           dropListeners.delete(id);
           return callbacks.delete(id);
@@ -2650,6 +2663,11 @@ export async function seedWorkbenchFixture(
               return null;
             case "plugin:event|listen":
               if (
+                args.event === "app://lifecycle-request" &&
+                typeof args.handler === "number"
+              )
+                lifecycleListeners.add(args.handler);
+              if (
                 args.event === "app://rule-alert-activated" &&
                 typeof args.handler === "number"
               )
@@ -2720,6 +2738,13 @@ export async function seedWorkbenchFixture(
                 content: args.content,
               });
               return args.name;
+            case "respond_lifecycle": {
+              const { id, approved } = args;
+              if (typeof id !== "number" || typeof approved !== "boolean")
+                throw new Error("Invalid lifecycle reply");
+              fixture.lifecycleReplies.push({ id, approved });
+              return null;
+            }
             case "set_window_work_state":
               fixture.windowWorkNames = Array.isArray(args.names)
                 ? args.names.filter(

@@ -35,11 +35,13 @@ export function createDraftStore(initial: Drafts) {
   let current: Drafts = { ...initial };
   let saved: Drafts = current;
   let dirty = false;
+  let pendingSaves = 0;
   const options = new Map<string, DraftOptions>();
   const listeners = new Set<() => void>();
   const publish = (changedKey?: string) => {
     // 已知当前键与保存值不同就无需扫描其他视图。撤销到原值时仍要核对整份快照。
     dirty =
+      pendingSaves > 0 ||
       (changedKey !== undefined && current[changedKey] !== saved[changedKey]) ||
       !sameDrafts(current, saved);
     for (const listener of listeners) listener();
@@ -144,11 +146,17 @@ export function createDraftStore(initial: Drafts) {
       }
       publish();
     },
-    setSaved: (value: DraftUpdate) => {
-      const next = typeof value === "function" ? value(saved) : value;
-      if (sameDrafts(saved, next)) return;
-      saved = { ...next };
-      publish();
+    // 取消退出只结束等待。回执前即使撤销到旧稿，也不能让新一轮退出跳过询问。
+    async trackSave(submitted: Drafts, receipt: Promise<void>) {
+      pendingSaves++;
+      if (!dirty) publish();
+      try {
+        await receipt;
+        saved = submitted;
+      } finally {
+        pendingSaves--;
+        publish();
+      }
     },
     discard: () => update(saved),
   };
