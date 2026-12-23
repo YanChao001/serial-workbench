@@ -139,7 +139,7 @@ internal static class TerminalPickerWindow
                 DriveAnsi(pid, args[1]);
                 return 0;
             }
-            if ((args.Length == 3 && (args[1] == "TrayClick" || args[1] == "TrayForeground" || args[1] == "SecondaryForeground")) ||
+            if ((args.Length == 3 && (args[1] == "TrayClick" || args[1] == "TrayRecover" || args[1] == "TrayForeground" || args[1] == "SecondaryForeground")) ||
                 (args.Length == 4 && args[1] == "ReadFocus"))
             {
                 long handle;
@@ -164,10 +164,10 @@ internal static class TerminalPickerWindow
                     RequireForeground(pid, window);
                     ReadFocus(pid, window, args[3]);
                 }
-                else if (args[1] == "TrayClick")
+                else if (args[1] == "TrayClick" || args[1] == "TrayRecover")
                 {
                     if (IsWindowVisible(window)) throw new InvalidOperationException("Main window is visible.");
-                    ClickTrayIcon();
+                    ClickTrayIcon(pid, args[1] == "TrayRecover");
                 }
                 else
                 {
@@ -362,7 +362,7 @@ internal static class TerminalPickerWindow
             new PropertyCondition(AutomationElement.IsOffscreenProperty, false)));
     }
 
-    private static void ClickTrayButton(AutomationElement button)
+    private static void ClickTrayButton(AutomationElement button, bool right = false)
     {
         System.Windows.Point point;
         if (!button.Current.IsEnabled || !button.TryGetClickablePoint(out point))
@@ -376,14 +376,38 @@ internal static class TerminalPickerWindow
             !button.Equals(AutomationElement.FromPoint(new System.Windows.Point(actual.X, actual.Y))))
             throw new InvalidOperationException("The tray button moved or is obscured.");
         var clicks = new[] {
-            new Input { Data = new InputData { Mouse = new MouseInput { Flags = 2 } } },
-            new Input { Data = new InputData { Mouse = new MouseInput { Flags = 4 } } },
+            new Input { Data = new InputData { Mouse = new MouseInput { Flags = right ? 8u : 2u } } },
+            new Input { Data = new InputData { Mouse = new MouseInput { Flags = right ? 16u : 4u } } },
         };
         if (SendInput(2, clicks, Marshal.SizeOf(typeof(Input))) != 2)
             throw new InvalidOperationException("Windows did not accept the tray click.");
     }
 
-    private static void ClickTrayIcon()
+    private static string ClickRecoveryMenu(uint pid)
+    {
+        const string action = "Move main window to primary display";
+        var menu = new AndCondition(
+            new PropertyCondition(AutomationElement.ProcessIdProperty, (int)pid),
+            new PropertyCondition(AutomationElement.ClassNameProperty, "#32768"));
+        var item = new AndCondition(
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.MenuItem),
+            new PropertyCondition(AutomationElement.NameProperty, action));
+        var wait = Stopwatch.StartNew();
+        while (wait.Elapsed.TotalSeconds < 5)
+        {
+            var popup = AutomationElement.RootElement.FindFirst(TreeScope.Children, menu);
+            var recover = popup == null ? null : popup.FindFirst(TreeScope.Descendants, item);
+            if (recover != null && !recover.Current.IsOffscreen)
+            {
+                ClickTrayButton(recover);
+                return action;
+            }
+            Thread.Sleep(100);
+        }
+        throw new InvalidOperationException("Missing recovery action in the workbench tray menu.");
+    }
+
+    private static void ClickTrayIcon(uint pid, bool recover)
     {
         SetProcessDPIAware();
         var config = File.ReadAllText(Path.Combine("src-tauri", "tauri.e2e.conf.json"));
@@ -402,8 +426,11 @@ internal static class TerminalPickerWindow
             if (icon != null)
             {
                 var name = icon.Current.Name;
-                ClickTrayButton(icon);
-                WriteReceipt(new { name, expanded });
+                ClickTrayButton(icon, recover);
+                if (recover)
+                    WriteReceipt(new { name, expanded, action = ClickRecoveryMenu(pid) });
+                else
+                    WriteReceipt(new { name, expanded });
                 return;
             }
             var more = expanded ? null :

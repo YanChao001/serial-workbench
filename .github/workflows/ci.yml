@@ -1324,6 +1324,26 @@ jobs:
             assert.ok(r.relaunch.pid > 0 && r.relaunch.handle > 0);
             assert.equal(r.relaunch.writes, 0);
             assert.deepEqual(r.tray, r.relaunch);
+            assert.deepEqual(r.recovery, r.relaunch);
+            assert.equal(typeof r.menu.expanded, "boolean");
+            assert.deepEqual(r.menu, {
+              name: r.icon.name, expanded: r.menu.expanded, action: "Move main window to primary display"
+            });
+            const {before, after, work} = r.placement;
+            assert.deepEqual(r.placement, {before, after, work});
+            for (const rect of [before, after, work]) {
+              assert.deepEqual(Object.keys(rect).sort(), ["height", "width", "x", "y"]);
+              assert.ok(Object.values(rect).every(Number.isSafeInteger));
+              assert.ok(rect.width > 0 && rect.height > 0);
+            }
+            assert.ok(Math.abs(after.x - before.x) >= 16 || Math.abs(after.y - before.y) >= 16);
+            for (const [axis, size] of [["x", "width"], ["y", "height"]]) {
+              assert.equal(after[size], before[size]);
+              const offset = after[axis] - work[axis];
+              const space = work[size] - after[size];
+              assert.ok(offset >= 0 && offset <= space);
+              assert.ok(Math.abs(offset - space / 2) <= 1);
+            }
           '
       - name: 核对 Windows 主窗口中英文系统焦点和零写入
         if: runner.os == 'Windows'

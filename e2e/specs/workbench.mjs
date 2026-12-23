@@ -12,8 +12,10 @@ import {
   clickRenderedButton,
   invoke,
   openDeepLink,
+  placeNearWorkAreaCorner,
   ready,
   reloadDocument,
+  windowPlacement,
 } from "../helpers.mjs";
 import { observeShortcutEscape } from "../shortcut-escape.mjs";
 import { withGlobalSendPeer } from "../global-send-peer.mjs";
@@ -698,6 +700,10 @@ async function checkWindowsTrayRestore() {
         maxBuffer: 64 * 1024,
       }),
     );
+    await placeNearWorkAreaCorner();
+    const corner = await windowPlacement();
+    assert.equal(corner.workAreas.length, 1);
+    assert.equal(corner.centered, false);
     receipt.tray = await restore(async () => {
       const trace = () => readFileSync(join(directory, "native.log"), "utf8");
       const offset = trace().length;
@@ -711,6 +717,29 @@ async function checkWindowsTrayRestore() {
         },
       );
     });
+    const before = await windowPlacement();
+    assert.deepEqual(before.position, corner.position);
+    assert.deepEqual(before.outerSize, corner.outerSize);
+    receipt.recovery = await restore(async () => {
+      receipt.menu = await drive("TrayRecover");
+      assert.equal(receipt.menu.action, "Move main window to primary display");
+    });
+    // 显示和前台激活可能早于布局修复，等实际外框居中后再读一次系统焦点。
+    await browser.waitUntil(async () => (await windowPlacement()).centered, {
+      timeoutMsg: "The tray recovery did not center the main window",
+    });
+    const after = await windowPlacement();
+    assert.deepEqual(after.workAreas, before.workAreas);
+    assert.deepEqual(after.outerSize, before.outerSize);
+    const [work] = after.workAreas;
+    const rect = ({ x, y }, { width, height }) => ({ x, y, width, height });
+    receipt.placement = {
+      before: rect(before.position, before.outerSize),
+      after: rect(after.position, after.outerSize),
+      work: rect(work.position, work.size),
+    };
+    assert.equal(String((await drive("TrayForeground")).handle), handle);
+    assert.ok(await documentFocused());
   } finally {
     writeFileSync(
       join(directory, "tray-restore.json"),
@@ -1008,7 +1037,7 @@ export function workbenchChecks() {
     process.env.RUNNER_ENVIRONMENT === "github-hosted"
   ) {
     it(
-      "restores the hidden Virtual Echo session by relaunch and by tray click without sending",
+      "restores the hidden Virtual Echo session by relaunch, tray click and recovery menu without sending",
       checkWindowsTrayRestore,
     );
     it(
