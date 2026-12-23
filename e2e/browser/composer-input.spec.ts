@@ -110,7 +110,7 @@ for (const [platform, modifier] of [
   test.describe(`send draft with ${modifier}`, () => {
     // Desktop Chrome 的默认标识与执行测试的系统可能不同。
     test.use({ userAgent: `Mozilla/5.0 (${platform})` });
-    test("the new Quick actions shortcut works in text and line drafts without sending", async ({
+    test("the Quick actions shortcut works in drafts and on the send button without sending", async ({
       page,
     }) => {
       await seedWorkbenchFixture(page, { language: "en" });
@@ -140,6 +140,22 @@ for (const [platform, modifier] of [
         await expect(palette).toBeHidden();
         await expect(draft).toHaveValue("AT+KEEP");
       }
+      const button = send.getByRole("button", { name: "Send", exact: true });
+      await button.focus();
+      await page.keyboard.down(modifier);
+      await page.keyboard.down("Shift");
+      await page.keyboard.down("Enter");
+      await expect(palette).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(button).toBeFocused();
+      await page.keyboard.down("Enter");
+      await page.keyboard.up("Shift");
+      await page.keyboard.up(modifier);
+      await page.keyboard.down("Enter");
+      await page.keyboard.up("Enter");
+      await expect(palette).toBeHidden();
+      await button.press("Alt+Enter");
+      await draft.focus();
       await draft.dispatchEvent("compositionstart");
       await draft.press(binding);
       await draft.dispatchEvent("compositionend");
