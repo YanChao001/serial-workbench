@@ -44,6 +44,7 @@ if (
     "atspi-focus",
     "fcitx",
     "wayland-pinyin",
+    "wayland-fcitx",
     "wayland-displays",
     "previews",
     "terminal-automated",
@@ -83,7 +84,9 @@ export const config = {
   port: Number(process.env.STARTER_E2E_PORT),
   path: "/",
   automationProtocol: "webdriver",
-  specs: [`./e2e/specs/${phase}.spec.mjs`],
+  specs: [
+    `./e2e/specs/${phase === "wayland-fcitx" ? "fcitx" : phase}.spec.mjs`,
+  ],
   maxInstances: 1,
   capabilities: [
     {
@@ -108,6 +111,7 @@ export const config = {
       "atspi-focus",
       "fcitx",
       "wayland-pinyin",
+      "wayland-fcitx",
       "wayland-displays",
       "firmware",
       "chart-automated",

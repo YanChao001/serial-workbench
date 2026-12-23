@@ -148,9 +148,10 @@ export async function checkPinyin(read) {
   assert.equal(env.GITHUB_ACTIONS, "true");
   assert.equal(env.STARTER_E2E_VIRTUAL_ONLY, "1");
   assert.equal(env.SWB_E2E_ATSPI, "1");
-  const fcitx = env.STARTER_E2E_PHASE === "fcitx";
+  const phase = env.STARTER_E2E_PHASE;
+  const fcitx = phase === "fcitx" || phase === "wayland-fcitx";
   assert.equal(env.GTK_IM_MODULE, fcitx ? "fcitx" : "ibus");
-  const wayland = env.STARTER_E2E_PHASE === "wayland-pinyin";
+  const wayland = phase === "wayland-pinyin" || phase === "wayland-fcitx";
   assert.equal(env.GDK_BACKEND, wayland ? "wayland" : "x11");
   if (wayland) {
     assert.match(env.SWB_E2E_WESTON_WINDOW, /^[1-9]\d*$/);
@@ -160,6 +161,7 @@ export async function checkPinyin(read) {
       "\0",
     );
     assert.ok(native.includes("GDK_BACKEND=wayland"));
+    assert.ok(native.includes("GTK_IM_MODULE=" + env.GTK_IM_MODULE));
     assert.ok(native.includes("WAYLAND_DISPLAY=swb-pinyin"));
     assert.ok(!native.some((entry) => entry.startsWith("DISPLAY=")));
   }
