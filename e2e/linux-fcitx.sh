@@ -5,7 +5,8 @@ set -euo pipefail
 if [[ ${GDK_BACKEND:-} == wayland ]]; then
   [[ ${SWB_E2E_WESTON_WINDOW:-} =~ ^[1-9][0-9]*$ && ${WAYLAND_DISPLAY:-} == swb-pinyin ]]
   [[ -S ${XDG_RUNTIME_DIR:?}/$WAYLAND_DISPLAY ]]
-  launcher=(env -u DISPLAY)
+  # Weston 已占用输入法接口。Fcitx 只经本次会话总线服务 GTK，由工作台绘制候选框。
+  launcher=(env -u DISPLAY -u WAYLAND_DISPLAY)
 else
   [[ ${GDK_BACKEND:-} == x11 ]]
   launcher=()
