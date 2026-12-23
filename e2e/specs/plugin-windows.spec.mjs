@@ -9,7 +9,11 @@ import { language, navigate, ready } from "../helpers.mjs";
 import { activateWindow, documentFocused, nativeValue } from "../settings.mjs";
 import { latestViewLocale } from "../terminal-locale.mjs";
 import { chartWindow } from "./chart-window.mjs";
-import { closePluginDetails, sendHex } from "./reference-plugin.mjs";
+import {
+  closePluginDetails,
+  revealPlugin,
+  sendHex,
+} from "./reference-plugin.mjs";
 import { openVirtual } from "./workbench.mjs";
 
 const directory = process.env.STARTER_E2E_TERMINAL_DIR;
@@ -100,9 +104,10 @@ async function verifyWindows(observe) {
   const first = await openChart();
   await activateWindow(main, "main");
   await sendHex(Buffer.from("1.25\n").toString("hex"));
+  const initial = await snapshot(title, 1);
+  await revealPlugin(first);
   const live = await acceptedSamples(first, 1);
   assert.deepEqual(live.values, [1.25]);
-  const initial = await snapshot(title, 1);
   await activateWindow(secondary, "secondary");
 
   const gate = join(directory, "hold-terminal-shell");
@@ -127,10 +132,11 @@ async function verifyWindows(observe) {
     unlinkSync(gate);
   }
   await shell(second, "zh-CN", offset);
+  await expectSelectorFocus();
+  await revealPlugin(second);
   const peer = await acceptedSamples(second, 1);
   assert.deepEqual(peer.values, [1.25]);
   assert.notEqual(peer.operation, live.operation);
-  await expectSelectorFocus();
 
   await activateWindow(secondary, "secondary");
   await closePluginDetails();
@@ -154,6 +160,7 @@ async function verifyWindows(observe) {
     [first, live],
     [second, peer],
   ]) {
+    await revealPlugin(view);
     const samples = await acceptedSamples(view, 2);
     assert.deepEqual(samples, { operation, values: [1.25, -2] });
     readers.push({ view, ...samples });
