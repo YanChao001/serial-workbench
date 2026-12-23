@@ -15,11 +15,10 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
 import { verifyInstallation } from "./installed-references.mjs";
-import {
-  prepareKit,
-  prepareRun,
-  verifyReferences,
-} from "./windows-offline-kit.mjs";
+import pkg from "../package.json" with { type: "json" };
+import { componentMetadata } from "./components-build.mjs";
+import { prepareKit } from "./windows-offline-kit.mjs";
+import { prepareRun, verifyReferences } from "./windows-offline-run.mjs";
 
 const packages = [
   "terminal",
@@ -48,10 +47,8 @@ function stage(t, overrides = {}, webview = {}) {
   const installer = join(base, "setup.exe");
   const testBin = join(base, "tests.exe");
   const tests = Array.from({ length: 8 }, (_, i) => `native_test_${i}`);
-  const node = join(
-    root,
-    "runtime/node/26.13.0/x86_64-pc-windows-msvc/bin/node.exe",
-  );
+  const nodePath = "runtime/node/26.13.0/x86_64-pc-windows-msvc/bin/node.exe";
+  const node = join(root, nodePath);
   mkdirSync(dirname(node), { recursive: true });
   for (const file of [installer, testBin, node]) writeFileSync(file, file);
   for (const suffix of ["", "-host", "-cli", "-mcp"]) {
@@ -86,12 +83,28 @@ function stage(t, overrides = {}, webview = {}) {
     actualSha256: sha(path),
     issue: null,
   }));
+  const target = "x86_64-pc-windows-msvc";
+  const pairedPrograms = ["host", "cli", "mcp"].map((name) => ({
+    name: "serial-workbench-" + name,
+    sha256: sha("desktop-" + name),
+  }));
+  const manifest = JSON.stringify({
+    ...componentMetadata(target),
+    version: pkg.version,
+    components: pairedPrograms.map(({ name, sha256 }) => ({
+      path: name + ".exe",
+      sha256,
+    })),
+  });
+  writeFileSync(join(output, "components.json"), manifest);
   writeFileSync(
     join(output, "desktop-notices.json"),
     JSON.stringify({
       source: "a".repeat(40),
       target: "x86_64-pc-windows-msvc",
       layout: "nsis-staged",
+      componentsSha256: sha(manifest),
+      pairedPrograms,
       installerSha256: sha(readFileSync(installer)),
       files,
       workbench,
@@ -119,6 +132,9 @@ function stage(t, overrides = {}, webview = {}) {
     node,
     inputs: {
       stagedFiles: files,
+      nodePath,
+      nodeSha256: sha(node),
+      desktopSha256: sha("desktop"),
       dist,
       output,
       testBin,
@@ -154,14 +170,21 @@ test("relocate WebView2 and six signed receipts without the build tree", async (
   assert.equal(run.record.webviewInstallerVersion, "1.3.327.23");
   assert.equal(run.record.webviewInstallerSha256, "c".repeat(64));
   assert.deepEqual(run.tests, tests);
+  assert.equal(
+    run.record.files["components.json"],
+    sha(readFileSync(join(kit, "components.json"))),
+  );
   assert.deepEqual(run.record.workbench, workbench);
+  const componentsSha256 = run.record.files["components.json"];
   assert.deepEqual(read(join(options.result, "verified-workbench.json")), {
+    componentsSha256,
     source: "a".repeat(40),
     installerSha256: sha(readFileSync(options.installer)),
     manifestSha256: digest,
     files: workbench,
   });
   assert.deepEqual(read(join(options.result, "verified-notices.json")), {
+    componentsSha256,
     source: "a".repeat(40),
     installerSha256: sha(readFileSync(options.installer)),
     manifestSha256: digest,
@@ -204,6 +227,47 @@ test("reject staging evidence from another build or without files", (t) => {
     () => fixture(t, { files: [] }),
     /incomplete or changed notice inventory/,
   );
+});
+
+test("require the exact component inventory issued during staging", (t) => {
+  for (const changes of [
+    { componentsSha256: undefined },
+    { pairedPrograms: undefined },
+    { pairedPrograms: [] },
+  ]) {
+    const { inputs } = stage(t, changes);
+    assert.throws(
+      () => prepareKit(inputs),
+      /component manifest digest|program digests/,
+    );
+  }
+  const { inputs } = stage(t);
+  const path = join(inputs.output, "components.json");
+  writeFileSync(path, JSON.stringify(read(path), null, 2));
+  assert.throws(() => prepareKit(inputs), /component manifest digest/);
+  assert.equal(existsSync(join(inputs.output, "kit")), false);
+});
+
+test("reject component or runtime replacement before creating the offline kit", (t) => {
+  for (const file of [
+    "serial-workbench-host.exe",
+    "serial-workbench-cli.exe",
+    "serial-workbench-mcp.exe",
+    "serial-workbench.exe",
+    "node",
+  ]) {
+    const { inputs, node } = stage(t);
+    writeFileSync(
+      file === "node" ? node : join(inputs.root, file),
+      "other build",
+    );
+    assert.throws(
+      () => prepareKit(inputs),
+      /program digests|desktop digest|runtime digest/,
+      file,
+    );
+    assert.equal(existsSync(join(inputs.output, "kit")), false);
+  }
 });
 
 test("require the offline WebView2 receipt from this candidate and installer", (t) => {
@@ -282,6 +346,7 @@ test("reject a different candidate or changed kit before running any tests", (t)
     join(root, "browser-workbench/NOTICE"),
     join(kit, "references.exe"),
     join(kit, "run.mjs"),
+    join(kit, "components.json"),
     join(kit, "installed-workbench.mjs"),
     join(kit, "installed-references.mjs"),
     join(kit, "webview2.json"),
@@ -435,6 +500,7 @@ test("only issue reference evidence for the full suite and matching outputs", (t
   assert.throws(() => read(receipt), /ENOENT/);
   verify(log);
   assert.deepEqual(read(receipt), {
+    componentsSha256: record.files["components.json"],
     source: record.source,
     installerSha256: record.installerSha256,
     webviewInstallerVersion: "1.3.327.23",

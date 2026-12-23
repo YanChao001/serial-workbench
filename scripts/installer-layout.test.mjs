@@ -1044,6 +1044,8 @@ test("the verified NSIS stages pinned components without registering an installa
         env: {
           ...process.env,
           SWB_TEST_NODE_PATH: node.executable.resourcePath,
+          SWB_TEST_NODE_SHA256: nodeSha256,
+          SWB_TEST_DESKTOP_SHA256: desktopSha256,
         },
       },
     );

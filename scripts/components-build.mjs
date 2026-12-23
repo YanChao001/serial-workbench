@@ -109,6 +109,34 @@ export function validateBinary(
     );
 }
 
+export function componentMetadata(target) {
+  const suffix = targetPlatform(target) === "windows" ? ".exe" : "";
+  return {
+    protocol: hostCatalog.protocolVersion,
+    target,
+    architecture: target.split("-")[0],
+    bundledNodePackages: [
+      framing,
+      protocolFields,
+      modbus,
+      modbusSlave,
+      chart,
+      automation,
+      tcp,
+      rfc2217,
+      udp,
+      websocket,
+      uartWaveform,
+      fileProtocol,
+    ].map(({ id, version, archiveSha256 }) => ({
+      id,
+      version,
+      archiveSha256,
+      hostComponent: `serial-workbench-host${suffix}`,
+    })),
+  };
+}
+
 export function inspectComponents(plan, outputDir) {
   const suffix = plan.platform === "windows" ? ".exe" : "";
   const files = COMPONENTS.map((name) => {
@@ -121,28 +149,7 @@ export function inspectComponents(plan, outputDir) {
     files,
     manifest: {
       version: plan.version,
-      protocol: hostCatalog.protocolVersion,
-      target: plan.target,
-      architecture: plan.target.split("-")[0],
-      bundledNodePackages: [
-        framing,
-        protocolFields,
-        modbus,
-        modbusSlave,
-        chart,
-        automation,
-        tcp,
-        rfc2217,
-        udp,
-        websocket,
-        uartWaveform,
-        fileProtocol,
-      ].map(({ id, version, archiveSha256 }) => ({
-        id,
-        version,
-        archiveSha256,
-        hostComponent: `serial-workbench-host${suffix}`,
-      })),
+      ...componentMetadata(plan.target),
       components: files.map(({ source, path }) => ({
         path,
         sha256: fileSha256(source),
