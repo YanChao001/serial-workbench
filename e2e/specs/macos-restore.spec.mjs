@@ -43,7 +43,7 @@ async function reopen(hasVisibleWindows) {
   );
 }
 
-async function checkMenuRestore(restored, draft, read) {
+async function checkIconRestore(restored, draft, read) {
   const secondaryTarget = { label: "secondary" };
   const secondaryVisible = () =>
     nativeValue("plugin:window|is_visible", secondaryTarget);
@@ -84,33 +84,62 @@ async function checkMenuRestore(restored, draft, read) {
   } finally {
     await browser.switchToWindow(restored.main);
   }
-  await browser.waitUntil(documentFocused);
-  assert.deepEqual(
-    (await browser.getWindowHandles()).sort(),
-    [restored.main, secondary].sort(),
-  );
-  const { session } = await virtualEchoRawProbe();
-  assert.equal(session.sessionId, restored.sessionId);
-  assert.equal(session.sessionEpoch, restored.sessionEpoch);
-  assert.equal(await sendDraft().getValue(), draft);
-  const writes = (await read()).events.filter(
-    ({ kind }) => kind === "tx" || kind === "tx_intent",
-  );
-  assert.deepEqual(writes, []);
+  const verifyRestored = async () => {
+    await browser.waitUntil(documentFocused);
+    assert.equal(await browser.getWindowHandle(), restored.main);
+    assert.equal(await secondaryVisible(), false);
+    assert.deepEqual(
+      (await browser.getWindowHandles()).sort(),
+      [restored.main, secondary].sort(),
+    );
+    const { session } = await virtualEchoRawProbe();
+    assert.equal(session.sessionId, restored.sessionId);
+    assert.equal(session.sessionEpoch, restored.sessionEpoch);
+    assert.equal(await sendDraft().getValue(), draft);
+    const writes = (await read()).events.filter(
+      ({ kind }) => kind === "tx" || kind === "tx_intent",
+    );
+    assert.deepEqual(writes, []);
+    return {
+      ...restored,
+      secondary,
+      secondaryHidden: true,
+      draftPreserved: true,
+      writes: writes.length,
+    };
+  };
   writeFileSync(
     join(directory, "menu.json"),
     JSON.stringify(
-      {
-        ...restored,
-        secondary,
-        secondaryKeptFocus: true,
-        secondaryHidden: true,
-        draftPreserved: true,
-        writes: writes.length,
-      },
+      { ...(await verifyRestored()), secondaryKeptFocus: true },
       null,
       2,
     ),
+    { flag: "wx" },
+  );
+
+  await nativeValue("plugin:window|close", target);
+  await browser.waitUntil(async () => !(await visible()));
+  assert.equal(await secondaryVisible(), false);
+  // Require a fresh Reopen from a single click, independently of the Apple events above.
+  const offset = nativeLog().length;
+  const { stdout } = await promisify(execFile)(
+    process.env.SWB_E2E_MACOS_FOCUS_BIN,
+    ["Dock"],
+    { timeout: 15000 },
+  );
+  const dockPid = Number(stdout);
+  assert.ok(
+    Number.isSafeInteger(dockPid) && dockPid > 0 && dockPid !== restored.pid,
+  );
+  await browser.waitUntil(
+    () => nativeLog().slice(offset).includes("macOS Reopen visible=false"),
+    { timeoutMsg: "No AppKit Reopen after clicking Dock" },
+  );
+  await browser.waitUntil(visible);
+  writeFileSync(
+    join(directory, "dock.json"),
+    JSON.stringify({ ...(await verifyRestored()), dockPid }, null, 2),
     { flag: "wx" },
   );
 }
@@ -229,7 +258,7 @@ describe("macOS Reopen", () => {
         process.env.RUNNER_ENVIRONMENT === "github-hosted"
       ) {
         await checkFocus(restored, draft, read);
-        await checkMenuRestore(restored, draft, read);
+        await checkIconRestore(restored, draft, read);
       }
     } finally {
       if (!(await visible())) await nativeValue("plugin:window|show", target);
