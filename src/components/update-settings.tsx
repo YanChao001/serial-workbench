@@ -104,15 +104,16 @@ export function UpdateSettings() {
   const [refreshFailed, setRefreshFailed] = useState<typeof snapshot | null>(
     null,
   );
-  const [refreshPending, setRefreshPending] = useState(false);
+  const [refreshId, setRefreshId] = useState<number | null>(null);
+  const refreshPending = refreshId === operationId;
   async function refresh() {
     if (refreshPending) return;
     updateStatus.current?.focus();
     setRefreshFailed(null);
-    setRefreshPending(true);
+    setRefreshId(operationId);
     const received = await refreshUpdateStatus();
     // 设置页隐藏时仍保留组件状态，返回后必须能再次刷新。
-    setRefreshPending(false);
+    setRefreshId((id) => (id === operationId ? null : id));
     if (mounted.current && !received) setRefreshFailed(snapshot);
   }
   const installActive = phase === "downloading" || phase === "installing";

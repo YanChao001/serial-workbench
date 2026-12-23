@@ -47,6 +47,8 @@ type UpdateNotesFixture = {
   clientStateReads: number;
   updateSnapshotReads: number;
   failSnapshotReads: number;
+  holdRefresh?: boolean;
+  finishRefresh?: () => void;
   checkCalls: number;
   holdCheck?: boolean;
   missCheckFailure?: true | "all";
@@ -601,6 +603,13 @@ async function seedUpdateFixture(
                   await firstReads;
                   delete fixture.releaseInitialSnapshot;
                   return initial;
+                }
+                if (fixture.holdRefresh) {
+                  fixture.holdRefresh = false;
+                  await new Promise<void>((resolve) => {
+                    fixture.finishRefresh = resolve;
+                  });
+                  delete fixture.finishRefresh;
                 }
                 if (fixture.failSnapshotReads > 0) {
                   fixture.failSnapshotReads--;
@@ -1416,7 +1425,18 @@ test("refreshing a stalled update reads only local progress after a lost broadca
     await expect(refresh).toBeFocused();
   }
   await focusRefresh();
+  // 窗口恢复已在读取本机状态，手动刷新应等到同一次读取结算。
+  await page.evaluate(() => {
+    window.updateNotesFixture.holdRefresh = true;
+    window.dispatchEvent(new Event("focus"));
+  });
+  await expect
+    .poll(() => page.evaluate(() => !!window.updateNotesFixture.finishRefresh))
+    .toBe(true);
   await page.keyboard.press("Enter");
+  await expect(refresh).toBeDisabled();
+  await expect(status).toBeFocused();
+  await page.evaluate(() => window.updateNotesFixture.finishRefresh?.());
   await expect(
     updates.getByText("暂时无法读取本机更新状态，请稍后刷新。"),
   ).toBeVisible();

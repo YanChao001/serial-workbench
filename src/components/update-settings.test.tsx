@@ -461,6 +461,33 @@ describe("updater controls", () => {
     expect(installUpdate).not.toHaveBeenCalled();
   });
 
+  it("allows refreshing a new operation while the previous read is pending", async () => {
+    ui.operationId = 2;
+    ui.phase = "downloading";
+    const old = deferred<boolean>();
+    const current = deferred<boolean>();
+    vi.mocked(refreshUpdateStatus)
+      .mockReturnValueOnce(old.promise)
+      .mockReturnValueOnce(current.promise);
+    const { rerender } = render(<UpdateSettings />);
+    const refresh = () =>
+      screen.getByRole("button", { name: "Refresh status" });
+    fireEvent.click(refresh());
+    expect(refresh()).toBeDisabled();
+    ui.operationId = 3;
+    ui.phase = "installing";
+    rerender(<UpdateSettings />);
+    expect(refresh()).toBeEnabled();
+    fireEvent.click(refresh());
+    await act(async () => old.resolve(true));
+    expect(refresh()).toBeDisabled();
+    await act(async () => current.resolve(false));
+    expect(refresh()).toBeEnabled();
+    expect(screen.getByRole("alert")).toBeVisible();
+    expect(installUpdate).not.toHaveBeenCalled();
+    expect(relaunchApp).not.toHaveBeenCalled();
+  });
+
   it("releases refresh while the settings route is hidden without reviving an error", async () => {
     ui.phase = "installing";
     ui.progress = {
