@@ -9,7 +9,7 @@ import {
   uartWaveformActions,
 } from "./uart-waveform.fixture";
 import { seedWorkbenchFixture } from "./workbench.fixture";
-import { workbenchStreamItems } from "./workbench-stream.fixture";
+import { rxSource, workbenchStreamItems } from "./workbench-stream.fixture";
 
 function measuredSamples(name: string) {
   return readFileSync(
@@ -94,7 +94,58 @@ for (const { language, width, height, strings } of [
   });
 }
 
-async function decodeOverlappedCsv(page: Page, withSession = false) {
+async function emitRuleMatch(page: Page) {
+  await page
+    .getByRole("button", { name: en["workbench.tools.more"], exact: true })
+    .press("ArrowDown");
+  const name = en["ruleTrigger.title"];
+  await page.getByRole("menuitem", { name, exact: true }).click();
+  const rule = page.getByRole("dialog", { name, exact: true });
+  await rule.getByRole("button", { name: "Load example", exact: true }).click();
+  await rule.getByRole("button", { name: "Save JSON", exact: true }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.savedTextExports.length),
+    )
+    .toBe(1);
+  await rule
+    .getByRole("button", { name: en["ruleTrigger.arm"], exact: true })
+    .click();
+  const status = rule.getByRole("status");
+  await expect(status).toContainText(en["ruleTrigger.armed"]);
+
+  // 通知只覆盖 #44 的 RX [2, 8)。后一条内容相同，但已经位于 [10, 20)。
+  const source = rxSource();
+  const data = Buffer.from("x\nALARM\nyy");
+  const items = ["9007199254740993", "9007199255240993"].map(
+    (sourceMonoNs, index) => ({
+      kind: "source",
+      event: {
+        ...source,
+        eventSeq: String(44 + index),
+        time: { ...source.time, sourceMonoNs },
+        payload: {
+          bytesBase64: data.toString("base64"),
+          byteStart: String(index * data.length),
+          byteEnd: String((index + 1) * data.length),
+        },
+      },
+    }),
+  );
+  expect(
+    await page.evaluate(
+      (batch) => window.workbenchFixture.emitRaw(batch),
+      items,
+    ),
+  ).toBe(1);
+  await page.evaluate(() => window.workbenchFixture.finishRuleNotification());
+  await expect(status).toContainText("Bench alert received");
+  await expect(status).toContainText("[2, 8)");
+  await page.keyboard.press("Escape");
+  await expect(rule).toBeHidden();
+}
+
+async function decodeOverlappedCsv(page: Page, session?: "markers" | "rule") {
   await page.setViewportSize({ width: 410, height: 600 });
   const [, capture] = measuredCaptureInputs(
     measuredSamples("rx-tx-overlapped"),
@@ -107,14 +158,19 @@ async function decodeOverlappedCsv(page: Page, withSession = false) {
   const { calls, pickAlignment } = await seedMeasuredUartWorkbench(page, {
     ...capture,
     name: "overlapped.csv",
+    notificationRule: session === "rule",
   });
-  if (withSession) {
+  if (session) {
     await page.getByRole("button", { name: "Open Virtual serial" }).click();
     await expect
       .poll(() =>
         page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
       )
       .toBe(1);
+  }
+  if (session === "rule") {
+    await emitRuleMatch(page);
+  } else if (session === "markers") {
     const items = workbenchStreamItems();
     for (const item of items) {
       if (item.kind !== "source") continue;
@@ -140,7 +196,7 @@ async function decodeOverlappedCsv(page: Page, withSession = false) {
     ).toContainText("OK");
   }
   const { dialog } = await openWaveformTool(page);
-  if (withSession) {
+  if (session) {
     const take = dialog.getByRole("button", {
       name: en["workbench.uart.snapshot"],
     });
@@ -178,10 +234,58 @@ async function decodeOverlappedCsv(page: Page, withSession = false) {
   return { dialog, capture, calls, pickAlignment };
 }
 
+test("UART last match selects only the notified RX event among identical samples", async ({
+  page,
+}) => {
+  const { dialog } = await decodeOverlappedCsv(page, "rule");
+  await dialog.getByText(en["workbench.uart.align"], { exact: true }).click();
+  const combo = (name: string) =>
+    dialog.getByRole("combobox", { name, exact: true });
+  const direction = combo(en["workbench.uart.markerDirection"]);
+  const a = combo(en["workbench.uart.nsA"]);
+  const b = combo(en["workbench.uart.nsB"]);
+  const options = page.getByRole("option");
+  const hit = /RX #44 · 78 0A 41 4C 41 52 4D 0A 79 79 · 9007199254740993 ns/;
+  const next = /RX #45 · 78 0A 41 4C 41 52 4D 0A 79 79 · 9007199255240993 ns/;
+  await direction.press("Enter");
+  await page
+    .getByRole("option", {
+      name: en["workbench.uart.markerMatch"],
+      exact: true,
+    })
+    .press("Enter");
+  await a.press("Enter");
+  await expect(options).toHaveCount(1);
+  await expect(options).toHaveText(hit);
+  await options.press("Enter");
+  await expect(a).toHaveText(hit);
+  await expect(
+    page.getByText("Bench alert received", { exact: true }),
+  ).toBeHidden();
+  const selectedFilter = direction.locator('[data-slot="select-value"]');
+  expect(
+    await selectedFilter.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await dialog.screenshot({
+    path: test.info().outputPath("uart-notification-marker.png"),
+  });
+  await direction.press("Enter");
+  await page.getByRole("option", { name: "RX", exact: true }).press("Enter");
+  await expect(a).toHaveText(hit);
+  await b.press("Enter");
+  await expect(options).toHaveCount(2);
+  await expect(page.getByRole("option", { name: hit })).toBeVisible();
+  await page.getByRole("option", { name: next }).press("Enter");
+  await expect(b).toHaveText(next);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("session marker search narrows a frozen event list and keeps explicit anchors at 410px", async ({
   page,
 }, info) => {
-  const { dialog } = await decodeOverlappedCsv(page, true);
+  const { dialog } = await decodeOverlappedCsv(page, "markers");
   await dialog.getByText(en["workbench.uart.align"], { exact: true }).click();
   await dialog.getByLabel("Tick A", { exact: true }).fill("58");
   await dialog.getByLabel("Tick B", { exact: true }).fill("1058");

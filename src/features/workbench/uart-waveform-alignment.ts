@@ -2,6 +2,8 @@ import type { StreamItem, Target } from "@serial-workbench/contracts";
 import { formatHex, parseHex } from "@serial-workbench/host-client";
 import { base64ToBytes } from "@/lib/base64";
 import { sameSessionIdentity } from "@/lib/host-target";
+import { streamSourceKey } from "@/lib/stream-source";
+import { selectRetainedRx, type RxSourceSpan } from "./stream-chart-selection";
 import { parseU64 } from "@/lib/u64";
 import { isWaveformTick, type WaveformClock } from "./uart-waveform-model";
 
@@ -9,6 +11,7 @@ export type MarkerSource = {
   target: Target;
   instanceEpoch: string;
   items: readonly StreamItem[];
+  readMatch?: () => RxSourceSpan | undefined;
 };
 
 // 只解码完整的 Base64 分组，不让冻结的快照持有整条报文。
@@ -21,12 +24,19 @@ type SessionMarker = {
   clockId: string;
   direction: "RX" | "TX";
   preview: string;
+  matched?: true;
 };
 
-export function sessionMarkers({ target, instanceEpoch, items }: MarkerSource) {
+export function sessionMarkers({
+  target,
+  instanceEpoch,
+  items,
+  readMatch,
+}: MarkerSource) {
   const points: SessionMarker[] = [];
   let next: Extract<StreamItem, { kind: "source" }>["event"] | undefined;
-  for (let i = items.length - 1; i >= 0 && points.length < 64; i--) {
+  let i = items.length - 1;
+  for (; i >= 0 && points.length < 64; i--) {
     const item = items[i];
     if (item?.kind !== "source") break;
     const event = item.event;
@@ -62,14 +72,32 @@ export function sessionMarkers({ target, instanceEpoch, items }: MarkerSource) {
       });
     }
   }
+  // 只在提取快照时读取一次。跨块命中须在同一段快照中完整保留。
+  const match = readMatch?.();
+  if (
+    match &&
+    next &&
+    selectRetainedRx(items.slice(i + 1), streamSourceKey(next), match)
+  ) {
+    const first = BigInt(match.eventStart);
+    const after = BigInt(match.eventEnd);
+    for (const point of points) {
+      if (
+        point.direction === "RX" &&
+        BigInt(point.seq) >= first &&
+        BigInt(point.seq) < after
+      )
+        point.matched = true;
+    }
+  }
   return points.reverse();
 }
 
-export type MarkerDirection = "both" | "RX" | "TX";
+export type MarkerFilter = "both" | "RX" | "TX" | "matched";
 
 export function matchingMarkers(
   points: readonly SessionMarker[],
-  direction: MarkerDirection,
+  filter: MarkerFilter,
   input: string,
 ) {
   let prefix: Uint8Array;
@@ -82,7 +110,9 @@ export function matchingMarkers(
   const hex = formatHex(prefix);
   return points.filter(
     (point) =>
-      (direction === "both" || point.direction === direction) &&
+      (filter === "both" ||
+        point.direction === filter ||
+        (filter === "matched" && point.matched)) &&
       point.preview.startsWith(hex),
   );
 }

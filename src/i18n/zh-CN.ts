@@ -2780,7 +2780,10 @@ export const zhCN = {
     "最近连续区间内的事件不足。收到更多数据或确认发送后再提取。",
   "workbench.uart.frozen":
     "事件快照 · {clock}。请选择与波形 tick 对应的事件，Host 时间可能包含缓冲延迟。",
-  "workbench.uart.markerDirection": "方向",
+  "workbench.uart.markerDirection": "事件",
+  "workbench.uart.markerMatch": "最近命中",
+  "workbench.uart.markerMatchHint":
+    "显示提取快照时最近一次通知规则命中的接收块。时间戳对应整个接收块。",
   "workbench.uart.markerPrefix": "HEX 前缀（最多 12 字节）",
   "workbench.uart.invalidPrefix":
     "请输入至多 12 个完整的十六进制字节，例如 AA 55。",

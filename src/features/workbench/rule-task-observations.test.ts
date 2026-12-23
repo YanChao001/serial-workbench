@@ -102,7 +102,16 @@ it("keeps verified matches in their original session, bounded by the existing ob
   const first = observations.observe(access, task);
   await first;
   const peer = { ...task, operationId: "peer" };
-  const latest = () => observations.latestMatch(access.scope, access.target);
+  const latest = () =>
+    observations.latestMatch(access.scope, access.target)?.id;
+  expect(observations.latestMatch(access.scope, access.target)?.source).toEqual(
+    {
+      byteStart: "2",
+      byteEnd: "8",
+      eventStart: "44",
+      eventEnd: "45",
+    },
+  );
   expect(latest()).toBe(task.operationId);
   const [shortcut] = getRuleShortcuts(
     observations,
@@ -228,7 +237,7 @@ it("keeps the interrupted receipt selectable beside another armed rule without c
   expect(interrupted()).toBeUndefined();
   await observations.observe(access, task);
   expect(observations.backgroundAlert(access, task)).toBe("muted");
-  expect(observations.latestMatch(access.scope, access.target)).toBe(
+  expect(observations.latestMatch(access.scope, access.target)?.id).toBe(
     task.operationId,
   );
   expect(wait).toHaveBeenCalledTimes(2);

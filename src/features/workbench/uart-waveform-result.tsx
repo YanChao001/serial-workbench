@@ -10,7 +10,7 @@ import {
   emptyMarkers,
   sessionMarkers,
   matchingMarkers,
-  type MarkerDirection,
+  type MarkerFilter,
   type MarkerSource,
 } from "./uart-waveform-alignment";
 import { Switch } from "@/components/ui/switch";
@@ -268,16 +268,16 @@ export function UartWaveformResult({
   const enteringFirstClock = useRef(false);
   const [selected, setSelected] = useState(emptyTimes);
   const [lookup, setLookup] = useState("");
-  const [direction, setDirection] = useState<MarkerDirection>("both");
+  const [filter, setFilter] = useState<MarkerFilter>("both");
   const [prefix, setPrefix] = useState("");
   function replaceSnapshot(next: typeof snapshot) {
     onSnapshot(next);
-    setDirection("both");
+    setFilter("both");
     setPrefix("");
     setLookup("");
   }
   const eventOptions = snapshot?.map(markerOption);
-  const matches = snapshot && matchingMarkers(snapshot, direction, prefix);
+  const matches = snapshot && matchingMarkers(snapshot, filter, prefix);
   const choices = matches?.map(markerOption) ?? [];
   function markerOptions(value: string) {
     // 筛选只用于寻找候选，保留先前选好的其他方向或不同前缀的锚点。
@@ -581,16 +581,26 @@ export function UartWaveformResult({
           </p>
         )}
         {snapshot && snapshot.length >= 2 && (
-          <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-end gap-x-2 gap-y-1">
+          <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] items-end gap-x-2 gap-y-1">
             <div>
               <label htmlFor={label + "direction"}>
                 {t("workbench.uart.markerDirection")}
               </label>
-              <OptionsSelect<MarkerDirection>
+              <OptionsSelect<MarkerFilter>
                 id={label + "direction"}
-                value={direction}
-                options={markerDirections}
-                onValueChange={setDirection}
+                value={filter}
+                options={
+                  snapshot.some((event) => event.matched)
+                    ? [
+                        ...markerDirections,
+                        {
+                          value: "matched",
+                          label: t("workbench.uart.markerMatch"),
+                        },
+                      ]
+                    : markerDirections
+                }
+                onValueChange={setFilter}
               />
             </div>
             <label className="min-w-0">
@@ -624,6 +634,11 @@ export function UartWaveformResult({
                   count: String(choices.length),
                   total: String(snapshot.length),
                 })
+              )}
+              {filter === "matched" && matches !== null && (
+                <span className="block">
+                  {t("workbench.uart.markerMatchHint")}
+                </span>
               )}
             </p>
           </div>

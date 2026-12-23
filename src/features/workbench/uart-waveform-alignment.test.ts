@@ -207,6 +207,46 @@ it("keeps the latest 64 event markers in source order and ignores transmit inten
   expect(recent.at(-1)?.seq).toBe("70");
 });
 
+it("picks only retained RX blocks of the latest rule match in the frozen session", () => {
+  const items = [receive(1), receive(2), receive(3), receive(4)];
+  const source = {
+    eventStart: "2",
+    eventEnd: "4",
+    byteStart: "1",
+    byteEnd: "3",
+  };
+  const capture = (stream: StreamItem[], match = source) =>
+    sessionMarkers({
+      target,
+      instanceEpoch: "1",
+      items: stream,
+      readMatch: () => match,
+    });
+  const points = capture(items);
+  const selected = matchingMarkers(points, "matched", "00");
+  expect(selected?.map((p) => p.seq)).toEqual(["2", "3"]);
+  expect(matchingMarkers(points, "matched", "FF")).toEqual([]);
+  expect(matchingMarkers(points, "RX", "00")).toHaveLength(4);
+  expect(capture(items.slice(2)).some((p) => p.matched)).toBe(false);
+  expect(
+    capture(items, { ...source, byteEnd: "4" }).some((p) => p.matched),
+  ).toBe(false);
+  expect(capture([receive(2), receive(4)]).some((p) => p.matched)).toBe(false);
+  expect(
+    capture(Array.from({ length: 66 }, (_, i) => receive(i + 1))).some(
+      (p) => p.matched,
+    ),
+  ).toBe(false);
+  expect(
+    sessionMarkers({
+      target,
+      instanceEpoch: "2",
+      items,
+      readMatch: () => source,
+    }),
+  ).toEqual([]);
+});
+
 it("matches complete leading bytes in either direction without keeping the rest of a frame", () => {
   const rx = receive(3);
   const bytes = Buffer.from("48656c6c6f00ff0102030405aabb", "hex");

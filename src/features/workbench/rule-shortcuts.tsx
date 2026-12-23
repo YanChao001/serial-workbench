@@ -39,7 +39,7 @@ export function getRuleShortcuts(
   return shortcuts.flatMap((item) => {
     const read = () =>
       item.kind === "matched"
-        ? observations.latestMatch(scope, target)
+        ? observations.latestMatch(scope, target)?.id
         : observations.armedOperation(
             scope,
             target,
