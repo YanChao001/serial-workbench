@@ -56,7 +56,7 @@ async function waitForSamples(count) {
   ).waitForDisplayed();
 }
 
-async function sampleInBackground(deviceId, peer, drive, primary) {
+async function sampleInBackground(deviceId, peer, drive, primary, onReturn) {
   const main = await browser.getWindowHandle();
   await nativeValue("open_other_window");
   await browser.waitUntil(
@@ -87,9 +87,13 @@ async function sampleInBackground(deviceId, peer, drive, primary) {
     assert.equal(quiet.window, focus.window);
     assert.equal(quiet.utterances, 0);
     assert.ok(await selector.isFocused());
+    // 保持两窗同时存在，避免销毁次窗口干扰读屏器切换活动上下文。
+    await activateWindow(main, "main");
+    await onReturn();
     return { focus, rx: [...received], utterances: quiet.utterances };
   } finally {
-    await activateWindow(main, "main");
+    if ((await browser.getWindowHandle()) !== main)
+      await activateWindow(main, "main");
     await nativeValue("plugin:window|close", { label: "secondary" });
     await browser.waitUntil(
       async () => (await browser.getWindowHandles()).length === 1,
@@ -193,10 +197,17 @@ export function chartSpeech(deviceId, drive) {
       await move("Left", 4);
     }
     const primary = quiet.window;
-    const background = await sampleInBackground(deviceId, peer, drive, primary);
-    await waitForSamples(values.length);
-    await checkFrame(4);
-    await move("End", values.length);
+    const background = await sampleInBackground(
+      deviceId,
+      peer,
+      drive,
+      primary,
+      async () => {
+        await waitForSamples(values.length);
+        await checkFrame(4);
+        await move("End", values.length);
+      },
+    );
     assert.ok(moves.every(({ window }) => window === primary));
     await click(byText("button", "Stop sampling", chart));
     const page = await read();

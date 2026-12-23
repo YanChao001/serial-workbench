@@ -76,6 +76,10 @@ def main(pid, key, expected, message):
                 raise RuntimeError("Invalid or truncated Orca log during chart sampling")
             offset = int(message)
         else:
+            if expected == "Frame cursor" and key != "Tab":
+                wait_for("active AT-SPI cursor before navigation", focused)
+                if xdo("getactivewindow") != owner:
+                    raise RuntimeError("Window changed before cursor navigation")
             xdo("key", "--clearmodifiers", key)
         try:
             result = wait_for(f"AT-SPI focus on {expected!r}", focused)
