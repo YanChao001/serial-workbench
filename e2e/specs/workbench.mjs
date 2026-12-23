@@ -1000,6 +1000,29 @@ export function workbenchChecks() {
         });
       }
       await assertOriginalSession();
+      if (process.env.STARTER_E2E_VIRTUAL_ONLY === "1") {
+        // 模拟首次编辑上报迟到。原生端看到空登记，页面仍持有真实草稿。
+        const draft = await sendDraft();
+        const original = await draft.getValue();
+        const save = $("button[aria-label='Save drafts']");
+        const edited = "SECONDARY CLOSE UNSENT";
+        await draft.setValue(edited);
+        await save.waitForEnabled();
+        await nativeValue("set_window_work_state", { names: [] });
+        await nativeValue("plugin:window|close", { label: "secondary" });
+        const prompt = $(
+          "[data-lifecycle-request][data-lifecycle-phase='prompt']",
+        );
+        await prompt.waitForDisplayed();
+        await browser.keys(Key.Escape);
+        await prompt.waitForExist({ reverse: true });
+        assert.equal(await sendDraft().getValue(), edited);
+        assert.equal(await save.isEnabled(), true);
+        await draft.setValue(original);
+        await save.waitForEnabled({ reverse: true });
+        await assertOriginalSession();
+        console.log("native_window_close secondary=cancelled draft=preserved");
+      }
       assert.deepEqual(
         (await browser.getWindowHandles()).sort(),
         [main, secondary].sort(),

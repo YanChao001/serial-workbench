@@ -28,16 +28,19 @@ pub struct LifecycleRequest {
     pub windows: Vec<String>,
 }
 
+pub fn is_workbench(label: &str) -> bool {
+    matches!(label, "main" | "secondary")
+}
+
 struct Pending {
-    id: u32,
+    request: LifecycleRequest,
     waiting: HashSet<String>,
-    participants: HashSet<String>,
     result: oneshot::Sender<bool>,
 }
 
 fn cancel_pending(pending: &Mutex<Option<Pending>>, id: u32) {
     if let Ok(mut pending) = pending.lock()
-        && pending.as_ref().is_some_and(|value| value.id == id)
+        && pending.as_ref().is_some_and(|value| value.request.id == id)
         && let Some(value) = pending.take()
     {
         let _ = value.result.send(false);
@@ -150,25 +153,48 @@ impl LifecycleState {
     }
 
     fn participants(
-        &self,
         action: LifecycleAction,
         only: Option<&str>,
         open: impl Iterator<Item = String>,
     ) -> NativeResult<Vec<String>> {
-        // 首次编辑的状态上报可能迟到或失败。整套应用离开前由每个工作台自行确认。
-        if action != LifecycleAction::Close {
-            return Ok(open
-                .filter(|label| matches!(label.as_str(), "main" | "secondary"))
-                .collect());
+        // 状态上报可能晚于编辑，确认对象由当前打开的工作台决定。
+        let windows: Vec<_> = open
+            .filter(|label| is_workbench(label))
+            .filter(|label| action != LifecycleAction::Close || Some(label.as_str()) == only)
+            .collect();
+        if action == LifecycleAction::Close && windows.is_empty() {
+            return Err(NativeError::new(
+                ErrorCode::Conflict,
+                "Close target is no longer available",
+            ));
         }
-        Ok(self
-            .dirty
+        Ok(windows)
+    }
+
+    fn wait_for_windows(
+        &self,
+        request: &LifecycleRequest,
+    ) -> NativeResult<oneshot::Receiver<bool>> {
+        let (tx, rx) = oneshot::channel();
+        *self
+            .pending
             .lock()
-            .map_err(|_| NativeError::new(ErrorCode::Internal, "Lifecycle state unavailable"))?
-            .iter()
-            .filter(|(label, names)| !names.is_empty() && only.is_none_or(|only| *label == only))
-            .map(|(label, _)| label.clone())
-            .collect())
+            .map_err(|_| NativeError::new(ErrorCode::Internal, "Lifecycle state unavailable"))? =
+            Some(Pending {
+                request: request.clone(),
+                waiting: request.windows.iter().cloned().collect(),
+                result: tx,
+            });
+        Ok(rx)
+    }
+
+    fn waiting_request(&self, label: &str) -> Option<LifecycleRequest> {
+        self.pending
+            .lock()
+            .ok()?
+            .as_ref()
+            .filter(|p| p.waiting.contains(label))
+            .map(|p| p.request.clone())
     }
 
     fn cancel(&self, id: u32) {
@@ -179,14 +205,8 @@ impl LifecycleState {
         if let Ok(mut dirty) = self.dirty.lock() {
             dirty.remove(label);
         }
-        let waiting = self.pending.lock().ok().and_then(|pending| {
-            pending
-                .as_ref()
-                .filter(|p| p.waiting.contains(label))
-                .map(|p| p.id)
-        });
-        if let Some(id) = waiting {
-            self.cancel(id);
+        if let Some(request) = self.waiting_request(label) {
+            self.cancel(request.id);
         }
     }
 
@@ -197,7 +217,9 @@ impl LifecycleState {
             .map_err(|_| NativeError::new(ErrorCode::Internal, "Lifecycle state unavailable"))?;
         let request = pending
             .as_mut()
-            .filter(|p| p.id == id && p.participants.contains(label))
+            .filter(|p| {
+                p.request.id == id && p.request.windows.iter().any(|window| window == label)
+            })
             .ok_or_else(|| NativeError::new(ErrorCode::Conflict, "Close request expired"))?;
         if !approved {
             if let Some(value) = pending.take() {
@@ -219,7 +241,8 @@ impl LifecycleState {
         {
             // 较早确认的窗口可能在等待其他窗口时又登记了未保存工作。
             let clean = value
-                .participants
+                .request
+                .windows
                 .iter()
                 .all(|label| dirty.get(label).is_none_or(Vec::is_empty));
             let _ = value.result.send(clean);
@@ -343,31 +366,19 @@ pub async fn authorize(
         operation: state.begin(action)?,
         requested: false,
     };
-    let windows = state.participants(action, only, app.webview_windows().into_keys())?;
+    let windows = LifecycleState::participants(action, only, app.webview_windows().into_keys())?;
     if windows.is_empty() {
         return Ok(authorization);
     }
     let id = authorization.operation.id;
-    let (tx, rx) = oneshot::channel();
-    {
-        let mut pending = state
-            .pending
-            .lock()
-            .map_err(|_| NativeError::new(ErrorCode::Internal, "Lifecycle state unavailable"))?;
-        *pending = Some(Pending {
-            id,
-            waiting: windows.iter().cloned().collect(),
-            participants: windows.iter().cloned().collect(),
-            result: tx,
-        });
-    }
-    authorization.requested = true;
     let request = LifecycleRequest {
         id,
         action,
-        windows: windows.clone(),
+        windows,
     };
-    for label in &windows {
+    let rx = state.wait_for_windows(&request)?;
+    authorization.requested = true;
+    for label in &request.windows {
         if let Some(window) = app.get_webview_window(label) {
             let _ = window.show();
             let _ = window.set_focus();
@@ -482,6 +493,14 @@ pub fn set_window_work_state(
         .lock()
         .map_err(|_| NativeError::new(ErrorCode::Internal, "Lifecycle state unavailable"))?
         .insert(window.label().to_owned(), names);
+    // 首次上报在前端监听就绪后发出。补送可能错过的请求，沿用原 ID 去重。
+    if let Some(request) = state.waiting_request(window.label())
+        && window
+            .emit_to(window.label(), "app://lifecycle-request", &request)
+            .is_err()
+    {
+        state.cancel(request.id);
+    }
     Ok(())
 }
 
@@ -509,13 +528,13 @@ mod tests {
             .insert("main".into(), vec!["Notes".into()]);
         assert!(state.is_dirty(None));
         assert!(!state.is_dirty(Some("secondary")));
-        let (tx, mut rx) = oneshot::channel();
-        *state.pending.lock().unwrap() = Some(Pending {
-            id: 1,
-            waiting: HashSet::from(["main".into()]),
-            participants: HashSet::from(["main".into()]),
-            result: tx,
-        });
+        let mut rx = state
+            .wait_for_windows(&LifecycleRequest {
+                id: 1,
+                action: LifecycleAction::Close,
+                windows: vec!["main".into()],
+            })
+            .unwrap();
         state.remove_window("main");
         assert!(!state.is_dirty(None));
         assert_eq!(rx.try_recv(), Ok(false));
@@ -532,19 +551,23 @@ mod tests {
             let open = ["main", "auxiliary", "secondary"]
                 .into_iter()
                 .map(String::from);
-            let windows = state.participants(action, None, open).unwrap();
+            let windows = LifecycleState::participants(action, None, open).unwrap();
             assert_eq!(windows, ["main", "secondary"]);
             assert!(!state.is_dirty(None));
-            let participants: HashSet<_> = windows.into_iter().collect();
-            let (tx, mut rx) = oneshot::channel();
-            *state.pending.lock().unwrap() = Some(Pending {
-                id: operation.id,
-                waiting: participants.clone(),
-                participants,
-                result: tx,
-            });
+            let mut rx = state
+                .wait_for_windows(&LifecycleRequest {
+                    id: operation.id,
+                    action,
+                    windows,
+                })
+                .unwrap();
+            assert_eq!(state.waiting_request("secondary").unwrap().action, action);
             state.respond("main", operation.id, true).unwrap();
             assert_eq!(rx.try_recv(), Err(oneshot::error::TryRecvError::Empty));
+            assert!(state.waiting_request("main").is_none());
+            let retry = state.waiting_request("secondary").unwrap();
+            assert_eq!(retry.id, operation.id);
+            assert_eq!(retry.windows, ["main", "secondary"]);
             state.respond("secondary", operation.id, false).unwrap();
             assert_eq!(rx.try_recv(), Ok(false));
             assert!(!state.approved_exit.load(Ordering::Acquire));
@@ -560,24 +583,58 @@ mod tests {
             .lock()
             .unwrap()
             .insert("secondary".into(), vec!["unsaved".into()]);
-        assert!(
-            state
-                .participants(LifecycleAction::Close, Some("main"), open())
-                .unwrap()
-                .is_empty()
+        assert_eq!(
+            LifecycleState::participants(LifecycleAction::Close, Some("main"), open()).unwrap(),
+            ["main"]
         );
         assert_eq!(
-            state
-                .participants(LifecycleAction::Close, Some("secondary"), open())
+            LifecycleState::participants(LifecycleAction::Close, Some("secondary"), open())
                 .unwrap(),
             ["secondary"]
         );
         assert!(
-            state
-                .participants(LifecycleAction::Restart, None, std::iter::empty())
+            LifecycleState::participants(LifecycleAction::Restart, None, std::iter::empty())
                 .unwrap()
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn close_requires_an_open_target_and_preserves_a_late_first_edit() {
+        let state = LifecycleState::default();
+        for only in [None, Some("missing"), Some("auxiliary")] {
+            let open = ["main", "auxiliary"].into_iter().map(String::from);
+            assert!(LifecycleState::participants(LifecycleAction::Close, only, open).is_err());
+        }
+        let operation = state.begin(LifecycleAction::Close).unwrap();
+        let windows = LifecycleState::participants(
+            LifecycleAction::Close,
+            Some("secondary"),
+            ["main", "secondary"].into_iter().map(String::from),
+        )
+        .unwrap();
+        let mut rx = state
+            .wait_for_windows(&LifecycleRequest {
+                id: operation.id,
+                action: LifecycleAction::Close,
+                windows,
+            })
+            .unwrap();
+        assert!(state.waiting_request("main").is_none());
+        assert!(state.respond("main", operation.id, true).is_err());
+        assert_eq!(rx.try_recv(), Err(oneshot::error::TryRecvError::Empty));
+        let retry = state.waiting_request("secondary").unwrap();
+        assert_eq!(retry.action, LifecycleAction::Close);
+        assert_eq!(retry.windows, ["secondary"]);
+        state
+            .dirty
+            .lock()
+            .unwrap()
+            .insert("secondary".into(), vec!["unsaved".into()]);
+        state.respond("secondary", retry.id, false).unwrap();
+        assert_eq!(rx.try_recv(), Ok(false));
+        assert!(state.is_dirty(Some("secondary")));
+        assert!(state.waiting_request("secondary").is_none());
     }
 
     #[test]
@@ -585,14 +642,13 @@ mod tests {
         for still_dirty in [true, false] {
             let state = LifecycleState::default();
             let operation = state.begin(LifecycleAction::InstallUpdate).unwrap();
-            let (tx, mut rx) = oneshot::channel();
-            let participants = HashSet::from(["main".into(), "secondary".into()]);
-            *state.pending.lock().unwrap() = Some(Pending {
-                id: operation.id,
-                waiting: participants.clone(),
-                participants,
-                result: tx,
-            });
+            let mut rx = state
+                .wait_for_windows(&LifecycleRequest {
+                    id: operation.id,
+                    action: LifecycleAction::InstallUpdate,
+                    windows: vec!["main".into(), "secondary".into()],
+                })
+                .unwrap();
             state.respond("main", operation.id, true).unwrap();
             state
                 .dirty
@@ -628,13 +684,13 @@ mod tests {
                 ..
             })
         ));
-        let (tx, mut rx) = oneshot::channel();
-        *state.pending.lock().unwrap() = Some(Pending {
-            id: operation.id,
-            waiting: HashSet::from(["main".into()]),
-            participants: HashSet::from(["main".into()]),
-            result: tx,
-        });
+        let mut rx = state
+            .wait_for_windows(&LifecycleRequest {
+                id: operation.id,
+                action: LifecycleAction::InstallUpdate,
+                windows: vec!["main".into()],
+            })
+            .unwrap();
         state.respond("main", operation.id, true).unwrap();
         assert_eq!(rx.try_recv(), Ok(true));
         assert!(state.pending.lock().unwrap().is_none());
@@ -649,13 +705,13 @@ mod tests {
         for explicitly_cancel in [true, false] {
             let state = LifecycleState::default();
             let operation = state.begin(LifecycleAction::Restart).unwrap();
-            let (tx, mut rx) = oneshot::channel();
-            *state.pending.lock().unwrap() = Some(Pending {
-                id: operation.id,
-                waiting: HashSet::from(["main".into()]),
-                participants: HashSet::from(["main".into()]),
-                result: tx,
-            });
+            let mut rx = state
+                .wait_for_windows(&LifecycleRequest {
+                    id: operation.id,
+                    action: LifecycleAction::Restart,
+                    windows: vec!["main".into()],
+                })
+                .unwrap();
             if explicitly_cancel {
                 state.respond("main", operation.id, false).unwrap();
             }
@@ -670,16 +726,16 @@ mod tests {
     #[test]
     fn finishing_an_old_request_does_not_cancel_a_new_request() {
         let state = LifecycleState::default();
-        let (tx, mut rx) = oneshot::channel();
-        *state.pending.lock().unwrap() = Some(Pending {
-            id: 2,
-            waiting: HashSet::from(["main".into()]),
-            participants: HashSet::from(["main".into()]),
-            result: tx,
-        });
+        let mut rx = state
+            .wait_for_windows(&LifecycleRequest {
+                id: 2,
+                action: LifecycleAction::Close,
+                windows: vec!["main".into()],
+            })
+            .unwrap();
         state.cancel(1);
         assert!(rx.try_recv().is_err());
-        assert_eq!(state.pending.lock().unwrap().as_ref().unwrap().id, 2);
+        assert_eq!(state.waiting_request("main").unwrap().id, 2);
         state.cancel(2);
         assert_eq!(rx.try_recv(), Ok(false));
     }
