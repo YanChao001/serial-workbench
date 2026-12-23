@@ -65,12 +65,29 @@ test("virtual-only runs select only the expected suite on each supported desktop
     ...options,
     phases: ["atspi-focus"],
   });
-  assert.deepEqual(
-    parseE2EOptions(args, {
-      ...linux,
-      env: { ...env, SWB_E2E_PLUGIN_WINDOWS: "1" },
-    }),
-    { ...options, phases: ["plugin-windows"] },
+  const pluginEnv = { ...env, SWB_E2E_PLUGIN_WINDOWS: "1" };
+  for (const platform of ["darwin", "win32", "linux"]) {
+    const desktop = { platform, arch: "x64", env: pluginEnv };
+    assert.deepEqual(parseE2EOptions(args, desktop), {
+      ...options,
+      phases: ["plugin-windows"],
+    });
+    assert.throws(
+      () =>
+        parseE2EOptions(args, {
+          ...desktop,
+          env: { ...pluginEnv, RUNNER_ENVIRONMENT: "self-hosted" },
+        }),
+      /Plugin windows/,
+    );
+  }
+  assert.throws(
+    () =>
+      parseE2EOptions(args, {
+        ...linux,
+        env: { ...pluginEnv, SWB_E2E_FCITX_PID: "123" },
+      }),
+    /Plugin windows/,
   );
   assert.deepEqual(
     parseE2EOptions(args, {

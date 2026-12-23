@@ -112,8 +112,13 @@ test("Windows, Linux and macOS virtual desktops share an isolated build and repo
     desktop,
     /if: runner\.os == 'Windows' \|\| runner\.os == 'macOS'\n +run: pnpm test:e2e --interactive --skip-build --virtual-only/,
   );
+  assert.match(
+    desktop,
+    /if: runner\.os == 'Windows' \|\| runner\.os == 'macOS'\n +env:\n +SWB_E2E_PLUGIN_WINDOWS: "1"\n +run: pnpm test:e2e --interactive --skip-build --virtual-only/,
+  );
   assert.deepEqual(desktop.match(/pnpm (?:e2e:build|test:e2e).*/g), [
     "pnpm e2e:build --virtual-only",
+    "pnpm test:e2e --interactive --skip-build --virtual-only",
     "pnpm test:e2e --interactive --skip-build --virtual-only",
     "pnpm test:e2e --interactive --skip-build --virtual-only",
   ]);

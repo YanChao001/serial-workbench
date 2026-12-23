@@ -1412,6 +1412,11 @@ jobs:
             assert.ok(Array.isArray(positions) && positions.length === 3 &&
               positions[2].panel.x > positions[1].panel.x + 20, "Missing Fcitx candidate movement");
           '
+      - name: 核对主次工作台的原生插件标题、焦点与持续收数
+        if: runner.os == 'Windows' || runner.os == 'macOS'
+        env:
+          SWB_E2E_PLUGIN_WINDOWS: "1"
+        run: pnpm test:e2e --interactive --skip-build --virtual-only
       - name: 保留同一候选的构建收据、截图和日志
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

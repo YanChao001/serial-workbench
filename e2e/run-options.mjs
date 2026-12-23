@@ -15,13 +15,15 @@ export const waylandLaunchScenarios = [
 ];
 
 /** 原生窗口测试会主动激活窗口，必须在启动构建或进程前明确选择前台运行。 */
-export function parseE2EOptions(args, { platform, arch, env } = process) {
+export function parseE2EOptions(args, { platform, arch, env = {} } = process) {
   const basic = ["fresh", "persisted", "centered"];
   const nested = platform === "linux" && env.SWB_E2E_WESTON_WINDOW;
   const screens = platform === "linux" && env.SWB_E2E_DISPLAYS;
+  const pluginWindows = env.SWB_E2E_PLUGIN_WINDOWS === "1";
   const modes = {
-    "virtual-only":
-      platform === "linux"
+    "virtual-only": pluginWindows
+      ? ["plugin-windows"]
+      : platform === "linux"
         ? [
             screens
               ? "wayland-displays"
@@ -29,9 +31,7 @@ export function parseE2EOptions(args, { platform, arch, env } = process) {
                 ? "wayland-pinyin"
                 : env.SWB_E2E_FCITX_PID
                   ? "fcitx"
-                  : env.SWB_E2E_PLUGIN_WINDOWS === "1"
-                    ? "plugin-windows"
-                    : "atspi-focus",
+                  : "atspi-focus",
           ]
         : platform === "darwin"
           ? ["macos-restore"]
@@ -81,6 +81,17 @@ export function parseE2EOptions(args, { platform, arch, env } = process) {
         "日常界面检查请运行 pnpm test:ui。需要前台验收时，显式运行 pnpm test:e2e --interactive。",
     );
   if (specialized[0] === "virtual-only") {
+    if (
+      pluginWindows &&
+      (env.GITHUB_ACTIONS !== "true" ||
+        env.RUNNER_ENVIRONMENT !== "github-hosted" ||
+        nested ||
+        screens ||
+        env.SWB_E2E_FCITX_PID)
+    )
+      throw new Error(
+        "Plugin windows require an isolated hosted desktop without an input fixture.",
+      );
     if (!virtualTargets[`${platform}-${arch}`])
       throw new Error(
         "Virtual-only desktop preflight requires Windows or Linux x64, or macOS x64/arm64.",
