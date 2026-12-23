@@ -6,15 +6,17 @@ import { promisify } from "node:util";
 import { $, browser } from "@wdio/globals";
 import { virtualEchoRawProbe } from "../global-send.mjs";
 import { language, navigate, ready } from "../helpers.mjs";
+import { withNativePeer } from "../native-peer.mjs";
 import {
   documentFocused,
   focusMainWindow,
   hostQuery,
   nativeValue,
 } from "../settings.mjs";
+import { macFocusPath, verifyMacFocus } from "../workbench-focus.mjs";
+import { checkNativeChartFocus } from "./native-chart-focus.mjs";
 import { openVirtual, sendDraft, setRunInBackground } from "./workbench.mjs";
 
-import { macFocusPath, verifyMacFocus } from "../workbench-focus.mjs";
 const directory = join("artifacts", "e2e", "macos-restore");
 const hosted =
   process.env.GITHUB_ACTIONS === "true" &&
@@ -185,6 +187,26 @@ async function checkFocus(restored, draft, read) {
     await navigate("/");
     await draftField().waitForDisplayed();
   }
+  // 图表检查结束时需销毁次窗口，再单独验证托盘隐藏与恢复。
+  await setRunInBackground(false);
+  await withNativePeer(
+    process.env.SWB_E2E_MACOS_FOCUS_BIN,
+    ["ChartFocus"],
+    join(directory, "chart-focus.log"),
+    async ({ request }) => {
+      receipt.chart = await checkNativeChartFocus(
+        (label, name) => request(`${label} ${name}`),
+        async (key) => {
+          assert.deepEqual(await request(`press ${key}`), {
+            pid: restored.pid,
+            key,
+          });
+        },
+      );
+    },
+    15000,
+  );
+  assert.equal((await setRunInBackground(true)).trayAvailable, true);
   const { session } = await virtualEchoRawProbe();
   assert.deepEqual(await browser.getWindowHandles(), [restored.main]);
   Object.assign(receipt, {

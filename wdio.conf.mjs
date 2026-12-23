@@ -103,6 +103,7 @@ export const config = {
   mochaOpts: {
     ui: "bdd",
     timeout: [
+      "macos-restore",
       "plugin-windows",
       "atspi-focus",
       "fcitx",

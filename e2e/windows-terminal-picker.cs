@@ -139,7 +139,7 @@ internal static class TerminalPickerWindow
                 DriveAnsi(pid, args[1]);
                 return 0;
             }
-            if ((args.Length == 3 && (args[1] == "TrayClick" || args[1] == "TrayForeground")) ||
+            if ((args.Length == 3 && (args[1] == "TrayClick" || args[1] == "TrayForeground" || args[1] == "SecondaryForeground")) ||
                 (args.Length == 4 && args[1] == "ReadFocus"))
             {
                 long handle;
@@ -151,7 +151,15 @@ internal static class TerminalPickerWindow
                     !long.TryParse(args[2], out handle) || handle <= 0 || !BelongsTo(new IntPtr(handle), pid))
                     throw new ArgumentException("Expected the owned virtual workbench.");
                 var window = new IntPtr(handle);
-                if (args[1] == "ReadFocus")
+                if (args[1] == "SecondaryForeground")
+                {
+                    var other = GetForegroundWindow();
+                    if (other == window || !IsWindowVisible(other) || !IsWindowEnabled(other))
+                        throw new InvalidOperationException("Expected a distinct secondary workbench.");
+                    RequireForeground(pid, other);
+                    WriteReceipt(new { pid, handle = other.ToInt64() });
+                }
+                else if (args[1] == "ReadFocus")
                 {
                     RequireForeground(pid, window);
                     ReadFocus(pid, window, args[3]);
@@ -461,6 +469,16 @@ internal static class TerminalPickerWindow
                     var hasFocus = info.HasKeyboardFocus;
                     if (hasFocus && name == expected && GetForegroundWindow() == window)
                     {
+                        if (expected == "Frame cursor" && info.ControlType == ControlType.Slider)
+                        {
+                            object pattern;
+                            double? index = focused.TryGetCurrentPattern(RangeValuePattern.Pattern, out pattern)
+                                ? (double?)((RangeValuePattern)pattern).Current.Value : null;
+                            string text = focused.TryGetCurrentPattern(ValuePattern.Pattern, out pattern)
+                                ? ((ValuePattern)pattern).Current.Value : null;
+                            WriteReceipt(new { pid, handle = window.ToInt64(), name, role, hasFocus, index, text });
+                            return;
+                        }
                         WriteReceipt(new { pid, handle = window.ToInt64(), name, role, hasFocus });
                         return;
                     }
@@ -562,6 +580,17 @@ internal static class TerminalPickerWindow
             throw new InvalidOperationException("Expected the owned virtual workbench.");
         switch (args[1])
         {
+            case "ZoomHome":
+            case "ZoomEnd":
+            case "ZoomArrowLeft":
+            case "ZoomArrowRight":
+                if (Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") != "github-hosted")
+                    throw new InvalidOperationException("Expected an isolated desktop.");
+                var cursorKey = args[1] == "ZoomHome" ? Keys.Home : args[1] == "ZoomEnd" ? Keys.End :
+                    args[1] == "ZoomArrowLeft" ? Keys.Left : Keys.Right;
+                const uint extended = 1;
+                SendKeys(new[] { Key((ushort)cursorKey, 0, extended), Key((ushort)cursorKey, 0, extended | KeyUp) });
+                break;
             case "ZoomDevice":
                 SendKeys(new[] { Key(f4, 0, 0), Key(f4, 0, KeyUp) });
                 break;

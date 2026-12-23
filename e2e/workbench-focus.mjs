@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { verifyChartFocus } from "./chart-focus.mjs";
+
 export const focusPath = [
   {
     action: "Device",
@@ -76,4 +78,10 @@ export function verifyMacFocus(receipt, restored) {
       });
     }
   }
+  verifyChartFocus(receipt.chart, {
+    pid: restored.pid,
+    handle: 1,
+    slider: "AXSlider",
+    device: receipt.controls.en[0].role,
+  });
 }
