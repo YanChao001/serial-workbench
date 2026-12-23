@@ -463,6 +463,30 @@ it("enumerates devices only for an explicit refresh option without opening or au
   }
 });
 
+it("refreshes the session directory after an in-flight scope read without listing devices", async () => {
+  const native = port(() => []);
+  const connection = await createHostConnection(native);
+  const workspace = createHostWorkspace(connection);
+  const first = deferred();
+  const scopes = vi
+    .spyOn(connection, "refreshScopes")
+    .mockImplementationOnce(async () => {
+      await first.promise;
+      return [];
+    });
+  try {
+    const prior = workspace.refresh({ projectionsOnly: true });
+    expect(scopes).toHaveBeenCalledOnce();
+    const handoff = workspace.refresh({ projectionsOnly: true });
+    first.release();
+    await Promise.all([prior, handoff]);
+    expect(scopes).toHaveBeenCalledTimes(2);
+    expect(requestedActions(native)).toEqual(["state.scopes"]);
+  } finally {
+    workspace.dispose();
+  }
+});
+
 it("queues one enumeration behind a cached refresh and merges repeated in-flight enumeration requests", async () => {
   const native = port(() => []);
   const connection = await createHostConnection(native);

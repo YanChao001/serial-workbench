@@ -132,6 +132,9 @@ test("a pending close prevents offering or accepting the same session", async ({
   await page
     .getByRole("button", { name: "Open Virtual serial", exact: true })
     .click();
+  await expect(
+    page.getByRole("button", { name: "Close session", exact: true }),
+  ).toBeVisible();
   await offer("61", true);
   const finishClose = await holdSessionClose(page);
   await offer("62", false);
@@ -307,43 +310,63 @@ test("a settings window refreshes a missing local session on repeated delivery w
   );
   await page.goto("./#/settings");
   await expect(page.locator("#settings-language")).toBeVisible();
+  const deliver = (requestId: string, sessionEpoch = "1") =>
+    page.evaluate(
+      (payload) => window.workbenchFixture.offerSessionWindow(payload),
+      { requestId, target: { ...target, sessionEpoch } },
+    );
+  const expected: unknown[] = [];
+  async function expectReply(
+    requestId: string,
+    accepted: boolean,
+    epoch?: string,
+  ) {
+    expected.push({
+      command: "confirm_session_window",
+      args: { requestId, accepted },
+    });
+    await expect
+      .poll(
+        async () => {
+          expect(await deliver(requestId, epoch)).toBe(1);
+          return confirmations;
+        },
+        { intervals: [300] },
+      )
+      .toEqual(expected);
+  }
+  const queries = await page.evaluate(
+    () => window.workbenchFixture.hostQueries.length,
+  );
+  await expectReply("46", false);
+  await expect(page.locator("#settings-language")).toBeVisible();
   const epoch = await page.evaluate(() => {
     const fixture = window.workbenchFixture;
     if (fixture.watchingSession) throw new Error("Session already loaded");
     return fixture.exposeSessionScope();
   });
-  const offer = { requestId: "47", target: { ...target, sessionEpoch: epoch } };
-  const deliver = () =>
-    page.evaluate(
-      (payload) => window.workbenchFixture.offerSessionWindow(payload),
-      offer,
-    );
-  await expect
-    .poll(
-      async () => {
-        expect(await deliver()).toBe(1);
-        return confirmations;
-      },
-      { intervals: [300] },
-    )
-    .toEqual([
-      {
-        command: "confirm_session_window",
-        args: { requestId: "47", accepted: true },
-      },
-    ]);
+  await deliver("46", epoch);
+  await deliver("45", epoch);
+  await expectReply("47", true, epoch);
+  const actions = await page.evaluate(
+    (offset) => window.workbenchFixture.hostQueries.slice(offset),
+    queries,
+  );
+  expect(actions.filter((id) => id === "state.scopes")).toHaveLength(2);
+  expect(actions).not.toContain("device.list");
+  expect(actions).not.toContain("device.refresh");
   await expect(
     page.getByRole("tab", { name: "Virtual serial", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
   await expect(
     page.getByRole("tab", { name: "Virtual serial", exact: true }),
   ).toBeFocused();
-  await deliver();
+  await deliver("47", epoch);
   expect(
     await page.evaluate(() => window.workbenchFixture.connectRequests),
   ).toEqual([]);
   await assertNoTransmissionOrClose(page);
-  expect(confirmations).toHaveLength(1);
+  expect(confirmations).toEqual(expected);
 });
 
 test("window handoff preserves a settings edit until a fresh request after revert", async ({

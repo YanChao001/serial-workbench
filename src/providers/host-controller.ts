@@ -1579,8 +1579,11 @@ export function createHostWorkspace(
     refreshEnumerating = enumerateDevices;
     return pending;
   }
-  async function refresh(options?: { enumerateDevices?: boolean }) {
+  async function refresh(options?: Parameters<HostContextValue["refresh"]>[0]) {
     lifetime.signal.throwIfAborted();
+    // 跨窗定位要看到请求到达后的会话目录，不能只等先前已经发出的设备查询。
+    if (options?.projectionsOnly && !options.enumerateDevices)
+      return syncProjections();
     if (enumerationPending) return enumerationPending;
     if (!refreshPending)
       return startRefresh(options?.enumerateDevices === true);
