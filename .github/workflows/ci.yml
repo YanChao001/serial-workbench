@@ -1473,6 +1473,29 @@ jobs:
               }
             }
           '
+      - name: 核对 Windows 规则通知横幅或从托盘手动回看
+        if: ${{ !cancelled() && steps.virtual_build.outcome == 'success' && runner.os == 'Windows' }}
+        shell: powershell
+        env:
+          SWB_E2E_WINDOWS_NOTIFICATION: "1"
+        run: |
+          $appId = (Get-Content -Raw src-tauri/tauri.e2e.conf.json | ConvertFrom-Json).identifier
+          try {
+            $notifier = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType=WindowsRuntime]::CreateToastNotifier($appId)
+            $env:SWB_E2E_TOAST_SETTING = $notifier.Setting.ToString()
+          } catch {
+            $env:SWB_E2E_TOAST_SETTING = 'unavailable-{0:X8}' -f $_.Exception.GetBaseException().HResult
+          }
+          Write-Output "Windows toast setting for $appId is $env:SWB_E2E_TOAST_SETTING"
+          pnpm test:e2e --interactive --skip-build --virtual-only
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $receipt = Get-Content -Raw artifacts/e2e/windows-notification/notification.json | ConvertFrom-Json
+          if ($receipt.candidate -ne $env:GITHUB_SHA -or $receipt.setting -ne $env:SWB_E2E_TOAST_SETTING) { throw 'Notification evidence mismatch' }
+          if ($receipt.path -eq 'manual') {
+            Write-Output "::warning::Windows toast activation unverified ($($receipt.toast.status)). Verified manual review from the tray only."
+          } elseif ($receipt.path -ne 'toast' -or $receipt.toast.status -ne 'activated') {
+            throw 'Missing Windows notification activation'
+          }
       - name: 核对主次工作台的原生插件标题、焦点与持续收数
         if: ${{ !cancelled() && steps.virtual_build.outcome == 'success' && (runner.os == 'Windows' || runner.os == 'macOS') }}
         env:

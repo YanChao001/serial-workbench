@@ -103,9 +103,16 @@ async function withNotifications(check) {
   }
 }
 
-async function armRule() {
+async function armRule(message) {
   await openTool("Rule triggers");
   await click(dialogButton("Load example"));
+  if (message !== "ALARM") {
+    const definition = $("[role=dialog] textarea[spellcheck=false]");
+    const rule = JSON.parse(await definition.getValue());
+    assert.equal(rule.effect.kind, "notify");
+    rule.effect.message = message;
+    await definition.setValue(JSON.stringify(rule));
+  }
   await click($("[role=dialog] [id$='-background-alert']"));
   assert.equal(
     await $("[role=dialog] [id$='-background-alert']").getAttribute(
@@ -142,7 +149,7 @@ async function hideMain() {
   await browser.waitUntil(async () => !(await visible()));
 }
 
-async function checkReturn(peer, showMain, activate) {
+export async function prepareRuleSource(peer, message = "ALARM") {
   const echo = await virtualEchoRawProbe();
   const original = await activeTab().getAttribute("id");
   const unsent = "UNSENT";
@@ -162,7 +169,7 @@ async function checkReturn(peer, showMain, activate) {
   );
   const source = await activeTab().getAttribute("id");
   assert.notEqual(source, original);
-  const task = await armRule();
+  const task = await armRule(message);
   const idle = Buffer.from("IDLE\n");
   const match = Buffer.from("ALARM\n");
   await peer.write(idle);
@@ -178,6 +185,28 @@ async function checkReturn(peer, showMain, activate) {
       .focus(),
   );
   assert.ok(await activeTab().isFocused());
+  return {
+    peer,
+    echo,
+    alarm,
+    source,
+    original,
+    task,
+    unsent,
+    idle,
+    match,
+    message,
+    async trigger() {
+      await hideMain();
+      assert.equal(await visible(), false);
+      await peer.write(match);
+    },
+  };
+}
+
+async function checkReturn(peer, showMain, activate) {
+  const context = await prepareRuleSource(peer);
+  const { original, unsent } = context;
   assert.ok(await foreground());
   await placeNearWorkAreaCorner();
   const corner = await windowPlacement();
@@ -237,9 +266,7 @@ async function checkReturn(peer, showMain, activate) {
   );
 
   // 通知恢复单独验证，后台提醒要求窗口处于隐藏状态。
-  await hideMain();
-  const hidden = !(await visible());
-  await peer.write(match);
+  await context.trigger();
   await activate();
   await browser.waitUntil(visible, {
     timeoutMsg: "The notification did not restore the window",
@@ -248,20 +275,42 @@ async function checkReturn(peer, showMain, activate) {
   await browser.waitUntil(foreground, {
     timeoutMsg: "The application did not receive focus",
   });
-  const focused = await foreground();
+  return {
+    tray,
+    recovery,
+    hidden: true,
+    restored,
+    focused: await foreground(),
+    ...(await checkRuleResult(context)),
+  };
+}
+
+export async function checkRuleResult(context, manual = false) {
+  const {
+    peer,
+    echo,
+    alarm,
+    source,
+    original,
+    task,
+    unsent,
+    idle,
+    match,
+    message,
+  } = context;
   await status().waitForDisplayed();
   await browser.waitUntil(async () =>
     (await status().getText()).includes("System notification requested."),
   );
   const result = await status().getText();
   assert.ok(result.includes(task), result);
-  assert.ok(result.includes("ALARM"), result);
+  assert.ok(result.includes(message), result);
   const matched = result.includes("RX bytes [5, 11)");
   assert.ok(matched, result);
   await browser.keys(Key.Escape);
   await dialog().waitForExist({ reverse: true });
   assert.equal(await activeTab().getAttribute("id"), source);
-  await browser.waitUntil(() => activeTab().isFocused());
+  if (!manual) await browser.waitUntil(() => activeTab().isFocused());
   await click(tab(original));
   const draftPreserved = (await draft().getValue()) === unsent;
   assert.ok(draftPreserved);
@@ -273,12 +322,10 @@ async function checkReturn(peer, showMain, activate) {
       !page.events.some((e) => e.kind === "tx" || e.kind === "tx_intent"),
     );
   assert.equal(peer.received(), 0);
+  const current = await virtualEchoRawProbe();
+  assert.equal(current.session.sessionId, echo.session.sessionId);
+  assert.equal(current.session.sessionEpoch, echo.session.sessionEpoch);
   return {
-    tray,
-    recovery,
-    hidden,
-    restored,
-    focused,
     matched,
     draftPreserved,
     rxBytes: rx.length,

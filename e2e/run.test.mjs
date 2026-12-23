@@ -61,6 +61,47 @@ test("Weston and Sway reuse the Fcitx spec with separate evidence from X11 and I
     ]);
 });
 
+test("Windows notification return runs alone on a hosted Windows x64 virtual desktop", () => {
+  const args = ["--interactive", "--skip-build", "--virtual-only"];
+  const env = {
+    GITHUB_ACTIONS: "true",
+    RUNNER_ENVIRONMENT: "github-hosted",
+    SWB_E2E_WINDOWS_NOTIFICATION: "1",
+  };
+  const desktop = { platform: "win32", arch: "x64", env };
+  assert.deepEqual(parseE2EOptions(args, desktop), {
+    skipBuild: true,
+    withNodeRuntime: true,
+    virtualOnly: true,
+    phases: ["windows-notification"],
+  });
+  assert.deepEqual(readWebdriverConfig("windows-notification"), [
+    ["./e2e/specs/windows-notification.spec.mjs"],
+    true,
+    resolve("artifacts/e2e/windows-notification"),
+  ]);
+  for (const invalid of [
+    { platform: "linux" },
+    { platform: "darwin" },
+    { arch: "arm64" },
+    { env: { ...env, GITHUB_ACTIONS: "false" } },
+    { env: { ...env, RUNNER_ENVIRONMENT: "self-hosted" } },
+    { env: { ...env, SWB_E2E_PLUGIN_WINDOWS: "1" } },
+  ])
+    assert.throws(
+      () => parseE2EOptions(args, { ...desktop, ...invalid }),
+      /Windows notifications/,
+    );
+  assert.throws(
+    () => parseE2EOptions(["--interactive"], desktop),
+    /Windows notifications/,
+  );
+  assert.throws(
+    () => parseE2EOptions(["--virtual-only"], desktop),
+    /默认不启动/,
+  );
+});
+
 test("virtual-only runs select only the expected suite on each supported desktop", () => {
   const args = ["--interactive", "--skip-build", "--virtual-only"];
   const env = {

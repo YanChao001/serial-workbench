@@ -65,6 +65,7 @@ internal static class TerminalPickerWindow
     }
 
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(Point point);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out WindowRect rect);
     [DllImport("user32.dll")] private static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr window, uint relation);
@@ -110,6 +111,13 @@ internal static class TerminalPickerWindow
                 Environment.GetEnvironmentVariable("RUNNER_OS") != "Windows")
                 throw new InvalidOperationException("The native probe requires the independent Windows CI desktop.");
 
+            string phase = Environment.GetEnvironmentVariable("STARTER_E2E_PHASE");
+            bool notification = phase == "windows-notification";
+            bool toast = args.Length == 4 && args[1] == "ToastActivate";
+            bool tray = args.Length == 3 && (args[1] == "TrayClick" || args[1] == "TrayForeground");
+            if (notification && !toast && !tray)
+                throw new ArgumentException("Expected a notification or tray check.");
+
             if (args.Length == 1 && args[0] == "--global-send")
             {
                 DriveGlobalSend();
@@ -139,19 +147,32 @@ internal static class TerminalPickerWindow
                 DriveAnsi(pid, args[1]);
                 return 0;
             }
-            if ((args.Length == 3 && (args[1] == "TrayClick" || args[1] == "TrayRecover" || args[1] == "TrayForeground" || args[1] == "SecondaryForeground")) ||
+            if (toast || tray || (args.Length == 3 && (args[1] == "TrayRecover" || args[1] == "SecondaryForeground")) ||
                 (args.Length == 4 && args[1] == "ReadFocus"))
             {
                 long handle;
-                if (Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") != "github-hosted" ||
-                    Environment.GetEnvironmentVariable("STARTER_E2E_PHASE") != "fresh" ||
+                if ((!notification && (phase != "fresh" || toast)) ||
+                    Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") != "github-hosted" ||
                     Environment.GetEnvironmentVariable("STARTER_E2E_VIRTUAL_ONLY") != "1" ||
                     Environment.GetEnvironmentVariable("STARTER_E2E_APP_PID") != args[0] ||
                     !uint.TryParse(args[0], out pid) || pid == 0 ||
                     !long.TryParse(args[2], out handle) || handle <= 0 || !BelongsTo(new IntPtr(handle), pid))
                     throw new ArgumentException("Expected the owned virtual workbench.");
                 var window = new IntPtr(handle);
-                if (args[1] == "SecondaryForeground")
+                if (notification)
+                {
+                    string binary = Environment.GetEnvironmentVariable("STARTER_E2E_BINARY");
+                    if (String.IsNullOrEmpty(binary) || !Path.IsPathRooted(binary) ||
+                        !MatchesProcess((int)pid, Path.GetFullPath(binary)))
+                        throw new InvalidOperationException("Expected the isolated test application.");
+                }
+                if (toast)
+                {
+                    if (!Regex.IsMatch(args[3], @"\A[0-9a-f]{12}\z") || IsWindowVisible(window))
+                        throw new ArgumentException("Expected a hidden workbench and a test notification ID.");
+                    ActivateToast(pid, window, "SWB-" + args[3]);
+                }
+                else if (args[1] == "SecondaryForeground")
                 {
                     var other = GetForegroundWindow();
                     if (other == window || !IsWindowVisible(other) || !IsWindowEnabled(other))
@@ -375,12 +396,111 @@ internal static class TerminalPickerWindow
         if (actual.X != (int)point.X || actual.Y != (int)point.Y ||
             !button.Equals(AutomationElement.FromPoint(new System.Windows.Point(actual.X, actual.Y))))
             throw new InvalidOperationException("The tray button moved or is obscured.");
+        SendClick(right);
+    }
+
+    private static void SendClick(bool right)
+    {
         var clicks = new[] {
             new Input { Data = new InputData { Mouse = new MouseInput { Flags = right ? 8u : 2u } } },
             new Input { Data = new InputData { Mouse = new MouseInput { Flags = right ? 16u : 4u } } },
         };
         if (SendInput(2, clicks, Marshal.SizeOf(typeof(Input))) != 2)
-            throw new InvalidOperationException("Windows did not accept the tray click.");
+            throw new InvalidOperationException("Windows did not accept the click.");
+    }
+
+    private static bool MatchesProcess(int pid, string binary)
+    {
+        try
+        {
+            using (var process = Process.GetProcessById(pid))
+                return String.Equals(process.MainModule.FileName, binary, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (ArgumentException) { return false; }
+        catch (InvalidOperationException) { return false; }
+        catch (System.ComponentModel.Win32Exception) { return false; }
+    }
+
+    private static AutomationElement ToastText(AutomationElement banner, string name)
+    {
+        var matches = banner.FindAll(TreeScope.Descendants, new AndCondition(
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text),
+            new PropertyCondition(AutomationElement.NameProperty, name),
+            new PropertyCondition(AutomationElement.IsOffscreenProperty, false)));
+        if (matches.Count != 1) return null;
+        var text = matches[0];
+        for (var node = text; node != null; node = TreeWalker.RawViewWalker.GetParent(node))
+        {
+            if (node.Equals(banner)) return text;
+            if (node.Current.ControlType == ControlType.Button) return null;
+        }
+        return null;
+    }
+
+    private static bool ToastHit(AutomationElement text, IntPtr shell, Point point)
+    {
+        var hit = WindowFromPoint(point);
+        return Screen.FromPoint(point).Bounds.Contains(point) && (hit == shell || IsChild(shell, hit)) &&
+            text.Equals(AutomationElement.FromPoint(new System.Windows.Point(point.X, point.Y)));
+    }
+
+    private static void ActivateToast(uint pid, IntPtr window, string message)
+    {
+        SetProcessDPIAware();
+        const string title = "Serial Workbench E2E";
+        string host = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+            @"SystemApps\ShellExperienceHost_cw5n1h2txyewy\ShellExperienceHost.exe");
+        var windows = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Window);
+        var wait = Stopwatch.StartNew();
+        bool observed = false, attempted = false, shellSeen = false;
+        while (!attempted && wait.Elapsed.TotalSeconds < 9)
+        {
+            if (!BelongsTo(window, pid) || IsWindowVisible(window))
+                throw new InvalidOperationException("The original hidden workbench is no longer available.");
+            foreach (AutomationElement banner in AutomationElement.RootElement.FindAll(TreeScope.Children, windows))
+            {
+                try
+                {
+                    // Restrict both text matches to one transient toast, never the notification center.
+                    if (!(banner.Current.AutomationId ?? "").Contains("ToastView")) continue;
+                    var shell = new IntPtr(banner.Current.NativeWindowHandle);
+                    int owner = banner.Current.ProcessId;
+                    if (WindowClass(shell) != "Windows.UI.Core.CoreWindow" || !IsWindowVisible(shell) ||
+                        !BelongsTo(shell, (uint)owner) || !MatchesProcess(owner, host) ||
+                        banner.Current.IsOffscreen || !banner.Current.IsEnabled) continue;
+                    shellSeen = true;
+                    var body = ToastText(banner, message);
+                    if (body == null || ToastText(banner, title) == null) continue;
+                    observed = true;
+                    var bounds = body.Current.BoundingRectangle;
+                    if (bounds.IsEmpty) continue;
+                    var point = new Point((int)(bounds.Left + bounds.Width / 2), (int)(bounds.Top + bounds.Height / 2));
+                    if (!ToastHit(body, shell, point)) continue;
+                    object pattern;
+                    bool invoke = banner.TryGetCurrentPattern(InvokePattern.Pattern, out pattern);
+                    if (!invoke)
+                    {
+                        Cursor.Position = point;
+                        Thread.Sleep(100);
+                    }
+                    // Hover can change the target. Never click an action button or a replacement toast.
+                    if (!body.Equals(ToastText(banner, message)) || ToastText(banner, title) == null ||
+                        !BelongsTo(shell, (uint)owner) || !IsWindowVisible(shell) ||
+                        !BelongsTo(window, pid) || IsWindowVisible(window) || !ToastHit(body, shell, point) ||
+                        (!invoke && Cursor.Position != point) || wait.Elapsed.TotalSeconds >= 9) continue;
+                    attempted = true;
+                    if (invoke) ((InvokePattern)pattern).Invoke();
+                    else SendClick(false);
+                    WriteReceipt(new { status = "activated", method = invoke ? "invoke" : "click" });
+                    return;
+                }
+                catch (ElementNotAvailableException) { if (attempted) break; }
+                catch (InvalidOperationException) { if (attempted) break; }
+                catch (COMException) { if (attempted) break; }
+            }
+            Thread.Sleep(100);
+        }
+        WriteReceipt(new { status = observed ? "not-actionable" : "not-observed", shellSeen });
     }
 
     private static string ClickRecoveryMenu(uint pid)

@@ -126,8 +126,19 @@ test("Windows, Linux and macOS virtual desktops share an isolated build and repo
       "if: ${{ !cancelled() && steps.virtual_build.outcome == 'success' && (runner.os == 'Windows' || runner.os == 'macOS') }}\n        env:\n          SWB_E2E_PLUGIN_WINDOWS: \"1\"\n        run: pnpm test:e2e --interactive --skip-build --virtual-only",
     ),
   );
+  const notification = desktop
+    .split("      - name: ")
+    .find((step) => step.includes("SWB_E2E_WINDOWS_NOTIFICATION"));
+  assert.match(
+    notification,
+    /steps\.virtual_build\.outcome == 'success' && runner\.os == 'Windows'/,
+  );
+  assert.match(notification, /src-tauri\/tauri\.e2e\.conf\.json/);
+  assert.match(notification, /windows-notification\/notification\.json/);
+  assert.match(notification, /::warning::Windows toast activation unverified/);
   assert.deepEqual(desktop.match(/pnpm (?:e2e:build|test:e2e).*/g), [
     "pnpm e2e:build --virtual-only",
+    "pnpm test:e2e --interactive --skip-build --virtual-only",
     "pnpm test:e2e --interactive --skip-build --virtual-only",
     "pnpm test:e2e --interactive --skip-build --virtual-only",
     "pnpm test:e2e --interactive --skip-build --virtual-only",
