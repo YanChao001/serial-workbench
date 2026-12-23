@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { KeyRoundIcon } from "lucide-react";
 import { HostRequestError } from "@serial-workbench/host-client";
 import type { Target } from "@serial-workbench/contracts";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -354,7 +355,7 @@ export function CredentialSendControl({
             {failure}
           </p>
         )}
-        <DialogFooter>
+        <DialogFooter onKeyDown={guardActionEnter}>
           {confirmation ? (
             <>
               <Button

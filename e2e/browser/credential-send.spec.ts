@@ -1,3 +1,4 @@
+import { repeatEnterAfterTab } from "./keyboard";
 import { expect, test } from "@playwright/test";
 import { validateActionSpec } from "../../packages/contracts/src/generated/validators.mjs";
 import { session } from "../../src/features/workbench/test-fixtures";
@@ -66,7 +67,12 @@ for (const { narrow, unknown } of [
       await expect(hex).toHaveAttribute("type", "password");
       await expect(save).toBeDisabled();
       await hex.fill("00 FF");
-      await save.click();
+      await repeatEnterAfterTab(page, hex, save);
+      await expect(hex).toHaveValue("00 FF");
+      expect(
+        await page.evaluate(() => window.workbenchFixture.credentialSaves),
+      ).toEqual([]);
+      await save.press("Enter");
       await expect(hex).toHaveCount(0);
       await expect(name).toBeFocused();
       await expect(dialog.getByRole("status")).toHaveText(
@@ -106,12 +112,16 @@ for (const { narrow, unknown } of [
         ],
         writes: [],
       });
-      await confirmation
-        .getByRole("button", {
-          name: label("Confirm credential send", "确认发送凭据"),
-          exact: true,
-        })
-        .click();
+      const send = confirmation.getByRole("button", {
+        name: label("Confirm credential send", "确认发送凭据"),
+        exact: true,
+      });
+      await repeatEnterAfterTab(page, confirmation, send);
+      await expect(goBack).toBeVisible();
+      expect(
+        await page.evaluate(() => window.workbenchFixture.credentialSends),
+      ).toEqual([]);
+      await send.press("Enter");
       if (narrow) {
         await expect(confirmation.getByRole("alert")).toContainText(
           "Host 尚未确认是否接纳",
@@ -413,7 +423,15 @@ test("requires both file and credential bindings and recovers the same confirmed
   await confirm.screenshot({
     path: info.outputPath("credential-sequence-narrow.png"),
   });
-  await confirmRun.click();
+  await repeatEnterAfterTab(page, confirm, confirmRun);
+  await expect(confirmRun).toBeEnabled();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.credentialSequences),
+  ).toHaveLength(1);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.credentialSequenceWrites),
+  ).toEqual([]);
+  await confirmRun.press("Enter");
   const retry = confirm.getByRole("button", { name: "Retry original request" });
   await expect(retry).toBeEnabled();
   await retry.click();

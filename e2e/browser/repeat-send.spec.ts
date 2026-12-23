@@ -227,7 +227,16 @@ test("scheduled send recovers the accepted task on reopening and waits for actua
   ).toBeVisible();
   const stop = dialog.getByRole("button", { name: "Stop scheduled send" });
   await expect(stop).toBeEnabled();
-  await stop.click();
+  await repeatEnterAfterTab(page, dialog, stop);
+  await expect(stop).toBeEnabled();
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.some(
+        (call) => call.actionId === "operation.cancel",
+      ),
+    ),
+  ).toBe(false);
+  await stop.press("Enter");
   await expect(dialog.getByRole("status")).toContainText(
     "Waiting for Host to stop the task",
   );

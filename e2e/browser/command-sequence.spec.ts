@@ -1,3 +1,4 @@
+import { repeatEnterAfterTab } from "./keyboard";
 import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { expect, test, type Page } from "@playwright/test";
 import { seedWorkbenchFixture } from "./workbench.fixture";
@@ -171,7 +172,7 @@ test("command sequence previews configured branches and submits the current curs
   ).toBeVisible();
   await editor.fill(definition);
   await editor.press("End");
-  await editor.press("Enter");
+  await repeatEnterAfterTab(page, editor, run);
   await expect(run).toBeEnabled();
   expect(
     await page.evaluate(
@@ -190,7 +191,7 @@ test("command sequence previews configured branches and submits the current curs
   await page.evaluate(() => {
     window.workbenchFixture.automationCursorPosition = "41";
   });
-  await run.click();
+  await run.press("Enter");
   await expect(dialog.getByRole("status")).toContainText(
     "Command sequence completed.",
   );
@@ -227,7 +228,18 @@ test("command sequence imports a definition and recovers an accepted task until 
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await openSequence(page);
-  await dialog.getByRole("button", { name: "Stop sequence" }).click();
+  const stop = dialog.getByRole("button", { name: "Stop sequence" });
+  await expect(stop).toBeEnabled();
+  await repeatEnterAfterTab(page, dialog, stop);
+  await expect(stop).toBeEnabled();
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.some(
+        (call) => call.actionId === "operation.cancel",
+      ),
+    ),
+  ).toBe(false);
+  await stop.press("Enter");
   await expect(dialog.getByRole("status")).toContainText(
     "Waiting for Host to stop the task",
   );

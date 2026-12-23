@@ -14,6 +14,7 @@ import {
 } from "@serial-workbench/contracts";
 import { formatHex, HostRequestError } from "@serial-workbench/host-client";
 import { isOperationActive } from "@/lib/operation-state";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -1287,7 +1288,7 @@ export function CommandSequenceTool({
           ))}
         </div>
       )}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2" onKeyDown={guardActionEnter}>
         <Button
           ref={startButton}
           type="button"
@@ -1399,7 +1400,7 @@ export function CommandSequenceTool({
                 {t("commandSequence.submitting")}
               </p>
             )}
-            <DialogFooter>
+            <DialogFooter onKeyDown={guardActionEnter}>
               <DialogCancel ref={credentialBack} disabled={busy}>
                 {t("credential.back")}
               </DialogCancel>
