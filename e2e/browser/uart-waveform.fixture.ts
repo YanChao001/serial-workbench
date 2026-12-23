@@ -15,7 +15,11 @@ import type {
   RpcRequest,
 } from "../../packages/contracts/src/generated/types";
 import { operation } from "../../src/features/workbench/test-fixtures";
-import { baudSyncManifest, referenceWaveform } from "./json-fixtures";
+import {
+  baudSyncManifest,
+  builtinAutomation,
+  referenceWaveform,
+} from "./json-fixtures";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
 export const uartWaveformActions = referenceWaveform.contributes.actions.map(
@@ -88,7 +92,12 @@ async function registerModule(
 /** 用隔离桥接回执驱动生产工作台。分析走签名归档摘要对应的实际模块。 */
 export async function seedMeasuredUartWorkbench(
   page: Page,
-  capture: { name: string; captureBase64: string; baudSync?: boolean },
+  capture: {
+    name: string;
+    captureBase64: string;
+    baudSync?: boolean;
+    notificationRule?: boolean;
+  },
 ) {
   const handlers = await loadBuiltinWaveform();
   const extraActions: ActionSpec[] = [...uartWaveformActions];
@@ -138,9 +147,19 @@ export async function seedMeasuredUartWorkbench(
       },
     );
   }
+  let rule: ActionSpec | undefined;
+  if (capture.notificationRule) {
+    const spec = builtinAutomation.contributes.actions.find(
+      (entry) => entry.actionId === "swb.builtin.automation.rule",
+    );
+    if (!validateActionSpec(spec))
+      throw new Error("Missing signed rule action");
+    rule = spec;
+  }
   await seedWorkbenchFixture(page, {
     sidebarCollapsed: true,
     extraActions,
+    automation: rule ? { action: rule, state: "held" } : undefined,
     transferSource: {
       reference: source,
       name: capture.name,

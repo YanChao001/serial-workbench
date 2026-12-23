@@ -1,3 +1,4 @@
+import { RuleTaskObservationsContext } from "./rule-task-observations";
 import { readNextEventSeq } from "@/lib/host-stream-cursor";
 import {
   lazy,
@@ -157,6 +158,7 @@ export function WorkbenchTools({
   const { t } = useI18n();
   const labels = useMemo(() => workbenchToolLabels(t), [t]);
   const calendarTasks = useContext(CalendarTaskMemoryContext);
+  const ruleTasks = useContext(RuleTaskObservationsContext);
   const writeWaitLabels = {
     title: t("workbench.tools.writeWaitMode"),
     automatic: t("workbench.tools.writeWaitAutomatic"),
@@ -1303,17 +1305,23 @@ export function WorkbenchTools({
           </Link>
         </div>
       );
+    const markerTarget = context.target;
     return (
       <UartWaveformTool
         markerSource={
-          context.target?.sessionId &&
-          context.target.sessionEpoch &&
+          markerTarget?.sessionId &&
+          markerTarget.sessionEpoch &&
           !context.isReplay &&
           context.sourceItems
             ? {
-                target: context.target,
+                target: markerTarget,
                 instanceEpoch: connection.attachment.instanceEpoch,
                 items: context.sourceItems,
+                readMatch: () =>
+                  ruleTasks?.latestMatch(
+                    sessionToolKey(attachmentKey, markerTarget),
+                    markerTarget,
+                  )?.source,
               }
             : undefined
         }

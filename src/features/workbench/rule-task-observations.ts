@@ -197,7 +197,13 @@ export function createRuleTaskObservations() {
         )
           latest = entry;
       }
-      return latest?.operation.operationId;
+      const result = latest?.notification;
+      if (
+        result &&
+        "report" in result &&
+        result.report.outcome === "notification"
+      )
+        return { id: result.id, source: result.report.source };
     },
     armedOperation(
       scope: string,
