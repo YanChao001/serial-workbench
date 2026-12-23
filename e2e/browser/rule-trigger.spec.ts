@@ -1215,7 +1215,12 @@ for (const scenario of [
       await page.evaluate((fail) => {
         const fixture = window.workbenchFixture;
         fixture.restoreRuleFocus = async () => {
-          if (fail) throw new Error("Cannot restore focus");
+          if (fail)
+            throw {
+              code: "CONFLICT",
+              message: "A lifecycle operation is already running",
+              retryable: false,
+            };
           await new Promise<void>((resolve) => {
             fixture.releaseRuleFocus = resolve;
           });
@@ -1260,6 +1265,7 @@ for (const scenario of [
       await expect(peer).toHaveAttribute("aria-selected", "true");
       await expect(draft).toHaveValue(expectedDraft);
       if (scenario === "late-edit") await expect(draft).toBeFocused();
+      if (scenario === "restore-failed") await expect(peer).toBeFocused();
       await activate();
       expect(await focusCount()).toBe(1);
       if (scenario === "late-epoch") {

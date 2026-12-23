@@ -7,12 +7,12 @@ import { Key } from "webdriverio";
 import { $, browser } from "@wdio/globals";
 import { virtualEchoRawProbe } from "../global-send.mjs";
 import { language, navigate, ready } from "../helpers.mjs";
-import { focusMainWindow, hostQuery } from "../settings.mjs";
+import { focusMainWindow } from "../settings.mjs";
 import { checkPinyin } from "./linux-pinyin.mjs";
 import { checkNotificationReturn } from "./notification-return.mjs";
 import { chartSpeech } from "./atspi-chart.mjs";
 import { click } from "./reference-plugin.mjs";
-import { openVirtual } from "./workbench.mjs";
+import { openIsolatedEcho } from "./workbench.mjs";
 
 const execute = promisify(execFile);
 const steps = [
@@ -112,12 +112,7 @@ describe("Linux native accessibility", () => {
     await ready();
     await language("en");
     await navigate("/");
-    const devices = await hostQuery("device.list", "host");
-    assert.equal(devices.kind, "devices");
-    assert.ok(
-      !devices.value.devices.some((d) => d.fingerprint.transport === "serial"),
-    );
-    await openVirtual();
+    const devices = await openIsolatedEcho();
     const { session, read } = await virtualEchoRawProbe();
     readEcho = read;
     const draft = () => $("textarea.workbench-draft");
@@ -149,7 +144,7 @@ describe("Linux native accessibility", () => {
       ".workbench-tablist [role=tab][aria-selected=true]",
     ).getAttribute("id");
     assert.ok(originalTab);
-    const tcp = devices.value.devices.filter(
+    const tcp = devices.filter(
       (device) =>
         device.driver === "swb.builtin.tcp" &&
         device.systemName === "swb.builtin.tcp.transport",

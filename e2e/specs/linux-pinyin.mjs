@@ -18,7 +18,7 @@ import {
 } from "./draft-composition.mjs";
 import { fcitxPanel } from "./fcitx-panel.mjs";
 import { language, navigate, ready } from "../helpers.mjs";
-import { focusMainWindow, hostQuery } from "../settings.mjs";
+import { focusMainWindow } from "../settings.mjs";
 import {
   captureGlobalSendKey,
   checkBlockedGlobalSend,
@@ -27,7 +27,7 @@ import {
   disableGlobalSend,
   editGlobalSend,
   globalShortcutKey,
-  openVirtual,
+  openIsolatedEcho,
   readGlobalSendNativeTrace,
   waitForSendTarget,
 } from "./workbench.mjs";
@@ -111,12 +111,7 @@ export async function checkVirtualPinyin() {
   await ready();
   await language("en");
   await navigate("/");
-  const devices = await hostQuery("device.list", "host");
-  assert.equal(devices.kind, "devices");
-  assert.ok(
-    !devices.value.devices.some((d) => d.fingerprint.transport === "serial"),
-  );
-  await openVirtual();
+  await openIsolatedEcho();
   const { read } = await virtualEchoRawProbe();
   await $("textarea.workbench-draft").setValue("UNSENT");
   if (process.env.STARTER_E2E_PHASE !== "fcitx") return checkPinyin(read);

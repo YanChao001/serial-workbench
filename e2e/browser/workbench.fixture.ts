@@ -2660,8 +2660,9 @@ export async function seedWorkbenchFixture(
             case "confirm_session_window":
               return window.sessionWindowCommand(command, args);
             case "plugin:window|show":
-              return null;
             case "plugin:window|set_focus":
+              return null;
+            case "restore_rule_alert_window":
               fixture.ruleWindowFocus++;
               await fixture.restoreRuleFocus?.();
               return null;
