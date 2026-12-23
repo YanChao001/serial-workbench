@@ -1053,7 +1053,12 @@ export function WorkbenchTools({
       ].find(registered);
       return (
         <RuleTriggerTool
-          key={JSON.stringify([key, context.revealedOperationId])}
+          key={JSON.stringify([
+            key,
+            context.revealedOperationId,
+            context.monitorPosition,
+          ])}
+          monitorPosition={context.monitorPosition}
           revealedOperationId={context.revealedOperationId}
           sourceItems={context.sourceItems}
           onRevealSource={context.onRevealChartSource}

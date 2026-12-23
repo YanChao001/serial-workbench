@@ -169,10 +169,20 @@ export function createRuleTaskObservations() {
         return {
           scope: entry.scope,
           operation: entry.operation,
+          monitorPosition: undefined,
           current: () =>
             entries.get(key) === entry &&
             (entry.alert === "submitted" || entry.alert === "requesting"),
         };
+      }
+      for (const [scope, monitor] of monitors) {
+        const match = monitor.takeActivation(id);
+        if (match)
+          return {
+            ...match,
+            scope,
+            current: () => monitors.get(scope) === monitor && match.current(),
+          };
       }
     },
     latestMatch(scope: string, target: Target) {

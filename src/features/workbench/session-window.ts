@@ -10,6 +10,7 @@ import type { SessionTab } from "./session-tabs";
 type Host = Pick<HostContextValue, "connection" | "state">;
 export type RuleWindowVisit = {
   operationId: string;
+  monitorPosition?: string;
   current: (connection: Host["connection"]) => boolean;
 };
 type Visit = {
@@ -78,7 +79,7 @@ export function useSessionWindow(
   show: (s: SessionSnapshot) => void,
   ready: boolean,
   blocked: boolean,
-  openRule: (trigger: HTMLElement, operationId: string) => void,
+  openRule: (trigger: HTMLElement, rule: RuleWindowVisit) => void,
 ) {
   const visit = useContext(SessionWindowContext);
   const { t } = useI18n();
@@ -97,7 +98,7 @@ export function useSessionWindow(
       if (!tab) return finish(false);
       tab.focus();
       if (document.activeElement !== tab) return finish(false);
-      if (rule) openRule(tab, rule.operationId);
+      if (rule) openRule(tab, rule);
       return finish(true);
     }
     if (attempted.current === request.requestId) return finish(false);

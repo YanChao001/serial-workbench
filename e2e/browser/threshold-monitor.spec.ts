@@ -2,6 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 import type { DerivedSample } from "@serial-workbench/contracts";
 import { validateActionSpec } from "../../packages/contracts/src/generated/validators.mjs";
 import { builtinAutomation, referenceAutomation } from "./json-fixtures";
+import { session } from "../../src/features/workbench/test-fixtures";
+import { en } from "../../src/i18n/en";
 import { meterDefinition, meterWorkspace } from "./meter-workspace.fixture";
 import {
   seedWorkbenchFixture,
@@ -76,6 +78,14 @@ test("keeps the continuous monitor reading alarms and recoveries off-page until 
   await seedWorkbenchFixture(page, {
     language: "en",
     workspace: meterWorkspace,
+    sharedSettings: { runInBackground: true },
+    secondDevice: {
+      deviceId: "peer-device",
+      hostId: "workbench-gui-host",
+      systemName: "Peer serial",
+      fingerprint: { transport: "virtual", evidence: "unreliable" },
+      capabilities: session().capabilities,
+    },
     automation: { action, state: "held" },
     extraActions: [rule],
   });
@@ -115,6 +125,9 @@ test("keeps the continuous monitor reading alarms and recoveries off-page until 
     .press("Space");
   await expect(start).toBeEnabled();
   expect(await calls()).toHaveLength(0);
+  await dialog
+    .getByRole("checkbox", { name: en["workbench.alarm.tray"] })
+    .check();
   await start.press("Enter");
   await expect.poll(lastCursor).toBe("0");
   const [call] = await calls();
@@ -136,7 +149,24 @@ test("keeps the continuous monitor reading alarms and recoveries off-page until 
   });
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
+  const original = page.getByRole("tab", {
+    name: "Meter",
+    exact: true,
+  });
+  const peer = page.getByRole("tab", { name: "Peer serial", exact: true });
+  await page
+    .getByRole("combobox", { name: "Choose device", exact: true })
+    .click();
+  await page.getByRole("option", { name: "Peer serial" }).click();
+  await page
+    .getByRole("button", { name: "Open Peer serial", exact: true })
+    .click();
+  await expect(peer).toHaveAttribute("aria-selected", "true");
+  const draft = page.getByRole("textbox", { name: "Send draft" });
+  await draft.fill("UNSENT");
+  await peer.focus();
   await page.evaluate(() => {
+    window.workbenchFixture.backgroundRuleAlertResult = "submitted";
     location.hash = "#/settings";
   });
   await expect(
@@ -164,9 +194,39 @@ test("keeps the continuous monitor reading alarms and recoveries off-page until 
   }, burst);
   await expect(notice).toContainText("Recovered · current 6 (Alarm 12)");
   await expect.poll(lastCursor).toBe("4");
-  await page.evaluate(() => {
-    location.hash = "#/";
-  });
+  const activate = () =>
+    page.evaluate(() => window.workbenchFixture.activateRuleAlert());
+  const focusCount = () =>
+    page.evaluate(() => window.workbenchFixture.ruleWindowFocus);
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.backgroundRuleAlerts),
+    )
+    .toEqual(["Virtual serial Alarm · current 12"]);
+  await activate();
+  await expect(dialog).toBeVisible();
+  const hit = dialog.getByRole("listitem").filter({ hasText: "RX [2, 4)" });
+  await expect(hit).toBeFocused();
+  await expect(hit).toContainText("Alarm · current 12");
+  await expect(
+    dialog.getByText("fixture-monitor", { exact: true }),
+  ).toBeVisible();
+  await expect(dialog.getByRole("listitem").first()).toContainText(
+    "RX [16, 18)",
+  );
+  await expect(notice).toBeHidden();
+  await expect(hit).toBeInViewport({ ratio: 1 });
+  await dialog.screenshot({ path: info.outputPath("monitor-return.png") });
+  await page.keyboard.press("Escape");
+  await expect(original).toBeFocused();
+  await peer.click();
+  await expect(draft).toHaveValue("UNSENT");
+  await peer.focus();
+  await activate();
+  await expect.poll(focusCount).toBe(1);
+  await expect(dialog).toBeHidden();
+  await expect(peer).toHaveAttribute("aria-selected", "true");
+  await original.click();
   const reopened = await openPanel(page);
   const events = reopened.getByRole("listitem").filter({ hasText: "RX [" });
   await expect(events).toHaveCount(4);
