@@ -243,10 +243,13 @@ impl ViewContext {
             }
             _ => rejected(),
         };
-        // 仅在隔离终端验收中暂缓壳脚本，不阻塞主线程或改变产品加载顺序。
+        // 仅在隔离插件验收中暂缓壳脚本，不阻塞主线程或改变产品加载顺序。
         #[cfg(feature = "e2e")]
         if request.uri().path().strip_prefix(&prefix) == Some("shell.js")
-            && std::env::var("STARTER_E2E_PHASE").as_deref() == Ok("terminal-automated")
+            && matches!(
+                std::env::var("STARTER_E2E_PHASE").as_deref(),
+                Ok("terminal-automated" | "plugin-windows")
+            )
             && let Some(root) = std::env::var_os("STARTER_E2E_TERMINAL_DIR")
             && let gate = std::path::PathBuf::from(root).join("hold-terminal-shell")
             && gate.is_file()

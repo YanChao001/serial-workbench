@@ -115,6 +115,7 @@ test("Windows, Linux and macOS virtual desktops share an isolated build and repo
   assert.deepEqual(desktop.match(/pnpm (?:e2e:build|test:e2e).*/g), [
     "pnpm e2e:build --virtual-only",
     "pnpm test:e2e --interactive --skip-build --virtual-only",
+    "pnpm test:e2e --interactive --skip-build --virtual-only",
   ]);
   assert.doesNotMatch(
     desktop,
@@ -205,12 +206,14 @@ test("Linux virtual desktop checks Orca speech, notification recovery and explic
     "dbus-run-session -- xvfb-run -a sh -c",
     "openbox >",
     "dbus-run-session -- bash e2e/linux-displays.sh || status=$?",
+    "export SWB_E2E_PLUGIN_WINDOWS=1",
+    "exec pnpm test:e2e --interactive --skip-build --virtual-only",
     "exec bash e2e/linux-orca.sh",
     "exec bash e2e/linux-fcitx.sh",
     "dbus-run-session -- xvfb-run -a -s '-screen 0 1480x1040x24' bash e2e/linux-wayland-pinyin.sh || status=$?",
   ])
     assert.ok(linux.includes(field), field);
-  assert.equal(linux.match(/' \|\| status=\$\?/g)?.length, 2);
+  assert.equal(linux.match(/' \|\| status=\$\?/g)?.length, 3);
   assert.ok(linux.includes('if ((status)); then exit "$status"; fi'));
   const code = linux.match(/node -e '([^']+)'/)?.[1];
   assert.ok(code);

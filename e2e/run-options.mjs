@@ -29,7 +29,9 @@ export function parseE2EOptions(args, { platform, arch, env } = process) {
                 ? "wayland-pinyin"
                 : env.SWB_E2E_FCITX_PID
                   ? "fcitx"
-                  : "atspi-focus",
+                  : env.SWB_E2E_PLUGIN_WINDOWS === "1"
+                    ? "plugin-windows"
+                    : "atspi-focus",
           ]
         : platform === "darwin"
           ? ["macos-restore"]

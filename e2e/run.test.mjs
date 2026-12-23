@@ -68,6 +68,13 @@ test("virtual-only runs select only the expected suite on each supported desktop
   assert.deepEqual(
     parseE2EOptions(args, {
       ...linux,
+      env: { ...env, SWB_E2E_PLUGIN_WINDOWS: "1" },
+    }),
+    { ...options, phases: ["plugin-windows"] },
+  );
+  assert.deepEqual(
+    parseE2EOptions(args, {
+      ...linux,
       env: { ...env, SWB_E2E_FCITX_PID: "123" },
     }),
     { ...options, phases: ["fcitx"] },

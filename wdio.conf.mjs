@@ -40,6 +40,7 @@ if (
     "persisted",
     "centered",
     "macos-restore",
+    "plugin-windows",
     "atspi-focus",
     "fcitx",
     "wayland-pinyin",
@@ -102,6 +103,7 @@ export const config = {
   mochaOpts: {
     ui: "bdd",
     timeout: [
+      "plugin-windows",
       "atspi-focus",
       "fcitx",
       "wayland-pinyin",
