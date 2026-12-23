@@ -311,6 +311,54 @@ test("a new workspace can configure and distinguish serial views without connect
   );
 });
 
+for (const action of ["Save copy", "New workspace"]) {
+  test(`${action} keeps the active workspace and its name while choosing an IME candidate`, async ({
+    page,
+  }) => {
+    await seedWorkbenchFixture(page, {
+      workspace: { ...defaults.workspace, name: "Original bench" },
+    });
+    await page.goto("./#/");
+    await openTool(page, "Workspace");
+    const editor = page.getByRole("dialog", { name: "Workspace", exact: true });
+    const original = editor.getByRole("textbox", {
+      name: "Workspace name",
+      exact: true,
+    });
+    if (action === "New workspace")
+      await editor.getByRole("button", { name: "Workspace actions" }).click();
+    const trigger = page.getByRole("button", { name: action, exact: true });
+    await trigger.click();
+    const panel = page.getByRole("dialog", { name: action, exact: true });
+    const field = panel.getByRole("textbox", { name: "Workspace name" });
+    await field.fill("测试台");
+    await field.dispatchEvent("compositionstart", { data: "" });
+    // 浏览器可能在 compositionend 前交付未标记的选词键。
+    for (const key of action === "New workspace"
+      ? ["Escape", "Enter"]
+      : ["Enter", "Escape"]) {
+      await page.keyboard.press(key);
+      await expect(field).toBeFocused();
+      await expect(field).toHaveValue("测试台");
+      await expect(original).toHaveValue("Original bench");
+      expect(
+        await page.evaluate(() => window.workbenchFixture.workspaceWrites),
+      ).toEqual([]);
+    }
+    await field.dispatchEvent("compositionend", { data: "台" });
+    await field.press("Enter");
+    await expect(original).toHaveValue("测试台");
+    expect(
+      await page.evaluate(() =>
+        window.workbenchFixture.workspaceWrites.map((item) => item.name),
+      ),
+    ).toEqual(["测试台"]);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.connectCalls),
+    ).toEqual([]);
+  });
+}
+
 test("workspace management creates independent copies and keeps its saved directory after refresh", async ({
   page,
 }, info) => {

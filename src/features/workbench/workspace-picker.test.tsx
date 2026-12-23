@@ -84,6 +84,33 @@ async function createForm(label: string, name: string) {
   );
   return popover;
 }
+it.each(["New workspace", "Save copy"])(
+  "keeps %s open for IME keys and held keys until a fresh Escape",
+  async (action) => {
+    const f = fixture();
+    const popover = await createForm(action, "测试台");
+    const field = within(popover).getByRole("textbox", {
+      name: "Workspace name",
+    });
+    field.focus();
+    for (const marker of [
+      { isComposing: true },
+      { keyCode: 229 },
+      { repeat: true },
+    ]) {
+      expect(fireEvent.keyDown(field, { key: "Enter", ...marker })).toBe(false);
+      fireEvent.keyDown(field, { key: "Escape", ...marker });
+      expect(field).toHaveFocus();
+      expect(field).toHaveValue("测试台");
+    }
+    expect(fireEvent.keyDown(field, { key: "Enter" })).toBe(true);
+    fireEvent.keyDown(field, { key: "Escape" });
+    await waitFor(() => expect(popover).not.toBeInTheDocument());
+    expect(f.host.saveWorkspace).not.toHaveBeenCalled();
+    expect(f.host.loadWorkspace).not.toHaveBeenCalled();
+  },
+);
+
 it("distinguishes workspaces with the same name without renaming their documents", async () => {
   const f = fixture();
   f.host.listWorkspaces.mockResolvedValue({
