@@ -241,7 +241,10 @@ export type HostContextValue = {
     recover(target: Target, signal: AbortSignal): Promise<Operation | null>;
     hasPending(target: Target): boolean;
   };
-  refresh(options?: { enumerateDevices?: boolean }): Promise<void>;
+  refresh(options?: {
+    enumerateDevices?: boolean;
+    projectionsOnly?: boolean;
+  }): Promise<void>;
   metrics(signal?: AbortSignal): Promise<HostMetrics>;
   sessionAnnotations(
     target: Target,

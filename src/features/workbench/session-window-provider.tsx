@@ -50,11 +50,11 @@ export function SessionWindowProvider({
     useState<ContextType<typeof SessionWindowContext>>(null);
   const latest = useRef<{
     id: bigint;
-    phase: "refreshing" | "failed" | "handled";
+    phase: "refreshing" | "settled" | "handled";
   } | null>(null);
   const receive = useEffectEvent((request: SessionWindowRequest) => {
     const { requestId } = request;
-    // 原生端按窗口进程递增编号。仅刷新中的同号重投可以重新核对，旧请求不能抢焦点。
+    // 原生端按窗口进程递增编号。仅未答复的同号请求可以重新核对，旧请求不能抢焦点。
     const id = parseU64(requestId);
     const previous = latest.current;
     if (
@@ -71,10 +71,12 @@ export function SessionWindowProvider({
       if (previous?.id !== id) {
         const pending = { id, phase: "refreshing" } as const;
         latest.current = pending;
-        void host.refresh().catch(() => {
+        // 刷新只更新目录。下一次投递按最新快照核对，仍缺失就答复拒绝。
+        const settle = () => {
           if (latest.current === pending)
-            latest.current = { id, phase: "failed" };
-        });
+            latest.current = { id, phase: "settled" };
+        };
+        void host.refresh({ projectionsOnly: true }).then(settle, settle);
         return;
       }
       if (previous.phase === "refreshing") return;
