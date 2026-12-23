@@ -139,7 +139,7 @@ internal static class TerminalPickerWindow
                 DriveAnsi(pid, args[1]);
                 return 0;
             }
-            if ((args.Length == 3 && (args[1] == "TrayClick" || args[1] == "TrayForeground")) ||
+            if ((args.Length == 3 && (args[1] == "TrayClick" || args[1] == "TrayForeground" || args[1] == "SecondaryForeground")) ||
                 (args.Length == 4 && args[1] == "ReadFocus"))
             {
                 long handle;
@@ -151,7 +151,15 @@ internal static class TerminalPickerWindow
                     !long.TryParse(args[2], out handle) || handle <= 0 || !BelongsTo(new IntPtr(handle), pid))
                     throw new ArgumentException("Expected the owned virtual workbench.");
                 var window = new IntPtr(handle);
-                if (args[1] == "ReadFocus")
+                if (args[1] == "SecondaryForeground")
+                {
+                    var other = GetForegroundWindow();
+                    if (other == window || !IsWindowVisible(other) || !IsWindowEnabled(other))
+                        throw new InvalidOperationException("Expected a distinct secondary workbench.");
+                    RequireForeground(pid, other);
+                    WriteReceipt(new { pid, handle = other.ToInt64() });
+                }
+                else if (args[1] == "ReadFocus")
                 {
                     RequireForeground(pid, window);
                     ReadFocus(pid, window, args[3]);

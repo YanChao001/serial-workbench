@@ -122,16 +122,25 @@ export async function checkWindowsFocus() {
     await navigate("/");
     await $("textarea.workbench-draft").waitForDisplayed();
   }
+  let secondary;
   receipt.chart = await checkNativeChartFocus(
     async (label, name) => {
-      const view = await currentWindowsZoom(label);
-      const { stdout } = await driveWindowsView("ReadFocus", view.handle, name);
+      const { stdout } = await driveWindowsView(
+        "ReadFocus",
+        label === "main" ? handle : secondary,
+        name,
+      );
       return JSON.parse(stdout);
     },
     async (key) => {
       if (key === "F4") {
-        const secondary = await currentWindowsZoom("secondary");
-        return driveWindowsView("ZoomDevice", secondary.handle);
+        // 缩放监听仅安装在主窗口。次窗口就绪并激活后，由系统核对它属于同一进程。
+        const { stdout } = await driveWindowsView(
+          "SecondaryForeground",
+          handle,
+        );
+        secondary = String(JSON.parse(stdout).handle);
+        return driveWindowsView("ZoomDevice", secondary);
       }
       return driveWindowsView("Zoom" + key, handle);
     },
