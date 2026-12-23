@@ -110,6 +110,52 @@ for (const [platform, modifier] of [
   test.describe(`send draft with ${modifier}`, () => {
     // Desktop Chrome 的默认标识与执行测试的系统可能不同。
     test.use({ userAgent: `Mozilla/5.0 (${platform})` });
+    test("the new Quick actions shortcut works in text and line drafts without sending", async ({
+      page,
+    }) => {
+      await seedWorkbenchFixture(page, { language: "en" });
+      await page.goto("./#/");
+      await page
+        .getByRole("button", { name: "Open Virtual serial", exact: true })
+        .click();
+      const send = page.getByRole("region", { name: "Send", exact: true });
+      const draft = send.getByRole("textbox", { name: "Send draft" });
+      await draft.fill("AT+KEEP");
+      const binding = modifier + "+Shift+Enter";
+      await page.keyboard.press("F1");
+      const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+      const name = "Change shortcut for Quick actions";
+      await help.getByRole("button", { name }).click();
+      await help.getByRole("textbox", { name }).press(binding);
+      await help.getByRole("button", { name: "Save", exact: true }).click();
+      await page.keyboard.press("Escape");
+      await expect(help).toBeHidden();
+
+      const palette = page.getByRole("dialog", { name: "Quick actions" });
+      for (const mode of ["Text", "Line"]) {
+        await send.getByRole("radio", { name: mode, exact: true }).click();
+        await draft.press(binding);
+        await expect(palette).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(palette).toBeHidden();
+        await expect(draft).toHaveValue("AT+KEEP");
+      }
+      await draft.dispatchEvent("compositionstart");
+      await draft.press(binding);
+      await draft.dispatchEvent("compositionend");
+      await expect(palette).toBeHidden();
+      await draft.press("Shift+Enter");
+      await draft.press("Alt+Enter");
+      await expect(draft).toHaveValue("AT+KEEP");
+      const writes = () =>
+        page.evaluate(() => window.workbenchFixture.sentBytes);
+      expect(await writes()).toEqual([]);
+      await draft.press(modifier + "+Enter");
+      await expect
+        .poll(writes)
+        .toEqual([Buffer.from("AT+KEEP").toString("base64")]);
+    });
+
     test("held send shortcut keeps the selected draft when the modifier is released first", async ({
       page,
     }) => {
