@@ -65,10 +65,10 @@ export function resolveWindowTarget(
 }
 
 export function sessionWindowBlocked() {
-  // 切页会让设置输入框失焦并应用内容，须在导航前检查目标窗口。
+  // 焦点移到弹层内的按钮时，切页仍会打断编辑。
   if (isEditableTarget(document.activeElement)) return true;
   return !!document.querySelector(
-    ':is([role="dialog"][aria-modal="true"], [role="alertdialog"], [role="menu"], [role="listbox"]):not([data-state="closed"])',
+    ':is([role="dialog"][aria-modal="true"], [data-slot="popover-content"], [role="alertdialog"], [role="menu"], [role="listbox"]):not([data-state="closed"])',
   );
 }
 
