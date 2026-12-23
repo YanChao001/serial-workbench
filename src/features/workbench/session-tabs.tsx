@@ -1,3 +1,4 @@
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import { isContextMenuShortcut, isImeKey } from "@/commands/shortcuts";
 import { DEFAULT_CUSTOM_ACCENT } from "@/lib/accent-colors";
 import type { PointerEvent, ReactElement } from "react";
@@ -465,6 +466,7 @@ export function SessionTabs({
       <WorkbenchIconButton
         label={labels.duplicateView}
         disabled={!duplicateEnabled}
+        onKeyDown={guardActionEnter}
         onClick={() => onDuplicate()}
       >
         <Plus aria-hidden="true" />
@@ -472,6 +474,7 @@ export function SessionTabs({
       <WorkbenchIconButton
         label={labels.closeView}
         disabled={!closeEnabled}
+        onKeyDown={guardActionEnter}
         onClick={() => selected && close(selected)}
       >
         <X aria-hidden="true" />

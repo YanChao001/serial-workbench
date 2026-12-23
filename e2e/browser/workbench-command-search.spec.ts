@@ -1,8 +1,9 @@
 /// <reference lib="dom" />
 import { expect, type Page, test } from "@playwright/test";
+import { repeatEnterAfterTab } from "./keyboard";
 import { quickActions } from "./quick-actions";
 import { en } from "../../src/i18n/en";
-import { seedWorkbenchFixture } from "./workbench.fixture";
+import { fixtureDevice, seedWorkbenchFixture } from "./workbench.fixture";
 
 test.describe("native editing shortcuts", () => {
   // Desktop Chrome advertises Windows even when Chromium uses macOS editing keys.
@@ -663,8 +664,15 @@ test("quick actions focus Open without connecting until the next Enter", async (
   );
 });
 
-async function openViewCommands(page: Page) {
-  await seedWorkbenchFixture(page, { language: "en", sidebarCollapsed: true });
+async function openViewCommands(
+  page: Page,
+  secondDevice?: typeof fixtureDevice,
+) {
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    sidebarCollapsed: true,
+    secondDevice,
+  });
   await page.goto("./#/");
   await page.getByRole("button", { name: "Open Virtual serial" }).click();
   const tabs = page.getByRole("tab");
@@ -803,6 +811,108 @@ for (const action of [
     ).toEqual([]);
   });
 }
+
+test("workspace menu dismisses a focused close action when a late connection switches views", async ({
+  page,
+}) => {
+  const { tabs, command } = await openViewCommands(page, {
+    ...fixtureDevice,
+    deviceId: "peer-device",
+    systemName: "Peer serial",
+  });
+  await command("New view");
+  await expect(tabs).toHaveCount(2);
+  const gate = await page.evaluateHandle(() => {
+    const native = Reflect.get(window, "__TAURI_INTERNALS__") as {
+      invoke(command: string, args?: Record<string, unknown>): Promise<unknown>;
+    };
+    const invoke = native.invoke.bind(native);
+    let release!: () => void;
+    const waiting = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    native.invoke = async (command, args) => {
+      const result = await invoke(command, args);
+      if (command === "host_connect_device" && args?.deviceId === "peer-device")
+        await waiting;
+      return result;
+    };
+    return { release };
+  });
+  await page.getByRole("combobox", { name: "Choose device" }).click();
+  await page.getByRole("option", { name: "Peer serial" }).click();
+  await page.getByRole("button", { name: "Open Peer serial" }).press("Enter");
+  const opens = () => page.evaluate(() => window.workbenchFixture.connectCalls);
+  await expect.poll(opens).toEqual([fixtureDevice.deviceId, "peer-device"]);
+
+  const menu = page.getByRole("button", {
+    name: "Workspace menu",
+    exact: true,
+  });
+  const other = page.getByRole("menuitem", { name: "Close other views" });
+  await menu.press("ArrowDown");
+  await expect(other).toBeVisible();
+  await page.keyboard.press("End");
+  await expect(
+    page.getByRole("menuitem", { name: "Close all views" }),
+  ).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(other).toBeFocused();
+  await gate.evaluate(({ release }) => release());
+  const peer = page.getByRole("tab", { name: "Peer serial", selected: true });
+  await expect(other).toBeHidden();
+  await expect(peer).toBeVisible();
+  await expect(menu).toBeFocused();
+  await expect(tabs).toHaveCount(3);
+
+  await page.keyboard.down("Enter");
+  try {
+    await expect(other).toBeVisible();
+    await page.keyboard.press("End");
+    await page.keyboard.press("ArrowUp");
+    await expect(other).toBeFocused();
+    await page.keyboard.down("Enter");
+    await expect(other).toBeFocused();
+  } finally {
+    await page.keyboard.up("Enter");
+  }
+  await page.keyboard.press("Enter");
+  await expect(tabs).toHaveCount(1);
+  await expect(peer).toBeFocused();
+  expect(await opens()).toEqual([fixtureDevice.deviceId, "peer-device"]);
+  expect(
+    await page.evaluate(() => {
+      const { invocations, sentBytes } = window.workbenchFixture;
+      return {
+        closes: invocations.filter(
+          ({ actionId }) => actionId === "session.close",
+        ),
+        sentBytes,
+      };
+    }),
+  ).toEqual({ closes: [], sentBytes: [] });
+});
+
+test("workspace menu view buttons ignore held Enter after tabbing from the selected view", async ({
+  page,
+}) => {
+  const { tabs } = await openViewCommands(page);
+  const selected = page.getByRole("tab", { selected: true });
+  const add = page.getByRole("button", { name: "New view", exact: true });
+  const close = page.getByRole("button", { name: "Close view", exact: true });
+  await repeatEnterAfterTab(page, selected, add);
+  await expect(tabs).toHaveCount(1);
+  await page.keyboard.press("Enter");
+  await expect(tabs).toHaveCount(2);
+  await repeatEnterAfterTab(page, selected, close);
+  await expect(tabs).toHaveCount(2);
+  await page.keyboard.press("Enter");
+  await expect(tabs).toHaveCount(1);
+  await expect(tabs).toBeFocused();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectCalls),
+  ).toEqual([fixtureDevice.deviceId]);
+});
 
 test("workspace menu returns keyboard focus after closing other views and all views", async ({
   page,
