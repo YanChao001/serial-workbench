@@ -461,6 +461,16 @@ internal static class TerminalPickerWindow
                     var hasFocus = info.HasKeyboardFocus;
                     if (hasFocus && name == expected && GetForegroundWindow() == window)
                     {
+                        if (expected == "Frame cursor" && info.ControlType == ControlType.Slider)
+                        {
+                            object pattern;
+                            double? index = focused.TryGetCurrentPattern(RangeValuePattern.Pattern, out pattern)
+                                ? (double?)((RangeValuePattern)pattern).Current.Value : null;
+                            string text = focused.TryGetCurrentPattern(ValuePattern.Pattern, out pattern)
+                                ? ((ValuePattern)pattern).Current.Value : null;
+                            WriteReceipt(new { pid, handle = window.ToInt64(), name, role, hasFocus, index, text });
+                            return;
+                        }
                         WriteReceipt(new { pid, handle = window.ToInt64(), name, role, hasFocus });
                         return;
                     }
@@ -562,6 +572,17 @@ internal static class TerminalPickerWindow
             throw new InvalidOperationException("Expected the owned virtual workbench.");
         switch (args[1])
         {
+            case "ZoomHome":
+            case "ZoomEnd":
+            case "ZoomArrowLeft":
+            case "ZoomArrowRight":
+                if (Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") != "github-hosted")
+                    throw new InvalidOperationException("Expected an isolated desktop.");
+                var cursorKey = args[1] == "ZoomHome" ? Keys.Home : args[1] == "ZoomEnd" ? Keys.End :
+                    args[1] == "ZoomArrowLeft" ? Keys.Left : Keys.Right;
+                const uint extended = 1;
+                SendKeys(new[] { Key((ushort)cursorKey, 0, extended), Key((ushort)cursorKey, 0, extended | KeyUp) });
+                break;
             case "ZoomDevice":
                 SendKeys(new[] { Key(f4, 0, 0), Key(f4, 0, KeyUp) });
                 break;

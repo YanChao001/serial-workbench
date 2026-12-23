@@ -84,41 +84,144 @@ private func clickItem(_ item: AXUIElement, frame: CGRect,
     print(hitPid)
 }
 
+// Keep AX references for this run. Titles, window order and bounds cannot identify overlapping views.
+private func windowID(_ window: AXUIElement, in known: inout [AXUIElement]) -> Int {
+    if let index = known.firstIndex(where: { CFEqual($0, window) }) {
+        return index + 1
+    }
+    known.append(window)
+    return known.count
+}
+
+@MainActor
+private func focusedWindow(_ app: AXUIElement, target: NSRunningApplication) -> AXUIElement {
+    guard !target.isTerminated,
+          NSWorkspace.shared.frontmostApplication?.processIdentifier == target.processIdentifier,
+          let window = relatedElement(app, "AXFocusedWindow") else {
+        fail("The workbench lost foreground focus")
+    }
+    return window
+}
+
+private func writeReply(_ receipt: [String: Any]) {
+    guard var bytes = try? JSONSerialization.data(withJSONObject: receipt) else {
+        fail("Cannot encode the accessibility receipt")
+    }
+    bytes.append(0x0A)
+    FileHandle.standardOutput.write(bytes)
+}
+
+private func matchedName(_ control: AXUIElement, expected: String) -> String? {
+    ["AXTitle", "AXDescription"].compactMap { attribute(control, $0) as? String }
+        .first(where: { $0 == expected })
+}
+
+@MainActor
+private func requireForeground(_ target: NSRunningApplication) {
+    guard !target.isTerminated,
+          NSWorkspace.shared.frontmostApplication?.processIdentifier == target.processIdentifier,
+          !IsSecureEventInputEnabled() else { fail("Lost the owned foreground workbench") }
+}
+
+@MainActor
+private func press(_ action: String, app: AXUIElement, target: NSRunningApplication) {
+    let key: Int
+    let flags: CGEventFlags
+    switch action {
+    case "Device", "F4": key = kVK_F4; flags = .maskSecondaryFn
+    case "Receive": key = kVK_F6; flags = [.maskShift, .maskSecondaryFn]
+    case "Search": key = kVK_ANSI_F; flags = [.maskCommand, .maskShift]
+    case "Draft": key = kVK_F6; flags = .maskSecondaryFn
+    case "Escape": key = kVK_Escape; flags = []
+    case "Home": key = kVK_Home; flags = .maskSecondaryFn
+    case "End": key = kVK_End; flags = .maskSecondaryFn
+    case "ArrowLeft": key = kVK_LeftArrow; flags = [.maskSecondaryFn, .maskNumericPad]
+    case "ArrowRight": key = kVK_RightArrow; flags = [.maskSecondaryFn, .maskNumericPad]
+    default: fail("Unknown focus action")
+    }
+    requireForeground(target)
+    // Start WebKit accessibility before the first shortcut. Address only this test PID.
+    _ = focusedElement(app)
+    let code = CGKeyCode(key)
+    guard let source = CGEventSource(stateID: .combinedSessionState),
+          let down = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: true),
+          let up = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: false)
+    else { fail("Cannot construct the keyboard event pair") }
+    down.flags = flags
+    up.flags = flags
+    requireForeground(target)
+    down.postToPid(target.processIdentifier)
+    Thread.sleep(forTimeInterval: 0.12)
+    up.postToPid(target.processIdentifier)
+}
+
+@MainActor
+private func observeChart(_ app: AXUIElement, target: NSRunningApplication) {
+    var known: [AXUIElement] = []
+    while let request = readLine() {
+        let window = focusedWindow(app, target: target)
+        let handle = windowID(window, in: &known)
+        let prefix = "press "
+        if request.hasPrefix(prefix) {
+            let key = String(request.dropFirst(prefix.count))
+            guard ["Home", "ArrowRight", "End", "ArrowLeft", "F4"].contains(key),
+                  handle == (key == "F4" ? 2 : 1) else { fail("Unexpected chart shortcut or window") }
+            press(key, app: app, target: target)
+            writeReply(["pid": target.processIdentifier, "key": key])
+            continue
+        }
+        let slider = request == "main Frame cursor"
+        guard slider || request == "secondary Choose device" else { fail("Unknown chart control") }
+        let expected = slider ? "Frame cursor" : "Choose device"
+        let roles = slider ? ["AXSlider"] : ["AXComboBox", "AXPopUpButton"]
+        guard handle == (slider ? 1 : 2) else { fail("Unexpected chart window") }
+        let deadline = ProcessInfo.processInfo.systemUptime + 7
+        while true {
+            if let control = focusedElement(app),
+               let nativeRole = attribute(control, "AXRole") as? String, roles.contains(nativeRole),
+               let name = matchedName(control, expected: expected) {
+                var receipt: [String: Any] = ["pid": target.processIdentifier, "handle": handle,
+                                              "role": nativeRole, "name": name, "hasFocus": true]
+                // Read values only from the identified slider. Drafts and other controls stay private.
+                if slider {
+                    if let value = attribute(control, "AXValue"), CFGetTypeID(value) == CFNumberGetTypeID() {
+                        receipt["index"] = value
+                    }
+                    if let text = attribute(control, "AXValueDescription") as? String, !text.isEmpty {
+                        receipt["text"] = text
+                    }
+                }
+                if let current = focusedElement(app), CFEqual(current, control),
+                   CFEqual(window, focusedWindow(app, target: target)) {
+                    writeReply(receipt)
+                    break
+                }
+            }
+            guard ProcessInfo.processInfo.systemUptime < deadline else { fail("Missing chart focus on \(expected)") }
+            Thread.sleep(forTimeInterval: 0.08)
+        }
+    }
+}
+
 @MainActor
 private func observePluginWindows(_ app: AXUIElement, target: NSRunningApplication) {
-    // Keep AX references for this run. Titles, window order and bounds cannot identify overlapping views.
     var known: [AXUIElement] = []
-    func id(_ window: AXUIElement) -> String {
-        if let index = known.firstIndex(where: { CFEqual($0, window) }) {
-            return String(index + 1)
-        }
-        known.append(window)
-        return String(known.count)
-    }
-
-    func focusedWindow() -> AXUIElement {
-        guard !target.isTerminated,
-              NSWorkspace.shared.frontmostApplication?.processIdentifier == target.processIdentifier,
-              let window = relatedElement(app, "AXFocusedWindow") else {
-            fail("The workbench lost foreground focus")
-        }
-        return window
-    }
-
+    func id(_ window: AXUIElement) -> String { String(windowID(window, in: &known)) }
     while let request = readLine() {
         let fields = request.split(separator: " ", maxSplits: 1)
         guard fields.count == 2, let count = Int(fields[0]), (1...2).contains(count) else {
             fail("Expected a plugin count and title")
         }
         let title = String(fields[1])
-        let owner = focusedWindow()
+        let owner = focusedWindow(app, target: target)
         let deadline = ProcessInfo.processInfo.systemUptime + 7
         while true {
             let windows = elements(app, "AXWindows").filter {
                 role($0) == "AXWindow" && attribute($0, "AXMinimized") as? Bool == false
             }
             let plugins = windows.filter { attribute($0, "AXTitle") as? String == title }
-            guard CFEqual(owner, focusedWindow()), !plugins.contains(where: { CFEqual(owner, $0) }) else {
+            guard CFEqual(owner, focusedWindow(app, target: target)),
+                  !plugins.contains(where: { CFEqual(owner, $0) }) else {
                 fail("Focus moved during the plugin title update")
             }
             // Two workbenches are open. Neither plugin may replace or take focus from its owner.
@@ -126,13 +229,7 @@ private func observePluginWindows(_ app: AXUIElement, target: NSRunningApplicati
                windows.contains(where: { CFEqual(owner, $0) }) {
                 let ids = plugins.map(id).sorted()
                 guard Set(ids).count == count else { fail("Duplicate plugin window identity") }
-                let receipt: [String: Any] = ["owner": id(owner), "windows": ids,
-                                              "title": title, "accessible": plugins.count]
-                guard var bytes = try? JSONSerialization.data(withJSONObject: receipt) else {
-                    fail("Cannot encode the plugin window receipt")
-                }
-                bytes.append(0x0A)
-                FileHandle.standardOutput.write(bytes)
+                writeReply(["owner": id(owner), "windows": ids, "title": title, "accessible": plugins.count])
                 break
             }
             guard ProcessInfo.processInfo.systemUptime < deadline else {
@@ -169,6 +266,10 @@ struct WorkbenchFocus {
               CGPreflightPostEventAccess(), !IsSecureEventInputEnabled() else {
             fail("Expected the isolated restore phase with input access")
         }
+        if args[1] == "ChartFocus", args.count == 2 {
+            observeChart(app, target: target)
+            return
+        }
         if args[1] == "MenuBar", args.count == 2 {
             clickStatusItem(app, target: target)
             return
@@ -177,55 +278,26 @@ struct WorkbenchFocus {
             clickDockItem(target, executable: executable)
             return
         }
-        guard args.count == 3 else { fail("Missing control name") }
-        let key: Int
-        let flags: CGEventFlags
-        switch args[1] {
-        case "Device": key = kVK_F4; flags = .maskSecondaryFn
-        case "Receive": key = kVK_F6; flags = [.maskShift, .maskSecondaryFn]
-        case "Search": key = kVK_ANSI_F; flags = [.maskCommand, .maskShift]
-        case "Draft": key = kVK_F6; flags = .maskSecondaryFn
-        case "Escape": key = kVK_Escape; flags = []
-        default: fail("Unknown focus action")
+        guard args.count == 3, ["Device", "Receive", "Search", "Draft", "Escape"].contains(args[1]) else {
+            fail("Expected a focus action and control name")
         }
-        func requireForeground() {
-            guard !target.isTerminated, NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
-                  !IsSecureEventInputEnabled() else { fail("Lost the owned foreground workbench") }
-        }
-        requireForeground()
-        // Start WebKit accessibility before the first shortcut. Address only this test PID.
-        _ = focusedElement(app)
-        let code = CGKeyCode(key)
-        guard let source = CGEventSource(stateID: .combinedSessionState),
-              let down = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: true),
-              let up = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: false)
-        else { fail("Cannot construct the keyboard event pair") }
-        down.flags = flags
-        up.flags = flags
-        requireForeground()
-        down.postToPid(pid)
-        Thread.sleep(forTimeInterval: 0.12)
-        up.postToPid(pid)
+        press(args[1], app: app, target: target)
 
         let deadline = ProcessInfo.processInfo.systemUptime + 7
         var lastRole = "none"
         repeat {
-            requireForeground()
+            requireForeground(target)
             if let control = focusedElement(app) {
                 lastRole = role(control)
                 // Only match a known label. Never collect AXValue (it can contain the draft).
-                let names = ["AXTitle", "AXDescription"].compactMap { attribute(control, $0) as? String }
-                if let name = names.first(where: { $0 == args[2] }),
+                if let name = matchedName(control, expected: args[2]),
                    args[1] != "Escape" || lastRole == "AXButton",
                    args[1] != "Search" || lastRole == "AXTextField",
                    let current = focusedElement(app), CFEqual(current, control) {
-                    requireForeground()
+                    requireForeground(target)
                     let receipt: [String: Any] = ["pid": pid, "action": args[1], "role": lastRole,
                                                   "name": name, "hasFocus": true]
-                    guard let bytes = try? JSONSerialization.data(withJSONObject: receipt) else {
-                        fail("Cannot encode the focus receipt")
-                    }
-                    FileHandle.standardOutput.write(bytes)
+                    writeReply(receipt)
                     return
                 }
             }

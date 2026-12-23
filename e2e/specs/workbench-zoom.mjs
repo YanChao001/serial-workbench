@@ -8,6 +8,7 @@ import { language, navigate } from "../helpers.mjs";
 import { focusPath, verifyWindowsFocus } from "../windows-focus.mjs";
 import { focusMainWindow } from "../settings.mjs";
 import { driveWindowsView, windowsZoomProbe } from "../windows-view.mjs";
+import { checkNativeChartFocus } from "./native-chart-focus.mjs";
 import { click } from "./reference-plugin.mjs";
 
 function viewport() {
@@ -76,9 +77,8 @@ async function resumeLive() {
 
 export async function checkWindowsFocus() {
   const file = (name) => resolve("artifacts", "e2e", "fresh", name);
-  const { handle } = await windowsZoomProbe(
-    file("native.log"),
-  ).currentWindowsZoom("main");
+  const { currentWindowsZoom } = windowsZoomProbe(file("native.log"));
+  const { handle } = await currentWindowsZoom("main");
   const { session, read } = await virtualEchoRawProbe();
   const original = "ORIGINAL UNSENT";
   const draft = () => $("textarea.workbench-draft").getValue();
@@ -122,6 +122,20 @@ export async function checkWindowsFocus() {
     await navigate("/");
     await $("textarea.workbench-draft").waitForDisplayed();
   }
+  receipt.chart = await checkNativeChartFocus(
+    async (label, name) => {
+      const view = await currentWindowsZoom(label);
+      const { stdout } = await driveWindowsView("ReadFocus", view.handle, name);
+      return JSON.parse(stdout);
+    },
+    async (key) => {
+      if (key === "F4") {
+        const secondary = await currentWindowsZoom("secondary");
+        return driveWindowsView("ZoomDevice", secondary.handle);
+      }
+      return driveWindowsView("Zoom" + key, handle);
+    },
+  );
   const current = await virtualEchoRawProbe();
   assert.equal(current.session.sessionId, session.sessionId);
   assert.equal(current.session.sessionEpoch, session.sessionEpoch);

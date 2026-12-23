@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { chartFixture } from "./chart-focus.fixture.mjs";
 import { verifyWindowsFocus } from "./windows-focus.mjs";
 
 test("Windows focus requires ordered bilingual controls in the original window with no writes", () => {
@@ -20,6 +21,11 @@ test("Windows focus requires ordered bilingual controls in the original window w
     }));
   const receipt = {
     candidate,
+    chart: chartFixture({
+      ...owner,
+      slider: "ControlType.Slider",
+      device: "ControlType.ComboBox",
+    }),
     sessionId: "echo",
     sessionEpoch: "1",
     writes: 0,
@@ -30,7 +36,53 @@ test("Windows focus requires ordered bilingual controls in the original window w
     },
   };
   verifyWindowsFocus(receipt, candidate, owner);
+  receipt.chart.moves[0].text = "Frame 3 · sample 71 V";
+  receipt.chart.moves[0].index = null;
+  verifyWindowsFocus(receipt, candidate, owner);
   for (const change of [
+    (r) => {
+      delete r.chart;
+    },
+    (r) => {
+      r.chart.moves[0].text = "";
+    },
+    (r) => {
+      r.chart.moves[0].text = "Frame 3 · sample 82 V";
+    },
+    (r) => {
+      r.chart.moves[1].index++;
+    },
+    (r) => {
+      r.chart.moves.at(-2).index = 5;
+    },
+    (r) => {
+      r.chart.moves.at(-1).handle++;
+    },
+    (r) => {
+      r.chart.moves.pop();
+    },
+    (r) => {
+      r.chart.moves[2].hasFocus = false;
+    },
+    (r) => {
+      r.chart.background.before.handle = owner.handle;
+      r.chart.background.after.handle = owner.handle;
+    },
+    (r) => {
+      r.chart.background.after.pid++;
+    },
+    (r) => {
+      r.chart.background.rx = [];
+    },
+    (r) => {
+      r.chart.rx.pop();
+    },
+    (r) => {
+      r.chart.peerBytes++;
+    },
+    (r) => {
+      r.chart.writes++;
+    },
     (r) => {
       r.candidate = "stale";
     },
