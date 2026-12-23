@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -7,6 +8,10 @@ import {
 } from "react";
 import type { KeyboardEvent, MouseEvent, PointerEvent } from "react";
 import { isInitialShortcutPress } from "@/commands/shortcuts";
+import {
+  CommandsContext,
+  dispatchCommandShortcut,
+} from "@/providers/commands-context";
 import type { TextSendPreview } from "@/lib/text-encoding";
 
 type Gesture = { pointer: number } | { key: string };
@@ -34,6 +39,7 @@ export function useHoldSend(
   sendOnce: () => void,
   write: (signal: AbortSignal) => Promise<boolean>,
 ) {
+  const commands = useContext(CommandsContext);
   const gesture = useRef<{
     input: Gesture;
     controller: AbortController;
@@ -142,14 +148,14 @@ export function useHoldSend(
           return;
         }
         if (event.key !== " " && event.key !== "Enter") return;
-        if (
-          !isInitialShortcutPress(event.nativeEvent) ||
-          event.altKey ||
-          event.ctrlKey ||
-          event.metaKey ||
-          event.shiftKey
-        ) {
-          // 直接返回仍会触发原生按钮点击，绕过按住连发的节流。
+        if (!isInitialShortcutPress(event.nativeEvent)) {
+          event.preventDefault();
+          return;
+        }
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+          if (event.key === "Enter" && !gesture.current)
+            dispatchCommandShortcut(event.nativeEvent, commands);
+          // 未绑定的组合也要阻止原生点击，避免误发。
           event.preventDefault();
           return;
         }

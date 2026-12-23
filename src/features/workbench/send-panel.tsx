@@ -70,7 +70,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
-  commandClaimsKey,
   formatShortcut,
   isImeKey,
   matchesShortcut,
@@ -117,7 +116,10 @@ import type {
   SendTurnaround,
 } from "@/providers/host-context";
 import { paneShortcut } from "@/commands/view-navigation";
-import { CommandsContext } from "@/providers/commands-context";
+import {
+  CommandsContext,
+  dispatchCommandShortcut,
+} from "@/providers/commands-context";
 import {
   characterRemapTransform,
   remapCharacters,
@@ -1307,12 +1309,7 @@ export function SendPanel({
                     key: "Enter",
                     allowInEditable: true,
                   }) || sendShortcut;
-                // 已绑定的组合键交给应用统一派发，其他回车仍禁止插入换行。
-                if (
-                  !submit &&
-                  commands?.commands.some((item) => commandClaimsKey(key, item))
-                )
-                  return;
+                if (!submit) dispatchCommandShortcut(key, commands);
                 event.preventDefault();
                 if (submit) sendOnce();
                 return;

@@ -28,7 +28,7 @@
 
 **连接时编辑草稿。** 在 `workspace-layout.test.tsx` 让 Host 返回打开成功，紧接着在当前输入框键入 `AT+KEEP`。会话标签激活后，草稿应完整保留，未发送任何字节。另用 `composer-input.spec.ts` 等只读会话就绪，填入并选中草稿。按住 Ctrl+Enter 或 ⌘↵，先松开修饰键，重复回车不能替换选区。输入法选词确认后仍按住回车，也不能换行覆盖选区。全部松开再按，普通回车应能连续换行。浏览器注入组字事件并用实际重复按键核对草稿。组件另验 `isComposing` 和键码 229 不触发发送。
 
-**行输入改键（UX-02）。** 在 F1 把快速操作改为 Ctrl+Shift+Enter（macOS 用 ⌘⇧↵）。用同一草稿分别在文本和行输入模式打开快速操作，再按 Esc 返回。组字期间不触发命令。行输入下未绑定的 Shift+Enter 和 Alt+Enter 不能换行或发送。核对草稿原文，再按 Ctrl+Enter 或 ⌘↵，对端只收到一笔完整草稿。见 [composer-input.spec.ts](../../e2e/browser/composer-input.spec.ts)。
+**草稿与发送按钮改键（UX-02）。** 在 F1 把快速操作改为 Ctrl+Shift+Enter（macOS 用 ⌘⇧↵）。用同一草稿分别在文本和行输入模式打开快速操作，再按 Esc 返回。焦点移到发送按钮后，按相同组合打开快速操作，保持按键并按 Esc 返回按钮。先松修饰键、最后松回车，既不重复打开也不发送。组字期间不触发命令。行输入下未绑定的 Shift+Enter 和 Alt+Enter 不能换行或发送。核对草稿原文，再按 Ctrl+Enter 或 ⌘↵，对端只收到一笔完整草稿。见 [composer-input.spec.ts](../../e2e/browser/composer-input.spec.ts)。
 
 **Linux 拼音选词（UX-02）。** 在[隔离桌面](../testing.md#持续集成)按 F6 进入 Virtual Echo 草稿。用 [IBus 候选表](../../e2e/pinyin-panel.py)与 [WebKit 组字事件](../../e2e/specs/linux-pinyin.mjs)同时确认正在选词。输入 `nihao`，按空格确认「你好」，核对 `UNSENT你好` 共 12 字节。输入 `ni`，候选「你」出现时按 Esc，焦点、草稿和字节预览应恢复。再次出现「你」时按 Ctrl+Enter，检查没有发送意图、写入或回显。结束组字后再明确按一次，核对唯一一次写入、操作 ID 和完整 UTF-8 回显。
 

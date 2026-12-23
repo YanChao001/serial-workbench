@@ -44,7 +44,6 @@ import {
   type AppCommand,
 } from "@/commands/types";
 import {
-  commandClaimsKey,
   isEditingShortcut,
   trackComposition,
   sameShortcut,
@@ -67,7 +66,11 @@ import {
 } from "@/lib/tauri";
 import { useSettings } from "@/providers/settings";
 import { APP_ROUTES, settingsLocation } from "@/routes";
-import { ActivityNavigationContext, CommandsContext } from "./commands-context";
+import {
+  ActivityNavigationContext,
+  CommandsContext,
+  dispatchCommandShortcut,
+} from "./commands-context";
 import { useGlobalSendShortcut } from "./use-global-send-shortcut";
 
 export function CommandsProvider({ children }: { children: ReactNode }) {
@@ -375,12 +378,7 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      const [first, second] = commands.filter((item) =>
-        commandClaimsKey(event, item),
-      );
-      if (!first) return;
-      event.preventDefault();
-      if (!second && !event.repeat) void execute(first.id);
+      dispatchCommandShortcut(event, { commands, execute });
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
