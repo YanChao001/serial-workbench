@@ -187,6 +187,63 @@ test("workspace chart fields create a one-shot notification only after review", 
   });
 });
 
+test("dashboard keyboard edits keep focus and never repeat page or widget changes", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    workspace: configuration.workspace,
+  });
+  await page.goto("./#/");
+  await page.getByRole("button", { name: "Workspace", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "Workspace", exact: true });
+  await editor
+    .getByText("Live chart binding · current, voltage", { exact: true })
+    .click();
+  const button = (name: string) =>
+    editor.getByRole("button", { name, exact: true });
+  async function holdEnter(name: string) {
+    await button(name).focus();
+    await page.keyboard.down("Enter");
+    try {
+      await page.keyboard.down("Enter");
+    } finally {
+      await page.keyboard.up("Enter");
+    }
+  }
+
+  await holdEnter("Add dashboard page");
+  const name = editor.getByRole("textbox", { name: "Page name" });
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue("Page 1");
+  await expect(button("2 · Page 2")).toHaveCount(0);
+  await page.keyboard.type("Supply");
+  await expect(name).toHaveValue("Supply");
+  await page.keyboard.press("Enter");
+  await expect(button("1 · Supply")).toBeFocused();
+
+  await button("Add widget").press("Enter");
+  await expect(button("Cell 1 · current · Value")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await editor.getByRole("combobox", { name: "Widget type" }).press("Enter");
+  await page.getByRole("option", { name: "Trend", exact: true }).press("Enter");
+  await holdEnter("Apply changes");
+  await expect(button("Cell 1 · current · Trend")).toBeFocused();
+  await expect(button("Cell 2")).toBeVisible();
+  await page.keyboard.press("Enter");
+  await button("Delete widget").press("Enter");
+  await expect(button("Cell 1")).toBeFocused();
+  await button("Delete page").press("Enter");
+  await expect(button("Add dashboard page")).toBeFocused();
+  await expect(name).toHaveCount(0);
+  expect(
+    await page.evaluate(() => {
+      const { workspaceWrites, sentBytes } = window.workbenchFixture;
+      return { workspaceWrites, sentBytes };
+    }),
+  ).toEqual({ workspaceWrites: [], sentBytes: [] });
+});
+
 test("dashboard pages retain bindings after dragging, keyboard movement and reloading", async ({
   page,
 }) => {

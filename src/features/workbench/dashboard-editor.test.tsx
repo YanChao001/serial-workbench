@@ -71,6 +71,24 @@ it("protects referenced fields and keeps pages when the replacement is compatibl
   });
 });
 
+it("renames only on a fresh plain Enter outside composition", () => {
+  const change = setup();
+  const input = screen.getByRole("textbox", { name: "Page name" });
+  fireEvent.change(input, { target: { value: "  供电  " } });
+  for (const modifiers of [
+    { repeat: true },
+    { isComposing: true },
+    { keyCode: 229 },
+    { ctrlKey: true },
+    { shiftKey: true },
+  ])
+    fireEvent.keyDown(input, { key: "Enter", ...modifiers });
+  expect(change).not.toHaveBeenCalled();
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(change).toHaveBeenCalledOnce();
+  expect(change.mock.calls[0]?.[0]?.pages?.[0]?.name).toBe("供电");
+});
+
 it("swaps occupied cells with the keyboard without wrapping at the edges", () => {
   const change = setup();
   const first = button("Cell 1 · voltage · Value");

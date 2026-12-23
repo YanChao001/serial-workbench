@@ -1,9 +1,11 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type Ref } from "react";
 import type {
   DashboardPage,
   DashboardWidget,
   WorkspaceChartBinding,
 } from "@serial-workbench/contracts";
+import { guardActionEnter } from "@/commands/guard-action-enter";
+import { matchesShortcut } from "@/commands/shortcuts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -43,11 +45,30 @@ export function DashboardEditor({
   const [active, setActive] = useState(0);
   const index = Math.min(active, pages.length - 1);
   const page = pages[index];
-  function update(next: DashboardPage[], selected: number) {
+  const nameInput = useRef<HTMLInputElement>(null);
+  const activePage = useRef<HTMLButtonElement>(null);
+  const addPage = useRef<HTMLButtonElement>(null);
+  const focusAfterEdit = useRef<"name" | "page" | undefined>(undefined);
+  useLayoutEffect(() => {
+    const target = focusAfterEdit.current;
+    focusAfterEdit.current = undefined;
+    if (target === "name") {
+      nameInput.current?.focus();
+      nameInput.current?.select();
+    } else if (target === "page") {
+      (activePage.current ?? addPage.current)?.focus();
+    }
+  }, [page]);
+  function update(
+    next: DashboardPage[],
+    selected: number,
+    focus?: "name" | "page",
+  ) {
     if (disabled) return;
     const binding = { ...chart };
     if (next.length) binding.pages = next;
     else delete binding.pages;
+    focusAfterEdit.current = focus;
     onChange(binding);
     setActive(Math.max(selected, 0));
   }
@@ -58,6 +79,7 @@ export function DashboardEditor({
         {pages.map((entry, i) => (
           <Button
             key={i}
+            ref={index === i ? activePage : undefined}
             type="button"
             size="xs"
             variant={index === i ? "secondary" : "outline"}
@@ -74,6 +96,8 @@ export function DashboardEditor({
           type="button"
           size="xs"
           variant="outline"
+          ref={addPage}
+          onKeyDown={guardActionEnter}
           disabled={disabled || pages.length >= 8}
           onClick={() =>
             update(
@@ -87,6 +111,7 @@ export function DashboardEditor({
                 },
               ],
               pages.length,
+              "name",
             )
           }
         >
@@ -96,6 +121,7 @@ export function DashboardEditor({
       {page && (
         <PageEditor
           key={JSON.stringify([index, pages.length, page.name])}
+          nameRef={nameInput}
           page={page}
           fields={chart.fields}
           disabled={disabled}
@@ -103,12 +129,14 @@ export function DashboardEditor({
             update(
               pages.map((entry, i) => (i === index ? value : entry)),
               index,
+              value.name !== page.name ? "page" : undefined,
             )
           }
           remove={() =>
             update(
               pages.filter((_, i) => index !== i),
               Math.min(index, pages.length - 2),
+              "page",
             )
           }
         />
@@ -118,12 +146,14 @@ export function DashboardEditor({
 }
 
 function PageEditor({
+  nameRef,
   page,
   fields,
   disabled,
   change,
   remove,
 }: {
+  nameRef: Ref<HTMLInputElement>;
   page: DashboardPage;
   fields: string[];
   disabled: boolean;
@@ -133,6 +163,10 @@ function PageEditor({
   const { t } = useI18n();
   const [name, setName] = useState(page.name);
   const validName = !!name.trim() && !/\p{Cc}/u.test(name);
+  const canRename = validName && name.trim() !== page.name;
+  function rename() {
+    if (canRename) change({ ...page, name: name.trim() });
+  }
   const [slot, setSlot] = useState<number>();
   const [field, setField] = useState(fields[0] ?? "");
   const [kind, setKind] = useState<DashboardWidget["kind"]>("value");
@@ -170,6 +204,12 @@ function PageEditor({
   }, [page, disabled]);
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const { widgets } = page;
+  const focusCell = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    const cell = focusCell.current;
+    focusCell.current = undefined;
+    if (cell !== undefined) buttons.current[cell]?.focus();
+  }, [widgets]);
   const selected = widgets.find((item) => item.slot === slot);
   const currentField = fields.includes(field) ? field : (fields[0] ?? "");
   const target =
@@ -208,7 +248,19 @@ function PageEditor({
         <label className="grid min-w-0 flex-1 basis-28 gap-1">
           {nameLabel}
           <Input
+            ref={nameRef}
             value={name}
+            onKeyDown={(event) => {
+              if (
+                !matchesShortcut(event.nativeEvent, {
+                  key: "Enter",
+                  allowInEditable: true,
+                })
+              )
+                return;
+              event.preventDefault();
+              rename();
+            }}
             maxLength={32}
             aria-invalid={!validName}
             onChange={(e) => setName(e.currentTarget.value)}
@@ -218,12 +270,19 @@ function PageEditor({
           size="xs"
           variant="outline"
           type="button"
-          disabled={!validName || name.trim() === page.name}
-          onClick={() => change({ ...page, name: name.trim() })}
+          disabled={!canRename}
+          onKeyDown={guardActionEnter}
+          onClick={rename}
         >
           {t("workbench.dashboardEditor.rename")}
         </Button>
-        <Button size="xs" variant="outline" type="button" onClick={remove}>
+        <Button
+          size="xs"
+          variant="outline"
+          type="button"
+          onKeyDown={guardActionEnter}
+          onClick={remove}
+        >
           {t("workbench.dashboardEditor.deletePage")}
         </Button>
       </div>
@@ -259,6 +318,7 @@ function PageEditor({
                 if (!suppress.current || event.detail === 0) choose(i, widget);
               }}
               onKeyDown={(event) => {
+                guardActionEnter(event);
                 if (!widget || event.altKey || event.metaKey || event.ctrlKey)
                   return;
                 const destination = neighbor(i, event.key);
@@ -357,9 +417,11 @@ function PageEditor({
           type="button"
           variant="outline"
           size="xs"
+          onKeyDown={guardActionEnter}
           disabled={target === undefined || !currentField}
           onClick={() => {
             if (target === undefined) return;
+            focusCell.current = target;
             const next = { field: currentField, kind, slot: target };
             change({
               ...page,
@@ -381,7 +443,9 @@ function PageEditor({
             type="button"
             variant="outline"
             size="xs"
+            onKeyDown={guardActionEnter}
             onClick={() => {
+              focusCell.current = selected.slot;
               change({
                 ...page,
                 widgets: widgets.filter((item) => item !== selected),
