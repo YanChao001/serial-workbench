@@ -22,7 +22,7 @@ export type DraftEnding = {
 type DraftOptions = { command?: DraftCommand; ending?: DraftEnding };
 type DraftUpdate = Drafts | ((current: Drafts) => Drafts);
 
-function sameDrafts(left: Drafts, right: Drafts) {
+export function sameDrafts(left: Drafts, right: Drafts) {
   const keys = Object.keys(left);
   return (
     keys.length === Object.keys(right).length &&

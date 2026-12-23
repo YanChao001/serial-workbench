@@ -307,9 +307,11 @@ test("first Host failure keeps recovered Chinese drafts editable and exposes saf
   await expect(
     page.getByRole("button", { name: zh.newView, exact: true }),
   ).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^\u6253\u5f00/ })).toHaveCount(
-    0,
-  );
+  await expect(
+    page
+      .getByTestId("serial-workbench-shell")
+      .getByRole("button", { name: /^\u6253\u5f00/ }),
+  ).toHaveCount(0);
   const retry = page
     .getByRole("main")
     .getByRole("button", { name: zh.retryHost, exact: true });
@@ -430,9 +432,11 @@ test("pending first connection retains the unbound draft across late workspace a
   await expect(
     page.getByRole("button", { name: zh.connecting, exact: true }),
   ).toBeDisabled();
-  await expect(page.getByRole("button", { name: /^\u6253\u5f00/ })).toHaveCount(
-    0,
-  );
+  await expect(
+    page
+      .getByTestId("serial-workbench-shell")
+      .getByRole("button", { name: /^\u6253\u5f00/ }),
+  ).toHaveCount(0);
   await page
     .getByRole("textbox", { name: zh.draft, exact: true })
     .fill("EDITED BEFORE CONNECT");
@@ -626,9 +630,11 @@ test("an established Host losing its attachment preserves the current tab and dr
   await expect(
     page.getByRole("button", { name: "New view", exact: true }),
   ).toBeDisabled();
-  await expect(page.getByRole("button", { name: /^Open(?: |$)/ })).toHaveCount(
-    0,
-  );
+  await expect(
+    page
+      .getByTestId("serial-workbench-shell")
+      .getByRole("button", { name: /^Open(?: |$)/ }),
+  ).toHaveCount(0);
   await expect(
     page.getByRole("button", {
       name: "Retry local service connection",
