@@ -97,7 +97,9 @@ Ubuntu 手动 CI 在联网安装/构建后运行 `scripts/test-host-offline.mjs`
 
 [Windows x64](https://github.com/YanChao001/serial-workbench/actions/runs/51159884082/job/158002294657) 和 [Linux x64](https://github.com/YanChao001/serial-workbench/actions/runs/51159884082/job/158002294591) 在 `4925a5f6` 各通过九组，最大入队迟到分别为 1.302、1.357 ms。每平台 6,300 万字节，三路摘要与独立生成的序号流一致，零满槽。
 
-[Intel Mac 首测](https://github.com/YanChao001/serial-workbench/actions/runs/51159884082/job/158002294614)和[供数复验](https://github.com/YanChao001/serial-workbench/actions/runs/51163004996/job/158013158382)均因晚醒后满槽中断，未取得完整收据。待有独立定时发生器或专用机器，再按原预算复验。[Apple Silicon 单目标复验](https://github.com/YanChao001/serial-workbench/actions/runs/51200378407/job/158141849480)因托管运行器容量不足被取消，测试未启动。恢复供给后单独验。实机逐档固定适配器、发生器、流控和持续时间，核对对端、接收、录制的缺失、重复和乱序。慢读者、Node 组合负载和长稳分别验收。
+[Intel Mac 首测](https://github.com/YanChao001/serial-workbench/actions/runs/51159884082/job/158002294614)和[复验](https://github.com/YanChao001/serial-workbench/actions/runs/51163004996/job/158013158382)均在供数线程晚醒后因队列中上一批数据尚未取走而中断。[Apple Silicon 补跑](https://github.com/YanChao001/serial-workbench/actions/runs/51200378407/job/158198529242)已执行三轮九组。每组中断前，上一批的唤醒延迟为 15.455–40.570 ms，均超过 10 ms 上限。两种 Mac 均未取得完整收据，无法据此判断 Host 是否丢数。改用独立定时发生器或专用机器后按原预算复验。
+
+实机逐档固定适配器、发生器、流控和持续时间，核对对端、接收、录制的缺失、重复和乱序。慢读者、Node 组合负载和长稳分别验收。
 
 **失败定位。** 任一档超时、断言失败或未达节拍，整轮失败。先查 `controlled_source_rate`，再查 `controlled_capture_rate` 的封存与释放结果。
 
@@ -241,7 +243,7 @@ node scripts/check-soak.mjs --smoke soak-check
 
 关闭会话、Host 正常退出并移除临时 profile 后才有 `smoke.json`。用同目录下 `<target>/owned-processes.jsonl` 复核 Host 启动和退出。核对工具也能读取[旧版单进程收据](https://github.com/YanChao001/serial-workbench/actions/runs/51147382375)。预演只检查采样、重开和回收，`--progress` 和 `--release` 均拒绝预演样本。
 
-[候选 `794f4635` 的双进程预演](https://github.com/YanChao001/serial-workbench/actions/runs/51204210857)在 Windows x64、Linux x64 与 Intel Mac 通过。独立复核三份原始样本，会话均在第三轮后切换，六轮收发完整，Host 正常退出，句柄或描述符首尾净增长为零。[Apple Silicon 作业](https://github.com/YanChao001/serial-workbench/actions/runs/51204210857/job/158154744752)未获运行器，工作流总体失败。恢复容量后单独跑 `soak-smoke`。
+[候选 `794f4635` 的四目标双进程预演](https://github.com/YanChao001/serial-workbench/actions/runs/51204210857/attempts/2)通过。Windows x64、Linux x64 与 Intel Mac 首轮完成，[Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/51204210857/job/158198573724) 在运行器恢复供应后补跑。复核四份原始样本，同一会话在第三轮后从第 1 代切到第 2 代，六轮各收发 1,024 字节。Host 正常退出，句柄或描述符首尾净增长为零。此项只验证短时采样和回收，72 小时长稳仍待验。
 
 **复核 T06 和正式长稳。** [离线核对工具](../../scripts/check-soak.mjs)只读已有文件。用 `node scripts/check-soak.mjs --t06 <T06收据目录>` 复核 600 秒预演，输出 `rehearsal`。保留 `producer-probe.json`。报告与独立探针中的生成、送达字节和 SHA-256 必须与快速 Raw 读者及封存录制一致，丢弃和待投递均为零。另核对末偏移、容器完整和源连续，带解析器时再核对解析器结果。仅有通过标记或缺少前缀的旧录制不能证明全程字节一致。[正式验收](./release.md#安装与发行验收)另建目录，保留以下原始文件。可参照[单测中的字段样例](../../scripts/check-soak.test.mjs)，其中的模拟数值不作为预算。
 
