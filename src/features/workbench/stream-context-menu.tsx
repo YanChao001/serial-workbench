@@ -1,3 +1,4 @@
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import { isContextMenuShortcut } from "@/commands/shortcuts";
 import {
   useEffect,
@@ -490,7 +491,7 @@ function SelectionSendDialog({
               : labels.contextSendError}
           </p>
         )}
-        <DialogFooter>
+        <DialogFooter onKeyDown={guardActionEnter}>
           <DialogCancel>{labels.closeView}</DialogCancel>
           <Button
             disabled={!available || busy || !!result || error !== undefined}

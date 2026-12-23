@@ -96,6 +96,29 @@ it("keeps the target change hint after the original destination returns", async 
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
+it("does not activate either preview action with repeated or composing Enter", async () => {
+  const { viewport } = renderMenu();
+  fireEvent.contextMenu(viewport.current!);
+  fireEvent.click(
+    await screen.findByRole("menuitem", { name: labels.contextSend }),
+  );
+  const dialog = await screen.findByRole("dialog", {
+    name: labels.contextSend,
+  });
+  for (const name of [labels.closeView, labels.contextSendConfirm]) {
+    const button = within(dialog).getByRole("button", { name });
+    for (const modifiers of [
+      { repeat: true },
+      { isComposing: true },
+      { keyCode: 229 },
+    ])
+      expect(fireEvent.keyDown(button, { key: "Enter", ...modifiers })).toBe(
+        false,
+      );
+    expect(fireEvent.keyDown(button, { key: "Enter" })).toBe(true);
+  }
+});
+
 it("requires a fresh selection after the same send target and source return", async () => {
   const { view, menu, read, sender, viewport } = renderMenu();
   const confirm = () =>
