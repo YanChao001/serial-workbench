@@ -10,8 +10,6 @@
 
 每次选一个可以独立验证的用户操作，写清需求 ID、现有行为、缺口和通过条件。先修误发、数据丢失、身份错绑和阻塞使用的故障，再按[当前任务顺序](#当前任务顺序)推进。独立审查和回归可并行，共用 Rust target 的任务串行执行，开工前检查磁盘余量。
 
-**等待 Intel Mac。** `test/macos-menu-restore`（[#1326](https://github.com/YanChao001/serial-workbench/pull/1326)）已验 Apple Silicon 双语焦点、次窗不抢焦点与菜单栏恢复。待[同候选](https://github.com/YanChao001/serial-workbench/actions/runs/51200279565)完成，核对 Intel 的 `menu.json` 和原生日志后更新 UX-07、UX-10 与 UX-14。
-
 **下次联验。** [局域网共享](./acceptance/lan.md#配对浏览器与-lan)已通过受控双页和四目标双 Host 回环。获准初始化隔离测试身份后，在 Windows 原生双窗口中确认旧草稿不能恢复已撤权限或解除新配对，原会话仍可收发。[更新流程](./acceptance/release.md#更新与安装确认)已用受控测试核对安装前活动清单、漏收广播后恢复入口，以及处理草稿时会话换代或任务替换后的再次确认。用签名候选在多窗口推迟安装，确认会话不中断，再安装并重启复核状态。按[许可清单](./acceptance/release.md#许可清单sec-06)对照同次构建的 `dist/` 和安装包摘要，在安装版「关于」复核八份随包文件、前端依赖清单及导出原文。
 
 **切换条件。** 入口可用且软件断言通过就关联证据并核对账本。若只剩硬件、驱动、签名或发行环境，记下待验对象和恢复条件，转到下一项可开发功能。正常开发阶段，约七成以上投入用于功能、集成和必要验收。每完成 3–5 项任务，对照需求矩阵逐条核对本批涉及的 ID。已满足软件条件的当批更新账本，未满足的写明还缺哪条断言。若通过数没变，下一批优先补可验证的缺口，避免反复给同一操作追加相似用例。
@@ -38,8 +36,8 @@
 
 - **界面。** [四目标原生窗口](https://github.com/YanChao001/serial-workbench/actions/runs/50571014516)已复验主次窗口往返与复用。[跨屏尺寸恢复](./acceptance/desktop.md#跨屏窗口尺寸ux-04)已用 Wayland 双输出验证异缩放迁移和停用副屏后恢复。后台窗口暂停读屏公告已有模拟验证。Linux 单屏已验[托盘原位显示与居中找回](./acceptance/desktop.md#通知与托盘ux-07)。[Windows 虚拟桌面](./acceptance/connections.md#虚拟串口对conn-11)已复验跨窗焦点和重启恢复。[浏览器配对与撤权](./acceptance/lan.md#桌面配对与撤权恢复)已复验旧码清除与原会话保持。
 - **键盘。** [四目标连接专项](https://github.com/YanChao001/serial-workbench/actions/runs/51007684736)已覆盖[草稿确认](https://github.com/YanChao001/serial-workbench/pull/1289)、[组字期间的全局发送、窗口交接与插件参数](https://github.com/YanChao001/serial-workbench/pull/1290)。已核对[无障碍报告](./acceptance/desktop.md#可访问性矩阵ux-14)和[写权回执](./acceptance/lan.md#多客户端写入仲裁net-11)。Windows 已验证 200% 缩放下的键盘定位、查找后恢复显示和草稿保留，以及全局发送热键的面板禁发与预览单次回显。配对浏览器已用受控隔离帧验证 Esc 退出。
-- **读屏。** [Windows UI Automation、Linux AT-SPI 与 Intel Mac 辅助功能](./acceptance/desktop.md#可访问性矩阵ux-14)已核对中英文设备、接收、查找和草稿焦点。Linux 上 Orca 生成了控件名称、表达式错误、Esc 返回提示和发送格式。实时图表在连续接收时保持静默，聚焦及三轮选帧共 13 次读数均只播报一次。草稿保留，零写入。
-- **待验。** UX-02 已验[拼音组字防误发](./acceptance/io.md#一键与热键发送io-08)（X11 的 IBus 和 Fcitx、Wayland 的 GTK IBus）。补验 Wayland 原生输入及候选定位、Windows 和 macOS 输入法、跨应用全局热键及实包退出焦点。UX-10 待 Apple Silicon 运行器可用时补验重开后的系统焦点，逐平台实听名称、错误和游标公告。UX-14 已验[多窗口公告](./acceptance/desktop.md#可访问性矩阵ux-14)与[插件标题切换](./acceptance/desktop.md#已打开视图的语言切换ux-13)的页面状态。下一步在主次窗口同时打开签名插件，核对系统标题栏、读屏名称和焦点。
+- **读屏。** [Windows UI Automation、Linux AT-SPI 与两种 Mac 辅助功能](./acceptance/desktop.md#可访问性矩阵ux-14)已核对中英文设备、接收、查找和草稿焦点。Linux 上 Orca 生成了控件名称、表达式错误、Esc 返回提示和发送格式。实时图表在连续接收时保持静默，聚焦及三轮选帧共 13 次读数均只播报一次。草稿保留，零写入。
+- **待验。** UX-02 已验[拼音组字防误发](./acceptance/io.md#一键与热键发送io-08)（X11 的 IBus 和 Fcitx、Wayland 的 GTK IBus）。补验 Wayland 原生输入及候选定位、Windows 和 macOS 输入法、跨应用全局热键及实包退出焦点。UX-10 逐平台实听名称、错误和游标公告。UX-14 已验[多窗口公告](./acceptance/desktop.md#可访问性矩阵ux-14)与[插件标题切换](./acceptance/desktop.md#已打开视图的语言切换ux-13)的页面状态。下一步在主次窗口同时打开签名插件，核对系统标题栏、读屏名称和焦点。
 
 **已通过软件验收，实机和发行另验**
 
@@ -55,13 +53,13 @@ Debian [安装版配对](./acceptance/release.md#安装版配对)已验证断网
 
 **跟进与按需项的下一步**
 
-| 需求          | 已有验证                                                                                                                 | 继续条件与验收                                                                                                             |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| UX-07、VIZ-14 | [三平台窗口恢复](./acceptance/desktop.md#通知与托盘ux-07)、[阈值报警](./acceptance/charts.md#阈值报警viz-14)、跨会话重查 | UX-07 验 Mac 菜单栏和 Dock、Windows 与 macOS 通知跳转及三平台权限、横幅、铃声。VIZ-14 用签名包验连续报警、离页提醒与恢复。 |
-| VIZ-02        | [四通道百万点联测](./acceptance/charts.md#四通道联合负载)与独立回放                                                      | 在固定设备上测首批长帧、合成画面、实际帧率及 RSS，同时核对采集与录制完整性。                                               |
-| CONN-11       | [虚拟串口对](./acceptance/connections.md#虚拟串口对conn-11)已验 Linux 和两种 Mac 原生 PTY、tty0tty 及 Windows USB CDC    | 在预装受信任 com0com 的隔离机验建对、收发和回收。USB 持口移除另见待验分支。                                                |
-| PERF-01       | [受控短测](./acceptance/host.md#受控高吞吐短测perf-01)                                                                   | Windows、Linux 各九组通过。Intel Mac 换专用发生器或专用机，Apple Silicon 待运行器。实机另核。                              |
-| FUT-09        | [事件预取与离线校时](./acceptance/analysis.md#离线-uart-波形包diag-08)                                                   | 选定仪器 API，接入串口事件触发采集，核对同步来源和实测波形。                                                               |
+| 需求          | 已有验证                                                                                                                 | 继续条件与验收                                                                                                    |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| UX-07、VIZ-14 | [三平台窗口恢复](./acceptance/desktop.md#通知与托盘ux-07)、[阈值报警](./acceptance/charts.md#阈值报警viz-14)、跨会话重查 | UX-07 验 Mac Dock、Windows 与 macOS 通知跳转及三平台权限、横幅、铃声。VIZ-14 用签名包验连续报警、离页提醒与恢复。 |
+| VIZ-02        | [四通道百万点联测](./acceptance/charts.md#四通道联合负载)与独立回放                                                      | 在固定设备上测首批长帧、合成画面、实际帧率及 RSS，同时核对采集与录制完整性。                                      |
+| CONN-11       | [虚拟串口对](./acceptance/connections.md#虚拟串口对conn-11)已验 Linux 和两种 Mac 原生 PTY、tty0tty 及 Windows USB CDC    | 在预装受信任 com0com 的隔离机验建对、收发和回收。USB 持口移除另见待验分支。                                       |
+| PERF-01       | [受控短测](./acceptance/host.md#受控高吞吐短测perf-01)                                                                   | Windows、Linux 各九组通过。Intel Mac 换专用发生器或专用机，Apple Silicon 待运行器。实机另核。                     |
+| FUT-09        | [事件预取与离线校时](./acceptance/analysis.md#离线-uart-波形包diag-08)                                                   | 选定仪器 API，接入串口事件触发采集，核对同步来源和实测波形。                                                      |
 
 **尚未开始。** CONN-14 等明确 USB 类别和目标设备后再接入直连。XFER-08 等 STM32 型号、接线和引导时序确定后再做专用配方。另有 [9 项暂缓新增投入](#合并与暂缓)。这 11 项均计入长期范围。
 

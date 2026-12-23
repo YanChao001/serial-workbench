@@ -25,7 +25,7 @@
 
 **Windows 辅助功能焦点。** [候选 `b88a80fa`](https://github.com/YanChao001/serial-workbench/actions/runs/51153347221) 在 `windows-virtual` 中用系统按键 F4、Shift+F6、Ctrl+Shift+F、F6 依次定位设备、接收区、查找框和草稿。中英文各四次，WebView2 焦点与 UI Automation 名称和角色（ComboBox、Group、Edit、Edit）一致。沿父级核对控件属于主窗口。空查找按 Esc 后焦点返回查找按钮，接收保持实时。切回英文后仍为原会话和草稿，零发送意图和写入。在 `windows-virtual-desktop` 查看 `artifacts/e2e/fresh/windows-focus.json`，与同目录 `tray-restore.json` 对照进程和窗口句柄。Narrator 实听另验。
 
-**macOS 辅助功能焦点。** [Intel 候选 `9546920a`](https://github.com/YanChao001/serial-workbench/actions/runs/51162417378/job/158010885287) 已验证中英文共十次定位，系统依次返回 AXComboBox、AXGroup、AXTextField、AXButton 和 AXTextArea。原会话、代次和草稿不变，零写入。Apple Silicon待验。在 `macos-virtual` 用 [AppKit 重开](#通知与托盘ux-07)原主窗口后，按 F4、Shift+F6、⌘⇧F、Esc、F6，在中英文下依次核对设备、接收、查找框、查找按钮和草稿。对照 [系统焦点](../../e2e/macos-focus.swift)和页面焦点，查 `macos-restore/focus.json` 与 `restore.json` 的候选、架构、进程、窗口和会话代次。VoiceOver 实听另验。
+**macOS 辅助功能焦点。** [两种 Mac 同候选](https://github.com/YanChao001/serial-workbench/actions/runs/51200279565)在重开主窗口后各通过中英文十次定位。按 F4、Shift+F6、⌘⇧F、Esc、F6，依次核对设备、接收、查找框、查找按钮和草稿。[系统焦点](../../e2e/macos-focus.swift)依次为 AXComboBox、AXGroup、AXTextField、AXButton、AXTextArea，名称与页面焦点匹配。查 `macos-restore/focus.json` 和 [重开记录](#通知与托盘ux-07)，确认候选、架构、进程、窗口、会话及代次一致，草稿保留、零写入。VoiceOver 实听另验。
 
 **Linux 辅助功能焦点。** [候选 `c0751567`](https://github.com/YanChao001/serial-workbench/actions/runs/51019473134) 在 Linux x64 实测通过。中英文各四次定位，系统依次返回组合框（`combo box`）、日志（`log`）和两个输入框（`entry`）。用 [`linux-virtual` 预检](../testing.md#原生预检)打开 Virtual Echo 并输入未发送草稿。依次按 F4、Shift+F6、Ctrl+Shift+F、F6，核对设备选择、接收、查找和草稿在 [WebView](../../e2e/specs/atspi-focus.spec.mjs) 与 [AT-SPI](../../e2e/atspi-focus.py) 中的焦点一致。切至中文再走一遍，控件名称应随语言更新，角色和顺序保持一致。会话、代次与草稿不变，Host 不出现发送意图或写入。查 `artifacts/e2e/atspi-focus/atspi-focus.json`，实际发声和听感另验。
 
@@ -118,9 +118,10 @@
 
 复验查 `windows-virtual-desktop` 的 `fresh/tray-restore.json`。本次图标直接可见。折叠区、菜单移回主屏、通知横幅及点击跳转另验。
 
-**macOS 应用重开。** 候选 `ab5b7c1d` 在 [Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/51136047205/job/157919093888) 和 [Intel](https://github.com/YanChao001/serial-workbench/actions/runs/51136047205/job/157919094621) 均通过。启用后台运行，保留 Virtual Echo 草稿。[助手](../../e2e/macos-reopen.swift)核对测试进程和程序路径，分别在主窗口可见、关窗隐藏后发送系统重开事件。[用例](../../e2e/specs/macos-restore.spec.mjs)确认只有原主窗口，恢复后页面获得焦点，会话 ID、代次和草稿不变，零发送意图、零写入。
+**macOS 重开和菜单栏恢复。** 候选 `b343557c` 在 [Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/51200279565/job/158141335117) 和 [Intel](https://github.com/YanChao001/serial-workbench/actions/runs/51200279565/job/158141335696) 均通过。复验选 `macos-virtual`，核对两份 `build.json` 的 `virtualOnly=true`。[用例](../../e2e/specs/macos-restore.spec.mjs)启用后台运行，保留 Virtual Echo 草稿。
 
-复验选 `macos-virtual`。两份 `build.json` 均须为 `virtualOnly=true`，`native.log` 中的 `Reopen visible` 依次为 `true` 和 `false`。按架构核对 `restore.json` 的候选和窗口记录。实际点击 Dock、菜单栏和通知另验，次窗口可见时检查主窗口不抢焦点。
+1. 主窗可见和关窗隐藏后分别发送[系统重开事件](../../e2e/macos-reopen.swift)。打开次窗、隐藏主窗后再重开，次窗保持焦点，主窗仍隐藏。`native.log` 中的 `Reopen visible` 依次为 `true`、`false`、`true`。
+2. 两窗均隐藏后，[助手](../../e2e/macos-focus.swift)核对菜单栏图标位置、命中项与测试进程，再发送鼠标左键按下和抬起。日志出现 `macOS main-tray left up`，原主窗恢复焦点，次窗保持隐藏。对照 `restore.json` 与 `menu.json`，窗口无新增，会话和代次不变、草稿保留、零发送意图和写入。点击 Dock 和系统通知另验。
 
 **Linux 原生窗口。** [候选 `0d7cdf35`](https://github.com/YanChao001/serial-workbench/actions/runs/51172384332) 在隔离 X11 单屏运行[双会话测试](../../e2e/specs/notification-return.mjs)。TCP 对端送入 IDLE 行，切回保留草稿的 Virtual Echo，把主窗口移到工作区角落。每次关窗后依次验证一个入口。
 
