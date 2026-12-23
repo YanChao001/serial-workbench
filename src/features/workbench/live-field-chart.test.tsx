@@ -47,13 +47,14 @@ function openChart() {
     eventEnd: "2",
   };
   const reveal = vi.fn<ChartSourceReveal>();
+  const items = [{ kind: "source", event } as const];
   render(
     <LiveFieldChart
       connection={{} as HostConnection}
       source={{
         anchor: { frame, framing: { width: 1 } },
         target: { ...identity, kind: "session", id: identity.sessionId },
-        items: [{ kind: "source", event }],
+        items,
       }}
       onRevealSource={reveal}
       pages={[
@@ -83,7 +84,7 @@ function openChart() {
     />,
   );
   fireEvent.click(screen.getByText(en["workbench.fieldChart.liveTitle"]));
-  return { event, reveal };
+  return { event, reveal, items };
 }
 
 function startChart() {
@@ -159,7 +160,7 @@ it("invalidates a pending reveal only when the paused frame expires", () => {
 });
 
 it("keeps the last valid alarms exportable on a source boundary but clears them on reader failure", async () => {
-  const { event } = openChart();
+  const { event, items } = openChart();
   fireEvent.click(screen.getByText(en["workbench.alarm.enable"]));
   fireEvent.change(screen.getByLabelText(en["workbench.alarm.high"]), {
     target: { value: "1" },
@@ -198,6 +199,16 @@ it("keeps the last valid alarms exportable on a source boundary but clears them 
       ).not.toBeInTheDocument();
     } else {
       expect(exportButton).toBeEnabled();
+      // A rolling receive buffer can evict the anchor while the stopped chart stays open.
+      items.length = 0;
+      const calls = vi.mocked(readLiveChart).mock.calls.length;
+      start();
+      expect(readLiveChart).toHaveBeenCalledTimes(calls);
+      expect(
+        screen.getByText(en["workbench.fieldChart.liveNotice.source"]),
+      ).toBeVisible();
+      expect(exportButton).toBeEnabled();
+      items.push({ kind: "source", event });
       expect(screen.getByText(en["workbench.alarm.stopped"])).toBeVisible();
     }
   }
@@ -281,6 +292,59 @@ it("keeps the frame under review when tabbing to its bytes, including across a c
   expect(valid?.()).toBe(true);
   fireEvent.keyDown(cursor, { key: "Home" });
   expect(valid?.()).toBe(false);
+});
+
+it("jumps only on explicit confirmation and waits for the exact frame before focusing", () => {
+  const { view, preview, append } = startChart();
+  const input = screen.getByLabelText("Frame number");
+  const cursor = screen.getByRole("slider");
+  act(() => input.focus());
+  const before = view();
+  fireEvent.change(input, { target: { value: "1" } });
+  for (const options of [
+    { keyCode: 229 },
+    { isComposing: true },
+    { repeat: true },
+    { ctrlKey: true },
+  ])
+    fireEvent.keyDown(input, { key: "Enter", ...options });
+  expect(view()).toBe(before);
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(input).toHaveFocus();
+  expect(input).toHaveValue("");
+  expect(view().cursor).toBe(0);
+  preview(0, before);
+  expect(input).toHaveFocus();
+  preview();
+  expect(cursor).toHaveFocus();
+  expect(cursor).toHaveAttribute("aria-valuetext", "Frame 1 · value 1");
+
+  act(() => input.focus());
+  fireEvent.change(input, { target: { value: "2" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  fireEvent.change(input, { target: { value: "1" } });
+  preview();
+  expect(input).toHaveFocus();
+  expect(input).toHaveValue("1");
+  append();
+  preview(2);
+  expect(input).toHaveAttribute("aria-invalid", "true");
+  expect(screen.getByRole("button", { name: "Jump" })).toBeDisabled();
+  expect(input).toHaveAccessibleDescription("Enter a frame from 3 to 4.");
+});
+
+it("holds the frame when the receive button gets focus directly during following", async () => {
+  const { append, preview, reveal } = startChart();
+  const button = screen.getByText(en["workbench.fieldChart.showReceiveBytes"]);
+  act(() => button.focus());
+  append();
+  preview();
+  await userEvent.setup().keyboard("{Enter}");
+  expect(reveal).toHaveBeenCalledOnce();
+  expect(reveal.mock.calls[0]![0].hex).toBe("02");
+  act(() => button.blur());
+  preview();
+  expect(screen.getByRole("slider")).toHaveAttribute("aria-valuenow", "3");
 });
 
 it("can reveal the focused frame before the worker updates, but rejects a pending manual move", async () => {

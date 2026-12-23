@@ -415,6 +415,40 @@ test("live field chart rolls two million-point channels under an independent Raw
   const cursor = chart.getByRole("slider", {
     name: en["workbench.fieldChart.cursor"],
   });
+  const jumpFrame = chart.getByRole("textbox", { name: "Frame number" });
+  const jump = chart.getByRole("button", { name: "Jump", exact: true });
+  for (const invalid of ["0", "1.5", "1e4", String(count + 1)]) {
+    await jumpFrame.fill(invalid);
+    await expect(jump).toBeDisabled();
+  }
+  await jumpFrame.fill("999000");
+  await expect(cursor).toHaveAttribute("aria-valuenow", String(count - 1));
+  await jumpFrame.press("Enter");
+  await expect(cursor).toBeFocused();
+  await expect(cursor).toHaveAttribute("aria-valuenow", "998999");
+  await expect(jumpFrame).toHaveValue("");
+  await expect(chart.locator("[data-chart-origin]")).toContainText(
+    "Bytes [3995996, 3996000)",
+  );
+  await cursor.press("Home");
+  await cursor.press("ArrowLeft");
+  await expect(cursor).toHaveAttribute("aria-valuenow", String(count - 4097));
+  await expect(cursor).toBeFocused();
+  await cursor.press("End");
+  await expect(cursor).toHaveAttribute("aria-valuenow", String(count - 2050));
+  await cursor.press("ArrowRight");
+  await expect(cursor).toHaveAttribute("aria-valuenow", String(count - 2049));
+  await jumpFrame.fill("1");
+  await jump.click();
+  await expect(cursor).toHaveAttribute("aria-valuenow", "0");
+  await expect(jumpFrame).toHaveValue("");
+  await expect(cursor).toBeFocused();
+  await cursor.press("ArrowLeft");
+  await expect(cursor).toHaveAttribute("aria-valuenow", "0");
+  await chart
+    .getByRole("button", { name: "Resume chart follow", exact: true })
+    .click();
+  await expect(cursor).toHaveAttribute("aria-valuenow", String(count - 1));
   const left = count - 4096;
   const firstVoltage = left % 32768;
   const number = new Intl.NumberFormat("en-US");
@@ -474,6 +508,13 @@ test("live field chart rolls two million-point channels under an independent Raw
   });
 
   await page.setViewportSize({ width: 550, height: 560 });
+  await jumpFrame.fill("7");
+  await expect(jumpFrame).toHaveAttribute("aria-invalid", "true");
+  await expect(jump).toBeDisabled();
+  await expect(jumpFrame).toHaveAccessibleDescription(
+    "Enter a frame from 8 to 1000007.",
+  );
+  await jumpFrame.fill("");
   const lastVoltage = (count + tail - 2) % 32768;
   await expect(cursor).toHaveAccessibleName("Frame cursor");
   await expect(cursor).toHaveAttribute(

@@ -10,7 +10,7 @@ import { parseHex } from "@serial-workbench/host-client";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Slider } from "@/components/ui/slider";
-import { ChartWindowInput } from "./chart-window-input";
+import { ChartWindowInput, LiveFrameJump } from "./chart-window-input";
 import type { HostConnection } from "@/lib/host-client";
 import { nativeErrorCode } from "@/lib/native-error";
 import { useSessionAnnouncement } from "./use-session-announcement";
@@ -97,7 +97,7 @@ export function LiveFieldChart({
   const revealButton = useRef<HTMLButtonElement>(null);
   const selectionVersion = useRef(0);
   const expired = useRef<HTMLSpanElement>(null);
-  const focusFrom = useRef<HTMLButtonElement | null>(null);
+  const focusFrom = useRef<HTMLElement | null>(null);
   const view = useRef<LiveChartView>({ version: 0 });
   const [viewChanges] = useState(() => new EventTarget());
   const { count: number, reading } = useMemo(
@@ -136,20 +136,34 @@ export function LiveFieldChart({
     return [label, ...values].join(" · ");
   }
 
-  function requestView(
-    start?: number,
-    cursor?: number,
-    trigger?: HTMLButtonElement,
-  ) {
+  function requestView(start?: number, cursor?: number, trigger?: HTMLElement) {
     focusFrom.current = trigger ?? null;
     view.current = { start, cursor, version: view.current.version + 1 };
     viewChanges.dispatchEvent(new Event("change"));
   }
 
-  function show(start?: number, cursor?: number, trigger?: HTMLButtonElement) {
+  function show(start?: number, cursor?: number, trigger?: HTMLElement) {
     setFollowing(start === undefined);
     requestView(start, cursor, trigger);
     selectionVersion.current = view.current.version;
+  }
+
+  function jumpToFrame(index: number, trigger?: HTMLElement) {
+    if (!preview || index < preview.oldest || index >= preview.total) return;
+    show(
+      Math.max(
+        preview.oldest,
+        Math.min(latest, index - Math.floor(liveChartWindow / 2)),
+      ),
+      index,
+      trigger,
+    );
+  }
+
+  function holdCursor() {
+    // 从任一方向进入游标或原字节按钮时，临时固定同一帧。
+    if (preview && frame && (view.current.cursor ?? -1) < preview.oldest)
+      requestView(preview.start, frame.index);
   }
 
   function leaveCursor(next: EventTarget | null) {
@@ -205,7 +219,6 @@ export function LiveFieldChart({
 
   async function start() {
     if (owner.current || !rawAnchor || !fields.length || alarm.invalid) return;
-    alarm.clear();
     const verified = verifyLiveFieldAnchor(
       source.items,
       source.target,
@@ -215,6 +228,8 @@ export function LiveFieldChart({
       setNotice("source");
       return;
     }
+    // 起始帧被淘汰时新一轮无法开始，上一轮报警仍可导出。
+    alarm.clear();
     const controller = new AbortController();
     const run = { controller, ended: false, oldest: 0 };
     owner.current = run;
@@ -267,10 +282,11 @@ export function LiveFieldChart({
             });
           });
           if (cursorExpired) expired.current?.focus();
-          // Only the requested frame may take focus, while the user is still on its alarm.
+          // 等待期间用户已移走焦点或目标帧被淘汰时，不抢回焦点。
           if (
             trigger &&
             document.activeElement === trigger &&
+            (!(trigger instanceof HTMLInputElement) || !trigger.value) &&
             !signal.aborted &&
             view.current.version === version &&
             next.sample?.index === view.current.cursor
@@ -394,21 +410,7 @@ export function LiveFieldChart({
                 : null}
         </span>
       </div>
-      {alarm.log(
-        preview?.oldest ?? 0,
-        preview?.total ?? 0,
-        (index, trigger) => {
-          if (preview)
-            show(
-              Math.max(
-                preview.oldest,
-                Math.min(latest, index - Math.floor(liveChartWindow / 2)),
-              ),
-              index,
-              trigger,
-            );
-        },
-      )}
+      {alarm.log(preview?.oldest ?? 0, preview?.total ?? 0, jumpToFrame)}
       {pages && pages.length > 0 && (
         <DashboardView
           pages={pages}
@@ -632,11 +634,7 @@ export function LiveFieldChart({
               className="h-5 rounded-sm focus-within:outline-2 focus-within:outline-(--ui-focus-color) [&_[data-slot=slider-track]]:bg-muted-foreground [&_[data-slot=slider-track]]:forced-colors:outline"
               disabled={!running}
               aria-valuetext={cursorText()}
-              onFocus={() => {
-                // 暂时固定焦点读数，只有主动移动游标才改变跟随设置。
-                if ((view.current.cursor ?? -1) < preview.oldest)
-                  requestView(preview.start, frame.index);
-              }}
+              onFocus={holdCursor}
               onBlur={(event) => leaveCursor(event.relatedTarget)}
               onKeyDownCapture={(event) => {
                 if (isImeKey(event.nativeEvent)) event.stopPropagation();
@@ -652,8 +650,12 @@ export function LiveFieldChart({
                   return;
                 // 连按时从已请求的位置继续，避免在预览到达前丢掉步数。
                 const current = view.current.cursor ?? frame.index;
-                const first = preview.start;
-                const last = preview.end - 1;
+                const first = Math.max(
+                  preview.oldest,
+                  view.current.start ?? preview.start,
+                );
+                const last =
+                  Math.min(preview.total, first + liveChartWindow) - 1;
                 let next: number;
                 switch (event.key) {
                   case "Home":
@@ -664,17 +666,19 @@ export function LiveFieldChart({
                     break;
                   case "ArrowRight":
                   case "ArrowUp":
-                    next = Math.min(last, current + 1);
+                    next = Math.min(preview.total - 1, current + 1);
                     break;
                   case "ArrowLeft":
                   case "ArrowDown":
-                    next = Math.max(first, current - 1);
+                    next = Math.max(preview.oldest, current - 1);
                     break;
                   default:
                     return;
                 }
                 event.preventDefault();
-                if (next !== current) show(first, next);
+                if (next === current) return;
+                if (next < first || next > last) jumpToFrame(next);
+                else show(first, next);
               }}
               onValueChange={([index]) => {
                 if (index !== undefined) show(preview.start, index);
@@ -700,11 +704,19 @@ export function LiveFieldChart({
                 size="sm"
                 disabled={!running}
                 ref={revealButton}
+                onFocus={holdCursor}
                 onBlur={(event) => leaveCursor(event.relatedTarget)}
                 onClick={revealFrame}
               >
                 {t("workbench.fieldChart.showReceiveBytes")}
               </Button>
+            )}
+            {running && (
+              <LiveFrameJump
+                first={preview.oldest + 1}
+                last={preview.total}
+                onJump={jumpToFrame}
+              />
             )}
           </div>
         </div>

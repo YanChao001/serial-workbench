@@ -1,5 +1,78 @@
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
+import { guardActionEnter } from "@/commands/guard-action-enter";
+import { isImeKey, isInitialShortcutPress } from "@/commands/shortcuts";
+import { useI18n } from "@/providers/i18n";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+
+export function LiveFrameJump({
+  first,
+  last,
+  onJump,
+}: {
+  first: number;
+  last: number;
+  onJump: (index: number, trigger: HTMLElement) => void;
+}) {
+  const { t } = useI18n();
+  const [draft, setDraft] = useState("");
+  const hint = useId();
+  const input = useRef<HTMLInputElement>(null);
+  const frame = Number(draft);
+  const valid = /^\d+$/.test(draft) && frame >= first && frame <= last;
+  const invalid = draft !== "" && !valid;
+
+  function submit() {
+    if (!valid || !input.current) return;
+    input.current.focus();
+    setDraft("");
+    onJump(frame - 1, input.current);
+  }
+
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-1">
+      <label className="flex min-w-0 items-center gap-2">
+        {t("workbench.fieldChart.liveFrameNumber")}
+        <Input
+          ref={input}
+          className="w-28 tabular-nums"
+          inputMode="numeric"
+          value={draft}
+          aria-invalid={invalid}
+          aria-describedby={invalid ? hint : undefined}
+          onChange={(event) => setDraft(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || isImeKey(event.nativeEvent)) return;
+            event.preventDefault();
+            if (
+              isInitialShortcutPress(event.nativeEvent) &&
+              !event.altKey &&
+              !event.ctrlKey &&
+              !event.metaKey &&
+              !event.shiftKey
+            )
+              submit();
+          }}
+        />
+      </label>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={!valid}
+        onKeyDown={guardActionEnter}
+        onClick={submit}
+      >
+        {t("workbench.locationJump")}
+      </Button>
+      {invalid && (
+        <span id={hint} className="text-destructive tabular-nums">
+          {t("workbench.fieldChart.liveFrameRange", { first, last })}
+        </span>
+      )}
+    </div>
+  );
+}
 
 // A valid window may start with an out-of-range digit after old frames expire.
 // Keep the edit local until it names a window, including while new data arrives.
