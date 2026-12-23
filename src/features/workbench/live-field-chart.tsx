@@ -13,6 +13,8 @@ import { Slider } from "@/components/ui/slider";
 import { ChartWindowInput, LiveFrameJump } from "./chart-window-input";
 import type { HostConnection } from "@/lib/host-client";
 import { nativeErrorCode } from "@/lib/native-error";
+import { getPlatform } from "@/lib/platform";
+import { isTauri } from "@/lib/tauri";
 import { useSessionAnnouncement } from "./use-session-announcement";
 import { useI18n } from "@/providers/i18n";
 import { fieldChartNumbers, fieldAxis } from "./field-chart-scale";
@@ -94,6 +96,33 @@ export function LiveFieldChart({
   const slider = useRef<HTMLSpanElement>(null);
   const thumb = () =>
     slider.current?.querySelector<HTMLElement>('[role="slider"]');
+  const backgroundThumb = useRef<HTMLElement | null>(null);
+  const restoringThumb = useRef(false);
+  useEffect(() => {
+    if (!running || !isTauri() || getPlatform() !== "linux") return;
+    const node = thumb();
+    if (live === "off") {
+      backgroundThumb.current =
+        document.activeElement === node ? (node ?? null) : null;
+      return;
+    }
+    // WebKitGTK 切回窗口时可能只恢复窗口焦点，Orca 仍未跟随留在原处的滑块。
+    const previous = backgroundThumb.current;
+    backgroundThumb.current = null;
+    if (!previous || previous !== node) return;
+    const frame = requestAnimationFrame(() => {
+      if (!document.hasFocus() || document.activeElement !== previous) return;
+      restoringThumb.current = true;
+      try {
+        previous.blur();
+        if (document.activeElement === document.body)
+          previous.focus({ preventScroll: true });
+      } finally {
+        restoringThumb.current = false;
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [live, running]);
   const revealButton = useRef<HTMLButtonElement>(null);
   const selectionVersion = useRef(0);
   const expired = useRef<HTMLSpanElement>(null);
@@ -167,7 +196,13 @@ export function LiveFieldChart({
   }
 
   function leaveCursor(next: EventTarget | null) {
-    if (next && (next === thumb() || next === revealButton.current)) return;
+    // 切换应用时 relatedTarget 为空，但文档内焦点仍可能留在游标或原字节按钮上。
+    const target = next ?? document.activeElement;
+    if (
+      restoringThumb.current ||
+      (target && (target === thumb() || target === revealButton.current))
+    )
+      return;
     if (following && view.current.cursor !== undefined) requestView();
   }
 

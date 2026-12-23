@@ -245,6 +245,75 @@ it("holds the focused reading across new samples and resumes only without a sele
   expect(screen.getByText(en["workbench.fieldChart.liveResume"])).toBeEnabled();
 });
 
+it.each(["slider", "source"])(
+  "keeps the held %s frame while another window is active",
+  (control) => {
+    const { view, append, preview } = startChart();
+    const cursor = screen.getByRole("slider");
+    const target =
+      control === "slider"
+        ? cursor
+        : screen.getByText(en["workbench.fieldChart.showReceiveBytes"]);
+    act(() => target.focus());
+    // 切窗发出 focusout，但文档仍保留原控件。真正移焦后才能恢复跟随。
+    fireEvent.focusOut(target);
+    expect(target).toHaveFocus();
+    append();
+    preview();
+    expect(view().cursor).toBe(1);
+    expect(cursor).toHaveAttribute("aria-valuetext", "Frame 2 · value 2");
+    act(() => target.blur());
+    preview();
+    expect(cursor).toHaveAttribute("aria-valuetext", "Frame 4 · value 4");
+  },
+);
+
+it("restores Linux slider focus without losing the held frame or stealing new focus", async () => {
+  const active = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  const agent = vi
+    .spyOn(navigator, "userAgent", "get")
+    .mockReturnValue("Linux");
+  vi.stubGlobal("__TAURI_INTERNALS__", {});
+  try {
+    const { append, preview, view } = startChart();
+    const cursor = screen.getByRole("slider");
+    const source = screen.getByText(
+      en["workbench.fieldChart.showReceiveBytes"],
+    );
+    act(() => cursor.focus());
+    const focus = vi.fn();
+    cursor.addEventListener("focus", focus);
+    function foreground(value: boolean) {
+      active.mockReturnValue(value);
+      fireEvent(window, new Event(value ? "focus" : "blur"));
+    }
+    foreground(false);
+    append();
+    preview();
+    foreground(true);
+    await act(
+      () =>
+        new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
+    );
+    expect(focus).toHaveBeenCalledOnce();
+    expect(cursor).toHaveFocus();
+    expect(view().cursor).toBe(1);
+    foreground(false);
+    foreground(true);
+    act(() => source.focus());
+    await act(
+      () =>
+        new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
+    );
+    expect(source).toHaveFocus();
+    expect(focus).toHaveBeenCalledOnce();
+  } finally {
+    vi.unstubAllGlobals();
+    agent.mockRestore();
+    active.mockRestore();
+  }
+});
+
 it("moves focus to the expiration notice once and lets Tab return to a retained point", async () => {
   const user = userEvent.setup();
   const { preview, append } = startChart();

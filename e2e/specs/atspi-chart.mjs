@@ -92,7 +92,12 @@ async function sampleInBackground(deviceId, peer, drive, primary, onReturn) {
     assert.equal(returned.window, primary);
     assert.equal(returned.role, "slider");
     await browser.switchToWindow(main);
-    await onReturn();
+    try {
+      await onReturn();
+    } catch (error) {
+      console.error("Orca after Alt+Tab", returned.focusTrace);
+      throw error;
+    }
     return { focus, returned, rx: [...received], utterances: quiet.utterances };
   } finally {
     if ((await browser.getWindowHandle()) !== main)

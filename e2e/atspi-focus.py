@@ -95,13 +95,17 @@ def main(pid, key, expected, message):
             except RuntimeError:
                 print(f"Alt+Tab active={xdo('getactivewindow')} expected={owner} "
                       f"focused={observed}", file=sys.stderr)
+                raise
+            finally:
                 log.seek(offset)
                 markers = (b"window:activate", b"window:deactivate", b"state-changed:focused",
-                           b"ACTIVE SCRIPT", b"active script", b"SPEECH OUTPUT:")
+                           b"ACTIVE SCRIPT", b"active script", b"locusOfFocus", b"LOCUS OF FOCUS",
+                           b"SPEECH OUTPUT:")
                 lines = [line for line in log if any(m in line for m in markers)]
-                for line in lines[-32:]:
-                    print(line.decode("utf-8", "replace").strip()[:200], file=sys.stderr)
-                raise
+                trace = [line.decode("utf-8", "replace").strip()[:200] for line in lines[-32:]]
+                if sys.exc_info()[0] is not None:
+                    print(*trace, sep="\n", file=sys.stderr)
+            result["focusTrace"] = trace
             print(json.dumps(result))
             return
         if key == "observe":
