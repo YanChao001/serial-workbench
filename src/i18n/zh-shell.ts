@@ -27,6 +27,8 @@ export const zhShell = {
   "commands.shortcutCommentScope": "发送编辑区的当前行或选中行",
   "commands.shortcutEditing": "文本编辑",
   "commands.shortcutSendContext": "发送编辑区的文本或 HEX 模式",
+  "commands.shortcutUnassigned": "未设置",
+  "commands.shortcutRemove": "移除快捷键",
   "commands.shortcutEdit": "改键",
   "commands.shortcutChange": "更改{name}的快捷键",
   "commands.shortcutUnsupported":

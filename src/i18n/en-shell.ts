@@ -32,6 +32,8 @@ export const enShell = {
     "Current line or selection in the send editor",
   "commands.shortcutEditing": "Text editing",
   "commands.shortcutSendContext": "Send editor in Text or HEX mode",
+  "commands.shortcutUnassigned": "Unassigned",
+  "commands.shortcutRemove": "Remove shortcut",
   "commands.shortcutEdit": "Change",
   "commands.shortcutChange": "Change shortcut for {name}",
   "commands.shortcutUnsupported":

@@ -773,4 +773,6 @@ test("browser shortcuts do not expose system registration", async ({
   const dialog = page.getByRole("dialog", { name: "快捷键速查" });
   await expect(dialog.getByText("发送草稿", { exact: true })).toBeVisible();
   await expect(dialog.getByText("全局发送热键")).toHaveCount(0);
+  await expect(dialog.getByText("打开另一窗口")).toHaveCount(0);
+  await expect(dialog.getByText("将主窗口移回主屏")).toHaveCount(0);
 });

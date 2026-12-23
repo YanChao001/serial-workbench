@@ -2262,6 +2262,155 @@ for (const [language, t, command] of [
       await page.evaluate(() => window.workbenchFixture.sentBytes),
     ).toEqual([]);
   });
+
+  test(`optional window shortcuts respect draft composition, overlays and removal: ${language}`, async ({
+    page,
+  }, testInfo) => {
+    await seedWorkbenchFixture(page, { language, sidebarCollapsed: true });
+    await page.goto("./#/");
+    await page
+      .getByRole("button", {
+        name: language === "en" ? "Open Virtual serial" : "打开 Virtual serial",
+        exact: true,
+      })
+      .click();
+    const draft = page.getByRole("textbox", {
+      name: t["workbench.draft"],
+      exact: true,
+    });
+    const text = "UNSENT 窗口草稿";
+    await draft.fill(text);
+    await page.setViewportSize({ width: 410, height: 620 });
+    const help = page.getByRole("dialog", { name: t["commands.shortcuts"] });
+    const search = help.getByRole("searchbox");
+    const save = help.getByRole("button", {
+      name: t["common.save"],
+      exact: true,
+    });
+    const remove = help.getByRole("button", {
+      name: t["commands.shortcutRemove"],
+      exact: true,
+    });
+    function action(label: string, key: string) {
+      const name = t["commands.shortcutChange"].replace("{name}", label);
+      return {
+        change: help.getByRole("button", { name, exact: true }),
+        capture: help.getByRole("textbox", { name, exact: true }),
+        chord: "Control+Shift+" + key,
+        display: "Ctrl+Shift+" + key,
+        key,
+      };
+    }
+    const open = action(t["commands.openWindow"], "F7");
+    const recover = action(t["commands.recoverMainWindow"], "F8");
+    const saved = () =>
+      page.evaluate(
+        () =>
+          window.workbenchFixture.clientStateWrites.at(-1)?.preferences
+            .shortcutOverrides,
+      );
+    const modifiers = { primary: true, shift: true, alt: false };
+    const recovery = {
+      "recover-main-window": { ...modifiers, key: recover.key },
+    };
+    const effects = () =>
+      page.evaluate(() => {
+        const fixture = window.workbenchFixture;
+        return {
+          opened: fixture.otherWindowRequests.length,
+          recovered: fixture.recoverMainRequests.length,
+          sent: fixture.sentBytes,
+        };
+      });
+    async function editWindows() {
+      await draft.press("F1");
+      await expect(search).toBeFocused();
+      await search.fill(language === "en" ? "window" : "窗口");
+    }
+    async function closeHelp() {
+      await page.keyboard.press("Escape");
+      await expect(help).toBeHidden();
+      await expect(draft).toBeFocused();
+      await expect(draft).toHaveValue(text);
+    }
+    await editWindows();
+    for (const { change } of [open, recover])
+      await expect(change).toHaveAccessibleDescription(
+        t["commands.shortcutUnassigned"],
+      );
+    await open.change.click();
+    await expect(remove).toHaveCount(0);
+    for (const [shortcut, owner] of [
+      ["Control+Enter", t["commands.shortcutSend"]],
+      ["Control+c", t["commands.shortcutEditing"]],
+    ] as const) {
+      await open.capture.press(shortcut);
+      await expect(help.getByRole("status")).toContainText(owner);
+      await expect(save).toBeDisabled();
+    }
+    await open.capture.press(open.chord);
+    await save.click();
+    await expect(open.change).toHaveAccessibleDescription(open.display);
+    await recover.change.click();
+    await recover.capture.press(open.chord);
+    await expect(help.getByRole("status")).toContainText(
+      t["commands.openWindow"],
+    );
+    await expect(save).toBeDisabled();
+    await recover.capture.press(recover.chord);
+    await save.click();
+    await expect(recover.change).toHaveAccessibleDescription(recover.display);
+    await expect.poll(saved).toEqual({
+      "open-window": { ...modifiers, key: open.key },
+      ...recovery,
+    });
+    await help.screenshot({
+      path: testInfo.outputPath(`window-shortcuts-${language}.png`),
+    });
+
+    await search.focus();
+    for (const { chord } of [open, recover]) await page.keyboard.press(chord);
+    await expect(search).toBeFocused();
+    await closeHelp();
+    await draft.dispatchEvent("compositionstart");
+    for (const { chord } of [open, recover]) await page.keyboard.press(chord);
+    await draft.dispatchEvent("compositionend");
+    expect(await effects()).toEqual({ opened: 0, recovered: 0, sent: [] });
+
+    // 首次按键执行完成后仍按住，避免异步操作占用掩盖系统连发。
+    for (const { key } of [open, recover]) {
+      await page.keyboard.down("Control");
+      await page.keyboard.down("Shift");
+      await page.keyboard.down(key);
+      const expected = {
+        opened: 1,
+        recovered: key === open.key ? 0 : 1,
+        sent: [],
+      };
+      await expect.poll(effects).toEqual(expected);
+      await page.keyboard.down(key);
+      await page.keyboard.up(key);
+      await page.keyboard.up("Shift");
+      await page.keyboard.up("Control");
+      await expect(draft).toBeFocused();
+      expect(await effects()).toEqual(expected);
+    }
+
+    await editWindows();
+    await open.change.click();
+    await remove.click();
+    await expect.poll(saved).toEqual(recovery);
+    await expect(open.change).toHaveAccessibleDescription(
+      t["commands.shortcutUnassigned"],
+    );
+    await expect(recover.change).toHaveAccessibleDescription(recover.display);
+    await closeHelp();
+    await page.keyboard.press(open.chord);
+    await page.keyboard.press(recover.chord);
+    await expect.poll(effects).toEqual({ opened: 1, recovered: 2, sent: [] });
+    await expect(draft).toBeFocused();
+    await expect(draft).toHaveValue(text);
+  });
 }
 
 test("returning to cached settings waits for the current display before applying a window preset", async ({

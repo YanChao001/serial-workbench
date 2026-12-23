@@ -43,7 +43,11 @@ import {
   shortcutAvailable,
   type AppCommand,
 } from "@/commands/types";
-import { isEditingShortcut, sameShortcut } from "@/commands/shortcuts";
+import {
+  isEditingShortcut,
+  sameShortcut,
+  type Shortcut,
+} from "@/commands/shortcuts";
 import type { ShortcutBinding } from "@/lib/generated/bindings";
 import { SETTINGS_SEARCH_ENTRIES } from "@/commands/settings-search";
 import { SETTINGS_ICONS } from "@/lib/settings-icons";
@@ -282,6 +286,8 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
         group: "window",
         icon: AppWindowIcon,
         available: isTauri,
+        rebindable: true,
+        viewShortcut: isTauri(),
         run: () => openOtherWindow(),
       },
       {
@@ -291,6 +297,8 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
         group: "window",
         icon: MonitorIcon,
         available: isTauri,
+        rebindable: true,
+        viewShortcut: isTauri(),
         run: () => recoverMainWindow(),
       },
       {
@@ -319,10 +327,13 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
       for (const command of registration) result.set(command.id, command);
     return [...result.values()].map((command) => {
       const defaultShortcut = command.shortcuts?.[0];
-      if (!command.rebindable || !defaultShortcut) return command;
+      if (!command.rebindable) return command;
       const binding = settings.shortcutOverrides?.[command.id];
       if (!binding) return { ...command, defaultShortcut };
-      const shortcut = { ...defaultShortcut, ...binding };
+      const shortcut: Shortcut = {
+        ...(defaultShortcut ?? { allowInEditable: true }),
+        ...binding,
+      };
       if (shortcut.allowInEditable && isEditingShortcut(shortcut)) {
         // Legacy overrides must leave text editing intact without forwarding
         // formerly reserved keystrokes to a connected ANSI device.
@@ -334,13 +345,17 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
   }, [builtins, registrations, settings.shortcutOverrides]);
 
   const changeShortcut = useCallback(
-    (id: string, binding: ShortcutBinding) => {
+    (id: string, binding?: ShortcutBinding) => {
       const selected = commands.find((command) => command.id === id);
-      if (!selected?.defaultShortcut || !shortcutAvailable(selected)) return;
+      if (!selected?.rebindable || !shortcutAvailable(selected)) return;
       const shortcutOverrides: Record<string, ShortcutBinding> = {
         ...settings.shortcutOverrides,
       };
-      if (sameShortcut(selected.defaultShortcut, binding))
+      if (
+        !binding ||
+        (selected.defaultShortcut &&
+          sameShortcut(selected.defaultShortcut, binding))
+      )
         delete shortcutOverrides[id];
       else shortcutOverrides[id] = binding;
       update({ shortcutOverrides });
