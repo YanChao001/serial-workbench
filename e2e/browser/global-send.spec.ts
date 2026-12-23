@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import type { RpcRequest } from "@serial-workbench/contracts";
 import { session } from "../../src/features/workbench/test-fixtures";
 import { en } from "../../src/i18n/en";
@@ -68,9 +68,7 @@ for (const [language, t, platform, modifier, key] of [
   });
 }
 
-test("desktop global send keeps the registered key on conflict and follows authorized live targets", async ({
-  page,
-}, info) => {
+async function openGlobalSend(page: Page) {
   await page.setViewportSize({ width: 1240, height: 680 });
   await seedWorkbenchFixture(page, {
     language: "en",
@@ -213,6 +211,150 @@ test("desktop global send keeps the registered key on conflict and follows autho
   const change = row.getByRole("button", { name: /Change shortcut/ });
   const capture = dialog.getByRole("textbox", { name: /Change shortcut/ });
   const save = dialog.getByRole("button", { name: "Save", exact: true });
+  const enabled = () => page.evaluate(() => window.globalSendProbe.enabled);
+  const revision = () => page.evaluate(() => window.globalSendProbe.revision);
+  const press = (value: number) =>
+    page.evaluate((value) => window.globalSendProbe.press(value), value);
+  // 授权续检可能临时撤下目标。和系统按键一样，在同一时刻取可用版本并投递一次。
+  const pressLive = async () => {
+    const sent = await page.waitForFunction(() => {
+      const probe = window.globalSendProbe;
+      if (!probe.enabled) return 0;
+      const revision = probe.revision;
+      probe.press(revision);
+      return revision;
+    });
+    return sent.jsonValue();
+  };
+  const writes = () => page.evaluate(() => window.workbenchFixture.sentBytes);
+  return {
+    draft,
+    dialog,
+    row,
+    change,
+    capture,
+    save,
+    selectedTab,
+    enabled,
+    revision,
+    press,
+    pressLive,
+    writes,
+  };
+}
+
+async function enableGlobalSend(page: Page) {
+  const session = await openGlobalSend(page);
+  await session.change.click();
+  await session.capture.press("Control+Shift+F8");
+  await session.save.click();
+  await expect(session.row.getByText("Alt+F8", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect.poll(session.enabled).toBe(true);
+  return session;
+}
+
+test("global send pauses during composition outside the send draft", async ({
+  page,
+}) => {
+  const { draft, enabled, revision, press, pressLive, writes } =
+    await enableGlobalSend(page);
+  await page
+    .getByRole("region", { name: "Receive", exact: true })
+    .getByRole("button", { name: "Display options" })
+    .click();
+  await page.getByRole("button", { name: "ANSI terminal" }).click();
+  await page.keyboard.press("Escape");
+  await page.locator(".workbench-ansi-search summary").click();
+  const search = page.getByRole("textbox", { name: "Search ANSI screen" });
+  await search.focus();
+  await expect.poll(enabled).toBe(true);
+  const previous = await search.evaluate((input) => {
+    const probe = window.globalSendProbe;
+    const before = probe.revision;
+    input.dispatchEvent(
+      new CompositionEvent("compositionstart", { bubbles: true }),
+    );
+    probe.press(before);
+    return before;
+  });
+  await search.dispatchEvent("blur");
+  await expect(search).toBeFocused();
+  expect(await writes()).toEqual([]);
+  expect(await enabled()).toBe(false);
+  const during = await revision();
+  await search.dispatchEvent("compositionend");
+  await expect.poll(enabled).toBe(true);
+  await press(previous);
+  await press(during);
+  await expect(draft).toHaveValue("AT");
+  expect(await writes()).toEqual([]);
+  await pressLive();
+  await expect.poll(writes).toEqual(["QVQ="]);
+});
+
+test("system rebind cancels global send while preparing mapped bytes", async ({
+  page,
+}) => {
+  const { draft, enabled, pressLive, writes } = await enableGlobalSend(page);
+  await draft.fill("new");
+  const menu = page.getByRole("button", {
+    name: "Workspace menu",
+    exact: true,
+  });
+  await menu.press("ArrowDown");
+  await page
+    .getByRole("menuitem", { name: "Character remapping", exact: true })
+    .click();
+  const mapping = page.getByRole("dialog", {
+    name: "Character remapping",
+    exact: true,
+  });
+  await mapping
+    .getByRole("radio", { name: "Send preview", exact: true })
+    .click();
+  await mapping
+    .getByRole("combobox", { name: "Letter case", exact: true })
+    .click();
+  await page.getByRole("option", { name: "Uppercase", exact: true }).click();
+  await mapping
+    .getByRole("button", { name: "Apply to send", exact: true })
+    .click();
+  await page.keyboard.press("Escape");
+  await expect(mapping).toBeHidden();
+  await expect.poll(enabled).toBe(true);
+  await page.evaluate(() => {
+    const probe = window.globalSendProbe;
+    if (!probe.enabled) throw new Error("No active global send target");
+    probe.press(probe.revision);
+    probe.changeSystemBinding("Ctrl+Alt+F8");
+  });
+  await expect.poll(enabled).toBe(true);
+  await expect(
+    page.getByRole("button", { name: "Send", exact: true }),
+  ).toBeEnabled();
+  expect(await writes()).toEqual([]);
+  await pressLive();
+  await expect.poll(writes).toEqual(["TkVX"]);
+});
+
+test("desktop global send keeps the registered key on conflict and follows authorized live targets", async ({
+  page,
+}, info) => {
+  const {
+    draft,
+    dialog,
+    row,
+    change,
+    capture,
+    save,
+    selectedTab,
+    enabled,
+    revision,
+    press,
+    pressLive,
+    writes,
+  } = await openGlobalSend(page);
   await expect(row.getByText("Off", { exact: true })).toBeVisible();
   await change.click();
   await expect(capture).toBeFocused();
@@ -266,22 +408,6 @@ test("desktop global send keeps the registered key on conflict and follows autho
   await expect(change).toBeFocused();
   await page.keyboard.press("Escape");
 
-  const enabled = () => page.evaluate(() => window.globalSendProbe.enabled);
-  const revision = () => page.evaluate(() => window.globalSendProbe.revision);
-  const press = (value: number) =>
-    page.evaluate((value) => window.globalSendProbe.press(value), value);
-  // 授权续检可能临时撤下目标。和系统按键一样，在同一时刻取可用版本并投递一次。
-  const pressLive = async () => {
-    const sent = await page.waitForFunction(() => {
-      const probe = window.globalSendProbe;
-      if (!probe.enabled) return 0;
-      const revision = probe.revision;
-      probe.press(revision);
-      return revision;
-    });
-    return sent.jsonValue();
-  };
-  const writes = () => page.evaluate(() => window.workbenchFixture.sentBytes);
   await expect.poll(enabled).toBe(true);
   async function closeDuringRegistration(shortcut: string) {
     await page.evaluate(() => {

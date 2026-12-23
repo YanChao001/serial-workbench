@@ -96,15 +96,21 @@ export function validShortcutBinding({
 // 部分输入法在 compositionend 前会发出没有组字标记的功能键。
 const composing = new WeakMap<Document, EventTarget>();
 
-export function trackComposition(doc: Document) {
+export function trackComposition(
+  doc: Document,
+  onChange?: (active: boolean) => void,
+) {
   function start(event: CompositionEvent) {
-    if (event.target) composing.set(doc, event.target);
+    if (!event.target) return;
+    composing.set(doc, event.target);
+    onChange?.(true);
   }
   function finish(event: Event) {
     if (event.target !== composing.get(doc)) return;
     // 切到后台时编辑器可能仍持有未确认的候选。
     if (event.type === "blur" && doc.activeElement === event.target) return;
     composing.delete(doc);
+    onChange?.(false);
   }
   doc.addEventListener("compositionstart", start, true);
   doc.addEventListener("compositionend", finish, true);

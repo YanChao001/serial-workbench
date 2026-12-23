@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { trackComposition } from "@/commands/shortcuts";
 import { notifyMessage } from "@/lib/notifications";
 import { useLatestTranslator } from "@/hooks/use-latest-translator";
 import type { ShortcutBinding } from "@/lib/generated/bindings";
@@ -34,26 +35,40 @@ export function useGlobalSendShortcut(suspended: boolean) {
     revision: number;
     suspended: boolean;
     bound: boolean;
-    target?: () => void;
-  }>({ revision: 0, suspended: paused, bound: false });
+    composing: boolean;
+    target?: SendTarget;
+    controller?: AbortController;
+  }>({ revision: 0, suspended: paused, bound: false, composing: false });
   const publishTarget = useCallback(() => {
     const current = state.current;
     const { registration, target, suspended, bound } = current;
     const revision = ++current.revision;
+    // 热键准备中的发送归当前版本。组字、改绑或撤下目标只取消尚未提交的准备。
+    current.controller?.abort();
+    const enabled =
+      !!registration && bound && !!target && !suspended && !current.composing;
+    current.controller = enabled ? new AbortController() : undefined;
     if (registration) {
-      void setGlobalSendTarget(
-        registration,
-        revision,
-        bound && !!target && !suspended,
-      ).catch((error: unknown) => {
-        if (
-          current.registration === registration &&
-          current.revision === revision
-        )
-          notifyMessage("error", nativeErrorText(error, t));
-      });
+      void setGlobalSendTarget(registration, revision, enabled).catch(
+        (error: unknown) => {
+          if (
+            current.registration === registration &&
+            current.revision === revision
+          )
+            notifyMessage("error", nativeErrorText(error, t));
+        },
+      );
     }
   }, [t]);
+
+  useLayoutEffect(
+    () =>
+      trackComposition(document, (active) => {
+        state.current.composing = active;
+        if (state.current.target) publishTarget();
+      }),
+    [publishTarget],
+  );
 
   useLayoutEffect(() => {
     state.current.suspended = paused;
@@ -62,13 +77,10 @@ export function useGlobalSendShortcut(suspended: boolean) {
 
   const attachTarget = useCallback(
     (send: SendTarget) => {
-      const controller = new AbortController();
-      const target = () => send(controller.signal);
-      state.current.target = target;
+      state.current.target = send;
       publishTarget();
       return () => {
-        controller.abort();
-        if (state.current.target === target) {
+        if (state.current.target === send) {
           state.current.target = undefined;
           publishTarget();
         }
@@ -133,12 +145,11 @@ export function useGlobalSendShortcut(suspended: boolean) {
                 publishTarget();
               }
             } else if (
-              current.bound &&
-              !current.suspended &&
+              current.controller &&
               current.registration === registration &&
               current.revision === event.revision
             ) {
-              current.target?.();
+              current.target?.(current.controller.signal);
             }
           },
         );
