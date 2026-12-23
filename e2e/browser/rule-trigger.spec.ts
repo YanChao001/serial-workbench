@@ -1215,7 +1215,12 @@ for (const scenario of [
       await page.evaluate((fail) => {
         const fixture = window.workbenchFixture;
         fixture.restoreRuleFocus = async () => {
-          if (fail) throw new Error("Cannot restore focus");
+          if (fail)
+            throw {
+              code: "CONFLICT",
+              message: "A lifecycle operation is already running",
+              retryable: false,
+            };
           await new Promise<void>((resolve) => {
             fixture.releaseRuleFocus = resolve;
           });

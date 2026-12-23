@@ -1034,9 +1034,14 @@ export function workbenchChecks() {
         // 次窗已存在。关闭协商期间，两个方向都不得抢占待确认的窗口。
         for (const source of [secondary, main]) {
           await browser.switchToWindow(source);
-          const blocked = await invoke("open_other_window");
-          assert.equal(blocked.ok, false);
-          assert.equal(blocked.failure.code, "CONFLICT");
+          for (const command of [
+            "open_other_window",
+            "restore_rule_alert_window",
+          ]) {
+            const blocked = await invoke(command);
+            assert.equal(blocked.ok, false, command);
+            assert.equal(blocked.failure.code, "CONFLICT", command);
+          }
         }
         await browser.switchToWindow(secondary);
         assert.equal(
@@ -1051,6 +1056,7 @@ export function workbenchChecks() {
         await browser.switchToWindow(main);
         await nativeValue("open_other_window");
         await browser.switchToWindow(secondary);
+        await nativeValue("restore_rule_alert_window");
         assert.equal(await sendDraft().getValue(), edited);
         assert.equal(await save.isEnabled(), true);
         await assertOriginalSession();

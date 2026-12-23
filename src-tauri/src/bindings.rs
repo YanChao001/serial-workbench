@@ -78,6 +78,7 @@ pub fn builder() -> Builder<tauri::Wry> {
             commands::get_desktop_status,
             commands::announce_accessibility,
             commands::present_background_rule_alert,
+            commands::restore_rule_alert_window,
             commands::get_autostart_enabled,
             commands::set_autostart_enabled,
             commands::record_frontend_error,

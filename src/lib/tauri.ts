@@ -1079,12 +1079,8 @@ export function onRuleAlertActivated(handler: (id: string) => void) {
   });
 }
 
-export async function showRuleAlertWindow() {
-  requireDesktop();
-  const { getCurrentWindow } = await import("@tauri-apps/api/window");
-  const current = getCurrentWindow();
-  await current.show();
-  await current.setFocus();
+export async function showRuleAlertWindow(): Promise<void> {
+  await callNative((commands) => commands.restoreRuleAlertWindow());
 }
 
 async function callHost<T>(

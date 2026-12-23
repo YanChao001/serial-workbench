@@ -539,6 +539,8 @@ export const commands = {
         activationId,
       }),
     ),
+  restoreRuleAlertWindow: () =>
+    typedError<null, NativeError>(__TAURI_INVOKE("restore_rule_alert_window")),
   getAutostartEnabled: () =>
     typedError<boolean, NativeError>(__TAURI_INVOKE("get_autostart_enabled")),
   setAutostartEnabled: (enabled: boolean) =>

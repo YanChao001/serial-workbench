@@ -186,15 +186,20 @@ fn show_or_create(app: &tauri::AppHandle, label: &str) -> NativeResult<()> {
         if label == "main" && !state.main_ready.load(Ordering::Acquire) {
             return Ok(());
         }
-        return window
-            .unminimize()
-            .and_then(|()| window.show())
-            .and_then(|()| window.set_focus())
-            .map_err(|e| {
-                NativeError::operation(ErrorCode::WindowError, "Cannot show workbench window", e)
-            });
+        return show_existing_window(&window);
     }
     create_window(app, label)
+}
+
+// 调用方在整个恢复过程中持有生命周期预约。
+pub(crate) fn show_existing_window(window: &tauri::WebviewWindow) -> NativeResult<()> {
+    window
+        .unminimize()
+        .and_then(|()| window.show())
+        .and_then(|()| window.set_focus())
+        .map_err(|e| {
+            NativeError::operation(ErrorCode::WindowError, "Cannot show workbench window", e)
+        })
 }
 
 fn create_window(app: &tauri::AppHandle, label: &str) -> NativeResult<()> {

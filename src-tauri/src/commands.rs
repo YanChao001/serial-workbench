@@ -267,6 +267,36 @@ pub fn announce_accessibility(window: tauri::WebviewWindow, message: String) -> 
     Ok(())
 }
 
+fn rule_window_instance(window: &tauri::WebviewWindow) -> NativeResult<u64> {
+    require_host_window(window.label())?;
+    window
+        .app_handle()
+        .state::<crate::host_bridge::DesktopHostBridge>()
+        .bind_window(window)
+        .map_err(|_| NativeError::new(ErrorCode::WindowError, "Rule window is no longer current"))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn restore_rule_alert_window(window: tauri::WebviewWindow) -> NativeResult<()> {
+    let instance = rule_window_instance(&window)?;
+    let reservation = window
+        .app_handle()
+        .state::<crate::lifecycle::LifecycleState>()
+        .begin_window_creation()?;
+    blocking::run(move || {
+        let _reservation = reservation;
+        if rule_window_instance(&window)? != instance {
+            return Err(NativeError::new(
+                ErrorCode::WindowError,
+                "Rule window instance changed",
+            ));
+        }
+        desktop::show_existing_window(&window)
+    })
+    .await
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn present_background_rule_alert(
@@ -274,14 +304,7 @@ pub async fn present_background_rule_alert(
     message: String,
     activation_id: Option<String>,
 ) -> NativeResult<desktop::BackgroundAlertResult> {
-    require_host_window(window.label())?;
-    let instance = window
-        .app_handle()
-        .state::<crate::host_bridge::DesktopHostBridge>()
-        .bind_window(&window)
-        .map_err(|_| {
-            NativeError::new(ErrorCode::WindowError, "Rule window is no longer current")
-        })?;
+    let instance = rule_window_instance(&window)?;
     blocking::run(move || {
         desktop::present_background_rule_alert(
             &window,
