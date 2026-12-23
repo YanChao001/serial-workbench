@@ -10,8 +10,6 @@
 
 每次选一个可以独立验证的用户操作，写清需求 ID、现有行为、缺口和通过条件。先修误发、数据丢失、身份错绑和阻塞使用的故障，再按[当前任务顺序](#当前任务顺序)推进。独立审查和回归可并行，共用 Rust target 的任务串行执行，开工前检查磁盘余量。
 
-**待回传。** [Mac 三档收数 #1363](https://github.com/YanChao001/serial-workbench/pull/1363)（`test/mac-capture-clock`，`12b45640`）仅改受控短测供数，已验格式、Clippy 和 5 项测试。核对 [Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/51289000402) 和 [Intel Mac](https://github.com/YanChao001/serial-workbench/actions/runs/51289008491) 各三轮九组[收据](./acceptance/host.md#受控高吞吐短测perf-01)。同一候选不重复触发，若仍超时转专用机。
-
 **下次联验。** [局域网共享](./acceptance/lan.md#配对浏览器与-lan)已通过受控双页和四目标双 Host 回环。获准初始化隔离测试身份后，在 Windows 原生双窗口中确认旧草稿不能恢复已撤权限或解除新配对，原会话仍可收发。[更新流程](./acceptance/release.md#更新与安装确认)已用受控测试核对启动时旧快照失效、窗口恢复与手动刷新共用读取、新操作独立刷新、安装前活动清单，以及处理草稿时会话换代或任务替换后的再次确认。用签名候选在多窗口推迟安装，确认会话不中断，再安装并重启复核状态。按[许可清单](./acceptance/release.md#许可清单sec-06)对照同次构建的 `dist/` 和安装包摘要，在安装版「关于」复核八份随包文件、前端依赖清单及导出原文。
 
 **切换条件。** 入口可用且软件断言通过就关联证据并核对账本。若只剩硬件、驱动、签名或发行环境，记下待验对象和恢复条件，转到下一项可开发功能。正常开发阶段，约七成以上投入用于功能、集成和必要验收。每完成 3–5 项任务，对照需求矩阵逐条核对本批涉及的 ID。已满足软件条件的当批更新账本，未满足的写明还缺哪条断言。若通过数没变，下一批优先补可验证的缺口，避免反复给同一操作追加相似用例。
@@ -60,7 +58,7 @@ Debian [安装版配对](./acceptance/release.md#安装版配对)已验证断网
 | UX-07、VIZ-14 | [窗口恢复与提醒](./acceptance/desktop.md#通知与托盘ux-07)、[阈值报警](./acceptance/charts.md#阈值报警viz-14)、[监测通知回看](./acceptance/automation.md#独立连续监测viz-14) | UX-07 待验 Windows 和 Mac 通知跳转、三平台权限、横幅与铃声。VIZ-14 用签名包验连续报警、离页提醒与恢复。 |
 | VIZ-02        | [四通道百万点联测](./acceptance/charts.md#四通道联合负载)、[按帧回看](./acceptance/charts.md#实时字段图表viz-02)与独立回放                                                  | 在固定设备上测首批长帧、合成画面、实际帧率及 RSS，同时核对采集与录制完整性。                            |
 | CONN-11       | [虚拟串口对](./acceptance/connections.md#虚拟串口对conn-11)已验 Linux 和两种 Mac 原生 PTY、tty0tty 及 Windows USB CDC                                                       | 在预装受信任 com0com 的隔离机验建对、收发和回收。USB 持口移除另见待验分支。                             |
-| PERF-01       | [受控短测](./acceptance/host.md#受控高吞吐短测perf-01)                                                                                                                      | Windows、Linux 各九组通过。两种 Mac 均因供数超时中断，换独立定时发生器或专用机复验。实机另核。          |
+| PERF-01       | [受控短测](./acceptance/host.md#受控高吞吐短测perf-01)                                                                                                                      | Windows、Linux 各九组通过。两种 Mac 仅在专用环境复验，保留每档 10 ms 节拍及三路核对。实机另核。         |
 | FUT-09        | [命中附近取点与校时记录恢复](./acceptance/analysis.md#离线-uart-波形包diag-08)                                                                                              | 选定仪器 API，接入串口事件触发采集，核对同步来源和实测波形。                                            |
 
 **尚未开始。** CONN-14 等明确 USB 类别和目标设备后再接入直连。XFER-08 等 STM32 型号、接线和引导时序确定后再做专用配方。另有 [9 项暂缓新增投入](#合并与暂缓)。这 11 项均计入长期范围。

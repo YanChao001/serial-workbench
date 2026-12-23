@@ -97,7 +97,9 @@ Ubuntu 手动 CI 在联网安装/构建后运行 `scripts/test-host-offline.mjs`
 
 [Windows x64](https://github.com/YanChao001/serial-workbench/actions/runs/51159884082/job/158002294657) 和 [Linux x64](https://github.com/YanChao001/serial-workbench/actions/runs/51159884082/job/158002294591) 在 `4925a5f6` 各通过九组，最大入队迟到分别为 1.302、1.357 ms。每平台 6,300 万字节，三路摘要与独立生成的序号流一致，零满槽。
 
-[Intel Mac 首测](https://github.com/YanChao001/serial-workbench/actions/runs/51159884082/job/158002294614)和[复验](https://github.com/YanChao001/serial-workbench/actions/runs/51163004996/job/158013158382)均在供数线程晚醒后因队列中上一批数据尚未取走而中断。[Apple Silicon 补跑](https://github.com/YanChao001/serial-workbench/actions/runs/51200378407/job/158198529242)已执行三轮九组。每组中断前，上一批的唤醒延迟为 15.455–40.570 ms，均超过 10 ms 上限。两种 Mac 均未取得完整收据，无法据此判断 Host 是否丢数。改用独立定时发生器或专用机器后按原预算复验。
+[Intel Mac 首测](https://github.com/YanChao001/serial-workbench/actions/runs/51159884082/job/158002294614)和[复验](https://github.com/YanChao001/serial-workbench/actions/runs/51163004996/job/158013158382)均在供数线程晚醒后因队列中上一批数据尚未取走而中断。[Apple Silicon 补跑](https://github.com/YanChao001/serial-workbench/actions/runs/51200378407/job/158198529242)已执行三轮九组。每组中断前，上一批的唤醒延迟为 15.455–40.570 ms，均超过 10 ms 上限。两种 Mac 均未取得完整收据，无法据此判断 Host 是否丢数。[Intel Mac 独立供数实验](https://github.com/YanChao001/serial-workbench/actions/runs/51289008491/job/158435365467)改为按单调时钟主动等待，仍只有一组通过，第二组数据完整但最大入队迟到 18.286 ms，其余七组超出满槽重试时间。对应的 [Apple Silicon 作业](https://github.com/YanChao001/serial-workbench/actions/runs/51289000402)在开始测试前取消，无收据。
+
+**复验条件。** 不保留占用一核的实验代码。两种 Mac 转到专用环境，先确认对端能按固定起点每 10 ms 投递一批，再按原预算核验九组。仍要同时检查三路序号、摘要、满槽和回收。供数迟到单独记录，不作为 Host 丢数的证据。
 
 实机逐档固定适配器、发生器、流控和持续时间，核对对端、接收、录制的缺失、重复和乱序。慢读者、Node 组合负载和长稳分别验收。
 

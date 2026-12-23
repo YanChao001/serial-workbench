@@ -18,21 +18,6 @@ static SOURCE: LazyLock<Vec<u8>> = LazyLock::new(|| {
         .collect()
 });
 
-// Mac 托管机的休眠可能跨过下一批时点。仅在显式运行的短测中让供数线程独占一个核的预算。
-fn wait_for_batch(deadline: Instant) -> Instant {
-    if cfg!(target_os = "macos") {
-        loop {
-            let now = Instant::now();
-            if now >= deadline {
-                return now;
-            }
-            std::hint::spin_loop();
-        }
-    }
-    std::thread::sleep(deadline.saturating_duration_since(Instant::now()));
-    Instant::now()
-}
-
 // 首次晚醒仍按实测时间计入供数统计。只有满槽后的重试受下一批时点限制。
 fn input_attempt_allowed(deadline: Instant, attempt: Instant, retry: bool) -> bool {
     !retry || attempt < deadline + PERIOD
@@ -310,7 +295,8 @@ async fn measure(
         let mut first_full = None;
         for (index, bytes) in source.chunks_exact(size).enumerate() {
             let deadline = start + PERIOD * (index as u32 + 1);
-            let wake = wait_for_batch(deadline);
+            std::thread::sleep(deadline.saturating_duration_since(Instant::now()));
+            let wake = Instant::now();
             let wake_late = wake.saturating_duration_since(deadline);
             latest_wake = latest_wake.max(wake_late);
             let mut waited = false;
