@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { WorkspaceChartBinding } from "@serial-workbench/contracts";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { nativeErrorText } from "@/lib/native-error";
@@ -101,6 +102,7 @@ function MonitorForm({
       <Button
         size="sm"
         disabled={disabled}
+        onKeyDown={guardActionEnter}
         onClick={() => {
           if (disabled) return;
           const port = access.port;
@@ -174,7 +176,7 @@ export function MonitorStatus({
       {state.trayResult && (
         <p>{t(`ruleTrigger.backgroundAlert.${state.trayResult}`)}</p>
       )}
-      <div className="flex flex-wrap gap-2">
+      <div onKeyDown={guardActionEnter} className="flex flex-wrap gap-2">
         {active ? (
           <>
             <Button

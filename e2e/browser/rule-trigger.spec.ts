@@ -1796,13 +1796,26 @@ test("auto-reply preview exposes the exact request, response, and delay before a
   await dialog.screenshot({
     path: info.outputPath("auto-response-narrow.png"),
   });
-  await dialog.getByRole("button", { name: "Save JSON", exact: true }).click();
-  await expect
-    .poll(() =>
-      page.evaluate(() => window.workbenchFixture.savedTextExports.length),
-    )
-    .toBe(1);
-  await arm.click();
+  const save = dialog.getByRole("button", { name: "Save JSON", exact: true });
+  await save.focus();
+  await page.keyboard.down("Enter");
+  try {
+    await expect
+      .poll(() =>
+        page.evaluate(() => window.workbenchFixture.savedTextExports.length),
+      )
+      .toBe(1);
+    await expect(save).toBeEnabled();
+    await save.focus();
+    await page.keyboard.press("Tab");
+    await expect(arm).toBeFocused();
+    await page.keyboard.down("Enter");
+  } finally {
+    await page.keyboard.up("Enter");
+  }
+  await expect(arm).toBeEnabled();
+  expect(await invocations(page)).toHaveLength(0);
+  await arm.press("Enter");
   await expect.poll(async () => (await invocations(page)).length).toBe(1);
   const [call] = await invocations(page);
   expect(call?.executionMode).toBe("independent");

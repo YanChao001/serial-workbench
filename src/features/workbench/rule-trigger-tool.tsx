@@ -8,6 +8,7 @@ import {
 } from "@serial-workbench/contracts";
 import { isOperationActive } from "@/lib/operation-state";
 import { NotificationTestButton } from "@/components/notification-test-button";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -670,7 +671,10 @@ export function RuleTriggerTool({
           </SelectContent>
         </Select>
       ) : null}
-      <div className="flex flex-wrap items-start gap-2 [&>button]:h-auto [&>button]:min-h-(--control-height) [&>button]:max-w-full [&>button]:py-1 [&>button]:whitespace-normal">
+      <div
+        onKeyDown={guardActionEnter}
+        className="flex flex-wrap items-start gap-2 [&>button]:h-auto [&>button]:min-h-(--control-height) [&>button]:max-w-full [&>button]:py-1 [&>button]:whitespace-normal"
+      >
         <Button
           type="button"
           size="sm"

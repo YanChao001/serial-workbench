@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { repeatEnterAfterTab } from "./keyboard";
 import {
   seedWorkbenchFixture,
   waitForAutomationCancellation,
@@ -490,7 +491,17 @@ test("a confirmed write without an assertion cannot supply a later case's reply"
     }),
   );
   const run = dialog.getByRole("button", { name: "Run suite" });
-  await run.click();
+  const simulate = dialog.getByRole("button", {
+    name: "Offline response faults",
+  });
+  for (const target of [simulate, run]) {
+    await input.press("End");
+    await repeatEnterAfterTab(page, input, target);
+    await expect(simulate).toHaveAttribute("aria-pressed", "false");
+    await expect(run).toBeEnabled();
+    expect(await suiteCalls(page)).toHaveLength(0);
+  }
+  await page.keyboard.press("Enter");
   const results = dialog.getByRole("table", { name: "Case results" });
   await expect(
     results.getByRole("row", { name: /Write only Passed suite-case-1/ }),
