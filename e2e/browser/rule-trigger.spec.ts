@@ -1110,6 +1110,7 @@ for (const scenario of [
   "quick-recheck",
   "activate",
   "editing",
+  "preprocessing",
   "expired",
   "late-edit",
   "late-edit-blur",
@@ -1288,15 +1289,36 @@ for (const scenario of [
         return;
       }
     }
-    if (scenario === "editing") {
+    if (scenario === "editing" || scenario === "preprocessing") {
+      const panel = page.getByRole("dialog", { name: "Send preprocessing" });
+      const example = panel.getByRole("button", { name: "Load JSON example" });
+      const definition = panel.getByRole("textbox", {
+        name: "Step definition",
+      });
+      let steps: string | undefined;
+      if (scenario === "preprocessing") {
+        await page.getByRole("button", { name: "Send preprocessing" }).click();
+        await panel
+          .getByRole("switch", { name: "Enable preprocessing" })
+          .click();
+        await example.click();
+        await expect(example).toBeFocused();
+        steps = await definition.inputValue();
+        expect(steps).not.toBe("");
+      }
       await activate();
       await expect.poll(focusCount).toBe(1);
       await expect(
         page.getByText(en["ruleTrigger.returnBlocked"]).first(),
       ).toBeVisible();
-      await expect(draft).toBeFocused();
       await expect(dialog).toBeHidden();
       await expect(peer).toHaveAttribute("aria-selected", "true");
+      if (steps !== undefined) {
+        await expect(example).toBeFocused();
+        await expect(definition).toHaveValue(steps);
+        await page.keyboard.press("Escape");
+        await expect(panel).toBeHidden();
+      } else await expect(draft).toBeFocused();
     }
     if (quick) {
       const action = interrupted
