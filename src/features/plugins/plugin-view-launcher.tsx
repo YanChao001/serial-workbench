@@ -92,6 +92,10 @@ export function PluginViewLauncher({
   views: readonly NodePackageView[];
 }) {
   const { t, language } = useI18n();
+  const locale = useRef(language);
+  useLayoutEffect(() => {
+    locale.current = language;
+  }, [language]);
   const { state, invoke, waitForOperation, checkAction } = useHost();
   const id = useId();
   const sessionActions = useMemo(
@@ -141,15 +145,16 @@ export function PluginViewLauncher({
     };
   }, []);
 
+  const launched =
+    scope?.connection === connection
+      ? sessions.find((item) => item.key === scope.session)
+      : undefined;
+  // 另一窗口打开新会话时，保留启动来源和可聚焦的入口。显式选择仍按原代次匹配。
   const current = busy && scope ? scope.session : selected;
-  const session =
-    sessions.find((session) => session.key === current) ??
-    (current === "" && sessions.length === 1 ? sessions[0] : undefined);
-  const active =
-    !scope ||
-    (scope.connection === connection &&
-      sessionActions.has(scope.actionId) &&
-      sessions.some((item) => item.key === scope.session));
+  const session = current
+    ? sessions.find((item) => item.key === current)
+    : (launched ?? (sessions.length === 1 ? sessions[0] : undefined));
+  const active = !scope || (!!launched && sessionActions.has(scope.actionId));
   useLayoutEffect(() => {
     if (active) return;
     // Retire only this view and its waiter. Accepted tasks remain owned by the Host.
@@ -373,7 +378,7 @@ export function PluginViewLauncher({
       }
       const presentation = {
         titles: pluginViewTitles(packageId, displayName),
-        locale: language,
+        locale: locale.current,
         dark: document.documentElement.classList.contains("dark"),
       };
       if (connection.browser) {

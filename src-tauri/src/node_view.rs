@@ -29,7 +29,39 @@ struct NativeView {
     context: Arc<ViewContext>,
     owner: ViewOwner,
     ready: Arc<AtomicBool>,
-    applied_locale: Option<&'static str>,
+    locales: ViewLocales,
+}
+
+// 系统标题在建窗时即可更新。壳要等加载完成，两者独立记录成功结果。
+#[derive(Clone, Copy)]
+struct ViewLocales {
+    title: Option<&'static str>,
+    shell: Option<&'static str>,
+}
+
+impl ViewLocales {
+    fn new(locale: &'static str) -> Self {
+        Self {
+            title: Some(locale),
+            shell: Some(locale),
+        }
+    }
+
+    fn refresh(
+        mut self,
+        locale: &'static str,
+        ready: bool,
+        set_title: impl FnOnce() -> bool,
+        set_shell: impl FnOnce() -> bool,
+    ) -> Self {
+        if self.title != Some(locale) {
+            self.title = set_title().then_some(locale);
+        }
+        if ready && self.shell != Some(locale) {
+            self.shell = set_shell().then_some(locale);
+        }
+        self
+    }
 }
 
 struct PendingView {
@@ -205,7 +237,7 @@ pub(crate) async fn host_open_node_view(
     let frame_id = token();
     #[cfg(feature = "e2e")]
     let reader = reader.with_e2e_label(format!("node-view-{frame_id}"));
-    let context = Arc::new(ViewContext {
+    let context = ViewContext {
         _permit: permit,
         host,
         reader: Mutex::new(Some(reader)),
@@ -221,7 +253,7 @@ pub(crate) async fn host_open_node_view(
             "en"
         },
         dark: presentation.dark,
-    });
+    };
     let label = Id::try_from(format!("node-view-{}", context.frame_id).as_str())?;
     let retired = bridge
         .watch_view_generation_end(&owner.label, generation)
@@ -301,33 +333,42 @@ fn close_view(label: &str, owner: &ViewOwner) {
     }
 }
 
+fn platform_locale(app: &tauri::AppHandle) -> Option<&'static str> {
+    let settings = app.state::<crate::platform_settings::PlatformSettings>();
+    let snapshot = settings.snapshot().ok().flatten()?;
+    Some(match snapshot.value.language {
+        serial_workbench_core::Language::Zh => "zh-CN",
+        serial_workbench_core::Language::En => "en",
+    })
+}
+
 pub(crate) fn refresh_locales(app: &tauri::AppHandle) -> tauri::Result<()> {
     let handle = app.clone();
     app.run_on_main_thread(move || {
-        let settings = handle.state::<crate::platform_settings::PlatformSettings>();
-        let Ok(Some(settings)) = settings.snapshot() else {
+        let Some(locale) = platform_locale(&handle) else {
             return;
         };
-        let locale = match settings.value.language {
-            serial_workbench_core::Language::Zh => "zh-CN",
-            serial_workbench_core::Language::En => "en",
-        };
         VIEWS.with_borrow_mut(|views| {
-            for view in views.values_mut().filter(|view| {
-                view.ready.load(Ordering::Acquire) && view.applied_locale != Some(locale)
-            }) {
-                if let Err(error) = update_shell_locale(view, locale) {
-                    log::warn!("Cannot refresh plugin view language: {error}");
-                    continue;
-                }
-                // 壳已更新。系统窗口失败时，下次刷新即便切回原语言也要重新同步。
-                view.applied_locale = match view.window.set_title(view.context.titles.get(locale)) {
-                    Ok(()) => Some(locale),
-                    Err(error) => {
-                        log::warn!("Cannot refresh plugin window title: {error}");
-                        None
-                    }
-                };
+            for view in views.values_mut() {
+                view.locales = view.locales.refresh(
+                    locale,
+                    view.ready.load(Ordering::Acquire),
+                    || {
+                        view.window
+                            .set_title(view.context.titles.get(locale))
+                            .inspect_err(|error| {
+                                log::warn!("Cannot refresh plugin window title: {error}")
+                            })
+                            .is_ok()
+                    },
+                    || {
+                        update_shell_locale(view, locale)
+                            .inspect_err(|error| {
+                                log::warn!("Cannot refresh plugin view language: {error}")
+                            })
+                            .is_ok()
+                    },
+                );
             }
         });
     })
@@ -354,9 +395,12 @@ fn prepare_view(
     app: &tauri::AppHandle,
     id: &Id,
     owner: &ViewOwner,
-    context: Arc<ViewContext>,
+    mut context: ViewContext,
     mut retired: watch::Receiver<()>,
 ) -> HostResult<PendingView> {
+    // 等待读流与所有者校验期间，另一窗口可能已提交新语言。
+    context.locale = platform_locale(app).unwrap_or(context.locale);
+    let context = Arc::new(context);
     let window = tauri::window::WindowBuilder::new(app, id.as_str())
         .visible(false)
         .title(context.titles.get(context.locale))
@@ -466,7 +510,7 @@ fn prepare_view(
             NativeView {
                 renderer,
                 window: window.clone(),
-                applied_locale: Some(context.locale),
+                locales: ViewLocales::new(context.locale),
                 ready,
                 context,
                 owner: owner.clone(),
@@ -531,6 +575,30 @@ pub(crate) fn close_owned_views(owner: &str, instance: Option<u64>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn titles_follow_settings_while_the_shell_loads() {
+        let loading =
+            ViewLocales::new("en").refresh("zh-CN", false, || true, || panic!("shell not ready"));
+        assert_eq!(loading.title, Some("zh-CN"));
+        assert_eq!(loading.shell, Some("en"));
+        let ready = loading.refresh("zh-CN", true, || panic!("title already current"), || true);
+        assert_eq!(ready.shell, Some("zh-CN"));
+    }
+
+    #[test]
+    fn only_the_failed_locale_update_is_retried() {
+        let failed = ViewLocales::new("en").refresh("zh-CN", true, || false, || true);
+        assert_eq!(failed.title, None);
+        assert_eq!(failed.shell, Some("zh-CN"));
+        let retry = failed.refresh("zh-CN", true, || true, || panic!("shell already current"));
+        assert_eq!(retry.title, Some("zh-CN"));
+        let switched = retry.refresh("en", true, || true, || false);
+        assert_eq!(switched.title, Some("en"));
+        assert_eq!(switched.shell, None);
+        let recovered = switched.refresh("en", true, || panic!("title already current"), || true);
+        assert_eq!(recovered.shell, Some("en"));
+    }
 
     #[test]
     fn view_titles_follow_the_locale_and_keep_publisher_text() {

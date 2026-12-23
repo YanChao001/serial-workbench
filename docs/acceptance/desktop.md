@@ -188,7 +188,9 @@ Windows 上使用 `main@1dbb7d1b` 的同源 Host 和工作台、固定 Node 26.1
 
 用 `pnpm test:ui e2e/browser/plugin-view.spec.ts e2e/browser/chart-view.spec.ts --retries=0` 复验。[终端场景](../../e2e/browser/plugin-view.spec.ts)运行桌面可信壳脚本，暂缓首个快照，核对壳文档和 iframe 的中英文标题，含引号、尖括号和 &。放行后检查原视图继续接收数据。[离线 SDK 图表](../../e2e/browser/chart-view.spec.ts)核对交给模拟桌面入口的两个名称均为发布者原名。
 
-原生联验时同时打开主次窗口的插件视图，切换共享语言，核对系统标题栏、读屏名称、当前焦点和后续收数。下列历史作业只验证壳语言和收数，系统标题栏另验。
+在[启动器测试](../../src/features/plugins/plugin-view-launcher.test.tsx)中暂缓首次采样，切到中文后放行，模拟原生入口应收到中文和原操作 ID，采样只提交一次。用单会话打开图表，加入第二个会话并改变列表顺序，关闭后检查原会话及代次仍选中，打开按钮可聚焦。撤权和换代仍须清除失效视图。
+
+[桌面单元测试](../../src-tauri/src/node_view.rs)分别模拟壳加载延迟、标题更新失败和壳更新失败，核对重试只补未同步的一侧。原生联验时在主次窗口同时打开插件，加载期间和加载后各切换一次语言，核对系统标题栏、读屏名称、当前焦点和后续收数。下列历史作业只验证壳语言和收数。
 
 [四目标候选 `b7f50a74`](https://github.com/YanChao001/serial-workbench/actions/runs/49662939135) 的 Windows、Ubuntu 和两种 Mac 原生作业均通过。终端场景在已打开的 Wry 视图中往返切换中英文，核对主窗口保存的设置、壳语言和后续字节。
 

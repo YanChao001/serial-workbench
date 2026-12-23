@@ -9,9 +9,11 @@ import { PluginViewLauncher } from "./plugin-view-launcher";
 
 import chartManifest from "../../../packages/plugin-sdk/examples/reference-chart/manifest.json";
 
+let language = "en";
 let samplingSchema: unknown;
 let withdrawn: string | undefined;
 afterEach(() => {
+  language = "en";
   withdrawn = undefined;
   samplingSchema = undefined;
   cleanup();
@@ -24,6 +26,7 @@ const packageId = "swb.reference.chart";
 const archiveSha256 = "a".repeat(64);
 const actionId = "swb.reference.chart.sample";
 const exportCsv = "swb.reference.chart.exportCsv";
+const openNative = vi.fn();
 const saveChart = vi.fn();
 const invoke = vi.fn();
 const checkAction =
@@ -37,6 +40,7 @@ let sessions = [session("first"), session("second")];
 let devices: { deviceId: string; hostId: string; systemName: string }[] = [];
 
 vi.mock("@/lib/tauri", () => ({
+  hostOpenNodeView: (...args: unknown[]) => openNative(...args),
   hostSaveChartArtifact: (...args: unknown[]) => saveChart(...args),
 }));
 vi.mock("@/providers/host-context", () => ({
@@ -61,7 +65,7 @@ vi.mock("@/providers/host-context", () => ({
 }));
 vi.mock("@/providers/i18n", () => ({
   useI18n: () => ({
-    language: "en",
+    language,
     t: (key: string, params?: { number?: number; action?: string }) =>
       params === undefined ? key : `${key} ${params.action ?? params.number}`,
   }),
@@ -100,14 +104,17 @@ function gate() {
   return { promise, release };
 }
 
-function mountChart() {
+function mountChart(platform: "browser" | "desktop" = "browser") {
   const connection = {
     generation: "1",
     hostTarget: { kind: "host", hostId: "host", id: "host" },
-    browser: {
-      closed: new AbortController().signal,
-      openViewConnection: vi.fn(),
-    },
+    browser:
+      platform === "desktop"
+        ? undefined
+        : {
+            closed: new AbortController().signal,
+            openViewConnection: vi.fn(),
+          },
   } satisfies Partial<HostConnection>;
   const user = userEvent.setup();
   const chart = (generation = "1") => (
@@ -139,6 +146,47 @@ function mountChart() {
     unmount,
   };
 }
+
+it("opens a native view in the language selected while waiting for its feed", async () => {
+  sessions = [session("first")];
+  const waiting = gate();
+  invoke.mockResolvedValue(sample("first"));
+  waitForOperation.mockImplementationOnce((accepted) =>
+    waiting.promise.then(() => accepted),
+  );
+  const { user, open, rerender } = mountChart("desktop");
+  await user.click(open);
+  expect(waitForOperation).toHaveBeenCalledTimes(1);
+  language = "zh";
+  rerender();
+  await act(async () => waiting.release());
+  expect(openNative).toHaveBeenCalledTimes(1);
+  expect(openNative).toHaveBeenCalledWith(
+    "1",
+    "sampling-first-1",
+    "chart",
+    expect.objectContaining({ locale: "zh" }),
+  );
+  expect(invoke).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the original launcher usable when a second session joins an implicit selection", async () => {
+  sessions = [session("first")];
+  invoke.mockResolvedValue(sample("first"));
+  const { user, open, rerender } = mountChart();
+  await user.click(open);
+  const close = await screen.findByRole("button", {
+    name: "Close sampling-first-1",
+  });
+  sessions = [session("second"), session("first")];
+  rerender();
+  await user.click(close);
+  expect(screen.getByRole("combobox")).toHaveTextContent("device · first / 1");
+  expect(open).toBeEnabled();
+  open.focus();
+  expect(open).toHaveFocus();
+  expect(invoke).toHaveBeenCalledTimes(1);
+});
 
 it("keeps same-name sources distinguishable through reordering and directory loss", async () => {
   devices = ["lab-a", "lab-b"].map((deviceId) => ({
