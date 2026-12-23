@@ -1252,6 +1252,10 @@ jobs:
           xcrun swiftc -parse-as-library -swift-version 5 e2e/macos-accessibility.swift e2e/macos-focus.swift -o "$helper" \
             -framework AppKit -framework ApplicationServices -framework CoreGraphics -framework Carbon
           echo "SWB_E2E_MACOS_FOCUS_BIN=$helper" >> "$GITHUB_ENV"
+          # 三次重开共用一个助手，避免把 Swift 冷编译计入窗口恢复时间。
+          reopen="$RUNNER_TEMP/workbench-reopen"
+          xcrun swiftc -swift-version 5 e2e/macos-reopen.swift -o "$reopen" -framework AppKit -framework Carbon
+          echo "SWB_E2E_MACOS_REOPEN_BIN=$reopen" >> "$GITHUB_ENV"
 
       - name: 准备隔离桌面键盘助手
         if: runner.os == 'Windows'

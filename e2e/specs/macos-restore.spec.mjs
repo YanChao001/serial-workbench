@@ -16,6 +16,9 @@ import { openVirtual, sendDraft, setRunInBackground } from "./workbench.mjs";
 
 import { macFocusPath, verifyMacFocus } from "../workbench-focus.mjs";
 const directory = join("artifacts", "e2e", "macos-restore");
+const hosted =
+  process.env.GITHUB_ACTIONS === "true" &&
+  process.env.RUNNER_ENVIRONMENT === "github-hosted";
 const target = { label: "main" };
 const visible = () => nativeValue("plugin:window|is_visible", target);
 
@@ -24,9 +27,9 @@ const nativeLog = () => readFileSync(join(directory, "native.log"), "utf8");
 async function reopen(hasVisibleWindows) {
   const offset = nativeLog().length;
   await promisify(execFile)(
-    "/usr/bin/swift",
+    hosted ? process.env.SWB_E2E_MACOS_REOPEN_BIN : "/usr/bin/swift",
     [
-      "e2e/macos-reopen.swift",
+      ...(hosted ? [] : ["e2e/macos-reopen.swift"]),
       process.env.STARTER_E2E_APP_PID,
       process.env.STARTER_E2E_BINARY,
     ],
@@ -253,10 +256,7 @@ describe("macOS Reopen", () => {
         JSON.stringify(restored, null, 2),
         { flag: "wx" },
       );
-      if (
-        process.env.GITHUB_ACTIONS === "true" &&
-        process.env.RUNNER_ENVIRONMENT === "github-hosted"
-      ) {
+      if (hosted) {
         await checkFocus(restored, draft, read);
         await checkIconRestore(restored, draft, read);
       }
