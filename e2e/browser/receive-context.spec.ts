@@ -257,7 +257,28 @@ test("receive context copies, previews exact selected bytes, and locates the ori
   await page.screenshot({
     path: info.outputPath("receive-context-send-narrow.png"),
   });
-  await confirm.click();
+  await preview.locator("pre").focus();
+  await page.keyboard.down("Enter");
+  try {
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await expect(confirm).toBeFocused();
+    await page.keyboard.down("Enter");
+  } finally {
+    await page.keyboard.up("Enter");
+  }
+  await expect(confirm).toBeEnabled();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.filter(
+        ({ actionId }) => actionId === "session.tx",
+      ),
+    ),
+  ).toEqual([]);
+  await page.keyboard.press("Enter");
   await expect
     .poll(() => page.evaluate(() => window.workbenchFixture.sentBytes))
     .toEqual(["T0s="]);
