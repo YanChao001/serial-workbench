@@ -1,4 +1,11 @@
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type {
   LanAccessResult,
   LanSessionClient,
@@ -10,6 +17,8 @@ import type {
   Target,
 } from "@serial-workbench/contracts";
 import { guardActionEnter } from "@/commands/guard-action-enter";
+import { isInitialShortcutPress } from "@/commands/shortcuts";
+import { deviceLabelsById } from "@/features/workbench/device-names";
 import { WorkbenchNotice } from "@/features/workbench/workbench-notice";
 import { SettingRow } from "@/components/setting-row";
 import { Button } from "@/components/ui/button";
@@ -156,10 +165,10 @@ function SessionCollaborators({
                 connectedActors?.includes(lease.actorId);
               return (
                 <li
-                  className="flex flex-wrap items-center gap-2 py-1 text-xs"
+                  className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 py-1.5 text-xs"
                   key={peer.hostId}
                 >
-                  <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                  <div className="min-w-0 basis-full [overflow-wrap:anywhere]">
                     <bdi className="font-mono">{peer.hostId}</bdi>
                     {!stale && (
                       <div className="text-muted-foreground">
@@ -178,7 +187,7 @@ function SessionCollaborators({
                       </div>
                     )}
                   </div>
-                  <span>
+                  <span className="min-w-0 flex-1">
                     {t(`lanAccess.${share.access}`)}
                     {share.recording && <> · {t("lanAccess.recording")}</>}
                   </span>
@@ -227,6 +236,7 @@ export function LanAccessSettings() {
   const operations = host?.state.operations;
   const available = useMemo<SharedSession[]>(() => {
     if (!hostId || !sessions || connection?.lanRoute) return [];
+    const labels = deviceLabelsById(devices ?? []);
     return sessions
       .filter((session) => session.state === "open" && !session.readOnly)
       .map((session) => {
@@ -239,9 +249,7 @@ export function LanAccessSettings() {
         };
         return {
           target,
-          label:
-            devices?.find((device) => device.deviceId === session.deviceId)
-              ?.systemName ?? session.deviceId,
+          label: labels.get(session.deviceId) ?? session.deviceId,
           key: shareKey(target),
           lease: session.lease,
         };
@@ -311,6 +319,24 @@ function LanAccessRow({
   const nextFocus = useRef<"peer" | "change" | null>(null);
   const peerInput = useRef<HTMLInputElement>(null);
   const changePeer = useRef<HTMLButtonElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
+  const clientFocus = useRef<{
+    control: HTMLElement;
+    toggle: HTMLButtonElement;
+  } | null>(null);
+  useLayoutEffect(() => {
+    // 仅接回已被移除的客户端焦点，不把后续按键交给相邻客户端。
+    const previous = clientFocus.current;
+    if (!previous || previous.control.isConnected) return;
+    clientFocus.current = null;
+    if (open && document.activeElement === document.body) {
+      const { toggle } = previous;
+      (toggle.isConnected && !toggle.disabled
+        ? toggle
+        : title.current
+      )?.focus();
+    }
+  });
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -645,9 +671,33 @@ function LanAccessRow({
             {t("lanAccess.manage")}
           </Button>
         </DialogTrigger>
-        <DialogContent className="max-h-[85dvh] overflow-y-auto">
+        <DialogContent
+          className="max-h-[85dvh] overflow-y-auto"
+          onFocusCapture={({ target }) => {
+            const toggle = target
+              .closest("li")
+              ?.querySelector<HTMLButtonElement>("[data-lan-clients]");
+            clientFocus.current = toggle ? { control: target, toggle } : null;
+          }}
+          onEscapeKeyDown={(event) => {
+            if (!isInitialShortcutPress(event)) {
+              event.preventDefault();
+              return;
+            }
+            if (!(event.target instanceof Element)) return;
+            const cancel = event.target
+              .closest("[data-lan-confirming]")
+              ?.querySelector<HTMLButtonElement>("[data-lan-cancel]");
+            if (cancel) {
+              event.preventDefault();
+              cancel.click();
+            }
+          }}
+        >
           <DialogHeader>
-            <DialogTitle>{t("lanAccess.title")}</DialogTitle>
+            <DialogTitle ref={title} tabIndex={-1}>
+              {t("lanAccess.title")}
+            </DialogTitle>
             <DialogDescription>{t("lanAccess.description")}</DialogDescription>
           </DialogHeader>
           {!access && pending && <p role="status">{t("lanAccess.loading")}</p>}
@@ -797,7 +847,12 @@ function LanAccessRow({
                           key={key}
                           className="flex flex-wrap items-center justify-between gap-2"
                         >
-                          <Label htmlFor={`lan-session-${i}`}>{label}</Label>
+                          <Label
+                            className="min-w-0 wrap-anywhere"
+                            htmlFor={`lan-session-${i}`}
+                          >
+                            {label}
+                          </Label>
                           <Select
                             value={choice}
                             disabled={pending}

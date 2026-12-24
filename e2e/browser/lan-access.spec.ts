@@ -16,6 +16,7 @@ import { session } from "../../src/features/workbench/test-fixtures";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 import {
+  fixtureDevice,
   publishSessionChange,
   seedWorkbenchFixture,
 } from "./workbench.fixture";
@@ -184,6 +185,100 @@ async function openLanClients(page: Page, revision?: string) {
   };
 }
 
+test("LAN client keyboard cancellation returns to the original control", async ({
+  page,
+}, info) => {
+  const { list, selected, commands } = await openLanClients(page);
+  const start = selected.getByRole("button", {
+    name: "Take over",
+    exact: true,
+  });
+  await start.press("Enter");
+  const cancel = selected.getByRole("button", { name: "Cancel" });
+  await cancel.press("Enter");
+  await expect(start).toBeFocused();
+  await start.press("Enter");
+  await expect(cancel).toBeVisible();
+  await page.screenshot({ path: info.outputPath("lan-cancel.png") });
+  await page.keyboard.down("Escape");
+  await expect(start).toBeFocused();
+  await page.keyboard.down("Escape");
+  await page.keyboard.up("Escape");
+  await expect(list).toBeVisible();
+  await expect(start).toBeFocused();
+  await expect(cancel).toHaveCount(0);
+  expect(await commands()).toEqual({ takeovers: [], changes: [] });
+});
+
+for (const leaveRow of [true, false]) {
+  test(`LAN client removal keeps focus ${leaveRow ? "outside the list" : "on the sharing dialog"}`, async ({
+    page,
+  }) => {
+    const { selected, list, commands } = await openLanClients(page);
+    const panel = page.getByRole("dialog", { name: "LAN sharing" });
+    const input = panel.getByLabel(en["lanAccess.peer"]);
+    await selected
+      .getByRole("button", { name: "Take over", exact: true })
+      .press("Enter");
+    if (leaveRow) await input.focus();
+    await page.evaluate(
+      (status) => window.workbenchFixture.setLanStatus(status),
+      { ...lanClientStatus(), peers: [] },
+    );
+    await expect(list).toHaveCount(0, { timeout: 8000 });
+    await expect(
+      leaveRow ? input : panel.getByRole("heading", { name: "LAN sharing" }),
+    ).toBeFocused();
+    expect(await commands()).toEqual({ takeovers: [], changes: [] });
+  });
+}
+
+test("LAN client choice shows the same port identity when editing a peer", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 360, height: 590 });
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    theme: "dark",
+    existingSessionEpoch: "1",
+    secondDevice: { ...fixtureDevice, deviceId: "second-board" },
+  });
+  await page.goto("./#/settings?focus=lanAccess");
+  await page.evaluate(
+    (value) => window.workbenchFixture.setLanStatus(value),
+    lanClientStatus(),
+  );
+  await page.getByRole("button", { name: "Manage sharing" }).click();
+  const dialog = page.getByRole("dialog", { name: "LAN sharing" });
+  const list = dialog.getByRole("region", { name: "Session permissions" });
+  await list.getByRole("button", { name: "Clients", exact: true }).click();
+  const name = "Virtual serial · device";
+  await dialog.screenshot({ path: info.outputPath("lan-narrow.png") });
+  await expect(list.getByRole("heading", { name, exact: true })).toBeVisible();
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await list
+    .getByRole("button", { name: "Edit permissions for paired-computer" })
+    .click();
+  await expect(
+    dialog.getByRole("combobox", { name, exact: true }),
+  ).toBeVisible();
+  await expect(
+    dialog.getByRole("checkbox", {
+      name: en["lanAccess.recordingFor"].replace("{name}", name),
+    }),
+  ).toBeVisible();
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.lanCommands.every((a) => a.kind === "status"),
+    ),
+  ).toBe(true);
+});
+
 test("LAN session permissions take over and restore only the selected client", async ({
   page,
 }) => {
@@ -256,6 +351,12 @@ for (const action of ["takeover", "restore"] as const) {
     await expect(confirm).toBeFocused();
     await nextResult(lanClientStatus(restore ? undefined : "71"));
     await page.keyboard.press("Enter");
+    await expect(
+      selected.getByRole("button", {
+        name: restore ? "Take over" : "Restore access",
+        exact: true,
+      }),
+    ).toBeFocused();
     await expect(
       page.getByText(
         en[restore ? "lanAccess.restoreDone" : "lanAccess.takeoverDone"],
@@ -426,6 +527,9 @@ test("LAN client confirmation stays closed after a client leaves and returns", a
   );
   await expect(selected).toHaveCount(0, { timeout: 8000 });
   await expect(sibling).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Clients", exact: true }),
+  ).toBeFocused();
   await page.evaluate(
     (status) => window.workbenchFixture.setLanStatus(status),
     lanClientStatus(),
