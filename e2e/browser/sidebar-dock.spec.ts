@@ -18,6 +18,227 @@ async function expectDock(page: Page, side: "left" | "right") {
     .toBe(side);
 }
 
+test("expanded sidebar shows both default English names and preserves keyboard access when narrowed", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await seedWorkbenchFixture(page, { language: "en", theme: "dark" });
+  await page.goto("./#/");
+  const sidebar = page.locator("#app-sidebar");
+  await expectDock(page, "left");
+  const heading = sidebar.getByRole("button", {
+    name: "Workspace Dock sidebar on the right",
+    exact: true,
+  });
+  const workbench = sidebar.getByRole("link", {
+    name: "Serial Workbench",
+    exact: true,
+  });
+  await expect(heading).toBeVisible();
+  await expect(workbench).toBeVisible();
+  await expect(sidebar).toHaveCSS("width", "144px");
+  await sidebar.screenshot({ path: info.outputPath("sidebar-default.png") });
+  const widths = () =>
+    sidebar
+      .locator(
+        ".app-sidebar-top-heading [data-dock-label], .app-sidebar-link .app-sidebar-label",
+      )
+      .evaluateAll((elements) =>
+        elements.map((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const rect = el.getBoundingClientRect();
+          const style = getComputedStyle(el);
+          const text = range.getBoundingClientRect().width;
+          const available =
+            rect.width -
+            parseFloat(style.paddingLeft) -
+            parseFloat(style.paddingRight) -
+            parseFloat(style.borderLeftWidth) -
+            parseFloat(style.borderRightWidth);
+          return {
+            name: el.textContent,
+            available,
+            text,
+            scroll: el.scrollWidth,
+            client: el.clientWidth,
+          };
+        }),
+      );
+  expect(
+    (await widths()).filter(
+      (item) => item.text > item.available || item.scroll > item.client,
+    ),
+  ).toEqual([]);
+  const separator = sidebar.getByRole("separator");
+  await separator.press("Home");
+  await expect(sidebar).toHaveCSS("width", "120px");
+  await separator.press("Shift+Tab");
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expect(workbench).toBeFocused();
+  await expect(page.getByRole("tooltip")).toHaveText("Serial Workbench");
+  await sidebar.screenshot({ path: info.outputPath("sidebar-narrow.png") });
+  await separator.press("Enter");
+  await expect(sidebar).toHaveCSS("width", "144px");
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+  await heading.press("Space");
+  await expectDock(page, "right");
+  expect(
+    (await widths()).filter(
+      (item) => item.text > item.available || item.scroll > item.client,
+    ),
+  ).toEqual([]);
+  await sidebar.screenshot({ path: info.outputPath("sidebar-right.png") });
+});
+
+test("subpixel clipping opens a full label by hover and keyboard, while a complete label stays quiet", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    theme: "light",
+    workspace: {
+      ...defaults.workspace,
+      name: "Scope",
+      layout: { sidebarWidth: 142, panelHeight: 192 },
+    },
+  });
+  await page.goto("./#/");
+  const bar = page.locator("#app-sidebar");
+  const link = bar.getByRole("link", { name: "Serial Workbench", exact: true });
+  const tooltip = page.getByRole("tooltip");
+  await expect(bar).toHaveCSS("width", "142px");
+  // 按实际字体固定小数裁切场景，避免跨平台字体差异使测试失去覆盖。
+  await link.locator(".app-sidebar-label").evaluate((label) => {
+    const text = label.firstElementChild!.getBoundingClientRect().width;
+    label.style.flex = "none";
+    label.style.width = text - 0.0625 + "px";
+  });
+  await link.hover();
+  await expect(tooltip).toHaveText("Serial Workbench");
+  await page.mouse.move(450, 300);
+  await expect(tooltip).toHaveCount(0);
+  const toggle = bar.getByRole("button", { name: "Collapse sidebar" });
+  await toggle.press("Tab");
+  await expect(link).toBeFocused();
+  await expect(tooltip).toHaveText("Serial Workbench");
+  await page.screenshot({ path: info.outputPath("sidebar-tooltip.png") });
+  await link.press("Escape");
+  await expect(tooltip).toHaveCount(0);
+  await expect(link).toBeFocused();
+  await link.locator(".app-sidebar-label").evaluate((label) => {
+    label.style.removeProperty("flex");
+    label.style.removeProperty("width");
+  });
+  await bar.getByRole("separator").press("Shift+ArrowRight");
+  await expect(bar).toHaveCSS("width", "174px");
+  await toggle.press("Tab");
+  await expect(link).toBeFocused();
+  await expect(tooltip).toHaveCount(0);
+});
+
+test("Chinese narrow dock preserves keyboard hints, the draft and icon position", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 610 });
+  await seedWorkbenchFixture(page, {
+    language: "zh",
+    theme: "light",
+    drafts: { unconnected: "保留" },
+  });
+  await page.goto("./#/");
+  const bar = page.locator("#app-sidebar");
+  const link = bar.getByRole("link", { name: "串口工作台", exact: true });
+  const draft = page.getByRole("textbox", { name: "发送草稿", exact: true });
+  const toggle = bar.getByRole("button", { name: "折叠侧栏" });
+  const tooltip = page.getByRole("tooltip");
+  await expect(draft).toHaveValue("保留");
+  await expectDock(page, "left");
+  await toggle.press("Shift+Tab");
+  await expect(tooltip).toContainText("侧栏停靠在右侧");
+  await page.keyboard.press("Tab");
+  await expect(tooltip).toHaveText("折叠侧栏");
+  await page.keyboard.press("Escape");
+  await expect(toggle).toBeFocused();
+  const icon = link.locator("svg");
+  const x = async () => icon.evaluate((el) => el.getBoundingClientRect().x);
+  const expanded = await x();
+  await page.keyboard.press("Space");
+  await expect(bar).toHaveAttribute("data-collapsed", "true");
+  await page.keyboard.press("Tab");
+  await expect(link).toBeFocused();
+  await expect(link).toHaveAttribute("aria-current", "page");
+  await expect(tooltip).toHaveText("串口工作台");
+  expect(await x()).toBe(expanded);
+  await page.screenshot({ path: info.outputPath("sidebar-zh.png") });
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Space");
+  await expect(bar).toHaveAttribute("data-collapsed", "false");
+  await expectDock(page, "left");
+  await expect(draft).toHaveValue("保留");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("sidebar drag Escape restores the width and ignores the subsequent release", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { language: "en" });
+  await page.goto("./#/");
+  await expectDock(page, "left");
+  const bar = page.locator("#app-sidebar");
+  const handle = bar.getByRole("separator");
+  await expect(bar).toHaveCSS("width", "144px");
+  await handle.hover();
+  await page.mouse.down();
+  await page.mouse.move(245, 300, { steps: 4 });
+  await expect(bar).toHaveAttribute("data-resizing", "true");
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(bar).toHaveAttribute("data-resizing", "false");
+  await expect(handle).toHaveAttribute("aria-valuenow", "144", {
+    timeout: 1500,
+  });
+  await expect(bar).toHaveCSS("width", "144px");
+  await expect(handle).toBeFocused();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("sidebar held Enter changes docking and collapse only once", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { language: "en" });
+  await page.goto("./#/");
+  await expectDock(page, "left");
+  const bar = page.locator("#app-sidebar");
+  await bar.getByRole("button", { name: "Dock sidebar on the right" }).focus();
+  await page.keyboard.down("Enter");
+  await expectDock(page, "right");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(bar).toHaveAttribute("data-dock", "right", { timeout: 1500 });
+  await bar.getByRole("button", { name: "Collapse sidebar" }).focus();
+  await page.keyboard.down("Enter");
+  await expect(bar).toHaveAttribute("data-collapsed", "true");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(bar).toHaveAttribute("data-collapsed", "true", {
+    timeout: 1500,
+  });
+  await expect(
+    bar.getByRole("button", { name: "Expand sidebar" }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(bar).toHaveAttribute("data-collapsed", "false");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 async function saveDock(page: Page, right: boolean) {
   await page.getByRole("button", { name: "Workspace", exact: true }).click();
   const editor = page.getByRole("dialog", { name: "Workspace", exact: true });
