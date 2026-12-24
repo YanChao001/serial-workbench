@@ -1,3 +1,4 @@
+import { rejectLongHex } from "./automation-hex";
 import { expect, test, type Page } from "@playwright/test";
 import { validateActionSpec } from "../../packages/contracts/src/generated/validators.mjs";
 import {
@@ -20,20 +21,25 @@ const reference = referenceAutomation.contributes.actions.find(
 if (!validateActionSpec(action) || !validateActionSpec(reference))
   throw new Error("Missing a calendar schedule action");
 
-async function openSchedule(page: Page) {
+async function openSchedule(page: Page, zh = false) {
   await page
-    .getByRole("button", { name: "Workspace menu", exact: true })
+    .getByRole("button", {
+      name: zh ? "工作区菜单" : "Workspace menu",
+      exact: true,
+    })
     .press("ArrowDown");
-  await page
-    .getByRole("menuitem", { name: "Calendar schedule", exact: true })
-    .click();
-  return page.getByRole("dialog", { name: "Calendar schedule", exact: true });
+  const title = zh ? "日历定时任务" : "Calendar schedule";
+  await page.getByRole("menuitem", { name: title, exact: true }).click();
+  return page.getByRole("dialog", { name: title, exact: true });
 }
 
-async function openSession(page: Page) {
+async function openSession(page: Page, zh = false) {
   await page.goto("./#/");
   await page
-    .getByRole("button", { name: "Open Virtual serial", exact: true })
+    .getByRole("button", {
+      name: zh ? "打开 Virtual serial" : "Open Virtual serial",
+      exact: true,
+    })
     .click();
   await expect(
     page.getByRole("tab", { name: "Virtual serial", exact: true }),
@@ -482,4 +488,71 @@ test("an unsubmitted schedule is registered as unsaved work", async ({
   await expect(
     dialog.getByRole("textbox", { name: "Run at (with UTC offset)" }),
   ).toHaveValue("");
+});
+
+test("long HEX clears the calendar preview until corrected", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, { automation: { action, state: "ready" } });
+  await openSession(page);
+  const dialog = await openSchedule(page);
+  await dialog
+    .getByRole("textbox", { name: "Run at (with UTC offset)" })
+    .fill(once);
+  const arm = dialog.getByRole("button", { name: "Arm schedule" });
+  const field = dialog.getByRole("textbox", { name: "Bytes to send (HEX)" });
+  await rejectLongHex(field, arm);
+  await expect(
+    dialog.getByText(/2026-12-31T00:30:00.000Z · 2 B/),
+  ).toBeVisible();
+  await field.fill("4");
+  await expect(dialog.getByText(/2026-12-31T00:30:00/)).toHaveCount(0);
+  await expect(arm).toBeDisabled();
+  await dialog.screenshot({ path: info.outputPath("calendar-invalid.png") });
+  await field.fill("41 42");
+  expect(await invocationCount(page, builtinCalendarTaskAction)).toBe(0);
+  await arm.click();
+  await expect
+    .poll(() => invocationCount(page, builtinCalendarTaskAction))
+    .toBe(1);
+  expect(
+    await page.evaluate(
+      (id) =>
+        window.workbenchFixture.invocations.find((call) => call.actionId === id)
+          ?.params.bytesBase64,
+      builtinCalendarTaskAction,
+    ),
+  ).toBe("QUI=");
+});
+
+test("a long HEX error stays reachable in the narrow Chinese calendar", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 640, height: 600 });
+  await seedWorkbenchFixture(page, {
+    language: "zh",
+    theme: "dark",
+    automation: { action, state: "ready" },
+  });
+  await openSession(page, true);
+  const dialog = await openSchedule(page, true);
+  await dialog
+    .getByRole("textbox", { name: "执行时间（带 UTC 偏移）" })
+    .fill(once);
+  const field = dialog.getByRole("textbox", {
+    name: "发送字节（HEX）",
+    exact: true,
+  });
+  const arm = dialog.getByRole("button", { name: "启用计划", exact: true });
+  await field.fill("41".padEnd(1024) + "42");
+  await expect(field).toBeFocused();
+  await expect(field).toHaveAccessibleDescription("最多 1024 个字符，含空格。");
+  await expect(arm).toBeDisabled();
+  expect(
+    await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
+  ).toBe(true);
+  await dialog.screenshot({ path: info.outputPath("calendar-zh-dark.png") });
+  await field.fill("41".repeat(256).padEnd(1024));
+  await expect(arm).toBeEnabled();
+  expect(await invocationCount(page, builtinCalendarTaskAction)).toBe(0);
 });

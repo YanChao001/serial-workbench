@@ -27,6 +27,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { parseAutomationHex, type AutomationHexError } from "./automation-hex";
+import { AutomationHexInput } from "./automation-hex-input";
 import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
 import { BROWSER_FILE_LIMIT } from "@/lib/browser-file-transfer";
@@ -112,7 +114,11 @@ type Access = Pick<
     cancel?: (operation: Operation, signal: AbortSignal) => Promise<void>;
   };
 
-type SequenceInputValue = { hex: string; fileBytes?: number };
+type SequenceInputValue = {
+  hex: string;
+  fileBytes?: number;
+  error?: AutomationHexError;
+};
 type SequenceInputSelection = { name: string; definition: string };
 type SequenceInputFileError = SequenceInputSelection & {
   reason: "size" | "read";
@@ -458,12 +464,13 @@ export function CommandSequenceTool({
     if (!plan) return {};
     if (!inputs) return { runtimeDefinition: definition };
     if (!values) return {};
+    const bindings = new Map<string, string>();
+    for (const [name, value] of values) {
+      if (value.error) return {};
+      bindings.set(name, value.hex);
+    }
     try {
-      return {
-        runtimeDefinition: inputs.bind(
-          new Map(Array.from(values, ([name, value]) => [name, value.hex])),
-        ),
-      };
+      return { runtimeDefinition: inputs.bind(bindings) };
     } catch (error) {
       if (error instanceof CommandSequenceError) return { bindingError: error };
       throw error;
@@ -772,7 +779,7 @@ export function CommandSequenceTool({
       definition,
       values: new Map(
         previous?.definition === definition ? previous.values : undefined,
-      ).set(name, value),
+      ).set(name, { ...value, error: parseAutomationHex(value.hex).error }),
     }));
   }
 
@@ -1106,8 +1113,7 @@ export function CommandSequenceTool({
                 }}
               />
               <div className="grid max-h-60 gap-2 overflow-auto p-0.5">
-                {inputs.names.map((name, index) => {
-                  const inputId = id + "-binding-" + index;
+                {inputs.names.map((name) => {
                   const value = values?.get(name);
                   const fileError =
                     inputFileError?.name === name &&
@@ -1116,28 +1122,14 @@ export function CommandSequenceTool({
                       : undefined;
                   return (
                     <div key={name} className="grid min-w-0 gap-1">
-                      <label
-                        htmlFor={inputId}
-                        className="font-mono wrap-anywhere"
+                      <AutomationHexInput
+                        masked
+                        label={name}
+                        value={value?.hex ?? ""}
+                        error={value?.error}
+                        disabled={busy}
+                        onChange={(hex) => setInputValue(name, { hex })}
                       >
-                        {name}
-                      </label>
-                      <div className="flex min-w-0 flex-wrap items-start gap-2">
-                        <Input
-                          type="password"
-                          autoComplete="off"
-                          spellCheck={false}
-                          id={inputId}
-                          disabled={busy}
-                          className="min-w-24 flex-1 font-mono"
-                          maxLength={commandSequenceFrameBytes * 4}
-                          value={value?.hex ?? ""}
-                          onChange={(event) =>
-                            setInputValue(name, {
-                              hex: event.currentTarget.value,
-                            })
-                          }
-                        />
                         <Button
                           type="button"
                           variant="outline"
@@ -1150,7 +1142,7 @@ export function CommandSequenceTool({
                         >
                           {t("workbench.tools.chooseConfigurationFile")}
                         </Button>
-                      </div>
+                      </AutomationHexInput>
                       {value?.fileBytes !== undefined && (
                         <p role="status" className="text-muted-foreground">
                           {t("commandSequence.inputFileBound", {
