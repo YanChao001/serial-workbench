@@ -5,7 +5,11 @@ import type {
   TextEncoding,
 } from "@serial-workbench/contracts";
 
-import { clientDraftIssue } from "@/lib/client-settings";
+import { nativeErrorCode } from "@/lib/native-error";
+import {
+  CLIENT_DRAFT_MAX_COUNT,
+  clientDraftIssue,
+} from "@/lib/client-settings";
 
 type Drafts = Readonly<Record<string, string>>;
 
@@ -38,6 +42,10 @@ export function createDraftStore(initial: Drafts) {
   let saved: Drafts = current;
   let dirty = false;
   let pendingSaves = 0;
+  let capacityFailure = false;
+  let count = 0;
+  // 仅为本次窗口内的草稿提供来源提示，仍按原键保存正文。
+  const names = new Map<string, string>();
   const options = new Map<string, DraftOptions>();
   const listeners = new Set<() => void>();
   // 窗口内的草稿整体保存。逐键输入只检查当前正文，批量替换和身份迁移重建索引。
@@ -52,7 +60,11 @@ export function createDraftStore(initial: Drafts) {
   };
   const recheck = () => {
     issues.clear();
-    Object.keys(current).forEach(check);
+    const keys = Object.keys(current);
+    count = keys.length;
+    for (const key of names.keys())
+      if (!Object.hasOwn(current, key)) names.delete(key);
+    keys.forEach(check);
   };
   recheck();
   const publish = (changedKey?: string) => {
@@ -62,7 +74,13 @@ export function createDraftStore(initial: Drafts) {
       pendingSaves > 0 ||
       (changedKey !== undefined && current[changedKey] !== saved[changedKey]) ||
       !sameDrafts(current, saved);
+    if (!dirty) capacityFailure = false;
     for (const listener of listeners) listener();
+  };
+  const writeText = (key: string, value: string) => {
+    if (!Object.hasOwn(current, key)) count++;
+    current = { ...current, [key]: value };
+    publish(key);
   };
   const replace = (next: Drafts) => {
     for (const key of options.keys()) {
@@ -92,7 +110,13 @@ export function createDraftStore(initial: Drafts) {
     snapshot: () => current,
     get: (key: string) => (Object.hasOwn(current, key) ? current[key]! : ""),
     isDirty: () => dirty,
+    capacityFailure: () => capacityFailure,
+    rememberName(key: string, name: string) {
+      if (Object.hasOwn(current, key)) names.set(key, name);
+    },
+    name: (key: string) => names.get(key),
     saveIssue(key?: string) {
+      if (count > CLIENT_DRAFT_MAX_COUNT) return "draftSaveCount";
       if (!issues.size) return;
       if (key === undefined) return issues.values().next().value;
       return issues.get(key) ?? "draftSaveOther";
@@ -105,6 +129,7 @@ export function createDraftStore(initial: Drafts) {
     },
     restoreSaved: (drafts: Drafts) => {
       options.clear();
+      names.clear();
       current = { ...drafts };
       recheck();
       saved = current;
@@ -114,8 +139,7 @@ export function createDraftStore(initial: Drafts) {
     reidentify,
     change: (key: string, value: string) => {
       if (Object.hasOwn(current, key) && current[key] === value) return;
-      current = { ...current, [key]: value };
-      publish(key);
+      writeText(key, value);
     },
     getOptions: (key: string) => options.get(key),
     getCommand: (key: string) => options.get(key)?.command,
@@ -139,8 +163,7 @@ export function createDraftStore(initial: Drafts) {
           lineEnding: command.lineEnding ?? undefined,
         },
       });
-      current = { ...current, [key]: command.body };
-      publish(key);
+      writeText(key, command.body);
     },
     editCommandOptions: (
       key: string,
@@ -155,8 +178,7 @@ export function createDraftStore(initial: Drafts) {
       const ending = options.get(key)?.ending;
       if (ending) options.set(key, { ending });
       else options.delete(key);
-      current = { ...current, [key]: "" };
-      publish(key);
+      writeText(key, "");
     },
     claimUnconnected: (key: string) => {
       if (Object.hasOwn(current, key)) return;
@@ -179,6 +201,15 @@ export function createDraftStore(initial: Drafts) {
       try {
         await receipt;
         saved = submitted;
+        capacityFailure = false;
+      } catch (error) {
+        // 原生文件包含其他窗口，容量由实际回执判定。旧稿失败不能覆盖新稿的状态。
+        if (
+          nativeErrorCode(error) === "INPUT_TOO_LONG" &&
+          sameDrafts(submitted, current)
+        )
+          capacityFailure = true;
+        throw error;
       } finally {
         pendingSaves--;
         publish();

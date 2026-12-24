@@ -172,6 +172,7 @@ export function CheckedSendPanel({
 export const WorkspaceSendPanel = memo(function WorkspaceSendPanel({
   drafts,
   draftKey,
+  draftName,
   onPreviewChange,
   commandLibrary,
   draftActions,
@@ -184,6 +185,7 @@ export const WorkspaceSendPanel = memo(function WorkspaceSendPanel({
   | "draft"
   | "draftsDirty"
   | "draftSaveIssue"
+  | "draftReview"
   | "onDraftChange"
   | "onPreviewChange"
   | "command"
@@ -194,6 +196,7 @@ export const WorkspaceSendPanel = memo(function WorkspaceSendPanel({
 > & {
   drafts: DraftStore;
   draftKey: string;
+  draftName?: string;
   commandLibrary?: CommandLibrarySource;
   onPreviewChange?: (preview: SendPermissionPreview | null) => void;
 }) {
@@ -254,6 +257,9 @@ export const WorkspaceSendPanel = memo(function WorkspaceSendPanel({
     [drafts, draftKey, onEncodingChange],
   );
   const hasDraft = draft.length > 0;
+  useLayoutEffect(() => {
+    if (draftName && hasDraft) drafts.rememberName(draftKey, draftName);
+  }, [drafts, draftKey, draftName, hasDraft]);
   const actions = useMemo(
     () => (
       <>
@@ -295,6 +301,7 @@ export const WorkspaceSendPanel = memo(function WorkspaceSendPanel({
       draft={draft}
       draftsDirty={draftsDirty}
       draftSaveIssue={issue && props.labels[issue]}
+      draftReview={{ drafts, draftKey }}
       draftReadOnly={draftReadOnly}
       command={command}
       manualEnding={options?.ending}

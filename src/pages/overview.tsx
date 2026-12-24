@@ -32,6 +32,7 @@ import {
 import { SettingsContext } from "@/providers/settings-context";
 import { WorkspaceSidebarContext } from "@/layouts/workspace-sidebar-context";
 import {
+  CLIENT_DRAFT_MAX_COUNT,
   CLIENT_DRAFT_MAX_BYTES,
   sidebarWidthFields,
 } from "@/lib/client-settings";
@@ -694,6 +695,11 @@ export default function Overview({
         max: CLIENT_DRAFT_MAX_BYTES,
       }),
       draftSaveNul: t("workbench.draftSaveNul"),
+      draftReview: t("workbench.draftReview"),
+      draftSaveCount: t("workbench.draftSaveCount", {
+        max: CLIENT_DRAFT_MAX_COUNT,
+      }),
+      draftSaveCapacity: t("workbench.draftSaveCapacity"),
       draftSaveOther: t("workbench.draftSaveOther"),
       disconnected: t("workbench.disconnected"),
       encodingHelp: t("workbench.encodingHelp"),

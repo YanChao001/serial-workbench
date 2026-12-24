@@ -332,6 +332,7 @@ export type WorkbenchFixture = {
   attachmentCalls: number;
   clientStateWrites: ClientWindowState[];
   holdNextClientSave?: boolean;
+  clientStateMaxBytes?: number;
   releaseClientSave?: () => void;
   workspaceWrites: WorkspaceDocument[];
   importWorkspace: (
@@ -6935,7 +6936,7 @@ export async function seedWorkbenchFixture(
                   retryable: true,
                 };
               return clientSnapshot;
-            case "client_state_save":
+            case "client_state_save": {
               if (fixture.holdNextClientSave) {
                 fixture.holdNextClientSave = false;
                 await new Promise<void>((resolve) => {
@@ -6945,14 +6946,22 @@ export async function seedWorkbenchFixture(
               }
               if (args.expectedRevision !== clientSnapshot.revision)
                 throw { code: "CONFLICT" };
-              clientSnapshot = {
+              const nextClientSnapshot = {
                 ...clientSnapshot,
                 revision: String(BigInt(clientSnapshot.revision) + 1n),
                 state: args.state as ClientStateSnapshot["state"],
               };
+              if (
+                fixture.clientStateMaxBytes !== undefined &&
+                new TextEncoder().encode(JSON.stringify(nextClientSnapshot))
+                  .length > fixture.clientStateMaxBytes
+              )
+                throw { code: "INPUT_TOO_LONG" };
+              clientSnapshot = nextClientSnapshot;
               fixture.clientStateWrites.push(clientSnapshot.state);
               persist();
               return clientSnapshot;
+            }
             case "apply_host_settings_effects":
               return {
                 ...settingsEffects,

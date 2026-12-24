@@ -997,8 +997,21 @@ export const zhCN = {
   "workbench.expand": "展开",
   "workbench.draftSaveSize": "保存前请将草稿缩至 {max} 字节以内（UTF-8）。",
   "workbench.draftSaveNul": "保存前请移除草稿中的空字符（NUL）。",
-  "workbench.draftSaveOther":
-    "暂时无法一起保存草稿，请检查其他视图或工作区中的草稿提示。",
+  "workbench.draftSaveOther": "其他视图的草稿需要修正才能保存。",
+  "workbench.draftReview": "检查草稿",
+  "workbench.draftSaveCount":
+    "最多保留 {max} 条草稿，请移除不再需要的条目后保存。",
+  "workbench.draftSaveCapacity":
+    "上次保存超出本地存储上限，请缩短或移除部分草稿后重试。",
+  "workbench.draftReviewHelp":
+    "修改即时保留在本窗口。关闭后点击「保存草稿」写入本地。此处不会发送数据。",
+  "workbench.draftReviewText": "草稿正文",
+  "workbench.draftReviewActive": "当前视图",
+  "workbench.draftReviewRemove": "移除草稿",
+  "workbench.draftReviewConfirm":
+    "从本窗口移除第 {number} 条草稿？保存时将同时移除已存正文。",
+  "workbench.draftReviewEmpty": "已无草稿。关闭后保存以保留更改。",
+  "workbench.draftReviewCount": "草稿 {count} / {max}",
   "workbench.saveDrafts": "保存草稿",
   "workbench.disconnected": "连接已断开",
   "workbench.encodingHelp": "切换到 HEX 检查原始字节",

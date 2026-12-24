@@ -4463,7 +4463,19 @@ export function WorkspaceLayout({
             }
             onSaveDrafts={
               onSaveDrafts
-                ? () => void act((signal) => saveDrafts(signal))
+                ? () =>
+                    void act(async (signal) => {
+                      try {
+                        await saveDrafts(signal);
+                      } catch (error) {
+                        // 容量不足在发送区持续提示并提供修复入口，避免通用通知遮住操作。
+                        if (
+                          nativeErrorCode(error) !== "INPUT_TOO_LONG" ||
+                          !draftStore.capacityFailure()
+                        )
+                          throw error;
+                      }
+                    })
                 : undefined
             }
             key={draftKey}
@@ -4605,6 +4617,19 @@ export function WorkspaceLayout({
             allowShortcut={collapsed !== "send" && !dialog && !promptDevice}
             drafts={draftStore}
             draftKey={draftKey}
+            draftName={
+              usesUnconnectedDraft
+                ? labels.unconnectedDraft
+                : selectedTab && !lanConnection
+                  ? [
+                      initialWorkspace?.name,
+                      selectedTab.view?.name ||
+                        tabNameSources.get(selectedTab)?.name,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")
+                  : undefined
+            }
             labels={labels}
             operations={state.operations}
             preprocessDraftOwners={preprocessDraftOwners}

@@ -1093,8 +1093,22 @@ export const en = {
   "workbench.draftSaveSize":
     "Shorten this draft to {max} UTF-8 bytes or less to save.",
   "workbench.draftSaveNul": "Remove the NUL character to save this draft.",
-  "workbench.draftSaveOther":
-    "Cannot save all drafts. Check other views and workspaces for a draft warning.",
+  "workbench.draftSaveOther": "Check drafts from other views before saving.",
+  "workbench.draftReview": "Review drafts",
+  "workbench.draftSaveCount":
+    "Keep at most {max} drafts. Remove unneeded entries before saving.",
+  "workbench.draftSaveCapacity":
+    "The last save exceeded local storage limits. Shorten or remove drafts and retry.",
+  "workbench.draftReviewHelp":
+    "Edits stay in this window. Close and save drafts to keep them. Nothing is sent.",
+  "workbench.draftReviewText": "Draft text",
+  "workbench.draftReviewActive": "Current view",
+  "workbench.draftReviewRemove": "Remove draft",
+  "workbench.draftReviewConfirm":
+    "Remove draft {number} from this window? Saving will also remove its stored text.",
+  "workbench.draftReviewEmpty":
+    "No drafts left. Close and save to keep the changes.",
+  "workbench.draftReviewCount": "{count} of {max} drafts",
   "workbench.saveDrafts": "Save drafts",
   "workbench.disconnected": "Disconnected",
   "workbench.encodingHelp": "Switch to HEX to inspect original bytes",

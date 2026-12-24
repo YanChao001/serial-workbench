@@ -2,6 +2,44 @@ import { expect, it } from "vitest";
 import { createDraftStore } from "./draft-store";
 import { viewDraftKey } from "./draft-identity";
 
+it("reports the draft count without truncation and rolls back a removed entry on discard", () => {
+  const saved = Object.fromEntries(
+    Array.from({ length: 128 }, (_, i) => [String(i), "A"]),
+  );
+  const store = createDraftStore(saved);
+  store.change("next", "B");
+  expect(store.saveIssue()).toBe("draftSaveCount");
+  expect(store.get("next")).toBe("B");
+  const next = { ...store.snapshot() };
+  delete next["0"];
+  store.update(next);
+  expect(store.saveIssue()).toBeUndefined();
+  store.discard();
+  expect(store.snapshot()).toEqual(saved);
+  expect(store.isDirty()).toBe(false);
+});
+
+it("only attributes a capacity failure to its original text and keeps retry available", async () => {
+  const store = createDraftStore({ A: "saved" });
+  const reject = () =>
+    store.trackSave(
+      store.snapshot(),
+      Promise.reject({ code: "INPUT_TOO_LONG" }),
+    );
+  store.change("A", "prior");
+  const older = reject();
+  store.change("A", "latest");
+  await expect(older).rejects.toMatchObject({ code: "INPUT_TOO_LONG" });
+  expect(store.capacityFailure()).toBe(false);
+  await expect(reject()).rejects.toMatchObject({ code: "INPUT_TOO_LONG" });
+  expect(store.capacityFailure()).toBe(true);
+  expect(store.saveIssue()).toBeUndefined();
+  store.change("A", "smaller");
+  await store.trackSave(store.snapshot(), Promise.resolve());
+  expect(store.capacityFailure()).toBe(false);
+  expect(store.isDirty()).toBe(false);
+});
+
 it("tracks UTF-8 and NUL issues across views, transfers, undo and restore", () => {
   const store = createDraftStore({ unconnected: "saved" });
   const exact = "🚀".repeat(16384);
