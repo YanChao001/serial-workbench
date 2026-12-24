@@ -12,8 +12,10 @@ import {
   XIcon,
   ExpandIcon,
   AppWindowIcon,
+  HourglassIcon,
 } from "lucide-react";
 import { version as buildVersion } from "../../package.json";
+import { useWindowActionPending } from "@/hooks/use-window-action";
 import { useTitleLayout } from "./use-title-layout";
 import { BundledNotices } from "./bundled-notices";
 import { FrontendLicenses } from "@/components/frontend-licenses";
@@ -85,6 +87,7 @@ export function TitleBar() {
   const native = isTauri();
   const { bar, compact } = useTitleLayout();
   const quickButton = useRef<HTMLButtonElement>(null);
+  const opening = useWindowActionPending("open-window");
   const windowShortcut = shortcutFor("open-window");
   const [maximized, setMaximized] = useState(false);
 
@@ -352,16 +355,24 @@ export function TitleBar() {
                 size="icon"
                 className="app-title-icon-button rounded-none"
                 aria-label={t("commands.openWindow")}
+                aria-busy={opening}
+                aria-disabled={opening}
                 aria-keyshortcuts={
                   windowShortcut && ariaShortcut(windowShortcut)
                 }
-                onClick={() => void execute("open-window")}
+                onClick={() => {
+                  if (!opening) void execute("open-window");
+                }}
               >
-                <AppWindowIcon className="size-4" />
+                {opening ? (
+                  <HourglassIcon aria-hidden="true" className="size-4" />
+                ) : (
+                  <AppWindowIcon className="size-4" />
+                )}
               </Button>
             </TooltipTrigger>
             <TooltipContent side="bottom">
-              {t("commands.openWindow")}
+              {t(opening ? "commands.openingWindow" : "commands.openWindow")}
               {windowShortcut && (
                 <kbd className="font-mono opacity-75">
                   {formatShortcut(windowShortcut)}

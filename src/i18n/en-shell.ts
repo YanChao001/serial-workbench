@@ -66,6 +66,8 @@ export const enShell = {
   "commands.groupHelp": "Help",
   "commands.groupTools": "Tools",
   "commands.openDesktop": "Windows & startup",
+  "commands.openingWindow": "Opening window…",
+  "commands.recoveringMainWindow": "Moving main window…",
   "commands.openWindow": "Open other window",
   "commands.recoverMainWindow": "Move main window to primary display",
   "commands.findWindow": "Recover window",

@@ -280,6 +280,9 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
     keywords: [
       "windows",
       "multiple windows",
+      "move main window",
+      "primary display",
+      "主屏",
       "second window",
       "多窗口",
       "第二个窗口",
