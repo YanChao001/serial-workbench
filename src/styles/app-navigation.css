@@ -151,6 +151,11 @@
   overscroll-behavior: contain;
 }
 
+/* 合并后的应用菜单包含全部三组操作，优先利用标题栏下方的可用高度。 */
+[data-slot="dropdown-menu-content"][data-title-menu="compact"] {
+  --menu-max-height: calc(100dvh - 1rem);
+}
+
 .app-title-menu-trigger {
   display: inline-flex;
   height: var(--app-toolbar-control-size);

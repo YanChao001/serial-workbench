@@ -1,0 +1,210 @@
+/// <reference lib="dom" />
+import { expect, test, type Page } from "@playwright/test";
+import { seedWorkbenchFixture } from "./workbench.fixture";
+import { seedBrowserSettings } from "./browser-settings.fixture";
+import { en } from "../../src/i18n/en";
+import { zhCN } from "../../src/i18n/zh-CN";
+
+const resize = (page: Page, width: number) =>
+  page.setViewportSize({ width, height: 520 });
+
+for (const native of [true, false]) {
+  test(`title menus restore the right group across 720 px (${native ? "desktop" : "browser"})`, async ({
+    page,
+  }, info) => {
+    const words = native ? zhCN : en;
+    await resize(page, 721);
+    if (native)
+      await seedWorkbenchFixture(page, {
+        language: "zh",
+        theme: "dark",
+        sidebarCollapsed: true,
+      });
+    else await seedBrowserSettings(page);
+    await page.goto("./#/");
+    await expect(
+      page.getByRole("textbox", {
+        name: words["workbench.draft"],
+        exact: true,
+      }),
+    ).toBeVisible();
+    const bar = page.locator(".app-title-bar");
+    const button = (name: string) =>
+      bar.getByRole("button", { name, exact: true });
+    const help = button(words["title.help"]);
+    const view = button(words["title.view"]);
+    const compact = button(words["title.applicationMenu"]);
+    const menu = page.getByRole("menu");
+    await help.press("ArrowDown");
+    await expect(menu).toBeVisible();
+    await page.screenshot({ path: info.outputPath("title-wide.png") });
+    await resize(page, 720);
+    await expect(menu).toBeHidden();
+    await expect(compact).toBeFocused({ timeout: 2000 });
+    await resize(page, 721);
+    await expect(help).toBeFocused({ timeout: 2000 });
+    await view.focus();
+    await resize(page, 720);
+    await expect(compact).toBeFocused();
+    await compact.hover();
+    await expect(page.getByRole("tooltip")).toHaveText(
+      words["title.applicationMenu"],
+    );
+    await compact.press("ArrowDown");
+    await expect(menu).toBeVisible();
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
+    await page.screenshot({ path: info.outputPath("title-start.png") });
+    await expect(
+      menu.getByRole("group", { name: words["settings.theme"], exact: true }),
+    ).toBeVisible();
+    expect(
+      await menu.evaluate((node) => node.scrollHeight - node.clientHeight),
+    ).toBeLessThanOrEqual(1);
+    await page.keyboard.press("End");
+    await expect(
+      menu.getByRole("menuitem", { name: words["title.about"], exact: true }),
+    ).toBeFocused();
+    await page.screenshot({ path: info.outputPath("title-compact.png") });
+    await resize(page, 721);
+    await expect(menu).toBeHidden();
+    await expect(help).toBeFocused();
+    await help.press("ArrowDown");
+    await expect(menu).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(help).toBeFocused();
+    await expect(page).toHaveURL(/#\/$/);
+  });
+
+  test(`holding Enter on a title trigger never runs the first command (${native ? "desktop" : "browser"})`, async ({
+    page,
+  }) => {
+    await resize(page, native ? 721 : 720);
+    if (native) await seedWorkbenchFixture(page, { language: "en" });
+    else await seedBrowserSettings(page);
+    await page.goto("./#/");
+    const bar = page.locator(".app-title-bar");
+    const trigger = bar.getByRole("button", {
+      name: native ? "File" : "Application menu",
+      exact: true,
+    });
+    await trigger.focus();
+    await page.keyboard.down("Enter");
+    const menu = page.getByRole("menu");
+    await expect(menu.getByRole("menuitem").first()).toBeFocused();
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    await expect(menu).toBeVisible({ timeout: 1800 });
+    await expect(page).toHaveURL(/#\/$/);
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+  });
+}
+
+test("title button exposes the assigned window shortcut without activating it", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    shortcutOverrides: {
+      "open-window": { key: "o", primary: true, alt: false, shift: true },
+    },
+  });
+  await page.goto("./#/");
+  const open = page
+    .locator(".app-title-bar")
+    .getByRole("button", { name: "Open other window", exact: true });
+  await expect(open).toHaveAttribute("aria-keyshortcuts", "Control+Shift+O");
+  await open.hover();
+  await expect(page.getByRole("tooltip")).toContainText("Ctrl+Shift+O");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("title theme toggles once for one held key and resizing leaves draft focus alone", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { language: "en", theme: "light" });
+  await page.goto("./#/");
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  await draft.fill("KEEP");
+  await resize(page, 720);
+  await expect(page.locator(".app-title-bar")).toHaveAttribute(
+    "data-compact",
+    "",
+  );
+  await expect(draft).toBeFocused();
+  const theme = page.getByRole("button", { name: "Toggle theme", exact: true });
+  await theme.focus();
+  await page.keyboard.down("Enter");
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(page.locator("html")).toHaveClass(/dark/, { timeout: 1500 });
+  await expect(draft).toHaveValue("KEEP");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("hiding the menu bar leaves a reachable keyboard path to Quick actions", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { language: "en" });
+  await page.goto("./#/");
+  const bar = page.locator(".app-title-bar");
+  await bar
+    .getByRole("button", { name: "View", exact: true })
+    .press("ArrowDown");
+  const show = page.getByRole("menuitemcheckbox", { name: "Show menu bar" });
+  await expect(show).toBeChecked();
+  await show.focus();
+  await page.keyboard.press("Space");
+  await expect(bar.getByRole("navigation")).toHaveCount(0);
+  await expect(bar.getByRole("button", { name: "Quick actions" })).toBeFocused({
+    timeout: 1800,
+  });
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("held Space cannot select Settings in a newly opened File menu", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { language: "en" });
+  await page.goto("./#/");
+  const file = page
+    .locator(".app-title-bar")
+    .getByRole("button", { name: "File", exact: true });
+  await file.focus();
+  await page.keyboard.down("Space");
+  const menu = page.getByRole("menu");
+  await expect(menu.getByRole("menuitem").first()).toBeFocused();
+  await page.keyboard.down("Space");
+  await page.keyboard.up("Space");
+  await expect(menu).toBeVisible({ timeout: 1800 });
+  await expect(page).toHaveURL(/#\/$/);
+  await page.keyboard.press("Escape");
+  await expect(file).toBeFocused();
+});
+
+test("browser page picker and sidebar exchange keyboard focus without navigating", async ({
+  page,
+}) => {
+  await seedBrowserSettings(page, { sidebarCollapsed: false });
+  await resize(page, 721);
+  await page.goto("./#/settings");
+  const sidebar = page.locator("#app-sidebar");
+  const settings = sidebar.getByRole("link", { name: "Settings", exact: true });
+  const picker = page.locator(".app-compact-navigation");
+  await settings.focus();
+  await resize(page, 720);
+  await expect(picker).toBeFocused({ timeout: 1800 });
+  await picker.press("Enter");
+  await expect(page.getByRole("listbox")).toBeVisible();
+  await resize(page, 721);
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  await expect(settings).toBeFocused();
+  await expect(page).toHaveURL(/#\/settings$/);
+});

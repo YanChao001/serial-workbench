@@ -46,6 +46,8 @@
 
 滑块和「查看接收字节」按钮暂时失去窗口焦点时应保留当前帧。若用户已移焦则不能抢回。遇到[漏读](https://github.com/YanChao001/serial-workbench/actions/runs/51259013219/job/158336372752)或[重复朗读](https://github.com/YanChao001/serial-workbench/actions/runs/51190124536/job/158106771522)，对齐 `background.returned.focusTrace`、每次操作的属性变化、系统事件和实际语音。其他系统的读屏效果另验。
 
+**标题栏与菜单。** 按[标题栏回归](../../e2e/browser/title-navigation.spec.ts)在 721 与 720 CSS 像素之间往返。菜单关闭后焦点落在合并按钮或原分组，浏览器侧栏与页面选择器接续当前页，草稿输入不受影响。720 × 520 下三组完整可见，440 像素高时按 End 仍能滚动到「关于」。长按 Enter 或空格打开菜单不执行首项，长按 Enter 只切换一次主题。在「视图」隐藏菜单栏后可直接用键盘打开快速操作。为「打开另一窗口」改键，核对按钮提示与无障碍快捷键。实机另验组字、读屏和窗口拖动。
+
 **主次窗口往返。** 在标题栏、快捷操作或「设置 → 窗口与运行」选择「打开另一窗口」。首次打开次窗口，再从次窗口切回主窗口。已打开的窗口应直接复用，原页面、会话和未发送草稿保留。托盘分别提供主窗口和次窗口入口。[关闭确认期间](./io.md#一键与热键发送io-08)拒绝双向唤起，取消后可复用原窗口。用 `desktop-ui.spec.ts` 核对中英文键盘选择、仅调用一次、焦点返回及零发送，用 `fresh.spec.mjs` 核对往返时的窗口句柄、页面和设置同步。实际前台焦点及读屏公告仍按平台复验。
 
 **macOS 组合输入（UX-02、UX-14）。** [候选 `793bfb61`](https://github.com/YanChao001/serial-workbench/actions/runs/51323446398) 在 macOS 26 Apple Silicon 与 macOS 15 Intel 核对重开后的草稿。按 F6 后用 ⌘→ 移至末尾，按 ⌥N 再按 A，核对[原生组字事件](../../e2e/specs/draft-composition.mjs)和 `macos-restore/focus.json` 的 `composition`。草稿从 `UNSENT ON MAC` 变为 `UNSENT ON MACã`（15 字节），一次退格恢复原文和插入点，焦点仍在原草稿，零发送。中文候选选择、取消和组字时的发送键另验。
