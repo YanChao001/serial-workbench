@@ -367,7 +367,7 @@ it("keeps workspace save controls in sync without rendering the workspace on the
       <>
         <WorkspaceDraftRegistration
           drafts={drafts}
-          label={labels.draft}
+          labels={labels}
           save={vi.fn()}
         />
         <WorkspaceSendPanel
@@ -430,7 +430,7 @@ it("keeps a newer edit registered when the previous draft finishes saving during
         <UnsavedWorkScope scope="workbench">
           <WorkspaceDraftRegistration
             drafts={drafts}
-            label={labels.draft}
+            labels={labels}
             save={save}
           />
         </UnsavedWorkScope>

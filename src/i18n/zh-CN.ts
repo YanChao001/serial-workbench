@@ -995,6 +995,10 @@ export const zhCN = {
   "workbench.follow": "跟随活动",
   "workbench.pauseFollow": "暂停跟随",
   "workbench.expand": "展开",
+  "workbench.draftSaveSize": "保存前请将草稿缩至 {max} 字节以内（UTF-8）。",
+  "workbench.draftSaveNul": "保存前请移除草稿中的空字符（NUL）。",
+  "workbench.draftSaveOther":
+    "暂时无法一起保存草稿，请检查其他视图或工作区中的草稿提示。",
   "workbench.saveDrafts": "保存草稿",
   "workbench.disconnected": "连接已断开",
   "workbench.encodingHelp": "切换到 HEX 检查原始字节",

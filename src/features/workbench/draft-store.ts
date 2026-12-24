@@ -5,6 +5,8 @@ import type {
   TextEncoding,
 } from "@serial-workbench/contracts";
 
+import { clientDraftIssue } from "@/lib/client-settings";
+
 type Drafts = Readonly<Record<string, string>>;
 
 type DraftCommand = {
@@ -38,7 +40,23 @@ export function createDraftStore(initial: Drafts) {
   let pendingSaves = 0;
   const options = new Map<string, DraftOptions>();
   const listeners = new Set<() => void>();
+  // 窗口内的草稿整体保存。逐键输入只检查当前正文，批量替换和身份迁移重建索引。
+  const issues = new Map<
+    string,
+    NonNullable<ReturnType<typeof clientDraftIssue>>
+  >();
+  const check = (key: string) => {
+    const issue = clientDraftIssue(current[key]!);
+    if (issue) issues.set(key, issue);
+    else issues.delete(key);
+  };
+  const recheck = () => {
+    issues.clear();
+    Object.keys(current).forEach(check);
+  };
+  recheck();
   const publish = (changedKey?: string) => {
+    if (changedKey !== undefined) check(changedKey);
     // 已知当前键与保存值不同就无需扫描其他视图。撤销到原值时仍要核对整份快照。
     dirty =
       pendingSaves > 0 ||
@@ -51,6 +69,7 @@ export function createDraftStore(initial: Drafts) {
       if (next[key] !== current[key]) options.delete(key);
     }
     current = { ...next };
+    recheck();
   };
   const update = (value: DraftUpdate) => {
     const next = typeof value === "function" ? value(current) : value;
@@ -73,6 +92,11 @@ export function createDraftStore(initial: Drafts) {
     snapshot: () => current,
     get: (key: string) => (Object.hasOwn(current, key) ? current[key]! : ""),
     isDirty: () => dirty,
+    saveIssue(key?: string) {
+      if (!issues.size) return;
+      if (key === undefined) return issues.values().next().value;
+      return issues.get(key) ?? "draftSaveOther";
+    },
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       return () => {
@@ -82,6 +106,7 @@ export function createDraftStore(initial: Drafts) {
     restoreSaved: (drafts: Drafts) => {
       options.clear();
       current = { ...drafts };
+      recheck();
       saved = current;
       publish();
     },
@@ -139,6 +164,7 @@ export function createDraftStore(initial: Drafts) {
       if (Object.hasOwn(current, "unconnected")) {
         const { unconnected, ...rest } = current;
         current = { ...rest, [key]: unconnected! };
+        recheck();
       } else if (!source || options.has(key)) return;
       if (source) {
         options.delete("unconnected");
