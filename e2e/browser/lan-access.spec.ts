@@ -332,6 +332,113 @@ test("LAN session permissions keep a rejected restore read-only", async ({
   });
 });
 
+for (const restore of [false, true]) {
+  test(`LAN client confirmation expires before ${restore ? "restore on permission edit" : "takeover on re-pair"}`, async ({
+    page,
+  }, info) => {
+    const revision = restore ? "87" : undefined;
+    const { selected, commands } = await openLanClients(page, revision);
+    await selected
+      .getByRole("button", {
+        name: restore ? "Restore access" : "Take over",
+        exact: true,
+      })
+      .click();
+    const next = lanClientStatus(revision);
+    next.peers[0]!.version = restore
+      ? { pairingId: "initial", revision: "2" }
+      : { pairingId: "replaced", revision: "1" };
+    await page.evaluate(
+      (status) => window.workbenchFixture.setLanStatus(status),
+      next,
+    );
+    await selected
+      .getByRole("button", {
+        name: restore ? "Confirm restore" : "Confirm takeover",
+      })
+      .click();
+    await expect(page.locator("[data-sonner-toast]")).toHaveCount(1);
+    await page.screenshot({
+      path: info.outputPath(
+        "lan-stale-" + (restore ? "restore" : "takeover") + ".png",
+      ),
+    });
+    expect(await commands()).toEqual({ takeovers: [], changes: [] });
+    await expect(
+      page.getByText(en["lanAccess.clientChanged"], { exact: true }),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
+test("LAN client confirmation expires when a refresh replaces the pairing", async ({
+  page,
+}) => {
+  const { selected, list, commands } = await openLanClients(page);
+  const start = selected.getByRole("button", {
+    name: "Take over",
+    exact: true,
+  });
+  await start.click();
+  const next = lanClientStatus();
+  next.peers[0]!.version = { pairingId: "new", revision: "1" };
+  next.peers[0]!.sessionClients![0]!.clients!.push({
+    actorId: "member-new",
+    canOperate: true,
+  });
+  next.peers[0]!.sessionClients![0]!.operate = 3;
+  next.peers[0]!.connectedActors!.push("member-new");
+  await page.evaluate(
+    (status) => window.workbenchFixture.setLanStatus(status),
+    next,
+  );
+  await expect(list.getByRole("group", { name: "member-new" })).toBeVisible({
+    timeout: 8000,
+  });
+  await expect(start).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(
+    selected.getByRole("button", { name: "Confirm takeover" }),
+  ).toBeFocused();
+  expect(await commands()).toEqual({ takeovers: [], changes: [] });
+});
+
+test("LAN client confirmation stays closed after a client leaves and returns", async ({
+  page,
+}, info) => {
+  const { selected, sibling, commands } = await openLanClients(page);
+  await selected
+    .getByRole("button", { name: "Take over", exact: true })
+    .click();
+  const confirm = selected.getByRole("button", { name: "Confirm takeover" });
+  await expect(confirm).toBeFocused();
+  const left = lanClientStatus();
+  const peer = left.peers[0]!;
+  peer.connectedActors = ["member-a"];
+  const members = peer.sessionClients![0]!;
+  members.clients = members.clients!.slice(0, 1);
+  members.operate = 1;
+  await page.evaluate(
+    (status) => window.workbenchFixture.setLanStatus(status),
+    left,
+  );
+  await expect(selected).toHaveCount(0, { timeout: 8000 });
+  await expect(sibling).toBeVisible();
+  await page.evaluate(
+    (status) => window.workbenchFixture.setLanStatus(status),
+    lanClientStatus(),
+  );
+  await expect(selected).toBeVisible({ timeout: 8000 });
+  await page.screenshot({ path: info.outputPath("lan-return.png") });
+  await expect(confirm).toHaveCount(0);
+  await expect(
+    selected.getByRole("button", { name: "Take over", exact: true }),
+  ).toBeEnabled();
+  expect(await commands()).toEqual({ takeovers: [], changes: [] });
+});
+
 test("LAN session permissions reject a stale restore confirmation", async ({
   page,
 }) => {

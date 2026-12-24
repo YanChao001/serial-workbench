@@ -1,17 +1,23 @@
 import { useState } from "react";
-import type { LanSessionClient } from "@serial-workbench/contracts";
+import type {
+  LanPairingVersion,
+  LanSessionClient,
+} from "@serial-workbench/contracts";
 import { guardActionEnter } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/providers/i18n";
+import { matchingClient, samePairingVersion } from "./lan-pairing";
 
 export function LanClientControls({
   clients,
+  version,
   disabled,
   writable,
   canTakeOver,
   onConfirm,
 }: {
   clients: readonly LanSessionClient[];
+  version: LanPairingVersion;
   disabled: boolean;
   writable: boolean;
   canTakeOver: boolean;
@@ -19,7 +25,18 @@ export function LanClientControls({
 }) {
   const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
-  const [confirm, setConfirm] = useState<string>();
+  const [confirm, setConfirm] = useState<{
+    client: LanSessionClient;
+    version: LanPairingVersion;
+  }>();
+  // 离线、撤权或重新配对会终止本次确认，原标识重新出现也不能续用。
+  const current =
+    confirm &&
+    writable &&
+    samePairingVersion(confirm.version, version) &&
+    (!confirm.client.canOperate || canTakeOver) &&
+    matchingClient(clients, confirm.client);
+  if (confirm && !current) setConfirm(undefined);
   return (
     <>
       <Button
@@ -39,14 +56,9 @@ export function LanClientControls({
         <div className="basis-full space-y-1 border-s ps-3">
           {clients.map((client) => {
             const { actorId, canOperate, restrictionRevision } = client;
-            const key = JSON.stringify([
-              actorId,
-              canOperate,
-              restrictionRevision,
-            ]);
             const actionable =
               writable && (canOperate ? canTakeOver : !!restrictionRevision);
-            const confirming = actionable && confirm === key;
+            const confirming = client === current;
             const suffix = actorId.slice(-10);
             const short =
               actorId.length > 14 &&
@@ -88,7 +100,7 @@ export function LanClientControls({
                     disabled={disabled}
                     onClick={() => {
                       if (!confirming) {
-                        setConfirm(key);
+                        setConfirm({ client, version });
                         return;
                       }
                       setConfirm(undefined);

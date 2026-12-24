@@ -1,5 +1,31 @@
-import type { LanPeer, LanRoute } from "@serial-workbench/contracts";
+import type {
+  LanPeer,
+  LanRoute,
+  LanPairingVersion,
+  LanSessionClient,
+} from "@serial-workbench/contracts";
 import { isRecord } from "@/lib/settings-model";
+
+export function samePairingVersion(
+  left?: LanPairingVersion,
+  right?: LanPairingVersion,
+) {
+  return (
+    left?.pairingId === right?.pairingId && left?.revision === right?.revision
+  );
+}
+
+export function matchingClient(
+  clients: readonly LanSessionClient[],
+  selected: LanSessionClient,
+) {
+  return clients.find(
+    (client) =>
+      client.actorId === selected.actorId &&
+      client.canOperate === selected.canOperate &&
+      client.restrictionRevision === selected.restrictionRevision,
+  );
+}
 
 function parseObject(text: string) {
   try {
