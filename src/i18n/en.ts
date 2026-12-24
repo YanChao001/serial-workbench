@@ -3528,6 +3528,8 @@ export const en = {
   "commandSequence.unavailable":
     "Enable a signed automation package that provides command sequences.",
   "commandSequence.preview": "Execution preview",
+  "commandSequence.previewInvalid":
+    "Fix the definition errors to preview the steps.",
   "commandSequence.previewEmpty":
     "Enter a sequence definition to preview its steps.",
   "commandSequence.inputs": "Inputs for this run",
@@ -3570,6 +3572,8 @@ export const en = {
     "Retry after confirmed write and response timeout",
   "commandSequence.previewRetryReply": "Expect",
   "commandSequence.previewTimeout": "On timeout, then stop",
+  "commandSequence.tooLarge":
+    "Shorten the definition to {limit} KiB or less in UTF-8.",
   "commandSequence.invalid": "Check the definition at {path}.",
   "commandSequence.details": "Validation details",
   "commandSequence.open": "Open JSON",

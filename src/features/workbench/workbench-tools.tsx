@@ -862,7 +862,8 @@ export function WorkbenchTools({
       session?.state === "open" &&
       (!session.readOnly ||
         tool === "repeatSend" ||
-        tool === "calendarSchedule")
+        tool === "calendarSchedule" ||
+        tool === "commandSequence")
         ? {
             target,
             port:
@@ -1236,8 +1237,13 @@ export function WorkbenchTools({
         <CommandSequenceTool
           key={key}
           access={
-            cursorAccess && {
+            cursorAccess &&
+            session && {
               ...cursorAccess,
+              session,
+              permission: context.schedulePermission,
+              verify,
+              invoke: host.invoke,
               pickSequenceFile:
                 fileBindingsSupported && isTauri() && !host.browserSequence
                   ? (signal) => host.pickFile("source", signal)

@@ -33,6 +33,7 @@ import {
 import { deviceLabelsById } from "./device-names";
 import { operationStateText } from "./operation-text";
 import { formatSerialLine } from "./serial-configuration";
+import { useBeforeWorkbenchLeave } from "./workbench-dialog-exit";
 import { sessionWriteRestriction } from "./session-write";
 
 export type BroadcastMemory = Map<string, ReturnType<typeof startBroadcast>>;
@@ -76,6 +77,7 @@ export default function BroadcastSendTool({
     run?.subscribe ?? subscribeEmpty,
     run?.snapshot ?? readEmpty,
   );
+  useBeforeWorkbenchLeave(() => run?.closePanel());
   const active = rows.some(broadcastActive);
   const attempted = rows.some(
     (row) => row.phase !== "notSent" && row.phase !== "checking",

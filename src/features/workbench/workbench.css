@@ -2457,6 +2457,26 @@
 .workbench-command-format-fields > * {
   flex: 1 1 min(100%, var(--workbench-grid-field-min, 10rem));
 }
+.workbench-sequence-form {
+  --workbench-grid-field-min: 17rem;
+}
+.workbench-sequence-form .workbench-sequence-source {
+  min-block-size: 17rem;
+}
+.workbench-sequence-preview {
+  max-block-size: 18rem;
+}
+.workbench-sequence-preview li:last-child {
+  border-bottom: 0;
+}
+@container workbench-tool (max-width: 34.5rem) {
+  .workbench-sequence-form .workbench-sequence-source {
+    min-block-size: 8rem;
+  }
+  .workbench-sequence-preview {
+    max-block-size: 9rem;
+  }
+}
 .workbench-form-grid-pair {
   --workbench-grid-field-min: 13rem;
 }

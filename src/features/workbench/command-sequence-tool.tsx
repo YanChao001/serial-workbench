@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useId,
   useMemo,
   useRef,
@@ -37,7 +38,15 @@ import {
   type SelectedFileResource,
 } from "@/lib/tauri";
 import { parseU64 } from "@/lib/u64";
-import type { HostContextValue } from "@/providers/host-context";
+import type {
+  HostContextValue,
+  HostInvocation,
+} from "@/providers/host-context";
+import { ScheduleDestination } from "./schedule-destination";
+import {
+  useScheduleAdmission,
+  type ScheduleAccess,
+} from "./use-schedule-admission";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import {
@@ -47,6 +56,7 @@ import {
 } from "../../../packages/plugin-sdk/examples/reference-automation/command-sequence-model";
 import {
   inspectSequenceDraft,
+  SequenceDefinitionLimitError,
   sequenceAssertions,
   type SequencePreviewStep,
 } from "./command-sequence-inputs";
@@ -86,21 +96,21 @@ export type CommandSequenceDraft = { definition: string; saved: string };
 type Access = Pick<
   HostContextValue,
   "invoke" | "waitForOperation" | "readFile"
-> & {
-  target: Target;
-  port: string;
-  readCursor: (signal: AbortSignal, mode?: "upload") => Promise<string>;
-  pickSequenceFile?: (
-    signal: AbortSignal,
-  ) => Promise<SelectedFileResource | null>;
-  browserSequence?: HostContextValue["browserSequence"];
-  credentials?: {
-    sessionRevision: string;
-    configurationRevision: string;
-    run: NonNullable<HostContextValue["runConfirmedCredentialSequence"]>;
+> &
+  ScheduleAccess & {
+    verify: (input: HostInvocation, signal: AbortSignal) => Promise<void>;
+    readCursor: (signal: AbortSignal, mode?: "upload") => Promise<string>;
+    pickSequenceFile?: (
+      signal: AbortSignal,
+    ) => Promise<SelectedFileResource | null>;
+    browserSequence?: HostContextValue["browserSequence"];
+    credentials?: {
+      sessionRevision: string;
+      configurationRevision: string;
+      run: NonNullable<HostContextValue["runConfirmedCredentialSequence"]>;
+    };
+    cancel?: (operation: Operation, signal: AbortSignal) => Promise<void>;
   };
-  cancel?: (operation: Operation, signal: AbortSignal) => Promise<void>;
-};
 
 type SequenceInputValue = { hex: string; fileBytes?: number };
 type SequenceInputSelection = { name: string; definition: string };
@@ -127,7 +137,8 @@ function sameCredentialDestination(a: Target, b: Target) {
 
 type Run =
   | { phase: "idle" }
-  | { phase: "starting" }
+  | { phase: "changed" }
+  | { phase: "starting"; submitted?: boolean }
   | { phase: "accepted"; operation: Operation }
   | { phase: "finished"; operationId: string; result: SequenceResult }
   | {
@@ -143,7 +154,8 @@ function preview(definition: string): Partial<
 > & {
   error?: CommandSequenceError;
 } {
-  if (!definition.trim()) return {};
+  if (definition.length <= commandSequenceMaxBytes && !definition.trim())
+    return {};
   try {
     return inspectSequenceDraft(definition);
   } catch (error) {
@@ -293,6 +305,7 @@ export function CommandSequenceTool({
   const { t } = useI18n();
   const id = useId();
   const { definition, saved } = draft;
+  const { restriction, prepare } = useScheduleAdmission(access, actionId);
   const native = isTauri();
   const [provided, setProvided] = useState<{
     definition: string;
@@ -359,7 +372,7 @@ export function CommandSequenceTool({
   const stopping = useRef<AbortController | null>(null);
   const localFile = useRef<HTMLInputElement | null>(null);
   const lifetime = useRef<AbortController | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const controller = new AbortController();
     lifetime.current = controller;
     return () => {
@@ -390,6 +403,7 @@ export function CommandSequenceTool({
       ));
   const reviewCurrent = !!(
     credentialReview &&
+    !restriction &&
     credentialAccess &&
     access &&
     sameCredentialDestination(credentialReview.intent.target, access.target) &&
@@ -559,6 +573,7 @@ export function CommandSequenceTool({
   function reviewCredentials() {
     if (
       !access ||
+      restriction ||
       !credentialAccess ||
       !runtimeDefinition ||
       !filesReady ||
@@ -589,6 +604,7 @@ export function CommandSequenceTool({
     if (
       !access ||
       !actionId ||
+      (restriction && !recoveryPending) ||
       (review
         ? !reviewCurrent
         : !recoveryPending &&
@@ -607,66 +623,80 @@ export function CommandSequenceTool({
     setCancelling(undefined);
     let submitted = review?.packet;
     try {
-      let accepted: Operation | null;
-      if (review && credentialAccess) {
-        if (!submitted) {
-          const startEventSeq = await access.readCursor(signal);
-          signal.throwIfAborted();
-          submitted = { ...review.intent, startEventSeq };
-        }
-        accepted = await credentialAccess.run(submitted, signal);
-      } else if (browserSequence && recoveryPending) {
-        accepted = await browserSequence.recover(access.target, signal);
-      } else if (browserSequence && browserFiles.length && runtimeDefinition) {
-        uploadCancellation.current = upload;
-        accepted = await browserSequence.send(
-          access.target,
-          {
-            definition: runtimeDefinition,
-            files: browserFiles,
-            readCursor: (signal) => access.readCursor(signal, "upload"),
-          },
-          (progress) => {
-            if (!signal.aborted)
-              setUploadPercent(
-                progress.kind === "upload"
-                  ? Math.floor((100 * progress.received) / progress.total)
-                  : undefined,
-              );
-          },
-          AbortSignal.any([signal, upload.signal]),
-        );
-      } else if (runtimeDefinition) {
-        const startEventSeq = await access.readCursor(signal);
-        signal.throwIfAborted();
-        accepted = await access.invoke(
-          {
-            actionId,
-            target: access.target,
-            params: {
-              definition: runtimeDefinition,
-              startEventSeq,
-              ...(fileBindings.length > 0 && { fileBindings }),
-            },
-            executionMode: "independent",
-          },
-          signal,
-        );
-      } else throw new ContractValidationError();
-      if (!accepted) {
-        if (!signal.aborted) {
-          setRun({ phase: "idle" });
-          setNotice(
-            t(
-              upload.signal.aborted
-                ? "workbench.tools.browserFile.uploadCancelled"
-                : "workbench.tools.browserFile.noReceipt",
-            ),
-          );
-        }
+      // 复查已交接的上传只取原回执。新任务在各自的提交边界前响应目标变化和关闭。
+      const accepted =
+        browserSequence && recoveryPending
+          ? await browserSequence.recover(access.target, signal)
+          : await prepare(signal, async (waiting, handoff) => {
+              function submitting() {
+                waiting.throwIfAborted();
+                handoff();
+                setRun({ phase: "starting", submitted: true });
+              }
+              if (review && credentialAccess) {
+                if (!submitted) {
+                  const startEventSeq = await access.readCursor(waiting);
+                  waiting.throwIfAborted();
+                  submitted = { ...review.intent, startEventSeq };
+                }
+                submitting();
+                return credentialAccess.run(submitted, signal);
+              }
+              if (!runtimeDefinition) throw new ContractValidationError();
+              if (browserSequence && browserFiles.length) {
+                uploadCancellation.current = upload;
+                return browserSequence.send(
+                  access.target,
+                  {
+                    definition: runtimeDefinition,
+                    files: browserFiles,
+                    readCursor: (signal) => access.readCursor(signal, "upload"),
+                  },
+                  (progress) => {
+                    if (waiting.aborted) return;
+                    if (progress.kind === "submitting") submitting();
+                    setUploadPercent(
+                      progress.kind === "upload"
+                        ? Math.floor((100 * progress.received) / progress.total)
+                        : undefined,
+                    );
+                  },
+                  AbortSignal.any([waiting, upload.signal]),
+                );
+              }
+              const startEventSeq = await access.readCursor(waiting);
+              waiting.throwIfAborted();
+              const input: HostInvocation = {
+                actionId,
+                target: access.target,
+                params: {
+                  definition: runtimeDefinition,
+                  startEventSeq,
+                  ...(fileBindings.length > 0 ? { fileBindings } : {}),
+                },
+                executionMode: "independent",
+              };
+              await access.verify(input, waiting);
+              submitting();
+              return access.invoke(input, signal);
+            });
+      signal.throwIfAborted();
+      if (accepted === undefined) {
+        setCredentialReview(undefined);
+        setRun({ phase: "changed" });
         return;
       }
-      signal.throwIfAborted();
+      if (!accepted) {
+        setRun({ phase: "idle" });
+        setNotice(
+          t(
+            upload.signal.aborted
+              ? "workbench.tools.browserFile.uploadCancelled"
+              : "workbench.tools.browserFile.noReceipt",
+          ),
+        );
+        return;
+      }
       if (
         accepted.actionId !== actionId ||
         accepted.executionMode !== "independent" ||
@@ -953,30 +983,33 @@ export function CommandSequenceTool({
       choose();
   }
 
+  const progressText = t(
+    run.phase === "starting" && run.submitted
+      ? "commandSequence.submitting"
+      : recoveryPending
+        ? "commandSequence.checkSubmission"
+        : "calendar.preparing",
+  );
   return (
     <section className="grid gap-4">
-      <p className="min-w-0 wrap-anywhere text-sm">
-        {access
-          ? t("repeatSend.destination", {
-              port: access.port,
-              epoch: access.target.sessionEpoch ?? "",
-            })
-          : t("repeatSend.selectSession")}
-      </p>
+      <ScheduleDestination
+        access={access}
+        restriction={restriction}
+        changed={run.phase === "changed" && !current}
+      />
       {!actionId && (
         <p className="text-sm text-muted-foreground">
           {t("commandSequence.unavailable")}
         </p>
       )}
-      <div className="workbench-form-grid workbench-form-grid-pair">
+      <div className="workbench-form-grid workbench-sequence-form">
         <div className="grid min-w-0 content-start gap-2">
           <label className="text-sm font-medium" htmlFor={id + "-definition"}>
             {t("commandSequence.definition")}
           </label>
           <Textarea
             id={id + "-definition"}
-            className="min-h-48 font-mono text-xs"
-            maxLength={commandSequenceMaxBytes}
+            className="workbench-sequence-source font-mono text-xs"
             spellCheck={false}
             autoComplete="off"
             disabled={busy}
@@ -987,7 +1020,13 @@ export function CommandSequenceTool({
           />
           {error && (
             <div id={id + "-error"} className="text-sm text-destructive">
-              <p>{t("commandSequence.invalid", { path: error.path })}</p>
+              <p>
+                {error instanceof SequenceDefinitionLimitError
+                  ? t("commandSequence.tooLarge", {
+                      limit: commandSequenceMaxBytes / 1024,
+                    })
+                  : t("commandSequence.invalid", { path: error.path })}
+              </p>
               <details className="text-xs">
                 <summary className="cursor-pointer">
                   {t("commandSequence.details")}
@@ -1040,7 +1079,7 @@ export function CommandSequenceTool({
           </div>
         </div>
         <div
-          className="min-w-0 rounded-md border p-3"
+          className="min-w-0 rounded-md border p-2"
           aria-labelledby={id + "-preview"}
         >
           <h3 id={id + "-preview"} className="mb-3 text-sm font-medium">
@@ -1246,7 +1285,7 @@ export function CommandSequenceTool({
           )}
           {plan ? (
             <div
-              className="max-h-72 overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="workbench-sequence-preview overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               tabIndex={0}
               aria-labelledby={id + "-preview"}
             >
@@ -1254,7 +1293,11 @@ export function CommandSequenceTool({
             </div>
           ) : (
             <p className="text-sm text-muted-foreground">
-              {t("commandSequence.previewEmpty")}
+              {t(
+                error
+                  ? "commandSequence.previewInvalid"
+                  : "commandSequence.previewEmpty",
+              )}
             </p>
           )}
         </div>
@@ -1297,7 +1340,10 @@ export function CommandSequenceTool({
             !access ||
             !actionId ||
             (!recoveryPending &&
-              (!credentialsReady || !runtimeDefinition || !filesReady)) ||
+              (!!restriction ||
+                !credentialsReady ||
+                !runtimeDefinition ||
+                !filesReady)) ||
             busy
           }
           onClick={() =>
@@ -1397,7 +1443,7 @@ export function CommandSequenceTool({
             )}
             {busy && (
               <p role="status" className="text-sm">
-                {t("commandSequence.submitting")}
+                {progressText}
               </p>
             )}
             <DialogFooter onKeyDown={guardActionEnter}>
@@ -1424,14 +1470,17 @@ export function CommandSequenceTool({
           {notice}
         </p>
       )}
-      <div role="status" className="grid gap-1 text-sm">
+      <div
+        role={run.phase === "changed" && !current ? undefined : "status"}
+        className="grid gap-1 text-sm"
+      >
         {uploadPercent !== undefined ? (
           <Progress
             value={uploadPercent}
             aria-label={t("workbench.tools.browserFile.upload")}
           />
         ) : (
-          run.phase === "starting" && <p>{t("commandSequence.submitting")}</p>
+          run.phase === "starting" && <p>{progressText}</p>
         )}
         {current && (
           <>

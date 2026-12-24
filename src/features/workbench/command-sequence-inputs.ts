@@ -81,15 +81,18 @@ export function sequenceAssertions(steps: readonly SequencePreviewStep[]) {
   return assertions;
 }
 
+export class SequenceDefinitionLimitError extends CommandSequenceError {
+  constructor() {
+    super("$", "Expected a bounded UTF-8 JSON definition");
+  }
+}
+
 export function inspectSequenceDraft(definition: string): SequenceDraft {
   if (
     definition.length > commandSequenceMaxBytes ||
     new TextEncoder().encode(definition).length > commandSequenceMaxBytes
   ) {
-    throw new CommandSequenceError(
-      "$",
-      "Expected a bounded UTF-8 JSON definition",
-    );
+    throw new SequenceDefinitionLimitError();
   }
   let value: unknown;
   try {

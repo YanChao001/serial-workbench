@@ -59,6 +59,12 @@ cargo test --locked -p serial-workbench-cli --test commands headless_offline_ --
 
 ## 命令序列（IO-10）
 
+**定义与执行预览。** 载入示例，宽窗核对编辑和步骤并排，窄窗核对先编辑后预览。粘贴超过 32 KiB 的文本，构造前 32 KiB 恰好为合法 JSON 的样例。编辑框应保留尾部字符，标明 UTF-8 长度上限并禁用运行。另验字符数在限额内但 UTF-8 字节超限的中文内容。修正后只恢复按钮，不自动运行。
+
+**提交和停止。** 配置待确认或控制结果未知时保留定义并标明原因。延迟授权答复，分别改变会话状态、[收回共享读写权限](./lan.md#多客户端写入仲裁net-11)或按 Esc 进入草稿确认。放行旧答复，核对零提交、可继续编辑，恢复后须重新运行。已接纳任务切为只读后，仍可请求停止。收到 Host 终态再显示已停止。
+
+**文件与凭据。** 用 `pnpm test src/features/workbench/command-sequence-tool.test.tsx src/lib/browser-file-transfer.test.ts` 验证文件交接前中断保留绑定，交接后继续观察，只读时仍可复查原上传回执。凭据确认后延迟游标读取，期间改为只读再恢复，原确认不得发起请求。
+
 **移焦防误发（UX-02）。** 在[命令序列](../../e2e/browser/command-sequence.spec.ts)的 JSON 编辑框按住 Enter 换行，按 Tab 到「运行序列」后继续按住。此时没有任务提交。松开后重新按一次，只按最新游标启动一次。重开任务面板，按住 Enter 移到停止按钮，不能请求取消。重新按一次才请求停止，实际终态以 Host 回执为准。[定时发送](../../e2e/browser/repeat-send.spec.ts)也要在暂停写入时验证同一停止流程。
 
 自动化参考包提供 `swb.reference.automation.sequence`。已授权的调用者传入所选会话、UTF-8 JSON 文档字符串 `definition` 和当前 Raw 游标 `startEventSeq`。用 `stream.cursor` 为同一 Host 会话代次取快照，提交其 `cursor.position + 1`。可用 `pnpm plugin-sdk:fixture` 构建当前参考包，然后按[自动化参考包](./extensions.md#自动化参考包后台应答)安装和授权。发送目录、鉴权和取消使用普通 Host 动作入口。

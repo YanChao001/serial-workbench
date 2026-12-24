@@ -16,6 +16,7 @@ import {
   Suspense,
   useEffect,
   useLayoutEffect,
+  useState,
   useId,
   useRef,
   type ReactNode,
@@ -32,6 +33,7 @@ import { UnsavedWorkScope, useRequestLeave } from "@/providers/unsaved-work";
 import {
   dismissWorkbenchPopup,
   WorkbenchDialogExit,
+  WorkbenchBeforeLeave,
 } from "./workbench-dialog-exit";
 
 const OperationPanel = lazy(async () => ({
@@ -120,7 +122,6 @@ export function WorkbenchDialog({
   closeLabel,
   returnFocus,
   onRequestClose,
-  onBeforeLeave,
   children,
 }: {
   open: boolean;
@@ -130,7 +131,6 @@ export function WorkbenchDialog({
   closeLabel: string;
   returnFocus: RefObject<HTMLElement | null>;
   onRequestClose: () => void;
-  onBeforeLeave?: () => void;
   children: ReactNode | ((requestReplace: () => Promise<boolean>) => ReactNode);
 }) {
   const id = useId();
@@ -139,6 +139,7 @@ export function WorkbenchDialog({
   const shown = retained.current;
   const scope = `${id}:${shown.scopeKey}`;
   const requestLeave = useRequestLeave();
+  const [beforeLeave] = useState(() => new Set<() => void>());
   const content = useRef<HTMLDivElement | null>(null);
   const pending = useRef<AbortController | null>(null);
   const latest = useRef({ scope, open, onRequestClose });
@@ -152,7 +153,7 @@ export function WorkbenchDialog({
   );
   async function negotiate() {
     if (pending.current) return false;
-    onBeforeLeave?.();
+    for (const stop of beforeLeave) stop();
     const controller = new AbortController();
     pending.current = controller;
     try {
@@ -211,14 +212,16 @@ export function WorkbenchDialog({
         </DialogHeader>
         <div className="workbench-dialog-body" tabIndex={0}>
           <UnsavedWorkScope scope={scope}>
-            <WorkbenchDialogExit.Provider value={close}>
-              <Suspense fallback={<ToolLoading />}>
-                <ToolReady key={shown.title} content={content} />
-                {typeof shown.children === "function"
-                  ? shown.children(negotiate)
-                  : shown.children}
-              </Suspense>
-            </WorkbenchDialogExit.Provider>
+            <WorkbenchBeforeLeave.Provider value={beforeLeave}>
+              <WorkbenchDialogExit.Provider value={close}>
+                <Suspense fallback={<ToolLoading />}>
+                  <ToolReady key={shown.title} content={content} />
+                  {typeof shown.children === "function"
+                    ? shown.children(negotiate)
+                    : shown.children}
+                </Suspense>
+              </WorkbenchDialogExit.Provider>
+            </WorkbenchBeforeLeave.Provider>
           </UnsavedWorkScope>
         </div>
       </DialogContent>
