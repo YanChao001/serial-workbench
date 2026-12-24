@@ -216,8 +216,8 @@ export function TitleBar() {
           <CommandMenuItem id="open-docs" />
           <CommandMenuItem id="open-repo" />
           <DropdownMenuSeparator />
-          <CommandMenuItem id="check-updates" />
-          <CommandMenuItem id="copy-diagnostics" />
+          <CommandMenuItem id={native ? "check-updates" : "settings:updates"} />
+          {native && <CommandMenuItem id="copy-diagnostics" />}
           <CommandMenuItem id="about" />
         </>
       ),

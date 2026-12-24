@@ -1907,3 +1907,46 @@ test("narrow startup recovery shows the error in place and focuses the scheduled
     await page.evaluate(() => window.updateNotesFixture.unexpectedCommands),
   ).toEqual([]);
 });
+
+for (const language of ["zh", "en"] as const) {
+  test(`help command separates update navigation and an explicit check (${language})`, async ({
+    page,
+  }, info) => {
+    const t = language === "zh" ? zhCN : en;
+    await seedUpdateFixture(page, {
+      body: null,
+      language,
+      theme: language === "zh" ? "dark" : "light",
+    });
+    await page.goto("./#/settings");
+    const checks = () =>
+      page.evaluate(() => window.updateNotesFixture.checkCalls);
+    await expect(page.getByTestId("check-updates")).toBeVisible();
+    const palette = page.getByRole("dialog", { name: t["commands.title"] });
+    const search = palette.getByRole("combobox");
+    await page.keyboard.press("Control+k");
+    await search.fill(t["updates.check"]);
+    await page.screenshot({
+      path: info.outputPath("update-command-" + language + ".png"),
+    });
+    const opts = palette.getByRole("option");
+    await expect(opts.first()).toHaveAttribute("aria-selected", "true");
+    const matches = await opts.allTextContents();
+    await search.press("Enter");
+    await expect(palette).toBeHidden();
+    expect({ matches, checks: await checks() }).toEqual({
+      matches: [t["updates.title"], t["commands.checkUpdates"]],
+      checks: 0,
+    });
+    await expect(page.locator("#settings-updates-check")).toBeFocused();
+    await page.keyboard.press("Control+k");
+    await search.fill(t["commands.checkUpdates"]);
+    await expect(opts).toHaveCount(1);
+    await search.press("Enter");
+    await expect.poll(checks).toBe(1);
+    await expect(page.locator("#settings-updates")).toBeFocused();
+    expect(
+      await page.evaluate(() => window.updateNotesFixture.installCalls),
+    ).toBe(0);
+  });
+}

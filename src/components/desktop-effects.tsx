@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { ClipboardListIcon, DownloadIcon } from "lucide-react";
+import { ClipboardListIcon, SearchIcon } from "lucide-react";
 import { notifyMessage } from "@/lib/notifications";
 import { useRegisterCommands } from "@/providers/commands";
 import { useLatestTranslator } from "@/hooks/use-latest-translator";
@@ -46,7 +46,8 @@ export function DesktopEffects() {
         id: "check-updates",
         labelKey: "commands.checkUpdates",
         group: "tools",
-        icon: DownloadIcon,
+        icon: SearchIcon,
+        keywordKeys: ["updates.check"],
         available: isTauri,
         run: async () => {
           navigate("/settings?section=updates");
