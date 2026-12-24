@@ -75,6 +75,7 @@ import {
   verifyAutomationSession,
 } from "./sequence-workbench-model";
 import { canWriteSession } from "./session-write";
+import { isScheduledTool } from "./use-schedule-admission";
 import { RepeatSendTool } from "./repeat-send-tool";
 import { CalendarScheduleTool } from "./calendar-schedule-tool";
 import { calendarActionIds } from "./calendar-tool-model";
@@ -833,13 +834,9 @@ export function WorkbenchTools({
   }
 
   if (
-    tool === "repeatSend" ||
-    tool === "calendarSchedule" ||
-    tool === "commandSequence" ||
-    tool === "testSuite" ||
+    isScheduledTool(tool) ||
     tool === "trustedScript" ||
-    tool === "loopback" ||
-    tool === "ruleTrigger"
+    tool === "loopback"
   ) {
     const target = context.target;
     const session = context.session;
@@ -860,11 +857,7 @@ export function WorkbenchTools({
       target.sessionEpoch &&
       !context.isReplay &&
       session?.state === "open" &&
-      (!session.readOnly ||
-        tool === "repeatSend" ||
-        tool === "calendarSchedule" ||
-        tool === "commandSequence" ||
-        tool === "testSuite")
+      (!session.readOnly || isScheduledTool(tool))
         ? {
             target,
             port:
@@ -1113,6 +1106,8 @@ export function WorkbenchTools({
             access && connection && session && hasRule
               ? {
                   ...access,
+                  session,
+                  permission: context.schedulePermission,
                   scope: key,
                   sourceKey: streamSourceKey({
                     hostId: access.target.hostId,

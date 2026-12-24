@@ -8,7 +8,7 @@ export function ScheduleDestination({
   changed,
   changedMessage = "repeatSend.changed",
 }: {
-  access?: ScheduleAccess;
+  access?: Pick<ScheduleAccess, "target" | "port">;
   restriction?: DictKey;
   changed: boolean;
   changedMessage?: DictKey;

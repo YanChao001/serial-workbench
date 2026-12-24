@@ -1,4 +1,11 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   ContractValidationError,
   type ActionSpec,
@@ -44,6 +51,12 @@ import {
 } from "./stream-chart-selection";
 import { MonitorStatus, ThresholdPanel } from "./threshold-panel";
 import type { ThresholdAccess } from "./threshold-task";
+import { ScheduleDestination } from "./schedule-destination";
+import {
+  useScheduleGuard,
+  type ScheduleAccess,
+} from "./use-schedule-admission";
+import { RulePreview } from "./rule-preview";
 import { ChartFieldRule } from "./chart-field-rule";
 import { inspectRuleDefinition, ruleDefinitionLimit } from "./rule-definition";
 
@@ -54,8 +67,8 @@ import {
 } from "./rule-task-observations";
 
 type Access = RuleTaskAccess &
+  ScheduleAccess &
   Pick<HostContextValue, "invoke" | "checkAction"> & {
-    port: string;
     sourceKey: string;
     prepare: (
       definition: string,
@@ -178,7 +191,21 @@ export function RuleTriggerTool({
     };
   }, []);
 
+  const [interrupted, setInterrupted] = useState(false);
+  const abortPreparation = useCallback(() => {
+    const current = request.current;
+    if (current?.phase !== "preparing") return false;
+    request.current = null;
+    current.controller.abort();
+    setStarting(undefined);
+    return true;
+  }, []);
+  const interrupt = useCallback(() => {
+    if (abortPreparation()) setInterrupted(true);
+  }, [abortPreparation]);
+
   function setDefinition(value: string) {
+    setInterrupted(false);
     setDraft(value);
     setBackgroundAlert(false);
   }
@@ -203,10 +230,15 @@ export function RuleTriggerTool({
   const actionId = ruleActionIds.find(
     (id) => (id === sqliteRuleAction) === sqlite && registered(id),
   );
+  const restriction = useScheduleGuard(access, actionId, interrupt);
   const spec =
     effect && catalog.find((entry) => entry.actionId === effect.actionId);
+  const hasDefinition =
+    definition.length > ruleDefinitionLimit || !!definition.trim();
   let definitionError: string | undefined;
-  if (!validated && definition.trim())
+  if (definition.length > ruleDefinitionLimit)
+    definitionError = t("ruleTrigger.tooLong", { limit: ruleDefinitionLimit });
+  else if (!validated && hasDefinition)
     definitionError = t("ruleTrigger.invalid");
   if (effect && actionId) {
     if (reservedRuleActions.has(effect.actionId))
@@ -310,6 +342,7 @@ export function RuleTriggerTool({
   async function arm() {
     if (
       !access ||
+      restriction ||
       !actionId ||
       !observations ||
       !validated ||
@@ -329,6 +362,7 @@ export function RuleTriggerTool({
     admitted.current = undefined;
     stopRequest.current?.controller.abort();
     stopRequest.current = null;
+    setInterrupted(false);
     setStarting("preparing");
     setStopQueued(false);
     setNotice(undefined);
@@ -433,10 +467,7 @@ export function RuleTriggerTool({
 
   function stop() {
     const current = request.current;
-    if (current?.phase === "preparing") {
-      current.controller.abort();
-      request.current = null;
-      setStarting(undefined);
+    if (abortPreparation()) {
       setNotice(t("ruleTrigger.preflightStopped"));
       return;
     }
@@ -497,14 +528,11 @@ export function RuleTriggerTool({
 
   return (
     <section className="grid min-w-0 gap-3">
-      <p className="text-sm font-medium wrap-anywhere">
-        {destination
-          ? t("repeatSend.destination", {
-              port: destination.port,
-              epoch: destination.target.sessionEpoch ?? "",
-            })
-          : t("repeatSend.selectSession")}
-      </p>
+      <ScheduleDestination
+        access={destination}
+        restriction={restriction}
+        changed={interrupted}
+      />
       {monitor &&
         observations &&
         (monitor.actionId || observations.monitors.has(monitor.scope)) && (
@@ -518,7 +546,7 @@ export function RuleTriggerTool({
       {!actionId ? (
         <p className="text-sm">{t("ruleTrigger.unavailable")}</p>
       ) : null}
-      {chart && !definition.trim() && actionId && (
+      {chart && !hasDefinition && actionId && (
         <ChartFieldRule
           key={JSON.stringify([chart.format, chart.definition, chart.fields])}
           chart={chart}
@@ -530,52 +558,35 @@ export function RuleTriggerTool({
           }}
         />
       )}
-      <label className="grid gap-1 text-sm">
-        {t("ruleTrigger.definition")}
-        <Textarea
-          ref={editor}
-          className="min-h-40 min-w-0 font-mono"
-          spellCheck={false}
-          value={definition}
-          maxLength={ruleDefinitionLimit}
-          disabled={busy || saving}
-          aria-invalid={Boolean(definitionError) || undefined}
-          aria-describedby={definitionError ? id + "-invalid" : undefined}
-          onChange={(event) => {
-            setDefinition(event.currentTarget.value);
-            setNotice(undefined);
-          }}
-        />
-      </label>
-      {definitionError && (
-        <p
-          id={id + "-invalid"}
-          className="text-sm text-destructive wrap-anywhere"
-        >
-          {definitionError}
-        </p>
-      )}
-      {validated ? (
-        <p className="text-sm wrap-anywhere">
-          {t("ruleTrigger.plan", {
-            condition: t(`ruleTrigger.${validated.kind}`),
-            effect: t(
-              validated.effect === "notify"
-                ? "ruleTrigger.notify"
-                : validated.effect === "send"
-                  ? "ruleTrigger.send"
-                  : "ruleTrigger.action",
-            ),
-            ms: validated.observationMs,
-          })}
-          {effect && (
-            <>
-              {" "}
-              · <bdi className="font-mono">{effect.actionId}</bdi>
-            </>
+      <div className="workbench-form-grid workbench-sequence-form">
+        <div className="grid min-w-0 content-start gap-1">
+          <label className="grid gap-2 text-sm">
+            {t("ruleTrigger.definition")}
+            <Textarea
+              ref={editor}
+              className="workbench-sequence-source min-w-0 font-mono text-xs"
+              spellCheck={false}
+              value={definition}
+              disabled={busy || saving}
+              aria-invalid={Boolean(definitionError) || undefined}
+              aria-describedby={definitionError ? id + "-invalid" : undefined}
+              onChange={(event) => {
+                setDefinition(event.currentTarget.value);
+                setNotice(undefined);
+              }}
+            />
+          </label>
+          {definitionError && (
+            <p
+              id={id + "-invalid"}
+              className="text-sm text-destructive wrap-anywhere"
+            >
+              {definitionError}
+            </p>
           )}
-        </p>
-      ) : null}
+        </div>
+        <RulePreview rule={validated} invalid={!!definitionError} />
+      </div>
       {offerBackgroundAlert && (
         <div className="grid gap-1 text-sm">
           <div className="flex flex-wrap items-center gap-2">
@@ -605,31 +616,6 @@ export function RuleTriggerTool({
           </p>
         </div>
       )}
-      {validated?.effect === "send" && (
-        <dl className="grid min-w-0 grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
-          {validated.requestHex && (
-            <>
-              <dt>{t("ruleTrigger.requestHex")}</dt>
-              <dd className="min-w-0 font-mono wrap-anywhere">
-                {validated.requestHex}
-              </dd>
-            </>
-          )}
-          <dt>{t("ruleTrigger.responseHex")}</dt>
-          <dd className="min-w-0 font-mono wrap-anywhere">
-            {validated.responseHex}
-          </dd>
-          <dt>{t("ruleTrigger.responseDelay")}</dt>
-          <dd className="tabular-nums">
-            {t("ruleTrigger.delayValue", { ms: validated.responseDelayMs })}
-          </dd>
-        </dl>
-      )}
-      {validated?.kind === "hex" && (
-        <p className="text-xs text-muted-foreground">
-          {t("ruleTrigger.hexBoundary")}
-        </p>
-      )}
       {watched && alternatives.length > 0 ? (
         <Select
           value={watched.operationId}
@@ -644,6 +630,7 @@ export function RuleTriggerTool({
             setUnavailableId(undefined);
             setNotice(undefined);
             admitted.current = undefined;
+            setInterrupted(false);
             setSelected(next);
           }}
         >
@@ -680,7 +667,7 @@ export function RuleTriggerTool({
           size="sm"
           variant="outline"
           onClick={() => setDefinition(example)}
-          disabled={busy || saving || Boolean(definition.trim())}
+          disabled={busy || saving || hasDefinition}
         >
           {t("commandSequence.example")}
         </Button>
@@ -689,7 +676,7 @@ export function RuleTriggerTool({
           size="sm"
           variant="outline"
           onClick={() => setDefinition(responseExample)}
-          disabled={busy || saving || Boolean(definition.trim())}
+          disabled={busy || saving || hasDefinition}
         >
           {t("ruleTrigger.responseExample")}
         </Button>
@@ -699,7 +686,7 @@ export function RuleTriggerTool({
             size="sm"
             variant="outline"
             onClick={() => setDefinition(sqliteExample)}
-            disabled={busy || saving || Boolean(definition.trim())}
+            disabled={busy || saving || hasDefinition}
           >
             {t("ruleTrigger.sqliteExample")}
           </Button>
@@ -719,6 +706,7 @@ export function RuleTriggerTool({
           onClick={() => void arm()}
           disabled={
             !access ||
+            !!restriction ||
             !actionId ||
             !observations ||
             !validated ||

@@ -657,6 +657,174 @@ test("a delayed stop reply cannot block stopping a newer rule", async ({
   expect(await invocations(page)).toHaveLength(2);
 });
 
+test("field rule checks the actual field, comparison and threshold before offering to arm", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, { automation: { action, state: "ready" } });
+  const dialog = await openRule(page);
+  const editor = dialog.getByRole("textbox", {
+    name: en["ruleTrigger.definition"],
+  });
+  const arm = dialog.getByRole("button", { name: "Arm rule", exact: true });
+  const field = {
+    kind: "field",
+    definition: {
+      version: "1",
+      byteLength: 8,
+      fields: [
+        {
+          kind: "integer",
+          id: "counter",
+          byteOffset: 0,
+          width: 8,
+          order: "big",
+        },
+      ],
+    },
+    fieldId: "counter",
+    operator: "gt",
+    expected: "9007199254740993",
+  };
+  const fill = (condition: unknown) =>
+    editor.fill(
+      JSON.stringify({
+        version: 1,
+        startAtBoundary: true,
+        condition,
+        effect: { kind: "notify", message: "Counter high" },
+      }),
+    );
+  for (const condition of [
+    { kind: "field" },
+    { ...field, fieldId: "other" },
+    { ...field, expected: "1e42" },
+    { ...field, operator: "empty" },
+    { ...field, compare: "wrong" },
+  ]) {
+    await fill(condition);
+    await expect(arm).toBeDisabled();
+    await expect(editor).toHaveAccessibleDescription(en["ruleTrigger.invalid"]);
+  }
+  await fill(field);
+  await expect(arm).toBeEnabled();
+  const preview = dialog.locator("dl").filter({ hasText: "counter" });
+  await expect(preview).toContainText("9007199254740993");
+  await expect(preview).toContainText("Counter high");
+  await page.screenshot({ path: info.outputPath("rule-field.png") });
+  expect(await invocations(page)).toHaveLength(0);
+});
+
+test("rule preserves the full paste when only the prefix is valid", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, { automation: { action, state: "ready" } });
+  const dialog = await openRule(page);
+  const editor = dialog.getByRole("textbox", {
+    name: en["ruleTrigger.definition"],
+  });
+  const valid = (await editor.inputValue()).padEnd(32_768);
+  await editor.fill("");
+  await editor.focus();
+  await page.keyboard.insertText(valid + "02");
+  const arm = dialog.getByRole("button", { name: "Arm rule", exact: true });
+  await page.screenshot({ path: info.outputPath("rule-limit.png") });
+  expect((await editor.inputValue()).length).toBe(valid.length + 2);
+  await expect(editor).toHaveValue(valid + "02");
+  await expect(editor).toHaveAccessibleDescription(/32,?768/);
+  await expect(arm).toBeDisabled();
+  await expect(
+    dialog.getByRole("button", { name: "Save JSON", exact: true }),
+  ).toBeDisabled();
+  await editor.fill(valid);
+  await expect(arm).toBeEnabled();
+  expect(await invocations(page)).toHaveLength(0);
+});
+
+test("rule drops a delayed check before asking to discard the draft", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    automation: { action, state: "ready", delayRuleReply: "preflight" },
+  });
+  const dialog = await openRule(page);
+  const editor = dialog.getByRole("textbox", {
+    name: en["ruleTrigger.definition"],
+  });
+  const draft = await editor.inputValue();
+  const arm = dialog.getByRole("button", { name: "Arm rule", exact: true });
+  await arm.click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.automationRuleReplyHeld),
+    )
+    .toBe("preflight");
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("heading", { name: "Save unfinished work" }),
+  ).toBeVisible();
+  await page.evaluate(() =>
+    window.workbenchFixture.releaseAutomationRuleReply(),
+  );
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.automationRuleReplyHeld),
+    )
+    .toBeNull();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(arm).toBeEnabled();
+  await expect(editor).toHaveValue(draft);
+  expect(await invocations(page)).toHaveLength(0);
+  await arm.click();
+  await expect(dialog.getByRole("status")).toContainText(
+    "Rule matched and returned a notification.",
+  );
+  expect(await invocations(page)).toHaveLength(1);
+});
+
+test("rule blocks pending configuration and still stops an admitted auto-reply in read-only", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, {
+    watchSessionChanges: true,
+    automation: { action, state: "held" },
+  });
+  const dialog = await openRule(page);
+  const editor = dialog.getByRole("textbox", {
+    name: en["ruleTrigger.definition"],
+  });
+  await editor.fill("");
+  await dialog
+    .getByRole("button", { name: en["ruleTrigger.responseExample"] })
+    .click();
+  const draft = await editor.inputValue();
+  const arm = dialog.getByRole("button", { name: "Arm rule", exact: true });
+  await publishSessionChange(page, 2, { txGate: "configuration_pending" });
+  await page.screenshot({ path: info.outputPath("rule-restricted.png") });
+  await expect(arm).toBeDisabled();
+  await expect(
+    dialog.getByText("Connection parameters need confirmation"),
+  ).toBeVisible();
+  await publishSessionChange(page, 3);
+  await arm.click();
+  const status = dialog.getByRole("status");
+  await expect(status).toContainText(en["ruleTrigger.armed"]);
+  await page.evaluate(() => window.workbenchFixture.emitRuleOperation(true));
+  await expect(status).toContainText(en["ruleTrigger.matched"]);
+  await publishSessionChange(page, 4, { readOnly: true });
+  await expect(dialog.getByText("Read only", { exact: true })).toBeVisible();
+  const stop = dialog.getByRole("button", { name: "Stop rule", exact: true });
+  await stop.click();
+  await waitForAutomationCancellation(page, "fixture-rule");
+  await expect(status).toContainText("Waiting for Host to stop");
+  await page.evaluate(() =>
+    window.workbenchFixture.finishAutomationCancellation(),
+  );
+  await expect(status).toContainText("Host confirmed that the task stopped.");
+  await expect(arm).toBeDisabled();
+  await expect(editor).toHaveValue(draft);
+  expect(await invocations(page)).toHaveLength(1);
+});
+
 test("stopping while the rule permission check is held prevents dispatch", async ({
   page,
 }) => {
@@ -695,6 +863,7 @@ test("a stop during admission waits for and cancels only the returned operation"
   page,
 }) => {
   await seedWorkbenchFixture(page, {
+    watchSessionChanges: true,
     automation: { action, state: "held", delayRuleReply: "admission" },
   });
   const dialog = await openRule(page);
@@ -705,6 +874,8 @@ test("a stop during admission waits for and cancels only the returned operation"
       page.evaluate(() => window.workbenchFixture.automationRuleReplyHeld),
     )
     .toBe("admission");
+  await publishSessionChange(page, 2, { readOnly: true });
+  await expect(dialog.getByText("Read only", { exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: "Stop rule", exact: true }).click();
   await expect(status).toContainText(
     "Stop requested. Waiting for the Host operation receipt",
@@ -1698,6 +1869,65 @@ test("closing the panel during cancellation authorization preserves the explicit
   );
 });
 
+test("long auto-reply bytes scroll by keyboard before the action buttons on a short screen", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 390, height: 410 });
+  await seedWorkbenchFixture(page, { automation: { action, state: "held" } });
+  const dialog = await openRule(page);
+  const editor = dialog.getByRole("textbox", {
+    name: en["ruleTrigger.definition"],
+  });
+  const request = Array(256).fill("41").join(" ");
+  const response = Buffer.alloc(256, 0x5a);
+  await editor.fill(
+    JSON.stringify({
+      version: 1,
+      startAtBoundary: true,
+      condition: { kind: "hex", hex: request },
+      effect: {
+        kind: "send",
+        bytesBase64: response.toString("base64"),
+        responseDelayMs: 10000,
+      },
+    }),
+  );
+  const preview = dialog
+    .locator("dl")
+    .filter({ hasText: en["ruleTrigger.responseDelay"] });
+  await expect(preview).toContainText(request);
+  await expect(preview).toContainText(Array(256).fill("5A").join(" "));
+  await expect(preview).toContainText("10000 ms");
+  await editor.press("Tab");
+  await expect(preview).toBeFocused();
+  expect(
+    await preview.evaluate(
+      (el) =>
+        el.scrollHeight > el.clientHeight &&
+        el.scrollWidth <= el.clientWidth + 1,
+    ),
+  ).toBe(true);
+  await page.keyboard.press("End");
+  await expect
+    .poll(() =>
+      preview.evaluate(
+        (el) => el.scrollHeight - el.scrollTop - el.clientHeight,
+      ),
+    )
+    .toBeLessThan(2);
+  await page.keyboard.press("Tab");
+  await expect(dialog.getByRole("button", { name: "Save JSON" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  const arm = dialog.getByRole("button", {
+    name: en["ruleTrigger.arm"],
+    exact: true,
+  });
+  await expect(arm).toBeFocused();
+  await expect(arm).toBeInViewport({ ratio: 0.95 });
+  await page.screenshot({ path: info.outputPath("rule-long-keyboard.png") });
+  expect(await invocations(page)).toHaveLength(0);
+});
+
 test("auto-reply preview exposes the exact request, response, and delay before arming", async ({
   page,
 }, info) => {
@@ -1730,6 +1960,15 @@ test("auto-reply preview exposes the exact request, response, and delay before a
   expect(await invocations(page)).toHaveLength(0);
 
   await page.setViewportSize({ width: 1240, height: 760 });
+  const assertPreviewPosition = async (narrow: boolean) => {
+    const input = await editor.boundingBox();
+    const plan = await preview.boundingBox();
+    if (!input || !plan)
+      throw new Error("Expected rule editor and byte preview");
+    if (narrow) expect(plan.y).toBeGreaterThan(input.y + input.height);
+    else expect(plan.x).toBeGreaterThan(input.x + input.width);
+  };
+  await assertPreviewPosition(false);
   await preview.scrollIntoViewIfNeeded();
   await dialog.screenshot({ path: info.outputPath("auto-response-wide.png") });
   await page.setViewportSize({ width: 420, height: 460 });
@@ -1745,6 +1984,7 @@ test("auto-reply preview exposes the exact request, response, and delay before a
     original.replace('"responseDelayMs": 250', '"responseDelayMs": 450'),
   );
   await expect(preview).toContainText("450 ms");
+  await assertPreviewPosition(true);
   await preview.scrollIntoViewIfNeeded();
   expect(
     await dialog.evaluate(
