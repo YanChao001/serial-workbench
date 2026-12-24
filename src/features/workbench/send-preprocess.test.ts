@@ -1,5 +1,8 @@
 import { expect, it, vi } from "vitest";
-import { runSendPreprocess } from "./send-preprocess";
+import {
+  runSendPreprocess,
+  SEND_PREPROCESS_DEFINITION_LIMIT,
+} from "./send-preprocess";
 
 it("transcodes the source before wrapping the exact bytes as JSON", async () => {
   const input = Uint8Array.of(0x41, 0xc3, 0xa9);
@@ -50,6 +53,25 @@ const extensionStep = {
   output: "output",
 };
 
+it("rejects even legal trailing whitespace over the input limit before a query", async () => {
+  const query = vi.fn().mockResolvedValue({ output: "QQ==" });
+  const source = JSON.stringify([extensionStep]).padEnd(
+    SEND_PREPROCESS_DEFINITION_LIMIT,
+  );
+  const run = (definition: string) =>
+    runSendPreprocess(
+      Uint8Array.of(65),
+      definition,
+      new AbortController().signal,
+      query,
+    );
+  await expect(run(source + " ")).rejects.toMatchObject({
+    reason: "definition",
+  });
+  expect(query).not.toHaveBeenCalled();
+  await expect(run(source)).resolves.toEqual(Uint8Array.of(65));
+  expect(query).toHaveBeenCalledOnce();
+});
 it("rejects invalid UTF-8 rather than wrapping replacement characters", async () => {
   await expect(
     runSendPreprocess(

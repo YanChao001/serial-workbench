@@ -4,6 +4,7 @@ import { formatHex } from "@serial-workbench/host-client";
 import type { TextSendPreview } from "@/lib/text-encoding";
 import { Button } from "@/components/ui/button";
 import { OptionsSelect } from "@/components/options-select";
+import { pasteSeparatedLines } from "./single-line-paste";
 import { Input } from "@/components/ui/input";
 import {
   Popover,
@@ -13,6 +14,7 @@ import {
 import type { WorkbenchLabels } from "./labels";
 import {
   CHECKSUM_ALGORITHMS,
+  checksumRange,
   type ChecksumOrder,
   type SendChecksum,
 } from "./send-checksum";
@@ -80,7 +82,7 @@ export function SendChecksumSettings({
   preview,
   onOpenChange,
   checksumHex,
-  invalid,
+  sourceLength,
   labels,
   onChange,
 }: {
@@ -89,12 +91,22 @@ export function SendChecksumSettings({
   preview?: TextSendPreview;
   onOpenChange: (open: boolean) => void;
   checksumHex?: string;
-  invalid: boolean;
+  sourceLength?: number;
   labels: WorkbenchLabels;
   onChange: (value: SendChecksum) => void;
 }) {
   const hintId = useId();
   const active = value.algorithm !== "none";
+  const range =
+    sourceLength === undefined ? undefined : checksumRange(value, sourceLength);
+  const invalid = range?.invalidStart || range?.invalidEnd;
+  const hint = !invalid
+    ? labels.checksumRangeHint
+    : range.syntax
+      ? labels.checksumOffsetSyntax
+      : sourceLength === 0
+        ? labels.checksumInvalidRange
+        : labels.checksumRangeBounds.replace("{end}", String(sourceLength));
   return (
     <Popover onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
@@ -159,9 +171,13 @@ export function SendChecksumSettings({
                   inputMode="numeric"
                   value={value.start}
                   placeholder="0"
-                  maxLength={16}
+                  onPaste={(event) =>
+                    pasteSeparatedLines(event, (start) =>
+                      onChange({ ...value, start }),
+                    )
+                  }
                   aria-describedby={hintId}
-                  aria-invalid={invalid}
+                  aria-invalid={range?.invalidStart}
                   onChange={(event) =>
                     onChange({ ...value, start: event.target.value })
                   }
@@ -172,9 +188,13 @@ export function SendChecksumSettings({
                 <Input
                   inputMode="numeric"
                   value={value.end}
-                  maxLength={16}
+                  onPaste={(event) =>
+                    pasteSeparatedLines(event, (end) =>
+                      onChange({ ...value, end }),
+                    )
+                  }
                   aria-describedby={hintId}
-                  aria-invalid={invalid}
+                  aria-invalid={range?.invalidEnd}
                   onChange={(event) =>
                     onChange({ ...value, end: event.target.value })
                   }
@@ -195,10 +215,16 @@ export function SendChecksumSettings({
                   {labels.checksumIncludeEnding}
                 </label>
               </div>
-              <p className="text-xs text-muted-foreground" id={hintId}>
-                {invalid
-                  ? labels.checksumInvalidRange
-                  : labels.checksumRangeHint}
+              <p
+                className={
+                  invalid
+                    ? "text-sm text-destructive"
+                    : "text-xs text-muted-foreground"
+                }
+                id={hintId}
+                role={invalid ? "status" : undefined}
+              >
+                {hint}
               </p>
               {checksumHex && (
                 <div className="workbench-form-row">

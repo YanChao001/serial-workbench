@@ -43,7 +43,7 @@ import type {
   CommandBodyFileAccess,
   CommandLibraryAccess,
 } from "@/providers/host-context";
-import { pasteHexLines } from "./single-line-hex";
+import { pasteSeparatedLines } from "./single-line-paste";
 import { WorkbenchListFilter } from "./workbench-list-filter";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import { CommandBodyFile } from "./command-body-file";
@@ -1471,7 +1471,7 @@ function CommandFields({
             ref={customEndingField}
             aria-invalid={invalidEnding}
             value={endingInput ?? formatHex(base64ToBytes(custom.bytesBase64))}
-            onPaste={(event) => pasteHexLines(event, changeEnding)}
+            onPaste={(event) => pasteSeparatedLines(event, changeEnding)}
             onChange={(event) =>
               changeEnding(event.target.value, typingEdit(event))
             }

@@ -32,7 +32,27 @@ export const DEFAULT_SEND_CHECKSUM: SendChecksum = {
 
 function byteOffset(input: string, fallback: number): number {
   if (input === "") return fallback;
-  return /^\d+$/.test(input) ? Number(input) : Number.NaN;
+  return input.length <= 16 && /^\d+$/.test(input) ? Number(input) : Number.NaN;
+}
+
+/** 留空使用对应边界。起止颠倒时同时标出两项，单个偏移越界时只标出该项。 */
+export function checksumRange(
+  settings: Pick<SendChecksum, "start" | "end">,
+  length: number,
+) {
+  const start = byteOffset(settings.start, 0);
+  const end = byteOffset(settings.end, length);
+  const syntax = Number.isNaN(start) || Number.isNaN(end);
+  const invalidStart = !Number.isSafeInteger(start) || start >= length;
+  const invalidEnd = !Number.isSafeInteger(end) || end === 0 || end > length;
+  const reversed = !invalidStart && !invalidEnd && start >= end;
+  return {
+    start,
+    end,
+    syntax,
+    invalidStart: invalidStart || reversed,
+    invalidEnd: invalidEnd || reversed,
+  };
 }
 
 /** 校验选段来自已编码字节，结果附加在完整草稿和行尾之后。 */
@@ -42,15 +62,11 @@ export function appendSendChecksum(
   settings: SendChecksum & { algorithm: ChecksumAlgorithm },
 ): { bytes: Uint8Array; checksum: Uint8Array } | null {
   const sourceLength = settings.includeEnding ? bytes.length : bodyLength;
-  const start = byteOffset(settings.start, 0);
-  const end = byteOffset(settings.end, sourceLength);
-  if (
-    !Number.isSafeInteger(start) ||
-    !Number.isSafeInteger(end) ||
-    start >= end ||
-    end > sourceLength
-  )
-    return null;
+  const { start, end, invalidStart, invalidEnd } = checksumRange(
+    settings,
+    sourceLength,
+  );
+  if (invalidStart || invalidEnd) return null;
 
   const checksum = checksumBytes(
     bytes.subarray(start, end),

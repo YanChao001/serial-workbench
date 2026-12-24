@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from "react";
-import { pasteHexLines } from "./single-line-hex";
+import { pasteSeparatedLines } from "./single-line-paste";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/providers/i18n";
 import { repeatSendFrameBytes } from "../../../packages/plugin-sdk/examples/reference-automation/repeat-send-settings";
@@ -55,7 +55,7 @@ export function AutomationHexInput({
           value={value}
           disabled={disabled}
           onChange={(event) => onChange(event.currentTarget.value)}
-          onPaste={(event) => pasteHexLines(event, onChange)}
+          onPaste={(event) => pasteSeparatedLines(event, onChange)}
         />
         {children}
       </div>

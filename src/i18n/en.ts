@@ -893,7 +893,10 @@ export const en = {
   "workbench.sendChecksum": "Send checksum",
   "workbench.preprocessTitle": "Send preprocessing",
   "workbench.preprocessEnabled": "Enable preprocessing",
+  "workbench.preprocessRestoreDefinition": "Restore previous definition",
   "workbench.preprocessExample": "Load JSON example",
+  "workbench.preprocessDefinitionLimit":
+    "Use at most {max} UTF-16 code units, including spaces and line breaks.",
   "workbench.preprocessDefinition": "Step definition",
   "workbench.preprocessPreview": "Generate preview",
   "workbench.preprocessRunning": "Generating the send preview…",
@@ -917,6 +920,10 @@ export const en = {
   "workbench.checksumStart": "Start byte (inclusive)",
   "workbench.checksumEnd": "End byte (exclusive)",
   "workbench.checksumIncludeEnding": "Include line ending in calculation",
+  "workbench.checksumRangeBounds":
+    "Start must be less than end. Maximum end is {end}.",
+  "workbench.checksumOffsetSyntax":
+    "Use up to 16 decimal digits per offset or leave it blank.",
   "workbench.checksumRangeHint":
     "Offsets start at 0. Leave both blank for the entire range. The checksum is appended after the line ending.",
   "workbench.checksumInvalidRange":

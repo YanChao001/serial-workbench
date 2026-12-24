@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import {
   appendSendChecksum,
+  checksumRange,
   DEFAULT_SEND_CHECKSUM,
   type ChecksumAlgorithm,
 } from "./send-checksum";
@@ -58,6 +59,29 @@ it.each([
   ).toBeNull();
 });
 
+it.each([
+  ["0".repeat(17), "", true, false],
+  ["", "2".padStart(17, "0"), false, true],
+  ["2", "", true, false],
+  ["", "3", false, true],
+  ["1", "1", true, true],
+  ["0".repeat(16), "2".padStart(16, "0"), false, false],
+] as const)(
+  "marks only the invalid offsets %s through %s",
+  (start, end, invalidStart, invalidEnd) => {
+    expect(checksumRange({ start, end }, 2)).toMatchObject({
+      invalidStart,
+      invalidEnd,
+    });
+    const frame = appendSendChecksum(Uint8Array.of(0x41, 0x42), 2, {
+      ...DEFAULT_SEND_CHECKSUM,
+      algorithm: "sum",
+      start,
+      end,
+    });
+    expect(frame === null).toBe(invalidStart || invalidEnd);
+  },
+);
 it("extends the selectable range to the ending without appending it again", () => {
   const payload = Uint8Array.of(0x41, 0x42, 0x0d, 0x0a);
   const options = {

@@ -27,7 +27,9 @@ export type WorkbenchLabels = {
     title: string;
     enabled: string;
     example: string;
+    restoreDefinition: string;
     definition: string;
+    definitionLimit: (max: number) => string;
     preview: string;
     running: string;
     pending: string;
@@ -246,6 +248,8 @@ export type WorkbenchLabels = {
   | "checksumEnd"
   | "checksumIncludeEnding"
   | "checksumRangeHint"
+  | "checksumRangeBounds"
+  | "checksumOffsetSyntax"
   | "checksumInvalidRange"
   | "checksumBytes"
   | "none"

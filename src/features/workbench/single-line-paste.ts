@@ -1,7 +1,7 @@
 import type { ClipboardEvent } from "react";
 
-// Single-line inputs strip newlines and can join two incomplete bytes.
-export function pasteHexLines(
+// A single-line input strips newlines, silently joining digits from different lines.
+export function pasteSeparatedLines(
   event: ClipboardEvent<HTMLInputElement>,
   change: (value: string) => void,
 ) {

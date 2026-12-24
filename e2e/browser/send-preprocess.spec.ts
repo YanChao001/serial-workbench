@@ -6,6 +6,7 @@ import type { NodeQueryHandler } from "../../packages/plugin-sdk/src/node";
 import { register } from "../../packages/plugin-sdk/examples/reference-send-preprocess/main";
 import manifest from "../../packages/plugin-sdk/examples/reference-send-preprocess/manifest.json" with { type: "json" };
 import { validateNodePackageManifest } from "../../packages/contracts/src/generated/validators.mjs";
+import { repeatEnterAfterTab } from "./keyboard";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
 for (const [width, language] of [
@@ -100,6 +101,28 @@ for (const [width, language] of [
       bounds.y + bounds.height,
     );
     await dialog.screenshot({ path: info.outputPath("send-preprocess.png") });
+    const original = await definition.inputValue();
+    await definition.fill(original.padEnd(16384) + "!");
+    await expect(definition).toHaveAccessibleDescription(/16384/);
+    await expect(dialog.getByRole("region", { name: text.final })).toHaveCount(
+      0,
+    );
+    await expect(generate).toBeDisabled();
+    await expect(send).toBeDisabled();
+    await dialog.screenshot({
+      path: info.outputPath("definition-limit-" + language + ".png"),
+    });
+    await definition.fill(original);
+    await expect(generate).toBeEnabled();
+    await expect(send).toBeDisabled();
+    await expect(dialog.getByRole("region", { name: text.final })).toHaveCount(
+      0,
+    );
+    await generate.click();
+    await expect(
+      dialog.getByRole("region", { name: text.final }),
+    ).toContainText("0D 0A D6");
+    expect(await sent()).toEqual([]);
     await page.keyboard.press("Escape");
     await expect(trigger).toBeFocused();
 
@@ -192,7 +215,15 @@ test("send preprocessing uses the current session query and sends only its previ
   await expect(send).toBeDisabled();
   expect(await requests()).toEqual({ queries: [], sent: [] });
 
-  await definition.fill(step(actionId));
+  const exact = step(actionId).padEnd(16384);
+  await definition.selectText();
+  await page.keyboard.insertText(exact + "X");
+  await expect(generate).toBeDisabled({ timeout: 1600 });
+  expect((await definition.inputValue()).length).toBe(16385);
+  await expect(definition).toHaveAccessibleDescription(/16384/);
+  await expect(send).toBeDisabled();
+  expect(await requests()).toEqual({ queries: [], sent: [] });
+  await definition.fill(exact);
   await generate.click();
   await expect(
     dialog.getByRole("region", { name: "Final HEX · 2 bytes" }),
@@ -228,6 +259,57 @@ test("send preprocessing uses the current session query and sends only its previ
     .poll(async () => (await requests()).sent)
     .toEqual(["QgA=", "QgA="]);
   expect((await requests()).queries).toHaveLength(1);
+});
+
+test("held Enter cannot replace the step definition or generate a preview", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { language: "en", sidebarCollapsed: true });
+  await page.goto("./#/");
+  await page.getByRole("button", { name: "Open Virtual serial" }).click();
+  const sender = page.getByRole("region", { name: "Send", exact: true });
+  const send = sender.getByRole("button", { name: "Send", exact: true });
+  const trigger = sender.getByRole("button", { name: "Send preprocessing" });
+  await sender.locator("textarea.workbench-draft").fill("A");
+  await trigger.click();
+  const dialog = page.getByRole("dialog", { name: "Send preprocessing" });
+  const field = dialog.getByRole("textbox", { name: "Step definition" });
+  const example = dialog.getByRole("button", { name: "Load JSON example" });
+  const generate = dialog.getByRole("button", { name: "Generate preview" });
+  await dialog.getByRole("switch", { name: "Enable preprocessing" }).click();
+  const original = '[{"kind":"json","field":"x","format":"text"}]';
+  await field.fill(original);
+  await page.keyboard.down("Enter");
+  try {
+    await page.keyboard.press("Shift+Tab");
+    await expect(example).toBeFocused();
+    await page.keyboard.down("Enter");
+  } finally {
+    await page.keyboard.up("Enter");
+  }
+  await expect(field).toHaveValue(original + "\n", { timeout: 1800 });
+  await repeatEnterAfterTab(page, field, generate);
+  await expect(field).toHaveValue(original + "\n\n");
+  await expect(send).toBeDisabled();
+  await expect(dialog.getByRole("region")).toHaveCount(0);
+  await example.click();
+  const restore = dialog.getByRole("button", {
+    name: "Restore previous definition",
+  });
+  await expect(restore).toBeFocused();
+  await expect(field).not.toHaveValue(original + "\n\n");
+  await page.keyboard.press("Escape");
+  await trigger.click();
+  await restore.click();
+  await expect(field).toHaveValue(original + "\n\n");
+  await expect(send).toBeDisabled();
+  await generate.click();
+  await expect(dialog.getByRole("region")).toContainText(
+    "7B 22 78 22 3A 22 41 22 7D",
+  );
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
 });
 
 test("the two market queries compose one preview and an encryption failure sends nothing", async ({
