@@ -612,6 +612,7 @@ export default function Overview({
       draftCommentRange: t("workbench.draftCommentRange"),
       mixedSendSyntax: t("workbench.mixedSendSyntax"),
       mixedSendPreview: t("workbench.mixedSendPreview"),
+      mixedSendSourceLimit: t("workbench.mixedSendSourceLimit"),
       mixedSendInvalidAt: t("workbench.mixedSendInvalidAt"),
       mixedSendUseHex: t("workbench.mixedSendUseHex"),
       mixedSendDraftChanged: t("workbench.mixedSendDraftChanged"),

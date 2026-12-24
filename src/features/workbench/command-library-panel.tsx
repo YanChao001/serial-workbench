@@ -43,9 +43,16 @@ import type {
   CommandBodyFileAccess,
   CommandLibraryAccess,
 } from "@/providers/host-context";
+import { pasteHexLines } from "./single-line-hex";
 import { WorkbenchListFilter } from "./workbench-list-filter";
 import { useUnsavedWork } from "@/providers/unsaved-work";
-import { CommandBodyFile, COMMAND_BODY_MAX_BYTES } from "./command-body-file";
+import { CommandBodyFile } from "./command-body-file";
+import {
+  commandFieldErrors,
+  commandNameMaxBytes,
+  commandNoteMaxBytes,
+  COMMAND_BODY_MAX_BYTES,
+} from "./command-library-validation";
 import { CLIENT_DRAFT_MAX_BYTES } from "@/lib/client-settings";
 import {
   expandCommandTemplate,
@@ -461,7 +468,7 @@ export default function CommandLibraryPanel({
   }
 
   function saveEditor(additional?: AbortSignal) {
-    if (!editor || invalidEnding) return Promise.resolve(false);
+    if (!editor || !readyToSave) return Promise.resolve(false);
     if (!additional) returnToEntry(editor, true);
     return commit(
       editor.kind === "group"
@@ -499,6 +506,23 @@ export default function CommandLibraryPanel({
 
   const invalidEnding =
     endingInput !== undefined && customEndingBytes(endingInput) === undefined;
+  const errors = useMemo(
+    () => (editor ? commandFieldErrors(editor.value) : undefined),
+    [editor],
+  );
+  const readyToSave =
+    dirty &&
+    !!errors &&
+    !errors.name &&
+    !errors.note &&
+    !errors.body &&
+    !invalidEnding;
+  const nameError =
+    errors?.name === "limit"
+      ? t("commandLibrary.byteLimit", { max: commandNameMaxBytes })
+      : errors?.name === "invalid" && (dirty || !editor?.isNew)
+        ? t("commandLibrary.invalidName")
+        : undefined;
   const [deletePending, setDeletePending] = useState(false);
   function beginEdit(next: Editor) {
     if (next.isNew || next.kind === "group") restoreFocus("editor");
@@ -562,7 +586,7 @@ export default function CommandLibraryPanel({
     label: t("commandLibrary.title"),
     dirty,
     save:
-      writable && !invalidEnding
+      writable && readyToSave
         ? async (signal) => {
             if (!(await saveEditor(signal)))
               throw new Error(t("commandLibrary.unsaved"));
@@ -581,12 +605,6 @@ export default function CommandLibraryPanel({
       )
     : commands?.items;
   const canBrowse = !editor && revision !== undefined;
-  const readyToSave =
-    editor &&
-    (editor.kind === "group"
-      ? editor.value.name.trim()
-      : editor.value.summary.name.trim()) &&
-    !invalidEnding;
   function startDrag(event: React.DragEvent, command: CommandSummary) {
     dragging.current = command;
     event.dataTransfer.effectAllowed = "move";
@@ -963,7 +981,8 @@ export default function CommandLibraryPanel({
               <Input
                 data-library-focus={writable ? "editor" : undefined}
                 required
-                maxLength={192}
+                aria-invalid={!!nameError}
+                aria-describedby={nameError ? id + "-name-error" : undefined}
                 value={
                   editor.kind === "group"
                     ? editor.value.name
@@ -998,6 +1017,15 @@ export default function CommandLibraryPanel({
                 }
               />
             </label>
+            {nameError && (
+              <p
+                id={id + "-name-error"}
+                role="status"
+                className="text-sm text-destructive"
+              >
+                {nameError}
+              </p>
+            )}
             {editor.kind === "command" && (
               <CommandFields
                 key={editor.value.summary.id}
@@ -1008,6 +1036,8 @@ export default function CommandLibraryPanel({
                 endingChoice={endingChoice}
                 customEndingField={customEndingField}
                 endingInput={endingInput}
+                noteTooLong={!!errors?.note}
+                bodyTooLong={!!errors?.body}
                 invalidEnding={invalidEnding}
                 onChange={(value, endingInput, typing) =>
                   changeEditor(
@@ -1144,6 +1174,7 @@ function CommandTemplateApplication({
   onUse: (command: CommandDraft) => void;
 }) {
   const { t } = useI18n();
+  const limitId = useId();
   const template = useMemo(
     () => parseCommandTemplate(command.body),
     [command.body],
@@ -1168,10 +1199,22 @@ function CommandTemplateApplication({
             <span className="wrap-anywhere">
               {t("commandLibrary.variable", { name })}
             </span>
-            <Input
+            <Textarea
+              rows={1}
+              className="min-h-0 font-mono"
+              spellCheck={false}
+              onKeyDown={(event) => {
+                if (
+                  event.key === "Enter" &&
+                  !event.nativeEvent.isComposing &&
+                  event.nativeEvent.keyCode !== 229
+                )
+                  event.preventDefault();
+              }}
               disabled={disabled}
               value={values.get(name) ?? ""}
-              maxLength={CLIENT_DRAFT_MAX_BYTES}
+              aria-invalid={expanded.kind === "limit"}
+              aria-describedby={expanded.kind === "limit" ? limitId : undefined}
               onChange={(event) => changeValue(name, event.target.value)}
             />
           </label>
@@ -1188,8 +1231,8 @@ function CommandTemplateApplication({
         </div>
       ))}
       {expanded.kind === "limit" && (
-        <p role="alert" className="text-sm text-destructive">
-          {t("commandLibrary.expandedLimit")}
+        <p role="status" id={limitId} className="text-sm text-destructive">
+          {t("commandLibrary.expandedLimit", { max: CLIENT_DRAFT_MAX_BYTES })}
         </p>
       )}
       {expanded.kind === "ready" &&
@@ -1241,6 +1284,8 @@ function CommandFields({
   customEndingField,
   endingInput,
   invalidEnding,
+  noteTooLong,
+  bodyTooLong,
   onChange,
 }: {
   command: CommandDraft;
@@ -1251,6 +1296,8 @@ function CommandFields({
   customEndingField: Ref<HTMLInputElement>;
   endingInput?: string;
   invalidEnding: boolean;
+  noteTooLong: boolean;
+  bodyTooLong: boolean;
   onChange: (
     command: CommandDraft,
     endingInput?: string,
@@ -1263,6 +1310,19 @@ function CommandFields({
   const bodyField = useRef<HTMLTextAreaElement>(null);
   const custom =
     command.lineEnding?.kind === "custom" ? command.lineEnding : undefined;
+  function changeEnding(value: string, typing?: TypingEdit) {
+    const bytes = customEndingBytes(value);
+    onChange(
+      bytes
+        ? {
+            ...command,
+            lineEnding: { kind: "custom", bytesBase64: bytesToBase64(bytes) },
+          }
+        : command,
+      value,
+      typing,
+    );
+  }
   const endingKinds = [
     "inherit",
     "none",
@@ -1276,7 +1336,8 @@ function CommandFields({
       <label className="grid gap-1 text-sm">
         {t("commandLibrary.note")}
         <Input
-          maxLength={1024}
+          aria-invalid={noteTooLong}
+          aria-describedby={noteTooLong ? id + "-note-error" : undefined}
           value={command.summary.note}
           onChange={(event) =>
             onChange(
@@ -1290,6 +1351,15 @@ function CommandFields({
           }
         />
       </label>
+      {noteTooLong && (
+        <p
+          id={id + "-note-error"}
+          role="status"
+          className="text-sm text-destructive"
+        >
+          {t("commandLibrary.byteLimit", { max: commandNoteMaxBytes })}
+        </p>
+      )}
       <div ref={bodyZone} className="grid gap-1 text-sm">
         {bodyFiles ? (
           <CommandBodyFile
@@ -1312,7 +1382,7 @@ function CommandFields({
           ref={bodyField}
           aria-describedby={id + "-template"}
           rows={5}
-          maxLength={COMMAND_BODY_MAX_BYTES}
+          aria-invalid={bodyTooLong}
           value={command.body}
           spellCheck={false}
           className="font-mono"
@@ -1325,7 +1395,13 @@ function CommandFields({
           }
         />
         <span id={id + "-template"} className="text-xs text-muted-foreground">
-          {t("commandLibrary.templateSyntax")}
+          {bodyTooLong ? (
+            <span role="status" className="text-destructive">
+              {t("commandLibrary.byteLimit", { max: COMMAND_BODY_MAX_BYTES })}
+            </span>
+          ) : (
+            t("commandLibrary.templateSyntax")
+          )}
         </span>
       </div>
       <div className="workbench-form-grid workbench-command-format-fields">
@@ -1395,23 +1471,10 @@ function CommandFields({
             ref={customEndingField}
             aria-invalid={invalidEnding}
             value={endingInput ?? formatHex(base64ToBytes(custom.bytesBase64))}
-            onChange={(event) => {
-              const value = event.target.value;
-              const bytes = customEndingBytes(value);
-              onChange(
-                bytes
-                  ? {
-                      ...command,
-                      lineEnding: {
-                        kind: "custom",
-                        bytesBase64: bytesToBase64(bytes),
-                      },
-                    }
-                  : command,
-                value,
-                typingEdit(event),
-              );
-            }}
+            onPaste={(event) => pasteHexLines(event, changeEnding)}
+            onChange={(event) =>
+              changeEnding(event.target.value, typingEdit(event))
+            }
           />
           {invalidEnding && (
             <span

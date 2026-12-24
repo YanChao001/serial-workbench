@@ -807,6 +807,8 @@ export const zhCN = {
   "workbench.mixedSendSyntax":
     '可混写两位 HEX、按发送编码转换的双引号文本和字节转义。/* 和 */ 之间的内容为注释。示例：41 42 "AB" \\r\\n。',
   "workbench.mixedSendPreview": "追加行尾和校验前的正文字节",
+  "workbench.mixedSendSourceLimit":
+    "混合输入最多 {max} 个 UTF-16 代码单元。定位超出部分",
   "workbench.mixedSendInvalidAt": "混合输入在第 {position} 个字符处无效",
   "workbench.mixedSendUseHex": "用作 HEX 草稿",
   "workbench.mixedSendDraftChanged":
@@ -5043,7 +5045,10 @@ export const zhCN = {
   "commandLibrary.variable": "变量 {name}",
   "commandLibrary.emptyVariable": "将变量 {name} 设为空值",
   "commandLibrary.emptyValue": "使用空值",
-  "commandLibrary.expandedLimit": "展开后的命令超过发送草稿的大小上限。",
+  "commandLibrary.expandedLimit":
+    "展开后的命令最多 {max} 字节（UTF-8），请缩短变量值。",
+  "commandLibrary.byteLimit": "按 UTF-8 编码后最多 {max} 字节。",
+  "commandLibrary.invalidName": "请输入非空名称，不能包含控制字符。",
   "commandLibrary.templateSyntax":
     "使用 ${name} 表示变量，用 $${name} 保留字面量。",
   "commandLibrary.activeEnding": "命令行尾 {ending}",

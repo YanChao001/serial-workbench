@@ -1,4 +1,5 @@
 /// <reference lib="dom" />
+import { pasteLines } from "./automation-hex";
 import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { createHash } from "node:crypto";
 import { expect, test, type Locator, type Page } from "@playwright/test";
@@ -29,6 +30,7 @@ declare global {
 async function mockLibrary(
   page: Page,
   options: {
+    template?: string;
     holdFirstOpen?: boolean;
     note?: string;
     fileLength?: string;
@@ -112,7 +114,7 @@ async function mockLibrary(
           },
           body:
             index === 0
-              ? "S=${slot}/$${raw}/${slot}/${optional}"
+              ? (options.template ?? "S=${slot}/$${raw}/${slot}/${optional}")
               : index === 1
                 ? "41 ${byte}"
                 : index === 2
@@ -936,6 +938,17 @@ test("command drafts undo and redo across fields without writing or sending", as
 
   await openCommand();
   await expect(body).toHaveValue("41 42");
+  await expect(suffix).toHaveValue("00 FF");
+  await expect(save).toBeDisabled();
+  await pasteLines(suffix, "A\nB");
+  await expect(suffix).toHaveValue("A B");
+  await expect(save).toBeDisabled();
+  await pasteLines(suffix, "0D\r\n0A");
+  await expect(suffix).toHaveValue("0D 0A");
+  await expect(save).toBeEnabled();
+  await undo.click();
+  await expect(save).toBeDisabled();
+  await undo.click();
   await expect(suffix).toHaveValue("00 FF");
   await chooseOption(ending, "LF");
   await chooseOption(ending, "Custom line ending (HEX)");
@@ -1881,4 +1894,114 @@ test("command archive picker cancellation is inert and import refreshes only aft
     "commandArchiveSource",
     "commandArchiveTarget",
   ]);
+});
+
+test("command library keeps a long paste intact and checks UTF-8 bytes before saving", async ({
+  page,
+}, info) => {
+  const { entry, dialog } = await mockLibrary(page);
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  const box = (name: string) =>
+    dialog.getByRole("textbox", { name, exact: true });
+  const save = button("Save");
+  const body = box("Command body");
+  const name = box("Name");
+  const writes = () =>
+    page.evaluate(() => window.commandLibraryFixture.acceptedWrites);
+  await entry.click();
+  await button("Modem").click();
+  await button("Command 3").click();
+  await body.selectText();
+  const pasted = "A".repeat(65536) + "B";
+  await page.keyboard.insertText(pasted);
+  expect((await body.inputValue()).length).toBe(pasted.length);
+  await expect(save).toBeDisabled();
+  await expect(body).toHaveAccessibleDescription(/65536/);
+  await button("Undo edit").click();
+  await expect(body).toHaveValue("AT");
+  await button("Redo edit").click();
+  await expect(save).toBeDisabled();
+  await body.fill("中".repeat(21845) + "AB");
+  await expect(save).toBeDisabled();
+  await name.fill("名".repeat(65));
+  await box("Note").fill("😀".repeat(257));
+  await expect(name).toHaveAccessibleDescription(/192/);
+  await expect(box("Note")).toHaveAccessibleDescription(/1024/);
+  await name.press("Enter");
+  expect(await writes()).toBe(0);
+  await dialog.screenshot({ path: info.outputPath("library-overflow.png") });
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("button", { name: "Discard and continue" }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Save/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(body).toHaveAttribute("aria-invalid", "true");
+  expect(await writes()).toBe(0);
+  const exact = "中".repeat(21845) + "B";
+  await body.fill(exact);
+  await expect(save).toBeDisabled();
+  await box("Note").fill("😀".repeat(256));
+  await expect(save).toBeDisabled();
+  await name.fill("Command 3");
+  await save.click();
+  await letSaveFinish(page, 1);
+  await button("Command 3").click();
+  expect((await body.inputValue()) === exact).toBe(true);
+  expect(await writes()).toBe(1);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("a sole template variable keeps a long paste intact and loads only after correction", async ({
+  page,
+}, info) => {
+  const { entry, dialog } = await mockLibrary(page, {
+    template: "$" + "{slot}",
+  });
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  await draft.fill("keep me");
+  await entry.click();
+  await dialog.getByRole("button", { name: "Modem", exact: true }).click();
+  await dialog.getByRole("button", { name: "Command 0", exact: true }).click();
+  const slot = dialog.getByRole("textbox", {
+    name: "Variable slot",
+    exact: true,
+  });
+  const use = dialog.getByRole("button", {
+    name: "Replace send draft",
+    exact: true,
+  });
+  await slot.focus();
+  const pasted = "A".repeat(65536) + "B";
+  await page.keyboard.insertText(pasted);
+  expect((await slot.inputValue()).length).toBe(pasted.length);
+  await expect(use).toBeDisabled();
+  await expect(slot).toHaveAccessibleDescription(/65536/);
+  await expect(
+    dialog.getByRole("button", { name: "Save", exact: true }),
+  ).toBeDisabled();
+  await dialog.screenshot({ path: info.outputPath("variable-overflow.png") });
+  await slot.press("Escape");
+  await expect(draft).toHaveValue("keep me");
+  await entry.click();
+  await dialog.getByRole("button", { name: "Modem", exact: true }).click();
+  await dialog.getByRole("button", { name: "Command 0", exact: true }).click();
+  await slot.fill("中".repeat(21846));
+  await expect(use).toBeDisabled();
+  await slot.fill("41\n42");
+  await expect(slot).toHaveValue("41\n42");
+  await expect(dialog.locator("pre").filter({ hasText: "41 42" })).toHaveText(
+    "41 42",
+  );
+  await use.click();
+  await expect(draft).toHaveValue("41\n42");
+  expect(
+    await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+  ).toBe(0);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
 });

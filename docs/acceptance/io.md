@@ -158,6 +158,10 @@ IO-12 和 TERM-10 共用 Host 的 `transfer.paste`。在可写会话的接收区
 
 ## 命令库变量与行尾（IO-05、IO-07）
 
+**编辑与装载上限。** [字段校验](../../src/features/workbench/command-library-validation.test.ts)按 UTF-8 计数，分组名和命令名最多 192 字节，备注最多 1,024 字节，正文最多 65,536 字节，与发送编码无关。在[命令库](../../e2e/browser/command-library.spec.ts)超限时保留原文，撤销和重做同步字段提示。按钮、回车和离开确认均不能保存无效命令。修正后保存，重新打开核对完整正文。
+
+**变量与行尾。** 仅填写变量时不写命令库。用单变量模板检查展开超过 65,536 字节时无法替换草稿，修正后核对多行预览和载入文本。粘贴自定义行尾时，分行的 `A` 与 `B` 不能合成 `AB`，分行的 `0D` 与 `0A` 可以保存。
+
 在工作区命令库打开已保存的命令。`${name}` 代入指定值，`$${name}` 保留字面量。变量名区分大小写，以 ASCII 字母或下划线开头，后续可包含 ASCII 字母、数字、下划线、点和连字符。重复变量使用同一个值，替换值中的占位符保持原样。确认有显式空值选项，未赋值和超出草稿字节上限时无法载入草稿。
 
 在 A 视图输入 `AT` 并手选 CRLF，切到 B 再切回 A，预览仍为 4 字节。将自定义行尾改成未写完的 HEX，切回后应保留输入并禁止发送。显式连接时，未绑定草稿的正文、手动行尾与命令选项一起转入当前视图。手选行尾仅在本次编辑期间保留。
@@ -221,6 +225,10 @@ IO-12 和 TERM-10 共用 Host 的 `transfer.paste`。在可写会话的接收区
 **真实 Host 联测。** 运行 `pnpm build:web`，将 `SWB_TEST_HISTORY_BROWSER_OUTPUT` 设为新的收据目录绝对路径。执行 `cargo test --locked -p serial-workbench-host --test device_runtime_host paired_browser_reconnect::paired_browser_resends_history_in_preview_order -- --ignored --exact --test-threads=1`。受控对端只打开一次，不访问系统串口。先发送 FIRST，固定并重载同一标签页，再发送 SECOND。按相反顺序勾选，预览时对端仍只有两笔。确认后按 SECOND、FIRST 重发。独立 Raw 读取核对同一会话代次的四个操作编号及连续字节范围 [0,5)、[5,11)、[11,17)、[17,22)。以 `browser-receipt.json` 和 `host-receipt.json` 交叉核对。Windows 里程碑 CI 归档在 `paired-workbench/history/`。
 
 用 `pnpm exec vitest run send-history` 验证输入撤权、字节变化、部分结算及未知终态。用 `pnpm test:ui e2e/browser/workbench-tools-layout.spec.ts --grep "send history"` 核对完整工作台入口。Rust ClientState 测试核对桌面存档、窗口隔离与无效输入保护。实际串口及发行候选继续验证。
+
+## 混合输入（IO-02、IO-04）
+
+在[混合输入回归](../../e2e/browser/mixed-send.spec.ts)将 `41` 补空格至 65,536 个 UTF-16 代码单元，再加 `42`。保留尾部，撤下预览，禁止装载。点击提示定位超出部分，边界处的补充字符应整对选中。退出保留原发送草稿。缩短空格使 `42` 正好落在上限内，预览和装载均为 `41 42`，主动发送后才收到 `41 42 0D 0A`（选 CRLF）。转换后的 HEX 草稿另按客户端保存上限检查。
 
 ## 发送草稿转义（IO-03）
 

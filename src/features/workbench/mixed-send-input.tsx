@@ -51,6 +51,21 @@ export function MixedSendInput({
   });
   const preview = useMemo(() => {
     if (!open) return {};
+    if (source.length > CLIENT_DRAFT_MAX_BYTES)
+      return {
+        message: labels.mixedSendSourceLimit.replace(
+          "{max}",
+          String(CLIENT_DRAFT_MAX_BYTES),
+        ),
+        selection: {
+          // Keep a surrogate pair intact when the boundary lands in the middle.
+          start:
+            (source.codePointAt(CLIENT_DRAFT_MAX_BYTES - 1) ?? 0) > 0xffff
+              ? CLIENT_DRAFT_MAX_BYTES - 1
+              : CLIENT_DRAFT_MAX_BYTES,
+          end: source.length,
+        },
+      };
     try {
       return { hex: convertMixedSendDraft(source, encoding) };
     } catch (error) {
@@ -103,21 +118,35 @@ export function MixedSendInput({
           aria-label={labels.mixedSendInput}
           aria-invalid={!!preview.message}
           aria-describedby={preview.message ? `${id}-error` : undefined}
-          maxLength={CLIENT_DRAFT_MAX_BYTES}
           value={source}
           spellCheck={false}
           onValueChange={setSource}
         />
         <div>
-          <p className="text-sm">{labels.mixedSendPreview}</p>
-          <p className="max-h-40 overflow-auto break-all font-mono text-sm">
-            {preview.hex}
-          </p>
+          {preview.hex && (
+            <>
+              <p id={id + "-preview"} className="text-sm">
+                {labels.mixedSendPreview}
+              </p>
+              <p
+                role="note"
+                aria-labelledby={id + "-preview"}
+                className="max-h-40 overflow-auto break-all font-mono text-sm"
+              >
+                {preview.hex}
+              </p>
+            </>
+          )}
           {preview.message && (
-            <div id={`${id}-error`} role="status" className="text-sm">
+            <div
+              id={`${id}-error`}
+              role="status"
+              className="text-sm text-destructive"
+            >
               {preview.selection ? (
                 <Button
                   variant="link"
+                  className="h-auto max-w-full whitespace-normal text-start text-destructive"
                   size="sm"
                   onClick={() => {
                     const selection = preview.selection;

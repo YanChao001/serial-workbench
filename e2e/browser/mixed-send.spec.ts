@@ -183,3 +183,74 @@ test("multiline sending keeps keyboard selection and undo while mixed comments s
     .poll(() => page.evaluate(() => window.workbenchFixture.sentBytes))
     .toEqual([Buffer.from([0x41, 0x41, 0x42]).toString("base64")]);
 });
+
+test("mixed input keeps a long paste intact instead of applying its valid prefix", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    sidebarCollapsed: true,
+    sharedSettings: {
+      terminal: {
+        receiveMode: "text",
+        sendMode: "text",
+        sendEncoding: "utf-8",
+        lineEnding: { kind: "crlf" },
+      },
+    },
+  });
+  await page.goto("./#/");
+  await page.getByRole("button", { name: "Open Virtual serial" }).click();
+  await expect(
+    page.getByRole("button", { name: "Close session" }),
+  ).toBeEnabled();
+  const sender = page.getByRole("region", { name: "Send", exact: true });
+  const draft = sender.getByRole("textbox", {
+    name: "Send draft",
+    exact: true,
+  });
+  await draft.fill("untouched");
+  await sender.getByRole("button", { name: "Mixed input" }).click();
+  const dialog = page.getByRole("dialog", { name: "Mixed input" });
+  const mixed = dialog.getByRole("textbox", { name: "Mixed input" });
+  const apply = dialog.getByRole("button", { name: "Use as HEX draft" });
+  await mixed.selectText();
+  const pasted = "41".padEnd(65536) + "42";
+  await page.keyboard.insertText(pasted);
+  expect((await mixed.inputValue()).length).toBe(pasted.length);
+  await expect(apply).toBeDisabled();
+  await expect(mixed).toHaveAccessibleDescription(/65536/);
+  const preview = dialog.getByRole("note", {
+    name: "Body bytes before line ending and checksum",
+  });
+  await expect(preview).toHaveCount(0);
+  await dialog.screenshot({ path: info.outputPath("mixed-overflow.png") });
+  await dialog.getByRole("button", { name: /Select excess text/ }).click();
+  await expect(mixed).toBeFocused();
+  expect(
+    await mixed.evaluate((el: HTMLTextAreaElement) =>
+      el.value.slice(el.selectionStart, el.selectionEnd),
+    ),
+  ).toBe("42");
+  await mixed.press("Escape");
+  await expect(draft).toHaveValue("untouched");
+  await sender.getByRole("button", { name: "Mixed input" }).click();
+  await mixed.fill("41".padEnd(65535) + "😀");
+  await dialog.getByRole("button", { name: /Select excess text/ }).click();
+  expect(
+    await mixed.evaluate((el: HTMLTextAreaElement) =>
+      el.value.slice(el.selectionStart, el.selectionEnd),
+    ),
+  ).toBe("😀");
+  await mixed.fill("41".padEnd(65534) + "42");
+  await expect(preview).toHaveText("41 42");
+  await apply.click();
+  await expect(draft).toHaveValue("41 42");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+  await sender.getByRole("button", { name: "Send", exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.sentBytes))
+    .toEqual(["QUINCg=="]);
+});
