@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import type { Target } from "@serial-workbench/contracts";
-import { fileHandoffCheck } from "@/lib/host-target";
+import { sessionWriteProbe } from "@/lib/host-target";
 import { nativeErrorCode } from "@/lib/native-error";
 import type { HostContextValue } from "@/providers/host-context";
 import { useObservedActions } from "./use-tool-action-availability";
@@ -13,7 +13,7 @@ export function useFileHandoff(
   blocked = false,
 ) {
   const inputs = useMemo(
-    () => (target && !blocked ? [fileHandoffCheck(target)] : []),
+    () => (target && !blocked ? [sessionWriteProbe(target)] : []),
     [target, blocked],
   );
   const [access] = useObservedActions(inputs, watch, owner);

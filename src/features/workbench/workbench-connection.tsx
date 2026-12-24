@@ -173,6 +173,7 @@ export function WorkbenchConnection({
   canReplayTransmit,
   canConnectionSequence,
   canSerialBridge,
+  historyUnavailable,
   toolsAvailable,
   onDeviceChange,
   onTool,
@@ -231,6 +232,7 @@ export function WorkbenchConnection({
   canReplayTransmit?: boolean;
   canConnectionSequence?: boolean;
   canSerialBridge?: boolean;
+  historyUnavailable?: string;
   toolsAvailable: boolean;
   onDeviceChange: (device: DeviceDescriptor, preset?: ConnectionPreset) => void;
   onTool: (
@@ -570,13 +572,19 @@ export function WorkbenchConnection({
   }, [register, lanTools, replayTools, connectionScope]);
   type Tool = Parameters<typeof onTool>[0];
   const menuTools = useMemo(() => {
-    const items: { tool: Tool; label: string; icon?: LucideIcon }[] = [];
+    const items: {
+      tool: Tool;
+      label: string;
+      icon?: LucideIcon;
+      unavailableReason?: string;
+    }[] = [];
     function add(
       tool: Tool,
       label: string | false | undefined,
       icon?: LucideIcon,
+      unavailableReason?: string,
     ) {
-      if (label) items.push({ tool, label, icon });
+      if (label) items.push({ tool, label, icon, unavailableReason });
     }
     add("sessionTemplates", toolLabels?.sessionTemplates, ListOrdered);
     add(
@@ -599,21 +607,23 @@ export function WorkbenchConnection({
     add("trustedScript", toolLabels?.trustedScript);
     add("loopback", toolLabels?.loopback);
     add("ruleTrigger", toolLabels?.ruleTrigger, Zap);
-    add("sendHistory", labels.sendHistory, History);
+    add("sendHistory", labels.sendHistory, History, historyUnavailable);
     add("tasks", labels.tasks, ListTodo);
     add("metrics", labels.metrics, Gauge);
     add("logs", labels.logs, ScrollText);
     return items;
-  }, [canConnectionSequence, canSerialBridge, labels, t, toolLabels]);
+  }, [
+    canConnectionSequence,
+    canSerialBridge,
+    historyUnavailable,
+    labels,
+    t,
+    toolLabels,
+  ]);
 
   useLayoutEffect(() => {
     if (!register || !toolsAvailable || !toolLabels) return;
-    const entries: {
-      tool: Tool;
-      label: string;
-      icon?: LucideIcon;
-      unavailableReason?: string;
-    }[] = [...menuTools];
+    const entries = [...menuTools];
     function add(tool: Tool, label?: string, unavailableReason?: string) {
       if (label) entries.push({ tool, label, unavailableReason });
     }
@@ -1201,13 +1211,20 @@ export function WorkbenchConnection({
                 {toolLabels?.[tool] ?? tool}
               </DropdownMenuItem>
             ))}
-          {menuTools.map(({ tool, label, icon: Icon }) => (
+          {menuTools.map(({ tool, label, icon: Icon, unavailableReason }) => (
             <DropdownMenuItem
               key={tool}
+              disabled={!!unavailableReason}
+              aria-description={unavailableReason}
               onSelect={() => selectToolFromMenu(tool)}
             >
               {Icon && <Icon aria-hidden="true" />}
               {label}
+              {unavailableReason && (
+                <span aria-hidden="true" className="ms-auto text-xs">
+                  {unavailableReason}
+                </span>
+              )}
             </DropdownMenuItem>
           ))}
           {replayTools.map(({ id, label, icon: Icon, enabled, open }) => (

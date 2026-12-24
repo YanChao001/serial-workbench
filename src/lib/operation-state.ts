@@ -1,4 +1,8 @@
-import type { OperationState } from "@serial-workbench/contracts";
+import type {
+  Operation,
+  OperationState,
+  OperationSummary,
+} from "@serial-workbench/contracts";
 
 const phases = {
   queued: "active",
@@ -17,4 +21,39 @@ export function isOperationActive(state: OperationState | undefined): boolean {
 
 export function isOperationTerminal(state: OperationState): boolean {
   return phases[state] === "terminal";
+}
+
+export function operationSummary(operation: Operation): OperationSummary {
+  const {
+    operationId,
+    executionHostId,
+    actorId,
+    actionId,
+    target,
+    executionMode,
+    state,
+    revision,
+    revealTarget,
+    acceptedAt,
+    startedAt,
+    settledAt,
+    progress,
+    error,
+  } = operation;
+  return {
+    operationId,
+    executionHostId,
+    actorId,
+    actionId,
+    target,
+    executionMode,
+    state,
+    revision,
+    revealTarget,
+    acceptedAt,
+    startedAt,
+    settledAt,
+    progress,
+    errorCode: error?.code,
+  };
 }

@@ -65,6 +65,8 @@ export function SendHistoryPanel({
   readingPin,
   hostId,
   destination,
+  shared,
+  writeNotice,
   turnaround,
   read,
   watchActions,
@@ -80,6 +82,8 @@ export function SendHistoryPanel({
   readingPin?: string;
   hostId: string;
   destination?: Destination;
+  shared?: "session" | "revoked";
+  writeNotice?: string;
   turnaround?: { enabled: boolean; issue?: string };
   read: OperationInputReader;
   watchActions: HostContextValue["watchActions"];
@@ -121,7 +125,8 @@ export function SendHistoryPanel({
     rows.map(({ operation }) => operation.operationId),
   );
   const allRetained = selected.every((id) => retainedIds.has(id));
-  const sourceAvailable = readable && allRetained;
+  const revoked = shared === "revoked";
+  const sourceAvailable = !revoked && readable && allRetained;
   const issue =
     turnaround?.issue ??
     (turnaround?.enabled && selected.length > 1
@@ -129,6 +134,7 @@ export function SendHistoryPanel({
       : undefined);
   const writable = !!destination && !issue;
   useLayoutEffect(() => {
+    if (revoked && selected.length) setSelected([]);
     if (!sourceAvailable) {
       setPreview(undefined);
       pending.current?.abort();
@@ -136,13 +142,13 @@ export function SendHistoryPanel({
       if (phase === "reading") {
         pending.current = null;
         setPhase("idle");
-        setStatus("unavailable");
+        setStatus(revoked ? undefined : "unavailable");
       }
     } else if (phase === "sending" && !writable) {
       // 保留已接纳操作的编号，恢复写入资格不自动续发。
       pending.current?.abort();
     }
-  }, [sourceAvailable, writable, phase]);
+  }, [sourceAvailable, writable, phase, revoked, selected.length]);
   const matching = filterHistoryRows(rows, search);
   const visible = matching.slice(0, count);
   const outside = selected.filter(
@@ -216,6 +222,24 @@ export function SendHistoryPanel({
     }
   }
 
+  const result = (
+    <div role="status" className="text-sm">
+      {phase === "reading" && t("sendHistory.reading")}
+      {phase === "sending" && t("sendHistory.progress", { count: confirmed })}
+      {!revoked && status === "unavailable" && t("sendHistory.unavailable")}
+      {status === "sent" && t("sendHistory.sent", { count: confirmed })}
+      {status === "stopped" &&
+        t(lastAccepted ? "sendHistory.stopped" : "sendHistory.notSubmitted", {
+          count: confirmed,
+        })}
+      {lastAccepted && (
+        <span className="block break-all">
+          {t("sendHistory.lastAccepted", { id: lastAccepted })}
+        </span>
+      )}
+    </div>
+  );
+  if (revoked) return result;
   return (
     <section
       className="grid gap-3"
@@ -236,7 +260,8 @@ export function SendHistoryPanel({
           }}
         />
       </label>
-      <p className="text-sm text-muted-foreground">
+      <p className="flex flex-wrap items-baseline gap-x-3 text-sm text-muted-foreground">
+        {shared && <span className="me-auto">{t("sendHistory.shared")}</span>}
         {t("sendHistory.selected", {
           count: selected.length,
           max: maxHistoryBatch,
@@ -406,7 +431,7 @@ export function SendHistoryPanel({
                   session: destination.target.id,
                   epoch: destination.target.sessionEpoch ?? "",
                 })
-              : t("sendHistory.noDestination")}
+              : (writeNotice ?? t("sendHistory.noDestination"))}
           </p>
           <ol className="list-decimal space-y-2 pl-5">
             {preview.map(({ operationId, bytes }) => (
@@ -440,18 +465,7 @@ export function SendHistoryPanel({
           )}
         </div>
       )}
-      <div role="status" className="text-sm">
-        {phase === "reading" && t("sendHistory.reading")}
-        {phase === "sending" && t("sendHistory.progress", { count: confirmed })}
-        {status === "unavailable" && t("sendHistory.unavailable")}
-        {status === "sent" && t("sendHistory.sent", { count: confirmed })}
-        {status === "stopped" && t("sendHistory.stopped", { count: confirmed })}
-        {lastAccepted && (
-          <span className="block break-all">
-            {t("sendHistory.lastAccepted", { id: lastAccepted })}
-          </span>
-        )}
-      </div>
+      {result}
     </section>
   );
 }

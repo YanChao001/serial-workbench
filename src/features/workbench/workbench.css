@@ -1372,6 +1372,10 @@
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
 }
+.workbench-dialog:has([data-history-revoked]) {
+  --workbench-dialog-height: auto;
+  --workbench-dialog-width: 32rem;
+}
 .workbench-dialog-body:has(> .workbench-access-warning),
 .workbench-dialog-body:has(> .workbench-plugin-json) {
   display: flex;

@@ -8,7 +8,11 @@ import { I18nContext } from "@/providers/i18n-context";
 import type { HostContextValue } from "@/providers/host-context";
 import type { OperationInputReader } from "./operation-input";
 import { SendHistoryPanel } from "./send-history-panel";
-import { filterHistoryRows, historyRows } from "./send-history-model";
+import {
+  filterHistoryRows,
+  historyRows,
+  sharedSendHistory,
+} from "./send-history-model";
 import { operation, session, labels } from "./test-fixtures";
 
 const target: Target = {
@@ -146,6 +150,25 @@ it("keeps multi-entry previews readable but only resends single entries with man
     await screen.findByRole("button", { name: "Resend in preview order" }),
   );
   await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+});
+
+it("limits shared history to this actor and session epoch and drops input bytes", () => {
+  const own = result("own", "AP8=", true);
+  const operations = [
+    own,
+    tx("other-actor", { actorId: "another" }),
+    tx("other-host", { executionHostId: "elsewhere" }),
+    tx("other-session", {
+      target: { ...target, id: "other", sessionId: "other" },
+    }),
+    tx("prior", { target: { ...target, sessionEpoch: "0" } }),
+    tx("pending", { state: "running" }),
+    tx("credential", { actionId: "session.txCredential" }),
+  ];
+  const records = sharedSendHistory(operations, own.actorId, target);
+  expect(records.map((row) => row.operationId)).toEqual(["own"]);
+  expect(records[0]).not.toHaveProperty("result");
+  expect(sharedSendHistory(operations, own.actorId, undefined)).toEqual([]);
 });
 
 it("orders pinned records first and only searches terminal sends from this Host", () => {

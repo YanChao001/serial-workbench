@@ -1760,6 +1760,246 @@ test("LAN shared editor keeps a refused write blocked through edits", async ({
   ]);
 });
 
+async function sharedHistory(page: Page, language: "zh" | "en" = "en") {
+  const text = language === "zh" ? zhCN : en;
+  const { draft, writes } = await sharedEditor(page, false, language);
+  for (const [index, command] of ["STATUS?", "VER?"].entries()) {
+    await draft.fill(command);
+    await draft.press("ControlOrMeta+Enter");
+    await expect.poll(writes).toBe(index + 1);
+  }
+  const name = text["sendHistory.title"];
+  await page
+    .getByRole("button", { name: text["workbench.tools.more"], exact: true })
+    .press("ArrowDown");
+  await page.getByRole("menuitem", { name, exact: true }).click();
+  const dialog = page.getByRole("dialog", { name, exact: true });
+  await expect(dialog).toBeVisible();
+  return { dialog, writes };
+}
+
+test("LAN send history lists settled writes without host-wide scopes", async ({
+  page,
+}, info) => {
+  const { dialog, writes } = await sharedHistory(page);
+  await expect(
+    dialog.getByRole("checkbox", { name: /manual-tx-/ }),
+  ).toHaveCount(2);
+  await page.screenshot({ path: info.outputPath("lan-history-list.png") });
+  expect(await writes()).toBe(2);
+});
+
+async function historyPreview(page: Page, language: "zh" | "en" = "en") {
+  const text = language === "zh" ? zhCN : en;
+  const { dialog, writes } = await sharedHistory(page, language);
+  for (const id of [1, 2])
+    await dialog
+      .getByRole("checkbox", { name: new RegExp("manual-tx-" + id) })
+      .check();
+  const preview = dialog.getByRole("button", {
+    name: text["sendHistory.preview"],
+  });
+  const resend = dialog.getByRole("button", {
+    name: text["sendHistory.resend"],
+  });
+  await preview.click();
+  await expect(resend).toBeEnabled();
+  await expect(
+    dialog.getByText("53 54 41 54 55 53 3F", { exact: true }),
+  ).toBeVisible();
+  await expect(dialog.getByText("56 45 52 3F", { exact: true })).toBeVisible();
+  expect(await writes()).toBe(2);
+  return { dialog, writes, preview, resend };
+}
+
+test("LAN send history sends only the explicitly previewed bytes in selection order", async ({
+  page,
+}, info) => {
+  const { dialog, writes, resend } = await historyPreview(page, "zh");
+  await page.setViewportSize({ width: 640, height: 600 });
+  await resend.focus();
+  await page.screenshot({
+    path: info.outputPath("lan-history-preview-zh.png"),
+  });
+  await resend.press("Enter");
+  await expect.poll(writes).toBe(4);
+  await expect(dialog.getByRole("status")).toContainText(
+    zhCN["sendHistory.sent"].replace("{count}", "2"),
+  );
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    ["STATUS?", "VER?", "STATUS?", "VER?"].map((item) =>
+      Buffer.from(item).toString("base64"),
+    ),
+  );
+});
+
+async function pendingHistoryBatch(page: Page) {
+  const { dialog, writes, resend } = await historyPreview(page);
+  await page.evaluate(() => {
+    window.workbenchFixture.holdHistoryRead = true;
+  });
+  await resend.click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => !!window.workbenchFixture.releaseHistoryRead),
+    )
+    .toBe(true);
+  return { dialog, writes, resend };
+}
+
+async function releaseHistoryRead(page: Page) {
+  await page.evaluate(() => window.workbenchFixture.releaseHistoryRead?.());
+  await expect
+    .poll(() =>
+      page.evaluate(() => !!window.workbenchFixture.releaseHistoryRead),
+    )
+    .toBe(false);
+}
+
+test("LAN send history discards a pending batch after reconnecting to the same device", async ({
+  page,
+}) => {
+  const { dialog, resend, writes } = await pendingHistoryBatch(page);
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.setSharedConnectionAvailable(false),
+    ),
+  ).toBe(1);
+  await expect(dialog).toBeHidden();
+  const menu = page.getByRole("button", {
+    name: en["workbench.tools.more"],
+    exact: true,
+  });
+  await menu.press("ArrowDown");
+  await expect(
+    page.getByRole("menuitem", { name: /Send history/ }),
+  ).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeFocused();
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("dialog", { name: "Quick actions" });
+  await palette.getByRole("combobox").fill(en["sendHistory.title"]);
+  await expect(
+    palette.getByRole("option", { name: /Send history/ }),
+  ).toHaveAttribute("aria-disabled", "true");
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(palette).toBeHidden();
+  await page.evaluate(() =>
+    window.workbenchFixture.setSharedConnectionAvailable(true),
+  );
+  await page
+    .getByRole("button", { name: en["lanConnection.retry"], exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Open Shared UART", exact: true })
+    .click();
+  await expect(
+    page.getByRole("tab", { name: "Shared UART", selected: true }),
+  ).toBeVisible();
+  await releaseHistoryRead(page);
+  await page
+    .getByRole("button", { name: en["workbench.tools.more"], exact: true })
+    .press("ArrowDown");
+  await page
+    .getByRole("menuitem", { name: en["sendHistory.title"], exact: true })
+    .click();
+  await expect(dialog.getByText(en["sendHistory.empty"])).toBeVisible();
+  await expect(resend).toHaveCount(0);
+  expect(await writes()).toBe(2);
+});
+
+test("LAN send history ignores a late read after closing and moving to another view", async ({
+  page,
+}) => {
+  const { dialog, writes } = await pendingHistoryBatch(page);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await page.getByRole("button", { name: "New view", exact: true }).click();
+  await expect(page.getByRole("tab")).toHaveCount(2);
+  await releaseHistoryRead(page);
+  await expect(
+    page.getByRole("tab", { name: "Shared UART", selected: false }),
+  ).toBeVisible();
+  expect(await writes()).toBe(2);
+});
+
+test("LAN send history blocks revocation during the last input read even before the next observation", async ({
+  page,
+}) => {
+  const { dialog, writes } = await pendingHistoryBatch(page);
+  await page.evaluate(() => {
+    const state = window.workbenchFixture;
+    state.sharedWriteAllowed = false;
+    state.releaseHistoryRead?.();
+  });
+  await expect(dialog.getByRole("status")).toContainText(
+    en["sendHistory.notSubmitted"].replace("{count}", "0"),
+  );
+  expect(await writes()).toBe(2);
+});
+
+test("LAN send history stops at an admitted write and never resumes the next one on regrant", async ({
+  page,
+}, info) => {
+  const { dialog, writes, resend, preview } = await historyPreview(page);
+  await page.evaluate(() => {
+    window.workbenchFixture.manualSendState = "running";
+  });
+  await resend.click();
+  const status = dialog.getByRole("status");
+  await expect(status).toContainText("Last admitted operation manual-tx-3");
+  await page.evaluate(() => {
+    window.workbenchFixture.sharedWriteAllowed = false;
+  });
+  await expect(status).toContainText("Batch stopped after 0 confirmed writes");
+  await expect(status).toContainText("Last admitted operation manual-tx-3");
+  await page.screenshot({ path: info.outputPath("lan-history-stopped.png") });
+  await page.evaluate(() => {
+    window.workbenchFixture.manualSendState = undefined;
+  });
+  await preview.click();
+  await expect(
+    dialog.getByText(en["workbench.writeRestricted"], { exact: true }),
+  ).toBeVisible();
+  await expect(resend).toBeDisabled();
+  await page.evaluate(() => {
+    window.workbenchFixture.sharedWriteAllowed = true;
+  });
+  await expect(resend).toBeEnabled();
+  expect(await writes()).toBe(3);
+});
+
+test("LAN send history removes preview and entries when the shared stream is revoked", async ({
+  page,
+}, info) => {
+  const { dialog, writes, resend } = await historyPreview(page);
+  await resend.focus();
+  await revokeSharedRead(page);
+  await expect(dialog.getByRole("alert")).toBeFocused();
+  await expect(dialog.getByRole("searchbox")).toHaveCount(0);
+  await expect(dialog.getByText(en["sendHistory.empty"])).toHaveCount(0);
+  await expect(dialog.getByRole("alert")).toContainText(
+    en["workbench.streamDenied"],
+  );
+  await expect(dialog.getByRole("checkbox")).toHaveCount(0);
+  await expect(dialog.getByText("56 45 52 3F", { exact: true })).toHaveCount(0);
+  await expect(resend).toHaveCount(0);
+  await expect(
+    page
+      .locator("[data-sonner-toast]")
+      .filter({ hasText: en["workbench.streamDenied"] }),
+  ).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath("lan-history-revoked.png") });
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: en["workbench.tools.more"], exact: true }),
+  ).toBeFocused();
+  expect(await writes()).toBe(2);
+});
+
 async function revokeSharedRead(page: Page) {
   expect(
     await page.evaluate(() => {

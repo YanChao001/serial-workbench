@@ -1044,6 +1044,7 @@ export const en = {
   "sendHistory.search": "Search ports, times, sessions, or operation IDs",
   "sendHistory.selected": "{count} selected, up to {max}",
   "sendHistory.outsideList": "Selected outside this list: {count}",
+  "sendHistory.shared": "This client · current connection and session",
   "sendHistory.empty": "No matching retained sends.",
   "sendHistory.portUnavailable": "Port label unavailable",
   "sendHistory.pin": "Pin",
@@ -1066,6 +1067,8 @@ export const en = {
   "sendHistory.reading": "Reading historical bytes",
   "sendHistory.progress": "{count} confirmed writes",
   "sendHistory.sent": "All {count} writes confirmed.",
+  "sendHistory.notSubmitted":
+    "Batch stopped after {count} confirmed writes. No admission receipt was received.",
   "sendHistory.stopped":
     "Batch stopped after {count} confirmed writes. Check the last admitted operation in Tasks.",
   "sendHistory.lastAccepted": "Last admitted operation {id}",
