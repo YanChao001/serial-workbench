@@ -1,10 +1,17 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useLayoutEffect,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   ContractValidationError,
   type Operation,
-  type Target,
 } from "@serial-workbench/contracts";
 import { formatHex } from "@serial-workbench/host-client";
+import { ScheduleDestination } from "./schedule-destination";
 import { guardActionEnter } from "@/commands/guard-action-enter";
 import { isOperationActive } from "@/lib/operation-state";
 import { Button } from "@/components/ui/button";
@@ -29,20 +36,23 @@ import {
   type CalendarPreview,
   type CalendarReport,
 } from "./calendar-tool-model";
+import {
+  useScheduleAdmission,
+  type ScheduleAccess,
+} from "./use-schedule-admission";
 import { repeatSendFrameBytes } from "./repeat-send-model";
 
 type Access = Pick<
   HostContextValue,
   "invoke" | "waitForOperation" | "readFile"
-> & {
-  target: Target;
-  port: string;
-  prepare: (
-    params: CalendarInput,
-    signal: AbortSignal,
-  ) => Promise<HostInvocation>;
-  cancel?: (operation: Operation, signal?: AbortSignal) => Promise<void>;
-};
+> &
+  ScheduleAccess & {
+    prepare: (
+      params: CalendarInput,
+      signal: AbortSignal,
+    ) => Promise<HostInvocation>;
+    cancel?: (operation: Operation, signal?: AbortSignal) => Promise<void>;
+  };
 type ScheduledRequest = {
   controller: AbortController;
   submitted: boolean;
@@ -89,6 +99,7 @@ export function CalendarScheduleTool({
     "preparing" | "submitting" | "stopQueued"
   >();
   const [settlement, setSettlement] = useState<Settlement>();
+  const [changed, setChanged] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [stopId, setStopId] = useState<string>();
   const [retry, setRetry] = useState(0);
@@ -96,7 +107,7 @@ export function CalendarScheduleTool({
   const request = useRef<ScheduledRequest | null>(null);
   const requestedStop = useRef<string | undefined>(undefined);
   const admittedId = useRef<string | undefined>(undefined);
-  useEffect(() => {
+  useLayoutEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
@@ -104,6 +115,7 @@ export function CalendarScheduleTool({
     };
   }, []);
 
+  const { restriction, prepare } = useScheduleAdmission(access, actionId);
   const target = access?.target;
   const task = target
     ? operations.reduce<Operation | undefined>((latest, next) => {
@@ -226,7 +238,15 @@ export function CalendarScheduleTool({
   }
 
   async function start() {
-    if (!access || !actionId || !prepared.params || busy || request.current)
+    const params = prepared.params;
+    if (
+      !access ||
+      restriction ||
+      !actionId ||
+      !params ||
+      busy ||
+      request.current
+    )
       return;
     const current = {
       controller: new AbortController(),
@@ -236,6 +256,7 @@ export function CalendarScheduleTool({
     request.current = current;
     const { signal } = current.controller;
     setProblem(undefined);
+    setChanged(false);
     requestedStop.current = undefined;
     setStopId(undefined);
     setPreview(undefined);
@@ -243,8 +264,14 @@ export function CalendarScheduleTool({
     admittedId.current = undefined;
     setAdmitted(undefined);
     try {
-      const input = await access.prepare(prepared.params, signal);
+      const input = await prepare(signal, (waiting) =>
+        access.prepare(params, waiting),
+      );
       signal.throwIfAborted();
+      if (!input) {
+        setChanged(true);
+        return;
+      }
       current.submitted = true;
       setPhase("submitting");
       const operation = await access.invoke(input);
@@ -303,15 +330,12 @@ export function CalendarScheduleTool({
 
   return (
     <section className="@container/calendar-form grid min-w-0 gap-3">
-      <p className="wrap-anywhere font-medium">
-        {access
-          ? t("repeatSend.destination", {
-              port: access.port,
-              epoch: access.target.sessionEpoch ?? "",
-            })
-          : t("repeatSend.selectSession")}
-      </p>
-      {access && !actionId ? (
+      <ScheduleDestination
+        access={access}
+        restriction={restriction}
+        changed={changed}
+      />
+      {!actionId ? (
         <p className="text-sm">{t("calendar.unavailable")}</p>
       ) : null}
       <fieldset className="grid min-w-0 gap-3" disabled={busy}>
@@ -491,7 +515,9 @@ export function CalendarScheduleTool({
         <Button
           type="button"
           size="sm"
-          disabled={!access || !actionId || !prepared.params || busy}
+          disabled={
+            !access || !!restriction || !actionId || !prepared.params || busy
+          }
           onClick={() => void start()}
         >
           {t("calendar.arm")}

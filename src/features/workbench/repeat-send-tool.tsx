@@ -1,21 +1,24 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import {
   ContractValidationError,
   type Operation,
-  type SessionSnapshot,
-  type Target,
 } from "@serial-workbench/contracts";
 import { formatHex } from "@serial-workbench/host-client";
 import { isOperationActive } from "@/lib/operation-state";
+import { ScheduleDestination } from "./schedule-destination";
 import { guardActionEnter } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
-import { canWriteSession, sessionWriteConflict } from "./session-write";
+import {
+  useScheduleAdmission,
+  type ScheduleAccess,
+} from "./use-schedule-admission";
 import type {
   HostContextValue,
   HostInvocation,
 } from "@/providers/host-context";
+import { useUnsavedWork } from "@/providers/unsaved-work";
 import { useI18n, type DictKey } from "@/providers/i18n";
 import {
   initialRepeatSendDraft,
@@ -31,7 +34,7 @@ import {
 } from "./repeat-send-model";
 
 type Run =
-  | { phase: "idle" | "starting" | "changed" }
+  | { phase: "idle" | "checking" | "starting" | "changed" }
   | { phase: "running"; admitted: Operation }
   | { phase: "unobserved"; admitted: Operation; code?: string }
   | { phase: "finished"; id: string; result: RepeatSendResult }
@@ -40,22 +43,15 @@ type Run =
 type Access = Pick<
   HostContextValue,
   "invoke" | "waitForOperation" | "readFile"
-> & {
-  target: Target;
-  port: string;
-  startEventSeq: string;
-  session: SessionSnapshot;
-  requireAllowed: (input: HostInvocation, signal: AbortSignal) => Promise<void>;
-  cancel?: (operation: Operation, signal: AbortSignal) => Promise<void>;
-};
-
-const blockedLabels = {
-  ready: "nativeError.fileProtocolConflict",
-  configuration_pending: "workbench.configurationPending",
-  control_unknown: "workbench.controlUnknown",
-  closing: "workbench.closing",
-  disconnected: "workbench.disconnected",
-} as const;
+> &
+  ScheduleAccess & {
+    startEventSeq: string;
+    requireAllowed: (
+      input: HostInvocation,
+      signal: AbortSignal,
+    ) => Promise<void>;
+    cancel?: (operation: Operation, signal: AbortSignal) => Promise<void>;
+  };
 
 type NumericSetting =
   | "periodMs"
@@ -138,6 +134,14 @@ export function RepeatSendTool({
 }) {
   const { t } = useI18n();
   const [draft, setDraft] = useState(initialRepeatSendDraft);
+  const [submitted, setSubmitted] = useState(initialRepeatSendDraft);
+  useUnsavedWork({
+    id: useId(),
+    label: t("repeatSend.title"),
+    dirty: JSON.stringify(draft) !== JSON.stringify(submitted),
+    retainAfterUnmount: false,
+    discard: () => setDraft(submitted),
+  });
   const [run, setRun] = useState<Run>(() =>
     pending?.operation
       ? { phase: "unobserved", admitted: pending.operation }
@@ -155,13 +159,10 @@ export function RepeatSendTool({
     [],
   );
 
-  const session = access?.session;
-  const blocked = session && !canWriteSession(session);
-  // 授权等待期间门控关闭后又恢复，也不能补交旧的启动请求。已接纳任务继续观察。
-  const admissionVersion = useRef(0);
-  useLayoutEffect(() => {
-    admissionVersion.current++;
-  }, [session?.revision, blocked, actionId]);
+  const { restriction: blocked, prepare } = useScheduleAdmission(
+    access,
+    actionId,
+  );
   const target = access?.target;
   const active = target
     ? operations.reduce<Operation | undefined>(
@@ -183,6 +184,7 @@ export function RepeatSendTool({
       ? undefined
       : (tracked ?? active);
   const busy =
+    run.phase === "checking" ||
     run.phase === "starting" ||
     run.phase === "running" ||
     run.phase === "unobserved" ||
@@ -279,7 +281,7 @@ export function RepeatSendTool({
     const controller = new AbortController();
     request.current = controller;
     const { signal } = controller;
-    setRun({ phase: "starting" });
+    setRun({ phase: "checking" });
     setCancelId(undefined);
     setCancelError(undefined);
     try {
@@ -289,14 +291,17 @@ export function RepeatSendTool({
         params: prepared.params,
         executionMode: "independent",
       };
-      const version = admissionVersion.current;
-      await access.requireAllowed(input, signal);
+      const checked = await prepare(signal, async (waiting) => {
+        await access.requireAllowed(input, waiting);
+        return input;
+      });
       signal.throwIfAborted();
-      if (version !== admissionVersion.current) {
+      if (!checked) {
         setRun({ phase: "changed" });
         return;
       }
-      const accepted = await access.invoke(input, signal);
+      setRun({ phase: "starting" });
+      const accepted = await access.invoke(checked, signal);
       signal.throwIfAborted();
       if (
         accepted.actionId !== actionId ||
@@ -305,6 +310,7 @@ export function RepeatSendTool({
         throw new ContractValidationError(
           "Repeat send belongs to another session",
         );
+      setSubmitted(draft);
       await observe(access, accepted, signal);
     } catch (error) {
       if (!signal.aborted)
@@ -364,6 +370,7 @@ export function RepeatSendTool({
     }
   }
 
+  const changed = run.phase === "changed" && !current;
   const progress = current?.progress;
   const jitterLimit =
     Math.max(
@@ -374,25 +381,11 @@ export function RepeatSendTool({
     ) || 0;
   return (
     <section className="grid gap-3">
-      {access ? (
-        <p className="wrap-anywhere font-medium">
-          {t("repeatSend.destination", {
-            port: access.port,
-            epoch: access.target.sessionEpoch ?? "",
-          })}
-        </p>
-      ) : (
-        <p>{t("repeatSend.selectSession")}</p>
-      )}
-      {blocked && (
-        <p className="text-sm text-muted-foreground">
-          {t(
-            sessionWriteConflict(session) === "configurationTrial"
-              ? "nativeError.configurationTrial"
-              : blockedLabels[session.txGate],
-          )}
-        </p>
-      )}
+      <ScheduleDestination
+        access={access}
+        restriction={blocked}
+        changed={changed}
+      />
       {!actionId && (
         <p className="text-sm text-muted-foreground">
           {t("repeatSend.unavailable")}
@@ -493,7 +486,9 @@ export function RepeatSendTool({
           type="button"
           onClick={() => void start()}
           size="sm"
-          disabled={!access || blocked || !actionId || !prepared.params || busy}
+          disabled={
+            !access || !!blocked || !actionId || !prepared.params || busy
+          }
         >
           {t("repeatSend.start")}
         </Button>
@@ -525,10 +520,8 @@ export function RepeatSendTool({
       {cancelError && (
         <p role="alert">{nativeErrorText({ code: cancelError }, t)}</p>
       )}
-      <div role="status" className="grid gap-1 text-sm">
-        {run.phase === "changed" && !current && (
-          <p>{t("repeatSend.changed")}</p>
-        )}
+      <div role={changed ? undefined : "status"} className="grid gap-1 text-sm">
+        {run.phase === "checking" && <p>{t("calendar.preparing")}</p>}
         {run.phase === "starting" && <p>{t("repeatSend.submitting")}</p>}
         {run.phase === "unobserved" && (
           <>

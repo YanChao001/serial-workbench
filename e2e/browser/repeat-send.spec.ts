@@ -322,6 +322,7 @@ test("a lost scheduled send observation blocks restarting across reopen and rech
   await input.fill("CA FE");
   await expect(start).toBeEnabled();
   await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Discard and continue" }).click();
   await expect(dialog).toBeHidden();
   await openSchedule(page);
   await expect(input).toBeEnabled();
@@ -355,6 +356,45 @@ test("scheduled send leaves device admission untouched when the selected actor i
           (call) => call.actionId === id,
         ).length,
       repeatSendAction,
+    ),
+  ).toBe(0);
+});
+
+test("scheduled send retains unsent frames and timing until explicit discard", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    automation: { action: builtinAction, state: "ready" },
+  });
+  await openVirtualSerial(page);
+  const dialog = await openSchedule(page);
+  const payload = dialog.getByRole("textbox", { name: "Bytes to send (HEX)" });
+  const period = dialog.getByRole("spinbutton", { name: "Period (ms)" });
+  await payload.fill("AA 55");
+  await period.fill("314");
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("heading", { name: "Save unfinished work" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("listitem").filter({ hasText: "Scheduled send" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(payload).toHaveValue("AA 55");
+  await expect(period).toHaveValue("314");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Discard and continue" }).click();
+  await expect(dialog).toBeHidden();
+  await openSchedule(page);
+  await expect(payload).toHaveValue("");
+  await expect(period).toHaveValue("1000");
+  expect(
+    await page.evaluate(
+      (id) =>
+        window.workbenchFixture.invocations.filter(
+          (call) => call.actionId === id,
+        ).length,
+      builtinRepeatSendAction,
     ),
   ).toBe(0);
 });

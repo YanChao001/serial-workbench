@@ -3521,7 +3521,11 @@ export async function seedWorkbenchFixture(
                 !lanReplayQuery(request.params) &&
                 !(
                   request.params.actionId === "action.check" &&
-                  request.params.params.actionId === "capture.tail"
+                  (request.params.params.actionId === "capture.tail" ||
+                    (automation &&
+                      request.params.params.actionId ===
+                        automation.action.actionId &&
+                      request.params.target.id === sharedSession.sessionId))
                 )
               ) {
                 const query = request.params;
@@ -3549,6 +3553,17 @@ export async function seedWorkbenchFixture(
                         value: { devices: [sharedDevice], stale: false },
                       },
                     };
+                  case "session.get":
+                    if (
+                      automation &&
+                      query.target.id === sharedSession.sessionId &&
+                      query.target.sessionEpoch === sharedSession.sessionEpoch
+                    )
+                      return {
+                        ok: true,
+                        result: { kind: "session", value: sharedSession },
+                      };
+                    break;
                   case "session.metrics":
                     if (
                       observationProfile &&
@@ -4417,6 +4432,18 @@ export async function seedWorkbenchFixture(
                 request.params.actionId === automation.action.actionId
               ) {
                 const call = request.params;
+                if (
+                  remoteAttachment &&
+                  args.generation === remoteAttachment.generation
+                )
+                  return {
+                    ok: false,
+                    error: {
+                      code: "PERMISSION_DENIED",
+                      message: "Shared task not admitted",
+                      retryable: false,
+                    },
+                  };
                 if (call.actionId.endsWith(".monitor")) {
                   const operationId = "fixture-monitor";
                   automationOperation = {

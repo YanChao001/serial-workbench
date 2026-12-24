@@ -859,7 +859,9 @@ export function WorkbenchTools({
       target.sessionEpoch &&
       !context.isReplay &&
       session?.state === "open" &&
-      !session.readOnly
+      (!session.readOnly ||
+        tool === "repeatSend" ||
+        tool === "calendarSchedule")
         ? {
             target,
             port:
@@ -1029,6 +1031,8 @@ export function WorkbenchTools({
             access && connection && session && actionId
               ? {
                   ...access,
+                  session,
+                  permission: context.schedulePermission,
                   invoke: host.invoke,
                   async prepare(params, signal) {
                     const input: HostInvocation = {
@@ -1270,6 +1274,7 @@ export function WorkbenchTools({
           session && {
             ...access,
             session,
+            permission: context.schedulePermission,
             requireAllowed: verify,
             invoke: host.invoke,
             startEventSeq: modbusStartEventSeq(

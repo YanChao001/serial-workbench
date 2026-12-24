@@ -3645,8 +3645,7 @@ export const en = {
   "calendar.preparing": "Checking the session and permission…",
   "calendar.submitting": "Submitting the schedule to Host…",
   "calendar.stopQueued": "Stop requested. Waiting for the Host receipt…",
-  "calendar.stoppedBeforeDispatch":
-    "Schedule preparation stopped before dispatch.",
+  "calendar.stoppedBeforeDispatch": "Stopped. The schedule was not submitted.",
   "calendar.accepted": "Waiting for the Host to arm the schedule.",
   "calendar.armed": "The schedule is armed on the Host.",
   "calendar.reading": "Checking the Host result…",
@@ -3690,7 +3689,7 @@ export const en = {
   "repeatSend.invalidTiming":
     "Check the round count, delays and timeouts. Jitter must be below half the period.",
   "repeatSend.changed":
-    "The session or send action changed. Nothing was submitted. Check the destination and start again.",
+    "Nothing was submitted. Check the target and permissions before restarting.",
   "repeatSend.start": "Start scheduled send",
   "repeatSend.cancel": "Stop scheduled send",
   "repeatSend.submitting": "Submitting the schedule to Host…",
