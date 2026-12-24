@@ -38,7 +38,11 @@ import { hostLanAccess } from "@/lib/tauri";
 import { HostContext } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
 import { LanClientControls } from "./lan-client-controls";
-import { readLanInvitation } from "./lan-pairing";
+import {
+  matchingClient,
+  readLanInvitation,
+  samePairingVersion,
+} from "./lan-pairing";
 
 type SharedSession = {
   key: string;
@@ -46,6 +50,7 @@ type SharedSession = {
   target: Target;
   lease?: SessionSnapshot["lease"];
 };
+type PeerSettings = LanAccessResult["peers"][number];
 type ShareChoice = LanShareAccess | "none";
 
 function includeFixedRecording(
@@ -77,10 +82,7 @@ function shareKey(target: Target) {
   ]);
 }
 
-function sessionClients(
-  settings: LanAccessResult["peers"][number],
-  target: Target,
-) {
+function sessionClients(settings: PeerSettings, target: Target) {
   return settings.sessionClients?.find(
     (item) =>
       item.sessionId === target.id && item.sessionEpoch === target.sessionEpoch,
@@ -99,7 +101,11 @@ function SessionCollaborators({
   sessions: SharedSession[];
   peers: LanAccessResult["peers"];
   canTakeOver: boolean;
-  onControl: (peer: LanPeer, target: Target, client: LanSessionClient) => void;
+  onControl: (
+    settings: PeerSettings,
+    target: Target,
+    client: LanSessionClient,
+  ) => void;
   stale: boolean;
   onSelect: (peer: LanPeer) => void;
   disabled: boolean;
@@ -107,7 +113,7 @@ function SessionCollaborators({
   const { t } = useI18n();
   const grants = new Map<
     string,
-    { settings: LanAccessResult["peers"][number]; share: LanShare }[]
+    { settings: PeerSettings; share: LanShare }[]
   >();
   for (const settings of peers) {
     for (const share of settings.shares) {
@@ -192,10 +198,13 @@ function SessionCollaborators({
                     <LanClientControls
                       key={peer.fingerprint}
                       clients={counts.clients}
+                      version={settings.version}
                       writable={share.access === "operate"}
                       disabled={disabled}
                       canTakeOver={canTakeOver}
-                      onConfirm={(client) => onControl(peer, target, client)}
+                      onConfirm={(client) =>
+                        onControl(settings, target, client)
+                      }
                     />
                   )}
                 </li>
@@ -393,10 +402,7 @@ function LanAccessRow({
   function changedSinceSelection(next: LanAccessResult) {
     if (!peer) return false;
     const now = next.peers.find((item) => samePeer(item.peer, peer))?.version;
-    return (
-      now?.pairingId !== pairing?.version.pairingId ||
-      now?.revision !== pairing?.version.revision
-    );
+    return !samePairingVersion(now, pairing?.version);
   }
 
   async function apply(
@@ -458,10 +464,11 @@ function LanAccessRow({
   }
 
   function controlClient(
-    peer: LanPeer,
+    selected: PeerSettings,
     target: Target,
     client: LanSessionClient,
   ) {
+    const { peer, version } = selected;
     const { actorId, canOperate, restrictionRevision } = client;
     if (
       presenceStale ||
@@ -476,21 +483,19 @@ function LanAccessRow({
         const settings = current.peers.find((item) =>
           samePeer(item.peer, peer),
         );
-        const live =
-          settings &&
-          sessionClients(settings, target)?.clients?.find(
-            (item) => item.actorId === actorId,
-          );
         if (
           current.listener.kind !== "listening" ||
-          !settings?.shares.some(
+          !settings ||
+          !samePairingVersion(version, settings.version) ||
+          !settings.shares.some(
             (share) =>
               share.access === "operate" &&
               shareKey(share.target) === shareKey(target),
           ) ||
-          !live ||
-          live.canOperate !== canOperate ||
-          live.restrictionRevision !== restrictionRevision
+          !matchingClient(
+            sessionClients(settings, target)?.clients ?? [],
+            client,
+          )
         ) {
           setNotice("lanAccess.clientChanged");
           return current;
