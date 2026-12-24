@@ -2,7 +2,8 @@ import { formatHex } from "@serial-workbench/host-client";
 import type { Operation, Target } from "@serial-workbench/contracts";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { guardActionEnter } from "@/commands/guard-action-enter";
+import { WorkbenchListFilter } from "./workbench-list-filter";
 import { useI18n } from "@/providers/i18n";
 import type {
   HostActionCheckInput,
@@ -85,6 +86,7 @@ export function SendHistoryPanel({
   labels: WorkbenchLabels;
 }) {
   const { t } = useI18n();
+  const firstChoice = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState("");
   const [count, setCount] = useState(pageSize);
   const [selected, setSelected] = useState<string[]>([]);
@@ -142,6 +144,14 @@ export function SendHistoryPanel({
     }
   }, [sourceAvailable, writable, phase]);
   const matching = filterHistoryRows(rows, search);
+  const visible = matching.slice(0, count);
+  const outside = selected.filter(
+    (id) => !visible.some((row) => row.operation.operationId === id),
+  ).length;
+  const firstSelectable =
+    selected.length < maxHistoryBatch
+      ? visible[0]
+      : visible.find((row) => selected.includes(row.operation.operationId));
   const unavailablePins = [...pinned].filter((id) => !retainedIds.has(id));
 
   function toggle(id: string) {
@@ -210,22 +220,18 @@ export function SendHistoryPanel({
     <section
       className="grid gap-3"
       onKeyDown={(event) => {
-        // 重发与停止复用同一按钮，不能把本次长按解释为下一个操作。
-        if (
-          event.key === "Enter" &&
-          event.repeat &&
-          event.target instanceof HTMLButtonElement
-        )
-          event.preventDefault();
+        if (event.target instanceof HTMLButtonElement) guardActionEnter(event);
       }}
     >
       <label className="grid gap-1">
         {t("sendHistory.search")}
-        <Input
-          type="search"
-          value={search}
-          onChange={(event) => {
-            setSearch(event.currentTarget.value);
+        <WorkbenchListFilter
+          label={t("sendHistory.search")}
+          placeholder=""
+          result={firstChoice}
+          query={search}
+          onQueryChange={(value) => {
+            setSearch(value);
             setCount(pageSize);
           }}
         />
@@ -235,18 +241,28 @@ export function SendHistoryPanel({
           count: selected.length,
           max: maxHistoryBatch,
         })}
+        {outside > 0 && (
+          <span className="ms-2 font-medium text-foreground">
+            {t("sendHistory.outsideList", { count: outside })}
+          </span>
+        )}
       </p>
       {matching.length === 0 && <p>{t("sendHistory.empty")}</p>}
       {matching.length > 0 && (
         <div className="max-h-72 overflow-auto">
           <ul className="divide-y">
-            {matching.slice(0, count).map(({ operation, port }) => {
+            {visible.map(({ operation, port }) => {
               const id = operation.operationId;
               const checked = selected.includes(id);
               return (
                 <li key={id} className="flex items-center gap-3 py-2">
                   <label className="flex min-w-0 flex-1 items-start gap-2">
                     <input
+                      ref={
+                        operation === firstSelectable?.operation
+                          ? firstChoice
+                          : undefined
+                      }
                       type="checkbox"
                       className="mt-1"
                       checked={checked}

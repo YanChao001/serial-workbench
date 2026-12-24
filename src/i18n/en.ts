@@ -1043,6 +1043,7 @@ export const en = {
   "sendHistory.title": "Send history",
   "sendHistory.search": "Search ports, times, sessions, or operation IDs",
   "sendHistory.selected": "{count} selected, up to {max}",
+  "sendHistory.outsideList": "Selected outside this list: {count}",
   "sendHistory.empty": "No matching retained sends.",
   "sendHistory.portUnavailable": "Port label unavailable",
   "sendHistory.pin": "Pin",

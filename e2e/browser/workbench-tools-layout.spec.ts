@@ -1414,6 +1414,56 @@ for (const sample of [
   });
 }
 
+test("send history defers filtering during composition and guards resend against IME confirmation", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, { sendHistory: true });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "Open Virtual serial", exact: true })
+    .click();
+  await openTool(page, "Send history");
+  const dialog = page.getByRole("dialog", {
+    name: "Send history",
+    exact: true,
+  });
+  const search = dialog.getByRole("searchbox");
+  const row = dialog.getByRole("checkbox", { name: /ui-send/ });
+  await row.check();
+  await dialog.getByRole("button", { name: en["sendHistory.preview"] }).click();
+  const resend = dialog.getByRole("button", { name: en["sendHistory.resend"] });
+  await expect(resend).toBeEnabled();
+  const prevented = await resend.evaluate(
+    (button) =>
+      !button.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          keyCode: 229,
+          bubbles: true,
+          cancelable: true,
+        }),
+      ),
+  );
+  expect(prevented).toBe(true);
+  await search.focus();
+  await search.dispatchEvent("compositionstart");
+  await search.fill("pending");
+  await dialog.screenshot({ path: info.outputPath("history-preedit.png") });
+  await expect(row).toBeChecked();
+  await search.dispatchEvent("compositionend");
+  await expect(row).toHaveCount(0);
+  const outside = dialog.getByText("Selected outside this list: 1");
+  await expect(outside).toBeVisible();
+  await dialog.screenshot({ path: info.outputPath("history-filtered.png") });
+  await search.press("Escape");
+  await expect(outside).toHaveCount(0);
+  await expect(row).toBeChecked();
+  await expect(resend).toBeEnabled();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("send history ignores held Enter when resend becomes stop but accepts a fresh press", async ({
   page,
 }) => {
@@ -1491,7 +1541,15 @@ test("send history restores pins after page reload and resends only on confirmat
   await expect(search).toBeFocused();
   await search.fill("unmatched");
   await expect(dialog.getByText("No matching retained sends.")).toBeVisible();
+  await search.press("Escape");
+  await expect(dialog).toBeVisible();
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("");
   await search.fill("Virtual serial");
+  await search.press("ArrowDown");
+  await expect(
+    dialog.getByRole("checkbox", { name: /Virtual serial.*ui-send/ }),
+  ).toBeFocused();
   await expect(
     dialog.getByRole("checkbox", { name: /Virtual serial.*ui-send/ }),
   ).toBeVisible();

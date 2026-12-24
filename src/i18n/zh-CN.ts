@@ -950,6 +950,7 @@ export const zhCN = {
   "sendHistory.title": "发送历史",
   "sendHistory.search": "搜索端口、时间、会话或操作编号",
   "sendHistory.selected": "已选 {count} 项，上限 {max} 项",
+  "sendHistory.outsideList": "其中 {count} 项未显示",
   "sendHistory.empty": "没有匹配的留存发送记录。",
   "sendHistory.portUnavailable": "端口标记不可用",
   "sendHistory.pin": "固定",
