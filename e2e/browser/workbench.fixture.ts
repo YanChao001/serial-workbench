@@ -315,6 +315,8 @@ export type WorkbenchFixture = {
   reopenGate?: Promise<void>;
   releaseReopen?: () => void;
   connectRequests: { deviceId: string; params: unknown }[];
+  maximized: boolean;
+  maximizeCalls: number;
   windowWorkNames: string[];
   requestLifecycle: (
     id: number,
@@ -530,6 +532,7 @@ export async function seedWorkbenchFixture(
     language = "en",
     theme = "light",
     sharedSettings = {},
+    maximized = false,
     trayAvailable = true,
     observations,
     readOnly = false,
@@ -592,6 +595,7 @@ export async function seedWorkbenchFixture(
     language?: "en" | "zh";
     theme?: "light" | "dark";
     sharedSettings?: Partial<SharedSettings>;
+    maximized?: boolean;
     trayAvailable?: boolean;
     observations?: ObservationFixture;
     peerReceipt?: { operation: Operation; input: OperationInput };
@@ -1016,6 +1020,7 @@ export async function seedWorkbenchFixture(
     settingsEffects: effects,
     appVersion: "0.1.0",
     desktop: desktopStatus,
+    initialMaximized: maximized,
     windowGeometry: geometry,
     existingSessionEpoch,
     watchSessionChanges,
@@ -1085,6 +1090,7 @@ export async function seedWorkbenchFixture(
       settingsEffects,
       appVersion,
       desktop,
+      initialMaximized,
       windowGeometry,
       existingSessionEpoch,
       watchSessionChanges,
@@ -1993,6 +1999,8 @@ export async function seedWorkbenchFixture(
         currentConnectFailure = null;
       },
       connectRequests: [],
+      maximized: initialMaximized,
+      maximizeCalls: 0,
       windowWorkNames: [],
       lifecycleReplies: [],
       requestLifecycle(id, action, windows = ["main"]) {
@@ -2795,7 +2803,12 @@ export async function seedWorkbenchFixture(
                   )
                 : [];
               return null;
+            case "plugin:window|toggle_maximize":
+              fixture.maximizeCalls++;
+              fixture.maximized = !fixture.maximized;
+              return null;
             case "plugin:window|is_maximized":
+              return fixture.maximized;
             case "plugin:window|is_fullscreen":
             case "get_autostart_enabled":
               return false;

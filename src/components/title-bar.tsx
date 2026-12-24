@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef } from "react";
 import {
   Maximize2Icon,
   MenuIcon,
@@ -59,7 +59,7 @@ import {
 } from "@/commands/shortcuts";
 import { guardControlActivation } from "@/commands/guard-action-enter";
 import { commandAvailable } from "@/commands/types";
-import { isTauri, isWindowMaximized, onWindowResized } from "@/lib/tauri";
+import { isTauri } from "@/lib/tauri";
 import { cn } from "@/lib/utils";
 
 /**
@@ -110,48 +110,9 @@ export function TitleBar() {
   }, [paletteOpen, aboutOpen]);
   const opening = useWindowActionPending("open-window");
   const windowShortcut = shortcutFor("open-window");
-  const [maximized, setMaximized] = useState(false);
-
-  useEffect(() => {
-    if (!native) return;
-    let cancelled = false;
-    let unlisten: (() => void) | undefined;
-    let request = 0;
-
-    async function syncMaximized() {
-      if (cancelled) return;
-      const current = ++request;
-      try {
-        const value = await isWindowMaximized();
-        if (!cancelled && current === request) setMaximized(value);
-      } catch (error) {
-        console.warn("读取窗口状态失败", error);
-      }
-    }
-
-    void onWindowResized(() => {
-      void syncMaximized();
-    })
-      .then((stop) => {
-        // 订阅注册是异步的，StrictMode 的清理可能先于它完成
-        if (cancelled) stop();
-        else {
-          unlisten = stop;
-          void syncMaximized();
-        }
-      })
-      .catch((error: unknown) => {
-        if (!cancelled) {
-          console.warn("监听窗口状态失败", error);
-          void syncMaximized();
-        }
-      });
-
-    return () => {
-      cancelled = true;
-      unlisten?.();
-    };
-  }, [native]);
+  const maximize = commands.find((command) => command.id === "toggle-maximize");
+  const maximizeLabel = t(maximize?.labelKey ?? "title.maximize");
+  const MaximizeIcon = maximize?.icon ?? Maximize2Icon;
 
   const menus = [
     {
@@ -462,20 +423,16 @@ export function TitleBar() {
                 <button
                   data-surface="transparent"
                   type="button"
-                  aria-label={
-                    maximized ? t("title.restore") : t("title.maximize")
-                  }
+                  aria-label={maximizeLabel}
                   data-window-control
                   data-variant="ghost"
                   onClick={() => void execute("toggle-maximize")}
                   className="flex items-center justify-center text-foreground transition-colors hover:bg-(--surface-state-hover)"
                 >
-                  <Maximize2Icon className="size-3.5" />
+                  <MaximizeIcon className="size-3.5" />
                 </button>
               </TooltipTrigger>
-              <TooltipContent side="bottom">
-                {maximized ? t("title.restore") : t("title.maximize")}
-              </TooltipContent>
+              <TooltipContent side="bottom">{maximizeLabel}</TooltipContent>
             </Tooltip>
             <Tooltip disableHoverableContent>
               <TooltipTrigger asChild>

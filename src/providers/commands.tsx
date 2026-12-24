@@ -19,6 +19,7 @@ import {
   KeyboardIcon,
   LogOutIcon,
   Maximize2Icon,
+  Minimize2Icon,
   MinimizeIcon,
   MinusIcon,
   MonitorIcon,
@@ -55,15 +56,10 @@ import { useThemeSwitch } from "@/hooks/use-theme-switch";
 import { requestWindowAction } from "@/hooks/use-window-action";
 import { showHelpLinkFailure } from "@/components/help-link-notice";
 import { useOpenExternal } from "@/hooks/use-external-links";
+import { useWindowMaximize } from "@/hooks/use-window-maximize";
 import { useFullscreen } from "@/hooks/use-fullscreen";
 import { nativeErrorText } from "@/lib/native-error";
-import {
-  closeWindow,
-  isTauri,
-  minimizeWindow,
-  quitApp,
-  toggleMaximizeWindow,
-} from "@/lib/tauri";
+import { closeWindow, isTauri, minimizeWindow, quitApp } from "@/lib/tauri";
 import { useSettings } from "@/providers/settings";
 import { APP_ROUTES, settingsLocation } from "@/routes";
 import {
@@ -85,6 +81,7 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
   }, [toggle]);
   const t = useLatestTranslator();
   const { fullscreen, change: changeFullscreen } = useFullscreen();
+  const { maximized, toggleMaximize } = useWindowMaximize();
   const [overlay, setOverlay] = useState<"actions" | "shortcuts" | null>(null);
   const setPaletteOpen = useCallback((open: boolean) => {
     setOverlay(open ? "actions" : null);
@@ -221,11 +218,11 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
       },
       {
         id: "toggle-maximize",
-        labelKey: "title.maximize",
+        labelKey: maximized ? "title.restore" : "title.maximize",
         group: "window",
-        icon: Maximize2Icon,
+        icon: maximized ? Minimize2Icon : Maximize2Icon,
         available: isTauri,
-        run: toggleMaximizeWindow,
+        run: toggleMaximize,
       },
       {
         id: "close-window",
@@ -308,6 +305,8 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
       pathname,
       fullscreen,
       changeFullscreen,
+      maximized,
+      toggleMaximize,
       setTheme,
       settings.menuBar,
       settings.sidebarCollapsed,
