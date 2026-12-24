@@ -26,6 +26,8 @@
 
 ## 一键与热键发送（IO-08）
 
+**长按跨焦点（IO-08、UX-02）。** 按住 Enter 保存，Shift+Tab 移到清空。重复回车应保留正文。松开再按才清空当前视图，继续按住移回保存不得覆盖已存版本。全程无发帧。
+
 **连续保存草稿。** 用[发送区用例](../../e2e/browser/composer-input.spec.ts)延迟首次保存，编辑后再次保存，再放行首笔。核对两次提交的正文和顺序，重载后只恢复最后一版，发送记录为空。[窗口存储用例](../../src/features/workbench/client-drafts.test.ts)另验停止等待后的写入、取消排队、失败后续存和版本冲突。偏好或图库单独变化时保留新值。遇到其他草稿内容时不覆盖，已写入相同正文时不重复写入。
 
 **关闭次窗口。** 在隔离桌面让两个工作台打开同一 Virtual Echo 会话。在次窗口编辑草稿，用空登记模拟首次编辑上报迟到，再通过系统窗口接口请求关闭。确认框打开时，从两个窗口分别调用「打开另一窗口」和通知恢复命令 `restore_rule_alert_window`。四次都应收到 `CONFLICT`，确认请求编号不变。按 Esc 取消，等协商结束后从主窗口唤回原次窗。次窗通知恢复命令应成功，原稿仍可保存。再次关闭，核对新的请求编号并明确选择丢弃，应只剩主窗口，主窗口草稿、会话及代次不变，Raw 无发送意图和写入。[Windows x64 `3b762b1a`](https://github.com/YanChao001/serial-workbench/actions/runs/51346559314) 已通过[双窗口用例](../../e2e/specs/workbench.mjs)，日志含 `native_window_close secondary=cancelled draft=preserved discard=closed reuse=blocked-both-then-restored`。用[窗口协商测试](../../src/providers/unsaved-work.test.tsx)复验保存和取消期间重复收到同一请求，只保存一次，取消后不重开。
