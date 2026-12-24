@@ -28,12 +28,13 @@ export function CompactNavigation() {
       onValueChange={(value) => navigate(value)}
     >
       <SelectTrigger
+        data-page-picker=""
         className="app-compact-navigation"
         aria-label={t("browserPreview.navigation")}
       >
         <SelectValue placeholder={t(current.labelKey)} />
       </SelectTrigger>
-      <SelectContent position="popper" align="start">
+      <SelectContent data-page-picker="" position="popper" align="start">
         {NAVIGATION_GROUPS.map((group) => {
           const entries = routes.filter((route) => route.group === group.id);
           return entries.length ? (

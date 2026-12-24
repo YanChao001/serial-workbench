@@ -148,7 +148,11 @@ describe("TitleBar 窗口订阅", () => {
     expect(items[0]).toHaveAccessibleName(/^title.settings/);
     expect(items[1]).toHaveAccessibleName("title.quit");
     expect(within(menu).queryByRole("separator")).not.toBeInTheDocument();
-    fireEvent.click(within(menu).getByRole("menuitem", { name: "title.quit" }));
+    const quit = within(menu).getByRole("menuitem", { name: "title.quit" });
+    fireEvent.keyDown(quit, { key: "Enter", repeat: true });
+    fireEvent.keyDown(quit, { key: " ", isComposing: true });
+    expect(quitApp).not.toHaveBeenCalled();
+    fireEvent.click(quit);
     expect(quitApp).toHaveBeenCalledOnce();
   });
 

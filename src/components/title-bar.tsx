@@ -1,7 +1,8 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Maximize2Icon,
   MenuIcon,
+  PanelTopIcon,
   MinimizeIcon,
   MinusIcon,
   MonitorIcon,
@@ -13,6 +14,7 @@ import {
   AppWindowIcon,
 } from "lucide-react";
 import { version as buildVersion } from "../../package.json";
+import { useTitleLayout } from "./use-title-layout";
 import { BundledNotices } from "./bundled-notices";
 import { FrontendLicenses } from "@/components/frontend-licenses";
 import { APP_CONFIG } from "@/config/app";
@@ -49,22 +51,14 @@ import { useI18n } from "@/providers/i18n";
 import { isMacOS } from "@/lib/platform";
 import { useSettings } from "@/providers/settings";
 import { useCommands } from "@/providers/commands";
-import { ariaShortcut, formatShortcut } from "@/commands/shortcuts";
+import {
+  ariaShortcut,
+  formatShortcut,
+  isInitialShortcutPress,
+} from "@/commands/shortcuts";
 import { commandAvailable } from "@/commands/types";
 import { isTauri, isWindowMaximized, onWindowResized } from "@/lib/tauri";
 import { cn } from "@/lib/utils";
-
-const compactTitleBarQuery = "(max-width: 720px)";
-
-function subscribeCompactTitleBar(onChange: () => void) {
-  const query = window.matchMedia(compactTitleBarQuery);
-  query.addEventListener("change", onChange);
-  return () => query.removeEventListener("change", onChange);
-}
-
-function isCompactTitleBar() {
-  return window.matchMedia(compactTitleBarQuery).matches;
-}
 
 /**
  * 自绘标题栏：菜单、拖拽区域与窗口按钮。
@@ -92,10 +86,9 @@ export function TitleBar() {
   const mac = isMacOS();
 
   const native = isTauri();
-  const compact = useSyncExternalStore(
-    subscribeCompactTitleBar,
-    isCompactTitleBar,
-  );
+  const { bar, compact } = useTitleLayout();
+  const quickButton = useRef<HTMLButtonElement>(null);
+  const windowShortcut = shortcutFor("open-window");
   const [maximized, setMaximized] = useState(false);
 
   useEffect(() => {
@@ -141,6 +134,7 @@ export function TitleBar() {
 
   const menus = [
     {
+      id: "file",
       label: t("title.file"),
       items: (
         <>
@@ -150,11 +144,15 @@ export function TitleBar() {
       ),
     },
     {
+      id: "view",
       label: t("title.view"),
       items: (
         <>
-          <DropdownMenuLabel>{t("settings.theme")}</DropdownMenuLabel>
+          {!compact && (
+            <DropdownMenuLabel>{t("settings.theme")}</DropdownMenuLabel>
+          )}
           <DropdownMenuRadioGroup
+            aria-label={t("settings.theme")}
             value={theme ?? "system"}
             onValueChange={(value) => void execute(`theme-${value}`)}
           >
@@ -174,8 +172,12 @@ export function TitleBar() {
           <DropdownMenuSeparator />
           <DropdownMenuCheckboxItem
             checked={settings.menuBar}
-            onCheckedChange={() => void execute("toggle-menu")}
+            onCheckedChange={() => {
+              quickButton.current?.focus({ preventScroll: true });
+              void execute("toggle-menu");
+            }}
           >
+            <PanelTopIcon aria-hidden="true" />
             {t("title.toggleMenu")}
           </DropdownMenuCheckboxItem>
           <CommandMenuItem id="toggle-sidebar" />
@@ -185,6 +187,7 @@ export function TitleBar() {
       ),
     },
     {
+      id: "help",
       label: t("title.help"),
       items: (
         <>
@@ -202,7 +205,20 @@ export function TitleBar() {
 
   return (
     <div
+      ref={bar}
       data-tauri-drag-region
+      onKeyDownCapture={(event) => {
+        // 长按打开菜单时，重复事件会落到首项。组字和重复按键均不触发新操作。
+        if (
+          (event.key === "Enter" || event.key === " ") &&
+          !isInitialShortcutPress(event.nativeEvent) &&
+          event.target instanceof Element &&
+          event.target.closest('button,[role^="menuitem"],[role="option"]')
+        ) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
       data-compact={compact ? "" : undefined}
       className="app-title-bar flex shrink-0 select-none items-stretch"
       onMouseDownCapture={(event) => {
@@ -238,19 +254,31 @@ export function TitleBar() {
           >
             {compact ? (
               <DropdownMenu modal={false}>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="app-title-icon-button"
-                    aria-label={t("title.applicationMenu")}
-                  >
-                    <MenuIcon aria-hidden="true" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent>
+                <Tooltip disableHoverableContent>
+                  <TooltipTrigger asChild>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="app-title-icon-button"
+                        data-title-menu="compact"
+                        aria-label={t("title.applicationMenu")}
+                      >
+                        <MenuIcon aria-hidden="true" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom">
+                    {t("title.applicationMenu")}
+                  </TooltipContent>
+                </Tooltip>
+                <DropdownMenuContent data-title-menu="compact">
                   {menus.map((menu, index) => (
-                    <DropdownMenuGroup key={menu.label} aria-label={menu.label}>
+                    <DropdownMenuGroup
+                      key={menu.id}
+                      data-title-menu={menu.id}
+                      aria-label={menu.label}
+                    >
                       {index > 0 ? <DropdownMenuSeparator /> : null}
                       <DropdownMenuLabel>{menu.label}</DropdownMenuLabel>
                       {menu.items}
@@ -260,12 +288,13 @@ export function TitleBar() {
               </DropdownMenu>
             ) : (
               menus.map((menu) => (
-                <DropdownMenu key={menu.label} modal={false}>
+                <DropdownMenu key={menu.id} modal={false}>
                   <DropdownMenuTrigger asChild>
                     <button
                       data-surface="transparent"
                       type="button"
                       data-variant="ghost"
+                      data-title-menu={menu.id}
                       className="app-title-menu-trigger"
                     >
                       <span className="app-title-menu-label" lang={language}>
@@ -273,7 +302,9 @@ export function TitleBar() {
                       </span>
                     </button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent>{menu.items}</DropdownMenuContent>
+                  <DropdownMenuContent data-title-menu={menu.id}>
+                    {menu.items}
+                  </DropdownMenuContent>
                 </DropdownMenu>
               ))
             )}
@@ -291,6 +322,7 @@ export function TitleBar() {
               variant="ghost"
               size="icon"
               className="app-title-icon-button rounded-none"
+              ref={quickButton}
               aria-label={t("commands.open")}
               aria-keyshortcuts={quickActions && ariaShortcut(quickActions)}
               onClick={() => void execute("command-palette")}
@@ -334,6 +366,9 @@ export function TitleBar() {
                 size="icon"
                 className="app-title-icon-button rounded-none"
                 aria-label={t("commands.openWindow")}
+                aria-keyshortcuts={
+                  windowShortcut && ariaShortcut(windowShortcut)
+                }
                 onClick={() => void execute("open-window")}
               >
                 <AppWindowIcon className="size-4" />
@@ -341,6 +376,11 @@ export function TitleBar() {
             </TooltipTrigger>
             <TooltipContent side="bottom">
               {t("commands.openWindow")}
+              {windowShortcut && (
+                <kbd className="font-mono opacity-75">
+                  {formatShortcut(windowShortcut)}
+                </kbd>
+              )}
             </TooltipContent>
           </Tooltip>
         )}
