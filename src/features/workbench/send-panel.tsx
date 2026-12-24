@@ -163,6 +163,7 @@ export type SendPanelProps = {
   onClearDraft?: () => void;
   onSaveDrafts?: () => void;
   draftsDirty?: boolean;
+  draftSaveIssue?: string;
   mode?: TerminalMode;
   /** 与同一事件中的 onDraftChange 一并提交转换后的模式与正文。 */
   onSendModeChange?: (mode: TerminalMode) => void;
@@ -273,6 +274,7 @@ export function SendPanel({
   onClearDraft,
   onSaveDrafts,
   draftsDirty = false,
+  draftSaveIssue,
   session,
   draft,
   draftOwnerKey,
@@ -1077,7 +1079,9 @@ export function SendPanel({
           <WorkbenchIconButton
             label={labels.saveDrafts}
             onKeyDown={guardActionEnter}
-            disabled={draftReadOnly || !draftsDirty}
+            tooltip={draftSaveIssue}
+            aria-describedby={draftSaveIssue ? `${id}-draft-save` : undefined}
+            disabled={draftReadOnly || !draftsDirty || !!draftSaveIssue}
             onClick={() => {
               draftInput.current?.focus({ preventScroll: true });
               onSaveDrafts();
@@ -1180,6 +1184,7 @@ export function SendPanel({
       draftActions,
       onSaveDrafts,
       draftsDirty,
+      draftSaveIssue,
       composer,
       receiptOpen,
       receipt,
@@ -1252,6 +1257,15 @@ export function SendPanel({
           {draftCaption}
         </span>
       )}
+      {draftSaveIssue && (
+        <p
+          role="status"
+          id={`${id}-draft-save`}
+          className="px-1 pb-1 text-xs text-foreground"
+        >
+          {draftSaveIssue}
+        </p>
+      )}
       <div className="workbench-compose-body">
         <label htmlFor={`${id}-draft`} className="sr-only">
           {labels.draft}
@@ -1292,6 +1306,7 @@ export function SendPanel({
             }
             aria-describedby={
               [
+                draftSaveIssue ? `${id}-draft-save` : undefined,
                 draftCaption ? `${id}-draft-owner` : undefined,
                 accessStatus ? `${id}-access` : undefined,
                 preview.invalid &&

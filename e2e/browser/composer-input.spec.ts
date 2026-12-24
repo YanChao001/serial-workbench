@@ -4,6 +4,112 @@ import { seedWorkbenchFixture } from "./workbench.fixture";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 
+test("draft byte limit protects quit and reload without truncation", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, { drafts: { unconnected: "KEEP" } });
+  await page.goto("./#/");
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  const save = page.getByRole("button", { name: "Save drafts", exact: true });
+  const dialog = page.getByRole("dialog", { name: en["lifecycle.title"] });
+  await expect(draft).toHaveValue("KEEP");
+  const exact = "中".repeat(21845) + "A";
+  await draft.fill(exact + "B");
+  expect((await draft.inputValue()) === exact + "B").toBe(true);
+  await page.screenshot({ path: info.outputPath("draft-limit.png") });
+  await expect(save).toBeDisabled({ timeout: 2000 });
+  await expect(draft).toHaveAccessibleDescription(/65,?536/);
+  await page.evaluate(() =>
+    window.workbenchFixture.requestLifecycle(7, "quit"),
+  );
+  await expect(dialog).toContainText(/65,?536/);
+  await expect(
+    dialog.getByRole("button", { name: en["lifecycle.save"] }),
+  ).toHaveCount(0);
+  await dialog.press("Escape");
+  await expect(dialog).toBeHidden();
+  expect((await draft.inputValue()) === exact + "B").toBe(true);
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.clientStateWrites.some(
+        (s) => s.drafts.unconnected !== "KEEP",
+      ),
+    ),
+  ).toBe(false);
+  await draft.fill(exact);
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect(save).toBeDisabled();
+  await page.reload();
+  await expect
+    .poll(async () => (await draft.inputValue()) === exact)
+    .toBe(true);
+  await expect(save).toBeDisabled();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("save limit keeps explicit virtual TX independent in a narrow window", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 720, height: 600 });
+  await seedWorkbenchFixture(page, {
+    language: "zh",
+    theme: "dark",
+    sidebarCollapsed: true,
+  });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", {
+      name: `${zhCN["workbench.open"]} Virtual serial`,
+      exact: true,
+    })
+    .click();
+  await expect(
+    page.getByRole("button", {
+      name: zhCN["workbench.closeSession"],
+      exact: true,
+    }),
+  ).toBeEnabled();
+  const draft = page.getByRole("textbox", {
+    name: zhCN["workbench.draft"],
+    exact: true,
+  });
+  const save = page.getByRole("button", {
+    name: zhCN["workbench.saveDrafts"],
+    exact: true,
+  });
+  const send = page.getByRole("button", {
+    name: zhCN["workbench.send"],
+    exact: true,
+  });
+  const text = "A".repeat(65536) + "B";
+  await draft.fill(text);
+  await expect(draft).toHaveAccessibleDescription(/65536/);
+  await expect(save).toBeDisabled();
+  await expect(send).toBeEnabled();
+  await expect(send).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: info.outputPath("draft-limit-zh.png") });
+  expect(
+    await page.evaluate(() => window.workbenchFixture.sentBytes.length),
+  ).toBe(0);
+  await send.click();
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.sentBytes.length))
+    .toBe(1);
+  expect(
+    await page.evaluate(
+      (expected) => window.workbenchFixture.sentBytes[0] === expected,
+      Buffer.from(text).toString("base64"),
+    ),
+  ).toBe(true);
+  expect((await draft.inputValue()) === text).toBe(true);
+  await draft.fill("READY");
+  await expect(save).toBeEnabled();
+  await expect(draft).not.toHaveAccessibleDescription(/65536/);
+});
+
 test("holding Enter across save and clear never erases or persists a draft by repeat", async ({
   page,
 }, info) => {

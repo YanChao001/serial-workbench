@@ -2,6 +2,30 @@ import { expect, it } from "vitest";
 import { createDraftStore } from "./draft-store";
 import { viewDraftKey } from "./draft-identity";
 
+it("tracks UTF-8 and NUL issues across views, transfers, undo and restore", () => {
+  const store = createDraftStore({ unconnected: "saved" });
+  const exact = "🚀".repeat(16384);
+  store.change("unconnected", exact);
+  expect(store.saveIssue()).toBeUndefined();
+  store.change("unconnected", exact + "!");
+  expect(store.saveIssue()).toBe("draftSaveSize");
+  store.claimUnconnected("A");
+  expect(store.saveIssue("A")).toBe("draftSaveSize");
+  expect(store.saveIssue("unconnected")).toBe("draftSaveOther");
+  store.change("B", "AT\0");
+  expect(store.saveIssue("B")).toBe("draftSaveNul");
+  store.clear("A");
+  expect(store.saveIssue()).toBe("draftSaveNul");
+  store.discard();
+  expect(store.saveIssue()).toBeUndefined();
+  store.update({ C: "X".repeat(65537) });
+  store.reidentify((drafts) => ({ D: drafts.C ?? "saved" }));
+  expect(store.saveIssue("D")).toBe("draftSaveSize");
+  store.restoreSaved({ D: exact });
+  expect(store.saveIssue()).toBeUndefined();
+  expect(store.isDirty()).toBe(false);
+});
+
 it("keeps synchronous per-view drafts and tracks exact saved content without serialization", () => {
   const store = createDraftStore({ first: "saved", second: "keep" });
   store.change("first", "saved0");

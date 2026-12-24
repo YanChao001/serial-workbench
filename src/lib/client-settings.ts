@@ -80,6 +80,17 @@ export function parseAnsiScrollbackLines(value: unknown): number {
 export const BROWSER_CLIENT_STATE_KEY = `${APP_CONFIG.browserStorageNamespace}:client-state-v0`;
 export const CLIENT_DRAFT_MAX_BYTES = 65_536;
 
+export function clientDraftIssue(value: string) {
+  // 一个 UTF-16 码元最多占 3 个 UTF-8 字节，短稿和明显超限的长稿无需编码。
+  if (
+    value.length > CLIENT_DRAFT_MAX_BYTES ||
+    (value.length * 3 > CLIENT_DRAFT_MAX_BYTES &&
+      new TextEncoder().encode(value).length > CLIENT_DRAFT_MAX_BYTES)
+  )
+    return "draftSaveSize";
+  if (value.includes("\0")) return "draftSaveNul";
+}
+
 export function browserClientStateStore() {
   return createBrowserClientStateStore(
     sessionStorage,
@@ -443,8 +454,7 @@ export function parseClientWindowState(value: unknown): ClientWindowState {
       /\p{Cc}/u.test(key) ||
       new TextEncoder().encode(key).length > 1024 ||
       typeof draft !== "string" ||
-      draft.includes("\0") ||
-      new TextEncoder().encode(draft).length > CLIENT_DRAFT_MAX_BYTES
+      clientDraftIssue(draft)
     )
       invalidClient();
     Object.defineProperty(drafts, key, {

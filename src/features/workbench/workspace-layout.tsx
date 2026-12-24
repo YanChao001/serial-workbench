@@ -2104,6 +2104,8 @@ export function WorkspaceLayout({
   ]);
   const saveDrafts = async (signal?: AbortSignal) => {
     if (!draftsReady || !onSaveDrafts) throw new Error(labels.unavailable);
+    const issue = draftStore.saveIssue();
+    if (issue) throw new Error(labels[issue]);
     await onSaveDrafts(draftStore.snapshot(), signal, draftStore.trackSave);
   };
   function configurationKeyFor(id: string) {
@@ -4432,7 +4434,7 @@ export function WorkspaceLayout({
         </div>
         <WorkspaceDraftRegistration
           drafts={draftStore}
-          label={labels.draft}
+          labels={labels}
           save={saveDrafts}
         />
         {!isReplayPeer && (

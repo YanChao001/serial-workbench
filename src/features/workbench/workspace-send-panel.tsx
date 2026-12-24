@@ -46,20 +46,21 @@ export type SendPermissionPreview = {
 /** 退出保存期间的再次编辑需要独立登记，即使脏状态仍为 true。 */
 export function WorkspaceDraftRegistration({
   drafts,
-  label,
+  labels,
   save,
 }: {
   drafts: DraftStore;
-  label: string;
+  labels: SendPanelProps["labels"];
   save: (signal?: AbortSignal) => Promise<void>;
 }) {
   const read = () => (drafts.isDirty() ? drafts.snapshot() : null);
   const pending = useSyncExternalStore(drafts.subscribe, read, read);
+  const issue = drafts.saveIssue();
   useUnsavedWork({
     id: "workbench-drafts",
-    label,
+    label: issue ? `${labels.draft} · ${labels[issue]}` : labels.draft,
     dirty: pending !== null,
-    save,
+    save: issue ? undefined : save,
     discard: drafts.discard,
   });
   return null;
@@ -182,6 +183,7 @@ export const WorkspaceSendPanel = memo(function WorkspaceSendPanel({
   SendPanelProps,
   | "draft"
   | "draftsDirty"
+  | "draftSaveIssue"
   | "onDraftChange"
   | "onPreviewChange"
   | "command"
@@ -200,6 +202,11 @@ export const WorkspaceSendPanel = memo(function WorkspaceSendPanel({
     drafts.isDirty,
     drafts.isDirty,
   );
+  const readIssue = useCallback(
+    () => drafts.saveIssue(draftKey),
+    [drafts, draftKey],
+  );
+  const issue = useSyncExternalStore(drafts.subscribe, readIssue, readIssue);
   const snapshot = useCallback(() => drafts.get(draftKey), [drafts, draftKey]);
   const draft = useSyncExternalStore(drafts.subscribe, snapshot, snapshot);
   const optionsSnapshot = useCallback(
@@ -287,6 +294,7 @@ export const WorkspaceSendPanel = memo(function WorkspaceSendPanel({
       {...props}
       draft={draft}
       draftsDirty={draftsDirty}
+      draftSaveIssue={issue && props.labels[issue]}
       draftReadOnly={draftReadOnly}
       command={command}
       manualEnding={options?.ending}

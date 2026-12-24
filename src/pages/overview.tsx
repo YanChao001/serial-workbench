@@ -31,7 +31,10 @@ import {
 } from "@/features/workbench/workspace-model";
 import { SettingsContext } from "@/providers/settings-context";
 import { WorkspaceSidebarContext } from "@/layouts/workspace-sidebar-context";
-import { sidebarWidthFields } from "@/lib/client-settings";
+import {
+  CLIENT_DRAFT_MAX_BYTES,
+  sidebarWidthFields,
+} from "@/lib/client-settings";
 import { workbenchLayoutLabels } from "@/features/workbench/layout-labels";
 import type { WorkbenchLabels } from "@/features/workbench/labels";
 import { operationText } from "@/features/workbench/operation-text";
@@ -687,6 +690,11 @@ export default function Overview({
       pauseFollow: t("workbench.pauseFollow"),
       expand: t("workbench.expand"),
       saveDrafts: t("workbench.saveDrafts"),
+      draftSaveSize: t("workbench.draftSaveSize", {
+        max: CLIENT_DRAFT_MAX_BYTES,
+      }),
+      draftSaveNul: t("workbench.draftSaveNul"),
+      draftSaveOther: t("workbench.draftSaveOther"),
       disconnected: t("workbench.disconnected"),
       encodingHelp: t("workbench.encodingHelp"),
       wrapReceiveText: t("workbench.wrapReceiveText"),

@@ -1090,6 +1090,11 @@ export const en = {
   "workbench.follow": "Follow activity",
   "workbench.pauseFollow": "Pause following",
   "workbench.expand": "Expand",
+  "workbench.draftSaveSize":
+    "Shorten this draft to {max} UTF-8 bytes or less to save.",
+  "workbench.draftSaveNul": "Remove the NUL character to save this draft.",
+  "workbench.draftSaveOther":
+    "Cannot save all drafts. Check other views and workspaces for a draft warning.",
   "workbench.saveDrafts": "Save drafts",
   "workbench.disconnected": "Disconnected",
   "workbench.encodingHelp": "Switch to HEX to inspect original bytes",

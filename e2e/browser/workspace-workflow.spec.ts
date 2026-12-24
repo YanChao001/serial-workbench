@@ -879,6 +879,55 @@ test("pinning a renamed view preserves its active panel and restores tab order w
   await expect(tabs).toHaveText(originalOrder);
 });
 
+test("draft byte limit follows unsaved content across workspaces with equal view ids", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    theme: "dark",
+    workspace: preset("Bench A"),
+    captureTails: { results: {}, workspaces: { other: preset("Bench B") } },
+  });
+  await page.goto("./#/");
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  const save = page.getByRole("button", { name: "Save drafts", exact: true });
+  await expect(
+    page.getByRole("tab", { name: "Controller", exact: true }),
+  ).toBeVisible();
+  const body = "X".repeat(65537);
+  await draft.fill(body);
+  await expect(save).toBeDisabled();
+  const editor = await openWorkspace(page);
+  await switchWorkspace(page, "Bench B");
+  await editor.press("Escape");
+  await expect(editor).toBeHidden();
+  await expect(draft).toHaveValue("");
+  await draft.fill("B");
+  await expect(draft).toHaveAccessibleDescription(/other views/);
+  await expect(save).toBeDisabled();
+  await evidence(page, info, "draft-limit-other");
+  await openWorkspace(page);
+  await switchWorkspace(page, "Bench A");
+  await editor.press("Escape");
+  await expect(editor).toBeHidden();
+  expect((await draft.inputValue()) === body).toBe(true);
+  await expect(draft).toHaveAccessibleDescription(/65536/);
+  await draft.fill("A");
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect(save).toBeDisabled();
+  expect(
+    await page.evaluate(() =>
+      Object.values(
+        window.workbenchFixture.clientStateWrites.at(-1)?.drafts ?? {},
+      ).sort(),
+    ),
+  ).toEqual(["A", "B"]);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.sentBytes.length),
+  ).toBe(0);
+});
+
 test("switching imported workspaces with equal view ids keeps their saved send drafts independent", async ({
   page,
 }, info) => {
