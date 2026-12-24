@@ -63,7 +63,7 @@ for (const [language, t, button, label] of [
     });
     const about = await openAbout(page);
     const section = about.getByRole("region", { name: t["licenses.notices"] });
-    const open = section.getByRole("button", { name: t["licenses.notices"] });
+    const open = about.getByRole("button", { name: t["licenses.notices"] });
     await expect(open).toBeVisible();
     expect(requests).toBe(0);
     await open.press("Enter");

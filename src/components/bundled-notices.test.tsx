@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { en } from "@/i18n/en";
 import { saveTextExport } from "@/lib/tauri";
-import { BundledNotices } from "./bundled-notices";
+import { AboutLicenses } from "./about-licenses";
 
 vi.mock("@/lib/tauri", () => ({
   isTauri: () => true,
@@ -23,7 +23,7 @@ function open(fetchFile: typeof fetch) {
     { path: "NOTICE", sha256: "0".repeat(64) },
   ]);
   vi.stubGlobal("fetch", fetchFile);
-  const view = render(<BundledNotices />);
+  const view = render(<AboutLicenses />);
   fireEvent.click(screen.getByRole("button", { name: en["licenses.notices"] }));
   return view;
 }

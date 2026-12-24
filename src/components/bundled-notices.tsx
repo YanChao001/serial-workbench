@@ -1,6 +1,12 @@
 import { guardActionEnter } from "@/commands/guard-action-enter";
-import { useLayoutEffect, useRef, useState } from "react";
-import { FileTextIcon } from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { LicenseEntry } from "./license-entry";
 import { Button } from "@/components/ui/button";
 import { readLicenseDocument } from "@/lib/license-document";
 import { useI18n } from "@/providers/i18n";
@@ -25,16 +31,14 @@ function NoticeRow({ path, sha256, file, status }: Result) {
   const name = path.split("/").at(-1) ?? path;
   const problem = status === "missing" || status === "changed";
   return (
-    <details className="min-w-0">
-      <summary className="cursor-pointer px-2 py-2 text-xs wrap-anywhere hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
-        <strong className="font-medium">{name}</strong>
-        {" · "}
-        <span
-          className={problem ? "text-destructive" : "text-muted-foreground"}
-        >
+    <LicenseEntry
+      name={name}
+      status={
+        <span className={problem ? "text-destructive" : undefined}>
           {t(`licenses.${status}`)}
         </span>
-      </summary>
+      }
+    >
       <div className="grid min-w-0 gap-2 bg-muted/50 p-2 text-xs wrap-anywhere">
         <LicenseDigests
           expected={sha256}
@@ -54,17 +58,17 @@ function NoticeRow({ path, sha256, file, status }: Result) {
           </>
         )}
       </div>
-    </details>
+    </LicenseEntry>
   );
 }
 
-export function BundledNotices() {
+export function BundledNotices({ active }: { active: boolean }) {
   const { t } = useI18n();
   const [results, setResults] = useState<Result[]>();
   const [loading, setLoading] = useState(false);
   const pending = useRef<AbortController | null>(null);
   useLayoutEffect(() => () => pending.current?.abort(), []);
-  async function load() {
+  const load = useCallback(async () => {
     if (pending.current) return;
     const owner = new AbortController();
     pending.current = owner;
@@ -76,23 +80,14 @@ export function BundledNotices() {
     setResults(files);
     setLoading(false);
     pending.current = null;
-  }
-  const expanded = loading || !!results;
+  }, []);
+  useEffect(() => {
+    if (active && !results) void load();
+  }, [active, results, load]);
   return (
-    <section className="grid min-w-0 gap-2" aria-label={t("licenses.notices")}>
-      <Button
-        type="button"
-        variant="outline"
-        className="justify-self-start"
-        aria-disabled={loading}
-        onClick={() => void load()}
-        onKeyDown={guardActionEnter}
-      >
-        <FileTextIcon aria-hidden />
-        {t(expanded ? "licenses.recheck" : "licenses.notices")}
-      </Button>
-      {expanded && (
-        <p className="text-xs text-muted-foreground" role="status">
+    <>
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
+        <p className="min-w-0 text-xs text-muted-foreground" role="status">
           {loading || !results
             ? t("common.loading")
             : t("licenses.checkedCount", {
@@ -101,14 +96,25 @@ export function BundledNotices() {
                 total: results.length,
               })}
         </p>
-      )}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-disabled={loading}
+          aria-busy={loading}
+          onClick={() => void load()}
+          onKeyDown={guardActionEnter}
+        >
+          {t("licenses.recheck")}
+        </Button>
+      </div>
       {results && !loading && (
-        <div className="max-h-[45dvh] min-w-0 divide-y overflow-y-auto overscroll-contain rounded-md border">
+        <div className="max-h-[45dvh] min-h-24 min-w-0 divide-y overflow-y-auto overscroll-contain rounded-md border">
           {results.map((result) => (
             <NoticeRow key={result.path} {...result} />
           ))}
         </div>
       )}
-    </section>
+    </>
   );
 }
