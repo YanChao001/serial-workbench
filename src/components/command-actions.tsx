@@ -2,7 +2,11 @@ import { Command, defaultFilter } from "cmdk";
 import { PluginCommands } from "@/features/plugins/plugin-commands";
 import { SearchIcon } from "lucide-react";
 import { commandAvailable, type CommandGroup } from "@/commands/types";
-import { formatShortcut } from "@/commands/shortcuts";
+import {
+  formatShortcut,
+  isImeKey,
+  isInitialShortcutPress,
+} from "@/commands/shortcuts";
 import type { CommandsContextValue } from "@/providers/commands-context";
 import { useI18n, type DictKey } from "@/providers/i18n";
 
@@ -14,6 +18,35 @@ const GROUPS: Array<{ id: CommandGroup; labelKey: DictKey }> = [
   { id: "plugins", labelKey: "nav.plugins" },
   { id: "help", labelKey: "commands.groupHelp" },
 ];
+
+// 命令按分组展示。名称中有连续匹配时，跨字段的模糊命中不应抢占回车默认项。
+function actionFilter(titles: Set<string>, localizedKeywords: Set<string>) {
+  const labels = Array.from(titles);
+  let previous = "";
+  let literal = false;
+  return (value: string, search: string, keywords?: string[]) => {
+    const term = search.trim().toLowerCase();
+    if (!term) return 1;
+    if (titles.has(term))
+      return keywords?.[0]?.trim().toLowerCase() === term ? 1 : 0;
+    if (localizedKeywords.has(term))
+      return keywords?.some((keyword) => keyword.trim().toLowerCase() === term)
+        ? 1
+        : 0;
+    // 每次改词只扫描一遍标题，不在每个候选项里重复扫描。
+    if (previous !== term) {
+      previous = term;
+      literal = labels.some((label) => label.includes(term));
+    }
+    if (
+      literal &&
+      !value.toLowerCase().includes(term) &&
+      !keywords?.some((keyword) => keyword.toLowerCase().includes(term))
+    )
+      return 0;
+    return defaultFilter(value, term, keywords);
+  };
+}
 
 export default function CommandActions({
   context,
@@ -46,19 +79,7 @@ export default function CommandActions({
     <Command
       loop
       vimBindings={false}
-      filter={(value, search, keywords) => {
-        // 分组间可能仍按目录排序。精确命中时只保留同名项，避免回车误选其他组。
-        const term = search.trim().toLowerCase();
-        if (titles.has(term))
-          return keywords?.[0]?.trim().toLowerCase() === term ? 1 : 0;
-        if (localizedKeywords.has(term))
-          return keywords?.some(
-            (keyword) => keyword.trim().toLowerCase() === term,
-          )
-            ? 1
-            : 0;
-        return defaultFilter(value, search, keywords);
-      }}
+      filter={actionFilter(titles, localizedKeywords)}
       label={t("commands.title")}
       className="flex flex-col"
     >
@@ -73,12 +94,28 @@ export default function CommandActions({
             data-surface="transparent"
             className="w-full min-w-0 bg-transparent pl-9 outline-none"
             aria-label={t("commands.title")}
+            placeholder={t("commands.search")}
+            onKeyDown={(event) => {
+              // 选词时保留输入法的默认行为，不把选词和导航键交给命令列表。
+              if (isImeKey(event.nativeEvent)) {
+                event.stopPropagation();
+                return;
+              }
+              // 从标题栏按住回车打开面板，后续重复事件会落到搜索框。
+              if (
+                event.key === "Enter" &&
+                !isInitialShortcutPress(event.nativeEvent)
+              ) {
+                event.preventDefault();
+                event.stopPropagation();
+              }
+            }}
           />
         </div>
       </div>
       <Command.List
         data-surface="transparent"
-        className="h-[min(60vh,24rem)] overflow-y-auto p-2"
+        className="max-h-[min(60dvh,24rem)] overflow-y-auto p-2"
       >
         <Command.Empty className="px-4 py-8 text-center text-sm text-muted-foreground">
           {t("commands.empty")}
@@ -112,7 +149,7 @@ export default function CommandActions({
                     <command.icon className="size-4" aria-hidden="true" />
                   ) : null}
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate">
+                    <span className="block wrap-anywhere">
                       {command.label ?? t(command.labelKey)}
                     </span>
                     {command.unavailableReason || command.description ? (
@@ -122,7 +159,7 @@ export default function CommandActions({
                     ) : null}
                   </span>
                   {command.shortcuts?.[0] ? (
-                    <kbd className="ml-4 font-mono text-[11px] text-muted-foreground">
+                    <kbd className="ml-2 shrink-0 font-mono text-[11px] text-muted-foreground">
                       {formatShortcut(command.shortcuts[0])}
                     </kbd>
                   ) : null}

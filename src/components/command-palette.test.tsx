@@ -88,6 +88,40 @@ it("filters without reevaluating command availability on every keystroke", async
   expect(execute).toHaveBeenCalledExactlyOnceWith("registered-command");
 });
 
+it("drops fuzzy false positives for literal names and restores abbreviation search", async () => {
+  render(
+    <Palette
+      registered={[
+        ...commands,
+        {
+          id: "tools:diagnostics",
+          group: "tools",
+          label: "Station health",
+          labelKey: "common.save",
+          keywords: ["s-t-a-t-u-s"],
+          run: () => {},
+        },
+        {
+          id: "status",
+          group: "tools",
+          label: "Port status",
+          labelKey: "common.save",
+          keywords: ["line status"],
+          run: () => {},
+        },
+      ]}
+    />,
+  );
+  const input = await screen.findByRole("combobox", { name: "Quick actions" });
+  fireEvent.change(input, { target: { value: "STATUS" } });
+  expect(screen.getAllByRole("option")).toHaveLength(1);
+  expect(screen.getByRole("option", { name: "Port status" })).toBeVisible();
+  fireEvent.change(input, { target: { value: "sthlth" } });
+  expect(screen.getByRole("option", { name: "Station health" })).toBeVisible();
+  fireEvent.change(input, { target: { value: "status" } });
+  expect(screen.getAllByRole("option")).toHaveLength(1);
+});
+
 it("filters registered application actions", async () => {
   render(<Palette />);
   fireEvent.change(
@@ -111,6 +145,24 @@ it("executes registered commands and closes the palette while excluding unavaila
   await user.click(registered);
   expect(execute).toHaveBeenCalledExactlyOnceWith("registered-command");
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+it("keeps held Enter out of the selected command but allows fresh Enter", async () => {
+  render(<Palette />);
+  const input = await screen.findByRole("combobox", { name: "Quick actions" });
+  fireEvent.change(input, { target: { value: "Registered action" } });
+  const item = await screen.findByRole("option", { name: "Registered action" });
+  expect(item).toHaveAttribute("aria-selected", "true");
+  for (const init of [
+    { repeat: true },
+    { isComposing: true },
+    { keyCode: 229 },
+  ]) {
+    fireEvent.keyDown(input, { key: "Enter", ...init });
+    expect(execute).not.toHaveBeenCalled();
+  }
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(execute).toHaveBeenCalledExactlyOnceWith("registered-command");
 });
 
 it("shows an empty state for unmatched commands", async () => {
