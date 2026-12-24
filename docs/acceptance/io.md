@@ -146,6 +146,8 @@ IO-12 和 TERM-10 共用 Host 的 `transfer.paste`。在可写会话的接收区
 
 用 `node --test scripts/reference-repeat-send.test.mjs scripts/reference-automation.test.mjs` 核对单调调度、错过时隙、拆段触发、旧数据隔离、应答与取消。[自动化参考包](./extensions.md#自动化参考包后台应答)的签名后台用例还以 Virtual Echo 检查三次确切完整 TX、每轮应答及终止条件停止后续写入。
 
+**草稿保护。** 进入「定时发送」，输入 `AA 55`，将周期改为 314 毫秒。按 Esc 关闭时应询问是否放弃未提交的内容。取消后字节和周期都保留，明确丢弃后重开恢复默认值。任务结束后再次编辑也要保护新内容。共享会话另见[定时发送撤权验收](./lan.md#多客户端写入仲裁net-11)。
+
 在工作台菜单打开「定时发送」，核对当前端口、会话代次和每轮预览。用 `pnpm test:ui e2e/browser/repeat-send.spec.ts --workers 1` 核对使用现有发送草稿、独立任务、禁止按回车误发、权限拒绝、重开后继续停止及真实终态。配置待确认、控制结果未知、文件协议独占或正在释放时，保留草稿并禁止启动。挂起授权检查，暂停写入后恢复，再返回允许。此时应提示未提交，只有再次点击才会启动。已接纳任务在暂停写入期间仍可观察和停止。任务接纳后拒绝读取进度，关闭再重开面板，核对原任务 ID 仍在且不能重复启动。恢复读取后复查并停止，确认只提交过一次，收到取消终态才可再次编辑和启动。
 
 默认 Host 嵌入 `swb.builtin.automation`，工作台优先选择 `swb.builtin.automation.repeat`。独立安装的自动化参考包仍能提供同一调度契约。`node --test scripts/product-automation.test.mjs scripts/components-build.test.mjs` 核对首方编译、归档摘要和发行描述。随包签名更新使用 `sign_builtin_automation`，参数顺序与 `sign_builtin_chart` 相同。原生首次启动与重启测试 `native_node_bundled_protocol_registers_on_first_start_and_restart` 核对首方动作登记、拒权和 Virtual Echo 应答。

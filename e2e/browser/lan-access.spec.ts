@@ -3,15 +3,19 @@ import { randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import type {
   ActivitySummary,
+  ActionSpec,
   LanAccessResult,
   ObjectRef,
 } from "@serial-workbench/contracts";
 import {
+  validateActionSpec,
   validateObjectRef,
   validateReplayReadResult,
 } from "../../packages/contracts/src/generated/validators.mjs";
 import { repeatEnterAfterTab } from "./keyboard";
-import { defaults } from "./json-fixtures";
+import { defaults, builtinAutomation } from "./json-fixtures";
+import { builtinRepeatSendAction } from "../../packages/plugin-sdk/examples/reference-automation/repeat-send-settings";
+import { builtinCalendarTaskAction } from "../../packages/plugin-sdk/examples/reference-automation/calendar-settings";
 import { session } from "../../src/features/workbench/test-fixtures";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
@@ -1622,6 +1626,7 @@ async function sharedEditor(
   page: Page,
   readOnly = false,
   language: "zh" | "en" = "en",
+  automationAction?: ActionSpec,
 ) {
   const text = language === "zh" ? zhCN : en;
   const owner = { hostId: "paired-owner", address: "192.168.1.8:8022" };
@@ -1631,6 +1636,9 @@ async function sharedEditor(
     readOnly,
     language,
     manualSendReceipts: true,
+    automation: automationAction
+      ? { action: automationAction, state: "held", delayAutomationCheck: 1 }
+      : undefined,
     theme: readOnly ? "light" : "dark",
     sidebarCollapsed: true,
   });
@@ -1999,6 +2007,118 @@ test("LAN send history removes preview and entries when the shared stream is rev
   ).toBeFocused();
   expect(await writes()).toBe(2);
 });
+
+for (const kind of ["repeat", "calendar"] as const) {
+  const isRepeat = kind === "repeat";
+  const actionId = isRepeat
+    ? builtinRepeatSendAction
+    : builtinCalendarTaskAction;
+  const action = builtinAutomation.contributes.actions.find(
+    (item) => item.actionId === actionId,
+  );
+  if (!validateActionSpec(action))
+    throw new Error("Missing scheduled automation action");
+  for (const permission of ["write", "read"] as const) {
+    test(`LAN scheduled ${kind} discards pending approval after ${permission} revocation`, async ({
+      page,
+    }, info) => {
+      const language = permission === "write" ? "zh" : "en";
+      const text = language === "zh" ? zhCN : en;
+      const { writes, checks } = await sharedEditor(
+        page,
+        false,
+        language,
+        action,
+      );
+      if (language === "zh")
+        await page.setViewportSize({ width: 480, height: 590 });
+      const title = isRepeat
+        ? text["repeatSend.title"]
+        : text["calendar.title"];
+      await page
+        .getByRole("button", {
+          name: text["workbench.tools.more"],
+          exact: true,
+        })
+        .press("ArrowDown");
+      await page.getByRole("menuitem", { name: title, exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: title, exact: true });
+      const bytes = dialog.getByRole("textbox", {
+        name: text["repeatSend.sendHex"],
+      });
+      await bytes.fill("41 FF");
+      if (!isRepeat)
+        await dialog
+          .getByRole("textbox", { name: text["calendar.at"] })
+          .fill("2030-12-31T08:30:00+08:00");
+      const start = dialog.getByRole("button", {
+        name: isRepeat ? text["repeatSend.start"] : text["calendar.arm"],
+      });
+      await start.click();
+      await expect
+        .poll(() =>
+          page.evaluate(() => window.workbenchFixture.automationCheckHeld),
+        )
+        .toBe(true);
+      if (permission === "read") await revokeSharedRead(page);
+      else {
+        const previous = await checks();
+        await page.evaluate(() => {
+          window.workbenchFixture.sharedWriteAllowed = false;
+        });
+        await expect.poll(checks).toBeGreaterThan(previous);
+      }
+      const changed = dialog.getByText(text["repeatSend.changed"], {
+        exact: true,
+      });
+      await expect(changed).toBeInViewport({ ratio: 0.95 });
+      await expect(bytes).toBeEnabled();
+      await expect(start).toBeDisabled();
+      if (permission === "read") {
+        await expect(dialog.getByRole("alert")).toContainText(
+          text["workbench.streamDenied"],
+        );
+        await expect(
+          page
+            .locator("[data-sonner-toast]")
+            .filter({ hasText: text["workbench.streamDenied"] }),
+        ).toHaveCount(0);
+      } else {
+        await expect(
+          dialog.getByText(text["workbench.writeRestricted"], { exact: true }),
+        ).toBeVisible();
+      }
+      await page.screenshot({
+        path: info.outputPath("scheduled-" + kind + "-" + permission + ".png"),
+      });
+      if (permission === "write")
+        await page.evaluate(() => {
+          window.workbenchFixture.sharedWriteAllowed = true;
+        });
+      await page.evaluate(() =>
+        window.workbenchFixture.releaseAutomationCheck(),
+      );
+      await expect
+        .poll(() =>
+          page.evaluate(() => window.workbenchFixture.automationCheckHeld),
+        )
+        .toBe(false);
+      if (permission === "write") await expect(start).toBeEnabled();
+      else await expect(start).toBeDisabled();
+      expect(
+        await page.evaluate(
+          (id) =>
+            window.workbenchFixture.invocations.filter(
+              (call) => call.actionId === id,
+            ).length,
+          actionId,
+        ),
+      ).toBe(0);
+      expect(await writes()).toBe(0);
+      await expect(bytes).toHaveValue("41 FF");
+    });
+  }
+}
 
 async function revokeSharedRead(page: Page) {
   expect(

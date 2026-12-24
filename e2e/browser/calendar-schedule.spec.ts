@@ -6,7 +6,10 @@ import {
 } from "../../packages/plugin-sdk/examples/reference-automation/calendar-settings";
 import { builtinAutomation, referenceAutomation } from "./json-fixtures";
 import { repeatEnterAfterTab } from "./keyboard";
-import { seedWorkbenchFixture } from "./workbench.fixture";
+import {
+  seedWorkbenchFixture,
+  publishSessionChange,
+} from "./workbench.fixture";
 
 const action = builtinAutomation.contributes.actions.find(
   ({ actionId }) => actionId === builtinCalendarTaskAction,
@@ -185,6 +188,7 @@ test("a cron plan survives panel close and stops by its accepted operation ID", 
 }, info) => {
   await seedWorkbenchFixture(page, {
     automation: { action: reference, state: "held" },
+    watchSessionChanges: true,
     sendHistory: true,
   });
   await openSession(page);
@@ -256,6 +260,12 @@ test("a cron plan survives panel close and stops by its accepted operation ID", 
     "Task fixture-calendar",
   );
   const stop = dialog.getByRole("button", { name: "Stop schedule" });
+  await publishSessionChange(page, 2, { readOnly: true });
+  await expect(dialog.getByText("Read only", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("status")).toContainText(
+    "Task fixture-calendar",
+  );
+  await expect(stop).toBeEnabled();
   await repeatEnterAfterTab(page, dialog, stop);
   expect(await invocationCount(page, "operation.cancel")).toBe(0);
   await expect(stop).toBeEnabled();
@@ -282,6 +292,43 @@ test("a cron plan survives panel close and stops by its accepted operation ID", 
   );
   expect(await invocationCount(page, "operation.cancel")).toBe(1);
   expect(await invocationCount(page, calendarTaskAction)).toBe(1);
+});
+
+test("calendar schedule blocks admission during a write conflict and retains the plan", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, {
+    watchSessionChanges: true,
+    automation: { action, state: "ready" },
+  });
+  await openSession(page);
+  const dialog = await openSchedule(page);
+  const at = dialog.getByRole("textbox", { name: "Run at (with UTC offset)" });
+  const bytes = dialog.getByRole("textbox", { name: "Bytes to send (HEX)" });
+  await at.fill(once);
+  await bytes.fill("AA");
+  const start = dialog.getByRole("button", { name: "Arm schedule" });
+  await expect(start).toBeEnabled();
+  await publishSessionChange(page, 2, { txGate: "configuration_pending" });
+
+  await expect(start).toBeDisabled();
+  await expect(
+    dialog.getByText("Connection parameters need confirmation"),
+  ).toBeVisible();
+  await page.screenshot({ path: info.outputPath("calendar-gate.png") });
+  await publishSessionChange(page, 3, { txGate: "control_unknown" });
+  await expect(
+    dialog.getByText("Outcome unknown. Sending paused."),
+  ).toBeVisible();
+  await expect(start).toBeDisabled();
+  await publishSessionChange(page, 4, { readOnly: true });
+  await expect(dialog.getByText("Read only", { exact: true })).toBeVisible();
+  await expect(start).toBeDisabled();
+  await publishSessionChange(page, 5);
+  await expect(start).toBeEnabled();
+  await expect(at).toHaveValue(once);
+  await expect(bytes).toHaveValue("AA");
+  expect(await invocationCount(page, builtinCalendarTaskAction)).toBe(0);
 });
 
 test("a file protocol lease or changed authoritative session revision blocks schedule admission", async ({
