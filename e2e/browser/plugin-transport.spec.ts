@@ -73,6 +73,85 @@ for (const dismiss of [true, false]) {
   });
 }
 
+for (const variant of ["wide", "short", "short-en"] as const) {
+  const narrow = variant !== "wide";
+  const chinese = variant === "short";
+  test(`plugin JSON validation returns to editing without changing the draft (${variant})`, async ({
+    page,
+  }, info) => {
+    const messages = chinese ? zhCN : en;
+    await page.setViewportSize(
+      narrow ? { width: 400, height: 365 } : { width: 1280, height: 720 },
+    );
+    await seedWorkbenchFixture(page, {
+      device,
+      language: chinese ? "zh" : "en",
+      theme: narrow ? "dark" : "light",
+    });
+    await page.goto("./#/");
+    const trigger = page.getByRole("button", {
+      name: messages["workbench.open"] + " " + device.systemName,
+      exact: true,
+    });
+    await trigger.click();
+    const dialog = page.getByRole("dialog", {
+      name: messages["workbench.pluginTransportParameters"],
+    });
+    const parameters = dialog.getByRole("textbox", { name: device.systemName });
+    const submit = dialog.getByRole("button", {
+      name: messages["workbench.open"],
+      exact: true,
+    });
+    const text = "{\n" + '  "line": 1,\n'.repeat(30) + '  "tail":';
+    await parameters.fill(text);
+    await parameters.press("Control+End");
+    await parameters.press("Tab");
+    await expect(submit).toBeFocused();
+    await page.keyboard.down("Enter");
+    try {
+      await expect(dialog.getByRole("alert")).toHaveText(
+        messages["workbench.pluginTransportInvalid"],
+      );
+      await dialog.screenshot({
+        path: info.outputPath("json-" + variant + ".png"),
+      });
+      await expect(parameters).toBeFocused();
+      await expect(submit).toBeInViewport({ ratio: 1 });
+      const editorBox = await parameters.boundingBox();
+      const dialogBox = await dialog.boundingBox();
+      if (!narrow)
+        expect(editorBox!.height).toBeGreaterThan(dialogBox!.height / 2);
+      await expect(parameters).toHaveAttribute("aria-invalid", "true");
+      const hiddenTail = await parameters.evaluate(
+        (input) =>
+          input.scrollHeight -
+          input.scrollTop -
+          input.clientHeight -
+          Number.parseFloat(getComputedStyle(input).paddingBottom),
+      );
+      expect(hiddenTail).toBeLessThanOrEqual(1);
+      await expect(parameters).toHaveAccessibleDescription(
+        messages["workbench.pluginTransportHint"] +
+          " " +
+          messages["workbench.pluginTransportInvalid"],
+      );
+      await page.keyboard.down("Enter");
+      await expect(parameters).toHaveValue(text);
+    } finally {
+      await page.keyboard.up("Enter");
+    }
+    await page.keyboard.press("Enter");
+    await expect(parameters).toHaveValue(text + "\n");
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.connectCalls),
+    ).toEqual([]);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
 test("plugin connection sends only valid JSON objects and retains the draft on a Host error", async ({
   page,
 }) => {
