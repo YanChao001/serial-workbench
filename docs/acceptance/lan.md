@@ -308,7 +308,7 @@ Windows 原生用例复用桌面 CI 的同源构建，在隔离桌面运行 `pnp
 
 ### 多客户端写入仲裁（NET-11）
 
-**共享会话确认。** 在会话权限列表选中一个客户端，按住 Enter 进入接管或恢复确认。松开前不应提交。重新按键后只提交一次，核对目标会话、客户端和恢复时的限制修订。用 `pnpm test:ui e2e/browser/lan-access.spec.ts -g "LAN session permissions"` 复验。
+**共享会话确认。** 在会话权限列表选中一个客户端，按住 Enter 进入接管或恢复确认。松开前不应提交。重新按键后只提交一次，核对目标会话、客户端和恢复时的限制修订。保持会话、客户端和限制修订不变，在另一窗口重新配对或修改权限。后台刷新后应退出原确认，提交前复查才发现变化时应提示并停止。另一个客户端始终在线时，原客户端离开再返回也必须重新确认。用 `pnpm test:ui e2e/browser/lan-access.spec.ts -g "LAN session permissions|LAN client confirmation"` 复验。
 
 **单 Host 的读写切换。** 沿用[受控重连环境](./connections.md#自动重连conn-07)，将 `SWB_TEST_ACCESS_BROWSER_OUTPUT` 设为独立收据目录的绝对路径。运行 `cargo test --locked -p serial-workbench-host --test device_runtime_host paired_browser_reconnect::paired_browser_observes_read_only_takeover_and_revocation -- --ignored --exact --test-threads=1`。使用真实配对浏览器，CLI、MCP 和本机确认端由临时 IPC 客户端承担。独立产品进程与跨机传输在下方另验。
 
