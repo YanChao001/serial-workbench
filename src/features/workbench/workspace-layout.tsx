@@ -342,6 +342,7 @@ const workbenchDialogSizes: Partial<
   metrics: "large",
   logs: "large",
   sendHistory: "large",
+  broadcastSend: "large",
   previousEpoch: "large",
   diagnostics: "compact",
   framing: "large",
@@ -426,6 +427,7 @@ export type WorkbenchToolContext = {
   };
   openConnectionSequence?: () => void;
   broadcastMemory?: BroadcastMemory;
+  broadcastReadDenied?: boolean;
   pendingRepeat?: {
     operation?: Operation;
     remember: (operation: Operation) => void;
@@ -1573,7 +1575,7 @@ export function WorkspaceLayout({
   }
   const reconnectLabels = useMemo(() => reconnectStatusLabels(t), [t]);
   const ruleTasks = useRuleTaskObservations();
-  const ruleAttachment = toolAttachmentKey(host.connection);
+  const toolAttachment = toolAttachmentKey(host.connection);
   function tabConnectionStatus(tab: SessionTab): SessionTabStatus | undefined {
     if (tab.captureRef || (tab.sessionId && replayIds.has(tab.sessionId)))
       return;
@@ -1601,7 +1603,7 @@ export function WorkspaceLayout({
       );
       if (!target || !ruleTasks)
         return { state: "connected", label: connected };
-      const scope = sessionToolKey(ruleAttachment, target);
+      const scope = sessionToolKey(toolAttachment, target);
       const rules = getRuleShortcuts(ruleTasks, scope, target);
       if (!rules.length) return { state: "connected", label: connected };
       return {
@@ -2907,7 +2909,10 @@ export function WorkspaceLayout({
   const scheduling = dialog === "repeatSend" || dialog === "calendarSchedule";
   const dialogReadDenied =
     sharedAccessLost &&
-    (dialog === "transfer" || dialog === "sendHistory" || scheduling);
+    (dialog === "transfer" ||
+      dialog === "sendHistory" ||
+      scheduling ||
+      dialog === "broadcastSend");
   const historyReadDenied = sharedAccessLost && dialog === "sendHistory";
   const accessWarning = useRef<HTMLParagraphElement>(null);
   useLayoutEffect(() => {
@@ -4710,6 +4715,11 @@ export function WorkspaceLayout({
       <WorkbenchDialog
         open={dialog !== null}
         size={dialog ? workbenchDialogSizes[dialog] : undefined}
+        onBeforeLeave={
+          dialog === "broadcastSend"
+            ? () => broadcastMemory.get(toolAttachment)?.closePanel()
+            : undefined
+        }
         scopeKey={JSON.stringify(
           dialog === "offlineFixture"
             ? [workspaceKey, dialog]
@@ -5249,6 +5259,8 @@ export function WorkspaceLayout({
                       },
                     }
                   : undefined,
+                broadcastReadDenied:
+                  dialog === "broadcastSend" && sharedAccessLost,
                 broadcastMemory:
                   dialog === "broadcastSend" ? broadcastMemory : undefined,
                 draftBytes,

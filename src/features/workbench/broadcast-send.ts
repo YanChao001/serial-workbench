@@ -15,6 +15,7 @@ export type BroadcastDestination = {
   target: Target;
   label: string;
   revision: string;
+  configurationRevision: string;
   writeWaitMs: string;
 };
 
@@ -27,6 +28,7 @@ export type BroadcastRow = {
   phase: Phase;
   operation?: Operation;
   error?: unknown;
+  interrupted?: "changed" | "closed";
   stop?: Stop;
   stopError?: unknown;
 };
@@ -174,6 +176,17 @@ export function startBroadcast(
 
   rows.forEach(({ destination }, index) => void send(index, destination));
 
+  function interrupt(index: number, reason: "changed" | "closed" | "denied") {
+    if (rows[index]?.phase !== "checking") return;
+    preflight[index]!.abort();
+    update(
+      index,
+      reason === "denied"
+        ? { phase: "notSent", error: { code: "PERMISSION_DENIED" } }
+        : { phase: "notSent", interrupted: reason },
+    );
+  }
+
   return {
     snapshot: () => rows,
     subscribe(listener: () => void) {
@@ -181,6 +194,10 @@ export function startBroadcast(
       return () => {
         listeners.delete(listener);
       };
+    },
+    interrupt,
+    closePanel() {
+      rows.forEach((_, index) => interrupt(index, "closed"));
     },
     stop(index: number) {
       const row = rows[index];

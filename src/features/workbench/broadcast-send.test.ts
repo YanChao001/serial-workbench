@@ -18,6 +18,7 @@ function destination(id: string): BroadcastDestination {
     },
     label: id.toUpperCase(),
     revision: "7",
+    configurationRevision: "1",
     writeWaitMs: "1000",
   };
 }

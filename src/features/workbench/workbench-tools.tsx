@@ -329,6 +329,7 @@ export function WorkbenchTools({
           host={host}
           scope={attachmentKey}
           memory={context.broadcastMemory}
+          revoked={context.broadcastReadDenied ? context.target : undefined}
           draftBytes={context.draftBytes}
         />
       </Suspense>

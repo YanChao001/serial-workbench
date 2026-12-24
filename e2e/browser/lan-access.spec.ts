@@ -2008,6 +2008,52 @@ test("LAN send history removes preview and entries when the shared stream is rev
   expect(await writes()).toBe(2);
 });
 
+test("LAN broadcast keeps the affected selection identifiable on read loss", async ({
+  page,
+}, info) => {
+  const { writes } = await sharedEditor(page, false, "zh");
+  const title = zhCN["broadcastSend.title"];
+  await page
+    .getByRole("button", { name: zhCN["workbench.tools.more"], exact: true })
+    .press("ArrowDown");
+  await page.getByRole("menuitem", { name: title, exact: true }).click();
+  const panel = page.getByRole("dialog", { name: title, exact: true });
+  const port = panel.getByRole("checkbox", { name: /Shared UART/ });
+  await port.check();
+  const bytes = panel.getByRole("textbox", {
+    name: zhCN["broadcastSend.bytes"],
+  });
+  await bytes.fill("CC 01");
+  await revokeSharedRead(page);
+  await expect(panel.getByRole("alert")).toContainText(
+    zhCN["workbench.streamDenied"],
+  );
+  await expect(port).toHaveCount(0);
+  await expect(
+    panel.getByText("Shared UART · 会话代次 1", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    panel.getByText(zhCN["workbench.accessLost"], { exact: true }),
+  ).toBeVisible();
+  await expect(
+    panel.getByRole("button", { name: zhCN["broadcastSend.confirm"] }),
+  ).toBeDisabled();
+  await expect(bytes).toHaveValue("CC 01");
+  await expect(
+    page
+      .locator("[data-sonner-toast]")
+      .filter({ hasText: zhCN["workbench.streamDenied"] }),
+  ).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath("broadcast-lan-read.png") });
+  await panel
+    .getByRole("button", { name: zhCN["broadcastSend.resetTargets"] })
+    .click();
+  await expect(
+    panel.getByText("Shared UART · 会话代次 1", { exact: true }),
+  ).toHaveCount(0);
+  expect(await writes()).toBe(0);
+});
+
 for (const kind of ["repeat", "calendar"] as const) {
   const isRepeat = kind === "repeat";
   const actionId = isRepeat

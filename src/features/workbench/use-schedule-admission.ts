@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from "react";
 import type { SessionSnapshot, Target } from "@serial-workbench/contracts";
 import type { HostInvocation } from "@/providers/host-context";
 import type { DictKey } from "@/providers/i18n";
-import { sessionWriteConflict } from "./session-write";
+import { sessionWriteRestriction } from "./session-write";
 
 export type ScheduleAccess = {
   session: SessionSnapshot;
@@ -10,13 +10,6 @@ export type ScheduleAccess = {
   port: string;
   permission?: "revoked" | "denied" | "checking";
 };
-
-const gateLabels = {
-  configuration_pending: "workbench.configurationPending",
-  control_unknown: "workbench.controlUnknown",
-  closing: "workbench.closing",
-  disconnected: "workbench.disconnected",
-} as const;
 
 function scheduleRestriction({
   session,
@@ -26,9 +19,7 @@ function scheduleRestriction({
   if (session.readOnly) return "workbench.readOnly";
   if (permission === "denied") return "workbench.writeRestricted";
   if (permission === "checking") return "calendar.preparing";
-  if (session.txGate !== "ready") return gateLabels[session.txGate];
-  const conflict = sessionWriteConflict(session);
-  if (conflict) return `nativeError.${conflict}`;
+  return sessionWriteRestriction(session);
 }
 
 // 两个工具按附着、会话和代次挂载。只撤销提交前的检查，独立任务由 Host 继续结算。
