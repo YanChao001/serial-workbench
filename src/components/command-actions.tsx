@@ -63,10 +63,16 @@ export default function CommandActions({
   const opening = useWindowActionPending("open-window");
   const recovering = useWindowActionPending("recover-main-window");
   // 等待提示仅影响面板。底层快捷键仍需拦截，不能落入终端或草稿。
+  // Esc 在面板内先关闭面板。速查仍列出独立绑定，快速操作只展示一次退出全屏。
+  const hasFullscreenToggle = commands.some(
+    (command) =>
+      command.id === "toggle-fullscreen" && commandAvailable(command),
+  );
   const visible = commands
     .filter(
       (command) =>
         command.id !== "command-palette" &&
+        !(hasFullscreenToggle && command.id === "exit-fullscreen") &&
         (command.unavailableReason || commandAvailable(command)),
     )
     .map((command) => {

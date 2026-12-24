@@ -17,6 +17,7 @@ import appIcon from "../../resources/branding/app-icon.svg";
 import {
   onWindowResized,
   isWindowMaximized,
+  toggleMaximizeWindow,
   closeWindow,
   quitApp,
 } from "@/lib/tauri";
@@ -114,6 +115,37 @@ describe("TitleBar 窗口订阅", () => {
     expect(screen.getByRole("button", { name: "title.restore" })).toBeVisible();
     await act(async () => pending.forEach((resolve) => resolve(false)));
     expect(screen.getByRole("button", { name: "title.restore" })).toBeVisible();
+  });
+
+  it("切换结果覆盖较早的查询，更晚的系统缩放优先", async () => {
+    vi.mocked(onWindowResized).mockResolvedValue(vi.fn());
+    let finishRead!: (value: boolean) => void;
+    let finishRestore!: (value: boolean) => void;
+    vi.mocked(isWindowMaximized)
+      .mockResolvedValue(true)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishRead = resolve;
+          }),
+      );
+    vi.mocked(toggleMaximizeWindow)
+      .mockResolvedValueOnce(true)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishRestore = resolve;
+          }),
+      );
+    renderTitleBar();
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "title.maximize" }));
+    await act(async () => finishRead(false));
+    fireEvent.click(screen.getByRole("button", { name: "title.restore" }));
+    await act(async () => vi.mocked(onWindowResized).mock.calls.at(-1)?.[0]());
+    await act(async () => finishRestore(false));
+    expect(screen.getByRole("button", { name: "title.restore" })).toBeVisible();
+    expect(toggleMaximizeWindow).toHaveBeenCalledTimes(2);
   });
 
   it("订阅就绪后读取窗口状态，并忽略已清理的 resize 回调", async () => {
