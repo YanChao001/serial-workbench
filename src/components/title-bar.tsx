@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Maximize2Icon,
   MenuIcon,
@@ -17,8 +17,7 @@ import {
 import { version as buildVersion } from "../../package.json";
 import { useWindowActionPending } from "@/hooks/use-window-action";
 import { useTitleLayout } from "./use-title-layout";
-import { BundledNotices } from "./bundled-notices";
-import { FrontendLicenses } from "@/components/frontend-licenses";
+import { AboutLicenses } from "./about-licenses";
 import { APP_CONFIG } from "@/config/app";
 import appIcon from "../../resources/branding/app-icon.svg";
 import { CommandMenuItem } from "@/components/command-menu-item";
@@ -53,7 +52,11 @@ import { useI18n } from "@/providers/i18n";
 import { isMacOS } from "@/lib/platform";
 import { useSettings } from "@/providers/settings";
 import { useCommands } from "@/providers/commands";
-import { ariaShortcut, formatShortcut } from "@/commands/shortcuts";
+import {
+  ariaShortcut,
+  formatShortcut,
+  isInitialShortcutPress,
+} from "@/commands/shortcuts";
 import { guardControlActivation } from "@/commands/guard-action-enter";
 import { commandAvailable } from "@/commands/types";
 import { isTauri, isWindowMaximized, onWindowResized } from "@/lib/tauri";
@@ -69,8 +72,14 @@ export function TitleBar() {
   const { t, language } = useI18n();
   const { settings } = useSettings();
   const { theme } = useThemeSwitch();
-  const { commands, execute, aboutOpen, setAboutOpen, fullscreen } =
-    useCommands();
+  const {
+    commands,
+    execute,
+    paletteOpen,
+    aboutOpen,
+    setAboutOpen,
+    fullscreen,
+  } = useCommands();
   function shortcutFor(id: string) {
     const command = commands.find((item) => item.id === id);
     return command && commandAvailable(command)
@@ -87,6 +96,18 @@ export function TitleBar() {
   const native = isTauri();
   const { bar, compact } = useTitleLayout();
   const quickButton = useRef<HTMLButtonElement>(null);
+  const paletteOrigin = useRef<HTMLElement | null>(null);
+  const aboutReturn = useRef<HTMLElement | null>(null);
+  // 快速操作和菜单先于「关于」卸载，关闭时回到原编辑位置或当前布局的菜单入口。
+  useLayoutEffect(() => {
+    if (paletteOpen) {
+      const target = document.activeElement;
+      paletteOrigin.current =
+        target instanceof HTMLElement && target !== document.body
+          ? target
+          : null;
+    } else if (!aboutOpen) paletteOrigin.current = null;
+  }, [paletteOpen, aboutOpen]);
   const opening = useWindowActionPending("open-window");
   const windowShortcut = shortcutFor("open-window");
   const [maximized, setMaximized] = useState(false);
@@ -478,10 +499,24 @@ export function TitleBar() {
 
       <Dialog open={aboutOpen} onOpenChange={setAboutOpen}>
         <DialogContent
-          className="min-w-0 grid-cols-1 sm:max-w-lg"
+          className="flex min-w-0 flex-col gap-2 sm:max-w-xl"
+          returnFocusRef={aboutReturn}
+          onOpenAutoFocus={() => {
+            aboutReturn.current = paletteOrigin.current;
+          }}
+          onCloseAutoFocus={() => {
+            if (!aboutReturn.current?.isConnected)
+              aboutReturn.current =
+                bar.current?.querySelector<HTMLElement>(
+                  `button[data-title-menu="${compact ? "compact" : "help"}"]`,
+                ) ?? quickButton.current;
+          }}
+          onEscapeKeyDown={(event) => {
+            if (!isInitialShortcutPress(event)) event.preventDefault();
+          }}
           closeLabel={t("common.close")}
         >
-          <DialogHeader>
+          <DialogHeader className="shrink-0 pr-7">
             <DialogTitle>
               {t("title.about")} {APP_CONFIG.name}
             </DialogTitle>
@@ -489,10 +524,9 @@ export function TitleBar() {
               {t("title.aboutBody")} · v{buildVersion}
             </DialogDescription>
           </DialogHeader>
-          <BundledNotices />
-          <FrontendLicenses />
-          <DialogFooter>
-            <Button onClick={() => setAboutOpen(false)}>
+          <AboutLicenses />
+          <DialogFooter className="shrink-0">
+            <Button variant="outline" onClick={() => setAboutOpen(false)}>
               {t("common.close")}
             </Button>
           </DialogFooter>

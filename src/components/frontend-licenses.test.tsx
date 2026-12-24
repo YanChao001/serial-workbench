@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { en } from "@/i18n/en";
 import { saveTextExport } from "@/lib/tauri";
-import { FrontendLicenses } from "./frontend-licenses";
+import { AboutLicenses } from "./about-licenses";
 
 vi.mock("@/lib/tauri", () => ({
   isTauri: () => true,
@@ -31,7 +31,7 @@ function open(
     document.head.append(tag);
   }
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(body)));
-  render(<FrontendLicenses />);
+  render(<AboutLicenses />);
   fireEvent.click(screen.getByRole("button", { name: en["licenses.open"] }));
 }
 afterEach(() => {

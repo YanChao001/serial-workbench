@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import { DownloadIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { isTauri, saveTextExport } from "@/lib/tauri";
@@ -62,9 +63,8 @@ export function LicenseExportButton({ label, name, getContent }: Props) {
         variant="outline"
         size="sm"
         aria-disabled={notice === "licenses.saving"}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && event.repeat) event.preventDefault();
-        }}
+        aria-busy={notice === "licenses.saving"}
+        onKeyDown={guardActionEnter}
         onClick={() => void save()}
       >
         <DownloadIcon aria-hidden />

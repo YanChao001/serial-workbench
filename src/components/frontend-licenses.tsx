@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { ChevronRightIcon, FileTextIcon } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { LicenseEntry } from "./license-entry";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/providers/i18n";
@@ -89,7 +89,7 @@ function LicenseExport({
   );
 }
 
-export function FrontendLicenses() {
+export function FrontendLicenses({ active }: { active: boolean }) {
   const { t } = useI18n();
   const [status, setStatus] = useState<
     "idle" | "loading" | "failed" | Inventory
@@ -105,17 +105,11 @@ export function FrontendLicenses() {
   }, [limit]);
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
-  const expanded = status !== "idle";
-  useEffect(() => {
-    if (expanded) search.current?.focus();
-  }, [expanded]);
-
-  async function load() {
+  const load = useCallback(async () => {
     if (pending.current) return;
     const owner = new AbortController();
     pending.current = owner;
     setStatus("loading");
-    search.current?.focus();
     try {
       const inventory = await readLicenses(owner.signal);
       if (!owner.signal.aborted) setStatus(inventory);
@@ -124,20 +118,13 @@ export function FrontendLicenses() {
     } finally {
       pending.current = null;
     }
-  }
-
-  if (!expanded)
-    return (
-      <Button
-        type="button"
-        variant="outline"
-        className="justify-self-start"
-        onClick={() => void load()}
-      >
-        <FileTextIcon aria-hidden />
-        {t("licenses.open")}
-      </Button>
-    );
+  }, []);
+  useEffect(() => {
+    if (active && status === "idle") void load();
+  }, [active, status, load]);
+  useEffect(() => {
+    if (active) search.current?.focus();
+  }, [active]);
   const term = query.trim().toLowerCase();
   const result = typeof status === "object" ? status : undefined;
   const changed = result?.verification === "changed" ? result : undefined;
@@ -148,21 +135,20 @@ export function FrontendLicenses() {
       )
     : [];
   return (
-    <section className="grid min-w-0 gap-2" aria-label={t("licenses.open")}>
-      <label className="grid min-w-0 gap-1 text-sm font-medium">
-        {t("licenses.open")}
-        <Input
-          ref={search}
-          type="search"
-          value={query}
-          aria-label={t("licenses.search")}
-          placeholder={t("licenses.search")}
-          onChange={(event) => {
-            setQuery(event.currentTarget.value);
-            setLimit(pageSize);
-          }}
-        />
-      </label>
+    <>
+      <Input
+        className="shrink-0"
+        ref={search}
+        type="search"
+        value={query}
+        aria-label={t("licenses.search")}
+        placeholder={t("licenses.search")}
+        onChange={(event) => {
+          setQuery(event.currentTarget.value);
+          setLimit(pageSize);
+        }}
+      />
+
       <p
         role="status"
         className={
@@ -191,8 +177,11 @@ export function FrontendLicenses() {
         <Button
           type="button"
           variant="outline"
-          className="justify-self-start"
-          onClick={() => void load()}
+          className="shrink-0 self-start"
+          onClick={() => {
+            search.current?.focus();
+            void load();
+          }}
         >
           {t("common.retry")}
         </Button>
@@ -202,29 +191,21 @@ export function FrontendLicenses() {
         <div
           ref={list}
           key={term}
-          className="max-h-[45dvh] min-w-0 divide-y overflow-y-auto overscroll-contain rounded-md border"
+          className="max-h-[45dvh] min-h-24 min-w-0 divide-y overflow-y-auto overscroll-contain rounded-md border"
         >
           {matches
             .slice(0, limit)
             .map(({ name, version, identifier, text }) => (
-              <details key={`${name}@${version}`} className="group min-w-0">
-                <summary className="flex cursor-pointer list-none items-start gap-2 px-2 py-2 text-xs wrap-anywhere hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
-                  <ChevronRightIcon
-                    aria-hidden
-                    className="size-4 shrink-0 group-open:rotate-90"
-                  />
-                  <span className="min-w-0 flex-1">
-                    <strong className="font-medium">{name}</strong>{" "}
-                    <span className="text-muted-foreground">{version}</span>
-                  </span>
-                  <span className="max-w-[40%] text-right text-muted-foreground">
-                    {identifier}
-                  </span>
-                </summary>
+              <LicenseEntry
+                key={`${name}@${version}`}
+                name={name}
+                version={version}
+                status={identifier}
+              >
                 <pre className="select-text bg-muted/50 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere">
                   {text}
                 </pre>
-              </details>
+              </LicenseEntry>
             ))}
           {matches.length > limit && (
             <Button
@@ -238,6 +219,6 @@ export function FrontendLicenses() {
           )}
         </div>
       )}
-    </section>
+    </>
   );
 }
