@@ -5011,6 +5011,8 @@ export const zhCN = {
   "commandLibrary.commands": "命令",
   "commandLibrary.addGroup": "新建分组",
   "commandLibrary.editGroup": "编辑分组",
+  "commandLibrary.filterPage": "筛选本页命令名称或备注",
+  "commandLibrary.noMatch": "本页没有匹配的命令。",
   "commandLibrary.chooseGroup": "选择分组后查看命令。",
   "commandLibrary.noGroups": "暂无分组",
   "commandLibrary.addCommand": "新建命令",
