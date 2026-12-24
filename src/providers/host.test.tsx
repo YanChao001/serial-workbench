@@ -1671,6 +1671,83 @@ it.each([false, true])(
   },
 );
 
+it("drops expired startup history without reporting a connection failure or losing other receipts", async () => {
+  const { connection, workspace, operation, metadata } =
+    await operationProjection();
+  const terminal = { ...operation, state: "succeeded" as const };
+  const id = operation.operationId;
+  const observed = vi.fn();
+  const stop = workspace.watchOperation(id, observed);
+  let expired = false;
+  vi.spyOn(connection.client, "query").mockImplementation(async (query) => {
+    const operationId = query.params.operationId;
+    if (typeof operationId !== "string") throw new Error("operation id");
+    if (operationId === "expired" || (expired && operationId === id))
+      throw new HostRequestError({
+        code: "NOT_FOUND",
+        message: "Operation was not found",
+        retryable: false,
+      });
+    return {
+      kind: "operation",
+      value: { operation: { ...terminal, operationId } },
+    };
+  });
+  try {
+    metadata(["expired", id], terminal);
+    await waitFor(() =>
+      expect(
+        workspace
+          .getSnapshot()
+          .state.operationSummaries.map((item) => item.operationId),
+      ).toEqual([id]),
+    );
+    expect(observed).toHaveBeenCalledWith(terminal);
+    expect(workspace.getSnapshot().state.error).toBeNull();
+    expired = true;
+    metadata(["new"], terminal);
+    await waitFor(() => expect(observed).toHaveBeenLastCalledWith(undefined));
+    expect(
+      workspace.getSnapshot().state.operations.map((item) => item.operationId),
+    ).toEqual(["new"]);
+    expect(workspace.getSnapshot().state.status).toBe("ready");
+    expect(workspace.getSnapshot().state.error).toBeNull();
+  } finally {
+    stop();
+    workspace.dispose();
+  }
+});
+
+it("still reports missing active operations and unexpected history read failures", async () => {
+  const { connection, workspace, operation, metadata } =
+    await operationProjection();
+  const missing = new HostRequestError({
+    code: "NOT_FOUND",
+    message: "Missing live operation",
+    retryable: false,
+  });
+  const failed = new HostRequestError({
+    code: "INTERNAL",
+    message: "Read failed",
+    retryable: false,
+  });
+  vi.spyOn(connection.client, "query")
+    .mockRejectedValueOnce(missing)
+    .mockRejectedValueOnce(failed);
+  try {
+    metadata(["live"], { ...operation, state: "running" });
+    await waitFor(() =>
+      expect(workspace.getSnapshot().state.error).toBe(missing),
+    );
+    metadata(["settled"], { ...operation, state: "succeeded" });
+    await waitFor(() =>
+      expect(workspace.getSnapshot().state.error).toBe(failed),
+    );
+  } finally {
+    workspace.dispose();
+  }
+});
+
 it("selects the first 128 active-first newest operation metadata entries", async () => {
   const { connection, workspace, operation, metadata } =
     await operationProjection();

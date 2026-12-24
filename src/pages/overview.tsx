@@ -364,29 +364,26 @@ export default function Overview({
           },
         }
       : undefined;
-  const connectionStatus =
-    retrying ||
-    host.state.status === "connecting" ||
-    host.state.status === "error" ||
-    host.state.error ? (
-      <HostConnectionNotice
-        busy={retrying || host.state.status === "connecting"}
-        title={
-          retrying
-            ? t("workbench.hostRetrying")
-            : host.state.status === "connecting"
-              ? t("workbench.hostConnecting")
-              : t("workbench.hostUnavailable")
-        }
-        description={
-          retrying || host.state.status === "connecting"
-            ? draftLoad.drafts === undefined && draftLoad.error === undefined
-              ? t("workbench.draftLoading")
-              : t("workbench.hostWaiting")
-            : nativeErrorText({ code: hostErrorCode }, t)
-        }
-      />
-    ) : undefined;
+  const connectionTitle = connectionRecovery
+    ? connectionRecovery.busy
+      ? connectionRecovery.label
+      : t("workbench.hostUnavailable")
+    : host.state.error
+      ? t("workbench.refreshFailed")
+      : undefined;
+  const connectionStatus = connectionTitle ? (
+    <HostConnectionNotice
+      busy={!!connectionRecovery?.busy}
+      title={connectionTitle}
+      description={
+        connectionRecovery?.busy
+          ? draftLoad.drafts === undefined && draftLoad.error === undefined
+            ? t("workbench.draftLoading")
+            : t("workbench.hostWaiting")
+          : nativeErrorText({ code: hostErrorCode }, t)
+      }
+    />
+  ) : undefined;
   const labels = useMemo<WorkbenchLabels>(
     () => ({
       operationText: operationText(t, (code) => nativeErrorText({ code }, t)),
@@ -939,18 +936,14 @@ export default function Overview({
             : undefined
         }
         connectionLog={
-          connectionStatus
+          connectionTitle
             ? {
                 module: "connection",
                 level:
                   host.state.error || host.state.status === "error"
                     ? "error"
                     : "info",
-                message: retrying
-                  ? t("workbench.hostRetrying")
-                  : host.state.status === "connecting"
-                    ? t("workbench.hostConnecting")
-                    : t("workbench.hostUnavailable"),
+                message: connectionTitle,
                 code: hostErrorCode,
               }
             : undefined

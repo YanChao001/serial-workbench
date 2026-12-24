@@ -1143,16 +1143,22 @@ impl Database {
     }
 
     pub fn operation_metadata(&self) -> HostResult<JsonObject> {
+        let now = self.retention_now()?.to_string();
         let mut statement = self
             .connection
             .prepare(
-                // 先限定行号，再解析 JSON，避免每次发布都在写队列中扫描大回执。
+                // 先排除已到期但尚未清理的回执，再限行并解析 JSON。
+                // 保留时钟用十进制 TEXT，与 prune 一样按长度和字典序比较。
                 "WITH active AS MATERIALIZED (
                     SELECT rowid FROM operations INDEXED BY operation_active
                     WHERE terminal=0 ORDER BY rowid DESC LIMIT 256
                 ), recent AS MATERIALIZED (
                     SELECT rowid FROM operations
-                    WHERE terminal=1 ORDER BY rowid DESC
+                    WHERE terminal=1 AND (
+                        expires_at_retention_ns IS NULL OR
+                        (length(expires_at_retention_ns), expires_at_retention_ns) > (length(?1), ?1)
+                    )
+                    ORDER BY rowid DESC
                     LIMIT (256 - (SELECT count(*) FROM active))
                 ), selected AS (
                     SELECT rowid FROM active UNION ALL SELECT rowid FROM recent
@@ -1180,7 +1186,7 @@ impl Database {
             )
             .map_err(|_| unavailable())?;
         let rows = statement
-            .query_map([], |row| row.get::<_, String>(0))
+            .query_map([now], |row| row.get::<_, String>(0))
             .map_err(|_| unavailable())?;
         let mut items = Vec::new();
         for row in rows {

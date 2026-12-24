@@ -528,7 +528,21 @@ fn terminal_retention_is_seven_days_and_old_request_never_reenters() {
         store.get(&actor, &operation.operation_id).unwrap().state,
         OperationState::Succeeded
     );
+    let history = || {
+        let snapshot: OperationsSnapshot = serde_json::from_value(
+            serde_json::to_value(store.operation_metadata().unwrap()).unwrap(),
+        )
+        .unwrap();
+        snapshot.items
+    };
+    assert_eq!(history()[0].operation_id, operation.operation_id);
     clock.set(604_800_000_000_000, "2026-11-14T12:00:00Z");
+    // 启动时可能尚未清理到期记录，摘要与详情必须同时失效。
+    assert!(history().is_empty());
+    assert_eq!(
+        store.get(&actor, &operation.operation_id).unwrap_err().code,
+        "NOT_FOUND"
+    );
     store.prune().unwrap();
     assert_eq!(
         store.get(&actor, &operation.operation_id).unwrap_err().code,
