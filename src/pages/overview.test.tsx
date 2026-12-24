@@ -1166,8 +1166,13 @@ describe("Serial Workbench 首页", () => {
     fireEvent.click(button);
     await waitFor(() => expect(connect).toHaveBeenCalledTimes(2));
     expect(await screen.findByText("正在重新连接本机服务…")).toBeVisible();
-    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).toHaveFocus();
+    fireEvent.click(button);
+    expect(connect).toHaveBeenCalledTimes(2);
     await act(async () => retry.reject(startupError()));
+    expect(button).toHaveFocus();
+    expect(button).toHaveAttribute("aria-disabled", "false");
     expect(await screen.findByText("本机服务连接失败，请重试。")).toBeVisible();
     expect(screen.getByRole("textbox", { name: "发送草稿" })).toHaveValue(
       "KEEP ME",

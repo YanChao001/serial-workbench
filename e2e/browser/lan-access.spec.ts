@@ -1123,9 +1123,7 @@ test("workbench commands follow the shared Host connection while the palette is 
   await page.evaluate(() =>
     window.workbenchFixture.setSharedConnectionAvailable(true),
   );
-  await page
-    .getByRole("button", { name: "Retry local service connection" })
-    .click();
+  await page.getByRole("button", { name: en["lanConnection.retry"] }).click();
   await expect(shared).toBeEnabled();
   await find("Shared recordings");
   await expect(recordings).toHaveCount(1);
@@ -1585,6 +1583,177 @@ test("local and LAN replays plot the same sealed recording", async ({
   );
 });
 
+function sharedConnection(
+  page: Page,
+  language: "zh" | "en",
+  owner: { hostId: string; address: string },
+) {
+  const text = language === "en" ? en : zhCN;
+  const menu = page.getByRole("button", { name: text["workbench.tools.more"] });
+  async function lanDialog() {
+    await menu.click();
+    await page
+      .getByRole("menuitem", { name: text["lanConnection.title"] })
+      .click();
+    return page.getByRole("dialog", { name: text["lanConnection.title"] });
+  }
+  async function connect(saved = false) {
+    const dialog = await lanDialog();
+    if (saved)
+      await expect(
+        dialog.getByLabel(text["lanConnection.address"]),
+      ).toHaveValue(owner.address);
+    else
+      await dialog.getByLabel(text["lanConnection.invitation"]).fill(
+        JSON.stringify({
+          ...owner,
+          fingerprint: "b".repeat(64),
+        }),
+      );
+    await dialog
+      .getByRole("button", { name: text["lanConnection.connect"], exact: true })
+      .click();
+    await expect(dialog).toHaveCount(0);
+  }
+  return { connect, lanDialog };
+}
+
+for (const language of ["zh", "en"] as const) {
+  test(`LAN retry identifies its target and never sends the draft (${language})`, async ({
+    page,
+  }, info) => {
+    const chinese = language === "zh";
+    const text = chinese ? zhCN : en;
+    const owner = { hostId: "paired-owner", address: "192.168.1.8:8022" };
+    await page.setViewportSize({ width: chinese ? 1100 : 600, height: 680 });
+    await seedWorkbenchFixture(page, {
+      language,
+      lanOwner: owner,
+      theme: chinese ? "dark" : "light",
+      sidebarCollapsed: true,
+    });
+    await page.goto("./#/");
+    const { connect } = sharedConnection(page, language, owner);
+    await connect();
+    await page
+      .getByRole("button", {
+        name: text["workbench.open"] + " Shared UART",
+        exact: true,
+      })
+      .click();
+    await expect(
+      page.getByRole("tab", { name: "Shared UART", exact: true }),
+    ).toBeVisible();
+    const draft = page.getByRole("textbox", {
+      name: text["workbench.draft"],
+      exact: true,
+    });
+    await draft.fill("KEEP REMOTE");
+    await expect
+      .poll(() =>
+        page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+      )
+      .toBeGreaterThan(0);
+    expect(
+      await page.evaluate(() =>
+        window.workbenchFixture.setSharedConnectionAvailable(false),
+      ),
+    ).toBe(1);
+    const retry = page.getByRole("button", {
+      name: text["lanConnection.retry"],
+      exact: true,
+    });
+    await expect(retry).toBeEnabled();
+    const notice = page
+      .locator("[data-sonner-toast]")
+      .getByRole("alert")
+      .filter({ hasText: text["lanConnection.failed"] });
+    await expect(notice).toBeVisible();
+    const selector = page.locator(".workbench-device-select");
+    await expect(selector).toContainText(text["workbench.disconnected"]);
+    await expect(draft).toHaveValue("KEEP REMOTE");
+    const attempts = () =>
+      page.evaluate(() => window.workbenchFixture.sharedAttachmentCalls);
+    const baseline = await attempts();
+    await page.screenshot({
+      path: info.outputPath("lan-offline-" + language + ".png"),
+    });
+    await expect(notice).toContainText(owner.address);
+    await expect(notice).toContainText(
+      text["lanConnection.authenticationFailed"],
+    );
+    await expect(notice).not.toContainText(
+      chinese ? "本机服务" : "local service",
+    );
+    const send = page.getByRole("button", {
+      name: text["workbench.send"],
+      exact: true,
+    });
+    await expect(send).toBeDisabled();
+    const gate = await page.evaluateHandle(() => {
+      let release!: () => void;
+      window.workbenchFixture.sharedRetryGate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return release;
+    });
+    await retry.focus();
+    await page.keyboard.down("Enter");
+    const waiting = page.getByRole("button", {
+      name: text["lanConnection.retrying"],
+      exact: true,
+    });
+    await expect(waiting).toBeDisabled();
+    await expect(selector).toContainText(text["lanConnection.pending"]);
+    await expect(draft).toHaveValue("KEEP REMOTE");
+    await page.screenshot({
+      path: info.outputPath("lan-waiting-" + language + ".png"),
+    });
+    await expect(waiting).toBeFocused();
+    await page.keyboard.down("Enter");
+    await gate.evaluate((release) => release());
+    await gate.dispose();
+    await expect(retry).toBeEnabled();
+    await expect(retry).toBeFocused();
+    await expect(notice).toContainText(text["lanConnection.unavailable"]);
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    await expect(send).toBeDisabled();
+    expect(await attempts()).toBe(baseline + 1);
+    await draft.fill("EDITED OFFLINE");
+    await expect(send).toBeDisabled();
+    await page.evaluate(() =>
+      window.workbenchFixture.setSharedConnectionAvailable(true),
+    );
+    await retry.click();
+    await expect(retry).toHaveCount(0);
+    const open = page.getByRole("button", {
+      name: text["workbench.open"] + " Shared UART",
+      exact: true,
+    });
+    await expect(open).toBeEnabled();
+    await open.click();
+    await expect(
+      page.getByRole("tab", { name: "Shared UART", selected: true }),
+    ).toBeVisible();
+    await page.screenshot({
+      path: info.outputPath("lan-returned-" + language + ".png"),
+    });
+    await expect(draft).toHaveValue("EDITED OFFLINE");
+    expect(await attempts()).toBe(baseline + 2);
+    expect(
+      await page.evaluate(() =>
+        window.workbenchFixture.invocations.filter(
+          (call) => call.actionId === "session.tx",
+        ),
+      ),
+    ).toEqual([]);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
 async function startSharedCapture(page: Page, language: "en" | "zh") {
   const text = language === "en" ? en : zhCN;
   await page.setViewportSize({ width: 1100, height: 720 });
@@ -1614,32 +1783,7 @@ async function startSharedCapture(page: Page, language: "en" | "zh") {
     },
   });
   await page.goto("./#/");
-  const menu = page.getByRole("button", { name: text["workbench.tools.more"] });
-  async function lanDialog() {
-    await menu.click();
-    await page
-      .getByRole("menuitem", { name: text["lanConnection.title"] })
-      .click();
-    return page.getByRole("dialog", { name: text["lanConnection.title"] });
-  }
-  async function connect(saved = false) {
-    const dialog = await lanDialog();
-    if (saved)
-      await expect(
-        dialog.getByLabel(text["lanConnection.address"]),
-      ).toHaveValue(owner.address);
-    else
-      await dialog.getByLabel(text["lanConnection.invitation"]).fill(
-        JSON.stringify({
-          ...owner,
-          fingerprint: "b".repeat(64),
-        }),
-      );
-    await dialog
-      .getByRole("button", { name: text["lanConnection.connect"], exact: true })
-      .click();
-    await expect(dialog).toHaveCount(0);
-  }
+  const { connect, lanDialog } = sharedConnection(page, language, owner);
   async function openCapture() {
     const capture = { name: text["workbench.capture"], exact: true };
     await page.getByRole("button", capture).click();
@@ -2080,7 +2224,7 @@ test("desktop workbench opens a shared serial view and keeps local drafts and se
     ),
   ).toBe(1);
   const retry = page.getByRole("button", {
-    name: "Retry local service connection",
+    name: en["lanConnection.retry"],
     exact: true,
   });
   await expect(retry).toBeEnabled();

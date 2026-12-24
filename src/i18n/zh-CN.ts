@@ -1288,6 +1288,14 @@ export const zhCN = {
   "lanConnection.returnLocal": "返回本机",
   "lanConnection.source": "局域网",
   "lanConnection.sourceDetail": "由 {address} 共享的串口",
+  "lanConnection.pending": "连接中…",
+  "lanConnection.retry": "重试局域网连接",
+  "lanConnection.connecting": "正在连接共享主机…",
+  "lanConnection.retrying": "正在重试局域网连接…",
+  "lanConnection.failed": "局域网连接不可用",
+  "lanConnection.waiting": "正在等待共享主机响应。",
+  "lanConnection.authenticationFailed":
+    "无法验证连接身份，请重试或核对配对状态。",
   "lanConnection.notPaired":
     "请先在「局域网共享」中与这台电脑配对，再重新连接。",
   "lanConnection.unavailable":

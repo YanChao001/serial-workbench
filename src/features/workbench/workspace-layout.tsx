@@ -82,6 +82,7 @@ import {
   reconnectStatusLabels,
   supportsAutomaticReconnect,
 } from "./reconnect-status";
+import { LanWorkbenchContext } from "@/features/lan/lan-workbench-context";
 import { LanRecordingsDialog } from "@/features/lan/lan-recordings-dialog";
 import { useLanRecordingOperations } from "./use-lan-recording-operations";
 import { supportsSessionTemplates } from "./session-templates";
@@ -1180,7 +1181,10 @@ export function WorkspaceLayout({
     formats: WindowViewModes;
     draftHeight: string | undefined;
   } | null>(null);
+  const lanRoute = useContext(LanWorkbenchContext)?.route;
   const previousWorkspace = useRef({
+    lanRoute,
+    draftScopeKey,
     key: workspaceKey,
     selection: workspaceSelection,
     document: initialWorkspace,
@@ -1188,7 +1192,18 @@ export function WorkspaceLayout({
   useEffect(() => {
     // A failed attachment has no replacement document. Keep local views and
     // drafts while the existing ready gates release readers and disable IPC.
-    if (!initialWorkspace && state.status !== "ready") return;
+    // LAN 断线时仍有本机工作区。仅在同一共享目标和工作区内保留离线编辑，
+    // 主机重新挂接后仍按新连接重建视图，不沿用旧会话。
+    const before = previousWorkspace.current;
+    if (
+      state.status !== "ready" &&
+      (!initialWorkspace ||
+        (!host.connection &&
+          lanRoute &&
+          before.lanRoute === lanRoute &&
+          before.draftScopeKey === draftScopeKey))
+    )
+      return;
     // Use the successfully read original as the view's baseline, never the
     // mutable local composition. Existing independent view drafts take priority.
     draftStore.reidentify((current) =>
@@ -1200,8 +1215,9 @@ export function WorkspaceLayout({
       ),
     );
     const drafts = draftStore.snapshot();
-    const before = previousWorkspace.current;
     previousWorkspace.current = {
+      lanRoute,
+      draftScopeKey,
       key: workspaceKey,
       selection: workspaceSelection,
       document: initialWorkspace,
@@ -1396,6 +1412,8 @@ export function WorkspaceLayout({
     initialDrafts.unconnected,
     existingLocalConnection,
     keepLanFollow,
+    lanRoute,
+    host.connection,
     restoreWorkspaceViews,
     draftScopeKey,
   ]);
