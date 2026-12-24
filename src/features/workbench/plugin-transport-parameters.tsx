@@ -1,4 +1,5 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { DeviceDescriptor, OpenParams } from "@serial-workbench/contracts";
 import { guardActionEnter } from "@/commands/guard-action-enter";
 import { ConnectionForm } from "./connection-form";
@@ -44,6 +45,7 @@ export function PluginTransportParameters({
       mode.directory !== discovery.directory)
   )
     setMode("withdrawn");
+  const editor = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState("{}");
   const [invalid, setInvalid] = useState(false);
   useUnsavedWork({
@@ -66,7 +68,9 @@ export function PluginTransportParameters({
         throw new TypeError("Expected an object");
       params = rpcJsonObject(value);
     } catch {
-      setInvalid(true);
+      // 错误换行会压缩编辑区。先提交布局再聚焦，让光标和错误说明一起可见。
+      flushSync(() => setInvalid(true));
+      editor.current?.focus();
       return;
     }
     onSubmit(params);
@@ -108,7 +112,7 @@ export function PluginTransportParameters({
         />
       ) : (
         <ConnectionForm
-          className="flex flex-col gap-3"
+          className="workbench-plugin-json flex flex-auto flex-col gap-2"
           busy={opening}
           onSubmit={submit}
         >
@@ -120,7 +124,8 @@ export function PluginTransportParameters({
           </p>
           <Textarea
             id={id}
-            className="font-mono"
+            ref={editor}
+            className="flex-auto font-mono"
             rows={6}
             spellCheck={false}
             value={text}
@@ -129,23 +134,30 @@ export function PluginTransportParameters({
             aria-describedby={
               id + "-hint" + (problem ? " " + id + "-error" : "")
             }
+            onKeyDown={(event) => {
+              // 校验失败后，忽略从提交按钮延续的回车。重新按下仍可正常换行。
+              if (invalid && event.key === "Enter" && event.repeat)
+                event.preventDefault();
+            }}
             onChange={(event) => {
               setText(event.currentTarget.value);
               setInvalid(false);
             }}
           />
-          {problem && (
-            <p
-              id={id + "-error"}
-              role="alert"
-              className="text-sm text-destructive"
-            >
-              {problem}
-            </p>
-          )}
-          <Button type="submit" aria-disabled={opening} className="self-end">
-            {opening ? labels.opening : labels.open}
-          </Button>
+          <div className="workbench-tool-footer">
+            {problem && (
+              <p
+                id={id + "-error"}
+                role="alert"
+                className="min-w-0 flex-1 text-sm wrap-anywhere text-destructive"
+              >
+                {problem}
+              </p>
+            )}
+            <Button type="submit" aria-disabled={opening}>
+              {opening ? labels.opening : labels.open}
+            </Button>
+          </div>
         </ConnectionForm>
       )}
     </>
