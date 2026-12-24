@@ -90,9 +90,11 @@ import {
   DEFAULT_SEND_CHECKSUM,
   type SendChecksum,
 } from "./send-checksum";
+import { pasteSeparatedLines } from "./single-line-paste";
 import { SendChecksumSettings } from "./send-checksum-settings";
 import {
   SendPreprocessSettings,
+  preprocessStatus,
   useSendPreprocess,
 } from "./send-preprocess-settings";
 import type { SendPreprocessQuery } from "./send-preprocess";
@@ -134,6 +136,7 @@ type SendPreview = {
   reason?:
     "lineBreak" | "unrepresentable" | "loading" | "hex" | "limit" | "checksum";
   checksumHex?: string;
+  checksumLength?: number;
   source?: TxSourceText;
   hexIssue?: { field: "draft" | "ending"; start: number; end: number };
 };
@@ -551,13 +554,17 @@ export function SendPanel({
       prepared = bytePreview(bytes);
     }
     let checksumHex: string | undefined;
+    let checksumLength: number | undefined;
     if (checksum.algorithm !== "none") {
       const bytes = prepared.readBytes();
+      checksumLength =
+        bytes.length - (checksum.includeEnding ? 0 : ending.length);
       const checked = appendSendChecksum(bytes, bytes.length - ending.length, {
         ...checksum,
         algorithm: checksum.algorithm,
       });
-      if (!checked) return { invalid: true, reason: "checksum" };
+      if (!checked)
+        return { invalid: true, reason: "checksum", checksumLength };
       checksumHex = formatHex(checked.checksum);
       prepared = bytePreview(checked.bytes);
     }
@@ -565,6 +572,7 @@ export function SendPanel({
       ...basePreview,
       prepared,
       checksumHex,
+      checksumLength,
       invalid: prepared.byteLength > TX_MAX_BYTES,
       reason: prepared.byteLength > TX_MAX_BYTES ? "limit" : undefined,
     };
@@ -667,7 +675,7 @@ export function SendPanel({
     (preview.invalid
       ? previewError
       : waitingForPreprocess
-        ? labels.preprocess.pending
+        ? preprocessStatus(preprocess, labels.preprocess)
         : busy
           ? labels.sending
           : !preview.prepared?.byteLength
@@ -830,6 +838,12 @@ export function SendPanel({
   // 弹层关闭时，逐键变化的发送快照不参与工具栏缓存。
   const visiblePreview =
     checksumOpen && !preview.invalid ? preview.prepared : undefined;
+  const visibleChecksumLength = checksumOpen
+    ? preview.checksumLength
+    : undefined;
+  const preprocessIssue =
+    preprocess.enabled && preview.invalid ? previewError : undefined;
+  const endingIssue = endingStart !== undefined ? previewError : undefined;
   const toolbar = useMemo(
     () => (
       <div
@@ -997,12 +1011,17 @@ export function SendPanel({
                 <Input
                   disabled={draftReadOnly}
                   value={suffixHex}
+                  onPaste={(event) =>
+                    pasteSeparatedLines(event, (customHex) =>
+                      setEnding({ kind: "custom", customHex }),
+                    )
+                  }
                   onChange={(event) =>
                     setEnding({ kind: "custom", customHex: event.target.value })
                   }
                   aria-invalid={endingStart !== undefined}
                   aria-describedby={
-                    endingStart !== undefined ? `${id}-invalid` : undefined
+                    endingIssue ? `${id}-ending-error` : undefined
                   }
                   onKeyDown={(event) => {
                     if (
@@ -1019,6 +1038,15 @@ export function SendPanel({
                   }}
                 />
               </label>
+              {endingIssue && (
+                <p
+                  id={id + "-ending-error"}
+                  role="status"
+                  className="text-sm text-destructive"
+                >
+                  {endingIssue}
+                </p>
+              )}
             </PopoverContent>
           </Popover>
         )}
@@ -1029,7 +1057,7 @@ export function SendPanel({
           preview={visiblePreview}
           onOpenChange={setChecksumOpen}
           checksumHex={preview.checksumHex}
-          invalid={invalidChecksum}
+          sourceLength={visibleChecksumLength}
           labels={labels}
           onChange={(value: SendChecksum) =>
             setChecksumState({ owner: checksumOwner, value })
@@ -1040,6 +1068,7 @@ export function SendPanel({
           preprocess={preprocess}
           labels={labels.preprocess}
           final={finalPreprocessed}
+          previewIssue={preprocessIssue}
           disabled={preprocessDisabled}
         />
         <span className="workbench-toolbar-spacer" />
@@ -1175,7 +1204,9 @@ export function SendPanel({
       checksum,
       preview.checksumHex,
       visiblePreview,
-      invalidChecksum,
+      visibleChecksumLength,
+      preprocessIssue,
+      endingIssue,
       preprocess,
       preprocessDisabled,
       preprocessOwner,
@@ -1402,7 +1433,7 @@ export function SendPanel({
         noticeKey={`draft-validation:${encoding}:${preview.reason ?? "none"}:${encodingStatus}`}
         level="error"
       >
-        {invalidChecksum ||
+        {(invalidChecksum && !checksumOpen) ||
         preview.reason === "limit" ||
         preview.reason === "lineBreak" ||
         preview.reason === "unrepresentable" ||

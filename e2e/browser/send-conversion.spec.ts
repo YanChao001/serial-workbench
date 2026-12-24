@@ -1,11 +1,12 @@
 /// <reference lib="dom" />
 import { expect, test } from "@playwright/test";
+import { pasteLines } from "./automation-hex";
 import { writeFile } from "node:fs/promises";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
 test("the checksum setup verifies the range and submits the displayed Modbus bytes", async ({
   page,
-}) => {
+}, info) => {
   await page.setViewportSize({ width: 640, height: 600 });
   await seedWorkbenchFixture(page, {
     language: "zh",
@@ -32,9 +33,36 @@ test("the checksum setup verifies the range and submits the displayed Modbus byt
     "低位字节在前",
   );
   await expect(setup.getByLabel("追加字节")).toHaveText("41 12");
-  const end = setup.getByRole("textbox", { name: "结束字节（不包含）" });
+  const end = setup.getByRole("textbox", { name: "结束字节（不含）" });
   const send = sender.getByRole("button", { name: "发送", exact: true });
+  const start = setup.getByRole("textbox", { name: "起始字节（含）" });
+  for (const [field, other, last] of [
+    [start, end, "0"],
+    [end, start, "2"],
+  ] as const) {
+    const valid = last.padStart(16, "0");
+    const invalid = valid + "9";
+    await field.focus();
+    await page.keyboard.insertText(invalid);
+    await expect(send).toBeDisabled({ timeout: 1600 });
+    await expect(field).toHaveValue(invalid);
+    await expect(field).toHaveAccessibleDescription(/16/);
+    await pasteLines(field, "0\n1");
+    await expect(field).toHaveValue("0 1");
+    await expect(send).toBeDisabled();
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+    await expect(other).not.toHaveAttribute("aria-invalid", "true");
+    await expect(setup.getByLabel("追加字节")).toHaveCount(0);
+    await field.fill(valid);
+    await expect(send).toBeEnabled();
+    await field.clear();
+  }
   await end.fill("3");
+  await expect(start).not.toHaveAttribute("aria-invalid", "true");
+  await expect(end).toHaveAccessibleDescription(/2/);
+  await setup.screenshot({
+    path: info.outputPath("checksum-range-invalid.png"),
+  });
   await expect(send).toBeDisabled();
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
     [],
@@ -280,3 +308,68 @@ for (const language of ["en", "zh"] as const) {
     );
   });
 }
+
+test("custom suffix separates pasted HEX lines before enabling send", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    theme: "dark",
+    sidebarCollapsed: true,
+  });
+  await page.setViewportSize({ width: 640, height: 600 });
+  await page.goto("./#/");
+  await page.getByRole("button", { name: "Open Virtual serial" }).click();
+  await expect(
+    page.getByRole("button", { name: "Close session" }),
+  ).toBeEnabled();
+  const sender = page.getByRole("region", { name: "Send", exact: true });
+  await sender.locator("textarea.workbench-draft").fill("A");
+  const send = sender.getByRole("button", { name: "Send", exact: true });
+  await sender
+    .getByRole("combobox", { name: "Line ending", exact: true })
+    .click();
+  await page
+    .getByRole("option", { name: "Custom line ending", exact: true })
+    .click();
+  const trigger = sender.getByRole("button", {
+    name: "Custom line ending",
+    exact: true,
+  });
+  await trigger.click();
+  const dialog = page.getByRole("dialog", {
+    name: "Custom line ending",
+    exact: true,
+  });
+  const suffix = dialog.getByRole("textbox", {
+    name: "Custom line ending (HEX)",
+  });
+  await suffix.fill("AB");
+  await pasteLines(suffix, "A\r\nB");
+  await expect(send).toBeDisabled({ timeout: 1600 });
+  await expect(suffix).toHaveValue("A B");
+  await expect(suffix).toHaveAttribute("aria-invalid", "true");
+  await expect(suffix).toHaveAccessibleDescription(/character 1/);
+  await dialog.screenshot({ path: info.outputPath("line-ending-invalid.png") });
+  await suffix.press("ControlOrMeta+Enter");
+  expect(
+    await suffix.evaluate((el: HTMLInputElement) => [
+      el.selectionStart,
+      el.selectionEnd,
+    ]),
+  ).toEqual([0, 1]);
+  await suffix.press("Escape");
+  await expect(trigger).toBeFocused();
+  await expect(send).toBeDisabled();
+  await trigger.click();
+  await pasteLines(suffix, "0D\n0A");
+  await expect(suffix).toHaveValue("0D 0A");
+  await suffix.press("Escape");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+  await send.click();
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.sentBytes))
+    .toEqual(["QQ0K"]);
+});

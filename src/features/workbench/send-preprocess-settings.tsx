@@ -10,6 +10,7 @@ import {
 import { Workflow } from "lucide-react";
 import { TX_MAX_BYTES } from "@serial-workbench/contracts";
 import { formatHex } from "@serial-workbench/host-client";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -30,10 +31,14 @@ import { WorkbenchIconButton } from "./workbench-icon-button";
 import type { WorkbenchLabels } from "./labels";
 
 const example = '[{"kind":"json","field":"data","format":"text"}]';
-const defaultSettings = { enabled: false, definition: "" };
+const defaultSettings: Settings = { enabled: false, definition: "" };
 
 type Input = { prepared: TextSendPreview; ending: Uint8Array };
-type Settings = typeof defaultSettings;
+type Settings = {
+  enabled: boolean;
+  definition: string;
+  beforeExample?: string;
+};
 type Snapshot = {
   owner: string;
   target: string;
@@ -60,8 +65,11 @@ export function useSendPreprocess(
   const [settings, setSettings] = useState(() => new Map<string, Settings>());
   const [calculation, setCalculation] = useState<Calculation>();
   const active = useRef<AbortController | undefined>(undefined);
-  const { definition, enabled } = settings.get(owner) ?? defaultSettings;
+  const { definition, enabled, beforeExample } =
+    settings.get(owner) ?? defaultSettings;
   const input = enabled ? draftInput : undefined;
+  const tooLong = definition.length > SEND_PREPROCESS_DEFINITION_LIMIT;
+  const canRun = !!input && !tooLong && !!definition.trim();
   const snapshot = useMemo(
     () => ({ owner, target, revision, definition, enabled, input, query }),
     [owner, target, revision, definition, enabled, input, query],
@@ -108,7 +116,7 @@ export function useSendPreprocess(
     [owner],
   );
   const run = useCallback(async () => {
-    if (active.current || !snapshot.enabled || !snapshot.input) return;
+    if (active.current || !canRun || !snapshot.input) return;
     const controller = new AbortController();
     active.current = controller;
     setCalculation({ snapshot, status: "running" });
@@ -138,13 +146,15 @@ export function useSendPreprocess(
     } finally {
       if (active.current === controller) active.current = undefined;
     }
-  }, [snapshot]);
+  }, [snapshot, canRun]);
   return useMemo(
     () => ({
       enabled,
       definition,
+      beforeExample,
       dirty: settings.size > 0,
-      canRun: enabled && !!input && !!definition.trim(),
+      canRun,
+      tooLong,
       current,
       updateSettings,
       run,
@@ -154,8 +164,10 @@ export function useSendPreprocess(
     [
       enabled,
       definition,
+      beforeExample,
       settings,
-      input,
+      canRun,
+      tooLong,
       current,
       updateSettings,
       run,
@@ -165,15 +177,32 @@ export function useSendPreprocess(
   );
 }
 
+export function preprocessStatus(
+  preprocess: ReturnType<typeof useSendPreprocess>,
+  labels: WorkbenchLabels["preprocess"],
+) {
+  const { current, tooLong } = preprocess;
+  if (tooLong) return labels.definitionLimit(SEND_PREPROCESS_DEFINITION_LIMIT);
+  if (current?.status === "running") return labels.running;
+  if (current?.status === "failed") {
+    const { reason, step } = current.error;
+    const message = labels.errors[reason];
+    return step === undefined ? message : labels.stepError(step, message);
+  }
+  return labels.pending;
+}
+
 export function SendPreprocessSettings({
   preprocess,
   labels,
   final,
+  previewIssue,
   disabled,
 }: {
   preprocess: ReturnType<typeof useSendPreprocess>;
   labels: WorkbenchLabels["preprocess"];
   final?: TextSendPreview;
+  previewIssue?: string;
   disabled?: boolean;
 }) {
   const id = useId();
@@ -183,7 +212,9 @@ export function SendPreprocessSettings({
   const {
     enabled,
     definition,
+    beforeExample,
     dirty,
+    tooLong,
     canRun,
     current,
     updateSettings,
@@ -203,15 +234,11 @@ export function SendPreprocessSettings({
     () => (open && final ? formatHex(final.readBytes()) : undefined),
     [open, final],
   );
-  let status = enabled && !final ? labels.pending : undefined;
-  if (running) status = labels.running;
-  if (error) {
-    const message = labels.errors[error.reason];
-    status =
-      error.step === undefined
-        ? message
-        : labels.stepError(error.step, message);
-  }
+  const status = tooLong
+    ? preprocessStatus(preprocess, labels)
+    : enabled && !final
+      ? (previewIssue ?? preprocessStatus(preprocess, labels))
+      : undefined;
   return (
     <Popover
       open={open}
@@ -252,10 +279,22 @@ export function SendPreprocessSettings({
             type="button"
             size="sm"
             variant="outline"
-            disabled={disabled}
-            onClick={() => updateSettings({ definition: example })}
+            disabled={
+              disabled ||
+              (definition === example && beforeExample === undefined)
+            }
+            onKeyDown={guardActionEnter}
+            onClick={() =>
+              updateSettings(
+                beforeExample === undefined
+                  ? { definition: example, beforeExample: definition }
+                  : { definition: beforeExample, beforeExample: undefined },
+              )
+            }
           >
-            {labels.example}
+            {beforeExample === undefined
+              ? labels.example
+              : labels.restoreDefinition}
           </Button>
         </div>
         <label htmlFor={`${id}-definition`}>{labels.definition}</label>
@@ -264,11 +303,13 @@ export function SendPreprocessSettings({
           ref={input}
           value={definition}
           onChange={(event) =>
-            updateSettings({ definition: event.target.value })
+            updateSettings({
+              definition: event.target.value,
+              beforeExample: undefined,
+            })
           }
           disabled={disabled}
-          maxLength={SEND_PREPROCESS_DEFINITION_LIMIT}
-          aria-invalid={error?.reason === "definition" || undefined}
+          aria-invalid={tooLong || error?.reason === "definition" || undefined}
           aria-describedby={status ? `${id}-status` : undefined}
           spellCheck={false}
           className="font-mono"
@@ -278,7 +319,11 @@ export function SendPreprocessSettings({
           <p
             id={`${id}-status`}
             role="status"
-            className={error ? "break-words text-destructive" : "break-words"}
+            className={
+              error || tooLong || (enabled && previewIssue)
+                ? "break-words text-destructive"
+                : "break-words"
+            }
           >
             {status}
           </p>
@@ -288,6 +333,7 @@ export function SendPreprocessSettings({
             type="button"
             size="sm"
             disabled={disabled || running || !canRun}
+            onKeyDown={guardActionEnter}
             onClick={() => void preprocess.run()}
           >
             {labels.preview}

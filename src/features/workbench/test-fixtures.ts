@@ -228,7 +228,9 @@ export const labels: WorkbenchLabels = {
     title: "Send preprocessing",
     enabled: "Enable preprocessing",
     example: "Load JSON example",
+    restoreDefinition: "Restore previous definition",
     definition: "Step definition",
+    definitionLimit: (max) => `Use at most ${max} UTF-16 code units.`,
     preview: "Generate preview",
     running: "Generating the send preview…",
     pending: "Generate a send preview for the current draft.",
@@ -250,6 +252,8 @@ export const labels: WorkbenchLabels = {
   checksumStart: "Start byte (inclusive)",
   checksumEnd: "End byte (exclusive)",
   checksumIncludeEnding: "Include line ending in calculation",
+  checksumOffsetSyntax: "Use up to 16 decimal digits per offset.",
+  checksumRangeBounds: "Start must be less than end. Maximum end is {end}.",
   checksumRangeHint:
     "Offsets start at 0. Leave both blank for the entire range. The checksum is appended after the line ending.",
   checksumInvalidRange:
