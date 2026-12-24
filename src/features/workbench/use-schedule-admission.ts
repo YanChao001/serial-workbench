@@ -4,6 +4,17 @@ import { useBeforeWorkbenchLeave } from "./workbench-dialog-exit";
 import type { DictKey } from "@/providers/i18n";
 import { sessionWriteRestriction } from "./session-write";
 
+// 共用会话写入检查的工具在只读时仍要保留已接纳任务的观察和停止入口。
+export function isScheduledTool(tool: string | null | undefined) {
+  return (
+    tool === "repeatSend" ||
+    tool === "calendarSchedule" ||
+    tool === "commandSequence" ||
+    tool === "testSuite" ||
+    tool === "ruleTrigger"
+  );
+}
+
 export type ScheduleAccess = {
   session: SessionSnapshot;
   target: Target;

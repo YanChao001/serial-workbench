@@ -4,7 +4,7 @@ import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/providers/i18n";
-import { ruleDefinitionLimit } from "./rule-definition";
+import { ruleDefinitionLimit, validExactThreshold } from "./rule-definition";
 import { workspaceChartSource } from "./workspace-chart-model";
 
 export function ChartFieldRule({
@@ -34,7 +34,7 @@ export function ChartFieldRule({
   )
     return <p className="text-sm">{t("ruleTrigger.chartInvalid")}</p>;
   // 保留十进制原文，避免超过安全整数的阈值被浏览器舍入。
-  const valid = /^-?(?:0|[1-9]\d{0,140})(?:\.\d{1,18})?$/.test(expected);
+  const valid = validExactThreshold(expected);
   const message = [
     channel.id,
     operator === "gte" ? "≥" : "≤",

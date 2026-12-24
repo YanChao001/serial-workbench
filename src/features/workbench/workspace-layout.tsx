@@ -82,7 +82,7 @@ import {
   reconnectStatusLabels,
   supportsAutomaticReconnect,
 } from "./reconnect-status";
-import type { ScheduleAccess } from "./use-schedule-admission";
+import { isScheduledTool, type ScheduleAccess } from "./use-schedule-admission";
 import { useFileHandoff } from "./use-file-handoff";
 import { LanWorkbenchContext } from "@/features/lan/lan-workbench-context";
 import { LanRecordingsDialog } from "@/features/lan/lan-recordings-dialog";
@@ -345,6 +345,7 @@ const workbenchDialogSizes: Partial<
   broadcastSend: "large",
   commandSequence: "large",
   testSuite: "large",
+  ruleTrigger: "large",
   previousEpoch: "large",
   diagnostics: "compact",
   framing: "large",
@@ -2908,11 +2909,7 @@ export function WorkspaceLayout({
   }
   const readDenied = nativeErrorCode(stream?.error) === "PERMISSION_DENIED";
   const sharedAccessLost = !!lanConnection && readDenied;
-  const scheduling =
-    dialog === "repeatSend" ||
-    dialog === "calendarSchedule" ||
-    dialog === "commandSequence" ||
-    dialog === "testSuite";
+  const scheduling = isScheduledTool(dialog);
   const dialogReadDenied =
     sharedAccessLost &&
     (dialog === "transfer" ||

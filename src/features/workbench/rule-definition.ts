@@ -1,3 +1,4 @@
+import { compileProtocolFields } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-fields";
 import { formatHex } from "@serial-workbench/host-client";
 import {
   parseRuleRequestHex,
@@ -7,8 +8,75 @@ import { isRecord } from "@/lib/settings-model";
 
 export const ruleDefinitionLimit = 32_768;
 
+export function validExactThreshold(value: string) {
+  return /^-?(?:0|[1-9]\d{0,140})(?:\.\d{1,18})?$/.test(value);
+}
+
+const comparisons = {
+  eq: "=",
+  ne: "≠",
+  gt: ">",
+  gte: "≥",
+  lt: "<",
+  lte: "≤",
+} as const;
+
+function fieldComparison(condition: Record<string, unknown>) {
+  const { fieldId, operator, expected, compare = "decoded" } = condition;
+  if (
+    Object.keys(condition).some(
+      (key) =>
+        ![
+          "kind",
+          "definition",
+          "fieldId",
+          "operator",
+          "expected",
+          "compare",
+        ].includes(key),
+    ) ||
+    typeof fieldId !== "string" ||
+    typeof operator !== "string" ||
+    !Object.hasOwn(comparisons, operator) ||
+    typeof expected !== "string" ||
+    expected.length > 4096 ||
+    (compare !== "decoded" && compare !== "raw")
+  )
+    return;
+  // 只解码空白样本核对字段类型与可用来源，真实匹配仍由规则任务执行。
+  const codec = compileProtocolFields(condition.definition);
+  const field = codec
+    .decode(new Uint8Array(codec.byteLength))
+    .find((item) => item.id === fieldId);
+  if (
+    !field ||
+    field.kind === "checksum" ||
+    (compare === "raw" && field.rawValue === undefined)
+  )
+    return;
+  let threshold = expected;
+  if (field.kind === "integer" || field.kind === "bits") {
+    if (!validExactThreshold(expected)) return;
+  } else if (field.kind === "float") {
+    if (
+      !/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:e[-+]?\d+)?$/i.test(expected) ||
+      !Number.isFinite(Number(expected))
+    )
+      return;
+  } else {
+    if (operator !== "eq" && operator !== "ne") return;
+    threshold = JSON.stringify(expected);
+  }
+  return {
+    fieldId,
+    compare,
+    operator: comparisons[operator as keyof typeof comparisons],
+    threshold,
+  };
+}
+
 export function inspectRuleDefinition(definition: string) {
-  if (!definition.trim() || definition.length > ruleDefinitionLimit) return;
+  if (definition.length > ruleDefinitionLimit || !definition.trim()) return;
   try {
     const value: unknown = JSON.parse(definition);
     if (
@@ -61,6 +129,18 @@ export function inspectRuleDefinition(definition: string) {
       observationMs > 120_000
     )
       return;
+    const field =
+      kind === "field" ? fieldComparison(value.condition) : undefined;
+    if (kind === "field" && !field) return;
+    const preview = {
+      kind,
+      observationMs,
+      requestHex,
+      field,
+      pattern:
+        kind === "regex" && typeof pattern === "string" ? pattern : undefined,
+      ignoreCase: ignoreCase === true,
+    } as const;
     if (effect === "send") {
       const { bytesBase64, responseDelayMs } = value.effect;
       if (
@@ -79,10 +159,8 @@ export function inspectRuleDefinition(definition: string) {
       )
         return;
       return {
-        kind,
+        ...preview,
         effect,
-        observationMs,
-        requestHex,
         responseHex: formatHex(
           Uint8Array.from(response, (char) => char.charCodeAt(0)),
         ),
@@ -98,7 +176,7 @@ export function inspectRuleDefinition(definition: string) {
         message.length > 256
       )
         return;
-      return { kind, effect, observationMs } as const;
+      return { ...preview, effect, message } as const;
     }
     const { actionId, params } = value.effect;
     if (
@@ -109,9 +187,8 @@ export function inspectRuleDefinition(definition: string) {
     )
       return;
     return {
-      kind,
+      ...preview,
       effect,
-      observationMs,
       action: { actionId, params },
     } as const;
   } catch {

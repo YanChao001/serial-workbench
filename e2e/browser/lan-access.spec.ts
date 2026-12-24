@@ -2078,6 +2078,13 @@ for (const [kind, actionId, heading, field, button] of [
     "commandSequence.start",
   ],
   [
+    "rule",
+    "swb.builtin.automation.rule",
+    "ruleTrigger.title",
+    "ruleTrigger.definition",
+    "ruleTrigger.arm",
+  ],
+  [
     "suite",
     builtinCommandSequenceAction,
     "testSuite.title",
@@ -2118,15 +2125,27 @@ for (const [kind, actionId, heading, field, button] of [
       });
       const sequence = { version: 1, steps: [{ kind: "send", hex: "41 FF" }] };
       const value =
-        kind === "sequence"
-          ? JSON.stringify(sequence)
-          : kind === "suite"
-            ? JSON.stringify({
-                version: 1,
-                name: "Shared",
-                cases: [{ name: "Probe", sequence }],
-              })
-            : "41 FF";
+        kind === "rule"
+          ? JSON.stringify({
+              version: 1,
+              startAtBoundary: true,
+              observationMs: 30000,
+              condition: { kind: "hex", hex: "50 49 4E 47" },
+              effect: {
+                kind: "send",
+                bytesBase64: "UE9ORw==",
+                responseDelayMs: 250,
+              },
+            })
+          : kind === "sequence"
+            ? JSON.stringify(sequence)
+            : kind === "suite"
+              ? JSON.stringify({
+                  version: 1,
+                  name: "Shared",
+                  cases: [{ name: "Probe", sequence }],
+                })
+              : "41 FF";
       await editor.fill(value);
       if (kind === "calendar")
         await dialog
@@ -2149,6 +2168,10 @@ for (const [kind, actionId, heading, field, button] of [
         });
         await expect.poll(checks).toBeGreaterThan(previous);
       }
+      if (kind === "rule")
+        await page.screenshot({
+          path: info.outputPath("rule-access-" + permission + ".png"),
+        });
       const changed = dialog.getByText(
         text[kind === "suite" ? "testSuite.interrupted" : "repeatSend.changed"],
         {

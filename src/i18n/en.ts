@@ -3276,6 +3276,8 @@ export const en = {
   "ruleTrigger.definition": "Rule definition (JSON)",
   "ruleTrigger.unavailable":
     "Enable a signed automation package that provides rule triggers.",
+  "ruleTrigger.tooLong":
+    "Shorten the rule to {limit} UTF-16 code units or fewer.",
   "ruleTrigger.invalid":
     "Check the JSON version, observation window, condition, and effect.",
   "ruleTrigger.actionReserved":
@@ -3290,8 +3292,17 @@ export const en = {
   "ruleTrigger.task": "Rule task",
   "ruleTrigger.arm": "Arm rule",
   "ruleTrigger.stop": "Stop rule",
-  "ruleTrigger.plan":
-    "Condition {condition} · Effect {effect} · Observe for {ms} ms",
+  "ruleTrigger.preview": "Rule preview",
+  "ruleTrigger.empty": "Enter a rule or load an example to preview it.",
+  "ruleTrigger.invalidPreview": "Fix the rule definition to see its preview.",
+  "ruleTrigger.condition": "Condition",
+  "ruleTrigger.effect": "Effect",
+  "ruleTrigger.observe": "Observe for",
+  "ruleTrigger.message": "Message",
+  "ruleTrigger.raw": "Raw value",
+  "ruleTrigger.decoded": "Decoded value",
+  "ruleTrigger.pattern": "Pattern",
+  "ruleTrigger.ignoreCase": "Ignore case",
   "ruleTrigger.regex": "UTF-8 line pattern",
   "monitor.revoked":
     "Access revoked. Events cleared. Check the task status before starting again.",
