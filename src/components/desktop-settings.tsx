@@ -1,4 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import { guardControlActivation } from "@/commands/guard-action-enter";
+import {
+  type WindowAction,
+  requestWindowAction,
+  useWindowActionPending,
+} from "@/hooks/use-window-action";
 import { NotificationTestButton } from "@/components/notification-test-button";
 import { SETTINGS_ICONS } from "@/lib/settings-icons";
 import { notifyMessage } from "@/lib/notifications";
@@ -14,7 +20,6 @@ import {
   getDesktopStatus,
   getAutostartEnabled,
   setAutostartEnabled,
-  openOtherWindow,
   isTauri,
 } from "@/lib/tauri";
 import { nativeErrorText } from "@/lib/native-error";
@@ -32,6 +37,8 @@ export function DesktopSettings() {
   const latest = useLatestTranslator();
   const { settings, update } = useSettings();
   const native = isTauri();
+  const opening = useWindowActionPending("open-window");
+  const recovering = useWindowActionPending("recover-main-window");
   const { data, error, loading, reload } = useNativeResource(loadDesktop);
   const [pending, setPending] = useState(false);
   const running = useRef(false);
@@ -50,12 +57,13 @@ export function DesktopSettings() {
       mounted.current = false;
     };
   }, []);
-  async function runDesktop(action: () => Promise<void>) {
+  async function changeAutostart(value: boolean) {
     if (!native || running.current) return;
     running.current = true;
     setPending(true);
     try {
-      await action();
+      await setAutostartEnabled(value);
+      if (mounted.current) await reload();
     } catch (reason) {
       if (mounted.current)
         notifyMessage("error", nativeErrorText(reason, latest));
@@ -64,10 +72,11 @@ export function DesktopSettings() {
       if (mounted.current) setPending(false);
     }
   }
-  function changeDesktop(change: () => Promise<unknown>) {
-    void runDesktop(async () => {
-      await change();
-      if (mounted.current) await reload();
+  function runWindow(id: WindowAction) {
+    if (!native) return;
+    void requestWindowAction(id).catch((reason: unknown) => {
+      if (mounted.current)
+        notifyMessage("error", nativeErrorText(reason, latest));
     });
   }
   return (
@@ -94,9 +103,7 @@ export function DesktopSettings() {
             disabled={
               !native || loading || pending || !data?.autostartSupported
             }
-            onCheckedChange={(value) =>
-              changeDesktop(() => setAutostartEnabled(value))
-            }
+            onCheckedChange={(value) => void changeAutostart(value)}
             aria-label={t("desktop.autostart")}
           />
         </SettingRow>
@@ -137,14 +144,37 @@ export function DesktopSettings() {
           id="settings-windows"
           icon={SETTINGS_ICONS.windows}
           label={t("desktop.windows")}
+          hint={native ? t("desktop.windowsDescription") : undefined}
         >
-          <Button
-            onClick={() => changeDesktop(openOtherWindow)}
-            disabled={!native || loading || pending}
-            data-testid="open-secondary-window"
+          <div
+            className="flex min-w-0 max-w-full flex-wrap items-center gap-2 [&>button]:h-auto [&>button]:min-h-(--control-height) [&>button]:max-w-full [&>button]:py-1 [&>button]:text-balance [&>button]:whitespace-normal"
+            onKeyDownCapture={guardControlActivation}
           >
-            {t("commands.openWindow")}
-          </Button>
+            <Button
+              variant="outline"
+              onClick={() => runWindow("open-window")}
+              disabled={!native}
+              aria-busy={opening}
+              aria-disabled={opening || !native}
+              data-testid="open-secondary-window"
+            >
+              {t(opening ? "commands.openingWindow" : "commands.openWindow")}
+            </Button>
+            {native && (
+              <Button
+                variant="outline"
+                aria-busy={recovering}
+                aria-disabled={recovering}
+                onClick={() => runWindow("recover-main-window")}
+              >
+                {t(
+                  recovering
+                    ? "commands.recoveringMainWindow"
+                    : "commands.recoverMainWindow",
+                )}
+              </Button>
+            )}
+          </div>
         </SettingRow>
         {native && <BrowserAccessSettings />}
         {native && <LanAccessSettings />}

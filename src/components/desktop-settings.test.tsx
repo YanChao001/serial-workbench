@@ -18,6 +18,7 @@ vi.mock("@/lib/tauri", () => ({
   getAutostartEnabled: vi.fn(),
   setAutostartEnabled: vi.fn(),
   openOtherWindow: vi.fn(),
+  recoverMainWindow: vi.fn(),
   sendSystemNotification: vi.fn(),
 }));
 vi.mock("@/providers/i18n", async () => {
@@ -164,6 +165,43 @@ describe("desktop controls", () => {
     expect(signal?.aborted).toBe(true);
     await act(async () => result.resolve(true));
     expect(toast.info).not.toHaveBeenCalled();
+  });
+  it("keeps recovery independent, reports failure once and retries without reloading preferences", async () => {
+    const recovery = deferred<void>();
+    vi.mocked(native.recoverMainWindow)
+      .mockReturnValueOnce(recovery.promise)
+      .mockResolvedValueOnce(undefined);
+    render(<DesktopSettings />);
+    const login = screen.getByRole("switch", { name: "Launch at login" });
+    await waitFor(() => expect(login).toBeEnabled());
+    const recover = screen.getByRole("button", {
+      name: "Move main window to primary display",
+    });
+    recover.focus();
+    fireEvent.click(recover);
+    fireEvent.click(recover);
+    expect(native.recoverMainWindow).toHaveBeenCalledOnce();
+    expect(recover).toHaveFocus();
+    expect(recover).toHaveAttribute("aria-busy", "true");
+    expect(login).toBeEnabled();
+    expect(
+      screen.getByRole("button", { name: "Open other window" }),
+    ).toBeEnabled();
+    await act(async () =>
+      recovery.reject({
+        code: "WINDOW_ERROR",
+        message: "private",
+        retryable: true,
+      }),
+    );
+    expect(toast.error).toHaveBeenCalledOnce();
+    expect(recover).toHaveAttribute("aria-busy", "false");
+    await act(async () => {
+      fireEvent.click(recover);
+    });
+    expect(native.recoverMainWindow).toHaveBeenCalledTimes(2);
+    expect(native.getDesktopStatus).toHaveBeenCalledOnce();
+    expect(native.getAutostartEnabled).toHaveBeenCalledOnce();
   });
   it("deduplicates opening windows and suppresses late notifications after navigation", async () => {
     const opening = deferred<void>();

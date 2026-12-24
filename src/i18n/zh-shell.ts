@@ -57,6 +57,8 @@ export const zhShell = {
   "commands.groupHelp": "帮助",
   "commands.groupTools": "工具",
   "commands.openDesktop": "窗口与运行",
+  "commands.openingWindow": "正在打开窗口…",
+  "commands.recoveringMainWindow": "正在移回主窗口…",
   "commands.openWindow": "打开另一窗口",
   "commands.recoverMainWindow": "将主窗口移回主屏",
   "commands.findWindow": "找回主窗口",

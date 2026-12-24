@@ -1,0 +1,160 @@
+/// <reference lib="dom" />
+import { expect, test, type Page } from "@playwright/test";
+import { seedWorkbenchFixture } from "./workbench.fixture";
+import { en } from "../../src/i18n/en";
+import { zhCN } from "../../src/i18n/zh-CN";
+
+async function delayWindow(page: Page, action = "open_other_window") {
+  const gate = await page.evaluateHandle((id) => {
+    const native = Reflect.get(window, "__TAURI_INTERNALS__") as {
+      invoke(command: string, args?: Record<string, unknown>): Promise<unknown>;
+    };
+    const invoke = native.invoke.bind(native);
+    let release!: (failed: boolean) => void;
+    const waiting = new Promise<boolean>((resolve) => {
+      release = resolve;
+    });
+    let pending = true;
+    native.invoke = async (command, args) => {
+      const result = await invoke(command, args);
+      if (command === id && pending) {
+        const failed = await waiting;
+        pending = false;
+        if (failed)
+          throw {
+            code: "WINDOW_ERROR",
+            message: "Window unavailable",
+            retryable: true,
+          };
+      }
+      return result;
+    };
+    return { release };
+  }, action);
+  return (failed = false) =>
+    gate.evaluate((g, error) => g.release(error), failed);
+}
+
+const calls = (page: Page) =>
+  page.evaluate(() => window.workbenchFixture.otherWindowRequests.length);
+for (const first of ["settings", "title"] as const) {
+  test(`window requests share pending state starting in ${first}`, async ({
+    page,
+  }, info) => {
+    const language = first === "settings" ? "en" : "zh";
+    const t = language === "en" ? en : zhCN;
+    await page.setViewportSize({
+      width: language === "en" ? 1040 : 440,
+      height: 620,
+    });
+    await seedWorkbenchFixture(page, {
+      language,
+      theme: language === "en" ? "light" : "dark",
+      sidebarCollapsed: true,
+      shortcutOverrides: {
+        "open-window": { key: "F7", shift: true, primary: true, alt: false },
+      },
+    });
+    await page.goto("./#/settings?section=windows");
+    const settings = page.getByTestId("open-secondary-window");
+    const title = page
+      .locator(".app-title-bar")
+      .getByRole("button", { name: t["commands.openWindow"], exact: true });
+    await expect(settings).toBeEnabled();
+    await settings.scrollIntoViewIfNeeded();
+    const release = await delayWindow(page);
+    const trigger = first === "settings" ? settings : title;
+    const other = first === "settings" ? title : settings;
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    await expect.poll(() => calls(page)).toBe(1);
+    await page.screenshot({ path: info.outputPath("window-wait.png") });
+    await expect(trigger).toBeFocused();
+    await expect(
+      page.getByRole("switch", { name: t["desktop.autostart"] }),
+    ).toBeEnabled();
+    await other.press("Enter");
+    await page.keyboard.press("Control+Shift+F7");
+    expect(await calls(page)).toBe(1);
+    await expect(trigger).toHaveAttribute("aria-busy", "true");
+    await expect(other).toHaveAttribute("aria-disabled", "true");
+    await expect(other).toBeFocused();
+    await release();
+    await expect(trigger).toHaveAttribute("aria-busy", "false");
+    await expect(other).toBeFocused();
+    await other.press("Enter");
+    await expect.poll(() => calls(page)).toBe(2);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
+test("one held Enter opens only once and leaves unrelated settings available", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { language: "en" });
+  await page.goto("./#/settings?section=windows");
+  const open = page.getByTestId("open-secondary-window");
+  await expect(open).toBeEnabled();
+  await open.focus();
+  await page.keyboard.down("Enter");
+  await expect.poll(() => calls(page)).toBe(1);
+  await expect(open).toBeEnabled();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  expect(await calls(page)).toBe(1);
+  await expect(open).toBeFocused();
+});
+
+test("moving the main window reports one failure and allows retry from quick actions", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    theme: "light",
+    sidebarCollapsed: true,
+  });
+  await page.goto("./#/settings?section=windows");
+  const row = page.locator("#settings-windows");
+  const label = en["commands.recoverMainWindow"];
+  const recover = row.getByRole("button", { name: label, exact: true });
+  await expect(recover).toBeEnabled();
+  await recover.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath("window-narrow.png") });
+  const release = await delayWindow(page, "recover_main_window");
+  const recoveries = () =>
+    page.evaluate(() => window.workbenchFixture.recoverMainRequests.length);
+  await recover.click();
+  await expect.poll(recoveries).toBe(1);
+  await expect(page.getByTestId("open-secondary-window")).toBeEnabled();
+  await page.keyboard.press("Control+k");
+  const dialog = page.getByRole("dialog", { name: en["commands.title"] });
+  const search = dialog.getByRole("combobox");
+  await search.fill(label);
+  const option = dialog.getByRole("option").filter({ hasText: label });
+  await expect(option).toHaveAttribute("aria-disabled", "true");
+  await search.press("Enter");
+  await expect(search).toBeFocused();
+  expect(await recoveries()).toBe(1);
+  await release(true);
+  await expect(option).not.toHaveAttribute("aria-disabled", "true");
+  await expect(
+    page.getByText(en["errors.WINDOW_ERROR"], { exact: true }),
+  ).toHaveCount(1);
+  await expect(option).toHaveAttribute("aria-selected", "true");
+  await page.screenshot({ path: info.outputPath("window-failure.png") });
+  await search.press("Enter");
+  await expect.poll(recoveries).toBe(2);
+  await expect(dialog).toBeHidden();
+  expect(await calls(page)).toBe(0);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+  expect(
+    await row
+      .locator(".settings-row-control")
+      .evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+});

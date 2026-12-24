@@ -127,7 +127,7 @@ vi.mock("@/lib/tauri", () => ({
   openOtherWindow: vi.fn(),
   checkForUpdate: vi.fn(),
   downloadAndInstallUpdate: vi.fn(),
-  getUpdateSnapshot: vi.fn(),
+  getUpdateSnapshot: vi.fn().mockResolvedValue(null),
   onUpdateProgress: vi.fn(),
   relaunchApp: vi.fn(),
   onLifecycleRequest: vi.fn(async () => () => {}),

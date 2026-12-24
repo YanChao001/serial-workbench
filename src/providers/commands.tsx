@@ -53,12 +53,11 @@ import { SETTINGS_SEARCH_ENTRIES } from "@/commands/settings-search";
 import { SETTINGS_ICONS } from "@/lib/settings-icons";
 import { useLatestTranslator } from "@/hooks/use-latest-translator";
 import { useThemeSwitch } from "@/hooks/use-theme-switch";
+import { requestWindowAction } from "@/hooks/use-window-action";
 import { useFullscreen } from "@/hooks/use-fullscreen";
 import { nativeErrorText } from "@/lib/native-error";
 import {
   closeWindow,
-  openOtherWindow,
-  recoverMainWindow,
   isTauri,
   minimizeWindow,
   openExternal,
@@ -288,7 +287,7 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
         available: isTauri,
         rebindable: true,
         viewShortcut: isTauri(),
-        run: () => openOtherWindow(),
+        run: () => requestWindowAction("open-window"),
       },
       {
         id: "recover-main-window",
@@ -299,7 +298,7 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
         available: isTauri,
         rebindable: true,
         viewShortcut: isTauri(),
-        run: () => recoverMainWindow(),
+        run: () => requestWindowAction("recover-main-window"),
       },
       {
         id: "check-updates",

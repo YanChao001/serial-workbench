@@ -1,4 +1,5 @@
 import { Command, defaultFilter } from "cmdk";
+import { useWindowActionPending } from "@/hooks/use-window-action";
 import { PluginCommands } from "@/features/plugins/plugin-commands";
 import { SearchIcon } from "lucide-react";
 import { commandAvailable, type CommandGroup } from "@/commands/types";
@@ -58,11 +59,25 @@ export default function CommandActions({
 }) {
   const { t } = useI18n();
   const { commands, execute, setPaletteOpen } = context;
-  const visible = commands.filter(
-    (command) =>
-      command.id !== "command-palette" &&
-      (command.unavailableReason || commandAvailable(command)),
-  );
+  const opening = useWindowActionPending("open-window");
+  const recovering = useWindowActionPending("recover-main-window");
+  // 等待提示仅影响面板。底层快捷键仍需拦截，不能落入终端或草稿。
+  const visible = commands
+    .filter(
+      (command) =>
+        command.id !== "command-palette" &&
+        (command.unavailableReason || commandAvailable(command)),
+    )
+    .map((command) => {
+      if (opening && command.id === "open-window")
+        return { ...command, unavailableReason: t("commands.openingWindow") };
+      if (recovering && command.id === "recover-main-window")
+        return {
+          ...command,
+          unavailableReason: t("commands.recoveringMainWindow"),
+        };
+      return command;
+    });
   const titles = new Set(
     visible.map((command) =>
       (command.label ?? t(command.labelKey)).trim().toLowerCase(),
@@ -131,7 +146,8 @@ export default function CommandActions({
             >
               {items.map((command) => (
                 <Command.Item
-                  key={command.id}
+                  // 可用性改变时重新登记选项，让仅剩的命令可用回车重试，保留已有选择。
+                  key={`${command.id}:${!!command.unavailableReason}`}
                   value={command.id}
                   disabled={!!command.unavailableReason}
                   keywords={[
