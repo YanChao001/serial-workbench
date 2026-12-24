@@ -361,8 +361,10 @@ test("device focus keeps the selected port and waits for an explicit open", asyn
       page.evaluate(() => !!window.workbenchFixture.finishSessionClose),
     )
     .toBe(true);
+  await expect(select).toBeFocused();
   await page.evaluate(() => window.workbenchFixture.finishSessionClose?.());
   await expect(open).toBeEnabled();
+  await expect(select).toBeFocused();
   expect(await closes()).toBe(1);
   expect(await opens()).toBe(1);
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(

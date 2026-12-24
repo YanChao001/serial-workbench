@@ -260,7 +260,10 @@ export function WorkbenchConnection({
   const lan = useContext(LanWorkbenchContext);
   const { t } = useI18n();
   const live = useSessionAnnouncement();
-  const reconnectText = reconnect && reconnectStatusLabels(t)[reconnect.state];
+  const reconnectText =
+    !stoppingReconnect && reconnect
+      ? reconnectStatusLabels(t)[reconnect.state]
+      : undefined;
   const resetHint =
     !session && opening === null && device?.fingerprint.transport === "serial"
       ? t("workbench.openResetHint")
@@ -274,6 +277,7 @@ export function WorkbenchConnection({
       ? "workbench.reconnect.stopping"
       : "workbench.reconnect.stop",
   );
+  const announcement = stoppingReconnect ? stopLabel : reconnectText;
   const names = useMemo(
     () =>
       deviceNames(devices, (item) => {
@@ -682,6 +686,11 @@ export function WorkbenchConnection({
     session?.sessionEpoch,
     viewSessionId,
   ]);
+  function closeFromButton(button: HTMLButtonElement, close: () => void) {
+    // 请求发出后按钮即禁用。只在点击时接回焦点，回执不得打断后续输入。
+    if (button.matches(":focus")) onUnavailableFocus?.();
+    close();
+  }
   function selectToolFromMenu(tool: Parameters<typeof onTool>[0]) {
     menuOpensDialog.current = true;
     onTool(tool, menuTrigger.current);
@@ -703,9 +712,9 @@ export function WorkbenchConnection({
       className="workbench-connection"
       data-surface="transparent"
     >
-      {reconnectText && (
+      {announcement && (
         <span role="status" aria-live={live} className="sr-only">
-          {reconnectText}
+          {announcement}
         </span>
       )}
       <WorkbenchIconButton
@@ -765,6 +774,7 @@ export function WorkbenchConnection({
             <SelectTrigger
               size="sm"
               className="workbench-device-select"
+              onKeyDownCapture={guardActionEnter}
               aria-keyshortcuts={
                 disabled
                   ? undefined
@@ -924,7 +934,9 @@ export function WorkbenchConnection({
               aria-busy={stoppingReconnect || undefined}
               disabled={stopDisabled}
               onKeyDown={guardActionEnter}
-              onClick={onStopReconnect}
+              onClick={(event) =>
+                closeFromButton(event.currentTarget, onStopReconnect)
+              }
             >
               {stoppingReconnect ? (
                 <LoaderCircle
@@ -958,7 +970,7 @@ export function WorkbenchConnection({
               aria-busy={closing || undefined}
               disabled={!canClose || closing || opening !== null}
               onKeyDown={guardActionEnter}
-              onClick={onClose}
+              onClick={(event) => closeFromButton(event.currentTarget, onClose)}
             >
               {closing ? (
                 <LoaderCircle

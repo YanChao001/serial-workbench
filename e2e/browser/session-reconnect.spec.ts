@@ -551,11 +551,30 @@ for (const phase of ["waiting", "attempting"] as const) {
         ),
       ),
     ).toEqual([]);
-    if (phase === "waiting") await page.keyboard.press("Enter");
+    const chooser = page.locator(".workbench-device-select");
+    const draft = page.getByRole("textbox", {
+      name: "Send draft",
+      exact: true,
+    });
+    if (phase === "waiting") await page.keyboard.down("Enter");
     else await stop.click();
     const stopping = page.getByRole("button", { name: "Stopping reconnect" });
     await expect(stopping).toBeDisabled();
     await expect(stopping).toHaveAttribute("aria-busy", "true");
+    await page.screenshot({
+      path: test.info().outputPath("stop-" + phase + ".png"),
+    });
+    await expect(
+      page.locator(".workbench-connection").getByRole("status"),
+    ).toHaveText("Stopping reconnect");
+    await expect(chooser).toBeFocused();
+    if (phase === "waiting") {
+      await page.keyboard.down("Enter");
+      await page.keyboard.up("Enter");
+      await expect(chooser).toHaveAttribute("aria-expanded", "false");
+    } else {
+      await draft.fill("KEEP");
+    }
     await expect
       .poll(() =>
         page.evaluate(() => !!window.workbenchFixture.finishSessionClose),
@@ -564,6 +583,8 @@ for (const phase of ["waiting", "attempting"] as const) {
     await page.evaluate(() => window.workbenchFixture.finishSessionClose!());
     await expect(page.getByRole("button", { name: "Open COM5" })).toBeEnabled();
     await expect(stop).toHaveCount(0);
+    await expect(phase === "waiting" ? chooser : draft).toBeFocused();
+    if (phase === "attempting") await expect(draft).toHaveValue("KEEP");
     expect(
       await page.evaluate(() =>
         window.workbenchFixture.invocations
