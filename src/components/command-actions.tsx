@@ -13,6 +13,7 @@ import { useI18n, type DictKey } from "@/providers/i18n";
 
 const GROUPS: Array<{ id: CommandGroup; labelKey: DictKey }> = [
   { id: "navigation", labelKey: "commands.groupNavigation" },
+  { id: "settings", labelKey: "title.settings" },
   { id: "appearance", labelKey: "commands.groupAppearance" },
   { id: "window", labelKey: "commands.groupWindow" },
   { id: "tools", labelKey: "commands.groupTools" },

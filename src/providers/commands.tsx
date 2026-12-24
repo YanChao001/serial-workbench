@@ -14,7 +14,6 @@ import {
   AppWindowIcon,
   Code2Icon,
   CommandIcon,
-  DownloadIcon,
   ExpandIcon,
   InfoIcon,
   KeyboardIcon,
@@ -54,13 +53,14 @@ import { SETTINGS_ICONS } from "@/lib/settings-icons";
 import { useLatestTranslator } from "@/hooks/use-latest-translator";
 import { useThemeSwitch } from "@/hooks/use-theme-switch";
 import { requestWindowAction } from "@/hooks/use-window-action";
+import { showHelpLinkFailure } from "@/components/help-link-notice";
+import { useOpenExternal } from "@/hooks/use-external-links";
 import { useFullscreen } from "@/hooks/use-fullscreen";
 import { nativeErrorText } from "@/lib/native-error";
 import {
   closeWindow,
   isTauri,
   minimizeWindow,
-  openExternal,
   quitApp,
   toggleMaximizeWindow,
 } from "@/lib/tauri";
@@ -76,6 +76,7 @@ import { useGlobalSendShortcut } from "./use-global-send-shortcut";
 export function CommandsProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const openHelp = useOpenExternal(showHelpLinkFailure);
   const { settings, update } = useSettings();
   const { setTheme, toggle } = useThemeSwitch();
   const themeToggle = useRef(toggle);
@@ -137,7 +138,7 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
       ...SETTINGS_SEARCH_ENTRIES.map((entry) => ({
         id: `settings:${entry.id}`,
         labelKey: entry.labelKey,
-        group: "appearance" as const,
+        group: "settings" as const,
         icon: SETTINGS_ICONS[entry.id],
         keywords: [...entry.keywords],
         keywordKeys: entry.searchKeys,
@@ -256,14 +257,14 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
         labelKey: "title.docs",
         group: "help",
         icon: BookOpenIcon,
-        run: () => openExternal(APP_CONFIG.docsUrl),
+        run: () => openHelp(APP_CONFIG.docsUrl),
       },
       {
         id: "open-repo",
         labelKey: "title.repo",
         group: "help",
         icon: Code2Icon,
-        run: () => openExternal(APP_CONFIG.repositoryUrl),
+        run: () => openHelp(APP_CONFIG.repositoryUrl),
       },
       {
         id: "about",
@@ -274,8 +275,8 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
       },
       {
         id: "open-desktop",
-        labelKey: "commands.openDesktop",
-        group: "tools",
+        labelKey: "desktop.settingsTitle",
+        group: "settings",
         icon: MonitorIcon,
         run: () => navigate("/settings?section=desktop"),
       },
@@ -300,16 +301,10 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
         viewShortcut: isTauri(),
         run: () => requestWindowAction("recover-main-window"),
       },
-      {
-        id: "check-updates",
-        labelKey: "commands.checkUpdates",
-        group: "tools",
-        icon: DownloadIcon,
-        run: () => navigate("/settings?section=updates"),
-      },
     ],
     [
       navigate,
+      openHelp,
       pathname,
       fullscreen,
       changeFullscreen,

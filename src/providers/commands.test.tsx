@@ -100,7 +100,7 @@ function Probe() {
       <button onClick={() => void commands.execute("open-window")}>
         Window options
       </button>
-      <button onClick={() => void commands.execute("check-updates")}>
+      <button onClick={() => void commands.execute("settings:updates")}>
         Update settings
       </button>
       <button onClick={() => update({ language: "en" })}>English</button>
@@ -283,7 +283,7 @@ describe("unified application commands", () => {
     );
     fireEvent.click(screen.getByText("Update settings"));
     expect(screen.getByTestId("location")).toHaveTextContent(
-      "/settings?section=updates",
+      "/settings?focus=updates",
     );
   });
   it("opens settings at its search field and omits browser page commands", async () => {

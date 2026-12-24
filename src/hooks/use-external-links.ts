@@ -4,16 +4,16 @@ import { useLatestTranslator } from "@/hooks/use-latest-translator";
 import { isTauri, openExternal } from "@/lib/tauri";
 
 /** 组件主动打开外链与全局兜底共用错误反馈和最新语言。 */
-export function useOpenExternal(): (url: string) => void {
+export function useOpenExternal(onFailure?: (url: string) => void) {
   const t = useLatestTranslator();
   return useCallback(
-    (url: string) => {
-      void openExternal(url).catch((error: unknown) => {
+    (url: string) =>
+      openExternal(url).catch((error: unknown) => {
         console.error("打开外链失败", error);
-        notifyMessage("error", t("common.openFailed"));
-      });
-    },
-    [t],
+        if (onFailure) onFailure(url);
+        else notifyMessage("error", t("common.openFailed"));
+      }),
+    [t, onFailure],
   );
 }
 
