@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type {
   LanPairingVersion,
   LanSessionClient,
@@ -24,6 +24,7 @@ export function LanClientControls({
   onConfirm: (client: LanSessionClient) => void;
 }) {
   const { t } = useI18n();
+  const activeAction = useRef<HTMLButtonElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [confirm, setConfirm] = useState<{
     client: LanSessionClient;
@@ -44,6 +45,8 @@ export function LanClientControls({
         size="sm"
         variant="outline"
         disabled={disabled}
+        data-lan-clients=""
+        onKeyDown={guardActionEnter}
         aria-expanded={expanded}
         onClick={() => {
           setConfirm(undefined);
@@ -70,13 +73,14 @@ export function LanClientControls({
               <div
                 key={actorId}
                 role="group"
+                data-lan-confirming={confirming || undefined}
                 aria-label={actorId}
                 onKeyDown={guardActionEnter}
                 className="flex flex-wrap items-center gap-2"
               >
                 <bdi
                   title={actorId}
-                  className="min-w-0 flex-1 font-mono [overflow-wrap:anywhere]"
+                  className="min-w-0 flex-[1_0_6rem] font-mono [overflow-wrap:anywhere]"
                 >
                   {short && !confirming ? "…" + suffix : actorId}
                 </bdi>
@@ -97,8 +101,11 @@ export function LanClientControls({
                     type="button"
                     size="sm"
                     variant={confirming ? "default" : "outline"}
-                    disabled={disabled}
+                    ref={confirming ? activeAction : undefined}
+                    aria-disabled={disabled}
+                    className="aria-disabled:opacity-50"
                     onClick={() => {
+                      if (disabled) return;
                       if (!confirming) {
                         setConfirm({ client, version });
                         return;
@@ -125,8 +132,12 @@ export function LanClientControls({
                     type="button"
                     size="sm"
                     variant="outline"
+                    data-lan-cancel=""
                     disabled={disabled}
-                    onClick={() => setConfirm(undefined)}
+                    onClick={() => {
+                      activeAction.current?.focus();
+                      setConfirm(undefined);
+                    }}
                   >
                     {t("common.cancel")}
                   </Button>
