@@ -93,7 +93,7 @@ export const enShell = {
     "With a tray available, closing hides the window. Reopen or quit from the tray.",
   "desktop.tray": "System tray",
   "desktop.trayUnavailable":
-    "Tray is unavailable. Closing the window exits normally.",
+    "The system tray is unavailable. Closing this window won’t hide it in the background.",
   "desktop.notifications": "System notifications",
   "desktop.notificationsDescription":
     "Test the same sound as background alerts without sending device data. Your system may ask for permission.",
@@ -205,7 +205,13 @@ export const enShell = {
   "lifecycle.title": "Save unfinished work",
   "lifecycle.retryTitle": "Window close protection unavailable",
   "lifecycle.description":
-    "Save or finish your work first. All {count} windows must be ready to continue.",
+    "{action} All {count} windows must be ready to continue.",
+  "lifecycle.closeWork": "Save or finish your work before closing this window.",
+  "lifecycle.quitWork": "Save or finish your work before quitting the app.",
+  "lifecycle.restartWork":
+    "Save or finish your work before restarting the app.",
+  "lifecycle.updateWork":
+    "Save or finish your work before installing the update.",
   "lifecycle.save": "Save and continue",
   "lifecycle.discard": "Discard and continue",
   "lifecycle.cancelling": "Waiting for cancellation to be confirmed…",
