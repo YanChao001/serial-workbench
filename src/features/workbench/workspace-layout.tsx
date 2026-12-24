@@ -344,6 +344,7 @@ const workbenchDialogSizes: Partial<
   sendHistory: "large",
   broadcastSend: "large",
   commandSequence: "large",
+  testSuite: "large",
   previousEpoch: "large",
   diagnostics: "compact",
   framing: "large",
@@ -2910,7 +2911,8 @@ export function WorkspaceLayout({
   const scheduling =
     dialog === "repeatSend" ||
     dialog === "calendarSchedule" ||
-    dialog === "commandSequence";
+    dialog === "commandSequence" ||
+    dialog === "testSuite";
   const dialogReadDenied =
     sharedAccessLost &&
     (dialog === "transfer" ||

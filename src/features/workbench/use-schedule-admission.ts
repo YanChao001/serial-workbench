@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 import type { SessionSnapshot, Target } from "@serial-workbench/contracts";
 import { useBeforeWorkbenchLeave } from "./workbench-dialog-exit";
 import type { DictKey } from "@/providers/i18n";
@@ -23,24 +23,33 @@ function scheduleRestriction({
 }
 
 // 自动化工具按附着、会话和代次挂载。只撤销提交前的检查，独立任务由 Host 继续结算。
-export function useScheduleAdmission(
+export function useScheduleGuard(
   access: ScheduleAccess | undefined,
   actionId: string | undefined,
+  invalidate: () => void,
 ) {
   const restriction = access && scheduleRestriction(access);
-  const pending = useRef<AbortController | null>(null);
-  useBeforeWorkbenchLeave(() => pending.current?.abort());
+  useBeforeWorkbenchLeave(invalidate);
   useLayoutEffect(
-    () => () => {
-      pending.current?.abort();
-    },
+    () => invalidate,
     [
       access?.session.revision,
       access?.session.configurationRevision,
       restriction,
       actionId,
+      invalidate,
     ],
   );
+  return restriction;
+}
+
+export function useScheduleAdmission(
+  access: ScheduleAccess | undefined,
+  actionId: string | undefined,
+) {
+  const pending = useRef<AbortController | null>(null);
+  const invalidate = useCallback(() => pending.current?.abort(), []);
+  const restriction = useScheduleGuard(access, actionId, invalidate);
   async function prepare<T>(
     signal: AbortSignal,
     check: (waiting: AbortSignal, handoff: () => void) => Promise<T>,

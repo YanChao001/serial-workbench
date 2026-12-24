@@ -1,8 +1,21 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
-import type { Operation, Target } from "@serial-workbench/contracts";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import type { Operation } from "@serial-workbench/contracts";
 import { ContractValidationError } from "@serial-workbench/contracts";
 import { guardActionEnter } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
+import { SequenceDefinitionLimitError } from "./sequence-definition";
+import {
+  useScheduleGuard,
+  type ScheduleAccess,
+} from "./use-schedule-admission";
+import { ScheduleDestination } from "./schedule-destination";
 import { SuiteResponseFault } from "./suite-response-fault";
 import { Textarea } from "@/components/ui/textarea";
 import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
@@ -35,12 +48,11 @@ import {
 type Access = Pick<
   HostContextValue,
   "invoke" | "waitForOperation" | "readFile"
-> & {
-  port: string;
-  target: Target;
-  prepareCase: (definition: string, signal: AbortSignal) => Promise<string>;
-  cancel: (accepted: Operation, signal: AbortSignal) => Promise<void>;
-};
+> &
+  ScheduleAccess & {
+    prepareCase: (definition: string, signal: AbortSignal) => Promise<string>;
+    cancel: (accepted: Operation, signal: AbortSignal) => Promise<void>;
+  };
 type Series = { key: string; reports: TestSuiteReport[] };
 export type TestSuiteWorkspace = TestSuiteSessions & {
   draft: CommandSequenceDraft;
@@ -134,6 +146,13 @@ export function TestSuiteTool({
   const running = useRef<
     ReturnType<typeof runTestSuite<Operation>> | undefined
   >(undefined);
+  const [interrupted, setInterrupted] = useState(false);
+  const interrupt = useCallback(() => {
+    if (!running.current) return;
+    running.current.interrupt();
+    setInterrupted(true);
+  }, []);
+  const restriction = useScheduleGuard(access, actionId, interrupt);
   const fileInput = useRef<HTMLInputElement>(null);
   const filePending = useRef(false);
   const csvInput = useRef<HTMLInputElement>(null);
@@ -147,7 +166,7 @@ export function TestSuiteTool({
   }, []);
 
   const parsed = useMemo(() => {
-    if (!definition.trim()) return {};
+    if (definition.length <= testSuiteMaxBytes && !definition.trim()) return {};
     try {
       return { suite: compileTestSuite(definition) };
     } catch (error) {
@@ -155,7 +174,13 @@ export function TestSuiteTool({
       return { error };
     }
   }, [definition]);
-  const csvCases = useMemo(() => testSuiteCsvCases(definition), [definition]);
+  const csvCases = useMemo(
+    () =>
+      parsed.error instanceof SequenceDefinitionLimitError
+        ? []
+        : testSuiteCsvCases(definition),
+    [definition, parsed.error],
+  );
   const rounds = parsed.suite?.cases.filter((item) => item.source).length ?? 0;
   const key = parsed.suite
     ? JSON.stringify([scopeKey, rounds > 0 ? definition : parsed.suite])
@@ -184,6 +209,7 @@ export function TestSuiteTool({
     if (
       !lifetime ||
       simulate ||
+      restriction ||
       !access ||
       !actionId ||
       !parsed.suite ||
@@ -197,6 +223,7 @@ export function TestSuiteTool({
     const signal = AbortSignal.any([current.signal, lifetime]);
     controller.current = current;
     setProgress(undefined);
+    setInterrupted(false);
     setBusy(true);
     setNotice(undefined);
     try {
@@ -430,7 +457,16 @@ export function TestSuiteTool({
   return (
     <section className="grid gap-3">
       {access ? (
-        <p>{t("testSuite.destination", { port: access.port })}</p>
+        <ScheduleDestination
+          access={access}
+          restriction={restriction}
+          changed={
+            !busy &&
+            report?.cases.some((item) => item.reason === "scope_changed") ===
+              true
+          }
+          changedMessage="testSuite.interrupted"
+        />
       ) : (
         <p>{t("testSuite.unavailable")}</p>
       )}
@@ -439,15 +475,16 @@ export function TestSuiteTool({
         id={id}
         value={definition}
         onChange={(event) => setDefinition(event.currentTarget.value)}
-        maxLength={testSuiteMaxBytes}
-        className="min-h-44 font-mono"
+        className="min-h-40 font-mono text-xs"
         disabled={busy || fileBusy}
         aria-invalid={Boolean(parsed.error)}
         aria-describedby={parsed.error ? id + "-error" : undefined}
       />
       {parsed.error && (
-        <p id={id + "-error"} role="alert">
-          {t("commandSequence.invalid", { path: parsed.error.path })}
+        <p id={id + "-error"} role="alert" className="text-sm text-destructive">
+          {parsed.error instanceof SequenceDefinitionLimitError
+            ? t("commandSequence.tooLarge", { limit: testSuiteMaxBytes / 1024 })
+            : t("commandSequence.invalid", { path: parsed.error.path })}
         </p>
       )}
       {notice && <p role="alert">{notice}</p>}
@@ -518,6 +555,7 @@ export function TestSuiteTool({
         <Button
           disabled={
             simulate ||
+            !!restriction ||
             !access ||
             !actionId ||
             !parsed.suite ||
@@ -546,7 +584,10 @@ export function TestSuiteTool({
       {csvCases.length > 0 && (
         <details>
           <summary>{t("testSuite.csvInputs")}</summary>
-          <div className="mt-2 flex flex-wrap gap-2">
+          <div
+            onKeyDown={guardActionEnter}
+            className="mt-2 flex flex-wrap gap-2"
+          >
             {csvCases.map(({ index, name }) => (
               <Button
                 key={index}
@@ -572,15 +613,22 @@ export function TestSuiteTool({
       )}
       {busy && (
         <p role="status">
-          {t(stopping ? "testSuite.stopping" : "testSuite.running", {
-            completed: report?.cases.length ?? 0,
-            total: parsed.suite?.cases.length ?? 0,
-          })}
+          {t(
+            stopping
+              ? "testSuite.stopping"
+              : interrupted
+                ? "testSuite.settling"
+                : "testSuite.running",
+            {
+              completed: report?.cases.length ?? 0,
+              total: parsed.suite?.cases.length ?? 0,
+            },
+          )}
         </p>
       )}
       {report && (
         <div className="grid gap-3">
-          <table className="w-full text-sm">
+          <table className="w-full table-fixed text-sm">
             <caption className="text-start">{t("testSuite.results")}</caption>
             <thead>
               <tr>
@@ -613,7 +661,11 @@ export function TestSuiteTool({
                     {item.reason && (
                       <>
                         {" "}
-                        {item.reason === "FILE_PROTOCOL_CONFLICT" ? (
+                        {item.reason === "scope_changed" ? (
+                          <span className="block text-xs text-muted-foreground">
+                            {t("testSuite.caseInterrupted")}
+                          </span>
+                        ) : item.reason === "FILE_PROTOCOL_CONFLICT" ? (
                           t("nativeError.fileProtocolConflict")
                         ) : (
                           <code className="text-xs">{item.reason}</code>
@@ -629,7 +681,7 @@ export function TestSuiteTool({
             </tbody>
           </table>
           {!busy && (
-            <div className="flex flex-wrap gap-2">
+            <div onKeyDown={guardActionEnter} className="flex flex-wrap gap-2">
               <Button
                 variant="outline"
                 disabled={fileBusy}

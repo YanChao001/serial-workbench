@@ -107,6 +107,63 @@ it("runs the ordered suite through real case results and exports observed failur
   expect(html.querySelectorAll("#history tbody tr")).toHaveLength(1);
 });
 
+it("keeps the accepted result but drops later cases when access changes mid-handoff", async () => {
+  const admission = deferred<{ operationId: string }>();
+  const invoke = vi.fn(() => admission.promise);
+  const cancel = vi.fn();
+  const run = runTestSuite(
+    plan(),
+    {
+      prepare: async () => "1",
+      invoke,
+      observe: async () => ({ status: "passed" }),
+      cancel,
+    },
+    AbortSignal.timeout(5000),
+    vi.fn(),
+    vi.fn(),
+  );
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledTimes(1));
+  run.interrupt();
+  admission.resolve({ operationId: "op-1" });
+  const report = await run.finished;
+  expect(cancel).not.toHaveBeenCalled();
+  expect(invoke).toHaveBeenCalledTimes(1);
+  expect(report.cases).toMatchObject([
+    { status: "passed", operationId: "op-1" },
+    { status: "skipped", reason: "scope_changed" },
+    { status: "skipped", reason: "scope_changed" },
+  ]);
+  expect(suiteJUnit(report)).toContain("scope_changed");
+  expect(suiteHtml(report, [report])).toContain("scope_changed");
+});
+
+it("respects an interruption even when a late check ignores its abort signal", async () => {
+  const checked = deferred<string>();
+  const invoke = vi.fn();
+  const run = runTestSuite(
+    plan(),
+    {
+      prepare: () => checked.promise,
+      invoke,
+      observe: vi.fn(),
+      cancel: vi.fn(),
+    },
+    AbortSignal.timeout(5000),
+    vi.fn(),
+    vi.fn(),
+  );
+  run.interrupt();
+  checked.resolve("1");
+  const report = await run.finished;
+  expect(invoke).not.toHaveBeenCalled();
+  expect(
+    report.cases.every(
+      (item) => item.status === "skipped" && item.reason === "scope_changed",
+    ),
+  ).toBe(true);
+});
+
 it("cancels only the admitted operation and labels cancellation from its observed terminal state", async () => {
   const admission = deferred<{ operationId: string }>();
   const terminal = deferred<{ status: "cancelled" }>();

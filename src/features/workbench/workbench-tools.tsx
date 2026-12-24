@@ -863,7 +863,8 @@ export function WorkbenchTools({
       (!session.readOnly ||
         tool === "repeatSend" ||
         tool === "calendarSchedule" ||
-        tool === "commandSequence")
+        tool === "commandSequence" ||
+        tool === "testSuite")
         ? {
             target,
             port:
@@ -1187,6 +1188,8 @@ export function WorkbenchTools({
               cursorAccess?.cancel && connection && session && actionId
                 ? {
                     ...cursorAccess,
+                    session,
+                    permission: context.schedulePermission,
                     invoke: host.invoke,
                     cancel: cursorAccess.cancel,
                     async prepareCase(definition, signal) {
