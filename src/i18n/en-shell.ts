@@ -11,6 +11,7 @@ export const enShell = {
   "updates.restartDescription":
     "Restarting closes all windows. Save unfinished work first.",
   "commands.title": "Quick actions",
+  "commands.search": "Search pages and actions",
   "commands.description":
     "Search pages and actions; use arrow keys to select and Enter to run.",
   "commands.empty": "No matching actions",

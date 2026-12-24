@@ -1051,6 +1051,69 @@ test("external execution trust revocation updates open details and the installed
   ).toEqual([]);
 });
 
+test("quick actions keep long plugin names distinguishable on a narrow screen", async ({
+  page,
+}, info) => {
+  const prefix = "DeviceControlStation".repeat(3);
+  const names = [prefix + "-RX", prefix + "-TX"] as const;
+  await page.setViewportSize({ width: 320, height: 440 });
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    plugin: {
+      ...terminalPlugin(),
+      initiallyInstalled: true,
+      additionalInstalled: [bundledChart, bundledFraming].map(
+        ({ id, version, archiveSha256 }, i) => ({
+          id,
+          version,
+          archiveSha256,
+          displayName: names[i],
+          enabled: true,
+          sourceVerified: true,
+          executionApproved: true,
+        }),
+      ),
+    },
+  });
+  await page.goto("./#/");
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  await draft.fill("KEEP");
+  await draft.press("Control+k");
+  const dialog = page.getByRole("dialog", { name: "Quick actions" });
+  const input = dialog.getByRole("combobox");
+  await input.fill("DeviceControlStation");
+  for (const name of names) {
+    const label = dialog.getByText(name, { exact: true });
+    await expect(label).toBeVisible();
+    expect(
+      await label.evaluate(
+        (node) =>
+          node.scrollWidth <= node.clientWidth &&
+          node.scrollHeight <= node.clientHeight,
+      ),
+    ).toBe(true);
+  }
+  expect(
+    await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth),
+  ).toBe(true);
+  await page.screenshot({ path: info.outputPath("quick-long.png") });
+  const selected = dialog.locator('[role="option"][aria-selected="true"]');
+  await expect(selected).toContainText("DeviceControlStation", {
+    timeout: 1500,
+  });
+  await input.fill("ControlStation-TX");
+  await expect(selected).toHaveText(names[1], { timeout: 1500 });
+  await input.press("Escape");
+  await expect(draft).toBeFocused();
+  await expect(draft).toHaveValue("KEEP");
+  expect(
+    await page.evaluate(() => window.workbenchFixture.pluginIntents),
+  ).toEqual([]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("quick actions distinguish installed plugins by ID and open details without execution", async ({
   page,
 }) => {

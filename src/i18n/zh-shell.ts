@@ -8,6 +8,7 @@ export const zhShell = {
   "errors.WINDOW_ERROR": "窗口操作失败，请重试",
   "updates.restartDescription": "重启将关闭所有窗口，请先保存未完成的工作。",
   "commands.title": "快速操作",
+  "commands.search": "搜索页面和操作",
   "commands.description": "搜索页面与操作，方向键选择，回车执行",
   "commands.empty": "没有匹配的操作",
   "commands.open": "快速操作",
