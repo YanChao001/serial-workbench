@@ -242,6 +242,13 @@ export type WorkbenchFixture = {
   configureCheckDelayMs: number;
   configureAllowed: boolean;
   deniedReplayReads: string[];
+  broadcastGate?: {
+    all: boolean;
+    entered: number;
+    waiting: Promise<void>;
+    release: () => void;
+    denied: boolean;
+  };
   replayReadCheckGate?: {
     sessionId: string;
     entered: boolean;
@@ -5112,15 +5119,23 @@ export async function seedWorkbenchFixture(
                       target.sessionEpoch !== sharedSession.sessionEpoch)
                   )
                     throw new Error("Write outside the shared session grant");
+                  const peer =
+                    !shared &&
+                    secondSession &&
+                    target.sessionId === secondSession.sessionId
+                      ? secondSession
+                      : undefined;
+                  const destination = peer ?? currentSession;
                   if (
                     watchSessionChanges &&
-                    (currentSession.state !== "open" ||
-                      target.sessionId !== currentSession.sessionId ||
-                      target.sessionEpoch !== currentSession.sessionEpoch)
+                    (destination.state !== "open" ||
+                      target.sessionId !== destination.sessionId ||
+                      target.sessionEpoch !== destination.sessionEpoch)
                   )
                     throw new Error("Write outside the current open session");
                   if (
-                    expectedRevision !== fixture.manualSendRevision &&
+                    expectedRevision !==
+                      (peer?.revision ?? fixture.manualSendRevision) &&
                     !(
                       (fixture.manualSendState ||
                         watchSessionChanges ||
@@ -6320,6 +6335,36 @@ export async function seedWorkbenchFixture(
                         actionId: query.params.actionId,
                         target: query.target,
                         allowed: fixture.configureAllowed,
+                      },
+                    },
+                  };
+                }
+                const broadcast = fixture.broadcastGate;
+                if (
+                  broadcast &&
+                  query.params.actionId === "session.tx" &&
+                  (broadcast.all || query.target.id === "session")
+                ) {
+                  const params = query.params.params;
+                  const allowed = !broadcast.denied;
+                  if (
+                    params &&
+                    typeof params === "object" &&
+                    "bytesBase64" in params &&
+                    params.bytesBase64 === "AP8="
+                  ) {
+                    broadcast.entered++;
+                    await broadcast.waiting;
+                    broadcast.entered--;
+                  }
+                  return {
+                    ok: true,
+                    result: {
+                      kind: "action_check",
+                      value: {
+                        actionId: "session.tx",
+                        target: query.target,
+                        allowed,
                       },
                     },
                   };

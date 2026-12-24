@@ -120,6 +120,7 @@ export function WorkbenchDialog({
   closeLabel,
   returnFocus,
   onRequestClose,
+  onBeforeLeave,
   children,
 }: {
   open: boolean;
@@ -129,6 +130,7 @@ export function WorkbenchDialog({
   closeLabel: string;
   returnFocus: RefObject<HTMLElement | null>;
   onRequestClose: () => void;
+  onBeforeLeave?: () => void;
   children: ReactNode | ((requestReplace: () => Promise<boolean>) => ReactNode);
 }) {
   const id = useId();
@@ -150,6 +152,7 @@ export function WorkbenchDialog({
   );
   async function negotiate() {
     if (pending.current) return false;
+    onBeforeLeave?.();
     const controller = new AbortController();
     pending.current = controller;
     try {

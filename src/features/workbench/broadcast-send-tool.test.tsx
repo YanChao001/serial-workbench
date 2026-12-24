@@ -6,6 +6,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { TX_MAX_BYTES } from "@serial-workbench/contracts";
 import type {
   DeviceDescriptor,
   Operation,
@@ -77,6 +78,7 @@ function setup(
       waitForOperation,
       state: { status: "ready", sessions, devices, catalog: actionCatalog },
       checkAction,
+      watchActions: () => () => {},
       invoke,
     } as unknown as HostContextValue;
     return (
@@ -240,6 +242,7 @@ it("keeps stopped and unknown receipts and only rechecks the selected operation 
   fireEvent.click(ui.confirm);
   await waitFor(() => expect(ui.confirm).toBeEnabled());
   expect(ui.waitForOperation).toHaveBeenCalledTimes(2);
+  expect(ui.confirm).toHaveAccessibleName("Send again to all selected ports");
   expect(ui.query).not.toHaveBeenCalled();
   const stopped = screen.getByText("tx-Port-A").closest("li");
   const unknown = screen.getByText("tx-Port-B").closest("li");
@@ -257,4 +260,69 @@ it("keeps stopped and unknown receipts and only rechecks the selected operation 
   });
   expect(unknown).toHaveTextContent("1 bytes accepted · 1 bytes unconfirmed");
   expect(ui.invoke).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  ["configuration pending", { txGate: "configuration_pending" }],
+  ["session revision", { revision: "2" }],
+  ["configuration revision", { configurationRevision: "5" }],
+  ["reopened session", { sessionEpoch: "2" }],
+  ["read-only", { readOnly: true }],
+  ["leased", { lease: leased("active").lease }],
+] as const)(
+  "withdraws only a pending broadcast on %s, even if the port recovers",
+  async (_, change) => {
+    const ui = setup([a, b]);
+    let release!: () => void;
+    const hold = new Promise<void>((done) => {
+      release = done;
+    });
+    ui.checkAction.mockImplementation(async (input) => {
+      if (input.target.id === a.sessionId) await hold;
+      return { ...input, allowed: true };
+    });
+    fireEvent.click(ui.checkbox(a));
+    fireEvent.click(ui.checkbox(b));
+    fireEvent.click(ui.confirm);
+    await screen.findByText("tx-Port-B");
+    ui.update([{ ...a, ...change }, b]);
+    ui.update([a, b]);
+    release();
+    await waitFor(() => expect(ui.confirm).toBeEnabled());
+    expect(ui.invoke.mock.calls.map(([call]) => call.target.id)).toEqual([
+      b.sessionId,
+    ]);
+    expect(screen.getByText("Not sent")).toBeVisible();
+    expect(screen.getByText("tx-Port-B")).toBeVisible();
+  },
+);
+
+it("keeps the selected port and generation visible when it is replaced", () => {
+  const ui = setup([a, b]);
+  fireEvent.click(ui.checkbox(a));
+  fireEvent.click(ui.checkbox(b));
+  ui.update([{ ...a, sessionEpoch: "2" }, b]);
+  expect(ui.checkbox(a)).not.toBeChecked();
+  expect(ui.confirm).toBeDisabled();
+  expect(screen.getByText("Port-A · session generation 1")).toBeVisible();
+  fireEvent.click(ui.reset()!);
+  expect(ui.reset()).toBeNull();
+  expect(ui.confirm).toBeDisabled();
+});
+
+it("validates the full broadcast payload without clipping input to the repeat-send limit", () => {
+  const ui = setup([a, b]);
+  fireEvent.click(ui.checkbox(a));
+  fireEvent.click(ui.checkbox(b));
+  const editor = screen.getByRole("textbox");
+  const maximum = "AB ".repeat(TX_MAX_BYTES);
+  fireEvent.change(editor, { target: { value: maximum } });
+  expect(ui.confirm).toBeEnabled();
+  expect(screen.getByText("First 64 bytes")).toBeVisible();
+  fireEvent.change(editor, { target: { value: maximum + "CD" } });
+  expect(ui.confirm).toBeDisabled();
+  expect(editor).toHaveAccessibleDescription(
+    "Send up to " + TX_MAX_BYTES + " bytes per port.",
+  );
+  expect(ui.invoke).not.toHaveBeenCalled();
 });

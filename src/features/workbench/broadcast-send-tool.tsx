@@ -1,14 +1,23 @@
-import { useId, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   ContractValidationError,
   TX_MAX_BYTES,
   type TxReceipt,
+  type Target,
 } from "@serial-workbench/contracts";
 import { formatHex, parseHex } from "@serial-workbench/host-client";
 import { guardActionEnter } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { nativeErrorText } from "@/lib/native-error";
+import { sessionWriteProbe } from "@/lib/host-target";
+import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
 import { requestOperationCancel } from "@/lib/operation-cancel";
 import type { HostContextValue } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
@@ -24,7 +33,7 @@ import {
 import { deviceLabelsById } from "./device-names";
 import { operationStateText } from "./operation-text";
 import { formatSerialLine } from "./serial-configuration";
-import { canWriteSession } from "./session-write";
+import { sessionWriteRestriction } from "./session-write";
 
 export type BroadcastMemory = Map<string, ReturnType<typeof startBroadcast>>;
 
@@ -44,17 +53,23 @@ export default function BroadcastSendTool({
   memory,
   scope,
   draftBytes,
+  revoked,
 }: {
   host: HostContextValue;
   memory: BroadcastMemory;
   scope: string;
   draftBytes?: Uint8Array;
+  revoked?: Target;
 }) {
   const { t } = useI18n();
   const stateText = operationStateText(t);
   const id = useId();
   const [hex, setHex] = useState("");
-  const [selected, setSelected] = useState<readonly string[]>([]);
+  const [selected, setSelected] = useState<
+    readonly { key: string; name: string; epoch: string }[]
+  >([]);
+  const results = useRef<HTMLElement>(null);
+  const focusResults = useRef(false);
   const [dirty, setDirty] = useState(false);
   const [run, setRun] = useState(() => memory.get(scope));
   const rows = useSyncExternalStore(
@@ -62,48 +77,139 @@ export default function BroadcastSendTool({
     run?.snapshot ?? readEmpty,
   );
   const active = rows.some(broadcastActive);
-  const connection = host.connection;
+  const attempted = rows.some(
+    (row) => row.phase !== "notSent" && row.phase !== "checking",
+  );
+  const needsReview =
+    attempted &&
+    rows.some(
+      (row) =>
+        row.phase === "notSent" ||
+        row.phase === "unknown" ||
+        (row.phase === "done" &&
+          (row.operation?.result?.kind !== "tx" ||
+            row.operation.result.value.outcome !== "accepted")),
+    );
+  const { connection, watchActions } = host;
   const labels = useMemo(
     () => deviceLabelsById(host.state.devices),
     [host.state.devices],
   );
-  const candidates = host.state.sessions
-    .filter(canWriteSession)
-    .map((session) => ({
-      key: JSON.stringify([session.sessionId, session.sessionEpoch]),
-      session,
-      name: labels.get(session.deviceId) ?? session.deviceId,
-    }));
-  const picked = candidates.filter(({ key }) => selected.includes(key));
-  const selectionChanged = picked.length !== selected.length;
-  const bytes = useMemo(() => {
+  const ports = host.state.sessions.map((session) => ({
+    key: JSON.stringify([session.sessionId, session.sessionEpoch]),
+    name: labels.get(session.deviceId) ?? session.deviceId,
+    epoch: session.sessionEpoch,
+    session,
+    restriction:
+      revoked?.sessionId === session.sessionId &&
+      revoked.sessionEpoch === session.sessionEpoch
+        ? ("workbench.accessLost" as const)
+        : sessionWriteRestriction(session),
+  }));
+  const candidates = ports.filter((port) => !port.restriction);
+  const picked = candidates.filter((port) =>
+    selected.some((item) => item.key === port.key),
+  );
+  const unavailable = selected.filter(
+    (item) => !picked.some((port) => port.key === item.key),
+  );
+  const { bytes, issue } = useMemo<{
+    bytes?: Uint8Array;
+    issue?: string;
+  }>(() => {
+    if (!hex.trim()) return {};
+    if (
+      hex.length > TX_MAX_BYTES * 2 &&
+      hex.replace(/[\t\n\v\f\r ]/g, "").length > TX_MAX_BYTES * 2
+    )
+      return { issue: t("broadcastSend.limit", { bytes: TX_MAX_BYTES }) };
     try {
-      const result = parseHex(hex);
-      return result.length > 0 && result.length <= TX_MAX_BYTES
-        ? result
-        : undefined;
+      const bytes = parseHex(hex);
+      return bytes.length ? { bytes } : {};
     } catch {
-      return undefined;
+      return { issue: t("workbench.invalidHex") };
     }
-  }, [hex]);
-  const canStart = Boolean(
+  }, [hex, t]);
+  const ready = Boolean(
     connection &&
     host.state.status === "ready" &&
     host.state.catalog.some(
       (action) =>
         action.actionId === "session.tx" &&
         action.targetKinds.includes("session"),
-    ) &&
-    !active &&
-    !selectionChanged &&
-    picked.length >= 2 &&
-    bytes,
+    ),
+  );
+  const checking = rows.some((row) => row.phase === "checking");
+  useLayoutEffect(() => {
+    if (focusResults.current && results.current) {
+      focusResults.current = false;
+      results.current.focus();
+    }
+    return () => run?.closePanel();
+  }, [run]);
+
+  useLayoutEffect(() => {
+    const region = results.current;
+    if (region && region.ownerDocument.activeElement === region)
+      region.scrollIntoView?.({ block: "nearest" });
+  }, [run, checking, active]);
+
+  // 只在逐端口授权尚未返回时观察撤权，已提交的请求继续按原操作结算。
+  useLayoutEffect(() => {
+    if (!run || !checking) return;
+    const pending = run
+      .snapshot()
+      .flatMap((row, index) =>
+        row.phase === "checking"
+          ? [{ index, probe: sessionWriteProbe(row.destination.target) }]
+          : [],
+      );
+    if (!pending.length) return;
+    return watchActions(
+      pending.map(({ probe }) => probe),
+      (values) => {
+        values.forEach((value, i) => {
+          if (
+            value.result?.allowed === false ||
+            nativeErrorCode(value.error) === "PERMISSION_DENIED"
+          )
+            run.interrupt(pending[i]!.index, "denied");
+        });
+      },
+    );
+  }, [run, checking, watchActions]);
+  useLayoutEffect(() => {
+    if (!run || !checking) return;
+    rows.forEach(({ phase, destination }, index) => {
+      if (phase !== "checking") return;
+      const { target, revision, configurationRevision } = destination;
+      const port = ports.find(
+        ({ session }) =>
+          session.sessionId === target.sessionId &&
+          session.sessionEpoch === target.sessionEpoch,
+      );
+      if (
+        !ready ||
+        connection?.attachment.hostId !== target.hostId ||
+        !port ||
+        port.restriction ||
+        port.session.revision !== revision ||
+        port.session.configurationRevision !== configurationRevision
+      )
+        run.interrupt(
+          index,
+          port?.restriction === "workbench.accessLost" ? "denied" : "changed",
+        );
+    });
+  });
+  const canStart = Boolean(
+    ready && !active && !unavailable.length && picked.length >= 2 && bytes,
   );
 
   useUnsavedWork({
     id,
     label: t("broadcastSend.title"),
-    dirty,
+    dirty: dirty || (hex.length > 0 && rows.length > 0 && !attempted),
     discard: () => {
       setHex("");
       setSelected([]);
@@ -123,6 +229,7 @@ export default function BroadcastSendTool({
       ({ session, name }) => ({
         label: name,
         revision: session.revision,
+        configurationRevision: session.configurationRevision,
         writeWaitMs: session.configuration.writeWaitMs,
         target: {
           hostId: connection.attachment.hostId,
@@ -157,6 +264,7 @@ export default function BroadcastSendTool({
     memory.set(scope, started);
     const oldest = memory.keys().next().value;
     if (oldest !== undefined && memory.size > 8) memory.delete(oldest);
+    focusResults.current = true;
     setRun(started);
     setDirty(false);
   }
@@ -177,19 +285,22 @@ export default function BroadcastSendTool({
 
   return (
     <section className="grid min-w-0 gap-3">
-      <p className="text-sm text-muted-foreground">{t("broadcastSend.help")}</p>
+      <p className="text-sm text-muted-foreground">
+        {t("broadcastSend.help", { count: broadcastTargetLimit })}
+      </p>
       <fieldset
         disabled={active}
-        className="grid min-w-0 gap-3 [container-type:inline-size]"
+        data-insufficient={(candidates.length < 2 && !rows.length) || undefined}
+        className="workbench-broadcast grid min-w-0 gap-3 [container-type:inline-size]"
       >
         <div className="grid min-w-0 gap-3 @min-[32rem]:grid-cols-2">
           <div className="grid min-w-0 content-start gap-2">
             <h3 className="text-sm font-medium">
               {t("broadcastSend.targets")}
             </h3>
-            <ul className="grid max-h-60 gap-1 overflow-auto rounded-md border p-2">
+            <ul className="grid max-h-60 gap-1 overflow-auto rounded-md border p-1 empty:hidden">
               {candidates.map(({ key, session, name }) => {
-                const checked = selected.includes(key);
+                const checked = selected.some((item) => item.key === key);
                 return (
                   <li key={key}>
                     <label className="flex items-start gap-2 rounded-sm p-1.5 text-sm">
@@ -203,10 +314,13 @@ export default function BroadcastSendTool({
                         onChange={() => {
                           setDirty(true);
                           // 切换其他端口时保留暂不可写的选择，避免静默缩小广播范围。
-                          setSelected((keys) =>
-                            keys.includes(key)
-                              ? keys.filter((value) => value !== key)
-                              : [...keys, key],
+                          setSelected((items) =>
+                            checked
+                              ? items.filter((item) => item.key !== key)
+                              : [
+                                  ...items,
+                                  { key, name, epoch: session.sessionEpoch },
+                                ],
                           );
                         }}
                       />
@@ -222,15 +336,47 @@ export default function BroadcastSendTool({
                 );
               })}
             </ul>
-            {selectionChanged && (
-              <Button
-                size="sm"
-                variant="outline"
-                className="justify-self-start"
-                onClick={() => setSelected(picked.map(({ key }) => key))}
-              >
-                {t("broadcastSend.resetTargets")}
-              </Button>
+            {selected.length === broadcastTargetLimit && (
+              <p className="text-sm">
+                {t("broadcastSend.maxTargets", { count: broadcastTargetLimit })}
+              </p>
+            )}
+            {unavailable.length > 0 && (
+              <div className="grid gap-1 text-sm wrap-anywhere" role="status">
+                {unavailable.map((item) => {
+                  const reason =
+                    ports.find((port) => port.key === item.key)?.restriction ??
+                    "workbench.disconnected";
+                  return (
+                    <div key={item.key}>
+                      <p>
+                        {t("broadcastSend.identity", {
+                          port: item.name,
+                          epoch: item.epoch,
+                        })}
+                      </p>
+                      <p className="text-muted-foreground">{t(reason)}</p>
+                    </div>
+                  );
+                })}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="justify-self-start"
+                  onClick={() => {
+                    setSelected(
+                      picked.map(({ key, name, epoch }) => ({
+                        key,
+                        name,
+                        epoch,
+                      })),
+                    );
+                    setDirty(true);
+                  }}
+                >
+                  {t("broadcastSend.resetTargets")}
+                </Button>
+              </div>
             )}
             {candidates.length < 2 && (
               <p className="text-sm">{t("broadcastSend.openTwo")}</p>
@@ -245,8 +391,8 @@ export default function BroadcastSendTool({
               className="min-h-24 min-w-0 font-mono text-xs"
               spellCheck={false}
               value={hex}
-              maxLength={TX_MAX_BYTES * 3}
-              aria-invalid={Boolean(hex.trim() && !bytes) || undefined}
+              aria-invalid={issue ? true : undefined}
+              aria-describedby={issue ? id + "-error" : undefined}
               onChange={(event) => {
                 setHex(event.target.value);
                 setDirty(true);
@@ -269,13 +415,18 @@ export default function BroadcastSendTool({
               )}
             {bytes ? (
               <p className="font-mono text-xs wrap-anywhere">
+                {bytes.length > 64 && (
+                  <span className="block font-sans text-muted-foreground">
+                    {t("broadcastSend.truncated", { count: 64 })}
+                  </span>
+                )}
                 {formatHex(bytes.subarray(0, 64))}
                 {bytes.length > 64 ? " …" : ""}
               </p>
             ) : (
-              hex.trim() && (
-                <p className="text-sm text-destructive">
-                  {t("repeatSend.invalidHex")}
+              issue && (
+                <p id={id + "-error"} className="text-sm text-destructive">
+                  {issue}
                 </p>
               )
             )}
@@ -288,13 +439,17 @@ export default function BroadcastSendTool({
             onKeyDown={guardActionEnter}
             onClick={start}
           >
-            {t("broadcastSend.confirm")}
+            {t(
+              needsReview && !dirty && bytes
+                ? "broadcastSend.resend"
+                : "broadcastSend.confirm",
+            )}
           </Button>
           {bytes && (
             <p className="text-sm tabular-nums">
               {t("broadcastSend.preview", {
                 bytes: bytes.length,
-                ports: picked.length,
+                ports: selected.length,
               })}
             </p>
           )}
@@ -302,6 +457,8 @@ export default function BroadcastSendTool({
       </fieldset>
       {rows.length > 0 && (
         <section
+          ref={results}
+          tabIndex={-1}
           aria-label={t("broadcastSend.results")}
           className="grid min-w-0 gap-2 border-t pt-3"
         >
@@ -319,9 +476,19 @@ export default function BroadcastSendTool({
                   className="flex min-w-0 flex-wrap items-start justify-between gap-2 rounded-md border p-2 text-sm wrap-anywhere"
                 >
                   <div className="grid min-w-0 flex-1 basis-44 gap-1">
-                    <p className="font-medium">{row.destination.label}</p>
+                    <p className="font-medium">
+                      {t("broadcastSend.identity", {
+                        port: row.destination.label,
+                        epoch: row.destination.target.sessionEpoch ?? "",
+                      })}
+                    </p>
                     <div role="status" className="grid gap-1">
                       <p>{rowStatus(row)}</p>
+                      {row.interrupted && (
+                        <p className="text-muted-foreground">
+                          {t(`broadcastSend.${row.interrupted}`)}
+                        </p>
+                      )}
                       {row.stop === "queued" ||
                       (row.stop === "requested" && broadcastActive(row)) ? (
                         <p>{t("broadcastSend.stopPending")}</p>
@@ -356,6 +523,7 @@ export default function BroadcastSendTool({
                       <Button
                         size="sm"
                         variant="outline"
+                        onKeyDown={guardActionEnter}
                         onClick={() => run?.stop(index)}
                       >
                         {t("broadcastSend.stop")}

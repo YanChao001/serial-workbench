@@ -2075,6 +2075,19 @@
   overflow-wrap: anywhere;
   border-bottom: 1px solid var(--border);
 }
+.workbench-dialog:has(.workbench-broadcast[data-insufficient]) {
+  --workbench-dialog-height: auto;
+}
+.workbench-dialog .workbench-broadcast {
+  border: 0;
+  padding: 0;
+}
+.workbench-broadcast li {
+  padding-block: 0;
+}
+.workbench-broadcast li:last-child {
+  border-bottom: 0;
+}
 .workbench-dialog section + section {
   margin-top: 1rem;
 }
