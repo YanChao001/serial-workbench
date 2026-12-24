@@ -19,7 +19,7 @@ export const enShell = {
   "commands.shortcuts": "Keyboard shortcuts",
   "commands.shortcutSearch": "Search keyboard shortcuts",
   "commands.shortcutNavigation":
-    "Use ↑ and ↓ to browse editable shortcuts. Press Enter to edit a single matching shortcut.",
+    "Use ↑ ↓ to browse editable shortcuts. Enter edits a single match.",
   "commands.shortcutResult": "One match. {name}, {key}",
   "commands.shortcutResults": "{count} matching shortcuts",
   "commands.shortcutEmpty": "No matching shortcuts",

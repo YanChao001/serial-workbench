@@ -14,8 +14,7 @@ export const zhShell = {
   "commands.open": "快速操作",
   "commands.shortcuts": "快捷键速查",
   "commands.shortcutSearch": "搜索快捷键",
-  "commands.shortcutNavigation":
-    "按 ↑ ↓ 浏览可修改的快捷键。仅匹配一项且可修改时，按 Enter 进入编辑。",
+  "commands.shortcutNavigation": "↑ ↓ 浏览可改键项，唯一匹配时按 Enter 改键。",
   "commands.shortcutResult": "匹配 1 项，{name}，{key}",
   "commands.shortcutResults": "匹配 {count} 项快捷键",
   "commands.shortcutEmpty": "没有匹配的快捷键",
