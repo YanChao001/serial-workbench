@@ -1,11 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
 import { repeatEnterAfterTab } from "./keyboard";
 import {
+  publishSessionChange,
   seedWorkbenchFixture,
   waitForAutomationCancellation,
 } from "./workbench.fixture";
 import { builtinAutomation } from "./json-fixtures";
-import { builtinCommandSequenceAction } from "../../packages/plugin-sdk/examples/reference-automation/command-sequence-model";
+import {
+  builtinCommandSequenceAction,
+  commandSequenceMaxBytes,
+} from "../../packages/plugin-sdk/examples/reference-automation/command-sequence-model";
 import { validateActionSpec } from "../../packages/contracts/src/generated/validators.mjs";
 
 const action = builtinAutomation.contributes.actions.find(
@@ -274,7 +278,14 @@ test("the workbench runs ordered cases and exports reports and trends from two a
     ),
   ).toEqual(["53", "54", "53", "54"]);
 
-  await dialog.getByRole("button", { name: "Export JUnit XML" }).click();
+  const junit = dialog.getByRole("button", { name: "Export JUnit XML" });
+  await input.press("Control+End");
+  await repeatEnterAfterTab(page, input, junit);
+  await expect(junit).toBeFocused();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.savedTextExports.length),
+  ).toBe(0);
+  await page.keyboard.press("Enter");
   await dialog.getByRole("button", { name: "Export HTML" }).click();
   await expect
     .poll(() =>
@@ -331,6 +342,22 @@ test("CSV rounds preserve physical lines, typed inputs and results after a failu
   });
   const example = await input.inputValue();
   await dialog.getByText("CSV inputs", { exact: true }).click();
+  let unexpectedPick = false;
+  const onPick = () => {
+    unexpectedPick = true;
+  };
+  page.on("filechooser", onPick);
+  try {
+    await repeatEnterAfterTab(
+      page,
+      dialog,
+      dialog.getByRole("button", { name: "Replace CSV for Echo payload" }),
+    );
+    await expect(input).toHaveValue(example);
+    expect(unexpectedPick).toBe(false);
+  } finally {
+    page.off("filechooser", onPick);
+  }
 
   async function pickCsv(csv: string) {
     const file = page.waitForEvent("filechooser");
@@ -399,14 +426,122 @@ test("CSV rounds preserve physical lines, typed inputs and results after a failu
   expect(await suiteCalls(page)).toHaveLength(2);
 });
 
+test("suite keeps overlong text without enabling its truncated prefix", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, { automation: { action, state: "ready" } });
+  const dialog = await openSuite(page);
+  const editor = dialog.getByRole("textbox", {
+    name: "Test suite definition (JSON)",
+  });
+  const run = dialog.getByRole("button", { name: "Run suite" });
+  await dialog.getByRole("button", { name: "Load example" }).click();
+  const valid = (await editor.inputValue()).padEnd(commandSequenceMaxBytes);
+  await editor.fill("");
+  await editor.focus();
+  await page.keyboard.insertText(valid + "02");
+  await page.screenshot({ path: info.outputPath("suite-limit.png") });
+  expect((await editor.inputValue()).length).toBe(valid.length + 2);
+  await expect(editor).toHaveValue(valid + "02");
+  await expect(
+    dialog.getByRole("button", { name: "Save JSON" }),
+  ).toBeDisabled();
+  await expect(run).toBeDisabled();
+  await expect(editor).toHaveAccessibleDescription(/32 KiB/);
+  await editor.fill("串".repeat(Math.ceil(commandSequenceMaxBytes / 3)));
+  await expect(editor).toHaveAccessibleDescription(/32 KiB/);
+  await editor.fill(valid);
+  await expect(run).toBeEnabled();
+  expect(await suiteCalls(page)).toHaveLength(0);
+});
+
+for (const closing of [true, false]) {
+  test(`suite abandons queued cases on ${closing ? "dismissal" : "transient read-only"}`, async ({
+    page,
+  }, info) => {
+    await seedWorkbenchFixture(page, {
+      watchSessionChanges: true,
+      automation: {
+        action,
+        state: "ready",
+        sequenceSuiteOutcomes: ["passed", "passed"],
+        delayAutomationCheck: closing ? 1 : 2,
+      },
+    });
+    const dialog = await openSuite(page);
+    await dialog.getByRole("button", { name: "Load example" }).click();
+    const editor = dialog.getByRole("textbox", {
+      name: "Test suite definition (JSON)",
+    });
+    const draft = await editor.inputValue();
+    const run = dialog.getByRole("button", { name: "Run suite" });
+    if (closing) {
+      await publishSessionChange(page, 2, { txGate: "configuration_pending" });
+      await expect(
+        dialog.getByText("Connection parameters need confirmation"),
+      ).toBeVisible();
+      await expect(run).toBeDisabled();
+      await publishSessionChange(page, 3);
+      await expect(run).toBeEnabled();
+    }
+    await run.click();
+    await expect
+      .poll(() =>
+        page.evaluate(() => window.workbenchFixture.automationCheckHeld),
+      )
+      .toBe(true);
+    if (closing) {
+      await page.keyboard.press("Escape");
+      await expect(
+        page.getByRole("heading", { name: "Save unfinished work" }),
+      ).toBeVisible();
+    } else {
+      await publishSessionChange(page, 2, { readOnly: true });
+      await expect(
+        page.getByRole("button", { name: "Run suite" }),
+      ).toBeDisabled();
+      await page.screenshot({ path: info.outputPath("suite-change.png") });
+      await publishSessionChange(page, 3);
+    }
+    await page.evaluate(() => window.workbenchFixture.releaseAutomationCheck());
+    await expect
+      .poll(() =>
+        page.evaluate(() => window.workbenchFixture.automationCheckHeld),
+      )
+      .toBe(false);
+    if (closing)
+      await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(run).toBeEnabled();
+    await expect(editor).toHaveValue(draft);
+    expect(await suiteCalls(page)).toHaveLength(closing ? 0 : 1);
+    if (!closing) {
+      await expect(
+        dialog.getByRole("row", { name: /Echo 53 Passed suite-case-1/ }),
+      ).toBeVisible();
+      await expect(
+        dialog.getByRole("row", { name: /Echo 54 Skipped/ }),
+      ).toBeVisible();
+      await page.screenshot({ path: info.outputPath("suite-interrupted.png") });
+    }
+  });
+}
+
 test("stopping awaits the active Host operation before classifying cancellation and skip", async ({
   page,
 }) => {
-  await seedWorkbenchFixture(page, { automation: { action, state: "held" } });
+  await seedWorkbenchFixture(page, {
+    watchSessionChanges: true,
+    automation: { action, state: "held" },
+  });
   const dialog = await openSuite(page);
   await dialog.getByRole("button", { name: "Load example" }).click();
   await dialog.getByRole("button", { name: "Run suite" }).click();
   await expect.poll(async () => (await suiteCalls(page)).length).toBe(1);
+  await publishSessionChange(page, 2, { readOnly: true });
+  await expect(dialog.getByText("Read only", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("status")).toContainText(
+    "No further cases will start",
+  );
   await dialog.getByRole("button", { name: "Stop suite" }).click();
   await expect(dialog.getByRole("status")).toContainText(
     "Waiting for the active case",

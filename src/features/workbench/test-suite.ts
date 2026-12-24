@@ -3,6 +3,7 @@ import {
   commandSequenceMaxBytes,
   compileCommandSequence,
 } from "../../../packages/plugin-sdk/examples/reference-automation/command-sequence-model";
+import { readSequenceDefinition } from "./sequence-definition";
 import { nativeErrorCode } from "@/lib/native-error";
 import { isRecord } from "@/lib/settings-model";
 import { commandVariablePattern } from "../../../packages/plugin-sdk/src/command-template";
@@ -64,17 +65,7 @@ function name(value: unknown, path: string) {
 }
 
 function readSuiteDocument(definition: string) {
-  if (
-    definition.length > testSuiteMaxBytes ||
-    new TextEncoder().encode(definition).length > testSuiteMaxBytes
-  )
-    fail("$", "Expected a bounded UTF-8 JSON definition");
-  let value: unknown;
-  try {
-    value = JSON.parse(definition);
-  } catch {
-    fail("$", "Invalid JSON definition");
-  }
+  const value = readSequenceDefinition(definition);
   if (
     !isRecord(value) ||
     value.version !== 1 ||
@@ -221,7 +212,7 @@ export function runTestSuite<Operation extends AcceptedCase>(
 ) {
   const startedAt = new Date().toISOString();
   const cases: CaseResult[] = [];
-  let requested = false;
+  let requested: "stop_requested" | "scope_changed" | undefined;
   let active: Operation | undefined;
   let preparation: AbortController | undefined;
   let cancellation: Promise<void> | undefined;
@@ -235,8 +226,14 @@ export function runTestSuite<Operation extends AcceptedCase>(
     return cancellation;
   }
 
+  // 会话变化和关闭请求只阻止后续提交，已交接的用例仍按原操作结算。
+  function interrupt() {
+    requested ??= "scope_changed";
+    preparation?.abort();
+  }
+
   function stop() {
-    requested = true;
+    requested = "stop_requested";
     preparation?.abort();
     return cancelActive();
   }
@@ -248,7 +245,7 @@ export function runTestSuite<Operation extends AcceptedCase>(
       signal.throwIfAborted();
       const skipped = entry.skip
         ? "configured_skip"
-        : (stopReason ?? (requested ? "stop_requested" : undefined));
+        : (stopReason ?? requested);
       if (skipped) {
         cases.push({
           name: entry.name,
@@ -282,10 +279,10 @@ export function runTestSuite<Operation extends AcceptedCase>(
           name: entry.name,
           source: entry.source,
           status: requested ? "skipped" : "unverified",
-          reason: requested ? "stop_requested" : preflightReason,
+          reason: requested ?? preflightReason,
           elapsedMs: Math.max(0, Math.round(performance.now() - start)),
         });
-        stopReason = requested ? "stop_requested" : "previous_case_incomplete";
+        stopReason = requested ?? "previous_case_incomplete";
         onProgress(snapshot());
         continue;
       }
@@ -293,7 +290,7 @@ export function runTestSuite<Operation extends AcceptedCase>(
       try {
         active = await access.invoke(entry.definition, startEventSeq, signal);
         signal.throwIfAborted();
-        if (requested) void cancelActive();
+        if (requested === "stop_requested") void cancelActive();
         outcome = await access.observe(active, signal);
         signal.throwIfAborted();
       } catch (error) {
@@ -319,7 +316,7 @@ export function runTestSuite<Operation extends AcceptedCase>(
     }
     return snapshot();
   })();
-  return { finished, stop };
+  return { finished, stop, interrupt };
 }
 
 const statuses = [

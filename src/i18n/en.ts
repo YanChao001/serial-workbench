@@ -3450,7 +3450,11 @@ export const en = {
   "testSuite.csvLine": "CSV line {row}",
   "testSuite.tableRow": "Table row {row}",
   "testSuite.definition": "Test suite definition (JSON)",
-  "testSuite.destination": "Destination {port}",
+  "testSuite.interrupted":
+    "Remaining cases were skipped. Check the target and permissions before starting a new run.",
+  "testSuite.settling":
+    "Waiting for the current case. No further cases will start.",
+  "testSuite.caseInterrupted": "Run interrupted before submission",
   "testSuite.unavailable": "Open a writable session to run this suite.",
   "testSuite.run": "Run suite",
   "testSuite.needsNewSession":

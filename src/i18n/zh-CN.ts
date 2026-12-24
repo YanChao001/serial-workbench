@@ -3157,7 +3157,9 @@ export const zhCN = {
   "testSuite.csvLine": "CSV 第 {row} 行",
   "testSuite.tableRow": "变量表第 {row} 行",
   "testSuite.definition": "套件定义（JSON）",
-  "testSuite.destination": "目标端口 {port}",
+  "testSuite.interrupted": "已跳过未提交的用例。请核对目标和权限后重新运行。",
+  "testSuite.settling": "正在等待当前用例的结果，后续用例不会启动。",
+  "testSuite.caseInterrupted": "提交前中断",
   "testSuite.unavailable": "打开可写会话后可运行套件。",
   "testSuite.run": "运行套件",
   "testSuite.needsNewSession":
@@ -3262,7 +3264,7 @@ export const zhCN = {
   "commandSequence.previewRetryReply": "预期应答",
   "commandSequence.previewTimeout": "超时补救后停止",
   "commandSequence.tooLarge":
-    "序列定义超过 {limit} KiB，请按 UTF-8 字节数缩短内容。",
+    "定义超过 {limit} KiB，请按 UTF-8 字节数缩短内容。",
   "commandSequence.invalid": "请检查 {path} 处的定义。",
   "commandSequence.details": "校验详情",
   "commandSequence.open": "打开 JSON",

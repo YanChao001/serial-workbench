@@ -42,6 +42,7 @@ import type {
   HostContextValue,
   HostInvocation,
 } from "@/providers/host-context";
+import { SequenceDefinitionLimitError } from "./sequence-definition";
 import { ScheduleDestination } from "./schedule-destination";
 import {
   useScheduleAdmission,
@@ -56,7 +57,6 @@ import {
 } from "../../../packages/plugin-sdk/examples/reference-automation/command-sequence-model";
 import {
   inspectSequenceDraft,
-  SequenceDefinitionLimitError,
   sequenceAssertions,
   type SequencePreviewStep,
 } from "./command-sequence-inputs";

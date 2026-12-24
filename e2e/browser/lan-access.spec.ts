@@ -2055,12 +2055,36 @@ test("LAN broadcast keeps the affected selection identifiable on read loss", asy
   expect(await writes()).toBe(0);
 });
 
-for (const [kind, actionId] of [
-  ["repeat", builtinRepeatSendAction],
-  ["calendar", builtinCalendarTaskAction],
-  ["sequence", builtinCommandSequenceAction],
+for (const [kind, actionId, heading, field, button] of [
+  [
+    "repeat",
+    builtinRepeatSendAction,
+    "repeatSend.title",
+    "repeatSend.sendHex",
+    "repeatSend.start",
+  ],
+  [
+    "calendar",
+    builtinCalendarTaskAction,
+    "calendar.title",
+    "repeatSend.sendHex",
+    "calendar.arm",
+  ],
+  [
+    "sequence",
+    builtinCommandSequenceAction,
+    "commandSequence.title",
+    "commandSequence.definition",
+    "commandSequence.start",
+  ],
+  [
+    "suite",
+    builtinCommandSequenceAction,
+    "testSuite.title",
+    "testSuite.definition",
+    "testSuite.run",
+  ],
 ] as const) {
-  const sequence = kind === "sequence";
   const action = builtinAutomation.contributes.actions.find(
     (item) => item.actionId === actionId,
   );
@@ -2080,14 +2104,7 @@ for (const [kind, actionId] of [
       );
       if (language === "zh")
         await page.setViewportSize({ width: 480, height: 590 });
-      const title =
-        text[
-          sequence
-            ? "commandSequence.title"
-            : kind === "repeat"
-              ? "repeatSend.title"
-              : "calendar.title"
-        ];
+      const title = text[heading];
       await page
         .getByRole("button", {
           name: text["workbench.tools.more"],
@@ -2097,29 +2114,26 @@ for (const [kind, actionId] of [
       await page.getByRole("menuitem", { name: title, exact: true }).click();
       const dialog = page.getByRole("dialog", { name: title, exact: true });
       const editor = dialog.getByRole("textbox", {
-        name: text[
-          sequence ? "commandSequence.definition" : "repeatSend.sendHex"
-        ],
+        name: text[field],
       });
-      const value = sequence
-        ? JSON.stringify({
-            version: 1,
-            steps: [{ kind: "send", hex: "41 FF" }],
-          })
-        : "41 FF";
+      const sequence = { version: 1, steps: [{ kind: "send", hex: "41 FF" }] };
+      const value =
+        kind === "sequence"
+          ? JSON.stringify(sequence)
+          : kind === "suite"
+            ? JSON.stringify({
+                version: 1,
+                name: "Shared",
+                cases: [{ name: "Probe", sequence }],
+              })
+            : "41 FF";
       await editor.fill(value);
       if (kind === "calendar")
         await dialog
           .getByRole("textbox", { name: text["calendar.at"] })
           .fill("2030-12-31T08:30:00+08:00");
       const start = dialog.getByRole("button", {
-        name: text[
-          sequence
-            ? "commandSequence.start"
-            : kind === "repeat"
-              ? "repeatSend.start"
-              : "calendar.arm"
-        ],
+        name: text[button],
       });
       await start.click();
       await expect
@@ -2135,13 +2149,20 @@ for (const [kind, actionId] of [
         });
         await expect.poll(checks).toBeGreaterThan(previous);
       }
-      const changed = dialog.getByText(text["repeatSend.changed"], {
-        exact: true,
-      });
+      const changed = dialog.getByText(
+        text[kind === "suite" ? "testSuite.interrupted" : "repeatSend.changed"],
+        {
+          exact: true,
+        },
+      );
       await expect(changed).toBeInViewport({ ratio: 0.95 });
       await expect(editor).toBeEnabled();
       await expect(start).toBeDisabled();
-      if (sequence) {
+      if (kind === "suite") {
+        await expect(start).toBeInViewport({ ratio: 0.95 });
+        await expect(dialog.getByRole("table")).toBeInViewport({ ratio: 0.95 });
+      }
+      if (kind === "sequence") {
         const preview = dialog.getByRole("heading", {
           name: text["commandSequence.preview"],
         });

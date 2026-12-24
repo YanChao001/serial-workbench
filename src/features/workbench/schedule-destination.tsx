@@ -6,10 +6,12 @@ export function ScheduleDestination({
   access,
   restriction,
   changed,
+  changedMessage = "repeatSend.changed",
 }: {
   access?: ScheduleAccess;
   restriction?: DictKey;
   changed: boolean;
+  changedMessage?: DictKey;
 }) {
   const { t } = useI18n();
   const header = useRef<HTMLDivElement>(null);
@@ -43,7 +45,7 @@ export function ScheduleDestination({
       </div>
       {changed && (
         <p className="text-sm" role="status">
-          {t("repeatSend.changed")}
+          {t(changedMessage)}
         </p>
       )}
     </div>

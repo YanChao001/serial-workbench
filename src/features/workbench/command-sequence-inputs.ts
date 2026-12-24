@@ -1,6 +1,6 @@
+import { readSequenceDefinition } from "./sequence-definition";
 import {
   commandSequenceFrameBytes,
-  commandSequenceMaxBytes,
   CommandSequenceError,
 } from "../../../packages/plugin-sdk/examples/reference-automation/command-sequence-model";
 import {
@@ -81,25 +81,8 @@ export function sequenceAssertions(steps: readonly SequencePreviewStep[]) {
   return assertions;
 }
 
-export class SequenceDefinitionLimitError extends CommandSequenceError {
-  constructor() {
-    super("$", "Expected a bounded UTF-8 JSON definition");
-  }
-}
-
 export function inspectSequenceDraft(definition: string): SequenceDraft {
-  if (
-    definition.length > commandSequenceMaxBytes ||
-    new TextEncoder().encode(definition).length > commandSequenceMaxBytes
-  ) {
-    throw new SequenceDefinitionLimitError();
-  }
-  let value: unknown;
-  try {
-    value = JSON.parse(definition);
-  } catch {
-    throw new CommandSequenceError("$", "Invalid JSON definition");
-  }
+  const value = readSequenceDefinition(definition);
   if (!isRecord(value) || !isRecord(value.variables))
     return { plan: compileCredentialSequence(definition) };
   const entries = Object.entries(value.variables);
