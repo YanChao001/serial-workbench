@@ -198,6 +198,9 @@ export type WorkbenchFixture = {
   terminalActions?: string[];
   copiedLanInfo: string[];
   emitSharedActivity: (items: unknown[]) => number;
+  sharedWriteAllowed: boolean;
+  sharedTxChecks: number;
+  sharedWriteGate?: Promise<void>;
   sharedAttachmentCalls: number;
   sharedRetryGate?: Promise<void>;
   setSharedConnectionAvailable: (available: boolean) => number;
@@ -1721,6 +1724,8 @@ export async function seedWorkbenchFixture(
         };
       },
       copiedLanInfo: [],
+      sharedWriteAllowed: !openedSession.readOnly,
+      sharedTxChecks: 0,
       sharedAttachmentCalls: 0,
       lanSwitches: [],
       rawSubscriptions: [],
@@ -3538,6 +3543,26 @@ export async function seedWorkbenchFixture(
                     };
                   case "action.check":
                     if (
+                      query.params.actionId === "session.tx" &&
+                      query.target.id === sharedSession.sessionId &&
+                      query.target.sessionEpoch === sharedSession.sessionEpoch
+                    ) {
+                      fixture.sharedTxChecks++;
+                      if (fixture.sharedWriteGate)
+                        await fixture.sharedWriteGate;
+                      return {
+                        ok: true,
+                        result: {
+                          kind: "action_check",
+                          value: {
+                            actionId: "session.tx",
+                            target: query.target,
+                            allowed: fixture.sharedWriteAllowed,
+                          },
+                        },
+                      };
+                    }
+                    if (
                       [
                         "lan.recording.start",
                         "capture.status",
@@ -4924,6 +4949,18 @@ export async function seedWorkbenchFixture(
                 if (manualSendReceipts) {
                   const { target, requestId, expectedRevision, executionMode } =
                     request.params;
+                  const shared =
+                    remoteAttachment &&
+                    args.generation === remoteAttachment.generation;
+                  if (
+                    shared &&
+                    (!remoteReachable ||
+                      !fixture.sharedWriteAllowed ||
+                      target.hostId !== sharedDevice.hostId ||
+                      target.sessionId !== sharedSession.sessionId ||
+                      target.sessionEpoch !== sharedSession.sessionEpoch)
+                  )
+                    throw new Error("Write outside the shared session grant");
                   if (
                     watchSessionChanges &&
                     (currentSession.state !== "open" ||
@@ -4934,7 +4971,9 @@ export async function seedWorkbenchFixture(
                   if (
                     expectedRevision !== fixture.manualSendRevision &&
                     !(
-                      (fixture.manualSendState || watchSessionChanges) &&
+                      (fixture.manualSendState ||
+                        watchSessionChanges ||
+                        shared) &&
                       expectedRevision === undefined
                     )
                   )
@@ -4965,6 +5004,7 @@ export async function seedWorkbenchFixture(
                         : "partial";
                   const operation: Operation = {
                     ...sentOperation,
+                    executionHostId: target.hostId,
                     state: unknown ? "unknown" : sentOperation.state,
                     target,
                     requestId,

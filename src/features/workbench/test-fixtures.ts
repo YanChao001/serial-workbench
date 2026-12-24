@@ -563,6 +563,11 @@ export const labels: WorkbenchLabels = {
     "Connection parameters are being tested. Sending is paused.",
   fileProtocolConflict: "A file protocol has exclusive use of this session.",
   sendNotAllowed: "Sending is not permitted for this session or byte sequence",
+  accessLost: "Access revoked",
+  writeRestricted: "Sending restricted",
+  streamDenied:
+    "Read access lost. Received data has been cleared from this view.",
+  streamPermissionHelp: "Check the session permissions before reconnecting.",
   streamUnavailable: "Live data stopped. Existing bytes are kept.",
   errorDetails: "Error details",
   unavailable: "Host is unavailable",

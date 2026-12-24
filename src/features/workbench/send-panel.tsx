@@ -151,6 +151,7 @@ export type SendPanelProps = {
   /** 本地草稿尚未恢复时锁定编辑及变换，不影响离线草稿的正常编辑能力。 */
   draftReadOnly?: boolean;
   draftCaption?: string;
+  accessStatus?: string;
   draftActions?: ReactNode;
   command?: ReturnType<DraftStore["getCommand"]>;
   manualEnding?: DraftEnding;
@@ -260,6 +261,7 @@ export function SendPanel({
   readOnly = false,
   draftReadOnly = false,
   draftCaption,
+  accessStatus,
   draftActions,
   command,
   manualEnding: controlledEnding,
@@ -646,7 +648,7 @@ export function SendPanel({
     : draftReadOnly
       ? labels.unavailable
       : readOnly
-        ? labels.readOnly
+        ? (accessStatus ?? labels.readOnly)
         : !session || session.state !== "open"
           ? (disconnectedReason ?? labels.disconnected)
           : session.readOnly
@@ -1260,6 +1262,7 @@ export function SendPanel({
             aria-describedby={
               [
                 draftCaption ? `${id}-draft-owner` : undefined,
+                accessStatus ? `${id}-access` : undefined,
                 preview.invalid &&
                 !invalidChecksum &&
                 hexIssue?.field !== "ending"
@@ -1330,16 +1333,27 @@ export function SendPanel({
               }
             }}
           />
-          <span
-            role="note"
-            className="workbench-draft-bytes"
-            aria-label={labels.draftByteCount}
-          >
-            {waitingForPreprocess ||
-            (preview.invalid && preview.reason !== "limit")
-              ? "—"
-              : formatByteSize(String(preview.prepared?.byteLength ?? 0))}
-          </span>
+          <div className="flex min-w-0 items-center justify-end">
+            {accessStatus && (
+              <span
+                id={`${id}-access`}
+                role="status"
+                className="mr-auto ml-2 truncate text-xs text-muted-foreground"
+              >
+                {accessStatus}
+              </span>
+            )}
+            <span
+              role="note"
+              className="workbench-draft-bytes"
+              aria-label={labels.draftByteCount}
+            >
+              {waitingForPreprocess ||
+              (preview.invalid && preview.reason !== "limit")
+                ? "—"
+                : formatByteSize(String(preview.prepared?.byteLength ?? 0))}
+            </span>
+          </div>
         </div>
         <WorkbenchIconButton
           {...hold.handlers}

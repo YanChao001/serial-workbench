@@ -496,6 +496,10 @@ export type WorkbenchLabels = {
   | "configurationTrial"
   | "fileProtocolConflict"
   | "sendNotAllowed"
+  | "accessLost"
+  | "writeRestricted"
+  | "streamDenied"
+  | "streamPermissionHelp"
   | "streamUnavailable"
   | "errorDetails"
   | "unavailable",

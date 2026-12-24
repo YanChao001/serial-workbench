@@ -50,7 +50,7 @@ export function visibleTabOrder(tabs: SessionTab[]) {
 export type SessionTabStatus = {
   rules?: readonly RuleShortcut[];
   openRule?: (trigger: HTMLElement, location: RuleLocation) => void;
-  state: "connected" | "pending" | "disconnected";
+  state: "connected" | "pending" | "disconnected" | "restricted";
   label: string;
 };
 type WindowAction = {

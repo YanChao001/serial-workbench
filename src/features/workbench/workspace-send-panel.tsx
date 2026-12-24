@@ -109,13 +109,14 @@ export function CheckedSendPanel({
   const globalSend = useContext(CommandsContext)?.globalSend;
   const bytes = preview?.bytes;
   const configuration = props.session?.configuration;
+  const readOnly = props.readOnly || props.session?.readOnly;
   const rs485 = props.turnaround?.params;
   const wait =
     configuration && bytes?.length
       ? sendWaitMs(configuration, bytes.length, writeWaitMode)
       : undefined;
   const inputs = useMemo((): HostActionCheckInput[] => {
-    if (!target || wait === undefined || !bytes) return [];
+    if (readOnly || !target || wait === undefined || !bytes) return [];
     return [
       {
         actionId: "session.tx",
@@ -127,7 +128,7 @@ export function CheckedSendPanel({
         },
       },
     ];
-  }, [target, wait, bytes, rs485]);
+  }, [target, wait, bytes, rs485, readOnly]);
   const values = useObservedActions(
     inputs,
     watchActions,
@@ -136,9 +137,17 @@ export function CheckedSendPanel({
   const input = inputs[0];
   const current =
     input && values.find((value) => sameActionInput(value.input, input));
-  const denied =
+  // 改稿会撤下旧预检。对同一目标已经明确拒绝时，新结果到达前不能重新开放发送。
+  const owner = target && JSON.stringify([props.preprocessScope, target]);
+  const [refusedOwner, setRefusedOwner] = useState<string>();
+  const refused =
     current?.result?.allowed === false ||
     nativeErrorCode(current?.error) === "PERMISSION_DENIED";
+  const granted = current?.result?.allowed === true && current.error === null;
+  const denied = refused || (!!owner && refusedOwner === owner && !granted);
+  useLayoutEffect(() => {
+    setRefusedOwner(denied ? owner : undefined);
+  }, [denied, owner]);
   useLayoutEffect(() => {
     access.update(denied, bytes);
   }, [access, denied, bytes]);
@@ -150,11 +159,7 @@ export function CheckedSendPanel({
       permissionAllowed={allowed}
       onPreviewChange={setPreview}
       globalSendPreview={
-        allowShortcut &&
-        globalSend &&
-        allowed &&
-        current?.result?.allowed === true &&
-        current.error === null
+        allowShortcut && globalSend && allowed && granted
           ? preview?.prepared
           : undefined
       }

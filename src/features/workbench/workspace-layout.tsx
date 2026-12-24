@@ -1578,6 +1578,12 @@ export function WorkspaceLayout({
       return { state: "disconnected", label: t("workbench.unavailable") };
     const current = tabNameSources.get(tab)?.session;
     if (current?.state === "open") {
+      if (
+        lanConnection &&
+        nativeErrorCode(state.streams.get(current.sessionId)?.error) ===
+          "PERMISSION_DENIED"
+      )
+        return { state: "restricted", label: labels.accessLost };
       const connected = t("workbench.connected");
       if (current.readOnly)
         return {
@@ -2892,8 +2898,15 @@ export function WorkspaceLayout({
       (value.state === "closing" || closingSessions.has(closingKey(value)))
     );
   }
+  const readDenied = nativeErrorCode(stream?.error) === "PERMISSION_DENIED";
+  const sharedAccessLost = !!lanConnection && readDenied;
   const sendAllowed =
-    !isReplay && !!target && !sendDenied && mayAttempt("session.tx");
+    !isReplay &&
+    !!target &&
+    !sharedAccessLost &&
+    !session?.readOnly &&
+    !sendDenied &&
+    mayAttempt("session.tx");
   const remapText = useSyncExternalStore(draftStore.subscribe, () => {
     if (dialog !== "characterRemap" || !draftsReady) return;
     const mode =
@@ -3475,10 +3488,7 @@ export function WorkspaceLayout({
   const receiveViewKey = sessionId
     ? readingKey(selected, sessionId, session?.sessionEpoch)
     : JSON.stringify([selected ?? "unconnected"]);
-  const receiveScope =
-    nativeErrorCode(stream?.error) === "PERMISSION_DENIED"
-      ? undefined
-      : receiveViewKey;
+  const receiveScope = readDenied ? undefined : receiveViewKey;
   const [readingPositions] = useState<StreamReadings>(() => new Map());
   // 关闭视图、切换工作区或会话换代时释放旧分界。流追加不重建标签索引。
   useLayoutEffect(() => {
@@ -4377,7 +4387,16 @@ export function WorkspaceLayout({
                 (value) => value.deviceId === session?.deviceId,
               )?.systemName
             }
-            readOnly={isCapture}
+            readOnly={isCapture || sharedAccessLost}
+            accessStatus={
+              sharedAccessLost
+                ? labels.accessLost
+                : session?.readOnly
+                  ? labels.readOnly
+                  : sendDenied
+                    ? labels.writeRestricted
+                    : undefined
+            }
             disconnectedReason={
               selectedTab?.view && !session && !boundDevice
                 ? labels.bindingUnavailable
