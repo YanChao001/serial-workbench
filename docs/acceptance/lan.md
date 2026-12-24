@@ -175,7 +175,7 @@ pnpm exec esbuild packages/plugin-sdk/examples/reference-chart/view.ts --bundle 
 
 **跨窗口更新。** 窗口 A 打开配对页，窗口 B 改成仅查看。A 按原权限配对或停用时应提示变更、刷新权限且不自动重试。地址和权限不变时也要识别新的监听。切回窗口、复制或打开前发现旧码已失效，应移除旧码和入口。停用失败后 B 重新配对，A 的重试不能停用新入口。状态完全未知时，用户仍能直接停用当前访问。
 
-接管确认的第一次提交失败后，保持按住 Enter，核对没有自动重试。焦点移入拒绝按钮时，原来按住的 Enter 也不能替用户决定。松开后可用新按键确认或拒绝。
+**接管确认。** [受控请求](../../e2e/browser/browser-access.spec.ts)的端口按主机和设备标识匹配。设置两个同名目标，请求指向第二项。同一主机时补设备标识，跨主机时补主机标识。唯一名称不加后缀。窄窗应能读全当前客户端和端口，确认按钮不自动获焦。目标缺失时只允许拒绝。第一次提交失败后，保持按住 Enter，核对没有自动重试。焦点移入拒绝按钮时，原来按住的 Enter 也不能替用户决定。松开后可用新按键确认或拒绝。
 
 查看 `connection-presets/browser-revision.log`。Host 端用 `browser_pairing` 中的 `local_user_control_revokes_browser_access_without_closing_the_serial_session` 检查旧请求冲突、只读配对码仍可使用、有效撤权后原会话仍可发送，以及停用后旧请求不能再次打开监听。
 
