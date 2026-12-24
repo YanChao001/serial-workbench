@@ -1120,6 +1120,18 @@ export async function seedWorkbenchFixture(
     let rulePeer: Operation | undefined;
     let connectionOpen: Operation | undefined;
     let manualTxEnd = 0;
+    const sharedWrites = new Map<string, Operation>();
+    const sharedHistoryReadable = () =>
+      fixture.sendHistoryReadable &&
+      !fixture.deniedRawSessions.includes("shared-session");
+    async function waitForHistoryRead() {
+      if (!fixture.holdHistoryRead) return;
+      fixture.holdHistoryRead = false;
+      await new Promise<void>((resolve) => {
+        fixture.releaseHistoryRead = resolve;
+      });
+      fixture.releaseHistoryRead = undefined;
+    }
     let deferredManualSend: Operation | undefined;
     function manualSendSnapshot(operation: Operation): Operation {
       const state = fixture.manualSendState;
@@ -3571,7 +3583,79 @@ export async function seedWorkbenchFixture(
                         },
                       },
                     };
+                  case "operation.input":
+                  case "operation.get": {
+                    const operation = sharedWrites.get(
+                      String(query.params.operationId),
+                    );
+                    if (
+                      !operation ||
+                      !sharedHistoryReadable() ||
+                      query.target.hostId !== sharedDevice.hostId
+                    )
+                      break;
+                    if (query.actionId === "operation.get")
+                      return {
+                        ok: true,
+                        result: {
+                          kind: "operation",
+                          value: {
+                            operation:
+                              deferredManualSend?.operationId ===
+                              operation.operationId
+                                ? manualSendSnapshot(deferredManualSend)
+                                : operation,
+                          },
+                        },
+                      };
+                    if (
+                      command !== "host_raw_request" ||
+                      query.target.kind !== "host" ||
+                      query.target.id !== sharedDevice.hostId ||
+                      operation.result?.kind !== "tx"
+                    )
+                      break;
+                    await waitForHistoryRead();
+                    return {
+                      ok: true,
+                      result: {
+                        kind: "operation_input",
+                        value: {
+                          kind: "tx",
+                          value: {
+                            bytesBase64: operation.result.value.bytesBase64,
+                            writeWaitMs: "100",
+                          },
+                        },
+                      },
+                    };
+                  }
                   case "action.check":
+                    if (
+                      query.params.actionId === "operation.input" ||
+                      query.params.actionId === "operation.get"
+                    ) {
+                      const input = query.params.params;
+                      if (
+                        !input ||
+                        typeof input !== "object" ||
+                        !("operationId" in input) ||
+                        !sharedWrites.has(String(input.operationId)) ||
+                        query.target.id !== sharedDevice.hostId
+                      )
+                        break;
+                      return {
+                        ok: true,
+                        result: {
+                          kind: "action_check",
+                          value: {
+                            actionId: query.params.actionId,
+                            target: query.target,
+                            allowed: sharedHistoryReadable(),
+                          },
+                        },
+                      };
+                    }
                     if (
                       query.params.actionId === "session.tx" &&
                       query.target.id === sharedSession.sessionId &&
@@ -5083,6 +5167,7 @@ export async function seedWorkbenchFixture(
                       },
                     },
                   };
+                  if (shared) sharedWrites.set(operationId, operation);
                   if (fixture.manualSendState) {
                     deferredManualSend = { ...operation, revision: "3" };
                     return {
@@ -5254,13 +5339,7 @@ export async function seedWorkbenchFixture(
                     query.target.id !== hostAttachment.attachment.hostId
                   )
                     throw new Error("Invalid send history input query");
-                  if (fixture.holdHistoryRead) {
-                    fixture.holdHistoryRead = false;
-                    await new Promise<void>((resolve) => {
-                      fixture.releaseHistoryRead = resolve;
-                    });
-                    fixture.releaseHistoryRead = undefined;
-                  }
+                  await waitForHistoryRead();
                   return {
                     ok: true,
                     result: {

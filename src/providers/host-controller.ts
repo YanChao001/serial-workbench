@@ -43,12 +43,12 @@ import {
   waitForHost,
 } from "@serial-workbench/host-client";
 import {
-  fileHandoffCheck,
+  sessionWriteProbe,
   matchesOperationUpdate,
   sameTarget,
 } from "@/lib/host-target";
 import { requestOperationCancel } from "@/lib/operation-cancel";
-import { isOperationTerminal } from "@/lib/operation-state";
+import { isOperationTerminal, operationSummary } from "@/lib/operation-state";
 import { bytesToBase64 } from "@/lib/base64";
 import type { SendSourceMetadata, SendTurnaround } from "./host-context";
 import {
@@ -1785,37 +1785,7 @@ export function createHostWorkspace(
       operation.executionHostId !== connection.attachment.hostId
     )
       throw new ContractValidationError();
-    const {
-      executionHostId,
-      actorId,
-      actionId,
-      target,
-      executionMode,
-      state,
-      revision,
-      revealTarget,
-      acceptedAt,
-      startedAt,
-      settledAt,
-      progress,
-      error,
-    } = operation;
-    return {
-      operationId,
-      executionHostId,
-      actorId,
-      actionId,
-      target,
-      executionMode,
-      state,
-      revision,
-      revealTarget,
-      acceptedAt,
-      startedAt,
-      settledAt,
-      progress,
-      errorCode: error?.code,
-    };
+    return operationSummary(operation);
   }
   async function operationInput(operationId: string, signal?: AbortSignal) {
     const result = await rawQuery(
@@ -1891,7 +1861,7 @@ export function createHostWorkspace(
               try {
                 // 选择窗口可能跨过权限变化。返回时直接复查，不复用打开前的观察。
                 const permission = await checkAction(
-                  fileHandoffCheck(target),
+                  sessionWriteProbe(target),
                   waiting,
                 );
                 waiting.throwIfAborted();

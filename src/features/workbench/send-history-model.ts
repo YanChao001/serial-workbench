@@ -8,7 +8,7 @@ import {
   type TxReceipt,
 } from "@serial-workbench/contracts";
 import { matchesSessionOperation } from "@/lib/host-target";
-import { isOperationTerminal } from "@/lib/operation-state";
+import { isOperationTerminal, operationSummary } from "@/lib/operation-state";
 import { bytesToBase64 } from "@/lib/base64";
 import { parseU64 } from "@/lib/u64";
 import type { OperationInputReader } from "./operation-input";
@@ -26,6 +26,23 @@ export type HistoryPayload = {
   bytes: Uint8Array;
   bytesBase64: string;
 };
+
+// LAN 客户端看不到主机级操作列表，只能复用当前附着已收到的本会话回执。
+export function sharedSendHistory(
+  operations: readonly Operation[],
+  actorId: string,
+  target: Target | undefined,
+) {
+  if (!target) return [];
+  return operations
+    .filter(
+      (op) =>
+        op.actorId === actorId &&
+        matchesSend(op, target) &&
+        isOperationTerminal(op.state),
+    )
+    .map(operationSummary);
+}
 
 export function historyRows(
   summaries: readonly OperationSummary[],

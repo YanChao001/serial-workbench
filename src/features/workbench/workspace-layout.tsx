@@ -212,7 +212,8 @@ import {
 import type { ReplayPanelProps } from "./replay-panel";
 import { useReplayComparison } from "./use-replay-comparison";
 import type { StreamPresentationLabels } from "./stream-presentation";
-import { sameTarget } from "@/lib/host-target";
+import { sameTarget, sessionWriteProbe } from "@/lib/host-target";
+import { sharedSendHistory } from "./send-history-model";
 import type { OperationInputReader } from "./operation-input";
 import {
   snapshotWindowLayout,
@@ -2901,10 +2902,16 @@ export function WorkspaceLayout({
   }
   const readDenied = nativeErrorCode(stream?.error) === "PERMISSION_DENIED";
   const sharedAccessLost = !!lanConnection && readDenied;
-  const transferReadDenied = sharedAccessLost && dialog === "transfer";
-  const lanFile = useFileHandoff(
+  const dialogReadDenied =
+    sharedAccessLost && (dialog === "transfer" || dialog === "sendHistory");
+  const historyReadDenied = sharedAccessLost && dialog === "sendHistory";
+  const accessWarning = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    if (historyReadDenied) accessWarning.current?.focus();
+  }, [historyReadDenied]);
+  const lanWrite = useFileHandoff(
     lanConnection &&
-      onSendFile &&
+      (onSendFile || dialog === "sendHistory") &&
       !isReplay &&
       !isCapture &&
       session?.state === "open"
@@ -2958,6 +2965,10 @@ export function WorkspaceLayout({
   const sendRules =
     appliedSend?.owner === writableViewScope ? appliedSend?.rules : undefined;
   const historyHostId = host.connection?.attachment.hostId;
+  const historyReady = !disabled && !!historyHostId && !!readOperationInput;
+  useLayoutEffect(() => {
+    if (dialog === "sendHistory" && !historyReady) setDialog(null);
+  }, [dialog, historyReady]);
   const historyDestination =
     sendAllowed &&
     !isCapture &&
@@ -2974,6 +2985,24 @@ export function WorkspaceLayout({
           wait: host.waitForOperation,
         }
       : undefined;
+  const resendDestination =
+    !lanConnection || !historyDestination
+      ? historyDestination
+      : lanWrite.allowed
+        ? {
+            ...historyDestination,
+            async send(bytes: Uint8Array, signal: AbortSignal) {
+              // 重读历史字节期间可能撤权，逐条复核后才交给原会话。
+              const permission = await host.checkAction(
+                sessionWriteProbe(historyDestination.target),
+                signal,
+              );
+              signal.throwIfAborted();
+              if (!permission.allowed) throw new Error(labels.writeRestricted);
+              return historyDestination.send(bytes, signal);
+            },
+          }
+        : undefined;
   const bookmarkScope = JSON.stringify([captureOwnerScope, target]);
   const credential = host.credential;
   const credentialDestination =
@@ -3955,6 +3984,7 @@ export function WorkspaceLayout({
           !isCapture &&
           connectionSession?.state === "open",
         )}
+        historyUnavailable={historyReady ? undefined : labels.unavailable}
         toolsAvailable={draftsReady && !!renderTool}
         onDeviceChange={chooseDevice}
         onTool={showDialog}
@@ -4311,7 +4341,7 @@ export function WorkspaceLayout({
               presentationLabels={presentationLabels}
               labels={labels}
               error={stream?.error}
-              readDenialInline={transferReadDenied}
+              readDenialInline={dialogReadDenied}
               trimmed={
                 stream?.removed
                   ? historyTrimmedAfter(stream.removed, marker)
@@ -4591,12 +4621,12 @@ export function WorkspaceLayout({
               !disabled &&
               !isReplay &&
               !isCapture &&
-              (!lanConnection || lanFile.allowed) &&
+              (!lanConnection || lanWrite.allowed) &&
               session?.state === "open"
                 ? () =>
                     void choose((signal) =>
                       lanConnection
-                        ? lanFile.select(signal, (waiting) =>
+                        ? lanWrite.select(signal, (waiting) =>
                             onSendFile(session.sessionId, waiting),
                           )
                         : onSendFile(session.sessionId, signal),
@@ -4719,8 +4749,14 @@ export function WorkspaceLayout({
       >
         {(beforeReplace) => (
           <>
-            {transferReadDenied && (
-              <p role="alert" className="workbench-access-warning mb-2 text-sm">
+            {dialogReadDenied && (
+              <p
+                ref={accessWarning}
+                role="alert"
+                tabIndex={-1}
+                data-history-revoked={historyReadDenied || undefined}
+                className="workbench-access-warning mb-2 text-sm"
+              >
                 <strong>{labels.streamDenied}</strong>{" "}
                 {labels.streamPermissionHelp}
               </p>
@@ -4966,37 +5002,56 @@ export function WorkspaceLayout({
                 />
               </Suspense>
             )}
-            {dialog === "sendHistory" &&
-              !disabled &&
-              historyHostId &&
-              readOperationInput && (
-                <SendHistoryTool
-                  key={JSON.stringify([
-                    workspaceKey,
-                    workspaceId,
-                    historyHostId,
-                    host.connection?.attachment.instanceEpoch,
-                    host.connection?.generation,
-                    target?.id,
-                    target?.sessionEpoch,
-                    session?.configurationRevision,
-                    writeWaitMode,
-                    turnaround.enabled,
-                    turnaround.params,
-                  ])}
-                  hostId={historyHostId}
-                  turnaround={turnaround}
-                  workspaceId={workspaceId}
-                  summaries={state.operationSummaries}
-                  sessions={state.sessions}
-                  devices={state.devices}
-                  readSummary={host.readOperationSummary}
-                  destination={historyDestination}
-                  read={readOperationInput}
-                  watchActions={watchAvailableActions}
-                  labels={labels}
-                />
-              )}
+            {dialog === "sendHistory" && historyReady && (
+              <SendHistoryTool
+                key={JSON.stringify([
+                  workspaceKey,
+                  workspaceId,
+                  historyHostId,
+                  host.connection?.attachment.instanceEpoch,
+                  host.connection?.generation,
+                  target?.id,
+                  target?.sessionEpoch,
+                  session?.configurationRevision,
+                  writeWaitMode,
+                  turnaround.enabled,
+                  turnaround.params,
+                ])}
+                hostId={historyHostId}
+                turnaround={turnaround}
+                workspaceId={sharedAccessLost ? undefined : workspaceId}
+                shared={
+                  lanConnection
+                    ? sharedAccessLost
+                      ? "revoked"
+                      : "session"
+                    : undefined
+                }
+                summaries={
+                  lanConnection
+                    ? sharedSendHistory(
+                        state.operations,
+                        lanConnection.attachment.actorId,
+                        sharedAccessLost ? undefined : target,
+                      )
+                    : state.operationSummaries
+                }
+                sessions={state.sessions}
+                devices={state.devices}
+                readSummary={host.readOperationSummary}
+                destination={resendDestination}
+                writeNotice={
+                  lanConnection && (sendDenied || lanWrite.denied)
+                    ? session?.readOnly
+                      ? labels.readOnly
+                      : labels.writeRestricted
+                    : undefined
+                }
+                read={readOperationInput}
+                watchActions={watchAvailableActions}
+                labels={labels}
+              />
+            )}
             {dialog &&
               ![
                 "capture",

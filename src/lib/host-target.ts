@@ -2,8 +2,8 @@ import type { Operation, Target } from "@serial-workbench/contracts";
 
 import { parseU64 } from "./u64";
 
-/** 文件交接没有对端文件引用，先在目标会话核对写入权限。 */
-export function fileHandoffCheck(target: Target) {
+/** 文件和历史批次共用目标写权限检查。探测字节仅用于 action.check。 */
+export function sessionWriteProbe(target: Target) {
   return {
     actionId: "session.tx",
     target,

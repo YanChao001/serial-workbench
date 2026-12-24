@@ -951,6 +951,7 @@ export const zhCN = {
   "sendHistory.search": "搜索端口、时间、会话或操作编号",
   "sendHistory.selected": "已选 {count} 项，上限 {max} 项",
   "sendHistory.outsideList": "其中 {count} 项未显示",
+  "sendHistory.shared": "当前会话 · 本次连接的发送记录",
   "sendHistory.empty": "没有匹配的留存发送记录。",
   "sendHistory.portUnavailable": "端口标记不可用",
   "sendHistory.pin": "固定",
@@ -973,9 +974,11 @@ export const zhCN = {
   "sendHistory.reading": "正在读取历史字节",
   "sendHistory.progress": "已确认写入 {count} 项",
   "sendHistory.sent": "已确认写入全部 {count} 项。",
+  "sendHistory.notSubmitted":
+    "批次已停止。已确认写入 {count} 项，未收到接纳回执。",
   "sendHistory.stopped":
     "批次已停止。已确认写入 {count} 项。请在任务中核对最后一次接纳的操作。",
-  "sendHistory.lastAccepted": "最后接纳的操作  {id}",
+  "sendHistory.lastAccepted": "最后接纳的操作 {id}",
   "workbench.activity": "活动",
   "workbench.mcpClient": "要跟随的 AI 客户端",
   "workbench.mcpUnbound": "选择 AI 客户端",
