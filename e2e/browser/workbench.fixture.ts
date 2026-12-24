@@ -295,6 +295,7 @@ export type WorkbenchFixture = {
   chartArtifactSaveResult: boolean;
   openedExternalLinks: string[];
   connectCalls: string[];
+  connectGate?: Promise<void>;
   clearConnectFailure: () => void;
   reopenResponses?: (HostError | "open")[];
   reopenGate?: Promise<void>;
@@ -3429,6 +3430,7 @@ export async function seedWorkbenchFixture(
                 deviceId: String(args.deviceId),
                 params: args.params,
               });
+              if (fixture.connectGate) await fixture.connectGate;
               if (currentConnectFailure) throw currentConnectFailure;
               if (
                 watchSessionChanges &&

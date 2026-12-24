@@ -54,10 +54,9 @@ import {
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import { isTauri } from "@/lib/tauri";
 import { useI18n } from "@/providers/i18n";
-import { deviceNames } from "./device-names";
 import {
   connectionSummary,
-  transportFormFor,
+  connectionDeviceNames,
   hasSerialSettings,
   transportName,
   wirelessRoutes,
@@ -278,14 +277,7 @@ export function WorkbenchConnection({
       : "workbench.reconnect.stop",
   );
   const announcement = stoppingReconnect ? stopLabel : reconnectText;
-  const names = useMemo(
-    () =>
-      deviceNames(devices, (item) => {
-        const form = transportFormFor(item);
-        return form ? t(form.title) : item.systemName;
-      }),
-    [devices, t],
-  );
+  const names = useMemo(() => connectionDeviceNames(devices, t), [devices, t]);
   const selectedName = device && names.label(device);
   const source = device && names.source(device);
   const endpoint = !unmatchedDeviceName && !source && tcpAddress;
@@ -686,10 +678,10 @@ export function WorkbenchConnection({
     session?.sessionEpoch,
     viewSessionId,
   ]);
-  function closeFromButton(button: HTMLButtonElement, close: () => void) {
+  function runConnectionAction(button: HTMLButtonElement, run: () => void) {
     // 请求发出后按钮即禁用。只在点击时接回焦点，回执不得打断后续输入。
     if (button.matches(":focus")) onUnavailableFocus?.();
-    close();
+    run();
   }
   function selectToolFromMenu(tool: Parameters<typeof onTool>[0]) {
     menuOpensDialog.current = true;
@@ -935,7 +927,7 @@ export function WorkbenchConnection({
               disabled={stopDisabled}
               onKeyDown={guardActionEnter}
               onClick={(event) =>
-                closeFromButton(event.currentTarget, onStopReconnect)
+                runConnectionAction(event.currentTarget, onStopReconnect)
               }
             >
               {stoppingReconnect ? (
@@ -970,7 +962,9 @@ export function WorkbenchConnection({
               aria-busy={closing || undefined}
               disabled={!canClose || closing || opening !== null}
               onKeyDown={guardActionEnter}
-              onClick={(event) => closeFromButton(event.currentTarget, onClose)}
+              onClick={(event) =>
+                runConnectionAction(event.currentTarget, onClose)
+              }
             >
               {closing ? (
                 <LoaderCircle
@@ -1000,7 +994,11 @@ export function WorkbenchConnection({
                     : (openDescription ?? labels.open)
               }
               onKeyDown={guardActionEnter}
-              onClick={onOpen}
+              onClick={(event) => {
+                // 插件先打开参数框，保留触发按钮供取消时返回。
+                if (device?.fingerprint.transport === "plugin") onOpen();
+                else runConnectionAction(event.currentTarget, onOpen);
+              }}
             >
               {opening === deviceId ? (
                 <LoaderCircle

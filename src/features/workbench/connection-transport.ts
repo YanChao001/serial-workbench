@@ -8,6 +8,7 @@ import type {
   SerialConfiguration,
 } from "@serial-workbench/contracts";
 import type { Translate } from "@/i18n/translate";
+import { deviceNames } from "./device-names";
 import { uartDiscoveryFor } from "./uart-discovery";
 import { sameOpenDevice } from "./workspace-model";
 import { formatSerialLine } from "./serial-configuration";
@@ -290,6 +291,16 @@ export function hasSerialSettings(device?: DeviceDescriptor) {
   if (kind === "plugin")
     return transportFormFor(device)?.provider === builtinRfc2217ProviderId;
   return kind !== "replay" && device.capabilities.configuration;
+}
+
+export function connectionDeviceNames(
+  devices: readonly DeviceDescriptor[],
+  t: Translate,
+) {
+  return deviceNames(devices, (item) => {
+    const form = transportFormFor(item);
+    return form ? t(form.title) : item.systemName;
+  });
 }
 
 export function transportName(device: DeviceDescriptor, t: Translate) {
