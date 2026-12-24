@@ -26,6 +26,7 @@ function keepFilterOpen(input: HTMLInputElement | null) {
 export function WorkbenchListFilter({
   label,
   className,
+  placeholder = label,
   query,
   onQueryChange,
   result,
@@ -33,9 +34,10 @@ export function WorkbenchListFilter({
 }: {
   label: string;
   className?: string;
+  placeholder?: string;
   query: string;
   onQueryChange: (query: string) => void;
-  result: RefObject<HTMLButtonElement | null>;
+  result: RefObject<HTMLButtonElement | HTMLInputElement | null>;
   disabled?: boolean;
 }) {
   // 组字期间只更新输入框，列表继续沿用已确认的条件。
@@ -48,7 +50,7 @@ export function WorkbenchListFilter({
       className={className}
       disabled={disabled}
       aria-label={label}
-      placeholder={label}
+      placeholder={placeholder}
       value={preedit ?? query}
       onCompositionStart={() => setPreedit(query)}
       onCompositionEnd={(event) => {
@@ -65,7 +67,8 @@ export function WorkbenchListFilter({
         if (
           event.key === "ArrowDown" &&
           plainNavigation(event) &&
-          result.current
+          result.current &&
+          !result.current.disabled
         ) {
           event.preventDefault();
           result.current.focus();
