@@ -282,6 +282,10 @@ export function WorkbenchConnection({
   const source = device && names.source(device);
   const endpoint = !unmatchedDeviceName && !source && tcpAddress;
   const showSource = !unmatchedDeviceName && (source || endpoint);
+  const lanStatus =
+    lan?.route && recovery
+      ? t(recovery.busy ? "lanConnection.pending" : "workbench.disconnected")
+      : undefined;
   const selection = endpoint ? "TCP · " + endpoint : selectedName;
   const groups = [
     { label: t("workbench.tools.favorites"), entries: presets.favorites },
@@ -784,23 +788,25 @@ export function WorkbenchConnection({
             >
               <SelectValue
                 placeholder={
-                  devices.length
+                  lanStatus ??
+                  (devices.length
                     ? (toolLabels?.chooseDevice ?? labels.devices)
-                    : labels.noDevices
+                    : labels.noDevices)
                 }
               >
-                {unmatchedDeviceName ? (
-                  `${unmatchedDeviceName} · ${labels.bindingUnmatched}`
-                ) : showSource && device ? (
-                  <>
-                    <span>{endpoint ? "TCP" : names.name(device)}</span> ·{" "}
-                    <span className="workbench-port-source">
-                      <bdi>{showSource}</bdi>
-                    </span>
-                  </>
-                ) : (
-                  selectedName
-                )}
+                {lanStatus ??
+                  (unmatchedDeviceName ? (
+                    `${unmatchedDeviceName} · ${labels.bindingUnmatched}`
+                  ) : showSource && device ? (
+                    <>
+                      <span>{endpoint ? "TCP" : names.name(device)}</span> ·{" "}
+                      <span className="workbench-port-source">
+                        <bdi>{showSource}</bdi>
+                      </span>
+                    </>
+                  ) : (
+                    selectedName
+                  ))}
               </SelectValue>
               {lan?.route && (
                 <span className="text-xs text-muted-foreground">
@@ -906,10 +912,13 @@ export function WorkbenchConnection({
               variant="outline"
               ref={actionButton}
               label={recovery.label}
-              disabled={recovery.busy}
+              aria-disabled={recovery.busy}
+              className="aria-disabled:opacity-50"
               aria-busy={recovery.busy}
               onKeyDown={guardActionEnter}
-              onClick={recovery.onRetry}
+              onClick={() => {
+                if (!recovery.busy) recovery.onRetry();
+              }}
             >
               <RotateCw aria-hidden="true" />
             </WorkbenchIconButton>

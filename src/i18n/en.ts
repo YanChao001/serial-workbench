@@ -1403,6 +1403,14 @@ export const en = {
   "lanConnection.returnLocal": "Return to this computer",
   "lanConnection.source": "LAN",
   "lanConnection.sourceDetail": "Serial ports shared by {address}",
+  "lanConnection.pending": "Connecting…",
+  "lanConnection.retry": "Retry LAN connection",
+  "lanConnection.connecting": "Connecting to the shared computer…",
+  "lanConnection.retrying": "Reconnecting over LAN…",
+  "lanConnection.failed": "LAN connection unavailable",
+  "lanConnection.waiting": "Waiting for the shared computer to respond.",
+  "lanConnection.authenticationFailed":
+    "Could not verify the connection. Retry or check the pairing.",
   "lanConnection.notPaired":
     "Pair with this computer in LAN sharing, then connect again.",
   "lanConnection.unavailable":

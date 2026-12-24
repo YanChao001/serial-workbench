@@ -18,6 +18,7 @@ import {
   type Operation,
 } from "@serial-workbench/contracts";
 import { useI18n } from "@/providers/i18n";
+import { LanWorkbenchContext } from "@/features/lan/lan-workbench-context";
 import { useHost } from "@/providers/host-context";
 import { FieldColumnsContext } from "@/features/workbench/field-columns";
 import { WorkspaceLayout } from "@/features/workbench/workspace-layout";
@@ -336,6 +337,8 @@ export default function Overview({
       });
     return () => controller.abort();
   }, [draftStore, draftAttempt]);
+  const lan = useContext(LanWorkbenchContext);
+  const shared = !!lan?.route;
   const hostErrorCode = nativeErrorCode(host.state.error);
   async function retryHostConnection() {
     if (retrying || host.state.status === "connecting") return;
@@ -354,10 +357,14 @@ export default function Overview({
     host.state.status === "error"
       ? {
           label: retrying
-            ? t("workbench.hostRetrying")
+            ? t(shared ? "lanConnection.retrying" : "workbench.hostRetrying")
             : host.state.status === "connecting"
-              ? t("workbench.hostConnecting")
-              : t("workbench.retryHost"),
+              ? t(
+                  shared
+                    ? "lanConnection.connecting"
+                    : "workbench.hostConnecting",
+                )
+              : t(shared ? "lanConnection.retry" : "workbench.retryHost"),
           busy: retrying || host.state.status === "connecting",
           onRetry: () => {
             void retryHostConnection();
@@ -367,7 +374,7 @@ export default function Overview({
   const connectionTitle = connectionRecovery
     ? connectionRecovery.busy
       ? connectionRecovery.label
-      : t("workbench.hostUnavailable")
+      : t(shared ? "lanConnection.failed" : "workbench.hostUnavailable")
     : host.state.error
       ? t("workbench.refreshFailed")
       : undefined;
@@ -375,12 +382,15 @@ export default function Overview({
     <HostConnectionNotice
       busy={!!connectionRecovery?.busy}
       title={connectionTitle}
+      source={lan?.description}
       description={
         connectionRecovery?.busy
           ? draftLoad.drafts === undefined && draftLoad.error === undefined
             ? t("workbench.draftLoading")
-            : t("workbench.hostWaiting")
-          : nativeErrorText({ code: hostErrorCode }, t)
+            : t(shared ? "lanConnection.waiting" : "workbench.hostWaiting")
+          : shared && hostErrorCode === "UNAUTHENTICATED"
+            ? t("lanConnection.authenticationFailed")
+            : nativeErrorText({ code: hostErrorCode }, t)
       }
     />
   ) : undefined;

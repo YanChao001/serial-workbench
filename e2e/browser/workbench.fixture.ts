@@ -198,6 +198,8 @@ export type WorkbenchFixture = {
   terminalActions?: string[];
   copiedLanInfo: string[];
   emitSharedActivity: (items: unknown[]) => number;
+  sharedAttachmentCalls: number;
+  sharedRetryGate?: Promise<void>;
   setSharedConnectionAvailable: (available: boolean) => number;
   emitFileProtocolCompletion: (
     id: string,
@@ -1719,6 +1721,7 @@ export async function seedWorkbenchFixture(
         };
       },
       copiedLanInfo: [],
+      sharedAttachmentCalls: 0,
       lanSwitches: [],
       rawSubscriptions: [],
       emitFileProtocolCompletion(operationId, actionId, acceptedAt) {
@@ -2768,6 +2771,8 @@ export async function seedWorkbenchFixture(
               return "2.0.0";
             case "host_attachment":
               if (remoteAttachment) {
+                fixture.sharedAttachmentCalls++;
+                if (fixture.sharedRetryGate) await fixture.sharedRetryGate;
                 if (!remoteReachable)
                   throw {
                     code: "LAN_CONNECTION_UNAVAILABLE",
