@@ -9,6 +9,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { deviceNames } from "@/features/workbench/device-names";
 import { nativeErrorText } from "@/lib/native-error";
 import { useHost } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
@@ -108,11 +109,14 @@ export function BrowserTakeoverNotice() {
   const request = state.pendingTakeover;
   if (!request || !decideBrowserTakeover || state.status !== "ready")
     return null;
-  const port = state.devices.find(
+  const device = state.devices.find(
     (device) =>
       device.hostId === request.target.hostId &&
       device.deviceId === request.deviceId,
-  )?.systemName;
+  );
+  const port = device?.systemName
+    ? deviceNames(state.devices).label(device)
+    : undefined;
   return (
     <TakeoverDecision
       key={`${connection?.generation}:${request.takeoverId}`}

@@ -5,7 +5,8 @@ import {
   pairingMode,
   takeoverNotice,
 } from "../browser-takeover-locators";
-import { seedWorkbenchFixture } from "./workbench.fixture";
+import { zhCN } from "../../src/i18n/zh-CN";
+import { fixtureDevice, seedWorkbenchFixture } from "./workbench.fixture";
 
 test("desktop settings lets a person pair and revoke browser access", async ({
   page,
@@ -557,6 +558,73 @@ test("desktop shows the exact port and MCP client before approving a browser tak
     )
     .toEqual([{ takeoverId: "fixture-browser-takeover", approve: true }]);
 });
+
+for (const remote of [false, true]) {
+  test(`takeover distinguishes the requested port from a namesake on the ${remote ? "other" : "same"} host`, async ({
+    page,
+  }, info) => {
+    const target = {
+      ...fixtureDevice,
+      deviceId: "target-board",
+      systemName: "COM8",
+    };
+    const peer = {
+      ...target,
+      deviceId: "peer-board",
+      hostId: remote ? "other-host" : target.hostId,
+    };
+    const takeoverId = "fixture-port-choice";
+    await page.setViewportSize({ width: 360, height: 425 });
+    await seedWorkbenchFixture(page, {
+      language: "zh",
+      theme: remote ? "light" : "dark",
+      currentPage: "settings",
+      device: peer,
+      secondDevice: target,
+      pendingTakeover: {
+        takeoverId,
+        clientId: "test-client",
+        deviceId: target.deviceId,
+        target: {
+          hostId: target.hostId,
+          kind: "session",
+          id: "second-session",
+          sessionId: "second-session",
+          sessionEpoch: "1",
+        },
+      },
+    });
+    await page.goto("./#/settings");
+    const dialog = page.getByRole("dialog", {
+      name: zhCN["browserTakeover.title"],
+    });
+    const approve = dialog.getByRole("button", {
+      name: zhCN["browserTakeover.approve"],
+    });
+    const decline = dialog.getByRole("button", {
+      name: zhCN["browserTakeover.decline"],
+    });
+    await expect(approve).toBeEnabled();
+    await expect(approve).not.toBeFocused();
+    await page.screenshot({
+      path: info.outputPath(remote ? "port-host.png" : "port-device.png"),
+    });
+    await expect(dialog.locator("dd")).toHaveText([
+      "COM8 · " + (remote ? target.hostId : target.deviceId),
+      "test-client",
+    ]);
+    await expect(approve).toBeInViewport({ ratio: 1 });
+    await expect(decline).toBeInViewport({ ratio: 1 });
+    const decisions = () =>
+      page.evaluate(() => window.workbenchFixture.browserTakeoverDecisions);
+    expect(await decisions()).toEqual([]);
+    await decline.press("Enter");
+    await expect.poll(decisions).toEqual([{ takeoverId, approve: false }]);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
 
 test("a takeover with an unavailable port only offers decline", async ({
   page,
