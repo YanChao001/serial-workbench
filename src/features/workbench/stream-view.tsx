@@ -368,6 +368,7 @@ export type StreamViewProps = {
   onRevealSearch?: () => void;
   toolbarStatus?: ReactNode;
   error?: Error | null;
+  readDenialInline?: boolean;
   trimmed?: boolean;
   sourceTrimmed?: boolean;
   onOpenCapture?: (trigger: HTMLButtonElement) => void;
@@ -405,6 +406,7 @@ export function StreamView({
   onRevealSearch,
   toolbarStatus,
   error,
+  readDenialInline,
   trimmed,
   sourceTrimmed,
   initialMode = "text",
@@ -3262,6 +3264,7 @@ export function StreamView({
         </div>
       </div>
       <WorkbenchNotice
+        inline={readDenied && readDenialInline}
         noticeKey={`stream:${error?.message ?? ""}:${streamError}`}
         log={{
           module: "display",

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { formatHex } from "@serial-workbench/host-client";
 import { matchesSessionOperation } from "@/lib/host-target";
 import { isOperationActive } from "@/lib/operation-state";
@@ -36,6 +36,7 @@ import type {
 } from "@/providers/host-context";
 
 import { useToolActionAvailability } from "./use-tool-action-availability";
+import { useFileHandoff } from "./use-file-handoff";
 import { transferPacing } from "./transfer-pacing";
 import { useTransferFileDrop } from "./use-transfer-file-drop";
 import type { ObserveFileTransfer } from "./use-manual-send-recording";
@@ -70,6 +71,7 @@ export type TransferOptionsLabels = Record<
   basic: string;
   advanced: string;
   fileSize: string;
+  writeRestricted: string;
   pacing: (chunks: string, delayMs: string) => string;
   operationText: OperationText;
   browserFile: {
@@ -106,6 +108,7 @@ export type TransferOptionsProps = {
   writeWaitMs: string;
   disabled?: boolean;
   writeNotice?: string;
+  accessLost?: boolean;
   operations?: readonly Operation[];
   readTransferProgress?: TransferReadProgressReader;
   initialDraft?: TransferDraft;
@@ -129,6 +132,8 @@ export function TransferOptions(props: TransferOptionsProps) {
   return <TransferOptionsForm key={props.contextKey} {...props} />;
 }
 function TransferOptionsForm({
+  contextKey,
+  accessLost,
   labels,
   writeWaitMs,
   disabled,
@@ -258,19 +263,15 @@ function TransferOptionsForm({
   );
   const locked = Boolean(disabled || action.busy || active);
   const needsReceipt = target && browserFile?.hasPending(target);
-  const handoffInputs = useMemo<HostActionCheckInput[]>(
-    () =>
-      target && canCheckHandoff
-        ? [
-            {
-              actionId: "session.tx",
-              target,
-              params: { bytesBase64: "AA==", writeWaitMs: "1000" },
-            },
-          ]
-        : [],
-    [target, canCheckHandoff],
+  const handoff = useFileHandoff(
+    canCheckHandoff ? target : undefined,
+    watchActions,
+    contextKey,
+    accessLost,
   );
+  useLayoutEffect(() => {
+    if (nativeSource && handoff.denied) setSource(undefined);
+  }, [nativeSource, handoff.denied]);
   const desktopInputs = useMemo<HostActionCheckInput[]>(
     () =>
       target && localSource && validRange && validOptions
@@ -284,8 +285,11 @@ function TransferOptionsForm({
         : [],
     [target, localSource, validRange, validOptions, draft],
   );
-  const inputs = isHandoff ? handoffInputs : desktopInputs;
-  const allowed = useToolActionAvailability(inputs, watchActions)(inputs[0]);
+  const desktopAllowed = useToolActionAvailability(
+    desktopInputs,
+    watchActions,
+  )(desktopInputs[0]);
+  const allowed = isHandoff ? handoff.allowed : desktopAllowed;
   const canPickBrowser = isBrowser && allowed && !locked && !needsReceipt;
   const canSend =
     !locked &&
@@ -511,19 +515,21 @@ function TransferOptionsForm({
               onChoose={() => {
                 if (isBrowser) fileInput.current?.click();
                 else if (lanFileTransfer && target)
-                  void action.run(async (signal) => {
-                    const selected = await lanFileTransfer.choose(
-                      target,
-                      signal,
-                    );
-                    if (selected && signal.aborted) {
-                      void lanFileTransfer
-                        .release(selected.ticket)
-                        .catch(() => {});
-                      return;
-                    }
-                    acceptSource(selected, signal);
-                  });
+                  void action.run((wait) =>
+                    handoff.select(wait, async (signal) => {
+                      const selected = await lanFileTransfer.choose(
+                        target,
+                        signal,
+                      );
+                      if (selected && signal.aborted) {
+                        void lanFileTransfer
+                          .release(selected.ticket)
+                          .catch(() => {});
+                        return;
+                      }
+                      acceptSource(selected, signal);
+                    }),
+                  );
                 else if (pickSource)
                   void action.run(async (signal) => {
                     acceptSource(await pickSource(signal), signal);
@@ -650,7 +656,13 @@ function TransferOptionsForm({
       {browserProgress?.kind === "submitting" && (
         <p role="status">{browserLabels.submitting}</p>
       )}
-      {writeNotice && <p role="status">{writeNotice}</p>}
+      {writeNotice ? (
+        <p role="status">{writeNotice}</p>
+      ) : (
+        lanFileTransfer &&
+        handoff.denied &&
+        !accessLost && <p role="status">{labels.writeRestricted}</p>
+      )}
       {feedback && <p role="status">{feedback}</p>}
       {needsReceipt && !action.busy && (
         <p role="status">{browserLabels.receiptPending}</p>

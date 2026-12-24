@@ -42,7 +42,11 @@ import {
   HostRequestError,
   waitForHost,
 } from "@serial-workbench/host-client";
-import { matchesOperationUpdate, sameTarget } from "@/lib/host-target";
+import {
+  fileHandoffCheck,
+  matchesOperationUpdate,
+  sameTarget,
+} from "@/lib/host-target";
 import { requestOperationCancel } from "@/lib/operation-cancel";
 import { isOperationTerminal } from "@/lib/operation-state";
 import { bytesToBase64 } from "@/lib/base64";
@@ -1883,13 +1887,32 @@ export function createHostWorkspace(
           const pending = nativeLanTransfer
             .choose(connection.generation, target)
             .then(async (source) => {
-              if (source && waiting.aborted) {
+              if (!source) return null;
+              try {
+                // 选择窗口可能跨过权限变化。返回时直接复查，不复用打开前的观察。
+                const permission = await checkAction(
+                  fileHandoffCheck(target),
+                  waiting,
+                );
+                waiting.throwIfAborted();
+                const readError = state.streams.get(target.id)?.error;
+                if (
+                  !permission.allowed ||
+                  (readError instanceof HostRequestError &&
+                    readError.code === "PERMISSION_DENIED")
+                )
+                  throw failure(
+                    "PERMISSION_DENIED",
+                    "Shared session access changed",
+                  );
+                return source;
+              } catch (error) {
                 await nativeLanTransfer
                   .release(connection.generation, source.ticket)
                   .catch(() => {});
-                return null;
+                if (waiting.aborted) return null;
+                throw error;
               }
-              return source;
             });
           return waitForHost(pending, waiting);
         },

@@ -30,6 +30,7 @@ export const toolLabels = {
   basic: "General",
   advanced: "Advanced",
   fileSize: "File size",
+  writeRestricted: workbenchLabels.writeRestricted,
   transferOptions: "File transfer options",
   selectSource: "Select source",
   dropSource: "Drop one file here",

@@ -1372,6 +1372,7 @@
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
 }
+.workbench-dialog-body:has(> .workbench-access-warning),
 .workbench-dialog-body:has(> .workbench-plugin-json) {
   display: flex;
   flex-direction: column;

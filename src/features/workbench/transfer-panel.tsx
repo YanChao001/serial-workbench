@@ -4,7 +4,7 @@ import { defaults, type Operation } from "@serial-workbench/contracts";
 import type { HostContextValue } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
 import type { Translate } from "@/i18n/translate";
-import { nativeErrorText } from "@/lib/native-error";
+import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
 import { isTauri } from "@/lib/tauri";
 import type { WorkbenchToolContext } from "./workspace-layout";
 import { useWorkbenchToolAccess } from "./use-workbench-tool-access";
@@ -58,6 +58,7 @@ function transferLabels(t: Translate): TransferOptionsLabels {
     basic: t("workbench.tools.basic"),
     advanced: t("workbench.tools.advanced"),
     fileSize: t("workbench.tools.fileSize"),
+    writeRestricted: t("workbench.writeRestricted"),
     transferOptions: t("workbench.tools.transferOptions"),
     selectSource: t("workbench.tools.selectSource"),
     dropSource: t("workbench.tools.dropSource"),
@@ -119,8 +120,17 @@ export default function TransferPanel({
   const target = context.target;
   const session = context.session;
   const key = `${attachmentKey}:${target?.hostId}:${session?.sessionId}:${session?.sessionEpoch}`;
+  const accessLost =
+    !!connection?.lanRoute &&
+    !!session &&
+    nativeErrorCode(host.state.streams.get(session.sessionId)?.error) ===
+      "PERMISSION_DENIED";
   const unavailable =
-    !ready || !target || context.isReplay || session?.state !== "open";
+    accessLost ||
+    !ready ||
+    !target ||
+    context.isReplay ||
+    session?.state !== "open";
   const writeDisabled = unavailable || !canWriteSession(session);
   const streamDisabled =
     unavailable || session.capabilities.semantics !== "stream";
@@ -286,10 +296,15 @@ export default function TransferPanel({
           context.writeWaitMode,
         )}
         disabled={writeDisabled}
+        accessLost={
+          accessLost || (!!connection?.lanRoute && !!session?.readOnly)
+        }
         writeNotice={
-          session?.txGate === "control_unknown"
-            ? t("workbench.controlUnknown")
-            : undefined
+          session?.readOnly
+            ? t("workbench.readOnly")
+            : session?.txGate === "control_unknown"
+              ? t("workbench.controlUnknown")
+              : undefined
         }
         browserFile={host.browserFile}
         lanFileTransfer={host.lanFileTransfer}

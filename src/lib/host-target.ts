@@ -2,6 +2,15 @@ import type { Operation, Target } from "@serial-workbench/contracts";
 
 import { parseU64 } from "./u64";
 
+/** 文件交接没有对端文件引用，先在目标会话核对写入权限。 */
+export function fileHandoffCheck(target: Target) {
+  return {
+    actionId: "session.tx",
+    target,
+    params: { bytesBase64: "AA==", writeWaitMs: "1000" },
+  };
+}
+
 type SessionIdentity = Pick<Target, "hostId" | "sessionId" | "sessionEpoch">;
 
 export function sameSessionIdentity(

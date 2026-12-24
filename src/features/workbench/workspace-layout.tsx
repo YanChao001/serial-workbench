@@ -82,6 +82,7 @@ import {
   reconnectStatusLabels,
   supportsAutomaticReconnect,
 } from "./reconnect-status";
+import { useFileHandoff } from "./use-file-handoff";
 import { LanWorkbenchContext } from "@/features/lan/lan-workbench-context";
 import { LanRecordingsDialog } from "@/features/lan/lan-recordings-dialog";
 import { useLanRecordingOperations } from "./use-lan-recording-operations";
@@ -2900,6 +2901,19 @@ export function WorkspaceLayout({
   }
   const readDenied = nativeErrorCode(stream?.error) === "PERMISSION_DENIED";
   const sharedAccessLost = !!lanConnection && readDenied;
+  const transferReadDenied = sharedAccessLost && dialog === "transfer";
+  const lanFile = useFileHandoff(
+    lanConnection &&
+      onSendFile &&
+      !isReplay &&
+      !isCapture &&
+      session?.state === "open"
+      ? target
+      : undefined,
+    watchActions,
+    JSON.stringify([nativeOwnershipKey, selected]),
+    sharedAccessLost || session?.readOnly,
+  );
   const sendAllowed =
     !isReplay &&
     !!target &&
@@ -4297,6 +4311,7 @@ export function WorkspaceLayout({
               presentationLabels={presentationLabels}
               labels={labels}
               error={stream?.error}
+              readDenialInline={transferReadDenied}
               trimmed={
                 stream?.removed
                   ? historyTrimmedAfter(stream.removed, marker)
@@ -4576,10 +4591,15 @@ export function WorkspaceLayout({
               !disabled &&
               !isReplay &&
               !isCapture &&
+              (!lanConnection || lanFile.allowed) &&
               session?.state === "open"
                 ? () =>
                     void choose((signal) =>
-                      onSendFile(session.sessionId, signal),
+                      lanConnection
+                        ? lanFile.select(signal, (waiting) =>
+                            onSendFile(session.sessionId, waiting),
+                          )
+                        : onSendFile(session.sessionId, signal),
                     )
                 : undefined
             }
@@ -4699,6 +4719,12 @@ export function WorkspaceLayout({
       >
         {(beforeReplace) => (
           <>
+            {transferReadDenied && (
+              <p role="alert" className="workbench-access-warning mb-2 text-sm">
+                <strong>{labels.streamDenied}</strong>{" "}
+                {labels.streamPermissionHelp}
+              </p>
+            )}
             {related.length > 0 && (
               <div
                 className="workbench-toolbar mb-2 flex-wrap border-b pb-2"

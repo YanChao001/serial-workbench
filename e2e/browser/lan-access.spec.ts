@@ -1760,6 +1760,158 @@ test("LAN shared editor keeps a refused write blocked through edits", async ({
   ]);
 });
 
+async function revokeSharedRead(page: Page) {
+  expect(
+    await page.evaluate(() => {
+      const fixture = window.workbenchFixture;
+      fixture.deniedRawSessions.push("shared-session");
+      return fixture.endRaw(
+        {
+          code: "PERMISSION_DENIED",
+          message: "Access changed",
+          retryable: false,
+        },
+        "shared-session",
+      );
+    }),
+  ).toBe(1);
+}
+const fileCalls = (page: Page) =>
+  page.evaluate(() => window.workbenchFixture.sharedFileCalls);
+async function holdSharedFile(page: Page) {
+  return page.evaluateHandle(() => {
+    let release!: () => void;
+    window.workbenchFixture.sharedFileGate = new Promise<void>((r) => {
+      release = r;
+    });
+    return release;
+  });
+}
+for (const access of ["read", "write"] as const) {
+  test(`LAN file selection cancels a late quick send after losing ${access} access`, async ({
+    page,
+  }, info) => {
+    const { file, draft, log } = await sharedEditor(page);
+    const release = await holdSharedFile(page);
+    await file.click();
+    await expect.poll(() => fileCalls(page)).toEqual(["choose"]);
+    if (access === "read") {
+      await revokeSharedRead(page);
+      await expect(log).not.toContainText("OK");
+    } else {
+      await page.evaluate(() => {
+        window.workbenchFixture.sharedWriteAllowed = false;
+      });
+      await expect(draft).toHaveAccessibleDescription(
+        en["workbench.writeRestricted"],
+      );
+    }
+    await release.evaluate((r) => r());
+    await release.dispose();
+    await expect.poll(() => fileCalls(page)).toContain("release:17");
+    await page.screenshot({
+      path: info.outputPath("lan-file-late-" + access + ".png"),
+    });
+    expect(await fileCalls(page)).toEqual(["choose", "release:17"]);
+    await expect(file).toBeDisabled();
+    await expect(draft).toHaveValue("PRIVATE");
+  });
+}
+test("LAN file selection releases a late file after changing views", async ({
+  page,
+}) => {
+  const { file } = await sharedEditor(page);
+  const release = await holdSharedFile(page);
+  await file.click();
+  await expect.poll(() => fileCalls(page)).toEqual(["choose"]);
+  await page.getByRole("button", { name: "New view", exact: true }).click();
+  await expect(page.getByRole("tab")).toHaveCount(2);
+  await release.evaluate((r) => r());
+  await release.dispose();
+  await expect.poll(() => fileCalls(page)).toEqual(["choose", "release:17"]);
+});
+for (const [pending, access] of [
+  [false, "read"],
+  [true, "read"],
+  [false, "write"],
+] as const) {
+  test(`LAN file selection retires ${pending ? "pending" : "selected"} source on ${access} revocation`, async ({
+    page,
+  }, info) => {
+    await sharedEditor(page);
+    await page
+      .getByRole("button", { name: "Workspace menu", exact: true })
+      .press("ArrowDown");
+    await page
+      .getByRole("menuitem", { name: "File transfer", exact: true })
+      .click();
+    const dialog = page.getByRole("dialog", {
+      name: "File transfer",
+      exact: true,
+    });
+    const choose = dialog.getByRole("button", {
+      name: "Select source file",
+      exact: true,
+    });
+    const send = dialog.getByRole("button", { name: "Send file", exact: true });
+    const release = pending ? await holdSharedFile(page) : undefined;
+    await choose.click();
+    await expect.poll(() => fileCalls(page)).toContain("choose");
+    if (!pending) await expect(send).toBeEnabled();
+    if (access === "read") {
+      await revokeSharedRead(page);
+      await expect(
+        dialog
+          .getByRole("alert")
+          .filter({ hasText: en["workbench.streamDenied"] }),
+      ).toContainText(en["workbench.streamPermissionHelp"]);
+      await expect(
+        page
+          .locator("[data-sonner-toast]")
+          .filter({ hasText: en["workbench.streamDenied"] }),
+      ).toHaveCount(0);
+    } else {
+      await page.evaluate(() => {
+        window.workbenchFixture.sharedWriteAllowed = false;
+      });
+      await expect(
+        dialog.getByText(en["workbench.writeRestricted"], { exact: true }),
+      ).toBeVisible();
+    }
+    if (release) {
+      await release.evaluate((r) => r());
+      await release.dispose();
+    }
+    await page.screenshot({
+      path: info.outputPath(
+        "lan-file-" +
+          (pending ? "pending" : "selected") +
+          "-" +
+          access +
+          ".png",
+      ),
+    });
+    await expect(send).toBeDisabled();
+    await expect(choose).toBeDisabled();
+    await expect.poll(() => fileCalls(page)).toContain("release:17");
+    await expect(dialog.getByText("sample.bin", { exact: true })).toHaveCount(
+      0,
+    );
+    if (access === "write") {
+      await page.evaluate(() => {
+        window.workbenchFixture.sharedWriteAllowed = true;
+      });
+      await expect(choose).toBeEnabled();
+      await expect(send).toBeDisabled();
+      await expect(
+        dialog.getByText(en["workbench.writeRestricted"], { exact: true }),
+      ).toHaveCount(0);
+    }
+    expect(await fileCalls(page)).toEqual(
+      pending ? ["choose", "release:17"] : ["choose", "sample", "release:17"],
+    );
+  });
+}
 for (const language of ["zh", "en"] as const)
   test(`LAN shared editor retires receive content and stops writing on read revocation (${language})`, async ({
     page,
@@ -1770,20 +1922,7 @@ for (const language of ["zh", "en"] as const)
       false,
       language,
     );
-    expect(
-      await page.evaluate(() => {
-        const fixture = window.workbenchFixture;
-        fixture.deniedRawSessions.push("shared-session");
-        return fixture.endRaw(
-          {
-            code: "PERMISSION_DENIED",
-            message: "Access changed",
-            retryable: false,
-          },
-          "shared-session",
-        );
-      }),
-    ).toBe(1);
+    await revokeSharedRead(page);
     await expect(log).not.toContainText("OK");
     const prior = await checks();
     await draft.fill("OFFLINE");
