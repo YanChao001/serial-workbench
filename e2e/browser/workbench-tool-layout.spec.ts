@@ -475,12 +475,11 @@ for (const { width, language, words } of [
     await expect(
       panel.getByText(words["workbench.tools.deviceSource"], { exact: true }),
     ).toBeVisible();
-    await expect(
-      panel.getByText(
-        `${words["workbench.transport.serial"]} · ${device.hostId}`,
-        { exact: true },
-      ),
-    ).toBeVisible();
+    const source = panel.getByText(
+      `${words["workbench.transport.serial"]} · ${device.hostId}`,
+      { exact: true },
+    );
+    await expect(source).toBeVisible();
     const topology = panel.getByText(words["workbench.tools.serialTopology"], {
       exact: true,
     });
@@ -506,12 +505,26 @@ for (const { width, language, words } of [
     expect(await panel.boundingBox()).toEqual(rectangle);
     await page.keyboard.press("Escape");
     await expect(identity).toBeFocused();
-    await panel.getByRole("button", { name: "COM5", exact: true }).click();
+    const port = panel.getByRole("button", { name: "COM5", exact: true });
+    await port.click();
     await expect(panel).toContainText("USB Serial Adapter (COM5)");
     await expect(panel).not.toContainText(device.manufacturer);
     await expect(panel).not.toContainText(device.driver);
     expect(await panel.boundingBox()).toEqual(rectangle);
+    await expect(source).toBeInViewport({ ratio: 1 });
     await panel.screenshot({ path: info.outputPath("device-summary.png") });
+    const lines = await source.evaluate(
+      (field) =>
+        field.getBoundingClientRect().height /
+        parseFloat(getComputedStyle(field).lineHeight),
+    );
+    expect(Math.round(lines)).toBeLessThanOrEqual(2);
+    expect(
+      await port.evaluate((button) => button.scrollWidth <= button.clientWidth),
+    ).toBe(true);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.connectRequests),
+    ).toEqual([]);
   });
 }
 

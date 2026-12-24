@@ -1457,10 +1457,10 @@
 .workbench-device-browser {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
-  grid-template-columns: minmax(7rem, 10rem) minmax(0, 1fr);
+  grid-template-columns: clamp(6rem, 30%, 10rem) minmax(0, 1fr);
   min-height: 0;
   overflow: hidden;
-  gap: 1rem;
+  gap: var(--workbench-dialog-spacing);
 }
 .workbench-device-browser[hidden] {
   display: none;
@@ -2008,6 +2008,10 @@
 .workbench-experiment-picks > .ui-button {
   min-height: var(--workbench-control-size);
   justify-self: start;
+}
+.workbench-device-information .workbench-device-facts {
+  grid-template-columns: fit-content(38%) minmax(0, 1fr);
+  column-gap: var(--workbench-dialog-spacing);
 }
 .workbench-device-information h3 {
   font-size: 0.875rem;
