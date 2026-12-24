@@ -61,6 +61,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/providers/i18n";
+import { DraftReview } from "./draft-review";
 import type { DraftEnding, DraftStore } from "./draft-store";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
@@ -164,6 +165,7 @@ export type SendPanelProps = {
   onSaveDrafts?: () => void;
   draftsDirty?: boolean;
   draftSaveIssue?: string;
+  draftReview?: { drafts: DraftStore; draftKey: string };
   mode?: TerminalMode;
   /** 与同一事件中的 onDraftChange 一并提交转换后的模式与正文。 */
   onSendModeChange?: (mode: TerminalMode) => void;
@@ -275,6 +277,7 @@ export function SendPanel({
   onSaveDrafts,
   draftsDirty = false,
   draftSaveIssue,
+  draftReview,
   session,
   draft,
   draftOwnerKey,
@@ -1257,14 +1260,14 @@ export function SendPanel({
           {draftCaption}
         </span>
       )}
-      {draftSaveIssue && (
-        <p
-          role="status"
-          id={`${id}-draft-save`}
-          className="px-1 pb-1 text-xs text-foreground"
-        >
-          {draftSaveIssue}
-        </p>
+      {draftReview && !draftReadOnly && (
+        <DraftReview
+          {...draftReview}
+          issue={draftSaveIssue}
+          descriptionId={`${id}-draft-save`}
+          returnFocus={draftInput}
+          labels={labels}
+        />
       )}
       <div className="workbench-compose-body">
         <label htmlFor={`${id}-draft`} className="sr-only">

@@ -35,6 +35,8 @@ export const DEFAULT_ANSI_SCROLLBACK_LINES =
 export const MAX_ANSI_SCROLLBACK_LINES = 50_000;
 export const SIDEBAR_MIN_WIDTH = 120;
 export const SIDEBAR_MAX_WIDTH = 360;
+export const CLIENT_DRAFT_MAX_COUNT = 128;
+export const CLIENT_DRAFT_MAX_BYTES = 65_536;
 export const DEFAULT_CLIENT_STATE = parseClientWindowState(
   generatedClientDefaults,
 );
@@ -78,7 +80,6 @@ export function parseAnsiScrollbackLines(value: unknown): number {
   return value;
 }
 export const BROWSER_CLIENT_STATE_KEY = `${APP_CONFIG.browserStorageNamespace}:client-state-v0`;
-export const CLIENT_DRAFT_MAX_BYTES = 65_536;
 
 export function clientDraftIssue(value: string) {
   // 一个 UTF-16 码元最多占 3 个 UTF-8 字节，短稿和明显超限的长稿无需编码。
@@ -446,7 +447,8 @@ export function parseClientWindowState(value: unknown): ClientWindowState {
       new TextEncoder().encode(value.lastWorkspaceId).length > 128)
   )
     invalidClient();
-  if (Object.keys(value.drafts).length > 128) invalidClient();
+  if (Object.keys(value.drafts).length > CLIENT_DRAFT_MAX_COUNT)
+    invalidClient();
   const drafts: Record<string, string> = {};
   for (const [key, draft] of Object.entries(value.drafts)) {
     if (

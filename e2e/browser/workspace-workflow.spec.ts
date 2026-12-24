@@ -906,6 +906,17 @@ test("draft byte limit follows unsaved content across workspaces with equal view
   await expect(draft).toHaveAccessibleDescription(/other views/);
   await expect(save).toBeDisabled();
   await evidence(page, info, "draft-limit-other");
+  await page
+    .getByRole("button", { name: "Review drafts", exact: true })
+    .click();
+  const review = page.getByRole("dialog", { name: "Review drafts" });
+  await expect(review.getByRole("button", { pressed: true })).toContainText(
+    "Bench A · Controller",
+  );
+  await evidence(page, info, "draft-owner");
+  await review.press("Escape");
+  await expect(review).toBeHidden();
+  await expect(draft).toHaveValue("B");
   await openWorkspace(page);
   await switchWorkspace(page, "Bench A");
   await editor.press("Escape");

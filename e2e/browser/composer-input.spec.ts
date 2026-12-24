@@ -4,6 +4,202 @@ import { seedWorkbenchFixture } from "./workbench.fixture";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 
+test("recover a closed view draft without replacing the active draft or sending", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, { theme: "dark", sidebarCollapsed: true });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "Open Virtual serial", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", {
+      name: en["workbench.closeSession"],
+      exact: true,
+    }),
+  ).toBeEnabled();
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  const save = page.getByRole("button", { name: "Save drafts", exact: true });
+  await draft.fill("ACTIVE");
+  await page
+    .getByRole("button", { name: en["workbench.duplicateView"], exact: true })
+    .click();
+  const tabs = page
+    .getByRole("tablist", { name: en["workbench.sessions"] })
+    .getByRole("tab");
+  await expect(tabs).toHaveCount(2);
+  const text = "HIDDEN-" + "x".repeat(65530);
+  await draft.fill(text);
+  await page.getByRole("button", { name: "Close view", exact: true }).click();
+  await expect(tabs).toHaveCount(1);
+  await expect(draft).toHaveValue("ACTIVE");
+  await expect(save).toBeDisabled();
+  await expect(draft).toHaveAccessibleDescription(/other views/);
+  await page.screenshot({ path: info.outputPath("draft-hidden.png") });
+  const review = page.getByRole("button", {
+    name: "Review drafts",
+    exact: true,
+  });
+  await expect(review).toBeVisible({ timeout: 1800 });
+  await review.click();
+  const dialog = page.getByRole("dialog", { name: "Review drafts" });
+  const editor = dialog.getByRole("textbox", { name: "Draft text" });
+  expect((await editor.inputValue()) === text).toBe(true);
+  await editor.press("Control+Enter");
+  await page.screenshot({ path: info.outputPath("draft-review.png") });
+  await editor.fill("REPAIRED");
+  await editor.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(draft).toBeFocused();
+  await expect(draft).toHaveValue("ACTIVE");
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect(save).toBeDisabled();
+  expect(
+    await page.evaluate(() =>
+      Object.values(
+        window.workbenchFixture.clientStateWrites.at(-1)?.drafts ?? {},
+      ).sort(),
+    ),
+  ).toEqual(["ACTIVE", "REPAIRED"]);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.sentBytes.length),
+  ).toBe(0);
+});
+
+test("draft count recovery requires confirmation before removing one entry", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 600, height: 520 });
+  const drafts = Object.fromEntries(
+    Array.from({ length: 128 }, (_, i) => [
+      "old" + i,
+      i === 0 ? "REMOVE ONLY THIS" : "KEEP" + i,
+    ]),
+  );
+  await seedWorkbenchFixture(page, {
+    drafts,
+    language: "zh",
+    sidebarCollapsed: true,
+  });
+  await page.goto("./#/");
+  const draft = page.getByRole("textbox", {
+    name: zhCN["workbench.draft"],
+    exact: true,
+  });
+  const save = page.getByRole("button", {
+    name: zhCN["workbench.saveDrafts"],
+    exact: true,
+  });
+  await draft.fill("ACTIVE");
+  await expect(draft).toHaveAccessibleDescription(/128/);
+  await expect(save).toBeDisabled();
+  await page.getByRole("button", { name: "检查草稿", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "检查草稿" });
+  const editor = dialog.getByRole("textbox", { name: "草稿正文" });
+  await expect(editor).toHaveValue("REMOVE ONLY THIS");
+  const selected = dialog.getByRole("button", { pressed: true });
+  await expect(selected).toHaveCount(1);
+  await expect(selected).toContainText("REMOVE ONLY THIS");
+  await selected.focus();
+  await page.keyboard.press("End");
+  await expect(selected).toBeFocused();
+  await expect(editor).toHaveValue("KEEP9");
+  await page.keyboard.press("Home");
+  await page.keyboard.press("ArrowDown");
+  await expect(editor).toHaveValue("KEEP100");
+  await page.keyboard.press("ArrowUp");
+  await expect(editor).toHaveValue("REMOVE ONLY THIS");
+  await page.screenshot({ path: info.outputPath("draft-count.png") });
+  const remove = dialog.getByRole("button", { name: "移除草稿" });
+  await remove.click();
+  const confirmation = page.getByRole("dialog", { name: "移除草稿" });
+  const cancel = confirmation.getByRole("button", {
+    name: zhCN["common.cancel"],
+  });
+  await expect(cancel).toBeFocused();
+  await page.screenshot({ path: info.outputPath("draft-remove.png") });
+  await page.keyboard.press("Escape");
+  await expect(confirmation).toBeHidden();
+  await expect(editor).toHaveValue("REMOVE ONLY THIS");
+  await remove.click();
+  await confirmation
+    .getByRole("button", { name: zhCN["common.delete"] })
+    .click();
+  await expect(confirmation).toBeHidden();
+  await expect(dialog).toContainText("128 / 128");
+  await expect(dialog.getByText("REMOVE ONLY THIS")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(draft).toHaveValue("ACTIVE");
+  await expect(save).toBeEnabled();
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.clientStateWrites.some(
+        (s) => !Object.hasOwn(s.drafts, "old0"),
+      ),
+    ),
+  ).toBe(false);
+  await save.click();
+  await expect(save).toBeDisabled();
+  const saved = await page.evaluate(
+    () => window.workbenchFixture.clientStateWrites.at(-1)?.drafts,
+  );
+  delete drafts.old0;
+  expect(saved).toEqual({ ...drafts, unconnected: "ACTIVE" });
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("draft capacity rejection keeps the stored baseline and allows a smaller retry", async ({
+  page,
+}, info) => {
+  const drafts = Object.fromEntries(
+    Array.from({ length: 7 }, (_, i) => ["old" + i, String(i).repeat(65536)]),
+  );
+  await seedWorkbenchFixture(page, { drafts });
+  await page.goto("./#/");
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  const save = page.getByRole("button", { name: "Save drafts", exact: true });
+  await draft.fill("X".repeat(65536));
+  await page.evaluate(() => {
+    window.workbenchFixture.clientStateMaxBytes = 512 * 1024;
+  });
+  await save.click();
+  await expect(page.getByText(/last save exceeded/i)).toBeVisible();
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.clientStateWrites.some(
+        (s) => s.drafts.unconnected !== undefined,
+      ),
+    ),
+  ).toBe(false);
+  await page
+    .getByRole("button", { name: "Review drafts", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Review drafts" });
+  const editor = dialog.getByRole("textbox", { name: "Draft text" });
+  await dialog.getByRole("button", { name: /Current view/ }).click();
+  expect((await editor.inputValue()).length).toBe(65536);
+  await editor.fill("SHORTER");
+  await expect(
+    page.getByText(en["errors.INPUT_TOO_LONG"], { exact: true }),
+  ).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath("draft-capacity.png") });
+  await editor.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(draft).toHaveValue("SHORTER");
+  await save.click();
+  await expect(save).toBeDisabled();
+  await expect(page.getByText(/last save exceeded/i)).toBeHidden();
+  await page.reload();
+  await expect(draft).toHaveValue("SHORTER");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("draft byte limit protects quit and reload without truncation", async ({
   page,
 }, info) => {
