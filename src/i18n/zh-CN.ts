@@ -3225,6 +3225,7 @@ export const zhCN = {
   "commandSequence.definition": "序列定义（JSON）",
   "commandSequence.unavailable": "请启用提供命令序列的签名自动化包。",
   "commandSequence.preview": "执行预览",
+  "commandSequence.previewInvalid": "修正序列定义后即可预览步骤。",
   "commandSequence.previewEmpty": "输入序列定义以预览步骤。",
   "commandSequence.inputs": "本次运行的输入",
   "commandSequence.inputsHelp": "为每项引用填入 HEX。序列文件只保留引用。",
@@ -3260,6 +3261,8 @@ export const zhCN = {
   "commandSequence.previewRetry": "完整写入且应答超时后重试",
   "commandSequence.previewRetryReply": "预期应答",
   "commandSequence.previewTimeout": "超时补救后停止",
+  "commandSequence.tooLarge":
+    "序列定义超过 {limit} KiB，请按 UTF-8 字节数缩短内容。",
   "commandSequence.invalid": "请检查 {path} 处的定义。",
   "commandSequence.details": "校验详情",
   "commandSequence.open": "打开 JSON",

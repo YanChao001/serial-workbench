@@ -1,10 +1,16 @@
 import { repeatEnterAfterTab } from "./keyboard";
 import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { expect, test, type Page } from "@playwright/test";
-import { seedWorkbenchFixture } from "./workbench.fixture";
+import {
+  seedWorkbenchFixture,
+  publishSessionChange,
+} from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 import { builtinAutomation } from "./json-fixtures";
-import { builtinCommandSequenceAction } from "../../packages/plugin-sdk/examples/reference-automation/command-sequence-model";
+import {
+  builtinCommandSequenceAction,
+  commandSequenceMaxBytes,
+} from "../../packages/plugin-sdk/examples/reference-automation/command-sequence-model";
 import { validateActionSpec } from "../../packages/contracts/src/generated/validators.mjs";
 
 const action = builtinAutomation.contributes.actions.find(
@@ -614,6 +620,154 @@ test("a transient status read failure leaves task observation and stopping avail
   await expect(dialog.getByRole("status")).toContainText(
     "Host confirmed that the task stopped.",
   );
+});
+
+test("sequence rejects a long paste without turning its valid prefix into a runnable plan", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, { automation: { action, state: "ready" } });
+  await selectSerial(page);
+  const panel = await openSequence(page);
+  const editor = panel.getByRole("textbox", {
+    name: "Sequence definition (JSON)",
+  });
+  const run = panel.getByRole("button", { name: "Run sequence", exact: true });
+  const valid = JSON.stringify({
+    version: 1,
+    steps: [{ kind: "send", hex: "01" }],
+  });
+  const pasted = valid.padEnd(commandSequenceMaxBytes) + "02";
+  await editor.focus();
+  await page.keyboard.insertText(pasted);
+  await page.screenshot({ path: info.outputPath("sequence-too-long.png") });
+  await expect(editor).toHaveValue(pasted);
+  await expect(
+    panel.getByText("Fix the definition errors to preview the steps."),
+  ).toBeVisible();
+  await expect(run).toBeDisabled();
+  await expect(editor).toHaveAccessibleDescription(/32 KiB/);
+  await editor.fill("串".repeat(Math.ceil(commandSequenceMaxBytes / 3)));
+  await expect(editor).toHaveAccessibleDescription(/32 KiB/);
+  await expect(run).toBeDisabled();
+  await editor.fill(valid);
+  await expect(run).toBeEnabled();
+  expect(
+    await page.evaluate(
+      (id) =>
+        window.workbenchFixture.invocations.filter(
+          (call) => call.actionId === id,
+        ).length,
+      builtinCommandSequenceAction,
+    ),
+  ).toBe(0);
+});
+
+test("sequence retains its draft when a gate changes and allows stopping after read-only", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, {
+    watchSessionChanges: true,
+    automation: { action, state: "held", delayAutomationCheck: 1 },
+  });
+  await selectSerial(page);
+  const dialog = await openSequence(page);
+  await dialog.getByRole("button", { name: "Load example" }).click();
+  const editor = dialog.getByRole("textbox", {
+    name: "Sequence definition (JSON)",
+  });
+  const draft = await editor.inputValue();
+  const run = dialog.getByRole("button", { name: "Run sequence" });
+  const submitted = () =>
+    page.evaluate(
+      (id) =>
+        window.workbenchFixture.invocations.filter(
+          (call) => call.actionId === id,
+        ).length,
+      builtinCommandSequenceAction,
+    );
+  await publishSessionChange(page, 2, { txGate: "configuration_pending" });
+  await page.screenshot({ path: info.outputPath("sequence-restricted.png") });
+  await expect(run).toBeDisabled();
+  await expect(
+    dialog.getByText("Connection parameters need confirmation"),
+  ).toBeVisible();
+  await publishSessionChange(page, 3);
+  await run.click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.automationCheckHeld),
+    )
+    .toBe(true);
+  await publishSessionChange(page, 4, { txGate: "control_unknown" });
+  await expect(
+    dialog.getByText("Outcome unknown. Sending paused."),
+  ).toBeVisible();
+  await publishSessionChange(page, 5);
+  await page.evaluate(() => window.workbenchFixture.releaseAutomationCheck());
+  await expect(run).toBeEnabled();
+  await expect(editor).toHaveValue(draft);
+  expect(await submitted()).toBe(0);
+  await run.click();
+  await expect(dialog.getByRole("status")).toContainText("Completed steps 1");
+  await publishSessionChange(page, 6, { readOnly: true });
+  await expect(dialog.getByText("Read only", { exact: true })).toBeVisible();
+  const stop = dialog.getByRole("button", { name: "Stop sequence" });
+  await stop.click();
+  await expect(dialog.getByRole("status")).toContainText(
+    "Waiting for Host to stop",
+  );
+  await page.evaluate(() =>
+    window.workbenchFixture.finishAutomationCancellation(),
+  );
+  await expect(dialog.getByRole("status")).toContainText(
+    "Host confirmed that the task stopped.",
+  );
+  await expect(run).toBeDisabled();
+  expect(await submitted()).toBe(1);
+});
+
+test("sequence abandons pending approval before asking about unsaved edits", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    automation: { action, state: "held", delayAutomationCheck: 1 },
+  });
+  await selectSerial(page);
+  const dialog = await openSequence(page);
+  await dialog.getByRole("button", { name: "Load example" }).click();
+  const editor = dialog.getByRole("textbox", {
+    name: "Sequence definition (JSON)",
+  });
+  const draft = await editor.inputValue();
+  const run = dialog.getByRole("button", { name: "Run sequence" });
+  await run.click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.automationCheckHeld),
+    )
+    .toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("heading", { name: "Save unfinished work" }),
+  ).toBeVisible();
+  await page.evaluate(() => window.workbenchFixture.releaseAutomationCheck());
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.automationCheckHeld),
+    )
+    .toBe(false);
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(editor).toHaveValue(draft);
+  expect(
+    await page.evaluate(
+      (id) =>
+        window.workbenchFixture.invocations.filter(
+          (call) => call.actionId === id,
+        ).length,
+      builtinCommandSequenceAction,
+    ),
+  ).toBe(0);
+  await expect(run).toBeEnabled();
 });
 
 test("protocol ownership acquired during sequence approval blocks dispatch until explicit retry", async ({

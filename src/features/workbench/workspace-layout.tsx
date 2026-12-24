@@ -343,6 +343,7 @@ const workbenchDialogSizes: Partial<
   logs: "large",
   sendHistory: "large",
   broadcastSend: "large",
+  commandSequence: "large",
   previousEpoch: "large",
   diagnostics: "compact",
   framing: "large",
@@ -2906,7 +2907,10 @@ export function WorkspaceLayout({
   }
   const readDenied = nativeErrorCode(stream?.error) === "PERMISSION_DENIED";
   const sharedAccessLost = !!lanConnection && readDenied;
-  const scheduling = dialog === "repeatSend" || dialog === "calendarSchedule";
+  const scheduling =
+    dialog === "repeatSend" ||
+    dialog === "calendarSchedule" ||
+    dialog === "commandSequence";
   const dialogReadDenied =
     sharedAccessLost &&
     (dialog === "transfer" ||
@@ -4715,11 +4719,6 @@ export function WorkspaceLayout({
       <WorkbenchDialog
         open={dialog !== null}
         size={dialog ? workbenchDialogSizes[dialog] : undefined}
-        onBeforeLeave={
-          dialog === "broadcastSend"
-            ? () => broadcastMemory.get(toolAttachment)?.closePanel()
-            : undefined
-        }
         scopeKey={JSON.stringify(
           dialog === "offlineFixture"
             ? [workspaceKey, dialog]

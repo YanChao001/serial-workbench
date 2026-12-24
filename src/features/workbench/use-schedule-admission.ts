@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import type { SessionSnapshot, Target } from "@serial-workbench/contracts";
-import type { HostInvocation } from "@/providers/host-context";
+import { useBeforeWorkbenchLeave } from "./workbench-dialog-exit";
 import type { DictKey } from "@/providers/i18n";
 import { sessionWriteRestriction } from "./session-write";
 
@@ -22,13 +22,14 @@ function scheduleRestriction({
   return sessionWriteRestriction(session);
 }
 
-// 两个工具按附着、会话和代次挂载。只撤销提交前的检查，独立任务由 Host 继续结算。
+// 自动化工具按附着、会话和代次挂载。只撤销提交前的检查，独立任务由 Host 继续结算。
 export function useScheduleAdmission(
   access: ScheduleAccess | undefined,
   actionId: string | undefined,
 ) {
   const restriction = access && scheduleRestriction(access);
   const pending = useRef<AbortController | null>(null);
+  useBeforeWorkbenchLeave(() => pending.current?.abort());
   useLayoutEffect(
     () => () => {
       pending.current?.abort();
@@ -40,22 +41,26 @@ export function useScheduleAdmission(
       actionId,
     ],
   );
-  async function prepare(
+  async function prepare<T>(
     signal: AbortSignal,
-    check: (waiting: AbortSignal) => Promise<HostInvocation>,
+    check: (waiting: AbortSignal, handoff: () => void) => Promise<T>,
   ) {
     const controller = new AbortController();
     pending.current = controller;
     const waiting = AbortSignal.any([signal, controller.signal]);
+    // 浏览器文件上传使用同一次调用完成暂存和提交，交接后不再因权限更新撤销等待。
+    function handoff() {
+      if (pending.current === controller) pending.current = null;
+    }
     try {
-      const input = await check(waiting);
+      const input = await check(waiting, handoff);
       waiting.throwIfAborted();
       return input;
     } catch (error) {
       if (!controller.signal.aborted) throw error;
       return undefined;
     } finally {
-      if (pending.current === controller) pending.current = null;
+      handoff();
     }
   }
   return { restriction, prepare };

@@ -14,6 +14,7 @@ import {
 } from "../../packages/contracts/src/generated/validators.mjs";
 import { repeatEnterAfterTab } from "./keyboard";
 import { defaults, builtinAutomation } from "./json-fixtures";
+import { builtinCommandSequenceAction } from "../../packages/plugin-sdk/examples/reference-automation/command-sequence-model";
 import { builtinRepeatSendAction } from "../../packages/plugin-sdk/examples/reference-automation/repeat-send-settings";
 import { builtinCalendarTaskAction } from "../../packages/plugin-sdk/examples/reference-automation/calendar-settings";
 import { session } from "../../src/features/workbench/test-fixtures";
@@ -2054,11 +2055,12 @@ test("LAN broadcast keeps the affected selection identifiable on read loss", asy
   expect(await writes()).toBe(0);
 });
 
-for (const kind of ["repeat", "calendar"] as const) {
-  const isRepeat = kind === "repeat";
-  const actionId = isRepeat
-    ? builtinRepeatSendAction
-    : builtinCalendarTaskAction;
+for (const [kind, actionId] of [
+  ["repeat", builtinRepeatSendAction],
+  ["calendar", builtinCalendarTaskAction],
+  ["sequence", builtinCommandSequenceAction],
+] as const) {
+  const sequence = kind === "sequence";
   const action = builtinAutomation.contributes.actions.find(
     (item) => item.actionId === actionId,
   );
@@ -2078,9 +2080,14 @@ for (const kind of ["repeat", "calendar"] as const) {
       );
       if (language === "zh")
         await page.setViewportSize({ width: 480, height: 590 });
-      const title = isRepeat
-        ? text["repeatSend.title"]
-        : text["calendar.title"];
+      const title =
+        text[
+          sequence
+            ? "commandSequence.title"
+            : kind === "repeat"
+              ? "repeatSend.title"
+              : "calendar.title"
+        ];
       await page
         .getByRole("button", {
           name: text["workbench.tools.more"],
@@ -2089,16 +2096,30 @@ for (const kind of ["repeat", "calendar"] as const) {
         .press("ArrowDown");
       await page.getByRole("menuitem", { name: title, exact: true }).click();
       const dialog = page.getByRole("dialog", { name: title, exact: true });
-      const bytes = dialog.getByRole("textbox", {
-        name: text["repeatSend.sendHex"],
+      const editor = dialog.getByRole("textbox", {
+        name: text[
+          sequence ? "commandSequence.definition" : "repeatSend.sendHex"
+        ],
       });
-      await bytes.fill("41 FF");
-      if (!isRepeat)
+      const value = sequence
+        ? JSON.stringify({
+            version: 1,
+            steps: [{ kind: "send", hex: "41 FF" }],
+          })
+        : "41 FF";
+      await editor.fill(value);
+      if (kind === "calendar")
         await dialog
           .getByRole("textbox", { name: text["calendar.at"] })
           .fill("2030-12-31T08:30:00+08:00");
       const start = dialog.getByRole("button", {
-        name: isRepeat ? text["repeatSend.start"] : text["calendar.arm"],
+        name: text[
+          sequence
+            ? "commandSequence.start"
+            : kind === "repeat"
+              ? "repeatSend.start"
+              : "calendar.arm"
+        ],
       });
       await start.click();
       await expect
@@ -2118,8 +2139,20 @@ for (const kind of ["repeat", "calendar"] as const) {
         exact: true,
       });
       await expect(changed).toBeInViewport({ ratio: 0.95 });
-      await expect(bytes).toBeEnabled();
+      await expect(editor).toBeEnabled();
       await expect(start).toBeDisabled();
+      if (sequence) {
+        const preview = dialog.getByRole("heading", {
+          name: text["commandSequence.preview"],
+        });
+        const rect = await editor.boundingBox();
+        const position = await preview.boundingBox();
+        if (!rect || !position) throw new Error("Sequence layout unavailable");
+        if (language === "zh")
+          expect(position.y).toBeGreaterThan(rect.y + rect.height);
+        else expect(position.x).toBeGreaterThan(rect.x + rect.width);
+        await expect(start).toBeInViewport({ ratio: 0.95 });
+      }
       if (permission === "read") {
         await expect(dialog.getByRole("alert")).toContainText(
           text["workbench.streamDenied"],
@@ -2161,7 +2194,7 @@ for (const kind of ["repeat", "calendar"] as const) {
         ),
       ).toBe(0);
       expect(await writes()).toBe(0);
-      await expect(bytes).toHaveValue("41 FF");
+      await expect(editor).toHaveValue(value);
     });
   }
 }
