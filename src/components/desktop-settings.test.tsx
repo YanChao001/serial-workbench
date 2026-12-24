@@ -240,6 +240,27 @@ describe("desktop controls", () => {
     expect(update).not.toHaveBeenCalled();
     expect(native.getAutostartEnabled).not.toHaveBeenCalled();
   });
+  it("keeps a saved background choice reversible while the tray is unavailable", async () => {
+    preferences.runInBackground = true;
+    vi.mocked(native.getDesktopStatus).mockResolvedValue({
+      autostartSupported: true,
+      notificationSound: "Default",
+      secondaryOpen: false,
+      trayAvailable: false,
+      runInBackground: true,
+    });
+    render(<DesktopSettings />);
+    const toggle = screen.getByRole("switch", {
+      name: "Run in background after closing",
+    });
+    await waitFor(() =>
+      expect(toggle).toHaveAccessibleDescription(/system tray is unavailable/i),
+    );
+    expect(toggle).toBeChecked();
+    expect(update).not.toHaveBeenCalled();
+    fireEvent.click(toggle);
+    expect(update).toHaveBeenCalledWith({ runInBackground: false });
+  });
   it("keeps all desktop controls disabled in the browser even with a saved background preference", async () => {
     vi.mocked(native.isTauri).mockReturnValue(false);
     preferences.runInBackground = true;

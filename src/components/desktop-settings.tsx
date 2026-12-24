@@ -37,9 +37,11 @@ export function DesktopSettings() {
   const latest = useLatestTranslator();
   const { settings, update } = useSettings();
   const native = isTauri();
+  const trayNote = useRef<HTMLSpanElement>(null);
   const opening = useWindowActionPending("open-window");
   const recovering = useWindowActionPending("recover-main-window");
   const { data, error, loading, reload } = useNativeResource(loadDesktop);
+  const trayUnavailable = native && data?.trayAvailable === false;
   const [pending, setPending] = useState(false);
   const running = useRef(false);
   const mounted = useRef(false);
@@ -110,14 +112,34 @@ export function DesktopSettings() {
         <SettingRow
           id="settings-background"
           icon={SETTINGS_ICONS.background}
-          label={t("desktop.background")}
+          label={
+            trayUnavailable ? (
+              <>
+                {t("desktop.background")}
+                <span
+                  id="settings-background-status"
+                  ref={trayNote}
+                  tabIndex={-1}
+                  className="mt-1 block rounded-sm text-xs leading-relaxed font-normal text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {t("desktop.trayUnavailable")}
+                </span>
+              </>
+            ) : (
+              t("desktop.background")
+            )
+          }
           hint={
-            native && data && !data.trayAvailable
-              ? t("desktop.trayUnavailable")
+            native && data?.trayAvailable
+              ? t("desktop.backgroundDescription")
               : undefined
           }
         >
           <Switch
+            aria-describedby={
+              trayUnavailable ? "settings-background-status" : undefined
+            }
+            onKeyDownCapture={guardControlActivation}
             checked={settings.runInBackground}
             disabled={
               !native ||
@@ -125,7 +147,11 @@ export function DesktopSettings() {
               (!data?.trayAvailable && !settings.runInBackground)
             }
             onCheckedChange={(value) => {
-              if (native) update({ runInBackground: value });
+              if (!native) return;
+              // 关闭失效的偏好后开关将禁用，让键盘焦点留在原因说明上。
+              if (!value && trayUnavailable)
+                trayNote.current?.focus({ preventScroll: true });
+              update({ runInBackground: value });
             }}
             aria-label={t("desktop.background")}
           />

@@ -491,8 +491,11 @@ test("cancelling restart with Escape while saving keeps the draft editable", asy
     return performance.timeOrigin;
   });
   await expect(dialog).toHaveAccessibleDescription(
-    en["lifecycle.description"].replace("{count}", "2"),
+    en["lifecycle.description"]
+      .replace("{action}", en["lifecycle.restartWork"])
+      .replace("{count}", "2"),
   );
+  const cancelBefore = await cancel.boundingBox();
   await dialog
     .getByRole("button", { name: en["lifecycle.save"] })
     .press("Enter");
@@ -502,6 +505,7 @@ test("cancelling restart with Escape while saving keeps the draft editable", asy
     )
     .toBe(true);
   await expect(cancel).toBeFocused();
+  expect((await cancel.boundingBox())?.y).toBe(cancelBefore?.y);
   for (const flags of [{ repeat: true }, { isComposing: true }]) {
     await cancel.dispatchEvent("keydown", { key: "Escape", ...flags });
     await expect(dialog).toHaveAttribute("data-lifecycle-phase", "saving");

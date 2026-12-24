@@ -80,7 +80,7 @@ export const zhShell = {
   "desktop.backgroundDescription":
     "托盘可用时，关窗后隐藏到托盘，可从托盘重新打开或退出。",
   "desktop.tray": "系统托盘",
-  "desktop.trayUnavailable": "系统托盘不可用，关闭窗口将正常退出",
+  "desktop.trayUnavailable": "系统托盘不可用。关闭当前窗口时不会隐藏到后台。",
   "desktop.notifications": "系统通知",
   "desktop.notificationsDescription":
     "使用与后台提醒相同的提示音，不含设备数据。首次使用时系统可能询问通知权限。",
@@ -180,8 +180,11 @@ export const zhShell = {
   "lifecycle.continueInstall": "继续安装",
   "lifecycle.title": "保存未完成的工作",
   "lifecycle.retryTitle": "关闭窗口时无法保护未保存的更改",
-  "lifecycle.description":
-    "先保存或处理未完成的工作，{count} 个窗口全部就绪后才会继续。",
+  "lifecycle.description": "{action}需等 {count} 个窗口全部就绪后才能继续。",
+  "lifecycle.closeWork": "关闭当前窗口前，请先保存或处理未完成的工作。",
+  "lifecycle.quitWork": "退出应用前，请先保存或处理未完成的工作。",
+  "lifecycle.restartWork": "重启应用前，请先保存或处理未完成的工作。",
+  "lifecycle.updateWork": "安装更新前，请先保存或处理未完成的工作。",
   "lifecycle.save": "保存并继续",
   "lifecycle.discard": "放弃并继续",
   "lifecycle.cancelling": "正在等待取消确认…",

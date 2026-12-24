@@ -318,7 +318,7 @@ export type WorkbenchFixture = {
   windowWorkNames: string[];
   requestLifecycle: (
     id: number,
-    action: "quit" | "restart",
+    action: "close" | "quit" | "restart",
     windows?: string[],
   ) => void;
   lifecycleReplies: { id: number; approved: boolean }[];
@@ -530,6 +530,7 @@ export async function seedWorkbenchFixture(
     language = "en",
     theme = "light",
     sharedSettings = {},
+    trayAvailable = true,
     observations,
     readOnly = false,
     captureTarget,
@@ -591,6 +592,7 @@ export async function seedWorkbenchFixture(
     language?: "en" | "zh";
     theme?: "light" | "dark";
     sharedSettings?: Partial<SharedSettings>;
+    trayAvailable?: boolean;
     observations?: ObservationFixture;
     peerReceipt?: { operation: Operation; input: OperationInput };
     sendHistory?: boolean;
@@ -681,7 +683,11 @@ export async function seedWorkbenchFixture(
     };
   },
 ) {
-  const desktopStatus = desktopStatusFixture();
+  const desktopStatus = {
+    ...desktopStatusFixture(),
+    trayAvailable,
+    runInBackground: sharedSettings.runInBackground ?? false,
+  };
   const viewport = page.viewportSize();
   const geometry: WindowGeometry = {
     width: viewport?.width ?? 1120,

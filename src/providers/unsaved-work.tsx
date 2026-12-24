@@ -68,6 +68,13 @@ export function useRequestLeave() {
 }
 
 type RegisteredWork = { work: UnsavedWork; scope?: string };
+const reviewAction = {
+  close: "lifecycle.closeWork",
+  quit: "lifecycle.quitWork",
+  restart: "lifecycle.restartWork",
+  "install-update": "lifecycle.updateWork",
+} as const;
+
 type LeaveRequest =
   | { kind: "native"; value: LifecycleRequest; cancelling?: true }
   | { kind: "scope"; scope: string; settle: (allowed: boolean) => void };
@@ -486,6 +493,16 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
   }, [phase, install?.available]);
   const installOnly =
     installId !== undefined && !presented.current?.labels.length;
+  function reviewDescription() {
+    if (installOnly) return t("lifecycle.installDescription");
+    const review = presented.current;
+    if (!review || review.request.kind === "scope")
+      return t("lifecycle.scopeDescription");
+    const action = t(reviewAction[review.request.value.action]);
+    return review.count > 1
+      ? t("lifecycle.description", { action, count: review.count })
+      : action;
+  }
   return (
     <Context.Provider value={registry}>
       {children}
@@ -540,15 +557,7 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
             <DialogTitle>
               {t(installOnly ? "lifecycle.installTitle" : "lifecycle.title")}
             </DialogTitle>
-            <DialogDescription>
-              {installOnly
-                ? t("lifecycle.installDescription")
-                : request?.kind === "scope"
-                  ? t("lifecycle.scopeDescription")
-                  : t("lifecycle.description", {
-                      count: presented.current?.count ?? 1,
-                    })}
-            </DialogDescription>
+            <DialogDescription>{reviewDescription()}</DialogDescription>
           </DialogHeader>
           {install?.manual && (
             <div className="space-y-1 text-sm">
@@ -580,7 +589,7 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
             className={
               installOnly
                 ? "overflow-y-auto text-sm empty:hidden"
-                : "h-16 overflow-y-auto text-sm"
+                : "max-h-16 min-h-5 overflow-y-auto text-sm wrap-anywhere"
             }
             ref={status}
             tabIndex={errorText || cancelling ? 0 : undefined}
