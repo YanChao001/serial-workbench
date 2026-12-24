@@ -6,6 +6,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { isInitialShortcutPress } from "@/commands/shortcuts";
 import { useCommands } from "@/providers/commands";
 import { cn } from "@/lib/utils";
@@ -53,9 +54,12 @@ export function CommandPalette() {
         }}
         tabIndex={-1}
         className={cn(
-          "gap-0 overflow-hidden p-0 sm:max-w-xl",
-          !shortcutHelp && "top-[min(16dvh,12rem)] translate-y-0",
+          "translate-y-0 gap-0 p-0 sm:max-w-xl",
+          shortcutHelp
+            ? "top-(--help-top) flex max-h-[calc(100dvh-var(--help-top)-0.5rem)] flex-col [--help-top:clamp(0.5rem,25dvh-5rem,8rem)]"
+            : "top-[min(16dvh,12rem)] overflow-hidden",
         )}
+        onKeyDownCapture={guardControlActivation}
         closeLabel={t("common.close")}
         onEscapeKeyDown={(event) => {
           if (!isInitialShortcutPress(event)) event.preventDefault();
@@ -68,7 +72,9 @@ export function CommandPalette() {
           focusSearch(content.current);
         }}
       >
-        <DialogHeader className={shortcutHelp ? "px-4 pt-4 pr-12" : "sr-only"}>
+        <DialogHeader
+          className={shortcutHelp ? "shrink-0 px-3 pt-3 pr-12" : "sr-only"}
+        >
           <DialogTitle>
             {t(shortcutHelp ? "commands.shortcuts" : "commands.title")}
           </DialogTitle>

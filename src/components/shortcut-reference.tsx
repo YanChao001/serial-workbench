@@ -167,7 +167,7 @@ export default function ShortcutReference({
 
   return (
     <>
-      <div className="border-b p-4">
+      <div className="shrink-0 border-b px-3 py-2">
         <Input
           ref={searchRef}
           type="search"
@@ -258,14 +258,14 @@ export default function ShortcutReference({
           }
         />
       )}
-      <div className="h-[min(50vh,20rem)] overflow-y-auto p-2">
+      <div className="min-h-14 max-h-[min(50dvh,20rem)] overflow-y-auto p-1">
         <p
           aria-live="polite"
           aria-atomic="true"
           className={
             matches.length
               ? "sr-only"
-              : "px-4 py-8 text-center text-muted-foreground"
+              : "px-3 py-4 text-center text-muted-foreground"
           }
         >
           {!matches.length
@@ -284,22 +284,27 @@ export default function ShortcutReference({
             {matches.map(({ id, key, label, note, editable }) => (
               <li
                 key={editable ? id : `${id}-${key}`}
-                className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 rounded-md px-2 py-2"
+                data-selected={editing === id}
+                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 rounded-md px-2 py-1 data-[selected=true]:bg-(--surface-state-selected) data-[selected=true]:text-(--surface-selected-foreground)"
               >
-                <span className="min-w-0 flex-1 basis-40">
-                  <span className="block">{label}</span>
-                  {note && (
-                    <span className="block text-xs text-muted-foreground">
-                      {note}
-                    </span>
-                  )}
-                </span>
-                <span className="flex max-w-full min-w-0 items-center gap-2">
+                <span className="wrap-anywhere">{label}</span>
+                <span className="flex max-w-[min(64vw,16rem)] items-center gap-2">
                   <kbd
                     id={editable ? "shortcut-key-" + id : undefined}
-                    className="font-mono text-xs break-words text-muted-foreground"
+                    className="min-w-0 font-mono text-xs wrap-anywhere whitespace-normal text-muted-foreground"
                   >
-                    {key}
+                    <span className="min-w-0">
+                      {key.split("+").map((part, index) => (
+                        <span key={index}>
+                          {index > 0 && (
+                            <>
+                              +<wbr />
+                            </>
+                          )}
+                          {part}
+                        </span>
+                      ))}
+                    </span>
                   </kbd>
                   {editable && (
                     <Button
@@ -309,7 +314,17 @@ export default function ShortcutReference({
                       disabled={globalSend?.pending}
                       aria-label={t("commands.shortcutChange", { name: label })}
                       aria-describedby={"shortcut-key-" + id}
+                      aria-expanded={editing === id}
+                      aria-controls={
+                        editing === id ? "shortcut-editor" : undefined
+                      }
                       onClick={(event) => {
+                        if (editing === id) {
+                          event.currentTarget.ownerDocument
+                            .getElementById("shortcut-capture")
+                            ?.focus();
+                          return;
+                        }
                         trigger.current = event.currentTarget;
                         setEditing(id);
                       }}
@@ -318,6 +333,11 @@ export default function ShortcutReference({
                     </Button>
                   )}
                 </span>
+                {note && (
+                  <span className="col-span-2 text-xs wrap-anywhere text-muted-foreground">
+                    {note}
+                  </span>
+                )}
               </li>
             ))}
           </ul>
@@ -415,7 +435,10 @@ function ShortcutEditor({
     }
   }
   return (
-    <div className="grid gap-2 border-b px-4 py-3">
+    <div
+      id="shortcut-editor"
+      className="grid shrink-0 gap-1.5 border-b px-3 py-2"
+    >
       <label htmlFor="shortcut-capture">
         {t("commands.shortcutChange", { name: label })}
       </label>

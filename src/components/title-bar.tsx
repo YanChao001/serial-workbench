@@ -51,11 +51,8 @@ import { useI18n } from "@/providers/i18n";
 import { isMacOS } from "@/lib/platform";
 import { useSettings } from "@/providers/settings";
 import { useCommands } from "@/providers/commands";
-import {
-  ariaShortcut,
-  formatShortcut,
-  isInitialShortcutPress,
-} from "@/commands/shortcuts";
+import { ariaShortcut, formatShortcut } from "@/commands/shortcuts";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { commandAvailable } from "@/commands/types";
 import { isTauri, isWindowMaximized, onWindowResized } from "@/lib/tauri";
 import { cn } from "@/lib/utils";
@@ -207,18 +204,7 @@ export function TitleBar() {
     <div
       ref={bar}
       data-tauri-drag-region
-      onKeyDownCapture={(event) => {
-        // 长按打开菜单时，重复事件会落到首项。组字和重复按键均不触发新操作。
-        if (
-          (event.key === "Enter" || event.key === " ") &&
-          !isInitialShortcutPress(event.nativeEvent) &&
-          event.target instanceof Element &&
-          event.target.closest('button,[role^="menuitem"],[role="option"]')
-        ) {
-          event.preventDefault();
-          event.stopPropagation();
-        }
-      }}
+      onKeyDownCapture={guardControlActivation}
       data-compact={compact ? "" : undefined}
       className="app-title-bar flex shrink-0 select-none items-stretch"
       onMouseDownCapture={(event) => {
