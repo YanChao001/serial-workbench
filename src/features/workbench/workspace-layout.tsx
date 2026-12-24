@@ -100,6 +100,7 @@ import type { Rfc2217SerialConfiguration } from "./rfc2217-connection-parameters
 import { builtinRfc2217ProviderId } from "../../../packages/plugin-sdk/examples/reference-rfc2217/builtin-endpoint";
 import { builtinTcpProviderId } from "../../../packages/plugin-sdk/examples/reference-transport/tcp-endpoint";
 import {
+  connectionDeviceNames,
   transportFormFor,
   virtualEndpoint,
   connectedTcpAddress,
@@ -490,6 +491,7 @@ export type WorkbenchToolContext = {
 };
 type WorkbenchActionFailure = Omit<WorkbenchFailure, "message"> & {
   failedDevice?: DeviceDescriptor;
+  targetLabel?: string;
   rfc2217?: Rfc2217OpenDiagnostic;
 };
 
@@ -2198,6 +2200,10 @@ export function WorkspaceLayout({
       failedDevice,
       deviceId: failedDevice?.deviceId,
       context: failedDevice?.systemName,
+      // 沿用请求发起时的目录与同名标识，避免晚回执指向新选择。
+      targetLabel: failedDevice
+        ? connectionDeviceNames(state.devices, t).label(failedDevice)
+        : undefined,
     };
   }
   async function open(
@@ -3988,7 +3994,16 @@ export function WorkspaceLayout({
             : undefined
         }
       >
-        {failure && <p role="alert">{failure.message}</p>}
+        {failure && (
+          <p role="alert">
+            {failure.targetLabel && (
+              <bdi className="block font-medium wrap-anywhere">
+                {failure.targetLabel}
+              </bdi>
+            )}
+            <span>{failure.message}</span>
+          </p>
+        )}
       </WorkbenchNotice>
 
       <div

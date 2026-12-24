@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 import { expect, test } from "@playwright/test";
-import { seedWorkbenchFixture } from "./workbench.fixture";
+import { fixtureDevice, seedWorkbenchFixture } from "./workbench.fixture";
 import { zhCN } from "../../src/i18n/zh-CN";
 import { en } from "../../src/i18n/en";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
@@ -337,6 +337,113 @@ for (const sample of [
       /EXPLICIT_FIXTURE_SECRET|C:\/private\/fixture-user/,
     );
   });
+
+for (const scenario of [
+  "retry",
+  "switch before failure",
+  "switch before success",
+] as const) {
+  const switchTarget = scenario !== "retry";
+  const fails = scenario !== "switch before success";
+  test(`delayed open keeps the original target (${scenario})`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({
+      width: switchTarget ? 520 : 1280,
+      height: 720,
+    });
+    await seedWorkbenchFixture(page, {
+      language: "en",
+      theme: switchTarget ? "dark" : "light",
+      sidebarCollapsed: switchTarget,
+      secondDevice: { ...fixtureDevice, deviceId: "peer" },
+      connectFailure: fails
+        ? {
+            code: "ACCESS_DENIED",
+            message: "PRIVATE_OPEN_DETAIL",
+            retryable: false,
+          }
+        : undefined,
+    });
+    await page.goto("./#/");
+    const chooser = page.locator(".workbench-device-select");
+    const original = page.getByRole("button", {
+      name: "Open Virtual serial · device",
+      exact: true,
+    });
+    await expect(original).toBeEnabled();
+    const release = await page.evaluateHandle(() => {
+      let finish!: () => void;
+      window.workbenchFixture.connectGate = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      return finish;
+    });
+    const calls = () =>
+      page.evaluate(() => window.workbenchFixture.connectCalls);
+    await original.focus();
+    await page.keyboard.down("Enter");
+    await expect.poll(calls).toEqual(["device"]);
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    await expect(chooser).toHaveAttribute("aria-expanded", "false");
+    await expect(chooser).toBeFocused();
+    const inspect = page.getByRole("button", {
+      name: en["workbench.diagnostics.openFailure"],
+    });
+    const draft = page.getByRole("textbox", {
+      name: en["workbench.draft"],
+      exact: true,
+    });
+    if (switchTarget) {
+      await chooser.click();
+      await page.getByRole("option").filter({ hasText: "peer" }).click();
+      await expect(
+        page.getByRole("button", { name: "Open Virtual serial · peer" }),
+      ).toBeDisabled();
+      await draft.fill("KEEP");
+    }
+    await release.evaluate((finish) => finish());
+    await release.dispose();
+    const error = page.locator("[data-sonner-toast]").getByRole("alert");
+    if (fails) {
+      await expect(error).toBeVisible();
+      await page.screenshot({
+        path: info.outputPath(
+          "open-" + (switchTarget ? "switch" : "retry") + ".png",
+        ),
+      });
+      await expect(error).toContainText("Virtual serial · device");
+      await expect(error).toContainText(en["nativeError.accessDenied"]);
+      await expect(error).not.toContainText("PRIVATE_OPEN_DETAIL");
+    }
+    expect(await calls()).toEqual(["device"]);
+    if (switchTarget) {
+      await expect(
+        page.getByRole("button", { name: "Open Virtual serial · peer" }),
+      ).toBeEnabled();
+      await expect(inspect).toHaveCount(0);
+      if (!fails) await expect(error).toHaveCount(0);
+      await expect(draft).toBeFocused();
+      await expect(draft).toHaveValue("KEEP");
+    } else {
+      await expect(inspect).toBeEnabled();
+      await expect(chooser).toBeFocused();
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Tab");
+      await expect(original).toBeFocused();
+      await page.evaluate(() => window.workbenchFixture.clearConnectFailure());
+      await page.keyboard.press("Enter");
+      await expect(
+        page.getByRole("button", { name: "Close session", exact: true }),
+      ).toBeEnabled();
+      expect(await calls()).toEqual(["device", "device"]);
+    }
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
 
 test("connection diagnostics navigates to and focuses the recovery section", async ({
   page,
