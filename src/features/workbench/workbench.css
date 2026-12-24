@@ -263,6 +263,11 @@
   border-color: var(--foreground);
   border-style: dashed;
 }
+.workbench-tab-status[data-session-state="restricted"] {
+  background: var(--destructive);
+  border-color: var(--background);
+  border-radius: 1px;
+}
 .workbench-tab-status:only-child {
   position: static;
 }

@@ -1271,6 +1271,10 @@ export const zhCN = {
   "workbench.sendLimit":
     "单次最多发送 {limit}（包括行尾）。较大内容请使用“发送文件”。",
   "workbench.sendNotAllowed": "当前会话或数据没有发送权限",
+  "workbench.accessLost": "访问权限已收回",
+  "workbench.writeRestricted": "发送受限",
+  "workbench.streamDenied": "已失去读取权限，当前视图的接收内容已清空。",
+  "workbench.streamPermissionHelp": "请核对会话权限后再连接。",
   "workbench.streamUnavailable": "实时数据已停止，已接收内容仍保留。",
   "workbench.errorDetails": "错误详情",
   "workbench.bytes": "字节",

@@ -240,6 +240,81 @@ it("skips unchanged permission renders but immediately applies denial and invali
   expect(access.bytes()).toEqual(new Uint8Array([66]));
   act(() => publish[1]!(false));
   expect(button).toBeDisabled();
+  fireEvent.input(screen.getByRole("textbox", { name: labels.draft }), {
+    target: { value: "C" },
+  });
+  expect(button).toBeDisabled();
+  act(() => vi.advanceTimersByTime(150));
+  act(() => publish[1]!(true));
+  expect(button).toBeDisabled();
+  act(() => publish[2]!(true));
+  expect(button).toBeEnabled();
+});
+
+it("skips read-only checks and separates denied grants by target and epoch", () => {
+  vi.useFakeTimers();
+  const drafts = createDraftStore({ first: "PRIVATE" });
+  const access = createSendAccess();
+  const send = vi.fn();
+  const observe = vi.fn();
+  let deny = false;
+  function panel(hostId: string, epoch: string, readOnly = false) {
+    const current = { ...session(), sessionEpoch: epoch, readOnly };
+    return (
+      <CheckedSendPanel
+        access={access}
+        drafts={drafts}
+        draftKey="first"
+        session={current}
+        target={{
+          hostId,
+          kind: "session",
+          id: current.sessionId,
+          sessionId: current.sessionId,
+          sessionEpoch: current.sessionEpoch,
+        }}
+        allowShortcut
+        writeWaitMode="automatic"
+        permissionAllowed
+        labels={labels}
+        onSend={send}
+        watchActions={(inputs, listener) => {
+          observe(inputs);
+          if (deny)
+            listener(
+              inputs.map((input) => ({
+                input,
+                result: {
+                  actionId: input.actionId,
+                  target: input.target,
+                  allowed: false,
+                },
+                error: null,
+              })),
+            );
+          return () => {};
+        }}
+      />
+    );
+  }
+  const view = render(panel("a", "1", true));
+  act(() => vi.advanceTimersByTime(300));
+  expect(observe).not.toHaveBeenCalled();
+  for (const [host, epoch] of [
+    ["a", "1"],
+    ["b", "1"],
+    ["b", "2"],
+  ] as const) {
+    deny = false;
+    view.rerender(panel(host, epoch));
+    expect(access.denied()).toBe(false);
+    deny = true;
+    view.rerender(panel(host, epoch));
+    expect(access.denied()).toBe(true);
+    view.rerender(panel(host, epoch, true));
+    expect(screen.getByRole("button", { name: labels.send })).toBeDisabled();
+  }
+  expect(send).not.toHaveBeenCalled();
 });
 
 it("encodes ASCII permission previews after the quiet interval and sends current edits immediately", async () => {

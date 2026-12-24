@@ -530,6 +530,9 @@ export function StreamView({
       terminalSettings?.receiveMode ??
       initialMode);
   const readDenied = nativeErrorCode(error) === "PERMISSION_DENIED";
+  const streamError = readDenied
+    ? labels.streamDenied
+    : labels.streamUnavailable;
   const showHexTools =
     !readDenied && !showAnsi && !showMapped && mode !== "text";
   const hexFont = useTerminalHexFont(
@@ -3259,19 +3262,19 @@ export function StreamView({
         </div>
       </div>
       <WorkbenchNotice
-        noticeKey={`stream:${error?.message ?? ""}:${labels.streamUnavailable}`}
+        noticeKey={`stream:${error?.message ?? ""}:${streamError}`}
         log={{
           module: "display",
           level: "error",
-          message: labels.streamUnavailable,
+          message: streamError,
           code: nativeErrorCode(error),
         }}
       >
         {error && (
           <div className="workbench-stream-error" role="alert">
-            <p>{labels.streamUnavailable}</p>
+            <p>{streamError}</p>
             <p>
-              {labels.disconnectHelp}{" "}
+              {readDenied ? labels.streamPermissionHelp : labels.disconnectHelp}{" "}
               <NotificationDetails label={labels.errorDetails}>
                 {error.message}
               </NotificationDetails>

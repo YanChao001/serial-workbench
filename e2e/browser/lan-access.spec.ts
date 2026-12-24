@@ -20,7 +20,7 @@ import {
   publishSessionChange,
   seedWorkbenchFixture,
 } from "./workbench.fixture";
-import { workbenchStreamItems } from "./workbench-stream.fixture";
+import { rxSource, workbenchStreamItems } from "./workbench-stream.fixture";
 
 test("LAN session permissions track effective access and lease by epoch", async ({
   page,
@@ -1617,6 +1617,198 @@ function sharedConnection(
   }
   return { connect, lanDialog };
 }
+
+async function sharedEditor(
+  page: Page,
+  readOnly = false,
+  language: "zh" | "en" = "en",
+) {
+  const text = language === "zh" ? zhCN : en;
+  const owner = { hostId: "paired-owner", address: "192.168.1.8:8022" };
+  await page.setViewportSize({ width: readOnly ? 640 : 1024, height: 680 });
+  await seedWorkbenchFixture(page, {
+    lanOwner: owner,
+    readOnly,
+    language,
+    manualSendReceipts: true,
+    theme: readOnly ? "light" : "dark",
+    sidebarCollapsed: true,
+  });
+  await page.goto("./#/");
+  await sharedConnection(page, language, owner).connect();
+  await page
+    .getByRole("button", {
+      name: text["workbench.open"] + " Shared UART",
+      exact: true,
+    })
+    .click();
+  await expect(
+    page.getByRole("tab", { name: "Shared UART", exact: true }),
+  ).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+    )
+    .toBe(1);
+  const event = {
+    ...rxSource(),
+    hostId: owner.hostId,
+    sessionId: "shared-session",
+  };
+  expect(
+    await page.evaluate(
+      (item: unknown) => window.workbenchFixture.emitRaw([item]),
+      { kind: "source", event },
+    ),
+  ).toBe(1);
+  const log = page.getByRole("log", {
+    name: text["workbench.terminal"],
+    exact: true,
+  });
+  await expect(log).toContainText("OK");
+  const draft = page.getByRole("textbox", {
+    name: text["workbench.draft"],
+    exact: true,
+  });
+  const send = page.getByRole("button", {
+    name: text["workbench.send"],
+    exact: true,
+  });
+  const file = page.getByRole("button", {
+    name: text["workbench.sendFile"],
+    exact: true,
+  });
+  const checks = () =>
+    page.evaluate(() => window.workbenchFixture.sharedTxChecks);
+  const writes = () =>
+    page.evaluate(
+      () =>
+        window.workbenchFixture.invocations.filter(
+          (call) => call.actionId === "session.tx",
+        ).length,
+    );
+  await draft.fill("PRIVATE");
+  if (!readOnly) {
+    await expect.poll(checks).toBeGreaterThan(0);
+    await expect(send).toBeEnabled();
+  }
+  return { draft, send, file, log, checks, writes };
+}
+
+test("LAN shared editor keeps read-only drafts local", async ({
+  page,
+}, info) => {
+  const { draft, send, file, log, checks, writes } = await sharedEditor(
+    page,
+    true,
+  );
+  await expect(send).toBeDisabled();
+  await expect(file).toBeDisabled();
+  await expect(draft).toHaveAccessibleDescription(en["workbench.readOnly"]);
+  await draft.press("ControlOrMeta+Enter");
+  await page.screenshot({ path: info.outputPath("lan-readonly.png") });
+  await expect(log).toContainText("OK");
+  await expect(draft).toHaveValue("PRIVATE");
+  expect(await writes()).toBe(0);
+  expect(await checks()).toBe(0);
+});
+
+test("LAN shared editor keeps a refused write blocked through edits", async ({
+  page,
+}, info) => {
+  const { draft, send, log, checks, writes } = await sharedEditor(page);
+  await page.evaluate(() => {
+    window.workbenchFixture.sharedWriteAllowed = false;
+  });
+  await expect(send).toBeDisabled();
+  await expect(send).toHaveAccessibleDescription(
+    en["workbench.sendNotAllowed"],
+  );
+  const prior = await checks();
+  const gate = await page.evaluateHandle(() => {
+    let release!: () => void;
+    window.workbenchFixture.sharedWriteGate = new Promise<void>((r) => {
+      release = r;
+    });
+    return release;
+  });
+  await draft.fill("CHANGED");
+  await draft.press("ControlOrMeta+Enter");
+  await expect.poll(checks).toBeGreaterThan(prior);
+  await page.screenshot({ path: info.outputPath("lan-write-recheck.png") });
+  expect(await writes()).toBe(0);
+  await expect(send).toBeDisabled();
+  await expect(draft).toHaveAccessibleDescription(
+    en["workbench.writeRestricted"],
+  );
+  await expect(log).toContainText("OK");
+  await page.evaluate(() => {
+    window.workbenchFixture.sharedWriteAllowed = true;
+  });
+  await gate.evaluate((release) => release());
+  await gate.dispose();
+  await expect(send).toBeEnabled();
+  await expect(draft).toHaveValue("CHANGED");
+  await expect(draft).not.toHaveAccessibleDescription(
+    en["workbench.writeRestricted"],
+  );
+  expect(await writes()).toBe(0);
+  await draft.press("ControlOrMeta+Enter");
+  await expect.poll(writes).toBe(1);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual([
+    Buffer.from("CHANGED").toString("base64"),
+  ]);
+});
+
+for (const language of ["zh", "en"] as const)
+  test(`LAN shared editor retires receive content and stops writing on read revocation (${language})`, async ({
+    page,
+  }, info) => {
+    const text = language === "zh" ? zhCN : en;
+    const { draft, send, file, log, checks, writes } = await sharedEditor(
+      page,
+      false,
+      language,
+    );
+    expect(
+      await page.evaluate(() => {
+        const fixture = window.workbenchFixture;
+        fixture.deniedRawSessions.push("shared-session");
+        return fixture.endRaw(
+          {
+            code: "PERMISSION_DENIED",
+            message: "Access changed",
+            retryable: false,
+          },
+          "shared-session",
+        );
+      }),
+    ).toBe(1);
+    await expect(log).not.toContainText("OK");
+    const prior = await checks();
+    await draft.fill("OFFLINE");
+    await draft.press("ControlOrMeta+Enter");
+    const tab = page.getByRole("tab", { name: "Shared UART", exact: true });
+    await expect(tab).toHaveAccessibleDescription(text["workbench.accessLost"]);
+    await expect(tab.locator("[data-session-state=restricted]")).toBeVisible();
+    await page.screenshot({
+      path: info.outputPath("lan-read-revoked-" + language + ".png"),
+    });
+    await expect(send).toBeDisabled();
+    await expect(file).toBeDisabled();
+    await expect(draft).toHaveAccessibleDescription(
+      text["workbench.accessLost"],
+    );
+    const notice = page
+      .locator("[data-sonner-toast]")
+      .getByRole("alert")
+      .filter({ hasText: text["workbench.streamDenied"] });
+    await expect(notice).toContainText(text["workbench.streamPermissionHelp"]);
+    await expect(notice).not.toContainText(text["workbench.streamUnavailable"]);
+    await expect(draft).toHaveValue("OFFLINE");
+    expect(await writes()).toBe(0);
+    expect(await checks()).toBe(prior);
+  });
 
 for (const language of ["zh", "en"] as const) {
   test(`LAN retry identifies its target and never sends the draft (${language})`, async ({

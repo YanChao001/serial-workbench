@@ -1386,6 +1386,12 @@ export const en = {
     "Send up to {limit} at once, including the line ending. Use Send file for larger content.",
   "workbench.sendNotAllowed":
     "Sending is not permitted for this session or byte sequence",
+  "workbench.accessLost": "Access revoked",
+  "workbench.writeRestricted": "Sending restricted",
+  "workbench.streamDenied":
+    "Read access lost. Received data has been cleared from this view.",
+  "workbench.streamPermissionHelp":
+    "Check the session permissions before reconnecting.",
   "workbench.streamUnavailable": "Live data stopped. Existing bytes are kept.",
   "workbench.errorDetails": "Error details",
   "workbench.bytes": "bytes",
