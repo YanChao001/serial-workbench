@@ -3,7 +3,7 @@ import {
   type Operation,
   type Target,
 } from "@serial-workbench/contracts";
-import { parseHex } from "@serial-workbench/host-client";
+import { parseAutomationHex } from "./automation-hex";
 import { matchesSessionOperation } from "@/lib/host-target";
 import { bytesToBase64 } from "@/lib/base64";
 import { readVerifiedFile } from "@/lib/host-reader";
@@ -59,28 +59,29 @@ function integer(value: string, min: number, max: number) {
     return number;
 }
 
-function hex(value: string) {
-  // Bound the input before parsing separators and hexadecimal digits.
-  if (value.length > repeatSendFrameBytes * 4) return;
-  try {
-    const bytes = parseHex(value);
-    if (bytes.length <= repeatSendFrameBytes) return bytes;
-  } catch {
-    return undefined;
-  }
-}
-
 export function prepareRepeatSend(
   draft: RepeatSendDraft,
   startEventSeq: string,
 ) {
-  const send = hex(draft.send);
-  const startOn = hex(draft.startOn);
-  const stopOn = hex(draft.stopOn);
-  const expect = hex(draft.expect);
+  const sendFrame = parseAutomationHex(draft.send);
+  const startFrame = parseAutomationHex(draft.startOn, true);
+  const stopFrame = parseAutomationHex(draft.stopOn, true);
+  const replyFrame = parseAutomationHex(draft.expect, true);
+  const { bytes: send } = sendFrame;
+  const { bytes: startOn } = startFrame;
+  const { bytes: stopOn } = stopFrame;
+  const { bytes: expect } = replyFrame;
+  if (!send || !startOn || !stopOn || !expect)
+    return {
+      problem: "hex" as const,
+      errors: {
+        send: sendFrame.error,
+        startOn: startFrame.error,
+        stopOn: stopFrame.error,
+        expect: replyFrame.error,
+      },
+    };
   const period = integer(draft.periodMs, ...repeatSendLimits.periodMs);
-  if (!send?.length || !startOn || !stopOn || !expect)
-    return { problem: "hex" as const };
   const count = integer(draft.count, ...repeatSendLimits.count);
   const jitter =
     period === undefined

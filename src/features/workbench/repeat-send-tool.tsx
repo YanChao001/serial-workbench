@@ -9,6 +9,7 @@ import { ScheduleDestination } from "./schedule-destination";
 import { guardActionEnter } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { AutomationHexInput } from "./automation-hex-input";
 import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
 import {
   useScheduleAdmission,
@@ -84,33 +85,6 @@ function RepeatNumber({
         min={min}
         max={max}
         step={1}
-        value={value}
-        disabled={disabled}
-        onChange={(event) => onChange(event.currentTarget.value)}
-      />
-    </label>
-  );
-}
-
-function RepeatHex({
-  label,
-  value,
-  onChange,
-  disabled,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  disabled: boolean;
-}) {
-  return (
-    <label className="grid gap-1 text-sm">
-      {label}
-      <Input
-        className="font-mono"
-        spellCheck={false}
-        autoComplete="off"
-        maxLength={repeatSendFrameBytes * 4}
         value={value}
         disabled={disabled}
         onChange={(event) => onChange(event.currentTarget.value)}
@@ -391,8 +365,9 @@ export function RepeatSendTool({
           {t("repeatSend.unavailable")}
         </p>
       )}
-      <RepeatHex
+      <AutomationHexInput
         label={t("repeatSend.sendHex")}
+        error={prepared.errors?.send}
         value={draft.send}
         disabled={busy}
         onChange={(value) => set("send", value)}
@@ -416,9 +391,16 @@ export function RepeatSendTool({
         {ms("periodMs", "repeatSend.period", repeatSendLimits.periodMs)}
         {ms("count", "repeatSend.count", repeatSendLimits.count)}
       </div>
-      <details>
+      <details className="group">
         <summary className="cursor-pointer text-sm font-medium">
           {t("repeatSend.conditions")}
+          {(prepared.errors?.startOn ||
+            prepared.errors?.stopOn ||
+            prepared.errors?.expect) && (
+            <span className="ml-2 text-destructive group-open:hidden">
+              {t("repeatSend.checkConditions")}
+            </span>
+          )}
         </summary>
         <div className="mt-2 grid gap-3">
           <div className="workbench-form-grid workbench-form-grid-pair">
@@ -429,8 +411,9 @@ export function RepeatSendTool({
             )}
             {ms("jitterMs", "repeatSend.jitter", [0, jitterLimit])}
           </div>
-          <RepeatHex
+          <AutomationHexInput
             label={t("repeatSend.startHex")}
+            error={prepared.errors?.startOn}
             value={draft.startOn}
             disabled={busy}
             onChange={(value) => set("startOn", value)}
@@ -441,14 +424,16 @@ export function RepeatSendTool({
               "repeatSend.startTimeout",
               repeatSendLimits.startTimeoutMs,
             )}
-          <RepeatHex
+          <AutomationHexInput
             label={t("repeatSend.stopHex")}
+            error={prepared.errors?.stopOn}
             value={draft.stopOn}
             disabled={busy}
             onChange={(value) => set("stopOn", value)}
           />
-          <RepeatHex
+          <AutomationHexInput
             label={t("repeatSend.expectHex")}
+            error={prepared.errors?.expect}
             value={draft.expect}
             disabled={busy}
             onChange={(value) => set("expect", value)}
@@ -469,13 +454,9 @@ export function RepeatSendTool({
           <code className="break-all">{formatHex(prepared.send)}</code>
         </div>
       )}
-      {prepared.problem && draft.send && (
+      {prepared.problem === "timing" && (
         <p className="text-sm text-destructive">
-          {t(
-            prepared.problem === "hex"
-              ? "repeatSend.invalidHex"
-              : "repeatSend.invalidTiming",
-          )}
+          {t("repeatSend.invalidTiming")}
         </p>
       )}
       <div

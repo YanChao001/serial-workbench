@@ -3710,8 +3710,10 @@ export const en = {
   "repeatSend.expectHex": "Expected reply after each send (HEX)",
   "repeatSend.replyTimeout": "Reply timeout after write (ms)",
   "repeatSend.preview": "{count} bytes per round",
-  "repeatSend.invalidHex":
-    "Enter complete HEX bytes. Each field supports up to 256 bytes.",
+  "repeatSend.invalidHex": "Enter complete HEX byte pairs, e.g. 41 42.",
+  "repeatSend.hexCharacters": "Use at most {max} characters, including spaces.",
+  "repeatSend.hexBytes": "Use at most {max} bytes.",
+  "repeatSend.checkConditions": "Check the HEX conditions",
   "repeatSend.invalidTiming":
     "Check the round count, delays and timeouts. Jitter must be below half the period.",
   "repeatSend.changed":

@@ -1,3 +1,4 @@
+import { rejectLongHex } from "./automation-hex";
 import { repeatEnterAfterTab } from "./keyboard";
 import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { expect, test, type Page } from "@playwright/test";
@@ -1522,6 +1523,8 @@ test("an unbound send can preview retries before its actual bytes are validated"
     );
   expect(await calls()).toHaveLength(0);
 
+  await rejectLongHex(dialog.getByLabel("payload", { exact: true }), run);
+  expect(await calls()).toHaveLength(0);
   await dialog.getByLabel("payload", { exact: true }).fill("FF");
   await expect(run).toBeEnabled();
   await expect(

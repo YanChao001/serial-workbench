@@ -1,3 +1,4 @@
+import { rejectLongHex } from "./automation-hex";
 import { repeatEnterAfterTab } from "./keyboard";
 import { expect, test, type Page } from "@playwright/test";
 import {
@@ -397,4 +398,53 @@ test("scheduled send retains unsent frames and timing until explicit discard", a
       builtinRepeatSendAction,
     ),
   ).toBe(0);
+});
+
+test("long HEX in any scheduled send frame cannot dispatch a valid prefix", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, {
+    automation: { action: builtinAction, state: "ready" },
+  });
+  await openVirtualSerial(page);
+  const dialog = await openSchedule(page);
+  const start = dialog.getByRole("button", { name: "Start scheduled send" });
+  await dialog
+    .getByText("Delay, jitter and receive conditions", { exact: true })
+    .click();
+  for (const name of [
+    "Bytes to send (HEX)",
+    "Start after receiving (HEX)",
+    "Stop after receiving (HEX)",
+    "Expected reply after each send (HEX)",
+  ]) {
+    await rejectLongHex(dialog.getByRole("textbox", { name }), start);
+  }
+  const condition = dialog.getByRole("textbox", {
+    name: "Stop after receiving (HEX)",
+  });
+  await condition.fill("4");
+  await dialog.getByText(/^Delay, jitter and receive conditions/).click();
+  await expect(dialog.getByText("Check the HEX conditions")).toBeVisible();
+  await expect(start).toBeDisabled();
+  await dialog.screenshot({ path: info.outputPath("repeat-collapsed.png") });
+  await dialog.getByText("Check the HEX conditions").click();
+  await condition.fill("41 42");
+  const calls = () =>
+    page.evaluate(
+      (id) =>
+        window.workbenchFixture.invocations.filter(
+          (call) => call.actionId === id,
+        ),
+      builtinRepeatSendAction,
+    );
+  expect(await calls()).toHaveLength(0);
+  await start.click();
+  await expect.poll(calls).toHaveLength(1);
+  expect((await calls())[0]?.params).toMatchObject({
+    sendBase64: "QUI=",
+    startOnBase64: "QUI=",
+    stopOnBase64: "QUI=",
+    expectBase64: "QUI=",
+  });
 });

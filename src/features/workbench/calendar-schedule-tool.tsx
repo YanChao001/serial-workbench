@@ -17,6 +17,7 @@ import { isOperationActive } from "@/lib/operation-state";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Input } from "@/components/ui/input";
+import { AutomationHexInput } from "./automation-hex-input";
 import { isRecord } from "@/lib/settings-model";
 import { nativeErrorText } from "@/lib/native-error";
 import type {
@@ -415,17 +416,13 @@ export function CalendarScheduleTool({
             />
           </label>
         )}
-        <label className="grid min-w-0 content-start gap-1.5 text-sm">
-          {t("repeatSend.sendHex")}
-          <Input
-            className="min-w-0 font-mono"
-            value={draft.hex}
-            spellCheck={false}
-            autoComplete="off"
-            maxLength={repeatSendFrameBytes * 4}
-            onChange={(event) => update("hex", event.currentTarget.value)}
-          />
-        </label>
+        <AutomationHexInput
+          label={t("repeatSend.sendHex")}
+          value={draft.hex}
+          error={prepared.problem === "hex" ? prepared.error : undefined}
+          disabled={busy}
+          onChange={(value) => update("hex", value)}
+        />
         {reusableDraft ? (
           <Button
             type="button"
@@ -453,10 +450,6 @@ export function CalendarScheduleTool({
       ) : prepared.problem === "schedule" ? (
         <p className="text-sm text-muted-foreground">
           {t("calendar.invalidSchedule")}
-        </p>
-      ) : draft.hex ? (
-        <p className="text-sm text-muted-foreground">
-          {t("repeatSend.invalidHex")}
         </p>
       ) : null}
       {draft.mode === "cron" && (

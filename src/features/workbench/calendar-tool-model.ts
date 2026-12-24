@@ -3,7 +3,7 @@ import {
   type Operation,
   type Target,
 } from "@serial-workbench/contracts";
-import { parseHex } from "@serial-workbench/host-client";
+import { parseAutomationHex, type AutomationHexError } from "./automation-hex";
 import { matchesSessionOperation } from "@/lib/host-target";
 import { bytesToBase64 } from "@/lib/base64";
 import { readVerifiedFile } from "@/lib/host-reader";
@@ -22,7 +22,6 @@ import {
   compileCalendarSchedule,
   parseCalendarInstant,
 } from "../../../packages/plugin-sdk/examples/reference-automation/calendar-schedule";
-import { repeatSendFrameBytes } from "./repeat-send-model";
 
 export const calendarActionIds = [
   builtinCalendarTaskAction,
@@ -46,7 +45,8 @@ export type CalendarPreview = {
   slots: string[] | "beyondWindow";
 };
 type Preparation =
-  | { problem: "hex" | "schedule"; params?: never }
+  | { problem: "hex"; error: AutomationHexError; params?: never }
+  | { problem: "schedule"; params?: never }
   | {
       params: CalendarInput;
       size: number;
@@ -56,15 +56,8 @@ type Preparation =
     };
 
 export function prepareCalendar(draft: CalendarDraft): Preparation {
-  let bytes: Uint8Array;
-  try {
-    bytes = parseHex(draft.hex);
-  } catch {
-    return { problem: "hex" as const };
-  }
-  if (bytes.length === 0 || bytes.length > repeatSendFrameBytes)
-    return { problem: "hex" as const };
-
+  const { bytes, error } = parseAutomationHex(draft.hex);
+  if (!bytes) return { problem: "hex", error };
   const bytesBase64 = bytesToBase64(bytes);
   try {
     if (draft.mode === "once") {

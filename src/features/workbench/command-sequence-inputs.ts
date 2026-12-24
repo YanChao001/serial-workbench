@@ -1,8 +1,5 @@
 import { readSequenceDefinition } from "./sequence-definition";
-import {
-  commandSequenceFrameBytes,
-  CommandSequenceError,
-} from "../../../packages/plugin-sdk/examples/reference-automation/command-sequence-model";
+import { CommandSequenceError } from "../../../packages/plugin-sdk/examples/reference-automation/command-sequence-model";
 import {
   commandVariablePattern,
   expandCommandTemplate,
@@ -14,6 +11,7 @@ import {
   compileCredentialSequence,
   type CredentialSequenceStep,
 } from "../../../packages/plugin-sdk/examples/reference-automation/command-sequence-credential-model";
+import { automationHexCharacters as maxHexText } from "./automation-hex";
 
 const maxInputs = 32;
 
@@ -34,7 +32,7 @@ function previewFrame(
   if (!isRecord(expectation) || !Array.isArray(expectation.retry)) return "00";
   const retries: readonly unknown[] = expectation.retry;
   const retryBytes = new Set<number>();
-  const maxHexText = commandSequenceFrameBytes * 4;
+
   for (const retry of retries) {
     if (
       !isRecord(retry) ||
@@ -136,7 +134,7 @@ export function inspectSequenceDraft(definition: string): SequenceDraft {
       bind(values: ReadonlyMap<string, string>) {
         const bindings = names.map((name) => {
           const value = values.get(name);
-          if (!value?.trim()) return;
+          if (!value || value.length > maxHexText || !value.trim()) return;
           return [name, value] as const;
         });
         if (bindings.some((entry) => entry === undefined)) return;
