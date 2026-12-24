@@ -5494,6 +5494,7 @@ export const en = {
   "commandLibrary.commands": "Commands",
   "commandLibrary.addGroup": "New group",
   "commandLibrary.editGroup": "Edit group",
+  "commandLibrary.chooseGroup": "Select a group to view its commands.",
   "commandLibrary.noGroups": "No groups yet",
   "commandLibrary.addCommand": "New command",
   "commandLibrary.noCommands": "This group has no commands",

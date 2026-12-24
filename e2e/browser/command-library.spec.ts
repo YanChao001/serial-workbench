@@ -30,6 +30,7 @@ async function mockLibrary(
   page: Page,
   options: {
     holdFirstOpen?: boolean;
+    note?: string;
     fileLength?: string;
     holdBodyRead?: boolean;
     language?: "en" | "zh";
@@ -107,7 +108,7 @@ async function mockLibrary(
             id: "c" + index,
             groupId: "g1",
             name: "Command " + index,
-            note: "",
+            note: index === 0 ? (options.note ?? "") : "",
           },
           body:
             index === 0
@@ -525,6 +526,74 @@ async function letSaveFinish(page: Page, operations: number) {
   await page.evaluate(() =>
     window.dispatchEvent(new Event("allow-library-save")),
   );
+}
+
+for (const language of ["zh", "en"] as const) {
+  test(`command lists keep notes and actions aligned (${language})`, async ({
+    page,
+  }, info) => {
+    const wide = language === "zh";
+    await page.setViewportSize(
+      wide ? { width: 1400, height: 925 } : { width: 410, height: 640 },
+    );
+    const note = wide
+      ? "读取当前设备状态"
+      : "Read the current device status " + "A".repeat(110);
+    const { entry, dialog } = await mockLibrary(page, { language, note });
+    await entry.click();
+    const modem = dialog.getByRole("button", { name: "Modem", exact: true });
+    await expect(modem).toBeVisible();
+    await expect(
+      dialog.getByText(
+        wide ? "选择分组后查看命令。" : "Select a group to view its commands.",
+      ),
+    ).toBeVisible();
+    await page.screenshot({ path: info.outputPath("choose-group.png") });
+    await modem.click();
+    const commands = dialog.getByRole("region", { name: "Modem", exact: true });
+    const row = commands.getByRole("listitem").first();
+    const name = row.getByRole("button", { name: "Command 0", exact: true });
+    const move = row.getByRole("button", {
+      name: wide ? "移动 Command 0" : "Move Command 0",
+      exact: true,
+    });
+    await expect(row.getByText(note)).toBeVisible();
+    await expect(move).toBeVisible();
+    await page.screenshot({
+      path: info.outputPath("library-" + language + ".png"),
+    });
+    await expect(commands.getByRole("navigation")).toBeInViewport({ ratio: 1 });
+    await expect(
+      commands.getByRole("listitem").nth(wide ? 9 : 4),
+    ).toBeInViewport({ ratio: 1 });
+    const top = (element: Locator) =>
+      element.evaluate((el) => el.getBoundingClientRect().top);
+    if (wide)
+      expect(
+        Math.abs((await top(modem)) - (await top(name))),
+      ).toBeLessThanOrEqual(1);
+    expect(Math.abs((await top(name)) - (await top(move)))).toBeLessThanOrEqual(
+      1,
+    );
+    expect(await row.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+      true,
+    );
+    expect(
+      await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
+    await dialog
+      .getByRole("button", { name: "Controller", exact: true })
+      .click();
+    await expect(
+      dialog.getByText(wide ? "此分组暂无命令" : "This group has no commands"),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+    ).toBe(0);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
 }
 
 test("closing while the command panel loads keeps the draft and opens a fresh session", async ({
