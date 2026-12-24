@@ -324,6 +324,7 @@ export function SendDraftEditor({
 
   // 普通编辑只计换行；行数不变时复用整列行号。
   const lineCount = useMemo(() => {
+    if (source.length > CLIENT_DRAFT_MAX_BYTES) return 1;
     let count = 1;
     for (
       let i = source.indexOf("\n");
@@ -338,6 +339,7 @@ export function SendDraftEditor({
     [lineCount],
   );
   const painted = useMemo(() => {
+    if (source.length > CLIENT_DRAFT_MAX_BYTES) return undefined;
     const tokens = sendDraftTokens(source, grammar);
     if (!tokens.length) return undefined;
     let offset = 0;

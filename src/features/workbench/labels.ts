@@ -198,6 +198,7 @@ export type WorkbenchLabels = {
   | "draftCommentRange"
   | "mixedSendSyntax"
   | "mixedSendPreview"
+  | "mixedSendSourceLimit"
   | "mixedSendInvalidAt"
   | "mixedSendUseHex"
   | "mixedSendDraftChanged"

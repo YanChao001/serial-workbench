@@ -883,6 +883,8 @@ export const en = {
   "workbench.mixedSendSyntax":
     'Use pairs of hex digits, double-quoted text in the send encoding, and byte escapes. Text between /* and */ is skipped. Example: 41 42 "AB" \\r\\n.',
   "workbench.mixedSendPreview": "Body bytes before line ending and checksum",
+  "workbench.mixedSendSourceLimit":
+    "Mixed input limit is {max} UTF-16 code units. Select excess text",
   "workbench.mixedSendInvalidAt": "Invalid mixed input at character {position}",
   "workbench.mixedSendUseHex": "Use as HEX draft",
   "workbench.mixedSendDraftChanged":
@@ -5532,7 +5534,10 @@ export const en = {
   "commandLibrary.emptyVariable": "Set variable {name} to an empty value",
   "commandLibrary.emptyValue": "Use empty value",
   "commandLibrary.expandedLimit":
-    "The expanded command exceeds the send draft size limit.",
+    "Shorten the variables to fit the expanded command within {max} UTF-8 bytes.",
+  "commandLibrary.byteLimit": "Use at most {max} UTF-8 bytes.",
+  "commandLibrary.invalidName":
+    "Enter a nonblank name without control characters.",
   "commandLibrary.templateSyntax":
     "Use ${name} for a variable and $${name} for literal text.",
   "commandLibrary.activeEnding": "Command line ending {ending}",

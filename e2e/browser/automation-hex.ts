@@ -1,6 +1,6 @@
 import { expect, type Locator } from "@playwright/test";
 
-async function pasteLines(field: Locator, text: string) {
+export async function pasteLines(field: Locator, text: string) {
   await field.selectText();
   await field.evaluate((element, content) => {
     const clipboardData = new DataTransfer();

@@ -13,7 +13,7 @@ import { useToolAction } from "./transfer-capture-actions";
 import { useTransferFileDrop } from "./use-transfer-file-drop";
 import { useBrowserFileDrop } from "./use-browser-file-drop";
 
-export const COMMAND_BODY_MAX_BYTES = 65_536;
+import { COMMAND_BODY_MAX_BYTES } from "./command-library-validation";
 const FILE_MAX_BYTES = Math.floor((COMMAND_BODY_MAX_BYTES + 1) / 3);
 const PREVIEW_HEX_LENGTH = 3 * 12 - 1;
 

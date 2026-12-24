@@ -218,6 +218,7 @@ export const labels: WorkbenchLabels = {
     "Select whole tokens without a block comment closing marker.",
   mixedSendSyntax: "Mix hex bytes, quoted text, escapes, and block comments.",
   mixedSendPreview: "Body bytes before line ending and checksum",
+  mixedSendSourceLimit: "Use up to {max} UTF-16 code units.",
   mixedSendInvalidAt: "Invalid mixed input at character {position}",
   mixedSendUseHex: "Use as HEX draft",
   mixedSendDraftChanged: "The send draft changed.",

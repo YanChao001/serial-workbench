@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from "react";
+import { pasteHexLines } from "./single-line-hex";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/providers/i18n";
 import { repeatSendFrameBytes } from "../../../packages/plugin-sdk/examples/reference-automation/repeat-send-settings";
@@ -54,20 +55,7 @@ export function AutomationHexInput({
           value={value}
           disabled={disabled}
           onChange={(event) => onChange(event.currentTarget.value)}
-          onPaste={(event) => {
-            // Single-line inputs strip newlines, joining two incomplete bytes into a valid one.
-            const text = event.clipboardData.getData("text/plain");
-            if (!/[\r\n]/.test(text)) return;
-            event.preventDefault();
-            const input = event.currentTarget;
-            input.setRangeText(
-              text.replace(/\r\n?|\n/g, " "),
-              input.selectionStart ?? 0,
-              input.selectionEnd ?? 0,
-              "end",
-            );
-            onChange(input.value);
-          }}
+          onPaste={(event) => pasteHexLines(event, onChange)}
         />
         {children}
       </div>
