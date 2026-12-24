@@ -777,6 +777,62 @@ test("dragging a command reorders it or moves it to a group only after a receipt
   );
 });
 
+test("command filtering keeps page boundaries and restores move targets without writing", async ({
+  page,
+}, info) => {
+  const { entry, dialog } = await mockLibrary(page, { note: "Status check" });
+  await entry.click();
+  const filter = dialog.getByRole("searchbox", {
+    name: "Filter this page by name or note",
+  });
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  await expect(filter).toBeDisabled();
+  await button("Modem").click();
+  const reads = () =>
+    page.evaluate(
+      () =>
+        window.workbenchFixture.queryInputs.filter(
+          (item) => item.actionId === "workspace.commands.read",
+        ).length,
+    );
+  await expect(button("Command 31")).toBeVisible();
+  const initial = await reads();
+  await filter.fill(" STATUS ");
+  await expect(button("Command 1")).toHaveCount(0);
+  await filter.press("ArrowDown");
+  await expect(button("Command 0")).toBeFocused();
+  await button("Move Command 0").click();
+  await expect(button("Place before Command 1")).toBeVisible();
+  await expect(filter).toBeDisabled();
+  await button("Cancel").click();
+  await expect(button("Move Command 0")).toBeFocused();
+  await expect(filter).toHaveValue(" STATUS ");
+  await expect(button("Command 1")).toHaveCount(0);
+  await filter.press("Escape");
+  await expect(filter).toHaveValue("");
+  await expect(filter).toBeFocused();
+  await filter.fill("command 32");
+  await expect(
+    dialog.getByText("No matching commands on this page."),
+  ).toBeVisible();
+  await dialog.screenshot({ path: info.outputPath("filtered-page.png") });
+  expect(await reads()).toBe(initial);
+  await button("Next page").click();
+  await expect(button("Command 32")).toBeVisible();
+  await expect(filter).toHaveValue("command 32");
+  expect(await reads()).toBe(initial + 1);
+  await button("Controller").click();
+  await expect(filter).toHaveValue("");
+  await expect(dialog.getByText("This group has no commands")).toBeVisible();
+  expect(
+    await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+  ).toBe(0);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("command library reads one page at a time, moves across pages and waits for the save receipt", async ({
   page,
 }) => {

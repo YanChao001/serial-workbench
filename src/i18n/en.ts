@@ -5496,6 +5496,8 @@ export const en = {
   "commandLibrary.commands": "Commands",
   "commandLibrary.addGroup": "New group",
   "commandLibrary.editGroup": "Edit group",
+  "commandLibrary.filterPage": "Filter this page by name or note",
+  "commandLibrary.noMatch": "No matching commands on this page.",
   "commandLibrary.chooseGroup": "Select a group to view its commands.",
   "commandLibrary.noGroups": "No groups yet",
   "commandLibrary.addCommand": "New command",

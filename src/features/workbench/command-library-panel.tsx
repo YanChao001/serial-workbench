@@ -43,6 +43,7 @@ import type {
   CommandBodyFileAccess,
   CommandLibraryAccess,
 } from "@/providers/host-context";
+import { WorkbenchListFilter } from "./workbench-list-filter";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import { CommandBodyFile, COMMAND_BODY_MAX_BYTES } from "./command-body-file";
 import { CLIENT_DRAFT_MAX_BYTES } from "@/lib/client-settings";
@@ -197,6 +198,8 @@ export default function CommandLibraryPanel({
   const [completed, setCompleted] = useState<
     "saved" | "imported" | "exported"
   >();
+  const [query, setQuery] = useState("");
+  const firstResult = useRef<HTMLButtonElement>(null);
   const [picked, setPicked] = useState<CommandSummary>();
   const panel = useRef<HTMLDivElement>(null);
   const pendingFocus = useRef<
@@ -325,6 +328,7 @@ export default function CommandLibraryPanel({
     const page = groupPage(result, [undefined]);
     const selected = page.items.find(({ id }) => id === keepGroup?.id);
     setGroups(page);
+    setQuery("");
     setRevision(result.revision);
     setGroup(selected);
     setCommands(undefined);
@@ -366,6 +370,7 @@ export default function CommandLibraryPanel({
     void run(async (signal) => {
       const page = await fetchCommands(selected, revision, cursors, signal);
       signal.throwIfAborted();
+      if (selected.id !== group?.id) setQuery("");
       setGroup(selected);
       setCommands(page);
     });
@@ -566,6 +571,15 @@ export default function CommandLibraryPanel({
     discard,
   });
 
+  // 移动时显示全部落点。取消后恢复原筛选和焦点。
+  const filter = picked ? "" : query.trim().toLowerCase();
+  const visibleCommands = filter
+    ? commands?.items.filter(
+        ({ name, note }) =>
+          name.toLowerCase().includes(filter) ||
+          note.toLowerCase().includes(filter),
+      )
+    : commands?.items;
   const canBrowse = !editor && revision !== undefined;
   const readyToSave =
     editor &&
@@ -594,6 +608,16 @@ export default function CommandLibraryPanel({
       }}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden">
+        {!editor && (
+          <WorkbenchListFilter
+            className="min-w-0 flex-[1_1_13rem]"
+            label={t("commandLibrary.filterPage")}
+            query={picked ? "" : query}
+            onQueryChange={setQuery}
+            disabled={busy || !commands?.items.length || !!picked}
+            result={firstResult}
+          />
+        )}
         {busy && <span role="status">{t("common.loading")}</span>}
         {completed && (
           <span role="status">{t(`commandLibrary.${completed}`)}</span>
@@ -810,11 +834,17 @@ export default function CommandLibraryPanel({
               {!group && groups && groups.items.length > 0 && (
                 <p>{t("commandLibrary.chooseGroup")}</p>
               )}
-              {commands?.items.length === 0 && (
-                <p>{t("commandLibrary.noCommands")}</p>
+              {visibleCommands?.length === 0 && (
+                <p role="status">
+                  {t(
+                    filter
+                      ? "commandLibrary.noMatch"
+                      : "commandLibrary.noCommands",
+                  )}
+                </p>
               )}
               <ul>
-                {commands?.items.map((command) => (
+                {visibleCommands?.map((command, index) => (
                   <li
                     key={command.id}
                     className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-1"
@@ -842,6 +872,7 @@ export default function CommandLibraryPanel({
                       size="sm"
                       variant="ghost"
                       className="min-w-0 flex-1 justify-start"
+                      ref={index === 0 ? firstResult : undefined}
                       data-library-focus={`command:${command.id}`}
                       onClick={() => openCommand(command)}
                     >

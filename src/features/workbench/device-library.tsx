@@ -1,4 +1,4 @@
-import { isImeKey } from "@/commands/shortcuts";
+import { WorkbenchListFilter, plainNavigation } from "./workbench-list-filter";
 import { deviceNames } from "./device-names";
 import {
   useEffect,
@@ -18,7 +18,6 @@ import type {
 } from "@serial-workbench/contracts";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import { stateScopeKey } from "@/lib/host-scope";
-import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -37,7 +36,6 @@ import {
   workspaceViewNames,
 } from "./workspace-model";
 import { resolveRecentDevice } from "./connection-presets";
-import { dismissWorkbenchPopup } from "./workbench-dialog-exit";
 import {
   DeviceFacts,
   DeviceIdentity,
@@ -145,28 +143,8 @@ type ExpectedWorkspaceReceipt = {
   matches: (workspace: WorkspaceDocumentResult) => boolean;
 };
 
-function plainNavigation(event: React.KeyboardEvent) {
-  return (
-    !isImeKey(event.nativeEvent) &&
-    !event.altKey &&
-    !event.ctrlKey &&
-    !event.metaKey &&
-    !event.shiftKey
-  );
-}
-
 function deviceKey({ hostId, deviceId }: DeviceDescriptor) {
   return JSON.stringify([hostId, deviceId]);
-}
-
-// 对话框在捕获阶段先处理 Esc。组字和清空筛选时保留弹窗。
-function keepFilterOpen(input: HTMLInputElement | null) {
-  if (!input) return;
-  function dismiss(event: Event) {
-    event.preventDefault();
-  }
-  input.addEventListener(dismissWorkbenchPopup, dismiss);
-  return () => input.removeEventListener(dismissWorkbenchPopup, dismiss);
 }
 
 function filterDevices(devices: readonly DeviceDescriptor[], query: string) {
@@ -227,9 +205,6 @@ function LibraryContent({
   const [activeDevice, setActiveDevice] = useState<string>();
   const { source: sourceFor } = useMemo(() => deviceNames(devices), [devices]);
   const [query, setQuery] = useState("");
-  // 组字只更新输入框。设备插拔仍按已确认的条件更新列表和详情。
-  const [preedit, setPreedit] = useState<string>();
-  const composing = preedit !== undefined;
   const visibleDevices = useMemo(
     () => filterDevices(devices, query),
     [devices, query],
@@ -556,44 +531,12 @@ function LibraryContent({
                 : null;
           }}
         >
-          <Input
-            ref={composing || query ? keepFilterOpen : undefined}
-            type="search"
+          <WorkbenchListFilter
             className="col-span-full"
-            aria-label={labels.filterDevices}
-            placeholder={labels.filterDevices}
-            value={preedit ?? query}
-            onCompositionStart={() => setPreedit(query)}
-            onCompositionEnd={(event) => {
-              if (composing) setQuery(event.currentTarget.value);
-              setPreedit(undefined);
-            }}
-            onBlur={() => setPreedit(undefined)}
-            onChange={(event) => {
-              if (composing) setPreedit(event.target.value);
-              else setQuery(event.target.value);
-            }}
-            onKeyDown={(event) => {
-              if (composing) return;
-              if (
-                event.key === "ArrowDown" &&
-                plainNavigation(event) &&
-                selectedDevice
-              ) {
-                event.preventDefault();
-                currentButton.current?.focus();
-              }
-              if (
-                event.key === "Escape" &&
-                query &&
-                !event.repeat &&
-                !isImeKey(event.nativeEvent)
-              ) {
-                event.preventDefault();
-                event.stopPropagation();
-                setQuery("");
-              }
-            }}
+            label={labels.filterDevices}
+            query={query}
+            onQueryChange={setQuery}
+            result={currentButton}
           />
           <div
             role={visibleDevices.length ? "toolbar" : undefined}
