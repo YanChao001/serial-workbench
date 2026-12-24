@@ -198,6 +198,8 @@ export type WorkbenchFixture = {
   terminalActions?: string[];
   copiedLanInfo: string[];
   emitSharedActivity: (items: unknown[]) => number;
+  sharedFileGate?: Promise<void>;
+  sharedFileCalls: string[];
   sharedWriteAllowed: boolean;
   sharedTxChecks: number;
   sharedWriteGate?: Promise<void>;
@@ -1724,6 +1726,7 @@ export async function seedWorkbenchFixture(
         };
       },
       copiedLanInfo: [],
+      sharedFileCalls: [],
       sharedWriteAllowed: !openedSession.readOnly,
       sharedTxChecks: 0,
       sharedAttachmentCalls: 0,
@@ -2774,6 +2777,33 @@ export async function seedWorkbenchFixture(
               return appVersion;
             case "plugin:app|tauri_version":
               return "2.0.0";
+            case "choose_lan_transfer_source":
+              if (
+                !remoteAttachment ||
+                args.generation !== remoteAttachment.generation
+              )
+                throw new Error("Unknown shared connection");
+              fixture.sharedFileCalls.push("choose");
+              if (fixture.sharedFileGate) await fixture.sharedFileGate;
+              return { ticket: "17", name: "sample.bin", length: "4" };
+            case "read_lan_transfer_sample":
+              fixture.sharedFileCalls.push("sample");
+              return btoa(
+                "ABCD".slice(
+                  Number(args.offset),
+                  Number(args.offset) + Number(args.length),
+                ),
+              );
+            case "release_lan_transfer_source":
+              fixture.sharedFileCalls.push("release:" + String(args.ticket));
+              return null;
+            case "send_lan_transfer_source":
+              fixture.sharedFileCalls.push("send");
+              throw {
+                code: "PERMISSION_DENIED",
+                message: "Access changed",
+                retryable: false,
+              };
             case "host_attachment":
               if (remoteAttachment) {
                 fixture.sharedAttachmentCalls++;
@@ -3547,9 +3577,19 @@ export async function seedWorkbenchFixture(
                       query.target.id === sharedSession.sessionId &&
                       query.target.sessionEpoch === sharedSession.sessionEpoch
                     ) {
-                      fixture.sharedTxChecks++;
-                      if (fixture.sharedWriteGate)
-                        await fixture.sharedWriteGate;
+                      const params = query.params.params;
+                      const fileProbe =
+                        params &&
+                        typeof params === "object" &&
+                        "bytesBase64" in params &&
+                        params.bytesBase64 === "AA==" &&
+                        "writeWaitMs" in params &&
+                        params.writeWaitMs === "1000";
+                      if (!fileProbe) {
+                        fixture.sharedTxChecks++;
+                        if (fixture.sharedWriteGate)
+                          await fixture.sharedWriteGate;
+                      }
                       return {
                         ok: true,
                         result: {

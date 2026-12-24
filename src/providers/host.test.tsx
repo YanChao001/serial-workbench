@@ -3597,6 +3597,50 @@ it("discards an old target observer's late grant while a new target checks indep
   vi.useRealTimers();
 });
 
+it("checks the current LAN grant after selection and releases a denied file without uploading", async () => {
+  const connection = await createHostConnection(port());
+  const hostId = connection.attachment.hostId;
+  connection.lanRoute = { hostId, address: "127.0.0.1:33562" };
+  const target = {
+    kind: "session" as const,
+    hostId,
+    id: "uart",
+    sessionId: "uart",
+    sessionEpoch: "2",
+  };
+  const choose = vi
+    .fn()
+    .mockResolvedValue({ ticket: "17", name: "payload.bin", length: "4" });
+  const release = vi.fn().mockResolvedValue(undefined);
+  const send = vi.fn();
+  const query = vi.spyOn(connection.client, "query").mockResolvedValue({
+    kind: "action_check",
+    value: { actionId: "session.tx", target, allowed: false },
+  });
+  const workspace = createHostWorkspace(connection, {
+    connectDevice: vi.fn(),
+    chooseFile: vi.fn(),
+    applyDocumentIntent: vi.fn(),
+    lanFileTransfer: { choose, readSample: vi.fn(), release, send },
+  });
+  try {
+    await expect(
+      workspace.lanFileTransfer!.choose(target),
+    ).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+    expect(query).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ actionId: "action.check", target }),
+      expect.any(AbortSignal),
+    );
+    expect(release).toHaveBeenCalledExactlyOnceWith(
+      connection.generation,
+      "17",
+    );
+    expect(send).not.toHaveBeenCalled();
+  } finally {
+    workspace.dispose();
+  }
+});
+
 it("observes a native LAN file to its terminal receipt without a Host-wide operation projection", async () => {
   const connection = await createHostConnection(port());
   connection.lanRoute = {
