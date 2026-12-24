@@ -580,7 +580,7 @@ export default function CommandLibraryPanel({
   return (
     <div
       ref={panel}
-      className="grid gap-3"
+      className={editor ? "grid gap-3" : "workbench-command-browser"}
       aria-busy={busy}
       onKeyDownCapture={(event) => {
         // 选词和长按不能保存命令、替换草稿或确认删除。正文仍可连续换行。
@@ -591,7 +591,7 @@ export default function CommandLibraryPanel({
           guardActionEnter(event);
       }}
     >
-      <div className="flex min-h-8 flex-wrap items-center gap-2 empty:hidden">
+      <div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden">
         {busy && <span role="status">{t("common.loading")}</span>}
         {completed && (
           <span role="status">{t(`commandLibrary.${completed}`)}</span>
@@ -612,36 +612,36 @@ export default function CommandLibraryPanel({
             {t("common.reload")}
           </Button>
         )}
+        {!editor && access.files && (
+          <div className="ms-auto flex flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={busy || !canBrowse}
+              onClick={() => transferArchive("import")}
+            >
+              {t("commandLibrary.importArchive")}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={busy || !canBrowse}
+              onClick={() => transferArchive("export")}
+            >
+              {t("commandLibrary.exportArchive")}
+            </Button>
+          </div>
+        )}
       </div>
-      {!editor && access.files && (
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={busy || !canBrowse}
-            onClick={() => transferArchive("import")}
-          >
-            {t("commandLibrary.importArchive")}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={busy || !canBrowse}
-            onClick={() => transferArchive("export")}
-          >
-            {t("commandLibrary.exportArchive")}
-          </Button>
-        </div>
-      )}
       {!editor && (
         <div className="workbench-command-lists">
           <section
             aria-labelledby={id + "-groups"}
-            className="grid min-w-0 content-start gap-2"
+            className="flex min-h-0 min-w-0 flex-col gap-2"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-h-(--control-small-height) items-center justify-between gap-2">
               <h3
                 tabIndex={-1}
                 data-library-focus="groups"
@@ -671,11 +671,11 @@ export default function CommandLibraryPanel({
                 </Button>
               )}
             </div>
-            {groups?.items.length === 0 && (
-              <p className="text-sm">{t("commandLibrary.noGroups")}</p>
-            )}
-            <fieldset disabled={busy} className="grid gap-2">
-              <ul className="grid max-h-56 gap-1 overflow-y-auto">
+            <fieldset disabled={busy}>
+              {groups?.items.length === 0 && (
+                <p>{t("commandLibrary.noGroups")}</p>
+              )}
+              <ul>
                 {groups?.items.map((item) => (
                   <li
                     key={item.id}
@@ -736,14 +736,15 @@ export default function CommandLibraryPanel({
           </section>
           <section
             aria-labelledby={id + "-commands"}
-            className="grid min-w-0 content-start gap-2"
+            className="flex min-h-0 min-w-0 flex-col gap-2"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-h-(--control-small-height) items-center justify-between gap-2">
               <h3
                 data-library-focus="commands"
                 tabIndex={-1}
                 id={id + "-commands"}
-                className="min-w-0 wrap-anywhere font-medium"
+                className="min-w-0 truncate font-medium"
+                title={group?.name}
               >
                 {group?.name ?? t("commandLibrary.commands")}
               </h3>
@@ -780,7 +781,7 @@ export default function CommandLibraryPanel({
             </div>
             {picked && (
               <div className="flex flex-wrap items-center gap-2 text-sm">
-                <span role="status">
+                <span role="status" className="min-w-0 wrap-anywhere">
                   {t("commandLibrary.moving", { name: picked.name })}
                 </span>
                 <Button
@@ -803,15 +804,18 @@ export default function CommandLibraryPanel({
                 </Button>
               </div>
             )}
-            {commands?.items.length === 0 && (
-              <p className="text-sm">{t("commandLibrary.noCommands")}</p>
-            )}
-            <fieldset disabled={busy} className="grid gap-2">
-              <ul className="grid max-h-56 gap-1 overflow-y-auto">
+            <fieldset disabled={busy}>
+              {!group && groups && groups.items.length > 0 && (
+                <p>{t("commandLibrary.chooseGroup")}</p>
+              )}
+              {commands?.items.length === 0 && (
+                <p>{t("commandLibrary.noCommands")}</p>
+              )}
+              <ul>
                 {commands?.items.map((command) => (
                   <li
                     key={command.id}
-                    className="flex min-w-0 flex-wrap items-center gap-1"
+                    className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-1"
                     draggable={writable && !busy}
                     onDragStart={(event) => startDrag(event, command)}
                     onDragEnd={() => {
@@ -844,7 +848,7 @@ export default function CommandLibraryPanel({
                       </span>
                     </Button>
                     {command.note && (
-                      <span className="min-w-0 basis-full wrap-anywhere px-2 text-xs text-muted-foreground">
+                      <span className="order-last col-span-full min-w-0 wrap-anywhere px-2 pb-1 text-xs text-muted-foreground">
                         {command.note}
                       </span>
                     )}
