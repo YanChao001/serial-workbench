@@ -168,6 +168,8 @@ Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无�
 
 ## 自动重连（CONN-07）
 
+**手动停止与焦点。** 在[等待重连和正在重开](../../e2e/browser/session-reconnect.spec.ts)时分别用键盘和鼠标停止，延迟关闭回执。进度按钮和状态文本应同步显示正在停止。焦点从原按钮移到设备选择器，按住回车不得展开列表。转到草稿输入后再放行回执，保留输入和焦点。另验[普通断开](../../e2e/browser/workbench-command-search.spec.ts)。每次只关闭一次，不额外连接或写入。
+
 **长暂停后换号（PERF-09）。** [Windows 受控恢复](https://github.com/YanChao001/serial-workbench/pull/1127)通过全部 34 项设备运行时测试，结合[私有 PTY 断开重开](#虚拟串口对conn-11)和下方 Host IPC、工作台换代记录，软件验收通过。 运行 `cargo test --locked -p serial-workbench-host --test device_runtime reconnect_after_long_pause`。通过真实 Host、工作区绑定和受控设备目录打开 A，确认一次写入后注入断线。让同型号但序列号不同的 B 占用原端口，单调时钟跳过 8 小时。只见 B 时重连尝试为零。A 换号返回后，核对两次打开的指纹都属于 A，端口依次为旧号和新号。原会话仅前进一代，旧代写入返回 `EPOCH_MISMATCH`，写入计数仍为一。新代显式发送后，第二笔才是 `00 FF`。该场景不计入真实休眠时长或 USB 拔插实测。
 
 **块内断线。** 用 `cargo test --locked -p serial-workbench-host --test device_runtime_host disconnect_during_file_write` 验证首块写入未返回就断线。原客户端经 Raw IPC 查到一条封存回执，已接纳范围为 `[0, 1)`，未知范围为 `[1, 2)`，余下两字节未提交。会话以 `CONTROL_UNKNOWN` 停止自动重连。显式重开只接受新请求，不能修改旧操作终态。[四目标连接预检](https://github.com/YanChao001/serial-workbench/actions/runs/49448109746)在 `f67c6d74` 逐目标通过 23 项身份、6 项 Host、9 项重连、232 项组件和 46 项浏览器检查。各目标的 `host.log` 均含首块后及块内断线两项。
