@@ -4,6 +4,52 @@ import { seedWorkbenchFixture } from "./workbench.fixture";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 
+test("holding Enter across save and clear never erases or persists a draft by repeat", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, { drafts: { unconnected: "SAVED" } });
+  await page.goto("./#/");
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  const save = page.getByRole("button", { name: "Save drafts", exact: true });
+  const clear = page.getByRole("button", {
+    name: "Clear send draft",
+    exact: true,
+  });
+  await expect(draft).toHaveValue("SAVED");
+  await draft.fill("KEEP");
+  await save.focus();
+  await page.keyboard.down("Enter");
+  await expect(save).toBeDisabled();
+  await expect(draft).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(clear).toBeFocused();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(draft).toHaveValue("KEEP");
+  await expect(clear).toBeFocused();
+  await page.screenshot({ path: info.outputPath("held-enter-clear.png") });
+  await page.keyboard.down("Enter");
+  await expect(draft).toHaveValue("");
+  await expect(draft).toBeFocused();
+  await expect(save).toBeEnabled();
+  await save.focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(save).toBeFocused();
+  await expect(save).toBeEnabled();
+  await expect(draft).toHaveValue("");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+  expect(
+    await page.evaluate(() =>
+      Object.values(
+        window.workbenchFixture.clientStateWrites.at(-1)?.drafts ?? {},
+      ),
+    ),
+  ).toEqual(["KEEP"]);
+});
+
 test("a second draft save survives a delayed first write and a window reload without sending", async ({
   page,
 }) => {

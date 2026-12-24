@@ -40,6 +40,7 @@ import {
   HexInputError,
   parseHex,
 } from "@serial-workbench/host-client";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import { useComposerLayout } from "./use-composer-layout";
 import {
@@ -1044,6 +1045,7 @@ export function SendPanel({
         {onSaveDrafts && (
           <WorkbenchIconButton
             label={labels.saveDrafts}
+            onKeyDown={guardActionEnter}
             disabled={draftReadOnly || !draftsDirty}
             onClick={() => {
               draftInput.current?.focus({ preventScroll: true });
@@ -1112,6 +1114,7 @@ export function SendPanel({
         </WorkbenchIconButton>
         <WorkbenchIconButton
           label={labels.clearDraft}
+          onKeyDown={guardActionEnter}
           disabled={draftReadOnly || emptyDraft}
           onClick={() => {
             setConversionError(undefined);
