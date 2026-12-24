@@ -416,10 +416,15 @@ export function createHostWorkspace(
   function notifyOperation(id: string, value: Operation | undefined) {
     for (const listener of operationWatchers.get(id) ?? []) listener(value);
   }
-  function denyOperation(id: string) {
+  function removeOperationDetail(id: string, expired = false) {
     notifyOperation(id, undefined);
     change({
       operations: state.operations.filter((item) => item.operationId !== id),
+      ...(expired && {
+        operationSummaries: state.operationSummaries.filter(
+          (item) => item.operationId !== id,
+        ),
+      }),
     });
   }
   function updateOperation(operation: Operation, deferNotification = false) {
@@ -637,12 +642,27 @@ export function createHostWorkspace(
           );
           for (const [index, result] of results.entries()) {
             if (result.status !== "rejected") continue;
-            if (
-              result.reason instanceof HostRequestError &&
-              result.reason.code === "PERMISSION_DENIED"
-            ) {
-              denyOperation(batch[index]!);
-            } else report(result.reason);
+            const id = batch[index]!;
+            const error: unknown = result.reason;
+            if (error instanceof HostRequestError) {
+              if (error.code === "PERMISSION_DENIED") {
+                removeOperationDetail(id);
+                continue;
+              }
+              // 历史摘要与详情分开读取，终态回执可能在两次读取之间过期。
+              if (error.code === "NOT_FOUND") {
+                const known =
+                  refresh.summaries.find((item) => item.operationId === id) ??
+                  details.get(id);
+                if (
+                  known ? isOperationTerminal(known.state) : outside.has(id)
+                ) {
+                  removeOperationDetail(id, true);
+                  continue;
+                }
+              }
+            }
+            report(error);
           }
         }
       }
@@ -2497,7 +2517,7 @@ export function createHostWorkspace(
           error instanceof HostRequestError &&
           error.code === "PERMISSION_DENIED"
         )
-          denyOperation(id);
+          removeOperationDetail(id);
         throw error;
       });
     waiting.throwIfAborted();

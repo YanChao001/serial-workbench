@@ -1049,6 +1049,34 @@ describe("Serial Workbench 首页", () => {
     expect(connect).toHaveBeenCalledOnce();
     view.unmount();
   });
+  it("distinguishes a workbench refresh failure from a lost host connection", async () => {
+    const host = readyHost();
+    host.state.error = new HostRequestError({
+      code: "NOT_FOUND",
+      message: "private task details",
+      retryable: false,
+    });
+    render(
+      <I18nContext value={chinese}>
+        <HostContext value={host}>
+          <Overview />
+        </HostContext>
+      </I18nContext>,
+    );
+    expect(await screen.findByText("部分工作台数据未能更新")).toBeVisible();
+    expect(
+      screen.queryByText("本机服务连接失败，请重试。"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("private task details")).not.toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "选择设备" })).toBeEnabled();
+    expect(getUserLog()).toContainEqual(
+      expect.objectContaining({
+        code: "NOT_FOUND",
+        message: "部分工作台数据未能更新",
+      }),
+    );
+  });
+
   it("keeps device-picker refresh failures localized, records their code and preserves the connected draft", async () => {
     const host = readyHost();
     host.refresh = vi.fn().mockRejectedValue(

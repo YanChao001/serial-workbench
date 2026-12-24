@@ -1395,6 +1395,7 @@ export const zhCN = {
   "browserPairing.unavailable":
     "连接失败。请确认串口工作台正在运行，再试一次。",
   "workbench.hostConnecting": "正在连接本机服务…",
+  "workbench.refreshFailed": "部分工作台数据未能更新",
   "workbench.hostUnavailable": "本机服务连接失败，请重试。",
   "workbench.hostRetrying": "正在重新连接本机服务…",
   "workbench.draftLoading": "正在恢复本地草稿…",
