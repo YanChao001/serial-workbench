@@ -1,5 +1,7 @@
 import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
-import { SidebarDockHandle } from "./sidebar-dock-handle";
+import { guardActionEnter } from "@/commands/guard-action-enter";
+import { isInitialShortcutPress } from "@/commands/shortcuts";
+import { SidebarActionHint, SidebarDockHandle } from "./sidebar-dock-handle";
 import { NavLink, useLocation } from "react-router-dom";
 import { PanelLeftCloseIcon, PanelLeftOpenIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -17,6 +19,16 @@ import { useCommands } from "@/providers/commands";
 import { useI18n } from "@/providers/i18n";
 import { useSettings } from "@/providers/settings";
 import type { AppNavigationItem } from "@/routes";
+
+function labelOverflows(label: HTMLElement) {
+  if (label.scrollWidth > label.clientWidth) return true;
+  // 小数像素也可能触发省略号，scrollWidth 和 clientWidth 会取整。
+  const text = label.firstElementChild;
+  return (
+    !!text &&
+    text.getBoundingClientRect().width > label.getBoundingClientRect().width
+  );
+}
 
 export function AppSidebar({
   routes,
@@ -41,6 +53,11 @@ export function AppSidebar({
   const { execute } = useCommands();
   const { pathname } = useLocation();
   const navigationId = useId();
+  const toggleLabel = t(
+    settings.sidebarCollapsed
+      ? "layout.expandSidebar"
+      : "layout.collapseSidebar",
+  );
   const direction = dockRight ? -1 : 1;
   const ToggleIcon = settings.sidebarCollapsed
     ? PanelLeftOpenIcon
@@ -91,8 +108,7 @@ export function AppSidebar({
   const collapsed = settings.sidebarCollapsed;
   const preferredWidth = workspaceWidth ?? settings.sidebarWidth;
   const restingWidth = Math.min(preferredWidth, maxWidth);
-  useLayoutEffect(() => {
-    // 停靠边或可用空间变化时，旧指针坐标不再对应当前宽度。
+  const endDrag = useCallback(() => {
     const state = drag.current;
     if (!state) return;
     drag.current = null;
@@ -100,7 +116,14 @@ export function AppSidebar({
     setPreviewWidth(null);
     if (state.handle.hasPointerCapture(state.id))
       state.handle.releasePointerCapture(state.id);
-  }, [cancelResizeFrame, maxWidth, dockRight, pathname]);
+    return state;
+  }, [cancelResizeFrame]);
+  useLayoutEffect(() => {
+    // 停靠边或可用空间变化时，旧指针坐标不再对应当前宽度。
+    endDrag();
+    window.addEventListener("blur", endDrag);
+    return () => window.removeEventListener("blur", endDrag);
+  }, [endDrag, maxWidth, dockRight, pathname]);
   const width = previewWidth ?? restingWidth;
   useLayoutEffect(() => {
     onWidthPreview?.(previewWidth);
@@ -122,7 +145,7 @@ export function AppSidebar({
     tooltipTarget.current = { id, element: target };
     const label = target.querySelector<HTMLElement>(".app-sidebar-label");
     tooltipIntent.current =
-      collapsed || !label || label.scrollWidth > label.clientWidth ? id : null;
+      collapsed || !label || labelOverflows(label) ? id : null;
   };
   const leaveTooltip = (id: string) => {
     if (tooltipIntent.current === id) tooltipIntent.current = null;
@@ -143,15 +166,6 @@ export function AppSidebar({
     const next = boundedWidth(value);
     setPreviewWidth(next);
     return next;
-  };
-  const finishResize = (commit: boolean) => {
-    const state = drag.current;
-    if (!state) return;
-    drag.current = null;
-    cancelResizeFrame();
-    setPreviewWidth(null);
-    if (commit && state.preview !== boundedWidth(state.width))
-      resize(state.preview);
   };
   const workspaceRoutes = routes.filter(
     (route) => route.navigationPlacement !== "footer",
@@ -177,6 +191,7 @@ export function AppSidebar({
     return (
       <Tooltip
         key={path}
+        disableHoverableContent
         open={tooltip === path}
         onOpenChange={(open) => tooltipChanged(path, open)}
       >
@@ -198,7 +213,7 @@ export function AppSidebar({
           >
             <Icon className="size-4 shrink-0" aria-hidden="true" />
             <span className="app-sidebar-label min-w-0 flex-1 truncate">
-              {title}
+              <span>{title}</span>
             </span>
           </NavLink>
         </TooltipTrigger>
@@ -255,19 +270,20 @@ export function AppSidebar({
             </span>
           </p>
         ) : null}
-        <Button
-          className="absolute"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t(
-            collapsed ? "layout.expandSidebar" : "layout.collapseSidebar",
-          )}
-          aria-controls="app-sidebar-navigation"
-          aria-expanded={!collapsed}
-          onClick={() => void execute("toggle-sidebar")}
-        >
-          <ToggleIcon className={dockRight ? "-scale-x-100" : undefined} />
-        </Button>
+        <SidebarActionHint right={dockRight} label={toggleLabel}>
+          <Button
+            className="absolute"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={toggleLabel}
+            aria-controls="app-sidebar-navigation"
+            aria-expanded={!collapsed}
+            onKeyDown={guardActionEnter}
+            onClick={() => void execute("toggle-sidebar")}
+          >
+            <ToggleIcon className={dockRight ? "-scale-x-100" : undefined} />
+          </Button>
+        </SidebarActionHint>
       </div>
       <nav
         id="app-sidebar-navigation"
@@ -312,10 +328,22 @@ export function AppSidebar({
           className={`absolute top-0 z-10 h-full w-2 cursor-col-resize touch-none outline-none focus-visible:bg-primary/30 ${dockRight ? "-left-1" : "-right-1"}`}
           onDoubleClick={() => commitWidth(SIDEBAR_DEFAULT_WIDTH)}
           onKeyDown={(event) => {
+            if (drag.current) {
+              if (
+                event.key === "Escape" &&
+                isInitialShortcutPress(event.nativeEvent)
+              ) {
+                event.preventDefault();
+                event.stopPropagation();
+                endDrag();
+              }
+              return;
+            }
             if (event.altKey || event.ctrlKey || event.metaKey) return;
             if (event.key === "Enter") {
               event.preventDefault();
-              commitWidth(SIDEBAR_DEFAULT_WIDTH);
+              if (isInitialShortcutPress(event.nativeEvent))
+                commitWidth(SIDEBAR_DEFAULT_WIDTH);
               return;
             }
             const step = direction * (event.shiftKey ? 32 : 8);
@@ -369,16 +397,17 @@ export function AppSidebar({
           }}
           onPointerUp={(event) => {
             if (drag.current?.id !== event.pointerId) return;
-            finishResize(true);
-            if (event.currentTarget.hasPointerCapture(event.pointerId))
-              event.currentTarget.releasePointerCapture(event.pointerId);
+            const state = endDrag();
+            if (state && state.preview !== boundedWidth(state.width))
+              resize(state.preview);
           }}
           onLostPointerCapture={(event) => {
-            if (drag.current?.id === event.pointerId) finishResize(true);
+            if (drag.current?.id === event.pointerId) endDrag();
           }}
           onPointerCancel={(event) => {
-            if (drag.current?.id === event.pointerId) finishResize(false);
+            if (drag.current?.id === event.pointerId) endDrag();
           }}
+          onBlur={endDrag}
         />
       ) : null}
     </aside>

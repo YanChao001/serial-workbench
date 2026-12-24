@@ -14,7 +14,7 @@
   inset-inline: var(--app-toolbar-inset) auto;
 }
 .app-sidebar[data-dock="right"] .app-sidebar-top-heading {
-  padding-inline: 2rem 0;
+  padding-inline: var(--app-toolbar-control-size) 0;
 }
 .app-sidebar[data-dock="right"] .app-sidebar-link[aria-current="page"]::before {
   left: auto;
@@ -32,11 +32,23 @@
 
 .app-sidebar-top-heading {
   overflow: hidden;
-  padding-inline-end: 2rem;
+  padding-inline-end: var(--app-toolbar-control-size);
   color: var(--muted-foreground);
   font-size: 0.75rem;
   font-weight: 500;
-  letter-spacing: 0.09em;
+}
+
+.app-sidebar-dock {
+  min-height: var(--app-toolbar-control-size);
+  color: inherit;
+  font: inherit;
+  outline-color: var(--ui-focus-color);
+}
+
+.app-sidebar-dock:hover,
+.app-sidebar-dock:focus-visible {
+  color: var(--sidebar-foreground);
+  background: var(--surface-state-hover);
 }
 
 .app-sidebar-top-heading .app-sidebar-label {
@@ -51,6 +63,12 @@
   transition:
     background-color 150ms ease,
     color 150ms ease;
+}
+
+/* 展开时把行尾空隙让给长标签，图标与折叠态保持对齐。 */
+.app-sidebar[data-collapsed="false"]
+  :is(.app-sidebar-navigation, .app-sidebar-tools) {
+  padding-inline-end: calc(var(--app-toolbar-inset) / 2);
 }
 
 .app-sidebar-link:hover {

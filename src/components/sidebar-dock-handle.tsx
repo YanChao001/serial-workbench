@@ -6,7 +6,35 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { GripVertical } from "lucide-react";
+import { guardActionEnter } from "@/commands/guard-action-enter";
+import {
+  Tooltip,
+  TooltipTrigger,
+  TooltipContent,
+} from "@/components/ui/tooltip";
 import { useI18n } from "@/providers/i18n";
+
+// 快速切换焦点时立即移除上一条说明，与导航链接保持一致。
+export function SidebarActionHint({
+  right,
+  label,
+  children,
+}: {
+  right: boolean;
+  label: ReactNode;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Tooltip disableHoverableContent open={open} onOpenChange={setOpen}>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      {open && (
+        <TooltipContent side={right ? "left" : "right"}>{label}</TooltipContent>
+      )}
+    </Tooltip>
+  );
+}
 
 export function SidebarDockHandle({
   right,
@@ -62,50 +90,62 @@ export function SidebarDockHandle({
   const label = t(right ? "workbench.dockLeft" : "workbench.dockRight");
   return (
     <>
-      <button
-        type="button"
-        className="block w-full cursor-grab touch-none truncate text-start active:cursor-grabbing focus-visible:outline-1 focus-visible:-outline-offset-1"
-        title={label}
-        onPointerDown={(event) => {
-          if (event.button !== 0 || !event.isPrimary) return;
-          suppress.current = false;
-          event.currentTarget.setPointerCapture(event.pointerId);
-          start.current = {
-            id: event.pointerId,
-            x: event.clientX,
-            y: event.clientY,
-          };
-        }}
-        onPointerMove={(event) => {
-          if (
-            start.current?.id !== event.pointerId ||
-            (!suppress.current && !moved(event))
-          )
-            return;
-          suppress.current = true;
-          setPreview(destination(event) ? "ready" : "drag");
-        }}
-        onPointerUp={(event) => {
-          if (start.current?.id !== event.pointerId) return;
-          const drag = suppress.current || moved(event);
-          start.current = undefined;
-          setPreview(undefined);
-          if (drag) {
-            suppress.current = true;
-            if (destination(event)) move();
-          }
-        }}
-        onPointerCancel={cancel}
-        onLostPointerCapture={() => {
-          if (start.current) cancel();
-        }}
-        onClick={(event) => {
-          if (event.detail === 0 || !suppress.current) move();
-        }}
+      <SidebarActionHint
+        right={right}
+        label={
+          <>
+            {children} · {label}
+          </>
+        }
       >
-        {children}
-        <span className="sr-only"> {label}</span>
-      </button>
+        <button
+          type="button"
+          className="app-sidebar-dock flex w-full cursor-grab touch-none items-center gap-1 rounded-md text-start active:cursor-grabbing focus-visible:outline-1 focus-visible:-outline-offset-1"
+          onKeyDown={guardActionEnter}
+          onPointerDown={(event) => {
+            if (event.button !== 0 || !event.isPrimary) return;
+            suppress.current = false;
+            event.currentTarget.setPointerCapture(event.pointerId);
+            start.current = {
+              id: event.pointerId,
+              x: event.clientX,
+              y: event.clientY,
+            };
+          }}
+          onPointerMove={(event) => {
+            if (
+              start.current?.id !== event.pointerId ||
+              (!suppress.current && !moved(event))
+            )
+              return;
+            suppress.current = true;
+            setPreview(destination(event) ? "ready" : "drag");
+          }}
+          onPointerUp={(event) => {
+            if (start.current?.id !== event.pointerId) return;
+            const drag = suppress.current || moved(event);
+            start.current = undefined;
+            setPreview(undefined);
+            if (drag) {
+              suppress.current = true;
+              if (destination(event)) move();
+            }
+          }}
+          onPointerCancel={cancel}
+          onLostPointerCapture={() => {
+            if (start.current) cancel();
+          }}
+          onClick={(event) => {
+            if (event.detail === 0 || !suppress.current) move();
+          }}
+        >
+          <GripVertical className="size-3 shrink-0" aria-hidden="true" />
+          <span data-dock-label="" className="truncate">
+            {children}
+          </span>
+          <span className="sr-only"> {label}</span>
+        </button>
+      </SidebarActionHint>
       {preview &&
         createPortal(
           <span

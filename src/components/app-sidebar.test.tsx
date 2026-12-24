@@ -501,10 +501,24 @@ describe("persisted application sidebar", () => {
     fireEvent.pointerMove(separator, { pointerId: 4, clientX: 900 });
     fireEvent.lostPointerCapture(separator, { pointerId: 4 });
     expect(sidebar).toHaveAttribute("data-resizing", "false");
-    await waitFor(() => expect(write).toHaveBeenCalledOnce());
+    expect(write).not.toHaveBeenCalled();
     expect(
       browserClientStateStore().read().state.preferences.sidebarWidth,
-    ).toBe(360);
+    ).toBe(savedWidth);
+    fireEvent.pointerDown(separator, {
+      button: 0,
+      pointerId: 5,
+      clientX: savedWidth,
+    });
+    fireEvent.pointerMove(separator, {
+      pointerId: 5,
+      clientX: savedWidth + 40,
+    });
+    await nextFrame();
+    fireEvent.blur(window);
+    fireEvent.pointerUp(separator, { pointerId: 5 });
+    expect(sidebar).toHaveStyle({ width: savedWidth + "px" });
+    expect(write).not.toHaveBeenCalled();
     write.mockRestore();
   });
 
