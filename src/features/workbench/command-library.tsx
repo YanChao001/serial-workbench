@@ -19,8 +19,12 @@ export function CommandLibraryButton({
   access,
   workspaceId,
   scope,
+  hasDraft,
   onUse,
-}: CommandLibrarySource & { onUse?: (command: CommandDraft) => void }) {
+}: CommandLibrarySource & {
+  hasDraft: boolean;
+  onUse?: (command: CommandDraft) => void;
+}) {
   const { t } = useI18n();
   const [session, setSession] = useState<LibrarySession>();
   const pending = useRef<AbortController | undefined>(undefined);
@@ -62,6 +66,7 @@ export function CommandLibraryButton({
             access={access}
             workspaceId={workspaceId}
             session={session}
+            hasDraft={hasDraft}
             onUse={
               onUse
                 ? (command) => {

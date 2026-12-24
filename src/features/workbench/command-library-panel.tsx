@@ -169,11 +169,13 @@ export default function CommandLibraryPanel({
   access,
   workspaceId,
   session,
+  hasDraft,
   onUse,
 }: {
   access: CommandLibraryAccess;
   workspaceId: string;
   session: LibrarySession;
+  hasDraft: boolean;
   onUse?: (command: CommandDraft) => void;
 }) {
   const { t } = useI18n();
@@ -1091,6 +1093,7 @@ export default function CommandLibraryPanel({
           key={editor.value.summary.id}
           command={editor.value}
           disabled={busy}
+          hasDraft={hasDraft}
           onUse={onUse}
         />
       )}
@@ -1100,10 +1103,12 @@ export default function CommandLibraryPanel({
 
 function CommandTemplateApplication({
   command,
+  hasDraft,
   disabled,
   onUse,
 }: {
   command: CommandDraft;
+  hasDraft: boolean;
   disabled: boolean;
   onUse: (command: CommandDraft) => void;
 }) {
@@ -1124,14 +1129,8 @@ function CommandTemplateApplication({
   }
 
   return (
-    <form
-      className="grid gap-2 border-t pt-3"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!disabled && expanded.kind === "ready")
-          onUse({ ...command, body: expanded.body });
-      }}
-    >
+    // 变量输入框的回车只结束输入，载入必须显式激活按钮。
+    <div className="grid min-w-0 gap-2 border-t pt-3 pb-1">
       {template.variables.map((name) => (
         <div key={name} className="flex flex-wrap items-end gap-2">
           <label className="grid min-w-36 flex-1 gap-1 text-sm">
@@ -1162,16 +1161,33 @@ function CommandTemplateApplication({
           {t("commandLibrary.expandedLimit")}
         </p>
       )}
-      <div>
+      {expanded.kind === "ready" &&
+        (template.variables.length > 0 || expanded.body !== command.body) && (
+          <div className="grid min-w-0 gap-1 text-sm">
+            <span>{t("commandLibrary.draftPreview")}</span>
+            <pre className="max-h-24 overflow-auto rounded-md bg-muted px-2 py-1 font-mono whitespace-pre-wrap wrap-anywhere">
+              {expanded.body}
+            </pre>
+          </div>
+        )}
+      <div className="flex justify-end">
         <Button
-          type="submit"
+          type="button"
           size="sm"
           disabled={disabled || expanded.kind !== "ready"}
+          onClick={() => {
+            if (expanded.kind === "ready")
+              onUse({ ...command, body: expanded.body });
+          }}
         >
-          {t("commandLibrary.applyDraft")}
+          {t(
+            hasDraft
+              ? "commandLibrary.replaceDraft"
+              : "commandLibrary.applyDraft",
+          )}
         </Button>
       </div>
-    </form>
+    </div>
   );
 }
 
