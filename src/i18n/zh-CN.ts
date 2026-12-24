@@ -4996,6 +4996,8 @@ export const zhCN = {
   "commandLibrary.imported": "已导入命令库",
   "commandLibrary.exported": "已导出命令库",
   "commandLibrary.invalidArchive": "命令库文件格式错误或内容不完整。",
+  "commandLibrary.draftPreview": "草稿正文预览",
+  "commandLibrary.replaceDraft": "替换发送草稿",
   "commandLibrary.applyDraft": "用作发送草稿",
   "commandLibrary.variable": "变量 {name}",
   "commandLibrary.emptyVariable": "将变量 {name} 设为空值",

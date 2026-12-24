@@ -241,6 +241,7 @@ export const WorkspaceSendPanel = memo(function WorkspaceSendPanel({
     },
     [drafts, draftKey, onEncodingChange],
   );
+  const hasDraft = draft.length > 0;
   const actions = useMemo(
     () => (
       <>
@@ -248,13 +249,14 @@ export const WorkspaceSendPanel = memo(function WorkspaceSendPanel({
           <CommandLibraryButton
             key={commandLibrary.scope}
             {...commandLibrary}
+            hasDraft={hasDraft}
             onUse={draftReadOnly ? undefined : applyCommand}
           />
         )}
         {draftActions}
       </>
     ),
-    [applyCommand, commandLibrary, draftActions, draftReadOnly],
+    [applyCommand, commandLibrary, draftActions, draftReadOnly, hasDraft],
   );
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const invalidated = useRef<typeof onPreviewChange>(undefined);

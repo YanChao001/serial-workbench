@@ -1020,7 +1020,7 @@ test("IME confirmation in a command name does not save an unfinished edit", asyn
   ).toBe(1);
 });
 
-test("IME confirmation in a template variable preserves the existing send draft", async ({
+test("IME confirmation and Enter in a template variable preserve the existing send draft", async ({
   page,
 }) => {
   const { entry, dialog } = await mockLibrary(page);
@@ -1042,9 +1042,49 @@ test("IME confirmation in a template variable preserves the existing send draft"
   await expect(slot).toBeFocused();
   await expect(slot).toHaveValue("中");
   await slot.dispatchEvent("compositionend", { data: "中" });
+  await slot.press("Enter");
+  await expect(dialog).toBeVisible();
+  await expect(slot).toBeFocused();
   await slot.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(draft).toHaveValue("AT+STATUS");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+  expect(
+    await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+  ).toBe(0);
+});
+
+test("previewing a HEX variable leaves an empty draft untouched until explicitly loaded", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 720 });
+  const { entry, dialog } = await mockLibrary(page, { language: "zh" });
+  await entry.click();
+  await dialog.getByRole("button", { name: "Modem", exact: true }).click();
+  await dialog.getByRole("button", { name: "Command 1", exact: true }).click();
+  const value = dialog.getByRole("textbox", { name: /变量.*byte/ });
+  const apply = dialog.getByRole("button", {
+    name: "用作发送草稿",
+    exact: true,
+  });
+  await expect(apply).toBeDisabled();
+  await value.fill("FE");
+  await value.press("Enter");
+  await expect(value).toBeFocused();
+  await expect(dialog.getByText("41 FE", { exact: true })).toBeVisible();
+  await value.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(apply).toBeFocused();
+  await expect(apply).toBeInViewport({ ratio: 1 });
+  await dialog.screenshot({ path: info.outputPath("template-preview.png") });
+  await apply.press("Space");
+  await expect(dialog).toBeHidden();
+  await expect(entry).toBeFocused();
+  await expect(
+    page.getByRole("textbox", { name: "发送草稿", exact: true }),
+  ).toHaveValue("41 FE");
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
     [],
   );
@@ -1587,7 +1627,7 @@ test("predefined commands expand variables before send and preserve the selected
   await dialog.getByRole("button", { name: "Modem", exact: true }).click();
   await dialog.getByRole("button", { name: "Command 0", exact: true }).click();
   const use = dialog.getByRole("button", {
-    name: "Use as send draft",
+    name: "Replace send draft",
     exact: true,
   });
   await expect(use).toBeDisabled();
@@ -1598,9 +1638,10 @@ test("predefined commands expand variables before send and preserve the selected
   await dialog
     .getByRole("button", { name: "Set variable optional to an empty value" })
     .click();
-  await use.click();
-  await expect(dialog).toBeHidden();
   const expanded = "S=中/${raw}/中/";
+  await expect(dialog.getByText(expanded, { exact: true })).toBeVisible();
+  await use.press("Enter");
+  await expect(dialog).toBeHidden();
   await expect(draft).toHaveValue(expanded);
   await expect(
     sender.getByText("Command line ending CRLF", { exact: true }),

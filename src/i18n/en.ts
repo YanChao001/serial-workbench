@@ -5480,6 +5480,8 @@ export const en = {
   "commandLibrary.exported": "Command library exported",
   "commandLibrary.invalidArchive":
     "The command library archive is invalid or incomplete.",
+  "commandLibrary.draftPreview": "Draft preview",
+  "commandLibrary.replaceDraft": "Replace send draft",
   "commandLibrary.applyDraft": "Use as send draft",
   "commandLibrary.variable": "Variable {name}",
   "commandLibrary.emptyVariable": "Set variable {name} to an empty value",
