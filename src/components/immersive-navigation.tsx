@@ -21,6 +21,7 @@ export function ImmersiveNavigation({
   const [revealed, setRevealed] = useState({ top: false, side: false });
   const current = useRef(revealed);
   const timers = useRef<Partial<Record<Edge, number>>>({});
+  const returnFocus = useRef<HTMLElement | null>(null);
   const focusFrame = useRef<number | null>(null);
   const reveal = useCallback((edge: Edge) => {
     window.clearTimeout(timers.current[edge]);
@@ -31,12 +32,30 @@ export function ImmersiveNavigation({
   }, []);
 
   useLayoutEffect(() => {
-    // 自动交接焦点不显示正文焦点环；Tab 进入正文时仍保留键盘提示。
-    // 避免菜单关闭后旧导航焦点仍撑开标题栏。
+    const main = document.querySelector<HTMLElement>(".app-main");
+    // 进入全屏时原导航被隐藏，正文内的编辑焦点保持不变。
     if (document.activeElement?.closest("#app-chrome, #app-sidebar"))
-      document
-        .querySelector<HTMLElement>(".app-main")
-        ?.focus({ preventScroll: true, focusVisible: false });
+      main?.focus({ preventScroll: true, focusVisible: false });
+    return () => {
+      const source = document.activeElement;
+      const edge = source?.matches(".immersive-edge");
+      const picker = source?.closest("#app-sidebar")
+        ? document.querySelector<HTMLElement>(
+            ".app-shell-browser button[data-page-picker]",
+          )
+        : null;
+      if (!edge && !picker) return;
+      const target = picker ?? returnFocus.current;
+      // 等边缘按钮卸载、窄窗侧栏切回页面选择器。已移到其他控件时不再接管。
+      queueMicrotask(() => {
+        if (!main?.isConnected || main.closest(".app-shell-immersive")) return;
+        const active = document.activeElement;
+        if (active !== source && active !== document.body) return;
+        if (target?.isConnected) target.focus({ preventScroll: true });
+        if (document.activeElement !== target)
+          main.focus({ preventScroll: true, focusVisible: false });
+      });
+    };
   }, []);
 
   useEffect(() => {
@@ -135,6 +154,8 @@ export function ImmersiveNavigation({
       reconcile();
     };
     const blurWindow = () => {
+      if (focusFrame.current !== null) cancelAnimationFrame(focusFrame.current);
+      focusFrame.current = null;
       pointerEdge = null;
       hovered.clear();
       reconcile();
@@ -188,12 +209,14 @@ export function ImmersiveNavigation({
   }, [reveal, dockRight]);
 
   const focusPanel = (edge: Edge) => {
+    const source = document.activeElement;
     reveal(edge);
     if (focusFrame.current !== null) cancelAnimationFrame(focusFrame.current);
     // 先让展开样式完成一帧绘制，再移焦，避免触屏点击时目标仍是 hidden。
     focusFrame.current = requestAnimationFrame(() => {
       focusFrame.current = requestAnimationFrame(() => {
         focusFrame.current = null;
+        if (document.activeElement !== source || !current.current[edge]) return;
         const controls = document
           .getElementById(panelIds[edge])
           ?.querySelectorAll<HTMLElement>(
@@ -224,7 +247,16 @@ export function ImmersiveNavigation({
           onPointerEnter={(event) => {
             if (event.pointerType !== "touch") reveal(edge);
           }}
-          onFocus={() => reveal(edge)}
+          onFocus={({ relatedTarget }) => {
+            // 连续跨边缘导航沿用进入点，失焦后重新进入则清除旧目标。
+            const origin =
+              relatedTarget instanceof HTMLElement ? relatedTarget : null;
+            if (!origin?.matches(".immersive-edge"))
+              returnFocus.current = origin?.closest(".app-main")
+                ? origin
+                : null;
+            reveal(edge);
+          }}
           onClick={() => focusPanel(edge)}
         >
           {edge === "top" ? (
