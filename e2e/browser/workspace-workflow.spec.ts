@@ -4,7 +4,13 @@ import { zhCN } from "../../src/i18n/zh-CN";
 import { quickActions } from "./quick-actions";
 import { defaults } from "./json-fixtures";
 import { writeFile } from "node:fs/promises";
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import {
+  expect,
+  test,
+  type Locator,
+  type Page,
+  type TestInfo,
+} from "@playwright/test";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 import type {
@@ -32,6 +38,26 @@ async function evidence(page: Page, info: TestInfo, stage: string) {
     info.outputPath(`${stage}.txt`),
     await page.locator("body").ariaSnapshot(),
   );
+}
+
+async function checkHeldEnter(page: Page, dialog: Locator, action: Locator) {
+  await action.focus();
+  expect(
+    await action.evaluate((button) =>
+      button.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          isComposing: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      ),
+    ),
+  ).toBe(false);
+  await expect(dialog).toBeVisible();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(dialog).toBeVisible();
 }
 
 async function openWorkspace(page: Page) {
@@ -71,6 +97,109 @@ function preset(name: string): WorkspaceDocument {
 }
 
 for (const language of ["en", "zh"] as const) {
+  test(`workspace view removal keeps the adjacent target and unrelated edits (${language})`, async ({
+    page,
+  }, info) => {
+    const zh = language === "zh";
+    const t = zh ? zhCN : en;
+    const shared = zh ? "温度采集" : "Thermal probe";
+    const workspace = preset("Bench");
+    const first = workspace.views[0]!;
+    workspace.views.push(
+      { ...first, id: "middle", name: shared },
+      { ...first, id: "last", name: shared },
+    );
+    await page.setViewportSize({
+      width: zh ? 400 : 1040,
+      height: zh ? 680 : 760,
+    });
+    await seedWorkbenchFixture(page, {
+      workspace,
+      language,
+      theme: zh ? "light" : "dark",
+      sidebarCollapsed: true,
+    });
+    await page.goto("./#/");
+    const title = t["workbench.tools.workspace"];
+    await page.getByRole("button", { name: title, exact: true }).click();
+    const editor = page.getByRole("dialog", { name: title, exact: true });
+    const name = editor.getByRole("textbox", {
+      name: t["workbench.tools.viewName"],
+      exact: true,
+    });
+    const views = editor.getByRole("combobox", {
+      name: t["workbench.tools.views"],
+      exact: true,
+    });
+    const actions = editor.getByRole("button", {
+      name: t["workbench.tools.viewActions"],
+      exact: true,
+    });
+    const remove = t["workbench.tools.removeView"];
+    const openRemoval = async () => {
+      await actions.press("Enter");
+      await page
+        .getByRole("menuitem", { name: remove, exact: true })
+        .press("Enter");
+    };
+    await name.fill("Controller draft");
+    await views.click();
+    await page
+      .getByRole("option", { name: shared + " (1)", exact: true })
+      .click();
+    const review = page.getByRole("dialog", {
+      name: t["workbench.tools.removeViewTitle"],
+      exact: true,
+    });
+    const confirm = review.getByRole("button", { name: remove, exact: true });
+    const cancel = review.getByRole("button", {
+      name: t["common.cancel"],
+      exact: true,
+    });
+    await actions.press("Enter");
+    await page.getByRole("menuitem", { name: remove, exact: true }).focus();
+    await page.keyboard.down("Enter");
+    await expect(review).toContainText(shared + " (1)");
+    await expect(cancel).toBeFocused();
+    await evidence(page, info, "remove-view");
+    await checkHeldEnter(page, review, confirm);
+    await page.keyboard.press("Escape");
+    await expect(actions).toBeFocused();
+    await expect(views).toHaveText(shared + " (1)");
+    await openRemoval();
+    await confirm.click();
+    await expect(actions).toBeFocused();
+    await expect(name).toHaveValue(shared);
+    await expect(views).toHaveText(shared);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.workspaceWrites),
+    ).toEqual([]);
+    await name.fill("Remaining");
+    await editor
+      .getByRole("button", { name: t["workbench.tools.save"], exact: true })
+      .click();
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          window.workbenchFixture.workspaceWrites.map((doc) =>
+            doc.views.map((v) => [v.id, v.name]),
+          ),
+        ),
+      )
+      .toEqual([
+        [
+          ["shared-view", "Controller draft"],
+          ["last", "Remaining"],
+        ],
+      ]);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.connectRequests),
+    ).toEqual([]);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+
   test(`workspace import requires explicit confirmation (${language})`, async ({
     page,
   }, info) => {
@@ -299,23 +428,7 @@ for (const language of ["en", "zh"] as const) {
       name: t["workbench.tools.confirmRevert"],
       exact: true,
     });
-    await discard.focus();
-    expect(
-      await discard.evaluate((button) =>
-        button.dispatchEvent(
-          new KeyboardEvent("keydown", {
-            key: "Enter",
-            isComposing: true,
-            bubbles: true,
-            cancelable: true,
-          }),
-        ),
-      ),
-    ).toBe(false);
-    await expect(confirm).toBeVisible();
-    await page.keyboard.down("Enter");
-    await page.keyboard.up("Enter");
-    await expect(confirm).toBeVisible();
+    await checkHeldEnter(page, confirm, discard);
     await discard.press("Escape");
     await expect(revert).toBeFocused();
     await expect(name).toHaveValue("Unpublished");
@@ -1597,6 +1710,13 @@ test("a person can create two views, discard an edit, save a copy, switch betwee
   await editor.getByRole("button", { name: "View actions" }).click();
   await page
     .getByRole("menuitem", { name: "Remove view", exact: true })
+    .click();
+  await page
+    .getByRole("dialog", { name: en["workbench.tools.removeViewTitle"] })
+    .getByRole("button", {
+      name: en["workbench.tools.removeView"],
+      exact: true,
+    })
     .click();
   await saveWorkspace(page);
   await evidence(page, info, "lab-b-copy-with-one-view");

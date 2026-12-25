@@ -329,7 +329,7 @@ function WorkspaceEditorDraft({
   const [original, setOriginal] = useState(base);
   const [conflicted, setConflicted] = useState(false);
   const cancelReview = useRef<HTMLButtonElement>(null);
-  const reviewReturn = useRef<HTMLButtonElement>(null);
+  const reviewReturn = useRef<HTMLElement>(null);
   const [review, setReview] = useState<{
     action: "discard" | "reload";
     widths: InvalidWidths;
@@ -339,7 +339,12 @@ function WorkspaceEditorDraft({
   const [addViewOpen, setAddViewOpen] = useState(false);
   const addViewButton = useRef<HTMLButtonElement>(null);
   const workspaceNameInput = useRef<HTMLInputElement>(null);
-  const removedLastView = useRef(false);
+  const viewActionsButton = useRef<HTMLButtonElement>(null);
+  const [removal, setRemoval] = useState<{
+    draft: WorkspaceDocument;
+    viewId: string;
+    label: string;
+  }>();
   const [fileActionsOpen, setFileActionsOpen] = useState(
     initialFileActionsOpen,
   );
@@ -447,7 +452,16 @@ function WorkspaceEditorDraft({
     draft.views.find(
       (item) => item.id === (selectedViewId ?? localSelection),
     ) ?? draft.views[0];
-  const { choices: viewChoices, byBinding } = workspaceViewNames(draft.views);
+  const {
+    choices: viewChoices,
+    byBinding,
+    byView,
+  } = workspaceViewNames(draft.views);
+  if (
+    removal &&
+    (view?.id !== removal.viewId || !sameWorkspace(draft, removal.draft))
+  )
+    setRemoval(undefined);
   const bindingChoices = distinctWorkspaceLabels(
     draft.bindings
       .filter(
@@ -783,12 +797,34 @@ function WorkspaceEditorDraft({
   function editConfiguration(configuration: SerialConfiguration) {
     editBinding({ configuration });
   }
+  function selectView(viewId: string) {
+    setLocalSelection(viewId);
+    onSelectView?.(viewId);
+  }
+  function removeView() {
+    if (
+      !removal ||
+      view?.id !== removal.viewId ||
+      !sameWorkspace(latest.current, removal.draft)
+    )
+      return;
+    const index = draft.views.indexOf(view);
+    const adjacent = draft.views[index + 1] ?? draft.views[index - 1];
+    reviewReturn.current = adjacent
+      ? viewActionsButton.current
+      : (addViewButton.current ?? workspaceNameInput.current);
+    setRemoval(undefined);
+    change({
+      ...draft,
+      views: draft.views.filter((item) => item.id !== view.id),
+    });
+    if (adjacent) selectView(adjacent.id);
+  }
   function clone() {
     const next = view && cloneWorkspaceView(draft, view.id);
     if (next) {
       change(next.value);
-      setLocalSelection(next.viewId);
-      onSelectView?.(next.viewId);
+      selectView(next.viewId);
     }
   }
   const locked = disabled || busy;
@@ -864,8 +900,7 @@ function WorkspaceEditorDraft({
                   const added = onAddDevice(draft, device.value);
                   if (!added) return;
                   change(added.document);
-                  setLocalSelection(added.viewId);
-                  onSelectView?.(added.viewId);
+                  selectView(added.viewId);
                   setAddViewOpen(false);
                 }}
               >
@@ -1004,10 +1039,7 @@ function WorkspaceEditorDraft({
                     <>
                       <Select
                         value={view?.id ?? ""}
-                        onValueChange={(viewId) => {
-                          setLocalSelection(viewId);
-                          onSelectView?.(viewId);
-                        }}
+                        onValueChange={selectView}
                         disabled={locked}
                       >
                         <SelectTrigger
@@ -1026,6 +1058,8 @@ function WorkspaceEditorDraft({
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <WorkbenchIconButton
+                            ref={viewActionsButton}
+                            onKeyDownCapture={guardControlActivation}
                             label={labels.viewActions ?? "View actions"}
                             variant="outline"
                             disabled={locked}
@@ -1035,14 +1069,9 @@ function WorkspaceEditorDraft({
                         </DropdownMenuTrigger>
                         <DropdownMenuContent
                           align="end"
+                          onKeyDownCapture={guardControlActivation}
                           onCloseAutoFocus={(event) => {
-                            if (!removedLastView.current) return;
-                            removedLastView.current = false;
-                            event.preventDefault();
-                            (
-                              addViewButton.current ??
-                              workspaceNameInput.current
-                            )?.focus();
+                            if (cancelReview.current) event.preventDefault();
                           }}
                         >
                           <DropdownMenuItem
@@ -1056,13 +1085,15 @@ function WorkspaceEditorDraft({
                           <DropdownMenuItem
                             variant="destructive"
                             onSelect={() => {
-                              removedLastView.current =
-                                draft.views.length === 1;
-                              change({
-                                ...draft,
-                                views: draft.views.filter(
-                                  (item) => item.id !== view.id,
-                                ),
+                              reviewReturn.current = viewActionsButton.current;
+                              setRemoval({
+                                draft,
+                                viewId: view.id,
+                                label:
+                                  byView.get(view.id)?.trim() ||
+                                  t("workbench.tools.unnamedView", {
+                                    index: draft.views.indexOf(view) + 1,
+                                  }),
                               });
                             }}
                           >
@@ -1742,6 +1773,42 @@ function WorkspaceEditorDraft({
           </>
         )}
       </footer>
+      {removal && (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setRemoval(undefined);
+          }}
+        >
+          <DialogContent
+            showCloseButton={false}
+            initialFocusRef={cancelReview}
+            returnFocusRef={reviewReturn}
+            onKeyDownCapture={guardControlActivation}
+            {...confirmationKeys(false, () => setRemoval(undefined))}
+          >
+            <DialogTitle>{t("workbench.tools.removeViewTitle")}</DialogTitle>
+            <DialogDescription className="wrap-anywhere">
+              {t("workbench.tools.removeViewDescription", {
+                name: removal.label,
+              })}
+            </DialogDescription>
+            <DialogFooter>
+              <DialogCancel size="sm" ref={cancelReview}>
+                {labels.cancel ?? "Cancel"}
+              </DialogCancel>
+              <Button
+                size="sm"
+                variant="destructive"
+                disabled={locked}
+                onClick={removeView}
+              >
+                {labels.removeView ?? "Remove view"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
       {review && (
         <Dialog
           open

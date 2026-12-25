@@ -282,7 +282,14 @@ test("a new workspace can configure and distinguish serial views without connect
     ),
   ).toBeLessThan(2);
   await editor.getByRole("button", { name: "视图操作" }).click();
+  const confirmRemoval = page
+    .getByRole("dialog", { name: zhCN["workbench.tools.removeViewTitle"] })
+    .getByRole("button", {
+      name: zhCN["workbench.tools.removeView"],
+      exact: true,
+    });
   await page.getByRole("menuitem", { name: "移除视图", exact: true }).click();
+  await confirmRemoval.click();
   await expect(
     editor.getByRole("textbox", { name: "视图名称", exact: true }),
   ).toHaveValue("Virtual serial");
@@ -304,6 +311,7 @@ test("a new workspace can configure and distinguish serial views without connect
   await page
     .getByRole("menuitem", { name: "移除视图", exact: true })
     .press("Enter");
+  await confirmRemoval.press("Enter");
   await expect(addView).toBeFocused();
   await editor
     .getByRole("button", { name: zhCN["workbench.tools.discard"], exact: true })
