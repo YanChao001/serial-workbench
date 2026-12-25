@@ -141,9 +141,10 @@ export function useReplayComparison({
     count,
     baseline: authorizedBaseline,
     candidate: authorizedCandidate,
-    checking: Boolean(
-      (baseline && !authorizedBaseline) || (candidate && !authorizedCandidate),
-    ),
+    checking: {
+      baseline: Boolean(baseline && !authorizedBaseline),
+      candidate: Boolean(candidate && !authorizedCandidate),
+    },
     open: ready && dialog === scope,
     trigger,
     show(element: HTMLElement) {
