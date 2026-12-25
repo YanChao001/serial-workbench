@@ -1,5 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { guardActionEnter } from "@/commands/guard-action-enter";
+import {
+  guardActionEnter,
+  guardControlActivation,
+} from "@/commands/guard-action-enter";
 import { notifyMessage } from "@/lib/notifications";
 
 import { DownloadIcon, RotateCcwIcon, ExternalLinkIcon } from "lucide-react";
@@ -308,23 +311,38 @@ export function UpdateSettings() {
           <SettingRow
             id="settings-updates-auto"
             icon={SETTINGS_ICONS.autoUpdates}
+            hint={native ? t("updates.autoCheckHint") : undefined}
+            helpLabel={t("common.helpFor", { name: t("updates.autoCheck") })}
             label={
-              <label htmlFor="auto-check-updates">
-                {t("updates.autoCheck")}
-              </label>
+              native ? (
+                <label htmlFor="auto-check-updates">
+                  {t("updates.autoCheck")}
+                </label>
+              ) : (
+                t("updates.autoCheck")
+              )
             }
           >
-            <Switch
-              id="auto-check-updates"
-              checked={settings.autoCheckUpdates}
-              disabled={!native}
-              onCheckedChange={(autoCheckUpdates) => {
-                if (native) update({ autoCheckUpdates });
-              }}
-            />
+            {native ? (
+              <Switch
+                id="auto-check-updates"
+                checked={settings.autoCheckUpdates}
+                onKeyDownCapture={guardControlActivation}
+                onCheckedChange={(autoCheckUpdates) =>
+                  update({ autoCheckUpdates })
+                }
+              />
+            ) : (
+              <span className="text-sm text-muted-foreground">
+                {t("updates.desktopOnly")}
+              </span>
+            )}
           </SettingRow>
           <div>
-            <details className="min-w-0 text-xs text-muted-foreground">
+            <details
+              className="min-w-0 text-xs text-muted-foreground"
+              onKeyDown={guardActionEnter}
+            >
               <summary className="cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 {t("updates.endpoint")}
               </summary>

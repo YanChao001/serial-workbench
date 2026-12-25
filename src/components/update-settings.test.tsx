@@ -220,6 +220,25 @@ describe("updater controls", () => {
     expect(within(dialog).getByText("此版本暂无说明。")).toBeVisible();
     expect(within(dialog).getByRole("button", { name: "关闭" })).toBeVisible();
   });
+  it("blocks composition and repeated activation on startup checks and the source disclosure", () => {
+    render(<UpdateSettings />);
+    const toggle = screen.getByRole("switch", {
+      name: "Check for updates on startup",
+    });
+    const source = screen.getByText("Update source");
+    for (const key of [
+      { isComposing: true },
+      { keyCode: 229 },
+      { repeat: true },
+    ]) {
+      for (const target of [toggle, source])
+        expect(fireEvent.keyDown(target, { key: "Enter", ...key })).toBe(false);
+    }
+    expect(fireEvent.keyDown(toggle, { key: " ", repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(toggle, { key: "Tab" })).toBe(true);
+    expect(ui.updatePreferences).not.toHaveBeenCalled();
+    expect(checkUpdates).not.toHaveBeenCalled();
+  });
   it("persists the startup preference and shows the effective source and last successful check on demand", async () => {
     ui.phase = "ready";
     ui.status = available;
@@ -585,12 +604,13 @@ describe("updater controls", () => {
     ui.status = available;
     render(<UpdateSettings />);
     const check = screen.getByRole("button", { name: "Check for updates" });
-    const automatic = screen.getByRole("switch", {
+    const automatic = screen.queryByRole("switch", {
       name: "Check for updates on startup",
     });
     expect(restoreUpdateStatus).not.toHaveBeenCalled();
     expect(check).toBeDisabled();
-    expect(automatic).toBeDisabled();
+    expect(automatic).not.toBeInTheDocument();
+    expect(screen.getByText("Desktop only")).toBeVisible();
     expect(screen.getByRole("status")).toHaveTextContent(
       "require the desktop app",
     );
@@ -600,7 +620,7 @@ describe("updater controls", () => {
     fireEvent.click(screen.getByText("Update source"));
     expect(screen.getByRole("link", { name: "Version history" })).toBeVisible();
     fireEvent.click(check);
-    fireEvent.click(automatic);
+    fireEvent.click(screen.getByText("Check for updates on startup"));
     expect(checkUpdates).not.toHaveBeenCalled();
     expect(installUpdate).not.toHaveBeenCalled();
     expect(relaunchApp).not.toHaveBeenCalled();

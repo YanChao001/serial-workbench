@@ -154,6 +154,7 @@ export const enShell = {
   "updates.notConfigured":
     "In-app updates unavailable. Check version history for new versions.",
   "updates.configuration": "Update preferences",
+  "updates.desktopOnly": "Desktop only",
   "updates.autoCheck": "Check for updates on startup",
   "updates.autoCheckHint":
     "Off by default. When enabled, the desktop app contacts the update server after startup. Downloads and installation still require confirmation.",

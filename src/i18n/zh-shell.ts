@@ -135,6 +135,7 @@ export const zhShell = {
   "updates.noReleaseNotes": "此版本暂无说明。",
   "updates.notConfigured": "应用内更新不可用，请从版本记录查看新版本。",
   "updates.configuration": "更新偏好",
+  "updates.desktopOnly": "仅限桌面版",
   "updates.autoCheck": "启动时检查更新",
   "updates.autoCheckHint":
     "默认关闭。开启后桌面应用会在启动后连接更新服务器。下载和安装仍需确认。",

@@ -605,8 +605,11 @@ describe("设置页", () => {
     expect(screen.getByRole("region", { name: "应用更新" })).toHaveFocus();
     expect(screen.getByRole("button", { name: "检查更新" })).toBeDisabled();
     expect(
-      screen.getByRole("switch", { name: "启动时检查更新" }),
-    ).toBeDisabled();
+      screen.queryByRole("switch", { name: "启动时检查更新" }),
+    ).not.toBeInTheDocument();
+    expect(document.getElementById("settings-updates-auto")).toHaveTextContent(
+      "仅限桌面版",
+    );
     expect(screen.getByText(/检查、安装与自动检查仅限桌面版/)).toBeVisible();
     expect(desktop.checkForUpdate).not.toHaveBeenCalled();
     expect(desktop.downloadAndInstallUpdate).not.toHaveBeenCalled();
