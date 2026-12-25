@@ -1,4 +1,5 @@
-import type { ReactNode, Ref } from "react";
+import type { NodePackageSummary } from "@serial-workbench/contracts";
+import { Fragment, type ReactNode, type Ref } from "react";
 import {
   ChevronRightIcon,
   TimerIcon,
@@ -58,6 +59,45 @@ export function pluginName(
     : (displayName ?? t("plugins.unnamed"));
 }
 
+// 用完整安装清单判重，搜索只剩一个结果时仍能核对目标。
+export function namedPlugins(
+  packages: NodePackageSummary[],
+  t: Translate,
+  chinese: boolean,
+) {
+  const counts = new Map<string, number>();
+  const entries = packages.map((item) => {
+    const label = pluginName(item.id, item.displayName, t, chinese);
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+    return { item, label };
+  });
+  return entries.map(({ item, label }) => ({
+    item,
+    label,
+    disambiguator: counts.get(label) === 1 ? undefined : item.id,
+  }));
+}
+
+export function PluginId({ id }: { id: string }) {
+  return (
+    <code
+      dir="ltr"
+      className="block select-all text-xs wrap-anywhere text-muted-foreground"
+    >
+      {id.split(".").map((part, index) => (
+        <Fragment key={index}>
+          {index > 0 && (
+            <>
+              .<wbr />
+            </>
+          )}
+          {part}
+        </Fragment>
+      ))}
+    </code>
+  );
+}
+
 export function pluginViewTitles(id: string, displayName: string | undefined) {
   return {
     en: pluginName(
@@ -99,6 +139,7 @@ export function PluginCard({
   ref,
   id,
   name,
+  disambiguator,
   meta,
   active = false,
   open,
@@ -106,6 +147,7 @@ export function PluginCard({
   ref?: Ref<HTMLButtonElement>;
   id: string;
   name: string;
+  disambiguator?: string;
   meta?: string;
   active?: boolean;
   open: () => void;
@@ -136,6 +178,7 @@ export function PluginCard({
           <span className="block truncate text-sm font-semibold" title={name}>
             {name}
           </span>
+          {disambiguator && <PluginId id={disambiguator} />}
           {meta ? (
             <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
               {active ? (

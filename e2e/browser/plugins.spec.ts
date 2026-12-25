@@ -1114,6 +1114,103 @@ test("quick actions keep long plugin names distinguishable on a narrow screen", 
   );
 });
 
+for (const language of ["en", "zh"] as const) {
+  test(`same-name plugin keeps its identity through search and confirmation (${language})`, async ({
+    page,
+  }, info) => {
+    const zh = language === "zh";
+    const plugin = terminalPlugin();
+    const { installation } = plugin;
+    const { id, displayName, version, permissions } = terminalManifest;
+    const other = "vendor.monitor.alternative";
+    await page.setViewportSize({ width: zh ? 360 : 740, height: 560 });
+    await seedWorkbenchFixture(page, {
+      language,
+      plugin: {
+        ...plugin,
+        initiallyInstalled: true,
+        installation: {
+          ...installation,
+          executionTrust: zh
+            ? {
+                archiveSha256,
+                permissions,
+                verifiedSource: installation.verifiedSource,
+              }
+            : null,
+        },
+        additionalInstalled: [
+          {
+            id: other,
+            displayName,
+            version,
+            archiveSha256: "f".repeat(64),
+            enabled: false,
+            sourceVerified: true,
+            executionApproved: zh,
+          },
+        ],
+      },
+    });
+    await page.goto("./#/plugins");
+    const cards = page.getByRole("button", { name: /Serial Monitor/ });
+    await expect(cards).toHaveCount(2);
+    await page.screenshot({ path: info.outputPath("same-name-cards.png") });
+    await expect(cards.filter({ hasText: other })).toHaveCount(1);
+    await page
+      .getByRole("searchbox", { name: zh ? "搜索插件" : "Search plugins" })
+      .fill(id);
+    await expect(cards).toHaveCount(1);
+    await expect(cards).toContainText(id);
+    await cards.press("Enter");
+    const details = page.getByRole("dialog", {
+      name: "Serial Monitor",
+      exact: true,
+    });
+    await expect(details).toBeVisible();
+    const identifier = details.getByText(id, { exact: true });
+    await identifier.selectText();
+    expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(
+      id,
+    );
+    const idPattern = new RegExp(id.replaceAll(".", "\\."));
+    await expect(details).toHaveAccessibleDescription(idPattern);
+    const more = details.getByRole("button", {
+      name: zh ? "更多操作" : "More actions",
+    });
+    const uninstall = zh ? "卸载" : "Uninstall";
+    for (const action of [
+      zh ? "取消插件信任" : "Trust this plugin",
+      uninstall,
+    ]) {
+      if (zh || action === uninstall) {
+        await more.click();
+        await page.getByRole("menuitem", { name: action, exact: true }).click();
+      } else {
+        await details.getByRole("button", { name: action }).press("Enter");
+      }
+      const review = page.getByRole("dialog", { name: action, exact: true });
+      await expect(review).toBeVisible();
+      await review.screenshot({
+        path: info.outputPath(
+          action === uninstall ? "same-uninstall.png" : "same-trust.png",
+        ),
+      });
+      await expect(review.getByText(id, { exact: true })).toBeVisible();
+      await expect(review).toHaveAccessibleDescription(idPattern);
+      await expect(review).not.toContainText(other);
+      expect(
+        await review.evaluate((node) => node.scrollWidth - node.clientWidth),
+      ).toBeLessThanOrEqual(1);
+      await page.keyboard.press("Escape");
+      await expect(review).toBeHidden();
+    }
+    expect(
+      await page.evaluate(() => window.workbenchFixture.pluginIntents),
+    ).toEqual([]);
+  });
+}
+
 test("quick actions distinguish installed plugins by ID and open details without execution", async ({
   page,
 }) => {
