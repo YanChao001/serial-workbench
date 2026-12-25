@@ -861,6 +861,8 @@ export default function Overview({
       ansiScrollbackLine: t("workbench.ansiScrollbackLine"),
       ansiScrollbackJump: t("workbench.ansiScrollbackJump"),
       ansiScrollbackApply: t("workbench.ansiScrollbackApply"),
+      ansiScrollbackBounds: t("workbench.ansiScrollbackBounds"),
+      ansiScrollbackReduce: t("workbench.ansiScrollbackReduce"),
       ansiScrollbackHelp: t("workbench.ansiScrollbackHelp"),
       ansiSearch: t("workbench.ansiSearch"),
       ansiSearchNext: t("workbench.ansiSearchNext"),

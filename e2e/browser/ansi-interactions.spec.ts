@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { checkDisplayScale } from "./display-scale";
 import { spawnSync } from "node:child_process";
 import {
@@ -1548,6 +1548,188 @@ test("ANSI replay follows local sizes and discards events before a receive gap",
     [],
   );
 });
+
+for (const language of ["en", "zh"] as const) {
+  test(
+    "ANSI history keeps held Enter out of settings, search and exports (" +
+      language +
+      ")",
+    async ({ page }, info) => {
+      const zh = language === "zh";
+      await page.setViewportSize(
+        zh ? { width: 440, height: 650 } : { width: 1140, height: 760 },
+      );
+      await seedWorkbenchFixture(page, {
+        sidebarCollapsed: true,
+        language,
+        theme: zh ? "light" : "dark",
+      });
+      await page.goto("./#/");
+      const ansi = await showAnsi(page, zh);
+      const history = ansi.viewer.locator(".workbench-ansi-history");
+      const summary = history.locator("summary");
+      const search = ansi.viewer.locator(".workbench-ansi-search");
+      const openSearch = search.locator("summary");
+      const limit = history.getByRole("spinbutton", {
+        name: zh ? "回滚行数上限" : "Scrollback limit",
+      });
+      const replay = history.getByRole("button", { name: /asciicast/ });
+      const colors = ansi.viewer.getByRole("button", {
+        name: zh ? "导出 ANSI 彩色屏幕" : "Export ANSI screen with colors",
+      });
+      const saved = () =>
+        page.evaluate(() =>
+          window.workbenchFixture.savedTextExports.map((file) => file.name),
+        );
+      await ansi.feed("needle needle\r\n");
+      await expect(ansi.rows).toContainText("needle");
+      const held = async (target: Locator) => {
+        await ansi.input.focus();
+        await page.keyboard.down("Enter");
+        try {
+          await target.focus();
+          await expect(target).toBeFocused();
+          await page.keyboard.down("Enter");
+        } finally {
+          await page.keyboard.up("Enter");
+        }
+      };
+      const sameRow = async (left: Locator, right: Locator) => {
+        const a = await left.boundingBox();
+        const b = await right.boundingBox();
+        if (!a || !b) throw new Error("Missing terminal control");
+        expect(Math.abs(a.y - b.y)).toBeLessThan(2);
+        expect(a.x + a.width).toBeLessThanOrEqual(b.x + 1);
+      };
+      await sameRow(summary, openSearch);
+      await page.screenshot({
+        path: info.outputPath("rest-" + language + ".png"),
+      });
+      await summary.click();
+      await expect(replay).toBeEnabled();
+      await limit.fill("0");
+      await page.screenshot({
+        path: info.outputPath("history-" + language + ".png"),
+      });
+      expect(
+        await limit.evaluate((field) =>
+          field.dispatchEvent(
+            new KeyboardEvent("keydown", {
+              key: "Enter",
+              isComposing: true,
+              bubbles: true,
+              cancelable: true,
+            }),
+          ),
+        ),
+      ).toBe(false);
+      await limit.dispatchEvent("keydown", {
+        key: "Escape",
+        isComposing: true,
+      });
+      await expect(limit).toBeFocused();
+      await held(limit);
+      await held(replay);
+      await held(colors);
+      await openSearch.click();
+      const query = search.getByRole("textbox");
+      await expect(query).toBeFocused();
+      await query.fill("needle");
+      await query.press("Enter");
+      const result = search.locator('[aria-live="polite"]');
+      await expect(result).toHaveText("1/2");
+      await held(
+        search.getByRole("button", { name: zh ? "下一处匹配" : "Next match" }),
+      );
+      await sameRow(
+        search.getByRole("button", {
+          name: zh ? "上一个匹配" : "Previous match",
+        }),
+        search.getByRole("button", { name: zh ? "下一处匹配" : "Next match" }),
+      );
+      await page.screenshot({
+        path: info.outputPath("search-" + language + ".png"),
+      });
+      expect.soft(await saved()).toEqual([]);
+      expect
+        .soft(
+          await page.evaluate(() =>
+            window.workbenchFixture.clientStateWrites.some(
+              (write) => write.preferences.ansiScrollbackLines === 0,
+            ),
+          ),
+        )
+        .toBe(false);
+      await expect.soft(summary).toContainText("3,000", { timeout: 700 });
+      await expect.soft(result).toHaveText("1/2", { timeout: 700 });
+      await query.press("Escape");
+      await expect(openSearch).toBeFocused();
+      await limit.press("Escape");
+      await expect(summary).toBeFocused({ timeout: 1200 });
+      await expect(limit).toBeHidden();
+      await summary.press("Enter");
+      await expect(limit).toHaveValue("0");
+      await limit.fill("50001");
+      await expect(limit).toHaveAttribute("aria-invalid", "true");
+      await expect(limit).toHaveAccessibleDescription(/50,000/);
+      await limit.fill("2400");
+      await expect(limit).toHaveAccessibleDescription(
+        zh ? /较早|早期/ : /earlier|older/i,
+      );
+      await limit.press("Enter");
+      await expect(summary).toContainText("2,400");
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () =>
+              window.workbenchFixture.clientStateWrites.filter(
+                (write) => write.preferences.ansiScrollbackLines === 2400,
+              ).length,
+          ),
+        )
+        .toBe(1);
+      // 保存期间的回车不能打开第二个导出，也不能丢失原焦点。
+      await page.evaluate(() => {
+        const fixture = window.workbenchFixture;
+        fixture.textExportGate = new Promise((_, reject) => {
+          fixture.releaseTextExport = () => {
+            delete fixture.textExportGate;
+            reject(new Error("Controlled export failure"));
+          };
+        });
+      });
+      await replay.press("Enter");
+      await expect(replay).toBeDisabled();
+      await expect(colors).toBeDisabled();
+      await expect(replay).toBeFocused();
+      await page.keyboard.press("Enter");
+      await page.evaluate(() => window.workbenchFixture.releaseTextExport?.());
+      await expect(history.getByRole("status")).toHaveText(
+        zh ? "无法保存 ANSI 回放。" : "Could not save the ANSI replay.",
+      );
+      await expect(replay).toBeFocused();
+      expect(await saved()).toEqual([]);
+      await replay.press("Enter");
+      await expect(history.getByRole("status")).toHaveCount(0);
+      await expect.poll(saved).toEqual(["serial-workbench-ansi.cast.txt"]);
+      await colors.press("Enter");
+      await expect
+        .poll(saved)
+        .toEqual([
+          "serial-workbench-ansi.cast.txt",
+          "serial-workbench-ansi-screen.txt",
+        ]);
+      await auditAccessibility(page, info, "ansi-history-" + language);
+      expect(
+        await page.evaluate(() =>
+          window.workbenchFixture.invocations.filter(
+            (call) => call.actionId === "session.tx",
+          ),
+        ),
+      ).toEqual([]);
+    },
+  );
+}
 
 test("ANSI history jumps across retained lines and keeps receiving while frozen", async ({
   page,

@@ -448,6 +448,8 @@ export type WorkbenchLabels = {
   | "ansiScrollbackLine"
   | "ansiScrollbackJump"
   | "ansiScrollbackApply"
+  | "ansiScrollbackBounds"
+  | "ansiScrollbackReduce"
   | "ansiScrollbackHelp"
   | "ansiSearch"
   | "ansiSearchNext"

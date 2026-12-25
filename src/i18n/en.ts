@@ -1406,6 +1406,10 @@ export const en = {
   "workbench.ansiScrollbackLine": "Retained line",
   "workbench.ansiScrollbackJump": "Jump",
   "workbench.ansiScrollbackApply": "Apply limit",
+  "workbench.ansiScrollbackBounds":
+    "Whole lines, 0–{max}. Set 0 to disable scrollback.",
+  "workbench.ansiScrollbackReduce":
+    "A lower limit may discard earlier lines. Recordings are unaffected.",
   "workbench.ansiScrollbackHelp":
     "The limit counts rendered scrollback lines. Use recordings for separately saved history.",
   "workbench.ansiSearch": "Search ANSI screen",
