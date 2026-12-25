@@ -5,6 +5,10 @@ import {
   SearchIcon,
   ShieldCheckIcon,
 } from "lucide-react";
+import {
+  guardActionEnter,
+  guardControlActivation,
+} from "@/commands/guard-action-enter";
 import { notifyMessage } from "@/lib/notifications";
 import {
   memo,
@@ -694,7 +698,10 @@ const PluginManager = memo(function PluginManager({
           setTab(value === "market" ? "market" : "installed")
         }
       >
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <div
+          className="flex min-w-0 flex-wrap items-center justify-between gap-2"
+          onKeyDownCapture={guardControlActivation}
+        >
           <TabsList aria-label={t("nav.plugins")}>
             <TabsTrigger value="installed">
               {t("plugins.installed")}
@@ -707,6 +714,7 @@ const PluginManager = memo(function PluginManager({
           </TabsList>
           <form
             role="search"
+            onKeyDown={guardActionEnter}
             aria-label={t("nav.plugins")}
             className="flex min-w-0 max-w-md flex-1 basis-56 items-center gap-1.5"
             onSubmit={(event) => {
@@ -739,6 +747,7 @@ const PluginManager = memo(function PluginManager({
               <Button
                 type="submit"
                 variant="outline"
+                aria-disabled={market.loading}
                 aria-busy={market.loading}
               >
                 {t("plugins.market.search")}
@@ -890,16 +899,13 @@ const PluginManager = memo(function PluginManager({
                 })}
               </PluginGrid>
             ) : (
-              <p
-                role="status"
-                className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground"
-              >
+              <SurfaceState>
                 {t(
                   installed.packages.length
                     ? "plugins.noMatches"
                     : "plugins.empty",
                 )}
-              </p>
+              </SurfaceState>
             )
           ) : null}
         </TabsContent>

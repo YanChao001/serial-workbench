@@ -387,11 +387,18 @@ test("late market pages keep focus on the user's new control", async ({
   const search = page.getByRole("searchbox");
   await search.press("Enter");
   const more = page.getByRole("button", { name: "Load more" });
+  await more.focus();
+  const before = await more.boundingBox();
   await more.press("Enter");
   await expect(more).toHaveAttribute("aria-busy", "true");
   await expect(more).toBeFocused();
+  expect(await more.boundingBox()).toEqual(before);
   await page.keyboard.press("Enter");
-  await search.focus();
+  await expect(page.getByText("Searching the plugin market…")).toBeVisible();
+  await search.press("Enter");
+  expect(
+    await page.evaluate(() => window.workbenchFixture.marketReads),
+  ).toHaveLength(2);
   await page.evaluate(() => window.workbenchFixture.finishMarketPage!());
   await expect(
     page.getByRole("button", { name: /Additional Terminal/ }),
@@ -576,6 +583,128 @@ test("market distinguishes an installed archive from a blocked downgrade", async
   await expect(
     dialog.getByText(t("plugins.market.archiveMismatch")),
   ).toHaveCount(0);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.pluginIntents),
+  ).toEqual([]);
+});
+
+for (const language of ["zh", "en"] as const) {
+  test(`market keyboard separates search, same-name pages and install (${language})`, async ({
+    page,
+  }, info) => {
+    const zh = language === "zh";
+    const plugin = terminalMarket();
+    const original = plugin.market.first.packages[0]!;
+    const other = plugin.market.next.packages[0]!;
+    other.name = original.name;
+    await page.setViewportSize({ width: zh ? 394 : 850, height: 590 });
+    await seedWorkbenchFixture(page, { language, plugin });
+    await page.goto("./#/plugins");
+    await page
+      .getByRole("tab", { name: zh ? "插件市场" : "Plugin market" })
+      .click();
+    const search = page.getByRole("searchbox");
+    const reads = () =>
+      page.evaluate(() => window.workbenchFixture.marketReads.length);
+    const intents = () =>
+      page.evaluate(() => window.workbenchFixture.pluginIntents);
+    await search.fill("terminal");
+    const hint = page.getByText(
+      zh
+        ? "按 Enter 搜索，留空浏览全部。"
+        : "Press Enter to search. Leave the search box empty to browse all plugins.",
+    );
+    await expect(hint).toBeVisible();
+    await page.screenshot({ path: info.outputPath("market-unsubmitted.png") });
+    await search.dispatchEvent("compositionstart");
+    await page.keyboard.press("Enter");
+    await search.dispatchEvent("compositionend");
+    expect(await reads()).toBe(0);
+    await page.keyboard.down("Enter");
+    const cards = page.getByRole("button", { name: /Serial Terminal Market/ });
+    await expect(cards).toHaveCount(1);
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    const more = page.getByRole("button", {
+      name: zh ? "加载更多" : "Load more",
+    });
+    await expect(more).toBeVisible();
+    expect(await reads()).toBe(1);
+    await expect(hint).toBeHidden();
+    await more.press("Enter");
+    await expect(cards).toHaveCount(2);
+    await expect(cards.last()).toBeFocused();
+    if (!zh) {
+      const firstCard = await cards.first().boundingBox();
+      const lastCard = await cards.last().boundingBox();
+      expect(firstCard).not.toBeNull();
+      expect(lastCard?.height).toBe(firstCard?.height);
+    }
+    await page.screenshot({ path: info.outputPath("market-twins.png") });
+    await expect(cards.first()).toContainText(original.id);
+    await expect(cards.last()).toContainText(other.id);
+    await cards.first().focus();
+    await page.keyboard.down("Enter");
+    const dialog = page.getByRole("dialog", {
+      name: original.name,
+      exact: true,
+    });
+    const install = dialog.getByRole("button", {
+      name: zh ? "安装 0.1.3" : "Install 0.1.3",
+    });
+    await expect(install).toBeEnabled();
+    await expect(dialog.getByText(original.id, { exact: true })).toBeVisible();
+    await expect(dialog).toHaveAccessibleDescription(original.id);
+    for (
+      let i = 0;
+      i < 6 &&
+      !(await install.evaluate((node) => node === document.activeElement));
+      i++
+    )
+      await page.keyboard.press("Tab");
+    await expect(install).toBeFocused();
+    await dialog.screenshot({ path: info.outputPath("market-target.png") });
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    expect(await intents()).toEqual([]);
+    await page.keyboard.press("Enter");
+    await expect.poll(intents).toEqual([
+      expect.objectContaining({
+        kind: "marketInstall",
+        params: expect.objectContaining({
+          packageId: original.id,
+          archiveSha256,
+        }),
+      }),
+    ]);
+    expect(await reads()).toBe(2);
+  });
+}
+
+test("market long descriptions keep version and install controls reachable", async ({
+  page,
+}, info) => {
+  const plugin = terminalMarket();
+  plugin.market.first.packages[0]!.description =
+    "Read and plot measurements from the selected serial session. "
+      .repeat(8)
+      .trim();
+  await page.setViewportSize({ width: 372, height: 320 });
+  await seedWorkbenchFixture(page, { plugin });
+  await page.goto("./#/plugins");
+  await page.getByRole("tab", { name: "Plugin market" }).click();
+  await page.getByRole("searchbox").press("Enter");
+  await page.getByRole("button", { name: /Serial Terminal Market/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Serial Terminal Market" });
+  const install = dialog.getByRole("button", { name: "Install 0.1.3" });
+  await install.focus();
+  await expect(install).toBeFocused();
+  await dialog.screenshot({ path: info.outputPath("market-long.png") });
+  await expect(install).toBeInViewport({ ratio: 1 });
+  await expect(
+    dialog.getByRole("combobox", { name: "Available version" }),
+  ).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
   expect(
     await page.evaluate(() => window.workbenchFixture.pluginIntents),
   ).toEqual([]);

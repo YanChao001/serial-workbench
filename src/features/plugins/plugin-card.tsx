@@ -65,9 +65,18 @@ export function namedPlugins(
   t: Translate,
   chinese: boolean,
 ) {
+  return distinguishPlugins(packages, (item) =>
+    pluginName(item.id, item.displayName, t, chinese),
+  );
+}
+
+export function distinguishPlugins<T extends { id: string }>(
+  packages: readonly T[],
+  labelOf: (item: T) => string,
+) {
   const counts = new Map<string, number>();
   const entries = packages.map((item) => {
-    const label = pluginName(item.id, item.displayName, t, chinese);
+    const label = labelOf(item);
     counts.set(label, (counts.get(label) ?? 0) + 1);
     return { item, label };
   });
@@ -161,7 +170,7 @@ export function PluginCard({
         type="button"
         aria-haspopup="dialog"
         data-surface="solid"
-        className="grid min-h-14 w-full min-w-0 cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 rounded-lg border border-border p-2 text-start hover:border-primary/50"
+        className="grid h-full min-h-14 w-full min-w-0 cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 rounded-lg border border-border p-2 text-start hover:border-primary/50"
         onClick={open}
       >
         <span
@@ -174,7 +183,7 @@ export function PluginCard({
             (initials ?? id.slice(0, 2)).toUpperCase()
           )}
         </span>
-        <span className="min-w-0">
+        <span className="flex min-w-0 flex-col self-stretch justify-center [&>code]:flex-1">
           <span className="block truncate text-sm font-semibold" title={name}>
             {name}
           </span>
