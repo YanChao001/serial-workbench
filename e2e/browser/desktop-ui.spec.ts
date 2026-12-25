@@ -2810,8 +2810,13 @@ test("native gallery selection, rename and deletion keep window metadata separat
     }),
   ).toBeVisible();
   await page
-    .getByRole("button", { name: "Delete wallpaper: rose.png", exact: true })
+    .getByRole("button", { name: "Remove wallpaper: rose.png", exact: true })
     .click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Remove wallpaper", exact: true })
+    .click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Use wallpaper: rose.png", exact: true }),
   ).toHaveCount(0);

@@ -6,6 +6,7 @@ import { seedWorkbenchFixture } from "./workbench.fixture";
 export async function seedMediaFixture(
   page: Page,
   options: {
+    language?: "en" | "zh";
     theme?: "light" | "dark";
     motion?: "full" | "reduced";
     backgroundIntensity?: number;
@@ -50,7 +51,7 @@ export async function chooseFixtureMedia(
     route.fulfill({ body: file.buffer, contentType: file.mimeType }),
   );
   await page
-    .getByRole("button", { name: "Add wallpapers", exact: true })
+    .getByRole("button", { name: /^(Add wallpapers|添加壁纸)$/ })
     .click();
   return reference;
 }
