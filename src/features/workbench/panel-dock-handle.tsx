@@ -18,6 +18,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { useI18n } from "@/providers/i18n";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 
@@ -36,6 +37,8 @@ type Drag = {
   x: number;
   y: number;
   bounds: DOMRect;
+  stacked: boolean;
+  panelHeight?: number;
   button: HTMLButtonElement;
 };
 
@@ -48,6 +51,21 @@ function targetEdge({ clientX, clientY }: PointerEvent, bounds: DOMRect) {
   if (distance === y) return "top";
   if (distance === 1 - y) return "bottom";
   return distance === x ? "left" : "right";
+}
+
+// 收发区宽度由工作台容器决定，菜单和预览共同读取实际布局使用的断点。
+function stacksSides(area: Element) {
+  return (
+    getComputedStyle(area)
+      .getPropertyValue("--workbench-stack-sides")
+      .trim() === "1"
+  );
+}
+
+function dockLabel(edge: Edge, stacked: boolean) {
+  if (stacked && edge === "left") return "workbench.panels.leftStacked";
+  if (stacked && edge === "right") return "workbench.panels.rightStacked";
+  return `workbench.panels.${edge}` as const;
 }
 
 function draftFrame(trigger: HTMLButtonElement | null) {
@@ -140,7 +158,18 @@ export function PanelDockHandle({
   const buttonRef = useRef<HTMLButtonElement>(null);
   const drag = useRef<Drag | null>(null);
   const suppressClick = useRef(false);
-  const [preview, setPreview] = useState<{ edge: Edge; bounds: DOMRect }>();
+  const [preview, setPreview] = useState<{ edge: Edge; start: Drag }>();
+  const [stacked, setStacked] = useState(false);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const area = buttonRef.current?.closest(".workbench-panels");
+    if (!area) return;
+    const measure = () => setStacked(stacksSides(area));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(area);
+    return () => observer.disconnect();
+  }, [open]);
   const current = panel === "send" ? dock : opposite[dock];
   const expanded = collapsed !== panel;
 
@@ -177,8 +206,7 @@ export function PanelDockHandle({
       suppressClick.current = true;
     if (suppressClick.current) return targetEdge(event, start.bounds);
   }
-  const side = preview?.edge;
-  const horizontal = side === "left" || side === "right";
+
   return (
     <>
       <DropdownMenu open={open} onOpenChange={setOpen}>
@@ -186,6 +214,7 @@ export function PanelDockHandle({
           <WorkbenchIconButton
             ref={buttonRef}
             data-dock-handle={panel}
+            onKeyDownCapture={guardControlActivation}
             label={t(`workbench.panels.${panel}`)}
             className="cursor-grab touch-none active:cursor-grabbing"
             onPointerDown={(event) => {
@@ -204,6 +233,14 @@ export function PanelDockHandle({
                 x: event.clientX,
                 y: event.clientY,
                 bounds: area.getBoundingClientRect(),
+                stacked: stacksSides(area),
+                panelHeight:
+                  collapsed === "none" &&
+                  getComputedStyle(area).flexDirection.startsWith("column")
+                    ? button
+                        .closest(".workbench-send, .workbench-editor")
+                        ?.getBoundingClientRect().height
+                    : undefined,
                 button,
               };
             }}
@@ -211,8 +248,8 @@ export function PanelDockHandle({
               const start = drag.current;
               if (!start || start.id !== event.pointerId) return;
               const edge = dragEdge(event, start);
-              if (edge !== side)
-                setPreview(edge ? { edge, bounds: start.bounds } : undefined);
+              if (edge !== preview?.edge)
+                setPreview(edge ? { edge, start } : undefined);
             }}
             onPointerUp={(event) => {
               const start = drag.current;
@@ -237,6 +274,7 @@ export function PanelDockHandle({
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="end"
+          onKeyDownCapture={guardControlActivation}
           onCloseAutoFocus={(event) => {
             // 折叠或 F6 已将焦点交给工作区，退场动画结束时勿抢回手柄。
             if (
@@ -254,7 +292,7 @@ export function PanelDockHandle({
                 value={edge}
                 onSelect={() => place(edge)}
               >
-                {t(`workbench.panels.${edge}`)}
+                {t(dockLabel(edge, stacked))}
               </DropdownMenuRadioItem>
             ))}
           </DropdownMenuRadioGroup>
@@ -280,25 +318,43 @@ export function PanelDockHandle({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {preview &&
-        createPortal(
-          <span
-            data-panel-drop={side}
-            aria-hidden="true"
-            className="pointer-events-none fixed z-20 border-2 border-dashed border-primary bg-primary/15"
-            style={{
-              left:
-                preview.bounds.left +
-                (side === "right" ? preview.bounds.width / 2 : 0),
-              top:
-                preview.bounds.top +
-                (side === "bottom" ? preview.bounds.height / 2 : 0),
-              width: preview.bounds.width / (horizontal ? 2 : 1),
-              height: preview.bounds.height / (horizontal ? 1 : 2),
-            }}
-          />,
-          document.body,
-        )}
+      {preview && <DockPreview {...preview} />}
     </>
+  );
+}
+
+function DockPreview({ edge, start }: { edge: Edge; start: Drag }) {
+  const { t } = useI18n();
+  const { bounds, stacked, panelHeight } = start;
+  const side =
+    stacked && edge === "left"
+      ? "top"
+      : stacked && edge === "right"
+        ? "bottom"
+        : edge;
+  const horizontal = side === "left" || side === "right";
+  const width = horizontal ? bounds.width / 2 : bounds.width;
+  const height = horizontal
+    ? bounds.height
+    : (panelHeight ?? bounds.height / 2);
+  return createPortal(
+    <div
+      data-panel-drop={side}
+      aria-hidden="true"
+      className="pointer-events-none fixed z-20 grid place-items-center border-2 border-dashed border-primary bg-primary/15"
+      style={{
+        left: bounds.left + (side === "right" ? bounds.width - width : 0),
+        top: bounds.top + (side === "bottom" ? bounds.height - height : 0),
+        width,
+        height,
+      }}
+    >
+      {side !== edge && (
+        <span className="rounded-md bg-popover px-2 py-1 text-xs font-medium text-popover-foreground shadow-sm">
+          {t(dockLabel(edge, stacked))}
+        </span>
+      )}
+    </div>,
+    document.body,
   );
 }

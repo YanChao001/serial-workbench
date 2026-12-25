@@ -2264,6 +2264,8 @@ export const en = {
   "workbench.panels.bottom": "Dock at bottom",
   "workbench.panels.left": "Dock on left",
   "workbench.panels.right": "Dock on right",
+  "workbench.panels.leftStacked": "Dock on left · top in narrow windows",
+  "workbench.panels.rightStacked": "Dock on right · bottom in narrow windows",
   "workbench.panels.collapseSend": "Collapse send panel",
   "workbench.panels.expandSend": "Expand send panel",
   "workbench.panels.collapseReceive": "Collapse receive panel",
