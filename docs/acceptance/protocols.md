@@ -223,6 +223,8 @@ Windows 本机的隔离 HTTPS 用例安装了签发工具输出的原始 ZIP，�
 
 候选给出帧首或帧尾锚点、宽度和各样本的原序号、半开区间与观测值。当前分析在前 32 字节比较固定区、长度、枚举、文本与回绕序号。校验检查帧末以及最多四个公共末尾字节之前的字段，覆盖从帧首或公共帧头之后到校验字段之前。算法沿用字段编解码器的 SUM、XOR、Modbus CRC、CCITT 与 CRC-32。生成的版本 1 草案按实际帧长分组，固定样本支持多个重叠解释时保留原始字节。草案可交由现有字段定义编译器复验。
 
+[无头回归](../../e2e/browser/protocol-learning.spec.ts)检查重复帧跳过后，样本 1、2、3 对应原帧 1、3、4。回放以超过安全整数的偏移检查 3、4、5 字节分组和原文定位。中英文实测超出 16384 字符保留全文并禁用保存，清空后仍保护草案，检查字段错误位置、放弃与键盘撤销、取消与保存、无额外连接和零发送。[组件回归](../../src/features/workbench/protocol-learning-tool.test.tsx)检查撤权后旧定位和回执失效、手改文本保留、保存失败后重试和防重复导出。
+
 ```sh
 pnpm plugin-sdk:fixture
 node --test scripts/reference-protocol-learning.test.mjs scripts/crc-recognition.test.mjs scripts/components-build.test.mjs
