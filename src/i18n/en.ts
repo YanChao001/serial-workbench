@@ -3326,6 +3326,11 @@ export const en = {
     "Match a retained record with the same event number.",
   "liveCompare.rule.offset":
     "Find the other session’s record that contains the current RX start offset.",
+  "liveCompare.paused": "Scrolling is unlinked while a session is unavailable.",
+  "liveCompare.swap": "Swap sessions",
+  "liveCompare.close": "Close details",
+  "liveCompare.independent": "Sessions scroll independently.",
+  "liveCompare.keys": "In a log, use ↑ ↓ to browse and Enter to inspect bytes.",
   "liveCompare.link": "Link scrolling",
   "liveCompare.left": "Session A",
   "liveCompare.right": "Session B",

@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { StreamItem } from "../../packages/contracts/src/index";
 import { session } from "../../src/features/workbench/test-fixtures";
 import { zhCN } from "../../src/i18n/zh-CN";
+import { auditAccessibility } from "./accessibility";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
 const hostId = "workbench-gui-host";
@@ -76,9 +77,11 @@ async function appendRecords(page: Page, start: number, count: number) {
   ).toEqual([1, 1]);
 }
 
-async function openComparison(page: Page) {
+async function openComparison(page: Page, zh = false) {
   await page.setViewportSize({ width: 1240, height: 760 });
   await seedWorkbenchFixture(page, {
+    language: zh ? "zh" : "en",
+    theme: zh ? "dark" : "light",
     secondDevice: {
       deviceId: "peer-device",
       hostId,
@@ -89,14 +92,23 @@ async function openComparison(page: Page) {
   });
   await page.goto("./#/");
   await page
-    .getByRole("button", { name: "Open Virtual serial", exact: true })
+    .getByRole("button", {
+      name: zh ? "打开 Virtual serial" : "Open Virtual serial",
+      exact: true,
+    })
     .click();
   await page
-    .getByRole("combobox", { name: "Choose device", exact: true })
+    .getByRole("combobox", {
+      name: zh ? "选择设备" : "Choose device",
+      exact: true,
+    })
     .click();
   await page.getByRole("option", { name: "Peer serial", exact: true }).click();
   await page
-    .getByRole("button", { name: "Open Peer serial", exact: true })
+    .getByRole("button", {
+      name: zh ? "打开 Peer serial" : "Open Peer serial",
+      exact: true,
+    })
     .click();
   await expect
     .poll(() =>
@@ -107,16 +119,196 @@ async function openComparison(page: Page) {
   await appendRecords(page, 0, 76);
 
   const menu = page.getByRole("button", {
-    name: "Workspace menu",
+    name: zh ? zhCN["workbench.tools.more"] : "Workspace menu",
     exact: true,
   });
+  const title = zh
+    ? zhCN["workbench.tools.liveComparison"]
+    : "Compare live sessions";
   await menu.press("ArrowDown");
-  await page
-    .getByRole("menuitem", { name: "Compare live sessions", exact: true })
-    .click();
-  const dialog = page.getByRole("dialog", { name: "Compare live sessions" });
+  await page.getByRole("menuitem", { name: title, exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: title });
   return { menu, dialog };
 }
+
+test("live comparison keeps long logs traversable and reveals details in a short window", async ({
+  page,
+}, info) => {
+  const { dialog, menu } = await openComparison(page);
+  const left = dialog.getByRole("region", {
+    name: "Session A receive records",
+  });
+  const right = dialog.getByRole("region", {
+    name: "Session B receive records",
+  });
+  const rightPicker = dialog.getByRole("combobox", {
+    name: "Session B",
+    exact: true,
+  });
+  const link = dialog.getByRole("button", { name: "Link scrolling" });
+  const swap = dialog.getByRole("button", { name: "Swap sessions" });
+  await expect(left.getByText("50 45 45 52").first()).toBeVisible();
+  await left.focus();
+  await page.keyboard.press("Tab");
+  await expect(rightPicker).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(left).toBeFocused();
+  await link.focus();
+  await page.keyboard.down("Enter");
+  try {
+    await expect(link).toHaveAttribute("aria-pressed", "false");
+    await page.keyboard.down("Enter");
+  } finally {
+    await page.keyboard.up("Enter");
+  }
+  await expect(link).toHaveAttribute("aria-pressed", "false");
+  await page.setViewportSize({ width: 440, height: 550 });
+  const row = left.locator('[data-source-event="1"] button');
+  await left.press("ArrowDown");
+  await expect(row).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(left.locator('[data-source-event="2"] button')).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Enter");
+  const bytes = dialog.locator("pre");
+  const detail = dialog.getByRole("region", {
+    name: "Session A · Event 1",
+    exact: true,
+  });
+  await expect(detail).toBeFocused();
+  await expect(bytes).toHaveText("50 45 45 52");
+  await expect(bytes).toBeInViewport({ ratio: 0.99 });
+  await page.screenshot({ path: info.outputPath("inspect-short-en.png") });
+  await auditAccessibility(page, info, "comparison-detail");
+  await page.keyboard.press("Escape");
+  await expect(detail).toHaveCount(0);
+  await expect(row).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(left.locator('[data-source-event="76"] button')).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(row).toBeFocused();
+  await scrollTo(left, 14);
+  await scrollTo(right, 33);
+  await expect(left.locator('[data-source-event="14"]')).toBeInViewport();
+  await swap.click();
+  await expect(rightPicker).toContainText("Peer serial");
+  await expect(left.locator('[data-source-event="33"] button')).toContainText(
+    "4F 4B",
+  );
+  await expect(right.locator('[data-source-event="14"] button')).toContainText(
+    "50 45 45 52",
+  );
+  expect(await left.evaluate((log) => log.scrollTop)).toBe(32 * 56);
+  expect(await right.evaluate((log) => log.scrollTop)).toBe(13 * 56);
+  await link.click();
+  await scrollTo(left, 20);
+  await expect(right.locator("[data-aligned]")).toHaveAttribute(
+    "data-source-event",
+    "20",
+  );
+  await left.locator('[data-source-event="20"] button').click();
+  await expect(bytes).toHaveText("4F 4B");
+  await swap.click();
+  await expect(bytes).toHaveCount(0);
+  await expect(dialog.locator("[data-aligned]")).toHaveCount(0);
+  await expect(dialog.locator(".workbench-live-compare-status")).toBeEmpty();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+  expect(
+    await page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+  ).toBe(2);
+  await dialog.press("Escape");
+  await expect(menu).toBeFocused();
+});
+
+test("live comparison pages long records, then drops the bytes and focus target on revocation", async ({
+  page,
+}, info) => {
+  const { dialog } = await openComparison(page, true);
+  const left = dialog.getByRole("region", { name: "会话 A接收记录" });
+  const right = dialog.getByRole("region", { name: "会话 B接收记录" });
+  await expect(left.getByText("50 45 45 52").first()).toBeVisible();
+  const [item] = records("second-session", true, 76, 1);
+  if (item?.kind !== "source" || item.event.kind !== "rx")
+    throw Error("Missing RX fixture");
+  const data = Buffer.alloc(513, 0xaa);
+  data.fill(0xbb, 256, 512);
+  data[512] = 0xcc;
+  item.event.payload = {
+    ...item.event.payload,
+    bytesBase64: data.toString("base64"),
+    byteEnd: String(304 + data.length),
+  };
+  const batch: unknown[] = [item];
+  expect(
+    await page.evaluate(
+      (items) => window.workbenchFixture.emitRaw(items, "second-session"),
+      batch,
+    ),
+  ).toBe(1);
+  await page.setViewportSize({ width: 460, height: 630 });
+  await expect.poll(() => left.evaluate((el) => el.scrollHeight)).toBe(77 * 56);
+  await left.press("End");
+  const last = left.locator('[data-source-event="77"] button');
+  await expect(last).toBeFocused();
+  await last.press("Enter");
+  const next = dialog.getByRole("button", { name: "下一段" });
+  const prev = dialog.getByRole("button", { name: "上一段" });
+  const bytes = dialog.locator("pre");
+  await expect(prev).toBeDisabled();
+  await expect(bytes).toHaveText(Array(256).fill("AA").join(" "));
+  await bytes.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await next.press("Enter");
+  await expect(bytes).toHaveText(Array(256).fill("BB").join(" "));
+  expect(await bytes.evaluate((el) => el.scrollTop)).toBe(0);
+  await expect(dialog.getByText("RX 字节 [560, 816)")).toBeInViewport();
+  await page.screenshot({ path: info.outputPath("inspect-bytes-zh.png") });
+  await auditAccessibility(page, info, "comparison-zh");
+  await next.press("Enter");
+  await expect(bytes).toHaveText("CC");
+  await expect(next).toBeDisabled();
+  await expect(next).toBeFocused();
+  await prev.click();
+  await dialog.getByRole("button", { name: "关闭详情" }).click();
+  await expect(last).toBeFocused();
+  await last.press("Enter");
+  await expect(bytes).toHaveText(Array(256).fill("AA").join(" "));
+  await next.focus();
+  await page.evaluate(() => {
+    window.workbenchFixture.deniedRawSessions.push("second-session");
+    window.workbenchFixture.endRaw(
+      {
+        code: "PERMISSION_DENIED",
+        message: "Content access revoked",
+        retryable: false,
+      },
+      "second-session",
+    );
+  });
+  await expect(bytes).toHaveCount(0);
+  await expect(left.getByText(zhCN["liveCompare.unavailable"])).toBeVisible();
+  await expect(right.getByText("4F 4B").first()).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "联动滚动" })).toBeDisabled();
+  await expect(left).toBeFocused();
+  const warning = dialog
+    .getByRole("alert")
+    .filter({ hasText: zhCN["workbench.streamDenied"] });
+  await expect(warning).toContainText("Peer serial");
+  await expect(warning).toContainText(zhCN["workbench.streamPermissionHelp"]);
+  await expect(
+    page
+      .locator("[data-sonner-toast]")
+      .filter({ hasText: zhCN["workbench.streamDenied"] }),
+  ).toHaveCount(0);
+  await dialog
+    .getByRole("combobox", { name: "会话 B", exact: true })
+    .click({ trial: true });
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+  await page.screenshot({ path: info.outputPath("revoked-zh.png") });
+});
 
 test("live comparison links two authorized scroll positions and keeps the other position when evidence is missing", async ({
   page,
