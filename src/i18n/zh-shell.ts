@@ -130,6 +130,8 @@ export const zhShell = {
   "updates.installing": "安装中…",
   "updates.installed": "更新已安装，重新启动后生效",
   "updates.restart": "重启应用",
+  "updates.restartVersion": "重启后将使用版本 {version}。",
+  "updates.requestingRestart": "正在请求重启…",
   "updates.releaseNotes": "版本说明",
   "updates.releaseNotesTitle": "版本说明 · {version}",
   "updates.noReleaseNotes": "此版本暂无说明。",

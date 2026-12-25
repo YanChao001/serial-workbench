@@ -62,6 +62,8 @@ type UpdateNotesFixture = {
   holdRecovery?: boolean;
   finishRecovery?: () => void;
   relaunchCalls: number;
+  holdRelaunch?: boolean;
+  rejectRelaunch?: () => void;
   updateProgress(value: UpdateProgress, broadcast?: boolean): void;
   completeInstall(reviewId?: number): void;
 };
@@ -599,6 +601,16 @@ async function seedUpdateFixture(
                 return recoveryState;
               case "relaunch_app":
                 fixture.relaunchCalls++;
+                if (fixture.holdRelaunch) {
+                  fixture.holdRelaunch = false;
+                  await new Promise<void>((_, reject) => {
+                    fixture.rejectRelaunch = () =>
+                      reject({
+                        code: "STORAGE_IO",
+                        message: "fixture private path",
+                      });
+                  });
+                }
                 return null;
               case "get_workspace":
                 // Shell route restoration still uses this registered command.
@@ -1751,6 +1763,107 @@ test("narrow updates keep the download stage visible and focus it after confirma
     await page.evaluate(() => window.updateNotesFixture.unexpectedCommands),
   ).toEqual([]);
 });
+
+for (const language of ["en", "zh"] as const) {
+  test(`installed update keeps its target and restart request through a delayed failure (${language})`, async ({
+    page,
+  }, info) => {
+    const zh = language === "zh";
+    const messages = zh ? zhCN : en;
+    const version = "2.0.0+" + "build".repeat(13);
+    await page.setViewportSize({ width: zh ? 388 : 680, height: 550 });
+    await seedUpdateFixture(page, {
+      body: null,
+      language,
+      theme: zh ? "light" : "dark",
+      version,
+    });
+    await page.goto("./#/settings?section=updates");
+    await expectNativeFixtureReady(page);
+    const region = page.locator("#settings-updates");
+    await expect(region.getByRole("status")).toContainText(version);
+    await page.evaluate(() =>
+      window.updateNotesFixture.updateProgress({
+        operationId: 2,
+        stage: "downloading",
+        downloaded: 999,
+        total: 1000,
+        status: null,
+        error: null,
+      }),
+    );
+    const progress = region.getByRole("progressbar");
+    await expect(progress).toBeVisible();
+    await expect(progress).toHaveAttribute("aria-valuenow", "99");
+    await expect(progress).toHaveAttribute(
+      "aria-valuetext",
+      messages["updates.downloading"].replace("{progress}", "99%"),
+    );
+    await page.evaluate(() => {
+      const fixture = window.updateNotesFixture;
+      fixture.holdRelaunch = true;
+      fixture.updateProgress({
+        operationId: 2,
+        stage: "installed",
+        downloaded: null,
+        total: null,
+        status: null,
+        error: null,
+      });
+    });
+    const name = messages["updates.restart"];
+    const open = region.getByRole("button", { name, exact: true });
+    await open.press("Enter");
+    const dialog = page.getByRole("dialog", { name, exact: true });
+    const action = dialog.getByRole("button", { name, exact: true });
+    await expect(
+      dialog.getByRole("button", { name: messages["common.cancel"] }),
+    ).toBeFocused();
+    await expect(dialog).toHaveAccessibleDescription(
+      messages["updates.restartVersion"].replace("{version}", version) +
+        " " +
+        messages["updates.restartDescription"],
+    );
+    await action.press("Enter");
+    await expect
+      .poll(() =>
+        page.evaluate(() => !!window.updateNotesFixture.rejectRelaunch),
+      )
+      .toBe(true);
+    await expect(dialog.getByRole("status")).toHaveText(
+      messages["updates.requestingRestart"],
+    );
+    await expect(action).toBeDisabled();
+    await expect(
+      dialog.getByRole("button", { name: messages["common.cancel"] }),
+    ).toBeDisabled();
+    await expect(
+      dialog.getByRole("button", { name: messages["common.close"] }),
+    ).toHaveCount(0);
+    expect(
+      await dialog.evaluate((node) => node.scrollWidth - node.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    await dialog.screenshot({ path: info.outputPath("restart-wait.png") });
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Enter");
+    await page.evaluate(() => window.updateNotesFixture.rejectRelaunch?.());
+    await expect(dialog.getByRole("alert")).toHaveText(messages["errors.IO"]);
+    await expect(dialog).not.toContainText("fixture private path");
+    await expect(action).toBeFocused();
+    await dialog.screenshot({ path: info.outputPath("restart-failed.png") });
+    await page.keyboard.press("Enter");
+    await expect(dialog).toBeHidden();
+    await expect(open).toBeFocused();
+    expect(
+      await page.evaluate(() => {
+        const { relaunchCalls, installCalls, checkCalls, unexpectedCommands } =
+          window.updateNotesFixture;
+        return [relaunchCalls, installCalls, checkCalls, unexpectedCommands];
+      }),
+    ).toEqual([2, 0, 0, []]);
+  });
+}
 
 test("installation review scrolls through current tasks without acting on them", async ({
   page,

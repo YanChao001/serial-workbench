@@ -588,9 +588,18 @@ describe("updater controls", () => {
     expect(relaunchApp).toHaveBeenCalledOnce();
     await act(async () => restart.reject(new Error("restart failed")));
     expect(confirm).toBeEnabled();
-    expect(toast.error).toHaveBeenCalledWith(
+    expect(screen.getByRole("alert")).toHaveTextContent(
       "Operation failed: restart failed",
     );
+    expect(toast.error).not.toHaveBeenCalled();
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Cancel",
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Restart app" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(relaunchApp).toHaveBeenCalledOnce();
   });
   it("keeps background failures inline and quiet until the update section is used", () => {
     const view = render(<UpdateSettings />);
