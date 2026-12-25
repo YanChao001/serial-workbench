@@ -11,6 +11,8 @@ type SendSnapshot = {
   waitFailed?: boolean;
   pending?: AbortController;
   receipt?: Operation;
+  receiptDevice?: string;
+  previousReceipt?: boolean;
   error?: string;
   errorCode?: string;
   errorEventKey?: string;
@@ -40,7 +42,9 @@ export function createViewSend(scope: string | null, watch?: WatchOperation) {
   function update(next: SendSnapshot) {
     const id = next.receipt?.operationId;
     const changed = id !== snapshot.receipt?.operationId;
-    snapshot = next;
+    // 同一笔回执沿用提交时的设备名，直到被撤销或替换。
+    const device = changed ? next.receiptDevice : snapshot.receiptDevice;
+    snapshot = { ...next, receiptDevice: id ? device : undefined };
     if (changed) {
       stop?.();
       stop =

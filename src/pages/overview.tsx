@@ -673,6 +673,7 @@ export default function Overview({
       holdingSend: t("workbench.holdingSend"),
       sendWaitFailed: t("workbench.sendWaitFailed"),
       receipt: t("workbench.receipt"),
+      previousReceipt: t("workbench.previousReceipt"),
       awaitingReceipt: t("workbench.awaitingReceipt"),
       previousPage: t("common.previous"),
       nextPage: t("common.next"),

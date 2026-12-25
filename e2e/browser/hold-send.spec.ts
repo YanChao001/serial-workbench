@@ -231,7 +231,7 @@ test("one send button handles short presses and repeating in the active workbenc
 
 test("a released hold keeps its pending receipt and distinguishes unknown bytes from rejection", async ({
   page,
-}) => {
+}, info) => {
   await seedWorkbenchFixture(page, {
     language: "en",
     sidebarCollapsed: true,
@@ -322,6 +322,13 @@ test("a released hold keeps its pending receipt and distinguishes unknown bytes 
   await expect(receipt).toContainText("Bytes with unknown outcome: [3, 5)");
   await expect(receipt).toContainText("Bytes not accepted by backend: [5, 6)");
   await expect(receipt).toContainText("No device acknowledgement provided");
+  await page.setViewportSize({ width: 360, height: 660 });
+  await page.clock.runFor(250);
+  await page.screenshot({
+    path: info.outputPath("receipt-unknown.png"),
+    animations: "disabled",
+  });
+  await expect(receipt).toContainText("Virtual serial");
   await page.keyboard.press("Escape");
   // 退场动画由浏览器计时，卸载后才会排入恢复焦点的任务。
   await expect(page.locator(".workbench-send-receipt")).toHaveCount(0);

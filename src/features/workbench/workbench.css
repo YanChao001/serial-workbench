@@ -1128,6 +1128,14 @@
   font-size: 0.75rem;
   overflow-wrap: anywhere;
 }
+.workbench-receipt-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--app-space-1) var(--app-space-2);
+  margin-bottom: var(--app-space-1);
+}
 .workbench-custom-ending {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
