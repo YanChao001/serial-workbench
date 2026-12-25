@@ -844,8 +844,10 @@ export const zhCN = {
   "workbench.checksumRangeBounds": "起点须小于终点，终点最多为 {end}。",
   "workbench.checksumOffsetSyntax": "每项最多输入 16 位十进制数字，也可留空。",
   "workbench.checksumRangeHint":
-    "偏移从 0 开始。两项留空时使用整个范围。校验字节追加在行尾之后。",
+    "偏移从 0 开始，留空取默认值。校验字节追加在行尾后。",
   "workbench.checksumInvalidRange": "请选择编码内容内的非空字节范围。",
+  "workbench.checksumAuto": "自动",
+  "workbench.checksumRange": "校验范围",
   "workbench.checksumBytes": "追加字节",
   "workbench.invalidSendEscape": "选中的转义序列无效或不完整。",
   "workbench.escapedDraftTooLong": "转换后的 HEX 草稿超出保存大小上限。",

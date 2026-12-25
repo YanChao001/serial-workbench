@@ -1124,6 +1124,9 @@
 .workbench-detail-popover.workbench-form-popover {
   width: min(20rem, calc(100vw - 1rem));
 }
+.workbench-detail-popover.workbench-checksum-settings {
+  max-height: var(--radix-popover-content-available-height);
+}
 .workbench-send-receipt {
   font-size: 0.75rem;
   overflow-wrap: anywhere;

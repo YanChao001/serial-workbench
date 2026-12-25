@@ -33,6 +33,12 @@ test("the checksum setup verifies the range and submits the displayed Modbus byt
     "低位字节在前",
   );
   await expect(setup.getByLabel("追加字节")).toHaveText("41 12");
+  await setup.screenshot({ path: info.outputPath("checksum-modbus.png") });
+  await expect(setup).toContainText("[0, 2)");
+  await expect(setup).toContainText("[0, 4) / 4");
+  await expect(setup.getByLabel("最终发送字节（HEX）")).toBeInViewport({
+    ratio: 1,
+  });
   const end = setup.getByRole("textbox", { name: "结束字节（不含）" });
   const send = sender.getByRole("button", { name: "发送", exact: true });
   const start = setup.getByRole("textbox", { name: "起始字节（含）" });
@@ -78,6 +84,81 @@ test("the checksum setup verifies the range and submits the displayed Modbus byt
   await expect
     .poll(() => page.evaluate(() => window.workbenchFixture.sentBytes))
     .toEqual([Buffer.from([0x02, 0x07, 0x41, 0x12]).toString("base64")]);
+});
+
+test("checksum offsets agree with the final frame across pages and CRLF", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 360, height: 660 });
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    theme: "dark",
+    sidebarCollapsed: true,
+  });
+  await page.goto("./#/");
+  await page.getByRole("button", { name: "Open Virtual serial" }).click();
+  const sender = page.getByRole("region", { name: "Send", exact: true });
+  const draft = sender.locator("textarea.workbench-draft");
+  const body = "A".repeat(64) + "B";
+  await draft.fill(body);
+  await sender.getByRole("combobox", { name: "Line ending" }).click();
+  await page.getByRole("option", { name: "CRLF", exact: true }).click();
+  const trigger = sender.getByRole("button", {
+    name: "Send checksum",
+    exact: true,
+  });
+  await trigger.click();
+  const setup = page.getByRole("dialog", {
+    name: "Send checksum",
+    exact: true,
+  });
+  await setup.getByRole("combobox", { name: "Algorithm" }).click();
+  await page.getByRole("option", { name: "Sum-8", exact: true }).click();
+  const final = setup.getByLabel("Final bytes (HEX)", { exact: true });
+  await expect(final).toHaveText("42 0D 0A 82");
+  await setup.screenshot({ path: info.outputPath("checksum-tail.png") });
+  await expect(setup).toContainText("[64, 68) / 68");
+  await expect(setup).toContainText("[0, 65)");
+  await expect(final).toBeInViewport({ ratio: 1 });
+  expect(
+    await setup.evaluate((panel) => panel.scrollWidth - panel.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  const end = setup.getByRole("textbox", { name: "End byte (exclusive)" });
+  await expect(end).toHaveValue("");
+  await expect(end).toHaveAttribute("placeholder", "Auto (65)");
+  await setup.getByRole("checkbox").check();
+  await expect(end).toHaveValue("");
+  await expect(end).toHaveAttribute("placeholder", "Auto (67)");
+  await expect(setup).toContainText("[0, 67)");
+  await expect(final).toHaveText("42 0D 0A 99");
+  const start = setup.getByRole("textbox", { name: "Start byte (inclusive)" });
+  await start.fill("64");
+  await expect(setup).toContainText("[64, 67)");
+  await expect(final).toHaveText("42 0D 0A 59");
+  await setup.getByRole("button", { name: /previous/i }).click();
+  await expect(setup).toContainText("[0, 64) / 68");
+  await expect(final).toHaveText(Array(64).fill("41").join(" "));
+  await page.setViewportSize({ width: 320, height: 660 });
+  await setup.screenshot({ path: info.outputPath("checksum-first.png") });
+  expect(
+    await setup.evaluate((panel) => panel.scrollWidth - panel.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await setup.getByRole("button", { name: /next/i }).click();
+  await expect(final).toHaveText("42 0D 0A 59");
+  await expect(draft).toHaveValue(body);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await sender.getByRole("button", { name: "Send", exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.sentBytes))
+    .toEqual([
+      Buffer.concat([Buffer.from(body + "\r\n"), Buffer.from([0x59])]).toString(
+        "base64",
+      ),
+    ]);
 });
 
 test("editing an offline draft distinguishes adjacent CRLF and LF breaks", async ({
