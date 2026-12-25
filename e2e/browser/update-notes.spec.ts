@@ -59,6 +59,8 @@ type UpdateNotesFixture = {
   finishSettingsSave?: (ok: boolean | "future") => void;
   installCalls: number;
   recoveryCalls: number;
+  holdRecovery?: boolean;
+  finishRecovery?: () => void;
   relaunchCalls: number;
   updateProgress(value: UpdateProgress, broadcast?: boolean): void;
   completeInstall(reviewId?: number): void;
@@ -587,6 +589,12 @@ async function seedUpdateFixture(
                 fixture.recoveryCalls++;
                 if (fixture.recoveryCalls === 1)
                   throw { code: "STORAGE_IO", message: "fixture private path" };
+                if (fixture.holdRecovery) {
+                  await new Promise<void>((resolve) => {
+                    fixture.finishRecovery = resolve;
+                  });
+                  delete fixture.finishRecovery;
+                }
                 recoveryState = { ...recoveryState, pending: true };
                 return recoveryState;
               case "relaunch_app":
@@ -1933,6 +1941,80 @@ for (const [language, approve] of [
     ).toEqual([]);
   });
 }
+
+test("startup recovery requires a fresh Enter for restart after a delayed retry", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 408, height: 560 });
+  await seedUpdateFixture(page, {
+    body: null,
+    language: "en",
+    theme: "dark",
+    recovery: {
+      active: true,
+      reason: "Cannot open original settings",
+      pending: false,
+      archiveId: null,
+    },
+  });
+  await page.goto("./#/recovery");
+  const schedule = page.getByRole("button", {
+    name: en["recovery.schedule"],
+    exact: true,
+  });
+  const dialog = page.getByRole("dialog", {
+    name: en["recovery.confirmTitle"],
+  });
+  const action = dialog.getByRole("button", { name: en["recovery.confirm"] });
+  const cancel = dialog.getByRole("button", { name: en["common.cancel"] });
+  const restart = page.getByRole("button", { name: en["recovery.restart"] });
+  const counters = () =>
+    page.evaluate(() => {
+      const fixture = window.updateNotesFixture;
+      return [fixture.recoveryCalls, fixture.relaunchCalls];
+    });
+  await schedule.focus();
+  await page.keyboard.down("Enter");
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(action).toBeFocused();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  expect(await counters()).toEqual([0, 0]);
+  await page.keyboard.press("Escape");
+  await expect(schedule).toBeFocused();
+  expect(await counters()).toEqual([0, 0]);
+  await schedule.press("Enter");
+  await action.focus();
+  await page.keyboard.down("Enter");
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await expect(action).toBeFocused();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  expect(await counters()).toEqual([1, 0]);
+  await page.evaluate(() => {
+    window.updateNotesFixture.holdRecovery = true;
+  });
+  await page.keyboard.down("Enter");
+  await expect.poll(counters).toEqual([2, 0]);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("status")).toHaveText(en["recovery.preparing"]);
+  await expect(
+    dialog.getByRole("button", { name: en["common.close"] }),
+  ).toHaveCount(0);
+  await expect(action).toBeDisabled();
+  await expect(cancel).toBeDisabled();
+  await dialog.screenshot({ path: info.outputPath("recovery-wait.png") });
+  await page.evaluate(() => window.updateNotesFixture.finishRecovery?.());
+  await expect(restart).toBeFocused();
+  await page.screenshot({ path: info.outputPath("recovery-pending.png") });
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  expect(await counters()).toEqual([2, 0]);
+  await restart.press("Enter");
+  await expect.poll(counters).toEqual([2, 1]);
+});
 
 test("narrow startup recovery shows the error in place and focuses the scheduled restart", async ({
   page,
