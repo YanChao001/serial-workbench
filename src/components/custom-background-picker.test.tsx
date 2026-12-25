@@ -54,6 +54,20 @@ async function ready() {
   await waitFor(() => expect(button).toBeEnabled());
   return button;
 }
+function pendingSelection() {
+  let finish!: (result: SelectedMedia) => void;
+  const response = new Promise<SelectedMedia>((resolve) => {
+    finish = resolve;
+  });
+  const choose = vi.fn<MediaPort["choose"]>(() => response);
+  state.media = {
+    choose,
+    resolve: vi
+      .fn<MediaPort["resolve"]>()
+      .mockRejectedValue({ code: "MEDIA_NOT_FOUND" }),
+  };
+  return { choose, finish };
+}
 afterEach(cleanup);
 describe("authorized media selection", () => {
   it("preserves existing media when the service is not connected", () => {
@@ -67,6 +81,11 @@ describe("authorized media selection", () => {
     expect(state.update).not.toHaveBeenCalled();
   });
   it("saves the authorized reference and retains fit without embedding media bytes", async () => {
+    state.settings.background = {
+      kind: "media",
+      reference: { ...chosen.reference, id: "previous" },
+      fit: "contain",
+    };
     const choose = vi.fn(async () => chosen);
     state.media = {
       choose,
@@ -110,25 +129,15 @@ describe("authorized media selection", () => {
       name: "settings.importBackground",
     });
     fireEvent.click(button);
-    await waitFor(() => expect(button).toBeEnabled());
+    await waitFor(() =>
+      expect(button).not.toHaveAttribute("aria-disabled", "true"),
+    );
     fireEvent.click(button);
     await screen.findByRole("alert");
     expect(state.update).not.toHaveBeenCalled();
   });
   it("aborts and ignores late chooser results after unmount", async () => {
-    let finish!: (result: SelectedMedia) => void;
-    const choose = vi.fn<MediaPort["choose"]>(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-    );
-    state.media = {
-      choose,
-      resolve: vi
-        .fn<MediaPort["resolve"]>()
-        .mockRejectedValue({ code: "MEDIA_NOT_FOUND" }),
-    };
+    const { choose, finish } = pendingSelection();
     const view = render(<CustomBackgroundPicker />);
     await ready();
     fireEvent.click(
@@ -137,6 +146,75 @@ describe("authorized media selection", () => {
     view.unmount();
     expect(choose.mock.calls[0]?.[0]?.aborted).toBe(true);
     await act(async () => finish(chosen));
+    expect(state.update).not.toHaveBeenCalled();
+  });
+  it("keeps a later background choice even when the user returns to the initial value", async () => {
+    const original = state.settings.background;
+    const { choose, finish } = pendingSelection();
+    const view = render(<CustomBackgroundPicker />);
+    const button = await ready();
+    button.focus();
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(choose).toHaveBeenCalledOnce();
+    expect(button).toHaveFocus();
+    state.settings.background = { kind: "preset", value: "plain" };
+    view.rerender(<CustomBackgroundPicker />);
+    state.settings.background = original;
+    view.rerender(<CustomBackgroundPicker />);
+    await act(async () =>
+      finish({
+        ...chosen,
+        reference: { ...chosen.reference, id: "late" },
+      }),
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "settings.wallpaperKept",
+    );
+    expect(state.update).not.toHaveBeenCalled();
+    expect(
+      browserClientStateStore().read().state.gallery[0]?.reference.id,
+    ).toBe("late");
+  });
+  it("does not mistake a recreated selection for a new user choice", async () => {
+    const { finish } = pendingSelection();
+    const view = render(<CustomBackgroundPicker />);
+    fireEvent.click(await ready());
+    state.settings.background = structuredClone(state.settings.background);
+    view.rerender(<CustomBackgroundPicker />);
+    await act(async () =>
+      finish({
+        ...chosen,
+        reference: { ...chosen.reference, id: "new" },
+      }),
+    );
+    expect(state.update).toHaveBeenCalledOnce();
+    expect(state.update).toHaveBeenCalledWith({
+      background: {
+        kind: "media",
+        reference: { ...chosen.reference, id: "new" },
+        fit: "contain",
+      },
+    });
+  });
+  it("refreshes a concurrently filled gallery and prevents further picker grants", async () => {
+    const { choose, finish } = pendingSelection();
+    render(<CustomBackgroundPicker />);
+    const button = await ready();
+    fireEvent.click(button);
+    const gallery = Array.from({ length: 24 }, (_, i) => ({
+      reference: { ...chosen.reference, id: "file-" + i },
+      name: "Card " + i,
+    }));
+    const store = browserClientStateStore();
+    store.save({ ...DEFAULT_CLIENT_STATE, gallery }, "0");
+    await act(async () => finish(chosen));
+    await screen.findByText("settings.libraryFull");
+    expect(screen.getAllByRole("listitem")).toHaveLength(24);
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(button);
+    expect(choose).toHaveBeenCalledOnce();
+    expect(store.read().state.gallery).toEqual(gallery);
     expect(state.update).not.toHaveBeenCalled();
   });
   it("changes fit on the same reference", () => {
@@ -149,19 +227,7 @@ describe("authorized media selection", () => {
     });
   });
   it("allows choosing after the Host media port changes and ignores the retired chooser", async () => {
-    let finish!: (result: SelectedMedia) => void;
-    const previous = vi.fn<MediaPort["choose"]>(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-    );
-    state.media = {
-      choose: previous,
-      resolve: vi
-        .fn<MediaPort["resolve"]>()
-        .mockRejectedValue({ code: "MEDIA_NOT_FOUND" }),
-    };
+    const { finish } = pendingSelection();
     const view = render(<CustomBackgroundPicker />);
     await ready();
     fireEvent.click(

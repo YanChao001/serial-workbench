@@ -1,10 +1,10 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
   guardActionEnter,
   guardControlActivation,
 } from "@/commands/guard-action-enter";
 import { isInitialShortcutPress } from "@/commands/shortcuts";
-import { validGalleryName } from "@/lib/client-settings";
+import { GALLERY_MAX_COUNT, validGalleryName } from "@/lib/client-settings";
 import { settingsErrorCode } from "@/lib/settings-sync";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -83,6 +83,11 @@ function GalleryPreview({
   );
 }
 
+type WallpaperImport = { entry: GalleryEntry; version: number };
+type ImportResult = { port: MediaPort } & (
+  { kind: "pick" | "kept" } | ({ kind: "save" } & WallpaperImport)
+);
+
 /** Gallery metadata stays in ClientState; applying a selection changes Host preferences. */
 export function CustomBackgroundPicker() {
   const { settings, update, persistence, media } = useSettings();
@@ -106,7 +111,24 @@ export function CustomBackgroundPicker() {
   const restoreToGallery = useRef(false);
   const request = useRef<AbortController | null>(null);
   const [pending, setPending] = useState<{ port: MediaPort | undefined }>();
-  useEffect(() => () => request.current?.abort(), [media]);
+  const [importResult, setImportResult] = useState<ImportResult>();
+  const result = importResult?.port === media ? importResult : undefined;
+  useLayoutEffect(() => () => request.current?.abort(), [media]);
+  // 只跟踪背景选择本身。切换后再切回也不允许旧导入接管背景。
+  const backgroundVersion = useRef(0);
+  const { kind, value, id: backgroundId, reference, fit } = settings.background;
+  useLayoutEffect(() => {
+    backgroundVersion.current++;
+  }, [
+    kind,
+    value,
+    backgroundId,
+    reference?.hostId,
+    reference?.kind,
+    reference?.id,
+    reference?.revision,
+    fit,
+  ]);
   useEffect(() => {
     const controller = new AbortController();
     void gallery
@@ -135,19 +157,23 @@ export function CustomBackgroundPicker() {
   }
   function openAction(kind: "rename" | "remove", entry: GalleryEntry) {
     setFailed(false);
+    setImportResult(undefined);
     setName(entry.name);
     setAction({ kind, entry });
   }
   const disabled = busy || loading || loadFailed;
+  const full = !loading && !loadFailed && entries.length >= GALLERY_MAX_COUNT;
   async function perform(
     action: (signal: AbortSignal) => Promise<GalleryEntry[]>,
     complete?: () => void,
+    onError?: (error: unknown) => void,
   ) {
     if (disabled || (request.current && !request.current.signal.aborted))
       return;
     const controller = new AbortController();
     request.current = controller;
     setPending({ port: media });
+    setImportResult(undefined);
     setFailed(false);
     try {
       const value = await action(controller.signal);
@@ -155,7 +181,9 @@ export function CustomBackgroundPicker() {
       setEntries(value);
       complete?.();
     } catch (error) {
-      if (!controller.signal.aborted)
+      if (controller.signal.aborted) return;
+      if (onError) onError(error);
+      else
         setFailed(
           settingsErrorCode(error) === "CONFLICT" ? "conflict" : "error",
         );
@@ -166,31 +194,49 @@ export function CustomBackgroundPicker() {
       }
     }
   }
-  function choose() {
-    if (!media) return;
-    void perform(async (signal) => {
-      const chosen = await media.choose(signal);
-      signal.throwIfAborted();
-      if (!chosen) return entries;
-      const name = Array.from(
-        chosen.name.replace(/\p{Cc}/gu, "").trim() || chosen.reference.id,
-      )
-        .slice(0, 120)
-        .join("");
-      const value = await gallery.upsert(
-        { reference: chosen.reference, name },
-        signal,
-      );
-      signal.throwIfAborted();
-      update({
-        background: {
-          kind: "media",
-          reference: chosen.reference,
-          fit: selected?.fit ?? "cover",
-        },
-      });
-      return value;
+  function apply(entry: GalleryEntry) {
+    setImportResult(undefined);
+    if (selected && sameGalleryReference(selected.reference, entry.reference))
+      return;
+    update({
+      background: {
+        kind: "media",
+        reference: entry.reference,
+        fit: selected?.fit ?? "cover",
+      },
     });
+  }
+  function choose(retryImport?: WallpaperImport) {
+    // 原生文件选取会授权新资源。图库已满时不打开选取器。
+    if (!media || persistence === "loading" || disabled || full) return;
+    const version = retryImport?.version ?? backgroundVersion.current;
+    let entry = retryImport?.entry;
+    void perform(
+      async (signal) => {
+        if (!entry) {
+          const chosen = await media.choose(signal);
+          signal.throwIfAborted();
+          if (!chosen) return entries;
+          const name = Array.from(
+            chosen.name.replace(/\p{Cc}/gu, "").trim() || chosen.reference.id,
+          )
+            .slice(0, 120)
+            .join("");
+          entry = { reference: chosen.reference, name };
+        }
+        const value = await gallery.upsert(entry, signal);
+        signal.throwIfAborted();
+        if (backgroundVersion.current === version) apply(entry);
+        else setImportResult({ port: media, kind: "kept" });
+        return value;
+      },
+      undefined,
+      (error) => {
+        if (!entry) setImportResult({ port: media, kind: "pick" });
+        else if (settingsErrorCode(error) === "GALLERY_FULL") reload();
+        else setImportResult({ port: media, kind: "save", entry, version });
+      },
+    );
   }
   function reload() {
     setLoading(true);
@@ -203,14 +249,29 @@ export function CustomBackgroundPicker() {
       onKeyDownCapture={guardControlActivation}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 ref={heading} tabIndex={-1} className="text-sm font-medium">
-          {t("settings.bgCustom")}
-        </h3>
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <h3 ref={heading} tabIndex={-1} className="text-sm font-medium">
+            {t("settings.bgCustom")}
+          </h3>
+          {!loading && !loadFailed && (
+            <span className="text-xs tabular-nums text-muted-foreground">
+              {t("settings.libraryCount", {
+                count: entries.length,
+                max: GALLERY_MAX_COUNT,
+              })}
+            </span>
+          )}
+        </div>
         <Button
           ref={importButton}
           type="button"
-          onClick={choose}
-          disabled={!media || disabled || persistence === "loading"}
+          onClick={() => choose()}
+          disabled={
+            !media || loading || loadFailed || persistence === "loading"
+          }
+          aria-disabled={busy || full || undefined}
+          aria-describedby={full ? `${id}-full` : undefined}
+          size="sm"
         >
           {t("settings.importBackground")}
         </Button>
@@ -220,17 +281,50 @@ export function CustomBackgroundPicker() {
           {t("settings.mediaUnavailable")}
         </p>
       ) : null}
-      {(!action && failed) || loadFailed ? (
+      {busy && !action ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t("settings.wallpaperAdding")}
+        </p>
+      ) : result?.kind === "kept" ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t("settings.wallpaperKept")}
+        </p>
+      ) : result?.kind === "pick" ? (
+        <p role="alert" className="text-sm text-destructive">
+          {t("settings.wallpaperPickError")}
+        </p>
+      ) : null}
+      {full && (
+        <p
+          id={`${id}-full`}
+          role="status"
+          className="text-sm text-muted-foreground"
+        >
+          {t("settings.libraryFull")}
+        </p>
+      )}
+      {loadFailed || result?.kind === "save" ? (
         <div
           role="alert"
-          className="flex items-center gap-3 text-sm text-destructive"
+          className="flex flex-wrap items-center gap-2 text-sm text-destructive"
         >
-          <span>{t("settings.libraryError")}</span>
+          <span className="min-w-0 flex-1 basis-40 wrap-anywhere">
+            {result?.kind === "save"
+              ? t("settings.wallpaperSaveError", { name: result.entry.name })
+              : t("settings.galleryLoadError")}
+          </span>
           <Button
             type="button"
             variant="outline"
-            onClick={reload}
-            disabled={busy || loading}
+            onClick={() => {
+              if (result?.kind === "save") {
+                importButton.current?.focus();
+                choose(result);
+              } else reload();
+            }}
+            disabled={
+              busy || loading || (!loadFailed && persistence === "loading")
+            }
           >
             {t("common.retry")}
           </Button>
@@ -256,16 +350,8 @@ export function CustomBackgroundPicker() {
                   !!selected &&
                   sameGalleryReference(selected.reference, entry.reference)
                 }
-                disabled={!media || disabled}
-                onClick={() =>
-                  update({
-                    background: {
-                      kind: "media",
-                      reference: entry.reference,
-                      fit: selected?.fit ?? "cover",
-                    },
-                  })
-                }
+                disabled={!media || disabled || persistence === "loading"}
+                onClick={() => apply(entry)}
               >
                 {media ? (
                   <GalleryPreview
@@ -310,11 +396,11 @@ export function CustomBackgroundPicker() {
             </li>
           ))}
         </ul>
-      ) : (
+      ) : !loadFailed && !busy && !result && media ? (
         <p className="text-sm text-muted-foreground">
           {t("settings.libraryEmpty")}
         </p>
-      )}
+      ) : null}
       {selected ? (
         <fieldset className="flex flex-wrap gap-3">
           <legend className="mb-2 text-sm">

@@ -663,22 +663,29 @@ export const en = {
   "settings.skinLightweight": "Hand-drawn textures",
   "settings.languageDescription":
     "Switch and save the interface language instantly",
-  "settings.libraryCount": "{count} / {max} images",
+  "settings.libraryCount": "{count} / {max}",
+  "settings.wallpaperAdding": "Adding wallpaper…",
+  "settings.wallpaperKept":
+    "Added to the library. Your newer background selection was kept.",
+  "settings.wallpaperPickError":
+    "Could not open the wallpaper. Choose a file again.",
+  "settings.wallpaperSaveError": "Could not save “{name}” to the library.",
+  "settings.galleryLoadError": "Could not load the library.",
   "settings.wallpapersImported": "Added {count} wallpapers",
   "settings.wallpaperImportFailed": "Could not import {count} images",
   "settings.wallpaperImportDetails": "Images not imported",
   "settings.wallpaperRemoved": "Wallpaper removed",
   "settings.wallpaperRenamed": "Wallpaper name updated",
-  "settings.libraryEmpty": "Add images to start your wallpaper collection",
+  "settings.libraryEmpty": "Add an image or video",
   "settings.libraryFull":
-    "Library limit: 24 wallpapers. Remove an image to make room.",
+    "Library full. Remove an entry before adding a new wallpaper.",
   "settings.libraryError":
     "Cannot save or load wallpapers; existing images are kept. Retry.",
   "settings.chooseWallpaper": "Use wallpaper: {name}",
   "settings.deleteWallpaper": "Remove wallpaper: {name}",
   "settings.deleteWallpaperTitle": "Remove wallpaper from library?",
   "settings.deleteWallpaperDescription":
-    "Remove “{name}” from this local library only. The current background and original file are kept.",
+    "Remove “{name}” only from this window’s library. The current background and original file are kept.",
   "settings.removeWallpaper": "Remove wallpaper",
   "settings.renameWallpaperAction": "Rename",
   "settings.removeWallpaperAction": "Remove",
