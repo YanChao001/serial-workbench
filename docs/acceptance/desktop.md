@@ -374,9 +374,11 @@ F1 搜索框按 ↑ 或 ↓ 跳到最后或第一个可改键按钮，越过列�
 
 在 ANSI 键盘发送模式悬停「新建视图」，分别在提示出现前后按 F1。速查搜索框聚焦时背景提示应消失且不再弹出。单按 Esc，速查应关闭，焦点回到终端，Virtual Echo 无新增字节。输入法组合或长按重复的 Esc 应保留弹窗。双 Mac [原生预检](../testing.md#原生预检)选 `macos`，查看 `ANSI shortcut Escape route`。实际投递后，`down.trusted`、`down.search`、`down.focused` 均须为真。缺少按下回执时先检查投递和 WebView 焦点；有回执但未关闭时核对 `imeCode`、`altGraph`、`tooltip` 和 `preventedAtSearch`，区分组合输入与浮层先行处理。原生输入不可用时的合成按键不算原生通过。
 
-按 F1、从帮助菜单选择“键盘快捷键”，或在快捷操作中选择同名命令。用 `pnpm test:ui e2e/browser/smoke.spec.ts` 核对搜索焦点、按键与文本联合过滤、收发工作台的文本和 HEX 发送模式，以及 Escape 后的焦点恢复。注册命令共享按键时，速查显示冲突提示。发送快捷键仅在发送编辑区生效。
+按 F1、从帮助菜单选择「快捷键速查」，或在快速操作中选择同名命令。用 `pnpm test:ui e2e/browser/smoke.spec.ts` 核对搜索焦点、按键与文本联合过滤、收发工作台的文本、行输入和 HEX 发送模式，以及 Escape 后的焦点恢复。注册命令共享按键时，速查显示冲突提示。发送快捷键仅在发送编辑区生效。
 
 在速查中修改快速操作、设置、侧栏、全屏或上一个/下一个视图的绑定。核对冲突提示、应用新绑定、重新加载、取消与恢复默认键位。F1、Escape 和会话发送键沿用固定作用域。
+
+**固定键冲突。** [旧配置恢复用例](../../e2e/browser/shortcut-reference.spec.ts)同时载入与 F1、Ctrl+Enter、Shift+F10 冲突的旧绑定。F1 应能打开速查，改键按钮应读出原键位和占用者。只查看不写入偏好，移除或恢复默认后仅更新对应项。在[ANSI 键盘发送](../../e2e/browser/ansi-screen.spec.ts)中复查，原保留键不能触发窗口或透传给设备。
 
 将快速操作改为 Ctrl+Shift+Y，全屏改为 Ctrl+Shift+F7。标题栏悬浮提示、菜单和实际操作应使用新键位。核对两个按钮的 `aria-keyshortcuts`，主修饰键在 Mac 为 `Meta`，其他平台为 `Control`。仅在全屏时追加 `Escape`，退出后恢复单一组合键。
 
