@@ -55,6 +55,7 @@ export const SETTINGS_ICONS = {
   updates: DownloadIcon,
   autoUpdates: RefreshCwIcon,
   version: InfoIcon,
+  environment: MonitorIcon,
 } as const satisfies Record<string, LucideIcon>;
 
 export type SettingsEntryId = keyof typeof SETTINGS_ICONS;

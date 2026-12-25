@@ -228,7 +228,6 @@ export const enShell = {
   "nativeError.userCancelled": "Cancelled. Your unsaved work is preserved.",
   "nav.diagnostics": "Diagnostics & recovery",
   "studio.settingsWorkspace": "Window & workspace",
-  "studio.settingsAbout": "About & resources",
   "shell.title": "Serial Workbench",
   "shell.description": "Your workspace is ready.",
   "shell.empty": "Workspace features have not been added yet.",
