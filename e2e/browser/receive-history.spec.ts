@@ -981,9 +981,9 @@ test("applies ordered text highlights and keeps receiving when a rule is invalid
 
 test("switches timestamp format and precision without obscuring byte counts in a narrow view", async ({
   page,
-}) => {
+}, info) => {
   await page.setViewportSize({ width: 720, height: 760 });
-  await seedWorkbenchFixture(page, { sidebarCollapsed: true, language: "en" });
+  await seedWorkbenchFixture(page, { sidebarCollapsed: false, language: "en" });
   await page.goto("./#/");
   await page.getByRole("button", { name: "Open Virtual serial" }).click();
   await expect
@@ -1020,6 +1020,35 @@ test("switches timestamp format and precision without obscuring byte counts in a
     "title",
     "Receive idle gap 100 ms · Host read · 1000 ns",
   );
+  async function checkMetadata(mode: string) {
+    for (const width of [320, 400, 720]) {
+      await page.setViewportSize({ width, height: 760 });
+      await expect(times.last()).toBeInViewport();
+      await page.screenshot({
+        path: info.outputPath(`time-${mode}-${width}.png`),
+        animations: "disabled",
+      });
+      const fit = await times.last().evaluate((time) => {
+        const count = time.nextElementSibling!;
+        const a = time.getBoundingClientRect();
+        const b = count.getBoundingClientRect();
+        const log = time.closest('[role="log"]')!;
+        const bounds = log.getBoundingClientRect();
+        return {
+          visible:
+            time.scrollWidth <= time.clientWidth + 1 &&
+            count.scrollWidth <= count.clientWidth + 1 &&
+            Math.min(a.left, b.left) >= bounds.left - 1 &&
+            Math.max(a.right, b.right) <= bounds.left + log.clientWidth + 1,
+          separate: a.right <= b.left + 1 || a.bottom <= b.top + 1,
+          inline: a.right <= b.left + 1 && Math.abs(a.top - b.top) < 2,
+        };
+      });
+      expect.soft(fit.visible && fit.separate, mode + " " + width).toBe(true);
+      if (width >= 400) expect(fit.inline).toBe(true);
+    }
+  }
+  await checkMetadata("local");
   const options = terminal.getByRole("button", { name: "Display options" });
   const radio = (name: string) =>
     page.getByRole("radio", { name, exact: true });
@@ -1048,16 +1077,7 @@ test("switches timestamp format and precision without obscuring byte counts in a
   await expect(times.first()).toHaveAttribute("datetime", stamp);
   await radio("ns").press("Escape");
   await expect(options).toBeFocused();
-  const fit = await times.first().evaluate((time) => {
-    const count = time.nextElementSibling?.getBoundingClientRect();
-    return Boolean(
-      count &&
-      time.scrollWidth <= time.clientWidth + 1 &&
-      time.getBoundingClientRect().right <= count.left + 1 &&
-      count.right <= innerWidth,
-    );
-  });
-  expect(fit).toBe(true);
+  await checkMetadata("utc");
   await options.click();
   await radio("Interval").click();
   await expect(pattern).toHaveCount(0);

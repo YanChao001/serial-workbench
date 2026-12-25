@@ -2711,7 +2711,6 @@
   align-items: center;
 }
 .workbench-metrics-values dd,
-.workbench-stream-time,
 [aria-label][class*="byte-count"] {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -2851,12 +2850,13 @@
   min-inline-size: 2rem;
 }
 .workbench-stream-meta {
-  grid-column: 2;
+  grid-column: 1 / -1;
   grid-row: 2;
   display: flex;
   min-inline-size: 0;
   justify-content: flex-end;
-  gap: var(--workbench-stat-inset);
+  flex-wrap: wrap;
+  gap: 0 var(--workbench-stat-inset);
   align-items: baseline;
   padding-block-start: var(--workbench-stat-inset);
   font-size: 0.6875rem;
@@ -2867,8 +2867,9 @@
 }
 .workbench-stream-time {
   min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  text-align: end;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .workbench-stream-meta > span {
   min-inline-size: 7.5ch;
