@@ -24,7 +24,7 @@ import type { HostContextValue } from "@/providers/host-context";
 import { FramingTool } from "./framing-tool";
 import {
   framingAction,
-  framingParams,
+  validateFramingDraft,
   initialFramingDraft,
   parseFramingPage,
 } from "./framing-model";
@@ -407,17 +407,91 @@ it("lets Host deny the scan without reading or presenting a result", async () =>
   ).not.toBeInTheDocument();
 });
 
+it("validates framing boundaries without parsing disabled fields or accepting clipped input", () => {
+  const base = initialFramingDraft({ startEventSeq: "1", endEventSeq: "1025" });
+  const validate = (patch: Partial<typeof base>) =>
+    validateFramingDraft({ ...base, ...patch });
+  for (const [patch, field] of [
+    [{ startEventSeq: "0" }, "startEventSeq"],
+    [{ endEventSeq: "1026" }, "endEventSeq"],
+    [{ endEventSeq: "18446744073709551616" }, "endEventSeq"],
+    [{ fixedLength: "1 2" }, "fixedLength"],
+    [{ fixedLength: "1", header: "47", footer: "48" }, "fixedLength"],
+    [{ limit: "4097" }, "limit"],
+    [{ header: "A B" }, "header"],
+    [{ header: "FF".repeat(17) }, "header"],
+    [{ header: "AB".padEnd(128) + "G" }, "header"],
+    [{ escape: "01 02" }, "escape"],
+    [{ mode: "markers", footer: "" }, "footer"],
+    [{ mode: "delimiter", delimiter: "" }, "delimiter"],
+    [{ mode: "delimiter", escape: "0A" }, "escape"],
+    [{ mode: "delimiter", limit: "2", footer: "FF" }, "limit"],
+    [{ mode: "length", limit: "3", width: "4" }, "limit"],
+    [
+      { mode: "length", limit: "4", width: "2", offset: "2", footer: "AA" },
+      "offset",
+    ],
+    [{ mode: "length", adjustment: "-4097" }, "adjustment"],
+    [{ mode: "silence", idle: "60001" }, "idle"],
+  ] as const) {
+    const result = validate(patch);
+    expect(result.params).toBeUndefined();
+    expect(result.issue?.field).toBe(field);
+  }
+  expect(
+    validate({
+      mode: "delimiter",
+      footer: "0d0a",
+      limit: "2",
+      fixedLength: "bad",
+    }).params,
+  ).toMatchObject({ footerBase64: "DQo=", delimiterBase64: "DQo=" });
+  expect(
+    validate({
+      mode: "length",
+      limit: "4",
+      width: "2",
+      offset: "1",
+      adjustment: "-4",
+      footer: "AA",
+      delimiter: "G",
+    }).params,
+  ).toMatchObject({
+    lengthField: { width: 2, offset: 1, adjustment: -4, byteOrder: "be" },
+  });
+  expect(
+    validate({ mode: "silence", idle: "60000", footer: "GG" }).params,
+  ).toMatchObject({ idleTimeoutMs: 60000 });
+});
+
+it("keeps an entered range when there is nothing to use and prevents invalid form submissions", () => {
+  const invoke = vi.fn<HostContextValue["invoke"]>();
+  mount({ invoke });
+  const end = screen.getByLabelText("Stop before event");
+  fireEvent.click(
+    screen.getByRole("button", { name: en["workbench.framing.useReceived"] }),
+  );
+  expect(end).toHaveValue("2");
+  expect(screen.getByText(en["workbench.framing.noRange"])).toBeInTheDocument();
+  fireEvent.change(end, { target: { value: "1" } });
+  expect(end).toHaveAccessibleDescription(en["workbench.framing.eventRange"]);
+  fireEvent.submit(end.closest("form")!);
+  expect(invoke).not.toHaveBeenCalled();
+});
+
 it("keeps the saved footer local when switching the rule to silence", () => {
   const draft = {
     ...initialFramingDraft({ startEventSeq: "1", endEventSeq: "2" }),
     footer: "0D",
     idle: "10",
   };
-  expect(framingParams({ ...draft, mode: "markers" })).toMatchObject({
+  expect(
+    validateFramingDraft({ ...draft, mode: "markers" }).params,
+  ).toMatchObject({
     idleTimeoutMs: 10,
     footerBase64: "DQ==",
   });
-  const silence = framingParams({ ...draft, mode: "silence" });
+  const silence = validateFramingDraft({ ...draft, mode: "silence" }).params;
   expect(silence?.idleTimeoutMs).toBe(10);
   expect(silence?.footerBase64).toBeUndefined();
 });

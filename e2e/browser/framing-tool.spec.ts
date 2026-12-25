@@ -1,3 +1,5 @@
+import { auditAccessibility } from "./accessibility";
+import { pasteLines } from "./automation-hex";
 import { buildOfflineFraming } from "../../scripts/test-fixtures/offline-plugin.mjs";
 import { readAnomalyPeer, scanAnomalyFrames } from "./framing-anomaly-peer";
 import { once } from "node:events";
@@ -451,6 +453,150 @@ async function revokeReceiveAccess(page: Page) {
   ).toBe(1);
 }
 
+test("framing preserves the typed range without RX and validates active boundaries", async ({
+  page,
+}, info) => {
+  const action = framingAction();
+  const body = Buffer.from(JSON.stringify({ frames: [], incompleteBytes: 0 }));
+  await seedWorkbenchFixture(page, {
+    language: "zh",
+    theme: "dark",
+    framing: {
+      action,
+      page: {
+        fileRef: {
+          hostId: "workbench-gui-host",
+          kind: "plugin_result",
+          id: "empty-framing",
+          revision: "1",
+        },
+        offset: "0",
+        nextOffset: String(body.length),
+        totalBytes: String(body.length),
+        bytesBase64: body.toString("base64"),
+        fingerprint: createHash("sha256").update(body).digest("hex"),
+        atEnd: true,
+      },
+    },
+  });
+  await page.goto("./#/");
+  await page.getByRole("button", { name: "打开 Virtual serial" }).click();
+  await page
+    .getByRole("button", { name: zhCN["workbench.tools.more"] })
+    .click();
+  await page
+    .getByRole("menuitem", { name: zhCN["workbench.tools.framing"] })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: zhCN["workbench.tools.framing"],
+  });
+  await page.setViewportSize({ width: 420, height: 560 });
+  const scan = dialog.getByRole("button", { name: "扫描帧", exact: true });
+  const start = dialog.getByLabel(zhCN["workbench.framing.start"], {
+    exact: true,
+  });
+  const end = dialog.getByLabel(zhCN["workbench.framing.end"], { exact: true });
+  await start.fill("9007199254740993");
+  await end.fill("9007199254742018");
+  await expect(end).toHaveAccessibleDescription(/1024/);
+  await end.fill("9007199254742017");
+  await dialog.getByRole("button", { name: "使用已接收范围" }).click();
+  await expect(
+    dialog.getByText(zhCN["workbench.framing.noRange"]),
+  ).toBeVisible();
+  await expect(start).toHaveValue("9007199254740993");
+  await expect(end).toHaveValue("9007199254742017");
+  const mode = async (key: "markers" | "length" | "delimiter" | "silence") => {
+    await dialog
+      .getByRole("combobox", { name: zhCN["workbench.framing.mode"] })
+      .click();
+    await page
+      .getByRole("option", {
+        name: zhCN[`workbench.framing.${key}`],
+        exact: true,
+      })
+      .click();
+  };
+  const limit = dialog.getByLabel(zhCN["workbench.framing.limit"], {
+    exact: true,
+  });
+  const footer = dialog.getByLabel(zhCN["workbench.framing.footer"], {
+    exact: true,
+  });
+  await mode("markers");
+  await expect(scan).toBeDisabled();
+  await expect(footer).toHaveAccessibleDescription(/HEX/);
+  await footer.fill("0A");
+  await limit.fill("2");
+  await mode("length");
+  const offset = dialog.getByLabel(zhCN["workbench.framing.offset"], {
+    exact: true,
+  });
+  await offset.fill("1");
+  await expect(offset).toHaveAttribute("aria-invalid", "true");
+  await expect(scan).toBeDisabled();
+  await offset.fill("0");
+  await expect(scan).toBeEnabled();
+  await mode("delimiter");
+  await expect(limit).toHaveAccessibleDescription(/3 字节/);
+  await dialog.getByLabel(zhCN["workbench.framing.delimiterHex"]).fill("0A");
+  await expect(scan).toBeEnabled();
+  await mode("silence");
+  await expect(footer).toHaveCount(0);
+  await expect(scan).toBeDisabled();
+  const gap = dialog.getByLabel(zhCN["workbench.framing.idle"], {
+    exact: true,
+  });
+  await gap.fill("6000012");
+  await expect(gap).toHaveValue("6000012");
+  await expect(gap).toHaveAccessibleDescription(/60000/);
+  const rightEdge = await end.boundingBox();
+  const submitBox = await scan.boundingBox();
+  expect(
+    Math.abs(submitBox!.x + submitBox!.width - rightEdge!.x - rightEdge!.width),
+  ).toBeLessThanOrEqual(1);
+  await dialog.screenshot({ path: info.outputPath("framing-idle-zh.png") });
+  expect(
+    await dialog
+      .locator(".workbench-dialog-body")
+      .evaluate((node) => node.scrollWidth - node.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await gap.fill("60000");
+  await expect(scan).toBeEnabled();
+  await scan.press("Enter");
+  const results = dialog.getByRole("region", {
+    name: zhCN["workbench.framing.results"],
+  });
+  await expect(results.getByRole("status")).toBeFocused();
+  await expect(results).toContainText("帧数 0");
+  const evidence = await page.evaluate((id) => {
+    const { invocations, sentBytes } = window.workbenchFixture;
+    return {
+      scans: invocations
+        .filter((call) => call.actionId === id)
+        .map((call) => call.params),
+      sentBytes,
+      writes: invocations.filter((call) => call.actionId === "session.tx"),
+    };
+  }, action.actionId);
+  expect(evidence).toEqual({
+    scans: [
+      {
+        startEventSeq: "9007199254740993",
+        endEventSeq: "9007199254742017",
+        maxFrameLength: 2,
+        idleTimeoutMs: 60000,
+      },
+    ],
+    sentBytes: [],
+    writes: [],
+  });
+  await results.getByRole("button", { name: "返回分帧参数" }).click();
+  await expect(start).toBeFocused();
+  await mode("markers");
+  await expect(footer).toHaveValue("0A");
+});
+
 test("long framing results keep a summary and render only the requested preview page", async ({
   page,
 }, info) => {
@@ -583,9 +729,84 @@ test("long framing results keep a summary and render only the requested preview 
       action.actionId,
     );
   expect(await scans()).toBe(0);
-  await dialog
-    .getByRole("button", { name: en["workbench.framing.scan"] })
-    .click();
+  const scanButton = dialog.getByRole("button", {
+    name: en["workbench.framing.scan"],
+  });
+  const marker = dialog.getByLabel(en["workbench.framing.header"], {
+    exact: true,
+  });
+  const stop = dialog.getByLabel(en["workbench.framing.end"], { exact: true });
+  const savedEnd = await stop.inputValue();
+  const frameLength = dialog.getByLabel(en["workbench.framing.fixedLength"], {
+    exact: true,
+  });
+  await expect(
+    dialog.getByLabel(en["workbench.framing.start"], { exact: true }),
+  ).toBeFocused();
+  await expect(scanButton).toBeInViewport({ ratio: 1 });
+  await dialog.screenshot({
+    path: info.outputPath("framing-start-narrow.png"),
+  });
+  await page.setViewportSize({ width: 1240, height: 760 });
+  await dialog.screenshot({ path: info.outputPath("framing-start-wide.png") });
+  const invalidMarker = "AB".padEnd(128) + "G";
+  await marker.focus();
+  await page.keyboard.insertText(invalidMarker);
+  await expect(marker).toHaveValue(invalidMarker);
+  await expect(marker).toHaveAccessibleDescription(/128 characters/);
+  await expect(scanButton).toBeDisabled();
+  await marker.press("Enter");
+  await marker.fill("");
+  await stop.selectText();
+  await page.keyboard.insertText("184467440737095516150");
+  await expect(stop).toHaveValue("184467440737095516150");
+  await expect(stop).toHaveAccessibleDescription(/positive event/);
+  await expect(scanButton).toBeDisabled();
+  await stop.fill(savedEnd);
+  await pasteLines(marker, "A\r\nB");
+  await expect(marker).toHaveValue("A B");
+  await expect(marker).toHaveAccessibleDescription(/complete HEX/);
+  await expect(scanButton).toBeDisabled();
+  expect(
+    Math.abs(
+      (await marker.boundingBox())!.y - (await scanButton.boundingBox())!.y,
+    ),
+  ).toBeLessThanOrEqual(1);
+  await dialog.screenshot({ path: info.outputPath("framing-error.png") });
+  await auditAccessibility(page, info, "framing-invalid");
+  await pasteLines(marker, "AA\nBB");
+  await expect(scanButton).toBeEnabled();
+  const escapeByte = dialog.getByLabel(en["workbench.framing.escape"], {
+    exact: true,
+  });
+  await escapeByte.fill("bb");
+  await expect(escapeByte).toHaveAccessibleDescription(/escape byte/);
+  await expect(scanButton).toBeDisabled();
+  await escapeByte.clear();
+  await marker.clear();
+  await expect(marker).toHaveValue("");
+  await pasteLines(frameLength, "1\n2");
+  await expect(frameLength).toHaveValue("1 2");
+  await expect(scanButton).toBeDisabled();
+  await frameLength.fill("8");
+  await expect(frameLength).toHaveValue("8");
+  await expect(scanButton).toBeEnabled();
+  await frameLength.dispatchEvent("compositionstart", { data: "" });
+  await frameLength.press("Enter");
+  await frameLength.dispatchEvent("compositionend", { data: "" });
+  expect(await scans()).toBe(0);
+  await page.setViewportSize({ width: 420, height: 460 });
+  await frameLength.focus();
+  await page.keyboard.down("Enter");
+  try {
+    await expect(
+      dialog.getByRole("status").filter({ hasText: "Frames 2" }),
+    ).toBeFocused();
+    await page.keyboard.down("Enter");
+  } finally {
+    await page.keyboard.up("Enter");
+  }
+  expect(await scans()).toBe(1);
   const results = dialog.getByRole("region", {
     name: en["workbench.framing.results"],
   });
@@ -644,6 +865,12 @@ test("long framing results keep a summary and render only the requested preview 
   });
   await expect(escapedInput).toHaveValue("DE AD");
   await expect(importFrame).toBeDisabled();
+  await end.fill("0");
+  await expect(importFrame).toHaveCount(0);
+  await expect(escapedInput).toHaveValue("DE AD");
+  await results.getByRole("button", { name: "Back to settings" }).click();
+  await expect(end).toBeFocused();
+  await end.fill(originalEnd);
   await dialog
     .getByRole("button", { name: en["workbench.escape.encode"] })
     .click();
@@ -666,11 +893,13 @@ test("long framing results keep a summary and render only the requested preview 
   await expect(previous).toBeDisabled();
   await next.click();
   await expect(preview).toHaveText("B2 ".repeat(255) + "B2");
-  await results.screenshot({
+  await dialog.screenshot({
     path: info.outputPath("framing-preview-narrow.png"),
   });
   await page.setViewportSize({ width: 1240, height: 760 });
-  await next.click();
+  await next.press("Enter");
+  await expect(next).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(preview).toHaveText("C3 ".repeat(87) + "C3");
   await expect(
     results.getByText(`Byte offset [${start + 512n}, ${start + 600n}) · 3/3`),
@@ -4155,6 +4384,9 @@ test("bus load marks earlier windows as uncovered after moving to the next frame
   );
   await next.click();
   await expect(next).toHaveCount(0);
+  await expect(
+    dialog.getByRole("region", { name: "Frame results" }).getByRole("status"),
+  ).toBeFocused();
   await expect(row("0–100").getByRole("cell").nth(0)).toHaveText("1,270");
   await expect(row("0–100").getByRole("cell").nth(3)).toHaveText("—");
   await expect(row("100–200").getByRole("cell").nth(3)).toHaveText("—");

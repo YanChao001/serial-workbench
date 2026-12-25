@@ -177,78 +177,131 @@ export function framingSourceItems(
   });
 }
 
-function bounded(value: string, min: number, max: number): number {
-  if (!/^-?(0|[1-9][0-9]{0,4})$/.test(value))
-    throw new Error("Invalid framing integer");
-  const parsed = Number(value);
-  if (parsed < min || parsed > max) throw new Error("Invalid framing integer");
-  return parsed;
-}
+export type FramingInput = Exclude<
+  keyof FramingDraft,
+  "mode" | "width" | "order"
+>;
+type FramingIssue = {
+  field: FramingInput;
+  reason:
+    | "eventInvalid"
+    | "eventRange"
+    | "numberRange"
+    | "maxChars"
+    | "hexInvalid"
+    | "markerLength"
+    | "escapeOverlap"
+    | "minLength";
+  values?: Record<string, number>;
+};
+type FramingValidation =
+  | { params: Call["params"]; issue?: never }
+  | { issue: FramingIssue; params?: never };
 
-function hexBytes(value: string, max: number): Uint8Array | undefined {
-  if (!value.trim()) return undefined;
-  if (value.length > 128) throw new Error("Invalid framing marker");
-  const parsed = parseHex(value);
-  if (!parsed.length || parsed.length > max)
-    throw new Error("Invalid framing marker");
-  return parsed;
-}
-
-export function framingParams(draft: FramingDraft): Call["params"] | undefined {
+export function validateFramingDraft(draft: FramingDraft): FramingValidation {
   const start = parseU64(draft.startEventSeq);
   const end = parseU64(draft.endEventSeq);
-  if (!start || end === undefined || end <= start || end - start > 1024n)
-    return;
-  try {
-    const limit = bounded(draft.limit, 1, 4096);
-    const header = hexBytes(draft.header, Math.min(limit, 16));
-    const footer =
-      draft.mode === "silence"
-        ? undefined
-        : hexBytes(draft.footer, Math.min(limit, 16));
-    const delimiter =
-      draft.mode === "delimiter"
-        ? hexBytes(draft.delimiter, Math.min(limit, 16))
-        : undefined;
-    const escape = hexBytes(draft.escape, 1)?.[0];
+  if (!start)
+    return { issue: { field: "startEventSeq", reason: "eventInvalid" } };
+  if (!end) return { issue: { field: "endEventSeq", reason: "eventInvalid" } };
+  if (end <= start || end - start > 1024n)
+    return { issue: { field: "endEventSeq", reason: "eventRange" } };
+
+  let issue: FramingIssue | undefined;
+  function integer(field: FramingInput, min: number, max: number) {
+    const value = draft[field];
+    const parsed = Number(value);
     if (
-      (draft.mode === "markers" && !footer) ||
-      (draft.mode === "delimiter" && !delimiter) ||
-      [header, footer, delimiter].some(
-        (marker) => marker && escape !== undefined && marker.includes(escape),
-      )
-    )
-      return;
-    const params: Call["params"] = {
-      startEventSeq: draft.startEventSeq,
-      endEventSeq: draft.endEventSeq,
-      maxFrameLength: limit,
-    };
-    if (header) params.headerBase64 = bytesToBase64(header);
-    if (footer) params.footerBase64 = bytesToBase64(footer);
-    if (escape !== undefined) params.escapeByte = escape;
-    if (draft.idle || draft.mode === "silence")
-      params.idleTimeoutMs = bounded(draft.idle, 1, 60_000);
-    if (draft.mode === "fixed")
-      params.fixedLength = bounded(
-        draft.fixedLength,
-        Math.max(1, (header?.length ?? 0) + (footer?.length ?? 0)),
-        limit,
-      );
-    if (delimiter) params.delimiterBase64 = bytesToBase64(delimiter);
-    if (draft.mode === "length") {
-      const width = Number(draft.width);
-      params.lengthField = {
-        width,
-        offset: bounded(draft.offset, 0, limit - width),
-        byteOrder: draft.order,
-        adjustment: bounded(draft.adjustment, -limit, limit),
-      };
+      value.length > 6 ||
+      !/^(-?[1-9][0-9]{0,4}|0)$/.test(value) ||
+      parsed < min ||
+      parsed > max
+    ) {
+      issue ??= { field, reason: "numberRange", values: { min, max } };
+      return min;
     }
-    return params;
-  } catch {
-    return undefined;
+    return parsed;
   }
+  function marker(
+    field: "header" | "footer" | "delimiter" | "escape",
+    max: number,
+    required = false,
+  ) {
+    const value = draft[field];
+    if (value.length > 128) {
+      issue ??= { field, reason: "maxChars" };
+      return;
+    }
+    let bytes: Uint8Array;
+    try {
+      bytes = parseHex(value);
+    } catch {
+      issue ??= { field, reason: "hexInvalid" };
+      return;
+    }
+    if (!bytes.length && !required) return;
+    if (!bytes.length || bytes.length > max) {
+      issue ??= { field, reason: "markerLength", values: { max } };
+      return;
+    }
+    return bytes;
+  }
+  const limit = integer("limit", 1, 4096);
+  const maxMarker = Math.min(16, limit);
+  const header = marker("header", maxMarker);
+  const footer =
+    draft.mode === "silence"
+      ? undefined
+      : marker("footer", maxMarker, draft.mode === "markers");
+  const delimiter =
+    draft.mode === "delimiter"
+      ? marker("delimiter", maxMarker, true)
+      : undefined;
+  const escape = marker("escape", 1)?.[0];
+  if (issue) return { issue };
+  if (
+    escape !== undefined &&
+    [header, footer, delimiter].some((bytes) => bytes?.includes(escape))
+  )
+    return { issue: { field: "escape", reason: "escapeOverlap" } };
+
+  const params: Call["params"] = {
+    startEventSeq: draft.startEventSeq,
+    endEventSeq: draft.endEventSeq,
+    maxFrameLength: limit,
+  };
+  if (header) params.headerBase64 = bytesToBase64(header);
+  if (footer) params.footerBase64 = bytesToBase64(footer);
+  if (delimiter) params.delimiterBase64 = bytesToBase64(delimiter);
+  if (escape !== undefined) params.escapeByte = escape;
+  if (draft.idle || draft.mode === "silence")
+    params.idleTimeoutMs = integer("idle", 1, 60_000);
+
+  // 末尾标记与分隔符相同时只占用一次长度。长度字段从整帧起点计算。
+  const headerSize = header?.length ?? 0;
+  const footerSize = footer?.length ?? 0;
+  const width = draft.mode === "length" ? Number(draft.width) : 0;
+  const suffix =
+    footerSize +
+    (params.footerBase64 === params.delimiterBase64
+      ? 0
+      : (delimiter?.length ?? 0));
+  const minimum = Math.max(1, Math.max(headerSize, width) + suffix);
+  if (minimum > limit)
+    return {
+      issue: { field: "limit", reason: "minLength", values: { min: minimum } },
+    };
+  if (draft.mode === "fixed")
+    params.fixedLength = integer("fixedLength", minimum, limit);
+  if (draft.mode === "length") {
+    params.lengthField = {
+      width,
+      offset: integer("offset", 0, limit - width - footerSize),
+      byteOrder: draft.order,
+      adjustment: integer("adjustment", -limit, limit),
+    };
+  }
+  return issue ? { issue } : { params };
 }
 
 export type FramingFrame = {

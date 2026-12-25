@@ -3951,8 +3951,8 @@ export const en = {
   "workbench.framing.header": "Header (HEX)",
   "workbench.framing.footer": "Footer (HEX)",
   "workbench.framing.escape": "Escape byte (HEX)",
-  "workbench.framing.idle": "Gap between RX blocks (ms)",
-  "workbench.framing.limit": "Maximum frame length (bytes)",
+  "workbench.framing.idle": "RX block gap (ms)",
+  "workbench.framing.limit": "Frame limit (bytes)",
   "workbench.framing.scan": "Scan frames",
   "workbench.learning.title": "Protocol learning",
   "workbench.learning.unavailable":
@@ -4005,8 +4005,24 @@ export const en = {
   "workbench.learning.invalidDraft": "Fix the protocol draft before saving.",
   "workbench.learning.saveCancelled": "Draft save cancelled.",
   "workbench.framing.scanning": "Scanning frames",
-  "workbench.framing.invalid":
-    "Check the event range, numeric limits, and complete HEX bytes.",
+  "workbench.framing.eventInvalid":
+    "Enter a positive event number without leading zeros.",
+  "workbench.framing.eventRange":
+    "Stop after the first event and include up to 1,024 events.",
+  "workbench.framing.noRange":
+    "No received range available. Current values kept.",
+  "workbench.framing.numberRange": "Enter a whole number from {min} to {max}.",
+  "workbench.framing.maxChars": "Use up to 128 characters including spaces.",
+  "workbench.framing.hexInvalid": "Enter complete HEX bytes, such as 0A.",
+  "workbench.framing.markerLength": "Enter 1–{max} HEX bytes.",
+  "workbench.framing.escapeOverlap":
+    "Keep the escape byte out of the header, footer and delimiter.",
+  "workbench.framing.minLength":
+    "These boundaries need at least {min} bytes. Raise the limit or adjust the boundaries.",
+  "workbench.framing.optional": "Optional",
+  "workbench.framing.gapInfo":
+    "The gap is measured between RX blocks. Timing inside a block is unavailable.",
+  "workbench.framing.edit": "Back to settings",
   "workbench.framing.results": "Frame results",
   "workbench.framing.previous":
     "Settings changed. Scan again to update the frames and related analysis.",

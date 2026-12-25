@@ -2493,10 +2493,22 @@
   display: grid;
   gap: var(--workbench-dialog-spacing);
 }
-.workbench-framing-fields {
+.workbench-framing > form .workbench-form-grid > div {
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  align-self: stretch;
+  align-items: start;
+}
+.workbench-framing > form .workbench-form-grid label {
+  align-self: end;
+}
+.workbench-framing-submit {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
-  gap: var(--workbench-dialog-spacing);
+  grid-column: -2 / -1;
+}
+.workbench-framing-submit > .ui-button {
+  grid-row: 2;
+  justify-self: end;
 }
 .workbench-framing-results {
   border: 1px solid var(--border);
