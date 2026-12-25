@@ -73,8 +73,10 @@ import {
   operationFailureKey,
 } from "@/features/workbench/workbench-notice";
 import {
+  namedPlugins,
   PluginCard,
   PluginGrid,
+  PluginId,
   pluginName,
 } from "@/features/plugins/plugin-card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -274,40 +276,37 @@ const PluginManager = memo(function PluginManager({
     ? installed?.packages.find((item) => item.id === modbusSlavePackage)
     : undefined;
   const installedQuery = market.text.trim().toLowerCase();
+  const pluginEntries = useMemo(
+    () => namedPlugins(installed?.packages ?? [], t, language === "zh"),
+    [installed?.packages, language, t],
+  );
   const matchingInstalled = useMemo(
     () =>
-      installed?.packages.flatMap((item) => {
-        const name = pluginName(
-          item.id,
-          item.displayName,
-          t,
-          language === "zh",
-        );
-        if (
-          installedQuery &&
-          ![name, item.displayName, item.id].some((candidate) =>
-            candidate?.toLowerCase().includes(installedQuery),
+      installedQuery
+        ? pluginEntries.filter(({ item, label }) =>
+            [label, item.displayName, item.id].some((candidate) =>
+              candidate?.toLowerCase().includes(installedQuery),
+            ),
           )
-        )
-          return [];
-        return [{ item, name }];
-      }) ?? [],
-    [installed?.packages, installedQuery, language, t],
+        : pluginEntries,
+    [pluginEntries, installedQuery],
   );
   const sources = data?.sources;
-  const activeItem = requestedPlugin
-    ? installed?.packages.find(
-        (item) =>
+  const activePlugin = requestedPlugin
+    ? pluginEntries.find(
+        ({ item }) =>
           data?.entry === location.key &&
           requestedPlugin.pluginGeneration === connection.generation &&
           item.id === requestedPlugin.pluginId &&
           item.archiveSha256 === requestedPlugin.pluginArchive,
       )
-    : installed?.packages.find((item) =>
+    : pluginEntries.find(({ item }) =>
         requestedAnalysis
           ? item.id === statisticsPackage
           : selection && sameArchive(item, selection),
       );
+  const activeItem = activePlugin?.item;
+  const pluginInfoId = useId();
   const approved = sources?.keys.filter(({ approved }) => approved) ?? [];
   const selectedSource = approved.find(
     (key) => sourceIdentity(key) === sourceChoice,
@@ -866,7 +865,7 @@ const PluginManager = memo(function PluginManager({
           {installed ? (
             matchingInstalled.length ? (
               <PluginGrid>
-                {matchingInstalled.map(({ item, name }) => {
+                {matchingInstalled.map(({ item, label, disambiguator }) => {
                   const active = item.executionApproved && item.enabled;
                   const status = !item.executionApproved
                     ? "plugins.executionPending"
@@ -877,7 +876,8 @@ const PluginManager = memo(function PluginManager({
                     <PluginCard
                       key={item.id}
                       id={item.id}
-                      name={name}
+                      name={label}
+                      disambiguator={disambiguator}
                       meta={
                         item.version
                           ? `${t("plugins.version", { version: item.version })} · ${t(status)}`
@@ -960,22 +960,26 @@ const PluginManager = memo(function PluginManager({
                   ? "app-scroll-dialog sm:max-w-5xl"
                   : "app-scroll-dialog sm:max-w-xl"
               }
-              aria-describedby={undefined}
+              aria-describedby={
+                activeItem.version || activePlugin.disambiguator
+                  ? pluginInfoId
+                  : undefined
+              }
             >
               <DialogHeader>
                 <DialogTitle className="wrap-anywhere pe-8">
-                  {pluginName(
-                    activeItem.id,
-                    activeItem.displayName,
-                    t,
-                    language === "zh",
-                  )}
+                  {activePlugin.label}
                 </DialogTitle>
-                {activeItem.version ? (
-                  <p className="text-xs text-muted-foreground">
-                    {t("plugins.version", { version: activeItem.version })}
-                  </p>
-                ) : null}
+                <div
+                  id={pluginInfoId}
+                  className="text-xs text-muted-foreground empty:hidden"
+                >
+                  {activeItem.version &&
+                    t("plugins.version", { version: activeItem.version })}
+                  {activePlugin.disambiguator && (
+                    <PluginId id={activePlugin.disambiguator} />
+                  )}
+                </div>
               </DialogHeader>
               <div className="app-scroll-dialog-body px-0.5">
                 {listRecovery}
@@ -1090,6 +1094,9 @@ const PluginManager = memo(function PluginManager({
                 : confirmation.intent.kind
             }
             confirmation={confirmation}
+            disambiguator={
+              sourceIntent ? undefined : activePlugin?.disambiguator
+            }
             blocked={blocked}
             onConfirm={() => {
               const intent = confirmation.intent;

@@ -12,17 +12,20 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useI18n } from "@/providers/i18n";
 import type { Confirmation } from "./node-management";
+import { PluginId } from "./plugin-card";
 import { PermissionReview } from "./permission-details";
 
 type Props = {
   returnFocusRef: React.RefObject<HTMLParagraphElement | null>;
   confirmation: Confirmation;
+  disambiguator?: string;
   blocked: boolean;
   onConfirm: () => void;
 };
 export function PluginConfirmation({
   returnFocusRef,
   confirmation,
+  disambiguator,
   blocked,
   onConfirm,
 }: Props) {
@@ -48,29 +51,32 @@ export function PluginConfirmation({
     <DialogContent returnFocusRef={returnFocusRef} className="sm:max-w-md">
       <DialogHeader>
         <DialogTitle>{t(confirmation.label)}</DialogTitle>
-        <div className="space-y-1">
-          <p className="wrap-anywhere text-sm font-medium">
-            {confirmation.identity}
-          </p>
-          {confirmation.intent.kind === "approveSource" ||
-          confirmation.intent.kind === "revokeSource" ? (
-            <p className="text-xs text-muted-foreground">
-              {t("plugins.keyFingerprint")}
-              <code
-                dir="ltr"
-                className="mt-1 block select-all break-all text-foreground"
-              >
-                {confirmation.intent.params.publicKeySha256}
-              </code>
+        <DialogDescription asChild>
+          <div className="space-y-1">
+            <p className="wrap-anywhere text-sm font-medium">
+              {confirmation.identity}
             </p>
-          ) : null}
-          {confirmation.source ? (
-            <p className="wrap-anywhere text-xs text-muted-foreground">
-              {confirmation.source}
-            </p>
-          ) : null}
-        </div>
-        <DialogDescription>{t(confirmation.description)}</DialogDescription>
+            {disambiguator && <PluginId id={disambiguator} />}
+            {confirmation.intent.kind === "approveSource" ||
+            confirmation.intent.kind === "revokeSource" ? (
+              <p className="text-xs text-muted-foreground">
+                {t("plugins.keyFingerprint")}
+                <code
+                  dir="ltr"
+                  className="mt-1 block select-all break-all text-foreground"
+                >
+                  {confirmation.intent.params.publicKeySha256}
+                </code>
+              </p>
+            ) : null}
+            {confirmation.source ? (
+              <p className="wrap-anywhere text-xs text-muted-foreground">
+                {confirmation.source}
+              </p>
+            ) : null}
+            <p>{t(confirmation.description)}</p>
+          </div>
+        </DialogDescription>
       </DialogHeader>
       {archive && (
         <div className="grid min-w-0 gap-2">
