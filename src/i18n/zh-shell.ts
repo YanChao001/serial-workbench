@@ -72,7 +72,7 @@ export const zhShell = {
   "layout.resetSidebarWidth": "恢复默认侧栏宽度",
   "desktop.title": "桌面集成",
   "desktop.settingsTitle": "窗口与运行",
-  "desktop.browserOnly": "窗口大小与系统集成仅桌面版可改，浏览器不支持。",
+  "desktop.browserOnly": "系统集成设置仅在桌面版可用。",
   "desktop.description": "管理登录启动、后台运行与多窗口。",
   "desktop.autostart": "登录时启动",
   "desktop.autostartDescription": "当前用户登录后自动启动应用",

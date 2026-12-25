@@ -357,6 +357,9 @@ export type WorkbenchFixture = {
   restoreRuleFocus?: () => Promise<void>;
   releaseRuleFocus?: () => void;
   backgroundRuleAlertResult: import("../../src/lib/tauri").BackgroundAlertResult;
+  windowSizeRequests: [number, number][];
+  writeWindowGeometry?: (requested: WindowGeometry) => Promise<WindowGeometry>;
+  releaseWindowGeometry?: () => void;
   readWindowGeometry?: (geometry: WindowGeometry) => Promise<WindowGeometry>;
   holdBackgroundRuleAlert: boolean;
   releaseBackgroundRuleAlert: () => void;
@@ -1928,6 +1931,7 @@ export async function seedWorkbenchFixture(
         return delivered;
       },
       unexpectedCommands: [],
+      windowSizeRequests: [],
       otherWindowRequests: [],
       recoverMainRequests: [],
       hostQueries: [],
@@ -7057,6 +7061,20 @@ export async function seedWorkbenchFixture(
                 releaseBackgroundAlert = undefined;
               }
               return fixture.backgroundRuleAlertResult;
+            case "set_window_size": {
+              const { width, height } = args;
+              if (typeof width !== "number" || typeof height !== "number")
+                throw new Error("Expected a window size");
+              fixture.windowSizeRequests.push([width, height]);
+              if (!fixture.writeWindowGeometry) break;
+              const actual = await fixture.writeWindowGeometry({
+                ...windowGeometry,
+                width,
+                height,
+              });
+              Object.assign(windowGeometry, actual);
+              return actual;
+            }
             case "get_window_geometry":
               return (
                 fixture.readWindowGeometry?.(windowGeometry) ?? windowGeometry

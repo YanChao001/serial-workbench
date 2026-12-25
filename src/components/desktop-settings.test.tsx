@@ -266,7 +266,7 @@ describe("desktop controls", () => {
     preferences.runInBackground = true;
     render(<DesktopSettings />);
     expect(
-      screen.getByText(/can only be changed in the desktop app/),
+      screen.getByText("System integration settings require the desktop app."),
     ).toBeVisible();
     const background = screen.getByRole("switch", {
       name: "Run in background after closing",

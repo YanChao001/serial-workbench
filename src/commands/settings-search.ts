@@ -235,7 +235,7 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
   },
   {
     id: "window",
-    anchor: "settings-window",
+    anchor: "settings-windowSize",
     labelKey: "settings.windowSize",
     descriptionKey: "settings.windowSizeHint",
     searchKeys: [

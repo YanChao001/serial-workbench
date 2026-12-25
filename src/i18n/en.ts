@@ -590,14 +590,15 @@ export const en = {
     "Reset appearance, layout, all window sizes and background preferences. Restore the system proxy and remember the last window position on startup. Keep the current window position, language and system autostart settings.",
   "settings.windowSize": "Window size",
   "settings.windowSizeHint":
-    "Apply and save a size immediately, restoring maximized windows first; or drag the window edges to resize.",
-  "settings.windowBrowserHint":
-    "Window size can only be changed in the desktop app.",
+    "Sizes apply and save immediately. Maximized windows are restored first.",
+  "settings.windowBrowserHint": "Window presets require the desktop app.",
   "settings.windowCompact": "Compact",
   "settings.windowStandard": "Standard",
   "settings.windowComfortable": "Comfortable",
   "settings.windowSpacious": "Spacious",
   "settings.windowDefaultSize": "Default size",
+  "settings.windowChecking": "Checking display limits…",
+  "settings.windowApplying": "Resizing window…",
   "settings.windowSizeFitted": "Adapted to this screen",
   "settings.windowWatchFailed":
     "Could not track window moves or resizes. Try again.",
@@ -606,8 +607,7 @@ export const en = {
   "settings.windowPosition": "Startup position",
   "settings.windowPositionRemember": "Remember last position",
   "settings.windowPositionCenter": "Center",
-  "settings.windowPositionHint":
-    "Applies to the next window opening; open windows stay in place.",
+  "settings.windowPositionHint": "Applies when this window next opens.",
   "settings.bgPlainDescription": "A plain background",
   "settings.bgAurora": "Cat doodles",
   "settings.bgAuroraDescription": "Cat and paw-print line drawings",

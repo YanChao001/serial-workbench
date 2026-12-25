@@ -286,7 +286,14 @@
 .window-preset-grid {
   grid-template-columns: minmax(0, 1fr);
 }
-@container settings (min-width: 22rem) {
+@container settings (width < 17rem) {
+  .window-preset-grid [data-window-preset] {
+    flex-flow: row wrap;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+@container settings (min-width: 17rem) {
   .window-preset-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -347,6 +354,10 @@
   }
 }
 @container settings (width > 30rem) {
+  .window-position-options {
+    align-items: end;
+    text-align: end;
+  }
   .terminal-typography-form .settings-row-control {
     inline-size: min(60%, 20rem);
   }
