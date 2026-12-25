@@ -81,7 +81,8 @@ export const enShell = {
   "layout.resetSidebarWidth": "Reset sidebar width",
   "desktop.title": "Desktop integration",
   "desktop.settingsTitle": "Windows & startup",
-  "desktop.browserOnly": "System integration settings require the desktop app.",
+  "desktop.browserOnly":
+    "These settings require the desktop app. Your browser manages window size and position.",
   "desktop.description":
     "Manage launch at login, background behavior and windows.",
   "desktop.autostartUnavailable":

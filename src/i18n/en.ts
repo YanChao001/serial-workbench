@@ -593,7 +593,6 @@ export const en = {
   "settings.windowSize": "Window size",
   "settings.windowSizeHint":
     "Sizes apply and save immediately. Maximized windows are restored first.",
-  "settings.windowBrowserHint": "Window presets require the desktop app.",
   "settings.windowCompact": "Compact",
   "settings.windowStandard": "Standard",
   "settings.windowComfortable": "Comfortable",

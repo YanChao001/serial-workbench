@@ -1,7 +1,11 @@
 /// <reference lib="dom" />
 import { expect, test, type Page } from "@playwright/test";
 import { seedWorkbenchFixture } from "./workbench.fixture";
-import { seedBrowserSettings } from "./browser-settings.fixture";
+import {
+  clientStateKey,
+  previewSettingsKey,
+  seedBrowserSettings,
+} from "./browser-settings.fixture";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 
@@ -231,21 +235,72 @@ for (const language of ["en", "zh"] as const) {
     expect(await sizes(page)).toEqual([]);
   });
 }
-test("window presets in a compact browser show the desktop limitation next to the choices", async ({
-  page,
-}, info) => {
-  await page.setViewportSize({ width: 390, height: 610 });
-  await seedBrowserSettings(page, { language: "en", fontSize: "lg" });
-  await page.goto("./#/settings");
-  const presets = page.getByRole("group", { name: "Window size", exact: true });
-  await presets.evaluate((el) =>
-    el.parentElement?.scrollIntoView({ block: "start" }),
-  );
-  await page.screenshot({ path: info.outputPath("preset-browser.png") });
-  await expect(presets).toHaveAccessibleDescription(
-    en["settings.windowBrowserHint"],
-    { timeout: 1800 },
-  );
-  await expect(presets.locator("button:enabled")).toHaveCount(0);
-  await expect(page.locator('[data-window-position="center"]')).toBeEnabled();
-});
+for (const language of ["en", "zh"] as const) {
+  test(`browser window settings keep desktop actions read-only (${language})`, async ({
+    page,
+  }, info) => {
+    const t = language === "en" ? en : zhCN;
+    await page.setViewportSize({
+      width: language === "en" ? 320 : 390,
+      height: 610,
+    });
+    await seedBrowserSettings(page, {
+      language,
+      fontSize: "lg",
+      theme: language === "en" ? "dark" : "light",
+      runInBackground: true,
+      windowPosition: language === "en" ? "center" : "remember",
+    });
+    await page.goto("./#/settings?focus=windowPosition");
+    const group = page.locator("#settings-window");
+    const position = page.locator("#settings-windowPosition");
+    await expect(position).toBeFocused();
+    await page.screenshot({
+      path: info.outputPath("browser-" + language + ".png"),
+    });
+    const saved = () =>
+      page.evaluate(
+        ([client, shared]) => [
+          sessionStorage.getItem(client),
+          localStorage.getItem(shared),
+        ],
+        [clientStateKey, previewSettingsKey] as const,
+      );
+    const before = await saved();
+    await expect(
+      group.locator("button,input,select,[role=radio],[role=switch]"),
+    ).toHaveCount(0);
+    await expect(group.getByRole("listitem")).toHaveCount(5);
+    await expect(position).toHaveAccessibleDescription(
+      t["desktop.browserOnly"],
+    );
+    await position.press("Enter");
+    await position.click();
+    const input = page.getByRole("searchbox", { name: t["settings.search"] });
+    for (const [key, anchor] of [
+      ["settings.windowPositionCenter", "windowPosition"],
+      ["settings.windowSize", "windowSize"],
+      ["desktop.windows", "windows"],
+      ["desktop.autostart", "autostart"],
+      ["desktop.background", "background"],
+    ] as const) {
+      await input.fill(t[key]);
+      const result = page
+        .getByRole("dialog", { name: t["settings.search"] })
+        .getByRole("button")
+        .first();
+      await expect(result).toContainText(t["desktop.browserOnly"]);
+      await input.press("Enter");
+      const target = group.locator("#settings-" + anchor);
+      await expect(target).toBeFocused();
+      await expect(target).toBeInViewport();
+      await expect(target).toHaveAccessibleDescription(
+        t["desktop.browserOnly"],
+      );
+    }
+    expect(
+      await group.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    expect(await saved()).toEqual(before);
+  });
+}

@@ -595,114 +595,120 @@ export default function Settings() {
         </legend>
         <div className="settings-list">
           <DesktopSettings />
-          <div
-            id="settings-windowSize"
-            ref={sizeSection}
-            tabIndex={-1}
-            className="space-y-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <SettingLabel
-                icon={SETTINGS_ICONS.window}
-                label={t("settings.windowSize")}
-              />
-              {native && !watchFailed && !windowError ? (
-                <span
-                  className="text-xs tabular-nums text-muted-foreground"
-                  aria-live="polite"
+          {native && (
+            <>
+              <div
+                id="settings-windowSize"
+                ref={sizeSection}
+                tabIndex={-1}
+                className="space-y-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <SettingLabel
+                    icon={SETTINGS_ICONS.window}
+                    label={t("settings.windowSize")}
+                  />
+                  {!watchFailed && !windowError ? (
+                    <span
+                      className="text-xs tabular-nums text-muted-foreground"
+                      aria-live="polite"
+                    >
+                      {pending
+                        ? t("settings.windowApplying")
+                        : rechecking
+                          ? t("settings.windowChecking")
+                          : windowGeometry
+                            ? t("settings.windowCurrentSize", {
+                                width: windowGeometry.width,
+                                height: windowGeometry.height,
+                              })
+                            : t("common.loading")}
+                    </span>
+                  ) : null}
+                </div>
+                <p
+                  id="window-size-hint"
+                  className="text-xs text-muted-foreground"
                 >
-                  {pending
-                    ? t("settings.windowApplying")
-                    : rechecking
-                      ? t("settings.windowChecking")
-                      : windowGeometry
-                        ? t("settings.windowCurrentSize", {
-                            width: windowGeometry.width,
-                            height: windowGeometry.height,
-                          })
-                        : t("common.loading")}
-                </span>
-              ) : null}
-            </div>
-            <p id="window-size-hint" className="text-xs text-muted-foreground">
-              {t(
-                native
-                  ? "settings.windowSizeHint"
-                  : "settings.windowBrowserHint",
-              )}
-            </p>
-            <WindowPresets
-              geometry={windowGeometry}
-              disabled={!native || watchFailed}
-              busy={rechecking || pending}
-              onApply={applyWindowSize}
-            />
-            {native && (watchFailed || windowError) ? (
-              <div className="flex min-h-8 min-w-0 items-center justify-between gap-2 text-xs">
-                <span
-                  role="alert"
-                  className="min-w-0 break-words text-destructive"
-                >
-                  {watchFailed
-                    ? t("settings.windowWatchFailed")
-                    : nativeErrorText(windowError, t)}
-                </span>
-                <Button
-                  ref={sizeRetry}
-                  variant="outline"
-                  size="sm"
-                  aria-disabled={pending || rechecking}
-                  onClick={() => {
-                    if (pending || rechecking) return;
-                    if (!watchFailed) return void refreshWindow();
-                    if (document.activeElement === sizeRetry.current)
-                      sizeSection.current?.focus({ preventScroll: true });
-                    setGeometry(null);
-                    setWindowError(null);
-                    setWatchFailed(false);
-                    setWatchAttempt((attempt) => attempt + 1);
-                  }}
-                >
-                  {t("common.retry")}
-                </Button>
+                  {t("settings.windowSizeHint")}
+                </p>
+                <WindowPresets
+                  geometry={windowGeometry}
+                  disabled={watchFailed}
+                  busy={rechecking || pending}
+                  onApply={applyWindowSize}
+                />
+                {watchFailed || windowError ? (
+                  <div className="flex min-h-8 min-w-0 items-center justify-between gap-2 text-xs">
+                    <span
+                      role="alert"
+                      className="min-w-0 break-words text-destructive"
+                    >
+                      {watchFailed
+                        ? t("settings.windowWatchFailed")
+                        : nativeErrorText(windowError, t)}
+                    </span>
+                    <Button
+                      ref={sizeRetry}
+                      variant="outline"
+                      size="sm"
+                      aria-disabled={pending || rechecking}
+                      onClick={() => {
+                        if (pending || rechecking) return;
+                        if (!watchFailed) return void refreshWindow();
+                        if (document.activeElement === sizeRetry.current)
+                          sizeSection.current?.focus({ preventScroll: true });
+                        setGeometry(null);
+                        setWindowError(null);
+                        setWatchFailed(false);
+                        setWatchAttempt((attempt) => attempt + 1);
+                      }}
+                    >
+                      {t("common.retry")}
+                    </Button>
+                  </div>
+                ) : null}
               </div>
-            ) : null}
-          </div>
-          <SettingRow
-            id="settings-windowPosition"
-            icon={SETTINGS_ICONS.windowPosition}
-            label={t("settings.windowPosition")}
-          >
-            <div className="window-position-options flex min-w-0 flex-col items-start gap-1">
-              <ToggleGroup
-                type="single"
-                aria-describedby="window-position-hint"
-                aria-label={t("settings.windowPosition")}
-                disabled={pending}
-                value={settings.windowPosition}
-                onValueChange={(value) => {
-                  if (value === "remember" || value === "center")
-                    update({ windowPosition: value });
-                }}
+              <SettingRow
+                id="settings-windowPosition"
+                icon={SETTINGS_ICONS.windowPosition}
+                label={t("settings.windowPosition")}
               >
-                <ToggleGroupItem
-                  value="remember"
-                  data-window-position="remember"
-                >
-                  {t("settings.windowPositionRemember")}
-                </ToggleGroupItem>
-                <ToggleGroupItem value="center" data-window-position="center">
-                  {t("settings.windowPositionCenter")}
-                </ToggleGroupItem>
-              </ToggleGroup>
-              <p
-                id="window-position-hint"
-                className="max-w-80 text-xs text-muted-foreground"
-              >
-                {t("settings.windowPositionHint")}
-              </p>
-            </div>
-          </SettingRow>
+                <div className="window-position-options flex min-w-0 flex-col items-start gap-1">
+                  <ToggleGroup
+                    type="single"
+                    aria-describedby="window-position-hint"
+                    aria-label={t("settings.windowPosition")}
+                    disabled={pending}
+                    value={settings.windowPosition}
+                    onValueChange={(value) => {
+                      if (value === "remember" || value === "center")
+                        update({ windowPosition: value });
+                    }}
+                  >
+                    <ToggleGroupItem
+                      value="remember"
+                      data-window-position="remember"
+                    >
+                      {t("settings.windowPositionRemember")}
+                    </ToggleGroupItem>
+                    <ToggleGroupItem
+                      value="center"
+                      data-window-position="center"
+                    >
+                      {t("settings.windowPositionCenter")}
+                    </ToggleGroupItem>
+                  </ToggleGroup>
+                  <p
+                    id="window-position-hint"
+                    className="max-w-80 text-xs text-muted-foreground"
+                  >
+                    {t("settings.windowPositionHint")}
+                  </p>
+                </div>
+              </SettingRow>
+            </>
+          )}
         </div>
       </fieldset>
 
