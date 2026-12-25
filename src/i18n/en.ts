@@ -340,8 +340,10 @@ export const en = {
   "plugins.exportChartPng": "Save PNG…",
   "plugins.chartStart": "First event sequence",
   "plugins.chartCount": "Samples (1–128)",
-  "plugins.chartRangeError":
-    "Enter an event number from 1 to 18446744073709551615 and a sample count from 1 to 128. Use whole numbers without leading zeros.",
+  "plugins.chartStartError":
+    "Enter a first event sequence from 1 to 18446744073709551615. Use a whole number without leading zeros.",
+  "plugins.chartCountError":
+    "Enter 1 to 128 samples as a whole number without leading zeros.",
   "plugins.stopWaiting": "Stop waiting",
   "plugins.resumeWaiting": "Resume · {action}",
   "plugins.waitingForTask":
@@ -351,7 +353,8 @@ export const en = {
   "plugins.chartSaved": "Chart saved.",
   "plugins.chartExportError":
     "Could not save the chart. Check that the session has enough samples and try again.",
-  "plugins.openViewNumber": "Open view {number}",
+  "plugins.openNamedView": "Open view {view}",
+  "plugins.viewSessionChanged": "Disconnected. Select again",
   "plugins.confirmExecutionDescription":
     "When enabled, this plugin can access files and the network and start programs with your account permissions. Trusting it does not enable it or grant workbench permissions.",
   "plugins.revokeExecution": "Remove plugin trust",

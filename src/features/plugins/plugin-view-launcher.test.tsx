@@ -2,6 +2,7 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HostRequestError } from "@serial-workbench/host-client";
 import { afterEach, expect, it, vi } from "vitest";
+import type { NodePackageView } from "@serial-workbench/contracts";
 import type { HostConnection } from "@/lib/host-client";
 import { operation, session } from "@/features/workbench/test-fixtures";
 import type { BrowserViewOpen } from "./browser-plugin-view";
@@ -66,8 +67,8 @@ vi.mock("@/providers/host-context", () => ({
 vi.mock("@/providers/i18n", () => ({
   useI18n: () => ({
     language,
-    t: (key: string, params?: { number?: number; action?: string }) =>
-      params === undefined ? key : `${key} ${params.action ?? params.number}`,
+    t: (key: string, params?: { view?: string; action?: string }) =>
+      params === undefined ? key : `${key} ${params.action ?? params.view}`,
   }),
 }));
 vi.mock("./browser-plugin-view", () => ({
@@ -104,7 +105,12 @@ function gate() {
   return { promise, release };
 }
 
-function mountChart(platform: "browser" | "desktop" = "browser") {
+function mountChart(
+  platform: "browser" | "desktop" = "browser",
+  views: NodePackageView[] = [
+    { id: "chart", actionId, feed: "derived", stateScopes: [] },
+  ],
+) {
   const connection = {
     generation: "1",
     hostTarget: { kind: "host", hostId: "host", id: "host" },
@@ -125,11 +131,13 @@ function mountChart(platform: "browser" | "desktop" = "browser") {
       packageId={packageId}
       displayName="Reference Chart"
       archiveSha256={archiveSha256}
-      views={[{ id: "chart", actionId, feed: "derived", stateScopes: [] }]}
+      views={views}
     />
   );
   const { rerender, unmount } = render(chart());
-  const open = screen.getByRole("button", { name: "plugins.openView" });
+  const open = screen.getAllByRole("button", {
+    name: /^plugins\.open(View|NamedView)/,
+  })[0]!;
   async function choose(id: string) {
     await user.click(screen.getByRole("combobox"));
     await user.click(
@@ -146,6 +154,66 @@ function mountChart(platform: "browser" | "desktop" = "browser") {
     unmount,
   };
 }
+
+it("never redirects a pending Space press to a reconnected device", async () => {
+  sessions = [session("first")];
+  const { user, open, rerender } = mountChart("desktop");
+  open.focus();
+  await user.keyboard("[Space>]");
+  sessions = [{ ...session("first"), sessionEpoch: "2" }];
+  rerender();
+  expect(open).toBeDisabled();
+  expect(
+    screen.getByRole("button", { name: "plugins.exportChartCsv" }),
+  ).toBeDisabled();
+  expect(screen.getByRole("combobox")).toHaveFocus();
+  expect(screen.getByRole("combobox")).toHaveAccessibleDescription(
+    "plugins.viewSessionChanged",
+  );
+  await user.keyboard("[/Space]");
+  expect(invoke).not.toHaveBeenCalled();
+  expect(openNative).not.toHaveBeenCalled();
+  expect(saveChart).not.toHaveBeenCalled();
+});
+
+it("does not infer a choice when two connections become one", () => {
+  const { open, rerender } = mountChart();
+  sessions = [session("second")];
+  rerender();
+  expect(open).toBeDisabled();
+  expect(screen.getByRole("combobox")).toHaveTextContent(
+    "plugins.selectViewSession",
+  );
+});
+
+it("retains a view's identity when another action disappears", async () => {
+  sessions = [session("first")];
+  invoke.mockResolvedValue(sample("first"));
+  const { user, rerender } = mountChart("desktop", [
+    { id: packageId + ".voltage", actionId: exportCsv, stateScopes: [] },
+    { id: packageId + ".current", actionId, feed: "derived", stateScopes: [] },
+  ]);
+  const current = screen.getByRole("button", {
+    name: "plugins.openNamedView current",
+  });
+  current.focus();
+  withdrawn = exportCsv;
+  rerender();
+  expect(current).toHaveFocus();
+  expect(current).toHaveAccessibleName("plugins.openNamedView current");
+  await user.keyboard("{Enter}");
+  expect(openNative).toHaveBeenCalledWith(
+    "1",
+    "sampling-first-1",
+    packageId + ".current",
+    expect.objectContaining({
+      titles: expect.objectContaining({
+        en: expect.stringContaining("current"),
+        zh: expect.stringContaining("current"),
+      }),
+    }),
+  );
+});
 
 it("opens a native view in the language selected while waiting for its feed", async () => {
   sessions = [session("first")];
@@ -258,7 +326,7 @@ it("uses the declared sample window, validates it and reuses only identical requ
     await user.clear(start);
     await user.type(start, invalid);
     expect(open).toBeDisabled();
-    expect(start).toHaveAccessibleDescription("plugins.chartRangeError");
+    expect(start).toHaveAccessibleDescription("plugins.chartStartError");
   }
   await user.clear(start);
   await user.type(start, "9007199254740993");
@@ -266,6 +334,8 @@ it("uses the declared sample window, validates it and reuses only identical requ
   await user.type(count, "129");
   expect(open).toBeDisabled();
   expect(count).toHaveAttribute("aria-invalid", "true");
+  expect(count).toHaveAccessibleDescription("plugins.chartCountError");
+  expect(start).not.toHaveAccessibleDescription();
   expect(invoke).not.toHaveBeenCalled();
   await user.clear(count);
   await user.type(count, "128");
@@ -340,6 +410,11 @@ it.each(["allowed", "retired"])(
     ).not.toBeInTheDocument();
     expect(invoke).toHaveBeenCalledTimes(1);
     expect(checkAction.mock.calls[0]?.[1].aborted).toBe(true);
+    expect(open).toBeDisabled();
+    await user.click(screen.getByRole("combobox"));
+    await user.click(
+      screen.getByRole("option", { name: "device · first / 2" }),
+    );
     invoke.mockResolvedValue(sample("first", "2"));
     await user.click(open);
     expect(
@@ -381,6 +456,9 @@ it("keeps the new waiter owned when the old sampling operation finishes late", a
   sessions = [{ ...session("first"), sessionEpoch: "2" }];
   rerender();
   expect(waitForOperation.mock.calls[0]?.[1].aborted).toBe(true);
+  expect(open).toBeDisabled();
+  await user.click(screen.getByRole("combobox"));
+  await user.click(screen.getByRole("option", { name: "device · first / 2" }));
   expect(open).toBeEnabled();
   await user.click(open);
   await act(async () => oldWait.release());

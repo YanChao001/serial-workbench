@@ -16,7 +16,10 @@ import { parseU64 } from "@/lib/u64";
 import { Label } from "@/components/ui/label";
 import { pluginViewTitles } from "./plugin-card";
 import { PluginSessionSelect } from "./plugin-session-select";
-import { usePluginSessions } from "./use-plugin-sessions";
+import {
+  usePluginSessions,
+  usePluginSessionChoice,
+} from "./use-plugin-sessions";
 import { PluginNotice } from "./plugin-error";
 import { BrowserPluginView, type BrowserViewOpen } from "./browser-plugin-view";
 import {
@@ -118,7 +121,11 @@ export function PluginViewLauncher({
     sessionActions,
   );
   const latest = tasks.at(-1);
-  const [selected, setSelected] = useState(latest?.session ?? "");
+  const {
+    current: session,
+    select: setSelected,
+    missing,
+  } = usePluginSessionChoice(sessions, latest?.session);
   const [draft, setDraft] = useState(
     () =>
       latest && {
@@ -145,16 +152,11 @@ export function PluginViewLauncher({
     };
   }, []);
 
-  const launched =
-    scope?.connection === connection
-      ? sessions.find((item) => item.key === scope.session)
-      : undefined;
-  // 另一窗口打开新会话时，保留启动来源和可聚焦的入口。显式选择仍按原代次匹配。
-  const current = busy && scope ? scope.session : selected;
-  const session = current
-    ? sessions.find((item) => item.key === current)
-    : (launched ?? (sessions.length === 1 ? sessions[0] : undefined));
-  const active = !scope || (!!launched && sessionActions.has(scope.actionId));
+  const active =
+    !scope ||
+    (scope.connection === connection &&
+      sessions.some((item) => item.key === scope.session) &&
+      sessionActions.has(scope.actionId));
   useLayoutEffect(() => {
     if (active) return;
     // Retire only this view and its waiter. Accepted tasks remain owned by the Host.
@@ -189,6 +191,16 @@ export function PluginViewLauncher({
               ] === mime,
           )
       : [];
+  const controls = useRef<HTMLDivElement>(null);
+  const hadFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (!missing || busy || !hadFocus.current) return;
+    if (
+      document.activeElement === document.body ||
+      controls.current?.contains(document.activeElement)
+    )
+      document.getElementById(id)?.focus();
+  }, [missing, busy, id]);
   if (!available.length && !exports.length) return null;
 
   const selection = session?.key ?? "";
@@ -213,8 +225,6 @@ export function PluginViewLauncher({
     );
   }
   function editRange(change: Partial<typeof defaultRange>) {
-    // 首次编辑即固定隐式选中的会话，其他设备上下线不应更换采样来源。
-    setSelected(selection);
     setDraft({
       connection,
       session: selection,
@@ -244,8 +254,17 @@ export function PluginViewLauncher({
     if (!pending.current || task !== waiting) return;
     pending.current.abort();
     pending.current = null;
-    setSelected(task.session);
     setBusy(false);
+  }
+
+  // 以完整清单命名，动作暂时撤下时其他视图仍保持原名。
+  const prefix = packageId + ".";
+  const stripPrefix = views.every(
+    (view) => view.id.startsWith(prefix) && view.id.length > prefix.length,
+  );
+  function viewName(view: NodePackageView) {
+    if (views.length === 1) return undefined;
+    return stripPrefix ? view.id.slice(prefix.length) : view.id;
   }
 
   async function run(
@@ -377,7 +396,7 @@ export function PluginViewLauncher({
         return;
       }
       const presentation = {
-        titles: pluginViewTitles(packageId, displayName),
+        titles: pluginViewTitles(packageId, displayName, viewName(view)),
         locale: locale.current,
         dark: document.documentElement.classList.contains("dark"),
       };
@@ -440,7 +459,8 @@ export function PluginViewLauncher({
         key={view?.id ?? actionId}
         size="sm"
         variant={view ? "default" : "outline"}
-        className="h-auto max-w-full min-h-[var(--control-small-height,1.5rem)] whitespace-normal"
+        className="h-auto max-w-full min-h-[var(--control-small-height,1.5rem)] min-w-0 whitespace-normal wrap-anywhere"
+        title={view && views.length > 1 ? view.id : undefined}
         disabled={!canRun(actionId) && !stop && !submitting}
         aria-disabled={submitting || undefined}
         aria-busy={submitting || undefined}
@@ -475,7 +495,17 @@ export function PluginViewLauncher({
           error?.exporting ? "plugins.chartExportError" : "plugins.viewError"
         }
       />
-      <div className="flex flex-wrap items-end gap-2">
+      <div
+        ref={controls}
+        className="flex flex-wrap items-end gap-2"
+        onFocusCapture={() => {
+          hadFocus.current = true;
+        }}
+        onBlurCapture={({ target, relatedTarget }) => {
+          // 禁用按钮时浏览器可能先失焦，再进入布局回调。
+          hadFocus.current = !relatedTarget && target.matches(":disabled");
+        }}
+      >
         <div className="grid min-w-0 gap-1.5">
           <Label htmlFor={id} className="text-xs">
             {t("plugins.viewSession")}
@@ -484,6 +514,7 @@ export function PluginViewLauncher({
             id={id}
             sessions={sessions}
             current={session}
+            missing={missing}
             disabled={busy}
             onChange={(value) => {
               setSelected(value);
@@ -493,7 +524,7 @@ export function PluginViewLauncher({
           />
         </div>
         {sampled.size > 0 && (
-          <>
+          <div className="flex min-w-0 max-w-full flex-wrap items-end gap-2">
             <div className="grid min-w-0 gap-1.5">
               <Label htmlFor={id + "-start"} className="text-xs">
                 {t("plugins.chartStart")}
@@ -507,7 +538,7 @@ export function PluginViewLauncher({
                 value={range.start}
                 onChange={(e) => editRange({ start: e.currentTarget.value })}
                 aria-invalid={!startValid}
-                aria-describedby={startValid ? undefined : id + "-range-error"}
+                aria-describedby={startValid ? undefined : id + "-start-error"}
               />
             </div>
             <div className="grid min-w-0 gap-1.5">
@@ -523,30 +554,36 @@ export function PluginViewLauncher({
                 value={range.count}
                 onChange={(e) => editRange({ count: e.currentTarget.value })}
                 aria-invalid={!countValid}
-                aria-describedby={countValid ? undefined : id + "-range-error"}
+                aria-describedby={countValid ? undefined : id + "-count-error"}
               />
             </div>
-          </>
+          </div>
         )}
-        {available.map((view, index) =>
-          actionButton(
-            view.actionId,
-            available.length === 1
-              ? t("plugins.openView")
-              : t("plugins.openViewNumber", { number: index + 1 }),
-            view,
-          ),
-        )}
-        {exports.map(({ actionId, label }) => actionButton(actionId, t(label)))}
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+          {available.map((view) => {
+            const name = viewName(view);
+            return actionButton(
+              view.actionId,
+              name
+                ? t("plugins.openNamedView", { view: name })
+                : t("plugins.openView"),
+              view,
+            );
+          })}
+          {exports.map(({ actionId, label }) =>
+            actionButton(actionId, t(label)),
+          )}
+        </div>
       </div>
       {sampled.size > 0 && (!startValid || !countValid) && (
-        <p
-          className="text-sm text-destructive"
-          id={id + "-range-error"}
-          role="alert"
-        >
-          {t("plugins.chartRangeError")}
-        </p>
+        <div className="text-sm text-destructive" role="alert">
+          {!startValid && (
+            <p id={id + "-start-error"}>{t("plugins.chartStartError")}</p>
+          )}
+          {!countValid && (
+            <p id={id + "-count-error"}>{t("plugins.chartCountError")}</p>
+          )}
+        </div>
       )}
       {waiting ? (
         <p role="status" className="text-sm text-muted-foreground">

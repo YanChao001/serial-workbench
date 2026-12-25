@@ -27,7 +27,10 @@ import { summarize } from "../../packages/plugin-sdk/examples/reference-statisti
 import { spectrum } from "../../packages/plugin-sdk/examples/reference-statistics/spectrum";
 import { getLocale } from "../../src/i18n/registry";
 import { createTranslator } from "../../src/i18n/translate";
-import { seedWorkbenchFixture } from "./workbench.fixture";
+import {
+  publishSessionChange,
+  seedWorkbenchFixture,
+} from "./workbench.fixture";
 
 function exampleManifest(example: string) {
   const manifest: unknown = JSON.parse(
@@ -2432,6 +2435,140 @@ test("declared view and backend stay read-only on a narrow untrusted plugin card
     }),
   ).toEqual({ intents: 0, calls: [] });
 });
+
+for (const { language, theme } of [
+  { language: "en", theme: "light" },
+  { language: "zh", theme: "dark" },
+] as const) {
+  test(`plugin view targets stay explicit after reconnect (${language})`, async ({
+    page,
+  }, info) => {
+    const t = createTranslator(getLocale(language).messages);
+    const base = exampleManifest("chart");
+    const original = base.contributes.views[0]!;
+    const names = ["voltage", "current"];
+    const manifest = {
+      ...base,
+      displayName: "Bench sample",
+      contributes: {
+        ...base.contributes,
+        views: names.map((name) => ({ ...original, id: base.id + "." + name })),
+      },
+    };
+    if (!validateNodePackageManifest(manifest))
+      throw new Error("Invalid multi-view fixture");
+    await seedWorkbenchFixture(page, {
+      language,
+      theme,
+      existingSessionEpoch: "1",
+      extraActions: manifest.contributes.parsers,
+      plugin: {
+        archive: terminalPlugin().archive,
+        initiallyInstalled: true,
+        installation: {
+          manifest,
+          archiveSha256,
+          enabled: true,
+          verifiedSource: null,
+          executionTrust: {
+            archiveSha256,
+            permissions: manifest.permissions,
+            verifiedSource: null,
+          },
+        },
+      },
+    });
+    await page.setViewportSize({
+      width: language === "zh" ? 390 : 850,
+      height: 760,
+    });
+    await page.goto("./#/plugins");
+    await page.getByRole("button", { name: /Bench sample/ }).click();
+    const source = page.getByRole("combobox", {
+      name: t("plugins.viewSession"),
+    });
+    await expect(source).toContainText("session / 1");
+    const count = page.getByRole("textbox", { name: t("plugins.chartCount") });
+    await count.fill("129");
+    await page.screenshot({
+      path: info.outputPath("view-target-" + language + ".png"),
+    });
+    const launch = page.getByRole("button", {
+      name: t("plugins.openNamedView", { view: "current" }),
+      exact: true,
+    });
+    const other = page.getByRole("button", {
+      name: t("plugins.openNamedView", { view: "voltage" }),
+      exact: true,
+    });
+    const actionRow = async () => {
+      const first = await other.boundingBox();
+      expect(first).not.toBeNull();
+      const second = await launch.boundingBox();
+      expect(first?.y).toEqual(second?.y);
+      return second?.y;
+    };
+    await expect(launch).toBeDisabled();
+    await expect(count).toHaveAccessibleDescription(
+      t("plugins.chartCountError"),
+    );
+    await count.fill("4");
+    await launch.focus();
+    const row = await actionRow();
+    await page.keyboard.down("Space");
+    await publishSessionChange(page, 2, { sessionEpoch: "2" });
+    await expect(source).toHaveAccessibleDescription(
+      t("plugins.viewSessionChanged"),
+    );
+    await page.keyboard.up("Space");
+    await expect(launch).toBeDisabled();
+    await page.screenshot({
+      path: info.outputPath("view-reselect-" + language + ".png"),
+    });
+    const samples = () =>
+      page.evaluate(
+        (id) =>
+          window.workbenchFixture.invocations.filter(
+            (call) => call.actionId === id,
+          ),
+        original.actionId,
+      );
+    expect(await samples()).toHaveLength(0);
+    await expect(source).toBeFocused();
+    await expect(source).toHaveAttribute("aria-expanded", "false");
+    expect(await actionRow()).toBe(row);
+    await page.keyboard.press("Enter");
+    await page.getByRole("option", { name: /session \/ 2/ }).click();
+    await expect(source).toBeFocused();
+    await expect(count).toHaveValue("3");
+    await count.fill("4");
+    await launch.press("Enter");
+    await expect
+      .poll(() => page.evaluate(() => window.workbenchFixture.openedNodeViews))
+      .toEqual([
+        {
+          id: base.id + ".current",
+          presentation: expect.objectContaining({
+            locale: language,
+            titles: expect.objectContaining({
+              en: expect.stringContaining("current"),
+              zh: expect.stringContaining("current"),
+            }),
+          }),
+        },
+      ]);
+    expect(await samples()).toEqual([
+      expect.objectContaining({
+        target: expect.objectContaining({ sessionEpoch: "2" }),
+        params: { startEventSeq: "1", sampleCount: 4 },
+      }),
+    ]);
+    await expect(launch).toBeFocused();
+    expect(
+      await launch.evaluate((node) => node.scrollWidth <= node.clientWidth),
+    ).toBe(true);
+  });
+}
 
 test("an active bundled plugin shows its product source without a user key", async ({
   page,

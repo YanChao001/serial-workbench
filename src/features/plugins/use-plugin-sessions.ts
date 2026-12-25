@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useHost } from "@/providers/host-context";
 import { deviceLabelsById } from "../workbench/device-names";
 
@@ -22,4 +22,16 @@ export function usePluginSessions(hostId: string) {
         },
       }));
   }, [devices, sessions, hostId]);
+}
+
+// 只在首次进入时默认选中唯一连接。重连或其他设备离线都不应改变按键的目标。
+export function usePluginSessionChoice(
+  sessions: ReturnType<typeof usePluginSessions>,
+  initial?: string,
+) {
+  const [selected, select] = useState(
+    () => initial ?? (sessions.length === 1 ? (sessions[0]?.key ?? "") : ""),
+  );
+  const current = sessions.find((item) => item.key === selected);
+  return { current, select, missing: !!selected && !current };
 }
