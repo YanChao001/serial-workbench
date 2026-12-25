@@ -396,8 +396,23 @@ for (const scenario of [
       exact: true,
     });
     if (switchTarget) {
+      await page.setViewportSize({ width: 320, height: 720 });
       await chooser.click();
       await page.getByRole("option").filter({ hasText: "peer" }).click();
+      const source = chooser.locator(".workbench-port-source");
+      await expect(source).toHaveText("peer");
+      await expect(source).toBeInViewport({ ratio: 1 });
+      await expect(
+        page.getByRole("button", {
+          name: en["workbench.tools.more"],
+          exact: true,
+        }),
+      ).toBeInViewport({ ratio: 1 });
+      await page.screenshot({
+        path: info.outputPath("narrow-device-source.png"),
+        animations: "disabled",
+      });
+      await page.setViewportSize({ width: 520, height: 720 });
       await expect(
         page.getByRole("button", { name: "Open Virtual serial · peer" }),
       ).toBeDisabled();

@@ -2478,6 +2478,22 @@ for (const language of ["zh", "en"] as const) {
       exact: true,
     });
     await expect(retry).toBeEnabled();
+    await page.setViewportSize({ width: 320, height: 680 });
+    await expect(retry).toBeInViewport({ ratio: 1 });
+    const sharedDevice = page.locator(".workbench-device-select[data-lan]");
+    await expect(sharedDevice).toContainText(text["lanConnection.source"]);
+    await expect(sharedDevice).toBeInViewport({ ratio: 1 });
+    await expect(
+      page.getByRole("button", {
+        name: text["workbench.tools.more"],
+        exact: true,
+      }),
+    ).toBeInViewport({ ratio: 1 });
+    await page.screenshot({
+      path: info.outputPath("narrow-lan-retry.png"),
+      animations: "disabled",
+    });
+    await page.setViewportSize({ width: chinese ? 1100 : 600, height: 680 });
     const notice = page
       .locator("[data-sonner-toast]")
       .getByRole("alert")

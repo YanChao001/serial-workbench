@@ -67,21 +67,24 @@
   white-space: nowrap;
 }
 .workbench-device-select {
+  --device-width: 8rem;
   height: var(--workbench-control-size);
-  flex: 0 1 8rem;
-  width: 8rem;
-  max-width: 8rem;
+  flex: 0 1 var(--device-width);
+  width: var(--device-width);
+  max-width: var(--device-width);
   min-width: 6rem;
 }
 .workbench-device-select[data-lan] {
-  flex-basis: 10rem;
-  width: 10rem;
-  max-width: 10rem;
+  --device-width: 10rem;
 }
 .workbench-device-select[data-show-source] {
-  flex-basis: 14rem;
-  width: 14rem;
-  max-width: 14rem;
+  --device-width: 14rem;
+}
+.workbench-device-select:not([data-show-source]) [data-slot="select-value"] {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .workbench-device-select[data-show-source] [data-slot="select-value"] {
   display: flex;
@@ -2273,12 +2276,15 @@
   .workbench-stream-totals:has(.workbench-stream-metrics) {
     gap: 0.375rem;
   }
-  .workbench-device-select[data-show-source] {
+  /* 极窄窗口和需显示来源的设备为选择器留出首行。 */
+  .workbench-connection .workbench-device-select {
     flex: 1 1 calc(100% - var(--workbench-control-size) - var(--workbench-gap));
     max-width: none;
   }
-  .workbench-connection:has(.workbench-device-select[data-show-source]),
-  .workbench-connection:has(.workbench-view-tabs:not(:empty)) {
+  .workbench-view-tabs:empty {
+    display: none;
+  }
+  .workbench-connection {
     height: auto;
     min-height: var(--app-toolbar-row-height);
     flex-wrap: wrap;
@@ -2294,6 +2300,18 @@
   }
   .workbench-view-tabs .workbench-tabs {
     padding-inline: 0;
+  }
+}
+
+@container serial-workbench (276px <= width <= 480px) {
+  .workbench-connection {
+    column-gap: calc(var(--workbench-gap) / 2);
+  }
+  .workbench-device-select:not([data-show-source], [data-lan]) {
+    flex-basis: 6rem;
+    max-width: var(--device-width);
+    padding-inline: var(--app-space-1);
+    gap: var(--app-space-1);
   }
 }
 
