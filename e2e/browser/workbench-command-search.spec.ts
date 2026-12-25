@@ -852,14 +852,17 @@ test("workspace menu dismisses a focused close action when a late connection swi
     exact: true,
   });
   const other = page.getByRole("menuitem", { name: "Close other views" });
+  async function focusOther() {
+    await expect(other).toBeVisible();
+    await page.keyboard.press("End");
+    await expect(
+      page.getByRole("menuitem", { name: "Close all views" }),
+    ).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await expect(other).toBeFocused();
+  }
   await menu.press("ArrowDown");
-  await expect(other).toBeVisible();
-  await page.keyboard.press("End");
-  await expect(
-    page.getByRole("menuitem", { name: "Close all views" }),
-  ).toBeFocused();
-  await page.keyboard.press("ArrowUp");
-  await expect(other).toBeFocused();
+  await focusOther();
   await gate.evaluate(({ release }) => release());
   const peer = page.getByRole("tab", { name: "Peer serial", selected: true });
   await expect(other).toBeHidden();
@@ -869,10 +872,7 @@ test("workspace menu dismisses a focused close action when a late connection swi
 
   await page.keyboard.down("Enter");
   try {
-    await expect(other).toBeVisible();
-    await page.keyboard.press("End");
-    await page.keyboard.press("ArrowUp");
-    await expect(other).toBeFocused();
+    await focusOther();
     await page.keyboard.down("Enter");
     await expect(other).toBeFocused();
   } finally {

@@ -301,6 +301,51 @@ it("keeps incomplete widths out of saved layouts and preserves the other workspa
   );
 });
 
+function confirmDiscard() {
+  const review = screen.getByRole("dialog", {
+    name: en["workbench.tools.revertTitle"],
+  });
+  fireEvent.click(
+    within(review).getByRole("button", {
+      name: en["workbench.tools.confirmRevert"],
+    }),
+  );
+}
+
+it("drops a stale confirmation when the controlled edit or the restore target changes", () => {
+  const original = base();
+  const change = vi.fn();
+  const edited = { ...original.document.value, name: "First" };
+  const next = { ...edited, name: "Second" };
+  const remote = {
+    ...original,
+    document: { revision: "99", value: { ...edited, name: "Remote" } },
+  };
+  const content = (value: WorkspaceDocument, snapshot = original) => (
+    <WorkspaceEditor
+      base={snapshot}
+      value={value}
+      labels={labels}
+      onChange={change}
+    />
+  );
+  const view = render(content(edited));
+  const open = () =>
+    fireEvent.click(screen.getByRole("button", { name: labels.discard }));
+  open();
+  expect(screen.getByRole("dialog")).toBeVisible();
+  view.rerender(content(next));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  open();
+  view.rerender(content(next, remote));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(change).not.toHaveBeenCalled();
+  open();
+  expect(screen.getByRole("dialog")).toHaveTextContent("Remote");
+  confirmDiscard();
+  expect(change).toHaveBeenCalledExactlyOnceWith(remote.document.value);
+});
+
 it("discards invalid input and returns cleared column widths to automatic sizing", () => {
   const original = base();
   render(<WorkspaceEditor base={original} labels={labels} onSave={vi.fn()} />);
@@ -309,6 +354,7 @@ it("discards invalid input and returns cleared column widths to automatic sizing
   const discard = screen.getByRole("button", { name: labels.discard });
   fireEvent.change(width, { target: { value: "5" } });
   fireEvent.click(discard);
+  confirmDiscard();
   expect(width).toHaveValue("");
   expect(discard).toBeDisabled();
   fireEvent.change(width, { target: { value: "128" } });
@@ -635,9 +681,10 @@ it.each(["button", "lifecycle"])(
     expect(save.mock.calls[0]?.[0]).toBe(original);
     expect(name).toHaveValue("Local edit");
 
-    if (path === "button")
+    if (path === "button") {
       fireEvent.click(screen.getByRole("button", { name: labels.discard }));
-    else await act(async () => work?.discard());
+      confirmDiscard();
+    } else await act(async () => work?.discard());
     expect(name).toHaveValue("Updated elsewhere");
     expect(change).toHaveBeenLastCalledWith(remote.document.value);
     expect(work?.dirty).toBe(false);
@@ -677,6 +724,7 @@ it("keeps a newer save receipt on discard only in its own workspace scope", asyn
   await screen.findByRole("status");
   fireEvent.change(name(), { target: { value: "Another edit" } });
   fireEvent.click(screen.getByRole("button", { name: labels.discard }));
+  confirmDiscard();
   expect(name()).toHaveValue("Saved here");
 
   const other = base();
@@ -685,6 +733,7 @@ it("keeps a newer save receipt on discard only in its own workspace scope", asyn
   view.rerender(content(other));
   fireEvent.change(name(), { target: { value: "Other edit" } });
   fireEvent.click(screen.getByRole("button", { name: labels.discard }));
+  confirmDiscard();
   expect(name()).toHaveValue("Other bench");
   expect(save).toHaveBeenCalledOnce();
 });

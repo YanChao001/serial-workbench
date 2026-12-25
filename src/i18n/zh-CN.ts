@@ -2005,7 +2005,13 @@ export const zhCN = {
   "workbench.tools.confirmReload": "放弃并加载",
   "workbench.tools.latestSummary": "{name} · 版本 {revision}",
   "workbench.tools.workspaceArchived": "此工作区已归档，可另存为保留编辑。",
-  "workbench.tools.discard": "还原",
+  "workbench.tools.discard": "还原…",
+  "workbench.tools.revertTitle": "放弃工作区修改？",
+  "workbench.tools.revertDescription":
+    "将恢复「{name}」的已保存配置。此工作区所有未保存的配置修改都会丢失。",
+  "workbench.tools.confirmRevert": "放弃修改",
+  "workbench.tools.savedExportHint":
+    "仅导出已保存的配置。要包含当前修改，请先保存。",
   "workbench.tools.clone": "复制视图",
   "workbench.tools.conflict": "工作区已有更新。请查看最新版本或另存。",
   "workbench.tools.saved": "工作区已保存",

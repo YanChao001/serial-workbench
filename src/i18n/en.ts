@@ -2180,7 +2180,13 @@ export const en = {
   "workbench.tools.latestSummary": "{name} · Revision {revision}",
   "workbench.tools.workspaceArchived":
     "This workspace is archived. Save a copy to keep your edits.",
-  "workbench.tools.discard": "Revert",
+  "workbench.tools.discard": "Revert…",
+  "workbench.tools.revertTitle": "Discard workspace changes?",
+  "workbench.tools.revertDescription":
+    "Restoring “{name}” will discard all unsaved configuration changes in this workspace.",
+  "workbench.tools.confirmRevert": "Discard changes",
+  "workbench.tools.savedExportHint":
+    "Exports use the saved workspace. Save first to include your edits.",
   "workbench.tools.clone": "Copy view",
   "workbench.tools.conflict":
     "This workspace has changed. Review the latest version or save a copy.",

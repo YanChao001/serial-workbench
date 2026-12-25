@@ -1,4 +1,6 @@
 /// <reference lib="dom" />
+import { en } from "../../src/i18n/en";
+import { zhCN } from "../../src/i18n/zh-CN";
 import { quickActions } from "./quick-actions";
 import { defaults } from "./json-fixtures";
 import { writeFile } from "node:fs/promises";
@@ -66,6 +68,167 @@ function preset(name: string): WorkspaceDocument {
       },
     ],
   };
+}
+
+for (const language of ["en", "zh"] as const) {
+  test(`workspace revert protects edits and export uses the saved version (${language})`, async ({
+    page,
+  }, info) => {
+    const zh = language === "zh";
+    const t = zh ? zhCN : en;
+    await page.setViewportSize({
+      width: zh ? 390 : 980,
+      height: zh ? 660 : 710,
+    });
+    const workspace = preset("Bench A");
+    await seedWorkbenchFixture(page, {
+      language,
+      theme: zh ? "light" : "dark",
+      sidebarCollapsed: true,
+      workspace,
+    });
+    await page.goto("./#/");
+    const title = t["workbench.tools.workspace"];
+    await page.getByRole("button", { name: title, exact: true }).click();
+    const editor = page.getByRole("dialog", { name: title, exact: true });
+    const name = editor.getByRole("textbox", {
+      name: t["workbench.tools.workspaceName"],
+      exact: true,
+    });
+    const view = editor.getByRole("textbox", {
+      name: t["workbench.tools.viewName"],
+      exact: true,
+    });
+    const filesName = t["workbench.tools.workspaceFileActions"];
+    const trigger = editor.getByRole("button", {
+      name: filesName,
+      exact: true,
+    });
+    const files = page.getByRole("dialog", { name: filesName, exact: true });
+    const revert = editor.getByRole("button", {
+      name: t["workbench.tools.discard"],
+      exact: true,
+    });
+    const outputs = () =>
+      page.evaluate(() => window.workbenchFixture.savedTextExports);
+    await expect(name).toHaveValue("Bench A");
+    await name.fill("Unpublished");
+    await view.fill("Draft Motor");
+    await trigger.press("Enter");
+    const action = files.getByRole("button", {
+      name: t["workbench.tools.exportWorkspaceFile"],
+      exact: true,
+    });
+    await expect(action).toBeVisible();
+    await page.screenshot({
+      path: info.outputPath("files-" + language + ".png"),
+    });
+    const hint = t["workbench.tools.savedExportHint"];
+    await expect(files.getByText(hint, { exact: true })).toBeVisible();
+    await expect(action).toHaveAccessibleDescription(hint);
+    await expect(
+      files.getByRole("button", {
+        name: t["workbench.configuration.export"],
+        exact: true,
+      }),
+    ).toHaveAccessibleDescription(hint);
+    if (zh) {
+      await page.evaluate(() => {
+        const fixture = window.workbenchFixture;
+        fixture.textExportGate = new Promise((resolve) => {
+          fixture.releaseTextExport = resolve;
+        });
+      });
+    }
+    await action.press("Enter");
+    if (zh) {
+      await expect(files).toBeHidden();
+      await expect(trigger).toBeDisabled();
+      await expect(trigger).toBeFocused({ timeout: 1600 });
+      await page.keyboard.press("Enter");
+      await expect(files).toBeHidden();
+      expect(await outputs()).toEqual([]);
+      await view.focus();
+      await page.evaluate(() => window.workbenchFixture.releaseTextExport?.());
+    }
+    await expect.poll(outputs).toHaveLength(1);
+    const [output] = await outputs();
+    expect(output?.content).toContain("Bench A");
+    expect(output?.content).toContain("Controller");
+    expect(output?.content).not.toMatch(/Unpublished|Draft Motor/);
+    await expect(zh ? view : trigger).toBeFocused();
+    await expect(name).toHaveValue("Unpublished");
+    await expect(view).toHaveValue("Draft Motor");
+    await revert.focus();
+    await page.keyboard.down("Enter");
+    const confirm = page.getByRole("dialog", {
+      name: t["workbench.tools.revertTitle"],
+    });
+    await expect(confirm).toBeVisible();
+    await confirm.screenshot({
+      path: info.outputPath("revert-" + language + ".png"),
+    });
+    const cancel = confirm.getByRole("button", {
+      name: t["common.cancel"],
+      exact: true,
+    });
+    await expect(cancel).toBeFocused();
+    await expect(confirm).toContainText("Bench A");
+    const discard = confirm.getByRole("button", {
+      name: t["workbench.tools.confirmRevert"],
+      exact: true,
+    });
+    await discard.focus();
+    expect(
+      await discard.evaluate((button) =>
+        button.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Enter",
+            isComposing: true,
+            bubbles: true,
+            cancelable: true,
+          }),
+        ),
+      ),
+    ).toBe(false);
+    await expect(confirm).toBeVisible();
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    await expect(confirm).toBeVisible();
+    await discard.press("Escape");
+    await expect(revert).toBeFocused();
+    await expect(name).toHaveValue("Unpublished");
+    await expect(view).toHaveValue("Draft Motor");
+    await revert.click();
+    await expect(cancel).toBeFocused();
+    await discard.press("Enter");
+    await expect(confirm).toBeHidden();
+    await expect(name).toHaveValue("Bench A");
+    await expect(view).toHaveValue("Controller");
+    await expect(revert).toBeDisabled();
+    await expect(trigger).toBeFocused();
+    await trigger.press("Enter");
+    await expect(action).toBeVisible();
+    await expect(action).toHaveAccessibleDescription("");
+    await page.keyboard.press("Escape");
+    expect(await outputs()).toHaveLength(1);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.workspaceWrites),
+    ).toEqual([]);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.connectRequests),
+    ).toEqual([]);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+    expect(
+      await page.evaluate(() =>
+        window.workbenchFixture.hostQueries.filter(
+          (id) => id === "workspace.export",
+        ),
+      ),
+    ).toHaveLength(1);
+  });
 }
 
 const savedConfiguration = {
@@ -1171,7 +1334,13 @@ test("a person can create two views, discard an edit, save a copy, switch betwee
   await editor
     .getByRole("textbox", { name: "View name", exact: true })
     .fill("Scratch edit to discard");
-  await editor.getByRole("button", { name: "Revert", exact: true }).click();
+  await editor
+    .getByRole("button", { name: en["workbench.tools.discard"], exact: true })
+    .click();
+  await page
+    .getByRole("dialog", { name: en["workbench.tools.revertTitle"] })
+    .getByRole("button", { name: en["workbench.tools.confirmRevert"] })
+    .click();
   await expect(
     editor.getByRole("textbox", { name: "View name", exact: true }),
   ).toHaveValue("Sensor");

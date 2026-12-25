@@ -16,6 +16,8 @@ import type {
   WorkspaceDocumentResult,
   WorkspaceView,
 } from "@serial-workbench/contracts";
+import { confirmationKeys } from "@/commands/confirmation-keys";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -323,7 +325,11 @@ function WorkspaceEditorDraft({
   const invalidColumns = Object.keys(invalidWidths).length > 0;
   const [original, setOriginal] = useState(base);
   const [conflicted, setConflicted] = useState(false);
-  const [latestVersion, setLatestVersion] = useState<{
+  const cancelReview = useRef<HTMLButtonElement>(null);
+  const reviewReturn = useRef<HTMLButtonElement>(null);
+  const [review, setReview] = useState<{
+    action: "discard" | "reload";
+    widths: InvalidWidths;
     result: WorkspaceDocumentResult;
     draft: WorkspaceDocument;
   }>();
@@ -544,7 +550,7 @@ function WorkspaceEditorDraft({
     setOriginal(result);
     change(result.document.value);
     setConflicted(false);
-    setLatestVersion(undefined);
+    setReview(undefined);
   }
   function applyLatest(result: WorkspaceDocumentResult) {
     restoreDocument(result);
@@ -560,7 +566,13 @@ function WorkspaceEditorDraft({
       setFailureIndex((value) => value + 1);
       return;
     }
-    if (dirty) setLatestVersion({ result, draft: snapshot });
+    if (dirty)
+      setReview({
+        action: "reload",
+        result,
+        draft: snapshot,
+        widths: invalidWidths,
+      });
     else applyLatest(result);
   }
   function invalidateImport() {
@@ -708,10 +720,22 @@ function WorkspaceEditorDraft({
     layout: labels.layout ?? "Layout",
     captures: labels.captures ?? "Capture references",
   };
+  const restoreTarget = hasNewerBase() ? base : original;
+  // 只允许丢弃确认时看到的编辑。其他窗口送来更新版本时需要重新核对恢复目标。
+  if (
+    review &&
+    (!dirty ||
+      review.widths !== invalidWidths ||
+      !sameWorkspace(draft, review.draft) ||
+      BigInt(restoreTarget.document.revision) >
+        BigInt(review.result.document.revision))
+  )
+    setReview(undefined);
+
   function discard() {
     setInvalidWidths({});
     // 编辑期间保留原修订以检测冲突。明确放弃后才采用已收到的较新版本。
-    if (hasNewerBase()) restoreDocument(base);
+    if (restoreTarget !== original) restoreDocument(restoreTarget);
     else change(original.document.value);
     setError(undefined);
   }
@@ -857,6 +881,10 @@ function WorkspaceEditorDraft({
         void request((signal) => onExport(original, signal)).catch(() => {});
       }
     : undefined;
+  const exportHint =
+    dirty && (configurationExport || exportWorkspaceFile)
+      ? id + "-saved-export"
+      : undefined;
   const errorMessage =
     error === "REVISION_CONFLICT"
       ? labels.conflict
@@ -872,7 +900,11 @@ function WorkspaceEditorDraft({
         size="sm"
         variant="outline"
         disabled={locked}
-        onClick={() => void reviewLatest().catch(() => {})}
+        onKeyDown={guardControlActivation}
+        onClick={(event) => {
+          reviewReturn.current = event.currentTarget;
+          void reviewLatest().catch(() => {});
+        }}
       >
         <RotateCw aria-hidden="true" />
         {labels.reload}
@@ -1513,7 +1545,10 @@ function WorkspaceEditorDraft({
           </p>
         )}
       </div>
-      <footer className="workbench-workspace-actions">
+      <footer
+        className="workbench-workspace-actions"
+        onKeyDownCapture={guardControlActivation}
+      >
         {importOpen ? (
           <>
             <Button
@@ -1561,13 +1596,21 @@ function WorkspaceEditorDraft({
           </>
         ) : (
           <>
-            <Popover open={fileActionsOpen} onOpenChange={setFileActionsOpen}>
+            <Popover
+              open={fileActionsOpen}
+              onOpenChange={(open) => {
+                // 导出等待期间保留菜单触发器的焦点，回执到达时不再主动移焦。
+                if (!open || !(locked || invalidColumns))
+                  setFileActionsOpen(open);
+              }}
+            >
               <PopoverTrigger asChild>
                 <Button
                   ref={fileActionsButton}
                   size="sm"
                   variant="outline"
-                  disabled={locked || invalidColumns}
+                  disabled={disabled || invalidColumns}
+                  aria-disabled={busy || undefined}
                 >
                   {labels.fileActions ?? "Files"}
                   <ChevronDown aria-hidden="true" />
@@ -1601,11 +1644,20 @@ function WorkspaceEditorDraft({
                     <FileDown aria-hidden="true" />
                     {labels.import}
                   </Button>
+                  {exportHint && (
+                    <p
+                      id={exportHint}
+                      className="max-w-64 border-t px-2 py-1 text-xs text-muted-foreground wrap-anywhere"
+                    >
+                      {t("workbench.tools.savedExportHint")}
+                    </p>
+                  )}
                   {(!configurationExport || exportWorkspaceFile) && (
                     <Button
                       size="sm"
                       variant="ghost"
                       disabled={locked || !exportWorkspaceFile}
+                      aria-describedby={exportHint}
                       onClick={exportWorkspaceFile}
                     >
                       <FileUp aria-hidden="true" />
@@ -1624,6 +1676,7 @@ function WorkspaceEditorDraft({
                         setFileActionsOpen(false);
                         setExportOpen(true);
                       }}
+                      aria-describedby={exportHint}
                     >
                       <Package aria-hidden="true" />
                       {labels.exportConfiguration ??
@@ -1655,7 +1708,15 @@ function WorkspaceEditorDraft({
                 size="sm"
                 variant="outline"
                 disabled={locked || !dirty}
-                onClick={discard}
+                onClick={(event) => {
+                  reviewReturn.current = event.currentTarget;
+                  setReview({
+                    action: "discard",
+                    result: restoreTarget,
+                    draft,
+                    widths: invalidWidths,
+                  });
+                }}
               >
                 <Undo2 aria-hidden="true" />
                 {labels.discard}
@@ -1673,46 +1734,67 @@ function WorkspaceEditorDraft({
           </>
         )}
       </footer>
-      <Dialog
-        open={!!latestVersion}
-        onOpenChange={(open) => {
-          if (!open) setLatestVersion(undefined);
-        }}
-      >
-        <DialogContent showCloseButton={false}>
-          <DialogTitle>{labels.reload}</DialogTitle>
-          <DialogDescription>
-            {labels.reloadDescription ??
-              "Loading the latest version replaces your unsaved changes."}
-          </DialogDescription>
-          {latestVersion && labels.latestSummary && (
-            <p className="wrap-anywhere">
-              {labels.latestSummary(
-                latestVersion.result.document.value.name ||
-                  labels.defaultWorkspaceName,
-                latestVersion.result.document.revision,
-              )}
-            </p>
-          )}
-          <DialogFooter>
-            <DialogCancel size="sm">{labels.cancel ?? "Cancel"}</DialogCancel>
-            <Button
-              size="sm"
-              variant="destructive"
-              onClick={() => {
-                if (
-                  latestVersion &&
-                  sameWorkspace(latest.current, latestVersion.draft)
-                )
-                  applyLatest(latestVersion.result);
-                else setLatestVersion(undefined);
-              }}
-            >
-              {labels.confirmReload ?? "Discard and load"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {review && (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setReview(undefined);
+          }}
+        >
+          <DialogContent
+            showCloseButton={false}
+            initialFocusRef={cancelReview}
+            returnFocusRef={reviewReturn}
+            {...confirmationKeys(false, () => setReview(undefined))}
+          >
+            <DialogTitle>
+              {review.action === "discard"
+                ? t("workbench.tools.revertTitle")
+                : labels.reload}
+            </DialogTitle>
+            <DialogDescription className="wrap-anywhere">
+              {review.action === "discard"
+                ? t("workbench.tools.revertDescription", {
+                    name:
+                      review.result.document.value.name ||
+                      labels.defaultWorkspaceName,
+                  })
+                : (labels.reloadDescription ??
+                  "Loading the latest version replaces your unsaved changes.")}
+            </DialogDescription>
+            {review.action === "reload" && labels.latestSummary && (
+              <p className="wrap-anywhere">
+                {labels.latestSummary(
+                  review.result.document.value.name ||
+                    labels.defaultWorkspaceName,
+                  review.result.document.revision,
+                )}
+              </p>
+            )}
+            <DialogFooter>
+              <DialogCancel ref={cancelReview} size="sm">
+                {labels.cancel ?? "Cancel"}
+              </DialogCancel>
+              <Button
+                size="sm"
+                variant="destructive"
+                disabled={locked}
+                onClick={() => {
+                  if (!sameWorkspace(latest.current, review.draft)) return;
+                  reviewReturn.current = fileActionsButton.current;
+                  setReview(undefined);
+                  if (review.action === "discard") discard();
+                  else applyLatest(review.result);
+                }}
+              >
+                {review.action === "discard"
+                  ? t("workbench.tools.confirmRevert")
+                  : (labels.confirmReload ?? "Discard and load")}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
     </section>
   );
 }
