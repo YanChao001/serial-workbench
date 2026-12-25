@@ -10,10 +10,12 @@ export function VideoBackground({
   resource,
   fit,
   enabled,
+  onError,
 }: {
   resource: ResolvedMedia;
   fit: BackgroundFit;
   enabled: boolean;
+  onError?: () => void;
 }) {
   const player = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -36,10 +38,12 @@ export function VideoBackground({
     let stopped = false;
     const fail = () => {
       if (stopped) return;
+      stopped = true;
       element.pause();
       setPlaying(false);
       setFailed(true);
       notifyMessage("error", translate("settings.videoPlaybackError"));
+      onError?.();
     };
     element.addEventListener("error", fail);
     element.muted = true;
@@ -54,7 +58,7 @@ export function VideoBackground({
       element.removeEventListener("error", fail);
       element.pause();
     };
-  }, [active, failed, resource.url, translate]);
+  }, [active, failed, resource.url, translate, onError]);
   return (
     <video
       ref={player}

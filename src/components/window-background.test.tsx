@@ -1,4 +1,11 @@
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BUILTIN_BACKGROUNDS } from "@/lib/backgrounds";
 import type { BackgroundSelection } from "@serial-workbench/contracts";
@@ -159,6 +166,41 @@ describe("窗口插画", () => {
     expect(dispose).toHaveBeenCalledOnce();
   });
 
+  it("releases a broken image once, clears the frosted copy and preserves the selected reference", async () => {
+    const reference = {
+      hostId: "host",
+      kind: "file",
+      id: "bad",
+      revision: "1",
+    } as const;
+    appearance.background = { kind: "media", reference, fit: "contain" };
+    const dispose = vi.fn();
+    appearance.media = {
+      choose: vi.fn(),
+      resolve: vi.fn(async () => ({
+        url: "blob:broken",
+        mime: "image/png",
+        name: "bad.png",
+        dispose,
+      })),
+    };
+    const view = render(
+      <WindowBackground>
+        <WindowReadingFrost />
+      </WindowBackground>,
+    );
+    await waitFor(() =>
+      expect(
+        view.container.querySelector("[data-custom-background]"),
+      ).not.toBeNull(),
+    );
+    fireEvent.error(view.container.querySelector("[data-custom-background]")!);
+    expect(view.container.querySelector("img")).toBeNull();
+    expect(appearance.background.reference).toEqual(reference);
+    expect(dispose).toHaveBeenCalledOnce();
+    view.unmount();
+    expect(dispose).toHaveBeenCalledOnce();
+  });
   it("releases late resources and never displays a previous reference", async () => {
     appearance.background = {
       kind: "media",

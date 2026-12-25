@@ -1,4 +1,11 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   guardActionEnter,
   guardControlActivation,
@@ -19,69 +26,14 @@ import {
 } from "@/components/ui/dialog";
 import { useI18n } from "@/providers/i18n";
 import { useSettings } from "@/providers/settings";
-import type { MediaPort, ResolvedMedia } from "@/lib/media";
-import { reportClientError } from "@/lib/report-error";
+import type { MediaPort } from "@/lib/media";
+import { ActiveWallpaperContext } from "@/hooks/use-wallpaper-media";
+import { WallpaperChoice } from "./wallpaper-choice";
 import {
   createClientGallery,
   sameGalleryReference,
   type GalleryEntry,
 } from "@/lib/client-gallery";
-
-function GalleryPreview({
-  entry,
-  media,
-}: {
-  entry: GalleryEntry;
-  media: MediaPort;
-}) {
-  const [resolved, setResolved] = useState<{
-    port: MediaPort;
-    value: ResolvedMedia;
-  }>();
-  const { hostId, kind, id, revision } = entry.reference;
-  useEffect(() => {
-    const request = new AbortController();
-    let resource: ResolvedMedia | undefined;
-    void media
-      .resolve({ hostId, kind, id, revision }, request.signal)
-      .then((value) => {
-        if (request.signal.aborted) {
-          value.dispose();
-          return;
-        }
-        resource = value;
-        setResolved({ port: media, value });
-      })
-      .catch((error: unknown) => {
-        if (!request.signal.aborted)
-          reportClientError(error, "Gallery preview");
-      });
-    return () => {
-      request.abort();
-      resource?.dispose();
-    };
-  }, [media, hostId, kind, id, revision]);
-  const resource = resolved?.port === media ? resolved.value : undefined;
-  if (!resource)
-    return <span className="block aspect-video bg-muted" aria-hidden="true" />;
-  return resource.mime.startsWith("video/") ? (
-    <video
-      src={resource.url}
-      className="aspect-video w-full object-cover"
-      muted
-      preload="metadata"
-      tabIndex={-1}
-      aria-hidden="true"
-    />
-  ) : (
-    <img
-      src={resource.url}
-      alt=""
-      draggable={false}
-      className="aspect-video w-full object-cover"
-    />
-  );
-}
 
 type WallpaperImport = { entry: GalleryEntry; version: number };
 type ImportResult = { port: MediaPort } & (
@@ -149,6 +101,12 @@ export function CustomBackgroundPicker() {
   }, [gallery, retry]);
   const selected =
     settings.background.kind === "media" ? settings.background : null;
+  const preview = useContext(ActiveWallpaperContext);
+  const currentEntry = selected
+    ? entries.find((entry) =>
+        sameGalleryReference(selected.reference, entry.reference),
+      )
+    : undefined;
   const busy = pending !== undefined && pending.port === media;
   const validName = validGalleryName(name);
   function closeAction() {
@@ -330,6 +288,25 @@ export function CustomBackgroundPicker() {
           </Button>
         </div>
       ) : null}
+      {preview?.failed && !loading && !currentEntry && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center gap-2 text-sm"
+        >
+          <span>{t("settings.currentWallpaperUnavailable")}</span>
+          <Button
+            variant="outline"
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              heading.current?.focus();
+              preview.retry();
+            }}
+          >
+            {t("common.retry")}
+          </Button>
+        </div>
+      )}
       {loading ? (
         <p className="sr-only" aria-live="polite">
           {t("common.loading")}
@@ -341,32 +318,14 @@ export function CustomBackgroundPicker() {
               key={JSON.stringify([entry.reference.hostId, entry.reference.id])}
               className="min-w-0 overflow-hidden rounded-lg border bg-background"
             >
-              <button
-                data-surface="artwork"
-                type="button"
-                className="block w-full rounded-md text-left transition-shadow hover:ring-2 hover:ring-ring/60 aria-pressed:ring-2 aria-pressed:ring-primary aria-pressed:ring-inset focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed"
-                aria-label={t("settings.chooseWallpaper", { name: entry.name })}
-                aria-pressed={
-                  !!selected &&
-                  sameGalleryReference(selected.reference, entry.reference)
-                }
-                disabled={!media || disabled || persistence === "loading"}
-                onClick={() => apply(entry)}
-              >
-                {media ? (
-                  <GalleryPreview
-                    key={entry.reference.revision}
-                    entry={entry}
-                    media={media}
-                  />
-                ) : null}
-                <span
-                  title={entry.name}
-                  className="block truncate px-2 py-1 text-sm"
-                >
-                  {entry.name}
-                </span>
-              </button>
+              <WallpaperChoice
+                entry={entry}
+                active={currentEntry === entry}
+                shared={currentEntry === entry ? preview : null}
+                media={media}
+                disabled={disabled || persistence === "loading"}
+                onApply={() => apply(entry)}
+              />
               <div className="flex flex-wrap items-center justify-between gap-1 p-1">
                 <Button
                   type="button"

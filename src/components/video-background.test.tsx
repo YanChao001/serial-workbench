@@ -69,11 +69,19 @@ it("ignores late play completion after unmount and clears the media source", asy
   expect(video.pause).toHaveBeenCalled();
 });
 it("stops a failing decoder without changing shared settings", async () => {
+  const onError = vi.fn();
   const view = render(
-    <VideoBackground resource={resource} fit="cover" enabled />,
+    <VideoBackground
+      resource={resource}
+      fit="cover"
+      enabled
+      onError={onError}
+    />,
   );
   const video = view.container.querySelector("video")!;
   await waitFor(() => expect(video).toHaveAttribute("data-playing", "true"));
   fireEvent.error(video);
+  fireEvent.error(video);
+  expect(onError).toHaveBeenCalledOnce();
   expect(video).toHaveAttribute("data-playing", "false");
 });
