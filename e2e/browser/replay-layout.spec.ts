@@ -4,6 +4,8 @@ import {
   expectNoTerminalEffects,
   recordedRequests,
 } from "./terminal-effects";
+import { auditAccessibility } from "./accessibility";
+import { pasteLines } from "./automation-hex";
 import { fieldDraftPrompt } from "../chart-draft-locators";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -1946,9 +1948,12 @@ test("attached read-only replay steps, changes speed and stops before its breakp
     .toBeLessThanOrEqual(1);
 });
 
-test("two recordings compare frame bytes, field values and elapsed time and honor access revocation", async ({
-  page,
-}, info) => {
+async function openComparison(
+  page: Page,
+  language: "en" | "zh",
+  width: number,
+) {
+  const words = language === "en" ? en : zhCN;
   function profile(
     label: string,
     origin: bigint,
@@ -1989,9 +1994,12 @@ test("two recordings compare frame bytes, field values and elapsed time and hono
                 },
                 kind: "rx",
                 payload: {
-                  bytesBase64: Buffer.from(bytes).toString("base64"),
-                  byteStart: String(start + index * 3),
-                  byteEnd: String(start + (index + 1) * 3),
+                  bytesBase64: Buffer.from([
+                    ...new Uint8Array(width - 3),
+                    ...bytes,
+                  ]).toString("base64"),
+                  byteStart: String(start + index * width),
+                  byteEnd: String(start + (index + 1) * width),
                 },
               },
             },
@@ -2025,7 +2033,8 @@ test("two recordings compare frame bytes, field values and elapsed time and hono
     [0, 15, 28],
   );
   await seedWorkbenchFixture(page, {
-    language: "en",
+    language,
+    theme: language === "zh" ? "dark" : "light",
     replay: baseline,
     replayPeer: candidate,
   });
@@ -2033,41 +2042,75 @@ test("two recordings compare frame bytes, field values and elapsed time and hono
   await expect(page.locator(".workbench")).toBeVisible();
 
   async function stage(start: string, action: string) {
-    const replay = page.getByRole("region", { name: "Replay", exact: true });
-    await replay.getByRole("button", { name: "Read replay" }).click();
-    await replay
-      .getByRole("button", { name: "Replay field chart", exact: true })
+    await page
+      .getByRole("button", { name: words["workbench.readReplay"] })
       .click();
-    const chart = page.getByRole("dialog", { name: "Replay field chart" });
+    await page
+      .getByRole("button", {
+        name: words["workbench.fieldChart.replayTitle"],
+        exact: true,
+      })
+      .click();
+    const chart = page.getByRole("dialog", {
+      name: words["workbench.fieldChart.replayTitle"],
+    });
     await chart
-      .getByRole("textbox", { name: "First frame byte offset" })
+      .getByRole("textbox", {
+        name: words["workbench.fieldChart.replayOffset"],
+      })
       .fill(start);
     await chart
       .getByRole("textbox", {
-        name: en["workbench.framing.fixedLength"],
+        name: words["workbench.framing.fixedLength"],
         exact: true,
       })
-      .fill("3");
+      .fill(String(width));
     await chart
-      .getByRole("button", { name: en["workbench.framing.scan"] })
+      .getByRole("button", { name: words["workbench.framing.scan"] })
       .click();
     await chart.getByRole("button", { name: action }).click();
     await expect(chart).toHaveCount(0);
   }
-  await page.getByRole("button", { name: "Activity", exact: true }).click();
   await page
-    .getByRole("dialog", { name: "Activity" })
     .getByRole("button", {
-      name: "Locate fixture-attached-replay",
+      name: language === "en" ? "Activity" : "活动",
       exact: true,
     })
     .click();
-  await stage("100", "Use as baseline");
   await page
-    .getByRole("button", { name: "Workspace menu", exact: true })
+    .getByRole("dialog", { name: language === "en" ? "Activity" : "活动" })
+    .getByRole("button", {
+      name:
+        language === "en"
+          ? "Locate fixture-attached-replay"
+          : "定位 fixture-attached-replay",
+      exact: true,
+    })
+    .click();
+  await stage("100", words["workbench.comparison.stageBaseline"]);
+  if (language === "en") {
+    const opener = page.getByRole("button", {
+      name: "Recording comparison (1/2)",
+    });
+    await opener.click();
+    const pending = page.getByRole("dialog", { name: "Recording comparison" });
+    await expect(
+      pending.getByText("recorded-baseline @ 2", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      pending.getByText(words["workbench.comparison.selectBoth"]),
+    ).toBeVisible();
+    await expect(
+      pending.getByRole("button", { name: "Compare frames" }),
+    ).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(opener).toBeFocused();
+  }
+  await page
+    .getByRole("button", { name: words["workbench.tools.more"], exact: true })
     .click();
   await page
-    .getByRole("menuitem", { name: "Open replay", exact: true })
+    .getByRole("menuitem", { name: words["workbench.openReplay"], exact: true })
     .click();
   await expect
     .poll(() =>
@@ -2080,9 +2123,12 @@ test("two recordings compare frame bytes, field values and elapsed time and hono
     )
     .toBe(1);
   await expect(
-    page.getByRole("button", { name: "Replay field chart", exact: true }),
+    page.getByRole("button", {
+      name: words["workbench.fieldChart.replayTitle"],
+      exact: true,
+    }),
   ).toBeDisabled();
-  await stage("200", "Use as comparison");
+  await stage("200", words["workbench.comparison.stageCandidate"]);
   expect(
     await page.evaluate(() =>
       window.workbenchFixture.queryInputs.some(
@@ -2092,10 +2138,70 @@ test("two recordings compare frame bytes, field values and elapsed time and hono
     ),
   ).toBe(true);
   await page
-    .getByRole("button", { name: "Recording comparison (2/2)" })
+    .getByRole("button", {
+      name:
+        language === "en" ? "Recording comparison (2/2)" : "会话对比（2/2）",
+    })
     .click();
 
-  const dialog = page.getByRole("dialog", { name: "Recording comparison" });
+  const dialog = page.getByRole("dialog", {
+    name: words["workbench.comparison.title"],
+  });
+  return dialog;
+}
+async function expectNoWrites(page: Page) {
+  expect(
+    await page.evaluate(() => {
+      const { sentBytes, invocations } = window.workbenchFixture;
+      return {
+        sentBytes,
+        writes: invocations.filter((call) => call.actionId === "session.tx"),
+      };
+    }),
+  ).toEqual({ sentBytes: [], writes: [] });
+}
+test("two recordings compare long frames in synchronized byte pages", async ({
+  page,
+}, info) => {
+  const dialog = await openComparison(page, "zh", 259);
+  await dialog.getByRole("button", { name: "对比报文" }).click();
+  const table = dialog.getByRole("region", { name: "帧对比表" });
+  await expect(table).toBeFocused();
+  await table.press("Enter");
+  const hex = dialog.locator("pre");
+  await expect(hex).toHaveCount(2);
+  await expect(dialog.getByText("帧内字节 [0, 256)")).toBeVisible();
+  await dialog.getByRole("button", { name: "下一段" }).click();
+  await expect(dialog.getByText("帧内字节 [256, 259)")).toBeVisible();
+  await expect(hex).toHaveText(["01 08 0B", "01 08 4D"]);
+  await expect(dialog.getByRole("button", { name: "下一段" })).toBeDisabled();
+  await expect(dialog.getByText("[258, 259)", { exact: true })).toBeVisible();
+  await dialog.screenshot({
+    path: info.outputPath("replay-comparison-zh.png"),
+  });
+  await page.keyboard.press("Escape");
+  await expect(
+    dialog.getByRole("button", { name: "查看帧 1 → 1" }),
+  ).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(dialog.getByText("帧内字节 [0, 256)")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "上一段" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "下一段" }).click();
+  await expect(hex).toHaveText(["02 07 0D", "02 07 0D"]);
+  await dialog.getByRole("button", { name: "上一段" }).click();
+  await dialog.getByRole("button", { name: "返回帧表" }).click();
+  await expect(
+    dialog.getByRole("button", { name: "查看帧 2 → 2" }),
+  ).toBeFocused();
+  await dialog.getByRole("button", { name: "清除对比" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expectNoWrites(page);
+});
+test("two recordings compare frame bytes, field values and elapsed time and honor access revocation", async ({
+  page,
+}, info) => {
+  const dialog = await openComparison(page, "en", 3);
   await expect(
     dialog.getByText("recorded-baseline @ 2", { exact: true }),
   ).toBeVisible();
@@ -2139,7 +2245,7 @@ test("two recordings compare frame bytes, field values and elapsed time and hono
   );
   await compare.click();
   await expect(decodeError).toHaveCount(0);
-  await report.getByRole("button", { name: "Inspect frames 3 and 3" }).click();
+  await report.getByRole("button", { name: "Inspect frames 3 → 3" }).click();
   await expect(
     report.getByText(
       "sum · 0A (Checksum matches) → 0A (Expected checksum 0B)",
@@ -2220,6 +2326,92 @@ test("two recordings compare frame bytes, field values and elapsed time and hono
     .poll(() => table.evaluate((element) => element.scrollLeft))
     .toBeGreaterThan(0);
 
+  await report.getByRole("button", { name: "Next change" }).click();
+  const firstMissing = report.getByRole("button", {
+    name: "Inspect frames 3 → —",
+  });
+  await expect(firstMissing).toBeFocused();
+  await page.keyboard.press("End");
+  const lastRow = report.getByRole("button", {
+    name: "Inspect frames — → 3",
+  });
+  await expect(lastRow).toBeFocused();
+  await page.keyboard.press("Enter");
+  const detail = report.getByRole("region", { name: "Inspect frames — → 3" });
+  await expect(detail).toBeFocused();
+  await expect(detail.locator("pre")).toHaveCount(1);
+  await expect(detail.getByRole("heading", { level: 4 })).toHaveCount(3);
+  await expect(detail.getByText("03 08 0A", { exact: true })).toBeVisible();
+  await dialog.screenshot({
+    path: info.outputPath("replay-comparison-only-right.png"),
+  });
+  await page.keyboard.press("Escape");
+  await expect(lastRow).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(firstMissing).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(
+    report.getByRole("button", { name: "Inspect frames 1 → 1" }),
+  ).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(
+    report.getByRole("button", { name: "Inspect frames 2 → 2" }),
+  ).toBeFocused();
+  await report.getByRole("button", { name: "Previous change" }).click();
+  await expect(
+    report.getByRole("button", { name: "Inspect frames 1 → 1" }),
+  ).toBeFocused();
+  await auditAccessibility(page, info, "comparison");
+  const keys = dialog.getByRole("textbox", { name: /Field IDs/ });
+  for (const value of ["unit,,register", "unit,unit", "a,b,c,d,e"]) {
+    await keys.fill(value);
+    await expect(compare).toBeDisabled();
+    await expect(keys).toHaveAccessibleDescription(/distinct field IDs/);
+    await expect(report).toHaveCount(0);
+  }
+  await keys.fill("unit,wrong");
+  await compare.click();
+  await expect(keys).toBeFocused();
+  await expect(keys).toHaveAccessibleDescription(/wrong is missing/);
+  const padded = "unit".padEnd(256) + ",register";
+  await keys.selectText();
+  await page.keyboard.insertText(padded);
+  await expect(keys).toHaveValue(padded);
+  await compare.click();
+  await expect(lastRow).toHaveCount(1);
+  const draft = await definition.inputValue();
+  const longDefinition = draft.padEnd(16384) + "!";
+  await definition.selectText();
+  await page.keyboard.insertText(longDefinition);
+  expect((await definition.inputValue()).length).toBe(longDefinition.length);
+  await expect(compare).toBeDisabled();
+  await expect(definition).toHaveAccessibleDescription(/16384/);
+  await definition.fill("{");
+  await compare.click();
+  await expect(definition).toBeFocused();
+  await expect(definition).toHaveAccessibleDescription(/line 1, column/);
+  await definition.fill(draft);
+  await dialog.getByRole("combobox", { name: "Frame alignment" }).click();
+  await page.getByRole("option", { name: "Byte prefix" }).click();
+  const size = dialog.getByRole("textbox", { name: "Prefix length (bytes)" });
+  await pasteLines(size, "1\r\n2");
+  await expect(size).toHaveValue("1 2");
+  await expect(size).toHaveAccessibleDescription(/1–3/);
+  await expect(compare).toBeDisabled();
+  await size.fill("4");
+  await expect(compare).toBeDisabled();
+  await size.fill("3");
+  await size.dispatchEvent("compositionstart", { data: "" });
+  await size.press("Enter");
+  await size.dispatchEvent("compositionend", { data: "" });
+  await expect(report).toHaveCount(0);
+  await page.keyboard.down("Enter");
+  await expect(table).toBeFocused();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(table).toBeFocused();
+  await table.press("Enter");
+  await expect(report.locator("pre")).toHaveCount(1);
   await page.evaluate(() => {
     window.workbenchFixture.deniedReplayReads.push("replay-baseline");
     window.dispatchEvent(new Event("focus"));
@@ -2231,6 +2423,20 @@ test("two recordings compare frame bytes, field values and elapsed time and hono
   await expect(
     dialog.getByText("recorded-candidate @ 2", { exact: true }),
   ).toBeVisible();
+  await expect(definition).toHaveValue(draft);
+  await expect(dialog.locator("pre")).toHaveCount(0);
+  await expect(compare).toHaveCount(0);
+  await expect(dialog.getByText(/copy your draft/)).toBeFocused();
+  await dialog.screenshot({
+    path: info.outputPath("replay-comparison-revoked.png"),
+  });
+  await dialog.getByRole("button", { name: "Clear comparison" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Unfinished work" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(definition).toHaveValue(draft);
+  await expectNoWrites(page);
 });
 
 for (const options of [

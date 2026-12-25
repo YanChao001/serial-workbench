@@ -1,5 +1,17 @@
-import { useId, useState, type FormEvent } from "react";
-import { formatHex } from "@serial-workbench/host-client";
+import {
+  useId,
+  useState,
+  useLayoutEffect,
+  useRef,
+  type FormEvent,
+} from "react";
+import {
+  guardControlActivation,
+  guardActionEnter,
+} from "@/commands/guard-action-enter";
+import { isRecord } from "@/lib/settings-model";
+import { pasteSeparatedLines } from "./single-line-paste";
+import { ComparisonReport } from "./replay-comparison-report";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -9,12 +21,9 @@ import { useUnsavedWork } from "@/providers/unsaved-work";
 import {
   compileProtocolFieldDocument,
   maxDefinitionLength,
+  ProtocolDefinitionError,
   type FieldDefinitionFormat,
 } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-field-document";
-import {
-  ProtocolFieldError,
-  type FieldReading,
-} from "../../../packages/plugin-sdk/examples/reference-framing/protocol-fields";
 import {
   compareSessionFrames,
   type FrameAlignment,
@@ -52,193 +61,11 @@ function Overview({ sample }: { sample: ReplayComparisonSample }) {
   );
 }
 
-function FrameDetails({
-  sample,
-  entry,
-}: {
-  sample: ReplayComparisonSample;
-  entry: SessionComparisonRow["left"];
-}) {
-  const { t } = useI18n();
-  const frame = sample.frames.find(
-    (value) => value.position === entry?.position,
-  );
-  if (!frame) return <p>{t("workbench.comparison.unmatched")}</p>;
-  const { source, bytes } = frame;
-  return (
-    <div className="min-w-0 space-y-2 wrap-anywhere">
-      <p>
-        {t("workbench.comparison.provenance", {
-          eventStart: source.eventStart,
-          eventEnd: source.eventEnd,
-          byteStart: source.byteStart,
-          byteEnd: source.byteEnd,
-        })}
-      </p>
-      <p>
-        {t("workbench.comparison.records", {
-          first: source.firstRecord ?? "—",
-          last: source.lastRecord ?? "—",
-        })}
-      </p>
-      {entry?.decodeFailure && (
-        <p className="text-destructive">
-          {t("workbench.anomalies.decode", { path: entry.decodeFailure })}
-        </p>
-      )}
-      <pre
-        className="max-h-32 overflow-auto whitespace-pre-wrap rounded border p-2 text-xs"
-        data-surface="reading"
-      >
-        {formatHex(bytes)}
-      </pre>
-    </div>
-  );
-}
-
-function ComparisonReport({
-  rows,
+function ComparisonForm({
   baseline,
   candidate,
-}: Sources & {
-  rows: SessionComparisonRow[];
-}) {
-  const { t } = useI18n();
-  const [index, setIndex] = useState(0);
-  const selected = rows[index];
-  function describeField({ value, rawHex, checksum }: FieldReading) {
-    if (!checksum) return value + " [" + rawHex + "]";
-    const status = checksum.valid
-      ? t("workbench.fields.checksumValid")
-      : t("workbench.fields.checksumExpected", { hex: checksum.expectedHex });
-    return rawHex + " (" + status + ")";
-  }
-  return (
-    <section
-      className="grid min-w-0 gap-3"
-      aria-label={t("workbench.comparison.results")}
-    >
-      <div
-        role="region"
-        aria-label={t("workbench.comparison.frameTable")}
-        className="max-h-56 w-full min-w-0 overflow-auto rounded-md border focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-        tabIndex={0}
-      >
-        <table className="w-full min-w-max text-start text-sm tabular-nums">
-          <thead>
-            <tr className="sticky top-0 bg-background text-muted-foreground">
-              {(
-                [
-                  "baseline",
-                  "candidate",
-                  "bytes",
-                  "fields",
-                  "time",
-                  "match",
-                ] as const
-              ).map((key) => (
-                <th
-                  key={key}
-                  scope="col"
-                  className="px-3 py-2 text-start font-medium"
-                >
-                  {t(`workbench.comparison.${key}`)}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row, i) => (
-              <tr
-                key={i}
-                className={i === index ? "border-t bg-primary/10" : "border-t"}
-              >
-                <td className="px-3 py-1.5">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    aria-pressed={i === index}
-                    aria-label={t("workbench.comparison.inspect", {
-                      left: String(row.left?.position ?? "—"),
-                      right: String(row.right?.position ?? "—"),
-                    })}
-                    onClick={() => setIndex(i)}
-                  >
-                    {String(row.left?.position ?? "—")}
-                  </Button>
-                </td>
-                <td className="px-3 py-1.5">
-                  {String(row.right?.position ?? "—")}
-                </td>
-                <td className="px-3 py-1.5">{row.bytes?.count ?? "—"}</td>
-                <td className="px-3 py-1.5">{row.fields?.length ?? "—"}</td>
-                <td className="px-3 py-1.5">
-                  {String(row.elapsedDeltaNs ?? "—")}
-                </td>
-                <td className="px-3 py-1.5">
-                  {t(
-                    !row.keyAvailable
-                      ? "workbench.comparison.noKey"
-                      : !row.left || !row.right
-                        ? "workbench.comparison.unmatched"
-                        : row.repeatedKey
-                          ? "workbench.comparison.repeat"
-                          : "workbench.comparison.paired",
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {selected ? (
-        <>
-          <div className="workbench-form-grid workbench-form-grid-pair">
-            <div className="grid min-w-0 content-start gap-1.5 rounded-md border p-3">
-              <h4 className="font-medium">
-                {t("workbench.comparison.baseline")}
-              </h4>
-              <FrameDetails sample={baseline} entry={selected.left} />
-            </div>
-            <div className="grid min-w-0 content-start gap-1.5 rounded-md border p-3">
-              <h4 className="font-medium">
-                {t("workbench.comparison.candidate")}
-              </h4>
-              <FrameDetails sample={candidate} entry={selected.right} />
-            </div>
-          </div>
-          <div className="text-sm">
-            <h4 className="font-medium">
-              {t("workbench.comparison.byteRanges")}
-            </h4>
-            <p className="max-h-20 overflow-auto wrap-anywhere font-mono">
-              {selected.bytes?.ranges
-                .map(({ start, end }) => "[" + start + ", " + end + ")")
-                .join(" · ") || "—"}
-            </p>
-          </div>
-          {selected.fields?.length ? (
-            <div className="max-h-40 overflow-auto text-sm">
-              <h4 className="font-medium">
-                {t("workbench.comparison.fieldDetails")}
-              </h4>
-              <ul>
-                {selected.fields.map(({ id, left, right }) => (
-                  <li className="wrap-anywhere" key={id}>
-                    {id} · {describeField(left)} → {describeField(right)}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-        </>
-      ) : null}
-    </section>
-  );
-}
-
-function ComparisonForm({ baseline, candidate }: Sources) {
+  checking,
+}: Partial<Sources> & { checking: boolean }) {
   const { t } = useI18n();
   const id = useId();
   const [mode, setMode] = useState<FrameAlignment["kind"]>("ordinal");
@@ -246,7 +73,10 @@ function ComparisonForm({ baseline, candidate }: Sources) {
   const [fields, setFields] = useState("");
   const [format, setFormat] = useState<FieldDefinitionFormat>("json");
   const [definition, setDefinition] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState<{
+    target: "key" | "definition";
+    message: string;
+  }>();
   const [report, setReport] = useState<{
     serial: number;
     rows: SessionComparisonRow[];
@@ -259,110 +89,206 @@ function ComparisonForm({ baseline, candidate }: Sources) {
     discard: () => {
       setDefinition("");
       setReport(undefined);
-      setError("");
+      setError(undefined);
     },
   });
   function clearReport() {
     setReport(undefined);
-    setError("");
+    setError(undefined);
   }
 
+  const available = Boolean(baseline && candidate);
+  const [showDraft, setShowDraft] = useState(false);
+  const editor = useRef<HTMLTextAreaElement>(null);
+  const keyInput = useRef<HTMLInputElement>(null);
+  const disclosure = useRef<HTMLDetailsElement>(null);
+  const missing = useRef<HTMLParagraphElement>(null);
+  const hasDraft = Boolean(definition.trim());
+  const prefixLimit = Math.min(
+    32,
+    baseline?.width ?? 32,
+    candidate?.width ?? 32,
+  );
+  const ids =
+    mode === "fields" ? fields.split(",", 5).map((value) => value.trim()) : [];
+  const keyIssue =
+    mode === "prefix" &&
+    (!/^[0-9]{1,2}$/.test(prefix) ||
+      Number(prefix) < 1 ||
+      Number(prefix) > prefixLimit)
+      ? t("workbench.comparison.prefixHint", { max: prefixLimit })
+      : mode === "fields" &&
+          (ids.length > 4 ||
+            new Set(ids).size !== ids.length ||
+            ids.some(
+              (value) => !value || value.length > 64 || /\s/.test(value),
+            ))
+        ? t("workbench.comparison.keysHint")
+        : error?.target === "key"
+          ? error.message
+          : undefined;
+  const definitionIssue =
+    definition.length > maxDefinitionLength
+      ? t("workbench.comparison.long", { max: maxDefinitionLength })
+      : mode === "fields" && !hasDraft
+        ? t("workbench.comparison.required")
+        : error?.target === "definition"
+          ? error.message
+          : undefined;
+  function changeKey(value: string) {
+    if (mode === "prefix") setPrefix(value);
+    else setFields(value);
+    clearReport();
+  }
+  useLayoutEffect(() => {
+    if (available || !report) return;
+    setReport(undefined);
+    if (!disclosure.current?.contains(document.activeElement))
+      missing.current?.focus();
+  }, [available, report]);
   function compare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError("");
+    if (!baseline || !candidate || keyIssue || definitionIssue) return;
     try {
-      const codec = definition.trim()
-        ? compileProtocolFieldDocument(definition, format).codec
+      const compiled = hasDraft
+        ? compileProtocolFieldDocument(definition, format)
         : undefined;
+      if (mode === "fields") {
+        const doc = compiled?.definition;
+        const entries: unknown[] =
+          isRecord(doc) && Array.isArray(doc.fields) ? doc.fields : [];
+        const unknownId = ids.find(
+          (id) => !entries.some((entry) => isRecord(entry) && entry.id === id),
+        );
+        if (unknownId) {
+          setError({
+            target: "key",
+            message: t("workbench.comparison.unknown", { id: unknownId }),
+          });
+          keyInput.current?.focus();
+          return;
+        }
+      }
       const alignment: FrameAlignment =
         mode === "prefix"
           ? { kind: mode, length: Number(prefix) }
           : mode === "fields"
-            ? {
-                kind: mode,
-                ids: fields
-                  .split(",")
-                  .map((value) => value.trim())
-                  .filter(Boolean),
-              }
+            ? { kind: mode, ids }
             : { kind: mode };
       const rows = compareSessionFrames(
         baseline.frames,
         candidate.frames,
         alignment,
-        codec,
+        compiled?.codec,
       );
       setReport((previous) => ({ serial: (previous?.serial ?? 0) + 1, rows }));
     } catch (reason) {
       setReport(undefined);
-      setError(
-        reason instanceof ProtocolFieldError
-          ? reason.path
-          : t("workbench.comparison.invalid"),
-      );
+      setError({
+        target: "definition",
+        message:
+          reason instanceof ProtocolDefinitionError
+            ? t("workbench.fields.invalidDefinitionAt", {
+                path: reason.path,
+                ...reason.position,
+              })
+            : t("workbench.comparison.invalid"),
+      });
+      if (disclosure.current) disclosure.current.open = true;
+      editor.current?.focus();
     }
   }
+  useLayoutEffect(() => {
+    if (
+      disclosure.current &&
+      (mode === "fields" || !available || definitionIssue)
+    )
+      disclosure.current.open = true;
+  }, [mode, available, definitionIssue]);
+  if (!available && !showDraft)
+    return (
+      <p tabIndex={-1} ref={missing} role="status">
+        {t(
+          checking
+            ? "workbench.comparison.checking"
+            : "workbench.comparison.selectBoth",
+        )}
+      </p>
+    );
   return (
     <div className="grid min-w-0 gap-3">
       <form className="grid min-w-0 gap-3" onSubmit={compare}>
-        <div className="workbench-form-grid workbench-form-grid-pair">
-          <div className="grid gap-1">
-            <label htmlFor={id + "-mode"}>
-              {t("workbench.comparison.alignment")}
-            </label>
-            <OptionsSelect
-              id={id + "-mode"}
-              value={mode}
-              options={(
-                [
-                  ["ordinal", t("workbench.comparison.ordinal")],
-                  ["prefix", t("workbench.comparison.prefix")],
-                  ["fields", t("workbench.comparison.fieldsKey")],
-                ] as const
-              ).map(([value, label]) => ({ value, label }))}
-              onValueChange={(value) => {
-                if (
-                  value === "ordinal" ||
-                  value === "prefix" ||
-                  value === "fields"
-                ) {
-                  setMode(value);
-                  clearReport();
-                }
-              }}
-            />
+        {!available && (
+          <p ref={missing} tabIndex={-1} role="status">
+            {t(
+              checking
+                ? "workbench.comparison.checking"
+                : "workbench.comparison.draft",
+            )}
+          </p>
+        )}
+        {available && (
+          <div className="workbench-form-grid workbench-form-grid-pair">
+            <div className="grid gap-1">
+              <label htmlFor={id + "-mode"}>
+                {t("workbench.comparison.alignment")}
+              </label>
+              <OptionsSelect
+                id={id + "-mode"}
+                value={mode}
+                options={(
+                  [
+                    ["ordinal", t("workbench.comparison.ordinal")],
+                    ["prefix", t("workbench.comparison.prefix")],
+                    ["fields", t("workbench.comparison.fieldsKey")],
+                  ] as const
+                ).map(([value, label]) => ({ value, label }))}
+                onValueChange={(value) => {
+                  if (
+                    value === "ordinal" ||
+                    value === "prefix" ||
+                    value === "fields"
+                  ) {
+                    setMode(value);
+                    clearReport();
+                  }
+                }}
+              />
+            </div>
+            {mode !== "ordinal" && (
+              <div className="grid min-w-0 gap-1">
+                <label htmlFor={id + "-key"}>
+                  {t(
+                    mode === "prefix"
+                      ? "workbench.comparison.prefixLength"
+                      : "workbench.comparison.fieldIds",
+                  )}
+                </label>
+                <Input
+                  ref={keyInput}
+                  id={id + "-key"}
+                  value={mode === "prefix" ? prefix : fields}
+                  inputMode={mode === "prefix" ? "numeric" : "text"}
+                  onKeyDown={guardActionEnter}
+                  onPaste={(event) => pasteSeparatedLines(event, changeKey)}
+                  onChange={(event) => changeKey(event.currentTarget.value)}
+                  aria-invalid={Boolean(keyIssue)}
+                  aria-describedby={keyIssue ? id + "-key-error" : undefined}
+                />
+              </div>
+            )}
           </div>
-          {mode === "prefix" ? (
-            <label className="grid gap-1">
-              {t("workbench.comparison.prefixLength")}
-              <Input
-                value={prefix}
-                onChange={(event) => {
-                  setPrefix(event.currentTarget.value);
-                  clearReport();
-                }}
-                inputMode="numeric"
-                required
-                pattern="[0-9]{1,2}"
-              />
-            </label>
-          ) : null}
-          {mode === "fields" ? (
-            <label className="grid gap-1">
-              {t("workbench.comparison.fieldIds")}
-              <Input
-                value={fields}
-                onChange={(event) => {
-                  setFields(event.currentTarget.value);
-                  clearReport();
-                }}
-                maxLength={256}
-                required
-              />
-            </label>
-          ) : null}
-        </div>
-        <details open={mode === "fields" ? true : undefined}>
+        )}
+        {available && keyIssue && (
+          <p
+            className="text-sm text-destructive wrap-anywhere"
+            role="alert"
+            id={id + "-key-error"}
+          >
+            {keyIssue}
+          </p>
+        )}
+        <details ref={disclosure}>
           <summary className="cursor-pointer">
             {t("workbench.comparison.definition")}
           </summary>
@@ -387,25 +313,41 @@ function ComparisonForm({ baseline, candidate }: Sources) {
             <Textarea
               aria-label={t("workbench.comparison.definition")}
               value={definition}
-              maxLength={maxDefinitionLength}
+              ref={editor}
+              aria-invalid={Boolean(definitionIssue)}
+              aria-describedby={
+                definitionIssue ? id + "-definition-error" : undefined
+              }
               className="min-h-24 font-mono text-xs"
               onChange={(event) => {
+                if (available) setShowDraft(Boolean(event.currentTarget.value));
                 setDefinition(event.currentTarget.value);
                 clearReport();
               }}
             />
           </div>
         </details>
-        {error && (
-          <p role="alert" className="text-destructive">
-            {error}
+        {definitionIssue && (
+          <p
+            role="alert"
+            id={id + "-definition-error"}
+            className="text-sm text-destructive wrap-anywhere"
+          >
+            {definitionIssue}
           </p>
         )}
-        <div className="workbench-tool-footer">
-          <Button type="submit">{t("workbench.comparison.run")}</Button>
-        </div>
+        {available && (
+          <div className="workbench-tool-footer">
+            <Button
+              type="submit"
+              disabled={Boolean(keyIssue || definitionIssue)}
+            >
+              {t("workbench.comparison.run")}
+            </Button>
+          </div>
+        )}
       </form>
-      {report ? (
+      {baseline && candidate && report ? (
         <ComparisonReport
           key={report.serial}
           rows={report.rows}
@@ -427,7 +369,7 @@ export default function ReplayComparisonDialog({
   comparison: ReturnType<typeof useReplayComparison>;
 }) {
   const { t } = useI18n();
-  const { baseline, candidate } = comparison;
+  const { baseline, candidate, checking } = comparison;
   return (
     <WorkbenchDialog
       open={comparison.open}
@@ -439,37 +381,38 @@ export default function ReplayComparisonDialog({
       onRequestClose={comparison.close}
     >
       {(beforeReplace) => (
-        <div className="grid min-w-0 gap-4">
+        <div
+          className="grid min-w-0 gap-4"
+          onKeyDownCapture={guardControlActivation}
+        >
           <div className="workbench-form-grid workbench-form-grid-pair">
-            <div className="grid min-w-0 content-start gap-1.5 rounded-md border p-3">
-              <h3 className="font-medium">
-                {t("workbench.comparison.baseline")}
-              </h3>
-              {baseline ? (
-                <Overview sample={baseline} />
-              ) : (
-                <p>{t("workbench.comparison.noSample")}</p>
-              )}
-            </div>
-            <div className="grid min-w-0 content-start gap-1.5 rounded-md border p-3">
-              <h3 className="font-medium">
-                {t("workbench.comparison.candidate")}
-              </h3>
-              {candidate ? (
-                <Overview sample={candidate} />
-              ) : (
-                <p>{t("workbench.comparison.noSample")}</p>
-              )}
-            </div>
+            {(["baseline", "candidate"] as const).map((side) => {
+              const sample = comparison[side];
+              return (
+                <div
+                  key={side}
+                  className="grid min-w-0 content-start gap-1.5 rounded-md border p-3"
+                  aria-busy={checking[side]}
+                >
+                  <h3 className="font-medium">
+                    {t(`workbench.comparison.${side}`)}
+                  </h3>
+                  {sample ? (
+                    <Overview sample={sample} />
+                  ) : checking[side] ? (
+                    <p>…</p>
+                  ) : (
+                    <p>{t("workbench.comparison.noSample")}</p>
+                  )}
+                </div>
+              );
+            })}
           </div>
-          {comparison.checking ? (
-            <p role="status">{t("workbench.comparison.checking")}</p>
-          ) : null}
-          {baseline && candidate ? (
-            <ComparisonForm baseline={baseline} candidate={candidate} />
-          ) : (
-            <p>{t("workbench.comparison.selectBoth")}</p>
-          )}
+          <ComparisonForm
+            baseline={baseline}
+            candidate={candidate}
+            checking={checking.baseline || checking.candidate}
+          />
           <div>
             <Button
               type="button"

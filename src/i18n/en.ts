@@ -4918,12 +4918,32 @@ export const en = {
     "Events [{eventStart}, {eventEnd}) · bytes [{byteStart}, {byteEnd})",
   "workbench.comparison.records": "Capture records {first}–{last}",
   "workbench.comparison.results": "Comparison results",
+  "workbench.comparison.framePair": "Baseline → Comparison",
+  "workbench.comparison.keys":
+    "↑ ↓ select a row, Enter inspects it, Esc returns to the table.",
+  "workbench.comparison.summary":
+    "Row {row} of {total} · Changed or unpaired {count}",
+  "workbench.comparison.prev": "Previous change",
+  "workbench.comparison.next": "Next change",
+  "workbench.comparison.range": "Frame bytes [{start}, {end})",
+  "workbench.comparison.back": "Back to table",
+  "workbench.comparison.prefixHint":
+    "Enter 1–{max} bytes, within both frame lengths.",
+  "workbench.comparison.keysHint":
+    "Use 1–4 distinct field IDs separated by commas, without empty entries.",
+  "workbench.comparison.unknown": "Field {id} is missing from the definition.",
+  "workbench.comparison.required":
+    "Add a definition to align by protocol fields.",
+  "workbench.comparison.long":
+    "Shorten the definition to at most {max} characters.",
+  "workbench.comparison.draft":
+    "Source unavailable. You can copy your draft definition before closing.",
   "workbench.comparison.frameTable": "Frame comparison table",
   "workbench.comparison.bytes": "Byte changes",
   "workbench.comparison.fields": "Field changes",
   "workbench.comparison.time": "Relative difference (ns)",
   "workbench.comparison.match": "Match",
-  "workbench.comparison.inspect": "Inspect frames {left} and {right}",
+  "workbench.comparison.inspect": "Inspect frames {left} → {right}",
   "workbench.comparison.noKey": "Key unavailable",
   "workbench.comparison.unmatched": "Unmatched",
   "workbench.comparison.repeat": "Repeated key",
