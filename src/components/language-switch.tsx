@@ -1,3 +1,4 @@
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { LanguagesIcon } from "lucide-react";
 import {
   Select,
@@ -33,7 +34,8 @@ export function LanguageSwitch({
   const trigger = (
     <SelectTrigger
       data-surface={compact ? "transparent" : undefined}
-      size={compact ? "sm" : "default"}
+      size="sm"
+      onKeyDownCapture={guardControlActivation}
       aria-label={t("common.language")}
       aria-description={locale.nativeName}
       className={cn(
@@ -57,7 +59,8 @@ export function LanguageSwitch({
       value={settings.language}
       disabled={isTauri() && persistence === "loading"}
       onValueChange={(value) => {
-        if (isLanguage(value)) update({ language: value });
+        if (isLanguage(value) && value !== settings.language)
+          update({ language: value });
       }}
     >
       {compact ? (
@@ -70,7 +73,11 @@ export function LanguageSwitch({
       ) : (
         trigger
       )}
-      <SelectContent position="popper" align="end">
+      <SelectContent
+        position="popper"
+        align="end"
+        onKeyDownCapture={guardControlActivation}
+      >
         {LANGUAGES.map((language) => (
           <SelectItem
             key={language}
