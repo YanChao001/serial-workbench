@@ -2502,14 +2502,27 @@ for (const { width, height, language, theme, t } of [
       exact: true,
     });
     await dialog
-      .getByText(t["workbench.frameTemplate.title"], { exact: true })
+      .locator("summary")
+      .filter({ hasText: t["workbench.frameTemplate.title"] })
       .click();
     const form = dialog.locator("form.workbench-frame-template");
     const header = form.getByRole("textbox", {
       name: t["workbench.frameTemplate.header"],
       exact: true,
     });
-    await header.scrollIntoViewIfNeeded();
+    await expect(header).toBeFocused();
+    await expect(header).toHaveValue("AA 55");
+    const overflow = "AA 55".padEnd(12288) + "!";
+    await header.selectText();
+    await page.keyboard.insertText(overflow);
+    expect((await header.inputValue()).length).toBe(overflow.length);
+    await header.press("Enter");
+    await expect(header).toHaveAttribute("aria-invalid", "true");
+    await pasteLines(header, "A\r\nA");
+    await expect(header).toHaveValue("A A");
+    await header.press("Enter");
+    await expect(header).toHaveAttribute("aria-invalid", "true");
+    await pasteLines(header, "AA\n55");
     await expect(header).toHaveValue("AA 55");
     const geometry = await form.evaluate((element) => {
       const controls = [
@@ -2558,6 +2571,46 @@ for (const { width, height, language, theme, t } of [
         "data",
       ),
     });
+    const serial = form.getByRole("textbox", {
+      name: t["workbench.frameTemplate.variableValue"].replace(
+        "{name}",
+        "serial",
+      ),
+    });
+    const variable = form.getByRole("textbox", {
+      name: t["workbench.frameTemplate.controlFor"]
+        .replace("{part}", t["workbench.frameTemplate.sequence"])
+        .replace("{control}", t["workbench.frameTemplate.variable"]),
+      exact: true,
+    });
+    await variable.selectText();
+    await page.keyboard.insertText("a".repeat(65));
+    await expect(variable).toHaveValue("a".repeat(65));
+    await preview.click();
+    await expect(variable).toBeFocused();
+    await expect(variable).toHaveAccessibleDescription(
+      t["workbench.frameTemplate.variableRule"],
+    );
+    await variable.fill("serial");
+    await serial.selectText();
+    await page.keyboard.insertText("184467440737095516150");
+    await expect(serial).toHaveValue("184467440737095516150");
+    await preview.click();
+    await expect(serial).toBeFocused();
+    await pasteLines(serial, "2\n58");
+    await expect(serial).toHaveValue("2 58");
+    await serial.fill("258");
+    await serial.dispatchEvent("compositionstart", { data: "" });
+    await serial.press("Enter");
+    await serial.dispatchEvent("compositionend", { data: "" });
+    await expect(result).toHaveCount(0);
+    await payload.selectText();
+    await page.keyboard.insertText(overflow);
+    expect((await payload.inputValue()).length).toBe(overflow.length);
+    await preview.click();
+    await expect(payload).toBeFocused();
+    await expect(result).toHaveCount(0);
+    await payload.fill("10 20 30");
     await preview.click();
     await expect(result).toHaveValue("AA 55 03 02 01 10 20 30 03 0D");
     await expect(
@@ -2584,13 +2637,7 @@ for (const { width, height, language, theme, t } of [
     });
 
     await form
-      .getByRole("combobox", { name: t["workbench.frameTemplate.mode"] })
-      .press("ArrowDown");
-    await page
-      .getByRole("option", {
-        name: t["workbench.frameTemplate.decode"],
-        exact: true,
-      })
+      .getByRole("button", { name: t["workbench.frameTemplate.useFrame"] })
       .click();
     const source = form.getByRole("textbox", {
       name: t["workbench.frameTemplate.source"],
@@ -2598,6 +2645,36 @@ for (const { width, height, language, theme, t } of [
     const verify = form.getByRole("button", {
       name: t["workbench.frameTemplate.decode"],
     });
+    await expect(source).toHaveValue("AA 55 03 02 01 10 20 30 03 0D");
+    await expect(result).toHaveCount(0);
+    await source.selectText();
+    await page.keyboard.insertText(overflow);
+    expect((await source.inputValue()).length).toBe(overflow.length);
+    await verify.click();
+    await expect(source).toHaveAccessibleDescription(
+      t["workbench.frameTemplate.inputLimit"],
+    );
+    await source.fill("BA 55 03 02 01 10 20 30 03 0D");
+    const switchMode = async (name: string) => {
+      await form
+        .getByRole("combobox", { name: t["workbench.frameTemplate.mode"] })
+        .press("ArrowDown");
+      await page.getByRole("option", { name, exact: true }).click();
+    };
+    await switchMode(t["workbench.frameTemplate.assemble"]);
+    await preview.click();
+    await expect(
+      form.getByRole("button", { name: t["workbench.frameTemplate.useFrame"] }),
+    ).toHaveCount(0);
+    await switchMode(t["workbench.frameTemplate.decode"]);
+    await expect(source).toHaveValue("BA 55 03 02 01 10 20 30 03 0D");
+    await verify.click();
+    await expect(source).toBeFocused();
+    await expect(source).toHaveAttribute("aria-invalid", "true");
+    await expect(header).not.toHaveAttribute("aria-invalid", "true");
+    await expect(form.getByRole("alert")).toContainText(
+      t["workbench.frameTemplate.header"],
+    );
     await source.fill("AA 55 03 02 01 10 20 30 04 0D");
     await verify.click();
     await expect(form.getByRole("alert")).toHaveText(
@@ -2617,11 +2694,48 @@ for (const { width, height, language, theme, t } of [
     const apply = form.getByRole("button", {
       name: t["workbench.frameTemplate.apply"],
     });
+    const tooLong = definition.padEnd(16384) + "!";
+    await json.selectText();
+    await page.keyboard.insertText(tooLong);
+    expect((await json.inputValue()).length).toBe(tooLong.length);
+    await expect(verify).toBeDisabled();
+    await expect(header).toBeDisabled();
+    await expect(result).toHaveCount(0);
+    await apply.click();
+    await expect(json).toBeFocused();
+    await expect(json).toHaveAccessibleDescription(
+      t["workbench.frameTemplate.jsonLimit"],
+    );
     await json.fill(future);
     await apply.click();
     await expect(json).toHaveValue(future);
     await expect(json).toHaveAttribute("aria-invalid", "true");
-    await expect(form.getByRole("alert")).toContainText("json.version");
+    await expect(form.getByRole("alert")).toHaveText(
+      t["workbench.frameTemplate.versionRule"],
+    );
+    expect(
+      await json.evaluate(
+        (element: HTMLTextAreaElement) => element.selectionStart,
+      ),
+    ).toBe(future.indexOf('"version"'));
+    await expect(verify).toBeDisabled();
+    expect(await json.evaluate((element) => element.scrollTop)).toBe(0);
+    await dialog.screenshot({ path: info.outputPath("template-pending.png") });
+    await auditAccessibility(page, info, "template-pending");
+    await form
+      .getByRole("button", {
+        name: t["workbench.frameTemplate.revert"],
+        exact: true,
+      })
+      .click();
+    await expect(json).toHaveValue(definition);
+    await expect(header).toBeEnabled();
+    await expect(verify).toBeEnabled();
+    await form
+      .getByRole("button", { name: t["workbench.frameTemplate.undoRevert"] })
+      .click();
+    await expect(json).toHaveValue(future);
+    await expect(header).toBeDisabled();
     await expect(header).toHaveValue("AA 55");
     await json.fill(definition.replace('"AA 55"', '"AA 56"'));
     await apply.click();
