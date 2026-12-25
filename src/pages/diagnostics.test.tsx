@@ -131,7 +131,9 @@ describe("diagnostics actions", () => {
     );
     const copy = screen.getByRole("button", { name: "Copy diagnostics" });
     await waitFor(() => expect(copy).toBeEnabled());
-    const healthy = await screen.findByText("Storage is healthy");
+    const recovery = await screen.findByRole("heading", {
+      name: "Startup recovery is not needed.",
+    });
     const navigation = screen.getByRole("link", {
       name: "Diagnostics navigation",
     });
@@ -148,7 +150,9 @@ describe("diagnostics actions", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.getByRole("button", { name: "Copy diagnostics" })).toBe(copy);
     expect(copy).toBeEnabled();
-    expect(screen.getByText("Storage is healthy")).toBe(healthy);
+    expect(
+      screen.getByRole("heading", { name: "Startup recovery is not needed." }),
+    ).toBe(recovery);
     expect(getDiagnosticsReport).toHaveBeenCalledOnce();
     expect(recoveryStatus).toHaveBeenCalledOnce();
   });
@@ -240,9 +244,13 @@ describe("diagnostics actions", () => {
     );
   });
 
-  it("keeps healthy storage compact and focuses the recovery section for legacy links", async () => {
+  it("keeps inactive startup recovery compact and focuses the recovery section for legacy links", async () => {
     view("/diagnostics?section=recovery");
-    expect(await screen.findByText("Storage is healthy")).toBeVisible();
+    expect(
+      await screen.findByRole("heading", {
+        name: "Startup recovery is not needed.",
+      }),
+    ).toBeVisible();
     expect(
       screen.queryByRole("button", { name: "Import backup file" }),
     ).not.toBeInTheDocument();

@@ -622,7 +622,10 @@ describe("设置页", () => {
       ),
     );
     render(<SettingsView />);
-    fireEvent.click(screen.getByRole("button", { name: "Reset preferences" }));
+    const reset = screen.getByRole("button", { name: "Reset preferences" });
+    expect(reset).toBeDisabled();
+    await waitFor(() => expect(reset).toBeEnabled());
+    fireEvent.click(reset);
     expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY)!)).toMatchObject(
       { value: { accent: "rose", font: "mono" } },
     );
@@ -634,7 +637,7 @@ describe("设置页", () => {
     expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY)!)).toMatchObject(
       { value: { accent: "rose", font: "mono" } },
     );
-    fireEvent.click(screen.getByRole("button", { name: "Reset preferences" }));
+    fireEvent.click(reset);
     fireEvent.click(
       within(screen.getByRole("dialog")).getByRole("button", {
         name: "Reset preferences",
@@ -1351,6 +1354,33 @@ describe("设置页", () => {
     expect(desktop.resetWindowGeometry).not.toHaveBeenCalled();
   });
 
+  it.each(["FUTURE_FORMAT", "STORAGE_UNAVAILABLE"])(
+    "已知偏好故障 %s 时不先重置窗口",
+    async (code) => {
+      vi.mocked(desktop.isTauri).mockReturnValue(true);
+      host.read.mockRejectedValueOnce({ code });
+      render(<SettingsView />);
+      await screen.findByRole("button", {
+        name: code === "FUTURE_FORMAT" ? /设置来自/ : "重试",
+      });
+      const reset = screen.getByRole("button", { name: "重置偏好" });
+      fireEvent.click(reset);
+      expect(reset).toHaveAccessibleDescription(
+        code === "FUTURE_FORMAT" ? /升级应用/ : /恢复设置读写/,
+      );
+      expect(desktop.resetWindowGeometry).not.toHaveBeenCalled();
+      expect(host.save).not.toHaveBeenCalled();
+      expect(desktop.saveClientState).not.toHaveBeenCalled();
+      expect(reset).toBeDisabled();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      if (code === "STORAGE_UNAVAILABLE") {
+        fireEvent.click(screen.getByRole("button", { name: "重试" }));
+        await waitFor(() => expect(reset).toBeEnabled());
+        expect(desktop.resetWindowGeometry).not.toHaveBeenCalled();
+      }
+    },
+  );
+
   it("恢复默认大小并保留当前位置，等待偏好持久化成功后才关闭确认框", async () => {
     vi.mocked(desktop.isTauri).mockReturnValue(true);
     vi.mocked(desktop.readClientState).mockResolvedValue(
@@ -1429,6 +1459,8 @@ describe("设置页", () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledOnce());
     expect(dialog.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.getByRole("dialog")).toBeVisible();
+    expect(dialog.getByRole("button", { name: "重置偏好" })).toBeDisabled();
+    expect(dialog.getByRole("button", { name: "取消" })).toBeEnabled();
     expect(screen.getByText("当前尺寸 1120 × 740")).toBeInTheDocument();
     expect(toast.success).not.toHaveBeenCalled();
   });

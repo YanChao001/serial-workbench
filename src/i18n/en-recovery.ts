@@ -5,9 +5,7 @@ export const enRecovery = {
   "recovery.description":
     "Inspect startup problems in an isolated workspace, then schedule a reset to default settings.",
   "recovery.isolated": "Working in an isolated recovery workspace",
-  "recovery.healthy": "Storage is healthy",
-  "recovery.noAction":
-    "Startup recovery is not needed. You can adjust or reset preferences in Settings.",
+  "recovery.noAction": "Startup recovery is not needed.",
   "recovery.preserved":
     "The original settings are preserved. Current actions affect only the isolated recovery workspace. Do not manually delete application data or related files.",
   "recovery.archive": "Original files from the last recovery: {id}",

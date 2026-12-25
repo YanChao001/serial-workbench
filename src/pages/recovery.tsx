@@ -104,7 +104,7 @@ export function RecoveryContent({
         <Card>
           <CardContent className="grid min-w-0 gap-3">
             <h3 className="font-semibold">
-              {t(status.active ? "recovery.isolated" : "recovery.healthy")}
+              {t(status.active ? "recovery.isolated" : "recovery.noAction")}
             </h3>
             {status.active ? (
               <>
@@ -132,11 +132,7 @@ export function RecoveryContent({
                   ) : null}
                 </div>
               </>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                {t("recovery.noAction")}
-              </p>
-            )}
+            ) : null}
             {status.archiveId ? (
               <p
                 className="max-h-24 overflow-y-auto text-sm wrap-anywhere"

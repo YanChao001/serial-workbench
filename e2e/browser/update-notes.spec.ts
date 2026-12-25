@@ -54,7 +54,8 @@ type UpdateNotesFixture = {
   missCheckFailure?: true | "all";
   releaseInitialSnapshot?: () => void;
   finishCheck?: () => void;
-  finishSettingsSave?: (ok: boolean) => void;
+  settingsSaveCalls: number;
+  finishSettingsSave?: (ok: boolean | "future") => void;
   installCalls: number;
   recoveryCalls: number;
   relaunchCalls: number;
@@ -362,6 +363,7 @@ async function seedUpdateFixture(
         clientStateReads: 0,
         updateSnapshotReads: 0,
         failSnapshotReads: 0,
+        settingsSaveCalls: 0,
         checkCalls: 0,
         installCalls: 0,
         recoveryCalls: 0,
@@ -447,10 +449,14 @@ async function seedUpdateFixture(
                   break;
                 if (intent.expectedRevision !== settingsState.document.revision)
                   throw { code: "CONFLICT" };
-                const saved = await new Promise<boolean>((resolve) => {
-                  fixture.finishSettingsSave = resolve;
-                });
+                fixture.settingsSaveCalls++;
+                const saved = await new Promise<boolean | "future">(
+                  (resolve) => {
+                    fixture.finishSettingsSave = resolve;
+                  },
+                );
                 delete fixture.finishSettingsSave;
+                if (saved === "future") throw { code: "FUTURE_FORMAT" };
                 if (!saved) throw { code: "STORAGE_UNAVAILABLE" };
                 settingsState.document.revision = String(
                   BigInt(settingsState.document.revision) + 1n,
@@ -800,6 +806,89 @@ async function expectNativeFixtureReady(page: Page) {
     .poll(() => page.evaluate(() => window.updateNotesFixture.clientStateReads))
     .toBeGreaterThan(0);
 }
+
+test("retry switching to a newer settings format keeps keyboard access without another write", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 360, height: 520 });
+  await seedUpdateFixture(page, { body: null, coldStart: "fresh" });
+  await page.goto("./#/settings?section=updates");
+  await expectNativeFixtureReady(page);
+  const saving = () =>
+    page.evaluate(() => !!window.updateNotesFixture.finishSettingsSave);
+  await page
+    .locator("#settings-updates")
+    .getByRole("switch", { name: en["updates.autoCheck"], exact: true })
+    .click();
+  await expect.poll(saving).toBe(true);
+  await page.evaluate(() =>
+    window.updateNotesFixture.finishSettingsSave?.(false),
+  );
+  const retry = page.getByRole("button", {
+    name: en["common.retry"],
+    exact: true,
+  });
+  const warning = page.getByRole("button", {
+    name: en["settings.persistenceFuture"],
+  });
+  const details = page.getByRole("dialog", {
+    name: en["settings.persistenceFuture"],
+  });
+  await retry.focus();
+  await page.keyboard.down("Enter");
+  try {
+    await expect.poll(saving).toBe(true);
+    await page.evaluate(() =>
+      window.updateNotesFixture.finishSettingsSave?.("future"),
+    );
+    await expect(warning).toBeVisible();
+    await expect(retry).toHaveCount(0);
+    await expect(warning).toBeFocused();
+    await page.keyboard.down("Enter");
+    await expect(details).toBeHidden();
+  } finally {
+    await page.keyboard.up("Enter");
+  }
+  await page.keyboard.press("Enter");
+  await expect(details).toBeVisible();
+  await expect(details).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: info.outputPath("settings-future.png") });
+  await page.keyboard.press("Escape");
+  await expect(details).toBeHidden();
+  await expect(warning).toBeFocused();
+  const reset = page.getByRole("button", {
+    name: en["common.reset"],
+    exact: true,
+  });
+  await expect(reset).toBeDisabled();
+  await expect(reset).toHaveAccessibleDescription(
+    en["settings.persistenceFuture"],
+  );
+  await expect(
+    page
+      .getByRole("alert")
+      .filter({ hasText: en["settings.persistenceFuture"] }),
+  ).toHaveCount(0, { timeout: 10000 });
+  await reset.scrollIntoViewIfNeeded();
+  await expect(reset).toBeInViewport({ ratio: 1 });
+  const hint = page.locator("#settings-reset-hint");
+  await expect(hint).toBeInViewport({ ratio: 1 });
+  const bounds = await hint.boundingBox();
+  const control = await reset.boundingBox();
+  if (!bounds || !control) throw new Error("Missing reset layout");
+  expect(control.y).toBeGreaterThanOrEqual(bounds.y + bounds.height);
+  expect(Math.abs(control.x - bounds.x)).toBeLessThan(2);
+  await page.screenshot({
+    path: info.outputPath("settings-reset-blocked.png"),
+  });
+  expect(await saving()).toBe(false);
+  expect(
+    await page.evaluate(() => window.updateNotesFixture.settingsSaveCalls),
+  ).toBe(2);
+  expect(await page.evaluate(() => window.updateNotesFixture.checkCalls)).toBe(
+    0,
+  );
+});
 
 test("an unsaved startup preference cannot trigger a background update check", async ({
   page,
