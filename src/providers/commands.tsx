@@ -23,11 +23,9 @@ import {
   MinimizeIcon,
   MinusIcon,
   MonitorIcon,
-  MoonIcon,
   PanelLeftIcon,
   PanelTopIcon,
   SettingsIcon,
-  SunIcon,
   SunMoonIcon,
   XIcon,
 } from "lucide-react";
@@ -51,6 +49,7 @@ import {
 import type { ShortcutBinding } from "@/lib/generated/bindings";
 import { SETTINGS_SEARCH_ENTRIES } from "@/commands/settings-search";
 import { SETTINGS_ICONS } from "@/lib/settings-icons";
+import { THEME_CHOICES } from "@/lib/theme-choices";
 import { useLatestTranslator } from "@/hooks/use-latest-translator";
 import { useThemeSwitch } from "@/hooks/use-theme-switch";
 import { requestWindowAction } from "@/hooks/use-window-action";
@@ -196,17 +195,12 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
         icon: SunMoonIcon,
         run: () => themeToggle.current(),
       },
-      ...(["light", "dark", "system"] as const).map((theme) => ({
-        id: `theme-${theme}`,
-        labelKey: `title.${theme}` as const,
+      ...THEME_CHOICES.map(({ value, labelKey, icon }) => ({
+        id: `theme-${value}`,
+        labelKey,
         group: "appearance" as const,
-        icon:
-          theme === "light"
-            ? SunIcon
-            : theme === "dark"
-              ? MoonIcon
-              : MonitorIcon,
-        run: () => setTheme(theme),
+        icon,
+        run: () => setTheme(value),
       })),
       {
         id: "minimize-window",

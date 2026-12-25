@@ -270,8 +270,18 @@
 .settings-theme-grid,
 .window-preset-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
   gap: 0.5rem;
+}
+.settings-theme-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@container settings (width < 18rem) {
+  .settings-theme-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .settings-theme-grid > button {
+    flex-direction: row;
+  }
 }
 .window-preset-grid {
   grid-template-columns: minmax(0, 1fr);

@@ -399,6 +399,7 @@ export const zhCN = {
   "title.restore": "还原",
   "title.close": "关闭",
   "title.toggleTheme": "切换主题",
+  "title.themeSwitchHint": "从{current}切换到{next}",
   "title.aboutBody": "串口监控与调试工作台",
   "licenses.notices": "随包许可与归属",
   "licenses.recheck": "重新核对随包文件",

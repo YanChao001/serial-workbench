@@ -97,6 +97,18 @@ describe("immediate theme choices", () => {
       true,
     ]);
   });
+  it("keeps explicit and system modes distinct without saving the same choice twice", () => {
+    const { result } = renderHook(useThemeSwitch);
+    act(() => {
+      for (const mode of ["light", "system", "system", "light", "light"])
+        result.current.setTheme(mode);
+    });
+    expect(update.mock.calls).toEqual([
+      [{ theme: "system" }],
+      [{ theme: "light" }],
+    ]);
+    expect(setTheme.mock.calls).toEqual([["system"], ["light"]]);
+  });
   it("toggles from the resolved system appearance", () => {
     state.theme = state.saved = "system";
     state.resolved = "dark";

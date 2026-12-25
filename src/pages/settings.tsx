@@ -1,9 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  MonitorIcon,
-  MoonIcon,
   RotateCcwIcon,
-  SunIcon,
   ChevronDownIcon,
   MoveHorizontalIcon,
 } from "lucide-react";
@@ -71,16 +68,11 @@ import {
 } from "@/lib/tauri";
 import { nativeErrorText } from "@/lib/native-error";
 import { SETTINGS_ICONS } from "@/lib/settings-icons";
+import { THEME_CHOICES } from "@/lib/theme-choices";
 import { SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH } from "@/lib/settings-model";
 import { cn } from "@/lib/utils";
 import { DiagnosticsContent } from "./diagnostics";
 import { focusSetting } from "@/commands/settings-search";
-
-const THEMES = [
-  { value: "light", labelKey: "title.light", icon: SunIcon },
-  { value: "dark", labelKey: "title.dark", icon: MoonIcon },
-  { value: "system", labelKey: "title.system", icon: MonitorIcon },
-] as const;
 
 const FONT_OPTIONS = [
   { value: "geist", labelKey: "settings.fontGeist" },
@@ -384,8 +376,13 @@ export default function Settings() {
               icon={SETTINGS_ICONS.theme}
               label={t("settings.theme")}
             />
-            <div className="settings-theme-grid">
-              {THEMES.map((item) => {
+            <div
+              className="settings-theme-grid"
+              role="group"
+              aria-label={t("settings.theme")}
+              onKeyDownCapture={guardControlActivation}
+            >
+              {THEME_CHOICES.map((item) => {
                 const active = theme === item.value;
                 return (
                   <button
@@ -395,7 +392,7 @@ export default function Settings() {
                     aria-pressed={active}
                     onClick={() => setTheme(item.value)}
                     className={cn(
-                      "flex flex-col items-center gap-1.5 rounded-lg border px-3 py-2 text-xs transition-colors",
+                      "flex flex-col items-center justify-center gap-1.5 rounded-lg border px-1.5 py-2 text-xs transition-colors",
                       active
                         ? "border-primary bg-(--surface-state-selected) font-medium"
                         : "text-muted-foreground hover:bg-(--surface-state-hover)",
