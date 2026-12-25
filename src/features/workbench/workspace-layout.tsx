@@ -196,6 +196,7 @@ import {
 } from "./manual-recording-controls";
 import { CredentialSendControl } from "./credential-send-control";
 import type { ClientDraftStore } from "./client-drafts";
+import { FrameDraftContext, useFrameDraft } from "./frame-draft";
 import { createDraftStore } from "./draft-store";
 import { useViewSend } from "./view-send";
 import {
@@ -2928,7 +2929,10 @@ export function WorkspaceLayout({
   }, [historyReadDenied]);
   const lanWrite = useFileHandoff(
     lanConnection &&
-      (onSendFile || dialog === "sendHistory" || scheduling) &&
+      (onSendFile ||
+        dialog === "sendHistory" ||
+        dialog === "framing" ||
+        scheduling) &&
       !isReplay &&
       !isCapture &&
       session?.state === "open"
@@ -3705,6 +3709,38 @@ export function WorkspaceLayout({
   const collapsed = changePanels
     ? (initialWorkspace?.layout.collapsedPanel ?? "none")
     : "none";
+  const frameDraft = useFrameDraft({
+    scope:
+      dialog === "framing"
+        ? JSON.stringify([
+            captureOwnerScope,
+            nativeOwnershipKey,
+            draftKey,
+            selectedTab?.id,
+            sessionId,
+            session?.sessionEpoch,
+            session?.deviceId,
+          ])
+        : undefined,
+    name: usesUnconnectedDraft
+      ? labels.unconnectedDraft
+      : [selectedTab?.view?.name, sessionDevice?.systemName]
+          .filter(Boolean)
+          .join(" · ") ||
+        sessionId ||
+        labels.sessionLabel,
+    drafts: draftStore,
+    draftKey,
+    encoding: draftStore.getCommand(draftKey)?.encoding ?? sendEncoding,
+    allowed:
+      draftsReady &&
+      !isReplay &&
+      !isCapture &&
+      !readDenied &&
+      !isClosing(session) &&
+      (!lanConnection || lanWrite.allowed) &&
+      (!sessionId || !!writableViewScope),
+  });
   const panelHandle = (panel: "receive" | "send") =>
     changePanels && (
       <PanelDockHandle
@@ -4440,6 +4476,7 @@ export function WorkspaceLayout({
         />
         {!isReplayPeer && (
           <CheckedSendPanel
+            onFrameDraftGuard={frameDraft.observe}
             draftReadOnly={!draftsReady}
             formatError={formatError}
             deviceName={sessionDevice?.systemName}
@@ -4779,12 +4816,20 @@ export function WorkspaceLayout({
         returnFocus={dialogTrigger}
         onRequestClose={() => {
           if (dialog === "workspace") stopWorkspaceStartupConnection();
+          if (frameDraft.destination?.status === "loaded") {
+            if (collapsed === "send")
+              changePanels?.({ dock, collapsed: "none" });
+            dialogTrigger.current =
+              workbenchRoot.current?.querySelector<HTMLElement>(
+                ".workbench-draft",
+              ) ?? dialogTrigger.current;
+          }
           setSequenceRecording(undefined);
           setDialog(null);
         }}
       >
         {(beforeReplace) => (
-          <>
+          <FrameDraftContext value={frameDraft.destination}>
             {dialogReadDenied && (
               <p
                 ref={accessWarning}
@@ -5483,7 +5528,7 @@ export function WorkspaceLayout({
                       }
                     : undefined,
               })}
-          </>
+          </FrameDraftContext>
         )}
       </WorkbenchDialog>
     </section>

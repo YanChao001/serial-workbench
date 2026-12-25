@@ -65,6 +65,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/providers/i18n";
 import { DraftReview } from "./draft-review";
+import type { FrameDraftGuard } from "./frame-draft";
 import type { DraftEnding, DraftStore } from "./draft-store";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
@@ -157,6 +158,7 @@ export type SendPanelProps = {
   readOnly?: boolean;
   /** 本地草稿尚未恢复时锁定编辑及变换，不影响离线草稿的正常编辑能力。 */
   draftReadOnly?: boolean;
+  onFrameDraftGuard?: (guard: FrameDraftGuard | undefined) => void;
   draftCaption?: string;
   accessStatus?: string;
   draftActions?: ReactNode;
@@ -230,12 +232,14 @@ function SendMappingNotice({ clear }: { clear: () => void }) {
   );
 }
 
-function CommandEndingNotice({
+function DraftEndingNotice({
+  fromFrame,
   ending,
   inherited,
   disabled,
   onRestore,
 }: {
+  fromFrame?: boolean;
   ending: LineEnding;
   inherited: Pick<LineEnding, "kind">;
   disabled?: boolean;
@@ -250,7 +254,9 @@ function CommandEndingNotice({
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-1 pb-1 text-xs">
       <span role="status">
-        {t("commandLibrary.activeEnding", { ending: label(ending) })}
+        {fromFrame
+          ? t("workbench.frameTemplate.noEnding")
+          : t("commandLibrary.activeEnding", { ending: label(ending) })}
       </span>
       <Button
         type="button"
@@ -269,6 +275,7 @@ function CommandEndingNotice({
 export function SendPanel({
   readOnly = false,
   draftReadOnly = false,
+  onFrameDraftGuard,
   draftCaption,
   accessStatus,
   draftActions,
@@ -555,6 +562,18 @@ export function SendPanel({
       ? preprocess.current.bytes
       : undefined;
   const waitingForPreprocess = preprocess.enabled && !processed;
+  // 预处理和附加校验属于编辑器，加载完整帧时不替用户切换设置。
+  const frameGuard = busy
+    ? "busy"
+    : preprocess.enabled
+      ? "preprocess"
+      : checksum.algorithm !== "none"
+        ? "checksum"
+        : "ready";
+  useLayoutEffect(() => {
+    onFrameDraftGuard?.(frameGuard);
+    return () => onFrameDraftGuard?.(undefined);
+  }, [onFrameDraftGuard, frameGuard]);
   const preview = useMemo<SendPreview>(() => {
     const ending = basePreview.ending;
     let prepared = basePreview.prepared;
@@ -1292,17 +1311,20 @@ export function SendPanel({
           }}
         />
       )}
-      {commandEnding && onClearCommandEnding && (
-        <CommandEndingNotice
-          ending={commandEnding}
-          inherited={inheritedEnding}
-          disabled={draftReadOnly}
-          onRestore={() => {
-            draftInput.current?.focus({ preventScroll: true });
-            onClearCommandEnding();
-          }}
-        />
-      )}
+      {commandEnding &&
+        onClearCommandEnding &&
+        (!command?.fromFrame || inheritedEnding.kind !== "none") && (
+          <DraftEndingNotice
+            fromFrame={command?.fromFrame}
+            ending={commandEnding}
+            inherited={inheritedEnding}
+            disabled={draftReadOnly}
+            onRestore={() => {
+              draftInput.current?.focus({ preventScroll: true });
+              onClearCommandEnding();
+            }}
+          />
+        )}
       <span role="status" className="sr-only">
         {hold.holding
           ? labels.holdingSend

@@ -1,4 +1,5 @@
 import {
+  useContext,
   useId,
   useLayoutEffect,
   useRef,
@@ -14,6 +15,7 @@ import {
   guardActionEnter,
   guardControlActivation,
 } from "@/commands/guard-action-enter";
+import { FrameDraftContext } from "./frame-draft";
 import { pasteSeparatedLines } from "./single-line-paste";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
@@ -72,7 +74,17 @@ export default function FrameTemplateTool() {
   const [payload, setPayload] = useState("10 20 30");
   const [source, setSource] = useState("");
   const [json, setJson] = useState<string>();
-  const [result, setResult] = useState<FrameTemplateResult>();
+  const draft = useContext(FrameDraftContext);
+  const [result, setResult] = useState<
+    FrameTemplateResult & { owner?: object }
+  >();
+  const hex = result && formatHex(result.bytes);
+  const status =
+    result?.owner !== draft?.owner
+      ? "changed"
+      : draft?.status === "loaded" && draft.loadedHex !== hex
+        ? "occupied"
+        : draft?.status;
   const [issue, setIssue] = useState<Issue>();
   const [reverted, setReverted] = useState<string>();
   const form = useRef<HTMLFormElement>(null);
@@ -166,16 +178,14 @@ export default function FrameTemplateTool() {
     try {
       const codec = compileFrameTemplate(template);
       stage = mode;
-      if (mode === "decode") {
-        setResult(codec.decode(parseHex(source)));
-      } else {
-        setResult(
-          codec.assemble({
-            [template.sequence.variable]: sequence,
-            [template.payload.variable]: payload,
-          }),
-        );
-      }
+      const preview =
+        mode === "decode"
+          ? codec.decode(parseHex(source))
+          : codec.assemble({
+              [template.sequence.variable]: sequence,
+              [template.payload.variable]: payload,
+            });
+      setResult({ ...preview, owner: draft?.owner });
     } catch (error) {
       recordIssue(error, stage);
     }
@@ -667,7 +677,7 @@ export default function FrameTemplateTool() {
               size="sm"
               variant="outline"
               onClick={() => {
-                setSource(formatHex(result.bytes));
+                setSource(hex ?? "");
                 setMode("decode");
                 resetResult();
                 form.current
@@ -678,16 +688,43 @@ export default function FrameTemplateTool() {
               {t("workbench.frameTemplate.useFrame")}
             </Button>
           )}
+          {result && draft && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              aria-describedby={id + "-draft"}
+              aria-disabled={status !== "ready"}
+              onClick={() => {
+                if (status === "ready" && hex) draft.load(hex);
+              }}
+            >
+              {t("workbench.frameTemplate.loadDraft")}
+            </Button>
+          )}
         </div>
+        {result && draft && status && (
+          <p
+            className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm wrap-anywhere"
+            role="status"
+            id={id + "-draft"}
+          >
+            <span className="font-medium">
+              {t("workbench.frameTemplate.destination", {
+                name: draft.name,
+                count: result.bytes.length,
+              })}
+            </span>
+            <span className="text-muted-foreground">
+              {t(`workbench.frameTemplate.draft.${status}`)}
+            </span>
+          </p>
+        )}
         {result && (
           <>
             <label data-frame-result="" className="grid gap-1.5 text-sm">
               {t("workbench.frameTemplate.result")}
-              <Textarea
-                className="font-mono"
-                readOnly
-                value={formatHex(result.bytes)}
-              />
+              <Textarea className="font-mono" readOnly value={hex} />
             </label>
             <div
               className="min-w-0 overflow-x-auto"

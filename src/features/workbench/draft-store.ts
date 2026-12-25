@@ -15,6 +15,7 @@ type Drafts = Readonly<Record<string, string>>;
 
 type DraftCommand = {
   application: symbol;
+  fromFrame?: boolean;
   mode: TerminalMode;
   encoding: TextEncoding;
   lineEnding?: LineEnding;
@@ -106,6 +107,26 @@ export function createDraftStore(initial: Drafts) {
     if (savedChanged) saved = { ...nextSaved };
     publish();
   };
+  const loadDraft = (
+    key: string,
+    command: Pick<CommandDraft, "mode" | "encoding" | "lineEnding" | "body"> & {
+      fromFrame?: boolean;
+    },
+  ) => {
+    const application = Symbol();
+    options.set(key, {
+      ...options.get(key),
+      command: {
+        application,
+        fromFrame: command.fromFrame,
+        mode: command.mode,
+        encoding: command.encoding,
+        lineEnding: command.lineEnding ?? undefined,
+      },
+    });
+    writeText(key, command.body);
+    return application;
+  };
   return {
     snapshot: () => current,
     get: (key: string) => (Object.hasOwn(current, key) ? current[key]! : ""),
@@ -154,16 +175,17 @@ export function createDraftStore(initial: Drafts) {
       publish();
     },
     useCommand: (key: string, command: CommandDraft) => {
-      options.set(key, {
-        ...options.get(key),
-        command: {
-          application: Symbol(),
-          mode: command.mode,
-          encoding: command.encoding,
-          lineEnding: command.lineEnding ?? undefined,
-        },
+      loadDraft(key, command);
+    },
+    loadFrame: (key: string, body: string, encoding: TextEncoding) => {
+      if (!body || (Object.hasOwn(current, key) && current[key])) return;
+      return loadDraft(key, {
+        fromFrame: true,
+        body,
+        mode: "hex",
+        encoding,
+        lineEnding: { kind: "none" },
       });
-      writeText(key, command.body);
     },
     editCommandOptions: (
       key: string,

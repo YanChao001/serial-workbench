@@ -24,6 +24,7 @@ import { zhCN } from "../../src/i18n/zh-CN";
 import { xyCaptureFixture } from "./xy-capture.fixture";
 import {
   observations,
+  publishSessionChange,
   replaceRawReader,
   seedWorkbenchFixture,
 } from "./workbench.fixture";
@@ -2471,6 +2472,265 @@ test("the packet editor constructs and reads back numeric fields without a sessi
   );
 });
 
+const assembledHex = "AA 55 03 02 01 10 20 30 03 0D";
+async function openFrameTemplate(page: Page, t: typeof en | typeof zhCN) {
+  const name = t["workbench.tools.framing"];
+  const direct = page.getByRole("button", { name, exact: true });
+  if (await direct.isVisible()) await direct.click();
+  else {
+    await page
+      .getByRole("button", { name: t["workbench.tools.more"], exact: true })
+      .click();
+    await page.getByRole("menuitem", { name, exact: true }).click();
+  }
+  const dialog = page.getByRole("dialog", { name, exact: true });
+  await dialog
+    .locator("summary")
+    .filter({ hasText: t["workbench.frameTemplate.title"] })
+    .click();
+  const form = dialog.locator("form.workbench-frame-template");
+  const preview = form.getByRole("button", {
+    name: t["workbench.frameTemplate.preview"],
+  });
+  const load = form.getByRole("button", {
+    name: t["workbench.frameTemplate.loadDraft"],
+  });
+  return { dialog, form, preview, load };
+}
+
+for (const [width, height, language, theme, t] of [
+  [420, 510, "zh", "dark", zhCN],
+  [1240, 760, "en", "light", en],
+] as const) {
+  test(`frame draft loads offline without sending and restores focus at ${width}px`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width, height });
+    await seedWorkbenchFixture(page, { language, theme });
+    await page.goto("./#/");
+    const draft = page.getByRole("textbox", {
+      name: t["workbench.draft"],
+      exact: true,
+    });
+    const { dialog, form, preview, load } = await openFrameTemplate(page, t);
+    await expect(load).toHaveCount(0);
+    await repeatEnterAfterTab(page, preview, load);
+    await expect(load).toBeEnabled();
+    await expect(load).toHaveAccessibleDescription(
+      new RegExp(t["workbench.unconnectedDraft"]),
+    );
+    await expect(page.locator(".workbench-draft")).toHaveValue("");
+    await load.dispatchEvent("compositionstart", { data: "" });
+    await load.press("Enter");
+    await load.dispatchEvent("compositionend", { data: "" });
+    await expect(page.locator(".workbench-draft")).toHaveValue("");
+    await load.press("Enter");
+    await expect(form.getByRole("status")).toContainText(
+      t["workbench.frameTemplate.draft.loaded"],
+    );
+    await expect(load).toBeFocused();
+    await expect(load).toBeDisabled();
+    await load.scrollIntoViewIfNeeded();
+    await dialog.screenshot({
+      path: info.outputPath("draft-frame-loaded.png"),
+    });
+    await auditAccessibility(page, info, "draft-frame-loaded");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(draft).toHaveValue(assembledHex);
+    await expect(draft).toBeFocused();
+    const sender = page.getByRole("region", {
+      name: t["workbench.send"],
+      exact: true,
+    });
+    const hexMode = sender.getByRole("radio", { name: "HEX", exact: true });
+    await expect(hexMode).toBeChecked();
+    if (language === "en") {
+      await page
+        .getByRole("button", { name: "Open Virtual serial", exact: true })
+        .click();
+      await expect(
+        page.getByRole("button", { name: "Close session", exact: true }),
+      ).toBeEnabled();
+      await expect(draft).toHaveValue(assembledHex);
+      await expect(hexMode).toBeChecked();
+      await expect(
+        sender.getByRole("note", { name: "Bytes to send" }),
+      ).toHaveText("10 B");
+    }
+    expect(
+      await page.evaluate(() =>
+        window.workbenchFixture.invocations.filter(
+          ({ actionId }) => actionId === "session.tx",
+        ),
+      ),
+    ).toEqual([]);
+  });
+}
+
+test("frame draft preserves the active draft and bypasses only the inherited ending on explicit load", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1240, height: 760 });
+  await seedWorkbenchFixture(page, { language: "en" });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "Open Virtual serial", exact: true })
+    .click();
+  const sender = page.getByRole("region", { name: "Send", exact: true });
+  const draft = sender.getByRole("textbox", {
+    name: "Send draft",
+    exact: true,
+  });
+  await draft.fill("AT+KEEP");
+  const ending = sender.getByRole("combobox", {
+    name: "Line ending",
+    exact: true,
+  });
+  await ending.click();
+  await page.getByRole("option", { name: "CRLF", exact: true }).click();
+  const first = await openFrameTemplate(page, en);
+  await first.preview.click();
+  await expect(first.load).toBeDisabled();
+  await expect(first.form.getByRole("status")).toContainText(
+    en["workbench.frameTemplate.draft.occupied"],
+  );
+  await first.load.scrollIntoViewIfNeeded();
+  await first.dialog.screenshot({
+    path: info.outputPath("draft-frame-occupied.png"),
+  });
+  await page.keyboard.press("Escape");
+  await expect(draft).toHaveValue("AT+KEEP");
+  await expect(ending).toHaveText("CRLF");
+  await draft.clear();
+  const next = await openFrameTemplate(page, en);
+  await next.preview.click();
+  await expect(next.load).toHaveAccessibleDescription(/Virtual serial/);
+  await next.load.click();
+  await expect(next.form.getByRole("status")).toContainText(
+    en["workbench.frameTemplate.draft.loaded"],
+  );
+  await page.keyboard.press("Escape");
+  await expect(draft).toBeFocused();
+  await expect(draft).toHaveValue(assembledHex);
+  await expect(sender.getByRole("note", { name: "Bytes to send" })).toHaveText(
+    "10 B",
+  );
+  await expect(
+    sender.getByRole("button", { name: "Restore send line ending (CRLF)" }),
+  ).toBeVisible();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+  await expect(
+    sender.getByText(en["workbench.frameTemplate.noEnding"], { exact: true }),
+  ).toBeVisible();
+  await sender.screenshot({ path: info.outputPath("draft-frame-editor.png") });
+  await sender.getByRole("button", { name: "Send", exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.sentBytes))
+    .toEqual([
+      Buffer.from(assembledHex.replaceAll(" ", ""), "hex").toString("base64"),
+    ]);
+});
+
+test("frame draft blocks a late permission loss and keeps edited template work until explicit discard", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    watchSessionChanges: true,
+  });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "Open Virtual serial", exact: true })
+    .click();
+  const { dialog, form, load, preview } = await openFrameTemplate(page, en);
+  const header = form.getByRole("textbox", {
+    name: en["workbench.frameTemplate.header"],
+    exact: true,
+  });
+  await header.fill("AA 56");
+  await preview.click();
+  await expect(load).toBeEnabled();
+  await publishSessionChange(page, 2, { readOnly: true });
+  await expect(load).toBeDisabled();
+  await load.press("Enter");
+  await expect(page.locator(".workbench-draft")).toHaveValue("");
+  await publishSessionChange(page, 3);
+  await expect(load).toBeEnabled();
+  await load.click();
+  const expected = assembledHex.replace("AA 55", "AA 56");
+  await expect(page.locator(".workbench-draft")).toHaveValue(expected);
+  await header.fill("AA 57");
+  await expect(load).toHaveCount(0);
+  await preview.click();
+  await expect(form.getByRole("status")).toContainText(
+    en["workbench.frameTemplate.draft.occupied"],
+  );
+  await page.keyboard.press("Escape");
+  const leave = page.getByRole("button", {
+    name: "Discard and continue",
+    exact: true,
+  });
+  await expect(leave).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(leave).toBeHidden();
+  await expect(header).toHaveValue("AA 57");
+  await dialog.press("Escape");
+  await leave.click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator(".workbench-draft")).toHaveValue(expected);
+  await expect(page.locator(".workbench-draft")).toBeFocused();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+for (const condition of ["checksum", "preprocess", "restricted"] as const) {
+  test(`frame draft refuses extra processing or a read-only target — ${condition}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1240, height: 760 });
+    await seedWorkbenchFixture(page, {
+      language: "en",
+      readOnly: condition === "restricted",
+    });
+    await page.goto("./#/");
+    await page
+      .getByRole("button", { name: "Open Virtual serial", exact: true })
+      .click();
+    if (condition === "checksum") {
+      await page
+        .getByRole("button", { name: "Send checksum", exact: true })
+        .click();
+      const setup = page.getByRole("dialog", { name: "Send checksum" });
+      await setup
+        .getByRole("combobox", { name: "Algorithm", exact: true })
+        .click();
+      await page.getByRole("option", { name: "Sum-8", exact: true }).click();
+      await page.keyboard.press("Escape");
+    } else if (condition === "preprocess") {
+      await page
+        .getByRole("button", { name: "Send preprocessing", exact: true })
+        .click();
+      await page.getByRole("switch", { name: "Enable preprocessing" }).click();
+      await page.keyboard.press("Escape");
+    }
+    const { preview, form, load } = await openFrameTemplate(page, en);
+    await preview.click();
+    await expect(form.getByRole("status")).toContainText(
+      en[`workbench.frameTemplate.draft.${condition}`],
+    );
+    await expect(load).toBeDisabled();
+    await load.press("Enter");
+    await expect(page.locator(".workbench-draft")).toHaveValue("");
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
 for (const { width, height, language, theme, t } of [
   { width: 420, height: 460, language: "zh", theme: "dark", t: zhCN },
   { width: 1240, height: 760, language: "en", theme: "light", t: en },
@@ -2481,31 +2741,7 @@ for (const { width, height, language, theme, t } of [
     await page.setViewportSize({ width, height });
     await seedWorkbenchFixture(page, { language, theme });
     await page.goto("./#/");
-    const direct = page.getByRole("button", {
-      name: t["workbench.tools.framing"],
-      exact: true,
-    });
-    if (await direct.isVisible()) await direct.click();
-    else {
-      await page
-        .getByRole("button", { name: t["workbench.tools.more"], exact: true })
-        .click();
-      await page
-        .getByRole("menuitem", {
-          name: t["workbench.tools.framing"],
-          exact: true,
-        })
-        .click();
-    }
-    const dialog = page.getByRole("dialog", {
-      name: t["workbench.tools.framing"],
-      exact: true,
-    });
-    await dialog
-      .locator("summary")
-      .filter({ hasText: t["workbench.frameTemplate.title"] })
-      .click();
-    const form = dialog.locator("form.workbench-frame-template");
+    const { dialog, form, load } = await openFrameTemplate(page, t);
     const header = form.getByRole("textbox", {
       name: t["workbench.frameTemplate.header"],
       exact: true,
@@ -2613,6 +2849,7 @@ for (const { width, height, language, theme, t } of [
     await payload.fill("10 20 30");
     await preview.click();
     await expect(result).toHaveValue("AA 55 03 02 01 10 20 30 03 0D");
+    await expect(load).toBeEnabled();
     await expect(
       form.getByRole("table").getByText("[5, 8)", { exact: true }),
     ).toBeVisible();
@@ -2686,6 +2923,8 @@ for (const { width, height, language, theme, t } of [
     await expect(
       form.getByRole("table").getByText("serial = 258", { exact: true }),
     ).toBeVisible();
+    await load.click();
+    await expect(page.locator(".workbench-draft")).toHaveValue(assembledHex);
     const jsonLabel = t["workbench.frameTemplate.templateJson"];
     await form.getByText(jsonLabel, { exact: true }).click();
     const json = form.getByRole("textbox", { name: jsonLabel });
@@ -2741,6 +2980,8 @@ for (const { width, height, language, theme, t } of [
     await apply.click();
     await expect(json).not.toHaveAttribute("aria-invalid", "true");
     await expect(header).toHaveValue("AA 56");
+    await expect(load).toHaveCount(0);
+    await expect(page.locator(".workbench-draft")).toHaveValue(assembledHex);
     expect(
       await page.evaluate(
         () =>
