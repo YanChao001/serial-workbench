@@ -90,6 +90,7 @@ import { PluginConfirmation } from "@/features/plugins/plugin-confirmation";
 import { LicenseExportButton } from "@/components/license-export-button";
 import { installedLicenseInventory } from "@/features/plugins/license-inventory";
 import { PackageDetails } from "@/features/plugins/package-details";
+import { UnsavedWorkScope, useRequestLeave } from "@/providers/unsaved-work";
 import { SourceForm } from "@/features/plugins/source-form";
 import {
   loadInstalledPlugins,
@@ -208,6 +209,8 @@ const PluginManager = memo(function PluginManager({
   const market = usePluginMarketSearch(connection.generation);
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const sourcesId = useId();
+  const requestLeave = useRequestLeave();
+  const pendingSourceReview = useRef<AbortController | null>(null);
   const [review, setConfirmation] = useState<
     Confirmation | "plugins.listChanged" | "plugins.sourcesChanged" | null
   >(null);
@@ -654,7 +657,10 @@ const PluginManager = memo(function PluginManager({
   );
 
   return (
-    <div className="min-w-0 space-y-3">
+    <div
+      className="min-w-0 space-y-3"
+      onKeyDownCapture={guardControlActivation}
+    >
       {active?.entry === location.key && active.closed === "changed" && (
         <p role="status">{t("plugins.selectionChanged")}</p>
       )}
@@ -698,10 +704,7 @@ const PluginManager = memo(function PluginManager({
           setTab(value === "market" ? "market" : "installed")
         }
       >
-        <div
-          className="flex min-w-0 flex-wrap items-center justify-between gap-2"
-          onKeyDownCapture={guardControlActivation}
-        >
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
           <TabsList aria-label={t("nav.plugins")}>
             <TabsTrigger value="installed">
               {t("plugins.installed")}
@@ -1012,20 +1015,24 @@ const PluginManager = memo(function PluginManager({
       {!connection.browser && sources ? (
         <Dialog
           open={sourcesOpen}
-          onOpenChange={(open) => {
-            if (!open) setConfirmation(null);
-            setSourcesOpen(open);
+          onOpenChange={async (open) => {
+            if (open) return setSourcesOpen(true);
+            pendingSourceReview.current?.abort();
+            if (await requestLeave(sourcesId, lifetime.current?.signal)) {
+              setConfirmation(null);
+              setSourcesOpen(false);
+            }
           }}
         >
           <DialogContent
             id={sourcesId}
-            className="app-scroll-dialog sm:max-w-xl"
+            className="grid-rows-[auto_minmax(0,1fr)] overflow-hidden sm:max-w-xl"
             onCloseAutoFocus={(event) => {
               event.preventDefault();
               sourceButton.current?.focus();
             }}
           >
-            <DialogHeader>
+            <DialogHeader className="max-h-[32dvh] overflow-y-auto">
               <DialogTitle>{t("plugins.sources")}</DialogTitle>
               <DialogDescription>{t("plugins.sourceHelp")}</DialogDescription>
             </DialogHeader>
@@ -1074,12 +1081,15 @@ const PluginManager = memo(function PluginManager({
                   ))}
                 </ul>
               ) : null}
-              <SourceForm
-                key={sourceFormEpoch}
-                revision={sources.revision}
-                blocked={blocked}
-                confirm={setConfirmation}
-              />
+              <UnsavedWorkScope scope={sourcesId}>
+                <SourceForm
+                  key={sourceFormEpoch}
+                  pending={pendingSourceReview}
+                  revision={sources.revision}
+                  blocked={blocked}
+                  confirm={setConfirmation}
+                />
+              </UnsavedWorkScope>
             </div>
           </DialogContent>
         </Dialog>

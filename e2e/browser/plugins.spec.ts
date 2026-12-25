@@ -1494,8 +1494,16 @@ for (const language of ["en", "zh"] as const) {
       .getByRole("button", { name: zh ? "取消" : "Cancel", exact: true })
       .click();
     expect(await intents()).toEqual([]);
-    await add.click();
-    await (await review(trust)).getByRole("button", { name: trust }).click();
+    await add.focus();
+    await page.keyboard.down("Enter");
+    const approve = (await review(trust)).getByRole("button", { name: trust });
+    await page.keyboard.press("Tab");
+    await expect(approve).toBeFocused();
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    expect(await intents()).toEqual([]);
+    await expect(approve).toBeFocused();
+    await approve.press("Enter");
     const revoke = form.getByRole("button", { name: remove });
     await expect(revoke).toBeEnabled();
     const identity = {
@@ -1523,6 +1531,100 @@ for (const language of ["en", "zh"] as const) {
     ]);
   });
 }
+
+for (const language of ["en", "zh"] as const) {
+  test(`source validation keeps pasted input intact and identifies the field (${language})`, async ({
+    page,
+  }, info) => {
+    const zh = language === "zh";
+    await page.setViewportSize({ width: zh ? 378 : 756, height: 480 });
+    await seedWorkbenchFixture(page, {
+      language,
+      plugin: { ...terminalPlugin(), source: undefined },
+    });
+    await page.goto("./#/plugins");
+    const manage = zh ? "管理来源" : "Manage sources";
+    await page.getByRole("button", { name: manage }).click();
+    const form = page.getByRole("dialog", { name: manage });
+    const name = form.getByLabel(zh ? "来源名称" : "Source name");
+    const key = form.getByLabel(zh ? "签名密钥名称" : "Signing key name");
+    const hex = form.getByLabel(zh ? "发布者公钥" : "Publisher’s public key");
+    const valid = Buffer.from(source.publicKey).toString("hex");
+    const review = form.getByRole("button", {
+      name: zh ? "添加来源" : "Add source",
+    });
+    await name.fill(source.source);
+    await key.fill(source.keyId);
+    await hex.fill(valid + "a");
+    await review.click();
+    await expect(hex).toHaveValue(valid + "a", { timeout: 1500 });
+    await expect(hex).toBeFocused();
+    await expect(hex).toHaveAttribute("aria-invalid", "true");
+    await expect(hex).toHaveAccessibleDescription(/64/);
+    await expect(form.getByRole("alert")).toBeInViewport();
+    await expect
+      .poll(async () => {
+        const box = await form.boundingBox();
+        const end = await review.boundingBox();
+        return box && end ? box.y + box.height - end.y - end.height : Infinity;
+      })
+      .toBeLessThan(40);
+    await page.screenshot({ path: info.outputPath("source-hex-error.png") });
+    await hex.fill(valid);
+    await expect(form.getByRole("alert")).toHaveCount(0);
+    await name.fill("invalid name");
+    await key.fill("?!?");
+    await review.click();
+    await expect(name).toBeFocused();
+    await expect(name).toHaveAccessibleDescription(/128/);
+    await name.fill(source.source);
+    await review.click();
+    await expect(key).toBeFocused();
+    await expect(key).toHaveAccessibleDescription(/128/);
+    await key.fill(source.keyId);
+    await key.dispatchEvent("compositionstart");
+    await key.press("Enter");
+    await key.dispatchEvent("compositionend");
+    await expect(key).toBeFocused();
+    await expect(page.getByRole("dialog")).toHaveCount(1);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.pluginIntents),
+    ).toEqual([]);
+  });
+}
+
+test("source draft survives cancelled closure and clears only on discard", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 376, height: 456 });
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    plugin: { ...terminalPlugin(), source: undefined },
+  });
+  await page.goto("./#/plugins");
+  const manage = page.getByRole("button", { name: "Manage sources" });
+  await manage.click();
+  const form = page.getByRole("dialog", { name: "Manage sources" });
+  const field = form.getByLabel("Source name");
+  await field.fill("lab.demo");
+  await page.screenshot({ path: info.outputPath("source-draft.png") });
+  await field.press("Escape");
+  const discard = page.getByRole("button", { name: "Discard and continue" });
+  await expect(discard).toBeVisible({ timeout: 2000 });
+  await page.keyboard.press("Escape");
+  await expect(field).toHaveValue("lab.demo");
+  await expect(field).toBeFocused();
+  await field.press("Escape");
+  await discard.click();
+  await expect(manage).toBeFocused();
+  await manage.click();
+  await expect(field).toHaveValue("");
+  await field.press("Escape");
+  await expect(manage).toBeFocused();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.pluginIntents),
+  ).toEqual([]);
+});
 
 test("source revision changes dismiss stale removal without submitting it", async ({
   page,
@@ -1635,7 +1737,8 @@ test("plugin details recover a failed list refresh without closing or running th
 
 test("source management waits for a successful refresh after returning to plugins", async ({
   page,
-}) => {
+}, info) => {
+  await page.setViewportSize({ width: 380, height: 352 });
   await seedWorkbenchFixture(page, { plugin: terminalPlugin() });
   await page.goto("./#/plugins");
   const manage = page.getByRole("button", { name: "Manage sources" });
@@ -1650,19 +1753,36 @@ test("source management waits for a successful refresh after returning to plugin
   const retry = page.getByRole("button", { name: "Retry", exact: true });
   await expect(retry).toBeVisible();
   await expect(manage).toBeDisabled();
-  await page.evaluate(() =>
-    window.workbenchFixture.setExtensionQueryReply("node.sources.list", {
-      kind: "node_package_sources",
-      value: { revision: "2", keys: [] },
-    }),
+  await page.evaluate(
+    (key) =>
+      window.workbenchFixture.setExtensionQueryReply("node.sources.list", {
+        kind: "node_package_sources",
+        value: {
+          revision: "2",
+          keys: Array.from({ length: 20 }, (_, index) => ({
+            ...key,
+            source: "lab." + index,
+            approved: true,
+          })),
+        },
+      }),
+    source,
   );
   await retry.click();
   await manage.click();
-  await expect(
-    page
-      .getByRole("dialog", { name: "Manage sources" })
-      .getByRole("button", { name: "Add source" }),
-  ).toBeEnabled();
+  const form = page.getByRole("dialog", { name: "Manage sources" });
+  const add = form.getByRole("button", { name: "Add source" });
+  await expect(add).toBeEnabled();
+  const entries = form.getByRole("listitem");
+  await expect(entries).toHaveCount(20);
+  await expect(entries.first()).toBeInViewport();
+  await expect(add).not.toBeInViewport();
+  await form.getByLabel("Publisher’s public key").focus();
+  await page.keyboard.press("Tab");
+  await expect(add).toBeFocused();
+  await expect(add).toBeInViewport();
+  await expect(form.getByRole("heading")).toBeInViewport();
+  await form.screenshot({ path: info.outputPath("source-list-short.png") });
 });
 
 test("a denied package query leaves built-in commands usable and drops previous results", async ({
@@ -1956,7 +2076,7 @@ async function checkPermissionDetails(
   await expect(details.locator("code")).toHaveCount(0);
 }
 
-async function openUninstall(page: Page, name: RegExp) {
+async function openUninstall(page: Page, name: RegExp, hold = false) {
   await page.goto("./#/plugins");
   await page.getByRole("button", { name }).click();
   const details = page.getByRole("dialog", { name });
@@ -1965,7 +2085,11 @@ async function openUninstall(page: Page, name: RegExp) {
   expect(
     await page.evaluate(() => window.workbenchFixture.pluginIntents),
   ).toEqual([]);
-  await page.getByRole("menuitem", { name: "Uninstall" }).click();
+  const item = page.getByRole("menuitem", { name: "Uninstall" });
+  if (hold) {
+    await item.focus();
+    await page.keyboard.down("Enter");
+  } else await item.click();
   const confirm = page.getByRole("dialog", { name: "Uninstall" });
   await expect(confirm).toBeVisible();
   return confirm.getByRole("button", { name: "Uninstall" });
@@ -2119,7 +2243,15 @@ test("successful uninstall returns focus to plugin search without a stale select
     language: "en",
     plugin: { ...terminalPlugin(), initiallyInstalled: true },
   });
-  const confirm = await openUninstall(page, /Serial Monitor/);
+  const confirm = await openUninstall(page, /Serial Monitor/, true);
+  await page.keyboard.press("Tab");
+  await expect(confirm).toBeFocused();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  expect(
+    await page.evaluate(() => window.workbenchFixture.pluginIntents),
+  ).toEqual([]);
+  await expect(confirm).toBeFocused();
   await confirm.press("Enter");
   await expect(page.getByText("No plugins installed yet")).toBeVisible();
   await expectUninstallClosed(page);

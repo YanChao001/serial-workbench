@@ -167,15 +167,18 @@ export const en = {
   "plugins.sourceNoLongerTrusted": "Trust removed for {source}",
   "plugins.sources": "Manage sources",
   "plugins.sourceHelp":
-    "Add a trusted source when your team or a publisher gives you signing information.",
+    "Enter the publisher’s signing details, then check the key fingerprint.",
   "plugins.sourceId": "Source name",
   "plugins.keyId": "Signing key name",
   "plugins.keyFingerprint": "Public key fingerprint (SHA-256)",
   "plugins.publicKey": "Publisher’s public key",
   "plugins.publicKeyHint":
     "Paste the 64-character hexadecimal key from the publisher.",
-  "plugins.invalidSource":
-    "Check the source name, key name and public key format.",
+  "plugins.invalidSourceId":
+    "Use 1–128 characters. Allowed characters are A–Z, a–z, 0–9 and . _ : -",
+  "plugins.invalidPublicKey":
+    "Check the pasted key. It must contain exactly 64 hexadecimal characters.",
+  "plugins.invalidSource": "Couldn’t check the key fingerprint. Try again.",
   "plugins.reviewSource": "Add source",
   "plugins.approveSource": "Trust this source",
   "plugins.approveSourceDescription":
