@@ -539,6 +539,8 @@ export const en = {
   "settings.terminalTypography": "Terminal typography",
   "settings.terminalTypographyHint":
     "Applies to terminal text, HEX, sending and playback. Valid edits sync when you leave the field or press Enter.",
+  "settings.terminalPreview": "Terminal text preview",
+  "settings.terminalPreviewApplied": "Terminal text preview (applied settings)",
   "settings.terminalFontFamily": "Terminal font family",
   "settings.terminalFontFamilyHint":
     "Enter a local monospace font or fallback list, such as Cascadia Code, monospace.",

@@ -347,7 +347,7 @@ export default function Settings() {
         data-surface="panel"
         id="settings-appearance"
         tabIndex={-1}
-        className="min-w-0 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="settings-fieldset"
       >
         <legend className="text-sm font-medium">
           {t("settings.appearance")}
@@ -512,7 +512,7 @@ export default function Settings() {
         data-surface="panel"
         id="settings-layout"
         tabIndex={-1}
-        className="min-w-0 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="settings-fieldset"
       >
         <legend className="text-sm font-medium">
           {t("studio.settingsWorkspace")}
@@ -563,7 +563,7 @@ export default function Settings() {
         data-surface="panel"
         id="settings-window"
         tabIndex={-1}
-        className="min-w-0 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="settings-fieldset"
       >
         <legend className="text-sm font-medium">
           {t("desktop.settingsTitle")}
@@ -736,7 +736,7 @@ export default function Settings() {
         data-surface="panel"
         id="settings-network"
         tabIndex={-1}
-        className="min-w-0 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="settings-fieldset"
       >
         <legend className="text-sm font-medium">{t("settings.network")}</legend>
         <div className="settings-list">
@@ -806,7 +806,7 @@ export default function Settings() {
         data-surface="panel"
         id="settings-recovery"
         tabIndex={-1}
-        className="min-w-0 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="settings-fieldset"
       >
         <legend className="text-sm font-medium">
           {t("shell.diagnostics")}

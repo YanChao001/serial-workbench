@@ -499,9 +499,11 @@ export const zhCN = {
   "settings.terminalTypography": "终端排版",
   "settings.terminalTypographyHint":
     "用于终端文本、HEX、发送与回放。合法输入在离开字段或按 Enter 时自动同步。",
+  "settings.terminalPreview": "终端文本预览",
+  "settings.terminalPreviewApplied": "终端文本预览（当前已应用的设置）",
   "settings.terminalFontFamily": "终端字体",
   "settings.terminalFontFamilyHint":
-    "输入本机等宽字体或 fallback 列表，例如 Cascadia Code, monospace。",
+    "输入本机等宽字体，多个候选用英文逗号分隔，如 Cascadia Code, monospace。",
   "settings.terminalFontFamilyError":
     "请输入不超过 128 个 Unicode 字符的字体名，不能包含控制字符。",
   "settings.terminalFontSize": "终端字号（px）",

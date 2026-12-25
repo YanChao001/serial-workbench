@@ -3,6 +3,133 @@ import { writeFile } from "node:fs/promises";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 
+for (const gesture of ["composition", "repeat", "revert"] as const) {
+  test(`terminal typography preserves the draft and focus during ${gesture}`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 400, height: 680 });
+    await seedWorkbenchFixture(page, {
+      currentPage: "settings",
+      language: "en",
+      theme: "dark",
+      sidebarCollapsed: true,
+    });
+    await page.goto("./#/settings?focus=terminalTypography");
+    const group = page.locator("#settings-terminalTypography");
+    const family = group.getByRole("textbox", { name: "Terminal font family" });
+    const revert = group.getByRole("button", {
+      name: "Revert terminal typography",
+    });
+    const writes = () =>
+      page.evaluate(() =>
+        window.workbenchFixture.settingsWrites.map(
+          (write) => write.terminal.typography?.fontFamily,
+        ),
+      );
+    await expect(family).toHaveValue("ui-monospace");
+    await family.focus();
+    const before = await writes();
+    if (gesture === "repeat") await page.keyboard.down("Enter");
+    if (gesture === "composition")
+      await family.dispatchEvent("compositionstart", { data: "" });
+    await family.press("Control+a");
+    await page.keyboard.insertText("Test Mono");
+    await expect(revert).toBeVisible();
+    if (gesture === "revert") {
+      await revert.click();
+      await expect(family).toHaveValue("ui-monospace");
+      await expect(group).toBeFocused();
+      expect(await writes()).toEqual(before);
+      return;
+    }
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    await page.screenshot({
+      path: info.outputPath("typography-" + gesture + ".png"),
+      animations: "disabled",
+    });
+    expect(await writes()).toEqual(before);
+    await expect(revert).toBeVisible();
+    await expect(family).toBeFocused();
+    if (gesture === "composition")
+      await family.dispatchEvent("compositionend", { data: "Test Mono" });
+    await family.press("Enter");
+    await expect(revert).toHaveCount(0);
+    await expect.poll(writes).toEqual([...before, "Test Mono"]);
+    await expect(family).toBeFocused();
+  });
+}
+
+test("terminal typography previews a valid draft before applying and retains the applied sample on error", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 360, height: 680 });
+  await seedWorkbenchFixture(page, {
+    currentPage: "settings",
+    language: "zh",
+    theme: "light",
+    sidebarCollapsed: true,
+  });
+  await page.goto("./#/settings?focus=terminalTypography");
+  const group = page.locator("#settings-terminalTypography");
+  const size = group.getByRole("spinbutton", { name: "终端字号（px）" });
+  const sample = group.getByRole("region", { name: /终端文本预览/ });
+  const revert = group.getByRole("button", { name: "复原终端排版" });
+  const apply = group.getByRole("button", { name: "应用终端排版" });
+  const writes = () =>
+    page.evaluate(() =>
+      window.workbenchFixture.settingsWrites.map(
+        (write) => write.terminal.typography?.fontSize,
+      ),
+    );
+  await expect(size).toHaveValue("14");
+  const before = await writes();
+  await size.fill("48");
+  await expect(sample).toHaveCSS("font-size", "48px");
+  await expect(sample).toHaveCSS("line-height", "72px");
+  await expect(size).toBeFocused();
+  expect(
+    await group.evaluate((node) => node.scrollWidth - node.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await size.fill("7");
+  await expect(apply).toBeDisabled();
+  await expect(sample).toHaveAccessibleName(/当前已应用/);
+  await expect(sample).toHaveCSS("font-size", "14px");
+  await group.screenshot({ path: info.outputPath("typography-invalid.png") });
+  await revert.click();
+  await expect(size).toHaveValue("14");
+  await expect(group).toBeFocused();
+  await size.fill("18");
+  await size.fill("14");
+  await expect(revert).toHaveCount(0);
+  expect(await writes()).toEqual(before);
+  await size.fill("18");
+  await expect(sample).toHaveCSS("font-size", "18px");
+  await group.screenshot({ path: info.outputPath("typography-preview.png") });
+  await apply.click();
+  await expect(group).toBeFocused();
+  await expect.poll(writes).toEqual([...before, 18]);
+  await page.setViewportSize({ width: 880, height: 650 });
+  const columns = await group
+    .locator("input:not([type=hidden]):not([type=checkbox])")
+    .evaluateAll((fields) =>
+      fields.map((field) => field.getBoundingClientRect().left),
+    );
+  expect(columns).toHaveLength(3);
+  expect(Math.max(...columns) - Math.min(...columns)).toBeLessThan(1);
+  await size.fill("19");
+  await revert.focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(group).toBeFocused();
+  await expect(size).toHaveValue("18");
+  expect(await writes()).toEqual([...before, 18]);
+  await expect(sample).toHaveCSS("font-size", "18px");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 async function choose(page: Page, name: string, option: string) {
   await page.getByRole("combobox", { name, exact: true }).click();
   await page.getByRole("option", { name: option, exact: true }).click();
