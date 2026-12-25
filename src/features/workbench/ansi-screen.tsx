@@ -777,7 +777,6 @@ export default function AnsiScreen({
             </label>
           )}
           {keyboardScope && <AnsiKeyHelp label={labels.ansiKeyHelp} />}
-          {enabled && <span>{labels.ansiKeyboardExit}</span>}
           {failure && (
             <span role="status" aria-live={live}>
               {
@@ -807,14 +806,15 @@ export default function AnsiScreen({
           )}
         </div>
         {enabled && (
-          <div className="mb-2 text-xs text-muted-foreground">
+          <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1 font-sans text-xs text-muted-foreground wrap-anywhere">
+            <span>{labels.ansiKeyboardExit}</span>
             <p id={sizeHintId} hidden>
               {labels.ansiSizeReportHint}
             </p>
             <p
               id={sizeHintId + "-status"}
               aria-live={live}
-              className="block overflow-x-auto whitespace-nowrap tabular-nums"
+              className="min-w-0 tabular-nums"
             >
               {sizeStatus()}
             </p>
@@ -852,9 +852,10 @@ export default function AnsiScreen({
             isCurrent={(terminal) => active.current?.terminal === terminal}
             labels={labels}
           />
-          {enabled && keyboardScope && (
+          {enabled && keyboardScope && keyboard && (
             <AnsiShellControls
               key={keyboardScope}
+              destination={keyboard.destination}
               live={live}
               disabled={pasteBlocksKeys || !history}
               labels={labels}

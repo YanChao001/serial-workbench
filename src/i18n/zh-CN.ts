@@ -1256,7 +1256,7 @@ export const zhCN = {
   "workbench.ansiLinks": "终端链接",
   "workbench.ansiShell": "POSIX shell 终端设置",
   "workbench.ansiShellHint":
-    "仅在空的 POSIX shell 提示符处使用。插入时发送命令，不附加回车。行列留空时跟随屏幕。",
+    "仅在空的 POSIX shell 提示符处使用。切换颜色会重设 TERM，行列留空跟随屏幕。插入即发送，不附加回车。",
   "workbench.ansiShellColor": "颜色能力",
   "workbench.ansiShellMono": "单色",
   "workbench.ansiShellBasic": "基本 ANSI 颜色",
@@ -1266,7 +1266,13 @@ export const zhCN = {
   "workbench.ansiShellColumns": "列数",
   "workbench.ansiShellInsert": "插入 shell 设置命令",
   "workbench.ansiShellPreview": "命令预览",
+  "workbench.ansiShellAuto": "自动",
   "workbench.ansiShellQueued": "命令已进入发送队列。",
+  "workbench.ansiShellTermError":
+    "TERM 需以英文字母或数字开头，最多 64 个字符，仅允许英文字母、数字和 . _ + -。",
+  "workbench.ansiShellSizeError":
+    "行列数请填 1–65535 的十进制整数，留空跟随屏幕。",
+  "workbench.ansiShellRetry": "命令未入队，请核对当前预览后重试。",
   "workbench.ansiScrollback": "ANSI 历史",
   "workbench.ansiScrollbackLimit": "回滚行数上限",
   "workbench.ansiScrollbackRange": "显示第 {first}–{last} 行，共 {count} 行",
