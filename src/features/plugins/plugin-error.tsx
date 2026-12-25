@@ -1,3 +1,5 @@
+import { PluginViewExpiredError } from "./browser-view-assets";
+import { nativeErrorCode } from "@/lib/native-error";
 import { HostRequestError } from "@serial-workbench/host-client";
 import type { Translate } from "@/i18n/translate";
 import { isRecord } from "@/lib/settings-model";
@@ -30,6 +32,16 @@ export function PluginError({
   if (!error) return null;
   return (
     <SurfaceState failed>{pluginErrorText(error, message, t)}</SurfaceState>
+  );
+}
+
+export function retiredPluginView(reason: unknown) {
+  if (reason instanceof PluginViewExpiredError) return true;
+  const code = nativeErrorCode(reason);
+  return (
+    code === "CATALOG_CHANGED" ||
+    code === "NOT_FOUND" ||
+    code === "UNSUPPORTED_CAPABILITY"
   );
 }
 
@@ -101,6 +113,14 @@ export function pluginErrorText(
       hostError.details.reason === "productSourceKey"
     )
       return t("plugins.productSourceChanged");
+    if (
+      message === "plugins.viewError" ||
+      message === "plugins.viewInterrupted"
+    ) {
+      if (hostError.code === "PERMISSION_DENIED")
+        return t("plugins.viewDenied");
+      if (retiredPluginView(hostError)) return t("plugins.viewExpired");
+    }
   }
   return t(message);
 }

@@ -27,5 +27,5 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "packages/*/src"]
+  "include": ["src", "packages/*/src", "e2e/browser/**/*.tsx"]
 }

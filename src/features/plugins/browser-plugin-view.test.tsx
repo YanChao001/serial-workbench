@@ -1,5 +1,6 @@
+import { HostRequestError } from "@serial-workbench/host-client";
 import { defaults } from "@serial-workbench/contracts";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { en } from "@/i18n/en";
@@ -51,6 +52,47 @@ function startInEnglish() {
   );
 }
 
+it.each([
+  ["NOT_FOUND", "plugins.viewExpired", true],
+  ["CATALOG_CHANGED", "plugins.viewExpired", true],
+  ["UNSUPPORTED_CAPABILITY", "plugins.viewExpired", true],
+  ["PERMISSION_DENIED", "plugins.viewDenied", false],
+] as const)(
+  "returns %s to details without retrying a stale receipt",
+  async (code, message, retired) => {
+    startInEnglish();
+    const forgetFeed = vi.fn();
+    const openViewConnection = vi.fn().mockRejectedValue(
+      new HostRequestError({
+        code,
+        message: "private detail",
+        retryable: true,
+      }),
+    );
+    const connection = {
+      browser: { closed: new AbortController().signal, openViewConnection },
+    };
+    render(
+      <SettingsProvider>
+        <I18nProvider>
+          <BrowserPluginView
+            connection={connection as unknown as HostConnection}
+            view={{ ...viewFixture, forgetFeed }}
+            onClose={vi.fn()}
+          />
+        </I18nProvider>
+      </SettingsProvider>,
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(en[message]);
+    expect(screen.getByRole("dialog")).not.toHaveTextContent("private detail");
+    expect(
+      screen.queryByRole("button", { name: en["plugins.reloadView"] }),
+    ).toBeNull();
+    expect(forgetFeed).toHaveBeenCalledTimes(retired ? 1 : 0);
+    expect(openViewConnection).toHaveBeenCalledOnce();
+  },
+);
+
 it("keeps the plugin name, localized failure and close action accessible", async () => {
   let rejectOpen: (reason: Error) => void = () => {};
   const pending = new Promise<never>((_, reject) => {
@@ -97,14 +139,18 @@ it("keeps the plugin name, localized failure and close action accessible", async
   const open = screen.getByRole("button", { name: "View fixture" });
   await user.click(open);
   expect(screen.getByRole("dialog", { name: title })).toBeVisible();
-  expect(screen.getByRole("status")).toHaveTextContent(en["common.loading"]);
+  expect(screen.getByRole("status")).toHaveTextContent(
+    en["plugins.viewConnecting"],
+  );
   expect(openViewConnection).toHaveBeenCalledTimes(1);
 
   await user.click(
     screen.getByRole("combobox", { name: en["common.language"] }),
   );
   await user.click(screen.getByRole("option", { name: "简体中文" }));
-  expect(screen.getByRole("status")).toHaveTextContent(zhCN["common.loading"]);
+  expect(screen.getByRole("status")).toHaveTextContent(
+    zhCN["plugins.viewConnecting"],
+  );
   expect(screen.getByRole("dialog", { name: title })).toBeVisible();
   rejectOpen(new Error("fixture private path"));
   expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -315,7 +361,13 @@ it.each([
       check();
       expect(frames).toHaveLength(0);
     }
-    main.abort();
+    act(() => main.abort());
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      en["plugins.viewDisconnected"],
+    );
+    expect(
+      screen.queryByRole("button", { name: en["plugins.reloadView"] }),
+    ).toBeNull();
     if (legacy)
       expect(clear).toHaveBeenCalledWith(intervals.mock.results[index]!.value);
     expect(unsubscribe).toHaveBeenCalledOnce();

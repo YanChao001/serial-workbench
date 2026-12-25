@@ -11,6 +11,9 @@ const chunkBytes = 32 * 1024;
 const maxAssetBytes = 8 * 1024 * 1024;
 const maxViewAssets = 16;
 
+// 身份失效需要丢弃旧采样引用，资源格式错误仍按契约错误处理。
+export class PluginViewExpiredError extends ContractValidationError {}
+
 function invalid() {
   return new ContractValidationError("Browser plugin view resource changed");
 }
@@ -53,10 +56,10 @@ export async function prepareBrowserView(
       asset.target.hostId !== request.target.hostId ||
       asset.target.id !== request.target.id ||
       asset.target.sessionId !== request.target.sessionId ||
-      asset.target.sessionEpoch !== request.target.sessionEpoch ||
-      asset.path !== (path ?? asset.entry) ||
-      asset.offset !== String(offset)
+      asset.target.sessionEpoch !== request.target.sessionEpoch
     )
+      throw new PluginViewExpiredError("Plugin view target changed");
+    if (asset.path !== (path ?? asset.entry) || asset.offset !== String(offset))
       throw invalid();
     return asset;
   }
@@ -70,7 +73,7 @@ export async function prepareBrowserView(
       asset.view.actionId !== entry.view.actionId ||
       asset.view.feed !== entry.view.feed
     )
-      throw invalid();
+      throw new PluginViewExpiredError("Plugin activation changed");
   }
   async function authorize() {
     const current = await page(Number(entry.totalBytes), entry.entry);

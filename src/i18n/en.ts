@@ -425,6 +425,18 @@ export const en = {
     "Couldn’t apply the change. Check the current plugin status before trying again.",
   "plugins.installError":
     "Couldn’t install the plugin. Check the file and selected source, then try again.",
+  "plugins.reloadView": "Reload view",
+  "plugins.viewConnecting": "Connecting to the plugin view…",
+  "plugins.viewPreparing": "Checking the session and plugin resources…",
+  "plugins.viewLoading": "Loading the plugin view…",
+  "plugins.viewInterrupted":
+    "Plugin data stopped arriving. Check the connection and try again.",
+  "plugins.viewDisconnected":
+    "Workbench disconnected. Close this view and reconnect to the workbench.",
+  "plugins.viewDenied":
+    "Access to this view was denied. Check the plugin permissions.",
+  "plugins.viewExpired":
+    "This view is no longer available. Check the connection and runtime in plugin details.",
   "plugins.viewError":
     "Couldn’t open the plugin. Check the connection, then try again.",
   "settings.search": "Search settings",

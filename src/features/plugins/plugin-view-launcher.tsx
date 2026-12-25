@@ -20,7 +20,7 @@ import {
   usePluginSessions,
   usePluginSessionChoice,
 } from "./use-plugin-sessions";
-import { PluginNotice } from "./plugin-error";
+import { PluginNotice, retiredPluginView } from "./plugin-error";
 import { BrowserPluginView, type BrowserViewOpen } from "./browser-plugin-view";
 import {
   hostCloseNodeView,
@@ -69,15 +69,6 @@ const chartFormats = [
   { suffix: "exportCsv", mime: "text/csv", label: "plugins.exportChartCsv" },
   { suffix: "exportPng", mime: "image/png", label: "plugins.exportChartPng" },
 ] as const;
-
-function retiredFeed(reason: unknown) {
-  const code = nativeErrorCode(reason);
-  return (
-    code === "CATALOG_CHANGED" ||
-    code === "NOT_FOUND" ||
-    code === "UNSUPPORTED_CAPABILITY"
-  );
-}
 
 export function PluginViewLauncher({
   connection,
@@ -327,7 +318,7 @@ export function PluginViewLauncher({
             });
         } catch (reason) {
           if (owner.signal.aborted) return;
-          if (!retiredFeed(reason)) throw reason;
+          if (!retiredPluginView(reason)) throw reason;
           forgetFeed();
           operationId = null;
         }
@@ -423,7 +414,7 @@ export function PluginViewLauncher({
       if (owner.signal.aborted) await hostCloseNodeView(opened);
     } catch (reason) {
       if (owner.signal.aborted) return;
-      const retired = retiredFeed(reason);
+      const retired = retiredPluginView(reason);
       if (retired) forgetFeed();
       if (
         retired ||
