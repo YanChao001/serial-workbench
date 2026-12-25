@@ -276,7 +276,7 @@ for (const language of ["zh", "en"] as const) {
 
 test("settings section shortcuts keep the route and move keyboard focus to visible groups", async ({
   page,
-}) => {
+}, info) => {
   await seed(page);
   await page.goto("./#/settings");
   const navigation = page.getByRole("navigation", {
@@ -297,6 +297,17 @@ test("settings section shortcuts keep the route and move keyboard focus to visib
     const group = page.locator("#" + id);
     await expect(group).toBeFocused();
     await expect(group).toBeInViewport();
+    if (id !== "settings-skin") {
+      await expect(group.locator(":scope > legend")).toHaveCSS(
+        "outline-style",
+        "solid",
+      );
+      if (id === "settings-layout")
+        await page.screenshot({
+          path: info.outputPath("settings-heading.png"),
+          animations: "disabled",
+        });
+    }
     await expect(page).toHaveURL(/#\/settings$/);
   }
 });

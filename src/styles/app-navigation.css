@@ -200,6 +200,19 @@
 .settings-studio {
   container: settings / inline-size;
 }
+.settings-fieldset {
+  min-width: 0;
+}
+/* fieldset 的外阴影横穿 legend，键盘定位时改为沿标题描边。 */
+.settings-fieldset:focus-visible {
+  outline: none;
+  border-color: var(--ring);
+}
+.settings-fieldset:focus-visible > legend {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+  border-radius: var(--radius-sm);
+}
 .settings-header {
   display: grid;
   grid-template-columns: auto minmax(10rem, 32rem);
@@ -314,6 +327,11 @@
   }
   .settings-row-control > * {
     max-inline-size: 100%;
+  }
+}
+@container settings (width > 30rem) {
+  .terminal-typography-form .settings-row-control {
+    inline-size: min(60%, 20rem);
   }
 }
 .skin-gallery {

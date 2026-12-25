@@ -1,5 +1,11 @@
-import { useId, useState, type FocusEvent } from "react";
+import { useId, useRef, useState, type FocusEvent } from "react";
 import { defaults, type TerminalTypography } from "@serial-workbench/contracts";
+import {
+  guardControlActivation,
+  preventEditorEnter,
+} from "@/commands/guard-action-enter";
+import { isInitialShortcutPress } from "@/commands/shortcuts";
+import { terminalTypographyStyle } from "@/features/workbench/stream-presentation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -15,6 +21,7 @@ export function TerminalTypographySettings() {
   const { t } = useI18n();
   const { settings, update } = useSettings();
   const id = useId();
+  const group = useRef<HTMLFieldSetElement>(null);
   const [draft, setDraft] = useState<TypographyDraft>({});
   const typography =
     settings.terminal.typography ?? defaults.terminalTypography;
@@ -43,22 +50,25 @@ export function TerminalTypographySettings() {
   const dirty = Object.keys(draft).length > 0;
   const invalid = Object.values(errors).some(Boolean);
 
+  const preview: TerminalTypography = invalid
+    ? typography
+    : {
+        ...typography,
+        fontFamily: values.fontFamily,
+        fontSize: Number(values.fontSize),
+        lineHeightPercent: Number(values.lineHeightPercent),
+      };
+
+  function change(field: TextField, value: string) {
+    const next = { ...draft, [field]: value };
+    if (value === String(typography[field])) delete next[field];
+    setDraft(next);
+  }
+
   function apply() {
     if (invalid) throw { code: "VALIDATION" };
     if (!dirty) return;
-    const next: TerminalTypography = {
-      ...typography,
-      ...(draft.fontFamily !== undefined
-        ? { fontFamily: values.fontFamily }
-        : {}),
-      ...(draft.fontSize !== undefined
-        ? { fontSize: Number(values.fontSize) }
-        : {}),
-      ...(draft.lineHeightPercent !== undefined
-        ? { lineHeightPercent: Number(values.lineHeightPercent) }
-        : {}),
-    };
-    update({ terminal: { ...settings.terminal, typography: next } });
+    update({ terminal: { ...settings.terminal, typography: preview } });
     setDraft({});
   }
 
@@ -115,10 +125,11 @@ export function TerminalTypographySettings() {
 
   return (
     <fieldset
+      ref={group}
       data-surface="panel"
       id="settings-terminalTypography"
       tabIndex={-1}
-      className="min-w-0 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="settings-fieldset"
     >
       <legend className="text-sm font-medium">
         {t("settings.terminalTypography")}
@@ -127,10 +138,19 @@ export function TerminalTypographySettings() {
         {t("settings.terminalTypographyHint")}
       </p>
       <form
+        className="terminal-typography-form mt-2"
         noValidate
+        onKeyDownCapture={guardControlActivation}
         onSubmit={(event) => {
           event.preventDefault();
-          if (!invalid) apply();
+          if (invalid) return;
+          apply();
+          if (
+            event.currentTarget.ownerDocument.activeElement?.matches(
+              "[data-typography-action]",
+            )
+          )
+            group.current?.focus();
         }}
       >
         <div className="settings-list">
@@ -143,7 +163,7 @@ export function TerminalTypographySettings() {
                 key={field.key}
                 label={<label htmlFor={inputId}>{t(field.label)}</label>}
               >
-                <div className="w-full space-y-1 sm:max-w-80">
+                <div className="w-full space-y-1">
                   <Input
                     id={inputId}
                     type={field.type}
@@ -151,28 +171,27 @@ export function TerminalTypographySettings() {
                     max={"max" in field ? field.max : undefined}
                     step={field.type === "number" ? 1 : undefined}
                     value={values[field.key]}
-                    onChange={(event) =>
-                      setDraft({ ...draft, [field.key]: event.target.value })
-                    }
+                    onChange={(event) => change(field.key, event.target.value)}
+                    onKeyDown={(event) => {
+                      if (!isInitialShortcutPress(event.nativeEvent))
+                        preventEditorEnter(event);
+                    }}
                     onBlur={applyOnBlur}
                     aria-invalid={invalidField}
-                    aria-describedby={`${inputId}-hint${invalidField ? ` ${inputId}-error` : ""}`}
+                    aria-describedby={`${inputId}-hint`}
                   />
                   <p
+                    key={invalidField ? "error" : "hint"}
                     id={`${inputId}-hint`}
-                    className="text-xs text-muted-foreground"
+                    role={invalidField ? "alert" : undefined}
+                    className={
+                      invalidField
+                        ? "text-xs text-destructive"
+                        : "text-xs text-muted-foreground"
+                    }
                   >
-                    {t(field.hint)}
+                    {t(invalidField ? field.error : field.hint)}
                   </p>
-                  {invalidField ? (
-                    <p
-                      id={`${inputId}-error`}
-                      role="alert"
-                      className="text-xs text-destructive"
-                    >
-                      {t(field.error)}
-                    </p>
-                  ) : null}
                 </div>
               </SettingRow>
             );
@@ -184,7 +203,7 @@ export function TerminalTypographySettings() {
               </label>
             }
           >
-            <div className="space-y-1">
+            <div className="w-full space-y-1">
               <Switch
                 id={`${id}-ligatures`}
                 checked={typography.ligatures}
@@ -208,13 +227,25 @@ export function TerminalTypographySettings() {
           </SettingRow>
         </div>
         {dirty ? (
-          <div className="mt-3 flex flex-wrap justify-end gap-2">
+          <div
+            className="mt-3 flex flex-wrap justify-end gap-2"
+            onMouseDown={(event) => {
+              // 部分平台点击按钮不会移交焦点，避免失焦先于复原提交。
+              if (event.button === 0 && event.target instanceof Element)
+                event.target
+                  .closest<HTMLButtonElement>("[data-typography-action]")
+                  ?.focus();
+            }}
+          >
             <Button
               type="button"
               variant="outline"
               size="sm"
               data-typography-action
-              onClick={() => setDraft({})}
+              onClick={() => {
+                setDraft({});
+                group.current?.focus();
+              }}
             >
               {t("settings.terminalTypographyRevert")}
             </Button>
@@ -229,6 +260,23 @@ export function TerminalTypographySettings() {
           </div>
         ) : null}
       </form>
+      <p id={`${id}-preview`} className="mt-3 text-xs text-muted-foreground">
+        {t(
+          invalid
+            ? "settings.terminalPreviewApplied"
+            : "settings.terminalPreview",
+        )}
+      </p>
+      <pre
+        role="region"
+        aria-labelledby={`${id}-preview`}
+        tabIndex={0}
+        dir="ltr"
+        className="mt-1 max-h-32 max-w-full select-text overflow-auto p-2"
+        style={terminalTypographyStyle(preview)}
+      >
+        {"TX  AT+INFO\\r\\n\nRX  0O 1Il => OK"}
+      </pre>
     </fieldset>
   );
 }
