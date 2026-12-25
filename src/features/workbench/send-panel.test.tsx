@@ -106,8 +106,10 @@ it("opens at the final bytes and pages without transmitting or changing the draf
   expect(screen.getByLabelText(labels.finalBytes)).toHaveTextContent(
     /^42 0D 0A$/,
   );
+  expect(screen.getByText("[64, 67) / 67")).toBeVisible();
   expect(last).toBeDisabled();
   await user.click(first);
+  expect(screen.getByText("[0, 64) / 67")).toBeVisible();
   expect(first).toBeDisabled();
   expect(screen.getByLabelText(labels.finalBytes).textContent).toBe(
     Array(64).fill("41").join(" "),
@@ -151,6 +153,7 @@ it("previews the checksum of the selected encoded bytes and sends that exact sna
   const end = screen.getByRole("textbox", { name: labels.checksumEnd });
   fireEvent.change(start, { target: { value: "2" } });
   fireEvent.change(end, { target: { value: "4" } });
+  expect(screen.getByText("[2, 4)")).toBeVisible();
   expect(screen.getByLabelText(labels.checksumBytes)).toHaveTextContent("42");
   const body = Uint8Array.of(0x41, 0, 0x42, 0, 0x43, 0, 0x0d, 0, 0x0a, 0);
   expect(observed).toHaveBeenLastCalledWith(Uint8Array.of(...body, 0x42));

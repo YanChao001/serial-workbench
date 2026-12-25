@@ -256,9 +256,11 @@ export const labels: WorkbenchLabels = {
   checksumOffsetSyntax: "Use up to 16 decimal digits per offset.",
   checksumRangeBounds: "Start must be less than end. Maximum end is {end}.",
   checksumRangeHint:
-    "Offsets start at 0. Leave both blank for the entire range. The checksum is appended after the line ending.",
+    "Offsets start at 0. Leave either field blank for its default. The checksum follows the line ending.",
   checksumInvalidRange:
     "Choose a non-empty byte range within the encoded content.",
+  checksumAuto: "Auto",
+  checksumRange: "Checksum range",
   checksumBytes: "Bytes to append",
   invalidSendEscape: "Invalid or incomplete escape in the highlighted range.",
   escapedDraftTooLong: "The expanded HEX draft is too large to save.",

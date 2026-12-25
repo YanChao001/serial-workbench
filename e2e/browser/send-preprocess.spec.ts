@@ -126,6 +126,13 @@ for (const [width, language] of [
     await page.keyboard.press("Escape");
     await expect(trigger).toBeFocused();
 
+    await sender
+      .getByRole("button", { name: text.checksum, exact: true })
+      .click();
+    await expect(checksum).toContainText("[0, 15)");
+    await expect(checksum).toContainText("[0, 18) / 18");
+    await expect(checksum).toContainText("0D 0A D6");
+    await page.keyboard.press("Escape");
     await draft.fill("B你");
     await expect(send).toBeDisabled();
     expect(await sent()).toEqual([]);

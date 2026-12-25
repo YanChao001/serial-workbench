@@ -22,6 +22,10 @@ import { WorkbenchIconButton } from "./workbench-icon-button";
 
 const pageSize = 64;
 
+function byteRange(start: number, end: number) {
+  return `[${start}, ${end})`;
+}
+
 // 仅在弹层挂载时读取最终帧，默认定位到追加行尾和校验所在的末页。
 function FinalBytes({
   preview,
@@ -34,21 +38,21 @@ function FinalBytes({
   const pages = Math.ceil(bytes.length / pageSize);
   const [page, setPage] = useState(pages - 1);
   const start = page * pageSize;
+  const end = Math.min(start + pageSize, bytes.length);
   return (
     <div className="grid min-w-0 gap-1 text-xs">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2">
         <span>{labels.finalBytes}</span>
-        <span className="tabular-nums">
-          {start + 1}–{Math.min(start + pageSize, bytes.length)} /{" "}
-          {bytes.length}
+        <span className="tabular-nums" dir="ltr">
+          {byteRange(start, end)} / {bytes.length}
         </span>
       </div>
       <output
         aria-label={labels.finalBytes}
         dir="ltr"
-        className="select-text font-mono"
+        className="select-text p-2 font-mono"
       >
-        {formatHex(bytes.subarray(start, start + pageSize))}
+        {formatHex(bytes.subarray(start, end))}
       </output>
       {pages > 1 && (
         <div className="flex justify-between">
@@ -123,11 +127,14 @@ export function SendChecksumSettings({
       </PopoverTrigger>
       <PopoverContent
         aria-label={labels.sendChecksum}
-        className="workbench-detail-popover workbench-form-popover"
+        className="workbench-detail-popover workbench-checksum-settings"
         side="top"
         align="start"
       >
-        <fieldset disabled={disabled} className="workbench-form-fields">
+        <fieldset
+          disabled={disabled}
+          className="workbench-form-fields border-0 p-0"
+        >
           <legend className="sr-only">{labels.sendChecksum}</legend>
           <div className="workbench-form-row">
             <span>{labels.checksumAlgorithm}</span>
@@ -170,7 +177,7 @@ export function SendChecksumSettings({
                 <Input
                   inputMode="numeric"
                   value={value.start}
-                  placeholder="0"
+                  placeholder={`${labels.checksumAuto} (0)`}
                   onPaste={(event) =>
                     pasteSeparatedLines(event, (start) =>
                       onChange({ ...value, start }),
@@ -188,6 +195,11 @@ export function SendChecksumSettings({
                 <Input
                   inputMode="numeric"
                   value={value.end}
+                  placeholder={
+                    sourceLength === undefined
+                      ? labels.checksumAuto
+                      : `${labels.checksumAuto} (${sourceLength})`
+                  }
                   onPaste={(event) =>
                     pasteSeparatedLines(event, (end) =>
                       onChange({ ...value, end }),
@@ -226,15 +238,24 @@ export function SendChecksumSettings({
               >
                 {hint}
               </p>
-              {checksumHex && (
-                <div className="workbench-form-row">
-                  <span>{labels.checksumBytes}</span>
-                  <output
-                    className="font-mono"
-                    aria-label={labels.checksumBytes}
-                  >
-                    {checksumHex}
-                  </output>
+              {range && !invalid && checksumHex && (
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs">
+                  <span>
+                    {labels.checksumRange}{" "}
+                    <bdi dir="ltr" className="font-mono">
+                      {byteRange(range.start, range.end)}
+                    </bdi>
+                  </span>
+                  <span className="flex items-baseline gap-2">
+                    {labels.checksumBytes}
+                    <output
+                      className="bg-transparent p-0 font-mono font-semibold"
+                      dir="ltr"
+                      aria-label={labels.checksumBytes}
+                    >
+                      {checksumHex}
+                    </output>
+                  </span>
                 </div>
               )}
             </>

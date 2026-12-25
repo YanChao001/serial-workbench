@@ -252,6 +252,8 @@ export type WorkbenchLabels = {
   | "checksumRangeBounds"
   | "checksumOffsetSyntax"
   | "checksumInvalidRange"
+  | "checksumAuto"
+  | "checksumRange"
   | "checksumBytes"
   | "none"
   | "draftByteCount"

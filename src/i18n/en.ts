@@ -926,9 +926,11 @@ export const en = {
   "workbench.checksumOffsetSyntax":
     "Use up to 16 decimal digits per offset or leave it blank.",
   "workbench.checksumRangeHint":
-    "Offsets start at 0. Leave both blank for the entire range. The checksum is appended after the line ending.",
+    "Offsets start at 0. Leave either field blank for its default. The checksum follows the line ending.",
   "workbench.checksumInvalidRange":
     "Choose a non-empty byte range within the encoded content.",
+  "workbench.checksumAuto": "Auto",
+  "workbench.checksumRange": "Checksum range",
   "workbench.checksumBytes": "Bytes to append",
   "workbench.invalidSendEscape":
     "Invalid or incomplete escape in the highlighted range.",

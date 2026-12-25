@@ -661,6 +661,8 @@ export default function Overview({
       checksumOffsetSyntax: t("workbench.checksumOffsetSyntax"),
       checksumRangeHint: t("workbench.checksumRangeHint"),
       checksumInvalidRange: t("workbench.checksumInvalidRange"),
+      checksumAuto: t("workbench.checksumAuto"),
+      checksumRange: t("workbench.checksumRange"),
       checksumBytes: t("workbench.checksumBytes"),
       none: t("workbench.none"),
       draftByteCount: t("workbench.draftByteCount"),
