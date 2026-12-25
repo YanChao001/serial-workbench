@@ -559,7 +559,7 @@ test("F1 opens keyboard shortcut help from a focused control", async ({
   await search.fill("enter hex");
   await expect(dialog.getByText("Send draft", { exact: true })).toBeVisible();
   await expect(
-    dialog.getByText("Send editor in Text or HEX mode"),
+    dialog.getByText("Send editor in Text, Line or HEX mode"),
   ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();

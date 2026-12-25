@@ -11,6 +11,8 @@ export type Shortcut = {
   allowInTerminal?: boolean;
 };
 
+export const SHORTCUT_HELP_KEY: Shortcut = { key: "F1", allowInEditable: true };
+
 export const CONTEXT_MENU_SHORTCUT: Shortcut = {
   key: "F10",
   shift: true,
@@ -44,6 +46,17 @@ export const SEND_EDITOR_SHORTCUT: Shortcut = {
   primary: true,
   allowInEditable: true,
 };
+
+/** 固定按键在录入和恢复已有绑定时采用同一规则。 */
+export function fixedShortcutOwner(
+  shortcut: Shortcut,
+): AppCommand["labelKey"] | undefined {
+  if (sameShortcut(shortcut, SHORTCUT_HELP_KEY)) return "commands.shortcuts";
+  if (sameShortcut(shortcut, SEND_EDITOR_SHORTCUT))
+    return "commands.shortcutSend";
+  if (sameShortcut(shortcut, CONTEXT_MENU_SHORTCUT))
+    return "commands.shortcutMenu";
+}
 
 export const UNDO_EDIT_SHORTCUT: Shortcut = {
   key: "z",

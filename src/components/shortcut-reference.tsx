@@ -6,6 +6,7 @@ import { shortcutAvailable, type AppCommand } from "@/commands/types";
 import {
   CONTEXT_MENU_SHORTCUT,
   MIXED_COMMENT_SHORTCUT,
+  fixedShortcutOwner,
   isEditingShortcut,
   formatShortcut,
   isInitialShortcutPress,
@@ -57,18 +58,20 @@ export default function ShortcutReference({
       (button.isConnected ? button : search).focus();
   }, [editing, globalSend?.pending]);
   const bindings = available.flatMap((command) =>
-    (command.shortcuts ?? (command.rebindable ? [undefined] : [])).map(
-      (shortcut) => ({
-        id: command.id,
-        label: command.label ?? t(command.labelKey),
-        key: shortcut ? formatShortcut(shortcut) : "",
-        editable: !!command.rebindable && !!changeShortcut,
-      }),
-    ),
+    (
+      command.shortcuts ??
+      (command.rebindable ? [command.inactiveShortcut?.binding] : [])
+    ).map((shortcut) => ({
+      id: command.id,
+      label: command.label ?? t(command.labelKey),
+      key: shortcut ? formatShortcut(shortcut) : "",
+      inactive: command.inactiveShortcut?.owner,
+      editable: !!command.rebindable && !!changeShortcut,
+    })),
   );
   const ownersByKey = new Map<string, Set<string>>();
   for (const binding of bindings) {
-    if (!binding.key) continue;
+    if (!binding.key || binding.inactive) continue;
     const key = binding.key.toLowerCase();
     const owners = ownersByKey.get(key) ?? new Set<string>();
     owners.add(binding.id);
@@ -78,8 +81,9 @@ export default function ShortcutReference({
     ...bindings.map((binding) => ({
       ...binding,
       key: binding.key || t("commands.shortcutUnassigned"),
-      note:
-        (ownersByKey.get(binding.key.toLowerCase())?.size ?? 0) > 1
+      note: binding.inactive
+        ? t("commands.shortcutInactive", { name: t(binding.inactive) })
+        : (ownersByKey.get(binding.key.toLowerCase())?.size ?? 0) > 1
           ? t("commands.shortcutConflict")
           : "",
     })),
@@ -184,7 +188,8 @@ export default function ShortcutReference({
           globalConflict={globalSend?.system ? undefined : globalSend?.binding}
           onCancel={finishEditing}
           onDisable={
-            !defaultShortcut && selected.shortcuts?.length
+            !defaultShortcut &&
+            (selected.shortcuts?.length || selected.inactiveShortcut)
               ? () => {
                   changeShortcut(selected.id);
                   finishEditing();
@@ -284,7 +289,11 @@ export default function ShortcutReference({
                       variant="outline"
                       disabled={globalSend?.pending}
                       aria-label={t("commands.shortcutChange", { name: label })}
-                      aria-describedby={"shortcut-key-" + id}
+                      aria-describedby={
+                        note
+                          ? `shortcut-key-${id} shortcut-note-${id}`
+                          : "shortcut-key-" + id
+                      }
                       aria-expanded={editing === id}
                       aria-controls={
                         editing === id ? "shortcut-editor" : undefined
@@ -305,7 +314,10 @@ export default function ShortcutReference({
                   )}
                 </span>
                 {note && (
-                  <span className="col-span-2 text-xs wrap-anywhere text-muted-foreground">
+                  <span
+                    id={editable ? "shortcut-note-" + id : undefined}
+                    className="col-span-2 text-xs wrap-anywhere text-muted-foreground"
+                  >
                     {note}
                   </span>
                 )}
@@ -355,10 +367,8 @@ function ShortcutEditor({
         )
         .map((command) => command.label ?? t(command.labelKey))
     : [];
-  if (draft && sameShortcut(draft, SEND_EDITOR_SHORTCUT))
-    names.push(t("commands.shortcutSend"));
-  if (draft && sameShortcut(draft, CONTEXT_MENU_SHORTCUT))
-    names.push(t("commands.shortcutMenu"));
+  const fixed = draft && fixedShortcutOwner(draft);
+  if (fixed && !names.includes(t(fixed))) names.push(t(fixed));
   if (
     draft &&
     (!defaultShortcut || defaultShortcut.allowInEditable) &&

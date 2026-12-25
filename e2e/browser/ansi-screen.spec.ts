@@ -117,6 +117,7 @@ test("ANSI keyboard sends focused keys while shortcuts and device queries stay l
     sidebarCollapsed: true,
     language: "en",
     shortcutOverrides: {
+      "open-window": { key: "Enter", primary: true, shift: false, alt: false },
       "command-palette": {
         key: "F3",
         primary: false,
@@ -169,6 +170,11 @@ test("ANSI keyboard sends focused keys while shortcuts and device queries stay l
   await keyboard.click();
   await expect(input).toBeFocused();
   await expect(input).toHaveAttribute("data-readonly-on-focus", "false");
+  await input.press("ControlOrMeta+Enter");
+  await expect(input).toBeFocused();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.otherWindowRequests),
+  ).toEqual([]);
   // 组字期间，未标记的按键既不切换面板，也不写入已开放键盘的终端。
   await input.dispatchEvent("compositionstart", { data: "" });
   await page.keyboard.press("F4");
