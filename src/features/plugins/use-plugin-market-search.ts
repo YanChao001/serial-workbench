@@ -29,8 +29,8 @@ export function usePluginMarketSearch(generation: string) {
 
   async function search(continuation?: NodeMarketSearchResult) {
     const after = continuation?.nextAfter;
-    if (continuation && !after) return;
-    pending.current?.abort();
+    // 改词时 updateText 会放弃旧查询。同一查询在等待时不重复请求。
+    if (pending.current || (continuation && !after)) return;
     const waiting = new AbortController();
     pending.current = waiting;
     setLoading(true);

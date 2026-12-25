@@ -9,9 +9,11 @@ export const en = {
   "nav.plugins": "Plugins",
   "plugins.market.title": "Plugin market",
   "plugins.searchLabel": "Search plugins",
-  "plugins.searchInstalled": "Plugin name",
+  "plugins.searchInstalled": "Plugin name or ID",
   "plugins.market.search": "Search",
   "plugins.market.more": "Load more",
+  "plugins.market.start":
+    "Press Enter to search. Leave the search box empty to browse all plugins.",
   "plugins.market.searching": "Searching the plugin market…",
   "plugins.noMatches": "No matching plugins.",
   "plugins.market.unconfigured":

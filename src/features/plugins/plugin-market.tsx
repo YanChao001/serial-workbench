@@ -6,6 +6,7 @@ import {
 import { notifyMessage } from "@/lib/notifications";
 import {
   useId,
+  useMemo,
   useLayoutEffect,
   useRef,
   useState,
@@ -19,6 +20,7 @@ import type {
   NodePackageSourceKey,
 } from "@serial-workbench/contracts";
 import { HostRequestError } from "@serial-workbench/host-client";
+import { SurfaceState } from "@/components/native-page";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
@@ -33,7 +35,13 @@ import { PluginMaterials } from "./plugin-materials";
 import { useI18n } from "@/providers/i18n";
 import { openExternal } from "@/lib/tauri";
 import { PluginNotice } from "./plugin-error";
-import { PluginCard, PluginGrid } from "./plugin-card";
+import { guardControlActivation } from "@/commands/guard-action-enter";
+import {
+  distinguishPlugins,
+  PluginCard,
+  PluginGrid,
+  PluginId,
+} from "./plugin-card";
 import type { usePluginMarketSearch } from "./use-plugin-market-search";
 import {
   Dialog,
@@ -93,34 +101,41 @@ export function PluginMarket({
         ? "plugins.market.changed"
         : "plugins.market.searchError";
 
+  const entries = useMemo(
+    () => distinguishPlugins(page?.packages ?? [], (item) => item.name),
+    [page],
+  );
   const selected = page?.packages.find((item) => item.id === openId);
   const installedById = new Map(
     installed?.packages.map((item) => [item.id, item]),
   );
   return (
-    <section className="min-w-0 space-y-2.5" aria-labelledby={id}>
+    <section
+      className="min-w-0 space-y-2.5"
+      aria-labelledby={id}
+      onKeyDownCapture={guardControlActivation}
+    >
       <h3 id={id} className="sr-only">
         {t("plugins.market.title")}
       </h3>
       <PluginNotice error={error} message={errorMessage} />
-      {loading ? (
-        <p className="sr-only" role="status">
-          {t("plugins.market.searching")}
-        </p>
-      ) : null}
-      {page?.packages.length === 0 ? (
-        <p className="text-sm text-muted-foreground" role="status">
-          {t("plugins.noMatches")}
-        </p>
-      ) : null}
-      {page?.packages.length ? (
+      {!page && !error && (
+        <SurfaceState>
+          {t(loading ? "plugins.market.searching" : "plugins.market.start")}
+        </SurfaceState>
+      )}
+      {page?.packages.length === 0 && (
+        <SurfaceState>{t("plugins.noMatches")}</SurfaceState>
+      )}
+      {entries.length ? (
         <PluginGrid>
-          {page.packages.map((item, index) => (
+          {entries.map(({ item, label, disambiguator }, index) => (
             <PluginCard
               key={item.id}
               ref={index === nextIndex ? firstNew : undefined}
               id={item.id}
-              name={item.name}
+              name={label}
+              disambiguator={disambiguator}
               meta={item.releases[0]?.version}
               open={() => setOpenId(item.id)}
             />
@@ -147,6 +162,11 @@ export function PluginMarket({
           {t("plugins.market.more")}
         </Button>
       ) : null}
+      {page && loading && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t("plugins.market.searching")}
+        </p>
+      )}
       <Dialog
         open={Boolean(selected)}
         onOpenChange={(open) => {
@@ -154,16 +174,17 @@ export function PluginMarket({
         }}
       >
         {page && selected ? (
-          <DialogContent className="app-scroll-dialog sm:max-w-xl">
-            <DialogHeader>
+          <DialogContent className="app-scroll-dialog max-h-[28rem] sm:max-h-96 sm:max-w-xl">
+            <DialogHeader className="max-h-[32dvh] overflow-y-auto">
               <DialogTitle className="wrap-anywhere pe-8">
                 {selected.name}
               </DialogTitle>
-              <DialogDescription className="wrap-anywhere">
-                {selected.description}
+              <DialogDescription>
+                <PluginId id={selected.id} />
               </DialogDescription>
             </DialogHeader>
             <div className="app-scroll-dialog-body @container/market space-y-3 px-0.5">
+              <p className="text-sm wrap-anywhere">{selected.description}</p>
               <MarketPackageDetails
                 key={page.catalogDigest + ":" + selected.id}
                 item={selected}
