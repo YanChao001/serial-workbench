@@ -2913,12 +2913,14 @@ export function WorkspaceLayout({
   const readDenied = nativeErrorCode(stream?.error) === "PERMISSION_DENIED";
   const sharedAccessLost = !!lanConnection && readDenied;
   const scheduling = isScheduledTool(dialog);
+  const comparisonReadDenied = readDenied && dialog === "liveComparison";
   const dialogReadDenied =
-    sharedAccessLost &&
-    (dialog === "transfer" ||
-      dialog === "sendHistory" ||
-      scheduling ||
-      dialog === "broadcastSend");
+    comparisonReadDenied ||
+    (sharedAccessLost &&
+      (dialog === "transfer" ||
+        dialog === "sendHistory" ||
+        scheduling ||
+        dialog === "broadcastSend"));
   const historyReadDenied = sharedAccessLost && dialog === "sendHistory";
   const accessWarning = useRef<HTMLParagraphElement>(null);
   useLayoutEffect(() => {
@@ -4791,6 +4793,14 @@ export function WorkspaceLayout({
                 data-history-revoked={historyReadDenied || undefined}
                 className="workbench-access-warning mb-2 text-sm"
               >
+                {comparisonReadDenied && session && (
+                  <>
+                    <bdi className="wrap-anywhere">
+                      {sessionDevice?.systemName || session.deviceId}
+                    </bdi>
+                    {" · "}
+                  </>
+                )}
                 <strong>{labels.streamDenied}</strong>{" "}
                 {labels.streamPermissionHelp}
               </p>

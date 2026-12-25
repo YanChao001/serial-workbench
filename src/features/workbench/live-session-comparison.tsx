@@ -1,5 +1,7 @@
 import {
+  useCallback,
   useContext,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -8,6 +10,9 @@ import {
 } from "react";
 import type { StreamItem } from "@serial-workbench/contracts";
 import { formatHex } from "@serial-workbench/host-client";
+import { guardControlActivation } from "@/commands/guard-action-enter";
+import { isInitialShortcutPress } from "@/commands/shortcuts";
+import { dismissWorkbenchPopup } from "./workbench-dialog-exit";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import type { HostState } from "@/providers/host-context";
@@ -50,6 +55,7 @@ export default function LiveSessionComparison({
   attachment?: Pick<ComparisonSource, "hostId" | "instanceEpoch">;
 }) {
   const { t } = useI18n();
+  const keyboardHint = useId();
   const alignmentTrigger = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     const trigger = alignmentTrigger.current;
@@ -108,30 +114,20 @@ export default function LiveSessionComparison({
     value,
     label: t(`liveCompare.mode.${value}`),
   }));
+  const paired = sources.every((pane) => pane.source);
+  const ready = paired && sources.every((pane) => !pane.unavailable);
   return (
-    <div className="workbench-live-compare">
-      <Button
-        size="sm"
-        variant={timeline ? "secondary" : "outline"}
-        className="justify-self-start"
-        aria-pressed={timeline}
-        onClick={() => setTimeline(!timeline)}
-      >
-        {t("liveCompare.timeline")}
-      </Button>
-      {timeline ? (
-        <LocalTimeline
-          remoteMetrics={remoteMetrics}
-          local={attachment ? local : undefined}
-          key={JSON.stringify(lanes.map((lane) => lane.identity))}
-          lanes={lanes}
-        />
-      ) : (
-        <>
-          <div className="workbench-live-compare-actions">
+    <div
+      className="workbench-live-compare"
+      onKeyDownCapture={guardControlActivation}
+    >
+      <div className="workbench-live-compare-actions">
+        {!timeline && (
+          <>
             <OptionsSelect
               label={t("liveCompare.rule")}
               triggerRef={alignmentTrigger}
+              disabled={!ready}
               options={rules}
               value={mode}
               onValueChange={(value) => {
@@ -148,8 +144,9 @@ export default function LiveSessionComparison({
             />
             <Button
               size="sm"
-              variant={linked ? "secondary" : "outline"}
-              aria-pressed={linked}
+              variant={ready && linked ? "secondary" : "outline"}
+              disabled={!ready}
+              aria-pressed={ready && linked}
               onClick={() =>
                 setPolicy((current) => ({
                   ...current,
@@ -160,18 +157,56 @@ export default function LiveSessionComparison({
             >
               {t("liveCompare.link")}
             </Button>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            {t(`liveCompare.rule.${mode}`, {
-              ms: receiveComparisonToleranceMs,
-            })}
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!paired}
+              onClick={() =>
+                setSelection(({ left, right }) => ({
+                  left: right,
+                  right: left,
+                }))
+              }
+            >
+              {t("liveCompare.swap")}
+            </Button>
+          </>
+        )}
+        <Button
+          size="sm"
+          variant={timeline ? "secondary" : "outline"}
+          className="ms-auto"
+          aria-pressed={timeline}
+          onClick={() => setTimeline(!timeline)}
+        >
+          {t("liveCompare.timeline")}
+        </Button>
+      </div>
+      {timeline ? (
+        <LocalTimeline
+          remoteMetrics={remoteMetrics}
+          local={attachment ? local : undefined}
+          key={JSON.stringify(lanes.map((lane) => lane.identity))}
+          lanes={lanes}
+        />
+      ) : (
+        <>
+          <p className="text-xs text-muted-foreground" id={keyboardHint}>
+            {ready
+              ? linked
+                ? t(`liveCompare.rule.${mode}`, {
+                    ms: receiveComparisonToleranceMs,
+                  })
+                : t("liveCompare.independent")
+              : !paired
+                ? t("liveCompare.needSessions")
+                : t("liveCompare.paused")}
+            {sources.some((pane) => !pane.unavailable) && (
+              <> {t("liveCompare.keys")}</>
+            )}
           </p>
-          {sessions.length < 2 && (
-            <p role="status" className="text-sm text-muted-foreground">
-              {t("liveCompare.needSessions")}
-            </p>
-          )}
           <LinkedPanes
+            keyboardHint={keyboardHint}
             policy={policy}
             panes={sources.map((pane) => {
               const side = pane.side;
@@ -228,9 +263,11 @@ type Alignment = {
 };
 
 function LinkedPanes({
+  keyboardHint,
   panes,
   policy,
 }: {
+  keyboardHint: string;
   panes: readonly PaneSource[];
   policy: { mode: ReceiveComparisonMode; linked: boolean; revision: number };
 }) {
@@ -244,8 +281,9 @@ function LinkedPanes({
   const [details, setDetails] = useState<{
     side: Side;
     key: string;
-    offset: number;
+    trigger: HTMLButtonElement;
   }>();
+  const closeDetails = useCallback(() => setDetails(undefined), []);
   const identities = { left: left.identity, right: right.identity };
   const [previousIdentities, setPreviousIdentities] = useState(identities);
   if (
@@ -263,6 +301,7 @@ function LinkedPanes({
   const selected =
     details && rowsBySide[details.side].find((row) => row.key === details.key);
   const inspected = selected?.kind === "rx" ? selected : undefined;
+  if (details && !inspected) setDetails(undefined);
   const current =
     alignment?.revision === policy.revision ? alignment : undefined;
   const active =
@@ -277,7 +316,7 @@ function LinkedPanes({
     );
 
   function align(side: Side, source: ReceiveComparisonRow) {
-    if (!policy.linked) return;
+    if (!policy.linked || left.unavailable || right.unavailable) return;
     const targetSide = side === "left" ? "right" : "left";
     const match = matchLiveReceiveRow(
       source,
@@ -311,7 +350,8 @@ function LinkedPanes({
       <div className="workbench-live-compare-panes">
         {panes.map((pane) => (
           <ComparisonPane
-            key={`${pane.side}:${pane.identity}`}
+            key={pane.source ? pane.identity : pane.side}
+            keyboardHint={keyboardHint}
             pane={pane}
             rows={rowsBySide[pane.side]}
             alignment={
@@ -323,11 +363,11 @@ function LinkedPanes({
                 ? inspected.key
                 : undefined
             }
-            onInspect={(side, row) => {
+            onInspect={(side, row, trigger) => {
               setDetails((current) =>
                 current?.side === side && current.key === row.key
                   ? undefined
-                  : { side, key: row.key, offset: 0 },
+                  : { side, key: row.key, trigger },
               );
               align(side, row);
             }}
@@ -335,58 +375,128 @@ function LinkedPanes({
         ))}
       </div>
       {inspected && details && (
-        <div className="workbench-live-compare-detail">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-medium">
-              {details.side === "left" ? left.label : right.label}
-            </span>
-            <span className="text-xs tabular-nums">
-              {t("liveCompare.detail", {
-                start: String(inspected.start + BigInt(details.offset)),
-                end: String(
-                  inspected.start +
-                    BigInt(
-                      Math.min(
-                        Number(inspected.end - inspected.start),
-                        details.offset + detailBytes,
-                      ),
-                    ),
-                ),
-              })}
-            </span>
+        <ReceiveDetail
+          key={details.side + inspected.key}
+          label={details.side === "left" ? left.label : right.label}
+          row={inspected}
+          trigger={details.trigger}
+          onClose={closeDetails}
+        />
+      )}
+    </>
+  );
+}
+
+function ReceiveDetail({
+  label,
+  row,
+  trigger,
+  onClose,
+}: {
+  label: string;
+  row: Extract<ReceiveComparisonRow, { kind: "rx" }>;
+  trigger: HTMLButtonElement;
+  onClose: () => void;
+}) {
+  const { t } = useI18n();
+  const [offset, setOffset] = useState(0);
+  const panel = useRef<HTMLElement>(null);
+  const title = useId();
+  const length = Number(row.end - row.start);
+  const end = Math.min(length, offset + detailBytes);
+  const paged = length > detailBytes;
+  useLayoutEffect(() => {
+    const element = panel.current;
+    if (!element) return;
+    const log = trigger.closest<HTMLElement>(".workbench-live-compare-log");
+    const root = element.closest(".workbench-live-compare");
+    const side = log?.dataset.compareSide;
+    function dismiss(event: Event) {
+      event.preventDefault();
+      onClose();
+    }
+    element.addEventListener(dismissWorkbenchPopup, dismiss, true);
+    element.focus({ preventScroll: true });
+    element.scrollIntoView({ block: "nearest" });
+    return () => {
+      element.removeEventListener(dismissWorkbenchPopup, dismiss, true);
+      if (!element.contains(document.activeElement)) return;
+      // 撤权时面板和详情可能一起卸载，等同侧的新记录区挂载后再归还焦点。
+      queueMicrotask(() => {
+        if (!root?.isConnected || root.contains(document.activeElement)) return;
+        const target = trigger.isConnected
+          ? trigger
+          : log?.isConnected
+            ? log
+            : (root.querySelector<HTMLElement>(
+                `[data-compare-side="${side}"]`,
+              ) ??
+              root.querySelector<HTMLElement>(
+                ".workbench-live-compare-log,button:enabled",
+              ));
+        target?.focus({ preventScroll: true });
+        target?.scrollIntoView({ block: "nearest" });
+      });
+    };
+  }, [trigger, onClose]);
+  return (
+    <section
+      ref={panel}
+      aria-labelledby={title}
+      tabIndex={-1}
+      className="workbench-live-compare-detail"
+    >
+      <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
+        <span className="font-medium" id={title}>
+          {label} · {t("liveCompare.event", { value: row.event.eventSeq })}
+        </span>
+        <span aria-live="polite">
+          {t("liveCompare.detail", {
+            start: String(row.start + BigInt(offset)),
+            end: String(row.start + BigInt(end)),
+          })}
+        </span>
+        {paged && (
+          <>
             <Button
-              variant="outline"
               size="sm"
-              disabled={details.offset === 0}
-              onClick={() =>
-                setDetails({ ...details, offset: details.offset - detailBytes })
-              }
+              variant="outline"
+              aria-disabled={offset === 0}
+              onClick={() => {
+                if (offset > 0) setOffset(offset - detailBytes);
+              }}
             >
               {t("liveCompare.previous")}
             </Button>
             <Button
-              variant="outline"
               size="sm"
-              disabled={
-                BigInt(details.offset + detailBytes) >=
-                inspected.end - inspected.start
-              }
-              onClick={() =>
-                setDetails({ ...details, offset: details.offset + detailBytes })
-              }
+              variant="outline"
+              aria-disabled={end >= length}
+              onClick={() => {
+                if (end < length) setOffset(end);
+              }}
             >
               {t("liveCompare.next")}
             </Button>
-          </div>
-          <pre data-surface="reading">
-            {formatHex(
-              bytePage(inspected, details.offset, detailBytes) ??
-                new Uint8Array(),
-            )}
-          </pre>
-        </div>
-      )}
-    </>
+          </>
+        )}
+        <Button
+          size="sm"
+          className="ms-auto"
+          variant="outline"
+          onClick={onClose}
+        >
+          {t("liveCompare.close")}
+        </Button>
+      </div>
+      <pre
+        key={offset}
+        data-surface="reading"
+        tabIndex={length > previewBytes ? 0 : undefined}
+      >
+        {formatHex(bytePage(row, offset, detailBytes) ?? new Uint8Array())}
+      </pre>
+    </section>
   );
 }
 
@@ -421,6 +531,7 @@ function bytePage(
 }
 
 function ComparisonPane({
+  keyboardHint,
   pane,
   rows,
   alignment,
@@ -428,15 +539,22 @@ function ComparisonPane({
   inspectedKey,
   onInspect,
 }: {
+  keyboardHint: string;
   pane: PaneSource;
   rows: readonly ReceiveComparisonRow[];
   alignment?: Alignment;
   onAnchor: (side: Side, row: ReceiveComparisonRow) => void;
   inspectedKey?: string;
-  onInspect: (side: Side, row: ReceiveComparisonRow) => void;
+  onInspect: (
+    side: Side,
+    row: ReceiveComparisonRow,
+    trigger: HTMLButtonElement,
+  ) => void;
 }) {
   const { t } = useI18n();
   const viewport = useRef<HTMLDivElement>(null);
+  const previousSide = useRef(pane.side);
+  const pendingFocus = useRef<number | null>(null);
   const suppressedTop = useRef<number | undefined>(undefined);
   const lastAnchor = useRef<string | undefined>(undefined);
   const [view, setView] = useState({ top: 0, height: 280 });
@@ -459,8 +577,20 @@ function ComparisonPane({
   }, []);
 
   useLayoutEffect(() => {
+    if (previousSide.current === pane.side) return;
+    previousSide.current = pane.side;
+    lastAnchor.current = undefined;
+    const element = viewport.current;
+    if (!element) return;
+    // 交换面板会移动 DOM 节点，浏览器可能把位置重置到顶部且不触发滚动事件。
+    element.scrollTop = view.top;
+    suppressedTop.current = element.scrollTop;
+  }, [pane.side, view.top]);
+
+  useLayoutEffect(() => {
     const element = viewport.current;
     if (!element || index < 0) return;
+    lastAnchor.current = undefined;
     const before = element.scrollTop;
     element.scrollTop = index * rowHeight;
     if (before !== element.scrollTop) {
@@ -468,6 +598,15 @@ function ComparisonPane({
       setView({ top: element.scrollTop, height: element.clientHeight });
     }
   }, [index, alignment]);
+
+  useLayoutEffect(() => {
+    const target = pendingFocus.current;
+    if (target === null) return;
+    pendingFocus.current = null;
+    viewport.current
+      ?.querySelector<HTMLElement>(`[data-record-index="${target}"]`)
+      ?.focus({ preventScroll: true });
+  }, [view]);
 
   return (
     <div className="workbench-live-compare-pane">
@@ -480,7 +619,67 @@ function ComparisonPane({
           ref={viewport}
           tabIndex={0}
           role="region"
+          data-compare-side={pane.side}
           aria-label={scrollLabel}
+          aria-describedby={keyboardHint}
+          onKeyDown={(event) => {
+            const key = event.nativeEvent;
+            if (
+              !rows.length ||
+              key.isComposing ||
+              key.keyCode === 229 ||
+              key.altKey ||
+              key.metaKey ||
+              key.ctrlKey ||
+              key.shiftKey
+            )
+              return;
+            const log = event.currentTarget;
+            const target = event.target;
+            if (!(target instanceof HTMLElement)) return;
+            const at =
+              target === log
+                ? Math.floor(log.scrollTop / rowHeight)
+                : Number(target.dataset.recordIndex);
+            if (!Number.isInteger(at)) return;
+            let next;
+            switch (event.key) {
+              case "Enter":
+                if (target !== log || !isInitialShortcutPress(key)) return;
+                next = at;
+                break;
+              case "ArrowDown":
+                next = target === log ? at : at + 1;
+                break;
+              case "ArrowUp":
+                next = at - 1;
+                break;
+              case "Home":
+                next = 0;
+                break;
+              case "End":
+                next = rows.length - 1;
+                break;
+              case "PageUp":
+              case "PageDown":
+                if (target === log) return;
+                next =
+                  at +
+                  (event.key === "PageUp" ? -1 : 1) *
+                    Math.max(1, Math.floor(log.clientHeight / rowHeight));
+                break;
+              default:
+                return;
+            }
+            event.preventDefault();
+            next = Math.max(0, Math.min(rows.length - 1, next));
+            pendingFocus.current = next;
+            const top = next * rowHeight;
+            if (top < log.scrollTop) log.scrollTop = top;
+            else if (top + rowHeight > log.scrollTop + log.clientHeight)
+              log.scrollTop = top + rowHeight - log.clientHeight;
+            setView({ top: log.scrollTop, height: log.clientHeight });
+          }}
           data-surface="reading"
           className="workbench-live-compare-log app-scroll-region"
           onScroll={(event) => {
@@ -529,8 +728,12 @@ function ComparisonPane({
                         variant="ghost"
                         type="button"
                         className="workbench-live-compare-row"
+                        tabIndex={-1}
+                        data-record-index={first + relative}
                         aria-expanded={inspectedKey === row.key}
-                        onClick={() => onInspect(pane.side, row)}
+                        onClick={(event) =>
+                          onInspect(pane.side, row, event.currentTarget)
+                        }
                       >
                         <span className="workbench-live-compare-coordinates">
                           <span>
@@ -563,7 +766,11 @@ function ComparisonPane({
                         </span>
                       </Button>
                     ) : (
-                      <div className="workbench-live-compare-boundary">
+                      <div
+                        tabIndex={-1}
+                        data-record-index={first + relative}
+                        className="workbench-live-compare-boundary"
+                      >
                         {t(
                           row.kind === "gap"
                             ? "liveCompare.gap"

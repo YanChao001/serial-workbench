@@ -3044,11 +3044,15 @@
   min-width: 0;
 }
 .workbench-live-compare-actions {
-  display: grid;
-  grid-template-columns: minmax(0, 18rem) max-content;
-  justify-content: start;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
+}
+.workbench-live-compare-actions [data-slot="select-trigger"] {
+  flex: 1 1 12rem;
+  max-width: 18rem;
+  min-width: 0;
 }
 .workbench-live-compare-actions [data-slot="select-trigger"],
 .workbench-live-compare-actions .ui-button,
@@ -3133,14 +3137,30 @@
   background-color: var(--accent);
   color: var(--accent-foreground);
 }
-.workbench-live-compare-row:focus-visible {
+.workbench-live-compare-row:focus-visible,
+.workbench-live-compare-boundary:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 .workbench-live-compare-boundary {
   color: var(--muted-foreground);
 }
+.workbench-live-compare-detail {
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--muted);
+  scroll-margin-block: 0.25rem;
+}
+.workbench-live-compare-detail:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
 .workbench-live-compare-detail pre {
+  min-width: 0;
+  margin: 0;
+  background: var(--background);
+  font-family: var(--font-mono);
   max-height: 8rem;
   overflow: auto;
   white-space: pre-wrap;
@@ -3149,10 +3169,25 @@
   border-radius: var(--radius-md);
   font-size: var(--text-xs);
 }
-.workbench-live-compare-status {
-  min-height: 1.25rem;
+.workbench-live-compare-status:empty {
+  display: none;
 }
 @container workbench-tool (max-width: 35rem) {
+  .workbench-live-compare-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    justify-items: start;
+  }
+  .workbench-live-compare-actions [data-slot="select-trigger"] {
+    width: 100%;
+    max-width: none;
+  }
+  .workbench-live-compare-actions > :last-child {
+    justify-self: end;
+  }
+  .workbench-live-compare-actions > :only-child {
+    grid-column: 1 / -1;
+  }
   .workbench-live-compare-panes {
     grid-template-columns: minmax(0, 1fr);
   }
