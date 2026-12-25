@@ -254,7 +254,11 @@ Windows 上使用 `main@1dbb7d1b` 的同源 Host 和工作台、固定 Node 26.1
 
 在「设置 → 外观」导出 `workbench-colors.json`。文件只保留模式（跟随系统、浅色或深色）和当前强调色。预设保留名称，自定义色与可用插件主题保存 RGB 色值。插件不可用时导出当前回退的基础色。接收方无需安装插件，也不会获得插件引用、背景图片或其他偏好。
 
-导入后先看预览。自定义色显示浅色与深色按钮的文字对比度，自动调整过的样本另列实际色值。确认应用才替换当前配色并解除插件主题选择，选择预设保留上次自定义色。取消后焦点回到导入按钮。版本 1 使用 `{"format":"serial-workbench.colors","version":1,"theme":"system","accent":"#33AADD"}`，文件上限 4 KiB。未知版本、额外字段、非法模式或颜色均不改动当前偏好。
+在设置搜索或[快捷操作](../../e2e/browser/help-command-targets.spec.ts)输入「导入配色」或「导出配色」，定位「配色方案」。导入后核对文件名、模式和色样。自定义色显示浅色与深色按钮的文字对比度，自动调整过的样本另列实际色值。确认应用才替换当前配色并解除插件主题选择，选择预设保留上次自定义色。
+
+[配色键盘回归](../../e2e/browser/theme-colors.spec.ts)用 360 像素宽的模拟桌面导入长文件名的方案。Tab 从导入移到应用，按钮说明含文件名、模式、颜色和插件替换提示。按住 Enter 不应用，松开再确认只写一次。Tab 到取消或在预览区按 Esc 均不写入，组字时的 Esc 留给输入法。应用和取消后焦点回到导入，长按不会再次选文件。
+
+版本 1 使用 `{"format":"serial-workbench.colors","version":1,"theme":"system","accent":"#33AADD"}`，文件上限 4 KiB。未知版本、额外字段、非法模式或颜色均不改动当前偏好。
 
 运行 `pnpm test:ui e2e/browser/theme-colors.spec.ts e2e/browser/theme-cache.spec.ts e2e/browser/plugin-view.spec.ts --workers=1`。在 390×720 窗口核对拒绝、预览、取消、键盘应用、重载和下载内容。桌面桥接夹具另验插件色值导出、替换前提示和确认后重载。Windows 终端原生专项从外观页保存 `active-colors.json`，核对窗口归属、返回焦点、文件内容及设置修订未变。
 
