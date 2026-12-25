@@ -1942,6 +1942,10 @@ export const zhCN = {
   "workbench.tools.writeWait": "写入等待",
   "workbench.tools.reconnectBackoff": "重连间隔",
   "workbench.tools.removeView": "移除视图",
+  "workbench.tools.removeViewTitle": "移除视图？",
+  "workbench.tools.removeViewDescription":
+    "将从当前工作区移除“{name}”及其显示设置。保存工作区后生效，已打开的连接保持不变。",
+  "workbench.tools.unnamedView": "未命名视图 {index}",
   "workbench.tools.availableSerialPorts": "选择串口",
   "workbench.tools.readWaitHint":
     "每次后端读取最多等 20 毫秒（默认值）。驱动可合批返回。调小后会更频繁地检查取消和关闭请求。",

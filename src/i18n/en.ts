@@ -2115,6 +2115,10 @@ export const en = {
   "workbench.tools.writeWait": "Write wait",
   "workbench.tools.reconnectBackoff": "Reconnect delay",
   "workbench.tools.removeView": "Remove view",
+  "workbench.tools.removeViewTitle": "Remove view?",
+  "workbench.tools.removeViewDescription":
+    "Remove “{name}” and its display settings from this workspace? Save the workspace to keep this change. The connection stays open.",
+  "workbench.tools.unnamedView": "Unnamed view {index}",
   "workbench.tools.availableSerialPorts": "Select serial port",
   "workbench.tools.readWaitHint":
     "Each read waits up to 20 ms by default, also the per-read limit. Drivers can batch data. Shorter waits check for cancellation and closure more often.",

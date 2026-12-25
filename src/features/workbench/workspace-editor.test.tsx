@@ -1118,6 +1118,47 @@ it("retains a conflicting draft until explicit reload and uses the reloaded revi
     ),
   );
 });
+it("dismisses a stale removal when the selected view or its draft changes", async () => {
+  const original = base();
+  const first = original.document.value.views[0]!;
+  const value = {
+    ...original.document.value,
+    views: [first, { ...first, id: "second" }],
+  };
+  const onChange = vi.fn();
+  const content = (selectedViewId: string, draft = value) => (
+    <WorkspaceEditor
+      base={original}
+      selectedViewId={selectedViewId}
+      value={draft}
+      labels={labels}
+      onChange={onChange}
+    />
+  );
+  const editor = render(content(first.id));
+  const open = async () => {
+    fireEvent.keyDown(screen.getByRole("button", { name: "View actions" }), {
+      key: "Enter",
+    });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Remove view" }));
+    return screen.findByRole("dialog", {
+      name: en["workbench.tools.removeViewTitle"],
+    });
+  };
+  expect(await open()).toHaveTextContent(first.name + " (1)");
+  editor.rerender(content("second"));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(await open()).toHaveTextContent(first.name + " (2)");
+  editor.rerender(
+    content("second", {
+      ...value,
+      views: [first, { ...first, id: "second", name: "Updated" }],
+    }),
+  );
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(onChange).not.toHaveBeenCalled();
+});
+
 it("clones complete view configuration into new identities through the controlled draft", async () => {
   const original = base();
   let latest: WorkspaceDocument = original.document.value;
