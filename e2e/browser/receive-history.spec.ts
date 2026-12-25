@@ -5,6 +5,7 @@ import { auditAccessibility } from "./accessibility";
 import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { replaceRawReader, seedWorkbenchFixture } from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
+import { expectCopyAsText, selectedCopy } from "./receive-text-copy";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 
@@ -813,6 +814,73 @@ test("previews local text and resumes matching after a highlight timeout without
       sent: window.workbenchFixture.sentBytes,
     })),
   ).toEqual({ readers: 1, sent: [] });
+});
+
+test("highlighted text keeps exactly the selected characters and final newline", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 720, height: 600 });
+  const { log, openEditor, add, rule, addText } =
+    await highlightWorkbench(page);
+  const text = "INFO ERR 中文 42\n";
+  await addText(text, 0, "1");
+  const payload = log.locator(".workbench-payload").first();
+  await expect(payload).toHaveText(text);
+  async function selectText(reverse: boolean) {
+    await log.focus();
+    await payload.evaluate((el, backwards) => {
+      const selection = document.getSelection()!;
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      if (backwards) {
+        const mark = el.querySelector("[data-stream-highlight]")!.firstChild!;
+        selection.setBaseAndExtent(el, el.childNodes.length, mark, 1);
+      }
+    }, reverse);
+  }
+  await selectText(false);
+  expect(await selectedCopy(payload)).toBe(text);
+  await openEditor();
+  await add.click();
+  await rule(1).getByRole("textbox", { name: "Pattern" }).fill("ERR");
+  await page.keyboard.press("Escape");
+  await expect(payload.locator("[data-stream-highlight]")).toHaveText("ERR");
+  for (const reverse of [false, true]) {
+    await selectText(reverse);
+    const expected = reverse ? text.slice(6) : text;
+    expect(await selectedCopy(payload)).toBe(expected);
+    await page.screenshot({
+      path: info.outputPath(reverse ? "reverse.png" : "whole.png"),
+      animations: "disabled",
+    });
+    await expectCopyAsText(page, expected);
+    await expect(log).toBeFocused();
+  }
+  await addText("NEXT", Buffer.byteLength(text), "300000001");
+  const last = log.locator(".workbench-payload").last();
+  await expect(last).toHaveText("NEXT");
+  await log.focus();
+  const cross = await log.evaluate((el) => {
+    const all = el.querySelectorAll(".workbench-payload");
+    const selection = document.getSelection()!;
+    selection.setBaseAndExtent(
+      all[0]!.querySelector("[data-stream-highlight]")!.firstChild!,
+      1,
+      all[1]!.firstChild!,
+      2,
+    );
+    return selection.toString();
+  });
+  expect(cross).toContain("RR 中文 42");
+  expect(cross.endsWith("NE")).toBe(true);
+  expect(await selectedCopy(payload)).toBe(cross);
+  await expectCopyAsText(page, cross);
+  await expect(log).toBeFocused();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
 });
 
 test("applies ordered text highlights and keeps receiving when a rule is invalid", async ({

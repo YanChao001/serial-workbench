@@ -10,6 +10,7 @@ import { writeFile } from "node:fs/promises";
 import { defaults } from "./json-fixtures";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
+import { expectCopyAsText, selectedCopy } from "./receive-text-copy";
 import {
   binaryBytes,
   burstCount,
@@ -528,17 +529,6 @@ test("backward selection survives staged RX and the closing CRLF", async ({
   await expectRawBytes(page, bytes);
 });
 
-async function expectCopyAsText(page: Page, selected: string) {
-  await page.getByRole("log").press("Shift+F10");
-  await page.getByRole("menuitem", { name: "Copy as" }).press("ArrowRight");
-  await page.getByRole("menuitem", { name: "Text", exact: true }).click();
-  await expect
-    .poll(() =>
-      page.evaluate(() => window.workbenchFixture.copiedLanInfo.at(-1)),
-    )
-    .toBe(selected);
-}
-
 // 跟踪会改变输入事件创建时间，导致浏览器内测得的排队时间偏短。
 const receiveTimingTest = test.extend({ trace: "off", screenshot: "off" });
 
@@ -741,25 +731,15 @@ async function measureBurstInput(
   await expectReceiveFollowing(page);
   if (initialUnits) {
     await page.getByRole("log").focus();
-    await page.locator(payloadSelector).evaluate((element) => {
+    const payload = page.locator(payloadSelector);
+    await payload.evaluate((element) => {
       const range = document.createRange();
       range.selectNodeContents(element);
       const selection = document.getSelection()!;
       selection.removeAllRanges();
       selection.addRange(range);
-      const clipboardData = new DataTransfer();
-      const copy = new ClipboardEvent("copy", {
-        clipboardData,
-        bubbles: true,
-        cancelable: true,
-      });
-      element.dispatchEvent(copy);
-      const copied = copy.defaultPrevented
-        ? clipboardData.getData("text/plain")
-        : selection.toString();
-      if (copied !== element.textContent)
-        throw new Error("Copy lost the final newline");
     });
+    expect(await selectedCopy(payload)).toBe(expected);
     await expectCopyAsText(page, expected);
   } else expect(await selectReceivePayload(page)).toBe(expected);
 
