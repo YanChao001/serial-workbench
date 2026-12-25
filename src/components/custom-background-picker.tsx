@@ -1,4 +1,11 @@
 import { useEffect, useId, useRef, useState } from "react";
+import {
+  guardActionEnter,
+  guardControlActivation,
+} from "@/commands/guard-action-enter";
+import { isInitialShortcutPress } from "@/commands/shortcuts";
+import { validGalleryName } from "@/lib/client-settings";
+import { settingsErrorCode } from "@/lib/settings-sync";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -85,13 +92,18 @@ export function CustomBackgroundPicker() {
   const [entries, setEntries] = useState<GalleryEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<"conflict" | "error" | false>(false);
   const [retry, setRetry] = useState(0);
-  const [renaming, setRenaming] = useState<GalleryEntry | null>(null);
+  const [action, setAction] = useState<{
+    kind: "rename" | "remove";
+    entry: GalleryEntry;
+  }>();
+  const renaming = action?.kind === "rename";
+  const cancelButton = useRef<HTMLButtonElement>(null);
   const [name, setName] = useState("");
   const importButton = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const restoreAfterRemoval = useRef(false);
+  const restoreToGallery = useRef(false);
   const request = useRef<AbortController | null>(null);
   const [pending, setPending] = useState<{ port: MediaPort | undefined }>();
   useEffect(() => () => request.current?.abort(), [media]);
@@ -116,14 +128,16 @@ export function CustomBackgroundPicker() {
   const selected =
     settings.background.kind === "media" ? settings.background : null;
   const busy = pending !== undefined && pending.port === media;
-  useEffect(() => {
-    if (busy || !restoreAfterRemoval.current) return;
-    restoreAfterRemoval.current = false;
-    (importButton.current?.disabled
-      ? heading.current
-      : importButton.current
-    )?.focus();
-  }, [busy, entries]);
+  const validName = validGalleryName(name);
+  function closeAction() {
+    setAction(undefined);
+    setFailed(false);
+  }
+  function openAction(kind: "rename" | "remove", entry: GalleryEntry) {
+    setFailed(false);
+    setName(entry.name);
+    setAction({ kind, entry });
+  }
   const disabled = busy || loading || loadFailed;
   async function perform(
     action: (signal: AbortSignal) => Promise<GalleryEntry[]>,
@@ -140,8 +154,11 @@ export function CustomBackgroundPicker() {
       if (controller.signal.aborted) return;
       setEntries(value);
       complete?.();
-    } catch {
-      if (!controller.signal.aborted) setFailed(true);
+    } catch (error) {
+      if (!controller.signal.aborted)
+        setFailed(
+          settingsErrorCode(error) === "CONFLICT" ? "conflict" : "error",
+        );
     } finally {
       if (!controller.signal.aborted) {
         setPending(undefined);
@@ -180,8 +197,12 @@ export function CustomBackgroundPicker() {
     setRetry((value) => value + 1);
   }
   return (
-    <section aria-label={t("settings.bgCustom")} className="space-y-3">
-      <div className="flex items-center justify-between gap-3">
+    <section
+      aria-label={t("settings.bgCustom")}
+      className="space-y-3"
+      onKeyDownCapture={guardControlActivation}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 ref={heading} tabIndex={-1} className="text-sm font-medium">
           {t("settings.bgCustom")}
         </h3>
@@ -199,7 +220,7 @@ export function CustomBackgroundPicker() {
           {t("settings.mediaUnavailable")}
         </p>
       ) : null}
-      {failed || loadFailed ? (
+      {(!action && failed) || loadFailed ? (
         <div
           role="alert"
           className="flex items-center gap-3 text-sm text-destructive"
@@ -220,7 +241,7 @@ export function CustomBackgroundPicker() {
           {t("common.loading")}
         </p>
       ) : entries.length ? (
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <ul className="wallpaper-grid">
           {entries.map((entry) => (
             <li
               key={JSON.stringify([entry.reference.hostId, entry.reference.id])}
@@ -253,11 +274,14 @@ export function CustomBackgroundPicker() {
                     media={media}
                   />
                 ) : null}
-                <span className="block truncate px-2 py-1 text-sm">
+                <span
+                  title={entry.name}
+                  className="block truncate px-2 py-1 text-sm"
+                >
                   {entry.name}
                 </span>
               </button>
-              <div className="flex flex-wrap gap-1 p-1">
+              <div className="flex flex-wrap items-center justify-between gap-1 p-1">
                 <Button
                   type="button"
                   size="sm"
@@ -266,12 +290,9 @@ export function CustomBackgroundPicker() {
                     name: entry.name,
                   })}
                   disabled={disabled}
-                  onClick={() => {
-                    setName(entry.name);
-                    setRenaming(entry);
-                  }}
+                  onClick={() => openAction("rename", entry)}
                 >
-                  {t("settings.renameWallpaperTitle")}
+                  {t("settings.renameWallpaperAction")}
                 </Button>
                 <Button
                   type="button"
@@ -281,16 +302,9 @@ export function CustomBackgroundPicker() {
                     name: entry.name,
                   })}
                   disabled={disabled}
-                  onClick={() =>
-                    void perform(
-                      (signal) => gallery.remove(entry.reference, signal),
-                      () => {
-                        restoreAfterRemoval.current = true;
-                      },
-                    )
-                  }
+                  onClick={() => openAction("remove", entry)}
                 >
-                  {t("settings.removeWallpaper")}
+                  {t("settings.removeWallpaperAction")}
                 </Button>
               </div>
             </li>
@@ -323,61 +337,141 @@ export function CustomBackgroundPicker() {
           ))}
         </fieldset>
       ) : null}
-      <Dialog
-        open={renaming !== null}
-        onOpenChange={(open) => {
-          if (!open && !busy) setRenaming(null);
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t("settings.renameWallpaperTitle")}</DialogTitle>
-            <DialogDescription>
-              {t("settings.renameWallpaperHint")}
-            </DialogDescription>
-          </DialogHeader>
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (renaming)
-                void perform(
-                  (signal) => gallery.rename(renaming.reference, name, signal),
-                  () => setRenaming(null),
-                );
+      {action && (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open && !busy) closeAction();
+          }}
+        >
+          <DialogContent
+            initialFocusRef={renaming ? undefined : cancelButton}
+            onEscapeKeyDown={(event) => {
+              if (!isInitialShortcutPress(event) || busy)
+                event.preventDefault();
             }}
+            onCloseAutoFocus={(event) => {
+              if (!restoreToGallery.current) return;
+              restoreToGallery.current = false;
+              event.preventDefault();
+              (importButton.current?.disabled
+                ? heading.current
+                : importButton.current
+              )?.focus();
+            }}
+            showCloseButton={!busy}
           >
-            <Label htmlFor={`${id}-name`}>{t("settings.wallpaperName")}</Label>
-            <Input
-              id={`${id}-name`}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              required
-              disabled={busy}
-            />
-            <DialogFooter className="mt-4">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setRenaming(null)}
-                disabled={busy}
-              >
-                {t("common.cancel")}
-              </Button>
-              <Button
-                type="submit"
-                disabled={
+            <DialogHeader>
+              <DialogTitle>
+                {t(
+                  renaming
+                    ? "settings.renameWallpaperTitle"
+                    : "settings.deleteWallpaperTitle",
+                )}
+              </DialogTitle>
+              <DialogDescription className="wrap-anywhere">
+                {renaming
+                  ? t("settings.renameWallpaperHint")
+                  : t("settings.deleteWallpaperDescription", {
+                      name: action.entry.name,
+                    })}
+              </DialogDescription>
+            </DialogHeader>
+            <form
+              className="min-w-0 space-y-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (
                   busy ||
-                  !name.trim() ||
-                  Array.from(name).length > 120 ||
-                  /\p{Cc}/u.test(name)
-                }
-              >
-                {t("common.save")}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+                  failed === "conflict" ||
+                  (renaming && (!validName || name === action.entry.name))
+                )
+                  return;
+                void perform(
+                  (signal) =>
+                    renaming
+                      ? gallery.rename(action.entry, name, signal)
+                      : gallery.remove(action.entry, signal),
+                  () => {
+                    restoreToGallery.current = !renaming;
+                    closeAction();
+                  },
+                );
+              }}
+            >
+              {renaming && (
+                <div className="space-y-1">
+                  <Label htmlFor={`${id}-name`}>
+                    {t("settings.wallpaperName")}
+                  </Label>
+                  <Input
+                    id={`${id}-name`}
+                    value={name}
+                    onKeyDown={guardActionEnter}
+                    onChange={(event) => setName(event.target.value)}
+                    aria-invalid={!validName}
+                    aria-describedby={validName ? undefined : `${id}-invalid`}
+                    required
+                    readOnly={busy}
+                  />
+                  {!validName && (
+                    <p
+                      id={`${id}-invalid`}
+                      className="text-sm text-destructive"
+                      role="alert"
+                    >
+                      {t("settings.wallpaperNameInvalid")}
+                    </p>
+                  )}
+                </div>
+              )}
+              {failed && (
+                <p role="alert" className="text-sm text-destructive">
+                  {t(
+                    failed === "conflict"
+                      ? "settings.wallpaperChanged"
+                      : "settings.libraryError",
+                  )}
+                </p>
+              )}
+              <DialogFooter>
+                <Button
+                  ref={cancelButton}
+                  type="button"
+                  variant="outline"
+                  onClick={closeAction}
+                  disabled={busy}
+                >
+                  {t("common.cancel")}
+                </Button>
+                {failed === "conflict" ? (
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      restoreToGallery.current = true;
+                      closeAction();
+                      reload();
+                    }}
+                  >
+                    {t("settings.reloadGallery")}
+                  </Button>
+                ) : (
+                  <Button
+                    type="submit"
+                    variant={renaming ? "default" : "destructive"}
+                    disabled={
+                      busy ||
+                      (renaming && (!validName || name === action.entry.name))
+                    }
+                  >
+                    {t(renaming ? "common.save" : "settings.removeWallpaper")}
+                  </Button>
+                )}
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+      )}
     </section>
   );
 }

@@ -675,15 +675,22 @@ export const en = {
   "settings.libraryError":
     "Cannot save or load wallpapers; existing images are kept. Retry.",
   "settings.chooseWallpaper": "Use wallpaper: {name}",
-  "settings.deleteWallpaper": "Delete wallpaper: {name}",
+  "settings.deleteWallpaper": "Remove wallpaper: {name}",
   "settings.deleteWallpaperTitle": "Remove wallpaper from library?",
   "settings.deleteWallpaperDescription":
-    "Remove “{name}” and its library copy. If active, the background becomes plain. The original image is kept.",
+    "Remove “{name}” from this local library only. The current background and original file are kept.",
   "settings.removeWallpaper": "Remove wallpaper",
+  "settings.renameWallpaperAction": "Rename",
+  "settings.removeWallpaperAction": "Remove",
   "settings.renameWallpaper": "Rename wallpaper: {name}",
   "settings.renameWallpaperTitle": "Rename wallpaper",
   "settings.renameWallpaperHint":
     "Change only the library name, keeping the original file.",
+  "settings.wallpaperNameInvalid":
+    "Enter 1–120 characters. Names cannot be blank or contain control characters.",
+  "settings.wallpaperChanged":
+    "This wallpaper changed or was removed. Reload the library to continue.",
+  "settings.reloadGallery": "Reload library",
   "settings.wallpaperName": "Wallpaper name",
   "settings.currentWallpaper": "Selected image: {name}",
   "settings.clearWallpaper": "Clear background",

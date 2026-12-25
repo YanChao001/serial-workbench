@@ -226,8 +226,15 @@ describe("authorized media selection", () => {
         }),
       ).toHaveFocus(),
     );
+    const remove = screen.getByRole("button", {
+      name: "settings.deleteWallpaper: Renamed",
+    });
+    remove.focus();
+    fireEvent.click(remove);
+    expect(screen.getByRole("button", { name: "common.cancel" })).toHaveFocus();
+    expect(browserClientStateStore().read().state.gallery).toHaveLength(1);
     fireEvent.click(
-      screen.getByRole("button", { name: "settings.deleteWallpaper: Renamed" }),
+      screen.getByRole("button", { name: "settings.removeWallpaper" }),
     );
     await waitFor(() =>
       expect(
@@ -244,6 +251,39 @@ describe("authorized media selection", () => {
     expect(browserClientStateStore().read().state).toMatchObject({
       gallery: [],
       drafts: { view: "unsent" },
+    });
+    expect(state.update).not.toHaveBeenCalled();
+  });
+  it("protects a rename during composition and reloads an externally changed entry without overwriting it", async () => {
+    const store = browserClientStateStore();
+    const entry = { name: "Before", reference: chosen.reference };
+    store.save({ ...DEFAULT_CLIENT_STATE, gallery: [entry] }, "0");
+    render(<CustomBackgroundPicker />);
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "settings.renameWallpaper: Before",
+      }),
+    );
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: "Draft" } });
+    expect(fireEvent.keyDown(input, { key: "Enter", isComposing: true })).toBe(
+      false,
+    );
+    fireEvent.keyDown(input, { key: "Escape", keyCode: 229 });
+    expect(input).toHaveValue("Draft");
+    const newer = { ...entry, name: "Other" };
+    store.save({ ...DEFAULT_CLIENT_STATE, gallery: [newer] }, "1");
+    fireEvent.click(screen.getByRole("button", { name: "common.save" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "settings.wallpaperChanged",
+    );
+    expect(input).toHaveValue("Draft");
+    expect(store.read().state.gallery).toEqual([newer]);
+    fireEvent.click(
+      screen.getByRole("button", { name: "settings.reloadGallery" }),
+    );
+    await screen.findByRole("button", {
+      name: "settings.renameWallpaper: Other",
     });
     expect(state.update).not.toHaveBeenCalled();
   });

@@ -332,6 +332,11 @@ function parseShortcutOverrides(
     }),
   );
 }
+export function validGalleryName(name: string) {
+  return (
+    !!name.trim() && Array.from(name).length <= 120 && !/\p{Cc}/u.test(name)
+  );
+}
 function parseClientGallery(value: unknown): GalleryEntry[] {
   if (!Array.isArray(value) || value.length > 24) invalidClient();
   const identities = new Set<string>();
@@ -340,9 +345,7 @@ function parseClientGallery(value: unknown): GalleryEntry[] {
       !record(entry) ||
       !exactKeys(entry, ["reference", "name"]) ||
       typeof entry.name !== "string" ||
-      !entry.name.trim() ||
-      Array.from(entry.name).length > 120 ||
-      /\p{Cc}/u.test(entry.name)
+      !validGalleryName(entry.name)
     )
       invalidClient();
     let reference: ReturnType<typeof parseObjectRef>;

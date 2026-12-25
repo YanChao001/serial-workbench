@@ -9,12 +9,16 @@ import {
 import { settingsErrorCode } from "./settings-sync";
 
 export type { GalleryEntry } from "./generated/bindings";
-export function sameGalleryReference(left: ObjectRef, right: ObjectRef) {
+function sameGalleryIdentity(left: ObjectRef, right: ObjectRef) {
   return (
     left.hostId === right.hostId &&
     left.kind === right.kind &&
     left.id === right.id
   );
+}
+
+export function sameGalleryReference(left: ObjectRef, right: ObjectRef) {
+  return sameGalleryIdentity(left, right) && left.revision === right.revision;
 }
 
 /** A gallery operation merges only its metadata into the existing window state. */
@@ -56,6 +60,21 @@ export function createClientGallery(
     }
     throw { code: "CONFLICT" };
   }
+  function editEntry(
+    entry: GalleryEntry,
+    name: string | null,
+    signal?: AbortSignal,
+  ) {
+    return change((gallery) => {
+      const current = gallery.find((item) =>
+        sameGalleryReference(item.reference, entry.reference),
+      );
+      if (!current || current.name !== entry.name) throw { code: "CONFLICT" };
+      return name === null
+        ? gallery.filter((item) => item !== current)
+        : gallery.map((item) => (item === current ? { ...item, name } : item));
+    }, signal);
+  }
   return {
     async read(signal?: AbortSignal) {
       return (await readState(signal)).state.gallery;
@@ -64,10 +83,10 @@ export function createClientGallery(
       return change(
         (gallery) =>
           gallery.some((item) =>
-            sameGalleryReference(item.reference, entry.reference),
+            sameGalleryIdentity(item.reference, entry.reference),
           )
             ? gallery.map((item) =>
-                sameGalleryReference(item.reference, entry.reference)
+                sameGalleryIdentity(item.reference, entry.reference)
                   ? entry
                   : item,
               )
@@ -75,29 +94,11 @@ export function createClientGallery(
         signal,
       );
     },
-    rename(reference: ObjectRef, name: string, signal?: AbortSignal) {
-      return change((gallery) => {
-        if (
-          !gallery.some((item) =>
-            sameGalleryReference(item.reference, reference),
-          )
-        )
-          throw { code: "NOT_FOUND" };
-        return gallery.map((item) =>
-          sameGalleryReference(item.reference, reference)
-            ? { ...item, name }
-            : item,
-        );
-      }, signal);
+    rename(entry: GalleryEntry, name: string, signal?: AbortSignal) {
+      return editEntry(entry, name, signal);
     },
-    remove(reference: ObjectRef, signal?: AbortSignal) {
-      return change(
-        (gallery) =>
-          gallery.filter(
-            (item) => !sameGalleryReference(item.reference, reference),
-          ),
-        signal,
-      );
+    remove(entry: GalleryEntry, signal?: AbortSignal) {
+      return editEntry(entry, null, signal);
     },
   };
 }

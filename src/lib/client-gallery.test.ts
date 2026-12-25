@@ -69,13 +69,44 @@ describe("client gallery metadata CAS", () => {
       name: "Cloud",
     };
     expect(await env.store.upsert(newer)).toEqual([newer]);
-    expect(await env.store.rename(newer.reference, "New name")).toEqual([
+    expect(await env.store.rename(newer, "New name")).toEqual([
       { ...newer, name: "New name" },
     ]);
-    expect(await env.store.remove(newer.reference)).toEqual([]);
+    expect(await env.store.remove({ ...newer, name: "New name" })).toEqual([]);
     expect(env.get().state.preferences).toEqual(
       DEFAULT_CLIENT_STATE.preferences,
     );
+  });
+  it("rejects changes to a renamed or replaced target even after a conflict retry", async () => {
+    const env = setup();
+    await env.store.upsert(entry);
+    env.save.mockImplementationOnce(async () => {
+      const current = env.get();
+      env.set({
+        ...current,
+        revision: "3",
+        state: { ...current.state, gallery: [{ ...entry, name: "Cloud" }] },
+      });
+      throw { code: "CONFLICT" };
+    });
+    await expect(env.store.remove(entry)).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
+    expect(env.get().state.gallery[0]?.name).toBe("Cloud");
+    const newer = {
+      ...entry,
+      reference: { ...entry.reference, revision: "2" },
+    };
+    await env.store.upsert(newer);
+    env.save.mockClear();
+    await expect(env.store.rename(entry, "stale")).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
+    await expect(env.store.remove(entry)).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
+    expect(env.save).not.toHaveBeenCalled();
+    expect(env.get().state.gallery).toEqual([newer]);
   });
   it("does not default-overwrite unreadable or future client state", async () => {
     const env = setup();

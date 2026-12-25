@@ -91,8 +91,13 @@ test("distinct native video references select independently and deleting another
   await expect(firstChoice).toHaveAttribute("aria-pressed", "true");
   await expect(secondChoice).toHaveAttribute("aria-pressed", "false");
   await page
-    .getByRole("button", { name: "Delete wallpaper: second.webm", exact: true })
+    .getByRole("button", { name: "Remove wallpaper: second.webm", exact: true })
     .click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Remove wallpaper", exact: true })
+    .click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(secondChoice).toHaveCount(0);
   await expect.poll(() => playing(page)).toBe(true);
   const retained = await page.evaluate(() =>
