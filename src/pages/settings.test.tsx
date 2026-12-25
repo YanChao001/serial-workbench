@@ -561,7 +561,7 @@ describe("设置页", () => {
   it("把桌面选项放在窗口设置中，浏览器明确限制且别名定位可聚焦", () => {
     render(<SettingsView initial="/settings?section=desktop" />);
     expect(screen.getByRole("region", { name: "窗口与运行" })).toHaveFocus();
-    expect(screen.getByText(/窗口大小与系统集成仅桌面版可改/)).toBeVisible();
+    expect(screen.getByText(/系统集成设置仅在桌面版可用/)).toBeVisible();
     expect(screen.getByRole("switch", { name: "登录时启动" })).toBeDisabled();
     expect(
       screen.getByRole("switch", { name: "关闭后后台运行" }),
@@ -760,12 +760,11 @@ describe("设置页", () => {
     expect(
       screen.queryByRole("button", { name: "应用窗口大小" }),
     ).not.toBeInTheDocument();
+    expect(presets.getAllByRole("button")).toHaveLength(4);
     expect(
-      screen.queryByText("窗口大小仅桌面版可改，浏览器预览不支持。"),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.getByText("窗口大小与系统集成仅桌面版可改，浏览器不支持。"),
-    ).toBeVisible();
+      screen.getByRole("group", { name: "窗口大小" }),
+    ).toHaveAccessibleDescription("窗口尺寸预设仅在桌面版可用。");
+    expect(screen.getByText("系统集成设置仅在桌面版可用。")).toBeVisible();
     expect(
       screen.queryByRole("button", { name: "了解窗口大小" }),
     ).not.toBeInTheDocument();
@@ -1319,7 +1318,7 @@ describe("设置页", () => {
     expect(desktop.setWindowSize).toHaveBeenCalledExactlyOnceWith(960, 640);
     expect(
       presets.getByRole("button", { name: /^舒适 1280 × 800(?: |$)/ }),
-    ).toBeDisabled();
+    ).toHaveAttribute("aria-disabled", "true");
     await act(async () => rejectSize({ code: "WINDOW_ERROR" }));
     for (const button of presets.getAllByRole("button"))
       expect(button).toBeDisabled();

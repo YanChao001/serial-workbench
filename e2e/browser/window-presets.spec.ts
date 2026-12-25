@@ -1,0 +1,251 @@
+/// <reference lib="dom" />
+import { expect, test, type Page } from "@playwright/test";
+import { seedWorkbenchFixture } from "./workbench.fixture";
+import { seedBrowserSettings } from "./browser-settings.fixture";
+import { en } from "../../src/i18n/en";
+import { zhCN } from "../../src/i18n/zh-CN";
+
+async function openSettings(page: Page, language: "zh" | "en" = "en") {
+  await seedWorkbenchFixture(page, {
+    currentPage: "settings",
+    language,
+    motion: "reduced",
+    theme: language === "en" ? "dark" : "light",
+  });
+  await page.goto("./#/settings");
+  await expect(page.locator('[data-window-preset="standard"]')).toBeEnabled();
+}
+const sizes = (page: Page) =>
+  page.evaluate(() => window.workbenchFixture.windowSizeRequests);
+
+test("window presets ignore a held key moved from another control", async ({
+  page,
+}) => {
+  await openSettings(page);
+  await page.evaluate(() => {
+    window.workbenchFixture.writeWindowGeometry = async (g) => g;
+  });
+  const target = page.locator('[data-window-preset="comfortable"]');
+  await page.locator('[data-window-position="remember"]').focus();
+  await page.keyboard.down("Enter");
+  await target.focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  expect(await sizes(page)).toEqual([]);
+  await target.dispatchEvent("keydown", { key: "Enter", isComposing: true });
+  expect(await sizes(page)).toEqual([]);
+  await target.press("Enter");
+  await expect.poll(() => sizes(page)).toEqual([[1280, 800]]);
+  await expect(target).toHaveAttribute("aria-pressed", "true");
+  await expect(target).toBeFocused();
+  // 最大化时重新选择同一预设也可以还原窗口，保留明确的新按键。
+  await target.press("Enter");
+  await expect
+    .poll(() => sizes(page))
+    .toEqual([
+      [1280, 800],
+      [1280, 800],
+    ]);
+});
+
+test("window presets keep focus during writes and use the OS result", async ({
+  page,
+}) => {
+  await openSettings(page);
+  await page.evaluate(() => {
+    const f = window.workbenchFixture;
+    f.writeWindowGeometry = async (g) => {
+      await new Promise<void>((resolve) => {
+        f.releaseWindowGeometry = resolve;
+      });
+      return { ...g, width: 1272, height: 792 };
+    };
+  });
+  const target = page.locator('[data-window-preset="comfortable"]');
+  await target.press("Enter");
+  await expect.poll(() => sizes(page)).toEqual([[1280, 800]]);
+  await expect(target).toBeDisabled();
+  await expect(target).toBeFocused({ timeout: 1800 });
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Space");
+  await page.evaluate(() => window.workbenchFixture.releaseWindowGeometry?.());
+  await expect(page.getByText("Current size 1272 × 792")).toBeVisible();
+  await expect(target).toBeFocused();
+  await expect(
+    page.locator("[data-window-preset][aria-pressed=true]"),
+  ).toHaveCount(0);
+  expect(await sizes(page)).toEqual([[1280, 800]]);
+});
+
+test("window presets recover from failure without retrying a resize", async ({
+  page,
+}) => {
+  await openSettings(page);
+  await page.evaluate(() => {
+    window.workbenchFixture.writeWindowGeometry = async () => {
+      throw { code: "WINDOW_ERROR" };
+    };
+  });
+  const target = page.locator('[data-window-preset="compact"]');
+  await target.press("Enter");
+  const retry = page
+    .locator("#settings-window")
+    .getByRole("button", { name: "Retry", exact: true });
+  await expect(retry).toBeVisible();
+  await expect(retry).toBeFocused({ timeout: 1800 });
+  await page.evaluate(() => {
+    const f = window.workbenchFixture;
+    f.readWindowGeometry = async (g) => {
+      await new Promise<void>((resolve) => {
+        f.releaseWindowGeometry = resolve;
+      });
+      return { ...g, width: 1000, height: 700, maxWidth: 1000, maxHeight: 700 };
+    };
+  });
+  await retry.press("Enter");
+  await expect(retry).toBeDisabled();
+  await page.evaluate(() => window.workbenchFixture.releaseWindowGeometry?.());
+  await expect(page.getByText("Current size 1000 × 700")).toBeVisible();
+  await expect(page.locator("#settings-windowSize")).toBeFocused();
+  await expect(
+    page.locator('[data-window-preset="comfortable"]'),
+  ).toBeDisabled();
+  expect(await sizes(page)).toEqual([[960, 640]]);
+});
+
+test("window presets keep a keyboard destination when a screen change removes a choice", async ({
+  page,
+}) => {
+  await openSettings(page);
+  const large = page.locator('[data-window-preset="comfortable"]');
+  await large.focus();
+  await page.evaluate(() => {
+    window.workbenchFixture.readWindowGeometry = async (g) => ({
+      ...g,
+      width: 1000,
+      height: 700,
+      maxWidth: 1000,
+      maxHeight: 700,
+    });
+    window.dispatchEvent(new Event("focus"));
+  });
+  await expect(page.getByText("Current size 1000 × 700")).toBeVisible();
+  await expect(large).toBeDisabled();
+  await expect(page.locator("#settings-windowSize")).toBeFocused({
+    timeout: 1800,
+  });
+  await page.keyboard.press("Tab");
+  await expect(page.locator('[data-window-preset="compact"]')).toBeFocused();
+  expect(await sizes(page)).toEqual([]);
+});
+
+test("window presets leave a new target alone after a late failure", async ({
+  page,
+}) => {
+  await openSettings(page);
+  await page.evaluate(() => {
+    const f = window.workbenchFixture;
+    f.writeWindowGeometry = async () => {
+      await new Promise<void>((resolve) => {
+        f.releaseWindowGeometry = resolve;
+      });
+      throw { code: "WINDOW_ERROR" };
+    };
+  });
+  const button = page.locator('[data-window-preset="comfortable"]');
+  await button.press("Enter");
+  await expect.poll(() => sizes(page)).toEqual([[1280, 800]]);
+  const search = page.getByRole("searchbox", { name: "Search settings" });
+  await search.focus();
+  await page.evaluate(() => window.workbenchFixture.releaseWindowGeometry?.());
+  await expect(
+    page.locator("#settings-window").getByRole("button", { name: "Retry" }),
+  ).toBeVisible();
+  await expect(search).toBeFocused();
+  expect(await sizes(page)).toEqual([[1280, 800]]);
+});
+
+test("window presets distinguish startup position from resizing", async ({
+  page,
+}) => {
+  await openSettings(page);
+  const from = page.locator('[data-window-position="remember"]');
+  const center = page.locator('[data-window-position="center"]');
+  const writes = () =>
+    page.evaluate(() =>
+      window.workbenchFixture.clientStateWrites.map(
+        (s) => s.preferences.windowPosition,
+      ),
+    );
+  await from.focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.press("ArrowRight");
+  await expect(center).toBeFocused();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(center).not.toBeChecked({ timeout: 1800 });
+  expect(await writes()).toEqual([]);
+  await center.press("Enter");
+  await expect.poll(writes).toEqual(["center"]);
+  await expect(center).toBeFocused();
+  expect(await sizes(page)).toEqual([]);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.settingsWrites),
+  ).toEqual([]);
+  await page.reload();
+  await expect(center).toBeChecked();
+});
+
+for (const language of ["en", "zh"] as const) {
+  test(`window presets show timing and search targets in ${language}`, async ({
+    page,
+  }, info) => {
+    const t = language === "en" ? en : zhCN;
+    await page.setViewportSize({ width: 880, height: 580 });
+    await openSettings(page, language);
+    const presets = page.getByRole("group", {
+      name: t["settings.windowSize"],
+      exact: true,
+    });
+    await presets.evaluate((el) =>
+      el.parentElement?.scrollIntoView({ block: "start" }),
+    );
+    await page.screenshot({
+      path: info.outputPath("preset-" + language + ".png"),
+    });
+    const input = page.getByRole("searchbox", { name: t["settings.search"] });
+    await input.fill(t["settings.windowSize"]);
+    await expect(
+      page.getByRole("dialog", { name: t["settings.search"] }),
+    ).toBeVisible();
+    await input.press("Enter");
+    await expect(page.locator("#settings-windowSize")).toBeFocused({
+      timeout: 1800,
+    });
+    await expect(presets).toHaveAccessibleDescription(
+      t["settings.windowSizeHint"],
+    );
+    await expect(
+      page.locator("#settings-windowPosition").getByRole("radiogroup"),
+    ).toHaveAccessibleDescription(t["settings.windowPositionHint"]);
+    expect(await sizes(page)).toEqual([]);
+  });
+}
+test("window presets in a compact browser show the desktop limitation next to the choices", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 390, height: 610 });
+  await seedBrowserSettings(page, { language: "en", fontSize: "lg" });
+  await page.goto("./#/settings");
+  const presets = page.getByRole("group", { name: "Window size", exact: true });
+  await presets.evaluate((el) =>
+    el.parentElement?.scrollIntoView({ block: "start" }),
+  );
+  await page.screenshot({ path: info.outputPath("preset-browser.png") });
+  await expect(presets).toHaveAccessibleDescription(
+    en["settings.windowBrowserHint"],
+    { timeout: 1800 },
+  );
+  await expect(presets.locator("button:enabled")).toHaveCount(0);
+  await expect(page.locator('[data-window-position="center"]')).toBeEnabled();
+});

@@ -1,4 +1,11 @@
-import { useContext, useCallback, useEffect, useRef, useState } from "react";
+import {
+  useLayoutEffect,
+  useContext,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { RotateCcwIcon, ChevronDownIcon } from "lucide-react";
 import { guardControlActivation } from "@/commands/guard-action-enter";
 import { notifyMessage } from "@/lib/notifications";
@@ -38,12 +45,7 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { WindowPresets } from "@/components/window-presets";
 import { useLatestTranslator } from "@/hooks/use-latest-translator";
 import { useI18n } from "@/providers/i18n";
 import { useCompactTitleBar } from "@/components/use-title-layout";
@@ -159,6 +161,33 @@ export default function Settings() {
   const mounted = useRef(false);
   const running = useRef<"writing" | "refreshDue" | null>(null);
   const geometryGeneration = useRef(0);
+  const sizeSection = useRef<HTMLDivElement>(null);
+  const sizeRetry = useRef<HTMLButtonElement>(null);
+  const sizeFocus = useRef<Element | null>(null);
+  const showGeometry = useCallback(
+    (geometry: WindowGeometry | null, error: unknown = null) => {
+      const active = document.activeElement;
+      sizeFocus.current = sizeSection.current?.contains(active) ? active : null;
+      setGeometry(geometry);
+      setWindowError(error);
+      setRechecking(false);
+    },
+    [],
+  );
+  // 跨屏后档位可能消失或换成禁用说明。仅接续本组失去的焦点。
+  useLayoutEffect(() => {
+    const previous = sizeFocus.current;
+    sizeFocus.current = null;
+    if (
+      !previous ||
+      (document.activeElement !== previous &&
+        document.activeElement !== document.body)
+    )
+      return;
+    if (windowError) sizeRetry.current?.focus();
+    else if (!previous.isConnected)
+      sizeSection.current?.focus({ preventScroll: true });
+  }, [windowGeometry, windowError, rechecking]);
   const invalidateGeometry = useCallback(() => {
     geometryGeneration.current++;
   }, []);
@@ -170,20 +199,16 @@ export default function Settings() {
       return;
     }
     const generation = ++geometryGeneration.current;
+    setRechecking(true);
     try {
       const geometry = await getWindowGeometry();
       if (!mounted.current || geometryGeneration.current !== generation) return;
-      setGeometry(geometry);
-      setRechecking(false);
-      setWindowError(null);
+      showGeometry(geometry);
     } catch (error) {
-      if (mounted.current && geometryGeneration.current === generation) {
-        setGeometry(null);
-        setRechecking(false);
-        setWindowError(error);
-      }
+      if (mounted.current && geometryGeneration.current === generation)
+        showGeometry(null, error);
     }
-  }, []);
+  }, [showGeometry]);
 
   useEffect(() => {
     mounted.current = true;
@@ -244,9 +269,7 @@ export default function Settings() {
   function acceptGeometry(geometry: WindowGeometry, generation: number) {
     if (!mounted.current || geometryGeneration.current !== generation) return;
     geometryGeneration.current++;
-    setRechecking(false);
-    setGeometry(geometry);
-    setWindowError(null);
+    showGeometry(geometry);
   }
 
   async function applyWindowSize(width: number, height: number) {
@@ -270,9 +293,8 @@ export default function Settings() {
       const geometry = await setWindowSize(width, height);
       acceptGeometry(geometry, generation);
     } catch (error) {
-      if (mounted.current) {
-        setGeometry(null);
-        setWindowError(error);
+      if (mounted.current && geometryGeneration.current === generation) {
+        showGeometry(null, error);
         notifyMessage("error", nativeErrorText(error, translateLatest));
       }
     } finally {
@@ -300,51 +322,6 @@ export default function Settings() {
       finishWindowChange();
     }
   }
-
-  const standardWidth = windowGeometry
-    ? Math.max(
-        windowGeometry.minWidth,
-        Math.min(windowGeometry.maxWidth, windowGeometry.defaultWidth),
-      )
-    : null;
-  const standardHeight = windowGeometry
-    ? Math.max(
-        windowGeometry.minHeight,
-        Math.min(windowGeometry.maxHeight, windowGeometry.defaultHeight),
-      )
-    : null;
-  const fittedDefault =
-    windowGeometry !== null &&
-    (standardWidth !== windowGeometry.defaultWidth ||
-      standardHeight !== windowGeometry.defaultHeight);
-  const windowPresets = [
-    { id: "compact", label: "settings.windowCompact", width: 960, height: 640 },
-    {
-      id: "standard",
-      label: "settings.windowStandard",
-      width: standardWidth,
-      height: standardHeight,
-    },
-    {
-      id: "comfortable",
-      label: "settings.windowComfortable",
-      width: 1280,
-      height: 800,
-    },
-    {
-      id: "spacious",
-      label: "settings.windowSpacious",
-      width: 1440,
-      height: 900,
-    },
-  ] as const;
-  // 品牌默认尺寸与固定预设相同时，只保留标准选项。
-  const visiblePresets = windowPresets.filter(
-    (preset) =>
-      preset.id === "standard" ||
-      preset.width !== standardWidth ||
-      preset.height !== standardHeight,
-  );
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -616,6 +593,7 @@ export default function Settings() {
       <fieldset
         data-surface="panel"
         id="settings-window"
+        onKeyDownCapture={guardControlActivation}
         tabIndex={-1}
         className="settings-fieldset"
       >
@@ -624,137 +602,76 @@ export default function Settings() {
         </legend>
         <div className="settings-list">
           <DesktopSettings />
-          <div className="space-y-3">
-            <div
-              role="group"
-              aria-label={t("settings.windowSize")}
-              aria-busy={rechecking || pending}
-              className="window-preset-grid"
-            >
-              {visiblePresets.map((preset) => {
-                const unavailable =
-                  windowGeometry !== null &&
-                  preset.width !== null &&
-                  preset.height !== null &&
-                  (preset.width < windowGeometry.minWidth ||
-                    preset.width > windowGeometry.maxWidth ||
-                    preset.height < windowGeometry.minHeight ||
-                    preset.height > windowGeometry.maxHeight);
-                const active =
-                  windowGeometry !== null &&
-                  preset.width === windowGeometry.width &&
-                  preset.height === windowGeometry.height;
-                const reasonId = `window-${preset.id}-unavailable`;
-                const control = (
-                  <button
-                    key={preset.id}
-                    data-surface="control"
-                    data-window-preset={preset.id}
-                    type="button"
-                    aria-pressed={active}
-                    aria-disabled={rechecking || undefined}
-                    aria-describedby={unavailable ? reasonId : undefined}
-                    disabled={
-                      !native ||
-                      pending ||
-                      watchFailed ||
-                      !windowGeometry ||
-                      unavailable
-                    }
-                    onClick={() => {
-                      if (preset.width !== null && preset.height !== null)
-                        void applyWindowSize(preset.width, preset.height);
-                    }}
-                    className={cn(
-                      "flex min-w-0 flex-col items-start gap-1 rounded-lg border px-3 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-wait aria-disabled:opacity-50",
-                      active
-                        ? "border-primary bg-(--surface-state-selected)"
-                        : "hover:bg-(--surface-state-hover)",
-                      unavailable && "pointer-events-none h-full w-full",
-                    )}
-                  >
-                    <span className="text-sm">{t(preset.label)}</span>{" "}
-                    <span className="text-xs text-muted-foreground">
-                      {preset.width !== null && preset.height !== null
-                        ? `${preset.width} × ${preset.height}`
-                        : t("settings.windowDefaultSize")}
-                    </span>{" "}
-                    {preset.id === "standard" && fittedDefault ? (
-                      <span className="sr-only">
-                        {t("settings.windowSizeFitted")}
-                      </span>
-                    ) : null}
-                    {unavailable ? (
-                      <span id={reasonId} className="sr-only">
-                        {t("settings.windowPresetUnavailable")}
-                      </span>
-                    ) : null}
-                  </button>
-                );
-                return unavailable ? (
-                  <TooltipProvider key={preset.id}>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <span
-                          role="group"
-                          aria-label={t(preset.label)}
-                          aria-describedby={reasonId}
-                          tabIndex={0}
-                          className="block min-w-0 cursor-not-allowed rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        >
-                          {control}
-                        </span>
-                      </TooltipTrigger>
-                      <TooltipContent side="bottom">
-                        {t("settings.windowPresetUnavailable")}
-                      </TooltipContent>
-                    </Tooltip>
-                  </TooltipProvider>
-                ) : (
-                  control
-                );
-              })}
+          <div
+            id="settings-windowSize"
+            ref={sizeSection}
+            tabIndex={-1}
+            className="space-y-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <SettingLabel
+                icon={SETTINGS_ICONS.window}
+                label={t("settings.windowSize")}
+              />
+              {native && !watchFailed && !windowError ? (
+                <span
+                  className="text-xs tabular-nums text-muted-foreground"
+                  aria-live="polite"
+                >
+                  {pending
+                    ? t("settings.windowApplying")
+                    : rechecking
+                      ? t("settings.windowChecking")
+                      : windowGeometry
+                        ? t("settings.windowCurrentSize", {
+                            width: windowGeometry.width,
+                            height: windowGeometry.height,
+                          })
+                        : t("common.loading")}
+                </span>
+              ) : null}
             </div>
-            {native ? (
+            <p id="window-size-hint" className="text-xs text-muted-foreground">
+              {t(
+                native
+                  ? "settings.windowSizeHint"
+                  : "settings.windowBrowserHint",
+              )}
+            </p>
+            <WindowPresets
+              geometry={windowGeometry}
+              disabled={!native || watchFailed}
+              busy={rechecking || pending}
+              onApply={applyWindowSize}
+            />
+            {native && (watchFailed || windowError) ? (
               <div className="flex min-h-8 min-w-0 items-center justify-between gap-2 text-xs">
-                {watchFailed || windowError ? (
-                  <>
-                    <span
-                      role="alert"
-                      className="min-w-0 break-words text-destructive"
-                    >
-                      {watchFailed
-                        ? t("settings.windowWatchFailed")
-                        : nativeErrorText(windowError, t)}
-                    </span>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={pending}
-                      onClick={() => {
-                        if (!watchFailed) return void refreshWindow();
-                        setGeometry(null);
-                        setWindowError(null);
-                        setWatchFailed(false);
-                        setWatchAttempt((attempt) => attempt + 1);
-                      }}
-                    >
-                      {t("common.retry")}
-                    </Button>
-                  </>
-                ) : (
-                  <span
-                    className="truncate text-muted-foreground"
-                    aria-live="polite"
-                  >
-                    {windowGeometry
-                      ? t("settings.windowCurrentSize", {
-                          width: windowGeometry.width,
-                          height: windowGeometry.height,
-                        })
-                      : t("common.loading")}
-                  </span>
-                )}
+                <span
+                  role="alert"
+                  className="min-w-0 break-words text-destructive"
+                >
+                  {watchFailed
+                    ? t("settings.windowWatchFailed")
+                    : nativeErrorText(windowError, t)}
+                </span>
+                <Button
+                  ref={sizeRetry}
+                  variant="outline"
+                  size="sm"
+                  aria-disabled={pending || rechecking}
+                  onClick={() => {
+                    if (pending || rechecking) return;
+                    if (!watchFailed) return void refreshWindow();
+                    if (document.activeElement === sizeRetry.current)
+                      sizeSection.current?.focus({ preventScroll: true });
+                    setGeometry(null);
+                    setWindowError(null);
+                    setWatchFailed(false);
+                    setWatchAttempt((attempt) => attempt + 1);
+                  }}
+                >
+                  {t("common.retry")}
+                </Button>
               </div>
             ) : null}
           </div>
@@ -763,23 +680,35 @@ export default function Settings() {
             icon={SETTINGS_ICONS.windowPosition}
             label={t("settings.windowPosition")}
           >
-            <ToggleGroup
-              type="single"
-              aria-label={t("settings.windowPosition")}
-              disabled={pending}
-              value={settings.windowPosition}
-              onValueChange={(value) => {
-                if (value === "remember" || value === "center")
-                  update({ windowPosition: value });
-              }}
-            >
-              <ToggleGroupItem value="remember" data-window-position="remember">
-                {t("settings.windowPositionRemember")}
-              </ToggleGroupItem>
-              <ToggleGroupItem value="center" data-window-position="center">
-                {t("settings.windowPositionCenter")}
-              </ToggleGroupItem>
-            </ToggleGroup>
+            <div className="window-position-options flex min-w-0 flex-col items-start gap-1">
+              <ToggleGroup
+                type="single"
+                aria-describedby="window-position-hint"
+                aria-label={t("settings.windowPosition")}
+                disabled={pending}
+                value={settings.windowPosition}
+                onValueChange={(value) => {
+                  if (value === "remember" || value === "center")
+                    update({ windowPosition: value });
+                }}
+              >
+                <ToggleGroupItem
+                  value="remember"
+                  data-window-position="remember"
+                >
+                  {t("settings.windowPositionRemember")}
+                </ToggleGroupItem>
+                <ToggleGroupItem value="center" data-window-position="center">
+                  {t("settings.windowPositionCenter")}
+                </ToggleGroupItem>
+              </ToggleGroup>
+              <p
+                id="window-position-hint"
+                className="max-w-80 text-xs text-muted-foreground"
+              >
+                {t("settings.windowPositionHint")}
+              </p>
+            </div>
           </SettingRow>
         </div>
       </fieldset>
