@@ -463,7 +463,7 @@ export const labels: WorkbenchLabels = {
   ansiLinks: "Terminal links",
   ansiShell: "POSIX shell settings",
   ansiShellHint:
-    "Use only at an empty POSIX shell prompt. Insert sends the command without Enter. Blank dimensions follow the screen.",
+    "Use an empty POSIX shell prompt. Color presets reset TERM. Blank sizes follow the screen. Insert sends without Enter.",
   ansiShellColor: "Color capability",
   ansiShellMono: "Monochrome",
   ansiShellBasic: "Basic ANSI colors",
@@ -473,7 +473,13 @@ export const labels: WorkbenchLabels = {
   ansiShellColumns: "Columns",
   ansiShellInsert: "Insert shell settings",
   ansiShellPreview: "Preview",
+  ansiShellAuto: "Auto",
   ansiShellQueued: "Command queued for the terminal.",
+  ansiShellTermError:
+    "Start TERM with a letter or digit. Use up to 64 ASCII letters, digits or . _ + -.",
+  ansiShellSizeError:
+    "Enter 1–65535 using decimal digits only, or leave blank to follow the screen.",
+  ansiShellRetry: "Command not queued. Check the preview and try again.",
   ansiScrollback: "ANSI history",
   ansiScrollbackLimit: "Scrollback limit",
   ansiScrollbackRange: "Showing lines {first}–{last} of {count}",

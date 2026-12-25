@@ -94,7 +94,9 @@ Linux 同一用例通过 [PTY 夹具](../../scripts/fixtures/ansi-size-peer.py)�
 
 仅在当前会话的空 POSIX shell 提示符处使用。开启键盘发送，选择真彩色，设置 `screen-256color`、37 行、112 列。预览应为 `export TERM=screen-256color COLORTERM=truecolor LINES=37 COLUMNS=112`。无效名称或越界尺寸禁用插入。在输入框按 Enter 不发送。点击或按住 Enter 插入，只发送预览内容。焦点回到终端后松开再按 Enter 才追加 CR。
 
-[浏览器用例](../../e2e/browser/ansi-interactions.spec.ts)核对发送字节、留空跟随屏幕及冻结后关闭入口。另在 Git Bash 的 POSIX 模式执行上述命令，由子进程读取四个变量，再切换到单色、24 行、80 列，确认依次得到 `vt100`、空值、`24`、`80`。普通 UART 不自动协商这些变量，入队提示不代表对端执行成功。
+[浏览器用例](../../e2e/browser/ansi-interactions.spec.ts)核对发送字节、留空跟随屏幕及冻结后关闭入口。`ANSI shell validates` 覆盖中英和窄窗。粘贴 64 个 `x` 再接分号、跨行名称、`12a4`、`1e2`、单独的减号及跨行数字，均须标出无效字段、撤掉预览并禁用插入。修正后用鼠标和方向键各加一行，Esc 回到入口，重开保留本次编辑。核对预览完整、目标可读，会话换代关闭入口，全程零写入。[组件测试](../../src/features/workbench/ansi-shell-controls.test.tsx)另查组字、步进边界与入队失败后的重试。
+
+另在 Git Bash 的 POSIX 模式执行上述命令，由子进程读取四个变量，再切换到单色、24 行、80 列，确认依次得到 `vt100`、空值、`24`、`80`。普通 UART 不自动协商这些变量，入队提示不代表对端执行成功。
 
 ## 接收换行与发送行尾（TERM-08）
 

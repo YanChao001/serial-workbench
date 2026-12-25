@@ -1213,6 +1213,120 @@ test("ANSI paste requires a fresh confirmation after a peer mode change", async 
   ]);
 });
 
+for (const language of ["en", "zh"] as const) {
+  test(
+    "ANSI shell validates pasted settings without rewriting the command (" +
+      language +
+      ")",
+    async ({ page, context }, info) => {
+      const zh = language === "zh";
+      await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+      await page.setViewportSize(
+        zh ? { width: 440, height: 650 } : { width: 1140, height: 760 },
+      );
+      await seedWorkbenchFixture(page, {
+        sidebarCollapsed: true,
+        language,
+        theme: zh ? "light" : "dark",
+        watchSessionChanges: true,
+      });
+      await page.goto("./#/");
+      const ansi = await showAnsi(page, zh);
+      await ansi.viewer
+        .getByRole("switch", {
+          name: zh ? "发送键盘输入" : "Send keyboard input",
+        })
+        .click();
+      await page.screenshot({
+        path: info.outputPath("toolbar-" + language + ".png"),
+      });
+      const shell = ansi.viewer.locator(".workbench-ansi-shell");
+      const summary = shell.locator("summary");
+      await summary.click();
+      const term = shell.getByRole("textbox", { name: "TERM" });
+      const rows = shell.getByLabel(zh ? "行数" : "Rows", { exact: true });
+      const insert = shell.getByRole("button", {
+        name: zh ? "插入 shell 设置命令" : "Insert shell settings",
+      });
+      const prefix = "x".repeat(64);
+      async function checkInvalid(field: typeof rows, text: string) {
+        await field.focus();
+        await field.selectText();
+        await page.evaluate(
+          (value) => navigator.clipboard.writeText(value),
+          text,
+        );
+        await field.press("ControlOrMeta+v");
+        await expect(field).toHaveValue(text.replace("\n", " "));
+        await expect(field).toHaveAttribute("aria-invalid", "true");
+        await expect(insert).toBeDisabled();
+        await expect(shell.locator("code")).toHaveText("—");
+      }
+      await checkInvalid(term, prefix + ";");
+      await checkInvalid(term, "xterm\n256");
+      await term.fill(prefix);
+      await checkInvalid(rows, "1e2");
+      await checkInvalid(rows, "12a4");
+      await checkInvalid(rows, "3\n7");
+      await checkInvalid(rows, "-");
+      await expect(rows).toHaveAccessibleDescription(/65535/);
+      await insert.scrollIntoViewIfNeeded();
+      await page.screenshot({
+        path: info.outputPath("shell-invalid-" + language + ".png"),
+      });
+      await rows.fill("35");
+      await shell
+        .getByRole("button", { name: zh ? "行数 +1" : "Rows +1" })
+        .click();
+      await expect(rows).toHaveValue("36");
+      await rows.press("ArrowUp");
+      await expect(rows).toHaveValue("37");
+      await rows.press("Escape");
+      await expect(summary).toBeFocused();
+      await expect(term).toBeHidden();
+      await summary.press("Enter");
+      await expect(term).toHaveValue(prefix);
+      await expect(rows).toHaveValue("37");
+      await expect(insert).toBeEnabled();
+      await expect(insert).toHaveAccessibleDescription(
+        /Virtual serial.*export TERM=.*LINES=37/,
+      );
+      await expect(shell.locator("code")).toContainText("TERM=" + prefix);
+      expect(
+        await shell.evaluate(
+          (element) => element.scrollWidth - element.clientWidth,
+        ),
+      ).toBeLessThanOrEqual(1);
+      expect(
+        await shell
+          .getByRole("status")
+          .evaluate((element) => element.scrollWidth - element.clientWidth),
+      ).toBeLessThanOrEqual(1);
+      await insert.scrollIntoViewIfNeeded();
+      await page.screenshot({
+        path: info.outputPath("shell-ready-" + language + ".png"),
+      });
+      const fields = await shell
+        .locator('input,[data-slot="select-trigger"]')
+        .evaluateAll((elements) =>
+          elements.map((element) => {
+            const rect = element.getBoundingClientRect();
+            return [rect.y, rect.height];
+          }),
+        );
+      expect(fields).toHaveLength(4);
+      expect(fields[0]).toEqual(fields[1]);
+      expect(fields[2]).toEqual(fields[3]);
+      await auditAccessibility(page, info, "shell-" + language);
+      await publishSessionChange(page, 2, { configurationRevision: "2" });
+      await expect(shell).toHaveCount(0);
+      expect(
+        await page.evaluate(() => window.workbenchFixture.sentBytes),
+      ).toEqual([]);
+    },
+  );
+}
+
 test("ANSI inserts session shell settings and leaves execution to the terminal Enter key", async ({
   page,
 }) => {
@@ -1595,8 +1709,11 @@ for (const language of ["en", "zh"] as const) {
         }
       };
       const sameRow = async (left: Locator, right: Locator) => {
-        const a = await left.boundingBox();
-        const b = await right.boundingBox();
+        await page.evaluate(() => document.fonts.ready);
+        const [a, b] = await Promise.all([
+          left.boundingBox(),
+          right.boundingBox(),
+        ]);
         if (!a || !b) throw new Error("Missing terminal control");
         expect(Math.abs(a.y - b.y)).toBeLessThan(2);
         expect(a.x + a.width).toBeLessThanOrEqual(b.x + 1);

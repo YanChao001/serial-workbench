@@ -1,4 +1,5 @@
 import { useContext } from "react";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import { formatShortcut } from "@/commands/shortcuts";
 import { shortcutAvailable } from "@/commands/types";
 import { Button } from "@/components/ui/button";
@@ -15,7 +16,12 @@ export function AnsiKeyHelp({ label }: { label: string }) {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button type="button" size="sm" variant="outline">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onKeyDown={guardActionEnter}
+        >
           {label}
         </Button>
       </PopoverTrigger>

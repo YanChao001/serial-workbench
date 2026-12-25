@@ -1379,7 +1379,7 @@ export const en = {
   "workbench.ansiLinks": "Terminal links",
   "workbench.ansiShell": "POSIX shell settings",
   "workbench.ansiShellHint":
-    "Use only at an empty POSIX shell prompt. Insert sends the command without Enter. Blank dimensions follow the screen.",
+    "Use an empty POSIX shell prompt. Color presets reset TERM. Blank sizes follow the screen. Insert sends without Enter.",
   "workbench.ansiShellColor": "Color capability",
   "workbench.ansiShellMono": "Monochrome",
   "workbench.ansiShellBasic": "Basic ANSI colors",
@@ -1389,7 +1389,14 @@ export const en = {
   "workbench.ansiShellColumns": "Columns",
   "workbench.ansiShellInsert": "Insert shell settings",
   "workbench.ansiShellPreview": "Preview",
+  "workbench.ansiShellAuto": "Auto",
   "workbench.ansiShellQueued": "Command queued for the terminal.",
+  "workbench.ansiShellTermError":
+    "Start TERM with a letter or digit. Use up to 64 ASCII letters, digits or . _ + -.",
+  "workbench.ansiShellSizeError":
+    "Enter 1–65535 using decimal digits only, or leave blank to follow the screen.",
+  "workbench.ansiShellRetry":
+    "Command not queued. Check the preview and try again.",
   "workbench.ansiScrollback": "ANSI history",
   "workbench.ansiScrollbackLimit": "Scrollback limit",
   "workbench.ansiScrollbackRange": "Showing lines {first}–{last} of {count}",

@@ -1,5 +1,29 @@
 import { expect, it } from "vitest";
-import { ansiShellCommand, ANSI_SHELL_TERMS } from "./ansi-shell-profile";
+import {
+  ansiShellCommand,
+  ANSI_SHELL_TERMS,
+  shellDimension,
+} from "./ansi-shell-profile";
+
+it("uses the current screen only for empty dimensions and accepts whole decimal sizes", () => {
+  expect(shellDimension("", 80)).toBe(80);
+  expect(shellDimension("", undefined)).toBeUndefined();
+  expect(shellDimension("001", 80)).toBe(1);
+  expect(shellDimension("65535", 80)).toBe(65535);
+  for (const value of [
+    "0",
+    "65536",
+    "12a4",
+    "1e2",
+    "1.0",
+    "3\n7",
+    "1 ",
+    "-",
+    "+2",
+    "0xff",
+  ])
+    expect(shellDimension(value, 80)).toBeUndefined();
+});
 
 it("emits POSIX assignments for TERM, color and dimensions without submitting the shell line", () => {
   expect(

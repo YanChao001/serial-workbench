@@ -488,7 +488,7 @@ serial-workbench-cli fixture run --fixture shared-case.json
 - 设备启用 xterm 鼠标追踪后，可在 ANSI 终端单独开启「发送鼠标报告」。终端已聚焦时报告才会发送。按 Shift（macOS 按 Option）可使用本地选区。鼠标追踪期间可从「终端链接」打开 OSC 8 链接。链接列表支持键盘和中键，浏览器在新标签页打开。
 - 启用「发送键盘输入」后，焦点内的方向键、功能键和控制键按终端模式发送。应用快捷键优先。`F8` 和 `Shift+F8` 分别切换到下一个、上一个视图。单视图时终端也保留这两个键，避免误发。若要把 F8 发给设备，先按 F1 为视图切换改键。按 Shift+Tab 移出终端焦点。需要发送粘贴文本或输入法组合文本时，可使用发送编辑区预览。活动页保留实际发送回执。
 - 对端约定接收 CSI 行列时，在可写会话中开启「发送键盘输入」和「发送 CSI 窗口尺寸」。开启后先发送当前行列，后续在本地窗口尺寸稳定时上报。快速缩放只保留最新待发尺寸。冻结或重新连接后需重新启用。 [xterm 控制序列](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html)
-- 对端提供 POSIX shell 时，在可写 ANSI 会话中开启键盘输入并展开「POSIX shell 终端设置」。选择颜色兼容级别，按需调整 TERM 和行列。尺寸留空时读取当前屏幕，真彩色将 `COLORTERM` 设为 `truecolor`，其他级别由 `TERM` 告知对端。把设置命令插入空提示符，核对后在终端按 Enter，使随后启动的程序继承变量。 [terminfo 能力](https://invisible-island.net/ncurses/man/terminfo.5.html)
+- 对端提供 POSIX shell 时，在可写 ANSI 会话中开启键盘输入并展开「POSIX shell 终端设置」。先选择颜色兼容级别，切换时会重设 TERM。按需调整 TERM 和行列。行列填 1–65535 的十进制整数，留空时读取当前屏幕。真彩色将 `COLORTERM` 设为 `truecolor`，其他级别由 `TERM` 告知对端。核对目标和完整预览，在空提示符处插入命令，再到终端按 Enter，使随后启动的程序继承变量。 [terminfo 能力](https://invisible-island.net/ncurses/man/terminfo.5.html)
 
 ### ANSI 历史、搜索与导出
 

@@ -17,6 +17,14 @@ export function validShellTerm(term: string): boolean {
   );
 }
 
+// Keep invalid text distinct from an intentionally blank, screen-sized field.
+export function shellDimension(value: string, automatic: number | undefined) {
+  if (value === "") return automatic;
+  if (/[^0-9]/.test(value)) return;
+  const size = Number(value);
+  return isAnsiWindowDimension(size) ? size : undefined;
+}
+
 export function ansiShellCommand(
   term: string,
   color: ShellColorCapability,

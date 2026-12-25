@@ -10,6 +10,7 @@ const ESC = "\x1b";
 const protocolEncoder = new TextEncoder();
 
 export type AnsiKeyboardTarget = {
+  destination: string;
   scope: string;
   send: (bytes: Uint8Array, signal: AbortSignal) => Promise<Operation>;
   paste?: AnsiPasteTarget;

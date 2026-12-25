@@ -2993,9 +2993,7 @@ export function WorkspaceLayout({
     !isClosing(session)
       ? {
           target,
-          port:
-            state.devices.find((item) => item.deviceId === session.deviceId)
-              ?.systemName ?? session.deviceId,
+          port: sessionDevice?.systemName || session.deviceId,
           send: submitManualBytes,
           wait: host.waitForOperation,
         }
@@ -4332,6 +4330,7 @@ export function WorkspaceLayout({
               keyboard={
                 historyDestination && host.connection && session
                   ? {
+                      destination: historyDestination.port,
                       scope: JSON.stringify([
                         captureOwnerScope,
                         target,
