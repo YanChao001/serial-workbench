@@ -6,7 +6,11 @@ import * as native from "@/lib/tauri";
 import type { Activation, Workspace } from "@/lib/tauri";
 import { useWorkspace } from "./use-workspace";
 
-const router = vi.hoisted(() => ({ navigate: vi.fn(), pathname: "/" }));
+const router = vi.hoisted(() => ({
+  navigate: vi.fn(),
+  pathname: "/",
+  search: "",
+}));
 vi.mock("react-router-dom", async (original) => ({
   ...(await original<typeof import("react-router-dom")>()),
   useLocation: vi.fn(),
@@ -39,10 +43,14 @@ function deepLink(id: number, route: string): Activation {
 beforeEach(() => {
   vi.resetAllMocks();
   router.pathname = "/";
+  router.search = "";
   activation = undefined;
   route = undefined;
   vi.mocked(useLocation).mockImplementation(
-    () => ({ pathname: router.pathname }) as ReturnType<typeof useLocation>,
+    () =>
+      ({ pathname: router.pathname, search: router.search }) as ReturnType<
+        typeof useLocation
+      >,
   );
   vi.mocked(useNavigate).mockReturnValue(router.navigate);
   vi.mocked(native.getCurrentWindowLabel).mockResolvedValue("main");
@@ -108,6 +116,66 @@ describe("workspace navigation", () => {
     });
     expect(router.navigate).not.toHaveBeenCalled();
   });
+  it.each(["?focus=notifications", "?section=desktop"])(
+    "keeps explicit settings target %s and saves only the page",
+    async (search) => {
+      router.pathname = "/settings";
+      router.search = search;
+      vi.mocked(native.getWorkspace).mockResolvedValue({
+        routes: { main: "/settings" },
+        secondaryOpen: false,
+      });
+      renderHook(useWorkspace);
+      await waitFor(() =>
+        expect(native.saveWorkspaceRoute).toHaveBeenCalledExactlyOnceWith(
+          "/settings",
+        ),
+      );
+      expect(router.navigate).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps a newer selection within the same page when startup arrives late", async () => {
+    router.pathname = "/settings";
+    const initial = deferred<Workspace>();
+    vi.mocked(native.getWorkspace).mockReturnValue(initial.promise);
+    vi.mocked(native.getActivationSnapshot).mockResolvedValue([
+      deepLink(1, "/"),
+    ]);
+    const view = renderHook(useWorkspace);
+    await waitFor(() => expect(native.getWorkspace).toHaveBeenCalled());
+    router.search = "?focus=windows";
+    view.rerender();
+    await act(async () =>
+      initial.resolve({ routes: { main: "/" }, secondaryOpen: false }),
+    );
+    expect(router.navigate).not.toHaveBeenCalled();
+    expect(native.saveWorkspaceRoute).toHaveBeenCalledWith("/settings");
+  });
+
+  it.each([true, false])(
+    "preserves recovery and activation precedence (recovery %s)",
+    async (recovery) => {
+      router.pathname = "/settings";
+      router.search = "?focus=notifications";
+      vi.mocked(native.getActivationSnapshot).mockResolvedValue([
+        deepLink(1, "/"),
+      ]);
+      vi.mocked(native.recoveryStatus).mockResolvedValue({
+        active: recovery,
+        reason: null,
+        pending: false,
+        archiveId: null,
+      });
+      renderHook(useWorkspace);
+      await waitFor(() =>
+        expect(router.navigate).toHaveBeenCalledExactlyOnceWith(
+          recovery ? "/recovery" : "/",
+        ),
+      );
+    },
+  );
+
   it("preserves newer activation navigation when startup snapshots arrive late", async () => {
     const initial = deferred<Workspace>();
     vi.mocked(native.getWorkspace).mockReturnValue(initial.promise);

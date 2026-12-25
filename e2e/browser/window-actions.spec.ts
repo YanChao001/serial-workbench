@@ -1,8 +1,98 @@
 /// <reference lib="dom" />
 import { expect, test, type Page } from "@playwright/test";
+import { mockNotifications } from "./notifications.fixture";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
+
+for (const language of ["en", "zh"] as const) {
+  test(`desktop notification self-check fits beside window actions at large font size in ${language}`, async ({
+    page,
+  }, info) => {
+    const t = language === "en" ? en : zhCN;
+    await page.setViewportSize({ width: 320, height: 620 });
+    await seedWorkbenchFixture(page, {
+      language,
+      currentPage: "settings",
+      theme: language === "en" ? "dark" : "light",
+      motion: "reduced",
+      sharedSettings: { fontSize: "lg" },
+    });
+    const probe = await mockNotifications(page, "delayed");
+    await page.goto("./#/settings?focus=notifications");
+    const row = page.locator("#settings-notifications");
+    const send = row.getByRole("button", {
+      name: t["desktop.testNotification"],
+      exact: true,
+    });
+    await expect(row).toBeFocused();
+    await expect(page).toHaveURL(/#\/settings\?focus=notifications$/);
+    const checkFit = async () => {
+      const overflow = await page
+        .locator("#settings-notifications, #settings-windows")
+        .evaluateAll((rows) =>
+          rows.flatMap((row) => {
+            const bounds = row.getBoundingClientRect();
+            return Array.from(
+              row.querySelectorAll(".settings-row-control button"),
+              (button) => {
+                const b = button.getBoundingClientRect();
+                return Math.max(
+                  0,
+                  b.right - bounds.right,
+                  bounds.left - b.left,
+                  button.scrollWidth - button.clientWidth,
+                );
+              },
+            );
+          }),
+        );
+      expect(overflow).toHaveLength(3);
+      expect(Math.max(...overflow)).toBeLessThanOrEqual(1);
+    };
+    await page.screenshot({
+      path: info.outputPath("self-check-" + language + ".png"),
+    });
+    await checkFit();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await expect(send).toBeFocused();
+    await page.keyboard.down("Enter");
+    await expect.poll(probe).toEqual({ requests: 1, sent: [] });
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    const pending = row.getByRole("button", {
+      name: t["desktop.notificationPending"],
+    });
+    await expect(pending).toBeFocused();
+    await expect(pending).toBeDisabled();
+    await page.screenshot({
+      path: info.outputPath("waiting-" + language + ".png"),
+    });
+    await checkFit();
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event("grant-test-notification")),
+    );
+    await expect(send).toBeFocused();
+    await expect.poll(probe).toEqual({
+      requests: 1,
+      sent: [
+        {
+          title: t["shell.title"],
+          body: t["desktop.testNotificationBody"],
+          sound: "Default",
+        },
+      ],
+    });
+    expect(await calls(page)).toBe(0);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.recoverMainRequests),
+    ).toEqual([]);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
 
 async function delayWindow(page: Page, action = "open_other_window") {
   const gate = await page.evaluateHandle((id) => {
