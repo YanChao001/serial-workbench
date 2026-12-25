@@ -129,8 +129,8 @@ export async function installPlugin(
   }
   await click(button("Manage sources"));
   await field("source").setValue(fixture.source);
-  await field("key").setValue(fixture.keyId);
-  await field("public").setValue(fixture.publicKeyHex);
+  await field("keyId").setValue(fixture.keyId);
+  await field("publicKey").setValue(fixture.publicKeyHex);
   await click(button("Add source"));
   await click(dialogButton("Trust this source"));
   await byText("*", fixture.source).waitForDisplayed();
@@ -145,6 +145,7 @@ export async function installFromTrustedSource(fixture, selectFile) {
   await click($("[role='dialog'] [role='combobox']"));
   await click(byText("*[@role='option']", fixture.source));
   await selectFile(dialogButton("Choose plugin file"), "Open", fixture.archive);
+  await click(dialogButton("Install plugin"));
   await byText(
     "*",
     `Signature verified · ${fixture.source}`,

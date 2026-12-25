@@ -2590,6 +2590,206 @@ test("narrow plugin trust checks the expected archive digest before explicit app
   ).toEqual([]);
 });
 
+for (const close of [true, false]) {
+  test(`local install file selection waits for confirmation (close=${close})`, async ({
+    page,
+  }, info) => {
+    const plugin = terminalPlugin();
+    await seedWorkbenchFixture(page, { plugin, language: "en" });
+    await page.goto("./#/plugins");
+    const open = page.getByRole("button", {
+      name: "Install plugin",
+      exact: true,
+    });
+    await open.click();
+    const dialog = page.getByRole("dialog", { name: "Install plugin" });
+    const choose = dialog.getByRole("button", { name: "Choose plugin file" });
+    await page.evaluate(() => {
+      window.workbenchFixture.holdPluginFile = true;
+    });
+    await choose.press("Enter");
+    await page.waitForFunction(
+      () => !!window.workbenchFixture.finishPluginFile,
+    );
+    await page.screenshot({ path: info.outputPath("picking.png") });
+    if (close) {
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+    }
+    await page.evaluate(() => window.workbenchFixture.finishPluginFile?.(true));
+    const intents = () =>
+      page.evaluate(() => window.workbenchFixture.pluginIntents);
+    expect(await intents()).toEqual([]);
+    if (close) {
+      await expect(open).toBeFocused();
+      await open.click();
+      await expect(
+        dialog.getByText(plugin.archive.name, { exact: true }),
+      ).toHaveCount(0);
+    } else {
+      await expect(
+        dialog.getByText(plugin.archive.name, { exact: true }),
+      ).toBeVisible();
+    }
+    await page.keyboard.press("Escape");
+    await expect(open).toBeFocused();
+    expect(await intents()).toEqual([]);
+  });
+}
+
+test("local install rejects a replaced source and preserves the file on a cancelled repick", async ({
+  page,
+}, info) => {
+  const plugin = terminalPlugin();
+  plugin.archive.name = "signed-" + "adapter.".repeat(18) + "zip";
+  await page.setViewportSize({ width: 364, height: 448 });
+  await seedWorkbenchFixture(page, { language: "en", plugin });
+  await page.goto("./#/plugins");
+  await page
+    .getByRole("button", { name: "Install plugin", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Install plugin" });
+  const select = dialog.getByRole("combobox");
+  const confirm = dialog.getByRole("button", {
+    name: "Install plugin",
+    exact: true,
+  });
+  await select.click();
+  await page.getByRole("option", { name: "Workbench", exact: true }).click();
+  await dialog
+    .getByRole("button", { name: "Choose plugin file" })
+    .press("Enter");
+  const file = dialog.getByText(plugin.archive.name, { exact: true });
+  await expect(file).toBeVisible();
+  await page.evaluate(() => {
+    window.workbenchFixture.holdPluginFile = true;
+  });
+  const change = dialog.getByRole("button", { name: "Change file" });
+  await change.press("Enter");
+  await page.waitForFunction(() => !!window.workbenchFixture.finishPluginFile);
+  await expect(confirm).toBeDisabled();
+  await page.evaluate(() => window.workbenchFixture.finishPluginFile?.(false));
+  await expect(change).toBeFocused();
+  await expect(file).toBeVisible();
+  await expect(confirm).toBeEnabled();
+  await page.evaluate((key) => {
+    window.workbenchFixture.setExtensionQueryReply("node.sources.list", {
+      kind: "node_package_sources",
+      value: {
+        revision: "2",
+        keys: [{ ...key, publicKeySha256: "c".repeat(64) }],
+      },
+    });
+    window.workbenchFixture.reinstallPluginExternally();
+  }, source);
+  await expect(
+    dialog.getByRole("alert").filter({ hasText: "source" }),
+  ).toBeVisible();
+  await expect(file).toBeVisible();
+  await expect(confirm).toBeDisabled();
+  expect(
+    await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  const cancel = dialog.getByRole("button", { name: "Cancel", exact: true });
+  await expect(cancel).toBeInViewport({ ratio: 1 });
+  await expect(confirm).toBeInViewport({ ratio: 1 });
+  const warnings = dialog.getByRole("alert");
+  await expect(warnings).toHaveCount(2);
+  await expect(warnings.first()).toBeInViewport({ ratio: 1 });
+  await expect(warnings.last()).toBeInViewport({ ratio: 1 });
+  await expect(select).toBeInViewport();
+  await dialog.screenshot({
+    path: info.outputPath("local-source-changed.png"),
+  });
+  await select.click();
+  await page.getByRole("option", { name: "Workbench", exact: true }).click();
+  await expect(confirm).toBeDisabled();
+  await change.click();
+  await expect(confirm).toBeEnabled();
+  await expect(cancel).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  expect(
+    await page.evaluate(() => window.workbenchFixture.pluginIntents),
+  ).toEqual([]);
+});
+
+for (const background of [false, true]) {
+  test(`local install from market keeps ownership during submission (background=${background})`, async ({
+    page,
+  }, info) => {
+    const plugin = terminalPlugin();
+    await seedWorkbenchFixture(page, { language: "en", plugin });
+    await page.goto("./#/plugins");
+    await page.getByRole("tab", { name: "Plugin market" }).click();
+    await page
+      .getByRole("button", { name: "Install plugin", exact: true })
+      .click();
+    const dialog = page.getByRole("dialog", { name: "Install plugin" });
+    const install = dialog.getByRole("button", {
+      name: "Install plugin",
+      exact: true,
+    });
+    await expect(install).toBeDisabled();
+    await page.evaluate(() => {
+      window.workbenchFixture.holdPluginInstall = true;
+    });
+    const choose = dialog.getByRole("button", { name: "Choose plugin file" });
+    await choose.focus();
+    await page.keyboard.down("Enter");
+    await expect(install).toBeEnabled();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await expect(install).toBeFocused();
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    const intents = () =>
+      page.evaluate(() => window.workbenchFixture.pluginIntents);
+    expect(await intents()).toEqual([]);
+    await install.press("Enter");
+    await page.waitForFunction(
+      () => !!window.workbenchFixture.finishPluginInstall,
+    );
+    await expect(
+      dialog.getByRole("button", { name: "Installing plugin…" }),
+    ).toBeDisabled();
+    await expect(dialog.getByRole("button", { name: "Cancel" })).toHaveCount(0);
+    await dialog.screenshot({ path: info.outputPath("local-wait.png") });
+    const search = page.getByRole("searchbox");
+    if (background) {
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+      await search.fill("keep");
+      await expect(
+        page.getByRole("button", { name: "Installing plugin…" }),
+      ).toBeDisabled();
+    }
+    await page.evaluate(() => window.workbenchFixture.finishPluginInstall?.());
+    await expect(page.getByText("Installed Serial Monitor.")).toBeVisible();
+    if (background) {
+      await expect(search).toBeFocused();
+      await expect(search).toHaveValue("keep");
+      await expect(
+        page.getByRole("tab", { name: "Plugin market" }),
+      ).toHaveAttribute("aria-selected", "true");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+    } else {
+      await expect(
+        page.getByRole("dialog", { name: "Serial Monitor" }),
+      ).toBeVisible();
+    }
+    expect(await intents()).toEqual([
+      {
+        kind: "install",
+        expectedRevision: "0",
+        params: {
+          archiveRef: plugin.archive.reference,
+          source: { kind: "local" },
+        },
+      },
+    ]);
+  });
+}
+
 test("install, trust and enable a plugin without exposing internal identifiers", async ({
   page,
 }, testInfo) => {
@@ -2607,6 +2807,13 @@ test("install, trust and enable a plugin without exposing internal identifiers",
   await expect(installer.getByRole("combobox")).toHaveText("Workbench");
   await page.screenshot({ path: testInfo.outputPath("install-dark.png") });
   await installer.getByRole("button", { name: "Choose plugin file" }).click();
+  await expect(installer.getByText("terminal.zip")).toBeVisible();
+  await expect(installer.getByText("4.10 KB")).toBeVisible();
+  await expect(
+    installer.getByRole("button", { name: "Change file" }),
+  ).toBeFocused();
+  await page.screenshot({ path: testInfo.outputPath("local-review-dark.png") });
+  await installer.getByRole("button", { name: "Install plugin" }).click();
 
   await expect(page.getByText("Installed Serial Monitor.")).toHaveCount(1);
   const row = page.getByRole("button", {
@@ -2762,16 +2969,37 @@ test("a narrow Chinese installation shows an actionable error without native dia
   await page.evaluate(() => {
     window.workbenchFixture.pluginInstallFailure = true;
   });
-  await installer.getByRole("button", { name: "选择插件文件" }).click();
-  await expect(
-    page
-      .locator("[data-sonner-toast]")
-      .filter({ hasText: "无法安装插件。请检查文件和所选来源，然后重试。" }),
-  ).toBeVisible();
+  const choose = installer.getByRole("button", { name: "选择插件文件" });
+  await choose.click();
+  const install = installer.getByRole("button", {
+    name: "安装插件",
+    exact: true,
+  });
+  await install.click();
+  await expect(installer.getByRole("alert")).toHaveText(
+    "无法安装插件。请检查文件和所选来源，然后重试。",
+  );
   await expect(page.locator("body")).not.toContainText(archiveSha256);
+  await expect(choose).toBeFocused();
+  await expect(choose).toBeEnabled();
+  await expect(install).toBeDisabled();
+  await page.screenshot({
+    path: testInfo.outputPath("local-install-error.png"),
+  });
+  await page.evaluate(() => {
+    window.workbenchFixture.pluginInstallFailure = false;
+  });
+  await choose.press("Enter");
+  await expect(installer.getByRole("alert")).toHaveCount(0);
+  await install.press("Enter");
   await expect(
-    page.getByRole("button", { name: "安装插件", exact: true }),
-  ).toBeEnabled();
+    page.getByRole("dialog", { name: "Serial Monitor" }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.pluginIntents.map((i) => i.kind),
+    ),
+  ).toEqual(["install", "install"]);
 });
 
 async function expectAnalysisLayout(

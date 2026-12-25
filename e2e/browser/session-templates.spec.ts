@@ -529,6 +529,7 @@ test("an available Modbus slave action permits opening with the template without
   await installer.getByRole("combobox", { name: "Plugin source" }).click();
   await page.getByRole("option", { name: "Workbench", exact: true }).click();
   await installer.getByRole("button", { name: "Choose plugin file" }).click();
+  await installer.getByRole("button", { name: "Install plugin" }).click();
   await page
     .getByRole("button", { name: "Trust this plugin", exact: true })
     .click();
