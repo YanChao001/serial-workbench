@@ -436,6 +436,7 @@ export const en = {
   "title.restore": "Restore",
   "title.close": "Close",
   "title.toggleTheme": "Toggle theme",
+  "title.themeSwitchHint": "Switch from {current} to {next}",
   "title.aboutBody": "Serial port monitoring and debugging",
   "licenses.notices": "Bundled licenses and notices",
   "licenses.recheck": "Recheck bundled files",

@@ -5,7 +5,6 @@ import {
   PanelTopIcon,
   MinimizeIcon,
   MinusIcon,
-  MonitorIcon,
   MoonIcon,
   SunIcon,
   SearchIcon,
@@ -47,6 +46,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { THEME_CHOICES } from "@/lib/theme-choices";
 import { useThemeSwitch } from "@/hooks/use-theme-switch";
 import { useI18n } from "@/providers/i18n";
 import { isMacOS } from "@/lib/platform";
@@ -71,7 +71,11 @@ import { cn } from "@/lib/utils";
 export function TitleBar() {
   const { t, language } = useI18n();
   const { settings } = useSettings();
-  const { theme } = useThemeSwitch();
+  const { theme, resolvedTheme } = useThemeSwitch();
+  const toggleHint = t("title.themeSwitchHint", {
+    current: t(`title.${theme}`),
+    next: t(resolvedTheme === "dark" ? "title.light" : "title.dark"),
+  });
   const {
     commands,
     execute,
@@ -135,21 +139,15 @@ export function TitleBar() {
           )}
           <DropdownMenuRadioGroup
             aria-label={t("settings.theme")}
-            value={theme ?? "system"}
+            value={theme}
             onValueChange={(value) => void execute(`theme-${value}`)}
           >
-            <DropdownMenuRadioItem value="light">
-              <SunIcon />
-              {t("title.light")}
-            </DropdownMenuRadioItem>
-            <DropdownMenuRadioItem value="dark">
-              <MoonIcon />
-              {t("title.dark")}
-            </DropdownMenuRadioItem>
-            <DropdownMenuRadioItem value="system">
-              <MonitorIcon />
-              {t("title.system")}
-            </DropdownMenuRadioItem>
+            {THEME_CHOICES.map(({ value, icon: Icon, labelKey }) => (
+              <DropdownMenuRadioItem key={value} value={value}>
+                <Icon />
+                {t(labelKey)}
+              </DropdownMenuRadioItem>
+            ))}
           </DropdownMenuRadioGroup>
           <DropdownMenuSeparator />
           <DropdownMenuCheckboxItem
@@ -317,6 +315,7 @@ export function TitleBar() {
               size="icon"
               className="app-title-icon-button rounded-none"
               aria-label={t("title.toggleTheme")}
+              aria-description={toggleHint}
               data-theme-control
               onClick={() => void execute("toggle-theme")}
             >
@@ -324,9 +323,7 @@ export function TitleBar() {
               <MoonIcon className="absolute size-4 rotate-90 scale-0 transition-transform dark:rotate-0 dark:scale-100" />
             </Button>
           </TooltipTrigger>
-          <TooltipContent side="bottom">
-            {t("title.toggleTheme")}
-          </TooltipContent>
+          <TooltipContent side="bottom">{toggleHint}</TooltipContent>
         </Tooltip>
 
         {native && (

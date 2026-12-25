@@ -37,20 +37,25 @@ export function useThemeSwitch() {
   useEffect(() => {
     if (!motionActive) visual.current?.();
   }, [motionActive]);
-  const requested = useRef(resolvedTheme);
+  // 模式决定是否需要保存，实际深浅决定动画和下次切换方向。
+  const requested = useRef({ mode: settings.theme, resolved: resolvedTheme });
   useEffect(() => {
-    requested.current =
-      settings.theme === "system" ? resolvedTheme : settings.theme;
+    requested.current = {
+      mode: settings.theme,
+      resolved: settings.theme === "system" ? resolvedTheme : settings.theme,
+    };
   }, [settings.theme, resolvedTheme]);
   const commitTheme = useCallback(
     (value: AppTheme) => {
-      const previousTheme = requested.current;
-      requested.current =
+      const previous = requested.current;
+      if (previous.mode === value) return;
+      const resolved =
         value === "system"
           ? window.matchMedia("(prefers-color-scheme: dark)").matches
             ? "dark"
             : "light"
           : value;
+      requested.current = { mode: value, resolved };
       visual.current = startThemeReveal(
         () => {
           flushSync(() => {
@@ -58,19 +63,20 @@ export function useThemeSwitch() {
             applyTheme(value);
           });
         },
-        motionActive && requested.current !== previousTheme,
+        motionActive && resolved !== previous.resolved,
       );
     },
     [update, applyTheme, motionActive],
   );
   const setTheme = useCallback(
     (value: string) => {
-      if (THEMES.includes(value as AppTheme)) commitTheme(value as AppTheme);
+      const mode = THEMES.find((item) => item === value);
+      if (mode) commitTheme(mode);
     },
     [commitTheme],
   );
   const toggle = useCallback(
-    () => commitTheme(requested.current === "dark" ? "light" : "dark"),
+    () => commitTheme(requested.current.resolved === "dark" ? "light" : "dark"),
     [commitTheme],
   );
   return { theme: settings.theme, setTheme, resolvedTheme, toggle };
