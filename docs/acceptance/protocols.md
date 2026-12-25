@@ -125,6 +125,10 @@ Windows x64 无头 Chromium 的基线 `9ae8f480` 收到正确的 FC16 写回应�
 - 拼装成功后仅可填入空反解框，切换模式保留已有报文。反解时帧头不匹配或校验失败应指向报文，模板不变。
 - 修改 JSON 后清除旧结果并暂停表单操作。超过 16,384 个字符或版本无效时保留输入。核对版本错误定位、还原、撤销还原、重新应用、无障碍扫描及零发送。
 
+同文件 `frame draft` 用例检查发送草稿交接。长按 Enter 跨按钮和组字确认均不加载。已有正文、只读、预览后撤权、发送预处理或附加校验启用时不得写入。未连接草稿接入受控会话后仍为 HEX。载入后保留模板，取消退出后可继续编辑，放弃模板修改也保留已转入的草稿。关闭后焦点回到发送区。
+
+在原行尾为 CRLF 的受控会话中，默认帧加载后仍为 10 字节。只在另点「发送」后收到一次 `AA 55 03 02 01 10 20 30 03 0D`。用[交接单测](../../src/features/workbench/frame-draft.test.tsx)核对换视图、会话换代、权限变化和关闭后的旧入口失效，提交时再次检查空草稿，清空后恢复手填行尾。
+
 随包字段包 0.4.0 的 `swb.reference.fields.frameTemplate` 接收 `template` JSON 字符串。`mode` 为 `assemble` 时传 `values` 字符串映射，为 `decode` 时传 `bytesBase64`。用有读取权限的会话核对 `verified` 报告、精确帧字节及每段覆盖范围，损坏数据返回 `invalid` 及路径。没有相应权限时应拒绝执行。使用隔离原生 Host 的 `native_node_bundled_protocol_registers_on_first_start_and_restart` 验证首启和重启。迁移可用 `known_predecessor_upgrades_and_preserves_the_profile_decision` 核对原启用、停用或卸载选择。
 
 定向脚本测试使用 `node --test scripts/frame-template.test.mjs scripts/protocol-fields.test.mjs scripts/protocol-field-actions.test.mjs scripts/product-protocol-fields.test.mjs`。界面用 `pnpm test:ui e2e/browser/framing-tool.spec.ts`，在窄短窗和宽窗核对共享尺寸、对齐、结果表独立滚动、修改后清除过期预览，以及错误字段与原字节定位。
