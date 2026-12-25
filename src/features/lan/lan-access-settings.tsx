@@ -16,6 +16,7 @@ import type {
   ObjectRef,
   Target,
 } from "@serial-workbench/contracts";
+import { confirmationKeys } from "@/commands/confirmation-keys";
 import { guardActionEnter } from "@/commands/guard-action-enter";
 import { isInitialShortcutPress } from "@/commands/shortcuts";
 import { deviceLabelsById } from "@/features/workbench/device-names";
@@ -25,7 +26,9 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
+  DialogCancel,
   DialogContent,
+  DialogFooter,
   DialogDescription,
   DialogHeader,
   DialogTitle,
@@ -98,6 +101,103 @@ function sessionClients(settings: PeerSettings, target: Target) {
   );
 }
 
+function EditPeer({
+  peer,
+  disabled,
+  onSelect,
+}: {
+  peer: LanPeer;
+  disabled: boolean;
+  onSelect: (peer: LanPeer) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="outline"
+      disabled={disabled}
+      aria-label={t("lanAccess.managePeer", { name: peer.hostId })}
+      onClick={() => onSelect(peer)}
+    >
+      {t("lanAccess.editPeer")}
+    </Button>
+  );
+}
+
+function UnpairComputer({
+  pairing,
+  disabled,
+  onConfirm,
+}: {
+  pairing: PeerSettings;
+  disabled: boolean;
+  onConfirm: () => void;
+}) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const submitted = useRef(false);
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (next) submitted.current = false;
+        setOpen(next);
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button
+          type="button"
+          ref={trigger}
+          variant="outline"
+          disabled={disabled}
+        >
+          {t("lanAccess.unpair")}
+        </Button>
+      </DialogTrigger>
+      <DialogContent
+        initialFocusRef={cancel}
+        returnFocusRef={trigger}
+        showCloseButton={false}
+        {...confirmationKeys(false, () => setOpen(false))}
+        onCloseAutoFocus={(event) => {
+          if (submitted.current) event.preventDefault();
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>{t("lanAccess.unpairTitle")}</DialogTitle>
+          <DialogDescription asChild>
+            <div className="grid min-w-0 gap-2 text-start wrap-anywhere">
+              <bdi className="font-mono text-foreground">
+                {pairing.peer.hostId}
+              </bdi>
+              <p>{t("lanAccess.unpairImpact")}</p>
+            </div>
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <DialogCancel ref={cancel}>{t("common.cancel")}</DialogCancel>
+          <Button
+            type="button"
+            variant="destructive"
+            disabled={!open || disabled}
+            onClick={() => {
+              if (submitted.current) return;
+              submitted.current = true;
+              setOpen(false);
+              onConfirm();
+            }}
+          >
+            {t("lanAccess.confirmUnpair")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function SessionCollaborators({
   canTakeOver,
   onControl,
@@ -134,95 +234,120 @@ function SessionCollaborators({
     }
   }
   const shared = sessions.filter(({ key }) => grants.has(key));
-  if (!shared.length) return null;
+  // 会话列表只覆盖当前可共享的串口。保留仅共享录制、旧会话或暂无授权的配对入口。
+  const listed = new Set(
+    shared.flatMap(
+      ({ key }) => grants.get(key)?.map(({ settings }) => settings) ?? [],
+    ),
+  );
+  const others = peers.filter((settings) => !listed.has(settings));
+  const saved =
+    others.length > 0 ? (
+      <section
+        className="min-w-0 space-y-2 border-t pt-4"
+        aria-label={t("lanAccess.savedComputers")}
+      >
+        <h3 className="text-sm font-medium">{t("lanAccess.savedComputers")}</h3>
+        <ul className="divide-y">
+          {others.map(({ peer }) => (
+            <li
+              key={peer.hostId}
+              className="flex min-w-0 items-center justify-between gap-2 py-1.5 text-xs"
+            >
+              <bdi className="min-w-0 font-mono wrap-anywhere">
+                {peer.hostId}
+              </bdi>
+              <EditPeer peer={peer} onSelect={onSelect} disabled={disabled} />
+            </li>
+          ))}
+        </ul>
+      </section>
+    ) : null;
+  if (!shared.length) return saved;
   return (
-    <section
-      className="min-w-0 space-y-2 border-t pt-4"
-      aria-label={t("lanAccess.collaborators")}
-    >
-      <h3 className="text-sm font-medium">{t("lanAccess.collaborators")}</h3>
-      <p className="text-xs text-muted-foreground">
-        {t("lanAccess.grantsHint")}
-      </p>
-      {stale && (
-        <p role="status" className="text-xs">
-          {t("lanAccess.presenceUnavailable")}
+    <>
+      <section
+        className="min-w-0 space-y-2 border-t pt-4"
+        aria-label={t("lanAccess.collaborators")}
+      >
+        <h3 className="text-sm font-medium">{t("lanAccess.collaborators")}</h3>
+        <p className="text-xs text-muted-foreground">
+          {t("lanAccess.grantsHint")}
         </p>
-      )}
-      {shared.map(({ key, label, lease, target }) => (
-        <div key={key} className="min-w-0 space-y-1">
-          <h4 className="text-sm font-medium [overflow-wrap:anywhere]">
-            {label}
-          </h4>
-          <ul>
-            {grants.get(key)?.map(({ settings, share }) => {
-              const { peer, connectedActors } = settings;
-              const counts = sessionClients(settings, target);
-              const ownsLease =
-                lease &&
-                lease.sessionId === share.target.id &&
-                lease.sessionEpoch === share.target.sessionEpoch &&
-                connectedActors?.includes(lease.actorId);
-              return (
-                <li
-                  className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 py-1.5 text-xs"
-                  key={peer.hostId}
-                >
-                  <div className="min-w-0 basis-full [overflow-wrap:anywhere]">
-                    <bdi className="font-mono">{peer.hostId}</bdi>
-                    {!stale && (
-                      <div className="text-muted-foreground">
-                        {counts
-                          ? t("lanAccess.presence", {
-                              readOnly: counts.readOnly,
-                              operate: counts.operate,
-                            })
-                          : t("lanAccess.noClients")}
-                        {ownsLease && lease.state === "active" && (
-                          <> · {t("lanAccess.leaseActive")}</>
-                        )}
-                        {ownsLease && lease.state === "revoking" && (
-                          <> · {t("lanAccess.leaseRevoking")}</>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                  <span className="min-w-0 flex-1">
-                    {t(`lanAccess.${share.access}`)}
-                    {share.recording && <> · {t("lanAccess.recording")}</>}
-                  </span>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={disabled}
-                    aria-label={t("lanAccess.managePeer", {
-                      name: peer.hostId,
-                    })}
-                    onClick={() => onSelect(peer)}
+        {stale && (
+          <p role="status" className="text-xs">
+            {t("lanAccess.presenceUnavailable")}
+          </p>
+        )}
+        {shared.map(({ key, label, lease, target }) => (
+          <div key={key} className="min-w-0 space-y-1">
+            <h4 className="text-sm font-medium [overflow-wrap:anywhere]">
+              {label}
+            </h4>
+            <ul>
+              {grants.get(key)?.map(({ settings, share }) => {
+                const { peer, connectedActors } = settings;
+                const counts = sessionClients(settings, target);
+                const ownsLease =
+                  lease &&
+                  lease.sessionId === share.target.id &&
+                  lease.sessionEpoch === share.target.sessionEpoch &&
+                  connectedActors?.includes(lease.actorId);
+                return (
+                  <li
+                    className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 py-1.5 text-xs"
+                    key={peer.hostId}
                   >
-                    {t("lanAccess.editPeer")}
-                  </Button>
-                  {!stale && !!counts?.clients?.length && (
-                    <LanClientControls
-                      key={peer.fingerprint}
-                      clients={counts.clients}
-                      version={settings.version}
-                      writable={share.access === "operate"}
+                    <div className="min-w-0 basis-full [overflow-wrap:anywhere]">
+                      <bdi className="font-mono">{peer.hostId}</bdi>
+                      {!stale && (
+                        <div className="text-muted-foreground">
+                          {counts
+                            ? t("lanAccess.presence", {
+                                readOnly: counts.readOnly,
+                                operate: counts.operate,
+                              })
+                            : t("lanAccess.noClients")}
+                          {ownsLease && lease.state === "active" && (
+                            <> · {t("lanAccess.leaseActive")}</>
+                          )}
+                          {ownsLease && lease.state === "revoking" && (
+                            <> · {t("lanAccess.leaseRevoking")}</>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                    <span className="min-w-0 flex-1">
+                      {t(`lanAccess.${share.access}`)}
+                      {share.recording && <> · {t("lanAccess.recording")}</>}
+                    </span>
+                    <EditPeer
+                      peer={peer}
+                      onSelect={onSelect}
                       disabled={disabled}
-                      canTakeOver={canTakeOver}
-                      onConfirm={(client) =>
-                        onControl(settings, target, client)
-                      }
                     />
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ))}
-    </section>
+                    {!stale && !!counts?.clients?.length && (
+                      <LanClientControls
+                        key={peer.fingerprint}
+                        clients={counts.clients}
+                        version={settings.version}
+                        writable={share.access === "operate"}
+                        disabled={disabled}
+                        canTakeOver={canTakeOver}
+                        onConfirm={(client) =>
+                          onControl(settings, target, client)
+                        }
+                      />
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+      </section>
+      {saved}
+    </>
   );
 }
 
@@ -1054,13 +1179,16 @@ function LanAccessRow({
                         </Button>
                       )}
                       {pairing && (
-                        <Button
-                          variant="outline"
+                        <UnpairComputer
+                          key={JSON.stringify([
+                            pairing.peer.hostId,
+                            pairing.version.pairingId,
+                            pairing.version.revision,
+                          ])}
+                          pairing={pairing}
                           disabled={pending}
-                          onClick={unpairPeer}
-                        >
-                          {t("lanAccess.unpair")}
-                        </Button>
+                          onConfirm={unpairPeer}
+                        />
                       )}
                     </div>
                   </>

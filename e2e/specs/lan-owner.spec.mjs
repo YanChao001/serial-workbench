@@ -45,6 +45,7 @@ async function checkSharingRevision(caller, session) {
   async function rejectStale(action, version) {
     await activateWindow(main, "main");
     await click(dialogButton(action));
+    if (action === "Unpair") await click(dialogButton("Confirm unpair"));
     await input().waitForDisplayed();
     await browser.waitUntil(() => input().isFocused());
     assert.equal(await input().getValue(), "");
@@ -87,6 +88,7 @@ async function checkSharingRevision(caller, session) {
     // 用同一个对端重新配对，确保旧窗口的解除操作不会作用到新配对。
     await activateWindow(other, "secondary");
     await click(dialogButton("Unpair"));
+    await click(dialogButton("Confirm unpair"));
     await input().waitForDisplayed();
     await input().waitForEnabled();
     await input().setValue(JSON.stringify(caller));

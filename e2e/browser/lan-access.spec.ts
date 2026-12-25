@@ -117,6 +117,15 @@ test("LAN session permissions track effective access and lease by epoch", async 
   ).toBe(true);
 });
 
+async function confirmUnpair(page: Page) {
+  const dialog = page.getByRole("dialog", {
+    name: en["lanAccess.unpairTitle"],
+  });
+  await dialog
+    .getByRole("button", { name: en["lanAccess.confirmUnpair"] })
+    .click();
+}
+
 const sharedPeer = { hostId: "paired-computer", fingerprint: "f".repeat(64) };
 const sharedTarget = {
   hostId: "workbench-gui-host",
@@ -616,6 +625,7 @@ for (const action of ["save", "unpair", "stop listening", "pair"] as const) {
       pair: "Trust and pair",
     }[action];
     await panel.getByRole("button", { name, exact: true }).click();
+    if (action === "unpair") await confirmUnpair(page);
     await expect(input).toBeFocused();
     await expect(input).toHaveValue("");
     await expect(
@@ -770,6 +780,7 @@ test("two sharing windows retire an editable grant and a replaced pairing", asyn
   async function rejectStale(action: string) {
     const latest = await syncHost();
     await button(page, action).click();
+    if (action === "Unpair") await confirmUnpair(page);
     await expect(input(page)).toBeFocused();
     await expect(input(page)).toHaveValue("");
     await expect(
@@ -801,6 +812,7 @@ test("two sharing windows retire an editable grant and a replaced pairing", asyn
   );
   await rejectStale("Save sharing");
   await button(owner, "Unpair").click();
+  await confirmUnpair(owner);
   await pair("View only");
   const renewed = await read(owner);
   expect(renewed.peers[0]?.version.pairingId).not.toBe(
@@ -903,6 +915,7 @@ test("desktop LAN sharing manages a peer without showing fingerprints", async ({
     expect(await changes(), name).toBe(before);
     await expect(button).toBeFocused();
     await page.keyboard.press("Enter");
+    if (name === "Unpair") await confirmUnpair(page);
     await expect.poll(changes).toBe(before + 1);
   }
   await confirmSharing("Trust and pair");
