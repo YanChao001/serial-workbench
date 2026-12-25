@@ -28,16 +28,18 @@ import {
 
 // 420px 窗口使用默认侧栏时，工作台仍能容纳草稿、行号和发送按钮。
 const WORKBENCH_MIN_WIDTH = 276;
+// 文档页也要给设置控件和滚动条留出操作空间。
+const DOCUMENT_MIN_WIDTH = 240;
 
 function subscribeViewport(listener: () => void) {
   window.addEventListener("resize", listener);
   return () => window.removeEventListener("resize", listener);
 }
 
-function workspaceSidebarLimit() {
+function sidebarWidthLimit(contentWidth: number) {
   return Math.max(
     SIDEBAR_MIN_WIDTH,
-    Math.min(SIDEBAR_MAX_WIDTH, window.innerWidth - WORKBENCH_MIN_WIDTH),
+    Math.min(SIDEBAR_MAX_WIDTH, window.innerWidth - contentWidth),
   );
 }
 
@@ -57,27 +59,28 @@ export function AppShell() {
   const [dock, setDock] = useState<SidebarDock>();
   const workspaceDock = contentLayout === "workspace" ? dock : undefined;
   const dockRight = workspaceDock?.right ?? false;
+  const { fullscreen } = useCommands();
+  const sidebarLimit = useSyncExternalStore(subscribeViewport, () => {
+    if (settings.sidebarCollapsed) return SIDEBAR_MAX_WIDTH;
+    return sidebarWidthLimit(
+      contentLayout === "workspace" ? WORKBENCH_MIN_WIDTH : DOCUMENT_MIN_WIDTH,
+    );
+  });
   const sidebar = useMemo(
     () => ({
       width: workspaceSidebar,
+      limit: sidebarLimit,
       setWidth: setWorkspaceSidebar,
       setDock,
     }),
-    [workspaceSidebar],
+    [workspaceSidebar, sidebarLimit],
   );
   const workspaceWidth =
     contentLayout === "workspace" ? workspaceSidebar : undefined;
-  const sidebarLimit = useSyncExternalStore(
-    subscribeViewport,
-    contentLayout === "workspace" && !settings.sidebarCollapsed
-      ? workspaceSidebarLimit
-      : () => SIDEBAR_MAX_WIDTH,
-  );
   const sidebarWidth = Math.min(
     workspaceWidth ?? settings.sidebarWidth,
     sidebarLimit,
   );
-  const { fullscreen } = useCommands();
   const routes = APP_ROUTES.filter((route) => !route.hidden);
   const chrome = useAppChrome();
   const content = useRef<HTMLElement>(null);

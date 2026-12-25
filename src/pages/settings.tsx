@@ -1,9 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  RotateCcwIcon,
-  ChevronDownIcon,
-  MoveHorizontalIcon,
-} from "lucide-react";
+import { useContext, useCallback, useEffect, useRef, useState } from "react";
+import { RotateCcwIcon, ChevronDownIcon } from "lucide-react";
 import { guardControlActivation } from "@/commands/guard-action-enter";
 import { notifyMessage } from "@/lib/notifications";
 import { LanguageSwitch } from "@/components/language-switch";
@@ -50,6 +46,8 @@ import {
 } from "@/components/ui/tooltip";
 import { useLatestTranslator } from "@/hooks/use-latest-translator";
 import { useI18n } from "@/providers/i18n";
+import { useCompactTitleBar } from "@/components/use-title-layout";
+import { WorkspaceSidebarContext } from "@/layouts/workspace-sidebar-context";
 import { useSettings } from "@/providers/settings";
 import type { MessageKey } from "@/i18n/zh-CN";
 import {
@@ -128,6 +126,16 @@ export default function Settings() {
   const { theme, setTheme } = useThemeSwitch();
   const { settings, update, reset, persistence, persistenceError } =
     useSettings();
+  const sidebarLimit = useContext(WorkspaceSidebarContext)?.limit;
+  const native = isTauri();
+  const compactBrowser = useCompactTitleBar() && !native;
+  const widthHint = compactBrowser
+    ? t("settings.sidebarCompact")
+    : settings.sidebarCollapsed
+      ? t("settings.sidebarExpand")
+      : sidebarLimit !== undefined && sidebarLimit < settings.sidebarWidth
+        ? t("settings.sidebarLimited", { width: sidebarLimit })
+        : null;
   const resetBlock =
     persistence === "error"
       ? t(
@@ -151,7 +159,6 @@ export default function Settings() {
   const mounted = useRef(false);
   const running = useRef<"writing" | "refreshDue" | null>(null);
   const geometryGeneration = useRef(0);
-  const native = isTauri();
   const invalidateGeometry = useCallback(() => {
     geometryGeneration.current++;
   }, []);
@@ -530,6 +537,7 @@ export default function Settings() {
       <fieldset
         data-surface="panel"
         id="settings-layout"
+        onKeyDownCapture={guardControlActivation}
         tabIndex={-1}
         className="settings-fieldset"
       >
@@ -549,31 +557,58 @@ export default function Settings() {
             />
           </SettingRow>
           <SettingRow
-            icon={SETTINGS_ICONS.layout}
+            id="settings-sidebarCollapsed"
+            icon={SETTINGS_ICONS.sidebarCollapsed}
             label={t("settings.sidebarCollapsed")}
           >
             <Switch
               aria-label={t("settings.sidebarCollapsed")}
+              aria-describedby={
+                compactBrowser ? "sidebar-width-hint" : undefined
+              }
               checked={settings.sidebarCollapsed}
               onCheckedChange={(value) => update({ sidebarCollapsed: value })}
             />
           </SettingRow>
           <SettingRow
-            icon={MoveHorizontalIcon}
+            id="settings-sidebarWidth"
+            icon={SETTINGS_ICONS.sidebarWidth}
             label={t("settings.sidebarWidth")}
           >
-            <input
-              type="range"
-              min={SIDEBAR_MIN_WIDTH}
-              max={SIDEBAR_MAX_WIDTH}
-              step={4}
-              value={settings.sidebarWidth}
-              onChange={(event) =>
-                update({ sidebarWidth: Number(event.target.value) })
-              }
-              aria-label={t("settings.sidebarWidth")}
-              className="w-40 accent-primary"
-            />
+            <div className="grid w-56 min-w-0 gap-1">
+              <div className="flex items-center gap-2">
+                <input
+                  type="range"
+                  min={SIDEBAR_MIN_WIDTH}
+                  max={SIDEBAR_MAX_WIDTH}
+                  step={1}
+                  value={settings.sidebarWidth}
+                  onChange={(event) =>
+                    update({ sidebarWidth: event.target.valueAsNumber })
+                  }
+                  aria-label={t("settings.sidebarWidth")}
+                  aria-valuetext={`${settings.sidebarWidth} px`}
+                  aria-describedby={
+                    widthHint ? "sidebar-width-hint" : undefined
+                  }
+                  className="min-w-0 flex-1 accent-primary"
+                />
+                <span
+                  aria-hidden="true"
+                  className="text-sm tabular-nums whitespace-nowrap"
+                >
+                  {settings.sidebarWidth} px
+                </span>
+              </div>
+              {widthHint && (
+                <div
+                  id="sidebar-width-hint"
+                  className="text-xs text-muted-foreground"
+                >
+                  {widthHint}
+                </div>
+              )}
+            </div>
           </SettingRow>
         </div>
       </fieldset>
