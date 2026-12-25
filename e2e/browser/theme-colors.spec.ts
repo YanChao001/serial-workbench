@@ -646,6 +646,192 @@ test("color schemes preview before applying and export only portable settings", 
   expect(await exported()).toEqual(light);
 });
 
+for (const gesture of ["repeat", "composition", "escape", "return"] as const) {
+  test(`custom accent protects HEX input: ${gesture}`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 390, height: 530 });
+    await seedWorkbenchFixture(page, {
+      theme: "light",
+      sharedSettings: {
+        accent: "rose",
+        customAccent: "#8A3957",
+        background: { kind: "preset", value: "plain" },
+      },
+    });
+    await page.goto("./#/settings");
+    const trigger = customTrigger(page);
+    const writes = () =>
+      page.evaluate(() => window.workbenchFixture.settingsWrites.length);
+    const before = await writes();
+    const picker = page.getByRole("dialog", {
+      name: "Custom accent",
+      exact: true,
+    });
+    if (gesture === "repeat") {
+      await trigger.focus();
+      await page.keyboard.down("Enter");
+    } else await openCustom(page);
+    const hex = picker.getByRole("textbox", { name: "HEX color", exact: true });
+    await expect(hex).toBeFocused();
+    await hex.fill("#3ad");
+    if (gesture === "repeat") {
+      await page.screenshot({ path: info.outputPath("hex-draft.png") });
+      await page.keyboard.down("Enter");
+      await page.keyboard.up("Enter");
+    }
+    if (gesture === "composition" || gesture === "escape") {
+      await hex.dispatchEvent("compositionstart", { data: "" });
+      await page.keyboard.press(gesture === "escape" ? "Escape" : "Enter");
+      await expect(hex).toBeFocused();
+      await hex.dispatchEvent("compositionend", { data: "" });
+    }
+    await expect(picker).toBeVisible();
+    await expect(hex).toHaveValue("#3ad");
+    expect(await writes()).toBe(before);
+    await page.keyboard.down("Enter");
+    await expect(picker).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    await expect(picker).toHaveCount(0);
+    await expect.poll(writes).toBe(before + 1);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.settingsWrites.at(-1)),
+    ).toMatchObject({ accent: "custom", customAccent: "#33AADD" });
+  });
+}
+
+test("custom accent cancellation and base edits leave the active plugin in place", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 440, height: 600 });
+  const { picker: theme } = await openPluginColorSettings(page, "light");
+  const before = await primaryPixel(page);
+  const writes = () =>
+    page.evaluate(() => window.workbenchFixture.settingsWrites.length);
+  const count = await writes();
+  const trigger = customTrigger(page);
+  await expect(
+    page.getByRole("group", { name: "Accent", exact: true }),
+  ).toHaveAccessibleDescription(/plugin theme is active/);
+  const dialog = await openCustom(page);
+  const hex = dialog.getByRole("textbox", { name: "HEX color" });
+  await hex.fill("#33aadd");
+  await expect(
+    dialog.getByRole("button", { name: "Apply color", exact: true }),
+  ).toHaveAccessibleDescription(/base accent/);
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  expect(await writes()).toBe(count);
+  await openCustom(page);
+  await expect(hex).toHaveValue("#8A3957");
+  await hex.fill("#3ad");
+  await hex.press("Enter");
+  await expect.poll(writes).toBe(count + 1);
+  await expect(theme).toHaveText("Harbor");
+  expect(await primaryPixel(page)).toEqual(before);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.settingsWrites.at(-1)),
+  ).toMatchObject({
+    accent: "custom",
+    customAccent: "#33AADD",
+    nodeTheme: { themeId: "swb.reference.theme.accent" },
+  });
+  await trigger.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath("plugin-base.png") });
+});
+
+test("pending plugin change exports the accent actually on screen", async ({
+  page,
+}) => {
+  const { picker } = await openPluginColorSettings(page, "dark");
+  const original = await primaryPixel(page);
+  await page.evaluate(() => {
+    window.workbenchFixture.holdSettingsSave = true;
+  });
+  await picker.click();
+  await page
+    .getByRole("option", { name: "Use base accent", exact: true })
+    .click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => !!window.workbenchFixture.resumeSettingsSave),
+    )
+    .toBe(true);
+  async function exportAccent(index: number) {
+    await page
+      .getByRole("button", { name: "Export colors", exact: true })
+      .click();
+    await expect
+      .poll(() =>
+        page.evaluate(() => window.workbenchFixture.savedTextExports.length),
+      )
+      .toBe(index + 1);
+    return page.evaluate(
+      (i) =>
+        JSON.parse(window.workbenchFixture.savedTextExports[i]!.content)
+          .accent as string,
+      index,
+    );
+  }
+  try {
+    expect(await primaryPixel(page)).toEqual(original);
+    expect(await exportAccent(0)).toBe("#1A6A73");
+    await expect(page.locator("#settings-accent")).toHaveAccessibleDescription(
+      /plugin theme is active/,
+    );
+  } finally {
+    await page.evaluate(() => window.workbenchFixture.resumeSettingsSave?.());
+  }
+  await expect.poll(() => primaryPixel(page)).not.toEqual(original);
+  expect(await exportAccent(1)).toBe("rose");
+  await expect(
+    page.locator("#settings-accent"),
+  ).not.toHaveAccessibleDescription(/plugin theme is active/);
+});
+
+test("custom accent keeps cancel and apply reachable after a HEX error in a short window", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 360, height: 400 });
+  await seedBrowserSettings(page, {
+    language: "zh",
+    theme: "dark",
+    background: "plain",
+    accent: "rose",
+  });
+  await page.goto("./#/settings");
+  const before = await savedAccent(page);
+  const trigger = page.getByRole("button", { name: "自定义", exact: true });
+  await trigger.click();
+  const dialog = page.getByRole("dialog", { name: "自定义主题色" });
+  const hex = dialog.getByRole("textbox", { name: "HEX 色值" });
+  await hex.fill("#12");
+  await hex.press("Enter");
+  await expect(hex).toBeFocused();
+  await expect(hex).toHaveAccessibleDescription(/#RRGGBB/);
+  await page.screenshot({ path: info.outputPath("hex-error-zh.png") });
+  const cancel = dialog.getByRole("button", { name: "取消", exact: true });
+  const apply = dialog.getByRole("button", { name: "应用颜色", exact: true });
+  for (const control of [
+    ...(await dialog.getByRole("slider").all()),
+    cancel,
+    apply,
+  ]) {
+    await page.keyboard.press("Tab");
+    await expect(control).toBeFocused();
+    await expect(control).toBeInViewport();
+  }
+  await page.screenshot({ path: info.outputPath("hex-actions-zh.png") });
+  await page.keyboard.press("Shift+Tab");
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(trigger).toBeFocused();
+  expect(await savedAccent(page)).toEqual(before);
+});
+
 test("custom accent normalizes, survives reload and preset switching, and cancels invalid drafts", async ({
   page,
 }) => {

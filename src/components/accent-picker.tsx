@@ -1,5 +1,10 @@
 import { useId, useRef, useState } from "react";
 import { CheckIcon } from "lucide-react";
+import {
+  guardControlActivation,
+  preventEditorEnter,
+} from "@/commands/guard-action-enter";
+import { isInitialShortcutPress } from "@/commands/shortcuts";
 import { SETTINGS_ICONS } from "@/lib/settings-icons";
 import { SettingLabel } from "@/components/setting-row";
 import { ColorPicker } from "@/components/color-picker";
@@ -19,7 +24,7 @@ import { useSettings } from "@/providers/settings";
 
 export function AccentPicker() {
   const { t } = useI18n();
-  const { settings, update } = useSettings();
+  const { settings, nodeAccent, update } = useSettings();
   const id = useId();
   const hexInput = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
@@ -34,10 +39,19 @@ export function AccentPicker() {
   return (
     <div
       id="settings-accent"
+      role="group"
+      aria-label={t("settings.accent")}
+      aria-describedby={nodeAccent ? `${id}-base` : undefined}
+      onKeyDownCapture={guardControlActivation}
       tabIndex={-1}
       className="space-y-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <SettingLabel icon={SETTINGS_ICONS.accent} label={t("settings.accent")} />
+      {nodeAccent && (
+        <p id={`${id}-base`} className="text-xs text-muted-foreground">
+          {t("settings.pluginAccentHint")}
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         {PRESET_ACCENTS.map((accent) => {
           const active = settings.accent === accent;
@@ -105,6 +119,9 @@ export function AccentPicker() {
             align="end"
             collisionPadding={12}
             aria-label={t("settings.customAccent")}
+            onEscapeKeyDown={(event) => {
+              if (!isInitialShortcutPress(event)) event.preventDefault();
+            }}
             className="w-72 max-w-[calc(100vw-2rem)]"
           >
             <form
@@ -139,6 +156,10 @@ export function AccentPicker() {
                     ref={hexInput}
                     id={`${id}-hex`}
                     value={draft.text}
+                    onKeyDown={(event) => {
+                      if (!isInitialShortcutPress(event.nativeEvent))
+                        preventEditorEnter(event);
+                    }}
                     onChange={(event) => {
                       const text = event.target.value;
                       const color = normalizeAccentColor(text);
@@ -172,9 +193,21 @@ export function AccentPicker() {
                   setDraft({ text: hslToHex(color), color })
                 }
               />
-              <Button type="submit" className="w-full">
-                {t("settings.customAccentApply")}
-              </Button>
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setOpen(false)}
+                >
+                  {t("common.cancel")}
+                </Button>
+                <Button
+                  type="submit"
+                  aria-describedby={nodeAccent ? `${id}-base` : undefined}
+                >
+                  {t("settings.customAccentApply")}
+                </Button>
+              </div>
             </form>
           </PopoverContent>
         </Popover>

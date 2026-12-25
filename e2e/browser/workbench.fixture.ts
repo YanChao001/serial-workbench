@@ -333,6 +333,8 @@ export type WorkbenchFixture = {
   resolvedMedia: ObjectRef[];
   releasedMedia: string[];
   settingsWrites: SharedSettings[];
+  holdSettingsSave?: boolean;
+  resumeSettingsSave?: () => void;
   nextMediaId: number;
   attachmentCalls: number;
   clientStateWrites: ClientWindowState[];
@@ -3502,6 +3504,13 @@ export async function seedWorkbenchFixture(
                 };
               }
               if (intent.kind !== "settingsSave") break;
+              if (fixture.holdSettingsSave) {
+                fixture.holdSettingsSave = false;
+                await new Promise<void>((resolve) => {
+                  fixture.resumeSettingsSave = resolve;
+                });
+                delete fixture.resumeSettingsSave;
+              }
               return saveSettings(
                 intent.params.value as SharedSettings,
                 intent.expectedRevision,

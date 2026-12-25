@@ -18,5 +18,7 @@ export type SettingsContextValue = {
   connections?: ConnectionPreferences;
   retryNodeThemes?: () => void;
   nodeThemes?: readonly AvailableNodeTheme[];
+  /** 已提交的主题在当前目录中实际提供的颜色，可能与保存中的选择不同。 */
+  nodeAccent?: string;
 };
 export const SettingsContext = createContext<SettingsContextValue | null>(null);

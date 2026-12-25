@@ -483,6 +483,8 @@ export const zhCN = {
   "settings.exportColorsFailed": "配色导出失败。",
   "settings.colorContrast": "自动调色后的按钮文字对比度",
   "settings.replacePluginColor": "应用后将从插件主题切换到基础配色。",
+  "settings.pluginAccentHint":
+    "插件主题已生效。选择「使用基础主题色」可查看这里的修改。",
   "settings.accentHint": "影响按钮、选中态与强调元素",
   "settings.radius": "圆角",
   "settings.radiusSharp": "直角",
