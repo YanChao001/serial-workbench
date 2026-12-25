@@ -138,7 +138,7 @@ export const zhShell = {
   "updates.desktopOnly": "仅限桌面版",
   "updates.autoCheck": "启动时检查更新",
   "updates.autoCheckHint":
-    "默认关闭。开启后桌面应用会在启动后连接更新服务器。下载和安装仍需确认。",
+    "默认关闭。开启并保存后，本次运行和以后启动时均可能联网检查更新。下载和安装仍需确认。",
   "updates.startupAvailable": "发现新版本 {version}，可在设置 → 更新中查看。",
   "updates.releases": "版本记录",
   "updates.lastChecked": "最近成功检查：{time}",
