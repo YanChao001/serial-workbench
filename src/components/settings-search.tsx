@@ -20,6 +20,8 @@ import {
   searchSettings,
   SETTINGS_SEARCH_ENTRIES,
 } from "@/commands/settings-search";
+import { navigateSearchResults } from "@/commands/navigate-search-results";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import { isImeKey } from "@/commands/shortcuts";
 import { useI18n } from "@/providers/i18n";
 import { isTauri } from "@/lib/tauri";
@@ -39,6 +41,7 @@ export function SettingsSearch({
     [query, t, desktop],
   );
   const id = useId();
+  const open = Boolean(query.trim());
   const localInput = useRef<HTMLInputElement>(null);
   const input = inputRef ?? localInput;
   const anchor = useRef<HTMLDivElement>(null);
@@ -61,6 +64,12 @@ export function SettingsSearch({
     else if (section === "updates") focusSetting("settings-updates");
     else if (section === "recovery") focusSetting("settings-recovery");
   }, [requested, section, locationKey, desktop, input]);
+  function navigate(
+    event: React.KeyboardEvent<HTMLInputElement | HTMLUListElement>,
+  ) {
+    guardActionEnter(event);
+    navigateSearchResults(event, input.current, resultList.current, "first");
+  }
   function chooseSetting(target: string) {
     focusSetting(target);
     setQuery("");
@@ -69,7 +78,7 @@ export function SettingsSearch({
   return (
     <Popover
       modal={false}
-      open={Boolean(query.trim())}
+      open={open}
       onOpenChange={(open) => {
         if (!open) setQuery("");
       }}
@@ -86,27 +95,21 @@ export function SettingsSearch({
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             aria-label={t("settings.search")}
-            aria-describedby={query.trim() ? id : undefined}
+            aria-haspopup="dialog"
+            aria-controls={open ? `${id}-results` : undefined}
+            aria-describedby={open ? id : undefined}
             placeholder={t("settings.searchPlaceholder")}
             className="pl-9"
             onKeyDown={(event) => {
               if (isImeKey(event.nativeEvent)) return;
-              if (event.key === "Enter" && results[0]) {
-                event.preventDefault();
-                chooseSetting(results[0].anchor);
-              }
-              if (event.key === "ArrowDown" && results.length) {
-                event.preventDefault();
-                resultList.current
-                  ?.querySelector<HTMLButtonElement>("button")
-                  ?.focus();
-              }
+              navigate(event);
               if (event.key === "Escape") setQuery("");
             }}
           />
         </div>
       </PopoverAnchor>
       <PopoverContent
+        id={`${id}-results`}
         align="start"
         aria-label={t("settings.search")}
         layout="choices"
@@ -133,13 +136,26 @@ export function SettingsSearch({
         <p
           id={id}
           role="status"
-          className="px-2 py-1 text-xs text-muted-foreground"
+          className="flex flex-wrap justify-between gap-x-2 px-2 py-1 text-xs text-muted-foreground"
         >
-          {results.length
-            ? t("settings.searchResults", { count: results.length })
-            : t("settings.searchEmpty")}
+          {results.length ? (
+            <>
+              <span>
+                {results.length === 1
+                  ? t("settings.searchSingle")
+                  : t("settings.searchResults", { count: results.length })}
+              </span>
+              <span>{t("settings.searchNavigation")}</span>
+            </>
+          ) : (
+            t("settings.searchEmpty")
+          )}
         </p>
-        <ul ref={resultList} className="max-h-60 overflow-y-auto">
+        <ul
+          ref={resultList}
+          onKeyDown={navigate}
+          className="max-h-60 overflow-y-auto"
+        >
           {results.map((entry) => (
             <li key={entry.id}>
               <Button

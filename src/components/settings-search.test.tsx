@@ -125,6 +125,34 @@ describe("settings search", () => {
     await waitFor(() => expect(screen.getByText("Theme target")).toHaveFocus());
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
+  it("ignores modified navigation and repeated Enter on both the input and a result", async () => {
+    const user = userEvent.setup();
+    search();
+    const input = screen.getByRole("searchbox", { name: "搜索设置" });
+    await user.type(input, "dark");
+    const result = screen.getByRole("button", { name: /主题/ });
+    expect(input).toHaveAttribute(
+      "aria-controls",
+      screen.getByRole("dialog").id,
+    );
+    await user.keyboard("{Shift>}{ArrowDown}{Enter}{/Shift}");
+    expect(input).toHaveFocus();
+    expect(fireEvent.keyDown(input, { key: "Enter", repeat: true })).toBe(
+      false,
+    );
+    await user.keyboard("{ArrowUp}");
+    expect(result).toHaveFocus();
+    expect(fireEvent.keyDown(result, { key: "Enter", repeat: true })).toBe(
+      false,
+    );
+    fireEvent.keyDown(result, { key: "ArrowUp", isComposing: true });
+    expect(result).toHaveFocus();
+    await user.keyboard("{ArrowDown}");
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue("dark");
+    await user.keyboard("{Escape}");
+    expect(input).not.toHaveAttribute("aria-controls");
+  });
   it("focuses deep links on entry and repeated navigation to the same setting", () => {
     search("/settings?focus=theme");
     const target = screen.getByText("Theme target");

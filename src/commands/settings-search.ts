@@ -1,8 +1,8 @@
-import type { Translate } from "@/i18n/translate";
-import type { MessageKey as DictKey } from "@/i18n/zh-CN";
-import { BACKGROUND_METADATA, BACKGROUND_STYLES } from "@/lib/backgrounds";
-import { ACCENTS } from "@/lib/accent-colors";
-import type { SettingsEntryId } from "@/lib/settings-icons";
+import type { Translate } from "../i18n/translate";
+import type { MessageKey as DictKey } from "../i18n/zh-CN";
+import { BACKGROUND_METADATA, BACKGROUND_STYLES } from "../lib/backgrounds";
+import { ACCENTS } from "../lib/accent-colors";
+import type { SettingsEntryId } from "../lib/settings-icons";
 
 export type SettingsSearchEntry = {
   id: SettingsEntryId;
@@ -96,7 +96,10 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
       "settings.terminalLigatures",
     ],
     keywords: [
-      "terminal",
+      "terminal font family",
+      "terminal font size",
+      "终端字体",
+      "终端字号",
       "typography",
       "monospace",
       "ligatures",

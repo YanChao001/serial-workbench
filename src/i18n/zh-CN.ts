@@ -357,6 +357,8 @@ export const zhCN = {
   "settings.searchPlaceholder": "语言、主题、字体…",
   "settings.searchEmpty": "没有匹配的设置",
   "settings.searchResults": "{count} 项设置",
+  "settings.searchSingle": "1 项设置",
+  "settings.searchNavigation": "↑ ↓ 浏览 · Enter 定位",
   "settings.sidebarWidth": "侧栏宽度",
   "settings.sidebarCollapsed": "折叠侧栏",
   "settings.layout": "布局与导航",

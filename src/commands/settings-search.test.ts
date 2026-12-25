@@ -42,6 +42,25 @@ describe("settings search metadata", () => {
       new Set(SETTINGS_SEARCH_ENTRIES.map((entry) => entry.anchor)).size,
     ).toBe(SETTINGS_SEARCH_ENTRIES.length);
   });
+  it.each([en, zhCN])(
+    "keeps terminal font search available across languages",
+    (dictionary) => {
+      const t = createTranslator(dictionary);
+      for (const term of [
+        "terminal font",
+        "terminal font size",
+        "终端字体",
+        "终端字号",
+      ]) {
+        expect(searchSettings(term, t)[0]?.id).toBe("terminalTypography");
+      }
+      expect(searchSettings("font", t).map((entry) => entry.id)).toEqual([
+        "font",
+        "fontSize",
+        "terminalTypography",
+      ]);
+    },
+  );
   it("finds all eight styles and local image controls in both interface languages", () => {
     for (const query of [
       "猫咪涂鸦",

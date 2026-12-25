@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { navigateSearchResults } from "@/commands/navigate-search-results";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { shortcutAvailable, type AppCommand } from "@/commands/types";
@@ -73,47 +74,6 @@ export default function ShortcutReference({
     owners.add(binding.id);
     ownersByKey.set(key, owners);
   }
-  function navigate(
-    event: React.KeyboardEvent<HTMLInputElement | HTMLUListElement>,
-  ) {
-    if (
-      event.defaultPrevented ||
-      event.altKey ||
-      event.ctrlKey ||
-      event.metaKey ||
-      event.shiftKey ||
-      !isInitialShortcutPress(event.nativeEvent) ||
-      !["ArrowDown", "ArrowUp", "Enter"].includes(event.key)
-    )
-      return;
-    const search = searchRef.current;
-    const list = listRef.current;
-    if (!search || !list || search.ownerDocument.activeElement !== event.target)
-      return;
-    const buttons = Array.from(
-      list.querySelectorAll<HTMLButtonElement>("button:enabled"),
-    );
-    if (!buttons.length) return;
-    const atSearch = event.target === search;
-    if (event.key === "Enter") {
-      if (!atSearch || editing || matches.length !== 1 || buttons.length !== 1)
-        return;
-      event.preventDefault();
-      event.stopPropagation();
-      buttons[0]?.click();
-      return;
-    }
-    const step = event.key === "ArrowDown" ? 1 : -1;
-    const index = atSearch
-      ? step === 1
-        ? -1
-        : buttons.length
-      : buttons.findIndex((button) => button === event.target);
-    if (!atSearch && index < 0) return;
-    event.preventDefault();
-    event.stopPropagation();
-    (buttons[index + step] ?? search).focus();
-  }
   const rows = [
     ...bindings.map((binding) => ({
       ...binding,
@@ -164,6 +124,17 @@ export default function ShortcutReference({
   ];
   const matches = rows.filter(shortcutSearch(query));
   const only = matches.length === 1 ? matches[0] : undefined;
+
+  function navigate(
+    event: React.KeyboardEvent<HTMLInputElement | HTMLUListElement>,
+  ) {
+    navigateSearchResults(
+      event,
+      searchRef.current,
+      listRef.current,
+      !editing && only ? "only" : "none",
+    );
+  }
 
   return (
     <>
