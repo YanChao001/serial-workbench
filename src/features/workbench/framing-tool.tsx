@@ -4,6 +4,7 @@ import {
   Suspense,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type FormEvent,
@@ -16,6 +17,11 @@ import {
   type StreamItem,
   type Target,
 } from "@serial-workbench/contracts";
+import {
+  guardControlActivation,
+  guardActionEnter,
+} from "@/commands/guard-action-enter";
+import { pasteSeparatedLines } from "./single-line-paste";
 import { framingRequestText, type FramingSummary } from "./parser-summary";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
@@ -34,7 +40,8 @@ import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import {
   framingAction,
-  framingParams,
+  validateFramingDraft,
+  type FramingInput,
   framingSourceItems,
   initialFramingDraft,
   parseFramingPage,
@@ -131,6 +138,7 @@ export function FramingTool({
     frame: FramingFrame;
     codec: FrameCodecSpec;
   }>();
+  const [missingRange, setMissingRange] = useState(false);
   const [learningOpened, setLearningOpened] = useState(false);
   const [resolved, setResult] = useState<{
     operationId: string;
@@ -147,6 +155,7 @@ export function FramingTool({
     const controller = new AbortController();
     source.current = controller;
     setSelection(undefined);
+    setMissingRange(false);
     setResult(undefined);
     return () => controller.abort();
   }, [rawSourceKey, actionId]);
@@ -177,8 +186,27 @@ export function FramingTool({
   }
 
   const action = useToolAction((reason) => nativeErrorText(reason, t));
-  const params = framingParams(draft);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(applied);
+  const { params, issue } = useMemo(() => validateFramingDraft(draft), [draft]);
+  const dirty = useMemo(
+    () => JSON.stringify(draft) !== JSON.stringify(applied),
+    [draft, applied],
+  );
+  const form = useRef<HTMLFormElement>(null);
+  const summary = useRef<HTMLDivElement>(null);
+  const focusResult = useRef(false);
+  const resultSection = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (!result || !focusResult.current) return;
+    focusResult.current = false;
+    if (
+      document.activeElement !== document.body &&
+      !form.current?.contains(document.activeElement) &&
+      !resultSection.current?.contains(document.activeElement)
+    )
+      return;
+    summary.current?.focus({ preventScroll: true });
+    summary.current?.scrollIntoView?.({ block: "nearest" });
+  }, [result]);
   const pageStart = result?.inspection.frameStart;
   const liveFraming =
     !dirty && rawSourceKey !== undefined && result
@@ -197,6 +225,7 @@ export function FramingTool({
     field: K,
     value: FramingDraft[K],
   ) {
+    setMissingRange(false);
     setDraft((current) =>
       current[field] === value ? current : { ...current, [field]: value },
     );
@@ -208,7 +237,11 @@ export function FramingTool({
     clear: boolean,
   ) {
     const owner = source.current;
-    if (!actionId || !owner || owner.signal.aborted) return;
+    if (!actionId || !owner || owner.signal.aborted || action.busy) return;
+    focusResult.current = Boolean(
+      form.current?.contains(document.activeElement) ||
+      resultSection.current?.contains(document.activeElement),
+    );
     await action.run(async (waiting) => {
       const signal = AbortSignal.any([waiting, owner.signal]);
       try {
@@ -319,29 +352,52 @@ export function FramingTool({
   }
 
   function field(
-    key: Exclude<keyof FramingDraft, "mode" | "width" | "order">,
+    key: FramingInput,
     label: MessageKey,
-    options: { hex?: boolean; signed?: boolean } = {},
+    options: { hex?: boolean; signed?: boolean; optional?: boolean } = {},
   ) {
+    const invalid = issue?.field === key;
+    const name = id + "-" + key;
     return (
-      <label className="grid min-w-0 gap-1.5">
-        <span>{t(label)}</span>
-        <Input
-          className="min-w-0 font-mono"
-          value={draft[key]}
-          autoComplete="off"
-          spellCheck={false}
-          inputMode={options.hex || options.signed ? "text" : "numeric"}
-          maxLength={
-            options.hex
-              ? 128
-              : key === "startEventSeq" || key === "endEventSeq"
-                ? 20
-                : 6
-          }
-          onChange={(event) => update(key, event.currentTarget.value)}
-        />
-      </label>
+      <div className="grid min-w-0 gap-1.5">
+        <label htmlFor={name}>{t(label)}</label>
+        <div className="grid min-w-0 gap-1">
+          <Input
+            id={name}
+            data-workbench-initial-focus={
+              key === "startEventSeq" &&
+              actionId === framingAction &&
+              scanner?.ids.length === 1
+                ? true
+                : undefined
+            }
+            className="min-w-0 font-mono"
+            value={draft[key]}
+            autoComplete="off"
+            spellCheck={false}
+            inputMode={options.hex || options.signed ? "text" : "numeric"}
+            placeholder={
+              options.optional ? t("workbench.framing.optional") : undefined
+            }
+            aria-invalid={invalid}
+            aria-describedby={invalid ? name + "-error" : undefined}
+            onPaste={(event) =>
+              pasteSeparatedLines(event, (value) => update(key, value))
+            }
+            onKeyDown={guardActionEnter}
+            onChange={(event) => update(key, event.currentTarget.value)}
+          />
+          {invalid && (
+            <p
+              id={name + "-error"}
+              role="status"
+              className="text-destructive text-xs wrap-anywhere"
+            >
+              {t(`workbench.framing.${issue.reason}`, issue.values)}
+            </p>
+          )}
+        </div>
+      </div>
     );
   }
   return (
@@ -356,9 +412,10 @@ export function FramingTool({
         </div>
       )}
       <form
+        ref={form}
+        onKeyDownCapture={guardControlActivation}
         hidden={!available && !dirty}
         className="space-y-3"
-        aria-describedby={params ? undefined : id + "-help"}
         onSubmit={submit}
       >
         <fieldset disabled={!available || action.busy}>
@@ -382,38 +439,53 @@ export function FramingTool({
                 />
               </div>
             )}
-          {sourceName ? (
-            <p className="text-sm font-medium">{sourceName}</p>
-          ) : null}
-          <div className="workbench-framing-fields">
+          <div className="flex flex-wrap items-center gap-2">
+            {sourceName && (
+              <span className="min-w-0 text-sm wrap-anywhere">
+                {sourceName}
+              </span>
+            )}
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="ms-auto"
+              onClick={() => {
+                const recent = receivedFramingRange(items, target);
+                setMissingRange(!recent.endEventSeq);
+                if (recent.endEventSeq) setDraft({ ...draft, ...recent });
+              }}
+            >
+              {t("workbench.framing.useReceived")}
+            </Button>
+          </div>
+          {missingRange && (
+            <p role="status" className="text-sm text-muted-foreground">
+              {t("workbench.framing.noRange")}
+            </p>
+          )}
+          <div className="workbench-form-grid items-start">
             {field("startEventSeq", "workbench.framing.start")}
             {field("endEventSeq", "workbench.framing.end")}
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() =>
-              setDraft({ ...draft, ...receivedFramingRange(items, target) })
-            }
-          >
-            {t("workbench.framing.useReceived")}
-          </Button>
         </fieldset>
         <fieldset disabled={!available || action.busy}>
           <legend>{t("workbench.framing.boundaries")}</legend>
-          <label className="grid gap-1.5" htmlFor={id + "-mode"}>
-            <span>{t("workbench.framing.mode")}</span>
-          </label>
-          <OptionsSelect
-            id={id + "-mode"}
-            value={draft.mode}
-            onValueChange={(mode) => update("mode", mode)}
-            options={modes.map(([value, label]) => ({
-              value,
-              label: t(label),
-            }))}
-          />
-          <div className="workbench-framing-fields">
+          <div className="workbench-form-grid items-start">
+            <div className="grid min-w-0 gap-1.5">
+              <label htmlFor={id + "-mode"}>
+                {t("workbench.framing.mode")}
+              </label>
+              <OptionsSelect
+                id={id + "-mode"}
+                value={draft.mode}
+                onValueChange={(mode) => update("mode", mode)}
+                options={modes.map(([value, label]) => ({
+                  value,
+                  label: t(label),
+                }))}
+              />
+            </div>
             {draft.mode === "fixed"
               ? field("fixedLength", "workbench.framing.fixedLength")
               : null}
@@ -422,69 +494,86 @@ export function FramingTool({
                   hex: true,
                 })
               : null}
-            {draft.mode === "length" ? (
-              <>
-                {field("offset", "workbench.framing.offset")}
-                <div className="grid min-w-0 gap-1.5">
-                  <label htmlFor={id + "-width"}>
-                    {t("workbench.framing.width")}
-                  </label>
-                  <OptionsSelect
-                    id={id + "-width"}
-                    value={draft.width}
-                    onValueChange={(value) => update("width", value)}
-                    options={(["1", "2", "4"] as const).map((label) => ({
-                      value: label,
-                      label,
-                    }))}
-                  />
-                </div>
-                <div className="grid min-w-0 gap-1.5">
-                  <label htmlFor={id + "-endian"}>
-                    {t("workbench.framing.order")}
-                  </label>
-                  <OptionsSelect<FramingDraft["order"]>
-                    id={id + "-endian"}
-                    value={draft.order}
-                    onValueChange={(value) => update("order", value)}
-                    options={[
-                      { value: "be", label: t("workbench.framing.be") },
-                      { value: "le", label: t("workbench.framing.le") },
-                    ]}
-                  />
-                </div>
-                {field("adjustment", "workbench.framing.adjustment", {
-                  signed: true,
-                })}
-              </>
-            ) : null}
-            {field("header", "workbench.framing.header", { hex: true })}
-            {draft.mode !== "silence"
-              ? field("footer", "workbench.framing.footer", { hex: true })
-              : null}
-            {field("escape", "workbench.framing.escape", { hex: true })}
-            {field("idle", "workbench.framing.idle")}
             {field("limit", "workbench.framing.limit")}
+            {field("idle", "workbench.framing.idle", {
+              optional: draft.mode !== "silence",
+            })}
+          </div>
+          {draft.mode === "silence" && (
+            <p className="text-muted-foreground text-xs">
+              {t("workbench.framing.gapInfo")}
+            </p>
+          )}
+          {draft.mode === "length" ? (
+            <div className="workbench-form-grid items-start">
+              {field("offset", "workbench.framing.offset")}
+              <div className="grid min-w-0 gap-1.5">
+                <label htmlFor={id + "-width"}>
+                  {t("workbench.framing.width")}
+                </label>
+                <OptionsSelect
+                  id={id + "-width"}
+                  value={draft.width}
+                  onValueChange={(value) => update("width", value)}
+                  options={(["1", "2", "4"] as const).map((label) => ({
+                    value: label,
+                    label,
+                  }))}
+                />
+              </div>
+              <div className="grid min-w-0 gap-1.5">
+                <label htmlFor={id + "-endian"}>
+                  {t("workbench.framing.order")}
+                </label>
+                <OptionsSelect<FramingDraft["order"]>
+                  id={id + "-endian"}
+                  value={draft.order}
+                  onValueChange={(value) => update("order", value)}
+                  options={[
+                    { value: "be", label: t("workbench.framing.be") },
+                    { value: "le", label: t("workbench.framing.le") },
+                  ]}
+                />
+              </div>
+              {field("adjustment", "workbench.framing.adjustment", {
+                signed: true,
+              })}
+            </div>
+          ) : null}
+          <div className="workbench-form-grid items-start">
+            {field("header", "workbench.framing.header", {
+              hex: true,
+              optional: true,
+            })}
+            {draft.mode !== "silence"
+              ? field("footer", "workbench.framing.footer", {
+                  hex: true,
+                  optional: draft.mode !== "markers",
+                })
+              : null}
+            {field("escape", "workbench.framing.escape", {
+              hex: true,
+              optional: true,
+            })}
+            <div className="workbench-framing-submit">
+              <Button
+                type="submit"
+                disabled={!actionId || !params || action.busy}
+              >
+                {t(
+                  action.busy
+                    ? "workbench.framing.scanning"
+                    : "workbench.framing.scan",
+                )}
+              </Button>
+            </div>
           </div>
         </fieldset>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="submit" disabled={!actionId || !params || action.busy}>
-            {t(
-              action.busy
-                ? "workbench.framing.scanning"
-                : "workbench.framing.scan",
-            )}
-          </Button>
-          {!params ? (
-            <p
-              id={id + "-help"}
-              aria-live="polite"
-              className="text-sm text-muted-foreground"
-            >
-              {t("workbench.framing.invalid")}
-            </p>
-          ) : null}
-        </div>
+        {available && !actionId && (
+          <p className="text-sm text-muted-foreground">
+            {t("workbench.framing.chooseScanner")}
+          </p>
+        )}
       </form>
       {action.error ? (
         <WorkbenchNotice
@@ -496,24 +585,52 @@ export function FramingTool({
         </WorkbenchNotice>
       ) : null}
       {result ? (
-        <section aria-label={t("workbench.framing.results")}>
-          <div role="status" className="mb-2 space-y-1 text-sm">
-            <p>
-              {t("workbench.framing.summary", {
-                frames: result.page.frames.length,
-                bytes: result.page.incompleteBytes,
-              })}
-            </p>
-            {pageStart && (
-              <p className="text-muted-foreground wrap-anywhere">
-                {framingRequestText(t, {
-                  start: pageStart.eventSeq,
-                  end: applied.endEventSeq,
-                  byte: pageStart.byteStart,
+        <section
+          ref={resultSection}
+          onKeyDownCapture={guardControlActivation}
+          aria-label={t("workbench.framing.results")}
+        >
+          <div className="flex flex-wrap items-start gap-2 mb-2">
+            <div
+              ref={summary}
+              tabIndex={-1}
+              role="status"
+              className="min-w-0 flex-1 space-y-1 text-sm rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              <p>
+                {t("workbench.framing.summary", {
+                  frames: result.page.frames.length,
+                  bytes: result.page.incompleteBytes,
                 })}
               </p>
-            )}
-            {dirty && <p>{t("workbench.framing.previous")}</p>}
+              {pageStart && (
+                <p className="text-muted-foreground wrap-anywhere">
+                  {framingRequestText(t, {
+                    start: pageStart.eventSeq,
+                    end: applied.endEventSeq,
+                    byte: pageStart.byteStart,
+                  })}
+                </p>
+              )}
+              {dirty && <p>{t("workbench.framing.previous")}</p>}
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={action.busy}
+              onClick={() => {
+                const first = form.current?.querySelector<HTMLElement>(
+                  "input:not(:disabled)",
+                );
+                const invalid = form.current?.querySelector<HTMLElement>(
+                  '[aria-invalid="true"]',
+                );
+                (invalid ?? first)?.focus();
+              }}
+            >
+              {t("workbench.framing.edit")}
+            </Button>
           </div>
           <ol className="workbench-framing-results" key={result.operationId}>
             {result.page.frames.map((frame) => {
@@ -648,8 +765,8 @@ export function FramingTool({
       <ProtocolFieldsTool
         draftOperationId={draftOperationId}
         readOperationInput={readOperationInput}
-        frames={result?.page.frames ?? []}
-        inspection={result?.inspection}
+        frames={dirty ? [] : (result?.page.frames ?? [])}
+        inspection={dirty ? undefined : result?.inspection}
         liveFields={{
           items,
           target,

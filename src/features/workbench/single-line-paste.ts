@@ -9,11 +9,13 @@ export function pasteSeparatedLines(
   if (!/[\r\n]/.test(text)) return;
   event.preventDefault();
   const input = event.currentTarget;
-  input.setRangeText(
-    text.replace(/\r\n?|\n/g, " "),
-    input.selectionStart ?? 0,
-    input.selectionEnd ?? 0,
-    "end",
-  );
+  const replacement = text.replace(/\r\n?|\n/g, " ");
+  const start = input.selectionStart ?? 0;
+  const end = input.selectionEnd ?? start;
+  // 通过 value 写入，确保受控输入能识别紧接着恢复到粘贴前原值的编辑。
+  input.value =
+    input.value.slice(0, start) + replacement + input.value.slice(end);
+  const caret = start + replacement.length;
+  input.setSelectionRange(caret, caret);
   change(input.value);
 }

@@ -3603,8 +3603,8 @@ export const zhCN = {
   "workbench.framing.header": "帧头（HEX）",
   "workbench.framing.footer": "帧尾（HEX）",
   "workbench.framing.escape": "转义字节（HEX）",
-  "workbench.framing.idle": "相邻接收块的静默间隔（毫秒）",
-  "workbench.framing.limit": "最大帧长度（字节）",
+  "workbench.framing.idle": "接收块间隔（毫秒）",
+  "workbench.framing.limit": "帧长上限（字节）",
   "workbench.framing.scan": "扫描帧",
   "workbench.learning.title": "协议学习模式",
   "workbench.learning.unavailable":
@@ -3655,7 +3655,20 @@ export const zhCN = {
   "workbench.learning.invalidDraft": "修正协议草案后再保存。",
   "workbench.learning.saveCancelled": "已取消保存草案。",
   "workbench.framing.scanning": "正在扫描帧",
-  "workbench.framing.invalid": "请核对事件区间、数值范围和完整的 HEX 字节。",
+  "workbench.framing.eventInvalid": "请输入有效的正整数事件号，不加前导零。",
+  "workbench.framing.eventRange": "截止事件须大于起点，最多跨 1024 个事件。",
+  "workbench.framing.noRange": "没有可用的接收区间，已保留当前输入。",
+  "workbench.framing.numberRange": "请输入 {min} 至 {max} 的整数。",
+  "workbench.framing.maxChars": "最多 128 个字符，含空格。",
+  "workbench.framing.hexInvalid": "请输入完整的 HEX 字节，例如 0A。",
+  "workbench.framing.markerLength": "请输入 1 至 {max} 个 HEX 字节。",
+  "workbench.framing.escapeOverlap": "转义字节不能出现在帧头、帧尾或分隔符中。",
+  "workbench.framing.minLength":
+    "当前边界至少需要 {min} 字节，请增大帧长上限或调整边界。",
+  "workbench.framing.optional": "可选",
+  "workbench.framing.gapInfo":
+    "按接收块的时间间隔分帧，同一接收块内的间隔无法测量。",
+  "workbench.framing.edit": "返回分帧参数",
   "workbench.framing.results": "分帧结果",
   "workbench.framing.previous":
     "参数已修改，当前帧和分析结果仍来自上次扫描。请重新扫描。",

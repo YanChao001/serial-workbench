@@ -8,6 +8,7 @@ import {
 } from "react";
 import type { TextEncoding, TxReceipt } from "@serial-workbench/contracts";
 import { ArrowLeft, ArrowRight } from "lucide-react";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import type { WorkbenchLabels } from "./labels";
 import { formatStreamHex, type HexFormat } from "./stream-hex";
@@ -236,7 +237,10 @@ export function LongRecordNavigation({
   onPageChange: (page: number) => void;
 }) {
   return (
-    <div className="workbench-long-record-navigation">
+    <div
+      className="workbench-long-record-navigation"
+      onKeyDownCapture={guardControlActivation}
+    >
       <span role="status">
         {labels.offset} [{offset.toString()}, {end.toString()}) · {page + 1}/
         {pageCount}
@@ -248,8 +252,10 @@ export function LongRecordNavigation({
             size="icon-xs"
             variant="outline"
             aria-label={labels.longRecordPrevious}
-            disabled={page === 0}
-            onClick={() => onPageChange(page - 1)}
+            aria-disabled={page === 0}
+            onClick={() => {
+              if (page > 0) onPageChange(page - 1);
+            }}
           >
             <ArrowLeft aria-hidden="true" />
           </Button>
@@ -258,8 +264,10 @@ export function LongRecordNavigation({
             size="icon-xs"
             variant="outline"
             aria-label={labels.longRecordNext}
-            disabled={page + 1 >= pageCount}
-            onClick={() => onPageChange(page + 1)}
+            aria-disabled={page + 1 >= pageCount}
+            onClick={() => {
+              if (page + 1 < pageCount) onPageChange(page + 1);
+            }}
           >
             <ArrowRight aria-hidden="true" />
           </Button>
