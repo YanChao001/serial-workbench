@@ -28,18 +28,22 @@ import { getLocale } from "../../src/i18n/registry";
 import { createTranslator } from "../../src/i18n/translate";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
-const manifestDocument: unknown = JSON.parse(
-  readFileSync(
-    new URL(
-      "../../packages/plugin-sdk/examples/reference-terminal/manifest.json",
-      import.meta.url,
+function exampleManifest(example: string) {
+  const manifest: unknown = JSON.parse(
+    readFileSync(
+      new URL(
+        `../../packages/plugin-sdk/examples/reference-${example}/manifest.json`,
+        import.meta.url,
+      ),
+      "utf8",
     ),
-    "utf8",
-  ),
-);
-if (!validateNodePackageManifest(manifestDocument))
-  throw new Error("Invalid terminal manifest");
-const terminalManifest = manifestDocument;
+  );
+  if (!validateNodePackageManifest(manifest))
+    throw new Error(`Invalid ${example} manifest`);
+  return manifest;
+}
+
+const terminalManifest = exampleManifest("terminal");
 
 const archiveSha256 = "a".repeat(64);
 const publicKeySha256 = "b".repeat(64);
@@ -55,17 +59,7 @@ const source = {
 } satisfies NodePackageSourceKey;
 
 function statisticsPlugin() {
-  const manifest: unknown = JSON.parse(
-    readFileSync(
-      new URL(
-        "../../packages/plugin-sdk/examples/reference-statistics/manifest.json",
-        import.meta.url,
-      ),
-      "utf8",
-    ),
-  );
-  if (!validateNodePackageManifest(manifest))
-    throw new Error("Invalid statistics manifest");
+  const manifest = exampleManifest("statistics");
   const archiveSha256 = "e".repeat(64);
   const verifiedSource = {
     source: "Workbench",
@@ -2062,20 +2056,54 @@ for (const reason of ["busy", "loaded"] as const)
     ).toEqual(["uninstall"]);
   });
 
+for (const language of ["zh", "en"] as const) {
+  test(`device permissions describe the BLE simulator before trust (${language})`, async ({
+    page,
+  }, info) => {
+    const zh = language === "zh";
+    const plugin = terminalPlugin();
+    const manifest = exampleManifest("ble-simulator");
+    await page.setViewportSize({ width: zh ? 380 : 720, height: 580 });
+    await seedWorkbenchFixture(page, {
+      language,
+      plugin: {
+        ...plugin,
+        initiallyInstalled: true,
+        installation: { ...plugin.installation, manifest },
+      },
+    });
+    await page.goto("./#/plugins");
+    await page
+      .getByRole("button", { name: /BLE UART Simulator/ })
+      .press("Enter");
+    const name = zh ? "信任此插件" : "Trust this plugin";
+    const opener = page.getByRole("button", { name, exact: true });
+    await opener.press("Enter");
+    const review = page.getByRole("dialog", { name, exact: true });
+    await expect(review).toBeVisible();
+    await review.screenshot({ path: info.outputPath("ble-summary.png") });
+    await expect(review.getByRole("listitem")).toHaveText(
+      zh
+        ? ["打开或控制设备连接", "查看主机信息"]
+        : ["Open or control device connections", "View host information"],
+    );
+    await checkPermissionDetails(
+      review,
+      zh ? "权限声明明细" : "Permission details",
+      manifest.permissions,
+    );
+    await page.keyboard.press("Escape");
+    await expect(opener).toBeFocused();
+    expect(
+      await page.evaluate(() => window.workbenchFixture.pluginIntents),
+    ).toEqual([]);
+  });
+}
+
 test("permission details show the external tool before plugin trust", async ({
   page,
 }) => {
-  const manifest: unknown = JSON.parse(
-    readFileSync(
-      new URL(
-        "../../packages/plugin-sdk/examples/reference-esptool/manifest.json",
-        import.meta.url,
-      ),
-      "utf8",
-    ),
-  );
-  if (!validateNodePackageManifest(manifest))
-    throw new Error("Invalid esptool manifest");
+  const manifest = exampleManifest("esptool");
   const plugin = terminalPlugin();
   await seedWorkbenchFixture(page, {
     language: "en",
@@ -2169,17 +2197,7 @@ test("declared view and backend stay read-only on a narrow untrusted plugin card
 test("an active bundled plugin shows its product source without a user key", async ({
   page,
 }) => {
-  const manifest: unknown = JSON.parse(
-    readFileSync(
-      new URL(
-        "../../packages/plugin-sdk/examples/reference-framing/manifest.json",
-        import.meta.url,
-      ),
-      "utf8",
-    ),
-  );
-  if (!validateNodePackageManifest(manifest))
-    throw new Error("Invalid bundled framing manifest");
+  const manifest = exampleManifest("framing");
   const { source, keyId, publicKeySha256 } = bundledFraming.sourceApproval;
   const verifiedSource = { source, keyId, publicKeySha256 };
   await seedWorkbenchFixture(page, {
@@ -2352,7 +2370,9 @@ test("install, trust and enable a plugin without exposing internal identifiers",
   await expect(
     trust.locator("summary").filter({ hasText: "Compare archive SHA-256" }),
   ).toBeVisible();
-  await expect(trust.getByText("Read serial data")).toBeVisible();
+  await expect(
+    trust.getByText("Read sent and received session data"),
+  ).toBeVisible();
   await expect(
     trust.getByText(/access files and the network and start programs/),
   ).toBeVisible();
@@ -2814,17 +2834,7 @@ test("professional XY displays the verified result and inspects calibrated sampl
   page,
 }, testInfo) => {
   await page.setViewportSize({ width: 1240, height: 840 });
-  const stats: unknown = JSON.parse(
-    readFileSync(
-      new URL(
-        "../../packages/plugin-sdk/examples/reference-statistics/manifest.json",
-        import.meta.url,
-      ),
-      "utf8",
-    ),
-  );
-  if (!validateNodePackageManifest(stats))
-    throw new Error("Invalid statistics manifest");
+  const stats = exampleManifest("statistics");
   const action = stats.contributes.actions.find(
     ({ actionId }) => actionId === "swb.reference.statistics.alignXY",
   );

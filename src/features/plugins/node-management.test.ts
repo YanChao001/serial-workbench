@@ -36,6 +36,44 @@ it("names execution and management capabilities without hiding unfamiliar permis
   ]);
 });
 
+it("summarizes each declared target without implying content access for metadata", () => {
+  expect(
+    permissionLabels({
+      executionPurposes: ["automation"],
+      externalTools: [],
+      hostApi: [
+        { targetKinds: ["device", "session"], permissions: ["device.modify"] },
+        {
+          targetKinds: ["session", "device", "host", "file"],
+          permissions: ["metadata.read"],
+        },
+      ],
+    }),
+  ).toEqual([
+    "plugins.controlDevice",
+    "plugins.controlSession",
+    "plugins.readConnections",
+    "plugins.readHostInfo",
+    "plugins.readMetadata",
+  ]);
+});
+
+it("keeps session, file and host reads distinct across scopes", () => {
+  expect(
+    permissionLabels({
+      executionPurposes: ["automation"],
+      externalTools: [],
+      hostApi: [
+        {
+          targetKinds: ["file", "capture", "session", "host"],
+          permissions: ["content.read"],
+        },
+        { targetKinds: ["session"], permissions: ["content.read"] },
+      ],
+    }),
+  ).toEqual(["plugins.readFiles", "plugins.readSession", "plugins.readData"]);
+});
+
 const fixtures: { valid: { name: string; value: unknown }[] } = JSON.parse(
   readFileSync(
     new URL(

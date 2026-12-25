@@ -33,19 +33,21 @@ export function permissionLabels(permissions: NodePackagePermissions) {
     for (const permission of scope.permissions) {
       switch (permission) {
         case "metadata.read":
-          labels.add(
-            scope.targetKinds.every(
-              (kind) => kind === "device" || kind === "session",
-            )
-              ? "plugins.readConnections"
-              : "plugins.readData",
-          );
+          for (const kind of scope.targetKinds) {
+            labels.add(
+              kind === "host"
+                ? "plugins.readHostInfo"
+                : kind === "device" || kind === "session"
+                  ? "plugins.readConnections"
+                  : "plugins.readMetadata",
+            );
+          }
           break;
         case "content.read":
           for (const kind of scope.targetKinds) {
             labels.add(
               kind === "session"
-                ? "plugins.readSerial"
+                ? "plugins.readSession"
                 : kind === "file" || kind === "capture"
                   ? "plugins.readFiles"
                   : "plugins.readData",
@@ -53,7 +55,15 @@ export function permissionLabels(permissions: NodePackagePermissions) {
           }
           break;
         case "device.modify":
-          labels.add("plugins.controlSerial");
+          for (const kind of scope.targetKinds) {
+            labels.add(
+              kind === "session"
+                ? "plugins.controlSession"
+                : kind === "device"
+                  ? "plugins.controlDevice"
+                  : "plugins.modifyDevice",
+            );
+          }
           break;
         case "workspace.modify":
           labels.add("plugins.changeWorkspace");

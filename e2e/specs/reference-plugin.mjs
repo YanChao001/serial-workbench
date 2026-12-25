@@ -153,7 +153,7 @@ export async function installFromTrustedSource(fixture, selectFile) {
 
 export async function trustAndEnablePlugin({
   opensView = true,
-  permission = "Read serial data",
+  permission = "Read sent and received session data",
 } = {}) {
   const trust = "Trust this plugin";
   await click(button(trust));
