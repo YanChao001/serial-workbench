@@ -12,10 +12,12 @@ import {
 } from "./ansi-paste";
 
 type PasteDraft = {
+  id: number;
   scope: string;
   text: string;
   bracketAvailable: boolean;
   modeChanged?: boolean;
+  revealed?: boolean;
   bracketed: boolean;
   pacing: PastePacing;
 };
@@ -50,6 +52,7 @@ export function useAnsiPaste(
   const [draft, setDraft] = useState<PasteDraft | null>(null);
   const [notice, setNotice] = useState<PasteNotice | null>(null);
   const active = useRef<PasteRun | null>(null);
+  const nextDraft = useRef(0);
 
   if (draft && draft.scope !== scope) setDraft(null);
   if (notice && notice.scope !== scope) setNotice(null);
@@ -62,11 +65,8 @@ export function useAnsiPaste(
     () => (text ? encodeAnsiPaste(text, encoding, bracketed) : null),
     [text, encoding, bracketed],
   );
-  const canPaceLines = useMemo(() => {
-    if (!canPace || !payload || !("bytes" in payload)) return false;
-    // A final CR has no following line to delay.
-    return payload.bytes.subarray(0, -1).includes(13);
-  }, [canPace, payload]);
+  const canPaceLines =
+    canPace && !!payload && "review" in payload && payload.review.lines > 1;
   const busy =
     current?.phase === "sending" ||
     current?.phase === "cancelling" ||
@@ -83,7 +83,9 @@ export function useAnsiPaste(
   function prepare(text: string, bracketAvailable: boolean) {
     if (!scope || !target || !text || active.current) return;
     setNotice(null);
+    // 即使正文相同，每次粘贴也要重新隐藏正文、关闭选项并聚焦确认区。
     setDraft({
+      id: ++nextDraft.current,
       scope,
       text: text.slice(0, TX_MAX_BYTES * 2 + 1),
       bracketAvailable,
@@ -196,6 +198,11 @@ export function useAnsiPaste(
               [key]: interval === "auto" ? undefined : interval,
             },
           },
+      );
+    },
+    toggleReview() {
+      setDraft(
+        (current) => current && { ...current, revealed: !current.revealed },
       );
     },
     setBracketed(bracketed: boolean) {

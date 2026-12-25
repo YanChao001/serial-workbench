@@ -1424,6 +1424,13 @@ export const en = {
   "workbench.ansiPasteModeChanged":
     "Paste mode changed. Review and confirm again.",
   "workbench.ansiPasteBytes": "Bytes to send",
+  "workbench.ansiPasteLines": "Lines",
+  "workbench.ansiPasteLastCR": "Ends with CR",
+  "workbench.ansiPasteEnter": "CR may run commands",
+  "workbench.ansiPasteControls": "Other controls",
+  "workbench.ansiPasteReveal": "Show text",
+  "workbench.ansiPasteHide": "Hide text",
+  "workbench.ansiPasteTarget": "Send to",
   "workbench.ansiPasteTooLarge": "Paste exceeds 128 KiB after encoding.",
   "workbench.ansiPasteInvalidBracket":
     "The clipboard contains a bracketed-paste closing sequence.",

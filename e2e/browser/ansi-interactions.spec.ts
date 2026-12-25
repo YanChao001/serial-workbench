@@ -14,6 +14,7 @@ import type {
   SharedSettings,
   TerminalTypography,
 } from "@serial-workbench/contracts";
+import { auditAccessibility } from "./accessibility";
 import { defaults } from "./json-fixtures";
 import {
   fixtureDevice,
@@ -44,20 +45,28 @@ async function openAnsi(
   return showAnsi(page);
 }
 
-async function showAnsi(page: Page) {
-  await page.getByRole("button", { name: "Open Virtual serial" }).click();
+async function showAnsi(page: Page, zh = false) {
+  await page
+    .getByRole("button", {
+      name: zh ? "打开 Virtual serial" : "Open Virtual serial",
+    })
+    .click();
   await expect
     .poll(() =>
       page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
     )
     .toBe(1);
   await page
-    .getByRole("region", { name: "Receive", exact: true })
-    .getByRole("button", { name: "Display options" })
+    .getByRole("region", { name: zh ? "接收" : "Receive", exact: true })
+    .getByRole("button", { name: zh ? "显示选项" : "Display options" })
     .click();
-  await page.getByRole("button", { name: "ANSI terminal" }).click();
+  await page
+    .getByRole("button", { name: zh ? "ANSI 终端" : "ANSI terminal" })
+    .click();
   await page.keyboard.press("Escape");
-  const viewer = page.getByRole("region", { name: "ANSI terminal" });
+  const viewer = page.getByRole("region", {
+    name: zh ? "ANSI 终端" : "ANSI terminal",
+  });
   const terminal = viewer.locator(".xterm");
   const rows = terminal.locator(".xterm-rows");
   const input = terminal.locator(".xterm-helper-textarea");
@@ -1006,6 +1015,148 @@ test("ANSI local echo clears when keyboard sending stops or the TX gate closes",
   await expect(ansi.rows).toHaveText("");
 });
 
+for (const language of ["en", "zh"] as const) {
+  test(
+    "ANSI paste discloses line endings without exposing the clipboard (" +
+      language +
+      ")",
+    async ({ page, context }, info) => {
+      const zh = language === "zh";
+      await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+      await page.setViewportSize(
+        zh ? { width: 440, height: 650 } : { width: 1140, height: 760 },
+      );
+      await seedWorkbenchFixture(page, {
+        sidebarCollapsed: true,
+        language,
+        theme: zh ? "light" : "dark",
+        watchSessionChanges: true,
+      });
+      await page.goto("./#/");
+      const ansi = await showAnsi(page, zh);
+      const keyboard = ansi.viewer.getByRole("switch", {
+        name: zh ? "发送键盘输入" : "Send keyboard input",
+      });
+      await keyboard.click();
+      const name = zh ? "发送粘贴内容" : "Send paste";
+      const group = ansi.viewer.getByRole("group", { name });
+      const send = group.getByRole("button", { name });
+      const hint = group.getByRole("status");
+      async function paste(text: string) {
+        await ansi.input.focus();
+        await page.evaluate(
+          (value) => navigator.clipboard.writeText(value),
+          text,
+        );
+        await ansi.input.press("ControlOrMeta+v");
+        await expect(group).toBeFocused();
+      }
+      const reveal = group.getByRole("button", {
+        name: zh ? "查看正文" : "Show text",
+      });
+      await paste("demo_A\n\tB\n");
+      await expect(hint).toContainText("Virtual serial");
+      await expect(hint).toContainText(zh ? "行数 2" : "Lines 2");
+      await expect(hint).toContainText(
+        zh ? "其他控制字符 1" : "Other controls 1",
+      );
+      await expect(send).toHaveAccessibleDescription(
+        zh ? /末尾有回车.*可能执行命令/ : /Ends with CR.*may run commands/,
+      );
+      await expect(group).not.toContainText("demo_A");
+      await expect(group.locator("pre")).toHaveCount(0);
+      await expect(hint).toBeInViewport();
+      const intervals = group.getByRole("combobox");
+      await expect(intervals).toHaveCount(2);
+      for (const interval of await intervals.all()) {
+        expect(
+          await interval.evaluate((button) => {
+            const label = button.closest("label");
+            const caption = label?.firstElementChild;
+            if (!label || !caption || caption.contains(button)) return false;
+            const text = caption.getBoundingClientRect();
+            const trigger = button.getBoundingClientRect();
+            const lineHeight = parseFloat(getComputedStyle(caption).lineHeight);
+            return (
+              text.height <= lineHeight + 1 &&
+              (trigger.left >= text.right - 1 ||
+                trigger.top >= text.bottom - 1) &&
+              trigger.right <= label.getBoundingClientRect().right + 1
+            );
+          }),
+        ).toBe(true);
+      }
+      await page.screenshot({
+        path: info.outputPath("paste-hidden-" + language + ".png"),
+      });
+      await page.keyboard.press("Tab");
+      await expect(reveal).toBeFocused();
+      await reveal.press("Enter");
+      const body = group.locator("pre");
+      await expect(body).toHaveText("demo_A\\r\n\\tB\\r\n");
+      expect(
+        await group.evaluate((el) => el.scrollWidth - el.clientWidth),
+      ).toBeLessThanOrEqual(1);
+      await send.focus();
+      await expect(send).toBeInViewport();
+      await page.screenshot({
+        path: info.outputPath("paste-revealed-" + language + ".png"),
+      });
+      await auditAccessibility(page, info, "paste-" + language);
+      expect(
+        await send.evaluate((button) =>
+          button.dispatchEvent(
+            new KeyboardEvent("keydown", {
+              key: "Enter",
+              isComposing: true,
+              bubbles: true,
+              cancelable: true,
+            }),
+          ),
+        ),
+      ).toBe(false);
+      await intervals.first().click();
+      await page.keyboard.press("Escape");
+      await expect(intervals.first()).toBeFocused();
+      await expect(group).toBeVisible();
+      await send.press("Escape");
+      await expect(group).toHaveCount(0);
+      await expect(ansi.input).toBeFocused();
+      await paste("private");
+      await expect(body).toHaveCount(0);
+      await expect(hint).not.toContainText("CR");
+      await reveal.click();
+      await expect(body).toHaveText("private");
+      await paste("private");
+      await expect(body).toHaveCount(0);
+      await reveal.click();
+      await paste("replacement\n");
+      await expect(body).toHaveCount(0);
+      await expect(group).not.toContainText("replacement");
+      await publishSessionChange(page, 2, { txGate: "configuration_pending" });
+      await expect(group).toHaveCount(0);
+      await expect(keyboard).toBeDisabled();
+      await publishSessionChange(page, 3);
+      await expect(keyboard).toBeEnabled();
+      await expect(keyboard).not.toBeChecked();
+      await keyboard.click();
+      await paste("do-not-send");
+      await publishSessionChange(page, 4, { configurationRevision: "2" });
+      await expect(group).toHaveCount(0);
+      await expect(keyboard).not.toBeChecked();
+      expect(
+        await page.evaluate(() =>
+          window.workbenchFixture.invocations.filter(
+            (call) =>
+              call.actionId === "transfer.paste" ||
+              call.actionId === "session.tx",
+          ),
+        ),
+      ).toEqual([]);
+    },
+  );
+}
+
 test("ANSI paste requires a fresh confirmation after a peer mode change", async ({
   page,
   context,
@@ -1029,14 +1180,16 @@ test("ANSI paste requires a fresh confirmation after a peer mode change", async 
           call.actionId === "transfer.paste" || call.actionId === "session.tx",
       ),
     );
-  await expect(group.getByRole("status")).toHaveText("Bytes to send 19");
+  await expect(group.getByRole("status")).toContainText("Bytes to send 19");
+  await expect(group.getByRole("status")).toContainText("Ends with CR");
+  await expect(group.getByRole("status")).not.toContainText("may run commands");
   await ansi.feed("\x1b[?2004lCHANGED");
   await expect(ansi.rows).toContainText("CHANGED");
   await send.focus();
   await page.keyboard.down("Enter");
   try {
-    await expect(group.getByRole("status")).toHaveText(
-      "Paste mode changed. Review and confirm again. Bytes to send 7",
+    await expect(group.getByRole("status")).toContainText(
+      "Paste mode changed. Review and confirm again.",
     );
     await page.keyboard.down("Enter");
   } finally {
@@ -1045,7 +1198,7 @@ test("ANSI paste requires a fresh confirmation after a peer mode change", async 
   expect(await writes()).toEqual([]);
   await expect(send).toBeFocused();
   await expect(send).toHaveAccessibleDescription(
-    "Paste mode changed. Review and confirm again. Bytes to send 7",
+    /Bytes to send 7.*Paste mode changed.*Ends with CR.*may run commands/,
   );
   await group.screenshot({ path: test.info().outputPath("paste-mode.png") });
   await page.keyboard.press("Enter");
