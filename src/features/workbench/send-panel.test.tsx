@@ -697,6 +697,7 @@ it("keeps IME confirmation out of multiline draft editing and sending", () => {
   const enter = { key: "Enter" };
   for (const ime of [{ isComposing: true }, { keyCode: 229 }]) {
     fireEvent.compositionStart(input);
+    expect(fireEvent.keyDown(input, enter)).toBe(false);
     expect(fireEvent.keyDown(input, { ...enter, ctrlKey: true, ...ime })).toBe(
       true,
     );
@@ -1270,8 +1271,10 @@ it("sends one explicit line with the chosen ending and retires Enter on session 
   expect(shortcuts()).toEqual(
     expect.arrayContaining(["Enter", "Control+Enter"]),
   );
+  expect(screen.queryByTitle(labels.lineHint)).toBeNull();
   fireEvent.keyDown(input, { key: "Enter" });
   rerender(panel("1"));
+  expect(screen.getByTitle(labels.lineHint)).toBeVisible();
   for (const extra of [
     { isComposing: true },
     { keyCode: 229 },

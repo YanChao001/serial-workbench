@@ -9,7 +9,10 @@ import {
   type Ref,
   type RefObject,
 } from "react";
-import { guardActionEnter } from "@/commands/guard-action-enter";
+import {
+  guardActionEnter,
+  preventEditorEnter,
+} from "@/commands/guard-action-enter";
 import {
   matchesShortcut,
   REDO_EDIT_ALTERNATE,
@@ -1203,14 +1206,7 @@ function CommandTemplateApplication({
               rows={1}
               className="min-h-0 font-mono"
               spellCheck={false}
-              onKeyDown={(event) => {
-                if (
-                  event.key === "Enter" &&
-                  !event.nativeEvent.isComposing &&
-                  event.nativeEvent.keyCode !== 229
-                )
-                  event.preventDefault();
-              }}
+              onKeyDown={preventEditorEnter}
               disabled={disabled}
               value={values.get(name) ?? ""}
               aria-invalid={expanded.kind === "limit"}

@@ -20,11 +20,18 @@ export function guardControlActivation(event: KeyboardEvent<HTMLElement>) {
   }
 }
 
-export function searchEnterStep(event: KeyboardEvent<HTMLInputElement>) {
+// 保留原生选词。没有组字标记的 Enter 仍可能触发浏览器换行或表单提交。
+export function preventEditorEnter(event: KeyboardEvent<HTMLElement>) {
   const key = event.nativeEvent;
-  if (event.key !== "Enter" || key.isComposing || key.keyCode === 229) return;
-  // 未标记的组字回车也可能触发浏览器默认提交。仅让明确的选词事件交给输入法。
+  if (event.key !== "Enter" || key.isComposing || key.keyCode === 229)
+    return false;
   event.preventDefault();
+  return true;
+}
+
+export function searchEnterStep(event: KeyboardEvent<HTMLInputElement>) {
+  if (!preventEditorEnter(event)) return;
+  const key = event.nativeEvent;
   if (
     !isInitialShortcutPress(key) ||
     event.altKey ||

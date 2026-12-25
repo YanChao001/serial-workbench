@@ -1691,7 +1691,11 @@ test("predefined commands expand variables before send and preserve the selected
   });
   const tx = sender.getByRole("button", { name: "Send", exact: true });
   const count = sender.getByRole("note", { name: "Bytes to send" });
+  const line = sender.getByRole("radio", { name: "Line", exact: true });
+  const text = sender.getByRole("radio", { name: "Text", exact: true });
   await draft.fill("previous draft");
+  await line.click();
+  await expect(line).toBeChecked();
   await entry.click();
   await dialog.getByRole("button", { name: "Modem", exact: true }).click();
   await dialog.getByRole("button", { name: "Command 0", exact: true }).click();
@@ -1709,12 +1713,16 @@ test("predefined commands expand variables before send and preserve the selected
     .click();
   const expanded = "S=中/${raw}/中/";
   await expect(dialog.getByText(expanded, { exact: true })).toBeVisible();
+  await expect(page.locator(".workbench-draft")).toHaveValue("previous draft");
   await use.press("Enter");
   await expect(dialog).toBeHidden();
   await expect(draft).toHaveValue(expanded);
+  await expect(text).toBeChecked();
   await expect(
     sender.getByText("Command line ending CRLF", { exact: true }),
   ).toBeVisible();
+  await line.click();
+  await expect(line).toBeChecked();
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
     [],
   );
@@ -1726,6 +1734,10 @@ test("predefined commands expand variables before send and preserve the selected
     page.getByRole("button", { name: "Close session", exact: true }),
   ).toBeEnabled();
   await expect(draft).toHaveValue(expanded);
+  await expect(text).toBeChecked();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
   const restore = sender.getByRole("button", {
     name: "Restore send line ending (LF)",
     exact: true,

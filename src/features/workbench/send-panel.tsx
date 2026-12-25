@@ -40,7 +40,10 @@ import {
   HexInputError,
   parseHex,
 } from "@serial-workbench/host-client";
-import { guardActionEnter } from "@/commands/guard-action-enter";
+import {
+  guardControlActivation,
+  preventEditorEnter,
+} from "@/commands/guard-action-enter";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import { useComposerLayout } from "./use-composer-layout";
 import {
@@ -779,13 +782,10 @@ export function SendPanel({
       if (preparing.current === controller) preparing.current = null;
     }
   }
+  const sendDisabled =
+    disabled || preview.invalid || !preview.prepared?.byteLength;
   const canHold =
-    !composing &&
-    !turnaround?.enabled &&
-    !!holdSend &&
-    !disabled &&
-    !preview.invalid &&
-    !!preview.prepared?.byteLength;
+    !composing && !turnaround?.enabled && !!holdSend && !sendDisabled;
   const sendScope =
     canHold && holdSend
       ? JSON.stringify([
@@ -837,6 +837,13 @@ export function SendPanel({
       ? `${sendHint} · ${labels.holdSendHint}`
       : sendHint;
 
+  const lineReady =
+    lineInput &&
+    !sendDisabled &&
+    !busy &&
+    !hold.holding &&
+    !composing &&
+    !accessStatus;
   const sessionOpen = session?.state === "open";
   const emptyDraft = draft.length === 0;
   const invalidChecksum = preview.reason === "checksum";
@@ -853,6 +860,14 @@ export function SendPanel({
     () => (
       <div
         className="workbench-toolbar workbench-compose-toolbar"
+        onKeyDownCapture={(event) => {
+          // 只保护工具栏内的操作。浮层、草稿换行和按住发送各自处理按键。
+          if (
+            event.target instanceof Node &&
+            event.currentTarget.contains(event.target)
+          )
+            guardControlActivation(event);
+        }}
         data-surface="transparent"
       >
         <h2 className="sr-only">{labels.send}</h2>
@@ -1083,7 +1098,6 @@ export function SendPanel({
           {onSaveDrafts && (
             <WorkbenchIconButton
               label={labels.saveDrafts}
-              onKeyDown={guardActionEnter}
               tooltip={draftSaveIssue}
               aria-describedby={draftSaveIssue ? `${id}-draft-save` : undefined}
               disabled={draftReadOnly || !draftsDirty || !!draftSaveIssue}
@@ -1157,7 +1171,6 @@ export function SendPanel({
             </WorkbenchIconButton>
             <WorkbenchIconButton
               label={labels.clearDraft}
-              onKeyDown={guardActionEnter}
               disabled={draftReadOnly || emptyDraft}
               onClick={() => {
                 setConversionError(undefined);
@@ -1319,6 +1332,7 @@ export function SendPanel({
                 draftSaveIssue ? `${id}-draft-save` : undefined,
                 draftCaption ? `${id}-draft-owner` : undefined,
                 accessStatus ? `${id}-access` : undefined,
+                lineReady ? `${id}-line-hint` : undefined,
                 preview.invalid &&
                 !invalidChecksum &&
                 hexIssue?.field !== "ending"
@@ -1352,6 +1366,7 @@ export function SendPanel({
               const key = event.nativeEvent;
               // 选词确认留给输入法。组合结束后仍按住的回车不能接管草稿换行。
               if (composing || isImeKey(key)) {
+                preventEditorEnter(event);
                 draftOwnsEnter.current = false;
                 return;
               }
@@ -1399,6 +1414,18 @@ export function SendPanel({
                 {accessStatus}
               </span>
             )}
+            {lineReady && (
+              <span
+                id={`${id}-line-hint`}
+                className="mr-auto ml-2 truncate text-xs text-muted-foreground"
+                title={labels.lineHint}
+              >
+                <span aria-hidden="true">
+                  <kbd>Enter</kbd> {labels.send}
+                </span>
+                <span className="sr-only">{labels.lineHint}</span>
+              </span>
+            )}
             <span
               role="note"
               className="workbench-draft-bytes"
@@ -1421,9 +1448,7 @@ export function SendPanel({
           aria-describedby={`${id}-send-reason`}
           data-holding={hold.holding || undefined}
           aria-disabled={(busy && !hold.holding) || undefined}
-          disabled={
-            disabled || preview.invalid || !preview.prepared?.byteLength
-          }
+          disabled={sendDisabled}
         >
           {hold.holding ? (
             <Repeat2 aria-hidden="true" />

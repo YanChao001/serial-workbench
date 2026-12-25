@@ -306,6 +306,98 @@ test("save limit keeps explicit virtual TX independent in a narrow window", asyn
   await expect(draft).not.toHaveAccessibleDescription(/65536/);
 });
 
+for (const [language, theme, t] of [
+  ["en", "light", en],
+  ["zh", "dark", zhCN],
+] as const) {
+  test(`held Enter cannot arm line input or convert the send draft (${language})`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 760, height: 640 });
+    await seedWorkbenchFixture(page, {
+      language,
+      theme,
+      sidebarCollapsed: true,
+    });
+    await page.goto("./#/");
+    await page.getByRole("button", { name: /Virtual serial$/ }).click();
+    const send = page.getByRole("region", {
+      name: t["workbench.send"],
+      exact: true,
+    });
+    const draft = send.getByRole("textbox", {
+      name: t["workbench.draft"],
+      exact: true,
+    });
+    const mode = (name: string) =>
+      send.getByRole("radio", { name, exact: true });
+    const text = mode(t["workbench.text"]);
+    const line = mode(t["workbench.lineInput"]);
+    const hex = mode("HEX");
+    const expand = send.getByRole("button", {
+      name: t["workbench.expandSendEscapes"],
+    });
+    const writes = () => page.evaluate(() => window.workbenchFixture.sentBytes);
+    const original = "AT\\r";
+    await draft.fill(original);
+    await text.focus();
+    await page.keyboard.down("Enter");
+    await page.keyboard.press("ArrowRight");
+    await expect(line).toBeFocused();
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    await page.screenshot({
+      path: info.outputPath("line-held.png"),
+      animations: "disabled",
+    });
+    await expect(text).toBeChecked();
+    await expect(draft).toHaveValue(original);
+    await page.keyboard.press("Enter");
+    await expect(line).toBeChecked();
+    const hint = send.getByTitle(t["workbench.lineHint"], { exact: true });
+    await expect(hint).toBeVisible();
+    await expect(draft).toHaveAccessibleDescription(t["workbench.lineHint"]);
+    await page.setViewportSize({ width: 320, height: 680 });
+    await expect(hint).toBeInViewport({ ratio: 1 });
+    await page.screenshot({
+      path: info.outputPath("line-ready.png"),
+      animations: "disabled",
+    });
+    await draft.focus();
+    await draft.dispatchEvent("compositionstart");
+    await expect(hint).toBeHidden();
+    await page.keyboard.press("Enter");
+    await draft.dispatchEvent("compositionend");
+    await expect(draft).toHaveValue(original);
+    await expect(hint).toBeVisible();
+    expect(await writes()).toEqual([]);
+    await page.setViewportSize({ width: 760, height: 640 });
+    await text.click();
+    await expect(hint).toBeHidden();
+    await text.focus();
+    await page.keyboard.down("Enter");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await expect(expand).toBeFocused();
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    await page.screenshot({
+      path: info.outputPath("expand-held.png"),
+      animations: "disabled",
+    });
+    await expect(draft).toHaveValue(original);
+    await expect(text).toBeChecked();
+    await expect(expand).toBeFocused();
+    expect(await writes()).toEqual([]);
+    await expand.press("Enter");
+    await expect(hex).toBeChecked();
+    await expect(draft).toHaveValue("41 54 0D");
+    await expect(draft).toBeFocused();
+    await expect(hint).toBeHidden();
+    expect(await writes()).toEqual([]);
+  });
+}
+
 test("holding Enter across save and clear never erases or persists a draft by repeat", async ({
   page,
 }, info) => {
