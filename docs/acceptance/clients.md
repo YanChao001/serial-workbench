@@ -111,6 +111,8 @@ HTTP 监听器和配对浏览器 WebSocket 文件发送用例共用 [Virtual Ech
 
 [工作区重开](../../e2e/browser/workspace-workflow.spec.ts)使用两个不同设备的视图、各自的未发送草稿、非默认布局和脚本引用。重开时连接与脚本保持等待。在「连接与脚本」核对线路参数、共享会话、无法唯一匹配的端口，以及签名依赖缺失、变化或不可用的原因。
 
+在[连接栏回归](../../e2e/browser/workbench.spec.ts)中展开侧栏，从 320 像素逐步放宽。连接前后均可看到设备、连接操作、保存与工作区菜单。用键盘取消选择、打开和关闭菜单不连接设备。显式连接一次后新建视图并切回，保留原稿且零发送。另查[同名设备切换](../../e2e/browser/connection-notice.spec.ts)的来源和[局域网断线](../../e2e/browser/lan-access.spec.ts)的重试入口。
+
 在[接收工具栏回归](../../e2e/browser/workbench.spec.ts)中切换文本和 HEX，核对窄窗下显示设置、清空与接收正文可见。用 Enter 打开显示设置，Esc 返回原按钮，不横移、不改发送草稿。用[分帧定位](../../e2e/browser/framing-tool.spec.ts)跳到原始字节后收窄窗口，字节预览应留在工具栏下方。
 
 在[发送工具栏回归](../../e2e/browser/workbench.spec.ts)中分别展开、收起侧栏，中英文检查 320 至 420 像素窗口。清空按钮不得单独换行。草稿框按 Shift+Tab 应聚焦清空，再按 Tab 返回编辑，保留原文且不发送。放宽后工具栏恢复单行。
