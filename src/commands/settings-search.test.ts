@@ -89,6 +89,21 @@ describe("settings search metadata", () => {
     ])
       expect(searchSettings(query, createTranslator(en))[0]?.id).toBe("skin");
   });
+  it("配色文件操作直达方案区，保留主题色的独立入口", () => {
+    for (const dictionary of [zhCN, en]) {
+      const translate = createTranslator(dictionary);
+      for (const query of [
+        "导入配色",
+        "导出配色",
+        "Import colors",
+        "Export colors",
+      ]) {
+        expect(searchSettings(query, translate)[0]?.anchor).toBe(
+          "settings-color-scheme",
+        );
+      }
+    }
+  });
   it("按新预设名称、HEX和自定义颜色入口定位主题色", () => {
     for (const [dictionary, queries] of [
       [

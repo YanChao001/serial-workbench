@@ -79,6 +79,9 @@ for (const native of [true, false]) {
     for (const [label, anchor] of [
       [en["desktop.settingsTitle"], "settings-desktop"],
       [en["desktop.windows"], "settings-windows"],
+      [en["settings.importColors"], "settings-color-scheme"],
+      [en["desktop.windows"], "settings-windows"],
+      [en["settings.exportColors"], "settings-color-scheme"],
       [en["desktop.settingsTitle"], "settings-desktop"],
     ] as const) {
       await page.keyboard.press("Control+k");

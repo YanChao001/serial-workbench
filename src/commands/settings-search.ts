@@ -47,9 +47,6 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
       "settings.customAccentHex",
       "settings.customAccentPicker",
       "settings.nodeTheme",
-      "settings.importColors",
-      "settings.exportColors",
-      "settings.colorContrast",
     ],
     keywords: [
       "accent",
@@ -64,6 +61,23 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
       "取色",
       "十六进制",
       "自定义颜色",
+    ],
+  },
+  {
+    id: "colorScheme",
+    anchor: "settings-color-scheme",
+    labelKey: "settings.colorScheme",
+    searchKeys: [
+      "settings.importColors",
+      "settings.exportColors",
+      "settings.colorContrast",
+    ],
+    keywords: [
+      "import colors",
+      "export colors",
+      "配色",
+      "导入配色",
+      "导出配色",
     ],
   },
   {

@@ -512,6 +512,7 @@ export const en = {
   "settings.customAccentHex": "HEX color",
   "settings.customAccentApply": "Apply color",
   "settings.customAccentInvalid": "Enter #RGB or #RRGGBB, for example #7C3AED.",
+  "settings.colorScheme": "Color scheme",
   "settings.importColors": "Import colors",
   "settings.exportColors": "Export colors",
   "settings.previewColors": "Preview",
