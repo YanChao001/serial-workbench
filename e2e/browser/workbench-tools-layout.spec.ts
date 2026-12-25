@@ -305,7 +305,13 @@ test("a new workspace can configure and distinguish serial views without connect
     .getByRole("menuitem", { name: "移除视图", exact: true })
     .press("Enter");
   await expect(addView).toBeFocused();
-  await editor.getByRole("button", { name: "还原", exact: true }).click();
+  await editor
+    .getByRole("button", { name: zhCN["workbench.tools.discard"], exact: true })
+    .click();
+  await page
+    .getByRole("dialog", { name: zhCN["workbench.tools.revertTitle"] })
+    .getByRole("button", { name: zhCN["workbench.tools.confirmRevert"] })
+    .click();
   await expect(editor.getByRole("textbox", { name: "视图名称" })).toHaveValue(
     "Virtual serial",
   );
@@ -331,6 +337,21 @@ for (const action of ["Save copy", "New workspace"]) {
     await trigger.click();
     const panel = page.getByRole("dialog", { name: action, exact: true });
     const field = panel.getByRole("textbox", { name: "Workspace name" });
+    await field.fill("Cancelled");
+    await panel.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(panel).toBeHidden();
+    const origin =
+      action === "New workspace"
+        ? editor.getByRole("button", { name: "Workspace actions" })
+        : trigger;
+    await expect(origin).toBeFocused();
+    await expect(original).toHaveValue("Original bench");
+    expect(
+      await page.evaluate(() => window.workbenchFixture.workspaceWrites),
+    ).toEqual([]);
+    if (action === "New workspace") await origin.press("Enter");
+    await trigger.press("Enter");
+    await expect(field).toBeFocused();
     await field.fill("测试台");
     await field.dispatchEvent("compositionstart", { data: "" });
     // 浏览器可能在 compositionend 前交付未标记的选词键。
