@@ -4131,8 +4131,31 @@ export const en = {
     "The length field does not match the supplied bytes.",
   "workbench.frameTemplate.invalidChecksum":
     "The checksum does not match the covered bytes.",
+  "workbench.frameTemplate.revert": "Reset JSON",
+  "workbench.frameTemplate.undoRevert": "Undo reset",
+  "workbench.frameTemplate.pending":
+    "Apply or reset the edited template JSON to continue editing and previewing.",
+  "workbench.frameTemplate.jsonLimit":
+    "Template JSON exceeds 16,384 characters. Shorten it before applying. Your input is intact.",
+  "workbench.frameTemplate.invalidHex":
+    "{part} requires complete HEX bytes, up to 12,288 characters.",
+  "workbench.frameTemplate.mismatch":
+    "{part} differs from the template. Check the input frame.",
+  "workbench.frameTemplate.lengthOverflow":
+    "The calculated length does not fit. Increase the length width or reduce the covered range.",
+  "workbench.frameTemplate.variableRule":
+    "Use distinct names of 1–64 letters (A–Z, a–z), digits or underscores. Start with a letter or underscore.",
+  "workbench.frameTemplate.sequenceRule":
+    "Enter an unsigned decimal integer that fits in {bytes} byte(s), without leading zeros.",
+  "workbench.frameTemplate.payloadRule":
+    "Check the {format} payload format and size ({path}).",
+  "workbench.frameTemplate.useFrame": "Use as decode input",
   "workbench.frameTemplate.invalidFrame":
-    "Check the HEX and the size of the complete frame.",
+    "Check the HEX input and frame size (up to 4,096 bytes including fixed fields).",
+  "workbench.frameTemplate.versionRule":
+    'Template version (json.version) must be the string "1". Check the definition. Your input is intact.',
+  "workbench.frameTemplate.inputLimit":
+    "Shorten the input frame to 12,288 characters or fewer before decoding.",
   "workbench.fields.title": "Protocol fields",
   "workbench.fieldTable.title": "Live field table",
   "workbench.fieldTable.follow": "Follow frames",

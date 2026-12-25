@@ -3766,7 +3766,31 @@ export const zhCN = {
   "workbench.frameTemplate.invalidField": "请检查 {path} 的设置或值。",
   "workbench.frameTemplate.invalidLength": "长度字段与所提供的帧字节不一致。",
   "workbench.frameTemplate.invalidChecksum": "校验值与所覆盖的字节不一致。",
-  "workbench.frameTemplate.invalidFrame": "请检查十六进制格式与完整帧的大小。",
+  "workbench.frameTemplate.revert": "还原 JSON",
+  "workbench.frameTemplate.undoRevert": "撤销还原",
+  "workbench.frameTemplate.pending":
+    "模板 JSON 已修改。应用或还原后可继续编辑和预览。",
+  "workbench.frameTemplate.jsonLimit":
+    "模板 JSON 最多 16,384 个字符。已保留输入，请缩短后再应用。",
+  "workbench.frameTemplate.invalidHex":
+    "{part} 需要完整的 HEX 字节，最多 12,288 个字符。",
+  "workbench.frameTemplate.mismatch":
+    "报文中的{part}与模板不符，请核对输入报文。",
+  "workbench.frameTemplate.lengthOverflow":
+    "当前位宽无法表示计算出的长度。请增加长度位宽或缩小覆盖范围。",
+  "workbench.frameTemplate.variableRule":
+    "两个变量名须不同。可用英文字母、数字和下划线，不能以数字开头，长度为 1 至 64 个字符。",
+  "workbench.frameTemplate.sequenceRule":
+    "请输入 {bytes} 字节范围内的无符号十进制整数，不要添加前导零。",
+  "workbench.frameTemplate.payloadRule":
+    "请检查负载的 {format} 格式和长度（{path}）。",
+  "workbench.frameTemplate.useFrame": "填入反解报文",
+  "workbench.frameTemplate.versionRule":
+    '模板版本（json.version）只支持字符串 "1"。请核对定义，原文已保留。',
+  "workbench.frameTemplate.inputLimit":
+    "待校验报文最多 12,288 个字符。请缩短后再反解。",
+  "workbench.frameTemplate.invalidFrame":
+    "请检查 HEX 格式与帧长。含固定字段的整帧最多 4,096 字节。",
   "workbench.fields.title": "协议字段",
   "workbench.fieldTable.title": "实时字段表",
   "workbench.fieldTable.follow": "开始跟随",

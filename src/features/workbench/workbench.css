@@ -1357,6 +1357,14 @@
   padding: 0;
   font-weight: 500;
 }
+.workbench-frame-schema {
+  display: grid;
+  gap: var(--workbench-dialog-spacing);
+}
+.workbench-frame-template textarea {
+  max-height: 12rem;
+  overflow-y: auto;
+}
 .workbench-frame-template-controls {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
