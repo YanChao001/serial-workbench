@@ -78,6 +78,17 @@ function startSearch() {
   return { original, view, toggle, query, submit, signal, finishLate };
 }
 
+it("does not replace the running search on a second submit", async () => {
+  const { submit, signal, finishLate, original } = startSearch();
+  expect(submit).toHaveAttribute("aria-disabled", "true");
+  fireEvent.click(submit);
+  expect(signal.aborted).toBe(false);
+  expect(requestAnsiSearch).toHaveBeenCalledOnce();
+  await finishLate();
+  expect(original.select).toHaveBeenCalledOnce();
+  expect(submit).not.toHaveAttribute("aria-disabled");
+});
+
 it("keeps the new selection when an aborted query finishes late", async () => {
   const { original, query, submit, signal, finishLate } = startSearch();
   fireEvent.change(query, { target: { value: "b" } });

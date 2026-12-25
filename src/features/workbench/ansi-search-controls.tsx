@@ -1,6 +1,9 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { IBufferRange, Terminal } from "@xterm/xterm";
-import { searchEnterStep } from "@/commands/guard-action-enter";
+import {
+  guardActionEnter,
+  searchEnterStep,
+} from "@/commands/guard-action-enter";
 import { isInitialShortcutPress } from "@/commands/shortcuts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -124,7 +127,13 @@ export function AnsiSearchControls({
   }
 
   async function search(backward = false) {
-    if (!terminal || !isCurrent(terminal) || !query) return;
+    if (
+      !terminal ||
+      !isCurrent(terminal) ||
+      !query ||
+      visible?.kind === "searching"
+    )
+      return;
     discard();
     const lines = readAnsiSearchLines(terminal);
     if (!lines) {
@@ -199,6 +208,7 @@ export function AnsiSearchControls({
         else discard();
       }}
       onKeyDown={(event) => {
+        if (event.target !== input.current) guardActionEnter(event);
         if (
           event.key !== "Escape" ||
           !isInitialShortcutPress(event.nativeEvent) ||
@@ -213,87 +223,100 @@ export function AnsiSearchControls({
       }}
     >
       <summary ref={summary}>{labels.ansiSearch}</summary>
-      <form
-        className="workbench-ansi-controls"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void search();
-        }}
-      >
-        <Label className="sr-only" htmlFor={id}>
-          {labels.ansiSearch}
-        </Label>
-        <Input
-          ref={input}
-          id={id}
-          className="w-48"
-          onKeyDown={(event) => {
-            const direction = searchEnterStep(event);
-            if (!direction) return;
-            if (results?.count) step(direction);
-            else if (visible?.kind !== "searching") void search(direction < 0);
+      <div className="px-3 pb-2">
+        <form
+          className="flex flex-wrap items-center gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void search();
           }}
-          value={query}
-          maxLength={MAX_ANSI_SEARCH_QUERY}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            discard();
-          }}
-        />
-        <label className="flex items-center gap-2">
-          <Switch
-            checked={regex}
-            onCheckedChange={(value) => {
-              setRegex(value);
+        >
+          <Label className="sr-only" htmlFor={id}>
+            {labels.ansiSearch}
+          </Label>
+          <Input
+            ref={input}
+            id={id}
+            className="min-w-0 flex-1 basis-48"
+            aria-describedby={id + "-status"}
+            onKeyDown={(event) => {
+              const direction = searchEnterStep(event);
+              if (!direction) return;
+              if (results?.count) step(direction);
+              else if (visible?.kind !== "searching")
+                void search(direction < 0);
+            }}
+            value={query}
+            maxLength={MAX_ANSI_SEARCH_QUERY}
+            onChange={(event) => {
+              setQuery(event.target.value);
               discard();
             }}
           />
-          {labels.searchRegex}
-        </label>
-        <label className="flex items-center gap-2">
-          <Switch
-            checked={caseSensitive}
-            onCheckedChange={(value) => {
-              setCaseSensitive(value);
-              discard();
-            }}
-          />
-          {labels.searchCase}
-        </label>
-        <Button
-          type="submit"
-          size="sm"
-          variant="outline"
-          disabled={!terminal || !query}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <label className="flex items-center gap-2">
+              <Switch
+                checked={regex}
+                onCheckedChange={(value) => {
+                  setRegex(value);
+                  discard();
+                }}
+              />
+              {labels.searchRegex}
+            </label>
+            <label className="flex items-center gap-2">
+              <Switch
+                checked={caseSensitive}
+                onCheckedChange={(value) => {
+                  setCaseSensitive(value);
+                  discard();
+                }}
+              />
+              {labels.searchCase}
+            </label>
+          </div>
+          <div className="flex flex-wrap items-center gap-1">
+            <Button
+              type="submit"
+              size="sm"
+              variant="outline"
+              aria-disabled={visible?.kind === "searching" || undefined}
+              disabled={!terminal || !query}
+            >
+              {labels.ansiSearch}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={!results?.count}
+              aria-keyshortcuts="Shift+Enter"
+              title="Shift+Enter"
+              onClick={() => step(-1)}
+            >
+              {labels.searchPrevious}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={!results?.count}
+              aria-keyshortcuts="Enter"
+              title="Enter"
+              onClick={() => step(1)}
+            >
+              {labels.ansiSearchNext}
+            </Button>
+          </div>
+        </form>
+        <p
+          id={id + "-status"}
+          aria-live={live}
+          className="mt-1 min-h-5 tabular-nums"
         >
-          {labels.ansiSearch}
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          disabled={!results?.count}
-          aria-keyshortcuts="Shift+Enter"
-          title="Shift+Enter"
-          onClick={() => step(-1)}
-        >
-          {labels.searchPrevious}
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          disabled={!results?.count}
-          aria-keyshortcuts="Enter"
-          title="Enter"
-          onClick={() => step(1)}
-        >
-          {labels.ansiSearchNext}
-        </Button>
-      </form>
-      <p aria-live={live} className="min-h-5">
-        {status}
-      </p>
+          {status}
+        </p>
+      </div>
     </details>
   );
 }

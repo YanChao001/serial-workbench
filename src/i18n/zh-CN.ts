@@ -1282,6 +1282,9 @@ export const zhCN = {
   "workbench.ansiScrollbackLine": "保留行号",
   "workbench.ansiScrollbackJump": "跳转",
   "workbench.ansiScrollbackApply": "应用上限",
+  "workbench.ansiScrollbackBounds": "整数范围 0–{max} 行，0 关闭回滚。",
+  "workbench.ansiScrollbackReduce":
+    "降低上限可能丢失较早的回滚行，不影响录制。",
   "workbench.ansiScrollbackHelp":
     "上限按渲染后的回滚行计算。单独保存的历史可在录制中查看。",
   "workbench.ansiPaste": "发送粘贴内容",

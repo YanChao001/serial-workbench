@@ -490,6 +490,9 @@ export const labels: WorkbenchLabels = {
   ansiScrollbackLine: "Retained line",
   ansiScrollbackJump: "Jump",
   ansiScrollbackApply: "Apply limit",
+  ansiScrollbackBounds: "Whole lines, 0–{max}. Set 0 to disable scrollback.",
+  ansiScrollbackReduce:
+    "A lower limit may discard earlier lines. Recordings are unaffected.",
   ansiScrollbackHelp:
     "The limit counts rendered scrollback lines. Use recordings for separately saved history.",
   ansiSearch: "Search ANSI screen",

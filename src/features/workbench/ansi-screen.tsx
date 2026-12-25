@@ -211,7 +211,11 @@ export default function AnsiScreen({
   const savingSnapshot = useRef(false);
   const [snapshotStatus, setSnapshotStatus] = useState<
     | { kind: "saving" }
-    | { kind: "error"; projection: Projection; message: string }
+    | {
+        kind: "error";
+        projection: Projection;
+        issue: "ansiCastLimit" | "ansiCastFailed" | "ansiExportColorsFailed";
+      }
     | undefined
   >();
   const status = useTextEncoding(encoding);
@@ -224,6 +228,12 @@ export default function AnsiScreen({
     terminal: Terminal;
     snapshot: AnsiHistorySnapshot;
   }>();
+  const exporting = snapshotStatus?.kind === "saving";
+  const exportError =
+    snapshotStatus?.kind === "error" &&
+    snapshotStatus.projection.terminal === history?.terminal
+      ? snapshotStatus.issue
+      : undefined;
   function jumpToLine(line: number | "latest") {
     const terminal = active.current?.terminal;
     if (!terminal) return;
@@ -247,7 +257,7 @@ export default function AnsiScreen({
           setSnapshotStatus({
             kind: "error",
             projection,
-            message: labels.ansiCastLimit,
+            issue: "ansiCastLimit",
           });
           return;
         }
@@ -265,9 +275,7 @@ export default function AnsiScreen({
           ? {
               kind: "error",
               projection,
-              message: cast
-                ? labels.ansiCastFailed
-                : labels.ansiExportColorsFailed,
+              issue: cast ? "ansiCastFailed" : "ansiExportColorsFailed",
             }
           : undefined,
       );
@@ -785,21 +793,18 @@ export default function AnsiScreen({
             type="button"
             size="sm"
             variant="outline"
-            disabled={
-              status !== "ready" ||
-              !history ||
-              snapshotStatus?.kind === "saving"
-            }
+            disabled={status !== "ready" || !history}
+            aria-disabled={exporting || undefined}
+            onKeyDown={guardActionEnter}
             onClick={() => void exportSnapshot()}
           >
             {labels.ansiExportColors}
           </Button>
-          {snapshotStatus?.kind === "error" &&
-            snapshotStatus.projection.terminal === history?.terminal && (
-              <span role="status" aria-live={live}>
-                {snapshotStatus.message}
-              </span>
-            )}
+          {exportError === "ansiExportColorsFailed" && (
+            <span role="status" aria-live={live} className="text-destructive">
+              {labels[exportError]}
+            </span>
+          )}
         </div>
         {enabled && (
           <div className="mb-2 text-xs text-muted-foreground">
@@ -824,49 +829,55 @@ export default function AnsiScreen({
             <pre ref={localEchoText}>{localEcho}</pre>
           </section>
         )}
-        <AnsiHistoryControls
-          labels={labels}
-          limit={scrollback}
-          onLimitChange={onScrollbackChange}
-          snapshot={status === "ready" ? history?.snapshot : undefined}
-          rawTrimmed={rawTrimmed}
-          onJump={jumpToLine}
-          onExport={
-            packets.length && snapshotStatus?.kind !== "saving"
-              ? () => void exportSnapshot(true)
-              : undefined
-          }
-        />
-        <AnsiSearchControls
-          terminal={status === "ready" ? history?.terminal : undefined}
-          isCurrent={(terminal) => active.current?.terminal === terminal}
-          labels={labels}
-        />
-        {enabled && keyboardScope && (
-          <AnsiShellControls
-            key={keyboardScope}
-            live={live}
-            disabled={pasteBlocksKeys || !history}
+        <div className="workbench-ansi-panels">
+          <AnsiHistoryControls
             labels={labels}
-            size={history?.snapshot}
-            insert={(command) => {
-              const terminal = active.current?.terminal;
-              if (
-                !terminal ||
-                terminal.rows !== history?.snapshot.rows ||
-                terminal.cols !== history.snapshot.cols ||
-                pasteBlocksKeys ||
-                !writer.current?.enqueue(new TextEncoder().encode(command))
-              )
-                return false;
-              setLocalEcho((text) =>
-                text === null ? null : appendAnsiLocalEcho(text, command),
-              );
-              terminal.focus();
-              return true;
-            }}
+            limit={scrollback}
+            onLimitChange={onScrollbackChange}
+            snapshot={status === "ready" ? history?.snapshot : undefined}
+            rawTrimmed={rawTrimmed}
+            onJump={jumpToLine}
+            exporting={exporting}
+            exportError={
+              exportError && exportError !== "ansiExportColorsFailed"
+                ? labels[exportError]
+                : undefined
+            }
+            onExport={
+              packets.length ? () => void exportSnapshot(true) : undefined
+            }
           />
-        )}
+          <AnsiSearchControls
+            terminal={status === "ready" ? history?.terminal : undefined}
+            isCurrent={(terminal) => active.current?.terminal === terminal}
+            labels={labels}
+          />
+          {enabled && keyboardScope && (
+            <AnsiShellControls
+              key={keyboardScope}
+              live={live}
+              disabled={pasteBlocksKeys || !history}
+              labels={labels}
+              size={history?.snapshot}
+              insert={(command) => {
+                const terminal = active.current?.terminal;
+                if (
+                  !terminal ||
+                  terminal.rows !== history?.snapshot.rows ||
+                  terminal.cols !== history.snapshot.cols ||
+                  pasteBlocksKeys ||
+                  !writer.current?.enqueue(new TextEncoder().encode(command))
+                )
+                  return false;
+                setLocalEcho((text) =>
+                  text === null ? null : appendAnsiLocalEcho(text, command),
+                );
+                terminal.focus();
+                return true;
+              }}
+            />
+          )}
+        </div>
         {allowTerminalLinks && links.length > 0 && (
           <details className="workbench-ansi-links">
             <summary>{labels.ansiLinks}</summary>
