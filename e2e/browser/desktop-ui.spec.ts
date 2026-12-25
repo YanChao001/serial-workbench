@@ -12,9 +12,153 @@ import { Buffer } from "node:buffer";
 import { writeFile } from "node:fs/promises";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { SETTINGS_SEARCH_ENTRIES } from "../../src/commands/settings-search";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 import { seedWorkbenchFixture } from "./workbench.fixture";
+
+for (const desktop of [false, true]) {
+  for (const language of ["zh", "en"] as const) {
+    test(`registered settings search destinations receive focus (${desktop ? "desktop" : "browser"}, ${language})`, async ({
+      page,
+    }) => {
+      const text = language === "zh" ? zhCN : en;
+      if (desktop) await seedWorkbenchFixture(page, { language });
+      else await seed(page, { language });
+      await page.goto("./#/settings?focus=search");
+      const name = text["settings.search"];
+      const input = page.getByRole("searchbox", { name });
+      const results = page.getByRole("dialog", { name });
+      await expect(input).toBeFocused();
+      for (const entry of SETTINGS_SEARCH_ENTRIES) {
+        const label = text[entry.labelKey];
+        await test.step(entry.id, async () => {
+          await input.click();
+          await input.fill(label);
+          await expect(results).toBeVisible();
+          const match = results.getByText(label, { exact: true });
+          if (entry.desktopOnly && !desktop) {
+            await expect(match).toHaveCount(0);
+            await input.press("Escape");
+          } else {
+            await expect(
+              results
+                .getByRole("button")
+                .first()
+                .getByText(label, { exact: true }),
+            ).toBeVisible();
+            await input.press("Enter");
+            const target = page.locator("#" + entry.anchor);
+            await expect(target).toBeFocused();
+            await expect(target).toBeInViewport();
+          }
+          await expect(results).toHaveCount(0);
+          await expect(input).toHaveValue("");
+        });
+      }
+      if (desktop)
+        expect(
+          await page.evaluate(() => window.workbenchFixture.sentBytes),
+        ).toEqual([]);
+    });
+  }
+}
+
+for (const language of ["zh", "en"] as const) {
+  test(`settings search moves between results and back to the query (${language})`, async ({
+    page,
+  }, info) => {
+    const text = language === "zh" ? zhCN : en;
+    await seed(page, {
+      language,
+      theme: language === "zh" ? "dark" : "light",
+      sidebarCollapsed: true,
+    });
+    await page.setViewportSize({
+      width: language === "zh" ? 360 : 760,
+      height: 520,
+    });
+    await page.goto("./#/settings?focus=search");
+    const name = text["settings.search"];
+    const input = page.getByRole("searchbox", { name });
+    const dialog = page.getByRole("dialog", { name });
+    const buttons = dialog.getByRole("button");
+    await expect(input).toBeFocused();
+    await input.fill("font");
+    await expect(buttons.nth(1)).toHaveText(text["settings.fontSize"]);
+    await expect(buttons.last()).toContainText(
+      text["settings.terminalTypography"],
+    );
+    await input.press("ArrowDown");
+    await expect(buttons.first()).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await page.screenshot({
+      path: info.outputPath("search-results-" + language + ".png"),
+      animations: "disabled",
+    });
+    await expect(buttons.nth(1)).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await expect(buttons.first()).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue("font");
+    await input.press("ArrowUp");
+    await expect(buttons.last()).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(input).toBeFocused();
+    await input.fill("no-such-setting");
+    await expect(dialog.getByRole("status")).toHaveText(
+      text["settings.searchEmpty"],
+    );
+    await input.press("ArrowDown");
+    await input.press("Enter");
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue("no-such-setting");
+    await input.fill("a");
+    await input.press("ArrowUp");
+    await expect(buttons.last()).toBeFocused();
+    await expect(buttons.last()).toBeInViewport({ ratio: 1 });
+    await page.screenshot({
+      path: info.outputPath("search-end-" + language + ".png"),
+      animations: "disabled",
+    });
+    await page.keyboard.press("Escape");
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue("");
+    await input.fill("font");
+    await input.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    const target = page.locator("#settings-fontSize");
+    await expect(target).toBeFocused();
+    await expect(target).toBeInViewport();
+    await expect(dialog).toHaveCount(0);
+    await expect(input).toHaveValue("");
+  });
+}
+
+test("settings search keeps a held Enter from choosing a new match", async ({
+  page,
+}) => {
+  await seed(page);
+  await page.goto("./#/settings?focus=search");
+  const input = page.getByRole("searchbox", { name: "Search settings" });
+  await expect(input).toBeFocused();
+  await page.keyboard.down("Enter");
+  await page.keyboard.insertText("font");
+  const first = page
+    .getByRole("dialog", { name: "Search settings" })
+    .getByRole("button")
+    .first();
+  await expect(first).toBeVisible();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("font");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(page.locator("#settings-font")).toBeFocused();
+});
 
 test("settings search opens over the page without moving settings or stealing input focus", async ({
   page,

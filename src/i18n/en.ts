@@ -393,6 +393,8 @@ export const en = {
   "settings.searchPlaceholder": "Language, theme, fonts…",
   "settings.searchEmpty": "No matching settings",
   "settings.searchResults": "{count} settings",
+  "settings.searchSingle": "1 setting",
+  "settings.searchNavigation": "↑ ↓ Browse · Enter Select",
   "settings.sidebarWidth": "Sidebar width",
   "settings.sidebarCollapsed": "Collapse sidebar",
   "settings.layout": "Layout and navigation",
