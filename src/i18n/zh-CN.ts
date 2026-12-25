@@ -3610,6 +3610,20 @@ export const zhCN = {
   "workbench.learning.unavailable":
     "在此 Host 的插件市场安装并启用串口协议学习，即可分析采样帧。",
   "workbench.learning.noFrames": "扫描抓包选区后可选择完整帧。",
+  "workbench.learning.localOnly": "样本来源已不可用，已保留手工编辑的草案。",
+  "workbench.learning.origin.market": "推断来源 · 市场插件",
+  "workbench.learning.origin.builtin": "推断来源 · 旧版内置插件",
+  "workbench.learning.origin.reference": "推断来源 · 参考插件",
+  "workbench.learning.pick": "选取前 {count} 个不同帧",
+  "workbench.learning.clear": "清除选择",
+  "workbench.learning.frameNumber": "帧 {number}",
+  "workbench.learning.draftFrames": "对应帧 {numbers}",
+  "workbench.learning.locked": "先保存或放弃当前修改，再编辑其他草案。",
+  "workbench.learning.editing": "来源为 {bytes} 字节帧 · {count}/{limit} 字符",
+  "workbench.learning.empty": "草案为空，请输入协议定义或放弃修改。",
+  "workbench.learning.tooLong":
+    "草案最多 {limit} 个字符。输入已保留，请缩短后保存。",
+  "workbench.learning.undoDiscard": "撤销放弃",
   "workbench.learning.samples": "抓包样本",
   "workbench.learning.sampleRange": "帧 {index} · 字节 [{start}, {end})",
   "workbench.learning.addReplaySample": "添加为学习样本",
@@ -3639,9 +3653,8 @@ export const zhCN = {
   "workbench.learning.noCandidates": "这些样本中没有匹配的字段。",
   "workbench.learning.evidence": "样本依据",
   "workbench.learning.evidenceRange": "样本 {index} [{start}, {end})",
-  "workbench.learning.lengthRule": "观测值加 {adjustment} 等于帧长 · {order}",
-  "workbench.learning.checksumRule":
-    "从字节 {from} 覆盖至校验字段之前 · {order}",
+  "workbench.learning.lengthRule": "观测值加 {adjustment} 等于帧长{order}",
+  "workbench.learning.checksumRule": "从字节 {from} 覆盖至校验字段之前{order}",
   "workbench.learning.reveal": "查看原始字节",
   "workbench.learning.sourceChanged":
     "原始字节已不可用，请重新扫描当前抓包选区。",

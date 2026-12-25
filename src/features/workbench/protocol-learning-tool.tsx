@@ -1,5 +1,6 @@
-import { useId, useMemo, useRef, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { StreamItem } from "@serial-workbench/contracts";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -8,10 +9,15 @@ import { saveTextExport } from "@/lib/tauri";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import {
+  ProtocolDefinitionError,
   compileProtocolFieldDocument,
   maxDefinitionLength,
 } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-field-document";
-import { maxLearningSamples } from "../../../packages/plugin-sdk/examples/reference-protocol-learning/action-id";
+import {
+  marketProtocolLearningAction,
+  builtinProtocolLearningAction,
+  maxLearningSamples,
+} from "../../../packages/plugin-sdk/examples/reference-protocol-learning/action-id";
 import { frameSources } from "./field-chart-model";
 import type { FramingInspection } from "./framing-anomalies-model";
 import type { FramingFrame } from "./framing-model";
@@ -20,132 +26,327 @@ import {
   type ProtocolLearningAccess,
   type ProtocolLearningReport,
 } from "./protocol-learning-model";
-import type { ChartSourceSelection } from "./stream-chart-selection";
+import type { ChartSourceReveal } from "./stream-chart-selection";
 import { useToolAction } from "./transfer-capture-actions";
 
-const emptyFrames: readonly FramingFrame[] = [];
-type SampleSelection = {
-  frames: readonly FramingFrame[];
-  indices: ReadonlySet<number>;
+type LearningProps = {
+  inspection?: FramingInspection;
+  items: readonly StreamItem[];
+  access?: ProtocolLearningAccess;
+  onRevealSource?: ChartSourceReveal;
+  onLocalDraftChange?: (keep: boolean) => void;
 };
-type CompletedLearning = {
-  scope: FramingInspection;
-  actionId: string;
-  samples: FramingFrame[];
-  report: ProtocolLearningReport;
-};
+type Draft = { text: string; byteLength: number; manual?: boolean };
 class LearningError extends Error {}
-
-function draftError(text: string) {
-  if (!text) return undefined;
-  try {
-    compileProtocolFieldDocument(text, "json");
-    return undefined;
-  } catch (error) {
-    return error instanceof Error ? error.message : String(error);
-  }
-}
 
 export default function ProtocolLearningTool({
   inspection,
   items,
   access,
   onRevealSource,
-}: {
-  inspection?: FramingInspection;
-  items: readonly StreamItem[];
-  access?: ProtocolLearningAccess;
-  onRevealSource?: (source: ChartSourceSelection) => void;
-}) {
+  onLocalDraftChange,
+}: LearningProps) {
   const { t } = useI18n();
   const id = useId();
-  const frames = inspection?.frames ?? emptyFrames;
-  const [selection, setSelection] = useState<SampleSelection>();
-  const [completed, setCompleted] = useState<CompletedLearning>();
-  const [candidateId, setCandidateId] = useState("0");
-  const [draftId, setDraftId] = useState("0");
-  const [editing, setEditing] = useState(false);
-  const [definition, setDefinition] = useState("");
-  const [saved, setSaved] = useState("");
+  const [page, setPage] = useState({ inspection, version: 0 });
+  if (page.inspection !== inspection)
+    setPage({ inspection, version: page.version + 1 });
+  const [draft, setDraft] = useState<Draft>();
+  const [saved, setSaved] = useState<Draft>();
+  const [discarded, setDiscarded] = useState<Draft>();
   const [notice, setNotice] = useState<string>();
-  const formatError = (error: unknown) =>
-    error instanceof LearningError ? error.message : nativeErrorText(error, t);
-  const request = useToolAction(formatError);
-  const draftRequest = useToolAction(formatError);
-  const current = useRef({ inspection, items, access });
-  current.current = { inspection, items, access };
+  const [attempt, setAttempt] = useState<Draft>();
   const editor = useRef<HTMLTextAreaElement>(null);
+  const focusEditor = useRef(false);
+  const undo = useRef<HTMLButtonElement>(null);
+  const feedback = useRef<HTMLParagraphElement>(null);
+  const localDraft = !!(draft?.manual || discarded?.manual);
+  useLayoutEffect(() => {
+    onLocalDraftChange?.(localDraft);
+  }, [localDraft, onLocalDraftChange]);
+  useLayoutEffect(() => {
+    if (discarded) undo.current?.focus();
+  }, [discarded]);
   const saving = useRef(false);
-  const selected = selection?.frames === frames ? selection.indices : undefined;
-  const active =
-    access &&
-    completed?.scope === inspection &&
-    completed?.actionId === access.actionId
-      ? completed
-      : undefined;
-  const report = active?.report;
-  const candidate = report?.candidates[Number(candidateId)];
-  const draft = report?.drafts[Number(draftId)];
-  const dirty = editing && definition !== saved;
-  const validation = useMemo(() => draftError(definition), [definition]);
-  const validDraft = !!definition && !validation;
+  const request = useToolAction((error) =>
+    error instanceof LearningError ? error.message : nativeErrorText(error, t),
+  );
+  useLayoutEffect(() => {
+    const message = feedback.current;
+    if (
+      message?.closest(".workbench-learning")?.contains(document.activeElement)
+    )
+      message.scrollIntoView?.({ block: "nearest" });
+  }, [notice, request.error]);
+  const dirty = !!draft && draft.text !== saved?.text;
+  const validation = useMemo(() => {
+    if (!draft) return;
+    if (draft.text.length > maxDefinitionLength)
+      return t("workbench.learning.tooLong", { limit: maxDefinitionLength });
+    if (!draft.text.trim()) return t("workbench.learning.empty");
+    try {
+      compileProtocolFieldDocument(draft.text, "json");
+    } catch (error) {
+      return error instanceof ProtocolDefinitionError
+        ? t("workbench.fields.invalidDefinitionAt", {
+            path: error.path,
+            ...error.position,
+          })
+        : t("workbench.learning.invalidDraft");
+    }
+  }, [draft, t]);
+  useLayoutEffect(() => {
+    if (!focusEditor.current) return;
+    focusEditor.current = false;
+    editor.current?.focus();
+    editor.current?.setSelectionRange(0, 0);
+    if (editor.current) editor.current.scrollTop = 0;
+  }, [draft]);
 
+  function changeDraft(next: Draft | undefined, focus = false) {
+    focusEditor.current = focus;
+    setDraft(next);
+    setNotice(undefined);
+    setAttempt(undefined);
+    setDiscarded(undefined);
+  }
   async function saveDraft(signal?: AbortSignal) {
     signal?.throwIfAborted();
-    if (!validDraft || saving.current)
+    if (!draft || validation || saving.current)
       throw new LearningError(t("workbench.learning.invalidDraft"));
     saving.current = true;
+    setAttempt(draft);
     setNotice(undefined);
     try {
-      const result = await saveTextExport("protocol-draft.json", definition);
+      const result = await saveTextExport("protocol-draft.json", draft.text);
       signal?.throwIfAborted();
       if (!result) return false;
-      setSaved(definition);
+      setSaved(draft);
       setNotice(t("workbench.learning.saved"));
       return true;
     } finally {
       saving.current = false;
     }
   }
-
-  function discardDraft() {
-    setDefinition(saved);
-    setEditing(!!saved);
-    setNotice(undefined);
-  }
-
   useUnsavedWork({
     id,
     label: t("workbench.learning.title"),
     dirty,
     retainAfterUnmount: false,
     save:
-      validDraft && !draftRequest.busy
+      draft && !validation && !request.busy
         ? async (signal) => {
             if (!(await saveDraft(signal)))
               throw new LearningError(t("workbench.learning.saveCancelled"));
           }
         : undefined,
-    discard: discardDraft,
+    discard: () => changeDraft(saved),
   });
+  return (
+    <div
+      className="workbench-learning min-w-0 space-y-3 pt-2"
+      onKeyDownCapture={guardControlActivation}
+    >
+      {!access ? (
+        <p className="text-sm text-muted-foreground">
+          {t(
+            localDraft
+              ? "workbench.learning.localOnly"
+              : "workbench.learning.unavailable",
+          )}
+        </p>
+      ) : !inspection?.frames.length ? (
+        <p className="text-sm text-muted-foreground">
+          {t("workbench.learning.noFrames")}
+        </p>
+      ) : (
+        <LearningSamples
+          key={JSON.stringify([page.version, access.actionId, access.target])}
+          inspection={inspection}
+          items={items}
+          access={access}
+          onRevealSource={onRevealSource}
+          locked={dirty || request.busy}
+          edit={(next) => {
+            if (!dirty && !saving.current) changeDraft(next, true);
+          }}
+        />
+      )}
+      {draft && (
+        <div className="grid min-w-0 gap-2 border-t pt-2">
+          <label className="grid min-w-0 gap-1 text-sm">
+            {t("workbench.learning.editor")}
+            <Textarea
+              ref={editor}
+              rows={9}
+              value={draft.text}
+              readOnly={request.busy}
+              aria-invalid={!!validation}
+              aria-describedby={validation ? id + "-validation" : undefined}
+              className="max-h-64 min-w-0 overflow-y-auto font-mono text-xs"
+              spellCheck={false}
+              onChange={(event) =>
+                changeDraft({
+                  ...draft,
+                  manual: true,
+                  text: event.currentTarget.value,
+                })
+              }
+            />
+          </label>
+          {validation && (
+            <p
+              id={id + "-validation"}
+              role="alert"
+              className="text-sm wrap-anywhere text-destructive"
+            >
+              {validation}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              type="button"
+              disabled={!!validation}
+              aria-disabled={request.busy}
+              onClick={() =>
+                void request.run(async (signal) => {
+                  if (!(await saveDraft(signal)))
+                    setNotice(t("workbench.learning.saveCancelled"));
+                })
+              }
+            >
+              {t("workbench.learning.save")}
+            </Button>
+            {dirty && (
+              <Button
+                size="sm"
+                type="button"
+                variant="outline"
+                disabled={request.busy}
+                onClick={() => {
+                  changeDraft(saved);
+                  setDiscarded(draft);
+                }}
+              >
+                {t("workbench.learning.discard")}
+              </Button>
+            )}
+            <span className="text-xs text-muted-foreground">
+              {t("workbench.learning.editing", {
+                bytes: draft.byteLength,
+                count: draft.text.length,
+                limit: maxDefinitionLength,
+              })}
+            </span>
+          </div>
+        </div>
+      )}
+      {discarded && (
+        <Button
+          ref={undo}
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={request.busy}
+          onClick={() => changeDraft(discarded, true)}
+        >
+          {t("workbench.learning.undoDiscard")}
+        </Button>
+      )}
+      {attempt && attempt === draft && request.error && (
+        <p
+          ref={feedback}
+          role="alert"
+          className="text-sm wrap-anywhere text-destructive"
+        >
+          {request.error}
+        </p>
+      )}
+      {notice && (
+        <p
+          ref={feedback}
+          role="status"
+          className="scroll-mb-4 text-sm wrap-anywhere"
+        >
+          {notice}
+        </p>
+      )}
+    </div>
+  );
+}
 
+function LearningSamples({
+  inspection,
+  items,
+  access,
+  onRevealSource,
+  locked,
+  edit,
+}: Required<Pick<LearningProps, "inspection" | "access" | "items">> &
+  Pick<LearningProps, "onRevealSource"> & {
+    locked: boolean;
+    edit: (next: Draft) => void;
+  }) {
+  const { t } = useI18n();
+  const id = useId();
+  const frames = inspection.frames;
+  const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());
+  const [completed, setCompleted] = useState<{
+    samples: { frame: FramingFrame; number: number }[];
+    report: ProtocolLearningReport;
+  }>();
+  const [candidateId, setCandidateId] = useState("0");
+  const [draftId, setDraftId] = useState("0");
+  const [attempted, setAttempted] = useState(false);
+  const [missing, setMissing] = useState(false);
+  const request = useToolAction((error) =>
+    error instanceof LearningError ? error.message : nativeErrorText(error, t),
+  );
+  const latest = useRef<{
+    items: readonly StreamItem[];
+    completed: typeof completed;
+  } | null>(null);
+  useLayoutEffect(() => {
+    latest.current = { items, completed };
+    return () => {
+      latest.current = null;
+    };
+  }, [items, completed]);
+  const report = completed?.report;
+  const candidate = report?.candidates[Number(candidateId)];
+  const draft = report?.drafts[Number(draftId)];
+  const distinct = useMemo(() => {
+    const keys = new Map<string, number>();
+    for (const [i, frame] of frames.entries()) {
+      if (!keys.has(frame.hex)) keys.set(frame.hex, i);
+      if (keys.size === maxLearningSamples) break;
+    }
+    return new Set(keys.values());
+  }, [frames]);
+  function choose(next: ReadonlySet<number>) {
+    setSelected(next);
+    setCompleted(undefined);
+    setAttempted(false);
+    setMissing(false);
+  }
   function toggleSample(index: number, checked: boolean) {
     const next = new Set(selected);
     if (checked && next.size < maxLearningSamples) next.add(index);
     if (!checked) next.delete(index);
-    setSelection({ frames, indices: next });
-    setCompleted(undefined);
+    choose(next);
   }
-
   function analyze() {
-    if (!inspection || !access || !selected?.size) return;
-    const scope = inspection;
-    const samples = frames.filter((_, index) => selected.has(index));
+    if (!selected.size || request.busy) return;
+    const samples = frames.flatMap((frame, index) =>
+      selected.has(index) ? [{ frame, number: index + 1 }] : [],
+    );
     setCompleted(undefined);
-    setNotice(undefined);
+    setAttempted(true);
+    setMissing(false);
     void request.run(async (signal) => {
-      const check = frameSources(scope.target, items);
-      const inputs = samples.map((frame) => {
+      const check = frameSources(inspection.target, items);
+      const inputs = samples.map(({ frame }) => {
         const retained = check(frame);
         if (!retained)
           throw new LearningError(t("workbench.learning.sourceChanged"));
@@ -153,119 +354,150 @@ export default function ProtocolLearningTool({
       });
       const result = await runProtocolLearning(access, inputs, signal);
       signal.throwIfAborted();
-      const latest = current.current;
-      if (
-        latest.inspection !== scope ||
-        latest.access?.actionId !== access.actionId
-      )
-        return;
-      const verify = frameSources(scope.target, latest.items);
-      if (!samples.every((frame) => verify(frame)))
+      if (!latest.current) return;
+      const verify = frameSources(inspection.target, latest.current.items);
+      if (!samples.every(({ frame }) => verify(frame)))
         throw new LearningError(t("workbench.learning.sourceChanged"));
       setCandidateId("0");
       setDraftId("0");
-      setCompleted({
-        scope,
-        actionId: access.actionId,
-        samples,
-        report: result,
-      });
+      setCompleted({ samples, report: result });
+    });
+  }
+  function reveal(span: NonNullable<typeof candidate>["evidence"][number]) {
+    const frame = completed?.samples[span.sample - 1]?.frame;
+    if (!frame) return;
+    const found = frameSources(inspection.target, items)(frame, span);
+    if (!found) {
+      setMissing(true);
+      return;
+    }
+    onRevealSource?.(found.source, () => {
+      const active = latest.current;
+      return (
+        !!active &&
+        active.completed === completed &&
+        (active.items === items ||
+          frameSources(inspection.target, active.items)(frame, span)?.source
+            .range.start.source === found.source.range.start.source)
+      );
     });
   }
 
-  function reveal(
-    sample: number,
-    span: NonNullable<typeof candidate>["evidence"][number],
-  ) {
-    const frame = active?.samples[sample - 1];
-    if (!active || !frame) return;
-    const found = frameSources(active.scope.target, items)(frame, span);
-    if (found) onRevealSource?.(found.source);
-    else setNotice(t("workbench.learning.sourceChanged"));
+  function orderLabel(field: ProtocolLearningReport["candidates"][number]) {
+    return field.width > 1 &&
+      (field.kind === "length" || field.kind === "checksum")
+      ? " · " + t(`workbench.learning.order.${field.order}`)
+      : "";
   }
-
+  const origin =
+    access.actionId === marketProtocolLearningAction
+      ? "market"
+      : access.actionId === builtinProtocolLearningAction
+        ? "builtin"
+        : "reference";
   return (
-    <div className="min-w-0 space-y-3 pt-2">
-      {!access && (
-        <p className="text-sm text-muted-foreground">
-          {t("workbench.learning.unavailable")}
-        </p>
-      )}
-      {access && !frames.length && (
-        <p className="text-sm text-muted-foreground">
-          {t("workbench.learning.noFrames")}
-        </p>
-      )}
-      {access && frames.length > 0 && (
-        <fieldset className="min-w-0 space-y-2" disabled={request.busy}>
-          <legend className="text-sm font-medium">
-            {t("workbench.learning.samples")}
-          </legend>
-          <div className="grid max-h-56 gap-1 overflow-y-auto rounded-md border p-2 [grid-template-columns:repeat(auto-fit,minmax(min(16rem,100%),1fr))]">
-            {frames.map((frame, index) => {
-              const checked = selected?.has(index) ?? false;
-              const preview =
-                frame.hex.length > 35
-                  ? frame.hex.slice(0, 35) + "…"
-                  : frame.hex;
-              return (
-                <label
-                  key={frame.byteStart}
-                  className="flex min-w-0 items-start gap-2 px-1 py-1 text-sm"
-                >
-                  <input
-                    type="checkbox"
-                    className="mt-1"
-                    checked={checked}
-                    disabled={
-                      !checked && (selected?.size ?? 0) >= maxLearningSamples
-                    }
-                    onChange={(event) =>
-                      toggleSample(index, event.target.checked)
-                    }
-                  />
-                  <span className="min-w-0">
-                    <span className="block break-words">
-                      {t("workbench.learning.sampleRange", {
-                        index: index + 1,
-                        start: frame.byteStart,
-                        end: frame.byteEnd,
-                      })}
-                    </span>
-                    <code className="break-all text-xs text-muted-foreground">
-                      {preview}
-                    </code>
+    <>
+      <fieldset className="min-w-0 space-y-2">
+        <legend className="text-sm font-medium">
+          {t("workbench.learning.samples")}
+        </legend>
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            className="mr-auto text-xs text-muted-foreground"
+            title={access.actionId}
+          >
+            {t(`workbench.learning.origin.${origin}`)}
+          </span>
+          <Button
+            size="sm"
+            variant="outline"
+            type="button"
+            disabled={request.busy}
+            onClick={() => choose(distinct)}
+          >
+            {t("workbench.learning.pick", { count: distinct.size })}
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            type="button"
+            aria-disabled={!selected.size || request.busy}
+            onClick={() => {
+              if (selected.size && !request.busy) choose(new Set());
+            }}
+          >
+            {t("workbench.learning.clear")}
+          </Button>
+        </div>
+        <div className="grid max-h-52 gap-1 overflow-y-auto [grid-template-columns:repeat(auto-fit,minmax(min(16rem,100%),1fr))]">
+          {frames.map((frame, index) => {
+            const checked = selected.has(index);
+            const preview =
+              frame.hex.length > 35 ? frame.hex.slice(0, 35) + "…" : frame.hex;
+            return (
+              <label
+                key={frame.byteStart}
+                className="flex min-w-0 items-start gap-2 rounded-md px-2 py-1 text-sm hover:bg-muted has-checked:bg-accent"
+              >
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={checked}
+                  disabled={
+                    request.busy ||
+                    (!checked && selected.size >= maxLearningSamples)
+                  }
+                  onChange={(event) =>
+                    toggleSample(index, event.target.checked)
+                  }
+                />
+                <span className="min-w-0">
+                  <span className="block break-words">
+                    {t("workbench.learning.sampleRange", {
+                      index: index + 1,
+                      start: frame.byteStart,
+                      end: frame.byteEnd,
+                    })}
                   </span>
-                </label>
-              );
+                  <code className="break-all text-xs text-muted-foreground">
+                    {preview}
+                  </code>
+                </span>
+              </label>
+            );
+          })}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            type="button"
+            disabled={!selected.size}
+            aria-disabled={request.busy}
+            onClick={analyze}
+          >
+            {t("workbench.learning.analyze")}
+          </Button>
+          <span className="text-xs text-muted-foreground">
+            {t("workbench.learning.selected", {
+              count: selected.size,
+              limit: maxLearningSamples,
             })}
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              size="sm"
-              type="button"
-              disabled={!selected?.size}
-              onClick={analyze}
-            >
-              {t("workbench.learning.analyze")}
-            </Button>
-            <span className="text-xs text-muted-foreground">
-              {t("workbench.learning.selected", {
-                count: selected?.size ?? 0,
-                limit: maxLearningSamples,
-              })}
-            </span>
-          </div>
-        </fieldset>
-      )}
+          </span>
+        </div>
+      </fieldset>
       {request.busy && (
         <p role="status" className="text-sm">
           {t("workbench.learning.analyzing")}
         </p>
       )}
-      {request.error && (
+      {attempted && request.error && (
         <p role="alert" className="break-words text-sm text-destructive">
           {request.error}
+        </p>
+      )}
+      {missing && (
+        <p role="alert" className="text-sm text-destructive">
+          {t("workbench.learning.sourceChanged")}
         </p>
       )}
       {report?.insufficient && (
@@ -275,7 +507,7 @@ export default function ProtocolLearningTool({
           })}
         </p>
       )}
-      {report && !report.insufficient && (
+      {completed && report && !report.insufficient && (
         <div className="grid items-start gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(17rem,100%),1fr))]">
           <div className="min-w-0 space-y-2">
             <div className="text-sm text-muted-foreground">
@@ -300,10 +532,14 @@ export default function ProtocolLearningTool({
                         width: field.width,
                       }) +
                       (field.kind === "checksum"
-                        ? ` · ${field.algorithm}`
-                        : ""),
+                        ? ` · ${field.algorithm} [${field.coverageStart}, …)`
+                        : "") +
+                      orderLabel(field),
                   }))}
-                  onValueChange={setCandidateId}
+                  onValueChange={(value) => {
+                    setCandidateId(value);
+                    setMissing(false);
+                  }}
                 />
               </label>
             ) : (
@@ -322,7 +558,7 @@ export default function ProtocolLearningTool({
                 <p className="text-xs text-muted-foreground">
                   {t("workbench.learning.lengthRule", {
                     adjustment: candidate.adjustment,
-                    order: t(`workbench.learning.order.${candidate.order}`),
+                    order: orderLabel(candidate),
                   })}
                 </p>
               )}
@@ -330,7 +566,7 @@ export default function ProtocolLearningTool({
                 <p className="text-xs text-muted-foreground">
                   {t("workbench.learning.checksumRule", {
                     from: candidate.coverageStart,
-                    order: t(`workbench.learning.order.${candidate.order}`),
+                    order: orderLabel(candidate),
                   })}
                 </p>
               )}
@@ -345,12 +581,23 @@ export default function ProtocolLearningTool({
                     key={item.sample}
                     className="flex flex-wrap items-center gap-1 px-2 py-1"
                   >
-                    <span>
-                      {t("workbench.learning.evidenceRange", {
-                        index: item.sample,
-                        start: item.start,
-                        end: item.end,
-                      })}
+                    <span
+                      id={id + "-sample-" + item.sample}
+                      className="flex flex-wrap items-center gap-x-1"
+                    >
+                      <span className="text-xs text-muted-foreground">
+                        {t("workbench.learning.frameNumber", {
+                          number: completed.samples[item.sample - 1]!.number,
+                        })}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        {t("workbench.learning.evidenceRange", {
+                          index: item.sample,
+                          start: item.start,
+                          end: item.end,
+                        })}
+                      </span>
                     </span>
                     <code className="min-w-0 break-all text-xs">
                       {item.hex.toUpperCase()}
@@ -360,7 +607,9 @@ export default function ProtocolLearningTool({
                         variant="outline"
                         size="sm"
                         type="button"
-                        onClick={() => reveal(item.sample, item)}
+                        aria-describedby={id + "-sample-" + item.sample}
+                        className="ml-auto"
+                        onClick={() => reveal(item)}
                       >
                         {t("workbench.learning.reveal")}
                       </Button>
@@ -371,7 +620,7 @@ export default function ProtocolLearningTool({
             </section>
           )}
           {draft && (
-            <div className="col-span-full flex flex-wrap items-end gap-2">
+            <div className="col-span-full flex min-w-0 flex-wrap items-end gap-2">
               <label className="grid min-w-0 gap-1 text-sm">
                 {t("workbench.learning.draft")}
                 <OptionsSelect
@@ -390,85 +639,29 @@ export default function ProtocolLearningTool({
                 variant="outline"
                 size="sm"
                 type="button"
-                disabled={dirty || draftRequest.busy}
-                onClick={() => {
-                  setDefinition(draft.text);
-                  setEditing(true);
-                  setNotice(undefined);
-                  requestAnimationFrame(() => editor.current?.focus());
-                }}
+                disabled={locked}
+                onClick={() =>
+                  edit({ text: draft.text, byteLength: draft.byteLength })
+                }
               >
                 {t("workbench.learning.edit")}
               </Button>
+              <span className="self-end pb-1 text-xs text-muted-foreground wrap-anywhere">
+                {t("workbench.learning.draftFrames", {
+                  numbers: draft.samples
+                    .map((sample) => completed.samples[sample - 1]!.number)
+                    .join(", "),
+                })}
+              </span>
+              {locked && (
+                <p className="w-full text-xs text-muted-foreground">
+                  {t("workbench.learning.locked")}
+                </p>
+              )}
             </div>
           )}
         </div>
       )}
-      {editing && (
-        <div className="space-y-2">
-          <label className="grid min-w-0 gap-1 text-sm">
-            {t("workbench.learning.editor")}
-            <Textarea
-              ref={editor}
-              rows={9}
-              maxLength={maxDefinitionLength}
-              value={definition}
-              disabled={draftRequest.busy}
-              aria-invalid={!!validation}
-              aria-describedby={validation ? `${id}-validation` : undefined}
-              className="min-w-0 font-mono text-xs"
-              onChange={(event) => {
-                setDefinition(event.target.value);
-                setNotice(undefined);
-              }}
-            />
-          </label>
-          {validation && (
-            <p
-              id={`${id}-validation`}
-              className="break-words text-sm text-destructive"
-            >
-              {validation}
-            </p>
-          )}
-          <div className="flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              type="button"
-              disabled={!validDraft || draftRequest.busy}
-              onClick={() =>
-                void draftRequest.run(async (signal) => {
-                  if (!(await saveDraft(signal)))
-                    setNotice(t("workbench.learning.saveCancelled"));
-                })
-              }
-            >
-              {t("workbench.learning.save")}
-            </Button>
-            {dirty && (
-              <Button
-                variant="outline"
-                size="sm"
-                type="button"
-                disabled={draftRequest.busy}
-                onClick={discardDraft}
-              >
-                {t("workbench.learning.discard")}
-              </Button>
-            )}
-          </div>
-        </div>
-      )}
-      {draftRequest.error && (
-        <p role="alert" className="break-words text-sm text-destructive">
-          {draftRequest.error}
-        </p>
-      )}
-      {notice && (
-        <p role="status" className="break-words text-sm">
-          {notice}
-        </p>
-      )}
-    </div>
+    </>
   );
 }

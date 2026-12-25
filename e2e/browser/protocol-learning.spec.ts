@@ -1,4 +1,5 @@
 /// <reference lib="dom" />
+import { auditAccessibility } from "./accessibility";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -80,9 +81,10 @@ const original = workbenchStreamItems().find(
 if (original?.kind !== "source") throw new Error("Missing RX fixture");
 const { hostId, sessionId, sessionEpoch } = original.event;
 const base = original.event;
+const captured = [samples[0]!, ...samples];
 const frameResult = fileResult(hostId, "learning-framed-samples", {
   incompleteBytes: 0,
-  frames: samples.map((sample, index) => ({
+  frames: captured.map((sample, index) => ({
     bytesBase64: sample.toString("base64"),
     source: {
       hostId,
@@ -96,7 +98,7 @@ const frameResult = fileResult(hostId, "learning-framed-samples", {
     },
   })),
 });
-const capture = samples.map((sample, index) => ({
+const capture = captured.map((sample, index) => ({
   kind: "source",
   event: {
     ...base,
@@ -110,6 +112,22 @@ const capture = samples.map((sample, index) => ({
     },
   },
 }));
+
+async function expectNoWrites(page: Page, expectedConnections: string[] = []) {
+  const activity = await page.evaluate(() => {
+    const { sentBytes, invocations, connectCalls } = window.workbenchFixture;
+    return {
+      sentBytes,
+      connectCalls,
+      writes: invocations.filter((call) => call.actionId === "session.tx"),
+    };
+  });
+  expect(activity).toEqual({
+    sentBytes: [],
+    connectCalls: expectedConnections,
+    writes: [],
+  });
+}
 
 async function runLearningInFixture(
   page: Page,
@@ -255,6 +273,7 @@ for (const { width, height, language, theme, strings, actions, actionId } of [
         capture,
       ),
     ).toBe(1);
+    await expectNoWrites(page, ["device"]);
     const menu = page.getByRole("button", {
       name: strings["workbench.tools.more"],
       exact: true,
@@ -285,12 +304,12 @@ for (const { width, height, language, theme, strings, actions, actionId } of [
         exact: true,
       })
       .click();
-    // 扫描结果插在学习入口上方，等三帧显示后再定位入口。
+    // 扫描结果插在学习入口上方，等样本显示后再定位入口。
     const results = dialog.getByRole("region", {
       name: strings["workbench.framing.results"],
       exact: true,
     });
-    await expect(results.getByRole("listitem")).toHaveCount(3);
+    await expect(results.getByRole("listitem")).toHaveCount(captured.length);
     await dialog
       .getByText(strings["workbench.learning.title"], { exact: true })
       .click();
@@ -299,20 +318,59 @@ for (const { width, height, language, theme, strings, actions, actionId } of [
       exact: true,
     });
     const checks = group.getByRole("checkbox");
-    await expect(checks).toHaveCount(3);
+    await expect(checks).toHaveCount(captured.length);
     expect(await dialog.boundingBox()).toEqual(dialogFrame);
-    for (const item of await checks.all()) await item.check();
+    await expect(group).toContainText(
+      strings[
+        language === "en"
+          ? "workbench.learning.origin.builtin"
+          : "workbench.learning.origin.market"
+      ],
+    );
+    const analyze = group.getByRole("button", {
+      name: strings["workbench.learning.analyze"],
+      exact: true,
+    });
+    await checks.nth(1).check();
     await group
       .getByRole("button", {
-        name: strings["workbench.learning.analyze"],
+        name: strings["workbench.learning.clear"],
         exact: true,
       })
       .click();
+    await expect(analyze).toBeDisabled();
+    const pick = group.getByRole("button", {
+      name: strings["workbench.learning.pick"].replace("{count}", "3"),
+      exact: true,
+    });
+    await pick.click();
+    await expect(checks.nth(0)).toBeChecked();
+    await expect(checks.nth(1)).not.toBeChecked();
+    await expect(checks.nth(2)).toBeChecked();
+    await expect(checks.nth(3)).toBeChecked();
+    await analyze.dispatchEvent("compositionstart", { data: "" });
+    await analyze.press("Enter");
+    await analyze.dispatchEvent("compositionend", { data: "" });
+    expect(analyses()).toBe(0);
+    await analyze.press("Enter");
     const evidence = dialog.getByRole("region", {
       name: strings["workbench.learning.evidence"],
     });
     await expect(evidence.getByText("A5F1", { exact: true })).toHaveCount(3);
     expect(analyses()).toBe(1);
+    await expect(analyze).toBeFocused();
+    const frameLabel = strings["workbench.learning.frameNumber"].replace(
+      "{number}",
+      "3",
+    );
+    await expect(evidence.getByRole("listitem").nth(1)).toContainText(
+      frameLabel,
+    );
+    await expect(
+      evidence.getByRole("button").nth(1),
+    ).toHaveAccessibleDescription(new RegExp(frameLabel));
+    await evidence.scrollIntoViewIfNeeded();
+    await dialog.screenshot({ path: info.outputPath("learning-evidence.png") });
     const english = language === "en";
     if (english) {
       await expect(
@@ -343,6 +401,43 @@ for (const { width, height, language, theme, strings, actions, actionId } of [
       : dialog.getByRole("button", {
           name: strings["workbench.learning.save"],
         });
+    const oversized = changed.padEnd(16384) + "!";
+    await editor.selectText();
+    await page.keyboard.insertText(oversized);
+    expect((await editor.inputValue()).length).toBe(oversized.length);
+    await expect(save).toBeDisabled();
+    await expect(editor).toHaveAttribute("aria-invalid", "true");
+    await expect(editor).toHaveAccessibleDescription(/16384|16,384/);
+    await editor.clear();
+    await expect(edit).toBeDisabled();
+    await expect(editor).toHaveAccessibleDescription(
+      strings["workbench.learning.empty"],
+    );
+    await editor.fill('{\n  "version":"2"\n}');
+    await expect(editor).toHaveAccessibleDescription(/line 2|第 2 行/);
+    await dialog.screenshot({ path: info.outputPath("learning-invalid.png") });
+    await auditAccessibility(page, info, "learning-invalid");
+    await editor.fill(changed);
+    const discard = dialog.getByRole("button", {
+      name: strings["workbench.learning.discard"],
+      exact: true,
+    });
+    await discard.click();
+    await expect(editor).toHaveCount(0);
+    const undo = dialog.getByRole("button", {
+      name: strings["workbench.learning.undoDiscard"],
+    });
+    await expect(undo).toBeFocused();
+    await undo.press("Enter");
+    await expect(editor).toHaveValue(changed);
+    await expect(editor).toBeFocused();
+    await save.dispatchEvent("compositionstart", { data: "" });
+    await save.press("Enter");
+    await save.dispatchEvent("compositionend", { data: "" });
+    expect(
+      await page.evaluate(() => window.workbenchFixture.savedTextExports),
+    ).toEqual([]);
+    await editor.fill(changed);
     if (english) {
       await page.evaluate(() => {
         const native: unknown = Reflect.get(window, "__TAURI_INTERNALS__");
@@ -385,8 +480,15 @@ for (const { width, height, language, theme, strings, actions, actionId } of [
         (element) => element.scrollWidth - element.clientWidth,
       ),
     ).toBeLessThanOrEqual(1);
+    await expect(save).toBeFocused();
+    await expect(
+      dialog.getByText(strings["workbench.learning.saved"], { exact: true }),
+    ).toBeInViewport({ ratio: 1 });
+    await auditAccessibility(page, info, "learning-saved");
     await info.attach("learning-saved", {
-      body: await dialog.screenshot(),
+      body: await dialog.screenshot({
+        path: info.outputPath("learning-saved.png"),
+      }),
       contentType: "image/png",
     });
     await evidence
@@ -395,6 +497,7 @@ for (const { width, height, language, theme, strings, actions, actionId } of [
       .click();
     await expect(dialog).toHaveCount(0);
     await expect(page.getByRole("log")).toContainText("A5 F1");
+    await expectNoWrites(page, ["device"]);
   });
 }
 
@@ -596,6 +699,33 @@ test("learns variable-length samples on one archive page and reveals their recor
   expect(
     await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
   ).toBeLessThanOrEqual(1);
+  await expect(
+    dialog.getByText(
+      en["workbench.learning.draftFrames"].replace("{numbers}", "1"),
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await dialog
+    .getByRole("combobox", { name: en["workbench.learning.draft"] })
+    .click();
+  await page
+    .getByRole("option", {
+      name: en["workbench.learning.draftSize"].replace("{bytes}", "5"),
+      exact: true,
+    })
+    .click();
+  await expect(
+    dialog.getByText(
+      en["workbench.learning.draftFrames"].replace("{numbers}", "3"),
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await expect(evidence).toContainText("Value plus 2 equals frame length");
+  await expect(evidence).not.toContainText("big endian");
+  await evidence.scrollIntoViewIfNeeded();
+  await dialog.screenshot({
+    path: info.outputPath("learning-replay.png"),
+  });
   await info.attach("replay-learning-evidence", {
     body: await evidence.screenshot({
       style: "[data-sonner-toaster] { visibility: hidden; }",
@@ -624,4 +754,5 @@ test("learns variable-length samples on one archive page and reveals their recor
     dialog.getByText(en["workbench.learning.noFrames"]),
   ).toBeVisible();
   await expect(choices).toHaveCount(0);
+  await expectNoWrites(page);
 });

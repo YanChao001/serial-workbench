@@ -3959,6 +3959,24 @@ export const en = {
     "Install and enable Protocol Learning from the plugin market on this Host.",
   "workbench.learning.noFrames":
     "Scan a capture range to choose complete frames.",
+  "workbench.learning.localOnly":
+    "Source unavailable. Your edited draft is still here.",
+  "workbench.learning.origin.market": "Inference · Marketplace plugin",
+  "workbench.learning.origin.builtin": "Inference · Legacy built-in",
+  "workbench.learning.origin.reference": "Inference · Reference plugin",
+  "workbench.learning.pick": "Select first {count} distinct frames",
+  "workbench.learning.clear": "Clear selection",
+  "workbench.learning.frameNumber": "Frame {number}",
+  "workbench.learning.draftFrames": "Frames {numbers}",
+  "workbench.learning.locked":
+    "Save or discard your changes before editing another draft.",
+  "workbench.learning.editing":
+    "From {bytes}-byte frames · {count}/{limit} characters",
+  "workbench.learning.empty":
+    "Enter a protocol definition or discard your changes.",
+  "workbench.learning.tooLong":
+    "Drafts are limited to {limit} characters. Shorten the retained text before saving.",
+  "workbench.learning.undoDiscard": "Undo discard",
   "workbench.learning.samples": "Capture samples",
   "workbench.learning.sampleRange": "Frame {index} · bytes [{start}, {end})",
   "workbench.learning.addReplaySample": "Add range as learning sample",
@@ -3989,9 +4007,9 @@ export const en = {
   "workbench.learning.evidence": "Sample evidence",
   "workbench.learning.evidenceRange": "Sample {index} [{start}, {end})",
   "workbench.learning.lengthRule":
-    "Value plus {adjustment} equals frame length · {order}",
+    "Value plus {adjustment} equals frame length{order}",
   "workbench.learning.checksumRule":
-    "Covers bytes from {from} up to the checksum field · {order}",
+    "Covers bytes from {from} up to the checksum field{order}",
   "workbench.learning.reveal": "View source bytes",
   "workbench.learning.sourceChanged":
     "The source bytes are no longer available. Scan the current capture range again.",

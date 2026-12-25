@@ -740,7 +740,7 @@ export function FramingTool({
         </section>
       ) : null}
       <details
-        hidden={!available}
+        hidden={!available && !learningOpened}
         className="rounded-md border p-3"
         onToggle={(event) => {
           if (event.currentTarget.open) setLearningOpened(true);
@@ -753,7 +753,9 @@ export function FramingTool({
           <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
             <ProtocolLearningTool
               inspection={
-                !dirty && !action.busy ? result?.inspection : undefined
+                available && !dirty && !action.busy
+                  ? result?.inspection
+                  : undefined
               }
               items={items}
               access={learningAccess}

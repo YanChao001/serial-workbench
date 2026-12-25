@@ -25,6 +25,7 @@ import {
 import {
   streamHexEventSource,
   type ChartSourceSelection,
+  type ChartSourceReveal,
 } from "./stream-chart-selection";
 
 export default function ReplayFieldChart({
@@ -41,7 +42,7 @@ export default function ReplayFieldChart({
   rangeAccess?: ReplayChartAccess;
   sourceSelection?: ChartSourceSelection;
   learning?: ProtocolLearningAccess;
-  onRevealSource?: (source: ChartSourceSelection) => void;
+  onRevealSource?: ChartSourceReveal;
   onStageComparison?: (
     side: ComparisonSide,
     sample: ReplayComparisonSample,
@@ -76,6 +77,7 @@ export default function ReplayFieldChart({
   }>();
   const [sampleError, setSampleError] = useState(false);
   const [learningOpen, setLearningOpen] = useState(false);
+  const [localDraft, setLocalDraft] = useState(false);
   const [attempt, setAttempt] = useState<{
     records: readonly CaptureRecord[];
     sourceKey: string;
@@ -272,7 +274,7 @@ export default function ReplayFieldChart({
           ) : null}
         </>
       ) : null}
-      {learning && (
+      {(learning || localDraft) && (
         <details
           className="min-w-0 rounded-md border p-3"
           open={learningOpen}
@@ -285,6 +287,7 @@ export default function ReplayFieldChart({
             inspection={learningInspection}
             items={learningInspection?.items ?? []}
             access={learning}
+            onLocalDraftChange={setLocalDraft}
             onRevealSource={onRevealSource}
           />
         </details>
