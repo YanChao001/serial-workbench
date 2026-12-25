@@ -1,11 +1,20 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { calibrate, validityMs, type ClockAlignment } from "./timeline-clock";
 import type { TimelineLane } from "./device-timeline-model";
 
 type Status = "idle" | "loading" | "failed" | "expired" | ClockAlignment;
 
 export function useTimelineClock(lanes: TimelineLane[]) {
+  // 固定记录只归属一条读流，校准则归属本次可见的全部来源。
+  const scope = JSON.stringify(
+    lanes.map((lane) => [lane.identity, !!lane.metrics]),
+  );
+  const [previousScope, setPreviousScope] = useState(scope);
   const [status, setStatus] = useState<Status>("idle");
+  if (previousScope !== scope) {
+    setPreviousScope(scope);
+    setStatus("idle");
+  }
   const request = useRef<AbortController | undefined>(undefined);
   const local = lanes.find(
     (lane) => lane.local && lane.metrics && !lane.unavailable,
@@ -14,7 +23,7 @@ export function useTimelineClock(lanes: TimelineLane[]) {
     (lane) => !lane.local && lane.metrics && !lane.unavailable,
   );
   const available = Boolean(local && peer);
-  useEffect(() => () => request.current?.abort(), []);
+  useLayoutEffect(() => () => request.current?.abort(), [scope]);
   useEffect(() => {
     if (typeof status === "string") return;
     const timeout = setTimeout(() => setStatus("expired"), validityMs);

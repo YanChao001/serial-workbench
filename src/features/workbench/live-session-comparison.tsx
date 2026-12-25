@@ -1,12 +1,14 @@
 import {
   useCallback,
   useContext,
+  useEffectEvent,
   useId,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react";
 import type { StreamItem } from "@serial-workbench/contracts";
 import { formatHex } from "@serial-workbench/host-client";
@@ -95,6 +97,7 @@ export default function LiveSessionComparison({
     })),
   );
   const [timeline, setTimeline] = useState(false);
+  const positions = useRef(new Map<string, { key: string; inset: number }>());
   const local = useContext(LocalTimelineContext);
   const sources = sides.map((side) => ({
     side,
@@ -104,6 +107,12 @@ export default function LiveSessionComparison({
       sessions.find((candidate) => candidate.sessionId === selection[side]),
     ),
   }));
+  useLayoutEffect(() => {
+    for (const id of positions.current.keys()) {
+      if (!sources.some((source) => source.identity === id))
+        positions.current.delete(id);
+    }
+  });
   const lanes = timeline
     ? sessions.map((session, index) => ({
         ...sessionSource(state, attachment, session),
@@ -122,6 +131,9 @@ export default function LiveSessionComparison({
       onKeyDownCapture={guardControlActivation}
     >
       <div className="workbench-live-compare-actions">
+        {timeline && (
+          <strong className="text-sm">{t("liveCompare.timeline")}</strong>
+        )}
         {!timeline && (
           <>
             <OptionsSelect
@@ -176,17 +188,20 @@ export default function LiveSessionComparison({
           size="sm"
           variant={timeline ? "secondary" : "outline"}
           className="ms-auto"
-          aria-pressed={timeline}
           onClick={() => setTimeline(!timeline)}
         >
-          {t("liveCompare.timeline")}
+          {t(timeline ? "timeline.back" : "liveCompare.timeline")}
         </Button>
       </div>
       {timeline ? (
         <LocalTimeline
           remoteMetrics={remoteMetrics}
           local={attachment ? local : undefined}
-          key={JSON.stringify(lanes.map((lane) => lane.identity))}
+          key={
+            local
+              ? JSON.stringify(lanes.map((lane) => lane.identity))
+              : undefined
+          }
           lanes={lanes}
         />
       ) : (
@@ -214,6 +229,7 @@ export default function LiveSessionComparison({
               const label = t(`liveCompare.${side}`);
               return {
                 ...pane,
+                positions,
                 label,
                 picker: (
                   <OptionsSelect
@@ -245,6 +261,7 @@ export default function LiveSessionComparison({
 }
 
 type PaneSource = {
+  positions: RefObject<Map<string, { key: string; inset: number }>>;
   side: Side;
   identity: string;
   source?: ComparisonSource;
@@ -564,17 +581,39 @@ function ComparisonPane({
   const first = Math.max(0, Math.floor(view.top / rowHeight) - 3);
   const last = Math.ceil((view.top + view.height) / rowHeight) + 3;
   const scrollLabel = t("liveCompare.records", { pane: pane.label });
+  const { identity, positions } = pane;
+  const currentRows = useEffectEvent(() => rows);
 
   useLayoutEffect(() => {
     const element = viewport.current;
     if (!element) return;
+    // 只记读流身份与行坐标，时间轴打开期间即使缓存裁剪也不误定位到另一条记录。
+    const cache = positions.current;
+    const saved = cache.get(identity);
+    cache.delete(identity);
+    if (saved) {
+      const index = currentRows().findIndex((row) => row.key === saved.key);
+      if (index >= 0) {
+        element.scrollTop = index * rowHeight + saved.inset;
+        suppressedTop.current = element.scrollTop;
+      }
+    }
     const measure = () =>
       setView({ top: element.scrollTop, height: element.clientHeight });
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     measure();
-    return () => observer.disconnect();
-  }, []);
+    return () => {
+      observer.disconnect();
+      const top = element.scrollTop;
+      const row = currentRows()[Math.floor(top / rowHeight)];
+      if (row)
+        cache.set(identity, {
+          key: row.key,
+          inset: top % rowHeight,
+        });
+    };
+  }, [identity, positions]);
 
   useLayoutEffect(() => {
     if (previousSide.current === pane.side) return;

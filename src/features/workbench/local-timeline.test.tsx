@@ -15,7 +15,11 @@ import type { HostContextValue, HostState } from "@/providers/host-context";
 import { I18nContext } from "@/providers/i18n-context";
 import { device } from "./device-library.test-fixtures";
 import { calibrate, withinClockBudget } from "./timeline-clock";
-import { timelineTracks, type TimelineLane } from "./device-timeline-model";
+import {
+  formatTimelineDuration,
+  timelineTracks,
+  type TimelineLane,
+} from "./device-timeline-model";
 import { LocalTimeline } from "./local-timeline";
 import { session } from "./test-fixtures";
 
@@ -204,6 +208,70 @@ it.each(["session", "connection", "disconnect"])(
     expect(watchSession).toHaveBeenCalledTimes(1);
   },
 );
+
+it("restores a visible track when the last selected local lane is removed", () => {
+  const { release } = setup();
+  fireEvent.click(toggle());
+  const remote = screen.getByRole("button", {
+    name: descriptor.systemName,
+  });
+  fireEvent.click(remote);
+  expect(remote).toHaveAttribute("aria-pressed", "false");
+  fireEvent.click(
+    within(localGroup()!).getByRole("button", { name: "Pin record" }),
+  );
+  fireEvent.click(toggle());
+  expect(release).toHaveBeenCalledTimes(1);
+  expect(remote).toHaveAttribute("aria-pressed", "true");
+  expect(remote).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Follow latest" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(
+    screen.getByRole("group", { name: descriptor.systemName }),
+  ).toBeVisible();
+});
+
+it("keeps exact signed timing even beyond safe integer precision", () => {
+  expect(formatTimelineDuration(0n)).toBe("0 ns");
+  expect(formatTimelineDuration(-2000000000n)).toBe("-2 s");
+  expect(formatTimelineDuration(9007199254740993000000n)).toBe(
+    "9007199254740993 ms",
+  );
+  expect(formatTimelineDuration(-2500_000n)).toBe("-2500 µs");
+  expect(formatTimelineDuration(9007199254740993n)).toBe("9007199254740993 ns");
+});
+
+it("cancels a pending estimate without discarding the other session's pin", async () => {
+  const { remoteMetrics, release } = setup();
+  let finish!: (value: SessionMetrics) => void;
+  remoteMetrics.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const remote = screen.getByRole("group", { name: descriptor.systemName });
+  fireEvent.keyDown(within(remote).getByRole("slider"), { key: "Home" });
+  fireEvent.click(toggle());
+  fireEvent.click(screen.getByRole("button", { name: "Calibrate clocks" }));
+  await waitFor(() => expect(remoteMetrics).toHaveBeenCalledTimes(1));
+  const signal = remoteMetrics.mock.calls[0]?.[1];
+  fireEvent.click(toggle());
+  expect(signal?.aborted).toBe(true);
+  expect(release).toHaveBeenCalledTimes(1);
+  fireEvent.click(toggle());
+  await act(async () => finish(snapshot("12000000")));
+  expect(
+    screen.getByRole("button", { name: "Calibrate clocks" }),
+  ).toBeEnabled();
+  expect(within(remote).getByRole("slider")).toHaveAttribute(
+    "aria-valuenow",
+    "0",
+  );
+  expect(within(remote).getByRole("button", { name: "Pinned" })).toBeVisible();
+});
 
 it("brackets a remote clock sample with local reads and links RX only until calibration is cleared", async () => {
   const { local, remoteMetrics } = setup();

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { useTimelineClock } from "./use-timeline-clock";
@@ -7,13 +7,20 @@ import { useI18n } from "@/providers/i18n";
 import { matchLiveReceiveRow } from "./live-session-comparison-model";
 import {
   column,
+  formatTimelineDuration,
   timelineTracks,
   type TimelineLane,
 } from "./device-timeline-model";
 
 type Cursor = { identity: string; key: string };
 
-export function DeviceTimeline({ lanes }: { lanes: TimelineLane[] }) {
+export function DeviceTimeline({
+  lanes,
+  children,
+}: {
+  lanes: TimelineLane[];
+  children?: ReactNode;
+}) {
   const { t } = useI18n();
   const [pin, setPin] = useState<Cursor>();
   const [hidden, setHidden] = useState<string[]>([]);
@@ -21,6 +28,11 @@ export function DeviceTimeline({ lanes }: { lanes: TimelineLane[] }) {
     () => lanes.filter((lane) => !hidden.includes(lane.identity)),
     [lanes, hidden],
   );
+  // 最后一条本机轨道移除后，仍保留一条可见的工作台轨道。
+  if (lanes.length && !visibleLanes.length)
+    setHidden(hidden.filter((id) => id !== lanes[0]!.identity));
+  if (pin && !visibleLanes.some((lane) => lane.identity === pin.identity))
+    setPin(undefined);
   const { available, alignment, status, measure, clear } =
     useTimelineClock(visibleLanes);
   const tracks = useMemo(
@@ -40,6 +52,7 @@ export function DeviceTimeline({ lanes }: { lanes: TimelineLane[] }) {
       <div className="flex flex-wrap items-center gap-2">
         <Button
           size="sm"
+          disabled={!tracks.some((track) => track.samples.length)}
           variant={!pin ? "secondary" : "outline"}
           aria-pressed={!pin}
           onClick={() => setPin(undefined)}
@@ -50,8 +63,10 @@ export function DeviceTimeline({ lanes }: { lanes: TimelineLane[] }) {
           <Button
             size="sm"
             variant="outline"
-            disabled={status === "loading"}
-            onClick={alignment ? clear : measure}
+            aria-disabled={status === "loading"}
+            onClick={
+              status === "loading" ? undefined : alignment ? clear : measure
+            }
           >
             {t(
               alignment
@@ -69,6 +84,7 @@ export function DeviceTimeline({ lanes }: { lanes: TimelineLane[] }) {
             return (
               <Button
                 key={identity}
+                title={label}
                 size="sm"
                 className="min-w-0 max-w-full"
                 variant={visible ? "secondary" : "outline"}
@@ -76,7 +92,6 @@ export function DeviceTimeline({ lanes }: { lanes: TimelineLane[] }) {
                 disabled={visible && tracks.length === 1}
                 onClick={() => {
                   if (pin?.identity === identity) setPin(undefined);
-                  clear();
                   setHidden(
                     visible
                       ? [...hidden, identity]
@@ -88,6 +103,7 @@ export function DeviceTimeline({ lanes }: { lanes: TimelineLane[] }) {
               </Button>
             );
           })}
+        {children}
       </div>
       <p className="text-muted-foreground">
         {lanes.length ? t("timeline.help") : t("liveCompare.needSessions")}
@@ -97,8 +113,8 @@ export function DeviceTimeline({ lanes }: { lanes: TimelineLane[] }) {
           <p role="status" className="text-muted-foreground">
             {alignment
               ? t("timeline.result", {
-                  offset: String(alignment.offset),
-                  error: String(alignment.error),
+                  offset: formatTimelineDuration(alignment.offset),
+                  error: formatTimelineDuration(alignment.error),
                   seconds: validityMs / 1000,
                 })
               : t(
@@ -140,6 +156,7 @@ export function DeviceTimeline({ lanes }: { lanes: TimelineLane[] }) {
             !withinClockBudget(candidate.time - anchor.time, alignment.error)
               ? undefined
               : candidate;
+          const pinned = Boolean(sample && pin?.identity === identity);
           const time = (sample ?? last)?.event.time;
           const precision = time?.precision;
           const mark = sample && axis ? column(sample.time, axis) : undefined;
@@ -148,12 +165,35 @@ export function DeviceTimeline({ lanes }: { lanes: TimelineLane[] }) {
               key={identity}
               role="group"
               aria-label={label}
-              className="grid min-w-0 gap-2 rounded-md border p-3 tabular-nums [overflow-wrap:anywhere]"
+              data-pinned={pinned || undefined}
+              className="grid min-w-0 gap-2 rounded-md border p-3 tabular-nums [overflow-wrap:anywhere] data-pinned:border-primary"
             >
-              <div className="flex flex-wrap justify-between gap-1">
-                <strong>{label}</strong>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <strong className="min-w-0">{label}</strong>
+                {last && (
+                  <Button
+                    size="sm"
+                    variant={pinned ? "secondary" : "outline"}
+                    aria-pressed={pinned}
+                    onClick={() =>
+                      setPin(
+                        pinned
+                          ? undefined
+                          : { identity, key: (sample ?? last).key },
+                      )
+                    }
+                  >
+                    {t(
+                      pinned
+                        ? "timeline.pinned"
+                        : sample
+                          ? "timeline.pin"
+                          : "timeline.pinLatest",
+                    )}
+                  </Button>
+                )}
                 {source && (
-                  <span className="font-mono text-muted-foreground">
+                  <span className="ms-auto min-w-0 font-mono text-muted-foreground">
                     {source.hostId}/{source.instanceEpoch} · {source.sessionId}/
                     {source.sessionEpoch}
                   </span>
@@ -174,7 +214,9 @@ export function DeviceTimeline({ lanes }: { lanes: TimelineLane[] }) {
                       {time.clockId} ·{" "}
                       {calibrated
                         ? t("timeline.adjusted")
-                        : precision.syncMethod}
+                        : precision.syncMethod === "none"
+                          ? t("timeline.unsynced")
+                          : precision.syncMethod}
                     </span>
                     <span>
                       {!calibrated &&
@@ -182,11 +224,15 @@ export function DeviceTimeline({ lanes }: { lanes: TimelineLane[] }) {
                           estimate:
                             precision.offsetEstimateNs === undefined
                               ? t("timeline.unknown")
-                              : precision.offsetEstimateNs + " ns",
+                              : formatTimelineDuration(
+                                  BigInt(precision.offsetEstimateNs),
+                                ),
                           error:
                             precision.offsetErrorNs === undefined
                               ? t("timeline.unknown")
-                              : precision.offsetErrorNs + " ns",
+                              : formatTimelineDuration(
+                                  BigInt(precision.offsetErrorNs),
+                                ),
                         })}
                     </span>
                   </div>
@@ -212,9 +258,14 @@ export function DeviceTimeline({ lanes }: { lanes: TimelineLane[] }) {
                   </svg>
                   <div className="flex flex-wrap justify-between gap-1 font-mono">
                     <span>{String(axis.start)} ns</span>
-                    <span>+{String(axis.end - axis.start)} ns</span>
+                    <span>
+                      +{formatTimelineDuration(axis.end - axis.start)}
+                    </span>
                   </div>
                   <Slider
+                    className={
+                      sample ? undefined : "workbench-timeline-unmatched"
+                    }
                     aria-label={t("timeline.cursor")}
                     aria-valuetext={
                       sample
@@ -248,7 +299,8 @@ export function DeviceTimeline({ lanes }: { lanes: TimelineLane[] }) {
                       <span>
                         {sample.event.time.sourceMonoNs} ns{" "}
                         {anchor &&
-                          " · Δ " + String(sample.time - anchor.time) + " ns"}
+                          " · Δ " +
+                            formatTimelineDuration(sample.time - anchor.time)}
                       </span>
                     </div>
                   ) : (

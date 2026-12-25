@@ -97,7 +97,7 @@ test("desktop LAN route aligns remote and local RX via separate session metrics 
   await expect(here.getByText("No matching RX")).toBeVisible();
   await button("Calibrate clocks").click();
   await expect(button("Clear calibration")).toBeVisible();
-  await expect(dialog.getByText(/Local − remote -2000000000 ns/)).toBeVisible();
+  await expect(dialog.getByText(/Local − remote -2 s/)).toBeVisible();
   await expect(here.getByRole("slider")).toHaveAttribute("aria-valuenow", "0");
   await expect(here).toContainText("200000000 ns · Δ 0 ns");
   await expect(peer).toContainText("2200000000 ns · Δ 0 ns");
@@ -106,7 +106,7 @@ test("desktop LAN route aligns remote and local RX via separate session metrics 
   await expect(peer).toContainText("2220000000 ns · Δ 0 ns");
   await expect(here).toContainText("220000000 ns · Δ 0 ns");
   await expect(peer).toContainText("clock-1");
-  await expect(dialog).toContainText("estimated error ±1000000 ns");
+  await expect(dialog).toContainText("estimated error ±1 ms");
   const queries = await page.evaluate(() =>
     window.workbenchFixture.queryInputs
       .filter((q) => q.actionId === "session.metrics")
@@ -120,12 +120,21 @@ test("desktop LAN route aligns remote and local RX via separate session metrics 
   await dialog.screenshot({ path: info.outputPath("lan-clock.png") });
   await button("Clear calibration").click();
   await expect(here.getByText("No matching RX")).toBeVisible();
+  await peer.getByRole("slider").press("Home");
+  await expect(peer.getByRole("slider")).toHaveAttribute("aria-valuenow", "0");
   await local.click();
   await expect.poll(readers).toBe(1);
   await expect(here).toHaveCount(0);
   await expect(peer.getByRole("slider")).toBeVisible();
+  await expect(peer.getByRole("slider")).toHaveAttribute("aria-valuenow", "0");
   await local.click();
   await expect.poll(readers).toBe(2);
+  await expect(button("Calibrate clocks")).toBeVisible();
+  await expect(peer.getByRole("slider")).toHaveAttribute("aria-valuenow", "0");
+  await expect(peer.getByRole("button", { name: "Pinned" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   await button("Calibrate clocks").click();
   await expect(button("Clear calibration")).toBeVisible();
   const remoteToggle = dialog.getByRole("button", {

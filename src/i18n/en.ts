@@ -3301,16 +3301,21 @@ export const en = {
   "timeline.measuring": "Measuring…",
   "timeline.clear": "Clear calibration",
   "timeline.result":
-    "Local − remote {offset} ns · estimated error ±{error} ns · {seconds} s window. Axis and Δ use local time. RX times remain original.",
+    "Local − remote {offset} · estimated error ±{error} · {seconds} s window. Calibrated axes and Δ use local time. RX timestamps stay unchanged.",
   "timeline.adjusted": "Local axis · bracket estimate",
   "timeline.failure":
     "Calibration unavailable or too uncertain. Clocks remain separate.",
   "timeline.timeout": "Calibration expired. Calibrate again to link clocks.",
+  "timeline.back": "Back to comparison",
+  "timeline.pin": "Pin record",
+  "timeline.pinLatest": "Pin latest",
+  "timeline.pinned": "Pinned",
+  "timeline.unsynced": "Not synchronized",
   "timeline.follow": "Follow latest",
   "timeline.cursor": "RX cursor",
   "timeline.noMatch": "No matching RX",
   "timeline.help":
-    "RX activity by source clock. Move a slider by record to compare within the same clock. Red marks a gap or configuration change.",
+    "Pin a record or move a slider to compare RX times on the same clock. Red marks a gap or configuration change.",
   "timeline.expired":
     "Pinned RX is outside the current window. Choose another record or follow latest.",
   "timeline.separate": "Separate clocks",
