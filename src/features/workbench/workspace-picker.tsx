@@ -1,11 +1,15 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   defaults,
   type WorkspaceDocument,
   type WorkspaceDocumentResult,
   type WorkspaceSummary,
 } from "@serial-workbench/contracts";
-import { guardActionEnter } from "@/commands/guard-action-enter";
+import { stateScopeKey } from "@/lib/host-scope";
+import {
+  guardActionEnter,
+  guardControlActivation,
+} from "@/commands/guard-action-enter";
 import { isImeKey } from "@/commands/shortcuts";
 import type { HostContextValue } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
@@ -34,7 +38,11 @@ import {
 } from "lucide-react";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import { WorkbenchNotice } from "./workbench-notice";
-import { copyWorkspace, distinctWorkspaceLabels } from "./workspace-model";
+import {
+  copyWorkspace,
+  distinctWorkspaceLabels,
+  sameWorkspace,
+} from "./workspace-model";
 
 function guardWorkspaceEscape(event: KeyboardEvent) {
   if (event.repeat || isImeKey(event)) event.preventDefault();
@@ -78,15 +86,31 @@ export function WorkspacePicker({
   const [error, setError] = useState<string>();
   const [failure, setFailure] = useState(0);
   const [panel, setPanel] = useState<
-    "actions" | "new" | "copy" | "remove" | null
+    | "actions"
+    | "new"
+    | "copy"
+    | { scope: string; revision: string; label: string }
+    | null
   >(null);
+  const removal = typeof panel === "object" ? panel : null;
+  const removalDescription = useId();
   const [name, setName] = useState("");
+  const pickerRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    // Host 先切换工作区再返回加载回执。旧目录已卸载时由新目录接续焦点，保留用户另选的控件。
+    const trigger = pickerRef.current;
+    const dialog = trigger?.closest('[role="dialog"]');
+    if (!trigger || !dialog) return;
+    const owner = trigger.ownerDocument;
+    if (owner.activeElement === dialog || owner.activeElement === owner.body)
+      trigger.focus({ preventScroll: true });
+  }, []);
   const nameInput = useRef<HTMLInputElement>(null);
   const cancelRemove = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (panel === "new" || panel === "copy") nameInput.current?.focus();
-    if (panel === "remove") cancelRemove.current?.focus();
-  }, [panel]);
+    if (removal && !busy) cancelRemove.current?.focus();
+  }, [panel, removal, busy]);
   const currentBase = useRef(base);
   currentBase.current = base;
   const pending = useRef<AbortController | null>(null);
@@ -145,6 +169,29 @@ export function WorkspacePicker({
       ].map((item) => [item.scope.target.id, item]),
     ).values(),
   ];
+  const choices = distinctWorkspaceLabels(
+    entries.map((item, index) => ({
+      value: item.scope.target.id,
+      label:
+        item.name ||
+        (item.scope.target.id === "default"
+          ? t("workbench.tools.defaultWorkspace")
+          : `${t("workbench.tools.workspace")} ${index + 1}`),
+    })),
+  );
+  const selectedLabel = choices.find(
+    (item) => item.value === base?.scope.target.id,
+  )?.label;
+  // 目录翻页可能重排同名编号，外部保存也可能改变待删除的版本。
+  if (
+    removal &&
+    !busy &&
+    (!ready ||
+      removal.scope !== stateScopeKey(base?.scope) ||
+      removal.revision !== base?.document.revision ||
+      removal.label !== selectedLabel)
+  )
+    setPanel(null);
   const refresh = () => {
     setAfter(undefined);
     setReload((index) => index + 1);
@@ -188,10 +235,25 @@ export function WorkspacePicker({
   }
   function remove() {
     const selected = base?.scope.target.id;
-    if (!selected || selected === "default") return;
+    if (!removal || !selected || selected === "default") return;
     void run(async (signal) => {
       const current = currentBase.current;
-      if (!current || current.scope.target.id !== selected) return;
+      if (
+        !current ||
+        stateScopeKey(current.scope) !== removal.scope ||
+        current.document.value.archived
+      )
+        return;
+      // 离开协商可能保存了当前草稿，但不能把同时收到的另一份配置一并归档。
+      if (
+        current.document.revision !== removal.revision &&
+        !sameWorkspace(current.document.value, value)
+      ) {
+        setPanel(null);
+        setError("REVISION_CONFLICT");
+        setFailure((index) => index + 1);
+        return;
+      }
       const removed = await host.saveWorkspace(
         current,
         { ...current.document.value, archived: true },
@@ -250,7 +312,7 @@ export function WorkspacePicker({
       ? "workbench.tools.newWorkspace"
       : panel === "copy"
         ? "workbench.tools.saveWorkspaceAs"
-        : panel === "remove"
+        : removal
           ? "workbench.tools.removeWorkspace"
           : "workbench.tools.manageWorkspaces",
   );
@@ -273,18 +335,24 @@ export function WorkspacePicker({
           onChange={(event) => setName(event.target.value)}
         />
       </label>
-      <Button
-        className="justify-self-end"
-        size="sm"
-        type="submit"
-        disabled={busy || !name.trim()}
-      >
-        {t(
-          panel === "copy"
-            ? "workbench.tools.saveWorkspaceAs"
-            : "workbench.tools.createWorkspace",
-        )}
-      </Button>
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={busy}
+          onClick={() => setPanel(null)}
+        >
+          {t("common.cancel")}
+        </Button>
+        <Button size="sm" type="submit" disabled={busy || !name.trim()}>
+          {t(
+            panel === "copy"
+              ? "workbench.tools.saveWorkspaceAs"
+              : "workbench.tools.createWorkspace",
+          )}
+        </Button>
+      </div>
     </form>
   );
   const saveAs = (disabled: boolean) => (
@@ -335,6 +403,7 @@ export function WorkspacePicker({
           }}
         >
           <SelectTrigger
+            ref={pickerRef}
             aria-label={t("workbench.tools.chooseWorkspace")}
             aria-busy={loading}
           >
@@ -342,16 +411,7 @@ export function WorkspacePicker({
             <SelectValue placeholder={t("workbench.tools.chooseWorkspace")} />
           </SelectTrigger>
           <SelectContent>
-            {distinctWorkspaceLabels(
-              entries.map((item, index) => ({
-                value: item.scope.target.id,
-                label:
-                  item.name ||
-                  (item.scope.target.id === "default"
-                    ? t("workbench.tools.defaultWorkspace")
-                    : `${t("workbench.tools.workspace")} ${index + 1}`),
-              })),
-            ).map((item) => (
+            {choices.map((item) => (
               <SelectItem key={item.value} value={item.value}>
                 {item.label}
               </SelectItem>
@@ -380,6 +440,8 @@ export function WorkspacePicker({
               align="end"
               onEscapeKeyDown={guardWorkspaceEscape}
               aria-label={panelLabel}
+              aria-describedby={removal ? removalDescription : undefined}
+              onKeyDownCapture={guardControlActivation}
               layout={panel === "actions" ? "actions" : undefined}
               className={
                 panel === "actions"
@@ -404,8 +466,19 @@ export function WorkspacePicker({
                   <Button
                     size="sm"
                     variant="ghost"
-                    disabled={!base || base.scope.target.id === "default"}
-                    onClick={() => setPanel("remove")}
+                    disabled={
+                      !base ||
+                      !selectedLabel ||
+                      base.scope.target.id === "default"
+                    }
+                    onClick={() => {
+                      if (base && selectedLabel)
+                        setPanel({
+                          scope: stateScopeKey(base.scope),
+                          revision: base.document.revision,
+                          label: selectedLabel,
+                        });
+                    }}
                   >
                     <FolderMinus aria-hidden="true" />
                     {t("workbench.tools.removeWorkspace")}
@@ -441,17 +514,20 @@ export function WorkspacePicker({
                 </PopoverActions>
               )}
               {panel === "new" && nameForm}
-              {panel === "remove" && (
+              {removal && (
                 <>
-                  <p className="font-medium wrap-anywhere">
-                    {panelLabel}: {base?.document.value.name}
-                  </p>
-                  <p className="text-sm text-muted-foreground">
-                    {t("workbench.tools.removeWorkspaceHelp")}
-                  </p>
+                  <div id={removalDescription} className="grid gap-1">
+                    <p className="font-medium wrap-anywhere">
+                      <bdi>{removal.label}</bdi>
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      {t("workbench.tools.removeWorkspaceHelp")}
+                    </p>
+                  </div>
                   <div className="flex flex-wrap justify-end gap-2">
                     <Button
                       ref={cancelRemove}
+                      disabled={busy}
                       variant="outline"
                       onClick={() => setPanel(null)}
                     >
@@ -460,6 +536,7 @@ export function WorkspacePicker({
                     <Button
                       variant="destructive"
                       disabled={busy}
+                      aria-describedby={removalDescription}
                       onClick={remove}
                     >
                       {panelLabel}

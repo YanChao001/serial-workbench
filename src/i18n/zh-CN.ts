@@ -1999,7 +1999,7 @@ export const zhCN = {
   "workbench.tools.save": "保存",
   "workbench.tools.removeWorkspace": "删除工作区",
   "workbench.tools.removeWorkspaceHelp":
-    "从列表移除此工作区，串口连接和发送草稿保留。原存档会保留，其他窗口的旧保存不能恢复已删除的工作区。",
+    "删除后将返回默认工作区。原存档、现有连接和发送草稿会保留。",
   "workbench.tools.reload": "查看最新版本",
   "workbench.tools.reloadDescription": "加载最新版本会丢弃当前工作区的编辑。",
   "workbench.tools.confirmReload": "放弃并加载",

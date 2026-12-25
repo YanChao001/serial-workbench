@@ -63,13 +63,23 @@ function fixture(
     onBusyChange: vi.fn(),
     ...options,
   };
-  const view = render(
+  const content = (snapshot = props.base) => (
     <I18nContext value={i18n}>
       <Toaster />
-      <WorkspacePicker {...props} renderEditor={(saveAs) => saveAs(false)} />
-    </I18nContext>,
+      <WorkspacePicker
+        {...props}
+        base={snapshot}
+        renderEditor={(saveAs) => saveAs(false)}
+      />
+    </I18nContext>
   );
-  return { ...props, view };
+  const view = render(content());
+  return {
+    ...props,
+    view,
+    replace: (snapshot: WorkspaceDocumentResult) =>
+      view.rerender(content(snapshot)),
+  };
 }
 function openWorkspaceActions() {
   fireEvent.click(screen.getByRole("button", { name: "Workspace actions" }));
@@ -136,6 +146,101 @@ it("distinguishes workspaces with the same name without renaming their documents
   expect(screen.getByRole("option", { name: "Original (2)" })).toBeVisible();
   expect(f.host.saveWorkspace).not.toHaveBeenCalled();
 });
+async function reviewDeletion() {
+  openWorkspaceActions();
+  fireEvent.click(screen.getByRole("button", { name: "Delete workspace" }));
+  const dialog = await screen.findByRole("dialog", {
+    name: "Delete workspace",
+  });
+  return {
+    dialog,
+    cancel: within(dialog).getByRole("button", { name: "Cancel" }),
+    submit: within(dialog).getByRole("button", { name: "Delete workspace" }),
+  };
+}
+
+it("requires a fresh activation on the current workspace revision", async () => {
+  const f = fixture();
+  const { dialog, submit, cancel } = await reviewDeletion();
+  expect(cancel).toHaveFocus();
+  for (const marker of [
+    { repeat: true },
+    { isComposing: true },
+    { keyCode: 229 },
+  ]) {
+    expect(fireEvent.keyDown(submit, { key: "Enter", ...marker })).toBe(false);
+  }
+  f.replace({ ...base, document: { ...base.document, revision: "8" } });
+  await waitFor(() => expect(dialog).not.toBeInTheDocument());
+  expect(f.beforeReplace).not.toHaveBeenCalled();
+  expect(f.host.saveWorkspace).not.toHaveBeenCalled();
+});
+
+it("does not archive the same local id on another Host during leave negotiation", async () => {
+  let resolve!: (ok: boolean) => void;
+  const f = fixture({
+    beforeReplace: () =>
+      new Promise((done) => {
+        resolve = done;
+      }),
+  });
+  const { submit, cancel } = await reviewDeletion();
+  fireEvent.click(submit);
+  expect(submit).toBeDisabled();
+  expect(cancel).toBeDisabled();
+  f.replace({
+    ...base,
+    scope: {
+      ...base.scope,
+      target: { ...base.scope.target, hostId: "another-host" },
+    },
+  });
+  await act(async () => resolve(true));
+  expect(f.host.saveWorkspace).not.toHaveBeenCalled();
+  expect(f.host.loadWorkspace).not.toHaveBeenCalled();
+  expect(f.onLoaded).not.toHaveBeenCalled();
+});
+
+it.each([true, false])(
+  "checks a new revision after leave negotiation (matches the edit %s)",
+  async (matches) => {
+    let resolve!: (ok: boolean) => void;
+    const draft = { ...base.document.value, name: "My edit" };
+    const f = fixture({
+      value: draft,
+      beforeReplace: () =>
+        new Promise((done) => {
+          resolve = done;
+        }),
+    });
+    const { submit } = await reviewDeletion();
+    fireEvent.click(submit);
+    const next = {
+      ...base,
+      document: {
+        revision: "8",
+        value: matches
+          ? structuredClone(draft)
+          : { ...draft, name: "Other edit" },
+      },
+    };
+    f.replace(next);
+    await act(async () => resolve(true));
+    if (matches) {
+      expect(f.host.saveWorkspace).toHaveBeenCalledExactlyOnceWith(
+        next,
+        { ...draft, archived: true },
+        expect.any(AbortSignal),
+      );
+      expect(f.host.loadWorkspace).toHaveBeenCalledOnce();
+    } else {
+      expect(f.host.saveWorkspace).not.toHaveBeenCalled();
+      expect(f.host.loadWorkspace).not.toHaveBeenCalled();
+      expect(await screen.findByRole("alert")).toBeVisible();
+    }
+  },
+);
+
 it("deletes only after leave negotiation, archives the current revision and selects the default workspace", async () => {
   const f = fixture();
   openWorkspaceActions();

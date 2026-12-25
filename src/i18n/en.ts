@@ -2172,7 +2172,7 @@ export const en = {
   "workbench.tools.save": "Save",
   "workbench.tools.removeWorkspace": "Delete workspace",
   "workbench.tools.removeWorkspaceHelp":
-    "Remove this workspace from the list. Connections and send drafts stay available. The original archive is retained; older window saves cannot restore it.",
+    "Delete this workspace from the list and return to the default workspace. The archive, connections and send drafts are kept.",
   "workbench.tools.reload": "Review latest version",
   "workbench.tools.reloadDescription":
     "Loading the latest version discards your workspace edits.",

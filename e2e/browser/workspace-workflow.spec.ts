@@ -895,6 +895,132 @@ function restartedSerialWorkspace(fingerprint: DeviceFingerprint) {
   return { workspace, devices };
 }
 
+for (const language of ["en", "zh"] as const) {
+  test(`workspace picker keeps duplicate names distinct through copy, switch and delete (${language})`, async ({
+    page,
+  }, info) => {
+    const zh = language === "zh";
+    const t = zh ? zhCN : en;
+    const shared = zh ? "二号测试台" : "Pump station";
+    await page.setViewportSize({ width: zh ? 400 : 1080, height: 660 });
+    await seedWorkbenchFixture(page, {
+      language,
+      theme: zh ? "dark" : "light",
+      sidebarCollapsed: true,
+      workspace: preset("Home"),
+    });
+    await page.goto("./#/");
+    const title = t["workbench.tools.workspace"];
+    await page.getByRole("button", { name: title, exact: true }).click();
+    const dialog = (name: string) =>
+      page.getByRole("dialog", { name, exact: true });
+    const editor = dialog(title);
+    const picker = editor.getByRole("combobox", {
+      name: t["workbench.tools.chooseWorkspace"],
+      exact: true,
+    });
+    const view = editor.getByRole("textbox", {
+      name: t["workbench.tools.viewName"],
+      exact: true,
+    });
+    const actions = editor.getByRole("button", {
+      name: t["workbench.tools.manageWorkspaces"],
+      exact: true,
+    });
+    const copy = t["workbench.tools.saveWorkspaceAs"];
+    const remove = t["workbench.tools.removeWorkspace"];
+    const confirm = dialog(remove);
+    const cancel = confirm.getByRole("button", {
+      name: t["common.cancel"],
+      exact: true,
+    });
+    const submit = confirm.getByRole("button", { name: remove, exact: true });
+    const writes = () =>
+      page.evaluate(() =>
+        window.workbenchFixture.workspaceWrites.map((d) => [
+          d.name,
+          d.views[0]?.name,
+          !!d.archived,
+        ]),
+      );
+    for (const [index, label] of ["Source A", "Source B"].entries()) {
+      await view.fill(label);
+      await editor
+        .getByRole("button", { name: copy, exact: true })
+        .press("Enter");
+      const form = dialog(copy);
+      const input = form.getByRole("textbox", {
+        name: t["workbench.tools.workspaceName"],
+      });
+      await expect(input).toBeFocused();
+      if (index === 0)
+        await page.screenshot({
+          path: info.outputPath("copy-" + language + ".png"),
+        });
+      await input.fill(shared);
+      await input.press("Enter");
+      await expect(form).toBeHidden();
+      await expect(picker).toHaveText(index === 0 ? shared : shared + " (2)");
+      await expect(picker).toBeFocused();
+      await expect(view).toHaveValue(label);
+    }
+    const before = [
+      [shared, "Source A", false],
+      [shared, "Source B", false],
+    ];
+    expect(await writes()).toEqual(before);
+    await picker.press("Enter");
+    const first = page.getByRole("option", {
+      name: shared + " (1)",
+      exact: true,
+    });
+    await expect(first).toBeVisible();
+    await first.click();
+    await expect(view).toHaveValue("Source A");
+    await expect(picker).toHaveText(shared + " (1)");
+    await expect(picker).toBeFocused();
+    const openDelete = async () => {
+      await actions.press("Enter");
+      const item = dialog(t["workbench.tools.manageWorkspaces"]).getByRole(
+        "button",
+        { name: remove, exact: true },
+      );
+      await item.press("Enter");
+      await expect(cancel).toBeFocused();
+    };
+    await openDelete();
+    await page.screenshot({
+      path: info.outputPath("remove-" + language + ".png"),
+    });
+    await expect(confirm).toContainText(shared + " (1)");
+    await expect(submit).toHaveAccessibleDescription(/\(1\)/);
+    await cancel.focus();
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    await expect(actions).toBeFocused();
+    await openDelete();
+    await cancel.press("Escape");
+    await expect(confirm).toBeHidden();
+    await expect(actions).toBeFocused();
+    expect(await writes()).toEqual(before);
+    await openDelete();
+    await submit.press("Enter");
+    await expect(picker).toHaveText("Home");
+    await expect(view).toHaveValue("Controller");
+    await expect(picker).toBeFocused();
+    expect(await writes()).toEqual([...before, [shared, "Source A", true]]);
+    await picker.press("Enter");
+    await page.getByRole("option", { name: shared, exact: true }).click();
+    await expect(view).toHaveValue("Source B");
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.connectRequests),
+    ).toEqual([]);
+  });
+}
+
 async function switchWorkspace(page: Page, name: string) {
   const editor = page.getByRole("dialog", { name: "Workspace", exact: true });
   await editor
