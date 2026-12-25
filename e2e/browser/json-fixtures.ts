@@ -3,6 +3,9 @@ import { createRequire } from "node:module";
 // Load JSON outside the Playwright TypeScript transform.
 const requireFixture = createRequire(import.meta.url);
 
+export const buildVersion = (
+  requireFixture("../../package.json") as typeof import("../../package.json")
+).version;
 export const appConfig = requireFixture(
   "../../app.config.json",
 ) as typeof import("../../app.config.json");

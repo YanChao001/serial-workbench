@@ -378,6 +378,28 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
     labelKey: "settings.appVersion",
     keywords: ["version", "release", "版本", "当前版本"],
   },
+  {
+    id: "environment",
+    anchor: "settings-environment",
+    labelKey: "settings.environment",
+    searchKeys: [
+      "settings.runtime",
+      "settings.uiVersion",
+      "app.preview",
+      "app.native",
+      "app.browserWorkbench",
+    ],
+    keywords: [
+      "about",
+      "about & resources",
+      "runtime",
+      "environment",
+      "关于",
+      "关于与资源",
+      "应用信息",
+      "运行环境",
+    ],
+  },
 ];
 
 export function searchSettings(
@@ -419,6 +441,8 @@ export function searchSettings(
 export function focusSetting(anchor: string): boolean {
   const target = document.getElementById(anchor);
   if (!target) return false;
+  const disclosure = target.closest("details");
+  if (disclosure) disclosure.open = true;
   target.scrollIntoView({
     block: target.matches("section, fieldset") ? "start" : "center",
     behavior: "auto",

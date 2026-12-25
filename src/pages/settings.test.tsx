@@ -1,4 +1,6 @@
 import { Activity } from "react";
+import * as browserPage from "@/lib/browser-host-page";
+import { version as buildVersion } from "../../package.json";
 import { STORAGE_KEY } from "@/lib/settings-model";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -500,15 +502,58 @@ describe("设置页", () => {
     ).not.toBeInTheDocument();
     expect(screen.queryByText("应用模式")).not.toBeInTheDocument();
   });
+  it("通过旧名称或运行环境能直达应用信息，配对工作台不标记为预览", async () => {
+    vi.spyOn(browserPage, "browserHostClientId").mockReturnValue("test-client");
+    host.read.mockResolvedValue({
+      revision: "1",
+      value: { ...defaults.settings, language: "zh" },
+    });
+    render(<SettingsView initial="/settings?focus=environment" />);
+    const summary = await screen.findByText("应用信息");
+    expect(summary).toHaveFocus();
+    expect(summary.closest("details")).toHaveAttribute("open");
+    expect(screen.getByText("浏览器工作台")).toBeVisible();
+    expect(screen.queryByText("浏览器预览")).not.toBeInTheDocument();
+    expect(screen.getByText("界面版本")).toBeVisible();
+    expect(desktop.getAppInfo).not.toHaveBeenCalled();
+    expect(host.save).not.toHaveBeenCalled();
+    for (const label of ["关于与资源", "运行环境", "应用信息"])
+      expect(searchSettings(label, createTranslator(zhCN))[0]?.id).toBe(
+        "environment",
+      );
+    expect(
+      searchSettings("About & resources", createTranslator(en))[0]?.id,
+    ).toBe("environment");
+  });
+
+  it("桌面显示原生版本，读取失败时只标注可确认的界面版本", async () => {
+    vi.mocked(desktop.isTauri).mockReturnValue(true);
+    vi.mocked(desktop.getAppInfo).mockResolvedValueOnce({
+      version: "9.8.7",
+      tauriVersion: "2.0.0",
+    });
+    const view = render(<SettingsView initial="/settings?focus=environment" />);
+    expect(await screen.findByText("9.8.7")).toBeVisible();
+    view.unmount();
+    vi.mocked(desktop.getAppInfo).mockRejectedValueOnce(
+      new Error("native offline"),
+    );
+    render(<SettingsView initial="/settings?focus=environment" />);
+    await screen.findByText("当前尺寸 1120 × 740");
+    expect(screen.getByText("界面版本")).toBeVisible();
+    expect(screen.getByText(buildVersion)).toBeVisible();
+    expect(screen.queryByText("9.8.7")).not.toBeInTheDocument();
+    expect(host.save).not.toHaveBeenCalled();
+  });
   it("网络位于设置末段并提供连接深链，浏览器说明连接由自身管理", async () => {
     render(<SettingsView initial="/settings?focus=networkMode" />);
     expect(screen.getByRole("group", { name: "网络" })).toBeVisible();
     expect(
       screen
-        .getAllByText(/^(应用更新|网络|关于与资源)$/)
+        .getAllByText(/^(应用更新|网络|应用信息)$/)
         .filter((element) => !element.closest("nav"))
         .map((element) => element.textContent),
-    ).toEqual(["应用更新", "网络", "关于与资源"]);
+    ).toEqual(["应用更新", "网络", "应用信息"]);
     expect(document.getElementById("settings-networkMode")).toHaveFocus();
     expect(
       screen.queryByRole("combobox", { name: "网络连接" }),

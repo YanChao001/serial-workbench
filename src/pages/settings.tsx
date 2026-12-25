@@ -7,7 +7,10 @@ import {
   useState,
 } from "react";
 import { RotateCcwIcon, ChevronDownIcon } from "lucide-react";
-import { guardControlActivation } from "@/commands/guard-action-enter";
+import {
+  guardActionEnter,
+  guardControlActivation,
+} from "@/commands/guard-action-enter";
 import { notifyMessage } from "@/lib/notifications";
 import { LanguageSwitch } from "@/components/language-switch";
 import { SkinPicker } from "@/components/skin-picker";
@@ -24,7 +27,9 @@ import { DesktopSettings } from "@/components/desktop-settings";
 import { UpdateSettings } from "@/components/update-settings";
 import { SettingLabel, SettingRow } from "@/components/setting-row";
 import { useThemeSwitch } from "@/hooks/use-theme-switch";
-import { Badge } from "@/components/ui/badge";
+import { browserHostClientId } from "@/lib/browser-host-page";
+import { useNativeResource } from "@/hooks/use-native-resource";
+import { version as buildVersion } from "../../package.json";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -35,7 +40,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import {
   Select,
   SelectContent,
@@ -150,7 +155,12 @@ export default function Settings() {
         : persistence === "saving"
           ? t("settings.persistenceSaving")
           : null;
-  const [version, setVersion] = useState("—");
+  const { data: appInfo } = useNativeResource(getAppInfo, native);
+  const environment = native
+    ? "app.native"
+    : browserHostClientId()
+      ? "app.browserWorkbench"
+      : "app.preview";
   const [confirmReset, setConfirmReset] = useState(false);
   const [windowGeometry, setGeometry] = useState<WindowGeometry | null>(null);
   const [rechecking, setRechecking] = useState(false);
@@ -322,23 +332,6 @@ export default function Settings() {
       finishWindowChange();
     }
   }
-
-  useEffect(() => {
-    if (!isTauri()) return;
-    let cancelled = false;
-    void (async () => {
-      try {
-        const info = await getAppInfo();
-        if (cancelled) return;
-        setVersion(info.version);
-      } catch (error) {
-        console.error("读取版本信息失败", error);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   return (
     <div className="studio-page settings-studio">
@@ -772,27 +765,26 @@ export default function Settings() {
         className="studio-panel settings-about"
         id="settings-about"
       >
-        <summary>
-          {t("studio.settingsAbout")}
-          <ChevronDownIcon size={16} />
+        <summary id="settings-environment" onKeyDown={guardActionEnter}>
+          {t("settings.runtime")}
+          <ChevronDownIcon size={16} aria-hidden="true" />
         </summary>
-        <div className="settings-about-content">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm">{t("settings.runtime")}</CardTitle>
-            </CardHeader>
-            <CardContent className="settings-list">
-              <SettingRow label={t("settings.appVersion")}>
-                <span className="font-mono text-xs">{version}</span>
-              </SettingRow>
-              <SettingRow label={t("settings.environment")}>
-                <Badge variant="outline" className="font-normal">
-                  {isTauri() ? t("app.native") : t("app.preview")}
-                </Badge>
-              </SettingRow>
-            </CardContent>
-          </Card>
-        </div>
+        <dl className="grid gap-1.5 px-2 pt-1 pb-2 text-sm">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+            <dt className="text-muted-foreground">
+              {t(appInfo ? "settings.appVersion" : "settings.uiVersion")}
+            </dt>
+            <dd className="min-w-0 font-mono text-xs wrap-anywhere">
+              {appInfo?.version ?? buildVersion}
+            </dd>
+          </div>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+            <dt className="text-muted-foreground">
+              {t("settings.environment")}
+            </dt>
+            <dd className="min-w-0 wrap-anywhere">{t(environment)}</dd>
+          </div>
+        </dl>
       </details>
 
       <fieldset

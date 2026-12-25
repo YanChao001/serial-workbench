@@ -420,6 +420,7 @@ export const en = {
   "nav.settings": "Settings",
   "app.native": "Desktop app",
   "app.preview": "Browser preview",
+  "app.browserWorkbench": "Browser workbench",
   "browserPreview.navigation": "Choose a page",
   "title.applicationMenu": "Application menu",
   "title.file": "File",
@@ -576,8 +577,7 @@ export const en = {
   "settings.menuBar": "Show menu bar",
   "settings.menuBarHint": "File / View / Help in the title bar",
   "settings.runtime": "App information",
-  "settings.runtimeHint":
-    "App and device information requires the desktop app.",
+  "settings.uiVersion": "UI version",
   "settings.appVersion": "App version",
   "settings.tauriVersion": "Tauri version",
   "settings.environment": "Environment",

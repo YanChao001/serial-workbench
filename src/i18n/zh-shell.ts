@@ -199,7 +199,6 @@ export const zhShell = {
   "nativeError.userCancelled": "已取消，未保存的工作仍保留。",
   "nav.diagnostics": "诊断与恢复",
   "studio.settingsWorkspace": "窗口与工作区",
-  "studio.settingsAbout": "关于与资源",
   "shell.title": "Serial Workbench",
   "shell.description": "工作区已就绪。",
   "shell.empty": "尚未添加工作区功能。",
