@@ -306,28 +306,18 @@ describe("desktop controls", () => {
     fireEvent.click(toggle);
     expect(update).toHaveBeenCalledWith({ runInBackground: false });
   });
-  it("keeps all desktop controls disabled in the browser even with a saved background preference", async () => {
+  it("does not expose inactive desktop controls or infer their value from browser storage", () => {
     vi.mocked(native.isTauri).mockReturnValue(false);
     preferences.runInBackground = true;
     render(<DesktopSettings />);
     expect(
-      screen.getByText("System integration settings require the desktop app."),
+      screen.getByText(/Your browser manages window size and position/),
     ).toBeVisible();
-    const background = screen.getByRole("switch", {
-      name: "Run in background after closing",
-    });
-    expect(background).toBeDisabled();
-    expect(
-      screen.getByRole("switch", { name: "Launch at login" }),
-    ).toBeDisabled();
-    const open = screen.getByRole("button", { name: "Open other window" });
-    expect(open).toBeDisabled();
-    fireEvent.click(background);
-    fireEvent.click(open);
-    await act(async () => {});
-    expect(
-      screen.queryByRole("button", { name: "Send test notification" }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("listitem")).toHaveLength(5);
+    fireEvent.click(screen.getByText("Run in background after closing"));
+    fireEvent.click(screen.getByText("Multiple windows"));
     expect(native.sendSystemNotification).not.toHaveBeenCalled();
     expect(native.getDesktopStatus).not.toHaveBeenCalled();
     expect(native.setAutostartEnabled).not.toHaveBeenCalled();

@@ -9,6 +9,7 @@ export type SettingsSearchEntry = {
   anchor: string;
   labelKey: DictKey;
   descriptionKey?: DictKey;
+  browserDescriptionKey?: DictKey;
   searchKeys?: readonly DictKey[];
   keywords: readonly string[];
   desktopOnly?: boolean;
@@ -220,6 +221,7 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
     anchor: "settings-networkMode",
     labelKey: "settings.networkMode",
     descriptionKey: "settings.networkModeHint",
+    browserDescriptionKey: "settings.networkModeBrowserHint",
     searchKeys: ["settings.networkModeSystem", "settings.networkModeDirect"],
     keywords: [
       "proxy",
@@ -238,6 +240,7 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
     anchor: "settings-windowSize",
     labelKey: "settings.windowSize",
     descriptionKey: "settings.windowSizeHint",
+    browserDescriptionKey: "desktop.browserOnly",
     searchKeys: [
       "settings.windowCompact",
       "settings.windowStandard",
@@ -262,6 +265,7 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
     anchor: "settings-windowPosition",
     labelKey: "settings.windowPosition",
     descriptionKey: "settings.windowPositionHint",
+    browserDescriptionKey: "desktop.browserOnly",
     searchKeys: [
       "settings.windowPositionRemember",
       "settings.windowPositionCenter",
@@ -280,6 +284,7 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
     anchor: "settings-autostart",
     labelKey: "desktop.autostart",
     descriptionKey: "desktop.autostartDescription",
+    browserDescriptionKey: "desktop.browserOnly",
     keywords: ["autostart", "startup", "login", "开机", "登录", "自动启动"],
   },
   {
@@ -287,6 +292,7 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
     anchor: "settings-background",
     labelKey: "desktop.background",
     descriptionKey: "desktop.backgroundDescription",
+    browserDescriptionKey: "desktop.browserOnly",
     keywords: [
       "background",
       "tray",
@@ -310,6 +316,7 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
     anchor: "settings-windows",
     labelKey: "desktop.windows",
     descriptionKey: "desktop.windowsDescription",
+    browserDescriptionKey: "desktop.browserOnly",
     keywords: [
       "windows",
       "multiple windows",
@@ -357,6 +364,7 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
     labelKey: "updates.title",
     searchKeys: ["updates.check", "updates.releases"],
     descriptionKey: "updates.description",
+    browserDescriptionKey: "updates.browserOnly",
     keywords: ["updates", "upgrade", "check", "更新", "升级", "检查更新"],
   },
   {
@@ -364,6 +372,7 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
     anchor: "settings-updates-auto",
     labelKey: "updates.autoCheck",
     descriptionKey: "updates.autoCheckHint",
+    browserDescriptionKey: "updates.browserOnly",
     keywords: [
       "automatic updates",
       "startup check",
@@ -402,6 +411,10 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
   },
 ];
 
+export const BROWSER_WINDOW_SETTINGS = SETTINGS_SEARCH_ENTRIES.filter(
+  (entry) => entry.browserDescriptionKey === "desktop.browserOnly",
+);
+
 export function searchSettings(
   query: string,
   t: Translate,
@@ -415,6 +428,7 @@ export function searchSettings(
     const haystack = [
       label,
       entry.descriptionKey && t(entry.descriptionKey),
+      !desktop && entry.browserDescriptionKey && t(entry.browserDescriptionKey),
       ...(entry.searchKeys?.map((key) => t(key)) ?? []),
       ...entry.keywords,
     ]
@@ -435,7 +449,11 @@ export function searchSettings(
         Number(b.label === normalized) - Number(a.label === normalized) ||
         a.index - b.index,
     )
-    .map(({ entry }) => entry);
+    .map(({ entry }) =>
+      !desktop && entry.browserDescriptionKey
+        ? { ...entry, descriptionKey: entry.browserDescriptionKey }
+        : entry,
+    );
 }
 
 export function focusSetting(anchor: string): boolean {

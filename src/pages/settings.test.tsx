@@ -622,13 +622,12 @@ describe("设置页", () => {
   it("把桌面选项放在窗口设置中，浏览器明确限制且别名定位可聚焦", () => {
     render(<SettingsView initial="/settings?section=desktop" />);
     expect(screen.getByRole("region", { name: "窗口与运行" })).toHaveFocus();
-    expect(screen.getByText(/系统集成设置仅在桌面版可用/)).toBeVisible();
-    expect(screen.getByRole("switch", { name: "登录时启动" })).toBeDisabled();
-    expect(
-      screen.getByRole("switch", { name: "关闭后后台运行" }),
-    ).toBeDisabled();
-    expect(screen.getByRole("button", { name: "打开另一窗口" })).toBeDisabled();
-    expect(screen.getByRole("group", { name: "窗口大小" })).toBeVisible();
+    const group = within(screen.getByRole("region", { name: "窗口与运行" }));
+    expect(group.getByText(/浏览器自行管理窗口大小和位置/)).toBeVisible();
+    expect(group.queryByRole("switch")).not.toBeInTheDocument();
+    expect(group.queryByRole("button")).not.toBeInTheDocument();
+    for (const name of ["登录时启动", "关闭后后台运行", "窗口大小", "启动位置"])
+      expect(group.getByText(name)).toBeVisible();
   });
 
   it("提供语言切换入口并将新语言写入文档和存档", () => {
@@ -796,47 +795,18 @@ describe("设置页", () => {
     ).toBeEnabled();
   });
 
-  it("浏览器预览禁用原生尺寸预设，显示环境限制且允许保存启动位置偏好", async () => {
-    render(<SettingsView />);
-    const presets = within(screen.getByRole("group", { name: "窗口大小" }));
+  it("浏览器保留窗口设置定位，不写入无效启动偏好", () => {
+    render(<SettingsView initial="/settings?focus=windowPosition" />);
+    const windowPanel = document.getElementById("settings-window")!;
+    const before = browserClientStateStore().read();
+    expect(document.getElementById("settings-windowPosition")).toHaveFocus();
     expect(
-      presets.getByRole("button", { name: "紧凑 960 × 640" }),
-    ).toBeDisabled();
-    expect(
-      presets.getByRole("button", { name: "标准 默认尺寸" }),
-    ).toBeDisabled();
-    expect(
-      presets.getByRole("button", { name: "舒适 1280 × 800" }),
-    ).toBeDisabled();
-    expect(
-      presets.getByRole("button", { name: "宽敞 1440 × 900" }),
-    ).toBeDisabled();
-    for (const button of presets.getAllByRole("button"))
-      expect(button).toBeDisabled();
-    expect(
-      within(document.getElementById("settings-window")!).queryByRole(
-        "spinbutton",
-      ),
+      within(windowPanel).queryByRole("radiogroup"),
     ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "应用窗口大小" }),
-    ).not.toBeInTheDocument();
-    expect(presets.getAllByRole("button")).toHaveLength(4);
-    expect(
-      screen.getByRole("group", { name: "窗口大小" }),
-    ).toHaveAccessibleDescription("窗口尺寸预设仅在桌面版可用。");
-    expect(screen.getByText("系统集成设置仅在桌面版可用。")).toBeVisible();
-    expect(
-      screen.queryByRole("button", { name: "了解窗口大小" }),
-    ).not.toBeInTheDocument();
+    expect(windowPanel.querySelector("[data-window-preset]")).toBeNull();
+    fireEvent.click(within(windowPanel).getByText("启动位置"));
+    expect(browserClientStateStore().read()).toEqual(before);
     expect(desktop.getWindowGeometry).not.toHaveBeenCalled();
-    expect(screen.getByRole("radio", { name: "记住上次位置" })).toBeChecked();
-    fireEvent.click(screen.getByRole("radio", { name: "居中" }));
-    await waitFor(() =>
-      expect(
-        browserClientStateStore().read().state.preferences.windowPosition,
-      ).toBe("center"),
-    );
     expect(desktop.setWindowSize).not.toHaveBeenCalled();
     expect(desktop.resetWindowGeometry).not.toHaveBeenCalled();
   });

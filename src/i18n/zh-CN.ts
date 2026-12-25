@@ -548,7 +548,6 @@ export const zhCN = {
   "settings.windowSize": "窗口大小",
   "settings.windowSizeHint":
     "选择后立即调整并保存窗口大小。最大化窗口会先还原。",
-  "settings.windowBrowserHint": "窗口尺寸预设仅在桌面版可用。",
   "settings.windowCompact": "紧凑",
   "settings.windowStandard": "标准",
   "settings.windowComfortable": "舒适",
