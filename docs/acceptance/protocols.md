@@ -53,6 +53,10 @@ cargo test --locked -p serial-workbench-host --test client_parity native_node_dy
 
 打开两份只读回放，各读取需要对照的页，在字段图表输入已知帧起点和帧长。把第一份用作基准、第二份用作对照，再从回放工具栏打开「会话对比」。切换对齐键后重新计算，展开结果行核对原始 HEX、事件和录制序号，以及右侧相对时间减左侧相对时间。运行 `pnpm test:ui e2e/browser/replay-layout.spec.ts --grep "two recordings compare" --workers=1`，模拟 Host 对照两份样本并验证访问撤销后收回原始内容。定义宽度不符时，两侧显示解码失败位置和原字节。用求和校验比较 `03 07 0A` 和 `03 08 0A`，核对前者通过、后者期望 `0B`。
 
+- 只选基准时不提供对比操作，Esc 返回原入口。英文窄窗 420 像素下输入 `unit,,register`、重复或不存在的 ID，均不得生成报告。将 `unit` 补空格到第 256 个字符后追加 `,register`，仍按两个字段对齐。16,385 字符定义完整保留并提示超限，前缀多行粘贴不能拼成整数。组字确认不提交，按住 Enter 生成报告后停在帧表。
+- 跳过仅相差 −6 ns 的帧，进入只有对照侧的第 3 帧，详情仅显示 `03 08 0A`。Esc 返回原行。撤销基准读取后旧 HEX 和报告消失，对照来源与自填定义保留，取消清除不丢稿。
+- 中文深色下用 259 字节帧，翻至 `[256, 259)` 对照 `01 08 0B` 和 `01 08 4D`，变化区间为 `[258, 259)`。换行后两侧回到第 1 段。两组用例均检查无串口写入。
+
 通过当前有内容读取权限的会话调用字段包动作 `swb.reference.fields.compareSessions`。每侧传入有序的 `position` 和 `bytesBase64`，可提供精确纳秒和连续片段编号。首次读取核对全窗摘要，使用零基 `detail.rowIndex` 选择明细，分别用 `byteOffset` 和 `fieldOffset` 分页。运行 `node --test scripts/protocol-field-actions.test.mjs scripts/product-protocol-fields.test.mjs` 核对契约、签名包一致性及分页金样。原生固定 Node 用例 `native_node_bundled_protocol_registers_on_first_start_and_restart` 核对未授权拒绝、授权后读回原始差异与精确时差。[Linux 原生收据](https://github.com/YanChao001/serial-workbench/actions/runs/49545847933/job/152586665955)中 `bundled_session_comparison` 记录授权前拒绝、1 字节差异和 −6 ns 时差。对 0.1.0 和 0.2.0 分别核对启用、停用、卸载和重复启动后身份保持。
 
 ## 双会话对比（DISP-17）
