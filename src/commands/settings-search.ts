@@ -355,7 +355,7 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
     id: "updates",
     anchor: "settings-updates-check",
     labelKey: "updates.title",
-    searchKeys: ["updates.check"],
+    searchKeys: ["updates.check", "updates.releases"],
     descriptionKey: "updates.description",
     keywords: ["updates", "upgrade", "check", "更新", "升级", "检查更新"],
   },

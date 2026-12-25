@@ -126,7 +126,7 @@ export const enShell = {
     "The report includes system status, selected runtime preferences, and redacted application logs. Copy and save use this preview.",
   "updates.title": "Application updates",
   "updates.browserOnly":
-    "Checking, installing and automatic checks require the desktop app; the browser can show version history.",
+    "Update checks and installation require the desktop app.",
   "updates.description":
     "Check for new versions and choose when to download and install.",
   "updates.installConfirmTitle": "Save before installing",
@@ -172,8 +172,10 @@ export const enShell = {
   "updates.hostRecoveryRequired":
     "Quit and reopen the current installation of Serial Workbench, then check for updates again.",
   "updates.endpoint": "Update source",
-  "updates.endpointDisabled": "Automatic updates not enabled",
-  "updates.keyMissing": "Update verification not configured",
+  "updates.unavailable": "Unavailable",
+  "updates.autoInactive":
+    "Automatic checks are unavailable. You can turn off the saved startup preference.",
+  "updates.keyMissing": "Update source or verification not configured.",
   "errors.VALIDATION": "Invalid input. Check and retry.",
   "errors.CONFLICT":
     "Another window changed this data. Refresh and merge your changes.",

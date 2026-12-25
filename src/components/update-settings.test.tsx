@@ -414,20 +414,28 @@ describe("updater controls", () => {
     expect(installUpdate).not.toHaveBeenCalled();
   });
 
-  it("uses the effective native configuration instead of a disabled build-time key", () => {
+  it("offers history and allows disabling an existing preference when the native source is unavailable", () => {
     ui.phase = "ready";
     ui.status = { ...available, configured: false, available: false };
     render(<UpdateSettings />);
     expect(screen.getByRole("status")).toHaveTextContent(
       "In-app updates unavailable",
     );
+    expect(screen.getByRole("link", { name: "Version history" })).toBeVisible();
     expect(
-      screen.getByText("Update verification not configured"),
-    ).not.toBeVisible();
+      screen.queryByRole("button", { name: "Check for updates" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("switch"));
+    expect(ui.updatePreferences).toHaveBeenCalledWith({
+      autoCheckUpdates: false,
+    });
     fireEvent.click(screen.getByText("Update source"));
     expect(
-      screen.getByText("Update verification not configured"),
+      screen.getByText(/Update source or verification not configured/),
     ).toBeVisible();
+    expect(
+      screen.getAllByRole("link", { name: "Version history" }),
+    ).toHaveLength(1);
     expect(
       screen.queryByRole("button", { name: "Download and install" }),
     ).not.toBeInTheDocument();
@@ -603,12 +611,12 @@ describe("updater controls", () => {
     ui.phase = "ready";
     ui.status = available;
     render(<UpdateSettings />);
-    const check = screen.getByRole("button", { name: "Check for updates" });
+    const check = screen.queryByRole("button", { name: "Check for updates" });
     const automatic = screen.queryByRole("switch", {
       name: "Check for updates on startup",
     });
     expect(restoreUpdateStatus).not.toHaveBeenCalled();
-    expect(check).toBeDisabled();
+    expect(check).not.toBeInTheDocument();
     expect(automatic).not.toBeInTheDocument();
     expect(screen.getByText("Desktop only")).toBeVisible();
     expect(screen.getByRole("status")).toHaveTextContent(
@@ -617,9 +625,8 @@ describe("updater controls", () => {
     expect(
       screen.queryByRole("button", { name: "Download and install" }),
     ).not.toBeInTheDocument();
-    fireEvent.click(screen.getByText("Update source"));
+    expect(screen.queryByText("Update source")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Version history" })).toBeVisible();
-    fireEvent.click(check);
     fireEvent.click(screen.getByText("Check for updates on startup"));
     expect(checkUpdates).not.toHaveBeenCalled();
     expect(installUpdate).not.toHaveBeenCalled();

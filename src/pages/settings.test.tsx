@@ -603,14 +603,17 @@ describe("设置页", () => {
   it("应用更新直接可见并支持深链定位，浏览器不会调用原生更新", () => {
     render(<SettingsView initial="/settings?section=updates" />);
     expect(screen.getByRole("region", { name: "应用更新" })).toHaveFocus();
-    expect(screen.getByRole("button", { name: "检查更新" })).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: "检查更新" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "版本记录" })).toBeVisible();
     expect(
       screen.queryByRole("switch", { name: "启动时检查更新" }),
     ).not.toBeInTheDocument();
     expect(document.getElementById("settings-updates-auto")).toHaveTextContent(
       "仅限桌面版",
     );
-    expect(screen.getByText(/检查、安装与自动检查仅限桌面版/)).toBeVisible();
+    expect(screen.getByText(/请在桌面版检查和安装更新/)).toBeVisible();
     expect(desktop.checkForUpdate).not.toHaveBeenCalled();
     expect(desktop.downloadAndInstallUpdate).not.toHaveBeenCalled();
     expect(desktop.getUpdateSnapshot).not.toHaveBeenCalled();

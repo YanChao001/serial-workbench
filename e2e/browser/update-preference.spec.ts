@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { seedConfiguredUpdateBuild } from "./update-build.fixture";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 import {
   previewSettingsKey,
@@ -42,6 +43,7 @@ for (const language of ["en", "zh"] as const) {
     page,
   }, info) => {
     await page.setViewportSize({ width: 380, height: 610 });
+    await seedConfiguredUpdateBuild(page);
     await seedWorkbenchFixture(page, {
       language,
       theme: language === "en" ? "dark" : "light",

@@ -118,7 +118,10 @@ test("browser help opens update settings without offering native actions", async
   const target = page.locator("#settings-updates-check");
   await expect(target).toBeFocused();
   await expect(target).toBeInViewport();
-  await expect(page.getByTestId("check-updates")).toBeDisabled();
+  await expect(page.getByTestId("check-updates")).toHaveCount(0);
+  await expect(
+    target.getByRole("link", { name: en["updates.releases"] }),
+  ).toBeVisible();
   await page.keyboard.press("Control+k");
   const palette = page.getByRole("dialog", { name: en["commands.title"] });
   const input = palette.getByRole("combobox");
