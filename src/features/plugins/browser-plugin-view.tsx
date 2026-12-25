@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { ContractValidationError } from "@serial-workbench/contracts";
 import { HostRequestError } from "@serial-workbench/host-client";
-import { XIcon } from "lucide-react";
+import { CircleAlertIcon, XIcon } from "lucide-react";
 import { watchDisplayScale } from "@/lib/display-scale";
 import type { NodeViewPresentation } from "@/lib/generated/bindings";
 import type { HostConnection } from "@/lib/host-client";
@@ -16,13 +16,29 @@ import {
 import { getLocale } from "@/i18n/registry";
 import { useI18n } from "@/providers/i18n";
 import {
+  PluginViewExpiredError,
   prepareBrowserView,
   type BrowserViewRequest,
 } from "./browser-view-assets";
 import { readBrowserViewDerived } from "./browser-view-derived";
 import { readBrowserViewRaw } from "./browser-view-raw";
 import { SurfaceState } from "@/components/native-page";
-import { PluginError } from "./plugin-error";
+import { pluginErrorText, retiredPluginView } from "./plugin-error";
+import { guardControlActivation } from "@/commands/guard-action-enter";
+
+type ViewPhase =
+  | "plugins.viewConnecting"
+  | "plugins.viewPreparing"
+  | "plugins.viewLoading"
+  | "reading"
+  | {
+      reason: unknown;
+      message:
+        | "plugins.viewError"
+        | "plugins.viewInterrupted"
+        | "plugins.viewDisconnected";
+      retry: boolean;
+    };
 
 export type BrowserViewOpen = BrowserViewRequest &
   Pick<NodeViewPresentation, "titles" | "dark"> & {
@@ -83,9 +99,10 @@ export function BrowserPluginView({
   const currentPresentation = useEffectEvent(() => ({ locale, title }));
   const localePort = useRef<MessagePort | null>(null);
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
-  const [reading, setReading] = useState(false);
-  const [error, setError] = useState<unknown>(null);
-
+  const close = useRef<HTMLButtonElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const [attempt, retry] = useState(0);
+  const [phase, setPhase] = useState<ViewPhase>("plugins.viewConnecting");
   useEffect(() => {
     const frame = container?.querySelector("iframe");
     if (frame) frame.title = title;
@@ -95,6 +112,20 @@ export function BrowserPluginView({
   useEffect(() => {
     const browser = connection.browser;
     if (!container || !browser) return;
+    function disconnected() {
+      if (body.current?.contains(document.activeElement))
+        close.current?.focus();
+      setPhase({
+        reason: null,
+        message: "plugins.viewDisconnected",
+        retry: false,
+      });
+    }
+    if (browser.closed.aborted) {
+      disconnected();
+      return;
+    }
+    browser.closed.addEventListener("abort", disconnected, { once: true });
     const owner = new AbortController();
     const signal = AbortSignal.any([owner.signal, browser.closed]);
     // 主动停止只结束读取，保留的表格仍受授权、导航和主连接约束。
@@ -105,14 +136,19 @@ export function BrowserPluginView({
     let timer: ReturnType<typeof setTimeout> | undefined;
     const fail = (reason: unknown) => {
       if (signal.aborted) return;
-      if (
+      const retired = retiredPluginView(reason);
+      if (retired) view.forgetFeed?.();
+      if (container.contains(document.activeElement)) close.current?.focus();
+      // 重试只重新附着已有操作。失效回执和权限变化必须回到插件详情复核。
+      const transient =
         reason instanceof HostRequestError &&
-        (reason.code === "NOT_FOUND" ||
-          reason.code === "CATALOG_CHANGED" ||
-          reason.code === "UNSUPPORTED_CAPABILITY")
-      )
-        view.forgetFeed?.();
-      setError(reason);
+        reason.code !== "PERMISSION_DENIED" &&
+        (reason.retryable || reason.code === "BROWSER_CONNECTION_CLOSED");
+      setPhase({
+        reason,
+        message: snapshotSent ? "plugins.viewInterrupted" : "plugins.viewError",
+        retry: !retired && transient,
+      });
       owner.abort();
     };
 
@@ -134,6 +170,7 @@ export function BrowserPluginView({
           once: true,
         },
       );
+      setPhase("plugins.viewPreparing");
       const [prepared, snapshot] = await Promise.all([
         prepareBrowserView(connection, view, signal),
         connection.client.query(
@@ -146,14 +183,13 @@ export function BrowserPluginView({
         snapshot.value.sessionId !== view.target.sessionId ||
         snapshot.value.sessionEpoch !== view.target.sessionEpoch
       )
-        throw new ContractValidationError("Plugin session changed");
+        throw new PluginViewExpiredError("Plugin session changed");
 
       signal.throwIfAborted();
       const frame = document.createElement("iframe");
       frame.setAttribute("sandbox", "allow-scripts");
       frame.referrerPolicy = "no-referrer";
-      frame.className =
-        "block h-[min(28rem,60dvh)] w-full rounded-md bg-background";
+      frame.className = "block h-full w-full rounded-md bg-background";
       const frameId = btoa(
         String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))),
       )
@@ -258,7 +294,7 @@ export function BrowserPluginView({
               });
             }
             snapshotSent = true;
-            setReading(true);
+            setPhase("reading");
             if (prepared.feed === "derived") {
               await readBrowserViewDerived(
                 viewConnection,
@@ -312,6 +348,7 @@ export function BrowserPluginView({
         "locale",
       ].join(".");
       frame.src = url.href;
+      setPhase("plugins.viewLoading");
       container.append(frame);
       if (
         view.packageId === "swb.builtin.chart" &&
@@ -320,8 +357,11 @@ export function BrowserPluginView({
         watchChartScale(frame, signal);
     })().catch(fail);
 
-    return () => owner.abort();
-  }, [connection, container, view]);
+    return () => {
+      browser.closed.removeEventListener("abort", disconnected);
+      owner.abort();
+    };
+  }, [connection, container, view, attempt]);
 
   return (
     <Dialog
@@ -331,22 +371,20 @@ export function BrowserPluginView({
       }}
     >
       <DialogContent
-        className="grid-cols-[minmax(0,1fr)] gap-3 sm:max-w-3xl"
+        className="app-scroll-dialog grid-cols-[minmax(0,1fr)] gap-2 sm:max-w-3xl"
         aria-describedby={undefined}
+        onKeyDownCapture={guardControlActivation}
         showCloseButton={false}
-        onCloseAutoFocus={(event) => {
-          if (!view.opener?.isConnected) return;
-          event.preventDefault();
-          view.opener.focus();
-        }}
+        returnFocusRef={{ current: view.opener ?? null }}
       >
         <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2">
-          <DialogTitle className="col-span-3 leading-snug wrap-anywhere sm:col-span-1">
+          <DialogTitle className="leading-snug wrap-anywhere">
             {title}
           </DialogTitle>
           <LanguageSwitch className="col-start-2 w-fit" />
           <DialogClose asChild>
             <Button
+              ref={close}
               variant="ghost"
               size="icon-sm"
               aria-label={t("common.close")}
@@ -355,11 +393,52 @@ export function BrowserPluginView({
             </Button>
           </DialogClose>
         </div>
-        <PluginError error={error} message="plugins.viewError" />
-        {!reading && !error ? (
-          <SurfaceState>{t("common.loading")}</SurfaceState>
-        ) : null}
-        <div ref={setContainer} hidden={!reading || Boolean(error)} />
+        <div ref={body} className="app-scroll-dialog-body">
+          {phase !== "reading" && (
+            <div className="grid min-h-full place-items-center">
+              <div className="w-full max-w-lg">
+                {typeof phase === "object" ? (
+                  <SurfaceState
+                    failed
+                    action={
+                      phase.retry && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            if (connection.browser?.closed.aborted) return;
+                            close.current?.focus();
+                            setPhase("plugins.viewConnecting");
+                            retry((previous) => previous + 1);
+                          }}
+                        >
+                          {t("plugins.reloadView")}
+                        </Button>
+                      )
+                    }
+                  >
+                    <span className="flex items-start gap-2">
+                      <CircleAlertIcon
+                        aria-hidden
+                        className="mt-0.5 size-4 shrink-0 text-destructive"
+                      />
+                      <span>
+                        {pluginErrorText(phase.reason, phase.message, t)}
+                      </span>
+                    </span>
+                  </SurfaceState>
+                ) : (
+                  <SurfaceState>{t(phase)}</SurfaceState>
+                )}
+              </div>
+            </div>
+          )}
+          <div
+            className="h-full"
+            ref={setContainer}
+            hidden={phase !== "reading"}
+          />
+        </div>
       </DialogContent>
     </Dialog>
   );
