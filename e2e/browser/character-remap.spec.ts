@@ -312,39 +312,52 @@ test("applied receive rules follow live RX, honour freeze, and locate untouched 
     name: "RX bytes [0, 7), events 1–2",
   });
   await expect(row).toBeVisible();
-  await terminal.screenshot({
-    path: info.outputPath("mapped-receive-wide.png"),
-  });
-  await page.setViewportSize({ width: 410, height: 460 });
+  const toolbar = terminal.locator(".workbench-receive-toolbar");
   const display = terminal.getByRole("button", {
     name: "Display options",
     exact: true,
   });
-  await expect(mapped).toBeInViewport({ ratio: 1 });
-  await expect(display).toBeInViewport({ ratio: 1 });
-  const mappedRect = await mapped.boundingBox();
-  const displayRect = await display.boundingBox();
-  if (!mappedRect || !displayRect)
-    throw new Error("Missing narrow toolbar positions");
+  const positions = async () => {
+    await expect(mapped).toBeInViewport({ ratio: 1 });
+    await expect(display).toBeInViewport({ ratio: 1 });
+    expect(
+      await toolbar.evaluate((bar) => bar.scrollWidth - bar.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    const mode = await mapped.boundingBox();
+    const action = await display.boundingBox();
+    if (!mode || !action) throw new Error("Missing receive toolbar positions");
+    return { mode, action };
+  };
+  const wide = await positions();
   expect(
     Math.abs(
-      mappedRect.y +
-        mappedRect.height / 2 -
-        (displayRect.y + displayRect.height / 2),
+      wide.mode.y +
+        wide.mode.height / 2 -
+        (wide.action.y + wide.action.height / 2),
     ),
   ).toBeLessThan(1);
-  await expect(
-    row.getByRole("button", { name: "Original bytes", exact: true }),
-  ).toBeInViewport();
-  await expect(
-    terminal.getByRole("button", { name: "Display options", exact: true }),
-  ).toBeInViewport();
+  await terminal.screenshot({
+    path: info.outputPath("mapped-receive-wide.png"),
+  });
+  await page.setViewportSize({ width: 410, height: 460 });
+  const narrow = await positions();
+  expect(narrow.action.y).toBeGreaterThanOrEqual(
+    narrow.mode.y + narrow.mode.height,
+  );
+  const original = row.getByRole("button", {
+    name: "Original bytes",
+    exact: true,
+  });
+  await expect(original).toBeInViewport({ ratio: 1 });
+  await display.press("Enter");
+  await expect(page.locator('[data-slot="popover-content"]')).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(display).toBeFocused();
+  await expect(mapped).toBeChecked();
   await terminal.screenshot({
     path: info.outputPath("mapped-receive-narrow.png"),
   });
-  await row
-    .getByRole("button", { name: "Original bytes", exact: true })
-    .click();
+  await original.click();
   const hexMode = terminal.getByRole("radio", { name: "HEX", exact: true });
   await expect(hexMode).toBeChecked();
   const rawLog = terminal.getByRole("log");
