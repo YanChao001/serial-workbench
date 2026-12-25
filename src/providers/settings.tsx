@@ -376,14 +376,27 @@ export function SettingsProvider({
     if (!sync.current || !clientSync.current)
       throw { code: "HOST_UNAVAILABLE" };
     if (persistenceError) throw { code: persistenceError };
-    if (native) sharedBackend.current?.markExplicitEdit();
+    const shared = sync.current;
+    const client = clientSync.current;
+    const replacement = {
+      ...defaults.settings,
+      language: current.current.language,
+      nodeTheme: undefined,
+    };
+    if (!native) {
+      const revision = client.savedRevision();
+      if (revision === undefined) throw { code: "REVISION_CONFLICT" };
+      // The browser grant can expire even after the dialog was confirmed.
+      await shared.replaceOnce(replacement);
+      if (shared !== sync.current || client !== clientSync.current)
+        throw { code: "HOST_UNAVAILABLE" };
+      await client.replaceOnce(DEFAULT_CLIENT_PREFERENCES, revision);
+      return;
+    }
+    sharedBackend.current?.markExplicitEdit();
     await Promise.all([
-      sync.current.replace({
-        ...defaults.settings,
-        language: current.current.language,
-        nodeTheme: undefined,
-      }),
-      clientSync.current.replace(DEFAULT_CLIENT_PREFERENCES),
+      shared.replace(replacement),
+      client.replace(DEFAULT_CLIENT_PREFERENCES),
     ]);
   }, [
     hostBacked,

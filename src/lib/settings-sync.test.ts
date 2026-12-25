@@ -66,6 +66,41 @@ function setup(backend: SettingsBackend) {
 }
 
 describe("Host shared settings synchronization", () => {
+  it("does not publish or replay a denied reset, retaining later edits", async () => {
+    const host = store();
+    const env = setup(host.backend);
+    await env.sync.start();
+    host.remote(snapshot("4", { theme: "dark" }));
+    const denied = deferred<SettingsSnapshot>();
+    vi.spyOn(host.backend, "save").mockReturnValueOnce(denied.promise);
+    const reset = env.sync.replaceOnce(defaults.settings);
+    expect(env.latest().status).toBe("saving");
+    expect(env.latest().settings.theme).toBe("dark");
+    env.sync.update({ language: "en" });
+    denied.reject({ code: "PERMISSION_DENIED" });
+    await expect(reset).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+    await env.sync.retry();
+    expect(host.writes).toEqual([
+      { ...defaults.settings, theme: "dark", language: "en" },
+    ]);
+  });
+  it("excludes interrupted resets from reconnection and rejects a stale local revision", async () => {
+    const host = store();
+    const env = setup(host.backend);
+    await env.sync.start();
+    const initial = env.sync.savedRevision();
+    host.remote(snapshot("4", { theme: "dark" }));
+    await expect(
+      env.sync.replaceOnce(defaults.settings, initial),
+    ).rejects.toMatchObject({ code: "REVISION_CONFLICT" });
+    expect(host.writes).toEqual([]);
+    const save = deferred<SettingsSnapshot>();
+    vi.spyOn(host.backend, "save").mockReturnValueOnce(save.promise);
+    const reset = env.sync.replaceOnce(defaults.settings);
+    expect(env.sync.stop()).toEqual({});
+    await expect(reset).rejects.toMatchObject({ code: "STORAGE_UNAVAILABLE" });
+    save.resolve(snapshot("5"));
+  });
   it("keeps verified failure identity only until the next actual retry and never borrows it for a same-code RPC failure", async () => {
     const host = store();
     vi.spyOn(host.backend, "save")

@@ -204,7 +204,29 @@ export class SettingsSync<T extends object = SharedSettings> {
     this.update(value);
     return completed;
   }
-  private async flush() {
+  /** Only a settled document can be the basis of an explicit reset. */
+  savedRevision() {
+    if (
+      this.stopped ||
+      this.loading ||
+      this.saving ||
+      this.error ||
+      Object.keys(this.pending).length
+    )
+      return undefined;
+    return this.revision;
+  }
+  /** A reset is a one-time decision. Never replay it on retry or reconnect. */
+  replaceOnce(value: T, expected = this.savedRevision()): Promise<void> {
+    if (expected === undefined || expected !== this.savedRevision())
+      return Promise.reject({ code: this.error ?? "REVISION_CONFLICT" });
+    const completed = new Promise<void>((resolve, reject) => {
+      this.completions.add({ resolve, reject });
+    });
+    void this.flush(value);
+    return completed;
+  }
+  private async flush(replacement?: T) {
     if (
       this.stopped ||
       this.loading ||
@@ -219,6 +241,15 @@ export class SettingsSync<T extends object = SharedSettings> {
     });
     this.errorEventKey = undefined;
     try {
+      if (replacement) {
+        this.emit();
+        try {
+          const snapshot = await this.backend.save(replacement, this.revision);
+          if (!this.stopped) this.accept(snapshot);
+        } catch (error) {
+          if (!this.stopped) this.fail(error);
+        }
+      }
       while (!this.stopped && !this.error && Object.keys(this.pending).length) {
         this.inFlight = this.pending;
         this.pending = {};

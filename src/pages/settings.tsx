@@ -1,4 +1,5 @@
 import {
+  useMemo,
   useLayoutEffect,
   useContext,
   useCallback,
@@ -55,6 +56,11 @@ import { useLatestTranslator } from "@/hooks/use-latest-translator";
 import { useI18n } from "@/providers/i18n";
 import { useCompactTitleBar } from "@/components/use-title-layout";
 import { WorkspaceSidebarContext } from "@/layouts/workspace-sidebar-context";
+import { defaults } from "@serial-workbench/contracts";
+import { sharedSettingsTarget } from "@/lib/host-settings";
+import { rpcJsonObject } from "@/lib/rpc-json";
+import { HostContext } from "@/providers/host-context";
+import { useObservedActions } from "@/features/workbench/use-tool-action-availability";
 import { useSettings } from "@/providers/settings";
 import type { MessageKey } from "@/i18n/zh-CN";
 import {
@@ -143,6 +149,33 @@ export default function Settings() {
       : sidebarLimit !== undefined && sidebarLimit < settings.sidebarWidth
         ? t("settings.sidebarLimited", { width: sidebarLimit })
         : null;
+  const resetHint = useRef<HTMLSpanElement>(null);
+  const host = useContext(HostContext);
+  const connection = host?.connection;
+  const paired = !native && browserHostClientId() !== undefined;
+  const checks = useMemo(
+    () =>
+      paired && connection
+        ? [
+            {
+              actionId: "settings.save",
+              target: sharedSettingsTarget(connection),
+              params: { value: rpcJsonObject(defaults.settings) },
+            },
+          ]
+        : [],
+    [paired, connection],
+  );
+  const [permission] = useObservedActions(checks, host?.watchActions);
+  const accessBlock = !paired
+    ? null
+    : permission?.error
+      ? t("settings.resetAccessUnknown")
+      : !permission?.result
+        ? t("settings.resetAccessChecking")
+        : !permission.result.allowed
+          ? t("settings.resetReadOnly")
+          : null;
   const resetBlock =
     persistence === "error"
       ? t(
@@ -154,11 +187,11 @@ export default function Settings() {
         ? t("settings.persistenceLoading")
         : persistence === "saving"
           ? t("settings.persistenceSaving")
-          : null;
+          : accessBlock;
   const { data: appInfo } = useNativeResource(getAppInfo, native);
   const environment = native
     ? "app.native"
-    : browserHostClientId()
+    : paired
       ? "app.browserWorkbench"
       : "app.preview";
   const [confirmReset, setConfirmReset] = useState(false);
@@ -168,6 +201,11 @@ export default function Settings() {
   const [watchAttempt, setWatchAttempt] = useState(0);
   const [windowError, setWindowError] = useState<unknown>(null);
   const [pending, setPending] = useState(false);
+  const resetDescription = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    if (confirmReset && !pending && resetBlock)
+      resetDescription.current?.focus();
+  }, [confirmReset, pending, resetBlock]);
   const mounted = useRef(false);
   const running = useRef<"writing" | "refreshDue" | null>(null);
   const geometryGeneration = useRef(0);
@@ -817,6 +855,8 @@ export default function Settings() {
         <SettingRow
           label={
             <span
+              ref={resetHint}
+              tabIndex={-1}
               id="settings-reset-hint"
               className="font-normal text-muted-foreground"
             >
@@ -846,13 +886,18 @@ export default function Settings() {
         }}
       >
         <DialogContent
+          returnFocusRef={resetBlock ? resetHint : undefined}
           className="sm:max-w-md"
           closeLabel={t("common.close")}
           onKeyDownCapture={guardControlActivation}
         >
           <DialogHeader>
             <DialogTitle>{t("settings.resetConfirmTitle")}</DialogTitle>
-            <DialogDescription>
+            <DialogDescription
+              ref={resetDescription}
+              tabIndex={-1}
+              className="rounded-sm focus-visible:ring-2 focus-visible:ring-ring"
+            >
               {resetBlock && !pending
                 ? resetBlock
                 : t("settings.resetConfirmDescription")}

@@ -18,6 +18,14 @@ import { hostApplyDocumentIntent } from "./tauri";
 import { rpcJsonObject } from "./rpc-json";
 import { isOperationActive } from "./operation-state";
 
+export function sharedSettingsTarget(connection: HostConnection): Target {
+  return {
+    hostId: connection.attachment.hostId,
+    kind: "settings",
+    id: "shared",
+  };
+}
+
 /** Shares HostProvider's authenticated connection; only this adapter's channels are owned here. */
 export function createHostSettingsBackend(
   connection: HostConnection,
@@ -25,11 +33,7 @@ export function createHostSettingsBackend(
   const lifetime = new AbortController();
   let explicitEdit = false;
   const stops = new Set<() => void>();
-  const target: Target = {
-    hostId: connection.attachment.hostId,
-    kind: "settings",
-    id: "shared",
-  };
+  const target = sharedSettingsTarget(connection);
   function checked(value: SettingsDocumentResult) {
     if (
       value.scope.target.hostId !== target.hostId ||

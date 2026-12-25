@@ -32,6 +32,7 @@ import {
 } from "@/lib/settings-model";
 import type { SettingsBackend } from "@/lib/settings-sync";
 import { SettingsSync } from "@/lib/settings-sync";
+import * as browserPage from "@/lib/browser-host-page";
 import { createHostSettingsBackend } from "@/lib/host-settings";
 import type { HostConnection } from "@/lib/host-client";
 import { SettingsProvider, useSettings } from "./settings";
@@ -550,6 +551,29 @@ describe("local shared settings intent through the real synchronization adapter"
     expect(first.listeners.size).toBe(0);
   });
 
+  it("leaves browser preferences untouched if a confirmed reset loses its grant before save", async () => {
+    const host = localHost();
+    env.native = false;
+    vi.spyOn(browserPage, "browserHostClientId").mockReturnValue("test-client");
+    const { result } = renderHook(useSettings, { wrapper: strict });
+    await waitFor(() => expect(result.current.persistence).toBe("saved"));
+    act(() =>
+      result.current.update({ sidebarCollapsed: false, sidebarWidth: 231 }),
+    );
+    await waitFor(() => expect(result.current.persistence).toBe("saved"));
+    await act(async () => {
+      await expect(result.current.reset()).rejects.toMatchObject({
+        code: "PERMISSION_DENIED",
+      });
+    });
+    expect(result.current.settings.sidebarWidth).toBe(231);
+    act(() => result.current.retrySave());
+    await waitFor(() => expect(result.current.persistence).toBe("saved"));
+    expect(host.writes).toHaveLength(1);
+    expect(host.writes[0]).toMatchObject({ source: "business" });
+    expect(env.documentIntent).not.toHaveBeenCalled();
+    expect(result.current.settings.sidebarWidth).toBe(231);
+  });
   it("grants only for explicit shared edits, reset and retry, retaining client isolation", async () => {
     const host = localHost();
     const { result } = renderHook(useSettings, { wrapper: strict });

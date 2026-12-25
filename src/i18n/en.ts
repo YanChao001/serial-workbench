@@ -583,6 +583,11 @@ export const en = {
   "settings.environment": "Environment",
   "settings.links": "Links",
   "settings.linksHint": "Opens in your default browser",
+  "settings.resetReadOnly":
+    "Shared settings are read-only in this browser. Reset is unavailable.",
+  "settings.resetAccessChecking": "Checking reset permission…",
+  "settings.resetAccessUnknown":
+    "Couldn’t verify reset permission. Retrying automatically.",
   "settings.resetBlocked":
     "Restore access to settings before resetting preferences.",
   "settings.resetSummary":
