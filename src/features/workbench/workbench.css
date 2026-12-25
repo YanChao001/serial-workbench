@@ -1042,8 +1042,8 @@
   caret-color: var(--foreground);
 }
 .workbench-source-editor .workbench-draft::selection {
-  color: var(--accent-foreground);
-  background: var(--accent);
+  color: var(--primary-foreground);
+  background-color: var(--primary);
 }
 .workbench-source-ink [data-source-token="hex"] {
   color: var(--primary);
@@ -1064,6 +1064,10 @@
   border-radius: var(--radius);
 }
 @media (forced-colors: active) {
+  .workbench-source-editor .workbench-draft::selection {
+    color: HighlightText;
+    background-color: Highlight;
+  }
   .workbench-source-backdrop {
     display: none;
   }

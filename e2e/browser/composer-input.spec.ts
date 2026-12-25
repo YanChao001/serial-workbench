@@ -798,6 +798,66 @@ for (const [platform, modifier] of [
         .toEqual([Buffer.from("AT+KEEP").toString("base64")]);
     });
 
+    test("held window shortcut cannot replace selected draft text when modifiers are released", async ({
+      page,
+    }, info) => {
+      await seedWorkbenchFixture(page, {
+        language: "en",
+        shortcutOverrides: {
+          "open-window": {
+            key: "Enter",
+            primary: true,
+            alt: false,
+            shift: true,
+          },
+        },
+      });
+      await page.goto("./#/");
+      await page
+        .getByRole("button", { name: "Open Virtual serial", exact: true })
+        .click();
+      const send = page.getByRole("region", { name: "Send", exact: true });
+      const draft = send.getByRole("textbox", {
+        name: "Send draft",
+        exact: true,
+      });
+      await draft.fill("AT+KEEP");
+      await draft.selectText();
+      await page.keyboard.down(modifier);
+      await page.keyboard.down("Shift");
+      await page.keyboard.down("Enter");
+      const calls = () =>
+        page.evaluate(() => window.workbenchFixture.otherWindowRequests.length);
+      await expect.poll(calls).toBe(1);
+      await expect(draft).toBeFocused();
+      await expect(draft).toHaveValue("AT+KEEP");
+      await page.keyboard.up(modifier);
+      await page.keyboard.down("Enter");
+      await page.keyboard.up("Shift");
+      await page.keyboard.down("Enter");
+      await page.keyboard.up("Enter");
+      await page.screenshot({
+        path: info.outputPath("window-shortcut-selection.png"),
+      });
+      expect(await calls()).toBe(1);
+      expect(
+        await page.evaluate(() => window.workbenchFixture.sentBytes),
+      ).toEqual([]);
+      await expect(draft).toHaveValue("AT+KEEP");
+      expect(
+        await draft.evaluate((input: HTMLTextAreaElement) => [
+          input.selectionStart,
+          input.selectionEnd,
+        ]),
+      ).toEqual([0, 7]);
+      await page.keyboard.down("Shift");
+      await page.keyboard.down("Enter");
+      await page.keyboard.down("Enter");
+      await page.keyboard.up("Enter");
+      await page.keyboard.up("Shift");
+      await expect(draft).toHaveValue("\n\n");
+    });
+
     test("held send shortcut keeps the selected draft when the modifier is released first", async ({
       page,
     }) => {
