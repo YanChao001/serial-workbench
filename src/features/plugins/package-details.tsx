@@ -3,7 +3,15 @@ import {
   ShieldCheckIcon,
   ShieldQuestionMarkIcon,
 } from "lucide-react";
-import { lazy, Suspense, useCallback, useEffect, useRef } from "react";
+import {
+  Activity,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  type RefObject,
+} from "react";
 import { ContractValidationError } from "@serial-workbench/contracts";
 import type {
   NodePackageManifest,
@@ -25,8 +33,8 @@ import type { LocalNodeIntent } from "@/lib/tauri";
 import { PluginMaterials } from "./plugin-materials";
 import { PermissionDetails } from "./permission-details";
 import { useAnalysisDrafts } from "./analysis-drafts";
-import { PluginNotice, pluginErrorText } from "./plugin-error";
-import { pluginDescription, pluginName } from "./plugin-card";
+import { pluginErrorText } from "./plugin-error";
+import { pluginDescription, pluginEnablement, pluginName } from "./plugin-card";
 import { PluginViewLauncher } from "./plugin-view-launcher";
 import { alignXyAction, statisticsPackage } from "./xy-analysis-model";
 import {
@@ -83,9 +91,19 @@ function ExtensionSummary({ manifest }: { manifest: NodePackageManifest }) {
   );
 }
 
+const runtimeStatus = {
+  starting: "plugins.starting",
+  stopping: "plugins.stopping",
+  active: "plugins.running",
+  inactive: "plugins.inactive",
+  failed: "plugins.runtimeFailed",
+} as const;
+
 export function PackageDetails({
   connection,
   summary,
+  actionAnchor,
+  settingEnabled,
   revision,
   sources,
   blocked,
@@ -94,6 +112,8 @@ export function PackageDetails({
 }: {
   connection: HostConnection;
   summary: NodePackageSummary;
+  actionAnchor?: RefObject<HTMLHeadingElement | null>;
+  settingEnabled?: boolean;
   revision: string;
   sources: readonly NodePackageSourceKey[];
   blocked: boolean;
@@ -109,27 +129,45 @@ export function PackageDetails({
     lifetime.current = owner;
     return () => owner.abort();
   }, []);
-  const load = useCallback(async () => {
-    const signal = lifetime.current?.signal;
-    const installation = await loadNodeInstallation(
-      connection,
-      { id, archiveSha256: archiveSha256, expectedRevision: revision },
-      signal,
-    );
+  const load = useCallback(
+    () =>
+      loadNodeInstallation(
+        connection,
+        { id, archiveSha256, expectedRevision: revision },
+        lifetime.current?.signal,
+      ),
+    [connection, id, archiveSha256, revision],
+  );
+  const details = useNativeResource(
+    load,
+    connection.browser ? true : undefined,
+  );
+  const installation = details.data;
+  // 先核对安装记录，再读运行状态。启动和停用期间只轮询轻量的状态查询。
+  const loadRuntime = useCallback(async () => {
+    if (!installation) throw new ContractValidationError();
     const runtime = await queryNode(
       connection,
       "node.packages.runtime",
       { id },
-      signal,
+      lifetime.current?.signal,
     );
     if (runtime.kind !== "node_package_runtime" || runtime.value.id !== id)
       throw new ContractValidationError();
     return { installation, runtime: runtime.value };
-  }, [connection, id, archiveSha256, revision]);
-  const { data, error, loading, reload } = useNativeResource(
-    load,
-    connection.browser ? true : undefined,
-  );
+  }, [connection, id, installation]);
+  const {
+    data,
+    error: runtimeError,
+    loading: polling,
+    reload: poll,
+  } = useNativeResource(loadRuntime, !!installation);
+  const error = details.error ?? runtimeError;
+  const loading =
+    details.loading ||
+    polling ||
+    (!error && !!installation && installation !== data?.installation);
+  const reload = details.reload;
   const manifest = data?.installation.manifest;
   const displayName = manifest?.displayName ?? summary.displayName;
   const name = pluginName(id, displayName, t, language === "zh");
@@ -142,13 +180,17 @@ export function PackageDetails({
     : name;
   const runtime = data?.runtime;
   const phase =
-    runtime?.archiveSha256 === archiveSha256 ? runtime.phase : undefined;
+    runtime &&
+    (runtime.archiveSha256 === archiveSha256 ||
+      (!runtime.archiveSha256 && runtime.phase === "inactive"))
+      ? runtime.phase
+      : undefined;
   const transitional = phase === "starting" || phase === "stopping";
   useEffect(() => {
     if (!transitional || blocked || loading || error) return;
-    const timer = window.setTimeout(() => void reload(), 1000);
+    const timer = window.setTimeout(() => void poll(), 1000);
     return () => window.clearTimeout(timer);
-  }, [transitional, blocked, loading, error, reload]);
+  }, [transitional, blocked, loading, error, poll]);
 
   const source = data?.installation.verifiedSource;
   const bundled = source?.source === "swb.product";
@@ -175,16 +217,29 @@ export function PackageDetails({
       : t("plugins.unverified");
   const params = { id, archiveSha256 };
   const canConfirmTrust = !blocked && !loading && !error && manifest;
+  const primary = useRef<HTMLButtonElement>(null);
+  const more = useRef<HTMLButtonElement>(null);
+  const retry = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (blocked || loading || actionAnchor?.current !== document.activeElement)
+      return;
+    const target = [retry.current, primary.current, more.current].find(
+      (button) => button && !button.disabled,
+    );
+    target?.focus();
+  }, [actionAnchor, blocked, loading, error, enabled, phase]);
   const status =
-    phase === "starting"
-      ? "plugins.starting"
-      : phase === "stopping"
-        ? "plugins.stopping"
-        : enabled && phase === "failed"
-          ? "plugins.failed"
-          : null;
+    settingEnabled !== undefined
+      ? settingEnabled
+        ? "plugins.enabling"
+        : "plugins.disabling"
+      : phase
+        ? runtimeStatus[phase]
+        : "plugins.runtimeUnknown";
 
   function setEnabled(next: boolean) {
+    if (blocked) return;
+    actionAnchor?.current?.focus();
     run({
       kind: "setEnabled",
       expectedRevision: revision,
@@ -210,6 +265,30 @@ export function PackageDetails({
           <span className="wrap-anywhere">{sourceLabel}</span>
         </p>
       ) : null}
+      {data && !error && (
+        <div
+          role="status"
+          aria-busy={loading}
+          className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm wrap-anywhere"
+        >
+          {settingEnabled === undefined && (
+            <>
+              <span className="text-muted-foreground">
+                {t(pluginEnablement(summary))}
+              </span>
+              <span aria-hidden="true" className="text-muted-foreground">
+                ·
+              </span>
+            </>
+          )}
+          <span className="font-medium">{t(status)}</span>
+          {status === "plugins.runtimeFailed" && (
+            <p className="basis-full text-destructive">
+              {pluginErrorText(runtime?.error, "plugins.failed", t)}
+            </p>
+          )}
+        </div>
+      )}
       {manifest && !error ? (
         <div className="space-y-2" key={archiveSha256}>
           <ExtensionSummary manifest={manifest} />
@@ -222,27 +301,28 @@ export function PackageDetails({
           {t("common.loading")}
         </p>
       ) : null}
-      {status ? (
-        <p
-          role="status"
-          className="wrap-anywhere text-sm text-muted-foreground"
-        >
-          {status === "plugins.failed"
-            ? pluginErrorText(runtime?.error, status, t)
-            : t(status)}
-        </p>
-      ) : null}
-      <PluginNotice error={error} />
       {Boolean(error) && (
-        <Button
-          size="sm"
-          variant="outline"
-          className="self-start"
-          disabled={loading}
-          onClick={() => void reload()}
-        >
-          {t("common.retry")}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <p role="alert" className="text-sm text-destructive">
+            {pluginErrorText(
+              error,
+              details.error ? "plugins.loadError" : "plugins.runtimeReadError",
+              t,
+            )}
+          </p>
+          <Button
+            ref={retry}
+            size="sm"
+            variant="outline"
+            disabled={loading}
+            onClick={() => {
+              actionAnchor?.current?.focus();
+              void reload();
+            }}
+          >
+            {t("common.retry")}
+          </Button>
+        </div>
       )}
 
       {/* Keep management controls above panels that load and resize asynchronously. */}
@@ -251,6 +331,7 @@ export function PackageDetails({
           {!executionApproved ? (
             <Button
               size="sm"
+              ref={primary}
               disabled={!canConfirmTrust}
               onClick={() => {
                 if (!canConfirmTrust) return;
@@ -270,10 +351,11 @@ export function PackageDetails({
             >
               {t("plugins.confirmExecution")}
             </Button>
-          ) : !enabled || phase === "failed" ? (
+          ) : !enabled || (!error && phase === "failed") ? (
             <Button
               size="sm"
-              disabled={blocked || transitional}
+              ref={primary}
+              disabled={blocked || transitional || loading || !!error}
               onClick={() => setEnabled(true)}
             >
               {t(enabled ? "plugins.retryActivation" : "plugins.enable")}
@@ -281,14 +363,25 @@ export function PackageDetails({
           ) : null}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button size="sm" variant="outline" disabled={blocked}>
+              <Button ref={more} size="sm" variant="outline" disabled={blocked}>
                 <EllipsisIcon aria-hidden="true" />
                 {t("plugins.moreActions")}
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start">
+            <DropdownMenuContent
+              align="start"
+              onCloseAutoFocus={(event) => {
+                if (settingEnabled === false) {
+                  event.preventDefault();
+                  actionAnchor?.current?.focus();
+                }
+              }}
+            >
               {enabled ? (
-                <DropdownMenuItem onSelect={() => setEnabled(false)}>
+                <DropdownMenuItem
+                  disabled={phase === "stopping"}
+                  onSelect={() => setEnabled(false)}
+                >
                   {t("plugins.disable")}
                 </DropdownMenuItem>
               ) : null}
@@ -340,132 +433,116 @@ export function PackageDetails({
       ) : null}
 
       {manifest &&
-      runtime &&
-      !blocked &&
-      enabled &&
-      executionApproved &&
-      (!connection.browser || viewSourceVerified) &&
-      phase === "active" ? (
-        <PluginViewLauncher
-          key={JSON.stringify([archiveSha256, runtime.generation])}
-          generation={runtime.generation}
-          connection={connection}
-          packageId={id}
-          displayName={displayName}
-          archiveSha256={archiveSha256}
-          views={manifest.contributes.views}
-        />
-      ) : null}
+        runtime &&
+        enabled &&
+        executionApproved &&
+        phase === "active" && (
+          <Activity mode={blocked || loading || error ? "hidden" : "visible"}>
+            {!connection.browser || viewSourceVerified ? (
+              <PluginViewLauncher
+                key={JSON.stringify([archiveSha256, runtime.generation])}
+                generation={runtime.generation}
+                connection={connection}
+                packageId={id}
+                displayName={displayName}
+                archiveSha256={archiveSha256}
+                views={manifest.contributes.views}
+              />
+            ) : null}
 
-      {manifest &&
-      runtime &&
-      !blocked &&
-      enabled &&
-      executionApproved &&
-      phase === "active" &&
-      id === httpPushPackage &&
-      verified &&
-      manifest.contributes.actions.some(
-        (a) =>
-          a.actionId === httpPushAction && a.targetKinds.includes("session"),
-      ) ? (
-        <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
-          <HttpPush
-            key={JSON.stringify([
-              connection.generation,
-              archiveSha256,
-              runtime.generation,
-            ])}
-            hostId={connection.hostTarget.hostId}
-            archiveSha256={archiveSha256}
-          />
-        </Suspense>
-      ) : null}
-      {manifest &&
-      runtime &&
-      !blocked &&
-      enabled &&
-      executionApproved &&
-      phase === "active" &&
-      id === espTracePackage &&
-      verified &&
-      manifest.contributes.actions.some(
-        (action) =>
-          action.actionId === espTraceAction &&
-          action.targetKinds.includes("host"),
-      ) ? (
-        <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
-          <EspTrace
-            key={JSON.stringify([
-              connection.generation,
-              archiveSha256,
-              runtime.generation,
-            ])}
-            target={connection.hostTarget}
-            archiveSha256={archiveSha256}
-          />
-        </Suspense>
-      ) : null}
+            {id === httpPushPackage &&
+            verified &&
+            manifest.contributes.actions.some(
+              (a) =>
+                a.actionId === httpPushAction &&
+                a.targetKinds.includes("session"),
+            ) ? (
+              <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
+                <HttpPush
+                  key={JSON.stringify([
+                    connection.generation,
+                    archiveSha256,
+                    runtime.generation,
+                  ])}
+                  hostId={connection.hostTarget.hostId}
+                  archiveSha256={archiveSha256}
+                />
+              </Suspense>
+            ) : null}
+            {id === espTracePackage &&
+            verified &&
+            manifest.contributes.actions.some(
+              (action) =>
+                action.actionId === espTraceAction &&
+                action.targetKinds.includes("host"),
+            ) ? (
+              <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
+                <EspTrace
+                  key={JSON.stringify([
+                    connection.generation,
+                    archiveSha256,
+                    runtime.generation,
+                  ])}
+                  target={connection.hostTarget}
+                  archiveSha256={archiveSha256}
+                />
+              </Suspense>
+            ) : null}
 
-      {manifest &&
-      runtime &&
-      !blocked &&
-      enabled &&
-      executionApproved &&
-      (!connection.browser || verified) &&
-      phase === "active" &&
-      id === statisticsPackage ? (
-        <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
-          {manifest.contributes.actions.some(
-            (action) =>
-              action.actionId === windowsAction &&
-              action.targetKinds.includes("host"),
-          ) ? (
-            <WindowStatistics
-              key={JSON.stringify([
-                windowsAction,
-                drafts.windows.epoch,
-                archiveSha256,
-                runtime.generation,
-              ])}
-              target={connection.hostTarget}
-              archiveSha256={archiveSha256}
-            />
-          ) : null}
-          {manifest.contributes.actions.some(
-            (action) =>
-              action.actionId === alignXyAction &&
-              action.targetKinds.includes("host"),
-          ) ? (
-            <XyAnalysis
-              key={JSON.stringify([
-                alignXyAction,
-                drafts.xy.epoch,
-                archiveSha256,
-                runtime.generation,
-              ])}
-              target={connection.hostTarget}
-              archiveSha256={archiveSha256}
-            />
-          ) : null}
-          {manifest.contributes.actions.some(
-            (action) =>
-              action.actionId === spectrumAction &&
-              action.targetKinds.includes("host"),
-          ) ? (
-            <SpectrumAnalysis
-              key={JSON.stringify([
-                spectrumAction,
-                drafts.spectrum.epoch,
-                archiveSha256,
-                runtime.generation,
-              ])}
-              target={connection.hostTarget}
-              archiveSha256={archiveSha256}
-            />
-          ) : null}
-        </Suspense>
-      ) : null}
+            {(!connection.browser || verified) && id === statisticsPackage ? (
+              <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
+                {manifest.contributes.actions.some(
+                  (action) =>
+                    action.actionId === windowsAction &&
+                    action.targetKinds.includes("host"),
+                ) ? (
+                  <WindowStatistics
+                    key={JSON.stringify([
+                      windowsAction,
+                      drafts.windows.epoch,
+                      archiveSha256,
+                      runtime.generation,
+                    ])}
+                    target={connection.hostTarget}
+                    archiveSha256={archiveSha256}
+                  />
+                ) : null}
+                {manifest.contributes.actions.some(
+                  (action) =>
+                    action.actionId === alignXyAction &&
+                    action.targetKinds.includes("host"),
+                ) ? (
+                  <XyAnalysis
+                    key={JSON.stringify([
+                      alignXyAction,
+                      drafts.xy.epoch,
+                      archiveSha256,
+                      runtime.generation,
+                    ])}
+                    target={connection.hostTarget}
+                    archiveSha256={archiveSha256}
+                  />
+                ) : null}
+                {manifest.contributes.actions.some(
+                  (action) =>
+                    action.actionId === spectrumAction &&
+                    action.targetKinds.includes("host"),
+                ) ? (
+                  <SpectrumAnalysis
+                    key={JSON.stringify([
+                      spectrumAction,
+                      drafts.spectrum.epoch,
+                      archiveSha256,
+                      runtime.generation,
+                    ])}
+                    target={connection.hostTarget}
+                    archiveSha256={archiveSha256}
+                  />
+                ) : null}
+              </Suspense>
+            ) : null}
+          </Activity>
+        )}
     </div>
   );
 }

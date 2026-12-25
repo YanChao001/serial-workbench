@@ -64,6 +64,7 @@ import {
 } from "@/features/workbench/workbench-notice";
 import {
   namedPlugins,
+  pluginEnablement,
   PluginCard,
   PluginGrid,
   PluginId,
@@ -172,12 +173,16 @@ const PluginManager = memo(function PluginManager({
   const { t, language } = useI18n();
   const lifetime = useRef<AbortController | null>(null);
   const running = useRef(false);
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<
+    "manage" | "install" | Extract<LocalNodeIntent, { kind: "setEnabled" }>
+  >();
+  const busy = pending !== undefined;
+  const installing = pending === "install";
+  const actionAnchor = useRef<HTMLHeadingElement>(null);
   const [marketInstallation, setMarketInstallation] =
     useState<MarketInstallation>();
   const sourceButton = useRef<HTMLButtonElement>(null);
   const marketStatus = useRef<HTMLParagraphElement>(null);
-  const [installing, setInstalling] = useState(false);
   const [tab, setTab] = useState<"installed" | "market">("installed");
   const showMarket = !connection.browser && !connection.lanRoute;
   const marketSelected = showMarket && tab === "market";
@@ -374,8 +379,13 @@ const PluginManager = memo(function PluginManager({
     const signal = lifetime.current?.signal;
     if (!signal || signal.aborted || running.current || blocked) return;
     running.current = true;
-    setBusy(true);
-    if (intent.kind === "install") setInstalling(true);
+    setPending(
+      intent.kind === "setEnabled"
+        ? intent
+        : intent.kind === "install"
+          ? "install"
+          : "manage",
+    );
     let expectedFailureKey: string | undefined;
     try {
       if (intent.kind === "marketInstall")
@@ -497,8 +507,7 @@ const PluginManager = memo(function PluginManager({
       // Activity retains the page state when hiding it aborts the list refresh.
       // No other run can acquire the lock before this one releases it.
       running.current = false;
-      setBusy(false);
-      setInstalling(false);
+      setPending(undefined);
       if (signal.aborted && intent.kind === "marketInstall") {
         setMarketInstallation((current) =>
           current?.phase === "installed" || current?.phase === "cancelled"
@@ -772,12 +781,7 @@ const PluginManager = memo(function PluginManager({
             matchingInstalled.length ? (
               <PluginGrid>
                 {matchingInstalled.map(({ item, label, disambiguator }) => {
-                  const active = item.executionApproved && item.enabled;
-                  const status = !item.executionApproved
-                    ? "plugins.executionPending"
-                    : active
-                      ? "plugins.enabled"
-                      : "plugins.disabled";
+                  const status = pluginEnablement(item);
                   return (
                     <PluginCard
                       key={item.id}
@@ -789,7 +793,6 @@ const PluginManager = memo(function PluginManager({
                           ? `${t("plugins.version", { version: item.version })} · ${t(status)}`
                           : t(status)
                       }
-                      active={active}
                       open={() => selectPlugin(item)}
                     />
                   );
@@ -870,7 +873,11 @@ const PluginManager = memo(function PluginManager({
               }
             >
               <DialogHeader>
-                <DialogTitle className="wrap-anywhere pe-8">
+                <DialogTitle
+                  ref={actionAnchor}
+                  tabIndex={-1}
+                  className="wrap-anywhere pe-8"
+                >
                   {activePlugin.label}
                 </DialogTitle>
                 <div
@@ -894,6 +901,13 @@ const PluginManager = memo(function PluginManager({
                   ])}
                   connection={connection}
                   summary={activeItem}
+                  actionAnchor={actionAnchor}
+                  settingEnabled={
+                    typeof pending === "object" &&
+                    sameArchive(activeItem, pending.params)
+                      ? pending.params.enabled
+                      : undefined
+                  }
                   revision={installed.revision}
                   sources={sources.keys}
                   blocked={blocked}

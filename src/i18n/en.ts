@@ -167,7 +167,7 @@ export const en = {
   "plugins.entryAbsent": "None",
   "plugins.bundledSource": "Included with Serial Workbench",
   "plugins.verifiedSource": "Signature verified · {source}",
-  "plugins.sourceNoLongerTrusted": "Trust removed for {source}",
+  "plugins.sourceNoLongerTrusted": "Untrusted source · {source}",
   "plugins.sources": "Manage sources",
   "plugins.sourceHelp":
     "Enter the publisher’s signing details, then check the key fingerprint.",
@@ -386,6 +386,15 @@ export const en = {
     "The runtime still has this plugin loaded. Disable the plugin, save your work and restart the Host before retrying.",
   "plugins.uninstallDescription":
     "The plugin will stop and be removed from this computer.",
+  "plugins.runtimeReadError":
+    "Couldn’t read the plugin’s runtime status. Retry to restore its tools.",
+  "plugins.running": "Running",
+  "plugins.inactive": "Not running",
+  "plugins.runtimeUnknown":
+    "Can’t confirm the runtime for this version. Refresh the details.",
+  "plugins.runtimeFailed": "Runtime error",
+  "plugins.enabling": "Enabling…",
+  "plugins.disabling": "Disabling…",
   "plugins.starting": "Starting plugin…",
   "plugins.stopping": "Stopping plugin…",
   "plugins.failed":

@@ -144,13 +144,17 @@ export function PluginGrid({ children }: { children: ReactNode }) {
   );
 }
 
+export function pluginEnablement(item: NodePackageSummary) {
+  if (!item.executionApproved) return "plugins.executionPending";
+  return item.enabled ? "plugins.enabled" : "plugins.disabled";
+}
+
 export function PluginCard({
   ref,
   id,
   name,
   disambiguator,
   meta,
-  active = false,
   open,
 }: {
   ref?: Ref<HTMLButtonElement>;
@@ -158,7 +162,6 @@ export function PluginCard({
   name: string;
   disambiguator?: string;
   meta?: string;
-  active?: boolean;
   open: () => void;
 }) {
   const Icon = productPresentation(id)?.icon;
@@ -189,14 +192,8 @@ export function PluginCard({
           </span>
           {disambiguator && <PluginId id={disambiguator} />}
           {meta ? (
-            <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-              {active ? (
-                <span
-                  className="size-1.5 shrink-0 rounded-full bg-primary"
-                  aria-hidden="true"
-                />
-              ) : null}
-              <span className="truncate">{meta}</span>
+            <span className="block truncate text-xs text-muted-foreground">
+              {meta}
             </span>
           ) : null}
         </span>

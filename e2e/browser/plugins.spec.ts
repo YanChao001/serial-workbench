@@ -2505,7 +2505,7 @@ test("an active bundled plugin shows its product source without a user key", asy
     "None",
   ]);
   await declarations.locator("summary").click();
-  await expect(page.getByText(/Trust removed for/)).toHaveCount(0);
+  await expect(page.getByText(/Untrusted source/)).toHaveCount(0);
   await page.getByRole("button", { name: "More actions" }).click();
   await expect(
     page.getByRole("menuitem", { name: "Disable", exact: true }),
@@ -3054,7 +3054,7 @@ function xyReportFile(value: unknown) {
   };
 }
 
-async function seedStatistics(page: Page) {
+async function seedStatistics(page: Page, language: "zh" | "en" = "en") {
   const plugin = statisticsPlugin();
   const { manifest, archiveSha256 } = plugin.installation;
   const { id, version } = manifest;
@@ -3063,7 +3063,7 @@ async function seedStatistics(page: Page) {
   );
   if (!action) throw new Error("Missing professional XY action");
   await seedWorkbenchFixture(page, {
-    language: "en",
+    language,
     plugin,
     framing: {
       action,
@@ -3076,6 +3076,268 @@ async function seedStatistics(page: Page) {
   });
   return { id, archiveSha256, action };
 }
+
+test("runtime refresh failure hides stale tools and retry restores the draft", async ({
+  page,
+}, info) => {
+  const { id, archiveSha256 } = await seedStatistics(page);
+  await page.goto("./#/plugins");
+  const card = page.getByRole("button", {
+    name: /Sample Window Statistics and XY Alignment/,
+  });
+  await expect(card).toBeVisible();
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.hostQueries.filter(
+        (key) => key === "node.packages.runtime",
+      ),
+    ),
+  ).toEqual([]);
+  await card.click();
+  const dialog = page.getByRole("dialog");
+  const input = dialog.getByRole("textbox", { name: "Analysis input (JSON)" });
+  await input.fill("unfinished");
+  await page.evaluate(() =>
+    window.workbenchFixture.setExtensionQueryReply("node.packages.runtime", {
+      error: {
+        code: "HOST_BUSY",
+        message: "private diagnostic",
+        retryable: true,
+      },
+    }),
+  );
+  await dialog.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Refresh details" }).click();
+  const retry = dialog.getByRole("button", { name: "Retry", exact: true });
+  await expect(retry).toBeEnabled();
+  await expect(dialog.getByRole("alert")).toHaveText(
+    "Couldn’t read the plugin’s runtime status. Retry to restore its tools.",
+  );
+  await dialog.screenshot({ path: info.outputPath("runtime-error.png") });
+  await expect(input).toHaveCount(0, { timeout: 1600 });
+  await expect(page.locator("body")).not.toContainText("private diagnostic");
+  await page.evaluate(
+    (value) =>
+      window.workbenchFixture.setExtensionQueryReply("node.packages.runtime", {
+        kind: "node_package_runtime",
+        value,
+      }),
+    {
+      id,
+      archiveSha256,
+      phase: "active",
+      generation: "2",
+    } satisfies NodePackageRuntimeStatus,
+  );
+  await retry.press("Enter");
+  await expect(input).toHaveValue("unfinished");
+  expect(
+    await page.evaluate(() => window.workbenchFixture.pluginIntents),
+  ).toEqual([]);
+});
+
+test("plugin activation keyboard keeps a reachable action after stopping and restarting", async ({
+  page,
+}, info) => {
+  await seedStatistics(page);
+  await page.goto("./#/plugins");
+  await page
+    .getByRole("button", { name: /Sample Window Statistics and XY Alignment/ })
+    .press("Enter");
+  const dialog = page.getByRole("dialog");
+  const more = dialog.getByRole("button", { name: "More actions" });
+  await more.press("Enter");
+  await page
+    .getByRole("menuitem", { name: "Disable", exact: true })
+    .press("Enter");
+  const enable = dialog.getByRole("button", { name: "Enable", exact: true });
+  await expect(enable).toBeEnabled();
+  await dialog.screenshot({ path: info.outputPath("runtime-disabled.png") });
+  await expect(enable).toBeFocused({ timeout: 1800 });
+  await enable.press("Enter");
+  await expect(enable).toHaveCount(0);
+  await expect(more).toBeFocused();
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.pluginIntents.map((i) => i.kind),
+    ),
+  ).toEqual(["setEnabled", "setEnabled"]);
+});
+
+test("transitional runtime polls status alone, stops on completion and never starts a tool", async ({
+  page,
+}, info) => {
+  await page.clock.install();
+  await page.setViewportSize({ width: 390, height: 582 });
+  const { archiveSha256, id } = await seedStatistics(page, "zh");
+  await page.goto("./#/plugins");
+  const update = (phase: NodePackageRuntimeStatus["phase"]) =>
+    page.evaluate(
+      (value) =>
+        window.workbenchFixture.setExtensionQueryReply(
+          "node.packages.runtime",
+          { kind: "node_package_runtime", value },
+        ),
+      {
+        id,
+        archiveSha256,
+        phase,
+        generation: "2",
+      } satisfies NodePackageRuntimeStatus,
+    );
+  const reads = () =>
+    page.evaluate(
+      () =>
+        window.workbenchFixture.hostQueries.filter(
+          (action) => action === "node.packages.detailsRead",
+        ).length,
+    );
+  await update("starting");
+  await page
+    .getByRole("button", { name: /Sample Window Statistics and XY Alignment/ })
+    .click();
+  const dialog = page.getByRole("dialog");
+  const t = createTranslator(getLocale("zh").messages);
+  const input = dialog.getByRole("textbox", { name: t("plugins.xy.input") });
+  await expect(dialog.getByText(t("plugins.starting"))).toBeVisible();
+  await expect(input).toHaveCount(0);
+  const initial = await reads();
+  expect(initial).toBeGreaterThan(0);
+  await update("active");
+  await expect(
+    dialog.getByText(t("plugins.running"), { exact: true }),
+  ).toBeVisible();
+  await expect(input).toBeVisible();
+  expect(await reads()).toBe(initial);
+  await update("stopping");
+  const more = dialog.getByRole("button", { name: t("plugins.moreActions") });
+  await more.click();
+  await page
+    .getByRole("menuitem", { name: t("plugins.refreshDetails") })
+    .click();
+  await expect(dialog.getByText(t("plugins.stopping"))).toBeVisible();
+  await expect(input).toHaveCount(0);
+  const refreshed = await reads();
+  expect(refreshed).toBeGreaterThan(initial);
+  await more.click();
+  await expect(
+    page.getByRole("menuitem", { name: t("plugins.disable"), exact: true }),
+  ).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await update("inactive");
+  await expect(
+    dialog.getByText(t("plugins.inactive"), { exact: true }),
+  ).toBeVisible();
+  expect(await reads()).toBe(refreshed);
+  const count = () =>
+    page.evaluate(
+      () =>
+        window.workbenchFixture.hostQueries.filter(
+          (key) => key === "node.packages.runtime",
+        ).length,
+    );
+  const settled = await count();
+  await page.clock.runFor(2400);
+  expect(await count()).toBe(settled);
+  await dialog.screenshot({ path: info.outputPath("runtime-idle-zh.png") });
+  expect(
+    await page.evaluate(() => window.workbenchFixture.pluginIntents),
+  ).toEqual([]);
+});
+
+test("a delayed plugin activation does not steal moved focus or repeat a request", async ({
+  page,
+}, info) => {
+  await seedStatistics(page);
+  await page.goto("./#/plugins");
+  await page
+    .getByRole("button", { name: /Sample Window Statistics and XY Alignment/ })
+    .click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Disable", exact: true }).click();
+  const enable = dialog.getByRole("button", { name: "Enable", exact: true });
+  await expect(enable).toBeEnabled();
+  await page.evaluate(() => {
+    const fixture = window.workbenchFixture;
+    fixture.beforePluginList = () =>
+      new Promise<void>((resolve) => {
+        delete fixture.beforePluginList;
+        fixture.resumePluginList = resolve;
+      });
+  });
+  await enable.focus();
+  await page.keyboard.down("Enter");
+  await page.waitForFunction(() => !!window.workbenchFixture.resumePluginList);
+  await expect(dialog.getByRole("status")).toHaveText("Enabling…");
+  await expect(enable).toHaveCount(0);
+  await expect(
+    dialog.getByRole("button", { name: "More actions" }),
+  ).toBeDisabled();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  const close = dialog.getByRole("button", { name: "Close", exact: true });
+  await close.focus();
+  await dialog.screenshot({ path: info.outputPath("runtime-wait.png") });
+  await page.evaluate(() => window.workbenchFixture.resumePluginList?.());
+  await expect(dialog.getByText("Running", { exact: true })).toBeVisible();
+  await expect(close).toBeFocused();
+  const actions = await page.evaluate(
+    () => window.workbenchFixture.pluginIntents,
+  );
+  expect(actions).toEqual([
+    expect.objectContaining({
+      kind: "setEnabled",
+      params: expect.objectContaining({ enabled: false }),
+    }),
+    expect.objectContaining({
+      kind: "setEnabled",
+      params: expect.objectContaining({ enabled: true }),
+    }),
+  ]);
+});
+
+test("inactive runtime distinguishes enabled from running", async ({
+  page,
+}, info) => {
+  const { id } = await seedStatistics(page);
+  await page.setViewportSize({ width: 386, height: 560 });
+  await page.goto("./#/plugins");
+  await page.evaluate(
+    (value) =>
+      window.workbenchFixture.setExtensionQueryReply("node.packages.runtime", {
+        kind: "node_package_runtime",
+        value,
+      }),
+    {
+      id,
+      phase: "inactive",
+      generation: "0",
+    } satisfies NodePackageRuntimeStatus,
+  );
+  await page
+    .getByRole("button", {
+      name: /Sample Window Statistics and XY Alignment.*Enabled/,
+    })
+    .click();
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.getByRole("button", { name: "More actions" }),
+  ).toBeEnabled();
+  await dialog.screenshot({ path: info.outputPath("runtime-idle.png") });
+  await expect(dialog.getByText("Not running", { exact: true })).toBeVisible({
+    timeout: 1800,
+  });
+  await expect(
+    dialog.getByRole("textbox", { name: "Analysis input (JSON)" }),
+  ).toHaveCount(0);
+  await expect(
+    dialog.getByRole("button", { name: "Restart plugin" }),
+  ).toHaveCount(0);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.pluginIntents),
+  ).toEqual([]);
+});
 
 test("hidden statistics drafts warn before leaving and are cleared on uninstall", async ({
   page,
@@ -3175,6 +3437,7 @@ for (const language of ["zh", "en"] as const) {
       details.getByRole("button", { name: t("plugins.moreActions") }),
     ).toBeEnabled();
     await expect(details).not.toContainText(code);
+    await expect(details).toContainText(t("plugins.runtimeUnknown"));
     await expect(retry).toHaveCount(0);
     expect(
       await page.evaluate(() => window.workbenchFixture.pluginIntents),
