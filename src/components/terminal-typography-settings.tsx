@@ -19,7 +19,7 @@ type TypographyDraft = Partial<Record<TextField, string>>;
 
 export function TerminalTypographySettings() {
   const { t } = useI18n();
-  const { settings, update } = useSettings();
+  const { settings, update, sharedBlock } = useSettings();
   const id = useId();
   const group = useRef<HTMLFieldSetElement>(null);
   const [draft, setDraft] = useState<TypographyDraft>({});
@@ -66,6 +66,7 @@ export function TerminalTypographySettings() {
   }
 
   function apply() {
+    if (sharedBlock) throw { code: "PERMISSION_DENIED" };
     if (invalid) throw { code: "VALIDATION" };
     if (!dirty) return;
     update({ terminal: { ...settings.terminal, typography: preview } });
@@ -78,7 +79,7 @@ export function TerminalTypographySettings() {
       event.relatedTarget.closest("[data-typography-action]")
     )
       return;
-    if (!invalid) apply();
+    if (!invalid && !sharedBlock) apply();
   }
 
   useUnsavedWork({
@@ -135,7 +136,11 @@ export function TerminalTypographySettings() {
         {t("settings.terminalTypography")}
       </legend>
       <p className="text-xs text-muted-foreground">
-        {t("settings.terminalTypographyHint")}
+        {t(
+          sharedBlock === "settings.sharedReadOnly"
+            ? "settings.terminalReadOnly"
+            : (sharedBlock ?? "settings.terminalTypographyHint"),
+        )}
       </p>
       <form
         className="terminal-typography-form mt-2"
@@ -143,7 +148,7 @@ export function TerminalTypographySettings() {
         onKeyDownCapture={guardControlActivation}
         onSubmit={(event) => {
           event.preventDefault();
-          if (invalid) return;
+          if (invalid || sharedBlock) return;
           apply();
           if (
             event.currentTarget.ownerDocument.activeElement?.matches(
@@ -165,6 +170,7 @@ export function TerminalTypographySettings() {
               >
                 <div className="w-full space-y-1">
                   <Input
+                    readOnly={!!sharedBlock}
                     id={inputId}
                     type={field.type}
                     min={"min" in field ? field.min : undefined}
@@ -206,6 +212,7 @@ export function TerminalTypographySettings() {
             <div className="w-full space-y-1">
               <Switch
                 id={`${id}-ligatures`}
+                disabled={!!sharedBlock}
                 checked={typography.ligatures}
                 onCheckedChange={(ligatures) =>
                   update({
@@ -253,7 +260,7 @@ export function TerminalTypographySettings() {
               type="submit"
               size="sm"
               data-typography-action
-              disabled={invalid}
+              disabled={invalid || !!sharedBlock}
             >
               {t("settings.terminalTypographyApply")}
             </Button>

@@ -13,7 +13,8 @@ import { nodeThemeKey } from "@/providers/use-node-themes";
 
 export function NodeThemePicker() {
   const { t } = useI18n();
-  const { settings, update, nodeThemes, retryNodeThemes } = useSettings();
+  const { settings, update, sharedBlock, nodeThemes, retryNodeThemes } =
+    useSettings();
   if (retryNodeThemes)
     return (
       <SettingRow label={t("settings.nodeTheme")}>
@@ -24,6 +25,7 @@ export function NodeThemePicker() {
           {settings.nodeTheme ? (
             <Button
               size="sm"
+              disabled={!!sharedBlock}
               variant="ghost"
               onClick={() => update({ nodeTheme: undefined })}
             >
@@ -67,6 +69,7 @@ export function NodeThemePicker() {
   return (
     <SettingRow label={label}>
       <Select
+        disabled={!!sharedBlock}
         value={available ? selected : "unavailable"}
         onValueChange={(value) => {
           if (value === "base") {

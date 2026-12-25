@@ -83,14 +83,88 @@ export async function checkPairedSettings({
     await requireSucceeded(result.result.operation);
   };
   await expect(local).toBeVisible();
-  await expect(hint).toContainText(/只能读取|read-only/);
+  await expect(hint).toContainText(/共享设置只读|read-only/);
   await expect(reset).toBeDisabled();
   await page.screenshot({ path: join(output, "initial.png") });
   const before = await shared();
+  const theme = page.locator("[data-theme-control]");
+  const language = page.locator("#settings-language").getByRole("combobox");
+  const font = page
+    .locator("#settings-terminalTypography input[type=text]")
+    .first();
+  const apply = page.getByRole("button", {
+    name: /^(应用终端排版|Apply terminal typography)$/,
+  });
+  const toggle = page
+    .locator("#settings-terminalTypography")
+    .getByRole("switch");
+  const controls = [
+    theme,
+    language,
+    toggle,
+    page.locator("#settings-theme button").first(),
+    page.locator("#settings-font").getByRole("combobox"),
+    page.locator("#settings-accent button").first(),
+    page.locator("#settings-radius button").first(),
+    page.locator("#settings-motion button").first(),
+    page.locator("#settings-fontSize button").first(),
+    page.locator("#settings-skin input[type=radio]").first(),
+    page.getByRole("button", { name: /^(导入配色|Import colors)$/ }),
+  ];
+  for (const control of controls) await expect(control).toBeDisabled();
+  await expect(font).not.toBeEditable();
+  const view = page.getByText(/^(视图|View)$/).first();
+  await view.click();
+  const choices = page.getByRole("menuitemradio");
+  await expect(choices).toHaveCount(3);
+  for (const choice of await choices.all()) await expect(choice).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(choices).toHaveCount(0);
+  const checkCommand = async (allowed) => {
+    await page.keyboard.press("Control+k");
+    const palette = page.getByRole("dialog");
+    await expect(palette.getByRole("combobox")).toBeFocused();
+    const option = palette.getByText(/^(切换主题|Toggle theme)$/);
+    if (allowed) await expect(option).toBeVisible();
+    else await expect(option).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(palette).toBeHidden();
+  };
+  await checkCommand(false);
+  await theme.focus();
+  await page.keyboard.press("Enter");
+  const download = page.waitForEvent("download");
+  await page
+    .getByRole("button", { name: /^(导出配色|Export colors)$/ })
+    .click();
+  assert.equal((await download).suggestedFilename(), "workbench-colors.json");
+  assert.equal(writes, 0);
+  assert.deepEqual(await shared(), before);
   const initial = await local.isChecked();
   await local.click();
   await expect(local).toBeChecked({ checked: !initial });
   await expect(reset).toBeDisabled();
+  await setAccess(true);
+  await expect(reset).toBeEnabled();
+  for (const control of controls) await expect(control).toBeEnabled();
+  await checkCommand(true);
+  await font.fill("Consolas, monospace");
+  await expect(apply).toBeEnabled();
+  await setAccess(false);
+  await expect(apply).toBeDisabled();
+  await expect(toggle).toBeDisabled();
+  await expect(font).not.toBeEditable();
+  await font.blur();
+  await expect(font).toHaveValue("Consolas, monospace");
+  await page.locator("#settings-terminalTypography").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: join(output, "draft.png") });
+  await page
+    .getByRole("button", {
+      name: /^(复原终端排版|Revert terminal typography)$/,
+    })
+    .click();
+  await expect(apply).toBeHidden();
+  assert.equal(writes, 0);
   await setAccess(true);
   await expect(reset).toBeEnabled();
   await reset.click();
@@ -101,9 +175,9 @@ export async function checkPairedSettings({
   await expect(confirm).toBeEnabled();
   await confirm.focus();
   await setAccess(false);
-  await expect(dialog).toContainText(/只能读取|read-only/);
+  await expect(dialog).toContainText(/共享设置只读|read-only/);
   await expect(confirm).toBeDisabled();
-  await expect(dialog.getByText(/只能读取|read-only/)).toBeFocused();
+  await expect(dialog.getByText(/共享设置只读|read-only/)).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(dialog).toBeVisible();
   await page.screenshot({ path: join(output, "revoked.png") });
@@ -125,5 +199,20 @@ export async function checkPairedSettings({
   await page.reload();
   await expect(local).toBeChecked({ checked: initial });
   assert.equal(writes, 1);
+  await expect(language).toBeEnabled();
+  await language.click();
+  await page.getByRole("option", { name: "English", exact: true }).click();
+  await expect.poll(async () => (await shared()).value.language).toBe("en");
+  await setAccess(false);
+  await expect(theme).toBeDisabled();
+  await expect(language).toBeDisabled();
+  await checkCommand(false);
+  await page.setViewportSize({ width: 390, height: 740 });
+  await page
+    .getByText(/Shared settings are read-only/)
+    .first()
+    .scrollIntoViewIfNeeded();
+  await page.screenshot({ path: join(output, "appearance-en.png") });
+  assert.equal(writes, 2);
   return { writes, changed: before.revision !== after.revision };
 }

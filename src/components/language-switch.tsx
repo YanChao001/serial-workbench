@@ -29,7 +29,7 @@ export function LanguageSwitch({
   className,
 }: LanguageSwitchProps) {
   const { t } = useI18n();
-  const { settings, update, persistence } = useSettings();
+  const { settings, update, persistence, sharedBlock } = useSettings();
   const locale = getLocale(settings.language);
   const trigger = (
     <SelectTrigger
@@ -57,7 +57,7 @@ export function LanguageSwitch({
   return (
     <Select
       value={settings.language}
-      disabled={isTauri() && persistence === "loading"}
+      disabled={!!sharedBlock || (isTauri() && persistence === "loading")}
       onValueChange={(value) => {
         if (isLanguage(value) && value !== settings.language)
           update({ language: value });

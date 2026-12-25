@@ -26,15 +26,30 @@ import { useSettings } from "@/providers/settings";
 /** 随包图片和矢量皮肤共用选择入口，缩略图与窗口使用同一资源。 */
 export function SkinPicker() {
   const { t } = useI18n();
-  const { settings, update } = useSettings();
+  const { settings, update, sharedBlock } = useSettings();
   const plain =
     settings.background.kind === "preset" &&
     settings.background.value === "plain";
 
   return (
-    <fieldset data-surface="panel" className="min-w-0 space-y-3">
+    <fieldset
+      disabled={!!sharedBlock}
+      data-surface="panel"
+      className="min-w-0 space-y-3"
+    >
       <legend id="skin-gallery-heading" className="text-sm font-medium">
-        <h2>{t("settings.skinGallery")}</h2>
+        <h2>
+          {t("settings.skinGallery")}
+          {sharedBlock && (
+            <span className="ms-2 text-xs font-normal text-muted-foreground">
+              {t(
+                sharedBlock === "settings.sharedReadOnly"
+                  ? "workbench.readOnly"
+                  : sharedBlock,
+              )}
+            </span>
+          )}
+        </h2>
       </legend>
       <div className="space-y-3">
         <TooltipProvider>
@@ -200,7 +215,7 @@ export function SkinPicker() {
                 max={100}
                 step={10}
                 value={[settings.backgroundIntensity]}
-                disabled={plain}
+                disabled={plain || !!sharedBlock}
                 aria-describedby={plain ? "skin-intensity-plain" : undefined}
                 aria-labelledby="skin-intensity-heading"
                 aria-valuetext={t("settings.intensityValue", {

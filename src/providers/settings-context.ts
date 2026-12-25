@@ -7,6 +7,10 @@ import type { AvailableNodeTheme } from "./use-node-themes";
 
 export type SettingsContextValue = {
   settings: AppSettings;
+  sharedBlock?:
+    | "settings.sharedReadOnly"
+    | "settings.sharedAccessChecking"
+    | "settings.sharedAccessUnknown";
   update: (patch: Partial<AppSettings>) => void;
   reset: () => Promise<void>;
   persistence: PersistenceStatus;

@@ -28,7 +28,12 @@ import {
   settingsErrorCode,
   type PersistenceStatus,
 } from "@/lib/settings-sync";
-import { createHostSettingsBackend } from "@/lib/host-settings";
+import { useObservedActions } from "@/hooks/use-observed-actions";
+import { rpcJsonObject } from "@/lib/rpc-json";
+import {
+  createHostSettingsBackend,
+  sharedSettingsTarget,
+} from "@/lib/host-settings";
 import type { HostConnection } from "@/lib/host-client";
 import { nodeThemeKey, useNodeThemes } from "./use-node-themes";
 import { browserHostClientId } from "@/lib/browser-host-page";
@@ -60,7 +65,31 @@ export function SettingsProvider({
   const connection = host?.connection;
   const refreshHost = host?.refresh;
   const native = isTauri();
-  const hostBacked = native || browserHostClientId() !== undefined;
+  const paired = !native && browserHostClientId() !== undefined;
+  const hostBacked = native || paired;
+  const checks = useMemo(
+    () =>
+      paired && connection
+        ? [
+            {
+              actionId: "settings.save",
+              target: sharedSettingsTarget(connection),
+              params: { value: rpcJsonObject(defaults.settings) },
+            },
+          ]
+        : [],
+    [paired, connection],
+  );
+  const [permission] = useObservedActions(checks, host?.watchActions);
+  const sharedBlock: SettingsContextValue["sharedBlock"] = !paired
+    ? undefined
+    : permission?.error
+      ? "settings.sharedAccessUnknown"
+      : !permission?.result
+        ? "settings.sharedAccessChecking"
+        : !permission.result.allowed
+          ? "settings.sharedReadOnly"
+          : undefined;
   const media = useMemo(
     () =>
       injectedMedia ??
@@ -338,7 +367,7 @@ export function SettingsProvider({
           publish({ ...current.current, ...patch });
         }
       }
-      if (Object.keys(shared).length) {
+      if (!sharedBlock && Object.keys(shared).length) {
         if (!hostBacked) {
           previewPending.current = { ...previewPending.current, ...shared };
           publish({ ...current.current, ...shared });
@@ -352,7 +381,7 @@ export function SettingsProvider({
         }
       }
     },
-    [hostBacked, native, publish, savePreview],
+    [hostBacked, native, publish, savePreview, sharedBlock],
   );
   const reset = useCallback(async () => {
     if (!hostBacked) {
@@ -376,6 +405,7 @@ export function SettingsProvider({
     if (!sync.current || !clientSync.current)
       throw { code: "HOST_UNAVAILABLE" };
     if (persistenceError) throw { code: persistenceError };
+    if (sharedBlock) throw { code: "PERMISSION_DENIED" };
     const shared = sync.current;
     const client = clientSync.current;
     const replacement = {
@@ -401,6 +431,7 @@ export function SettingsProvider({
   }, [
     hostBacked,
     native,
+    sharedBlock,
     persistenceError,
     clientState.error,
     publish,
@@ -438,6 +469,7 @@ export function SettingsProvider({
   const value = useMemo<SettingsContextValue>(
     () => ({
       settings,
+      sharedBlock,
       update,
       reset,
       persistence,
@@ -453,6 +485,7 @@ export function SettingsProvider({
     }),
     [
       settings,
+      sharedBlock,
       update,
       reset,
       persistence,

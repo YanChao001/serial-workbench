@@ -24,7 +24,7 @@ import { useSettings } from "@/providers/settings";
 
 export function AccentPicker() {
   const { t } = useI18n();
-  const { settings, nodeAccent, update } = useSettings();
+  const { settings, nodeAccent, update, sharedBlock } = useSettings();
   const id = useId();
   const hexInput = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
@@ -62,6 +62,7 @@ export function AccentPicker() {
               type="button"
               aria-label={t(`settings.color.${accent}`)}
               title={t(`settings.color.${accent}`)}
+              disabled={!!sharedBlock}
               aria-pressed={active}
               onClick={() => update({ accent })}
               className={cn(
@@ -95,6 +96,7 @@ export function AccentPicker() {
         >
           <PopoverTrigger asChild>
             <Button
+              disabled={!!sharedBlock}
               type="button"
               variant="outline"
               aria-pressed={settings.accent === "custom"}
@@ -129,6 +131,7 @@ export function AccentPicker() {
               noValidate
               onSubmit={(event) => {
                 event.preventDefault();
+                if (sharedBlock) return;
                 if (!normalized) {
                   setAttempted(true);
                   hexInput.current?.focus();
@@ -202,6 +205,7 @@ export function AccentPicker() {
                   {t("common.cancel")}
                 </Button>
                 <Button
+                  disabled={!!sharedBlock}
                   type="submit"
                   aria-describedby={nodeAccent ? `${id}-base` : undefined}
                 >
