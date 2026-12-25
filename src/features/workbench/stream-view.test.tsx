@@ -1133,6 +1133,35 @@ it("exposes capture and activity as explicit nearby actions", () => {
   expect(activity).toHaveBeenCalledOnce();
 });
 
+it("ignores held and composing keys on receive actions but accepts a fresh press", () => {
+  const clear = vi.fn();
+  render(
+    <StreamView
+      labels={labels}
+      items={[first]}
+      onClearView={clear}
+      displayLabels={{
+        displayOptions: "Display options",
+        clearView: "Clear view",
+      }}
+    />,
+  );
+  for (const name of [labels.freeze, "Clear view"]) {
+    const button = screen.getByRole("button", { name });
+    for (const key of ["Enter", " "]) {
+      for (const native of [
+        { repeat: true },
+        { isComposing: true },
+        { keyCode: 229 },
+      ])
+        expect(fireEvent.keyDown(button, { key, ...native })).toBe(false);
+      expect(fireEvent.keyDown(button, { key })).toBe(true);
+    }
+    expect(fireEvent.keyDown(button, { key: "Tab" })).toBe(true);
+  }
+  expect(clear).not.toHaveBeenCalled();
+});
+
 it("clears a frozen view without keeping its old snapshot on screen", () => {
   const clear = vi.fn();
   const props = {

@@ -71,7 +71,10 @@ import {
   isImeKey,
 } from "@/commands/shortcuts";
 import { paneShortcut } from "@/commands/view-navigation";
-import { searchEnterStep } from "@/commands/guard-action-enter";
+import {
+  guardControlActivation,
+  searchEnterStep,
+} from "@/commands/guard-action-enter";
 import { useByteSearchCommand } from "./use-byte-search-command";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import { WorkbenchNotice } from "./workbench-notice";
@@ -606,6 +609,7 @@ export function StreamView({
   >(undefined);
   const searchTrigger = useRef<HTMLButtonElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
+  const receivePanel = useRef<HTMLElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const chartHexFallback = useRef<HTMLElement>(null);
   const chartCursor = useRef<
@@ -842,6 +846,13 @@ export function StreamView({
     setFreeze(null);
     setReviewed(null);
   }, []);
+  // 清空或回到最新后按钮会禁用或消失。ANSI 区只接管面板焦点，不进入终端输入。
+  function resumeAndFocus() {
+    resume();
+    (showAnsi ? receivePanel : viewport).current?.focus({
+      preventScroll: true,
+    });
+  }
   // 撤权时清除快照与查找结果，保留发送预览，让用户看到无法确认的原因。
   useLayoutEffect(() => {
     if (!readDenied) return;
@@ -1709,6 +1720,10 @@ export function StreamView({
     }
     let row: HTMLElement | null | undefined;
     if (target === log && event.key === "Enter" && content.current) {
+      if (!isInitialShortcutPress(event.nativeEvent)) {
+        event.preventDefault();
+        return;
+      }
       row = visibleAnchor(log, content.current)?.row;
     } else if (target.dataset.streamRowIndex !== undefined) {
       if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
@@ -2179,6 +2194,7 @@ export function StreamView({
     <section
       aria-label={labels.terminal}
       className="workbench-stream"
+      ref={receivePanel}
       data-panel-id="terminal"
       aria-keyshortcuts={showAnsi ? receiveShortcut : undefined}
       tabIndex={showAnsi ? -1 : undefined}
@@ -2293,14 +2309,13 @@ export function StreamView({
             label={frozen ? labels.resume : labels.freeze}
             aria-pressed={Boolean(frozen)}
             disabled={readDenied}
+            onKeyDown={guardControlActivation}
             onClick={() => {
+              if (frozen) return resume();
               searching.current?.abort();
               found.current = undefined;
-              if (frozen) resume();
-              else {
-                setFreeze({ display: items, source: rawItems });
-                setReviewed(null);
-              }
+              setFreeze({ display: items, source: rawItems });
+              setReviewed(null);
               setMatch(null);
             }}
           >
@@ -2775,11 +2790,9 @@ export function StreamView({
             <WorkbenchIconButton
               label={displayLabels?.clearView ?? labels.terminal}
               disabled={!items.length}
+              onKeyDown={guardControlActivation}
               onClick={() => {
-                searching.current?.abort();
-                found.current = undefined;
-                resume();
-                setMatch(null);
+                resumeAndFocus();
                 onClearView();
               }}
             >
@@ -3237,7 +3250,8 @@ export function StreamView({
               <Button
                 variant="outline"
                 size="sm"
-                onClick={resume}
+                onClick={resumeAndFocus}
+                onKeyDown={guardControlActivation}
                 aria-label={labels.returnToLatest}
                 title={labels.returnToLatest}
                 className="workbench-follow-latest"
