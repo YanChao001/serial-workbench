@@ -16,17 +16,21 @@ const SOURCE_LIMIT = 512;
 const history = new Map<string, NoticeHistory>();
 
 export function useStreamNotices(
-  items: readonly StreamItem[],
-  message: string,
-  configuration?: Pick<
+  items: readonly StreamItem[] | undefined,
+  labels: Pick<
     WorkbenchLabels,
-    "configurationApplied" | "configurationUncertain"
+    "gapHelp" | "configurationApplied" | "configurationUncertain"
   >,
 ) {
+  const {
+    gapHelp: message,
+    configurationApplied: applied,
+    configurationUncertain: uncertain,
+  } = labels;
   const previousSources = useRef(new Set<string>());
-  const applied = configuration?.configurationApplied;
-  const uncertain = configuration?.configurationUncertain;
   useEffect(() => {
+    // 历史记录不写实时日志，也不能消耗同源实时通知的序号或结束其告警。
+    if (!items) return;
     const groups = new Map<
       string,
       {
@@ -39,7 +43,7 @@ export function useStreamNotices(
       if (
         item.kind === "source" &&
         item.event.kind !== "gap" &&
-        !(item.event.kind === "configuration_boundary" && applied && uncertain)
+        item.event.kind !== "configuration_boundary"
       )
         continue;
       const key = streamSourceKey(

@@ -1,8 +1,6 @@
 import { useId, useRef, useState, type ReactNode } from "react";
 import type {
-  ByteRange,
   CaptureRecord,
-  DirectionalRange,
   EventTime,
   ReplayRecord,
   TxReceipt,
@@ -11,13 +9,7 @@ import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import type { CaptureProvenanceLabels as Labels } from "./capture-provenance-labels";
 
-function interval({ start, end }: ByteRange) {
-  return "[" + start + ", " + end + ")";
-}
-
-function directionalRange(range: DirectionalRange) {
-  return range.direction.toUpperCase() + " " + interval(range);
-}
+import { directionalRange, interval } from "./capture-ranges";
 
 type Fact = readonly [string, string | undefined];
 

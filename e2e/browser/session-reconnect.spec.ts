@@ -460,6 +460,9 @@ test("same-device recovery keeps prior traffic read-only and sends only explicit
   await expect(dialog.getByRole("log")).toContainText("OK");
   await expect(dialog.getByRole("log")).not.toContainText(/READY|LATE/);
   await expect(
+    dialog.getByRole("log").locator('[data-direction="gap"]'),
+  ).toContainText("Missing source events [4, 5) · Byte range 0 B");
+  await expect(
     dialog.getByRole("button", { name: "Send", exact: true }),
   ).toHaveCount(0);
   const exportRx = dialog.getByRole("button", {

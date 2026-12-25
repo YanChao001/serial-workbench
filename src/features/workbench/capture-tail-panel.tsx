@@ -326,6 +326,7 @@ export function CaptureTailPanel({
           ) : (
             <StreamView
               key={key}
+              historyOnly
               items={captureRecordItems(records)}
               toolbarStatus={toolbarStatus}
               labels={labels}

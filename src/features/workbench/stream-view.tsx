@@ -78,6 +78,7 @@ import {
 import { useByteSearchCommand } from "./use-byte-search-command";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import { WorkbenchNotice } from "./workbench-notice";
+import { historicalGapText } from "./capture-ranges";
 import { useStreamNotices } from "./stream-notices";
 import { nativeErrorCode } from "@/lib/native-error";
 import { Input } from "@/components/ui/input";
@@ -307,7 +308,7 @@ const StreamRowMetadata = memo(function StreamRowMetadata({
       : timeUnit !== "ns";
   return (
     <div className="workbench-stream-meta">
-      {replayLabel}
+      {replayLabel && `${replayLabel} · `}
       <time
         className="workbench-stream-time"
         dateTime={absolute}
@@ -354,6 +355,8 @@ export type StreamViewProps = {
   terminalSettings?: TerminalSettings;
   presentationLabels?: StreamPresentationLabels;
   replay?: boolean;
+  /** 录制尾部或上一会话的静态记录，保留普通接收区交互。 */
+  historyOnly?: boolean;
   playbackCursor?: PlaybackCursor;
   fixedPageKey?: number;
   allowTerminalLinks?: boolean;
@@ -418,6 +421,7 @@ export function StreamView({
   terminalSettings,
   presentationLabels,
   replay = false,
+  historyOnly = false,
   playbackCursor,
   fixedPageKey,
   reading,
@@ -815,7 +819,8 @@ export function StreamView({
       window.removeEventListener("blur", release);
     };
   }, [reviewPendingDrag]);
-  useStreamNotices(items, labels.gapHelp, replay ? undefined : labels);
+  const historical = replay || historyOnly;
+  useStreamNotices(historical ? undefined : items, labels);
   const pendingBoundary = useMemo(
     () => (frozen ? streamReviewBoundary(frozen) : reviewed),
     [frozen, reviewed],
@@ -999,7 +1004,9 @@ export function StreamView({
           displayIndex,
           kind: "gap",
           gapKey: gapKey(itemIndex),
-          text: `${labels.captureProvenance.gapReasons[reason]} [${range.start}, ${range.end})`,
+          text: historical
+            ? historicalGapText(item.gap, labels.captureProvenance)
+            : `${labels.captureProvenance.gapReasons[reason]} [${range.start}, ${range.end})`,
         };
       }
       const event = item.event;
@@ -1010,7 +1017,9 @@ export function StreamView({
           displayIndex,
           kind: "gap",
           gapKey: gapKey(itemIndex),
-          text: `${labels.captureProvenance.gapReasons[reason]}${range ? ` [${range.start}, ${range.end})` : ""}`,
+          text: historical
+            ? historicalGapText(event.payload, labels.captureProvenance)
+            : `${labels.captureProvenance.gapReasons[reason]}${range ? ` [${range.start}, ${range.end})` : ""}`,
         };
       }
       if (event.kind === "rx") {
@@ -1155,6 +1164,7 @@ export function StreamView({
     sendCodec,
     labels,
     replay,
+    historical,
     longRecords,
     awaitingPage,
     playbackRx,

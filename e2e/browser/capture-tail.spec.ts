@@ -775,7 +775,9 @@ test("saved recording refs restore readonly Raw tails, retain drafts, and persis
     "CAPTURE UNBOUND SAVED",
     "DEVICE EDIT KEPT",
   ]);
-  await expect(panel(page)).toContainText("Reader queue overflow");
+  await expect(panel(page)).toContainText(
+    "Reader queue overflow · Missing source events [2, 3) · Byte range Unknown",
+  );
   const informationTrigger = panel(page).getByRole("button", {
     name: "Recording · Expand",
     exact: true,
@@ -923,7 +925,7 @@ test("saved recording refs restore readonly Raw tails, retain drafts, and persis
 
 test("delayed Chinese crash recovery enables HEX on the recording before inspecting original RX", async ({
   page,
-}) => {
+}, info) => {
   await page.setViewportSize({ width: 1008, height: 752 });
   const sample = tail(refA, "RX\r\n");
   await seedWorkbenchFixture(page, {
@@ -978,6 +980,18 @@ test("delayed Chinese crash recovery enables HEX on the recording before inspect
         .replace(/\s+/g, ""),
     )
     .toBe("52580D0A");
+  const gap = view.getByRole("log").locator('[data-direction="gap"]');
+  await expect(gap).toContainText(
+    "读取队列溢出 · 缺失事件序号 [2, 3) · 字节范围 未知",
+  );
+  await expect(
+    page.getByText("检查读取或录制队列限制", { exact: true }),
+  ).toHaveCount(0);
+  await gap.scrollIntoViewIfNeeded();
+  expect(
+    await gap.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await view.screenshot({ path: info.outputPath("gap-tail-zh.png") });
   await expect(
     page.getByRole("button", { name: "发送", exact: true }),
   ).toBeDisabled();
