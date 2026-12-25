@@ -197,6 +197,115 @@ test("send byte information stays passive while draft conversion preserves the d
   });
 });
 
+for (const language of ["zh", "en"] as const) {
+  test(`connection controls fit before and after opening a narrow session (${language})`, async ({
+    page,
+  }, info) => {
+    const zh = language === "zh";
+    const t = zh ? zhCN : en;
+    await page.setViewportSize({ width: 320, height: 680 });
+    await seedWorkbenchFixture(page, {
+      language,
+      theme: zh ? "dark" : "light",
+      sidebarCollapsed: false,
+    });
+    await page.goto("./#/");
+    const bar = page.locator(".workbench-connection");
+    const device = bar.getByRole("combobox", {
+      name: t["workbench.tools.chooseDevice"],
+      exact: true,
+    });
+    const menu = bar.getByRole("button", {
+      name: t["workbench.tools.more"],
+      exact: true,
+    });
+    const save = bar.getByRole("button", {
+      name: t["workbench.tools.saveCurrentLayout"],
+      exact: true,
+    });
+    const open = bar.getByRole("button", { name: /Virtual serial$/ });
+    const close = bar.getByRole("button", {
+      name: t["workbench.closeSession"],
+      exact: true,
+    });
+    const draft = page.getByRole("textbox", {
+      name: t["workbench.draft"],
+      exact: true,
+    });
+    const check = async (connected: boolean) => {
+      for (const width of [320, 360, 390, 400, 420, 640, 1050]) {
+        await page.setViewportSize({ width, height: 680 });
+        if (width <= 400)
+          await page.screenshot({
+            path: info.outputPath(
+              `connection-${connected ? "live" : "idle"}-${width}.png`,
+            ),
+            animations: "disabled",
+          });
+        const overflow = await bar.evaluate(
+          (row) => row.scrollWidth - row.clientWidth,
+        );
+        expect(overflow, `${width}px`).toBeLessThanOrEqual(1);
+        for (const button of [device, connected ? close : open, save, menu])
+          await expect(button).toBeInViewport({ ratio: 1 });
+        if (connected)
+          await expect(bar.getByRole("tab", { selected: true })).toBeInViewport(
+            { ratio: 0.99 },
+          );
+        if (width === 1050 || (!connected && width >= 400))
+          await expect(bar).toHaveCSS("height", "32px");
+        const value = device.locator('[data-slot="select-value"]');
+        await expect(value).toHaveText("Virtual serial");
+        expect(
+          await value.evaluate((node) => node.scrollWidth - node.clientWidth),
+        ).toBeLessThanOrEqual(1);
+        if (width !== 320) continue;
+        await menu.press("Enter");
+        await expect(page.getByRole("menu")).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(menu).toBeFocused();
+        await expect(menu).toBeInViewport({ ratio: 1 });
+        expect(
+          await page.locator(".workbench").evaluate((root) => root.scrollLeft),
+        ).toBe(0);
+      }
+      await page.setViewportSize({ width: 320, height: 680 });
+    };
+    await expect(open).toBeEnabled();
+    await draft.fill("AT");
+    await check(false);
+    await device.press("Enter");
+    await expect(page.getByRole("listbox")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(device).toBeFocused();
+    expect(
+      await page.evaluate(() => window.workbenchFixture.connectCalls),
+    ).toEqual([]);
+    await open.press("Enter");
+    await expect(close).toBeEnabled();
+    await check(true);
+    const add = bar.getByRole("button", {
+      name: t["workbench.duplicateView"],
+      exact: true,
+    });
+    await expect(add).toBeInViewport({ ratio: 1 });
+    await add.press("Enter");
+    await expect(bar.getByRole("tab")).toHaveCount(2);
+    const active = bar.getByRole("tab", { selected: true });
+    await expect(active).toBeInViewport({ ratio: 0.99 });
+    await active.press("Home");
+    await expect(bar.getByRole("tab").first()).toBeFocused();
+    await expect(bar.getByRole("tab").first()).toBeInViewport({ ratio: 0.99 });
+    await expect(draft).toHaveValue("AT");
+    expect(
+      await page.evaluate(() => window.workbenchFixture.connectCalls),
+    ).toHaveLength(1);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
 test("a new serial view stays visible in an overflowing tab strip without moving focus", async ({
   page,
 }) => {
