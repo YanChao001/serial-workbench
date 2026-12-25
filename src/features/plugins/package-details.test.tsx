@@ -29,7 +29,8 @@ const load = vi.fn();
 const invoke = vi.fn();
 
 vi.mock("./analysis-drafts", () => ({ useAnalysisDrafts: () => ({}) }));
-vi.mock("./node-management", () => ({
+vi.mock("./node-management", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./node-management")>()),
   loadNodeInstallation: () => load(),
   queryNode: async (
     _connection: unknown,

@@ -170,6 +170,8 @@ export const en = {
   "plugins.entryAbsent": "None",
   "plugins.bundledSource": "Included with Serial Workbench",
   "plugins.verifiedSource": "Signature verified · {source}",
+  "plugins.signerUnavailable":
+    "No trusted key matches this signature. Check the original key in Manage sources or install a trusted version.",
   "plugins.sourceNoLongerTrusted": "Untrusted source · {source}",
   "plugins.sources": "Manage sources",
   "plugins.sourceHelp":
@@ -351,10 +353,10 @@ export const en = {
     "Could not save the chart. Check that the session has enough samples and try again.",
   "plugins.openViewNumber": "Open view {number}",
   "plugins.confirmExecutionDescription":
-    "When enabled, this plugin can access files and the network and start programs with your account permissions. Continue if you trust this plugin.",
+    "When enabled, this plugin can access files and the network and start programs with your account permissions. Trusting it does not enable it or grant workbench permissions.",
   "plugins.revokeExecution": "Remove plugin trust",
   "plugins.revokeExecutionDescription":
-    "The plugin will stop running. You’ll need to approve it again before using it.",
+    "The plugin will be disabled. Its files and data will stay on this computer. Review trust again before enabling it.",
   "plugins.permissionDetails": "Permission details",
   "plugins.executionPurposes": "Declared purposes",
   "plugins.hostScopes": "Host API targets → permissions",

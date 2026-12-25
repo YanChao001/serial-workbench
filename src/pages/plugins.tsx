@@ -81,6 +81,7 @@ import { PackageDetails } from "@/features/plugins/package-details";
 import { UnsavedWorkScope, useRequestLeave } from "@/providers/unsaved-work";
 import { SourceForm } from "@/features/plugins/source-form";
 import {
+  approvedSource,
   sourceIdentity,
   sourceLabel,
   loadInstalledPlugins,
@@ -310,11 +311,17 @@ const PluginManager = memo(function PluginManager({
   const currentRevision = sourceIntent
     ? sources?.revision
     : installed?.revision;
+  // 来源清单独立更新。只撤回签名身份已失效的授权，不阻止用户移除现有信任。
+  const signerChanged =
+    intent?.kind === "confirmExecutionTrust" &&
+    !!confirmation?.signer &&
+    !approvedSource(confirmation.signer, sources?.keys ?? []);
   // 确认只适用于打开时的那份清单。即使归档未变，也不能沿用旧决定。
   const stale =
     intent &&
     !loading &&
     (Boolean(error) ||
+      signerChanged ||
       intent.expectedRevision !== currentRevision ||
       (confirmation?.sourceRevision !== undefined &&
         confirmation.sourceRevision !== sources?.revision) ||
@@ -324,9 +331,11 @@ const PluginManager = memo(function PluginManager({
     if (error || (!sourceIntent && !activeItem)) setConfirmation(null);
     else
       setConfirmation(
-        sourceIntent ? "plugins.sourcesChanged" : "plugins.listChanged",
+        sourceIntent || signerChanged
+          ? "plugins.sourcesChanged"
+          : "plugins.listChanged",
       );
-  }, [stale, error, sourceIntent, activeItem]);
+  }, [stale, error, sourceIntent, signerChanged, activeItem]);
   useEffect(() => {
     // 安装回执可能先于清单返回。只用当前页面刷新成功的清单判定换包。
     if (blocked || data?.entry !== location.key) return;
@@ -1078,6 +1087,12 @@ const PluginManager = memo(function PluginManager({
         {confirmation && !stale ? (
           <PluginConfirmation
             returnFocusRef={recoveryFocus}
+            afterSubmitRef={
+              confirmation.intent.kind === "confirmExecutionTrust" ||
+              confirmation.intent.kind === "revokeExecutionTrust"
+                ? actionAnchor
+                : undefined
+            }
             key={
               confirmation.intent.kind === "confirmExecutionTrust"
                 ? confirmation.intent.params.archiveSha256

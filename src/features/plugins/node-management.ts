@@ -11,6 +11,7 @@ import type {
   NodePackageSourceKey,
   NodePackageSummary,
   NodeSourceListParams,
+  VerifiedNodePackageSource,
   Query,
 } from "@serial-workbench/contracts";
 import { base64ToBytes } from "@/lib/base64";
@@ -24,6 +25,7 @@ export type Confirmation = {
   identity: string;
   versions?: string;
   source?: string;
+  signer?: VerifiedNodePackageSource;
   permissions?: NodePackagePermissions;
   intent: LocalNodeIntent;
 };
@@ -250,13 +252,26 @@ export async function loadPluginSources(
   }
 }
 
+export function approvedSource(
+  source: VerifiedNodePackageSource,
+  keys: readonly NodePackageSourceKey[],
+) {
+  return keys.some(
+    (key) =>
+      key.approved &&
+      key.source === source.source &&
+      key.keyId === source.keyId &&
+      key.publicKeySha256 === source.publicKeySha256,
+  );
+}
+
 export function sourceIdentity(key: NodePackageSourceKey) {
   return JSON.stringify([key.source, key.keyId, key.publicKeySha256]);
 }
 
 export function sourceLabel(
-  key: NodePackageSourceKey,
-  keys: NodePackageSourceKey[],
+  key: VerifiedNodePackageSource,
+  keys: readonly NodePackageSourceKey[],
 ) {
   return keys.some(
     (other) => other.source === key.source && other.keyId !== key.keyId,

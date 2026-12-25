@@ -229,6 +229,7 @@ export type WorkbenchFixture = {
   recoverMainRequests: Record<string, unknown>[];
   hostQueries: string[];
   pluginIntents: LocalNodeIntent[];
+  replaceSourcesExternally: (keys: NodePackageSourceKey[]) => void;
   revokePluginExternally: () => void;
   reinstallPluginExternally: () => void;
   marketReads: NodeMarketSearchParams[];
@@ -1369,7 +1370,7 @@ export async function seedWorkbenchFixture(
     }
     let pluginRevision = plugin?.initiallyInstalled ? 1 : 0;
     let sourceRevision = 1;
-    const pluginSources = plugin?.source ? [plugin.source] : [];
+    let pluginSources = plugin?.source ? [plugin.source] : [];
     let activePluginReads = 0;
     let marketOperation: Operation | undefined;
     let failedPluginOperation: Operation | undefined;
@@ -1567,6 +1568,9 @@ export async function seedWorkbenchFixture(
     }
     function notifyPluginChange() {
       pluginRevision++;
+      notifyCatalogChange();
+    }
+    function notifyCatalogChange() {
       const catalog = hostQueryResults["catalog.list"].value;
       catalog.catalogVersion = String(Number(catalog.catalogVersion) + 1);
       catalogChanged();
@@ -1958,6 +1962,11 @@ export async function seedWorkbenchFixture(
           throw new Error("Expected an uninstalled package");
         pluginSummary = summarizePlugin(plugin.installation);
         notifyPluginChange();
+      },
+      replaceSourcesExternally(keys) {
+        pluginSources = keys;
+        sourceRevision++;
+        notifyCatalogChange();
       },
       revokePluginExternally() {
         if (!pluginSummary?.enabled)

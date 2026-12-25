@@ -1,6 +1,9 @@
 import { readFileSync } from "node:fs";
 import { validateNodePackageManifest } from "../../packages/contracts/src/generated/validators.mjs";
-import type { NodePackageInstallation } from "@serial-workbench/contracts";
+import type {
+  NodePackageInstallation,
+  NodePackageSourceKey,
+} from "@serial-workbench/contracts";
 
 export function xyCaptureFixture() {
   const manifest: unknown = JSON.parse(
@@ -47,6 +50,18 @@ export function xyCaptureFixture() {
   };
   return {
     action,
-    plugin: { archive, installation, initiallyInstalled: true },
+    plugin: {
+      archive,
+      installation,
+      initiallyInstalled: true,
+      source: {
+        ...verifiedSource,
+        approved: true,
+        publicKey: [
+          1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+          21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32,
+        ] satisfies NodePackageSourceKey["publicKey"],
+      },
+    },
   };
 }

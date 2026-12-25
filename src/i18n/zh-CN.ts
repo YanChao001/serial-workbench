@@ -150,6 +150,8 @@ export const zhCN = {
   "plugins.entryAbsent": "无",
   "plugins.bundledSource": "随串口工作台提供",
   "plugins.verifiedSource": "签名已验证 · {source}",
+  "plugins.signerUnavailable":
+    "当前来源列表中没有匹配的可信签名密钥。请在「管理来源」中核对原密钥，或安装可信版本。",
   "plugins.sourceNoLongerTrusted": "未信任的来源 · {source}",
   "plugins.sources": "管理来源",
   "plugins.sourceHelp": "填入发布者提供的签名信息，下一步核对公钥指纹。",
@@ -320,10 +322,10 @@ export const zhCN = {
     "无法保存图表。请确认会话中有足够的样本，然后重试。",
   "plugins.openViewNumber": "打开视图 {number}",
   "plugins.confirmExecutionDescription":
-    "启用后，插件可以用你的账户权限访问电脑上的文件和网络，也可以启动其他程序。请确认你信任此插件。",
-  "plugins.revokeExecution": "取消插件信任",
+    "启用后，插件可用你的账户权限访问文件、网络并启动程序。确认信任不会自动启用插件或授予工作台权限。",
+  "plugins.revokeExecution": "撤销执行信任",
   "plugins.revokeExecutionDescription":
-    "插件会停止运行。再次使用前需要重新授权。",
+    "插件将停用，插件文件和数据会保留。再次启用前需重新确认执行信任。",
   "plugins.permissionDetails": "权限声明明细",
   "plugins.executionPurposes": "执行用途",
   "plugins.hostScopes": "Host API 对象 → 权限",

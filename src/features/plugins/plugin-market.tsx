@@ -30,6 +30,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { approvedSource } from "./node-management";
 import { compareMarketVersions } from "./market-version";
 import { PluginMaterials } from "./plugin-materials";
 import { useI18n } from "@/providers/i18n";
@@ -233,14 +234,7 @@ function MarketPackageDetails({
     (candidate) => candidate.version === version,
   );
   const approved =
-    release &&
-    sourceKeys?.some(
-      (source) =>
-        source.approved &&
-        source.source === release.source.source &&
-        source.keyId === release.source.keyId &&
-        source.publicKeySha256 === release.source.publicKeySha256,
-    );
+    release && sourceKeys && approvedSource(release.source, sourceKeys);
   const installedRelease =
     release && installed?.archiveSha256 === release.archiveSha256
       ? installed

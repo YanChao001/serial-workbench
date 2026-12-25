@@ -40,6 +40,8 @@ import { alignXyAction, statisticsPackage } from "./xy-analysis-model";
 import {
   queryNode,
   loadNodeInstallation,
+  approvedSource,
+  sourceLabel as publisherLabel,
   type Confirmation,
 } from "./node-management";
 
@@ -194,15 +196,9 @@ export function PackageDetails({
 
   const source = data?.installation.verifiedSource;
   const bundled = source?.source === "swb.product";
-  const verified =
-    source &&
-    sources.some(
-      (key) =>
-        key.approved &&
-        key.source === source.source &&
-        key.keyId === source.keyId &&
-        key.publicKeySha256 === source.publicKeySha256,
-    );
+  const verified = source && approvedSource(source, sources);
+  const signer = source && !bundled ? source : undefined;
+  const unavailable = !!signer && !verified;
   // 随包来源由 Host 用产品清单核验，不登记在用户批准的来源列表中。
   const viewSourceVerified = summary.sourceVerified && (bundled || verified);
   const sourceLabel = bundled
@@ -211,12 +207,21 @@ export function PackageDetails({
       ? t(
           verified ? "plugins.verifiedSource" : "plugins.sourceNoLongerTrusted",
           {
-            source: source.source,
+            source: unavailable
+              ? `${source.source} / ${source.keyId}`
+              : publisherLabel(source, sources),
           },
         )
       : t("plugins.unverified");
+  const reviewSource =
+    signer && verified
+      ? t("plugins.verifiedSource", {
+          source: `${signer.source} / ${signer.keyId}`,
+        })
+      : sourceLabel;
   const params = { id, archiveSha256 };
-  const canConfirmTrust = !blocked && !loading && !error && manifest;
+  const canConfirmTrust =
+    !blocked && !loading && !error && !unavailable && manifest;
   const primary = useRef<HTMLButtonElement>(null);
   const more = useRef<HTMLButtonElement>(null);
   const retry = useRef<HTMLButtonElement>(null);
@@ -265,6 +270,11 @@ export function PackageDetails({
           <span className="wrap-anywhere">{sourceLabel}</span>
         </p>
       ) : null}
+      {unavailable && (
+        <p className="text-sm wrap-anywhere text-muted-foreground">
+          {t("plugins.signerUnavailable")}
+        </p>
+      )}
       {data && !error && (
         <div
           role="status"
@@ -339,7 +349,8 @@ export function PackageDetails({
                   label: "plugins.confirmExecution",
                   description: "plugins.confirmExecutionDescription",
                   identity,
-                  source: sourceLabel,
+                  source: reviewSource,
+                  signer,
                   permissions: manifest.permissions,
                   intent: {
                     kind: "confirmExecutionTrust",
@@ -355,7 +366,9 @@ export function PackageDetails({
             <Button
               size="sm"
               ref={primary}
-              disabled={blocked || transitional || loading || !!error}
+              disabled={
+                blocked || transitional || loading || !!error || unavailable
+              }
               onClick={() => setEnabled(true)}
             >
               {t(enabled ? "plugins.retryActivation" : "plugins.enable")}
@@ -392,6 +405,8 @@ export function PackageDetails({
                       label: "plugins.revokeExecution",
                       description: "plugins.revokeExecutionDescription",
                       identity,
+                      source: data ? reviewSource : undefined,
+                      signer,
                       intent: {
                         kind: "revokeExecutionTrust",
                         expectedRevision: revision,
@@ -437,7 +452,11 @@ export function PackageDetails({
         enabled &&
         executionApproved &&
         phase === "active" && (
-          <Activity mode={blocked || loading || error ? "hidden" : "visible"}>
+          <Activity
+            mode={
+              blocked || loading || error || unavailable ? "hidden" : "visible"
+            }
+          >
             {!connection.browser || viewSourceVerified ? (
               <PluginViewLauncher
                 key={JSON.stringify([archiveSha256, runtime.generation])}
