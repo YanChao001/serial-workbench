@@ -3784,6 +3784,22 @@ export const zhCN = {
     "请输入 {bytes} 字节范围内的无符号十进制整数，不要添加前导零。",
   "workbench.frameTemplate.payloadRule":
     "请检查负载的 {format} 格式和长度（{path}）。",
+  "workbench.frameTemplate.noEnding": "帧模板未追加行尾",
+  "workbench.frameTemplate.loadDraft": "填入发送草稿",
+  "workbench.frameTemplate.destination": "{name} · HEX · {count} 字节",
+  "workbench.frameTemplate.draft.ready": "仅填入草稿，不追加行尾，不发送。",
+  "workbench.frameTemplate.draft.loaded":
+    "已填入，尚未发送。关闭面板后可检查草稿。",
+  "workbench.frameTemplate.draft.busy": "发送进行中，请等待当前操作结束。",
+  "workbench.frameTemplate.draft.occupied":
+    "已保留现有草稿。请先处理草稿再填入。",
+  "workbench.frameTemplate.draft.preprocess":
+    "请先关闭发送预处理，避免改变帧字节。",
+  "workbench.frameTemplate.draft.checksum":
+    "帧已包含校验，请先关闭发送区的附加校验。",
+  "workbench.frameTemplate.draft.restricted":
+    "当前目标无法接收草稿，可复制下方帧字节。",
+  "workbench.frameTemplate.draft.changed": "目标已变更，请重新预览或反解。",
   "workbench.frameTemplate.useFrame": "填入反解报文",
   "workbench.frameTemplate.versionRule":
     '模板版本（json.version）只支持字符串 "1"。请核对定义，原文已保留。',

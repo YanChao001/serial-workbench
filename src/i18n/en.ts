@@ -4149,6 +4149,24 @@ export const en = {
     "Enter an unsigned decimal integer that fits in {bytes} byte(s), without leading zeros.",
   "workbench.frameTemplate.payloadRule":
     "Check the {format} payload format and size ({path}).",
+  "workbench.frameTemplate.noEnding": "Frame loaded without a line ending",
+  "workbench.frameTemplate.loadDraft": "Load into send draft",
+  "workbench.frameTemplate.destination": "{name} · HEX · {count} B",
+  "workbench.frameTemplate.draft.ready":
+    "Loads the draft without adding a line ending or sending.",
+  "workbench.frameTemplate.draft.loaded":
+    "Loaded, not sent. Close this panel to review the draft.",
+  "workbench.frameTemplate.draft.busy": "Wait for the current send to finish.",
+  "workbench.frameTemplate.draft.occupied":
+    "Existing draft preserved. Clear it before loading another frame.",
+  "workbench.frameTemplate.draft.preprocess":
+    "Turn off send preprocessing to preserve the frame bytes.",
+  "workbench.frameTemplate.draft.checksum":
+    "The frame includes a checksum. Turn off the extra send checksum first.",
+  "workbench.frameTemplate.draft.restricted":
+    "This target cannot accept a draft. You can copy the bytes below.",
+  "workbench.frameTemplate.draft.changed":
+    "Target changed. Preview or decode again.",
   "workbench.frameTemplate.useFrame": "Use as decode input",
   "workbench.frameTemplate.invalidFrame":
     "Check the HEX input and frame size (up to 4,096 bytes including fixed fields).",
