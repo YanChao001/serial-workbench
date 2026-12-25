@@ -235,6 +235,10 @@ export type WorkbenchFixture = {
   marketCancels: string[];
   finishMarketPage?: () => void;
   finishMarketCancellation: () => void;
+  holdPluginInstall?: boolean;
+  finishPluginInstall?: () => void;
+  holdPluginFile?: boolean;
+  finishPluginFile?: (picked: boolean) => void;
   pluginInstallFailure: boolean;
   pluginEnableFailure: boolean | "terminal";
   limitPluginReads: boolean;
@@ -3127,7 +3131,16 @@ export async function seedWorkbenchFixture(
                 return batchSources.shift() ?? null;
               if (args.role === "source" && transferSource)
                 return transferSource;
-              if (args.role === "source" && plugin) return plugin.archive;
+              if (args.role === "source" && plugin) {
+                if (!fixture.holdPluginFile) return plugin.archive;
+                fixture.holdPluginFile = false;
+                return new Promise<SelectedFileResource | null>((resolve) => {
+                  fixture.finishPluginFile = (picked) => {
+                    delete fixture.finishPluginFile;
+                    resolve(picked ? plugin.archive : null);
+                  };
+                });
+              }
               if (args.role !== "media") break;
               const selected = fixture.mediaQueue.shift();
               if (!selected) return null;
@@ -3219,6 +3232,15 @@ export async function seedWorkbenchFixture(
               if (!plugin) break;
               const intent = args.intent as LocalNodeIntent;
               fixture.pluginIntents.push(intent);
+              if (intent.kind === "install" && fixture.holdPluginInstall) {
+                fixture.holdPluginInstall = false;
+                await new Promise<void>((resolve) => {
+                  fixture.finishPluginInstall = () => {
+                    delete fixture.finishPluginInstall;
+                    resolve();
+                  };
+                });
+              }
               if (intent.kind === "install" && fixture.pluginInstallFailure)
                 throw {
                   code: "INVALID_ARGUMENT",

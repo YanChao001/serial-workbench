@@ -248,3 +248,18 @@ export async function loadPluginSources(
     input = { offset: nextOffset, expectedRevision: revision };
   }
 }
+
+export function sourceIdentity(key: NodePackageSourceKey) {
+  return JSON.stringify([key.source, key.keyId, key.publicKeySha256]);
+}
+
+export function sourceLabel(
+  key: NodePackageSourceKey,
+  keys: NodePackageSourceKey[],
+) {
+  return keys.some(
+    (other) => other.source === key.source && other.keyId !== key.keyId,
+  )
+    ? `${key.source} · ${key.keyId}`
+    : key.source;
+}

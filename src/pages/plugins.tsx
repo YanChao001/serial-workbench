@@ -1,10 +1,4 @@
-import {
-  FolderOpenIcon,
-  PlusIcon,
-  RotateCwIcon,
-  SearchIcon,
-  ShieldCheckIcon,
-} from "lucide-react";
+import { RotateCwIcon, SearchIcon, ShieldCheckIcon } from "lucide-react";
 import {
   guardActionEnter,
   guardControlActivation,
@@ -34,29 +28,21 @@ import {
 } from "@/features/plugins/analysis-drafts";
 import { statisticsPackage } from "@/features/plugins/analysis-report";
 import { modbusSlavePackage } from "@/features/workbench/session-templates";
-import type { NodePackageSourceKey } from "@serial-workbench/contracts";
+import {
+  LocalPluginInstaller,
+  type InstallReview,
+} from "@/features/plugins/local-plugin-installer";
 import { NativePage, SurfaceState } from "@/components/native-page";
 import { ToolbarActionSlot } from "@/components/toolbar-status";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Dialog,
-  DialogCancel,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useNativeResource } from "@/hooks/use-native-resource";
 import {
   useHost,
@@ -93,6 +79,8 @@ import { PackageDetails } from "@/features/plugins/package-details";
 import { UnsavedWorkScope, useRequestLeave } from "@/providers/unsaved-work";
 import { SourceForm } from "@/features/plugins/source-form";
 import {
+  sourceIdentity,
+  sourceLabel,
   loadInstalledPlugins,
   loadPluginSources,
   type Confirmation,
@@ -154,18 +142,6 @@ function ReturnToTemplate() {
   );
 }
 
-function sourceIdentity(key: NodePackageSourceKey) {
-  return JSON.stringify([key.source, key.keyId, key.publicKeySha256]);
-}
-
-function sourceLabel(key: NodePackageSourceKey, keys: NodePackageSourceKey[]) {
-  return keys.some(
-    (other) => other.source === key.source && other.keyId !== key.keyId,
-  )
-    ? `${key.source} · ${key.keyId}`
-    : key.source;
-}
-
 type MarketInstallation = { target: NodeMarketInstallParams } & (
   | { phase: "submitting" | "cancelled" }
   | { phase: "running"; operation: Operation; cancelError?: unknown }
@@ -201,7 +177,6 @@ const PluginManager = memo(function PluginManager({
     useState<MarketInstallation>();
   const sourceButton = useRef<HTMLButtonElement>(null);
   const marketStatus = useRef<HTMLParagraphElement>(null);
-  const [installOpen, setInstallOpen] = useState(false);
   const [installing, setInstalling] = useState(false);
   const [tab, setTab] = useState<"installed" | "market">("installed");
   const showMarket = !connection.browser && !connection.lanRoute;
@@ -242,9 +217,7 @@ const PluginManager = memo(function PluginManager({
     active?.entry !== location.key && fromTemplate ? null : active?.selection;
   const selectPlugin = (selection: NodePackageIdentityParams | null) =>
     setActive({ entry: location.key, selection });
-  const [sourceChoice, setSourceChoice] = useState("local");
   const [sourceFormEpoch, setSourceFormEpoch] = useState(0);
-  const sourceSelectId = useId();
   useEffect(() => {
     const owner = new AbortController();
     lifetime.current = owner;
@@ -314,11 +287,6 @@ const PluginManager = memo(function PluginManager({
       );
   const activeItem = activePlugin?.item;
   const pluginInfoId = useId();
-  const approved = sources?.keys.filter(({ approved }) => approved) ?? [];
-  const selectedSource = approved.find(
-    (key) => sourceIdentity(key) === sourceChoice,
-  );
-  const sourceUnavailable = sourceChoice !== "local" && !selectedSource;
   const blocked = busy || loading || Boolean(error);
   const { inputRef: search, setOpenId } = market;
   const intent = confirmation?.intent;
@@ -402,21 +370,14 @@ const PluginManager = memo(function PluginManager({
     </p>
   ) : null;
 
-  async function run(
-    prepare: (signal: AbortSignal) => Promise<LocalNodeIntent | null>,
-    purpose: "manage" | "localInstall" | "marketInstall" = "manage",
-  ) {
+  async function run(intent: LocalNodeIntent, installer?: InstallReview) {
     const signal = lifetime.current?.signal;
     if (!signal || signal.aborted || running.current || blocked) return;
     running.current = true;
     setBusy(true);
-    let submitted: LocalNodeIntent["kind"] | undefined;
+    if (intent.kind === "install") setInstalling(true);
     let expectedFailureKey: string | undefined;
     try {
-      const intent = await prepare(signal);
-      signal.throwIfAborted();
-      if (!intent) return;
-      submitted = intent.kind;
       if (intent.kind === "marketInstall")
         setMarketInstallation({ phase: "submitting", target: intent.params });
       const initial = await hostApplyNodeIntent(connection.generation, intent);
@@ -432,6 +393,7 @@ const PluginManager = memo(function PluginManager({
       }
       expectedFailureKey = operationFailureKey(initial);
       const completed = await waitForOperation(initial, signal);
+      signal.throwIfAborted();
       const expected =
         intent.kind === "install" || intent.kind === "marketInstall"
           ? "node_package_installed"
@@ -463,8 +425,12 @@ const PluginManager = memo(function PluginManager({
             name,
           });
         }
-        if (intent.kind !== "marketInstall") {
-          selectPlugin(plugin);
+        if (intent.kind === "install") {
+          if (!installer?.signal.aborted) {
+            installer?.close();
+            setTab("installed");
+            selectPlugin(plugin);
+          }
           notifyMessage("success", t("plugins.installedMessage", { name }));
         }
       }
@@ -483,7 +449,7 @@ const PluginManager = memo(function PluginManager({
     } catch (reason) {
       if (signal.aborted) return;
       if (
-        purpose === "marketInstall" &&
+        intent.kind === "marketInstall" &&
         reason instanceof HostRequestError &&
         reason.code === "CANCELLED"
       ) {
@@ -493,18 +459,25 @@ const PluginManager = memo(function PluginManager({
         );
         return;
       }
-      if (purpose === "marketInstall") setMarketInstallation(undefined);
+      if (intent.kind === "marketInstall") setMarketInstallation(undefined);
       const message = pluginErrorText(
         reason,
-        purpose === "marketInstall"
+        intent.kind === "marketInstall"
           ? "plugins.market.installError"
-          : purpose === "localInstall"
+          : intent.kind === "install"
             ? "plugins.installError"
             : "plugins.actionError",
         t,
-        submitted,
+        intent.kind,
       );
       const eventKey = operationFailureEventKey(reason);
+      if (installer && !installer.signal.aborted) {
+        installer.fail({
+          message,
+          eventKey: eventKey === expectedFailureKey ? eventKey : undefined,
+        });
+        return;
+      }
       if (eventKey && eventKey === expectedFailureKey) {
         notifyWorkbenchFailure(
           eventKey,
@@ -520,13 +493,13 @@ const PluginManager = memo(function PluginManager({
         notifyMessage("error", message);
       }
     } finally {
-      if (!signal.aborted && submitted) await reload();
+      if (!signal.aborted) await reload();
       // Activity retains the page state when hiding it aborts the list refresh.
       // No other run can acquire the lock before this one releases it.
       running.current = false;
       setBusy(false);
       setInstalling(false);
-      if (signal.aborted && purpose === "marketInstall") {
+      if (signal.aborted && intent.kind === "marketInstall") {
         setMarketInstallation((current) =>
           current?.phase === "installed" || current?.phase === "cancelled"
             ? current
@@ -536,39 +509,13 @@ const PluginManager = memo(function PluginManager({
     }
   }
 
-  function install() {
-    if (!installed || sourceUnavailable) return;
-    const { revision } = installed;
-    void run(async (signal) => {
-      const archive = await pickFile("source", signal);
-      signal.throwIfAborted();
-      if (!archive) return null;
-      setInstallOpen(false);
-      setInstalling(true);
-      return {
-        kind: "install",
-        expectedRevision: revision,
-        params: {
-          archiveRef: archive.reference,
-          source: selectedSource
-            ? {
-                kind: "trusted",
-                source: selectedSource.source,
-                keyId: selectedSource.keyId,
-              }
-            : { kind: "local" },
-        },
-      };
-    }, "localInstall");
-  }
-
   function installFromMarket(params: NodeMarketInstallParams) {
     if (!installed) return;
-    const expectedRevision = installed.revision;
-    void run(
-      async () => ({ kind: "marketInstall", expectedRevision, params }),
-      "marketInstall",
-    );
+    void run({
+      kind: "marketInstall",
+      expectedRevision: installed.revision,
+      params,
+    });
   }
 
   async function cancelMarketInstallation() {
@@ -801,68 +748,15 @@ const PluginManager = memo(function PluginManager({
               </Button>
             ) : null}
             {!connection.browser && installed && sources ? (
-              <Dialog open={installOpen} onOpenChange={setInstallOpen}>
-                <DialogTrigger asChild>
-                  <Button disabled={blocked}>
-                    <PlusIcon aria-hidden="true" />
-                    {t("plugins.install")}
-                  </Button>
-                </DialogTrigger>
-                <DialogContent className="sm:max-w-md">
-                  <DialogHeader>
-                    <DialogTitle>{t("plugins.install")}</DialogTitle>
-                    <DialogDescription>
-                      {t("plugins.installDescription")}
-                    </DialogDescription>
-                  </DialogHeader>
-                  {approved.length || sourceUnavailable ? (
-                    <div className="grid gap-2">
-                      <Label htmlFor={sourceSelectId}>
-                        {t("plugins.installSource")}
-                      </Label>
-                      <Select
-                        value={sourceUnavailable ? "" : sourceChoice}
-                        onValueChange={setSourceChoice}
-                        disabled={blocked}
-                      >
-                        <SelectTrigger id={sourceSelectId} className="w-full">
-                          <SelectValue
-                            placeholder={t("plugins.installSource")}
-                          />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="local">
-                            {t("plugins.localFile")}
-                          </SelectItem>
-                          {approved.map((key) => (
-                            <SelectItem
-                              key={sourceIdentity(key)}
-                              value={sourceIdentity(key)}
-                            >
-                              {sourceLabel(key, approved)}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      {sourceUnavailable ? (
-                        <p role="alert" className="text-sm text-destructive">
-                          {t("plugins.sourceUnavailable")}
-                        </p>
-                      ) : null}
-                    </div>
-                  ) : null}
-                  <DialogFooter>
-                    <DialogCancel>{t("common.cancel")}</DialogCancel>
-                    <Button
-                      disabled={blocked || sourceUnavailable}
-                      onClick={install}
-                    >
-                      <FolderOpenIcon aria-hidden="true" />
-                      {t("plugins.chooseFile")}
-                    </Button>
-                  </DialogFooter>
-                </DialogContent>
-              </Dialog>
+              <LocalPluginInstaller
+                sources={sources.keys}
+                revision={installed.revision}
+                blocked={blocked}
+                installing={installing}
+                recovery={listRecovery}
+                pickFile={pickFile}
+                submit={run}
+              />
             ) : null}
           </div>
         </div>
@@ -1004,7 +898,7 @@ const PluginManager = memo(function PluginManager({
                   sources={sources.keys}
                   blocked={blocked}
                   confirm={setConfirmation}
-                  run={(intent) => void run(async () => intent)}
+                  run={(intent) => void run(intent)}
                 />
               </div>
             </DialogContent>
@@ -1117,7 +1011,7 @@ const PluginManager = memo(function PluginManager({
             onConfirm={() => {
               const intent = confirmation.intent;
               setConfirmation(null);
-              void run(async () => intent);
+              void run(intent);
             }}
           />
         ) : null}
