@@ -299,6 +299,8 @@ export type WorkbenchFixture = {
     accepted: string;
     unknown: string;
   };
+  textExportGate?: Promise<void>;
+  releaseTextExport?: () => void;
   savedTextExports: { name: string; content: string }[];
   sampleProjectExports: ("peer" | "arduinoSketch")[];
   holdNextSampleProjectExport: boolean;
@@ -2784,6 +2786,7 @@ export async function seedWorkbenchFixture(
                 typeof args.content !== "string"
               )
                 throw new Error("Invalid text export arguments");
+              if (fixture.textExportGate) await fixture.textExportGate;
               fixture.savedTextExports.push({
                 name: args.name,
                 content: args.content,
@@ -6136,6 +6139,7 @@ export async function seedWorkbenchFixture(
                 };
               }
               if (
+                query.actionId === "workspace.export" ||
                 query.actionId === "workspace.read" ||
                 query.actionId === "workspace.startupPlan"
               ) {
@@ -6146,6 +6150,15 @@ export async function seedWorkbenchFixture(
                     message: "Unknown explicit workspace fixture",
                     retryable: false,
                   };
+                if (query.actionId === "workspace.export") {
+                  return {
+                    ok: true,
+                    result: {
+                      kind: "document_json",
+                      value: { json: JSON.stringify(document.document.value) },
+                    },
+                  };
+                }
                 if (query.actionId === "workspace.startupPlan") {
                   if (
                     query.params.workspaceRevision !==
