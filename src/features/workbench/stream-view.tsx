@@ -908,6 +908,13 @@ export function StreamView({
     searchRows?.key === searchKey && searchRows.source === displayed
       ? searchRows
       : undefined;
+  const activeMatch =
+    rawSearchOpen &&
+    currentSearch &&
+    !currentSearch.error &&
+    matchVisibility !== "hide"
+      ? match
+      : null;
   const invalidQuery = currentSearch?.error === "syntax";
   const searchMessage = currentSearch?.error
     ? {
@@ -1454,7 +1461,8 @@ export function StreamView({
         cached.index =
           (cached.index + direction + cached.matches.length) %
           cached.matches.length;
-        setMatch(cached.matches[cached.index]!);
+        // 重新定位唯一命中时，用户可能已手动翻页或折叠这条记录。
+        setMatch({ ...cached.matches[cached.index]! });
         setSearchIndex(cached.index);
         return;
       }
@@ -1775,13 +1783,13 @@ export function StreamView({
   }, [locatedItem, locationTarget, searchOpen, showAnsi, showMapped]);
 
   useLayoutEffect(() => {
-    if (!match) return;
+    if (!activeMatch) return;
     let frame: number;
     const scrollToMatch = () => {
-      revealUnmounted(match.itemIndex);
+      revealUnmounted(activeMatch.itemIndex);
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        mountedRowForItem(match.itemIndex)?.scrollIntoView({
+        mountedRowForItem(activeMatch.itemIndex)?.scrollIntoView({
           block: "nearest",
         });
       });
@@ -1803,7 +1811,7 @@ export function StreamView({
       observer.disconnect();
       cancelAnimationFrame(frame);
     };
-  }, [match]);
+  }, [activeMatch]);
   const highlightTexts = useMemo(
     () =>
       highlightEnabled
@@ -1969,6 +1977,17 @@ export function StreamView({
     const renderRow = (row: (typeof rows)[number], index: number) => {
       const key = rowKey(row);
       const time = times?.[row.displayIndex];
+      const hit =
+        activeMatch && row.itemIndexes.includes(activeMatch.itemIndex);
+      const span = activeMatch?.span;
+      const inMatch =
+        hit ||
+        (span &&
+          row.kind === span.direction &&
+          row.itemIndexes.some(
+            (item) =>
+              item > activeMatch.itemIndex && item <= span.lastItemIndex,
+          ));
       const unwrapped = mode !== "hex" && row.kind === "rx" && !wrapReceiveText;
       return (
         <div
@@ -1978,6 +1997,7 @@ export function StreamView({
           tabIndex={-1}
           data-offset={row.offset}
           data-stream-context-item={row.itemIndex}
+          data-search-target={inMatch || undefined}
           data-location-target={
             (locatedItem !== undefined &&
               row.itemIndexes.includes(locatedItem)) ||
@@ -2073,12 +2093,14 @@ export function StreamView({
             ) : row.longRecord ? (
               <LongStreamRecordView
                 key={row.longRecord.key}
-                revealRequest={locateRequest}
+                revealRequest={hit ? activeMatch : locateRequest}
                 initialOffset={
-                  locatedItem !== undefined &&
-                  row.itemIndexes.includes(locatedItem)
-                    ? locatedOffset
-                    : undefined
+                  hit
+                    ? BigInt(activeMatch.offset)
+                    : locatedItem !== undefined &&
+                        row.itemIndexes.includes(locatedItem)
+                      ? locatedOffset
+                      : undefined
                 }
                 record={row.longRecord}
                 remembered={longRecordReading}
@@ -2154,6 +2176,7 @@ export function StreamView({
     visibleRows,
     rowWindow.windows,
     rowKey,
+    activeMatch,
     locateRequest,
     longRecordReading,
     showRecordNumbers,
@@ -2912,10 +2935,18 @@ export function StreamView({
                 searchMessage
               ) : currentSearch.partial ? (
                 labels.searchPartial
-              ) : match ? (
+              ) : match && matchVisibility === "hide" ? (
+                labels.searchHiddenCount.replace("{count}", String(searchCount))
+              ) : activeMatch ? (
                 <>
-                  {searchIndex + 1}/{searchCount}
-                  <span className="sr-only">{`${labels.offset} ${match.offset}`}</span>
+                  {searchIndex + 1}/{searchCount}{" "}
+                  {activeMatch.span?.direction.toUpperCase()}{" "}
+                  <span title={labels.offset}>
+                    <span className="sr-only">
+                      {labels.offset} {activeMatch.offset}
+                    </span>
+                    <span aria-hidden="true">@{activeMatch.offset}</span>
+                  </span>
                 </>
               ) : (
                 labels.noMatches

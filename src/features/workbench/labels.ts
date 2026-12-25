@@ -177,6 +177,7 @@ export type WorkbenchLabels = {
   | "searchShowAll"
   | "searchOnlyMatches"
   | "searchHideMatches"
+  | "searchHiddenCount"
   | "searchPartial"
   | "searchMode"
   | "find"

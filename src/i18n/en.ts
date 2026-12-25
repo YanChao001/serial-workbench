@@ -856,6 +856,7 @@ export const en = {
   "workbench.searchShowAll": "Show all records",
   "workbench.searchOnlyMatches": "Matching records only",
   "workbench.searchHideMatches": "Hide matching records",
+  "workbench.searchHiddenCount": "Hidden matches · {count}",
   "workbench.searchPartial":
     "Results are incomplete. Match filtering is unavailable.",
   "workbench.searchMode": "Search mode",

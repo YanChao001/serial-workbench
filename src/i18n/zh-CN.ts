@@ -782,6 +782,7 @@ export const zhCN = {
   "workbench.searchShowAll": "显示全部记录",
   "workbench.searchOnlyMatches": "仅显示匹配",
   "workbench.searchHideMatches": "隐藏匹配",
+  "workbench.searchHiddenCount": "已隐藏 {count} 处匹配",
   "workbench.searchPartial": "结果不完整，暂无法按匹配过滤。",
   "workbench.searchMode": "查找模式",
   "workbench.find": "查找下一个",

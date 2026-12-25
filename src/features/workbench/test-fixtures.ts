@@ -195,6 +195,7 @@ export const labels: WorkbenchLabels = {
   searchShowAll: "Show all records",
   searchOnlyMatches: "Matching records only",
   searchHideMatches: "Hide matching records",
+  searchHiddenCount: "Hidden matches · {count}",
   searchPartial: "Results are incomplete. Match filtering is unavailable.",
   find: "Find",
   noMatches: "No matches",
