@@ -23,6 +23,8 @@ export const enShell = {
   "commands.shortcutResult": "One match. {name}, {key}",
   "commands.shortcutResults": "{count} matching shortcuts",
   "commands.shortcutEmpty": "No matching shortcuts",
+  "commands.shortcutInactive":
+    "Previous binding disabled. Reserved for {name}.",
   "commands.shortcutConflict": "Shortcut is shared by multiple actions",
   "commands.shortcutSend": "Send draft",
   "commands.shortcutMenu": "Context menu",
@@ -32,13 +34,13 @@ export const enShell = {
   "commands.shortcutCommentScope":
     "Current line or selection in the send editor",
   "commands.shortcutEditing": "Text editing",
-  "commands.shortcutSendContext": "Send editor in Text or HEX mode",
+  "commands.shortcutSendContext": "Send editor in Text, Line or HEX mode",
   "commands.shortcutUnassigned": "Unassigned",
   "commands.shortcutRemove": "Remove shortcut",
   "commands.shortcutEdit": "Change",
   "commands.shortcutChange": "Change shortcut for {name}",
   "commands.shortcutUnsupported":
-    "Unsupported shortcut. Use F1–F12, or Ctrl (⌘ on Mac) or Alt with a letter, digit, comma, period or slash. You can also hold Shift.",
+    "Unsupported shortcut. Use F1–F12, or Ctrl (⌘ on Mac) or Alt with Enter, a letter, digit, comma, period or slash. You can also hold Shift.",
   "commands.shortcutPress": "Press a shortcut",
   "commands.shortcutTaken": "Already used by {name}",
   "commands.shortcutDefault": "Use default",

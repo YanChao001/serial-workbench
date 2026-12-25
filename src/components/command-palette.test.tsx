@@ -196,7 +196,9 @@ it("finds editor keys and marks collisions between available registered commands
   expect(screen.queryByText("Unavailable action")).not.toBeInTheDocument();
   fireEvent.change(search, { target: { value: "enter hex" } });
   expect(screen.getByText("Send draft")).toBeVisible();
-  expect(screen.getByText("Send editor in Text or HEX mode")).toBeVisible();
+  expect(
+    screen.getByText("Send editor in Text, Line or HEX mode"),
+  ).toBeVisible();
   expect(screen.queryByText("Registered action")).not.toBeInTheDocument();
   expect(execute).not.toHaveBeenCalled();
 });

@@ -50,6 +50,106 @@ async function openShortcuts(
   return { t, help, search, change, capture, save, cancel, remove, close };
 }
 
+for (const language of ["en", "zh"] as const) {
+  test(`fixed shortcuts remain usable and old collisions can be repaired (${language})`, async ({
+    page,
+  }, info) => {
+    const t = language === "en" ? en : zhCN;
+    const overrides = {
+      "open-window": { ...chord, key: "Enter", shift: false },
+      "recover-main-window": { ...chord, key: "F10", primary: false },
+      "command-palette": { ...chord, key: "F1", primary: false, shift: false },
+    };
+    await seedWorkbenchFixture(page, {
+      language,
+      theme: language === "en" ? "light" : "dark",
+      shortcutOverrides: overrides,
+    });
+    await page.setViewportSize({
+      width: language === "en" ? 700 : 396,
+      height: 580,
+    });
+    await page.goto("./#/");
+    const draft = page.getByRole("textbox", {
+      name: t["workbench.draft"],
+      exact: true,
+    });
+    await draft.fill("KEEP");
+    const writes = () =>
+      page.evaluate(() =>
+        window.workbenchFixture.clientStateWrites.map(
+          (item) => item.preferences.shortcutOverrides,
+        ),
+      );
+    const before = await writes();
+    await draft.press("F1");
+    const help = page.getByRole("dialog", { name: t["commands.shortcuts"] });
+    const search = help.getByRole("searchbox");
+    await expect(search).toBeFocused();
+    const change = (label: string) =>
+      page.getByRole("button", {
+        name: t["commands.shortcutChange"].replace("{name}", label),
+        exact: true,
+      });
+    for (const [label, owner, key] of [
+      [t["commands.openWindow"], t["commands.shortcutSend"], "Ctrl+Enter"],
+      [
+        t["commands.recoverMainWindow"],
+        t["commands.shortcutMenu"],
+        "Shift+F10",
+      ],
+      [t["commands.open"], t["commands.shortcuts"], "F1"],
+    ] as const) {
+      await search.fill(label);
+      await expect(change(label)).toHaveAccessibleDescription(
+        new RegExp(owner),
+      );
+      await expect(
+        help
+          .getByRole("listitem")
+          .filter({ has: change(label) })
+          .locator("kbd"),
+      ).toHaveText(key);
+    }
+    await search.fill("");
+    await page.screenshot({ path: info.outputPath("shortcut-recovery.png") });
+    expect(await writes()).toEqual(before);
+    await search.fill(t["commands.openWindow"]);
+    await change(t["commands.openWindow"]).click();
+    await help
+      .getByRole("button", { name: t["commands.shortcutRemove"] })
+      .click();
+    await expect(change(t["commands.openWindow"])).toHaveAccessibleDescription(
+      t["commands.shortcutUnassigned"],
+    );
+    await search.fill(t["commands.open"]);
+    await change(t["commands.open"]).click();
+    await help
+      .getByRole("button", { name: t["commands.shortcutDefault"] })
+      .click();
+    await help
+      .getByRole("button", { name: t["common.save"], exact: true })
+      .click();
+    await expect
+      .poll(async () => (await writes()).at(-1))
+      .toEqual({ "recover-main-window": overrides["recover-main-window"] });
+    await page.keyboard.press("Escape");
+    await expect(draft).toBeFocused();
+    await draft.press("Control+k");
+    await expect(
+      page.getByRole("dialog", { name: t["commands.open"] }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(draft).toHaveValue("KEEP");
+    expect(
+      await page.evaluate(() => [
+        window.workbenchFixture.otherWindowRequests,
+        window.workbenchFixture.sentBytes,
+      ]),
+    ).toEqual([[], []]);
+  });
+}
+
 for (const action of ["save", "cancel", "remove"] as const) {
   test(`held Enter on ${action} does not reopen the shortcut editor`, async ({
     page,

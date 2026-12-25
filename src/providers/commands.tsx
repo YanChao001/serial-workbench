@@ -42,6 +42,8 @@ import {
   type AppCommand,
 } from "@/commands/types";
 import {
+  fixedShortcutOwner,
+  SHORTCUT_HELP_KEY,
   isEditingShortcut,
   sameShortcut,
   type Shortcut,
@@ -241,7 +243,7 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
         labelKey: "commands.shortcuts",
         group: "help",
         icon: KeyboardIcon,
-        shortcuts: [{ key: "F1", allowInEditable: true }],
+        shortcuts: [SHORTCUT_HELP_KEY],
         run: () =>
           setOverlay((mode) => (mode === "shortcuts" ? null : "shortcuts")),
       },
@@ -315,7 +317,7 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
     const result = new Map(builtins.map((command) => [command.id, command]));
     for (const registration of registrations.values())
       for (const command of registration) result.set(command.id, command);
-    return [...result.values()].map((command) => {
+    return [...result.values()].map<AppCommand>((command) => {
       const defaultShortcut = command.shortcuts?.[0];
       if (!command.rebindable) return command;
       const binding = settings.shortcutOverrides?.[command.id];
@@ -324,6 +326,14 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
         ...(defaultShortcut ?? { allowInEditable: true }),
         ...binding,
       };
+      const owner = fixedShortcutOwner(shortcut);
+      if (owner)
+        return {
+          ...command,
+          defaultShortcut,
+          shortcuts: undefined,
+          inactiveShortcut: { binding: shortcut, owner },
+        };
       if (shortcut.allowInEditable && isEditingShortcut(shortcut)) {
         // Legacy overrides must leave text editing intact without forwarding
         // formerly reserved keystrokes to a connected ANSI device.
@@ -338,6 +348,7 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
     (id: string, binding?: ShortcutBinding) => {
       const selected = commands.find((command) => command.id === id);
       if (!selected?.rebindable || !shortcutAvailable(selected)) return;
+      if (binding && fixedShortcutOwner(binding)) return;
       const shortcutOverrides: Record<string, ShortcutBinding> = {
         ...settings.shortcutOverrides,
       };

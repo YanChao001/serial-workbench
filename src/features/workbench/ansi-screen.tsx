@@ -414,9 +414,11 @@ export default function AnsiScreen({
       const reserved = commands?.commands.some(
         (command) =>
           shortcutAvailable(command) &&
-          command.shortcuts?.some((shortcut) =>
-            shortcutClaimsKey(event, shortcut),
-          ),
+          (command.inactiveShortcut
+            ? shortcutClaimsKey(event, command.inactiveShortcut.binding)
+            : command.shortcuts?.some((shortcut) =>
+                shortcutClaimsKey(event, shortcut),
+              )),
       );
       // 按住按钮上的 Enter 切回终端时，重复事件不能替用户执行命令。
       if (event.repeat && (reserved || !heldKeys.current.has(key))) {

@@ -25,6 +25,8 @@ export type AppCommand = {
   rebindable?: boolean;
   viewShortcut?: boolean;
   defaultShortcut?: Shortcut;
+  /** 保留供速查修复的旧键位，不参与命令分派或菜单提示。 */
+  inactiveShortcut?: { binding: Shortcut; owner: DictKey };
   unavailableReason?: string;
   available?: () => boolean;
   run: () => void | Promise<unknown>;

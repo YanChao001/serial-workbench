@@ -32,7 +32,10 @@ function KeyMappings() {
   const context = useContext(CommandsContext);
   const reserved = context?.commands.filter(shortcutAvailable).flatMap(
     (command) =>
-      command.shortcuts
+      (command.inactiveShortcut
+        ? [command.inactiveShortcut.binding]
+        : command.shortcuts
+      )
         ?.filter((key) => key.allowInEditable || key.allowInTerminal)
         .map((key) => (
           <li
@@ -40,7 +43,13 @@ function KeyMappings() {
             className="flex justify-between gap-3"
           >
             <kbd>{formatShortcut(key)}</kbd>
-            <span>{command.label ?? t(command.labelKey)}</span>
+            <span>
+              {command.inactiveShortcut
+                ? t("commands.shortcutInactive", {
+                    name: t(command.inactiveShortcut.owner),
+                  })
+                : (command.label ?? t(command.labelKey))}
+            </span>
           </li>
         )) ?? [],
   );
