@@ -1055,115 +1055,122 @@ export function SendPanel({
             </PopoverContent>
           </Popover>
         )}
-        <SendChecksumSettings
-          key={checksumOwner}
-          value={checksum}
-          disabled={draftReadOnly}
-          preview={visiblePreview}
-          onOpenChange={setChecksumOpen}
-          checksumHex={preview.checksumHex}
-          sourceLength={visibleChecksumLength}
-          labels={labels}
-          onChange={(value: SendChecksum) =>
-            setChecksumState({ owner: checksumOwner, value })
-          }
-        />
-        <SendPreprocessSettings
-          key={`preprocess:${preprocessOwner}`}
-          preprocess={preprocess}
-          labels={labels.preprocess}
-          final={finalPreprocessed}
-          previewIssue={preprocessIssue}
-          disabled={preprocessDisabled}
-        />
-        <span className="workbench-toolbar-spacer" />
-        {draftActions}
-        {onSaveDrafts && (
-          <WorkbenchIconButton
-            label={labels.saveDrafts}
-            onKeyDown={guardActionEnter}
-            tooltip={draftSaveIssue}
-            aria-describedby={draftSaveIssue ? `${id}-draft-save` : undefined}
-            disabled={draftReadOnly || !draftsDirty || !!draftSaveIssue}
-            onClick={() => {
-              draftInput.current?.focus({ preventScroll: true });
-              onSaveDrafts();
-            }}
-          >
-            <Save aria-hidden="true" />
-          </WorkbenchIconButton>
-        )}
-        <Popover open={receiptOpen} onOpenChange={setReceiptOpen}>
-          <PopoverTrigger asChild>
-            <WorkbenchIconButton label={labels.receipt} disabled={!receipt}>
-              <ReceiptText aria-hidden="true" />
-            </WorkbenchIconButton>
-          </PopoverTrigger>
-          {receipt && (
-            <PopoverContent
-              aria-label={labels.receipt}
-              className="workbench-detail-popover workbench-send-receipt"
-              onCloseAutoFocus={(event) => {
-                // 退场期间用户已回到草稿或发送按钮，避免抢走焦点并打断按住发送。
-                if (composer.current?.contains(document.activeElement))
-                  event.preventDefault();
+        <div className="workbench-compose-group">
+          <SendChecksumSettings
+            key={checksumOwner}
+            value={checksum}
+            disabled={draftReadOnly}
+            preview={visiblePreview}
+            onOpenChange={setChecksumOpen}
+            checksumHex={preview.checksumHex}
+            sourceLength={visibleChecksumLength}
+            labels={labels}
+            onChange={(value: SendChecksum) =>
+              setChecksumState({ owner: checksumOwner, value })
+            }
+          />
+          <SendPreprocessSettings
+            key={`preprocess:${preprocessOwner}`}
+            preprocess={preprocess}
+            labels={labels.preprocess}
+            final={finalPreprocessed}
+            previewIssue={preprocessIssue}
+            disabled={preprocessDisabled}
+          />
+        </div>
+        <div className="workbench-compose-actions">
+          {draftActions}
+          {onSaveDrafts && (
+            <WorkbenchIconButton
+              label={labels.saveDrafts}
+              onKeyDown={guardActionEnter}
+              tooltip={draftSaveIssue}
+              aria-describedby={draftSaveIssue ? `${id}-draft-save` : undefined}
+              disabled={draftReadOnly || !draftsDirty || !!draftSaveIssue}
+              onClick={() => {
+                draftInput.current?.focus({ preventScroll: true });
+                onSaveDrafts();
               }}
-              side="top"
-              align="end"
             >
-              <div role="status" aria-label={labels.receipt}>
-                <p>{receiptStatus}</p>
-                {controlUnknown && <p role="alert">{receiptFault}</p>}
-                {(receipt.state === "cancelled" || controlUnknown) &&
-                  txReceipt && (
-                    <p>{workbenchStatus(txReceipt.outcome, labels)}</p>
-                  )}
-                <p className="font-mono">{receiptId}</p>
-                {txReceipt && (
-                  <TxReceiptFacts receipt={txReceipt} labels={labels} />
-                )}
-              </div>
-            </PopoverContent>
+              <Save aria-hidden="true" />
+            </WorkbenchIconButton>
           )}
-        </Popover>
-        {onOpenTransfer && (
-          <WorkbenchIconButton
-            label={transferLabel ?? labels.sendFile}
-            onClick={onOpenTransfer}
-            disabled={draftReadOnly || !sessionOpen || readOnly || fileBusy}
-          >
-            <Settings2 aria-hidden="true" />
-          </WorkbenchIconButton>
-        )}
-        <WorkbenchIconButton
-          label={labels.sendFile}
-          onClick={onSendFile}
-          disabled={sessionBlocked || !onSendFile || fileBusy}
-          aria-describedby={sessionBlocked ? `${id}-send-reason` : undefined}
-          tooltip={
-            sessionBlocked
-              ? disabledReason
-              : !onSendFile
-                ? labels.fileUnavailable
-                : labels.sendFile
-          }
-        >
-          <FileUp aria-hidden="true" />
-        </WorkbenchIconButton>
-        <WorkbenchIconButton
-          label={labels.clearDraft}
-          onKeyDown={guardActionEnter}
-          disabled={draftReadOnly || emptyDraft}
-          onClick={() => {
-            setConversionError(undefined);
-            setEscapeError(undefined);
-            if (onClearDraft) onClearDraft();
-            else onDraftChange("");
-            draftInput.current?.focus();
-          }}
-        >
-          <Eraser aria-hidden="true" />
-        </WorkbenchIconButton>
+          <Popover open={receiptOpen} onOpenChange={setReceiptOpen}>
+            <PopoverTrigger asChild>
+              <WorkbenchIconButton label={labels.receipt} disabled={!receipt}>
+                <ReceiptText aria-hidden="true" />
+              </WorkbenchIconButton>
+            </PopoverTrigger>
+            {receipt && (
+              <PopoverContent
+                aria-label={labels.receipt}
+                className="workbench-detail-popover workbench-send-receipt"
+                onCloseAutoFocus={(event) => {
+                  // 退场期间用户已回到草稿或发送按钮，避免抢走焦点并打断按住发送。
+                  if (composer.current?.contains(document.activeElement))
+                    event.preventDefault();
+                }}
+                side="top"
+                align="end"
+              >
+                <div role="status" aria-label={labels.receipt}>
+                  <p>{receiptStatus}</p>
+                  {controlUnknown && <p role="alert">{receiptFault}</p>}
+                  {(receipt.state === "cancelled" || controlUnknown) &&
+                    txReceipt && (
+                      <p>{workbenchStatus(txReceipt.outcome, labels)}</p>
+                    )}
+                  <p className="font-mono">{receiptId}</p>
+                  {txReceipt && (
+                    <TxReceiptFacts receipt={txReceipt} labels={labels} />
+                  )}
+                </div>
+              </PopoverContent>
+            )}
+          </Popover>
+          <div className="workbench-compose-group">
+            {onOpenTransfer && (
+              <WorkbenchIconButton
+                label={transferLabel ?? labels.sendFile}
+                onClick={onOpenTransfer}
+                disabled={draftReadOnly || !sessionOpen || readOnly || fileBusy}
+              >
+                <Settings2 aria-hidden="true" />
+              </WorkbenchIconButton>
+            )}
+            <WorkbenchIconButton
+              label={labels.sendFile}
+              onClick={onSendFile}
+              disabled={sessionBlocked || !onSendFile || fileBusy}
+              aria-describedby={
+                sessionBlocked ? `${id}-send-reason` : undefined
+              }
+              tooltip={
+                sessionBlocked
+                  ? disabledReason
+                  : !onSendFile
+                    ? labels.fileUnavailable
+                    : labels.sendFile
+              }
+            >
+              <FileUp aria-hidden="true" />
+            </WorkbenchIconButton>
+            <WorkbenchIconButton
+              label={labels.clearDraft}
+              onKeyDown={guardActionEnter}
+              disabled={draftReadOnly || emptyDraft}
+              onClick={() => {
+                setConversionError(undefined);
+                setEscapeError(undefined);
+                if (onClearDraft) onClearDraft();
+                else onDraftChange("");
+                draftInput.current?.focus();
+              }}
+            >
+              <Eraser aria-hidden="true" />
+            </WorkbenchIconButton>
+          </div>
+        </div>
       </div>
     ),
     [

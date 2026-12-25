@@ -862,6 +862,7 @@
   font-variant-numeric: tabular-nums;
 }
 .workbench-send {
+  container: workbench-send / inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   box-shadow: inset 0 1px var(--border);
@@ -873,6 +874,38 @@
   min-height: var(--app-toolbar-row-height);
   flex-wrap: wrap;
   padding-block: var(--workbench-block-inset);
+}
+.workbench-compose-group,
+.workbench-compose-actions {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+}
+.workbench-compose-actions {
+  justify-content: flex-end;
+  margin-inline-start: auto;
+  flex-wrap: wrap;
+}
+@container workbench-send (max-width: 480px) {
+  .workbench-compose-toolbar {
+    column-gap: calc(var(--workbench-gap) / 2);
+  }
+  .workbench-compose-toolbar .ui-segmented-item {
+    padding-inline: var(--app-space-1);
+  }
+  .workbench-compose-toolbar [data-slot="select-trigger"] {
+    gap: var(--app-space-1);
+    padding-inline: var(--app-space-1);
+  }
+  .workbench-compose-toolbar .workbench-encoding-select {
+    width: 5.5rem;
+  }
+}
+/* 最窄布局下让操作利用上一行余量，文件操作和清空仍一起换行。 */
+@container workbench-send (max-width: 15rem) {
+  .workbench-compose-actions {
+    display: contents;
+  }
 }
 .workbench-compose-body {
   position: relative;
