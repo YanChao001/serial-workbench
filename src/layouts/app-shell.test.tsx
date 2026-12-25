@@ -171,14 +171,15 @@ describe("应用内容导航", () => {
     expect(pageContent).toHaveAttribute("data-content-layout", "document");
   });
 
-  it("窄窗只限制工作台侧栏的显示宽度，切页和放宽后还原偏好", () => {
+  it("窄窗为工作台与文档分别保留操作空间，放宽后还原偏好", () => {
     vi.stubGlobal("innerWidth", 420);
     const { container } = renderShell();
     const shell = container.querySelector<HTMLElement>(".app-shell")!;
     const width = () => shell.style.getPropertyValue("--app-sidebar-width");
     expect(width()).toContain("144px");
     fireEvent.click(screen.getByRole("link", { name: "/settings" }));
-    expect(width()).toContain("224px");
+    expect(width()).toContain("180px");
+    expect(shellSettings.sidebarWidth).toBe(224);
     fireEvent.click(screen.getByRole("link", { name: "/" }));
     expect(width()).toContain("144px");
     vi.stubGlobal("innerWidth", 390);

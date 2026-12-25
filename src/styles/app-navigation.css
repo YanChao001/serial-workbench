@@ -339,6 +339,13 @@
     max-inline-size: 100%;
   }
 }
+@container settings (12rem <= width <= 30rem) {
+  .settings-row:has(> .settings-row-control > .ui-switch:only-child) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: var(--app-space-3);
+  }
+}
 @container settings (width > 30rem) {
   .terminal-typography-form .settings-row-control {
     inline-size: min(60%, 20rem);

@@ -10,6 +10,17 @@ function isCompactTitleBar() {
   return window.matchMedia(compactTitleBarQuery).matches;
 }
 
+function subscribeCompactTitleBar(notify: () => void) {
+  const query = window.matchMedia(compactTitleBarQuery);
+  query.addEventListener("change", notify);
+  return () => query.removeEventListener("change", notify);
+}
+
+// 设置只订阅紧凑状态。不能在外壳 resize 时抢先卸载标题栏正在交接焦点的入口。
+export function useCompactTitleBar() {
+  return useSyncExternalStore(subscribeCompactTitleBar, isCompactTitleBar);
+}
+
 type Transfer = { source: Element; target: "menu" | "page" };
 
 // 在媒体查询通知时记住即将卸载的控件。菜单和页面选择器的内容在 Portal 中。

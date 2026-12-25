@@ -201,7 +201,19 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
     id: "layout",
     anchor: "settings-layout",
     labelKey: "settings.layout",
-    keywords: ["sidebar", "layout", "width", "侧栏", "布局", "宽度"],
+    keywords: ["layout", "navigation", "布局", "导航"],
+  },
+  {
+    id: "sidebarCollapsed",
+    anchor: "settings-sidebarCollapsed",
+    labelKey: "settings.sidebarCollapsed",
+    keywords: ["collapse sidebar", "expand sidebar", "折叠侧栏", "展开侧栏"],
+  },
+  {
+    id: "sidebarWidth",
+    anchor: "settings-sidebarWidth",
+    labelKey: "settings.sidebarWidth",
+    keywords: ["sidebar width", "侧栏宽度"],
   },
   {
     id: "networkMode",

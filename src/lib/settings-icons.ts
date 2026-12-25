@@ -41,6 +41,8 @@ export const SETTINGS_ICONS = {
   motion: ActivityIcon,
   menuBar: MenuIcon,
   layout: PanelLeftCloseIcon,
+  sidebarCollapsed: PanelLeftCloseIcon,
+  sidebarWidth: MoveHorizontalIcon,
   networkMode: GlobeIcon,
   window: MoveHorizontalIcon,
   windowPosition: LocateIcon,
