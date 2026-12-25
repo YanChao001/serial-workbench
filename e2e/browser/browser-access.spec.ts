@@ -5,8 +5,92 @@ import {
   pairingMode,
   takeoverNotice,
 } from "../browser-takeover-locators";
+import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 import { fixtureDevice, seedWorkbenchFixture } from "./workbench.fixture";
+
+for (const language of ["en", "zh"] as const) {
+  test(`compact pairing keeps permissions and actions reachable in ${language}`, async ({
+    page,
+  }, info) => {
+    const t = language === "en" ? en : zhCN;
+    await page.setViewportSize({ width: 320, height: 360 });
+    await seedWorkbenchFixture(page, {
+      language,
+      theme: language === "en" ? "dark" : "light",
+      motion: "reduced",
+      sharedSettings: { fontSize: "lg" },
+    });
+    await page.goto("./#/settings?focus=browserAccess");
+    const configure = page
+      .locator("#settings-browser-access")
+      .getByRole("button");
+    await configure.click();
+    const dialog = page.getByRole("dialog");
+    const mode = dialog.getByRole("combobox");
+    const generate = dialog.getByRole("button", {
+      name: t["browserAccess.pair"],
+    });
+    await expect(mode).toBeVisible();
+    await page.screenshot({
+      path: info.outputPath("configure-" + language + ".png"),
+    });
+    await expect(mode).toBeInViewport({ ratio: 1 });
+    await expect(generate).toBeInViewport({ ratio: 1 });
+    await generate.press("Enter");
+    const code = dialog.getByRole("textbox");
+    await expect(code).toBeFocused();
+    const revoke = dialog.getByRole("button", {
+      name: t["browserAccess.revoke"],
+    });
+    await page.screenshot({
+      path: info.outputPath("paired-" + language + ".png"),
+    });
+    for (const control of [code, revoke, dialog.getByRole("link")])
+      await expect(control).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Tab");
+    const copy = dialog.getByRole("button", {
+      name: t["browserAccess.copy"],
+      exact: true,
+    });
+    await expect(copy).toBeFocused();
+    await expect(copy).toBeInViewport({ ratio: 1 });
+    await page.evaluate(() => {
+      window.workbenchFixture.changeBrowserAccess("operate");
+      window.dispatchEvent(new Event("focus"));
+    });
+    await expect(code).toHaveCount(0);
+    await expect(mode).toBeFocused();
+    await expect(mode).toBeInViewport({ ratio: 1 });
+    await expect(dialog.getByText(t["browserAccess.replace"])).toBeInViewport({
+      ratio: 1,
+    });
+    await expect(
+      dialog.getByRole("button", { name: t["browserAccess.pairAgain"] }),
+    ).toBeInViewport({ ratio: 1 });
+    await expect(dialog.getByRole("alert")).toBeInViewport({ ratio: 1 });
+    await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
+    await expect(revoke).toBeInViewport({ ratio: 1 });
+    await page.screenshot({
+      path: info.outputPath("changed-" + language + ".png"),
+    });
+    await revoke.focus();
+    await page.evaluate(() => {
+      window.workbenchFixture.changeBrowserAccess("readOnly");
+      window.dispatchEvent(new Event("focus"));
+    });
+    await expect(mode).toHaveText(t["browserAccess.readOnly"]);
+    await expect(revoke).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(configure).toBeFocused();
+    expect(
+      await page.evaluate(() => window.workbenchFixture.copiedLanInfo),
+    ).toEqual([]);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
 
 test("desktop settings lets a person pair and revoke browser access", async ({
   page,
@@ -289,9 +373,10 @@ test("retry stays available after the browser listener stops with a revoke error
   });
   await revoke.click();
   await expect(dialog.getByText("Browser access is off.")).toBeVisible();
-  const error = page
-    .locator("[data-sonner-toast]")
-    .getByText("The local service is busy. Try again shortly.");
+  const error = dialog
+    .getByRole("alert")
+    .filter({ hasText: "The local service is busy. Try again shortly." });
+  await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
   await expect(error).toBeVisible();
   await expect(revoke).toBeEnabled();
   await revoke.click();

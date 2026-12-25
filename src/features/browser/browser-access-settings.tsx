@@ -3,6 +3,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -10,7 +11,6 @@ import type {
   BrowserAccessMode,
   BrowserAccessState,
 } from "@serial-workbench/contracts";
-import { WorkbenchNotice } from "@/features/workbench/workbench-notice";
 import { guardActionEnter } from "@/commands/guard-action-enter";
 import { SettingRow } from "@/components/setting-row";
 import { ExternalLink } from "@/components/external-link";
@@ -74,6 +74,7 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
   const afterAction = useRef<"code" | "mode" | "refresh" | undefined>(
     undefined,
   );
+  const focusBeforeRefresh = useRef<Element | null>(null);
   const refreshButton = useRef<HTMLButtonElement>(null);
   const codeField = useRef<HTMLInputElement>(null);
   const modeField = useRef<HTMLButtonElement>(null);
@@ -85,8 +86,19 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
     };
   }, []);
 
-  useEffect(() => {
-    if (!open || pending || !afterAction.current) return;
+  useLayoutEffect(() => {
+    const previous = focusBeforeRefresh.current;
+    focusBeforeRefresh.current = null;
+    if (!open || pending) return;
+    // 跨窗口更新可能移除正在操作的控件。保留仍然有效的焦点，包括关闭按钮。
+    if (
+      previous &&
+      !previous.isConnected &&
+      document.activeElement === document.body
+    ) {
+      (access ? modeField : refreshButton).current?.focus();
+    }
+    if (!afterAction.current) return;
     const target = { code: codeField, mode: modeField, refresh: refreshButton }[
       afterAction.current
     ];
@@ -125,6 +137,7 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
       setAccess(undefined);
       setError(reason);
     }
+    focusBeforeRefresh.current = document.activeElement;
     accessRequest.current++;
     setCopied(false);
     return false;
@@ -210,6 +223,7 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
     visit.current = next ? Symbol() : undefined;
     accessRequest.current++;
     afterAction.current = undefined;
+    focusBeforeRefresh.current = null;
     setOpen(next);
     setCopied(false);
     setError(null);
@@ -271,10 +285,12 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
             {t("browserAccess.configure")}
           </Button>
         </DialogTrigger>
-        <DialogContent className="@container grid-rows-[auto_minmax(0,1fr)_auto] overflow-y-hidden sm:max-w-lg">
+        <DialogContent className="@container grid-rows-[auto_minmax(0,1fr)_auto] gap-2 overflow-y-hidden sm:max-w-lg">
           <DialogHeader className="text-left">
             <DialogTitle>{t("browserAccess.title")}</DialogTitle>
-            <DialogDescription>
+            <DialogDescription
+              className={enabled || error != null ? "sr-only" : undefined}
+            >
               {t("browserAccess.description")}
             </DialogDescription>
             <p role="status" className="text-sm wrap-anywhere">
@@ -283,15 +299,10 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
           </DialogHeader>
           <section
             aria-label={t("browserAccess.details")}
-            className="grid min-h-0 content-start gap-3 overflow-y-auto p-0.5"
+            className="grid min-h-0 content-start gap-1.5 overflow-y-auto p-0.5"
             tabIndex={0}
           >
-            <WorkbenchNotice noticeKey="browser-access-error" level="error">
-              {access && error != null ? (
-                <p role="alert">{nativeErrorText(error, t)}</p>
-              ) : null}
-            </WorkbenchNotice>
-            {!access && error != null && (
+            {error != null && (
               <p
                 role="alert"
                 className="text-sm text-destructive wrap-anywhere"
@@ -333,34 +344,36 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
                   </p>
                 </div>
               ) : (
-                <div className="grid gap-2">
-                  <Label htmlFor={id + "-mode"}>
-                    {t("browserAccess.mode")}
-                  </Label>
-                  <Select
-                    value={mode}
-                    onValueChange={(value) => {
-                      if (value === "readOnly" || value === "operate")
-                        setMode(value);
-                    }}
-                    disabled={Boolean(pending)}
-                  >
-                    <SelectTrigger
-                      id={id + "-mode"}
-                      ref={modeField}
-                      className="w-full"
+                <div className="grid gap-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Label htmlFor={id + "-mode"}>
+                      {t("browserAccess.mode")}
+                    </Label>
+                    <Select
+                      value={mode}
+                      onValueChange={(value) => {
+                        if (value === "readOnly" || value === "operate")
+                          setMode(value);
+                      }}
+                      disabled={Boolean(pending)}
                     >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="readOnly">
-                        {modeLabel("readOnly")}
-                      </SelectItem>
-                      <SelectItem value="operate">
-                        {modeLabel("operate")}
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
+                      <SelectTrigger
+                        id={id + "-mode"}
+                        ref={modeField}
+                        className="min-w-0 flex-1 basis-40"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="readOnly">
+                          {modeLabel("readOnly")}
+                        </SelectItem>
+                        <SelectItem value="operate">
+                          {modeLabel("operate")}
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
                   <p className="text-sm text-muted-foreground">
                     {t(
                       mode === "readOnly"
