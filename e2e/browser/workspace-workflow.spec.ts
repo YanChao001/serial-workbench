@@ -306,6 +306,8 @@ for (const language of ["en", "zh"] as const) {
       await expect(name).toHaveValue("Draft A");
       await page.keyboard.press("Escape");
       await review.getByRole("button", { name: t["lifecycle.save"] }).click();
+      // 未完成工作弹窗仍在时，后方编辑器已从无障碍树隐藏。
+      await expect(review).toBeHidden();
       await expect(editor).toBeHidden();
       expect(await writes()).toEqual(["Draft A"]);
     } else {

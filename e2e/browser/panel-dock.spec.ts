@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { zhCN } from "../../src/i18n/zh-CN";
 import { defaults } from "./json-fixtures";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
@@ -57,6 +58,129 @@ async function expectNoSend(page: Page) {
     [],
   );
 }
+
+test("held activation stops at the panel handle, menu and restore button", async ({
+  page,
+}, info) => {
+  await openBench(page);
+  const trigger = panelButton(page, "Send panel layout");
+  const restore = panelButton(page, "Expand send panel");
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  const menu = page.getByRole("menu");
+  const collapse = page.getByRole("menuitem", { name: "Collapse send panel" });
+  await draft.fill("hold 123");
+  await trigger.focus();
+  await page.keyboard.down("Enter");
+  await collapse.focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(collapse).toBeFocused();
+  await page.keyboard.down("Enter");
+  await expect(restore).toBeFocused();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await page.screenshot({ path: info.outputPath("restore-held.png") });
+  await expect(restore).toBeFocused();
+  await expect(draft).toBeHidden();
+  await page.keyboard.down("Enter");
+  await expect(trigger).toBeFocused();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(menu).toBeHidden();
+  await expect(draft).toHaveValue("hold 123");
+  await expectNoSend(page);
+});
+
+test("narrow preview follows the temporary position and keeps the side preference", async ({
+  page,
+}, info) => {
+  await openBench(page);
+  await page.setViewportSize({ width: 420, height: 680 });
+  await expectSendAt(page, "bottom");
+  const trigger = panelButton(page, "Send panel layout");
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  await draft.fill("uncommitted");
+  const area = await page.locator(".workbench-panels").boundingBox();
+  if (!area) throw Error("Missing panels");
+  await trigger.hover();
+  await page.mouse.down();
+  await page.mouse.move(area.x + 8, area.y + area.height / 2, { steps: 6 });
+  const preview = page.locator("[data-panel-drop]");
+  await expect(preview).toBeVisible();
+  await page.screenshot({ path: info.outputPath("narrow-drop.png") });
+  const drop = await preview.boundingBox();
+  await page.mouse.up();
+  await expectSendAt(page, "top");
+  expect(drop?.height).toBeCloseTo(
+    (await page.locator(".workbench-send").boundingBox())!.height,
+    0,
+  );
+  await trigger.press("Enter");
+  const left = page.getByRole("menuitemradio", { name: /^Dock on left/ });
+  await expect(left).toHaveAttribute("aria-checked", "true");
+  await expect(left).toContainText("top in narrow windows");
+  await page.screenshot({ path: info.outputPath("narrow-menu.png") });
+  expect(drop?.width).toBeCloseTo(area.width, 0);
+  expect(drop?.y).toBeCloseTo(area.y, 0);
+  await page.setViewportSize(wide);
+  await expect(left).toHaveAccessibleName("Dock on left");
+  await page.keyboard.press("Escape");
+  await expectSendAt(page, "left");
+  await expect(draft).toHaveValue("uncommitted");
+  expect(
+    await page.evaluate(() => window.workbenchFixture.workspaceWrites),
+  ).toEqual([]);
+  await expectNoSend(page);
+});
+
+test("narrow receive handle explains both sides and cancelling a drag leaves the menu usable", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 400, height: 680 });
+  await seedWorkbenchFixture(page, {
+    language: "zh",
+    theme: "dark",
+    sidebarCollapsed: true,
+    workspace: { ...defaults.workspace, name: "调试台" },
+  });
+  await page.goto("./#/");
+  const trigger = panelButton(page, zhCN["workbench.panels.receive"]);
+  await expect(trigger).toBeVisible();
+  const panels = page.locator(".workbench-panels");
+  const area = await panels.boundingBox();
+  if (!area) throw Error("Missing panels");
+  await trigger.hover();
+  await page.mouse.down();
+  await page.mouse.move(area.x + area.width - 6, area.y + area.height / 2, {
+    steps: 5,
+  });
+  const preview = page.locator('[data-panel-drop="bottom"]');
+  await expect(preview).toContainText(zhCN["workbench.panels.rightStacked"]);
+  await page.screenshot({ path: info.outputPath("receive-narrow-zh.png") });
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(preview).toHaveCount(0);
+  await expect(panels).toHaveAttribute("data-send-dock", "bottom");
+  await expect(page.getByRole("menu")).toBeHidden();
+  await trigger.click();
+  await expect(
+    page.getByRole("menuitemradio", {
+      name: zhCN["workbench.panels.leftStacked"],
+    }),
+  ).toBeVisible();
+  const right = page.getByRole("menuitemradio", {
+    name: zhCN["workbench.panels.rightStacked"],
+  });
+  await expect(right).toBeVisible();
+  await page.screenshot({ path: info.outputPath("receive-menu-zh.png") });
+  await right.click();
+  await expect(panels).toHaveAttribute("data-send-dock", "left");
+  await expect(trigger).toBeFocused();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.workspaceWrites),
+  ).toEqual([]);
+  await expectNoSend(page);
+});
 
 test("F6 and Quick actions focus collapsed panes without losing the draft selection or sending", async ({
   page,

@@ -272,6 +272,7 @@
   position: static;
 }
 .workbench-panels {
+  --workbench-stack-sides: 1;
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -308,6 +309,9 @@
   resize: none;
 }
 @container serial-workbench (min-width:780px) {
+  .workbench-panels {
+    --workbench-stack-sides: 0;
+  }
   .workbench-panels[data-collapsed-panel="none"][data-send-dock="left"] {
     flex-direction: row-reverse;
   }

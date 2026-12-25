@@ -70,6 +70,29 @@ it("opens the opposite panel when collapsing the only visible panel", async () =
   expect(onChange).toHaveBeenCalledWith("right", "receive");
 });
 
+it.each([
+  { key: "Enter", repeat: true },
+  { key: " ", repeat: true },
+  { key: "Enter", isComposing: true },
+])("ignores repeated or composing activations %o", async (key) => {
+  const { button, onChange } = setup();
+  expect(fireEvent.keyDown(button, key)).toBe(false);
+  expect(screen.queryByRole("menu")).toBeNull();
+  fireEvent.click(button);
+  const move = await screen.findByRole("menuitemradio", {
+    name: "Dock at top",
+  });
+  expect(fireEvent.keyDown(move, key)).toBe(false);
+  expect(
+    fireEvent.keyDown(
+      screen.getByRole("menuitem", { name: "Collapse receive panel" }),
+      key,
+    ),
+  ).toBe(false);
+  expect(onChange).not.toHaveBeenCalled();
+  expect(move).toBeVisible();
+});
+
 it("commits only the final drop and suppresses the trailing click", () => {
   const { button, onChange, drag } = setup();
   drag();
@@ -81,19 +104,28 @@ it("commits only the final drop and suppresses the trailing click", () => {
   expect(document.querySelector("[data-panel-drop]")).toBeNull();
 });
 
-it.each(["escape", "pointercancel", "scope", "outside", "center"])(
-  "discards an unfinished drag on %s",
-  (reason) => {
-    const { button, onChange, drag, switchScope } = setup();
-    drag();
-    if (reason === "escape") fireEvent.keyDown(window, { key: "Escape" });
-    if (reason === "pointercancel") fireEvent.pointerCancel(button);
-    if (reason === "scope") switchScope();
-    fireEvent.pointerUp(button, {
-      clientX: 300,
-      clientY: reason === "outside" ? -5 : reason === "center" ? 200 : 10,
-    });
-    expect(onChange).not.toHaveBeenCalled();
-    expect(document.querySelector("[data-panel-drop]")).toBeNull();
-  },
-);
+it.each([
+  "escape",
+  "pointercancel",
+  "lostcapture",
+  "blur",
+  "resize",
+  "scope",
+  "outside",
+  "center",
+])("discards an unfinished drag on %s", (reason) => {
+  const { button, onChange, drag, switchScope } = setup();
+  drag();
+  if (reason === "escape") fireEvent.keyDown(window, { key: "Escape" });
+  if (reason === "pointercancel") fireEvent.pointerCancel(button);
+  if (reason === "lostcapture") fireEvent.lostPointerCapture(button);
+  if (reason === "blur" || reason === "resize")
+    fireEvent(window, new Event(reason));
+  if (reason === "scope") switchScope();
+  fireEvent.pointerUp(button, {
+    clientX: 300,
+    clientY: reason === "outside" ? -5 : reason === "center" ? 200 : 10,
+  });
+  expect(onChange).not.toHaveBeenCalled();
+  expect(document.querySelector("[data-panel-drop]")).toBeNull();
+});

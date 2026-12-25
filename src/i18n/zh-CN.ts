@@ -2085,6 +2085,8 @@ export const zhCN = {
   "workbench.panels.bottom": "停靠在底部",
   "workbench.panels.left": "停靠在左侧",
   "workbench.panels.right": "停靠在右侧",
+  "workbench.panels.leftStacked": "停靠在左侧 · 窄窗置顶",
+  "workbench.panels.rightStacked": "停靠在右侧 · 窄窗置底",
   "workbench.panels.collapseSend": "折叠发送区",
   "workbench.panels.expandSend": "展开发送区",
   "workbench.panels.collapseReceive": "折叠接收区",

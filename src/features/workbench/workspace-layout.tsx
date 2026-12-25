@@ -117,6 +117,7 @@ import { useI18n } from "@/providers/i18n";
 import { nativeErrorText } from "@/lib/native-error";
 import { operationFailureEventKey, WorkbenchNotice } from "./workbench-notice";
 import { deviceSelector, PaneFocus } from "./pane-focus";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { PanelDockHandle } from "./panel-dock-handle";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import { useRuleTaskObservations } from "./rule-task-observations";
@@ -4102,6 +4103,7 @@ export function WorkspaceLayout({
             variant="ghost"
             size="sm"
             className="workbench-panel-restore"
+            onKeyDownCapture={guardControlActivation}
             onClick={() => {
               changePanels?.({ dock, collapsed: "none" });
               requestAnimationFrame(() =>
