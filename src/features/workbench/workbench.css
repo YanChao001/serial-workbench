@@ -784,6 +784,10 @@
 .workbench-stream-row[data-location-target="true"] {
   box-shadow: inset 0 0 0 1px var(--ring);
 }
+.workbench-stream-row[data-search-target] {
+  background: color-mix(in oklab, var(--primary) 12%, transparent);
+  box-shadow: -3px 0 var(--primary);
+}
 .workbench-stream-row:focus,
 .workbench-payload:focus-visible {
   outline: 1px solid var(--ring);
@@ -2723,9 +2727,11 @@
 }
 .workbench-stream-search > [role="status"] {
   min-width: 4.5rem;
+  max-inline-size: min(100%, 12rem);
   font-variant-numeric: tabular-nums;
   font-size: 0.75rem;
   white-space: normal;
+  overflow-wrap: anywhere;
 }
 .workbench-stream-search [data-search-option] {
   min-width: 1.9rem;
@@ -2874,11 +2880,6 @@
 .workbench-stream-meta > span {
   min-inline-size: 7.5ch;
   text-align: end;
-}
-.workbench-stream-search > [role="status"] {
-  max-inline-size: 10rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .protocol-byte-map [data-field-role="header"] {
   --protocol-field-color: oklch(0.68 0.17 294);

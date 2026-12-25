@@ -593,6 +593,7 @@ export default function Overview({
       searchShowAll: t("workbench.searchShowAll"),
       searchOnlyMatches: t("workbench.searchOnlyMatches"),
       searchHideMatches: t("workbench.searchHideMatches"),
+      searchHiddenCount: t("workbench.searchHiddenCount"),
       searchPartial: t("workbench.searchPartial"),
       searchMode: t("workbench.searchMode"),
       find: t("workbench.find"),

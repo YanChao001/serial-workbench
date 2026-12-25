@@ -1213,7 +1213,7 @@ test("sets the live idle gap without reframing existing packets or restarting th
 
 test("folds long receive messages until requested and shows only one bounded page", async ({
   page,
-}) => {
+}, info) => {
   await seedWorkbenchFixture(page, { sidebarCollapsed: true, language: "en" });
   await page.goto("./#/");
   await page.getByRole("button", { name: "Open Virtual serial" }).click();
@@ -1321,6 +1321,38 @@ test("folds long receive messages until requested and shows only one bounded pag
   await summary.press("Space");
   await expect(summary).toHaveAttribute("aria-expanded", "false");
   await expect(detail.locator("pre")).toHaveCount(0);
+  await terminal.getByRole("button", { name: "Search bytes" }).click();
+  const query = terminal.getByRole("textbox", { name: "Search bytes" });
+  await query.fill("LONG-TAIL");
+  const status = terminal
+    .locator(".workbench-stream-search")
+    .getByRole("status");
+  await expect(status).toContainText("1/1");
+  await expect(summary).toHaveAttribute("aria-expanded", "true");
+  await expect(detail.getByRole("status")).toContainText("2/2");
+  await expect(hex).toContainText("B8 AD 4C 4F 4E 47");
+  expect(await status.innerText()).toContain("@" + String(offset + 65538n));
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: 720 });
+  await expect(status).toBeInViewport({ ratio: 1 });
+  await expect(hex).toBeInViewport();
+  await page.screenshot({
+    path: info.outputPath("search-long.png"),
+    animations: "disabled",
+  });
+  expect(
+    await status.evaluate((node) => node.scrollWidth - node.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await page.setViewportSize(viewport);
+  await expect(query).toBeFocused();
+  await summary.press("Space");
+  await expect(summary).toHaveAttribute("aria-expanded", "false");
+  await query.press("Enter");
+  await expect(detail.getByRole("status")).toContainText("2/2");
+  await query.press("Escape");
+  await expect(log.locator("[data-search-target]")).toHaveCount(0);
+  await summary.press("Space");
+  await expect(summary).toHaveAttribute("aria-expanded", "false");
   await terminal.getByRole("button", { name: "Record location" }).click();
   const location = page.getByRole("dialog", { name: "Record location" });
   await choose(page, "Locate by", "Event");
@@ -1759,7 +1791,7 @@ test("an incomplete RX character preserves records until a fresh search after re
 
 test("filters regex matches across receive records and isolates transmit search and view", async ({
   page,
-}) => {
+}, info) => {
   await page.setViewportSize({ width: 720, height: 550 });
   await seedWorkbenchFixture(page, { sidebarCollapsed: true, language: "en" });
   await page.goto("./#/");
@@ -1837,6 +1869,37 @@ test("filters regex matches across receive records and isolates transmit search 
     .click();
   await input.fill("HIT-(END|TX)");
   await expect(result).toContainText("1/2");
+  const targets = log.locator('[data-search-target="true"]');
+  const offsets = () =>
+    targets.evaluateAll((nodes) =>
+      nodes.map((n) => [
+        n.getAttribute("data-direction"),
+        n.getAttribute("data-offset"),
+      ]),
+    );
+  const capture = (name: string) =>
+    page.screenshot({
+      path: info.outputPath(name + ".png"),
+      animations: "disabled",
+    });
+  await capture("search-rx");
+  expect.soft(await offsets()).toEqual([
+    ["rx", "0"],
+    ["rx", "11"],
+  ]);
+  expect.soft(await result.innerText()).toContain("@7");
+  await input.press("Enter");
+  await expect(result).toContainText("2/2");
+  await capture("search-tx");
+  await input.dispatchEvent("keydown", { key: "Enter", isComposing: true });
+  await input.dispatchEvent("keydown", { key: "Enter", keyCode: 229 });
+  await input.dispatchEvent("keydown", { key: "Enter", repeat: true });
+  await expect(result).toContainText("2/2");
+  expect.soft(await offsets()).toEqual([["tx", "0"]]);
+  expect.soft(await result.innerText()).toContain("@0");
+  await expect(input).toBeFocused();
+  await input.press("Shift+Enter");
+  await expect(result).toContainText("1/2");
   await chooseFilter(page, "Match visibility", "Matching records only");
   await expect(span("rx", 0)).toContainText("prefix HIT-");
   await expect(span("rx", 11)).toContainText("END");
@@ -1859,12 +1922,20 @@ test("filters regex matches across receive records and isolates transmit search 
   await expect(span("tx", 6)).toContainText("quiet-tx");
 
   await chooseFilter(page, "Direction", "Both directions");
-  await expect(result).toContainText("1/2");
   await expect(span("rx", 0)).toHaveCount(0);
+  await capture("search-hidden");
+  await expect(targets).toHaveCount(0);
+  await expect(result).toHaveText("Hidden matches · 2");
   await expect(span("rx", 11)).toHaveCount(0);
   await expect(span("rx", 14)).toContainText("quiet-rx");
+  await expect(
+    terminal.getByRole("button", { name: en["workbench.find"], exact: true }),
+  ).toBeDisabled();
+  await chooseFilter(page, "Match visibility", "Show all records");
+  await expect(targets).toHaveCount(2);
   await input.fill("[");
   await expect(result).toHaveText(en["workbench.searchInvalid"]);
+  await expect(targets).toHaveCount(0);
   await expect(span("rx", 0)).toContainText("prefix HIT-");
   await expect(span("tx", 0)).toContainText("HIT-TX");
   await input.press("Escape");
