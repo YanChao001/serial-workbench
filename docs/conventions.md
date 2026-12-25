@@ -30,7 +30,7 @@ Rust 命令处理边界适配，服务持有业务规则，`lib.rs` 负责组装
 - 复用[共享控件和语义材质](./gui-design.md#控件文字与材质)。复合编辑区由外框承载材质和焦点，内层透明。尺寸以现有 CSS、设置模型和窗口配置为准。
 - 输入有 label，图标按钮有可访问名称及 Tooltip。弹层取消用 `DialogCancel`。指定初始或返回焦点用 `DialogContent` 的焦点引用，目标不可用时沿用默认行为。就近说明禁用原因。
 - 有界面文案变化时，在对应的[中英文词典](../src/i18n/registry.ts)同步更新。窗口标题或导航已说明用途时直接展示内容。按[界面验收](./gui-design.md#验收与证据)检查典型数据、首屏、键盘、IME 和异常反馈。
-- 通知复用全局 Toaster。一次性消息用 [notifyMessage](../src/lib/notifications.tsx)，持续状态用 [ScopedNotice](../src/components/scoped-notice.tsx) 原位更新，恢复或卸载时撤回。自定义通知通过共享入口附加正文容器。
+- 通知复用全局 Toaster。一次性消息用 [notifyMessage](../src/lib/notifications.tsx)，持续状态用 [ScopedNotice](../src/components/scoped-notice.tsx) 原位更新，恢复或卸载时撤回。自定义通知通过共享入口附加正文容器。弹窗内影响下一步操作的权限变化或校验错误随当前值展示，避免浮条遮挡确认和撤销。
 - 技术详情用 [NotificationDetails](../src/components/notification-content.tsx)，支持换行与滚动，展开时保持卡片大小和位置。ESLint 检查绕过共享入口和原位展开原生详情的写法。测试覆盖长文本、键盘与关闭。外观和交互见[通知规范](./gui-design.md#交互状态与可访问性)。
 - 持续动效复用 [useMotionActivity](../src/hooks/use-motion-activity.ts)，结合应用/系统偏好、可见性与离屏状态暂停；连续运动提供暂停入口，卸载释放计时器、观察器、事件和捕获，减少动效时提供静态结果。装饰不增加业务轮询。
 - 标题栏空白拖拽区与按钮分开；macOS 保留系统窗口按钮。侧栏调宽同时支持指针和键盘，取消回退，折叠保留名称、选中态与提示。
