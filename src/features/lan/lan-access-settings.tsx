@@ -279,6 +279,58 @@ export function LanAccessSettings() {
   );
 }
 
+// 复制结果只属于当前弹窗里这一份邀请，不能清除共享配置的失败提示。
+function CopyInvitation({
+  peer,
+  address,
+  disabled,
+}: {
+  peer: LanPeer;
+  address?: string;
+  disabled: boolean;
+}) {
+  const { t } = useI18n();
+  const [state, setState] = useState<"ready" | "copying" | "copied">("ready");
+  const [error, setError] = useState<unknown>(null);
+  const copying = state === "copying";
+  async function copy() {
+    if (disabled || copying) return;
+    setState("copying");
+    setError(null);
+    try {
+      await copyText(JSON.stringify({ ...peer, address }));
+      setState("copied");
+    } catch (reason) {
+      setState("ready");
+      setError(reason);
+    }
+  }
+  return (
+    <div className="grid min-w-0 gap-1">
+      <Button
+        variant="outline"
+        className="h-auto min-h-(--control-height) min-w-0 max-w-full justify-self-start py-1 text-balance whitespace-normal aria-disabled:opacity-50"
+        disabled={disabled}
+        aria-busy={copying}
+        aria-disabled={copying || disabled}
+        onKeyDown={guardActionEnter}
+        onClick={() => void copy()}
+      >
+        {t("lanAccess.copy")}
+      </Button>
+      {error !== null ? (
+        <p role="alert" className="text-sm text-destructive wrap-anywhere">
+          {nativeErrorText(error, t)}
+        </p>
+      ) : state !== "ready" ? (
+        <p role="status" className="text-xs text-muted-foreground">
+          {t(copying ? "workbench.copyWorking" : "lanAccess.copied")}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 function LanAccessRow({
   generation,
   sessions,
@@ -306,7 +358,6 @@ function LanAccessRow({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<
-    | "lanAccess.copied"
     | "lanAccess.saved"
     | "lanAccess.pairingChanged"
     | "lanAccess.takeoverDone"
@@ -316,7 +367,9 @@ function LanAccessRow({
   const busy = useRef(false);
   const mounted = useRef(false);
   const [presenceStale, setPresenceStale] = useState(false);
-  const nextFocus = useRef<"peer" | "change" | null>(null);
+  const readRequest = useRef(0);
+  const addressInput = useRef<HTMLInputElement>(null);
+  const nextFocus = useRef<"peer" | "change" | "listener" | null>(null);
   const peerInput = useRef<HTMLInputElement>(null);
   const changePeer = useRef<HTMLButtonElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
@@ -376,12 +429,16 @@ function LanAccessRow({
     access?.listener.kind === "listening" ? access.listener.address : undefined;
   useEffect(() => {
     if (!open || pending || nextFocus.current === null) return;
-    const target = nextFocus.current === "change" ? changePeer : peerInput;
+    const target = {
+      change: changePeer,
+      peer: peerInput,
+      listener: listening ? title : addressInput,
+    }[nextFocus.current];
     if (target.current) {
       target.current.focus();
       nextFocus.current = null;
     }
-  }, [open, pending, pairing]);
+  }, [open, pending, pairing, listening]);
 
   const showPresence =
     open &&
@@ -549,12 +606,34 @@ function LanAccessRow({
     });
   }
 
+  // 只读查询可以随弹窗关闭。实际配置变更仍由 apply 持有到回执返回。
+  async function loadStatus(origin?: HTMLButtonElement) {
+    if (!generation || busy.current || pending) return;
+    const request = ++readRequest.current;
+    setPending(true);
+    try {
+      const current = await hostLanAccess(generation, { kind: "status" });
+      if (!mounted.current || readRequest.current !== request) return;
+      if (origin && document.activeElement === origin)
+        nextFocus.current = "listener";
+      setAccess(current);
+      setPresenceStale(false);
+      setError(null);
+    } catch (reason) {
+      if (mounted.current && readRequest.current === request) setError(reason);
+    } finally {
+      if (mounted.current && readRequest.current === request) setPending(false);
+    }
+  }
+
   function changeOpen(next: boolean) {
     if (busy.current) return;
     setOpen(next);
-    if (next)
-      void apply((instance) => hostLanAccess(instance, { kind: "status" }));
+    if (next) void loadStatus();
     else {
+      readRequest.current++;
+      setPending(false);
+      setError(null);
       setAccess(undefined);
       setPeerText("");
       setChoices(new Map());
@@ -562,19 +641,6 @@ function LanAccessRow({
       setRecordingChoices(new Map());
       setNotice(undefined);
       nextFocus.current = null;
-    }
-  }
-
-  async function copyLocal() {
-    if (!access) return;
-    setError(null);
-    try {
-      await copyText(
-        JSON.stringify({ ...access.localPeer, address: listening }),
-      );
-      if (mounted.current) setNotice("lanAccess.copied");
-    } catch (reason) {
-      if (mounted.current) setError(reason);
     }
   }
 
@@ -672,7 +738,7 @@ function LanAccessRow({
           </Button>
         </DialogTrigger>
         <DialogContent
-          className="max-h-[85dvh] overflow-y-auto"
+          className="max-h-[85dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto"
           onFocusCapture={({ target }) => {
             const toggle = target
               .closest("li")
@@ -700,18 +766,27 @@ function LanAccessRow({
             </DialogTitle>
             <DialogDescription>{t("lanAccess.description")}</DialogDescription>
           </DialogHeader>
-          {!access && pending && <p role="status">{t("lanAccess.loading")}</p>}
-          {!access && !pending && error !== null && (
-            <Button
-              variant="outline"
-              onClick={() =>
-                void apply((instance) =>
-                  hostLanAccess(instance, { kind: "status" }),
-                )
-              }
-            >
-              {t("lanAccess.retry")}
-            </Button>
+          {!access && error === null && pending && (
+            <p role="status">{t("lanAccess.loading")}</p>
+          )}
+          {!access && error !== null && (
+            <>
+              <p
+                role="alert"
+                className="text-sm text-destructive wrap-anywhere"
+              >
+                {nativeErrorText(error, t)}
+              </p>
+              <Button
+                variant="outline"
+                aria-disabled={pending}
+                aria-busy={pending}
+                onKeyDown={guardActionEnter}
+                onClick={(event) => void loadStatus(event.currentTarget)}
+              >
+                {t(pending ? "lanAccess.loading" : "lanAccess.retry")}
+              </Button>
+            </>
           )}
           {access && (
             <>
@@ -741,6 +816,7 @@ function LanAccessRow({
                     </Label>
                     <div className="flex flex-wrap gap-2">
                       <Input
+                        ref={addressInput}
                         id="lan-listen-address"
                         className="min-w-40 flex-1"
                         placeholder="192.168.1.8:8022"
@@ -765,14 +841,12 @@ function LanAccessRow({
                     </div>
                   </div>
                 )}
-                <Button
-                  className="justify-self-start"
-                  variant="outline"
+                <CopyInvitation
+                  key={listening}
+                  peer={access.localPeer}
+                  address={listening}
                   disabled={pending}
-                  onClick={() => void copyLocal()}
-                >
-                  {t("lanAccess.copy")}
-                </Button>
+                />
               </div>
               {!peerText && (
                 <SessionCollaborators
