@@ -482,9 +482,11 @@ export const en = {
   "settings.networkMode": "Network connection",
   "settings.networkModeSystem": "System proxy",
   "settings.networkModeDirect": "Direct connection",
-  "settings.networkModeHint": "Applies to later requests after saving.",
+  "settings.networkModeHint":
+    "Applies to future desktop update checks and downloads after saving.",
+  "settings.networkModeManaged": "Managed by browser",
   "settings.networkModeBrowserHint":
-    "The browser controls connections; only the desktop app can change this setting.",
+    "The browser manages its own connections. Change the update proxy in the desktop app.",
   "settings.appearance": "Appearance",
   "settings.appearanceHint": "Theme, accent, radius, font and background",
   "settings.theme": "Theme",
