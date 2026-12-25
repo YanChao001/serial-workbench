@@ -695,6 +695,75 @@ test("saved send panel includes wrapped controls after resizing and reopening", 
   expect(await writes()).toEqual([]);
 });
 
+for (const language of ["zh", "en"] as const) {
+  test(`receive tools fit text and HEX without moving focus off screen (${language})`, async ({
+    page,
+  }, info) => {
+    const zh = language === "zh";
+    const t = zh ? zhCN : en;
+    await page.setViewportSize({ width: 400, height: 680 });
+    await seedWorkbenchFixture(page, {
+      language,
+      sidebarCollapsed: !zh,
+      theme: zh ? "dark" : "light",
+    });
+    await page.goto("./#/");
+    const toolbar = page.locator(".workbench-receive-toolbar");
+    const display = toolbar.getByRole("button", {
+      name: t["workbench.tools.displayOptions"],
+      exact: true,
+    });
+    const clear = toolbar.getByRole("button", {
+      name: t["workbench.tools.clearView"],
+      exact: true,
+    });
+    const draft = page.getByRole("textbox", {
+      name: t["workbench.draft"],
+      exact: true,
+    });
+    await draft.fill("AT");
+    for (const mode of ["text", "hex"] as const) {
+      const option = toolbar.getByRole("radio", {
+        name: t[`workbench.${mode}`],
+        exact: true,
+      });
+      await option.click();
+      await expect(option).toBeChecked();
+      for (const width of [400, 320, 360, 420, 1050]) {
+        await page.setViewportSize({ width, height: 680 });
+        await page.screenshot({
+          path: info.outputPath(`receive-${mode}-${width}.png`),
+          animations: "disabled",
+        });
+        const overflow = await toolbar.evaluate(
+          (row) => row.scrollWidth - row.clientWidth,
+        );
+        expect(overflow, `${mode} at ${width}`).toBeLessThanOrEqual(1);
+        await expect(display).toBeInViewport({ ratio: 1 });
+        await expect(clear).toBeInViewport({ ratio: 1 });
+        await expect(page.locator(".workbench-receive-frame")).toBeInViewport({
+          ratio: 1,
+        });
+        if (width === 1050) await expect(toolbar).toHaveCSS("height", "32px");
+        if (width !== 320) continue;
+        await display.press("Enter");
+        const popup = page.locator('[data-slot="popover-content"]');
+        await expect(popup).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(display).toBeFocused();
+        await expect(display).toBeInViewport({ ratio: 1 });
+        expect(
+          await page.locator(".workbench").evaluate((root) => root.scrollLeft),
+        ).toBe(0);
+      }
+    }
+    await expect(draft).toHaveValue("AT");
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
 for (const sidebarCollapsed of [true, false]) {
   for (const language of ["zh", "en"] as const) {
     test(`narrow send tools stay reachable before and after keyboard focus (${language}, sidebar ${sidebarCollapsed ? "collapsed" : "expanded"})`, async ({
