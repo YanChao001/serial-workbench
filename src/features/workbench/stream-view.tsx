@@ -224,20 +224,15 @@ import {
   type HistoryStreamItem,
 } from "@/lib/receive-history";
 
-// Chromium 的 Selection.toString() 会省略正文末尾的换行。仅对单个纯文本正文读取原范围，
-// 跨行选择仍由浏览器补行间分隔，HEX 仍使用字节选区。
-function plainPayloadSelection(root: HTMLElement, selection: Selection | null) {
+// Chromium 可能省略选区末尾的换行。高亮只改变样式，同一正文内都按原范围读取。
+// 跨记录选择保留浏览器的行间分隔，HEX 仍走字节选区。
+function selectedPayloadText(root: HTMLElement, selection: Selection | null) {
   if (!selection || selection.rangeCount !== 1 || selection.isCollapsed) return;
   const range = selection.getRangeAt(0);
   const node = range.commonAncestorContainer;
-  const payload = node instanceof Text ? node.parentElement : node;
-  if (
-    payload instanceof Element &&
-    root.contains(payload) &&
-    payload.matches(".workbench-payload:not([data-hex-source])") &&
-    !payload.childElementCount
-  )
-    return range.toString();
+  const element = node instanceof Element ? node : node.parentElement;
+  const payload = element?.closest(".workbench-payload:not([data-hex-source])");
+  if (payload && root.contains(payload)) return range.toString();
 }
 
 function atStreamEnd(element: HTMLElement) {
@@ -1933,7 +1928,7 @@ export function StreamView({
           : undefined,
       text:
         selectionInView && !error
-          ? (plainPayloadSelection(root, selected) ?? selected?.toString())
+          ? (selectedPayloadText(root, selected) ?? selected?.toString())
           : undefined,
     };
   }
@@ -3068,7 +3063,7 @@ export function StreamView({
                 return;
               const root = event.currentTarget;
               const selection = root.ownerDocument.getSelection();
-              const text = plainPayloadSelection(root, selection);
+              const text = selectedPayloadText(root, selection);
               if (!text?.endsWith("\n") || text === selection?.toString())
                 return;
               event.clipboardData.setData("text/plain", text);
