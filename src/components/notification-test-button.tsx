@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { notifyMessage } from "@/lib/notifications";
 import { nativeErrorText } from "@/lib/native-error";
@@ -59,9 +60,8 @@ export function NotificationTestButton({ sound }: { sound?: string }) {
   return (
     <Button
       type="button"
-      onKeyDown={(event) => {
-        if (event.key === "Enter" && event.repeat) event.preventDefault();
-      }}
+      onKeyDownCapture={guardControlActivation}
+      className="h-auto min-h-(--control-height) min-w-0 max-w-full py-1 text-balance whitespace-normal"
       variant="outline"
       aria-disabled={pending}
       aria-busy={pending}

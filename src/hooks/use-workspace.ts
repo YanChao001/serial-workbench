@@ -15,24 +15,28 @@ import { APP_ROUTES } from "@/routes";
 import { reportClientError } from "@/lib/report-error";
 
 export function useWorkspace() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const [ready, setReady] = useState(false);
   const saving = useRef<Promise<void>>(Promise.resolve());
-  const navigation = useRef({ pathname, navigate, generation: 0 });
+  const navigation = useRef({ pathname, search, navigate, generation: 0 });
   const pendingNavigation = useRef<string | null>(null);
   const queuedActivations = useRef(
     new Map<number, { value: Activation; generation: number }>(),
   );
   const latestActivation = useRef(-1);
   useLayoutEffect(() => {
-    if (navigation.current.pathname !== pathname) {
+    if (
+      navigation.current.pathname !== pathname ||
+      navigation.current.search !== search
+    ) {
       navigation.current.generation += 1;
       pendingNavigation.current = null;
     }
     navigation.current.pathname = pathname;
+    navigation.current.search = search;
     navigation.current.navigate = navigate;
-  }, [pathname, navigate]);
+  }, [pathname, search, navigate]);
   useEffect(() => {
     let stopped = false;
     // StrictMode 重建订阅时也不能把已经发生的导航当作新的恢复基线。
@@ -125,8 +129,17 @@ export function useWorkspace() {
                 value.id,
               );
             }
-          const route = activationRoute ?? workspace.routes[label];
-          if (route && baseline === navigation.current.generation) visit(route);
+          // 恢复只保存页面路径，不能用它抹掉本次启动明确请求的设置项。
+          const current = navigation.current;
+          if (baseline === current.generation) {
+            const params = new URLSearchParams(current.search);
+            const targeted =
+              current.pathname === "/settings" &&
+              (params.get("focus") || params.get("section"));
+            const route =
+              activationRoute ?? (targeted ? null : workspace.routes[label]);
+            if (route) visit(route);
+          }
           setReady(label === "main" || label === "secondary");
         })
         .catch((reason: unknown) => {

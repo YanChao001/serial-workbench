@@ -125,6 +125,16 @@ describe("desktop controls", () => {
     );
     expect(send).not.toHaveBeenCalled();
     button.focus();
+    for (const key of ["Enter", " "]) {
+      for (const mark of [
+        { repeat: true },
+        { isComposing: true },
+        { keyCode: 229 },
+      ])
+        expect(fireEvent.keyDown(button, { key, ...mark })).toBe(false);
+      expect(fireEvent.keyDown(button, { key })).toBe(true);
+    }
+    expect(send).not.toHaveBeenCalled();
     fireEvent.click(button);
     fireEvent.click(button);
     expect(button).toHaveFocus();
