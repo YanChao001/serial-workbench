@@ -140,6 +140,7 @@ export function useStreamNotices(
           ]),
           message,
           "warning",
+          "background",
         );
       }
     }

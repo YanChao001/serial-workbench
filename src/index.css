@@ -347,14 +347,24 @@ html[data-font-size="lg"] {
   --toast-warning-tone: #d69e0e;
   font-family: var(--font-sans);
 }
-/* 工具浮层的操作区位于被动通知之上。通知自己的详情沿用通知层。 */
-body:has(
-    > :where([data-radix-popper-content-wrapper])
-      > [data-slot="popover-content"][data-state="open"]:not(
-        .app-notification-details
-      )
-  )
+/* 模态窗口打开时发送区不可用，恢复通知自身的桌面和窄窗底边距。 */
+body:has(> [data-slot="dialog-content"][aria-modal="true"][data-state="open"])
   .toaster[data-sonner-toaster] {
+  --workbench-toast-bottom: initial;
+}
+/* 操作菜单优先于通知，通知自身的详情除外。对话框仅压低当前的后台提示。 */
+body:has(
+    > [data-radix-popper-content-wrapper]
+      > :is(
+        [data-slot="popover-content"]:not(.app-notification-details),
+        [data-slot="select-content"],
+        [data-slot="dropdown-menu-content"],
+        [data-slot="context-menu-content"]
+      )[data-state="open"]
+  )
+  .toaster[data-sonner-toaster],
+body:has(> [data-slot="dialog-content"][data-state="open"])
+  .toaster[data-sonner-toaster]:has(> .cn-toast-background[data-front="true"]) {
   z-index: 49;
 }
 .toaster[data-sonner-theme="dark"] {

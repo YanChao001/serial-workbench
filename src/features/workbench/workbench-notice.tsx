@@ -30,11 +30,13 @@ function emitEvent(
     log,
     inline = false,
     presentation,
+    className,
     level = log?.level,
   }: {
     log?: UserLogInput;
     inline?: boolean;
     presentation?: FailurePresentation;
+    className?: string;
     level?: NotificationLevel;
   } = {},
 ) {
@@ -65,6 +67,7 @@ function emitEvent(
     duration: 5000,
     onDismiss: retire,
     onAutoClose: retire,
+    className,
     level,
   };
   if (presentation === "fallback") {
@@ -94,8 +97,12 @@ export function notifyWorkbenchMessage(
   eventKey: string,
   message: string,
   level: NotificationLevel,
+  layer: "foreground" | "background" = "foreground",
 ) {
-  emitEvent(eventKey, <span>{message}</span>, { level });
+  emitEvent(eventKey, <span>{message}</span>, {
+    level,
+    className: layer === "background" ? "cn-toast-background" : undefined,
+  });
 }
 
 /** 工作台事件可跨工具关停留存，其余状态跟随来源组件。 */
