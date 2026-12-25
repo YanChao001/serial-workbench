@@ -109,6 +109,85 @@ async function openMissingData(page: Page) {
   return dialog;
 }
 
+test("live gap yields to menus and tools without demoting a subsequent stream failure", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 660 });
+  await seedWorkbenchFixture(page, {
+    sidebarCollapsed: true,
+    language: "en",
+    theme: "dark",
+  });
+  await page.goto("./#/");
+  await page.evaluate(() => {
+    window.workbenchFixture.expireRawThrough = "10";
+  });
+  await page.getByRole("button", { name: "Open Virtual serial" }).click();
+  const stack = page.locator("[data-sonner-toaster]");
+  const warning = stack.getByText(en["workbench.gapHelp"], { exact: true });
+  await expect(warning).toBeVisible();
+  const layer = (element: Locator) =>
+    element.evaluate((node) => Number(getComputedStyle(node).zIndex));
+  const original = await layer(stack);
+  const trigger = page.getByRole("button", {
+    name: "Workspace menu",
+    exact: true,
+  });
+  await trigger.press("ArrowDown");
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  await expect.poll(() => layer(stack)).toBeLessThan(await layer(menu));
+  await menu
+    .getByRole("menuitem", { name: "Troubleshooting", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "Troubleshooting",
+    exact: true,
+  });
+  await expect(dialog).toBeVisible();
+  await expect(menu).toHaveCount(0);
+  await expect.poll(() => layer(stack)).toBeLessThan(await layer(dialog));
+  await expect(warning).toBeVisible();
+  await expect(
+    dialog.getByRole("combobox", { name: "Problem to check" }),
+  ).toBeVisible();
+  await page.screenshot({ path: info.outputPath("notice-dialog.png") });
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await expect.poll(() => layer(stack)).toBe(original);
+  await expect(warning).toBeVisible();
+  await openMissingData(page);
+  await expect(
+    dialog.getByText("Reader queue overflow [1, 11)", { exact: true }),
+  ).toBeVisible();
+  await page.evaluate(() =>
+    window.workbenchFixture.endRaw({
+      code: "CURSOR_EXPIRED",
+      message: "Subscription ended",
+      retryable: false,
+    }),
+  );
+  await expect(
+    stack.getByText(en["workbench.streamUnavailable"], { exact: true }),
+  ).toBeVisible();
+  await expect.poll(() => layer(stack)).toBeGreaterThan(await layer(dialog));
+  const front = stack.locator('[data-sonner-toast][data-front="true"]');
+  await expect
+    .poll(async () => {
+      const card = await front.boundingBox();
+      const tool = await dialog.boundingBox();
+      return (
+        !!card &&
+        !!tool &&
+        card.y >= tool.y + tool.height &&
+        card.y + card.height <= 660
+      );
+    })
+    .toBe(true);
+  await page.screenshot({ path: info.outputPath("notice-failure.png") });
+});
+
 test("shows one gap and continues when retention advances during subscription", async ({
   page,
 }) => {
