@@ -4914,6 +4914,8 @@ export const zhCN = {
   "httpPush.preview": "预览本批",
   "httpPush.discard": "放弃本次预览",
   "httpPush.range": "事件 [{start}, {end}) · 接收 {count} 条 · {bytes} B",
+  "httpPush.recoverHint": "有提交尚未确认送达，填写原接收地址后可复查。",
+  "httpPush.recover": "查看未确认的提交（{count}）",
   "httpPush.receipts": "最近提交（{count}）",
   "httpPush.check": "复查原任务结果",
   "httpPush.checkRange": "复查原任务结果 [{start}, {end})",
@@ -4949,7 +4951,7 @@ export const zhCN = {
   "httpPush.downloadRange": "已请求下载第 {start} 至 {end} 次提交记录。",
   "httpPush.sinceExport": "导出后新增 {count} 条记录。",
   "httpPush.retention":
-    "仅保留当前会话和地址最近 {limit} 次提交结果。关闭面板或更改地址会清空记录。导出含接收地址摘要，省略地址原文和正文。",
+    "最多显示 {limit} 条。本次连接内可按原地址找回待核对任务。导出不含地址原文和正文。",
   "httpPush.overlap":
     "本批与此前提交的事件范围 [{start}, {end}) 重叠，幂等键不同。发送前请核对接收端是否已有这些事件。",
   "httpPush.unconfirmed":
@@ -4969,6 +4971,7 @@ export const zhCN = {
   "httpPush.send": "发送本批接收数据",
   "httpPush.invalid":
     "请使用 HTTPS 或本机回环 HTTP，事件序号为正整数，重试次数为 0 至 3。若填写结束序号，需大于起始序号。",
+  "httpPush.submitting": "正在提交，尚未收到任务回执。请勿重复发送。",
   "httpPush.sending":
     "正在等待 HTTP 结果。停止等待或关闭面板后，后台任务仍可继续执行。",
   "httpPush.stopWaiting": "停止等待",

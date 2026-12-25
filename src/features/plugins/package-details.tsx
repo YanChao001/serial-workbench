@@ -484,6 +484,7 @@ export function PackageDetails({
                     runtime.generation,
                   ])}
                   hostId={connection.hostTarget.hostId}
+                  generation={runtime.generation}
                   archiveSha256={archiveSha256}
                 />
               </Suspense>

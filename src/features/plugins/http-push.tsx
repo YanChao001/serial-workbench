@@ -51,16 +51,15 @@ import {
   type PushReceipt,
   type SavedBatch,
 } from "./http-push-receipts";
-import { sha256Hex } from "@/lib/sha256";
+import {
+  receiverDigest,
+  usePushRecovery,
+  type RecentReceipt,
+} from "./use-push-recovery";
 import { readAnalysisReport, readAnalysisResult } from "./analysis-report";
 
-// 仅随当前面板最近的回执保留，导出不含 Host 操作。
-type RecentReceipt = PushReceipt & {
-  task?: { operation: Operation; retries: number };
-};
-
-type Props = { hostId: string; archiveSha256: string };
-export default function HttpPush({ hostId, archiveSha256 }: Props) {
+type Props = { hostId: string; archiveSha256: string; generation: string };
+export default function HttpPush({ hostId, archiveSha256, generation }: Props) {
   const { t } = useI18n();
   const { state, connection } = useHost();
   const sessions = usePluginSessions(hostId);
@@ -80,6 +79,14 @@ export default function HttpPush({ hostId, archiveSha256 }: Props) {
     isRecord(schema) &&
     isRecord(schema.properties) &&
     isRecord(schema.properties.stopBefore);
+  const scope = JSON.stringify([
+    hostId,
+    connection?.attachment.instanceEpoch,
+    current?.key,
+    archiveSha256,
+    generation,
+    supportsRange,
+  ]);
   if (!sessions.length) return <p>{t("plugins.noViewSession")}</p>;
   return (
     <section
@@ -95,13 +102,8 @@ export default function HttpPush({ hostId, archiveSha256 }: Props) {
       />
       {current && (
         <PushForm
-          key={JSON.stringify([
-            hostId,
-            connection?.attachment.instanceEpoch,
-            current.key,
-            archiveSha256,
-            supportsRange,
-          ])}
+          key={scope}
+          scope={scope}
           supportsRange={supportsRange}
           target={current.target}
           archiveSha256={archiveSha256}
@@ -112,10 +114,6 @@ export default function HttpPush({ hostId, archiveSha256 }: Props) {
 }
 
 type SessionTarget = Target & { sessionId: string; sessionEpoch: string };
-
-function receiverDigest(url: string) {
-  return sha256Hex(new TextEncoder().encode(url));
-}
 
 async function receiptOrigin(
   target: SessionTarget,
@@ -257,10 +255,12 @@ function ReceiptExport({
 }
 
 function PushForm({
+  scope,
   supportsRange,
   target: initialTarget,
   archiveSha256,
 }: {
+  scope: string;
   supportsRange: boolean;
   target: SessionTarget;
   archiveSha256: string;
@@ -273,11 +273,11 @@ function PushForm({
   const [cursor, setCursor] = useState("1");
   const [expiredBefore, setExpiredBefore] = useState<string>();
   const expiryId = useId();
+  const endpointId = useId();
   const startInput = useRef<HTMLInputElement>(null);
   const feedback = useRef<HTMLParagraphElement>(null);
   const [stopBefore, setStopBefore] = useState("");
   const [retries, setRetries] = useState("0");
-  const [confirmed, confirm] = useState(false);
   const [pendingAction, setPendingAction] = useState<
     "cursor" | "preview" | "post" | "accepted" | "import" | "check"
   >();
@@ -301,6 +301,36 @@ function PushForm({
     total: number;
     corrections: number;
   }>({ receipts: [], total: 0, corrections: 0 });
+  const recovery = usePushRecovery(host.connection, scope, target, url);
+  // 确认只适用于用户看过的回执。迟到的接纳可能改变当前批次的重复发送风险。
+  const [reviewed, confirm] = useState<false | readonly RecentReceipt[]>(false);
+  const confirmed = reviewed === recovery.rows;
+  const recoverable = recovery.rows
+    .filter(
+      (row) =>
+        !receipts.some((item) => item.task?.operation === row.task?.operation),
+    )
+    .slice(0, receiptLimit - receipts.length);
+  const historyPanel = useRef<HTMLDetailsElement>(null);
+  const focusRecovered = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const panel = historyPanel.current;
+    const index = focusRecovered.current;
+    if (index === null || !panel) return;
+    focusRecovered.current = null;
+    panel.open = true;
+    panel.querySelectorAll("li")[index]?.querySelector("button")?.focus();
+  }, [receipts]);
+  function showRecovered() {
+    if (busy || !recoverable.length) return;
+    confirm(false);
+    focusRecovered.current = receipts.length;
+    setHistory((prior) => ({
+      receipts: [...prior.receipts, ...recoverable],
+      total: prior.total + recoverable.length,
+      corrections: prior.corrections + 1,
+    }));
+  }
   const receiptInput = useRef<HTMLInputElement>(null);
   const [imported, setImported] = useState<ReturnType<typeof savedBatches>>();
   const saved = imported?.pending ?? [];
@@ -313,7 +343,7 @@ function PushForm({
     )
       return t("httpPush.duplicate");
     if (reported.some(matches)) return t("httpPush.importedDelivery");
-    const history = [...receipts, ...saved, ...reported];
+    const history = [...receipts, ...recovery.rows, ...saved, ...reported];
     const overlap = history.find(
       (entry) =>
         !matches(entry) &&
@@ -411,7 +441,7 @@ function PushForm({
   );
   const [access] = useObservedActions(checks, host.watchActions);
   const denied = access?.result?.allowed === false;
-  if (denied && confirmed) confirm(false);
+  if (reviewed && (denied || !confirmed)) confirm(false);
   function reset() {
     setPreview(undefined);
     setImportError(false);
@@ -670,6 +700,7 @@ function PushForm({
         !(outcome === "gap" && attempts)
       )
         throw new Error();
+      recovery.forget(task.operation);
       const updated: PushReceipt = {
         start: entry.start,
         batch: entry.batch,
@@ -715,6 +746,16 @@ function PushForm({
     setPendingAction("post");
     feedback.current?.focus();
     accepted.current = undefined;
+    let admitted: Operation | undefined;
+    // 只把脱离等待或结果不明的任务交给恢复列表，避免当前提交提示自身重复。
+    function retain() {
+      if (admitted && preview)
+        recovery.track(
+          admitted,
+          { start: cursor, batch: preview.batch, count: preview.rxCount },
+          Number(retries),
+        );
+    }
     try {
       const report = await readAnalysisReport(
         host,
@@ -725,7 +766,9 @@ function PushForm({
         owner.signal,
         httpPushPackage,
         (operation) => {
-          if (owner.signal.aborted) return;
+          admitted = operation;
+          if (owner.signal.aborted) return retain();
+          owner.signal.addEventListener("abort", retain, { once: true });
           accepted.current = operation;
           setPendingAction("accepted");
         },
@@ -791,10 +834,12 @@ function PushForm({
           setMessage(t("httpPush.denied"));
           return;
         }
+        retain();
         remember("unknown");
         setMessage(t("httpPush.unknown"));
       }
     } finally {
+      owner.signal.removeEventListener("abort", retain);
       if (pending.current === owner) {
         accepted.current = undefined;
         pending.current = null;
@@ -807,21 +852,42 @@ function PushForm({
       <p className="text-xs text-muted-foreground wrap-anywhere">
         {t("httpPush.help")}
       </p>
-      <label className="grid gap-1">
-        {t("httpPush.url")}
-        <Input
-          disabled={busy}
-          value={url}
-          maxLength={2048}
-          autoComplete="off"
-          onChange={(e) => {
-            reset();
-            setHistory({ receipts: [], total: 0, corrections: 0 });
-            setImported(undefined);
-            setUrl(e.currentTarget.value);
-          }}
-        />
-      </label>
+      <div className="grid min-w-0 gap-1">
+        <label htmlFor={endpointId}>{t("httpPush.url")}</label>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <Input
+            id={endpointId}
+            className="min-w-0 flex-1 basis-52"
+            disabled={busy}
+            value={url}
+            maxLength={2048}
+            autoComplete="off"
+            onChange={(e) => {
+              reset();
+              setHistory({ receipts: [], total: 0, corrections: 0 });
+              setImported(undefined);
+              setUrl(e.currentTarget.value);
+            }}
+          />
+          {!busy && recoverable.length > 0 && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-auto justify-self-start whitespace-normal"
+              onKeyDown={guardActionEnter}
+              onClick={showRecovered}
+            >
+              {t("httpPush.recover", { count: recoverable.length })}
+            </Button>
+          )}
+        </div>
+        {recovery.hasPending && !url ? (
+          <p className="text-xs text-muted-foreground">
+            {t("httpPush.recoverHint")}
+          </p>
+        ) : null}
+      </div>
       <div className="grid grid-cols-2 gap-2">
         <label className="grid min-w-0 gap-1">
           {t("httpPush.first")}
@@ -1088,7 +1154,7 @@ function PushForm({
           disabled={!ready || busy || !preview || waiting || denied}
           aria-describedby={preview?.authMode ? summaryId : undefined}
           checked={confirmed}
-          onCheckedChange={(v) => confirm(v === true)}
+          onCheckedChange={(v) => confirm(v === true ? recovery.rows : false)}
         />
         {t("httpPush.confirm")}
       </label>
@@ -1111,9 +1177,11 @@ function PushForm({
           ? t("httpPush.readingCursor")
           : pendingAction === "preview"
             ? t("httpPush.scanning", { page, limit: previewPages })
-            : pendingAction === "post" || pendingAction === "accepted"
-              ? t("httpPush.sending")
-              : message}
+            : pendingAction === "post"
+              ? t("httpPush.submitting")
+              : pendingAction === "accepted"
+                ? t("httpPush.sending")
+                : message}
       </p>
       {pendingAction === "accepted" && (
         <Button
@@ -1127,73 +1195,78 @@ function PushForm({
         </Button>
       )}
       {receipts.length > 0 && (
-        <details className="min-w-0 text-xs wrap-anywhere">
+        <details ref={historyPanel} className="min-w-0 text-xs wrap-anywhere">
           <summary className="cursor-pointer font-medium">
             {t("httpPush.receipts", { count: receipts.length })}
           </summary>
-          <p className="mt-1 text-muted-foreground">
-            {t("httpPush.retention", { limit: receiptLimit })}
-          </p>
-          <ReceiptExport
-            key={corrections}
-            url={url}
-            target={target}
-            archiveSha256={archiveSha256}
-            receipts={receipts}
-            total={total}
-          />
-          <ol className="divide-y">
-            {receipts.map((row, index) => {
-              const { start, batch, count, outcome } = row;
-              return (
-                <li key={index} className="grid gap-1 py-2">
-                  <strong>{receiptLabel(row)}</strong>
-                  <span>
-                    {t("httpPush.range", {
-                      start,
-                      end: batch.endEventSeq,
-                      count,
-                      bytes: batch.byteCount,
-                    })}
-                  </span>
-                  <code>Idempotency-Key {batch.sha256}</code>
-                  {row.task && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="justify-self-start"
-                      disabled={busy}
-                      aria-label={t("httpPush.checkRange", {
+          <div className="grid min-w-0 justify-items-start gap-2 px-3 pb-2">
+            <p className="text-muted-foreground">
+              {t("httpPush.retention", { limit: receiptLimit })}
+            </p>
+            <ReceiptExport
+              key={corrections}
+              url={url}
+              target={target}
+              archiveSha256={archiveSha256}
+              receipts={receipts}
+              total={total}
+            />
+            <ol className="grid w-full min-w-0 divide-y">
+              {receipts.map((row, index) => {
+                const { start, batch, count, outcome } = row;
+                return (
+                  <li key={index} className="grid gap-1 py-2">
+                    <strong>{receiptLabel(row)}</strong>
+                    <span>
+                      {t("httpPush.range", {
                         start,
                         end: batch.endEventSeq,
+                        count,
+                        bytes: batch.byteCount,
                       })}
-                      onClick={() => void checkOriginal(row)}
-                    >
-                      {t("httpPush.check")}
-                    </Button>
-                  )}
-                  {supportsRange && outcome !== "delivered" && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="justify-self-start"
-                      disabled={busy}
-                      aria-label={t("httpPush.recheckRange", {
-                        start,
-                        end: batch.endEventSeq,
-                      })}
-                      onKeyDown={guardActionEnter}
-                      onClick={() => void previewBatch(row)}
-                    >
-                      {t("httpPush.recheck")}
-                    </Button>
-                  )}
-                </li>
-              );
-            })}
-          </ol>
+                    </span>
+                    <code>Idempotency-Key {batch.sha256}</code>
+                    <div className="flex flex-wrap gap-2">
+                      {row.task && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="justify-self-start"
+                          disabled={busy}
+                          aria-label={t("httpPush.checkRange", {
+                            start,
+                            end: batch.endEventSeq,
+                          })}
+                          onKeyDown={guardActionEnter}
+                          onClick={() => void checkOriginal(row)}
+                        >
+                          {t("httpPush.check")}
+                        </Button>
+                      )}
+                      {supportsRange && outcome !== "delivered" && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="justify-self-start"
+                          disabled={busy}
+                          aria-label={t("httpPush.recheckRange", {
+                            start,
+                            end: batch.endEventSeq,
+                          })}
+                          onKeyDown={guardActionEnter}
+                          onClick={() => void previewBatch(row)}
+                        >
+                          {t("httpPush.recheck")}
+                        </Button>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
         </details>
       )}
     </>

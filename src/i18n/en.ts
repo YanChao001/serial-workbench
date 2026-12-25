@@ -5400,6 +5400,9 @@ export const en = {
   "httpPush.preview": "Preview batch",
   "httpPush.discard": "Discard preview",
   "httpPush.range": "Events [{start}, {end}) · RX events: {count} · {bytes} B",
+  "httpPush.recoverHint":
+    "Some submissions are unconfirmed. Enter the original endpoint to review them.",
+  "httpPush.recover": "View unconfirmed submissions ({count})",
   "httpPush.receipts": "Recent submissions ({count})",
   "httpPush.check": "Check original result",
   "httpPush.checkRange": "Check original result [{start}, {end})",
@@ -5437,7 +5440,7 @@ export const en = {
   "httpPush.downloadRange": "Download requested for submissions {start}–{end}.",
   "httpPush.sinceExport": "New submissions since export: {count}.",
   "httpPush.retention":
-    "Only the last {limit} results for this session and endpoint are kept. Closing the panel or editing the endpoint clears them. Exports include an endpoint digest and omit the address and payload.",
+    "Up to {limit} entries. Re-enter the original endpoint on this connection to find unconfirmed tasks. Exports omit the address and payload.",
   "httpPush.overlap":
     "This batch overlaps a previous submission [{start}, {end}) with a different idempotency key. Check the receiver for duplicate events before sending.",
   "httpPush.unconfirmed":
@@ -5458,6 +5461,8 @@ export const en = {
   "httpPush.send": "Send RX batch",
   "httpPush.invalid":
     "Use HTTPS or loopback HTTP, positive event numbers and 0–3 retries. The optional end must follow the first event.",
+  "httpPush.submitting":
+    "Submitting. Wait for the task receipt before sending again.",
   "httpPush.sending":
     "Waiting for the HTTP result. Stopping the wait or closing this panel leaves the task running.",
   "httpPush.stopWaiting": "Stop waiting",

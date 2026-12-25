@@ -37,11 +37,14 @@ export async function readAnalysisReport(
   packageId = statisticsPackage,
   onAccepted?: (operation: Operation) => void,
 ): Promise<unknown> {
+  signal.throwIfAborted();
   const accepted = await host.invoke(
     { actionId, target, params, executionMode: "independent" },
-    signal,
+    // 独立提交的接纳回执归 Host 连接。面板关闭只中止后续等待。
+    onAccepted ? undefined : signal,
   );
   onAccepted?.(accepted);
+  signal.throwIfAborted();
   const finished = await host.waitForOperation(accepted, signal);
   return readAnalysisResult(
     host,

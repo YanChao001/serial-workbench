@@ -6,6 +6,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { operation, session, txItem } from "@/features/workbench/test-fixtures";
 import type { HostContextValue } from "@/providers/host-context";
@@ -25,6 +26,22 @@ vi.mock("@/lib/tauri", () => ({ isTauri: vi.fn(), saveTextExport: vi.fn() }));
 let sessions = [session("first")];
 const rawRequest = vi.fn();
 let instanceEpoch = "1";
+const invoke = vi.fn();
+const waitForOperation = vi.fn();
+function mockConnection() {
+  return {
+    attachment: {
+      hostId: "host",
+      get instanceEpoch() {
+        return instanceEpoch;
+      },
+      limits: { maxBatchBytes: "65536" },
+    },
+    buildQuery: vi.fn(),
+    transport: { rawRequest },
+  };
+}
+let connection = mockConnection();
 let watchActions: HostContextValue["watchActions"] | undefined;
 vi.mock("@/providers/i18n", () => ({
   useI18n: () => ({ t: (key: string) => key }),
@@ -32,15 +49,9 @@ vi.mock("@/providers/i18n", () => ({
 vi.mock("@/providers/host-context", () => ({
   useHost: () => ({
     watchActions,
-    connection: {
-      attachment: {
-        hostId: "host",
-        instanceEpoch,
-        limits: { maxBatchBytes: "65536" },
-      },
-      buildQuery: vi.fn(),
-      transport: { rawRequest },
-    },
+    connection,
+    invoke,
+    waitForOperation,
     state: {
       sessions,
       devices: [],
@@ -54,13 +65,14 @@ vi.mock("@/providers/host-context", () => ({
 afterEach(() => {
   cleanup();
   instanceEpoch = "1";
+  connection = mockConnection();
   watchActions = undefined;
   vi.resetAllMocks();
   sessions = [session("first")];
 });
 it("checks only the selected event and clears pending recovery on Host or package replacement", async () => {
   const panel = (digest = "a") => (
-    <HttpPush hostId="host" archiveSha256={digest.repeat(64)} />
+    <HttpPush generation="1" hostId="host" archiveSha256={digest.repeat(64)} />
   );
   const { rerender } = render(panel());
   const check = screen.getByRole("button", { name: "httpPush.checkStart" });
@@ -146,7 +158,9 @@ it.each([undefined, "host_bearer"] as const)(
         ]);
       return stop;
     };
-    render(<HttpPush hostId="host" archiveSha256={"a".repeat(64)} />);
+    render(
+      <HttpPush generation="1" hostId="host" archiveSha256={"a".repeat(64)} />,
+    );
     const endpoint = screen.getByLabelText("httpPush.url");
     fireEvent.change(endpoint, { target: { value: url } });
     vi.mocked(readAnalysisReport).mockResolvedValueOnce({
@@ -184,8 +198,153 @@ it.each([undefined, "host_bearer"] as const)(
   },
 );
 
+it.each(["before", "after", "after reconfirming", "after filling history"])(
+  "isolates a detached submission across sessions and rechecks consent (admission %s)",
+  async (timing) => {
+    const user = userEvent.setup();
+    const panel = (generation = "1", archive = "a") => (
+      <HttpPush
+        generation={generation}
+        hostId="host"
+        archiveSha256={archive.repeat(64)}
+      />
+    );
+    const { rerender } = render(panel());
+    const fill = () =>
+      fireEvent.change(screen.getByLabelText("httpPush.url"), {
+        target: { value: "https://receiver.example/rx" },
+      });
+    fill();
+    const { readAnalysisReport: actual } =
+      await vi.importActual<typeof import("./analysis-report")>(
+        "./analysis-report",
+      );
+    vi.mocked(sha256Hex).mockResolvedValue("c".repeat(64));
+    const sample = {
+      rxCount: 1,
+      nextEventSeq: "1",
+      hasMore: false,
+      status: 0,
+      outcome: "preview",
+      attempts: 0,
+      batch: { endEventSeq: "3", sha256: "b".repeat(64), byteCount: 3 },
+    };
+    vi.mocked(readAnalysisReport)
+      .mockResolvedValueOnce(sample)
+      .mockImplementationOnce(actual);
+    fireEvent.click(screen.getByText("httpPush.preview"));
+    await screen.findByText("httpPush.range");
+    let admit!: (op: ReturnType<typeof operation>) => void;
+    invoke.mockReturnValueOnce(
+      new Promise((resolve) => {
+        admit = resolve;
+      }),
+    );
+    waitForOperation.mockReturnValueOnce(new Promise(() => {}));
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByText("httpPush.send"));
+    expect(screen.getByText("httpPush.submitting")).toBeVisible();
+    const post = vi.mocked(readAnalysisReport).mock.calls[1]!;
+    const accept = () =>
+      act(async () => {
+        admit({
+          ...operation("pending", "first"),
+          actionId: httpPushAction,
+          target: post[1],
+          state: "running",
+          executionMode: "independent",
+        });
+      });
+    expect(invoke).toHaveBeenCalledWith(
+      expect.objectContaining({ actionId: httpPushAction }),
+      undefined,
+    );
+    if (timing === "before") {
+      await accept();
+      expect(screen.getByText("httpPush.stopWaiting")).toBeVisible();
+    }
+    sessions = [session("first"), session("second")];
+    rerender(panel());
+    async function select(id: string) {
+      await user.click(
+        screen.getByRole("combobox", { name: "plugins.viewSession" }),
+      );
+      await user.click(
+        screen.getByRole("option", { name: "device · " + id + " / 1" }),
+      );
+    }
+    await select("second");
+    expect(post[5].aborted).toBe(true);
+    if (timing === "after") await accept();
+    expect(waitForOperation).toHaveBeenCalledTimes(timing === "before" ? 1 : 0);
+    expect(screen.getByLabelText("httpPush.url")).toHaveValue("");
+    expect(screen.queryByText("httpPush.recoverHint")).toBeNull();
+    fill();
+    await select("first");
+    if (timing === "after reconfirming" || timing === "after filling history") {
+      fill();
+      const previewAt = async (start: string, report: typeof sample) => {
+        fireEvent.change(screen.getByLabelText("httpPush.first"), {
+          target: { value: start },
+        });
+        vi.mocked(readAnalysisReport).mockResolvedValueOnce(report);
+        fireEvent.click(screen.getByText("httpPush.preview"));
+        await screen.findByRole("group", { name: "httpPush.summary" });
+      };
+      if (timing === "after filling history") {
+        await previewAt("4", {
+          ...sample,
+          nextEventSeq: "4",
+          batch: { ...sample.batch, endEventSeq: "6", sha256: "d".repeat(64) },
+        });
+        for (let i = 0; i < 8; i++) {
+          vi.mocked(readAnalysisReport).mockResolvedValueOnce({
+            rxCount: 1,
+            nextEventSeq: "4",
+            hasMore: false,
+            status: 0,
+            outcome: "failed",
+            attempts: 1,
+          });
+          fireEvent.click(screen.getByRole("checkbox"));
+          fireEvent.click(screen.getByText("httpPush.send"));
+          await screen.findByText("httpPush.noResponse");
+        }
+      }
+      await previewAt("1", sample);
+      fireEvent.click(screen.getByRole("checkbox"));
+      expect(screen.getByText("httpPush.send")).toBeEnabled();
+      await accept();
+      expect(await screen.findByText("httpPush.unconfirmed")).toBeVisible();
+      expect(screen.getByRole("checkbox")).not.toBeChecked();
+      expect(screen.getByText("httpPush.send")).toBeDisabled();
+      expect(invoke).toHaveBeenCalledTimes(1);
+      return;
+    }
+    expect(await screen.findByText("httpPush.recoverHint")).toBeVisible();
+    fill();
+    fireEvent.click(await screen.findByText("httpPush.recover"));
+    expect(screen.getByText("httpPush.check")).toHaveFocus();
+    expect(invoke).toHaveBeenCalledTimes(1);
+    rerender(panel("2"));
+    expect(screen.queryByText("httpPush.recoverHint")).toBeNull();
+    expect(screen.queryByText("httpPush.check")).toBeNull();
+    rerender(panel("1", "d"));
+    expect(screen.queryByText("httpPush.recoverHint")).toBeNull();
+    instanceEpoch = "2";
+    rerender(panel());
+    expect(screen.queryByText("httpPush.recoverHint")).toBeNull();
+    instanceEpoch = "1";
+    connection = mockConnection();
+    rerender(panel());
+    expect(screen.queryByText("httpPush.recoverHint")).toBeNull();
+  },
+);
+
 async function submissionHistory() {
-  render(<HttpPush hostId="host" archiveSha256={"a".repeat(64)} />);
+  render(
+    <HttpPush generation="1" hostId="host" archiveSha256={"a".repeat(64)} />,
+  );
   const endpoint = screen.getByLabelText("httpPush.url");
   fireEvent.change(endpoint, {
     target: { value: "https://receiver.example/rx" },
@@ -311,7 +470,9 @@ it("reports only a requested browser download and drops a late digest on address
 });
 
 it("keeps the initial source when another device opens and never follows a replacement", () => {
-  const panel = () => <HttpPush hostId="host" archiveSha256={"a".repeat(64)} />;
+  const panel = () => (
+    <HttpPush generation="1" hostId="host" archiveSha256={"a".repeat(64)} />
+  );
   const { rerender } = render(panel());
   const endpoint = screen.getByLabelText("httpPush.url");
   fireEvent.change(endpoint, {

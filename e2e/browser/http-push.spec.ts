@@ -1558,6 +1558,100 @@ test("preview stops at eight non-RX pages even when more events follow", async (
   );
 });
 
+for (const language of ["zh", "en"] as const) {
+  test(`a detached HTTP submission is recoverable only at its original endpoint (${language})`, async ({
+    page,
+  }, info) => {
+    const t = createTranslator(language === "en" ? en : zhCN);
+    await page.setViewportSize({
+      width: language === "zh" ? 400 : 980,
+      height: 760,
+    });
+    const panel = await openPush(page, language);
+    const endpoint = panel.getByLabel(t("httpPush.url"), { exact: true });
+    const url = "http://127.0.0.1:8765/rx";
+    await endpoint.fill(url);
+    await panel
+      .getByRole("button", { name: t("httpPush.preview"), exact: true })
+      .click();
+    const consent = panel.getByRole("checkbox");
+    const send = panel.getByRole("button", {
+      name: t("httpPush.send"),
+      exact: true,
+    });
+    await consent.check();
+    await page.evaluate(() => window.workbenchFixture.holdNextFraming());
+    await send.click();
+    await expect(
+      panel.getByRole("button", { name: t("httpPush.stopWaiting") }),
+    ).toBeVisible();
+    await expect(panel.getByRole("alert")).toHaveCount(0);
+    const op = await page.evaluate(() =>
+      window.workbenchFixture.lastFramingOperation()!,
+    );
+    expect(op.state).toBe("running");
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
+    await page.getByRole("button", { name: /HTTP Push/i }).click();
+    await expect(endpoint).toHaveValue("");
+    const recover = panel.getByRole("button", {
+      name:
+        language === "zh" ? /查看未确认的提交/ : /View unconfirmed submissions/,
+    });
+    await endpoint.fill(url + "/other");
+    await expect(recover).toHaveCount(0);
+    await endpoint.fill(url);
+    await expect(recover).toBeVisible();
+    await endpoint.fill(url + "/other");
+    await expect(recover).toHaveCount(0);
+    await endpoint.fill(url);
+    await recover.scrollIntoViewIfNeeded();
+    await page.screenshot({
+      path: info.outputPath("reentry-" + language + ".png"),
+    });
+    await expect(recover).toBeVisible();
+    await expect(consent).not.toBeChecked();
+    await expect(send).toBeDisabled();
+    await expect(
+      panel.getByRole("group", { name: t("httpPush.summary") }),
+    ).toHaveCount(0);
+    await recover.press("Enter");
+    const check = panel.getByRole("button", {
+      name: t("httpPush.checkRange", { start: "1", end: "3" }),
+      exact: true,
+    });
+    await expect(check).toBeFocused();
+    await auditAccessibility(page, info, "pending-" + language);
+    await page.screenshot({
+      path: info.outputPath("recover-" + language + ".png"),
+    });
+    await check.press("Enter");
+    await expect(panel.getByRole("status")).toContainText(
+      t("httpPush.running"),
+    );
+    await finishHeldPush(page, op, receipt("delivered"));
+    await check.press("Enter");
+    await expect(panel.getByRole("status")).toContainText(
+      t("httpPush.checked"),
+    );
+    await expect(panel.getByRole("listitem")).toContainText("HTTP 204");
+    await expect(
+      panel.getByLabel(t("httpPush.first"), { exact: true }),
+    ).toHaveValue("1");
+    await expect(consent).not.toBeChecked();
+    await expect(send).toBeDisabled();
+    await expect(check).toHaveCount(0);
+    await expect(recover).toHaveCount(0);
+    await endpoint.fill(url + "/other");
+    await endpoint.fill(url);
+    await expect(recover).toHaveCount(0);
+    expect((await pushCalls(page)).map((call) => call.actionId)).toEqual([
+      previewId,
+      actionId,
+    ]);
+  });
+}
+
 test("stopping the wait for an accepted POST keeps its unknown receipt without cancelling the Host task", async ({
   page,
 }) => {
