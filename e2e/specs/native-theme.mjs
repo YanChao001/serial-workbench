@@ -94,7 +94,7 @@ export async function verifyNativeTheme(directory) {
   await ready();
   const themeOptions = {
     opensView: false,
-    permission: "Read workbench data",
+    permission: "View host information",
   };
   await installPlugin(fixture, selectNativeFile, themeOptions);
   await navigate("/settings");
