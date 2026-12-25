@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import { guardControlActivation } from "@/commands/guard-action-enter";
 import {
   type WindowAction,
@@ -25,13 +25,6 @@ import {
 import { nativeErrorText } from "@/lib/native-error";
 import { BrowserAccessSettings } from "@/features/browser/browser-access-settings";
 import { LanAccessSettings } from "@/features/lan/lan-access-settings";
-async function loadDesktop() {
-  const status = await getDesktopStatus();
-  const autostart = status.autostartSupported
-    ? await getAutostartEnabled()
-    : false;
-  return { ...status, autostart };
-}
 export function DesktopSettings() {
   const { t } = useI18n();
   const latest = useLatestTranslator();
@@ -40,7 +33,29 @@ export function DesktopSettings() {
   const trayNote = useRef<HTMLSpanElement>(null);
   const opening = useWindowActionPending("open-window");
   const recovering = useWindowActionPending("recover-main-window");
-  const { data, error, loading, reload } = useNativeResource(loadDesktop);
+  const { data, error, loading, reload } = useNativeResource(getDesktopStatus);
+  const supported = native && data?.autostartSupported === true;
+  const autostart = useNativeResource(getAutostartEnabled, supported);
+  const unavailable = native && data?.autostartSupported === false;
+  const [readingFrom, setReadingFrom] = useState<"switch" | "retry" | null>(
+    null,
+  );
+  const retrying = readingFrom === "retry";
+  const readFailed = supported && !!autostart.error;
+  const showToggle =
+    readingFrom === "switch" ||
+    (!readFailed && !(retrying && autostart.loading));
+  const retry = useRef<HTMLButtonElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    // 保留原控件到本次读取完成，只交接仍在本行的焦点。
+    if (!readingFrom || autostart.loading) return;
+    if (readFailed && document.activeElement === toggle.current)
+      retry.current?.focus();
+    if (!readFailed && document.activeElement === retry.current)
+      toggle.current?.focus();
+    setReadingFrom(null);
+  }, [readingFrom, autostart.loading, readFailed]);
   const trayUnavailable = native && data?.trayAvailable === false;
   const [pending, setPending] = useState(false);
   const running = useRef(false);
@@ -60,18 +75,33 @@ export function DesktopSettings() {
     };
   }, []);
   async function changeAutostart(value: boolean) {
-    if (!native || running.current) return;
+    if (
+      !supported ||
+      loading ||
+      autostart.loading ||
+      autostart.error ||
+      autostart.data === null ||
+      running.current
+    )
+      return;
     running.current = true;
     setPending(true);
     try {
-      await setAutostartEnabled(value);
-      if (mounted.current) await reload();
+      const actual = await setAutostartEnabled(value);
+      if (!mounted.current) return;
+      autostart.acceptNativeValue(actual);
+      if (actual !== value)
+        notifyMessage("warning", latest("desktop.autostartMismatch"));
     } catch (reason) {
-      if (mounted.current)
+      if (mounted.current) {
         notifyMessage("error", nativeErrorText(reason, latest));
+        setReadingFrom("switch");
+        await autostart.reload();
+      }
     } finally {
       running.current = false;
-      if (mounted.current) setPending(false);
+      // 缓存页隐藏时保留状态，完成后也要解锁供再次进入。
+      setPending(false);
     }
   }
   function runWindow(id: WindowAction) {
@@ -98,16 +128,65 @@ export function DesktopSettings() {
         <SettingRow
           id="settings-autostart"
           icon={SETTINGS_ICONS.autostart}
-          label={t("desktop.autostart")}
+          label={
+            unavailable ? (
+              <>
+                {t("desktop.autostart")}
+                <span
+                  id="autostart-unavailable"
+                  className="mt-1 block text-xs font-normal text-muted-foreground"
+                >
+                  {t("desktop.autostartUnavailable")}
+                </span>
+              </>
+            ) : (
+              t("desktop.autostart")
+            )
+          }
         >
-          <Switch
-            checked={data?.autostart ?? false}
-            disabled={
-              !native || loading || pending || !data?.autostartSupported
-            }
-            onCheckedChange={(value) => void changeAutostart(value)}
-            aria-label={t("desktop.autostart")}
-          />
+          {readFailed || retrying ? (
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <span role="alert" className="text-xs text-destructive">
+                {t("desktop.autostartReadFailed")}
+              </span>
+              <Button
+                ref={retry}
+                size="sm"
+                variant="outline"
+                aria-disabled={retrying}
+                aria-busy={retrying}
+                onKeyDownCapture={guardControlActivation}
+                onClick={() => {
+                  if (retrying) return;
+                  setReadingFrom("retry");
+                  void autostart.reload();
+                }}
+              >
+                {t("common.retry")}
+              </Button>
+            </div>
+          ) : null}
+          {showToggle ? (
+            <Switch
+              ref={toggle}
+              checked={supported && autostart.data === true}
+              disabled={!supported || autostart.data === null}
+              aria-disabled={
+                !supported ||
+                pending ||
+                loading ||
+                autostart.loading ||
+                autostart.data === null
+              }
+              aria-busy={pending || loading || autostart.loading}
+              aria-describedby={
+                unavailable ? "autostart-unavailable" : undefined
+              }
+              onKeyDownCapture={guardControlActivation}
+              onCheckedChange={(value) => void changeAutostart(value)}
+              aria-label={t("desktop.autostart")}
+            />
+          ) : null}
         </SettingRow>
         <SettingRow
           id="settings-background"

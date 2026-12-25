@@ -357,6 +357,11 @@ export type WorkbenchFixture = {
   restoreRuleFocus?: () => Promise<void>;
   releaseRuleFocus?: () => void;
   backgroundRuleAlertResult: import("../../src/lib/tauri").BackgroundAlertResult;
+  autostartReads: number;
+  autostartWrites: boolean[];
+  readAutostart?: () => Promise<boolean>;
+  writeAutostart?: (value: boolean) => Promise<boolean>;
+  releaseAutostart?: () => void;
   windowSizeRequests: [number, number][];
   writeWindowGeometry?: (requested: WindowGeometry) => Promise<WindowGeometry>;
   releaseWindowGeometry?: () => void;
@@ -542,6 +547,7 @@ export async function seedWorkbenchFixture(
     sharedSettings = {},
     maximized = false,
     trayAvailable = true,
+    autostartSupported = true,
     observations,
     readOnly = false,
     captureTarget,
@@ -605,6 +611,7 @@ export async function seedWorkbenchFixture(
     sharedSettings?: Partial<SharedSettings>;
     maximized?: boolean;
     trayAvailable?: boolean;
+    autostartSupported?: boolean;
     observations?: ObservationFixture;
     peerReceipt?: { operation: Operation; input: OperationInput };
     sendHistory?: boolean;
@@ -698,6 +705,7 @@ export async function seedWorkbenchFixture(
   const desktopStatus = {
     ...desktopStatusFixture(),
     trayAvailable,
+    autostartSupported,
     runInBackground: sharedSettings.runInBackground ?? false,
   };
   const viewport = page.viewportSize();
@@ -1931,6 +1939,8 @@ export async function seedWorkbenchFixture(
         return delivered;
       },
       unexpectedCommands: [],
+      autostartReads: 0,
+      autostartWrites: [],
       windowSizeRequests: [],
       otherWindowRequests: [],
       recoverMainRequests: [],
@@ -2820,8 +2830,16 @@ export async function seedWorkbenchFixture(
             case "plugin:window|is_maximized":
               return fixture.maximized;
             case "plugin:window|is_fullscreen":
-            case "get_autostart_enabled":
               return false;
+            case "get_autostart_enabled":
+              fixture.autostartReads++;
+              return fixture.readAutostart?.() ?? false;
+            case "set_autostart_enabled":
+              if (typeof args.enabled !== "boolean")
+                throw new Error("Expected autostart preference");
+              fixture.autostartWrites.push(args.enabled);
+              if (!fixture.writeAutostart) break;
+              return fixture.writeAutostart(args.enabled);
             case "plugin:app|version":
               return appVersion;
             case "plugin:app|tauri_version":
