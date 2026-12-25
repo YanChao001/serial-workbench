@@ -162,6 +162,35 @@ test("ANSI and HEX share the original RX bytes and restore display without keybo
   ).toBe(1);
 });
 
+test("clearing ANSI leaves held Enter outside terminal input", async ({
+  page,
+}) => {
+  const ansi = await openAnsi(page);
+  const panel = page.getByRole("region", { name: "Receive", exact: true });
+  await ansi.feed("READY");
+  await expect(ansi.rows).toContainText("READY");
+  await ansi.viewer
+    .getByRole("switch", { name: "Send keyboard input" })
+    .click();
+  await expect(ansi.input).toBeFocused();
+  const clear = panel.getByRole("button", {
+    name: "Clear receive view",
+    exact: true,
+  });
+  await clear.focus();
+  await page.keyboard.down("Enter");
+  await expect(clear).toBeDisabled();
+  await expect(panel).toBeFocused();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(panel).toBeFocused();
+  await ansi.feed("NEXT");
+  await expect(ansi.rows).toContainText("NEXT");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 async function expectOriginalRx(page: Page, payload: string) {
   const receive = page.getByRole("region", { name: "Receive", exact: true });
   await receive.getByRole("radio", { name: "HEX", exact: true }).click();

@@ -1388,6 +1388,126 @@ function receiveMessageFixture() {
   });
 }
 
+for (const [language, theme, t] of [
+  ["zh", "dark", zhCN],
+  ["en", "light", en],
+] as const) {
+  test(`receive actions require a fresh key and return focus to the log (${language})`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 400, height: 680 });
+    await seedWorkbenchFixture(page, {
+      language,
+      theme,
+      sidebarCollapsed: false,
+    });
+    await page.goto("./#/");
+    await page.getByRole("button", { name: /Virtual serial$/ }).click();
+    await expect
+      .poll(() =>
+        page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+      )
+      .toBe(1);
+    const log = page.getByRole("log");
+    const toolbar = page.locator(".workbench-receive-toolbar");
+    const freeze = toolbar.getByRole("button", {
+      name: t["workbench.freeze"],
+      exact: true,
+    });
+    const resume = toolbar.getByRole("button", {
+      name: t["workbench.resume"],
+      exact: true,
+    });
+    const clear = toolbar.getByRole("button", {
+      name: t["workbench.tools.clearView"],
+      exact: true,
+    });
+    const latest = page.getByRole("button", {
+      name: t["workbench.returnToLatest"],
+      exact: true,
+    });
+    const emit = (start: number, count: number) =>
+      page.evaluate(
+        (items) => window.workbenchFixture.emitRaw(items),
+        packets(start, count),
+      );
+    await emit(1, 30);
+    await expect(log).toContainText("packet-0030");
+    await log.press("Home");
+    async function checkFooter(state: "review" | "frozen") {
+      const footer = page.locator(".workbench-stream-totals");
+      for (const width of [400, 320]) {
+        await page.setViewportSize({ width, height: 680 });
+        await page.screenshot({
+          path: info.outputPath(`${state}-${width}.png`),
+          animations: "disabled",
+        });
+        const clipped = await footer.evaluate((row) => {
+          const bounds = row.parentElement!.getBoundingClientRect();
+          return Array.from(
+            row.querySelectorAll<HTMLElement>(
+              "button, .workbench-stream-status, .workbench-pending-count, [role=group]",
+            ),
+          )
+            .filter((node) => {
+              const rect = node.getBoundingClientRect();
+              return (
+                rect.left < bounds.left - 1 ||
+                rect.right > bounds.right + 1 ||
+                node.scrollWidth > node.clientWidth + 1
+              );
+            })
+            .map((node) => node.getAttribute("aria-label") ?? node.textContent);
+        });
+        expect(clipped, `${state} at ${width}`).toEqual([]);
+        expect(
+          await log.evaluate((node) => node.scrollWidth - node.clientWidth),
+        ).toBeLessThanOrEqual(1);
+      }
+      await page.setViewportSize({ width: 400, height: 680 });
+    }
+    await checkFooter("review");
+    await expect(latest).toBeInViewport({ ratio: 1 });
+    await latest.focus();
+    await page.keyboard.down("Enter");
+    await expect(log).toBeFocused();
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    await expect(log).toHaveAttribute("data-following", "true");
+    await expect(log).toBeFocused();
+    await freeze.focus();
+    await page.keyboard.down("Enter");
+    await expect(resume).toBeFocused();
+    await page.keyboard.down("Enter");
+    await expect(resume).toBeFocused();
+    await moveFocus(page, clear);
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    await expect(log).toContainText("packet-0030");
+    await emit(31, 1);
+    await expect(page.locator(".workbench-pending-count")).toBeVisible();
+    await expect(log).not.toContainText("packet-0031");
+    await checkFooter("frozen");
+    await resume.press("Enter");
+    await expect(log).toContainText("packet-0031");
+    await expect(freeze).toBeFocused();
+    await clear.focus();
+    await page.keyboard.down("Enter");
+    await expect(clear).toBeDisabled();
+    await expect(log).toBeFocused();
+    await emit(32, 1);
+    await expect(log).toContainText("packet-0032");
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    await expect(log).toBeFocused();
+    await expect(log).toContainText("packet-0032");
+    await expect(log).not.toContainText("packet-0031");
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
 test("empty messages survive freeze and clear at the same RX offset", async ({
   page,
 }) => {

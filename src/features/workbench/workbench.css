@@ -444,6 +444,7 @@
 }
 .workbench-receive-frame {
   position: relative;
+  grid-template-columns: minmax(0, 1fr);
   flex: 1;
   min-height: 0;
   min-width: 0;
@@ -2251,6 +2252,33 @@
   .workbench-receive-toolbar .workbench-encoding-select {
     width: 4.5rem;
   }
+  .workbench-stream-totals {
+    gap: var(--workbench-gap);
+    padding-inline: var(--workbench-inset);
+  }
+}
+/* 预留固定的状态行，冻结、回看和恢复时不挤动接收记录。 */
+@container workbench-stream (max-width: 24rem) {
+  .workbench-stream-totals {
+    flex-wrap: wrap;
+    row-gap: 0;
+    height: calc(2 * var(--workbench-stat-height) + 1px);
+  }
+  .workbench-stream-status {
+    flex: 0 0 100%;
+    height: var(--workbench-stat-height);
+    gap: var(--workbench-gap);
+  }
+  .workbench-stream-metrics {
+    margin-inline-end: auto;
+  }
+  .workbench-stream-status:has(.workbench-pending-count) > span:first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .workbench-pending-count {
+    flex-shrink: 0;
+  }
 }
 @container workbench-stream (max-width: 15rem) {
   .workbench-receive-actions {
@@ -2273,9 +2301,6 @@
 }
 
 @container serial-workbench (max-width: 480px) {
-  .workbench-stream-totals:has(.workbench-stream-metrics) {
-    gap: 0.375rem;
-  }
   /* 极窄窗口和需显示来源的设备为选择器留出首行。 */
   .workbench-connection .workbench-device-select {
     flex: 1 1 calc(100% - var(--workbench-control-size) - var(--workbench-gap));

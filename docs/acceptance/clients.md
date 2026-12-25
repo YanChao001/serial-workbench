@@ -113,6 +113,8 @@ HTTP 监听器和配对浏览器 WebSocket 文件发送用例共用 [Virtual Ech
 
 在[连接栏回归](../../e2e/browser/workbench.spec.ts)中展开侧栏，从 320 像素逐步放宽。连接前后均可看到设备、连接操作、保存与工作区菜单。用键盘取消选择、打开和关闭菜单不连接设备。显式连接一次后新建视图并切回，保留原稿且零发送。另查[同名设备切换](../../e2e/browser/connection-notice.spec.ts)的来源和[局域网断线](../../e2e/browser/lan-access.spec.ts)的重试入口。
 
+在[接收历史](../../e2e/browser/receive-history.spec.ts)中按住 Enter 冻结，Tab 到清空后继续按住，原记录和暂停状态应保留。新到数据计入待更新数量，恢复后显示。明确清空后下一条仍可见。返回最新和清空均回焦日志，继续按住不进入记录。在[ANSI 终端](../../e2e/browser/ansi-interactions.spec.ts)已开启键盘发送时清空，焦点停在面板，零误发。
+
 在[接收工具栏回归](../../e2e/browser/workbench.spec.ts)中切换文本和 HEX，核对窄窗下显示设置、清空与接收正文可见。用 Enter 打开显示设置，Esc 返回原按钮，不横移、不改发送草稿。用[分帧定位](../../e2e/browser/framing-tool.spec.ts)跳到原始字节后收窄窗口，字节预览应留在工具栏下方。
 
 在[发送工具栏回归](../../e2e/browser/workbench.spec.ts)中分别展开、收起侧栏，中英文检查 320 至 420 像素窗口。清空按钮不得单独换行。草稿框按 Shift+Tab 应聚焦清空，再按 Tab 返回编辑，保留原文且不发送。放宽后工具栏恢复单行。
