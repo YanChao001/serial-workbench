@@ -42,7 +42,7 @@ test("native video references survive reload and playback follows motion and tra
   ).toHaveAttribute("aria-pressed", "true");
   await expect.poll(() => playing(page)).toBe(true);
   const slider = page.getByRole("slider", {
-    name: "Background transparency",
+    name: "Wallpaper visibility",
     exact: true,
   });
   await slider.press("Home");

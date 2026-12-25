@@ -80,7 +80,7 @@ for (const theme of ["dark", "light"] as const) {
     await gallery.locator('label:has(input[value="plain"])').click();
     await expect(background).toHaveCount(0);
     await expect(
-      page.getByRole("slider", { name: "Background transparency" }),
+      page.getByRole("slider", { name: "Wallpaper visibility" }),
     ).toBeDisabled();
     await card.click();
     await expect(choice).toBeChecked();
