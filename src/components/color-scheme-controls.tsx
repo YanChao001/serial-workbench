@@ -13,11 +13,10 @@ import {
 import { saveTextExport } from "@/lib/tauri";
 import { useI18n } from "@/providers/i18n";
 import { useSettings } from "@/providers/settings";
-import { nodeThemeKey } from "@/providers/use-node-themes";
 
 export function ColorSchemeControls() {
   const { t } = useI18n();
-  const { settings, nodeThemes, update } = useSettings();
+  const { settings, nodeAccent, update } = useSettings();
   const input = useRef<HTMLInputElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const summaryId = useId();
@@ -31,14 +30,10 @@ export function ColorSchemeControls() {
   const [error, setError] = useState<
     "settings.invalidColors" | "settings.exportColorsFailed"
   >();
-  const reference = settings.nodeTheme;
-  const pluginAccent =
-    reference &&
-    nodeThemes?.find((theme) => nodeThemeKey(theme) === nodeThemeKey(reference))
-      ?.accent;
+  const replacesPlugin = !!(settings.nodeTheme || nodeAccent);
   const custom = preview
     ? preview.customAccent
-    : (pluginAccent ??
+    : (nodeAccent ??
       (settings.accent === "custom" ? settings.customAccent : undefined));
 
   async function read(file: File) {
@@ -64,7 +59,7 @@ export function ColorSchemeControls() {
     try {
       await saveTextExport(
         "workbench-colors.json",
-        exportColorScheme(settings, pluginAccent),
+        exportColorScheme(settings, nodeAccent),
       );
     } catch {
       setError("settings.exportColorsFailed");
@@ -189,7 +184,7 @@ export function ColorSchemeControls() {
       )}
       {preview && (
         <div className="flex flex-wrap items-center gap-2">
-          {reference && (
+          {replacesPlugin && (
             <p id={warningId} className="w-full text-muted-foreground">
               {t("settings.replacePluginColor")}
             </p>
@@ -199,7 +194,7 @@ export function ColorSchemeControls() {
             size="sm"
             disabled={busy}
             aria-describedby={
-              reference ? `${summaryId} ${warningId}` : summaryId
+              replacesPlugin ? `${summaryId} ${warningId}` : summaryId
             }
             onClick={() => {
               update({ ...preview, nodeTheme: undefined });

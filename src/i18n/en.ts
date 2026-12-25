@@ -523,6 +523,8 @@ export const en = {
   "settings.colorContrast": "Button text contrast after adjustment",
   "settings.replacePluginColor":
     "Applying these colors will switch to the base accent.",
+  "settings.pluginAccentHint":
+    "A plugin theme is active. Select “Use base accent” to see your changes.",
   "settings.accentHint": "Affects buttons, selections and highlights",
   "settings.radius": "Corner radius",
   "settings.radiusSharp": "Sharp",

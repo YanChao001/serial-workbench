@@ -435,6 +435,7 @@ export function SettingsProvider({
       media,
       connections,
       nodeThemes,
+      nodeAccent,
       retryNodeThemes,
     }),
     [
@@ -449,6 +450,7 @@ export function SettingsProvider({
       media,
       connections,
       nodeThemes,
+      nodeAccent,
       retryNodeThemes,
     ],
   );
