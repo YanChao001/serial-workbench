@@ -4312,6 +4312,22 @@ export const zhCN = {
   "workbench.fields.draftBlocked": "请等待读取完成或处理未保存的修改后再采纳。",
   "workbench.fields.draftUnavailable":
     "草案不可用，请检查读取权限、定义和样本。",
+  "workbench.fields.focusValues": "定位字段值",
+  "workbench.fields.discardTitle": "放弃已修改的字段值？",
+  "workbench.fields.replaceTitle": "替换当前字段定义？",
+  "workbench.fields.replaceDefinition": "替换会丢弃当前未保存的定义。",
+  "workbench.fields.replaceValues": "替换会丢弃当前字段值和未保存的定义。",
+  "workbench.fields.replace": "替换定义",
+  "workbench.fields.locked": "已修改字段值。还原后可修改定义或切换源帧。",
+  "workbench.fields.detached": "源帧已变化。请复制需要保留的值，放弃后再选帧。",
+  "workbench.fields.discardValues": "放弃字段值",
+  "workbench.fields.resetValues": "还原字段值",
+  "workbench.fields.restored": "字段值已还原。",
+  "workbench.fields.undoReset": "撤销还原",
+  "workbench.fields.tooLong":
+    "定义超过 {limit} 个字符。已保留全文，请缩短后重试。",
+  "workbench.fields.valueTooLong":
+    "已输入 {count} 个字符，最多 {limit} 个。请缩短后再预览。",
   "workbench.fields.definition": "字段定义",
   "workbench.fields.openFile": "打开定义文件",
   "workbench.fields.openingFile": "正在打开定义文件…",

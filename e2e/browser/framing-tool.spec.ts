@@ -2343,6 +2343,9 @@ test("the packet editor constructs and reads back numeric fields without a sessi
     "-32768",
   );
   await dialog
+    .getByRole("button", { name: en["workbench.fields.resetValues"] })
+    .click();
+  await dialog
     .getByRole("combobox", { name: en["workbench.fields.format"] })
     .click();
   await page.getByRole("option", { name: "YAML", exact: true }).click();
@@ -2371,6 +2374,9 @@ test("the packet editor constructs and reads back numeric fields without a sessi
   await dialog.getByRole("textbox", { name: "value", exact: true }).fill("FF");
   await preview.click();
   await expect(generated).toHaveText("FF");
+  await dialog
+    .getByRole("button", { name: en["workbench.fields.resetValues"] })
+    .click();
 
   await definition.fill(
     [
@@ -2408,6 +2414,9 @@ test("the packet editor constructs and reads back numeric fields without a sessi
   const calibrated = dialog.getByRole("row", { name: /sensor/ });
   await expect(calibrated).toContainText("2.5 V");
   await expect(calibrated).toContainText("Raw 6 · calibration sensor-2");
+  await dialog
+    .getByRole("button", { name: en["workbench.fields.resetValues"] })
+    .click();
 
   await definition.fill(
     [
@@ -2439,6 +2448,9 @@ test("the packet editor constructs and reads back numeric fields without a sessi
   await preview.click();
   await expect(generated).toHaveCount(0);
   await expect(dialog.getByRole("alert")).toContainText("values.sensor");
+  await dialog
+    .getByRole("button", { name: en["workbench.fields.resetValues"] })
+    .click();
 
   await definition.fill(
     [
@@ -3213,6 +3225,16 @@ test("the packet editor opens an authorized definition file and discards late re
         ...source("definition-late", "late.yaml", Buffer.from(yaml)),
         holdRead: true,
       },
+      source(
+        "definition-review",
+        "review.yaml",
+        Buffer.from(yaml.replace("width: 2", "width: 1")),
+      ),
+      source(
+        "definition-confirm",
+        "final.yaml",
+        Buffer.from(yaml.replace("width: 2", "width: 1")),
+      ),
     ],
   });
   await page.goto("./#/");
@@ -3275,19 +3297,38 @@ test("the packet editor opens an authorized definition file and discards late re
       ),
     )
     .toBe(3);
+  await dialog
+    .getByRole("button", { name: en["workbench.fields.resetValues"] })
+    .click();
   const localDraft = fixed + "\n# Continue editing";
   await definition.fill(localDraft);
   await page.evaluate(() => window.workbenchFixture.releaseDefinitionRead());
   await expect(open).toBeEnabled();
   await expect(definition).toHaveValue(localDraft);
   await open.click();
-  await expect(open).toBeEnabled();
+  const confirmation = page.getByRole("dialog", {
+    name: en["workbench.fields.replaceTitle"],
+  });
+  await expect(confirmation).toContainText("review.yaml");
+  await confirmation.getByRole("button", { name: en["common.cancel"] }).click();
+  await expect(open).toBeFocused();
   await expect(definition).toHaveValue(localDraft);
+  await open.click();
+  await expect(confirmation).toContainText("final.yaml");
+  await confirmation
+    .getByRole("button", { name: en["workbench.fields.replace"], exact: true })
+    .click();
+  await expect(definition).toBeFocused();
+  await expect(definition).toHaveValue(fixed);
+  await expect(dialog.getByRole("status")).toContainText("final.yaml");
+  await open.click();
+  await expect(open).toBeEnabled();
+  await expect(definition).toHaveValue(fixed);
   expect(
     await page.evaluate(() =>
       window.workbenchFixture.filePickerCalls.map((call) => call.role),
     ),
-  ).toEqual(Array(5).fill("protocolDefinitionSource"));
+  ).toEqual(Array(7).fill("protocolDefinitionSource"));
 });
 
 test("Modbus compares offline samples and keeps both drafts across operations", async ({
@@ -4431,6 +4472,9 @@ test("the workbench scans only visible receive data through the Host action and 
   ).toHaveText("42 0A");
   await expect(reading).toContainText("34 mV");
   await expect(reading).toContainText("Bytes [0, 1)");
+  await dialog
+    .getByRole("button", { name: en["workbench.fields.resetValues"] })
+    .click();
   await definition.fill(
     JSON.stringify({ version: "2", byteLength: 2, fields: [] }),
   );
