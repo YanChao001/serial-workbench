@@ -197,6 +197,8 @@ export type WorkbenchFixture = {
     storage: CaptureStatusResult["summary"]["storage"],
   ) => void;
   terminalActions?: string[];
+  clipboardGate?: Promise<void>;
+  lanStatusGate?: Promise<void>;
   copiedLanInfo: string[];
   emitSharedActivity: (items: unknown[]) => number;
   sharedFileGate?: Promise<void>;
@@ -2961,9 +2963,13 @@ export async function seedWorkbenchFixture(
               if (intent.kind === "revoke") changeBrowserAccess(null);
               return browserAccess;
             }
-            case "plugin:clipboard-manager|write_text":
+            case "plugin:clipboard-manager|write_text": {
               fixture.copiedLanInfo.push(String(args.text));
+              const gate = fixture.clipboardGate;
+              delete fixture.clipboardGate;
+              if (gate) await gate;
               return null;
+            }
             case "plugin:opener|open_url":
               fixture.openedExternalLinks.push(String(args.url));
               return null;
@@ -3001,6 +3007,13 @@ export async function seedWorkbenchFixture(
               if (action.kind === "restoreWrite") applyLanControlResult();
               if (action.kind === "status" && lanStatusFailed)
                 throw new Error("LAN status unavailable");
+              if (action.kind === "status" && fixture.lanStatusGate) {
+                const snapshot = lanAccess;
+                const gate = fixture.lanStatusGate;
+                delete fixture.lanStatusGate;
+                await gate;
+                return snapshot;
+              }
               if (action.kind === "enable")
                 lanAccess = {
                   ...lanAccess,

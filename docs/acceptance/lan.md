@@ -260,6 +260,10 @@ cargo test --locked -p serial-workbench-host --test client_parity paired_browser
 
 FUT-06 通过软件验收。Windows 本地运行双 Host 虚拟回环 4 项和无头 LAN 16 项，覆盖同对端双客户端、断线重连、选择与取消、接管或恢复失败、旧修订、错误代次、重复确认及整项撤权。结合[共享标注](https://github.com/YanChao001/serial-workbench/pull/703)验证共享视图、写入仲裁和原事件定位。实机双机、跨平台候选与发行环境另验。
 
+### 共享设置与邀请复制
+
+用[共享弹窗回归](../../e2e/browser/lan-sharing.spec.ts)延迟首次状态查询。在等待时按 Esc，焦点回到管理共享。重新打开后应以最新监听地址为准。读取失败显示原因，重新加载只查状态，未开启监听时焦点回到地址输入框。320 px 大字号下检查中英文按钮无横向溢出。复制期间再次按 Enter 不追加请求，关闭重开后旧的成功或错误提示不能出现在新弹窗。
+
 ### 双 Host
 
 LAN 进程验收使用同源且相邻的 Host、CLI 和 MCP 程序，运行 `node e2e/lan-route.mjs <Host> <CLI> <MCP> <新证据目录>`。脚本启动两份独立 Host，在 B 打开 Virtual Echo 并共享。A 的实际 CLI 验证授权前拒绝、跨进程读写 B 的会话与原操作回执，实际 MCP 验证 B 对命名客户端的独立归属。撤销 A 的 CLI 路由权后 MCP 仍可读取，A 解除配对后确认原 MCP 路由失效，B 本地会话仍可读。收据和命令日志用于软件验收。跨机网卡、USB 设备和控制租约恢复各按相应场景验收。

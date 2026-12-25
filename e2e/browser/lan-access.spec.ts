@@ -852,11 +852,9 @@ test("desktop LAN sharing manages a peer without showing fingerprints", async ({
     .getByRole("button", { name: "Copy this computer’s pairing information" })
     .click();
   await expect(
-    page
-      .locator("[data-sonner-toast]")
-      .getByText("Pairing information copied", {
-        exact: true,
-      }),
+    panel.getByText("Pairing information copied", {
+      exact: true,
+    }),
   ).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => window.workbenchFixture.copiedLanInfo))
