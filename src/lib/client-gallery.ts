@@ -1,6 +1,7 @@
 import type { ObjectRef } from "@serial-workbench/contracts";
 import type { GalleryEntry } from "./generated/bindings";
 import {
+  GALLERY_MAX_COUNT,
   parseClientWindowState,
   readClientWindowState,
   saveClientWindowState,
@@ -42,7 +43,8 @@ export function createClientGallery(
     for (let attempt = 0; attempt < 3; attempt++) {
       const snapshot = await readState(signal);
       const gallery = edit(snapshot.state.gallery);
-      if (gallery.length > 24) throw { code: "INPUT_TOO_LONG" };
+      if (gallery === snapshot.state.gallery) return gallery;
+      if (gallery.length > GALLERY_MAX_COUNT) throw { code: "GALLERY_FULL" };
       const state = parseClientWindowState({ ...snapshot.state, gallery });
       signal?.throwIfAborted();
       try {
@@ -80,19 +82,16 @@ export function createClientGallery(
       return (await readState(signal)).state.gallery;
     },
     upsert(entry: GalleryEntry, signal?: AbortSignal) {
-      return change(
-        (gallery) =>
-          gallery.some((item) =>
-            sameGalleryIdentity(item.reference, entry.reference),
-          )
-            ? gallery.map((item) =>
-                sameGalleryIdentity(item.reference, entry.reference)
-                  ? entry
-                  : item,
-              )
-            : [...gallery, entry],
-        signal,
-      );
+      return change((gallery) => {
+        const current = gallery.find((item) =>
+          sameGalleryIdentity(item.reference, entry.reference),
+        );
+        if (!current) return [...gallery, entry];
+        // 重选同一固定版本时保留用户修改过的名称。
+        if (sameGalleryReference(current.reference, entry.reference))
+          return gallery;
+        return gallery.map((item) => (item === current ? entry : item));
+      }, signal);
     },
     rename(entry: GalleryEntry, name: string, signal?: AbortSignal) {
       return editEntry(entry, name, signal);

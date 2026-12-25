@@ -108,6 +108,28 @@ describe("client gallery metadata CAS", () => {
     expect(env.save).not.toHaveBeenCalled();
     expect(env.get().state.gallery).toEqual([newer]);
   });
+  it("keeps renamed entries at capacity, accepts replacements and rejects a new identity before saving", async () => {
+    const env = setup();
+    const gallery = Array.from({ length: 24 }, (_, i) => ({
+      ...entry,
+      reference: { ...entry.reference, id: "image-" + i },
+    }));
+    env.set({ ...env.get(), state: { ...DEFAULT_CLIENT_STATE, gallery } });
+    const existing = gallery[0]!;
+    expect(await env.store.upsert({ ...existing, name: "file.png" })).toEqual(
+      gallery,
+    );
+    await expect(env.store.upsert(entry)).rejects.toMatchObject({
+      code: "GALLERY_FULL",
+    });
+    expect(env.save).not.toHaveBeenCalled();
+    const newer = {
+      ...existing,
+      reference: { ...existing.reference, revision: "2" },
+    };
+    expect(await env.store.upsert(newer)).toEqual([newer, ...gallery.slice(1)]);
+    expect(env.save).toHaveBeenCalledOnce();
+  });
   it("does not default-overwrite unreadable or future client state", async () => {
     const env = setup();
     env.read.mockRejectedValueOnce({ code: "STORAGE_CORRUPT" });

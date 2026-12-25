@@ -35,6 +35,7 @@ export const DEFAULT_ANSI_SCROLLBACK_LINES =
 export const MAX_ANSI_SCROLLBACK_LINES = 50_000;
 export const SIDEBAR_MIN_WIDTH = 120;
 export const SIDEBAR_MAX_WIDTH = 360;
+export const GALLERY_MAX_COUNT = 24;
 export const CLIENT_DRAFT_MAX_COUNT = 128;
 export const CLIENT_DRAFT_MAX_BYTES = 65_536;
 export const DEFAULT_CLIENT_STATE = parseClientWindowState(
@@ -338,7 +339,8 @@ export function validGalleryName(name: string) {
   );
 }
 function parseClientGallery(value: unknown): GalleryEntry[] {
-  if (!Array.isArray(value) || value.length > 24) invalidClient();
+  if (!Array.isArray(value) || value.length > GALLERY_MAX_COUNT)
+    invalidClient();
   const identities = new Set<string>();
   return value.map((entry: unknown) => {
     if (
