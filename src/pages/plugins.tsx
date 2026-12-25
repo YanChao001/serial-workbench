@@ -10,6 +10,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -150,6 +151,11 @@ type MarketInstallation = { target: NodeMarketInstallParams } & (
   | { phase: "installed"; name: string }
 );
 
+type PluginReview = Confirmation & {
+  installer?: InstallReview;
+  sourceRevision?: string;
+};
+
 function sameArchive(
   a: NodePackageIdentityParams,
   b: NodePackageIdentityParams,
@@ -191,8 +197,9 @@ const PluginManager = memo(function PluginManager({
   const sourcesId = useId();
   const requestLeave = useRequestLeave();
   const pendingSourceReview = useRef<AbortController | null>(null);
+  const [draftLabels, setDraftLabels] = useState("");
   const [review, setConfirmation] = useState<
-    Confirmation | "plugins.listChanged" | "plugins.sourcesChanged" | null
+    PluginReview | "plugins.listChanged" | "plugins.sourcesChanged" | null
   >(null);
   const confirmation = typeof review === "string" ? null : review;
   const recoveryFocus = useRef<HTMLParagraphElement>(null);
@@ -257,6 +264,9 @@ const PluginManager = memo(function PluginManager({
     if (previous && previous !== catalog) void reload();
   }, [catalog, reload]);
   const installed = data?.installed;
+  const statistics = installed?.packages.find(
+    (item) => item.id === statisticsPackage,
+  );
   const dependency = fromTemplate
     ? installed?.packages.find((item) => item.id === modbusSlavePackage)
     : undefined;
@@ -304,7 +314,11 @@ const PluginManager = memo(function PluginManager({
   const stale =
     intent &&
     !loading &&
-    (Boolean(error) || intent.expectedRevision !== currentRevision);
+    (Boolean(error) ||
+      intent.expectedRevision !== currentRevision ||
+      (confirmation?.sourceRevision !== undefined &&
+        confirmation.sourceRevision !== sources?.revision) ||
+      confirmation?.installer?.signal.aborted);
   useEffect(() => {
     if (!stale) return;
     if (error || (!sourceIntent && !activeItem)) setConfirmation(null);
@@ -518,12 +532,66 @@ const PluginManager = memo(function PluginManager({
     }
   }
 
+  function installLocal(
+    intent: Extract<LocalNodeIntent, { kind: "install" }>,
+    installer: InstallReview,
+  ) {
+    if (!draftLabels || !statistics) return void run(intent, installer);
+    setConfirmation({
+      label: "plugins.continueInstall",
+      identity: installer.fileName,
+      source:
+        intent.params.source.kind === "trusted"
+          ? t("plugins.market.source", {
+              source: intent.params.source.source,
+              key: intent.params.source.keyId,
+            })
+          : t("plugins.localFile"),
+      description: "plugins.localDraftLoss",
+      sourceRevision: sources?.revision,
+      installer,
+      intent,
+    });
+  }
+
   function installFromMarket(params: NodeMarketInstallParams) {
     if (!installed) return;
-    void run({
+    const intent = {
       kind: "marketInstall",
       expectedRevision: installed.revision,
       params,
+    } as const;
+    if (!draftLabels || !statistics || params.packageId !== statistics.id)
+      return void run(intent);
+    const target = market.page?.packages.find(
+      (item) => item.id === params.packageId,
+    );
+    const release = target?.releases.find(
+      (item) =>
+        item.archiveSha256 === params.archiveSha256 &&
+        item.version === params.version,
+    );
+    if (!release || market.page?.catalogDigest !== params.catalogDigest) return;
+    const name = pluginName(
+      statistics.id,
+      statistics.displayName,
+      t,
+      language === "zh",
+    );
+    const versions = statistics.version
+      ? `${statistics.version} → ${params.version}`
+      : t("plugins.version", { version: params.version });
+    setConfirmation({
+      label: "plugins.upgrade",
+      description: "plugins.upgradeDraftLoss",
+      identity: name,
+      versions,
+      source: t("plugins.market.source", {
+        source: release.source.source,
+        key: release.source.keyId,
+      }),
+      sourceRevision: sources?.revision,
+      intent,
     });
   }
 
@@ -764,7 +832,7 @@ const PluginManager = memo(function PluginManager({
                 installing={installing}
                 recovery={listRecovery}
                 pickFile={pickFile}
-                submit={run}
+                submit={installLocal}
               />
             ) : null}
           </div>
@@ -840,10 +908,8 @@ const PluginManager = memo(function PluginManager({
 
       <AnalysisDraftProvider
         scope={draftScope}
-        key={
-          installed?.packages.find((item) => item.id === statisticsPackage)
-            ?.archiveSha256
-        }
+        key={statistics?.archiveSha256}
+        onDraftsChange={setDraftLabels}
       >
         <Dialog
           open={Boolean(
@@ -1018,6 +1084,14 @@ const PluginManager = memo(function PluginManager({
                 : confirmation.intent.kind
             }
             confirmation={confirmation}
+            drafts={
+              confirmation.intent.kind === "install" ||
+              confirmation.intent.kind === "marketInstall" ||
+              (confirmation.intent.kind === "uninstall" &&
+                confirmation.intent.params.id === statisticsPackage)
+                ? draftLabels
+                : undefined
+            }
             disambiguator={
               sourceIntent ? undefined : activePlugin?.disambiguator
             }
@@ -1025,7 +1099,7 @@ const PluginManager = memo(function PluginManager({
             onConfirm={() => {
               const intent = confirmation.intent;
               setConfirmation(null);
-              void run(intent);
+              void run(intent, confirmation.installer);
             }}
           />
         ) : null}
@@ -1037,11 +1111,25 @@ const PluginManager = memo(function PluginManager({
 function AnalysisDraftProvider({
   scope,
   children,
+  onDraftsChange,
 }: {
   scope: string;
+  onDraftsChange?: (labels: string) => void;
   children?: ReactNode;
 }) {
   const drafts = usePackageDrafts(scope);
+  const { language } = useI18n();
+  // 只同步有改动的面板名称，输入内容仍由当前归档独占。
+  const labels = [
+    drafts.windows.unsaved,
+    drafts.xy.unsaved,
+    drafts.spectrum.unsaved,
+  ]
+    .filter(Boolean)
+    .join(language === "zh" ? "、" : ", ");
+  useLayoutEffect(() => {
+    onDraftsChange?.(labels);
+  }, [labels, onDraftsChange]);
   return (
     <AnalysisDraftContext.Provider value={drafts}>
       {children}

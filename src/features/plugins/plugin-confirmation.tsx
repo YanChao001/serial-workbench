@@ -18,6 +18,7 @@ import { PermissionReview } from "./permission-details";
 type Props = {
   returnFocusRef: React.RefObject<HTMLParagraphElement | null>;
   confirmation: Confirmation;
+  drafts?: string;
   disambiguator?: string;
   blocked: boolean;
   onConfirm: () => void;
@@ -25,6 +26,7 @@ type Props = {
 export function PluginConfirmation({
   returnFocusRef,
   confirmation,
+  drafts,
   disambiguator,
   blocked,
   onConfirm,
@@ -69,12 +71,30 @@ export function PluginConfirmation({
                 </code>
               </p>
             ) : null}
+            {confirmation.versions && (
+              <bdi
+                dir="ltr"
+                className="block wrap-anywhere font-mono text-sm tabular-nums"
+              >
+                {confirmation.versions}
+              </bdi>
+            )}
             {confirmation.source ? (
               <p className="wrap-anywhere text-xs text-muted-foreground">
                 {confirmation.source}
               </p>
             ) : null}
             <p>{t(confirmation.description)}</p>
+            {drafts && (
+              <p className="font-medium text-destructive wrap-anywhere">
+                {t(
+                  confirmation.intent.kind === "uninstall"
+                    ? "plugins.uninstallDraftLoss"
+                    : "plugins.unsavedAnalysis",
+                  { drafts },
+                )}
+              </p>
+            )}
           </div>
         </DialogDescription>
       </DialogHeader>
@@ -132,7 +152,9 @@ export function PluginConfirmation({
         <DialogCancel>{t("common.cancel")}</DialogCancel>
         <Button
           variant={
-            confirmation.intent.kind === "uninstall" ? "destructive" : "default"
+            confirmation.intent.kind === "uninstall" || drafts
+              ? "destructive"
+              : "default"
           }
           disabled={blocked || Boolean(problem)}
           onClick={onConfirm}

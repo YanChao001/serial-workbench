@@ -22,6 +22,7 @@ export type Confirmation = {
   label: MessageKey;
   description: MessageKey;
   identity: string;
+  versions?: string;
   source?: string;
   permissions?: NodePackagePermissions;
   intent: LocalNodeIntent;

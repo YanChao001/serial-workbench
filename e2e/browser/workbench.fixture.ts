@@ -694,6 +694,7 @@ export async function seedWorkbenchFixture(
       installation: NodePackageInstallation;
       source?: NodePackageSourceKey;
       initiallyInstalled?: boolean;
+      replacement?: NodePackageInstallation;
       queueView?: boolean;
       uninstallBusy?: "busy" | "loaded";
       sessionAction?: string;
@@ -3350,16 +3351,16 @@ export async function seedWorkbenchFixture(
               }
               if (intent.expectedRevision !== String(pluginRevision))
                 throw new Error("Unexpected plugin revision");
+              const candidate = plugin.replacement ?? plugin.installation;
               const { archiveSha256 } = plugin.installation;
               if (intent.kind === "marketInstall") {
                 const market = plugin.market;
                 if (
                   !market ||
                   intent.params.catalogDigest !== market.first.catalogDigest ||
-                  intent.params.packageId !== plugin.installation.manifest.id ||
-                  intent.params.version !==
-                    plugin.installation.manifest.version ||
-                  intent.params.archiveSha256 !== archiveSha256
+                  intent.params.packageId !== candidate.manifest.id ||
+                  intent.params.version !== candidate.manifest.version ||
+                  intent.params.archiveSha256 !== candidate.archiveSha256
                 )
                   throw new Error("Unexpected market release");
                 const hostId = sentOperation.executionHostId;
@@ -3376,6 +3377,7 @@ export async function seedWorkbenchFixture(
                   const { result: _result, ...running } = current;
                   marketOperation = { ...running, state: "running" };
                 } else {
+                  plugin.installation = candidate;
                   pluginSummary = summarizePlugin(plugin.installation);
                   marketOperation = {
                     ...current,
@@ -3392,6 +3394,7 @@ export async function seedWorkbenchFixture(
                 return marketOperation;
               }
               if (intent.kind === "install") {
+                plugin.installation = candidate;
                 pluginSummary = summarizePlugin({
                   ...plugin.installation,
                   enabled: false,

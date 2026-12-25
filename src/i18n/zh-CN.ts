@@ -34,6 +34,9 @@ export const zhCN = {
   "plugins.market.version": "可用版本",
   "plugins.market.installedVersion": "已安装 {version}",
   "plugins.market.installVersion": "安装 {version}",
+  "plugins.market.upgradeVersion": "升级到 {version}",
+  "plugins.market.upgradeTrust":
+    "兼容升级可保留启用状态。发布者、密钥或运行环境变化，或权限扩大时，插件会停用，需重新确认执行信任。",
   "plugins.market.archiveMismatch":
     "归档不同，版本未升级。请在「目录声明许可」中核对两份 SHA-256，选择更高版本安装。",
   "plugins.market.installedDigest": "已安装归档 SHA-256",
@@ -349,6 +352,14 @@ export const zhCN = {
   "plugins.enable": "启用",
   "plugins.disable": "停用",
   "plugins.retryActivation": "重新启动插件",
+  "plugins.uninstallDraftLoss": "卸载后会清空未保存的输入：{drafts}",
+  "plugins.continueInstall": "继续安装",
+  "plugins.upgrade": "升级插件",
+  "plugins.localDraftLoss":
+    "如果此文件替换统计插件，安装成功后会清空下列草稿。取消可返回并复制输入。",
+  "plugins.upgradeDraftLoss":
+    "升级成功后会清空下列草稿。取消可返回并复制输入。",
+  "plugins.unsavedAnalysis": "未保存的输入：{drafts}",
   "plugins.uninstall": "卸载",
   "plugins.uninstallBusy": "Host 正忙，请稍后重试卸载。",
   "plugins.uninstallLoaded":

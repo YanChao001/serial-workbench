@@ -57,13 +57,14 @@ function useDraft<T>(
     set(initial);
     bump((n) => n + 1);
   }
+  const modified = dirty(value);
   useUnsavedWork({
     id,
     label,
-    dirty: dirty(value),
+    dirty: modified,
     discard,
   });
-  return { value, set, epoch, discard };
+  return { value, set, epoch, discard, unsaved: modified ? label : undefined };
 }
 
 export function usePackageDrafts(scope: string) {

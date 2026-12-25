@@ -55,7 +55,7 @@ describe("native marketplace", () => {
     const expected = JSON.parse(readFileSync(next, "utf8"));
     await searchMarketRelease("terminal", input.label, expected.version);
     await byText("*", "Installed 1.0.0", dialog).waitForDisplayed();
-    await click(dialogButton("Install 1.1.0"));
+    await click(dialogButton("Upgrade to 1.1.0"));
     await byText("*", "This release is installed.", dialog).waitForDisplayed();
     const second = await readMarketInstalled(expected);
     assert.ok(BigInt(second.revision) > BigInt(first.revision));

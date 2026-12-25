@@ -29,6 +29,7 @@ import { sourceIdentity, sourceLabel } from "./node-management";
 
 type Failure = { message: string; eventKey?: string };
 export type InstallReview = {
+  fileName: string;
   signal: AbortSignal;
   close: () => void;
   fail: (failure: Failure) => void;
@@ -123,6 +124,7 @@ export function LocalPluginInstaller({
         },
       },
       {
+        fileName: file.name,
         signal,
         close,
         fail: (failure) => {
