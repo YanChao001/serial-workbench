@@ -404,7 +404,7 @@ export const en = {
   "settings.persistenceError":
     "Settings not saved; changes apply to this session only. Retry.",
   "settings.persistenceFuture":
-    "Settings are from a newer version; originals are preserved. Update the app or explicitly reset preferences.",
+    "Settings were saved by a newer version. The original is safe. Update the app to edit these settings.",
   "common.backHome": "Back home",
   "common.loading": "Loading…",
   "common.retry": "Retry",
@@ -574,9 +574,13 @@ export const en = {
   "settings.environment": "Environment",
   "settings.links": "Links",
   "settings.linksHint": "Opens in your default browser",
+  "settings.resetBlocked":
+    "Restore access to settings before resetting preferences.",
+  "settings.resetSummary":
+    "Restore defaults and keep language and system autostart settings.",
   "settings.resetConfirmTitle": "Restore default preferences?",
   "settings.resetConfirmDescription":
-    "Reset appearance, layout, all window sizes and background preferences. Network connections return to the system proxy; startup position returns to Remember last position without moving the current window. Keep the language and system autostart setting. Preferences from a newer version will also be replaced.",
+    "Reset appearance, layout, all window sizes and background preferences. Restore the system proxy and remember the last window position on startup. Keep the current window position, language and system autostart settings.",
   "settings.windowSize": "Window size",
   "settings.windowSizeHint":
     "Apply and save a size immediately, restoring maximized windows first; or drag the window edges to resize.",

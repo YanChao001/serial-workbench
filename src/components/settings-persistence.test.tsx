@@ -97,33 +97,44 @@ describe("设置保存反馈", () => {
     view.unmount();
     expect(toast.dismiss).not.toHaveBeenCalled();
   });
-  it("重试等待期间允许用户移开焦点，成功后不再抢回", async () => {
-    const user = userEvent.setup();
-    state.persistence = "error";
-    state.retrySave.mockImplementationOnce(() => {
-      state.persistence = "saving";
-    });
-    const recovered = vi.fn();
-    const renderToolbar = () => (
-      <>
-        <SettingsPersistenceRetry onRecovered={recovered} />
-        <input aria-label="Other" />
-      </>
-    );
-    const view = render(renderToolbar());
-    const retry = screen.getByRole("button", { name: "common.retry" });
-    await user.click(retry);
-    expect(retry).toHaveFocus();
-    expect(retry).toHaveAttribute("aria-disabled", "true");
-    await user.keyboard("{Enter}");
-    expect(state.retrySave).toHaveBeenCalledOnce();
-    await user.tab();
-    state.persistence = "saved";
-    view.rerender(renderToolbar());
-    expect(screen.getByRole("textbox")).toHaveFocus();
-    expect(recovered).not.toHaveBeenCalled();
-    expect(retry).not.toBeInTheDocument();
-  });
+  it.each([
+    { move: true, future: false },
+    { move: false, future: true },
+    { move: true, future: true },
+  ])(
+    "重试只承接仍在原按钮上的焦点（移开 $move，未来格式 $future）",
+    async ({ move, future }) => {
+      const user = userEvent.setup();
+      state.persistence = "error";
+      state.retrySave.mockImplementationOnce(() => {
+        state.persistence = "saving";
+      });
+      const recovered = vi.fn();
+      const toolbar = () => (
+        <>
+          <SettingsPersistenceRetry onRecovered={recovered} />
+          <input aria-label="Other" />
+        </>
+      );
+      const view = render(toolbar());
+      const retry = screen.getByRole("button", { name: "common.retry" });
+      await user.click(retry);
+      expect(retry).toHaveFocus();
+      expect(retry).toHaveAttribute("aria-disabled", "true");
+      await user.keyboard("{Enter}");
+      expect(state.retrySave).toHaveBeenCalledOnce();
+      if (move) await user.tab();
+      state.persistence = future ? "error" : "saved";
+      state.persistenceError = future ? "FUTURE_FORMAT" : null;
+      view.rerender(toolbar());
+      const target = move
+        ? screen.getByRole("textbox")
+        : screen.getByRole("button", { name: "settings.persistenceFuture" });
+      expect(target).toHaveFocus();
+      expect(recovered).not.toHaveBeenCalled();
+      expect(retry).not.toBeInTheDocument();
+    },
+  );
   it("未来版本拒写仍有紧凑说明，不提供覆盖或普通重试入口", () => {
     state.persistence = "error";
     state.persistenceError = "FUTURE_FORMAT";

@@ -367,7 +367,7 @@ export const zhCN = {
   "settings.persistenceSaved": "设置已保存",
   "settings.persistenceError": "设置未保存，仅本次会话生效，请重试。",
   "settings.persistenceFuture":
-    "设置来自更新版本，原存档已保留；请升级应用或明确重置偏好。",
+    "设置来自更新版本，原存档已保留。请升级应用后再修改。",
   "common.backHome": "返回首页",
   "common.loading": "加载中…",
   "common.retry": "重试",
@@ -531,9 +531,11 @@ export const zhCN = {
   "settings.environment": "运行环境",
   "settings.links": "相关链接",
   "settings.linksHint": "用系统默认浏览器打开",
+  "settings.resetBlocked": "请先恢复设置读写，再重置偏好。",
+  "settings.resetSummary": "恢复默认设置，保留语言和系统自启动。",
   "settings.resetConfirmTitle": "恢复默认偏好？",
   "settings.resetConfirmDescription":
-    "重置外观、布局、所有窗口大小及后台偏好；网络恢复系统代理，启动位置恢复为记住上次位置，当前窗口位置不变。保留语言和系统自启动设置；更新版本的偏好存档也会被替换。",
+    "重置外观、布局、所有窗口大小及后台偏好。网络恢复系统代理，启动位置恢复为记住上次位置。当前窗口位置、语言和系统自启动设置保持不变。",
   "settings.windowSize": "窗口大小",
   "settings.windowSizeHint":
     "所选尺寸立即应用并保存，最大化窗口会先还原；也可拖动窗口边缘调整。",

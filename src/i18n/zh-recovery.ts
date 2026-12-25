@@ -3,8 +3,7 @@ export const zhRecovery = {
   "recovery.description":
     "在隔离空间中检查启动故障，确认后可安排恢复默认设置。",
   "recovery.isolated": "正在单独的恢复空间中操作",
-  "recovery.healthy": "存储正常",
-  "recovery.noAction": "当前不需要执行启动恢复。可在设置中调整或重置偏好。",
+  "recovery.noAction": "当前无需启动恢复。",
   "recovery.preserved":
     "原设置仍保留。当前操作只影响单独的恢复空间；请勿手动删除应用数据或相关文件。",
   "recovery.archive": "上次恢复的原件归档：{id}",

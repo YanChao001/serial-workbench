@@ -7,6 +7,7 @@ import {
   ChevronDownIcon,
   MoveHorizontalIcon,
 } from "lucide-react";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { notifyMessage } from "@/lib/notifications";
 import { LanguageSwitch } from "@/components/language-switch";
 import { SkinPicker } from "@/components/skin-picker";
@@ -93,7 +94,20 @@ export default function Settings() {
   const translateLatest = useLatestTranslator();
   const searchInput = useRef<HTMLInputElement>(null);
   const { theme, setTheme } = useThemeSwitch();
-  const { settings, update, reset } = useSettings();
+  const { settings, update, reset, persistence, persistenceError } =
+    useSettings();
+  const resetBlock =
+    persistence === "error"
+      ? t(
+          persistenceError === "FUTURE_FORMAT"
+            ? "settings.persistenceFuture"
+            : "settings.resetBlocked",
+        )
+      : persistence === "loading"
+        ? t("settings.persistenceLoading")
+        : persistence === "saving"
+          ? t("settings.persistenceSaving")
+          : null;
   const [version, setVersion] = useState("—");
   const [confirmReset, setConfirmReset] = useState(false);
   const [windowGeometry, setGeometry] = useState<WindowGeometry | null>(null);
@@ -228,7 +242,8 @@ export default function Settings() {
   }
 
   async function restorePreferences() {
-    if (running.current) return;
+    // 设置已不可写时，避免先改变实际窗口再被偏好存储拒绝。
+    if (running.current || resetBlock) return;
     running.current = "writing";
     const generation = geometryGeneration.current;
     setPending(true);
@@ -822,19 +837,31 @@ export default function Settings() {
         </div>
       </fieldset>
 
-      <Card className="flex-row items-center justify-between gap-2 px-3 py-2">
-        <p className="min-w-0 text-sm">{t("common.reset")}</p>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={pending}
-          onClick={() => {
-            setConfirmReset(true);
-          }}
+      <Card className="px-3 py-2">
+        <SettingRow
+          label={
+            <span
+              id="settings-reset-hint"
+              className="font-normal text-muted-foreground"
+            >
+              {resetBlock ?? t("settings.resetSummary")}
+            </span>
+          }
         >
-          <RotateCcwIcon />
-          {t("common.reset")}
-        </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            aria-describedby="settings-reset-hint"
+            disabled={pending || !!resetBlock}
+            onKeyDown={guardControlActivation}
+            onClick={() => {
+              setConfirmReset(true);
+            }}
+          >
+            <RotateCcwIcon />
+            {t("common.reset")}
+          </Button>
+        </SettingRow>
       </Card>
       <Dialog
         open={confirmReset}
@@ -842,18 +869,24 @@ export default function Settings() {
           if (!pending) setConfirmReset(open);
         }}
       >
-        <DialogContent className="sm:max-w-md" closeLabel={t("common.close")}>
+        <DialogContent
+          className="sm:max-w-md"
+          closeLabel={t("common.close")}
+          onKeyDownCapture={guardControlActivation}
+        >
           <DialogHeader>
             <DialogTitle>{t("settings.resetConfirmTitle")}</DialogTitle>
             <DialogDescription>
-              {t("settings.resetConfirmDescription")}
+              {resetBlock && !pending
+                ? resetBlock
+                : t("settings.resetConfirmDescription")}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <DialogCancel disabled={pending}>{t("common.cancel")}</DialogCancel>
             <Button
               variant="destructive"
-              disabled={pending}
+              disabled={pending || !!resetBlock}
               onClick={() => void restorePreferences()}
             >
               {t("common.reset")}
