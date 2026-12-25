@@ -951,6 +951,7 @@ export const en = {
     "Could not confirm the write. Check the send receipt.",
   "workbench.awaitingReceipt": "Receipt unavailable; outcome not confirmed",
   "workbench.receipt": "Receipt",
+  "workbench.previousReceipt": "Previous receipt",
   "workbench.sendFile": "Send file",
   "workbench.fileUnavailable": "File sending is unavailable",
   "workbench.captureSource": "Recorded sources",

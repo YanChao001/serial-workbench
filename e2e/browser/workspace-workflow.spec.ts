@@ -966,6 +966,7 @@ test("serial tabs show their own live state and switching preserves the other po
     device: first,
     secondDevice: second,
     workspace,
+    watchSessionChanges: true,
     manualSendReceipts: true,
   });
   await page.goto("./#/");
@@ -1004,11 +1005,46 @@ test("serial tabs show their own live state and switching preserves the other po
   const send = page.getByRole("region", { name: "Send", exact: true });
   const draft = send.getByRole("textbox", { name: "Send draft", exact: true });
   const button = send.getByRole("button", { name: "Send", exact: true });
+  const details = send.getByRole("button", { name: "Receipt", exact: true });
+  const receipt = page.getByRole("status", { name: "Receipt", exact: true });
+  await page.evaluate(() => {
+    window.workbenchFixture.manualSendState = "queued";
+  });
   await draft.fill("B");
   await button.click();
+  await details.click();
+  await expect(receipt).toContainText("manual-tx-1");
+  await expect(receipt).toContainText("Queued");
+  await evidence(page, info, "receipt-queued");
+  await page.keyboard.press("Escape");
   await firstTab.click();
+  await expect(details).toBeDisabled();
+  await page.evaluate(() => {
+    delete window.workbenchFixture.manualSendState;
+  });
   await draft.fill("A");
   await button.click();
+  await details.click();
+  await expect(receipt).toContainText("manual-tx-2");
+  await expect(receipt).toContainText("Completed");
+  await expect(receipt).toContainText("COM5");
+  await expect(receipt).not.toContainText(/COM14|manual-tx-1/);
+  await page.keyboard.press("Escape");
+  await secondTab.click();
+  await expect(draft).toHaveValue("B");
+  await details.click();
+  await expect(receipt).toContainText("manual-tx-1");
+  await expect(receipt).toContainText("Completed");
+  await expect(receipt).toContainText("COM14");
+  await expect(receipt).not.toContainText(/COM5|manual-tx-2/);
+  await evidence(page, info, "receipt-background");
+  await page.keyboard.press("Escape");
+  await firstTab.click();
+  await expect(draft).toHaveValue("A");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual([
+    "Qg==",
+    "QQ==",
+  ]);
   await expect
     .poll(() =>
       page.evaluate(() =>

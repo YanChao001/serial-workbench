@@ -323,7 +323,10 @@ export function SendPanel({
   const currentDraft = useRef(draft);
   currentDraft.current = draft;
   const id = useId();
-  const [receiptOpen, setReceiptOpen] = useState(false);
+  const [openedReceipt, setOpenedReceipt] = useState<{
+    tracker: ViewSend;
+    id: string;
+  }>();
   const [conversionError, setConversionError] = useState<
     "INVALID_HEX" | "INVALID_UTF8" | "INVALID_ENCODING" | "UNREPRESENTABLE"
   >();
@@ -394,6 +397,10 @@ export function SendPanel({
   const currentSend = useSyncExternalStore(tracker.subscribe, tracker.snapshot);
   const receipt = currentSend.receipt;
   const receiptId = receipt?.operationId;
+  const receiptOpen =
+    openedReceipt?.tracker === tracker && openedReceipt.id === receiptId;
+  if (openedReceipt && !receiptOpen) setOpenedReceipt(undefined);
+  const { receiptDevice, previousReceipt } = currentSend;
   useLayoutEffect(() => {
     if (!receiptId) return;
     const shared = operations.find(
@@ -454,7 +461,6 @@ export function SendPanel({
       : undefined;
   const preparing = useRef<AbortController | null>(null);
   useEffect(() => {
-    setReceiptOpen(false);
     setConversionError(undefined);
     setEscapeError(undefined);
   }, [tracker]);
@@ -709,6 +715,7 @@ export function SendPanel({
     tracker.update({
       pending: controller,
       receipt: tracker.snapshot().receipt,
+      previousReceipt: true,
     });
     const isCurrent = () =>
       !controller.signal.aborted && tracker.snapshot().pending === controller;
@@ -742,7 +749,11 @@ export function SendPanel({
             : await onSend(bytes, controller.signal);
       if (!isCurrent()) return;
       if (waitForSend && isOperationActive(admitted.state)) {
-        tracker.update({ pending: controller, receipt: admitted });
+        tracker.update({
+          pending: controller,
+          receipt: admitted,
+          receiptDevice: deviceName,
+        });
         // 停止连发手势不影响已接纳写入的回执等待。
         const settled = await waitForSend(
           admitted,
@@ -759,7 +770,7 @@ export function SendPanel({
           throw new ContractValidationError();
         admitted = settled;
       }
-      tracker.update({ receipt: admitted });
+      tracker.update({ receipt: admitted, receiptDevice: deviceName });
       return admitted;
     } catch (reason) {
       const code = nativeErrorCode(reason);
@@ -771,6 +782,7 @@ export function SendPanel({
       }
       tracker.update({
         receipt: latest,
+        previousReceipt: !admitted,
         waitFailed: !!admitted,
         error: admitted
           ? labels.sendWaitFailed
@@ -1109,7 +1121,14 @@ export function SendPanel({
               <Save aria-hidden="true" />
             </WorkbenchIconButton>
           )}
-          <Popover open={receiptOpen} onOpenChange={setReceiptOpen}>
+          <Popover
+            open={receiptOpen}
+            onOpenChange={(open) =>
+              setOpenedReceipt(
+                open && receiptId ? { tracker, id: receiptId } : undefined,
+              )
+            }
+          >
             <PopoverTrigger asChild>
               <WorkbenchIconButton label={labels.receipt} disabled={!receipt}>
                 <ReceiptText aria-hidden="true" />
@@ -1117,6 +1136,7 @@ export function SendPanel({
             </PopoverTrigger>
             {receipt && (
               <PopoverContent
+                key={receiptId}
                 aria-label={labels.receipt}
                 className="workbench-detail-popover workbench-send-receipt"
                 onCloseAutoFocus={(event) => {
@@ -1128,13 +1148,26 @@ export function SendPanel({
                 align="end"
               >
                 <div role="status" aria-label={labels.receipt}>
-                  <p>{receiptStatus}</p>
+                  <p className="workbench-receipt-heading">
+                    <strong>
+                      {previousReceipt
+                        ? labels.previousReceipt
+                        : labels.receipt}
+                      {receiptDevice && (
+                        <>
+                          {" "}
+                          · <bdi>{receiptDevice}</bdi>
+                        </>
+                      )}
+                    </strong>
+                    <span>{receiptStatus}</span>
+                  </p>
                   {controlUnknown && <p role="alert">{receiptFault}</p>}
                   {(receipt.state === "cancelled" || controlUnknown) &&
                     txReceipt && (
                       <p>{workbenchStatus(txReceipt.outcome, labels)}</p>
                     )}
-                  <p className="font-mono">{receiptId}</p>
+                  <p className="font-mono text-muted-foreground">{receiptId}</p>
                   {txReceipt && (
                     <TxReceiptFacts receipt={txReceipt} labels={labels} />
                   )}
@@ -1209,6 +1242,9 @@ export function SendPanel({
       draftsDirty,
       draftSaveIssue,
       composer,
+      tracker,
+      receiptDevice,
+      previousReceipt,
       receiptOpen,
       receipt,
       receiptId,

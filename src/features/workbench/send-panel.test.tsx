@@ -2053,12 +2053,51 @@ it("does not restore a revoked receipt when an outstanding wait settles", async 
   render(<SendPanel {...props} viewSend={tracker} />);
   fireEvent.click(screen.getByRole("button", { name: labels.send }));
   await waitFor(() => expect(wait).toHaveBeenCalledOnce());
+  await openReceipt();
   act(() => revoke());
+  expect(
+    screen.queryByRole("status", { name: labels.receipt }),
+  ).not.toBeInTheDocument();
   await act(async () => finish(full));
   expect(screen.getByRole("button", { name: labels.receipt })).toBeDisabled();
   expect(tracker.snapshot().receipt).toBeUndefined();
   expect(tracker.snapshot().pending).toBeUndefined();
   expect(send).toHaveBeenCalledOnce();
+  act(() => tracker.update({ receipt: operation("replacement") }));
+  expect(
+    screen.queryByRole("status", { name: labels.receipt }),
+  ).not.toBeInTheDocument();
+  expect(await openReceipt()).toHaveTextContent("replacement");
+});
+
+it("identifies the previous receipt during a new submission and after refusal", async () => {
+  const { full, props, send } = holdSendFixture();
+  const tracker = createViewSend("view");
+  const view = render(
+    <SendPanel {...props} viewSend={tracker} deviceName="port A" />,
+  );
+  const button = screen.getByRole("button", { name: labels.send });
+  fireEvent.click(button);
+  await waitFor(() => expect(tracker.snapshot().receipt).toEqual(full));
+  view.rerender(
+    <SendPanel {...props} viewSend={tracker} deviceName="port B" />,
+  );
+  let refuse!: () => void;
+  send.mockReturnValueOnce(
+    new Promise((_resolve, reject) => {
+      refuse = () => reject(new Error("refused"));
+    }),
+  );
+  fireEvent.click(button);
+  const receipt = await openReceipt();
+  expect(receipt).toHaveTextContent("Previous receipt");
+  expect(receipt).toHaveTextContent("port A");
+  expect(receipt).not.toHaveTextContent("port B");
+  await act(async () => refuse());
+  expect(tracker.snapshot().error).toBeDefined();
+  expect(receipt).toHaveTextContent("Previous receipt");
+  expect(receipt).toHaveTextContent("port A");
+  expect(send).toHaveBeenCalledTimes(2);
 });
 
 it("keeps a late terminal receipt after a failed wait and shared history eviction", async () => {

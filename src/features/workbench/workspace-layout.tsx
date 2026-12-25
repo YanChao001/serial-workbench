@@ -3427,9 +3427,7 @@ export function WorkspaceLayout({
   const receipt =
     takeoverReceipt?.scope === takeoverScope ? takeoverReceipt : undefined;
   const takeoverState = receipt?.state;
-  const takeoverPort = state.devices.find(
-    (device) => device.deviceId === session?.deviceId,
-  )?.systemName;
+  const takeoverPort = sessionDevice?.systemName;
   const browserTakeover = Boolean(host.connection?.browser);
   const canTakeover =
     !disabled &&
@@ -4442,11 +4440,7 @@ export function WorkspaceLayout({
           <CheckedSendPanel
             draftReadOnly={!draftsReady}
             formatError={formatError}
-            deviceName={
-              state.devices.find(
-                (value) => value.deviceId === session?.deviceId,
-              )?.systemName
-            }
+            deviceName={sessionDevice?.systemName}
             readOnly={isCapture || sharedAccessLost}
             accessStatus={
               sharedAccessLost

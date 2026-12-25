@@ -862,6 +862,7 @@ export const zhCN = {
   "workbench.sendWaitFailed": "无法确认写入结果，请查看发送回执。",
   "workbench.awaitingReceipt": "尚无回执，发送结果未确认",
   "workbench.receipt": "回执",
+  "workbench.previousReceipt": "上次回执",
   "workbench.sendFile": "发送文件",
   "workbench.fileUnavailable": "当前不可发送文件",
   "workbench.captureSource": "录制来源",
