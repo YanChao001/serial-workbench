@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   DialogCancel,
@@ -17,6 +17,7 @@ import { PermissionReview } from "./permission-details";
 
 type Props = {
   returnFocusRef: React.RefObject<HTMLParagraphElement | null>;
+  afterSubmitRef?: React.RefObject<HTMLElement | null>;
   confirmation: Confirmation;
   drafts?: string;
   disambiguator?: string;
@@ -25,6 +26,7 @@ type Props = {
 };
 export function PluginConfirmation({
   returnFocusRef,
+  afterSubmitRef,
   confirmation,
   drafts,
   disambiguator,
@@ -33,6 +35,9 @@ export function PluginConfirmation({
 }: Props) {
   const { t } = useI18n();
   const id = useId();
+  const cancel = useRef<HTMLButtonElement>(null);
+  const submitted = useRef(false);
+  const [showKey, setShowKey] = useState(false);
   const [checking, setChecking] = useState(false);
   const [expected, setExpected] = useState("");
   const { intent } = confirmation;
@@ -50,7 +55,21 @@ export function PluginConfirmation({
           ? "plugins.digestMismatch"
           : undefined;
   return (
-    <DialogContent returnFocusRef={returnFocusRef} className="sm:max-w-md">
+    <DialogContent
+      returnFocusRef={returnFocusRef}
+      onCloseAutoFocus={(event) => {
+        if (!submitted.current || !afterSubmitRef?.current?.isConnected) return;
+        event.preventDefault();
+        afterSubmitRef.current.focus();
+      }}
+      initialFocusRef={
+        intent.kind === "confirmExecutionTrust" ||
+        intent.kind === "revokeExecutionTrust"
+          ? cancel
+          : undefined
+      }
+      className="sm:max-w-md"
+    >
       <DialogHeader>
         <DialogTitle>{t(confirmation.label)}</DialogTitle>
         <DialogDescription asChild>
@@ -98,6 +117,21 @@ export function PluginConfirmation({
           </div>
         </DialogDescription>
       </DialogHeader>
+      {confirmation.signer && (
+        <details
+          className="min-w-0 text-xs"
+          onToggle={(event) => setShowKey(event.currentTarget.open)}
+        >
+          <summary className="cursor-pointer rounded-sm text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">
+            {t("plugins.keyFingerprint")}
+          </summary>
+          {showKey && (
+            <code dir="ltr" className="mt-1 block select-all break-all">
+              {confirmation.signer.publicKeySha256}
+            </code>
+          )}
+        </details>
+      )}
       {archive && (
         <div className="grid min-w-0 gap-2">
           <details onToggle={(event) => setChecking(event.currentTarget.open)}>
@@ -149,7 +183,7 @@ export function PluginConfirmation({
         <PermissionReview permissions={confirmation.permissions} />
       ) : null}
       <DialogFooter>
-        <DialogCancel>{t("common.cancel")}</DialogCancel>
+        <DialogCancel ref={cancel}>{t("common.cancel")}</DialogCancel>
         <Button
           variant={
             confirmation.intent.kind === "uninstall" || drafts
@@ -157,7 +191,10 @@ export function PluginConfirmation({
               : "default"
           }
           disabled={blocked || Boolean(problem)}
-          onClick={onConfirm}
+          onClick={() => {
+            submitted.current = true;
+            onConfirm();
+          }}
         >
           {t(confirmation.label)}
         </Button>

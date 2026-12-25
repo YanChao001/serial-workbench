@@ -10,6 +10,7 @@ import {
   type TestInfo,
 } from "@playwright/test";
 import { hostRetry, listRetry } from "../plugin-recovery-locators";
+import { xyCaptureFixture } from "./xy-capture.fixture";
 import { checkChartSelection } from "./chart-selection";
 import type {
   NodePackageInstallation,
@@ -59,35 +60,7 @@ const source = {
 } satisfies NodePackageSourceKey;
 
 function statisticsPlugin() {
-  const manifest = exampleManifest("statistics");
-  const archiveSha256 = "e".repeat(64);
-  const verifiedSource = {
-    source: "Workbench",
-    keyId: "statistics-signing",
-    publicKeySha256: "f".repeat(64),
-  };
-  const installation = {
-    manifest,
-    archiveSha256,
-    verifiedSource,
-    enabled: true,
-    executionTrust: {
-      archiveSha256,
-      permissions: manifest.permissions,
-      verifiedSource,
-    },
-  } satisfies NodePackageInstallation;
-  const archive = {
-    reference: {
-      kind: "file",
-      id: "reference-statistics",
-      hostId: "workbench-gui-host",
-    },
-    name: "statistics.zip",
-    length: "4096",
-    mime: "application/zip",
-  };
-  return { archive, installation, initiallyInstalled: true };
+  return xyCaptureFixture().plugin;
 }
 
 function terminalPlugin() {
@@ -1308,7 +1281,7 @@ for (const language of ["en", "zh"] as const) {
     });
     const uninstall = zh ? "卸载" : "Uninstall";
     for (const action of [
-      zh ? "取消插件信任" : "Trust this plugin",
+      zh ? "撤销执行信任" : "Trust this plugin",
       uninstall,
     ]) {
       if (zh || action === uninstall) {
@@ -2515,6 +2488,300 @@ test("an active bundled plugin shows its product source without a user key", asy
   await expect(
     page.getByRole("menuitem", { name: "Disable", exact: true }),
   ).toBeVisible();
+});
+
+const otherPublisherKey = {
+  ...source,
+  keyId: "alternate",
+  publicKeySha256: "c".repeat(64),
+};
+
+async function openSigningReview(page: Page, language: "en" | "zh") {
+  const t = createTranslator(getLocale(language).messages);
+  await page.setViewportSize({
+    width: language === "zh" ? 390 : 790,
+    height: 572,
+  });
+  await seedWorkbenchFixture(page, {
+    language,
+    theme: language === "zh" ? "dark" : "light",
+    plugin: { ...terminalPlugin(), initiallyInstalled: true },
+  });
+  await page.goto("./#/plugins");
+  const card = page.getByRole("button", { name: /Serial Monitor/ });
+  await expect(card).toBeVisible();
+  await page.evaluate(
+    (keys) => window.workbenchFixture.replaceSourcesExternally(keys),
+    [otherPublisherKey, source],
+  );
+  await card.click();
+  const details = page.getByRole("dialog", {
+    name: "Serial Monitor",
+    exact: true,
+  });
+  const grant = { name: t("plugins.confirmExecution"), exact: true };
+  const open = details.getByRole("button", grant);
+  await expect(open).toBeEnabled();
+  await open.press("Enter");
+  const review = page.getByRole("dialog", grant);
+  await expect(review).toBeVisible();
+  const intents = () =>
+    page.evaluate(() => window.workbenchFixture.pluginIntents);
+  return { t, review, details, open, intents, grant };
+}
+
+test("execution review identifies the signing key for trust and removal", async ({
+  page,
+}, info) => {
+  const { t, review, open, details, grant, intents } = await openSigningReview(
+    page,
+    "zh",
+  );
+  await review.screenshot({ path: info.outputPath("execution-trust-zh.png") });
+  await expect(review).toHaveAccessibleDescription(/terminal-signing/, {
+    timeout: 2200,
+  });
+  await expect(review).not.toContainText(otherPublisherKey.keyId);
+  await expect(
+    review.getByRole("button", { name: t("common.cancel") }),
+  ).toBeFocused();
+  await expect(review).not.toContainText(publicKeySha256);
+  await review
+    .locator("summary")
+    .filter({ hasText: t("plugins.keyFingerprint") })
+    .press("Enter");
+  await expect(
+    review.getByText(publicKeySha256, { exact: true }),
+  ).toBeVisible();
+  await expect(review).not.toContainText(archiveSha256);
+  await review.screenshot({
+    path: info.outputPath("execution-fingerprint-zh.png"),
+  });
+  expect(
+    await review.evaluate((node) => node.scrollWidth - node.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await page.keyboard.press("Escape");
+  await expect(open).toBeFocused();
+  await expect(details).toContainText(source.keyId);
+  expect(await intents()).toEqual([]);
+  await open.press("Enter");
+  await review.getByRole("button", grant).press("Enter");
+  const enable = details.getByRole("button", {
+    name: t("plugins.enable"),
+    exact: true,
+  });
+  await expect(enable).toBeFocused();
+  expect(await intents()).toEqual([
+    {
+      kind: "confirmExecutionTrust",
+      expectedRevision: "1",
+      params: { id: terminalManifest.id, archiveSha256 },
+    },
+  ]);
+  await details
+    .getByRole("button", { name: t("plugins.moreActions") })
+    .press("Enter");
+  const remove = { name: t("plugins.revokeExecution"), exact: true };
+  await page.getByRole("menuitem", remove).press("Enter");
+  const revoke = page.getByRole("dialog", remove);
+  await expect(revoke).toHaveAccessibleDescription(/terminal-signing/);
+  await expect(
+    revoke.getByRole("button", { name: t("common.cancel"), exact: true }),
+  ).toBeFocused();
+  await revoke.screenshot({ path: info.outputPath("execution-revoke-zh.png") });
+  await page.keyboard.press("Enter");
+  await expect(revoke).toBeHidden();
+  expect(await intents()).toHaveLength(1);
+  await details
+    .getByRole("button", { name: t("plugins.moreActions") })
+    .press("Enter");
+  await page.getByRole("menuitem", remove).press("Enter");
+  await revoke.getByRole("button", remove).press("Enter");
+  await expect(open).toBeFocused();
+  expect(await intents()).toHaveLength(2);
+  expect((await intents())[1]).toEqual({
+    kind: "revokeExecutionTrust",
+    expectedRevision: "2",
+    params: { id: terminalManifest.id, archiveSha256 },
+  });
+});
+
+test("execution review expires after source replacement without a package change", async ({
+  page,
+}, info) => {
+  const { t, review, details, open, intents } = await openSigningReview(
+    page,
+    "en",
+  );
+  const compare = review
+    .locator("summary")
+    .filter({ hasText: t("plugins.compareDigest") });
+  await compare.press("Enter");
+  await review.getByRole("textbox").fill(archiveSha256);
+  await expect(review.getByText(t("plugins.digestMatches"))).toBeVisible();
+  await page.evaluate(
+    (key) => window.workbenchFixture.replaceSourcesExternally([key]),
+    { ...source, publicKeySha256: "d".repeat(64) },
+  );
+  await expect(review).toBeHidden({ timeout: 2600 });
+  await expect(open).toBeDisabled();
+  await expect(details.getByRole("alert")).toBeFocused();
+  await expect(details.getByRole("alert")).toHaveText(
+    t("plugins.sourcesChanged"),
+  );
+  await expect(details).toContainText(source.keyId);
+  await details.screenshot({
+    path: info.outputPath("execution-expired-en.png"),
+  });
+  expect(await intents()).toEqual([]);
+  await page.evaluate(
+    (key) => window.workbenchFixture.replaceSourcesExternally([key]),
+    source,
+  );
+  await expect(open).toBeEnabled();
+  await open.click();
+  await compare.press("Enter");
+  await expect(review.getByRole("textbox")).toHaveValue("");
+  expect(await intents()).toEqual([]);
+});
+
+test("execution review uses the new permissions after a market upgrade", async ({
+  page,
+}, info) => {
+  const plugin = terminalMarket();
+  const { verifiedSource } = plugin.installation;
+  const old = "1".repeat(64);
+  const permissions = terminalManifest.permissions;
+  const next = {
+    ...terminalManifest,
+    permissions: {
+      ...permissions,
+      hostApi: [
+        ...permissions.hostApi,
+        { targetKinds: ["host"], permissions: ["metadata.read"] },
+      ],
+    },
+  };
+  if (!validateNodePackageManifest(next))
+    throw new Error("Invalid upgraded manifest");
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    plugin: {
+      ...plugin,
+      initiallyInstalled: true,
+      installation: {
+        ...plugin.installation,
+        manifest: { ...terminalManifest, version: "0.1.2" },
+        archiveSha256: old,
+        enabled: true,
+        executionTrust: { archiveSha256: old, verifiedSource, permissions },
+      },
+      replacement: { ...plugin.installation, manifest: next },
+    },
+  });
+  await page.goto("./#/plugins");
+  await page.getByRole("tab", { name: "Plugin market" }).click();
+  await page.getByRole("searchbox").press("Enter");
+  await page.getByRole("button", { name: /Serial Terminal Market/ }).click();
+  const market = page.getByRole("dialog", { name: "Serial Terminal Market" });
+  await market.getByRole("button", { name: "Upgrade to 0.1.3" }).click();
+  await market.getByRole("button", { name: "Manage installed plugin" }).click();
+  const details = page.getByRole("dialog", { name: "Serial Monitor" });
+  await expect(details).toContainText("Needs your approval");
+  await expect(details).toContainText("Not running");
+  await expect(
+    details.getByRole("button", { name: "Enable", exact: true }),
+  ).toHaveCount(0);
+  const grant = { name: "Trust this plugin", exact: true };
+  await details.getByRole("button", grant).click();
+  const review = page.getByRole("dialog", grant);
+  await expect(review.getByRole("listitem")).toHaveText([
+    "Read sent and received session data",
+    "View host information",
+  ]);
+  await checkPermissionDetails(review, "Permission details", next.permissions);
+  await review.screenshot({
+    path: info.outputPath("execution-upgrade-en.png"),
+  });
+  await review.getByRole("button", grant).click();
+  await expect(
+    details.getByRole("button", { name: "Enable", exact: true }),
+  ).toBeFocused();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.pluginIntents),
+  ).toEqual([
+    expect.objectContaining({ kind: "marketInstall" }),
+    {
+      kind: "confirmExecutionTrust",
+      expectedRevision: "2",
+      params: { id: terminalManifest.id, archiveSha256 },
+    },
+  ]);
+});
+
+test("execution review preserves the explicit local unsigned path", async ({
+  page,
+}) => {
+  const plugin = terminalPlugin();
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    plugin: {
+      ...plugin,
+      source: undefined,
+      initiallyInstalled: true,
+      installation: { ...plugin.installation, verifiedSource: null },
+    },
+  });
+  await page.goto("./#/plugins");
+  await page.getByRole("button", { name: /Serial Monitor/ }).click();
+  const grant = { name: "Trust this plugin", exact: true };
+  await page.getByRole("button", grant).press("Enter");
+  const review = page.getByRole("dialog", grant);
+  await expect(review).toContainText(en["plugins.unverified"]);
+  await expect(review.getByText(en["plugins.keyFingerprint"])).toHaveCount(0);
+  await expect(review.getByText(en["plugins.compareDigest"])).toBeVisible();
+  await review.getByRole("button", grant).press("Enter");
+  await expect(
+    page.getByRole("button", { name: "Enable", exact: true }),
+  ).toBeFocused();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.pluginIntents),
+  ).toHaveLength(1);
+});
+
+test("execution review prevents use of an active tool when its source is withdrawn", async ({
+  page,
+}) => {
+  const plugin = statisticsPlugin();
+  const key = { ...source, ...plugin.installation.verifiedSource };
+  await seedStatistics(page, "en", { ...plugin, source: key });
+  await page.goto("./#/plugins");
+  await page.getByRole("button", { name: /Sample Window Statistics/ }).click();
+  const details = page.getByRole("dialog");
+  const input = details.getByRole("textbox", { name: "Analysis input (JSON)" });
+  await input.fill("private draft");
+  await page.evaluate(() =>
+    window.workbenchFixture.replaceSourcesExternally([]),
+  );
+  await expect(details.getByText(/Untrusted source/)).toBeVisible();
+  await expect(input).toHaveCount(0, { timeout: 2000 });
+  const more = details.getByRole("button", { name: "More actions" });
+  await more.click();
+  await expect(
+    page.getByRole("menuitem", { name: "Disable", exact: true }),
+  ).toBeEnabled();
+  await expect(
+    page.getByRole("menuitem", { name: "Remove plugin trust" }),
+  ).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await page.evaluate(
+    (key) => window.workbenchFixture.replaceSourcesExternally([key]),
+    key,
+  );
+  await expect(input).toHaveValue("private draft");
+  expect(
+    await page.evaluate(() => window.workbenchFixture.pluginIntents),
+  ).toEqual([]);
 });
 
 test("narrow plugin trust checks the expected archive digest before explicit approval", async ({
