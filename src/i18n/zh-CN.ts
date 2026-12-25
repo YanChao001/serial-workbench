@@ -575,7 +575,7 @@ export const zhCN = {
   "settings.videoDecodeError": "无法播放，请换一个 MP4 或 WebM 视频。",
   "settings.videoStorageError": "视频未能保存或读取，请检查可用空间后重试。",
   "settings.videoPlaybackError":
-    "动态壁纸无法播放，已显示封面；请重新导入或更换壁纸。",
+    "动态壁纸无法播放。请在外观设置中重试或更换壁纸。",
   "settings.replaceBackground": "更换图片",
   "settings.removeBackground": "移除图片",
   "settings.backgroundFit": "图片适配",
@@ -620,6 +620,9 @@ export const zhCN = {
   "settings.libraryEmpty": "可添加图片或视频",
   "settings.libraryFull": "图库已满。添加新壁纸前，请先移除一个条目。",
   "settings.libraryError": "壁纸未能保存或读取，已有图片已保留。请重试。",
+  "settings.currentWallpaperUnavailable": "当前壁纸无法显示",
+  "settings.previewUnavailable": "预览不可用",
+  "settings.retryWallpaperPreview": "重试预览：{name}",
   "settings.chooseWallpaper": "使用壁纸：{name}",
   "settings.deleteWallpaper": "移除壁纸：{name}",
   "settings.deleteWallpaperTitle": "从图库移除壁纸？",

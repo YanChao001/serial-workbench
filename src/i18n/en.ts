@@ -626,7 +626,7 @@ export const en = {
   "settings.videoStorageError":
     "Cannot save or read the video. Check free space and retry.",
   "settings.videoPlaybackError":
-    "Video unavailable; showing its cover. Import it again or choose another wallpaper.",
+    "Video unavailable. Retry or choose a different wallpaper in Appearance.",
   "settings.replaceBackground": "Replace image",
   "settings.removeBackground": "Remove image",
   "settings.backgroundFit": "Image fit",
@@ -681,6 +681,9 @@ export const en = {
     "Library full. Remove an entry before adding a new wallpaper.",
   "settings.libraryError":
     "Cannot save or load wallpapers; existing images are kept. Retry.",
+  "settings.currentWallpaperUnavailable": "Current wallpaper unavailable",
+  "settings.previewUnavailable": "Preview unavailable",
+  "settings.retryWallpaperPreview": "Retry preview: {name}",
   "settings.chooseWallpaper": "Use wallpaper: {name}",
   "settings.deleteWallpaper": "Remove wallpaper: {name}",
   "settings.deleteWallpaperTitle": "Remove wallpaper from library?",
