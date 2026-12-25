@@ -63,6 +63,7 @@ export function UpdateSettings() {
     "version" | "body"
   > | null>(null);
   const [restarting, setRestarting] = useState(false);
+  const [restartError, setRestartError] = useState<unknown>(null);
   const configured = native && updateConfigured(status);
   const canEditAutomatic = native && (configured || settings.autoCheckUpdates);
   const history = (
@@ -134,7 +135,7 @@ export function UpdateSettings() {
   const percent = progress?.total
     ? Math.min(
         100,
-        Math.round(((progress.downloaded ?? 0) / progress.total) * 100),
+        Math.floor(((progress.downloaded ?? 0) * 100) / progress.total),
       )
     : undefined;
   const statusMessage = !native
@@ -183,17 +184,23 @@ export function UpdateSettings() {
     }
   }
   async function restart() {
-    if (!native || restartingRef.current) return;
+    if (
+      !native ||
+      phase !== "installed" ||
+      !confirmRestart ||
+      restartingRef.current
+    )
+      return;
     setEngaged(true);
     restartingRef.current = true;
+    setRestartError(null);
     setRestarting(true);
     try {
       await relaunchApp();
       // 原生命令只排队，其他窗口仍可取消重启。
       setConfirmRestart(false);
     } catch (reason) {
-      if (mounted.current)
-        notifyMessage("error", nativeErrorText(reason, latest));
+      setRestartError(reason);
     } finally {
       restartingRef.current = false;
       setRestarting(false);
@@ -296,7 +303,12 @@ export function UpdateSettings() {
                   </Button>
                 )}
                 {native && phase === "installed" ? (
-                  <Button onClick={() => setConfirmRestart(true)}>
+                  <Button
+                    onClick={() => {
+                      setRestartError(null);
+                      setConfirmRestart(true);
+                    }}
+                  >
                     <RotateCcwIcon />
                     {t("updates.restart")}
                   </Button>
@@ -476,23 +488,44 @@ export function UpdateSettings() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      <Dialog open={native && confirmRestart} onOpenChange={setConfirmRestart}>
+      <Dialog
+        open={native && phase === "installed" && confirmRestart}
+        onOpenChange={(open) => {
+          if (!restartingRef.current) setConfirmRestart(open);
+        }}
+      >
         <DialogContent
           className="sm:max-w-md"
           closeLabel={t("common.close")}
-          onKeyDown={guardActionEnter}
+          showCloseButton={!restarting}
+          onKeyDownCapture={guardControlActivation}
         >
           <DialogHeader>
             <DialogTitle>{t("updates.restart")}</DialogTitle>
-            <DialogDescription>
+            <DialogDescription className="min-w-0 wrap-anywhere">
+              {status?.version && (
+                <span className="mb-2 block font-medium text-foreground">
+                  {t("updates.restartVersion", { version: status.version })}
+                </span>
+              )}
               {t("updates.restartDescription")}
             </DialogDescription>
           </DialogHeader>
+          {restarting && (
+            <p role="status" className="text-sm text-muted-foreground">
+              {t("updates.requestingRestart")}
+            </p>
+          )}
+          {restartError != null && (
+            <p role="alert" className="wrap-anywhere text-sm text-destructive">
+              {nativeErrorText(restartError, t)}
+            </p>
+          )}
           <DialogFooter>
             <DialogCancel disabled={restarting}>
               {t("common.cancel")}
             </DialogCancel>
-            <Button disabled={restarting} onClick={() => void restart()}>
+            <Button aria-disabled={restarting} onClick={() => void restart()}>
               {t("updates.restart")}
             </Button>
           </DialogFooter>

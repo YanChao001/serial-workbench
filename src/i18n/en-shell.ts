@@ -151,6 +151,8 @@ export const enShell = {
   "updates.installing": "Installing…",
   "updates.installed": "Update installed. Restart to apply it.",
   "updates.restart": "Restart app",
+  "updates.restartVersion": "Version {version} takes effect after restart.",
+  "updates.requestingRestart": "Requesting restart…",
   "updates.releaseNotes": "Release notes",
   "updates.releaseNotesTitle": "Release notes · {version}",
   "updates.noReleaseNotes": "No notes for this version.",
