@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { updateConfigured } from "./update-availability";
 import { isRecord } from "./settings-model";
 import {
   checkForUpdate,
@@ -301,7 +302,22 @@ const store = createUpdatesStore({
   snapshot: getUpdateSnapshot,
   listen: onUpdateProgress,
 });
-export const checkUpdates = store.checkUpdates;
+function canCheckUpdates() {
+  const { phase, status } = store.getSnapshot();
+  return !running(phase) && phase !== "installed" && updateConfigured(status);
+}
+
+export function useCanCheckUpdates() {
+  return useSyncExternalStore(
+    store.subscribe,
+    canCheckUpdates,
+    canCheckUpdates,
+  );
+}
+
+export async function checkUpdates() {
+  if (canCheckUpdates()) await store.checkUpdates();
+}
 export const installUpdate = store.installUpdate;
 export const refreshUpdateStatus = store.refreshUpdateStatus;
 export const restoreUpdateStatus = store.restoreUpdateStatus;

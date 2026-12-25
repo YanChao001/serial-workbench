@@ -110,8 +110,7 @@ export const zhShell = {
   "diagnostics.logs":
     "诊断包包含系统状态、部分运行偏好和已脱敏的应用日志。复制和保存均使用此预览。",
   "updates.title": "应用更新",
-  "updates.browserOnly":
-    "检查、安装与自动检查仅限桌面版；浏览器可查看版本记录。",
+  "updates.browserOnly": "请在桌面版检查和安装更新。",
   "updates.description": "检查新版本，自行选择下载和安装时间。",
   "updates.installConfirmTitle": "安装前请保存",
   "updates.installVersions": "将从 {current} 更新到 {target}。",
@@ -151,8 +150,9 @@ export const zhShell = {
   "updates.hostRecoveryRequired":
     "请退出并重新打开当前安装的串口工作台，然后重新检查更新。",
   "updates.endpoint": "更新来源",
-  "updates.endpointDisabled": "尚未启用自动更新",
-  "updates.keyMissing": "更新验证尚未配置",
+  "updates.unavailable": "不可用",
+  "updates.autoInactive": "当前无法自动检查更新。可关闭已保存的启动检查偏好。",
+  "updates.keyMissing": "当前未配置可用的更新来源或验证信息。",
   "errors.VALIDATION": "输入无效，请检查后重试",
   "errors.CONFLICT": "数据已被其他窗口修改，请刷新后合并",
   "errors.SETTINGS_CONFLICT": "设置已被其他窗口更新，请重试",

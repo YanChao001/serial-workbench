@@ -90,6 +90,9 @@ export function TitleBar() {
       ? command.shortcuts?.[0]
       : undefined;
   }
+  const canCheckUpdates = commands.some(
+    (command) => command.id === "check-updates" && commandAvailable(command),
+  );
   const quickActions = shortcutFor("command-palette");
   const toggle = shortcutFor("toggle-fullscreen");
   const fullscreenLabel = t(
@@ -175,7 +178,9 @@ export function TitleBar() {
           <CommandMenuItem id="open-docs" />
           <CommandMenuItem id="open-repo" />
           <DropdownMenuSeparator />
-          <CommandMenuItem id={native ? "check-updates" : "settings:updates"} />
+          <CommandMenuItem
+            id={canCheckUpdates ? "check-updates" : "settings:updates"}
+          />
           {native && <CommandMenuItem id="copy-diagnostics" />}
           <CommandMenuItem id="about" />
         </>

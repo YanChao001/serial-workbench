@@ -3,6 +3,7 @@ import {
   reviewActiveInstall,
   startDesktopInstall,
 } from "../update-workbench-navigation";
+import { seedConfiguredUpdateBuild } from "./update-build.fixture";
 import { defaults, clientDefaults } from "./json-fixtures";
 import { desktopStatusFixture } from "./desktop-status.fixture";
 import { expect, test, type Locator, type Page } from "@playwright/test";
@@ -145,6 +146,7 @@ async function seedUpdateFixture(
     recovery?: RecoveryStatus;
   },
 ) {
+  await seedConfiguredUpdateBuild(page);
   const status: UpdateStatus = {
     operationId: 1,
     configured: true,

@@ -7,7 +7,11 @@ import { useLatestTranslator } from "@/hooks/use-latest-translator";
 import { copyText } from "@/lib/clipboard";
 import { getDiagnosticsReport, isTauri } from "@/lib/tauri";
 import { reportClientError } from "@/lib/report-error";
-import { attachUpdateEvents, checkUpdates } from "@/lib/updates-store";
+import {
+  attachUpdateEvents,
+  checkUpdates,
+  useCanCheckUpdates,
+} from "@/lib/updates-store";
 import type { AppCommand } from "@/commands/types";
 import { SettingsPersistence } from "@/components/settings-persistence";
 import { useWorkspace } from "@/hooks/use-workspace";
@@ -16,6 +20,7 @@ export function DesktopEffects() {
   useWorkspace();
   useStartupUpdates();
   const navigate = useNavigate();
+  const canCheck = useCanCheckUpdates();
   const t = useLatestTranslator();
   useEffect(() => {
     const onError = (event: ErrorEvent) =>
@@ -48,7 +53,7 @@ export function DesktopEffects() {
         group: "tools",
         icon: SearchIcon,
         keywordKeys: ["updates.check"],
-        available: isTauri,
+        available: () => isTauri() && canCheck,
         run: async () => {
           navigate("/settings?section=updates");
           await checkUpdates();
@@ -66,7 +71,7 @@ export function DesktopEffects() {
         },
       },
     ],
-    [navigate, t],
+    [navigate, t, canCheck],
   );
   useRegisterCommands(actions);
   return <SettingsPersistence compact />;

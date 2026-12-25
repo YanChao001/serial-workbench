@@ -6,6 +6,7 @@ import {
 import { notifyMessage } from "@/lib/notifications";
 
 import { DownloadIcon, RotateCcwIcon, ExternalLinkIcon } from "lucide-react";
+import { updateConfigured } from "@/lib/update-availability";
 import { ExternalLink } from "@/components/external-link";
 import { SettingRow } from "@/components/setting-row";
 import { SETTINGS_ICONS } from "@/lib/settings-icons";
@@ -62,8 +63,18 @@ export function UpdateSettings() {
     "version" | "body"
   > | null>(null);
   const [restarting, setRestarting] = useState(false);
-  const configured =
-    status?.configured ?? Boolean(APP_CONFIG.updates.publicKey);
+  const configured = native && updateConfigured(status);
+  const canEditAutomatic = native && (configured || settings.autoCheckUpdates);
+  const history = (
+    <ExternalLink
+      href={repositoryLink("releases", APP_CONFIG.repositoryUrl)}
+      className="inline-flex min-w-0 items-center gap-1.5 rounded-sm text-sm text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {t("updates.releases")}
+      <ExternalLinkIcon className="size-3.5 shrink-0" aria-hidden="true" />
+    </ExternalLink>
+  );
+  const endpoint = status ? status.endpoint : APP_CONFIG.updates.endpoint;
   const checkedAt = status?.checkedAt
     ? new Date(status.checkedAt).toLocaleString(
         getLocale(language).documentLang,
@@ -139,23 +150,21 @@ export function UpdateSettings() {
         ? t("updates.installing")
         : phase === "installed"
           ? t("updates.installed")
-          : status && !status.configured
-            ? t("updates.notConfigured")
-            : phase === "checking"
-              ? t("updates.checking")
-              : phase === "error"
-                ? nativeErrorText(error, t)
+          : phase === "checking"
+            ? t("updates.checking")
+            : phase === "error"
+              ? nativeErrorText(error, t)
+              : !configured
+                ? t("updates.notConfigured")
                 : status?.available
                   ? t("updates.available", { version: status.version ?? "" })
                   : phase === "ready" && status
                     ? t("updates.latest")
-                    : !configured
-                      ? t("updates.notConfigured")
-                      : t("updates.idle");
+                    : t("updates.idle");
   async function install() {
     if (
       installingRef.current === operationId ||
-      !native ||
+      !configured ||
       phase !== "ready" ||
       confirmInstall !== operationId
     )
@@ -218,7 +227,7 @@ export function UpdateSettings() {
                   ref={updateStatus}
                   role="status"
                   tabIndex={0}
-                  className={`min-w-0 rounded-sm text-sm leading-5 wrap-anywhere focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${native && (phase === "error" || !configured) ? "text-destructive" : "text-muted-foreground"}`}
+                  className={`min-w-0 rounded-sm text-sm leading-5 wrap-anywhere focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${native && phase === "error" ? "text-destructive" : "text-muted-foreground"}`}
                 >
                   {statusMessage}
                 </p>
@@ -243,7 +252,7 @@ export function UpdateSettings() {
                 data-testid="updates-actions"
                 onKeyDown={guardActionEnter}
               >
-                {status?.available ? (
+                {configured && status?.available ? (
                   <Button
                     variant="outline"
                     onClick={() =>
@@ -265,6 +274,8 @@ export function UpdateSettings() {
                   >
                     {t("updates.refreshStatus")}
                   </Button>
+                ) : !configured ? (
+                  history
                 ) : (
                   <Button
                     variant={
@@ -273,21 +284,15 @@ export function UpdateSettings() {
                         : "default"
                     }
                     onClick={() => {
-                      if (!native) return;
+                      if (!configured) return;
                       updateStatus.current?.focus();
                       setEngaged(true);
                       void checkUpdates();
                     }}
-                    disabled={!native || busy || phase === "installed"}
+                    disabled={phase === "installed"}
                     data-testid="check-updates"
                   >
-                    {t(
-                      phase === "error"
-                        ? "common.retry"
-                        : phase === "checking"
-                          ? "updates.checking"
-                          : "updates.check",
-                    )}
+                    {t(phase === "error" ? "common.retry" : "updates.check")}
                   </Button>
                 )}
                 {native && phase === "installed" ? (
@@ -295,7 +300,7 @@ export function UpdateSettings() {
                     <RotateCcwIcon />
                     {t("updates.restart")}
                   </Button>
-                ) : native && status?.available ? (
+                ) : configured && status?.available ? (
                   <Button
                     onClick={() => setConfirmInstall(operationId)}
                     disabled={busy}
@@ -311,10 +316,18 @@ export function UpdateSettings() {
           <SettingRow
             id="settings-updates-auto"
             icon={SETTINGS_ICONS.autoUpdates}
-            hint={native ? t("updates.autoCheckHint") : undefined}
+            hint={
+              canEditAutomatic
+                ? t(
+                    configured
+                      ? "updates.autoCheckHint"
+                      : "updates.autoInactive",
+                  )
+                : undefined
+            }
             helpLabel={t("common.helpFor", { name: t("updates.autoCheck") })}
             label={
-              native ? (
+              canEditAutomatic ? (
                 <label htmlFor="auto-check-updates">
                   {t("updates.autoCheck")}
                 </label>
@@ -323,53 +336,52 @@ export function UpdateSettings() {
               )
             }
           >
-            {native ? (
+            {canEditAutomatic ? (
               <Switch
                 id="auto-check-updates"
                 checked={settings.autoCheckUpdates}
                 onKeyDownCapture={guardControlActivation}
-                onCheckedChange={(autoCheckUpdates) =>
-                  update({ autoCheckUpdates })
-                }
+                onCheckedChange={(autoCheckUpdates) => {
+                  if (!configured) {
+                    if (autoCheckUpdates) return;
+                    // 关闭旧偏好后开关会被只读说明替换。
+                    document
+                      .getElementById("settings-updates-auto")
+                      ?.focus({ preventScroll: true });
+                  }
+                  update({ autoCheckUpdates });
+                }}
               />
             ) : (
               <span className="text-sm text-muted-foreground">
-                {t("updates.desktopOnly")}
+                {t(native ? "updates.unavailable" : "updates.desktopOnly")}
               </span>
             )}
           </SettingRow>
-          <div>
-            <details
-              className="min-w-0 text-xs text-muted-foreground"
-              onKeyDown={guardActionEnter}
-            >
-              <summary className="cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                {t("updates.endpoint")}
-              </summary>
-              <div className="space-y-2 px-3 py-2">
-                {!configured ? <p>{t("updates.keyMissing")}</p> : null}
-                <p className="break-all font-mono">
-                  {status
-                    ? (status.endpoint ?? t("updates.endpointDisabled"))
-                    : APP_CONFIG.updates.endpoint}
-                </p>
-                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                  {checkedAt ? (
+          {native && (
+            <div>
+              <details
+                className="min-w-0 text-xs text-muted-foreground"
+                onKeyDown={guardActionEnter}
+              >
+                <summary className="cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  {t("updates.endpoint")}
+                </summary>
+                <div className="space-y-2 px-3 py-2">
+                  {!configured ? <p>{t("updates.keyMissing")}</p> : null}
+                  {endpoint && (
+                    <p className="break-all font-mono">{endpoint}</p>
+                  )}
+                  {checkedAt && (
                     <p className="min-w-0 break-words">
                       {t("updates.lastChecked", { time: checkedAt })}
                     </p>
-                  ) : null}
-                  <ExternalLink
-                    href={repositoryLink("releases", APP_CONFIG.repositoryUrl)}
-                    className="ml-auto inline-flex shrink-0 items-center gap-1.5 text-xs text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    {t("updates.releases")}
-                    <ExternalLinkIcon className="size-3.5" aria-hidden="true" />
-                  </ExternalLink>
+                  )}
+                  {configured && history}
                 </div>
-              </div>
-            </details>
-          </div>
+              </details>
+            </div>
+          )}
         </div>
       </fieldset>
       <Dialog
@@ -422,7 +434,7 @@ export function UpdateSettings() {
       <Dialog
         open={
           confirmInstall !== null &&
-          native &&
+          configured &&
           confirmInstall === operationId &&
           phase === "ready"
         }
