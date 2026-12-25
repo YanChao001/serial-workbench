@@ -249,6 +249,7 @@ function MarketPackageDetails({
     release && installed?.version
       ? compareMarketVersions(release.version, installed.version)
       : undefined;
+  const upgrade = !installedRelease && order !== undefined && order > 0;
   const mismatch = !installedRelease && order === 0;
   const reason = installedRelease
     ? t("plugins.market.installedArchive")
@@ -326,13 +327,20 @@ function MarketPackageDetails({
             )}
             <Button
               className="justify-self-start"
-              aria-describedby={reason ? id + "-install-reason" : undefined}
+              aria-describedby={
+                reason || upgrade ? id + "-install-reason" : undefined
+              }
               disabled={blocked || !approved || reason !== undefined}
               onClick={() => install(release)}
             >
-              {t("plugins.market.installVersion", {
-                version: release.version,
-              })}
+              {t(
+                upgrade
+                  ? "plugins.market.upgradeVersion"
+                  : "plugins.market.installVersion",
+                {
+                  version: release.version,
+                },
+              )}
             </Button>
           </div>
           <p
@@ -340,7 +348,7 @@ function MarketPackageDetails({
             role="status"
             className="text-sm wrap-anywhere empty:hidden"
           >
-            {reason}
+            {upgrade ? t("plugins.market.upgradeTrust") : reason}
           </p>
           {installedRelease && (
             <Button

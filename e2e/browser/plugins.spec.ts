@@ -445,9 +445,14 @@ async function openInstalledMarket(
       .press("Enter");
     await expect(versions).toHaveText(version);
   };
-  const install = (version: string) =>
+  const install = (version: string, upgrade = false) =>
     dialog.getByRole("button", {
-      name: t("plugins.market.installVersion", { version }),
+      name: t(
+        upgrade
+          ? "plugins.market.upgradeVersion"
+          : "plugins.market.installVersion",
+        { version },
+      ),
       exact: true,
     });
   return { t, dialog, select, install };
@@ -462,7 +467,7 @@ test("narrow market compares conflicting archives only for the same installed ve
     version: "0.1.2",
     archiveSha256: installedHash,
   });
-  await expect(install("0.1.3")).toBeEnabled();
+  await expect(install("0.1.3", true)).toBeEnabled();
   await select("0.1.2");
   const warning = t("plugins.market.archiveMismatch");
   await expect(dialog.getByText(warning)).toBeVisible();
@@ -488,7 +493,7 @@ test("narrow market compares conflicting archives only for the same installed ve
     path: info.outputPath("market-archive-mismatch.png"),
   });
   await select("0.1.3");
-  await expect(install("0.1.3")).toBeEnabled();
+  await expect(install("0.1.3", true)).toBeEnabled();
   await expect(dialog.getByText(warning)).toHaveCount(0);
   await expect(digest(installedHash)).toHaveCount(0);
   await expect(digest(archiveSha256)).toBeVisible();
@@ -3054,8 +3059,13 @@ function xyReportFile(value: unknown) {
   };
 }
 
-async function seedStatistics(page: Page, language: "zh" | "en" = "en") {
-  const plugin = statisticsPlugin();
+async function seedStatistics(
+  page: Page,
+  language: "zh" | "en" = "en",
+  plugin: NonNullable<
+    Parameters<typeof seedWorkbenchFixture>[1]["plugin"]
+  > = statisticsPlugin(),
+) {
   const { manifest, archiveSha256 } = plugin.installation;
   const { id, version } = manifest;
   const action = manifest.contributes.actions.find(
@@ -3076,6 +3086,220 @@ async function seedStatistics(page: Page, language: "zh" | "en" = "en") {
   });
   return { id, archiveSha256, action };
 }
+
+async function openStatisticsUpgrade(page: Page, language: "en" | "zh") {
+  const plugin = statisticsPlugin();
+  const { manifest, verifiedSource } = plugin.installation;
+  const next = "f".repeat(64);
+  const version = "0.2.0";
+  const t = createTranslator(getLocale(language).messages);
+  const release = {
+    version,
+    publishedAt: "2026-11-24T01:00:00Z",
+    archiveSha256: next,
+    archiveBytes: "4096",
+    source: verifiedSource,
+  };
+  const market = terminalMarket().market;
+  const entry = {
+    ...market.first.packages[0]!,
+    description: manifest.description,
+    id: manifest.id,
+    name: "Sampling Tools",
+    releases: [release],
+  };
+  await seedStatistics(page, language, {
+    ...plugin,
+    source: { ...source, ...verifiedSource },
+    replacement: {
+      ...plugin.installation,
+      manifest: { ...manifest, version },
+      archiveSha256: next,
+      executionTrust: {
+        ...plugin.installation.executionTrust,
+        archiveSha256: next,
+      },
+    },
+    market: {
+      ...market,
+      first: { catalogDigest: market.first.catalogDigest, packages: [entry] },
+    },
+  });
+  await page.goto("./#/plugins");
+  const card = page.getByRole("button", {
+    name: /Sample Window Statistics and XY Alignment/,
+  });
+  await card.click();
+  const input = page.getByRole("textbox", { name: t("plugins.xy.input") });
+  await input.fill("unsaved XY");
+  await page.keyboard.press("Escape");
+  await expect(card).toBeVisible();
+  const warns = () =>
+    page.evaluate(
+      () =>
+        !window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+    );
+  await expect.poll(warns).toBe(true);
+  const intents = () =>
+    page.evaluate(() => window.workbenchFixture.pluginIntents);
+  return { card, input, t, version, warns, intents };
+}
+
+test("statistics drafts require review before a market upgrade", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 390, height: 580 });
+  const { t, version, warns, intents, card, input } =
+    await openStatisticsUpgrade(page, "zh");
+  await page.getByRole("tab", { name: t("plugins.market.title") }).click();
+  await page.getByRole("searchbox").press("Enter");
+  await page.getByRole("button", { name: /Sampling Tools/ }).press("Enter");
+  const details = page.getByRole("dialog", { name: "Sampling Tools" });
+  const upgrade = details.getByRole("button", {
+    name: t("plugins.market.upgradeVersion", { version }),
+  });
+  await expect(upgrade).toHaveAccessibleDescription(
+    t("plugins.market.upgradeTrust"),
+  );
+  await details.screenshot({ path: info.outputPath("upgrade-entry-zh.png") });
+  await upgrade.focus();
+  await page.keyboard.down("Enter");
+  const review = page.getByRole("dialog", { name: "升级插件" });
+  await expect(review).toBeVisible({ timeout: 2200 });
+  await expect(review).toContainText(t("plugins.xy.title"));
+  await expect(
+    review.getByText(`0.1.0 → ${version}`, { exact: true }),
+  ).toBeVisible();
+  expect(
+    await review.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await expect(
+    review.getByRole("button", { name: t("common.cancel") }),
+  ).toBeFocused();
+  await expect(review).toContainText("statistics-signing");
+  await expect(review).not.toContainText("unsaved XY");
+  await review.screenshot({ path: info.outputPath("upgrade-review-zh.png") });
+  await page.keyboard.press("Tab");
+  await expect(review.getByRole("button", { name: "升级插件" })).toBeFocused();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(review).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(upgrade).toBeFocused();
+  expect(await intents()).toEqual([]);
+  await expect.poll(warns).toBe(true);
+  await upgrade.press("Enter");
+  await review.getByRole("button", { name: "升级插件" }).press("Enter");
+  await expect(
+    details.getByText(t("plugins.market.installedArchive")),
+  ).toBeVisible();
+  await expect.poll(warns).toBe(false);
+  expect(await intents()).toEqual([
+    expect.objectContaining({ kind: "marketInstall" }),
+  ]);
+  await details
+    .getByRole("button", { name: t("plugins.market.manageInstalled") })
+    .click();
+  await expect(input).toHaveValue("");
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.filter(({ actionId }) =>
+        actionId.startsWith("swb.reference.statistics."),
+      ),
+    ),
+  ).toEqual([]);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await page
+    .getByRole("tab", { name: t("plugins.installed"), exact: true })
+    .click();
+  await expect(card).toContainText(version);
+});
+
+test("statistics drafts survive a cancelled or failed local replacement", async ({
+  page,
+}, info) => {
+  const { t, card, input, intents, warns } = await openStatisticsUpgrade(
+    page,
+    "en",
+  );
+  const install = page.getByRole("button", {
+    name: "Install plugin",
+    exact: true,
+  });
+  await install.click();
+  const picker = page.getByRole("dialog", { name: "Install plugin" });
+  const choose = picker.getByRole("button", { name: "Choose plugin file" });
+  await choose.click();
+  const submit = picker.getByRole("button", { name: "Install plugin" });
+  await expect(submit).toBeEnabled();
+  await submit.press("Enter");
+  const review = page.getByRole("dialog", { name: "Continue installation" });
+  await expect(review).toBeVisible({ timeout: 2200 });
+  await expect(review).toContainText("statistics.zip");
+  await expect(review).toContainText(t("plugins.xy.title"));
+  await review.screenshot({ path: info.outputPath("upgrade-local-en.png") });
+  await page.keyboard.press("Escape");
+  await expect(submit).toBeFocused();
+  expect(await intents()).toEqual([]);
+  await page.evaluate(() => {
+    window.workbenchFixture.pluginInstallFailure = true;
+  });
+  await submit.press("Enter");
+  await review.getByRole("button", { name: "Continue installation" }).click();
+  await expect(picker.getByRole("alert")).toBeVisible();
+  await expect.poll(warns).toBe(true);
+  await page.keyboard.press("Escape");
+  await card.click();
+  await expect(input).toHaveValue("unsaved XY");
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => {
+    window.workbenchFixture.pluginInstallFailure = false;
+  });
+  await install.click();
+  await choose.click();
+  await submit.click();
+  await review.getByRole("button", { name: "Continue installation" }).click();
+  await expect.poll(warns).toBe(false);
+  await expect(page.getByRole("dialog")).toContainText("0.2.0");
+  expect(await intents()).toHaveLength(2);
+});
+
+test("statistics drafts protect edited window options and expire a pending local review", async ({
+  page,
+}) => {
+  const { card, input, t, intents, warns } = await openStatisticsUpgrade(
+    page,
+    "en",
+  );
+  await card.click();
+  await input.fill("");
+  await expect.poll(warns).toBe(false);
+  await page
+    .locator("summary")
+    .filter({ hasText: t("plugins.windows.title") })
+    .click();
+  await page
+    .getByRole("textbox", { name: t("plugins.windows.step") })
+    .fill("7");
+  await page.keyboard.press("Escape");
+  await page
+    .getByRole("button", { name: "Install plugin", exact: true })
+    .click();
+  const picker = page.getByRole("dialog", { name: "Install plugin" });
+  await picker.getByRole("button", { name: "Choose plugin file" }).click();
+  const submit = picker.getByRole("button", { name: "Install plugin" });
+  await submit.click();
+  const review = page.getByRole("dialog", { name: "Continue installation" });
+  await expect(review).toContainText(t("plugins.windows.title"));
+  await expect(review).not.toContainText(t("plugins.xy.title"));
+  await page.evaluate(() => window.workbenchFixture.revokePluginExternally());
+  await expect(review).toBeHidden();
+  await expect(submit).toBeDisabled();
+  await expect(picker).toContainText(t("plugins.installListChanged"));
+  expect(await intents()).toEqual([]);
+  await expect.poll(warns).toBe(true);
+});
 
 test("runtime refresh failure hides stale tools and retry restores the draft", async ({
   page,
@@ -3364,10 +3588,11 @@ test("hidden statistics drafts warn before leaving and are cleared on uninstall"
   await expect(input).toHaveValue("unfinished");
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Uninstall" }).click();
-  await page
-    .getByRole("dialog", { name: "Uninstall" })
-    .getByRole("button", { name: "Uninstall" })
-    .press("Enter");
+  const uninstall = page.getByRole("dialog", { name: "Uninstall" });
+  await expect(uninstall).toContainText(
+    "Uninstalling clears unsaved input in Cross-source XY.",
+  );
+  await uninstall.getByRole("button", { name: "Uninstall" }).press("Enter");
   await expectUninstallClosed(page);
   await expect.poll(warns).toBe(false);
   await page.evaluate(() =>

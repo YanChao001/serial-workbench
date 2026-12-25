@@ -41,6 +41,9 @@ export const en = {
   "plugins.market.version": "Available version",
   "plugins.market.installedVersion": "Installed {version}",
   "plugins.market.installVersion": "Install {version}",
+  "plugins.market.upgradeVersion": "Upgrade to {version}",
+  "plugins.market.upgradeTrust":
+    "Compatible upgrades can keep the plugin enabled. A change of publisher, key or runtime, or broader permissions, disables it until you review and trust it again.",
   "plugins.market.archiveMismatch":
     "The archive has changed without a version increase. Compare both SHA-256 values under Catalog license and select a newer version.",
   "plugins.market.installedDigest": "Installed archive SHA-256",
@@ -380,6 +383,15 @@ export const en = {
   "plugins.enable": "Enable",
   "plugins.disable": "Disable",
   "plugins.retryActivation": "Restart plugin",
+  "plugins.uninstallDraftLoss":
+    "Uninstalling clears unsaved input in {drafts}.",
+  "plugins.continueInstall": "Continue installation",
+  "plugins.upgrade": "Upgrade plugin",
+  "plugins.localDraftLoss":
+    "If this file replaces the statistics plugin, installation will clear the drafts below. Cancel to copy your input first.",
+  "plugins.upgradeDraftLoss":
+    "Upgrading will clear the drafts below. Cancel to copy your input first.",
+  "plugins.unsavedAnalysis": "Unsaved input in {drafts}",
   "plugins.uninstall": "Uninstall",
   "plugins.uninstallBusy": "Host is busy. Try uninstalling again later.",
   "plugins.uninstallLoaded":
