@@ -84,6 +84,11 @@ export const enShell = {
   "desktop.browserOnly": "System integration settings require the desktop app.",
   "desktop.description":
     "Manage launch at login, background behavior and windows.",
+  "desktop.autostartUnavailable":
+    "Launch at login is unavailable in this build.",
+  "desktop.autostartReadFailed": "Could not read the launch-at-login state.",
+  "desktop.autostartMismatch":
+    "The system kept a different setting. The switch shows the current state.",
   "desktop.autostart": "Launch at login",
   "desktop.autostartDescription":
     "Start the app when the current user signs in",

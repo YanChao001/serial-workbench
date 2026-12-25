@@ -11,6 +11,17 @@ export function useNativeResource<T>(
   const invalidate = useCallback(() => {
     generation.current++;
   }, []);
+  // 写入接口已返回系统确认值时，淘汰此前未完成的读取。
+  const acceptNativeValue = useCallback(
+    (value: T) => {
+      if (!enabled) return;
+      invalidate();
+      setData(() => value);
+      setError(null);
+      setLoading(false);
+    },
+    [enabled, invalidate],
+  );
   const reload = useCallback(async () => {
     if (!enabled) return;
     const current = ++generation.current;
@@ -29,5 +40,11 @@ export function useNativeResource<T>(
     void reload();
     return invalidate;
   }, [reload, invalidate]);
-  return { data, error, loading: enabled && loading, reload };
+  return {
+    data,
+    error,
+    loading: enabled && loading,
+    reload,
+    acceptNativeValue,
+  };
 }

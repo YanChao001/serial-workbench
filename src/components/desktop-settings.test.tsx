@@ -75,6 +75,41 @@ describe("desktop controls", () => {
     await waitFor(() => expect(toggle).toHaveAttribute("aria-checked", "true"));
     expect(native.setAutostartEnabled).toHaveBeenCalledTimes(2);
   });
+  it("keeps the tray available during a slow autostart read and uses the confirmed value", async () => {
+    const read = deferred<boolean>();
+    vi.mocked(native.getAutostartEnabled).mockReturnValueOnce(read.promise);
+    vi.mocked(native.setAutostartEnabled).mockResolvedValueOnce(false);
+    render(<DesktopSettings />);
+    const launch = screen.getByRole("switch", { name: "Launch at login" });
+    const tray = screen.getByRole("switch", {
+      name: "Run in background after closing",
+    });
+    await waitFor(() => expect(tray).toBeEnabled());
+    expect(launch).toBeDisabled();
+    fireEvent.click(tray);
+    expect(update).toHaveBeenCalledWith({ runInBackground: true });
+    await act(async () => read.resolve(false));
+    fireEvent.click(launch);
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledOnce());
+    expect(launch).not.toBeChecked();
+    expect(native.getAutostartEnabled).toHaveBeenCalledOnce();
+    expect(native.getDesktopStatus).toHaveBeenCalledOnce();
+  });
+
+  it("does not notify or refresh after leaving while an autostart change fails", async () => {
+    const request = deferred<boolean>();
+    vi.mocked(native.setAutostartEnabled).mockReturnValueOnce(request.promise);
+    const view = render(<DesktopSettings />);
+    const launch = screen.getByRole("switch", { name: "Launch at login" });
+    await waitFor(() => expect(launch).toBeEnabled());
+    fireEvent.click(launch);
+    expect(native.setAutostartEnabled).toHaveBeenCalledOnce();
+    view.unmount();
+    await act(async () => request.reject({ code: "AUTOSTART_ERROR" }));
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(native.getAutostartEnabled).toHaveBeenCalledOnce();
+  });
+
   it("only requests a test notification on explicit action and permits retry after denial", async () => {
     const send = vi.mocked(native.sendSystemNotification);
     const result = deferred<boolean>();
