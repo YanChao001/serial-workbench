@@ -4733,6 +4733,25 @@ export const en = {
     "Finish loading or clear unsaved edits before applying.",
   "workbench.fields.draftUnavailable":
     "The draft is unavailable. Check access, definition and sample.",
+  "workbench.fields.focusValues": "Go to field values",
+  "workbench.fields.discardTitle": "Discard edited field values?",
+  "workbench.fields.replaceTitle": "Replace the current field definition?",
+  "workbench.fields.replaceDefinition": "This discards the unsaved definition.",
+  "workbench.fields.replaceValues":
+    "This discards your field edits and any unsaved definition.",
+  "workbench.fields.replace": "Replace definition",
+  "workbench.fields.locked":
+    "Restore the edited values to change the definition or source frame.",
+  "workbench.fields.detached":
+    "The source frame changed. Copy any values you need before discarding these edits.",
+  "workbench.fields.discardValues": "Discard field edits",
+  "workbench.fields.resetValues": "Restore field values",
+  "workbench.fields.restored": "Field values restored.",
+  "workbench.fields.undoReset": "Undo restore",
+  "workbench.fields.tooLong":
+    "Definition exceeds {limit} characters. All text is preserved. Shorten it to continue.",
+  "workbench.fields.valueTooLong":
+    "{count} characters entered, maximum {limit}. Shorten the value before previewing.",
   "workbench.fields.definition": "Field definition",
   "workbench.fields.openFile": "Open definition file",
   "workbench.fields.openingFile": "Opening definition file…",
@@ -4761,8 +4780,8 @@ export const en = {
   "workbench.fields.signed": "Signed {width}-bit integer · {endian}",
   "workbench.fields.unsigned": "Unsigned {width}-bit integer · {endian}",
   "workbench.fields.floating": "{width}-bit float · {endian}",
-  "workbench.fields.hexInput": "{width} bytes of HEX, without spaces",
-  "workbench.fields.textInput": "JSON-quoted string with {width} UTF-8 bytes",
+  "workbench.fields.hexInput": "HEX without spaces · {width} B",
+  "workbench.fields.textInput": "JSON-quoted string · UTF-8 · {width} B",
   "workbench.fields.name": "Field",
   "workbench.fields.value": "Value",
   "workbench.fields.source": "Original bytes",

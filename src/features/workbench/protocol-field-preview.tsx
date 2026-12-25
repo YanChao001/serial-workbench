@@ -1,9 +1,23 @@
 import type { WorkspaceChartBinding } from "@serial-workbench/contracts";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { formatHex, parseHex } from "@serial-workbench/host-client";
+import { useLayoutEffect, useId, useRef, useState } from "react";
+import { confirmationKeys } from "@/commands/confirmation-keys";
+import { guardControlActivation } from "@/commands/guard-action-enter";
+import {
+  Dialog,
+  DialogCancel,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { parseHex } from "@serial-workbench/host-client";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import {
+  ProtocolFieldValues,
+  type Construction,
+} from "./protocol-field-values";
 import { Textarea } from "@/components/ui/textarea";
 import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
 import { isRecord } from "@/lib/settings-model";
@@ -16,7 +30,6 @@ import {
   type FieldDefinitionFormat,
 } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-field-document";
 import {
-  integerFieldInputMaxLength,
   ProtocolFieldError,
   type FieldReading,
 } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-fields";
@@ -48,21 +61,13 @@ import type { OperationInputReader } from "./operation-input";
 import { ProtocolDraftPreview } from "./protocol-draft-preview";
 import { ProtocolReadingValue } from "./protocol-reading-value";
 
-type FieldCodec = ReturnType<typeof compileProtocolFieldDocument>["codec"];
-type FieldEditor = {
-  reading: FieldReading;
-  signed: boolean;
-  littleEndian: boolean;
+type DefinitionSource = {
+  name: string;
+  chart?: WorkspaceChartBinding;
+  text: string;
+  format: FieldDefinitionFormat;
 };
-type Construction = {
-  codec: FieldCodec;
-  base?: Uint8Array;
-  fields: FieldEditor[];
-  initialValues: Record<string, string>;
-  values: Record<string, string>;
-  preview?: { hex: string; readings: FieldReading[] };
-  invalidField?: string;
-};
+
 type Attempt = {
   frame?: FramingFrame;
   readings?: FieldReading[];
@@ -115,14 +120,33 @@ export default function ProtocolFieldPreview({
 }) {
   const { t } = useI18n();
   const id = useId();
-  const [definition, setDefinition] = useState("");
+  const [text, setDefinition] = useState("");
+  const tooLong = text.length > maxDefinitionLength;
+  // 超限原文只留在编辑器，不能送入解析器、图表或派生键。
+  const definition = tooLong ? "" : text;
   const [format, setFormat] = useState<FieldDefinitionFormat>("json");
-  const [openedFile, setOpenedFile] = useState<{
-    name: string;
-    chart?: WorkspaceChartBinding;
-    text: string;
-    format: FieldDefinitionFormat;
+  const [openedFile, setOpenedFile] = useState<DefinitionSource>();
+  const [replacement, setReplacement] = useState<{
+    source?: DefinitionSource;
+    example?: boolean;
+    picker?: ProtocolDefinitionFileAccess["pickFile"];
+    frame?: FramingFrame;
   }>();
+  const editor = useRef<HTMLTextAreaElement>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const firstInput = useRef<HTMLInputElement>(null);
+
+  const focusValues = useRef(false);
+  const focusDefinition = useRef(false);
+  useLayoutEffect(() => {
+    if (!focusDefinition.current) return;
+    focusDefinition.current = false;
+    editor.current?.focus();
+    editor.current?.setSelectionRange(0, 0);
+    if (editor.current) editor.current.scrollTop = 0;
+  });
+  const [showFileError, setShowFileError] = useState(false);
   const [selected, setSelected] = useState("");
   const [result, setResult] = useState<Attempt>();
   const [chartSelection, setChartSelection] = useState<{
@@ -136,7 +160,7 @@ export default function ProtocolFieldPreview({
     useState<Attempt["error"]>();
   const pendingFile = useRef<AbortController | null>(null);
   const picker = fileAccess?.pickFile;
-  useEffect(() => () => pendingFile.current?.abort(), [picker]);
+
   const opening = useToolAction((error) =>
     error instanceof DefinitionFileError
       ? t(error.key)
@@ -148,12 +172,34 @@ export default function ProtocolFieldPreview({
     selected === "empty"
       ? undefined
       : (frames.find((entry) => frameId(entry) === selected) ?? frames[0]);
+  useLayoutEffect(() => () => pendingFile.current?.abort(), [picker, frame]);
   const current = result && result.frame === frame ? result : undefined;
-  const construction = current?.construction;
-  const readings = construction?.preview?.readings ?? current?.readings;
-  const previewBytes = construction?.preview?.hex ?? frame?.hex;
-  const previewOrigin =
-    !construction?.preview && frame ? BigInt(frame.byteStart) : 0n;
+  const edited = result?.construction;
+  const valuesDirty =
+    !!edited &&
+    Object.entries(edited.initialValues).some(
+      ([field, value]) => edited.values[field] !== value,
+    );
+  const detached = valuesDirty && !current;
+  const construction = detached ? edited : current?.construction;
+  const preview = current?.construction?.preview;
+  const readings = preview?.readings ?? current?.readings;
+  const previewBytes = preview?.hex ?? (detached ? undefined : frame?.hex);
+  const previewOrigin = !preview && frame ? BigInt(frame.byteStart) : 0n;
+  useLayoutEffect(() => {
+    if (focusValues.current) {
+      focusValues.current = false;
+      firstInput.current?.focus();
+    }
+  }, [construction]);
+  useLayoutEffect(() => {
+    if (
+      replacement &&
+      (replacement.frame !== frame ||
+        (replacement.picker && replacement.picker !== picker))
+    )
+      setReplacement(undefined);
+  }, [frame, replacement, picker]);
   const chart =
     chartSelection?.inspection === inspection &&
     chartSelection?.definition === definition &&
@@ -162,19 +208,14 @@ export default function ProtocolFieldPreview({
       : undefined;
   const origin = current?.readings && frame ? BigInt(frame.byteStart) : 0n;
   const issue = current?.error ?? fileDefinitionIssue;
-  const valuesDirty = construction
-    ? Object.entries(construction.initialValues).some(
-        ([field, value]) => construction.values[field] !== value,
-      )
-    : false;
   const [invalidChart, setInvalidChart] = useState<WorkspaceChartBinding>();
   const loadedChart =
     openedFile?.text === definition && openedFile.format === format
       ? openedFile.chart
       : undefined;
   const definitionDirty = openedFile
-    ? definition !== openedFile.text || format !== openedFile.format
-    : definition.trim() !== "";
+    ? text !== openedFile.text || format !== openedFile.format
+    : tooLong || text.trim() !== "";
   function loadChart(chart: WorkspaceChartBinding) {
     const channels = workspaceChartFields(chart.definition, chart.format);
     if (
@@ -208,13 +249,41 @@ export default function ProtocolFieldPreview({
 
   function changeDefinition(value: string) {
     pendingFile.current?.abort();
+    setShowFileError(false);
+    setReplacement(undefined);
+    setChartSelection(undefined);
     setDefinition(value);
     setResult(undefined);
     setFileDefinitionIssue(undefined);
   }
 
-  function openDefinition() {
+  function applySource(source: DefinitionSource, example: boolean) {
+    changeDefinition(source.text);
+    setFormat(source.format);
+    setOpenedFile(example ? undefined : source);
+    try {
+      compileProtocolFieldDocument(source.text, source.format);
+    } catch (error) {
+      setFileDefinitionIssue(definitionIssue(error));
+    }
+    returnFocus.current = editor.current;
+    focusDefinition.current = true;
+  }
+  function offerSource(source: DefinitionSource, example: boolean) {
+    if (definitionDirty || valuesDirty) {
+      setReplacement({
+        source,
+        example,
+        frame,
+        picker: example ? undefined : picker,
+      });
+    } else applySource(source, example);
+  }
+
+  function openDefinition(trigger: HTMLButtonElement) {
     if (!fileAccess) return;
+    returnFocus.current = trigger;
+    setShowFileError(true);
     void opening.run(async (closed) => {
       const read = new AbortController();
       pendingFile.current = read;
@@ -224,14 +293,7 @@ export default function ProtocolFieldPreview({
         signal.throwIfAborted();
         if (!file) return;
         pendingFile.current = null;
-        changeDefinition(file.text);
-        setFormat(file.format);
-        setOpenedFile(file);
-        try {
-          compileProtocolFieldDocument(file.text, file.format);
-        } catch (error) {
-          setFileDefinitionIssue(definitionIssue(error));
-        }
+        offerSource(file, false);
       } catch (error) {
         if (!signal.aborted) throw error;
       } finally {
@@ -240,7 +302,9 @@ export default function ProtocolFieldPreview({
     });
   }
 
-  function showExample() {
+  function showExample(trigger: HTMLButtonElement) {
+    pendingFile.current?.abort();
+    returnFocus.current = trigger;
     const width = frame
       ? Number(BigInt(frame.byteEnd) - BigInt(frame.byteStart))
       : 6;
@@ -263,21 +327,38 @@ export default function ProtocolFieldPreview({
             order: "big",
           },
         ];
-    setFormat("json");
-    changeDefinition(
-      JSON.stringify(
-        {
-          version: "1",
-          byteLength: width,
-          fields,
-        },
-        null,
-        2,
-      ),
+    offerSource(
+      {
+        name: t(
+          frame
+            ? "workbench.fields.example"
+            : "workbench.fields.numericExample",
+        ),
+        format: "json",
+        text: JSON.stringify(
+          {
+            version: "1",
+            byteLength: width,
+            fields,
+          },
+          null,
+          2,
+        ),
+      },
+      true,
     );
   }
 
   function prepare(build: boolean) {
+    if (tooLong) return;
+    if (build && construction) {
+      firstInput.current?.focus();
+      return;
+    }
+    if (valuesDirty) return;
+    pendingFile.current?.abort();
+    setShowFileError(false);
+    setChartSelection(undefined);
     if (!frame) setSelected("empty");
     try {
       const { codec, definition: input } = compileProtocolFieldDocument(
@@ -311,6 +392,7 @@ export default function ProtocolFieldPreview({
             : reading.value,
         ]),
       );
+      focusValues.current = fields.length > 0;
       setResult({
         frame,
         construction: { codec, base, fields, initialValues: values, values },
@@ -323,57 +405,77 @@ export default function ProtocolFieldPreview({
     }
   }
 
-  function generate(event: FormEvent) {
-    event.preventDefault();
-    if (!construction) return;
-    const values = Object.fromEntries(
-      construction.fields.map(({ reading }) => {
-        const value = construction.values[reading.id] ?? "";
-        if (reading.kind !== "utf8") return [reading.id, value];
-        try {
-          const text: unknown = JSON.parse(value);
-          return [reading.id, text];
-        } catch {
-          return [reading.id, undefined];
-        }
-      }),
-    );
-    try {
-      const bytes = construction.codec.encode(values, construction.base);
-      setResult({
-        frame,
-        construction: {
-          ...construction,
-          invalidField: undefined,
-          preview: {
-            hex: formatHex(bytes),
-            readings: construction.codec.decode(bytes),
-          },
-        },
-      });
-    } catch (error) {
-      setResult({
-        frame,
-        construction: {
-          ...construction,
-          preview: undefined,
-          invalidField:
-            error instanceof ProtocolFieldError
-              ? error.path.slice(0, 120)
-              : "values",
-        },
-      });
-    }
-  }
-
   return (
     <section
       aria-labelledby={id + "-title"}
-      className="space-y-3 border-t pt-3"
+      onKeyDownCapture={guardControlActivation}
+      className="min-w-0 space-y-3 border-t pt-3"
     >
       <h3 id={id + "-title"} className="text-sm font-medium">
         {t("workbench.fields.title")}
       </h3>
+      <Dialog
+        open={!!replacement}
+        onOpenChange={(open) => {
+          if (!open) setReplacement(undefined);
+        }}
+      >
+        <DialogContent
+          initialFocusRef={cancel}
+          returnFocusRef={returnFocus}
+          showCloseButton={false}
+          {...confirmationKeys(false, () => setReplacement(undefined))}
+        >
+          <DialogHeader>
+            <DialogTitle>
+              {t(
+                replacement?.source
+                  ? "workbench.fields.replaceTitle"
+                  : "workbench.fields.discardTitle",
+              )}
+            </DialogTitle>
+            <DialogDescription className="wrap-anywhere">
+              {replacement?.source ? (
+                <>
+                  <bdi>{replacement.source.name}</bdi> ·{" "}
+                  {replacement.source.format.toUpperCase()}
+                  <br />
+                  {t(
+                    valuesDirty
+                      ? "workbench.fields.replaceValues"
+                      : "workbench.fields.replaceDefinition",
+                  )}
+                </>
+              ) : (
+                t("workbench.fields.detached")
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <DialogCancel ref={cancel}>{t("common.cancel")}</DialogCancel>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => {
+                if (!replacement || replacement.frame !== frame) return;
+                if (replacement.source)
+                  applySource(replacement.source, !!replacement.example);
+                else if (detached) {
+                  returnFocus.current = editor.current;
+                  setResult(undefined);
+                  setReplacement(undefined);
+                }
+              }}
+            >
+              {t(
+                replacement?.source
+                  ? "workbench.fields.replace"
+                  : "workbench.fields.discardValues",
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       {draftOperationId &&
         readOperationInput &&
         !readOnly &&
@@ -415,6 +517,9 @@ export default function ProtocolFieldPreview({
                 })),
               ]}
               onValueChange={(value) => {
+                if (valuesDirty) return;
+                pendingFile.current?.abort();
+                setChartSelection(undefined);
                 setSelected(value);
                 setResult(undefined);
               }}
@@ -433,17 +538,22 @@ export default function ProtocolFieldPreview({
           <span>{t("workbench.fields.format")}</span>
           <OptionsSelect
             id={id + "-format"}
+            disabled={valuesDirty}
+            aria-describedby={valuesDirty ? id + "-locked" : undefined}
             value={format}
             options={[
               { value: "json", label: "JSON" },
               { value: "yaml", label: "YAML" },
             ]}
             onValueChange={(value) => {
-              if (value !== "json" && value !== "yaml") return;
-              pendingFile.current?.abort();
+              if (
+                valuesDirty ||
+                value === format ||
+                (value !== "json" && value !== "yaml")
+              )
+                return;
+              changeDefinition(text);
               setFormat(value);
-              setResult(undefined);
-              setFileDefinitionIssue(undefined);
             }}
           />
         </label>
@@ -451,18 +561,101 @@ export default function ProtocolFieldPreview({
           <span>{t("workbench.fields.definition")}</span>
           <Textarea
             id={id + "-definition"}
-            aria-invalid={Boolean(issue)}
-            aria-describedby={issue ? id + "-error" : id + "-help"}
-            className="min-h-24 font-mono text-xs"
-            value={definition}
-            maxLength={maxDefinitionLength}
+            ref={editor}
+            aria-invalid={tooLong || !!issue}
+            readOnly={valuesDirty}
+            aria-describedby={
+              id +
+              (valuesDirty ? "-locked" : tooLong || issue ? "-error" : "-help")
+            }
+            className="min-h-24 max-h-64 overflow-y-auto font-mono text-xs"
+            value={text}
             spellCheck={false}
-            onChange={(event) => changeDefinition(event.currentTarget.value)}
+            onChange={(event) => {
+              if (!valuesDirty) changeDefinition(event.currentTarget.value);
+            }}
           />
         </label>
-        <p id={id + "-help"} className="text-xs text-muted-foreground">
-          {t("workbench.fields.help")}
-        </p>
+        <div className="flex flex-wrap items-start gap-2 text-xs text-muted-foreground">
+          <p id={id + "-help"} className="min-w-0 flex-1">
+            {t("workbench.fields.help")}
+          </p>
+          <span className="font-mono tabular-nums">
+            {text.length}/{maxDefinitionLength}
+          </span>
+        </div>
+        {tooLong && (
+          <p
+            role="alert"
+            id={id + "-error"}
+            className="text-sm text-destructive"
+          >
+            {t("workbench.fields.tooLong", { limit: maxDefinitionLength })}
+          </p>
+        )}
+        {(valuesDirty || construction?.beforeReset) && construction && (
+          <div className="flex flex-wrap items-center gap-2 rounded-md bg-muted px-2 py-1.5">
+            <span
+              className="min-w-0 flex-1 text-xs"
+              id={id + "-locked"}
+              role="status"
+            >
+              {t(
+                detached
+                  ? "workbench.fields.detached"
+                  : valuesDirty
+                    ? "workbench.fields.locked"
+                    : "workbench.fields.restored",
+              )}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={(event) => {
+                pendingFile.current?.abort();
+                if (detached) {
+                  returnFocus.current = event.currentTarget;
+                  setReplacement({ frame });
+                  return;
+                }
+                const { beforeReset, values, invalidField, preview } =
+                  construction;
+                if (beforeReset) {
+                  focusValues.current = true;
+                  setResult({
+                    frame,
+                    construction: {
+                      ...construction,
+                      ...beforeReset,
+                      beforeReset: undefined,
+                    },
+                  });
+                } else {
+                  setResult({
+                    frame,
+                    construction: {
+                      ...construction,
+                      values: construction.initialValues,
+                      preview: undefined,
+                      invalidField: undefined,
+                      beforeReset: { values, invalidField, preview },
+                    },
+                  });
+                  event.currentTarget.focus();
+                }
+              }}
+            >
+              {t(
+                detached
+                  ? "workbench.fields.discardValues"
+                  : valuesDirty
+                    ? "workbench.fields.resetValues"
+                    : "workbench.fields.undoReset",
+              )}
+            </Button>
+          </div>
+        )}
         {openedFile ? (
           <p
             role="status"
@@ -476,7 +669,7 @@ export default function ProtocolFieldPreview({
             {t("workbench.chartEditor.unavailable")}
           </p>
         )}
-        {opening.error ? (
+        {showFileError && opening.error ? (
           <p role="alert" className="text-sm text-destructive">
             {opening.error}
           </p>
@@ -502,11 +695,7 @@ export default function ProtocolFieldPreview({
             <Button
               type="button"
               variant="outline"
-              disabled={
-                opening.busy ||
-                valuesDirty ||
-                (definitionDirty && definition.trim() !== "")
-              }
+              disabled={opening.busy || valuesDirty || definitionDirty}
               onClick={() => loadChart(workspaceChart)}
             >
               {t("workbench.chartEditor.restore")}
@@ -517,7 +706,7 @@ export default function ProtocolFieldPreview({
               type="button"
               variant="outline"
               disabled={opening.busy}
-              onClick={openDefinition}
+              onClick={(e) => openDefinition(e.currentTarget)}
             >
               {t(
                 opening.busy
@@ -529,7 +718,7 @@ export default function ProtocolFieldPreview({
           {frame ? (
             <Button
               type="button"
-              disabled={!definition.trim()}
+              disabled={!definition.trim() || valuesDirty}
               onClick={() => prepare(false)}
             >
               {t("workbench.fields.decode")}
@@ -538,15 +727,27 @@ export default function ProtocolFieldPreview({
           {!readOnly ? (
             <Button
               type="button"
-              variant={frame ? "outline" : "default"}
-              disabled={!definition.trim()}
+              variant={frame || construction ? "outline" : "default"}
+              disabled={
+                !definition.trim() ||
+                detached ||
+                construction?.fields.length === 0
+              }
               onClick={() => prepare(true)}
             >
-              {t("workbench.fields.edit")}
+              {t(
+                construction?.fields.length
+                  ? "workbench.fields.focusValues"
+                  : "workbench.fields.edit",
+              )}
             </Button>
           ) : null}
           {frame || !readOnly ? (
-            <Button type="button" variant="outline" onClick={showExample}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={(e) => showExample(e.currentTarget)}
+            >
               {t(
                 frame
                   ? "workbench.fields.example"
@@ -595,134 +796,24 @@ export default function ProtocolFieldPreview({
           />
         )}
       {construction ? (
-        <form className="space-y-2" onSubmit={generate}>
-          <fieldset className="space-y-2">
-            <legend className="text-sm font-medium">
-              {t("workbench.fields.values")}
-            </legend>
-            {construction.fields.map(({ reading, signed, littleEndian }) => {
-              const inputId = id + "-value-" + reading.id;
-              const width = reading.bits
-                ? reading.bits.end - reading.bits.start
-                : (reading.bytes.end - reading.bytes.start) * 8;
-              const endian = t(
-                littleEndian
-                  ? "workbench.fields.littleEndian"
-                  : "workbench.fields.bigEndian",
-              );
-              const path = "values." + reading.id;
-              const invalid = construction.invalidField === path;
-              const byteWidth = reading.bytes.end - reading.bytes.start;
-              let description: string;
-              let maxLength: number;
-              switch (reading.kind) {
-                case "bytes":
-                  description = t("workbench.fields.hexInput", {
-                    width: byteWidth,
-                  });
-                  maxLength = byteWidth * 2;
-                  break;
-                case "utf8":
-                  description = t("workbench.fields.textInput", {
-                    width: byteWidth,
-                  });
-                  maxLength = byteWidth * 6 + 2;
-                  break;
-                case "float":
-                  description = t("workbench.fields.floating", {
-                    width,
-                    endian,
-                  });
-                  maxLength = 64;
-                  break;
-                default:
-                  maxLength = integerFieldInputMaxLength(
-                    reading.calibration?.kind,
-                  );
-                  description = t(
-                    signed
-                      ? "workbench.fields.signed"
-                      : "workbench.fields.unsigned",
-                    { width, endian },
-                  );
-              }
-              return (
-                <div key={reading.id} className="grid gap-1.5 text-sm">
-                  <label htmlFor={inputId}>
-                    {reading.id}
-                    {reading.unit ? " (" + reading.unit + ")" : ""}
-                  </label>
-                  <Input
-                    id={inputId}
-                    className="font-mono"
-                    aria-describedby={
-                      inputId +
-                      "-description" +
-                      (invalid ? " " + id + "-value-error" : "")
-                    }
-                    aria-invalid={invalid}
-                    maxLength={maxLength}
-                    spellCheck={false}
-                    value={construction.values[reading.id] ?? ""}
-                    onChange={(event) => {
-                      pendingFile.current?.abort();
-                      setResult({
-                        frame,
-                        construction: {
-                          ...construction,
-                          values: {
-                            ...construction.values,
-                            [reading.id]: event.currentTarget.value,
-                          },
-                          preview: undefined,
-                          invalidField: undefined,
-                        },
-                      });
-                    }}
-                  />
-                  <span
-                    id={inputId + "-description"}
-                    className="text-xs text-muted-foreground"
-                  >
-                    {description}
-                  </span>
-                </div>
-              );
-            })}
-          </fieldset>
-          <Button type="submit">{t("workbench.fields.generate")}</Button>
-          {construction.invalidField ? (
-            <p
-              id={id + "-value-error"}
-              role="alert"
-              className="text-sm text-destructive"
-            >
-              {t("workbench.fields.invalidValue", {
-                path: construction.invalidField,
-              })}
-            </p>
-          ) : null}
-          {construction.preview ? (
-            <div className="grid gap-1 text-sm">
-              <label htmlFor={id + "-generated"}>
-                {t("workbench.fields.generated")}
-              </label>
-              <output
-                id={id + "-generated"}
-                className="wrap-anywhere rounded-md border p-2 font-mono text-xs"
-              >
-                {construction.preview.hex}
-              </output>
-            </div>
-          ) : null}
-        </form>
+        <ProtocolFieldValues
+          construction={construction}
+          detached={detached}
+          firstInput={firstInput}
+          onChange={(next) => {
+            if (detached) return;
+            pendingFile.current?.abort();
+            setShowFileError(false);
+            setResult({ frame, construction: next });
+          }}
+        />
       ) : null}
       {previewBytes ? (
         <ProtocolByteMap
           key={format + ":" + definition}
           hex={previewBytes}
           origin={previewOrigin}
-          generated={Boolean(construction?.preview)}
+          generated={Boolean(preview)}
           readings={readings}
         />
       ) : null}
@@ -738,6 +829,7 @@ export default function ProtocolFieldPreview({
           sourceSelection={sourceSelection}
           onRevealSource={onRevealSource}
           onSelect={(entry, field) => {
+            if (valuesDirty) return;
             pendingFile.current?.abort();
             setSelected(frameId(entry.frame));
             setResult({ frame: entry.frame, readings: entry.readings });

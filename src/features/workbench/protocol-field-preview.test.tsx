@@ -290,3 +290,102 @@ it("ignores a previous operation that arrives after navigating to a different dr
   expect(screen.getByText("42")).toBeVisible();
   expect(screen.queryByText("43")).not.toBeInTheDocument();
 });
+
+it("keeps edited fields detached from a replacement frame and requires discard confirmation", async () => {
+  const user = userEvent.setup();
+  const tree = (source: typeof frames) => (
+    <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
+      <ProtocolFieldPreview frames={source} />
+    </I18nContext.Provider>
+  );
+  const { rerender } = render(tree(frames));
+  const button = (name: string) => screen.getByRole("button", { name });
+  const editor = screen.getByLabelText(en["workbench.fields.definition"]);
+  fireEvent.change(editor, { target: { value: definition } });
+  await user.click(button(en["workbench.fields.edit"]));
+  const field = screen.getByLabelText("reading");
+  fireEvent.change(field, { target: { value: "99" } });
+  await user.click(button(en["workbench.fields.generate"]));
+  expect(button(en["workbench.fields.decode"])).toBeDisabled();
+  expect(
+    screen.getByLabelText(en["workbench.fields.generated"]),
+  ).toHaveTextContent("00 63");
+  rerender(tree(frames.slice(1)));
+  expect(field).toHaveValue("99");
+  expect(field).toHaveAttribute("readonly");
+  expect(screen.getByText(en["workbench.fields.detached"])).toBeVisible();
+  expect(screen.queryByLabelText(en["workbench.fields.generated"])).toBeNull();
+  expect(button(en["workbench.fields.generate"])).toBeDisabled();
+  await user.click(button(en["workbench.fields.discardValues"]));
+  await user.click(button(en["common.cancel"]));
+  expect(field).toHaveValue("99");
+  await user.click(button(en["workbench.fields.discardValues"]));
+  const confirmation = screen.getByRole("dialog");
+  await user.click(
+    within(confirmation).getByRole("button", {
+      name: en["workbench.fields.discardValues"],
+    }),
+  );
+  expect(editor).toHaveValue(definition);
+  expect(editor).not.toHaveAttribute("readonly");
+  await user.click(button(en["workbench.fields.edit"]));
+  expect(screen.getByLabelText("reading")).toHaveValue("43");
+});
+
+it("keeps a read-only replay definition intact when the example is cancelled", async () => {
+  const user = userEvent.setup();
+  render(
+    <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
+      <ProtocolFieldPreview frames={frames} readOnly />
+    </I18nContext.Provider>,
+  );
+  const editor = screen.getByLabelText(en["workbench.fields.definition"]);
+  fireEvent.change(editor, { target: { value: definition } });
+  await user.click(
+    screen.getByRole("button", { name: en["workbench.fields.decode"] }),
+  );
+  await user.click(
+    screen.getByRole("button", { name: en["workbench.fields.example"] }),
+  );
+  await user.click(screen.getByRole("button", { name: en["common.cancel"] }));
+  expect(editor).toHaveValue(definition);
+  expect(within(screen.getByRole("table")).getByText("42")).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: en["workbench.fields.edit"] }),
+  ).toBeNull();
+});
+
+it("does not truncate a text field into a valid JSON string or reuse an old preview", () => {
+  render(
+    <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
+      <ProtocolFieldPreview frames={[]} />
+    </I18nContext.Provider>,
+  );
+  const input = JSON.stringify({
+    version: "1",
+    byteLength: 1,
+    fields: [{ id: "label", kind: "utf8", byteOffset: 0, width: 1 }],
+  });
+  fireEvent.change(screen.getByLabelText(en["workbench.fields.definition"]), {
+    target: { value: input },
+  });
+  fireEvent.click(
+    screen.getByRole("button", { name: en["workbench.fields.edit"] }),
+  );
+  const field = screen.getByLabelText("label");
+  const submit = screen.getByRole("button", {
+    name: en["workbench.fields.generate"],
+  });
+  fireEvent.change(field, { target: { value: '"A"' } });
+  fireEvent.click(submit);
+  expect(
+    screen.getByLabelText(en["workbench.fields.generated"]),
+  ).toHaveTextContent("41");
+  const invalid = '"\\u0041"!';
+  fireEvent.change(field, { target: { value: invalid } });
+  expect(field).toHaveValue(invalid);
+  expect(field).toHaveAttribute("aria-invalid", "true");
+  expect(submit).toBeDisabled();
+  fireEvent.submit(submit.closest("form")!);
+  expect(screen.queryByLabelText(en["workbench.fields.generated"])).toBeNull();
+});
