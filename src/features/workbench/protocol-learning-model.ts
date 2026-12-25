@@ -173,7 +173,11 @@ export function parseProtocolLearningReport(
     )
       invalid();
     sizes.delete(byteLength);
-    return { byteLength, text: JSON.stringify(raw.definition, null, 2) };
+    return {
+      byteLength,
+      samples: group,
+      text: JSON.stringify(raw.definition, null, 2),
+    };
   });
   const candidates = input.candidates.map((candidate: unknown) =>
     parseCandidate(candidate, sampleBytes),
@@ -206,7 +210,9 @@ export async function runProtocolLearning(
     },
     signal,
   );
+  signal.throwIfAborted();
   const completed = await access.waitForOperation(operation, signal);
+  signal.throwIfAborted();
   const reference =
     completed.result?.kind === "reference" && completed.result.value.resultRef;
   if (

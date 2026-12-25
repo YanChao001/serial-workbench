@@ -1134,9 +1134,14 @@ export function ReplayPanel({
               }
               onRevealSource={
                 page
-                  ? (source) =>
+                  ? (source, stillCurrent) =>
                       void beforeReplace().then((allowed) => {
-                        if (!allowed || latestPage.current !== page) return;
+                        if (
+                          !allowed ||
+                          latestPage.current !== page ||
+                          stillCurrent?.() === false
+                        )
+                          return;
                         if (
                           learningForPage &&
                           (!latestLearning.current.canReadSource ||

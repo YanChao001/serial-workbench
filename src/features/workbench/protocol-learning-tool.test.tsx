@@ -5,7 +5,6 @@ import {
   fireEvent,
   render,
   screen,
-  waitFor,
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -145,7 +144,7 @@ function mount() {
     },
   );
   const reveal = vi.fn();
-  const view = render(
+  const tree = (available: boolean) => (
     <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
       <FramingTool
         scanner={{ id: framingAction, ids: [framingAction], select: vi.fn() }}
@@ -155,21 +154,33 @@ function mount() {
         invoke={invoke}
         waitForOperation={waitForOperation}
         readFile={readFile}
-        learningAccess={{
-          actionId: protocolLearningAction,
-          target: host,
-          invoke,
-          waitForOperation,
-          readFile,
-        }}
+        learningAccess={
+          available
+            ? {
+                actionId: protocolLearningAction,
+                target: host,
+                invoke,
+                waitForOperation,
+                readFile,
+              }
+            : undefined
+        }
         onRevealSource={reveal}
       />
-    </I18nContext.Provider>,
+    </I18nContext.Provider>
   );
+  const view = render(tree(true));
   fireEvent.change(screen.getByLabelText("Frame length (bytes)"), {
     target: { value: "4" },
   });
-  return { ...view, invoke, waitForOperation, readFile, reveal };
+  return {
+    ...view,
+    invoke,
+    waitForOperation,
+    readFile,
+    reveal,
+    access: (available: boolean) => view.rerender(tree(available)),
+  };
 }
 
 async function pickSamples() {
@@ -208,22 +219,25 @@ it("analyzes checked complete frames, reveals exact cross-event bytes, and saves
   const last = items[1]!;
   if (first.kind !== "source" || last.kind !== "source")
     throw new Error("Expected split source");
-  expect(reveal).toHaveBeenCalledWith({
-    hex: "A5 F1",
-    range: {
-      start: {
-        source: streamHexEventSource(first.event),
-        offset: origin,
-        ascii: false,
+  expect(reveal).toHaveBeenCalledWith(
+    {
+      hex: "A5 F1",
+      range: {
+        start: {
+          source: streamHexEventSource(first.event),
+          offset: origin,
+          ascii: false,
+        },
+        end: {
+          source: streamHexEventSource(last.event),
+          offset: origin + 2n,
+          ascii: false,
+        },
+        backwards: false,
       },
-      end: {
-        source: streamHexEventSource(last.event),
-        offset: origin + 2n,
-        ascii: false,
-      },
-      backwards: false,
     },
-  });
+    expect.any(Function),
+  );
   expect(invoke.mock.calls.at(-1)?.[0]).toEqual({
     actionId: protocolLearningAction,
     target: host,
@@ -274,13 +288,66 @@ it("drops a late report when the framing selection changes during the operation"
     target: { value: "8" },
   });
   await act(async () => release());
-  await waitFor(() => expect(readFile).toHaveBeenCalledTimes(2));
+  expect(readFile).toHaveBeenCalledTimes(1);
   expect(
     screen.queryByRole("region", { name: "Sample evidence" }),
   ).not.toBeInTheDocument();
   expect(
     screen.queryByRole("button", { name: "Edit this draft" }),
   ).not.toBeInTheDocument();
+});
+
+it("retires old evidence and reveal callbacks on access loss but keeps local edits on regrant", async () => {
+  const { access, reveal } = mount();
+  fireEvent.click(await pickSamples());
+  const evidence = await screen.findByRole("region", {
+    name: "Sample evidence",
+  });
+  fireEvent.click(within(evidence).getAllByRole("button")[0]!);
+  const stillCurrent = (reveal.mock.calls[0] as [unknown, () => boolean])[1];
+  expect(stillCurrent()).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Edit this draft" }));
+  const editor = screen.getByLabelText("Protocol draft JSON");
+  fireEvent.change(editor, { target: { value: "{unfinished" } });
+  access(false);
+  expect(stillCurrent()).toBe(false);
+  expect(editor).toHaveValue("{unfinished");
+  expect(screen.getByText(en["workbench.learning.localOnly"])).toBeVisible();
+  expect(evidence).not.toBeInTheDocument();
+  access(true);
+  expect(screen.queryByRole("region", { name: "Sample evidence" })).toBeNull();
+  expect(editor).toHaveValue("{unfinished");
+  expect(saveTextExport).not.toHaveBeenCalled();
+});
+
+it("clears a failed save on edit and prevents duplicate exports while saving", async () => {
+  mount();
+  fireEvent.click(await pickSamples());
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Edit this draft" }),
+  );
+  const save = screen.getByRole("button", { name: "Save draft" });
+  const editor = screen.getByRole<HTMLTextAreaElement>("textbox", {
+    name: "Protocol draft JSON",
+  });
+  vi.mocked(saveTextExport).mockRejectedValueOnce(new Error("write failed"));
+  fireEvent.click(save);
+  const alert = await screen.findByRole("alert");
+  fireEvent.change(editor, { target: { value: editor.value + " " } });
+  expect(alert).not.toBeInTheDocument();
+  let finish = () => {};
+  vi.mocked(saveTextExport).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = () => resolve("draft.json");
+      }),
+  );
+  fireEvent.click(save);
+  fireEvent.click(save);
+  expect(editor).toHaveAttribute("readonly");
+  expect(saveTextExport).toHaveBeenCalledTimes(2);
+  await act(async () => finish());
+  expect(await screen.findByText("Protocol draft saved.")).toBeVisible();
 });
 
 it("rejects an evidence receipt whose bytes differ from the submitted frame", () => {
