@@ -20,21 +20,23 @@ import {
   spawnHostWithHandoff,
 } from "./host-startup-handoff.mjs";
 import { startMcpFixture } from "./mcp-fixture.mjs";
+import { checkPairedSettings } from "./paired-settings-access.mjs";
 import { checkPairedColors } from "./paired-colors.mjs";
 import { checkManualRecording } from "./paired-manual-recording.mjs";
 import { checkMultiportBroadcast } from "./paired-multiport-broadcast.mjs";
 import { checkRuleCommand } from "./paired-rule-evidence.mjs";
 import { sessionScopes } from "./session-scopes.mjs";
 
+const settingsOnly = process.argv.at(-1) === "--settings-access";
 const fut08Only = process.argv.at(-1) === "--fut-08";
 const withRecording = process.argv.at(-1) === "--manual-recording";
 const [hostPath, cliPath, assetsPath, outputPath, mcpPath] = process.argv.slice(
   2,
-  fut08Only || withRecording ? -1 : undefined,
+  settingsOnly || fut08Only || withRecording ? -1 : undefined,
 );
 assert.ok(
   hostPath && cliPath && assetsPath && outputPath,
-  "Usage: node e2e/paired-browser.mjs <Host> <CLI> <workbench assets> <evidence> [MCP] [--fut-08 | --manual-recording]",
+  "Usage: node e2e/paired-browser.mjs <Host> <CLI> <workbench assets> <evidence> [MCP] [--fut-08 | --manual-recording | --settings-access]",
 );
 const hostExecutable = resolve(hostPath);
 const output = resolve(outputPath);
@@ -378,7 +380,7 @@ function recordWire(socket, direction, observed) {
     });
   });
 }
-try {
+async function run() {
   startup = await spawnHostWithHandoff(
     hostExecutable,
     ["--profile", profile, "--browser-pair-stdio", resolve(assetsPath)],
@@ -408,6 +410,24 @@ try {
     kind: "host",
     id: context.hostId,
   };
+  if (settingsOnly) {
+    stage = "settings-access";
+    browser = await chromium.launch({ headless: true });
+    page = await browser.newPage({
+      locale: "en-US",
+      viewport: { width: 1050, height: 740 },
+    });
+    result = await checkPairedSettings({
+      page,
+      entry,
+      root,
+      output,
+      cli,
+      hostTarget,
+      requireSucceeded,
+    });
+    return;
+  }
   const grants = join(root, "browser-grants.json");
   await writeFile(
     grants,
@@ -1313,6 +1333,10 @@ try {
         }
       : {}),
   };
+}
+
+try {
+  await run();
 } catch (error) {
   const stack = error instanceof Error ? error.stack : undefined;
   const locations = (stack ?? "")
@@ -1320,7 +1344,7 @@ try {
     .filter((line) => /^\s+at /.test(line))
     .flatMap((line) => {
       const location =
-        /\be2e\/(paired-(?:browser|rule-evidence|manual-recording|multiport-broadcast)\.mjs):(\d+):(\d+)/.exec(
+        /\be2e\/(paired-(?:browser|settings-access|rule-evidence|manual-recording|multiport-broadcast)\.mjs):(\d+):(\d+)/.exec(
           line.replaceAll("\\", "/"),
         );
       return location
@@ -1415,9 +1439,11 @@ try {
       JSON.stringify({ ...result, hostExit: code }, null, 2) + "\n",
     );
     process.stdout.write(
-      mcpPath
-        ? "Paired browser followed the selected MCP client, paused navigation, and retired the takeover request on disconnect.\n"
-        : "Paired browser used the live Host, echoed serial data and recovered after reload.\n",
+      settingsOnly
+        ? "Paired browser verified shared and local settings across permission changes.\n"
+        : mcpPath
+          ? "Paired browser followed the selected MCP client, paused navigation, and retired the takeover request on disconnect.\n"
+          : "Paired browser used the live Host, echoed serial data and recovered after reload.\n",
     );
   }
 }

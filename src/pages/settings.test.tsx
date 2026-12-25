@@ -40,7 +40,8 @@ const host = vi.hoisted(() => ({
   subscribe: vi.fn<SettingsBackend["subscribe"]>(),
   revision: "1",
 }));
-vi.mock("@/lib/host-settings", () => ({
+vi.mock("@/lib/host-settings", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/host-settings")>()),
   createHostSettingsBackend: () => ({
     ...host,
     markExplicitEdit() {},
