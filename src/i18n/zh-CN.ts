@@ -144,14 +144,16 @@ export const zhCN = {
   "plugins.verifiedSource": "签名已验证 · {source}",
   "plugins.sourceNoLongerTrusted": "已取消对 {source} 的信任",
   "plugins.sources": "管理来源",
-  "plugins.sourceHelp":
-    "如需验证插件来源，请使用团队或发布者提供的签名信息添加可信来源。",
+  "plugins.sourceHelp": "填入发布者提供的签名信息，下一步核对公钥指纹。",
   "plugins.sourceId": "来源名称",
   "plugins.keyId": "签名密钥名称",
   "plugins.keyFingerprint": "公钥指纹（SHA-256）",
   "plugins.publicKey": "发布者公钥",
-  "plugins.publicKeyHint": "粘贴发布者提供的 64 字符公钥。",
-  "plugins.invalidSource": "请检查来源名称、密钥名称和公钥格式。",
+  "plugins.publicKeyHint": "粘贴发布者提供的公钥，共 64 个十六进制字符。",
+  "plugins.invalidSourceId":
+    "请输入 1 至 128 个字符，仅限英文字母、数字和 . _ : -",
+  "plugins.invalidPublicKey": "公钥应为 64 个十六进制字符，请核对粘贴内容。",
+  "plugins.invalidSource": "无法核对公钥指纹，请重试。",
   "plugins.reviewSource": "添加来源",
   "plugins.approveSource": "信任此来源",
   "plugins.approveSourceDescription":

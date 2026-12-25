@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, type RefObject, useState } from "react";
 import { validateNodeSourceApproveParams } from "@serial-workbench/contracts";
-import type { NodeSourceApproveParams } from "@serial-workbench/contracts";
+import { validateId } from "../../../packages/contracts/src/generated/validators.mjs";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -8,61 +9,72 @@ import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import { sha256Hex } from "@/lib/sha256";
 import { type Confirmation } from "./node-management";
+
+const fields = [
+  { name: "source", label: "plugins.sourceId" },
+  { name: "keyId", label: "plugins.keyId" },
+  { name: "publicKey", label: "plugins.publicKey" },
+] as const;
+type Field = (typeof fields)[number]["name"];
+const empty = { source: "", keyId: "", publicKey: "" };
+
 export function SourceForm({
+  pending,
   revision,
   blocked,
   confirm,
 }: {
+  pending: RefObject<AbortController | null>;
   revision: string;
   blocked: boolean;
   confirm: (confirmation: Confirmation) => void;
 }) {
   const { t } = useI18n();
   const id = useId();
-  const [source, setSource] = useState("");
-  const [keyId, setKeyId] = useState("");
-  const [publicKey, setPublicKey] = useState("");
-  const [error, setError] = useState(false);
-  const pending = useRef<AbortController | null>(null);
-  useEffect(() => () => pending.current?.abort(), []);
+  const [draft, setDraft] = useState(empty);
+  const [error, setError] = useState<Field | "form" | null>(null);
+  useEffect(() => () => pending.current?.abort(), [pending]);
   function discard() {
     pending.current?.abort();
-    setSource("");
-    setKeyId("");
-    setPublicKey("");
-    setError(false);
+    setDraft(empty);
+    setError(null);
   }
   useUnsavedWork({
     id,
     label: t("plugins.approveSource"),
-    dirty: Boolean(source || keyId || publicKey),
+    dirty: fields.some(({ name }) => draft[name] !== ""),
     discard,
   });
 
-  async function review(
-    input: Pick<NodeSourceApproveParams, "source" | "keyId"> & { hex: string },
-  ) {
+  function invalid(field: Field) {
+    setError(field);
+    document.getElementById(`${id}-${field}`)?.focus();
+  }
+
+  async function review() {
     pending.current?.abort();
+    const source = draft.source.trim();
+    const keyId = draft.keyId.trim();
+    const hex = draft.publicKey.trim();
+    if (!validateId(source)) return invalid("source");
+    if (!validateId(keyId)) return invalid("keyId");
+    if (!/^[0-9a-f]{64}$/i.test(hex)) return invalid("publicKey");
+    setError(null);
     const controller = new AbortController();
     pending.current = controller;
-    setError(false);
-    if (!/^[0-9a-f]{64}$/i.test(input.hex)) {
-      setError(true);
-      return;
-    }
-    const bytes = Uint8Array.from(input.hex.match(/../g) ?? [], (byte) =>
+    const bytes = Uint8Array.from(hex.match(/../g) ?? [], (byte) =>
       Number.parseInt(byte, 16),
     );
     const publicKeySha256 = await sha256Hex(bytes).catch(() => null);
     if (controller.signal.aborted) return;
     const candidate: unknown = {
-      source: input.source,
-      keyId: input.keyId,
+      source,
+      keyId,
       publicKey: Array.from(bytes),
       publicKeySha256,
     };
     if (!validateNodeSourceApproveParams(candidate)) {
-      setError(true);
+      setError("form");
       return;
     }
     confirm({
@@ -80,64 +92,61 @@ export function SourceForm({
   return (
     <form
       className="max-w-xl space-y-3"
+      onKeyDown={guardActionEnter}
       onSubmit={(event) => {
         event.preventDefault();
-        if (!blocked)
-          void review({
-            source: source.trim(),
-            keyId: keyId.trim(),
-            hex: publicKey.trim(),
-          });
+        if (!blocked) void review();
       }}
     >
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="grid gap-1.5">
-          <Label htmlFor={`${id}-source`}>{t("plugins.sourceId")}</Label>
-          <Input
-            id={`${id}-source`}
-            required
-            maxLength={128}
-            value={source}
-            onChange={(event) => {
-              pending.current?.abort();
-              setSource(event.target.value);
-            }}
-          />
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor={`${id}-key`}>{t("plugins.keyId")}</Label>
-          <Input
-            id={`${id}-key`}
-            required
-            maxLength={128}
-            value={keyId}
-            onChange={(event) => {
-              pending.current?.abort();
-              setKeyId(event.target.value);
-            }}
-          />
-        </div>
-        <div className="grid gap-1.5 sm:col-span-2">
-          <Label htmlFor={`${id}-public`}>{t("plugins.publicKey")}</Label>
-          <Input
-            id={`${id}-public`}
-            required
-            maxLength={64}
-            autoComplete="off"
-            spellCheck={false}
-            aria-describedby={`${id}-public-help`}
-            value={publicKey}
-            onChange={(event) => {
-              pending.current?.abort();
-              setPublicKey(event.target.value);
-            }}
-          />
-          <p id={`${id}-public-help`} className="text-xs text-muted-foreground">
-            {t("plugins.publicKeyHint")}
-          </p>
-        </div>
+      <div className="grid items-start gap-3 sm:grid-cols-2">
+        {fields.map(({ name, label }) => {
+          const inputId = `${id}-${name}`;
+          const isKey = name === "publicKey";
+          const problem = error === name;
+          const help = problem
+            ? t(isKey ? "plugins.invalidPublicKey" : "plugins.invalidSourceId")
+            : isKey
+              ? t("plugins.publicKeyHint")
+              : undefined;
+          return (
+            <div
+              key={name}
+              className={isKey ? "grid gap-1.5 sm:col-span-2" : "grid gap-1.5"}
+            >
+              <Label htmlFor={inputId}>{t(label)}</Label>
+              <Input
+                id={inputId}
+                required
+                autoComplete="off"
+                spellCheck={false}
+                readOnly={blocked}
+                value={draft[name]}
+                aria-invalid={problem}
+                aria-describedby={help ? inputId + "-help" : undefined}
+                onChange={(event) => {
+                  pending.current?.abort();
+                  setDraft({ ...draft, [name]: event.target.value });
+                  if (problem || error === "form") setError(null);
+                }}
+              />
+              {help && (
+                <p
+                  id={inputId + "-help"}
+                  role={problem ? "alert" : undefined}
+                  className={
+                    problem
+                      ? "text-xs text-destructive"
+                      : "text-xs text-muted-foreground"
+                  }
+                >
+                  {help}
+                </p>
+              )}
+            </div>
+          );
+        })}
       </div>
-      {error ? (
+      {error === "form" ? (
         <p role="alert" className="text-sm text-destructive">
           {t("plugins.invalidSource")}
         </p>

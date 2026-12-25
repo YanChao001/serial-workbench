@@ -35,7 +35,6 @@ import { PluginMaterials } from "./plugin-materials";
 import { useI18n } from "@/providers/i18n";
 import { openExternal } from "@/lib/tauri";
 import { PluginNotice } from "./plugin-error";
-import { guardControlActivation } from "@/commands/guard-action-enter";
 import {
   distinguishPlugins,
   PluginCard,
@@ -110,11 +109,7 @@ export function PluginMarket({
     installed?.packages.map((item) => [item.id, item]),
   );
   return (
-    <section
-      className="min-w-0 space-y-2.5"
-      aria-labelledby={id}
-      onKeyDownCapture={guardControlActivation}
-    >
+    <section className="min-w-0 space-y-2.5" aria-labelledby={id}>
       <h3 id={id} className="sr-only">
         {t("plugins.market.title")}
       </h3>
