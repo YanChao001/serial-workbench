@@ -72,7 +72,7 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const openHelp = useOpenExternal(showHelpLinkFailure);
-  const { settings, update } = useSettings();
+  const { settings, update, sharedBlock } = useSettings();
   const { setTheme, toggle } = useThemeSwitch();
   const themeToggle = useRef(toggle);
   useLayoutEffect(() => {
@@ -193,6 +193,7 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
         labelKey: "title.toggleTheme",
         group: "appearance",
         icon: SunMoonIcon,
+        available: () => !sharedBlock,
         run: () => themeToggle.current(),
       },
       ...THEME_CHOICES.map(({ value, labelKey, icon }) => ({
@@ -200,6 +201,7 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
         labelKey,
         group: "appearance" as const,
         icon,
+        available: () => !sharedBlock,
         run: () => setTheme(value),
       })),
       {
@@ -302,6 +304,7 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
       maximized,
       toggleMaximize,
       setTheme,
+      sharedBlock,
       settings.menuBar,
       settings.sidebarCollapsed,
       update,

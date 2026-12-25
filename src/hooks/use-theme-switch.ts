@@ -30,7 +30,7 @@ export function useSynchronizedTheme() {
 /** 设置、命令和标题栏共用即时提交；连续点击以最新意图决定下一个主题。 */
 export function useThemeSwitch() {
   const { setTheme: applyTheme, resolvedTheme } = useTheme();
-  const { settings, update } = useSettings();
+  const { settings, update, sharedBlock } = useSettings();
   const { active: motionActive } = useMotionActivity();
   const visual = useRef<(() => void) | undefined>(undefined);
   useEffect(() => () => visual.current?.(), []);
@@ -48,7 +48,7 @@ export function useThemeSwitch() {
   const commitTheme = useCallback(
     (value: AppTheme) => {
       const previous = requested.current;
-      if (previous.mode === value) return;
+      if (sharedBlock || previous.mode === value) return;
       const resolved =
         value === "system"
           ? window.matchMedia("(prefers-color-scheme: dark)").matches
@@ -66,7 +66,7 @@ export function useThemeSwitch() {
         motionActive && resolved !== previous.resolved,
       );
     },
-    [update, applyTheme, motionActive],
+    [update, applyTheme, motionActive, sharedBlock],
   );
   const setTheme = useCallback(
     (value: string) => {

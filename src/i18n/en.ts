@@ -583,11 +583,14 @@ export const en = {
   "settings.environment": "Environment",
   "settings.links": "Links",
   "settings.linksHint": "Opens in your default browser",
-  "settings.resetReadOnly":
-    "Shared settings are read-only in this browser. Reset is unavailable.",
-  "settings.resetAccessChecking": "Checking reset permission…",
-  "settings.resetAccessUnknown":
-    "Couldn’t verify reset permission. Retrying automatically.",
+  "settings.terminalReadOnly":
+    "Terminal typography is read-only. You can copy values. Unapplied edits stay on this page.",
+  "settings.sharedReadOnly":
+    "Shared settings are read-only. You can still adjust this browser’s layout and shortcuts.",
+  "settings.sharedAccessChecking":
+    "Checking permission to edit shared settings…",
+  "settings.sharedAccessUnknown":
+    "Couldn’t verify access to shared settings. Retrying automatically.",
   "settings.resetBlocked":
     "Restore access to settings before resetting preferences.",
   "settings.resetSummary":

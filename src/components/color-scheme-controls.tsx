@@ -16,7 +16,7 @@ import { useSettings } from "@/providers/settings";
 
 export function ColorSchemeControls() {
   const { t } = useI18n();
-  const { settings, nodeAccent, update } = useSettings();
+  const { settings, nodeAccent, update, sharedBlock } = useSettings();
   const input = useRef<HTMLInputElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const summaryId = useId();
@@ -105,6 +105,7 @@ export function ColorSchemeControls() {
             }}
           />
           <Button
+            disabled={!!sharedBlock}
             ref={trigger}
             type="button"
             size="sm"
@@ -192,7 +193,7 @@ export function ColorSchemeControls() {
           <Button
             type="button"
             size="sm"
-            disabled={busy}
+            disabled={busy || !!sharedBlock}
             aria-describedby={
               replacesPlugin ? `${summaryId} ${warningId}` : summaryId
             }

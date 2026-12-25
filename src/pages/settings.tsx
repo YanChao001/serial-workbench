@@ -1,5 +1,4 @@
 import {
-  useMemo,
   useLayoutEffect,
   useContext,
   useCallback,
@@ -56,11 +55,6 @@ import { useLatestTranslator } from "@/hooks/use-latest-translator";
 import { useI18n } from "@/providers/i18n";
 import { useCompactTitleBar } from "@/components/use-title-layout";
 import { WorkspaceSidebarContext } from "@/layouts/workspace-sidebar-context";
-import { defaults } from "@serial-workbench/contracts";
-import { sharedSettingsTarget } from "@/lib/host-settings";
-import { rpcJsonObject } from "@/lib/rpc-json";
-import { HostContext } from "@/providers/host-context";
-import { useObservedActions } from "@/features/workbench/use-tool-action-availability";
 import { useSettings } from "@/providers/settings";
 import type { MessageKey } from "@/i18n/zh-CN";
 import {
@@ -109,10 +103,12 @@ function AppearanceOptions<T extends string>({
   onChange: (value: T) => void;
 }) {
   const { t } = useI18n();
+  const { sharedBlock } = useSettings();
   const label = t(`settings.${id}`);
   return (
     <SettingRow id={`settings-${id}`} icon={SETTINGS_ICONS[id]} label={label}>
       <ToggleGroup
+        disabled={!!sharedBlock}
         type="single"
         aria-label={label}
         value={value}
@@ -137,8 +133,14 @@ export default function Settings() {
   const translateLatest = useLatestTranslator();
   const searchInput = useRef<HTMLInputElement>(null);
   const { theme, setTheme } = useThemeSwitch();
-  const { settings, update, reset, persistence, persistenceError } =
-    useSettings();
+  const {
+    settings,
+    sharedBlock,
+    update,
+    reset,
+    persistence,
+    persistenceError,
+  } = useSettings();
   const sidebarLimit = useContext(WorkspaceSidebarContext)?.limit;
   const native = isTauri();
   const compactBrowser = useCompactTitleBar() && !native;
@@ -150,32 +152,8 @@ export default function Settings() {
         ? t("settings.sidebarLimited", { width: sidebarLimit })
         : null;
   const resetHint = useRef<HTMLSpanElement>(null);
-  const host = useContext(HostContext);
-  const connection = host?.connection;
   const paired = !native && browserHostClientId() !== undefined;
-  const checks = useMemo(
-    () =>
-      paired && connection
-        ? [
-            {
-              actionId: "settings.save",
-              target: sharedSettingsTarget(connection),
-              params: { value: rpcJsonObject(defaults.settings) },
-            },
-          ]
-        : [],
-    [paired, connection],
-  );
-  const [permission] = useObservedActions(checks, host?.watchActions);
-  const accessBlock = !paired
-    ? null
-    : permission?.error
-      ? t("settings.resetAccessUnknown")
-      : !permission?.result
-        ? t("settings.resetAccessChecking")
-        : !permission.result.allowed
-          ? t("settings.resetReadOnly")
-          : null;
+  const accessBlock = sharedBlock ? t(sharedBlock) : null;
   const resetBlock =
     persistence === "error"
       ? t(
@@ -404,10 +382,16 @@ export default function Settings() {
         ))}
       </nav>
       <SettingsPersistence />
+      {sharedBlock && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {t(sharedBlock)}
+        </p>
+      )}
 
       <fieldset
         data-surface="panel"
         id="settings-appearance"
+        data-shared-blocked={sharedBlock ? "" : undefined}
         tabIndex={-1}
         className="settings-fieldset"
       >
@@ -444,6 +428,7 @@ export default function Settings() {
                     key={item.value}
                     data-surface="control"
                     type="button"
+                    disabled={!!sharedBlock}
                     aria-pressed={active}
                     onClick={() => setTheme(item.value)}
                     className={cn(
@@ -483,6 +468,7 @@ export default function Settings() {
             label={t("settings.font")}
           >
             <Select
+              disabled={!!sharedBlock}
               value={settings.font}
               onValueChange={(value) => {
                 const font = FONTS.find((item) => item === value);

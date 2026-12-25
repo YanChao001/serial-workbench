@@ -70,12 +70,14 @@ import { cn } from "@/lib/utils";
  */
 export function TitleBar() {
   const { t, language } = useI18n();
-  const { settings } = useSettings();
+  const { settings, sharedBlock } = useSettings();
   const { theme, resolvedTheme } = useThemeSwitch();
-  const toggleHint = t("title.themeSwitchHint", {
-    current: t(`title.${theme}`),
-    next: t(resolvedTheme === "dark" ? "title.light" : "title.dark"),
-  });
+  const toggleHint = sharedBlock
+    ? t(sharedBlock)
+    : t("title.themeSwitchHint", {
+        current: t(`title.${theme}`),
+        next: t(resolvedTheme === "dark" ? "title.light" : "title.dark"),
+      });
   const {
     commands,
     execute,
@@ -146,7 +148,11 @@ export function TitleBar() {
             onValueChange={(value) => void execute(`theme-${value}`)}
           >
             {THEME_CHOICES.map(({ value, icon: Icon, labelKey }) => (
-              <DropdownMenuRadioItem key={value} value={value}>
+              <DropdownMenuRadioItem
+                key={value}
+                value={value}
+                disabled={!!sharedBlock}
+              >
                 <Icon />
                 {t(labelKey)}
               </DropdownMenuRadioItem>
@@ -322,7 +328,10 @@ export function TitleBar() {
               aria-label={t("title.toggleTheme")}
               aria-description={toggleHint}
               data-theme-control
-              onClick={() => void execute("toggle-theme")}
+              aria-disabled={!!sharedBlock || undefined}
+              onClick={() => {
+                if (!sharedBlock) void execute("toggle-theme");
+              }}
             >
               <SunIcon className="size-4 rotate-0 scale-100 transition-transform dark:-rotate-90 dark:scale-0" />
               <MoonIcon className="absolute size-4 rotate-90 scale-0 transition-transform dark:rotate-0 dark:scale-100" />

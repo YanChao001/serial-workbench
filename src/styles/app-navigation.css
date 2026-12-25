@@ -272,6 +272,20 @@
   display: grid;
   gap: 0.5rem;
 }
+.settings-studio
+  [data-shared-blocked]
+  :is(
+    button[aria-pressed="true"],
+    button[data-state="on"],
+    button[role="combobox"],
+    button[data-surface="artwork"]
+  ):disabled {
+  opacity: 1;
+}
+.skin-gallery-card:has(input:disabled) {
+  cursor: default;
+  pointer-events: none;
+}
 .settings-theme-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }

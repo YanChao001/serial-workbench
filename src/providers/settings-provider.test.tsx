@@ -108,6 +108,20 @@ vi.mock("@/lib/tauri", () => ({
 vi.mock("./host-context", async () => {
   const { createContext, useContext } = await import("react");
   const HostContext = createContext({
+    watchActions: ((inputs, listener) => {
+      listener(
+        inputs.map((input) => ({
+          input,
+          error: null,
+          result: {
+            allowed: true,
+            actionId: input.actionId,
+            target: input.target,
+          },
+        })),
+      );
+      return () => {};
+    }) satisfies import("./host-context").HostContextValue["watchActions"],
     get connection() {
       return env.connection;
     },
@@ -125,6 +139,7 @@ vi.mock("./host-context", async () => {
 vi.mock("@/lib/host-settings", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/host-settings")>();
   return {
+    ...actual,
     createHostSettingsBackend: (
       connection: Parameters<typeof actual.createHostSettingsBackend>[0],
     ) =>

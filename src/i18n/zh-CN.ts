@@ -540,9 +540,12 @@ export const zhCN = {
   "settings.environment": "运行环境",
   "settings.links": "相关链接",
   "settings.linksHint": "用系统默认浏览器打开",
-  "settings.resetReadOnly": "当前浏览器只能读取共享设置，无法重置偏好。",
-  "settings.resetAccessChecking": "正在检查重置权限…",
-  "settings.resetAccessUnknown": "暂时无法确认重置权限，将自动重试。",
+  "settings.terminalReadOnly":
+    "终端排版只读，可复制当前值。未应用的编辑保留在本页。",
+  "settings.sharedReadOnly": "共享设置只读，仍可调整此浏览器的布局和快捷键。",
+  "settings.sharedAccessChecking": "正在检查共享设置的修改权限…",
+  "settings.sharedAccessUnknown":
+    "暂时无法确认共享设置的修改权限，将自动重试。",
   "settings.resetBlocked": "请先恢复设置读写，再重置偏好。",
   "settings.resetSummary": "恢复默认设置，保留语言和系统自启动。",
   "settings.resetConfirmTitle": "恢复默认偏好？",
