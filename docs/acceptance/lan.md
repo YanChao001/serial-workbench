@@ -242,7 +242,9 @@ cargo test --locked -p serial-workbench-host --test client_parity paired_browser
 
 共享方从设置进入「局域网共享」，按当前会话查看已保存的对端 ID、只读或操作权限及录制授权。核对 Host、会话和代次，排除旧会话与独立录制。名单按显式会话共享列出对端。在线人数按已连接的控制客户端身份去重，按当前有效权限分为只读和可操作。人数不代表订阅数或正在发送的人数。租约另按持有者和会话代次匹配，区分持有与收回中。
 
-运行 `pnpm test:ui e2e/browser/lan-access.spec.ts --grep "LAN session permissions|desktop LAN sharing manages|LAN sharing rejects|two sharing windows"`。分别配对观察者和操作方，直接编辑操作方并降为只读。检查切换对端不沿用录制草稿、列表不展示指纹。按住 Enter，用 Tab 切到配对、保存、解除配对或启停监听按钮。重复按键不能提交变更，松开再按只能提交一次。
+运行 `pnpm test:ui e2e/browser/lan-access.spec.ts --grep "LAN session permissions|desktop LAN sharing manages|LAN sharing rejects|two sharing windows"`。分别配对观察者和操作方，直接编辑操作方并降为只读。检查切换对端不沿用录制草稿、列表不展示指纹。按住 Enter，用 Tab 切到配对、保存、解除配对或启停监听按钮。重复按键不能提交变更，松开再按只能触发一次。解除配对还须在确认框中独立确认。
+
+**解除配对。** [窄窗回归](../../e2e/browser/lan-sharing.spec.ts)使用两台 ID 仅末位不同的已配对电脑，一台仅共享录制，一台暂无权限。没有活动串口时，两者仍可独立编辑。第一次点击只预览影响，焦点落在取消。按住 Enter 移到确认不能提交，Esc 返回原按钮。确认后仅向所选对端的原配对版本提交一次，另一台仍能编辑。页面和确认框均不展示指纹。
 
 **两窗口编辑。** 窗口 A 准备授予操作权，B 先取消录制、解除配对或抢先完成首次配对。A 保存时应提示变更、清空旧选择，焦点回到配对信息框。编辑中启停监听也不能让旧选择继承新版本。同一对端解除后重新配对，即使修订号相同，A 也不能解除新配对。重新选择时应显示最新权限。
 

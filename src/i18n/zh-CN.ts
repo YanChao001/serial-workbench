@@ -1416,7 +1416,12 @@ export const zhCN = {
   "lanAccess.pair": "信任并配对",
   "lanAccess.save": "保存共享范围",
   "lanAccess.saved": "共享设置已更新",
+  "lanAccess.savedComputers": "未共享活动串口的已配对电脑",
   "lanAccess.unpair": "解除配对",
+  "lanAccess.unpairTitle": "解除这台电脑的配对？",
+  "lanAccess.unpairImpact":
+    "这台电脑将无法再访问本机共享的串口和录制。其他电脑的权限保持不变。",
+  "lanAccess.confirmUnpair": "确认解除",
   "lanRecording.replay": "回放",
   "lanRecording.savedOnPeer": "保存在对端电脑",
   "lanRecording.title": "共享录制",

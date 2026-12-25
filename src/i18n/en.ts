@@ -1550,7 +1550,12 @@ export const en = {
   "lanAccess.pair": "Trust and pair",
   "lanAccess.save": "Save sharing",
   "lanAccess.saved": "Sharing settings updated",
+  "lanAccess.savedComputers": "Paired computers without open shared ports",
   "lanAccess.unpair": "Unpair",
+  "lanAccess.unpairTitle": "Unpair this computer?",
+  "lanAccess.unpairImpact":
+    "This computer will lose access to all shared ports and recordings. Other computers will keep their access.",
+  "lanAccess.confirmUnpair": "Confirm unpair",
   "lanRecording.replay": "Replay",
   "lanRecording.savedOnPeer": "Saved on the connected computer",
   "lanRecording.title": "Shared recordings",

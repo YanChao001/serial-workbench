@@ -145,3 +145,149 @@ test("LAN initial read can be dismissed without letting an old reply replace a n
   await expect(panel.getByText(/127\.0\.0\.1:8022/)).toBeVisible();
   await noWrites(page);
 });
+
+for (const language of ["zh", "en"] as const) {
+  test(`LAN unpair reviews a saved computer without an open port in ${language}`, async ({
+    page,
+  }, info) => {
+    const { t, panel, manage } = await sharing(page, language);
+    const peer = {
+      hostId: "bench-" + "M".repeat(104) + "-A",
+      fingerprint: "e".repeat(64),
+    };
+    const other = {
+      hostId: peer.hostId.slice(0, -1) + "B",
+      fingerprint: "f".repeat(64),
+    };
+    const version = { pairingId: "owner-a", revision: "5" };
+    await page.evaluate(
+      ({ peer, other, version }) => {
+        const state = window.workbenchFixture.lanStatus();
+        window.workbenchFixture.setLanStatus({
+          ...state,
+          peers: [
+            {
+              peer,
+              version,
+              shares: [
+                {
+                  target: {
+                    hostId: state.localPeer.hostId,
+                    kind: "capture",
+                    id: "capture-01",
+                  },
+                  access: "readOnly",
+                  captureRevision: "1",
+                },
+              ],
+            },
+            {
+              peer: other,
+              version: { pairingId: "owner-b", revision: "1" },
+              shares: [],
+            },
+          ],
+        });
+      },
+      { peer, other, version },
+    );
+    await manage.click();
+    const paste = panel.getByLabel(t["lanAccess.peer"]);
+    await expect(paste).toBeVisible();
+    const edit = (name: string) =>
+      panel.getByRole("button", {
+        name: t["lanAccess.managePeer"].replace("{name}", name),
+        exact: true,
+      });
+    await edit(other.hostId).scrollIntoViewIfNeeded();
+    await expect(edit(other.hostId)).toBeInViewport({ ratio: 1 });
+    await expect(panel).not.toContainText(peer.fingerprint);
+    await expect(panel).not.toContainText(other.fingerprint);
+    expect(
+      await panel.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    await page.screenshot({
+      path: info.outputPath("computers-" + language + ".png"),
+    });
+    await expect(edit(other.hostId)).toHaveCount(1);
+    await edit(peer.hostId).click();
+    const unpair = panel.getByRole("button", {
+      name: t["lanAccess.unpair"],
+      exact: true,
+    });
+    await unpair.focus();
+    await page.keyboard.down("Enter");
+    const review = page.getByRole("dialog", {
+      name: t["lanAccess.unpairTitle"],
+    });
+    const cancel = review.getByRole("button", { name: t["common.cancel"] });
+    const confirm = review.getByRole("button", {
+      name: t["lanAccess.confirmUnpair"],
+    });
+    await expect(cancel).toBeFocused();
+    await expect(review.getByText(peer.hostId, { exact: true })).toBeInViewport(
+      { ratio: 1 },
+    );
+    await expect(review.getByText(t["lanAccess.unpairImpact"])).toBeInViewport({
+      ratio: 1,
+    });
+    await expect(review).not.toContainText(other.hostId);
+    await expect(review).not.toContainText(peer.fingerprint);
+    await expect(confirm).toBeInViewport({ ratio: 1 });
+    expect(
+      await review.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    await page.screenshot({
+      path: info.outputPath("review-" + language + ".png"),
+    });
+    await confirm.focus();
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    await expect(review).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(unpair).toBeFocused();
+    await noWrites(page);
+    await unpair.click();
+    await confirm.press("Enter");
+    await expect(paste).toBeFocused();
+    expect(
+      await page.evaluate(() =>
+        window.workbenchFixture.lanCommands.filter((c) => c.kind !== "status"),
+      ),
+    ).toEqual([{ kind: "unpair", peer, expected: version }]);
+    await expect(edit(other.hostId)).toBeVisible();
+    await expect(edit(peer.hostId)).toHaveCount(0);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
+test("LAN unpair cannot discard a pairing with the first press", async ({
+  page,
+}) => {
+  const { manage, t, panel } = await sharing(page, "en");
+  const peer = { hostId: "no-open-port", fingerprint: "e".repeat(64) };
+  await page.evaluate((peer) => {
+    const state = window.workbenchFixture.lanStatus();
+    window.workbenchFixture.setLanStatus({
+      ...state,
+      peers: [
+        { peer, version: { pairingId: "paired", revision: "1" }, shares: [] },
+      ],
+    });
+  }, peer);
+  await manage.click();
+  await panel.getByLabel(t["lanAccess.peer"]).fill(JSON.stringify(peer));
+  const remove = panel.getByRole("button", {
+    name: t["lanAccess.unpair"],
+    exact: true,
+  });
+  await remove.click();
+  await noWrites(page);
+  await page
+    .getByRole("button", { name: t["common.cancel"], exact: true })
+    .click();
+  await expect(remove).toBeFocused();
+  await noWrites(page);
+});
