@@ -411,16 +411,14 @@ async function primaryButtonContrast(button: Locator) {
   });
 }
 
-test("applying an imported preset detaches the plugin only after confirmation", async ({
-  page,
-}) => {
+async function openPluginColorSettings(page: Page, theme: "dark" | "light") {
   const reference = {
     packageId: "swb.reference.theme",
     themeId: "swb.reference.theme.accent",
     archiveSha256: "a".repeat(64),
   };
   await seedWorkbenchFixture(page, {
-    theme: "light",
+    theme,
     nodeThemes: [{ ...reference, displayName: "Harbor", accent: "#1A6A73" }],
     sharedSettings: {
       nodeTheme: reference,
@@ -431,8 +429,102 @@ test("applying an imported preset detaches the plugin only after confirmation", 
   await page.goto("./#/settings");
   const picker = page.getByRole("combobox", { name: "Plugin theme" });
   await expect(picker).toHaveText("Harbor");
+  return {
+    picker,
+    load: page.getByRole("button", { name: "Import colors", exact: true }),
+    apply: page.getByRole("button", { name: "Apply colors", exact: true }),
+  };
+}
+
+for (const action of ["repeat", "apply", "cancel", "escape"] as const) {
+  test(`color preview protects keyboard activation: ${action}`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 360, height: 560 });
+    const { picker, load, apply } = await openPluginColorSettings(page, "dark");
+    const writes = () =>
+      page.evaluate(() => window.workbenchFixture.settingsWrites.length);
+    const before = await writes();
+    let choices = 0;
+    page.on("filechooser", () => {
+      choices++;
+    });
+    const chooser = page.waitForEvent("filechooser");
+    await load.focus();
+    await page.keyboard.down("Enter");
+    const filename = "laboratory-" + "profile-".repeat(8) + "blue.json";
+    await (
+      await chooser
+    ).setFiles({
+      name: filename,
+      mimeType: "application/json",
+      buffer: Buffer.from(
+        JSON.stringify({
+          format: "serial-workbench.colors",
+          version: 1,
+          theme: "light",
+          accent: "indigo",
+        }),
+      ),
+    });
+    await expect(apply).toBeVisible();
+    await page.keyboard.press("Tab");
+    await expect(apply).toBeFocused();
+    await expect(apply).toHaveAccessibleDescription(
+      /blue\.json.*Light.*Indigo.*Applying these colors/,
+    );
+    await expect(page.getByText(filename)).toBeVisible();
+    expect(
+      await page.locator("#settings-color-scheme").evaluate((row) => {
+        const group = row.parentElement!;
+        return group.scrollWidth - group.clientWidth;
+      }),
+    ).toBeLessThanOrEqual(1);
+    if (action === "repeat") {
+      await page.screenshot({ path: info.outputPath("plugin-preview.png") });
+      await page.keyboard.down("Enter");
+      await page.keyboard.up("Enter");
+      await expect(apply).toBeVisible();
+      await expect(picker).toHaveText("Harbor");
+      expect(await writes()).toBe(before);
+      return;
+    }
+    await page.keyboard.up("Enter");
+    if (action === "escape") {
+      await apply.dispatchEvent("keydown", {
+        key: "Escape",
+        isComposing: true,
+      });
+      await expect(apply).toBeVisible();
+      await page.keyboard.press("Escape");
+    } else {
+      if (action === "cancel") {
+        await page.keyboard.press("Tab");
+        await expect(
+          page.getByRole("button", { name: "Cancel", exact: true }),
+        ).toBeFocused();
+      }
+      await page.keyboard.down("Enter");
+      await expect(load).toBeFocused();
+      await page.keyboard.down("Enter");
+      await page.keyboard.up("Enter");
+    }
+    await expect(apply).toBeHidden();
+    await expect(load).toBeFocused();
+    await expect(picker).toHaveText(
+      action === "apply" ? "Use base accent" : "Harbor",
+    );
+    await expect.poll(writes).toBe(before + Number(action === "apply"));
+    expect(choices).toBe(1);
+  });
+}
+
+test("applying an imported preset detaches the plugin only after confirmation", async ({
+  page,
+}) => {
+  const { picker, load, apply } = await openPluginColorSettings(page, "light");
   const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Import colors" }).click();
+  await load.click();
   await (
     await chooser
   ).setFiles({
@@ -449,7 +541,7 @@ test("applying an imported preset detaches the plugin only after confirmation", 
   });
   await expect(page.getByText(/Applying these colors/)).toBeVisible();
   await expect(picker).toHaveText("Harbor");
-  await page.getByRole("button", { name: "Apply colors" }).click();
+  await apply.click();
   await expect(picker).toHaveText("Use base accent");
   await expect(page.locator("html")).toHaveAttribute("data-accent", "indigo");
   await expect

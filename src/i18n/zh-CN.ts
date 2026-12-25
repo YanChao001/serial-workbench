@@ -473,6 +473,7 @@ export const zhCN = {
   "settings.customAccentHex": "HEX 色值",
   "settings.customAccentApply": "应用颜色",
   "settings.customAccentInvalid": "请输入 #RGB 或 #RRGGBB，例如 #7C3AED。",
+  "settings.colorScheme": "配色方案",
   "settings.importColors": "导入配色",
   "settings.exportColors": "导出配色",
   "settings.previewColors": "预览",

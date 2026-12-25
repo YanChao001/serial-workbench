@@ -31,6 +31,7 @@ export const SETTINGS_ICONS = {
   language: LanguagesIcon,
   theme: SunMoonIcon,
   accent: PaletteIcon,
+  colorScheme: PaletteIcon,
   radius: SquareIcon,
   font: TypeIcon,
   fontSize: ALargeSmallIcon,
