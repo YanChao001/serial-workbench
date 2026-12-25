@@ -443,9 +443,10 @@ export const zhCN = {
   "settings.networkMode": "网络连接",
   "settings.networkModeSystem": "系统代理",
   "settings.networkModeDirect": "直接连接",
-  "settings.networkModeHint": "保存后用于后续请求。",
+  "settings.networkModeHint": "保存后用于桌面端后续的更新检查和下载。",
+  "settings.networkModeManaged": "由浏览器管理",
   "settings.networkModeBrowserHint":
-    "浏览器自行管理连接方式，仅桌面版可修改此项。",
+    "浏览器自行管理连接方式。更新代理可在桌面端修改。",
   "settings.appearance": "外观",
   "settings.appearanceHint": "主题、主题色、圆角、字体与背景",
   "settings.theme": "主题",

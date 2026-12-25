@@ -500,7 +500,7 @@ describe("设置页", () => {
     ).not.toBeInTheDocument();
     expect(screen.queryByText("应用模式")).not.toBeInTheDocument();
   });
-  it("网络位于设置末段并提供连接深链，浏览器禁用修改且按需说明连接由浏览器控制", async () => {
+  it("网络位于设置末段并提供连接深链，浏览器说明连接由自身管理", async () => {
     render(<SettingsView initial="/settings?focus=networkMode" />);
     expect(screen.getByRole("group", { name: "网络" })).toBeVisible();
     expect(
@@ -510,13 +510,13 @@ describe("设置页", () => {
         .map((element) => element.textContent),
     ).toEqual(["应用更新", "网络", "关于与资源"]);
     expect(document.getElementById("settings-networkMode")).toHaveFocus();
-    const connection = screen.getByRole("combobox", { name: "网络连接" });
-    expect(connection).toBeDisabled();
-    expect(connection).toHaveTextContent("系统代理");
-    expect(screen.queryByText(/连接方式由浏览器控制/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("combobox", { name: "网络连接" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("由浏览器管理")).toBeVisible();
     fireEvent.focus(screen.getByRole("button", { name: "了解网络连接" }));
     expect(await screen.findByRole("tooltip")).toHaveTextContent(
-      "浏览器自行管理连接方式，仅桌面版可修改此项。",
+      "浏览器自行管理连接方式。更新代理可在桌面端修改。",
     );
     expect(host.save).not.toHaveBeenCalled();
   });
@@ -527,8 +527,18 @@ describe("设置页", () => {
     await screen.findByText("当前尺寸 1120 × 740");
     const connection = screen.getByRole("combobox", { name: "网络连接" });
     expect(connection).toBeEnabled();
+    const ignored = [{ repeat: true }, { isComposing: true }, { keyCode: 229 }];
+    for (const flags of ignored)
+      expect(fireEvent.keyDown(connection, { key: "Enter", ...flags })).toBe(
+        false,
+      );
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
     fireEvent.keyDown(connection, { key: "Enter" });
-    fireEvent.click(screen.getByRole("option", { name: "直接连接" }));
+    const direct = screen.getByRole("option", { name: "直接连接" });
+    for (const flags of ignored)
+      expect(fireEvent.keyDown(direct, { key: "Enter", ...flags })).toBe(false);
+    expect(host.save).not.toHaveBeenCalled();
+    fireEvent.click(direct);
     await waitFor(() =>
       expect(host.save.mock.calls.at(-1)?.[0]).toMatchObject({
         networkMode: "direct",

@@ -718,6 +718,7 @@ export default function Settings() {
       <fieldset
         data-surface="panel"
         id="settings-network"
+        onKeyDownCapture={guardControlActivation}
         tabIndex={-1}
         className="settings-fieldset"
       >
@@ -727,32 +728,41 @@ export default function Settings() {
             id="settings-networkMode"
             icon={SETTINGS_ICONS.networkMode}
             label={t("settings.networkMode")}
-            hint={!native ? t("settings.networkModeBrowserHint") : undefined}
+            hint={t(
+              native
+                ? "settings.networkModeHint"
+                : "settings.networkModeBrowserHint",
+            )}
           >
-            <Select
-              value={settings.networkMode}
-              disabled={!native}
-              onValueChange={(value) => {
-                if (value === "system" || value === "direct")
-                  update({ networkMode: value });
-              }}
-            >
-              <SelectTrigger
-                className="w-44"
-                size="sm"
-                aria-label={t("settings.networkMode")}
+            {native ? (
+              <Select
+                value={settings.networkMode}
+                onValueChange={(value) => {
+                  if (value === "system" || value === "direct")
+                    update({ networkMode: value });
+                }}
               >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="system">
-                  {t("settings.networkModeSystem")}
-                </SelectItem>
-                <SelectItem value="direct">
-                  {t("settings.networkModeDirect")}
-                </SelectItem>
-              </SelectContent>
-            </Select>
+                <SelectTrigger
+                  className="w-44"
+                  size="sm"
+                  aria-label={t("settings.networkMode")}
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="system">
+                    {t("settings.networkModeSystem")}
+                  </SelectItem>
+                  <SelectItem value="direct">
+                    {t("settings.networkModeDirect")}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            ) : (
+              <span className="text-sm text-muted-foreground">
+                {t("settings.networkModeManaged")}
+              </span>
+            )}
           </SettingRow>
         </div>
       </fieldset>
