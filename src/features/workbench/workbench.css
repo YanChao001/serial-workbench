@@ -349,6 +349,7 @@
   padding: 0 var(--workbench-inset) var(--workbench-block-inset);
 }
 .workbench-stream {
+  container: workbench-stream / inline-size;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -418,9 +419,18 @@
   padding-inline: 0;
 }
 .workbench-receive-toolbar {
-  height: var(--app-toolbar-row-height);
-  padding: 0;
+  min-height: var(--app-toolbar-row-height);
+  padding-block: var(--workbench-block-inset);
   flex-shrink: 0;
+  flex-wrap: wrap;
+}
+.workbench-receive-actions {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: inherit;
 }
 .workbench-receive-toolbar .workbench-receive-mapping-icon {
   display: none;
@@ -430,6 +440,7 @@
   min-width: 0;
 }
 .workbench-receive-frame {
+  position: relative;
   flex: 1;
   min-height: 0;
   min-width: 0;
@@ -2214,7 +2225,7 @@
     display: none;
   }
 }
-@container serial-workbench (max-width:590px) {
+@container workbench-stream (max-width:590px) {
   .workbench-receive-toolbar {
     column-gap: calc(var(--workbench-gap) / 2);
   }
@@ -2229,6 +2240,21 @@
   .workbench-receive-toolbar .workbench-receive-mapping-icon {
     display: block;
   }
+}
+@container workbench-stream (max-width: 480px) {
+  .workbench-receive-toolbar .ui-segmented-item {
+    padding-inline: var(--app-space-1);
+  }
+  .workbench-receive-toolbar .workbench-encoding-select {
+    width: 4.5rem;
+  }
+}
+@container workbench-stream (max-width: 15rem) {
+  .workbench-receive-actions {
+    display: contents;
+  }
+}
+@container serial-workbench (max-width:590px) {
   .workbench-workspace-name {
     max-width: 10rem;
   }
@@ -2244,9 +2270,6 @@
 }
 
 @container serial-workbench (max-width: 480px) {
-  .workbench-receive-toolbar .ui-segmented-item {
-    padding-inline: var(--app-space-1);
-  }
   .workbench-stream-totals:has(.workbench-stream-metrics) {
     gap: 0.375rem;
   }
@@ -3060,7 +3083,7 @@
 .workbench-stream-chart-preview {
   position: absolute;
   z-index: 11;
-  inset-block-start: var(--app-toolbar-row-height);
+  inset-block-start: 0;
   inset-inline-end: 0;
   display: grid;
   gap: var(--app-space-1);

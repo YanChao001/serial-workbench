@@ -3523,6 +3523,14 @@ test("a frame range locates the exact cross-chunk receive bytes from the keyboar
   const selection = receive.getByLabel("Selected source bytes");
   await expect(selection).toContainText("[18, 21)");
   await expect(selection).toContainText("FA 00 0A");
+  await page.setViewportSize({ width: 320, height: 540 });
+  await expect(selection).toBeInViewport({ ratio: 1 });
+  const toolbar = receive.locator(".workbench-receive-toolbar");
+  const bounds = await toolbar.boundingBox();
+  expect(bounds!.height).toBeGreaterThan(32);
+  expect((await selection.boundingBox())!.y).toBeGreaterThanOrEqual(
+    bounds!.y + bounds!.height,
+  );
 });
 
 test("TCP peer anomalies identify the exact received frame across chunks", async ({

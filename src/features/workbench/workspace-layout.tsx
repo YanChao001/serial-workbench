@@ -4215,7 +4215,6 @@ export function WorkspaceLayout({
               }}
               toolbarStatus={
                 <>
-                  <span className="workbench-toolbar-spacer" />
                   {!disabled &&
                     !isReplay &&
                     !isCapture &&

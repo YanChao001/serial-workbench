@@ -2246,552 +2246,557 @@ export function StreamView({
             onEncodingChange?.(value);
           }}
         />
-        {toolbarStatus ?? <span className="workbench-toolbar-spacer" />}
-        {panelHandle}
-        <StreamLocationPopover
-          labels={labels}
-          showNumbers={showRecordNumbers}
-          onShowNumbers={setShowRecordNumbers}
-          onOpenChange={(open) => {
-            setLocationOpen(open);
-            if (open) {
-              setUnmappedRules(receiveRules);
-              setShowAnsi(false);
-            }
-          }}
-          onLocate={locateRecord}
-          onCopy={copyLocation}
-          bookmarks={currentBookmarks}
-          onRemoveBookmark={(reference) =>
-            changeBookmarks(
-              currentBookmarks.filter(
-                (bookmark) => bookmark.reference !== reference,
-              ),
-            )
-          }
-        />
-        <WorkbenchIconButton
-          ref={searchTrigger}
-          label={labels.search}
-          aria-keyshortcuts={
-            searchShortcut ? ariaShortcut(searchShortcut) : undefined
-          }
-          tooltip={
-            searchShortcut
-              ? labels.search + " · " + formatShortcut(searchShortcut)
-              : undefined
-          }
-          disabled={readDenied}
-          aria-expanded={rawSearchOpen}
-          aria-controls={`${id}-search`}
-          onClick={() => showSearch(showMapped || !searchOpen)}
-        >
-          <Search aria-hidden="true" />
-        </WorkbenchIconButton>
-        <WorkbenchIconButton
-          label={frozen ? labels.resume : labels.freeze}
-          aria-pressed={Boolean(frozen)}
-          disabled={readDenied}
-          onClick={() => {
-            searching.current?.abort();
-            found.current = undefined;
-            if (frozen) resume();
-            else {
-              setFreeze({ display: items, source: rawItems });
-              setReviewed(null);
-            }
-            setMatch(null);
-          }}
-        >
-          {frozen ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
-        </WorkbenchIconButton>
-        {onOpenCapture && (
-          <WorkbenchIconButton
-            label={labels.capture}
-            aria-pressed={captureActive}
-            onClick={(event) => onOpenCapture(event.currentTarget)}
-          >
-            <Circle aria-hidden="true" />
-          </WorkbenchIconButton>
-        )}
-        {onOpenActivity && (
-          <WorkbenchIconButton label={labels.activity} onClick={onOpenActivity}>
-            <FileText aria-hidden="true" />
-          </WorkbenchIconButton>
-        )}
-        {showHexTools && (
-          <StreamCopyPopover
-            readSelection={readHexSelection}
-            readSample={(selection) => readCopySample(selection, true)}
-            receiveEncoding={receiveCodec}
-            sendEncoding={sendCodec}
+        <div className="workbench-receive-actions">
+          {toolbarStatus}
+          {panelHandle}
+          <StreamLocationPopover
             labels={labels}
+            showNumbers={showRecordNumbers}
+            onShowNumbers={setShowRecordNumbers}
+            onOpenChange={(open) => {
+              setLocationOpen(open);
+              if (open) {
+                setUnmappedRules(receiveRules);
+                setShowAnsi(false);
+              }
+            }}
+            onLocate={locateRecord}
+            onCopy={copyLocation}
+            bookmarks={currentBookmarks}
+            onRemoveBookmark={(reference) =>
+              changeBookmarks(
+                currentBookmarks.filter(
+                  (bookmark) => bookmark.reference !== reference,
+                ),
+              )
+            }
           />
-        )}
-        {showHexTools && onChartSelection ? (
           <WorkbenchIconButton
-            label={labels.chartReceiveSelection}
-            {...chartSelection.triggerProps}
-            onClick={(event) => {
-              const selection = chartSelection.consume();
-              const sources = chartSourceItems ?? items;
-              const retained =
-                selection && retainedChartSelection(sources, selection.range);
-              if (selection && retained?.hex === selection.hex)
-                onChartSelection(selection, event.currentTarget);
-              else
-                notifyMessage(
-                  "info",
-                  selection
-                    ? labels.chartReceiveUnavailable
-                    : labels.chartReceiveSelectionHint,
-                );
+            ref={searchTrigger}
+            label={labels.search}
+            aria-keyshortcuts={
+              searchShortcut ? ariaShortcut(searchShortcut) : undefined
+            }
+            tooltip={
+              searchShortcut
+                ? labels.search + " · " + formatShortcut(searchShortcut)
+                : undefined
+            }
+            disabled={readDenied}
+            aria-expanded={rawSearchOpen}
+            aria-controls={`${id}-search`}
+            onClick={() => showSearch(showMapped || !searchOpen)}
+          >
+            <Search aria-hidden="true" />
+          </WorkbenchIconButton>
+          <WorkbenchIconButton
+            label={frozen ? labels.resume : labels.freeze}
+            aria-pressed={Boolean(frozen)}
+            disabled={readDenied}
+            onClick={() => {
+              searching.current?.abort();
+              found.current = undefined;
+              if (frozen) resume();
+              else {
+                setFreeze({ display: items, source: rawItems });
+                setReviewed(null);
+              }
+              setMatch(null);
             }}
           >
-            <ChartLine aria-hidden="true" />
+            {frozen ? (
+              <Play aria-hidden="true" />
+            ) : (
+              <Pause aria-hidden="true" />
+            )}
           </WorkbenchIconButton>
-        ) : null}
-        {showHexTools && (
+          {onOpenCapture && (
+            <WorkbenchIconButton
+              label={labels.capture}
+              aria-pressed={captureActive}
+              onClick={(event) => onOpenCapture(event.currentTarget)}
+            >
+              <Circle aria-hidden="true" />
+            </WorkbenchIconButton>
+          )}
+          {onOpenActivity && (
+            <WorkbenchIconButton
+              label={labels.activity}
+              onClick={onOpenActivity}
+            >
+              <FileText aria-hidden="true" />
+            </WorkbenchIconButton>
+          )}
+          {showHexTools && (
+            <StreamCopyPopover
+              readSelection={readHexSelection}
+              readSample={(selection) => readCopySample(selection, true)}
+              receiveEncoding={receiveCodec}
+              sendEncoding={sendCodec}
+              labels={labels}
+            />
+          )}
+          {showHexTools && onChartSelection ? (
+            <WorkbenchIconButton
+              label={labels.chartReceiveSelection}
+              {...chartSelection.triggerProps}
+              onClick={(event) => {
+                const selection = chartSelection.consume();
+                const sources = chartSourceItems ?? items;
+                const retained =
+                  selection && retainedChartSelection(sources, selection.range);
+                if (selection && retained?.hex === selection.hex)
+                  onChartSelection(selection, event.currentTarget);
+                else
+                  notifyMessage(
+                    "info",
+                    selection
+                      ? labels.chartReceiveUnavailable
+                      : labels.chartReceiveSelectionHint,
+                  );
+              }}
+            >
+              <ChartLine aria-hidden="true" />
+            </WorkbenchIconButton>
+          ) : null}
+          {showHexTools && (
+            <Popover
+              onOpenChange={(open) => {
+                if (!open) {
+                  setNumberSample(undefined);
+                  return;
+                }
+                const selected = numberSelection.consume();
+                setNumberSample(
+                  selected
+                    ? streamNumberSample(
+                        visibleLongRecordPages(visibleRows, viewport.current),
+                        selected,
+                      )
+                    : undefined,
+                );
+              }}
+            >
+              <PopoverTrigger asChild>
+                <WorkbenchIconButton
+                  label={labels.inspectNumber}
+                  {...numberSelection.triggerProps}
+                >
+                  <Binary aria-hidden="true" />
+                </WorkbenchIconButton>
+              </PopoverTrigger>
+              <PopoverContent
+                align="end"
+                className="workbench-display-options w-80"
+                aria-label={labels.inspectNumber}
+              >
+                <PopoverTitle>{labels.inspectNumber}</PopoverTitle>
+                {numberSample ? (
+                  <StreamNumberInspector
+                    sample={numberSample}
+                    labels={labels}
+                  />
+                ) : (
+                  <p className="text-muted-foreground text-xs">
+                    {labels.numberSelection}
+                  </p>
+                )}
+              </PopoverContent>
+            </Popover>
+          )}
           <Popover
+            open={displayOpen}
             onOpenChange={(open) => {
-              if (!open) {
-                setNumberSample(undefined);
-                return;
-              }
-              const selected = numberSelection.consume();
-              setNumberSample(
-                selected
-                  ? streamNumberSample(
-                      visibleLongRecordPages(visibleRows, viewport.current),
-                      selected,
-                    )
-                  : undefined,
-              );
+              setDisplayOpen(open);
+              if (!open) return;
+              changedHexFormat.current = false;
+              previousHexSelection.current = displaySelection.consume();
             }}
           >
             <PopoverTrigger asChild>
               <WorkbenchIconButton
-                label={labels.inspectNumber}
-                {...numberSelection.triggerProps}
+                ref={displayTrigger}
+                label={displayLabels?.displayOptions ?? labels.encodingHelp}
+                {...displaySelection.triggerProps}
               >
-                <Binary aria-hidden="true" />
+                <Settings2 aria-hidden="true" />
               </WorkbenchIconButton>
             </PopoverTrigger>
             <PopoverContent
               align="end"
-              className="workbench-display-options w-80"
-              aria-label={labels.inspectNumber}
-            >
-              <PopoverTitle>{labels.inspectNumber}</PopoverTitle>
-              {numberSample ? (
-                <StreamNumberInspector sample={numberSample} labels={labels} />
-              ) : (
-                <p className="text-muted-foreground text-xs">
-                  {labels.numberSelection}
-                </p>
-              )}
-            </PopoverContent>
-          </Popover>
-        )}
-        <Popover
-          open={displayOpen}
-          onOpenChange={(open) => {
-            setDisplayOpen(open);
-            if (!open) return;
-            changedHexFormat.current = false;
-            previousHexSelection.current = displaySelection.consume();
-          }}
-        >
-          <PopoverTrigger asChild>
-            <WorkbenchIconButton
-              ref={displayTrigger}
-              label={displayLabels?.displayOptions ?? labels.encodingHelp}
-              {...displaySelection.triggerProps}
-            >
-              <Settings2 aria-hidden="true" />
-            </WorkbenchIconButton>
-          </PopoverTrigger>
-          <PopoverContent
-            align="end"
-            className="workbench-display-options"
-            aria-label={displayLabels?.displayOptions ?? labels.encodingHelp}
-            onCloseAutoFocus={(event) => {
-              if (openingHighlights.current) {
-                event.preventDefault();
-                openingHighlights.current = false;
-              }
-              const saved = previousHexSelection.current;
-              previousHexSelection.current = undefined;
-              if (saved && changedHexFormat.current)
-                queueMicrotask(() =>
-                  restoreStreamHexSelection(viewport.current, saved, hexFormat),
-                );
-            }}
-          >
-            <PopoverTitle>
-              {displayLabels?.displayOptions ?? labels.encodingHelp}
-            </PopoverTitle>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                openingHighlights.current = true;
-                setDisplayOpen(false);
-                setHighlightEditorOpen(true);
-              }}
-            >
-              {labels.highlightRules}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              aria-pressed={!showAnsi && split}
-              onClick={() => {
-                setUnmappedRules(receiveRules);
-                setShowAnsi(false);
-                setSplit(showMapped || showAnsi || !split);
-              }}
-            >
-              {labels.split}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              aria-pressed={showAnsi}
-              onClick={() => {
-                setUnmappedRules(receiveRules);
-                setShowAnsi(!showAnsi);
-                if (!showAnsi) {
-                  setSearchOpen(false);
-                  searching.current?.abort();
-                  setMatch(null);
+              className="workbench-display-options"
+              aria-label={displayLabels?.displayOptions ?? labels.encodingHelp}
+              onCloseAutoFocus={(event) => {
+                if (openingHighlights.current) {
+                  event.preventDefault();
+                  openingHighlights.current = false;
                 }
+                const saved = previousHexSelection.current;
+                previousHexSelection.current = undefined;
+                if (saved && changedHexFormat.current)
+                  queueMicrotask(() =>
+                    restoreStreamHexSelection(
+                      viewport.current,
+                      saved,
+                      hexFormat,
+                    ),
+                  );
               }}
             >
-              {labels.ansiScreen}
-            </Button>
-            {receiveIdleMs !== undefined && onReceiveIdleMsChange && (
-              <div className="grid gap-1.5">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                  <label htmlFor={id + "-receive-idle"}>
-                    {labels.receiveIdleGap}
-                  </label>
-                  <Select
-                    value={String(receiveIdleMs)}
-                    onValueChange={(value) => {
-                      const threshold = RECEIVE_IDLE_MS.find(
-                        (option) => String(option) === value,
-                      );
-                      if (threshold !== undefined)
-                        onReceiveIdleMsChange(threshold);
-                    }}
-                  >
-                    <SelectTrigger
-                      size="sm"
-                      id={id + "-receive-idle"}
-                      aria-describedby={id + "-receive-idle-help"}
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {RECEIVE_IDLE_MS.map((threshold) => (
-                        <SelectItem key={threshold} value={String(threshold)}>
-                          {threshold} ms
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <p
-                  id={id + "-receive-idle-help"}
-                  className="text-xs text-muted-foreground"
-                >
-                  {labels.receiveIdleHelp}
-                </p>
-              </div>
-            )}
-            {showAnsi && (
-              <label className="flex items-center justify-between gap-3 text-sm">
-                {labels.ansiConvertLf}
-                <Switch
-                  checked={ansiConvertEol}
-                  onCheckedChange={setAnsiConvertEol}
-                />
-              </label>
-            )}
-            <label className="flex items-center justify-between gap-3 text-sm">
-              {labels.wrapReceiveText}
-              <Switch
-                checked={wrapReceiveText}
-                onCheckedChange={setWrapReceiveText}
-              />
-            </label>
-            <label className="flex items-center justify-between gap-3 text-sm">
-              {labels.showTransmitEcho}
-              <Switch
-                checked={showTransmitEcho}
-                onCheckedChange={setShowTransmitEcho}
-              />
-            </label>
-            <label className="flex flex-wrap items-center justify-between gap-2 text-sm">
-              {labels.hexColumns}
-              <Select
-                value={hexFormat.columns}
-                onValueChange={(value) => {
-                  const columns = HEX_COLUMNS.find(
-                    (option) => option === value,
-                  );
-                  if (columns) updateHexFormat({ columns });
+              <PopoverTitle>
+                {displayLabels?.displayOptions ?? labels.encodingHelp}
+              </PopoverTitle>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  openingHighlights.current = true;
+                  setDisplayOpen(false);
+                  setHighlightEditorOpen(true);
                 }}
               >
-                <SelectTrigger size="sm" aria-label={labels.hexColumns}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {HEX_COLUMNS.map((columns) => (
-                    <SelectItem
-                      key={columns}
-                      value={columns}
-                      disabled={
-                        columns === "0" &&
-                        (hexFormat.offsets || hexFormat.ascii)
-                      }
-                    >
-                      {columns === "0" ? labels.automaticColumns : columns}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </label>
-            {mode !== "text" && (
-              <>
-                <label className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                  {labels.hexGroup}
-                  <Select
-                    value={hexFormat.group}
-                    onValueChange={(value) => {
-                      const group = HEX_GROUPS.find(
-                        (option) => option === value,
-                      );
-                      if (group) updateHexFormat({ group });
-                    }}
-                  >
-                    <SelectTrigger size="sm" aria-label={labels.hexGroup}>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {HEX_GROUPS.map((group) => (
-                        <SelectItem key={group} value={group}>
-                          {group}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </label>
-                <label className="flex items-center justify-between gap-3 text-sm">
-                  {labels.hexLowerCase}
-                  <Switch
-                    checked={hexFormat.lowerCase}
-                    onCheckedChange={(lowerCase) =>
-                      updateHexFormat({ lowerCase })
-                    }
-                  />
-                </label>
-                <label className="flex items-center justify-between gap-3 text-sm">
-                  {labels.hexAddresses}
-                  <Switch
-                    checked={hexFormat.offsets}
-                    onCheckedChange={(offsets) => updateHexFormat({ offsets })}
-                  />
-                </label>
-                <label className="flex items-center justify-between gap-3 text-sm">
-                  {labels.hexAscii}
-                  <Switch
-                    checked={hexFormat.ascii}
-                    onCheckedChange={(ascii) => updateHexFormat({ ascii })}
-                  />
-                </label>
-              </>
-            )}
-            {presentationLabels && (
-              <div className="workbench-time-options grid gap-2 text-sm">
-                <fieldset className="workbench-choice">
-                  <legend className="sr-only">
-                    {presentationLabels.timeMode}
-                  </legend>
-                  {(["absolute", "relative", "interval"] as const).map(
-                    (value) => (
-                      <label key={value}>
-                        <input
-                          type="radio"
-                          name={`${id}-time`}
-                          checked={timeMode === value}
-                          onChange={() => setTimeMode(value)}
-                        />
-                        {presentationLabels[`${value}Time`]}
-                      </label>
-                    ),
-                  )}
-                </fieldset>
-                {timeMode === "absolute" && (
-                  <label className="flex flex-wrap items-center justify-between gap-2">
-                    {presentationLabels.timeFormat}
+                {labels.highlightRules}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                aria-pressed={!showAnsi && split}
+                onClick={() => {
+                  setUnmappedRules(receiveRules);
+                  setShowAnsi(false);
+                  setSplit(showMapped || showAnsi || !split);
+                }}
+              >
+                {labels.split}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                aria-pressed={showAnsi}
+                onClick={() => {
+                  setUnmappedRules(receiveRules);
+                  setShowAnsi(!showAnsi);
+                  if (!showAnsi) {
+                    setSearchOpen(false);
+                    searching.current?.abort();
+                    setMatch(null);
+                  }
+                }}
+              >
+                {labels.ansiScreen}
+              </Button>
+              {receiveIdleMs !== undefined && onReceiveIdleMsChange && (
+                <div className="grid gap-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <label htmlFor={id + "-receive-idle"}>
+                      {labels.receiveIdleGap}
+                    </label>
                     <Select
-                      value={timeFormat}
+                      value={String(receiveIdleMs)}
                       onValueChange={(value) => {
-                        const format = timeFormats.find(
-                          (option) => option === value,
+                        const threshold = RECEIVE_IDLE_MS.find(
+                          (option) => String(option) === value,
                         );
-                        if (format) setTimeFormat(format);
+                        if (threshold !== undefined)
+                          onReceiveIdleMsChange(threshold);
                       }}
                     >
                       <SelectTrigger
                         size="sm"
-                        aria-label={presentationLabels.timeFormat}
+                        id={id + "-receive-idle"}
+                        aria-describedby={id + "-receive-idle-help"}
                       >
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {timeFormats.map((format) => (
-                          <SelectItem key={format} value={format}>
-                            {presentationLabels[format]}
+                        {RECEIVE_IDLE_MS.map((threshold) => (
+                          <SelectItem key={threshold} value={String(threshold)}>
+                            {threshold} ms
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <p
+                    id={id + "-receive-idle-help"}
+                    className="text-xs text-muted-foreground"
+                  >
+                    {labels.receiveIdleHelp}
+                  </p>
+                </div>
+              )}
+              {showAnsi && (
+                <label className="flex items-center justify-between gap-3 text-sm">
+                  {labels.ansiConvertLf}
+                  <Switch
+                    checked={ansiConvertEol}
+                    onCheckedChange={setAnsiConvertEol}
+                  />
+                </label>
+              )}
+              <label className="flex items-center justify-between gap-3 text-sm">
+                {labels.wrapReceiveText}
+                <Switch
+                  checked={wrapReceiveText}
+                  onCheckedChange={setWrapReceiveText}
+                />
+              </label>
+              <label className="flex items-center justify-between gap-3 text-sm">
+                {labels.showTransmitEcho}
+                <Switch
+                  checked={showTransmitEcho}
+                  onCheckedChange={setShowTransmitEcho}
+                />
+              </label>
+              <label className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                {labels.hexColumns}
+                <Select
+                  value={hexFormat.columns}
+                  onValueChange={(value) => {
+                    const columns = HEX_COLUMNS.find(
+                      (option) => option === value,
+                    );
+                    if (columns) updateHexFormat({ columns });
+                  }}
+                >
+                  <SelectTrigger size="sm" aria-label={labels.hexColumns}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {HEX_COLUMNS.map((columns) => (
+                      <SelectItem
+                        key={columns}
+                        value={columns}
+                        disabled={
+                          columns === "0" &&
+                          (hexFormat.offsets || hexFormat.ascii)
+                        }
+                      >
+                        {columns === "0" ? labels.automaticColumns : columns}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </label>
+              {mode !== "text" && (
+                <>
+                  <label className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                    {labels.hexGroup}
+                    <Select
+                      value={hexFormat.group}
+                      onValueChange={(value) => {
+                        const group = HEX_GROUPS.find(
+                          (option) => option === value,
+                        );
+                        if (group) updateHexFormat({ group });
+                      }}
+                    >
+                      <SelectTrigger size="sm" aria-label={labels.hexGroup}>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {HEX_GROUPS.map((group) => (
+                          <SelectItem key={group} value={group}>
+                            {group}
                           </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
                   </label>
-                )}
-                {customFormat && (
-                  <div className="grid gap-1">
-                    <label htmlFor={id + "-pattern"}>
-                      {presentationLabels.timePattern}
-                    </label>
-                    <Input
-                      id={id + "-pattern"}
-                      value={patternText}
-                      maxLength={32}
-                      spellCheck={false}
-                      autoComplete="off"
-                      className="font-mono"
-                      aria-invalid={!timePattern}
-                      aria-describedby={id + "-pattern-help"}
-                      onChange={(event) => setPatternText(event.target.value)}
+                  <label className="flex items-center justify-between gap-3 text-sm">
+                    {labels.hexLowerCase}
+                    <Switch
+                      checked={hexFormat.lowerCase}
+                      onCheckedChange={(lowerCase) =>
+                        updateHexFormat({ lowerCase })
+                      }
                     />
-                    <p
-                      className="text-xs text-muted-foreground"
-                      id={id + "-pattern-help"}
-                    >
-                      {presentationLabels.timePatternHelp}
-                    </p>
-                    {!timePattern && (
-                      <p role="status" className="text-xs text-destructive">
-                        {presentationLabels.invalidTimePattern}
-                      </p>
+                  </label>
+                  <label className="flex items-center justify-between gap-3 text-sm">
+                    {labels.hexAddresses}
+                    <Switch
+                      checked={hexFormat.offsets}
+                      onCheckedChange={(offsets) =>
+                        updateHexFormat({ offsets })
+                      }
+                    />
+                  </label>
+                  <label className="flex items-center justify-between gap-3 text-sm">
+                    {labels.hexAscii}
+                    <Switch
+                      checked={hexFormat.ascii}
+                      onCheckedChange={(ascii) => updateHexFormat({ ascii })}
+                    />
+                  </label>
+                </>
+              )}
+              {presentationLabels && (
+                <div className="workbench-time-options grid gap-2 text-sm">
+                  <fieldset className="workbench-choice">
+                    <legend className="sr-only">
+                      {presentationLabels.timeMode}
+                    </legend>
+                    {(["absolute", "relative", "interval"] as const).map(
+                      (value) => (
+                        <label key={value}>
+                          <input
+                            type="radio"
+                            name={`${id}-time`}
+                            checked={timeMode === value}
+                            onChange={() => setTimeMode(value)}
+                          />
+                          {presentationLabels[`${value}Time`]}
+                        </label>
+                      ),
                     )}
-                  </div>
-                )}
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span id={id + "-time-unit"}>
-                    {timeMode === "absolute"
-                      ? presentationLabels.timePrecision
-                      : presentationLabels.durationUnit}
-                  </span>
-                  <fieldset
-                    className="workbench-choice"
-                    aria-labelledby={id + "-time-unit"}
-                    aria-describedby={
-                      timeMode === "absolute" ? id + "-time-help" : undefined
-                    }
-                  >
-                    {timeUnits.map((unit) => (
-                      <label key={unit}>
-                        <input
-                          type="radio"
-                          name={id + "-unit"}
-                          checked={unit === timeUnit}
-                          onChange={() =>
-                            timeMode === "absolute"
-                              ? setWallUnit(unit)
-                              : setDurationUnit(unit)
-                          }
-                        />
-                        {unit}
-                      </label>
-                    ))}
                   </fieldset>
+                  {timeMode === "absolute" && (
+                    <label className="flex flex-wrap items-center justify-between gap-2">
+                      {presentationLabels.timeFormat}
+                      <Select
+                        value={timeFormat}
+                        onValueChange={(value) => {
+                          const format = timeFormats.find(
+                            (option) => option === value,
+                          );
+                          if (format) setTimeFormat(format);
+                        }}
+                      >
+                        <SelectTrigger
+                          size="sm"
+                          aria-label={presentationLabels.timeFormat}
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {timeFormats.map((format) => (
+                            <SelectItem key={format} value={format}>
+                              {presentationLabels[format]}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </label>
+                  )}
+                  {customFormat && (
+                    <div className="grid gap-1">
+                      <label htmlFor={id + "-pattern"}>
+                        {presentationLabels.timePattern}
+                      </label>
+                      <Input
+                        id={id + "-pattern"}
+                        value={patternText}
+                        maxLength={32}
+                        spellCheck={false}
+                        autoComplete="off"
+                        className="font-mono"
+                        aria-invalid={!timePattern}
+                        aria-describedby={id + "-pattern-help"}
+                        onChange={(event) => setPatternText(event.target.value)}
+                      />
+                      <p
+                        className="text-xs text-muted-foreground"
+                        id={id + "-pattern-help"}
+                      >
+                        {presentationLabels.timePatternHelp}
+                      </p>
+                      {!timePattern && (
+                        <p role="status" className="text-xs text-destructive">
+                          {presentationLabels.invalidTimePattern}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span id={id + "-time-unit"}>
+                      {timeMode === "absolute"
+                        ? presentationLabels.timePrecision
+                        : presentationLabels.durationUnit}
+                    </span>
+                    <fieldset
+                      className="workbench-choice"
+                      aria-labelledby={id + "-time-unit"}
+                      aria-describedby={
+                        timeMode === "absolute" ? id + "-time-help" : undefined
+                      }
+                    >
+                      {timeUnits.map((unit) => (
+                        <label key={unit}>
+                          <input
+                            type="radio"
+                            name={id + "-unit"}
+                            checked={unit === timeUnit}
+                            onChange={() =>
+                              timeMode === "absolute"
+                                ? setWallUnit(unit)
+                                : setDurationUnit(unit)
+                            }
+                          />
+                          {unit}
+                        </label>
+                      ))}
+                    </fieldset>
+                  </div>
+                  {timeMode === "absolute" && (
+                    <p
+                      id={id + "-time-help"}
+                      className="text-xs text-muted-foreground"
+                    >
+                      {presentationLabels.timePrecisionHelp}
+                    </p>
+                  )}
                 </div>
-                {timeMode === "absolute" && (
-                  <p
-                    id={id + "-time-help"}
-                    className="text-xs text-muted-foreground"
-                  >
-                    {presentationLabels.timePrecisionHelp}
-                  </p>
-                )}
-              </div>
-            )}
-            <p className="text-muted-foreground text-xs">
-              {labels.encodingHelp} · {ENCODING_NAMES[receiveCodec]}
-            </p>
-            {onHistoryLimitsChange && (
-              <ReceiveHistoryControls
-                usage={historyUsage}
-                value={historyLimits ?? DEFAULT_RECEIVE_HISTORY}
-                onChange={onHistoryLimitsChange}
-                labels={labels}
-              />
-            )}
-          </PopoverContent>
-        </Popover>
-        <StreamHighlightEditor
-          open={highlightEditorOpen}
-          onOpenChange={setHighlightEditorOpen}
-          restoreFocus={() => displayTrigger.current?.focus()}
-          rules={highlightRules}
-          onRulesChange={setHighlightRules}
-          invalid={highlights?.invalid}
-          failed={highlights?.failed}
-          limited={highlightLimited}
-          labels={labels}
-        />
-        {onClearView && (
-          <WorkbenchIconButton
-            label={displayLabels?.clearView ?? labels.terminal}
-            disabled={!items.length}
-            onClick={() => {
-              searching.current?.abort();
-              found.current = undefined;
-              resume();
-              setMatch(null);
-              onClearView();
-            }}
-          >
-            <Eraser aria-hidden="true" />
-          </WorkbenchIconButton>
-        )}
+              )}
+              <p className="text-muted-foreground text-xs">
+                {labels.encodingHelp} · {ENCODING_NAMES[receiveCodec]}
+              </p>
+              {onHistoryLimitsChange && (
+                <ReceiveHistoryControls
+                  usage={historyUsage}
+                  value={historyLimits ?? DEFAULT_RECEIVE_HISTORY}
+                  onChange={onHistoryLimitsChange}
+                  labels={labels}
+                />
+              )}
+            </PopoverContent>
+          </Popover>
+          <StreamHighlightEditor
+            open={highlightEditorOpen}
+            onOpenChange={setHighlightEditorOpen}
+            restoreFocus={() => displayTrigger.current?.focus()}
+            rules={highlightRules}
+            onRulesChange={setHighlightRules}
+            invalid={highlights?.invalid}
+            failed={highlights?.failed}
+            limited={highlightLimited}
+            labels={labels}
+          />
+          {onClearView && (
+            <WorkbenchIconButton
+              label={displayLabels?.clearView ?? labels.terminal}
+              disabled={!items.length}
+              onClick={() => {
+                searching.current?.abort();
+                found.current = undefined;
+                resume();
+                setMatch(null);
+                onClearView();
+              }}
+            >
+              <Eraser aria-hidden="true" />
+            </WorkbenchIconButton>
+          )}
+        </div>
       </div>
       {detectionFailed && (
         <WorkbenchNotice noticeKey="receive-encoding-detection" level="error">
           <span role="alert">{labels.encodingLoadFailed}</span>
         </WorkbenchNotice>
       )}
-      {visibleChartSelection ? (
-        <output
-          aria-label={labels.chartReceiveBytes}
-          className="workbench-stream-chart-preview"
-          data-surface="popover"
-        >
-          <span>
-            {labels.offset} [{String(visibleChartSelection.range.start.offset)},{" "}
-            {String(visibleChartSelection.range.end.offset)})
-          </span>
-          <code ref={chartHexFallback} className="wrap-anywhere select-all">
-            {visibleChartSelection.hex}
-          </code>
-        </output>
-      ) : chartRevealResult &&
-        chartRevealResult.request === chartReveal &&
-        chartRevealResult.unavailable ? (
+      {!visibleChartSelection &&
+      chartRevealResult &&
+      chartRevealResult.request === chartReveal &&
+      chartRevealResult.unavailable ? (
         <WorkbenchNotice noticeKey="chart-receive-unavailable" level="info">
           <span role="status">{labels.chartReceiveUnavailable}</span>
         </WorkbenchNotice>
@@ -2945,6 +2950,22 @@ export function StreamView({
       )}
       <div className="workbench-receive-frame app-reading-surface">
         <WindowReadingFrost />
+        {visibleChartSelection && (
+          <output
+            aria-label={labels.chartReceiveBytes}
+            className="workbench-stream-chart-preview"
+            data-surface="popover"
+          >
+            <span>
+              {labels.offset} [
+              {String(visibleChartSelection.range.start.offset)},{" "}
+              {String(visibleChartSelection.range.end.offset)})
+            </span>
+            <code ref={chartHexFallback} className="wrap-anywhere select-all">
+              {visibleChartSelection.hex}
+            </code>
+          </output>
+        )}
         {showAnsi && (
           <Suspense
             fallback={
