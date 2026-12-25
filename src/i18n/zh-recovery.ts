@@ -1,23 +1,22 @@
 export const zhRecovery = {
   "recovery.title": "启动故障恢复",
-  "recovery.description":
-    "在隔离空间中检查启动故障，确认后可安排恢复默认设置。",
-  "recovery.isolated": "正在单独的恢复空间中操作",
+  "recovery.description": "应用无法读取原设置，已在隔离空间中启动。",
+  "recovery.isolated": "启动问题",
   "recovery.noAction": "当前无需启动恢复。",
-  "recovery.preserved":
-    "原设置仍保留。当前操作只影响单独的恢复空间；请勿手动删除应用数据或相关文件。",
+  "recovery.preserved": "原设置仍在应用数据目录中。恢复只重置客户端设置。",
   "recovery.archive": "上次恢复的原件归档：{id}",
   "recovery.diagnostics": "复制问题报告",
   "recovery.copied": "报告已复制，分享前请检查敏感信息。",
-  "recovery.schedule": "安排恢复默认设置",
+  "recovery.settings": "恢复默认设置",
+  "recovery.schedule": "安排下次启动时恢复",
   "recovery.scheduleHint":
-    "下次启动时先归档原设置，再替换为默认设置；中断或替换失败会恢复原件。来自更新版本的设置不会被覆盖。",
-  "recovery.pending":
-    "恢复已排队。当前原件仍保持不变，重新启动后进行验证与安全替换。",
+    "下次启动时先检查并归档原设置，再应用默认设置。若中断或替换失败，应用会尝试还原原件。",
+  "recovery.preparing": "正在准备默认设置，原件仍保留…",
+  "recovery.pending": "已安排恢复。下次启动时将归档原设置并应用默认设置。",
   "recovery.restart": "重新启动并应用恢复",
-  "recovery.confirmTitle": "安排恢复默认设置？",
+  "recovery.confirmTitle": "下次启动时恢复默认设置？",
   "recovery.confirmWithSettings":
-    "下次启动时先归档原设置，再替换为默认设置。当前原件保持不变；更新版本的设置不会被覆盖。",
+    "当前设置暂不更改。下次启动时先归档原件，再恢复客户端默认设置。新版应用保存的设置不会被覆盖。",
   "recovery.confirm": "安排恢复，暂不重启",
 } as const;
 

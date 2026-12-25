@@ -184,11 +184,85 @@ describe("isolated settings recovery", () => {
       fireEvent.click(confirm);
     });
     expect(native.stageRecovery).toHaveBeenCalledOnce();
-    expect(confirm).toBeDisabled();
+    expect(confirm).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(confirm);
+    expect(native.stageRecovery).toHaveBeenCalledOnce();
     mounted.unmount();
     await act(async () => finish({ ...status, pending: true }));
     expect(toast.error).not.toHaveBeenCalled();
     expect(native.recoveryStatus).toHaveBeenCalledOnce();
+  });
+
+  it("reads back a recovery scheduled in another window without writing again", async () => {
+    render(<Recovery />);
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: enRecovery["recovery.schedule"],
+      }),
+    );
+    status = { ...status, pending: true };
+    vi.mocked(native.stageRecovery).mockRejectedValueOnce({
+      code: "STORAGE_CORRUPT",
+    });
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: enRecovery["recovery.confirm"],
+      }),
+    );
+    const restart = await screen.findByRole("button", {
+      name: enRecovery["recovery.restart"],
+    });
+    await waitFor(() => expect(restart).toHaveFocus());
+    expect(native.stageRecovery).toHaveBeenCalledOnce();
+    expect(native.recoveryStatus).toHaveBeenCalledTimes(2);
+    expect(native.relaunchApp).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("keeps the staging error and retry if the status readback also fails", async () => {
+    render(<Recovery />);
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: enRecovery["recovery.schedule"],
+      }),
+    );
+    vi.mocked(native.stageRecovery).mockRejectedValueOnce({
+      code: "STORAGE_CORRUPT",
+      message: "Originals retained",
+    });
+    vi.mocked(native.recoveryStatus).mockRejectedValueOnce({
+      code: "STORAGE_IO",
+    });
+    const dialog = within(screen.getByRole("dialog"));
+    const action = dialog.getByRole("button", {
+      name: enRecovery["recovery.confirm"],
+    });
+    fireEvent.click(action);
+    expect(await dialog.findByRole("alert")).toBeVisible();
+    expect(action).toHaveAttribute("aria-disabled", "false");
+    expect(screen.getByText("Originals retained")).toBeVisible();
+    expect(native.stageRecovery).toHaveBeenCalledOnce();
+    expect(native.relaunchApp).not.toHaveBeenCalled();
+  });
+
+  it("leaves the clipboard alone if the report arrives after navigation", async () => {
+    let finish!: (value: typeof report) => void;
+    vi.mocked(native.getDiagnosticsReport).mockReturnValueOnce(
+      new Promise((done) => {
+        finish = done;
+      }),
+    );
+    const mounted = render(<Recovery />);
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: enRecovery["recovery.diagnostics"],
+      }),
+    );
+    expect(native.getDiagnosticsReport).toHaveBeenCalledOnce();
+    mounted.unmount();
+    await act(async () => finish(report));
+    expect(copyText).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
   });
 
   it("retains retry when the initial recovery status cannot be loaded", async () => {

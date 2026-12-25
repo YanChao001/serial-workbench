@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { notifyMessage } from "@/lib/notifications";
-import { NativePage, ResourceError } from "@/components/native-page";
+import { guardControlActivation } from "@/commands/guard-action-enter";
+import {
+  NativePage,
+  ResourceError,
+  SurfaceState,
+} from "@/components/native-page";
 import { HelpTooltip } from "@/components/help-tooltip";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -21,6 +26,7 @@ import { errorMessage, nativeErrorText } from "@/lib/native-error";
 import { isRecord } from "@/lib/settings-model";
 import { copyText } from "@/lib/clipboard";
 import {
+  type RecoveryStatus,
   recoveryStatus,
   stageRecovery,
   relaunchApp,
@@ -43,21 +49,26 @@ export function RecoveryContent({
   const { t } = useI18n();
   const latest = useLatestTranslator();
   const load = useCallback(() => recoveryStatus(), []);
-  const { data: status, error: statusError, reload } = useNativeResource(load);
+  const {
+    data: status,
+    error: statusError,
+    loading,
+    reload,
+    acceptNativeValue,
+  } = useNativeResource(load);
   const [error, setError] = useState<unknown>(null);
   const [recoveryError, setRecoveryError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
-  const [scheduled, setScheduled] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const running = useRef(false);
   const restartButton = useRef<HTMLButtonElement>(null);
   const mounted = useRef(false);
   const notifiedStatusError = useRef<unknown>(null);
-  const pending = status?.pending || scheduled;
+  const pending = status?.pending;
   const reportError = useCallback(
     (reason: unknown) => {
       setError(reason);
-      if (isRecord(reason) && reason.code === "STORAGE_CORRUPT") {
+      if (confirm && isRecord(reason) && reason.code === "STORAGE_CORRUPT") {
         setRecoveryError(reason);
       }
       if (!confirm) notifyMessage("error", nativeErrorText(reason, latest));
@@ -78,7 +89,7 @@ export function RecoveryContent({
     };
   }, []);
   async function run(action: () => Promise<void>) {
-    if (running.current) return;
+    if (busy || running.current) return;
     running.current = true;
     setBusy(true);
     setError(null);
@@ -91,11 +102,33 @@ export function RecoveryContent({
       if (mounted.current) setBusy(false);
     }
   }
+  async function schedule() {
+    let result: RecoveryStatus;
+    try {
+      result = await stageRecovery();
+    } catch (reason) {
+      // 另一窗口可能已先安排恢复。只读回状态，不重放写入。
+      if (
+        !mounted.current ||
+        !isRecord(reason) ||
+        reason.code !== "STORAGE_CORRUPT"
+      )
+        throw reason;
+      const current = await recoveryStatus().catch(() => null);
+      if (!current?.pending) throw reason;
+      result = current;
+    }
+    if (!mounted.current) return;
+    acceptNativeValue(result);
+    setRecoveryError(null);
+    setConfirm(false);
+  }
   if (standalone && (!isTauri() || (status && !status.active)))
     return <RecoveryRedirect />;
 
   const content = (
     <>
+      {loading && !status && <SurfaceState>{t("common.loading")}</SurfaceState>}
       <ResourceError
         error={status ? null : statusError}
         retry={() => void reload()}
@@ -145,12 +178,13 @@ export function RecoveryContent({
               <Button
                 variant="outline"
                 className="h-auto min-h-(--control-height) max-w-full py-1 justify-self-start whitespace-normal"
-                disabled={busy}
+                aria-disabled={busy}
+                onKeyDownCapture={guardControlActivation}
                 onClick={() =>
                   void run(async () => {
-                    await copyText(
-                      JSON.stringify(await getDiagnosticsReport(), null, 2),
-                    );
+                    const report = await getDiagnosticsReport();
+                    if (!mounted.current) return;
+                    await copyText(JSON.stringify(report, null, 2));
                     if (mounted.current)
                       notifyMessage("success", latest("recovery.copied"));
                   })
@@ -166,13 +200,14 @@ export function RecoveryContent({
         <fieldset
           data-surface="panel"
           className="min-w-0 space-y-3"
-          aria-label={t("recovery.schedule")}
+          onKeyDownCapture={guardControlActivation}
+          aria-label={t("recovery.settings")}
         >
           <legend className="max-w-full text-sm font-medium">
             <h3 className="inline-flex min-w-0 items-center gap-2 text-sm font-medium">
-              {t("recovery.schedule")}
+              {t("recovery.settings")}
               <HelpTooltip
-                label={`${t("recovery.schedule")} · ${t("title.help")}`}
+                label={`${t("recovery.settings")} · ${t("title.help")}`}
               >
                 {t("recovery.scheduleHint")}
               </HelpTooltip>
@@ -190,7 +225,7 @@ export function RecoveryContent({
               <Button
                 ref={restartButton}
                 className="h-auto min-h-(--control-height) max-w-full py-1 whitespace-normal"
-                disabled={busy}
+                aria-disabled={busy}
                 onClick={() => void run(() => relaunchApp())}
               >
                 {t("recovery.restart")}
@@ -225,11 +260,9 @@ export function RecoveryContent({
         <DialogContent
           className="sm:max-w-md"
           closeLabel={t("common.close")}
-          onCloseAutoFocus={(event) => {
-            if (!scheduled || !restartButton.current) return;
-            event.preventDefault();
-            restartButton.current.focus();
-          }}
+          onKeyDownCapture={guardControlActivation}
+          showCloseButton={!busy}
+          returnFocusRef={restartButton}
         >
           <DialogHeader>
             <DialogTitle className="pr-8 leading-snug">
@@ -239,6 +272,11 @@ export function RecoveryContent({
               {t("recovery.confirmWithSettings")}
             </DialogDescription>
           </DialogHeader>
+          {busy && (
+            <p role="status" className="text-sm text-muted-foreground">
+              {t("recovery.preparing")}
+            </p>
+          )}
           {error ? (
             <p role="alert" className="wrap-anywhere text-destructive">
               {nativeErrorText(error, t)}
@@ -249,17 +287,8 @@ export function RecoveryContent({
             <Button
               variant="destructive"
               className="h-auto min-h-(--control-height) max-w-full py-1 whitespace-normal"
-              disabled={busy}
-              onClick={() =>
-                void run(async () => {
-                  await stageRecovery();
-                  if (mounted.current) {
-                    setScheduled(true);
-                    setRecoveryError(null);
-                    setConfirm(false);
-                  }
-                })
-              }
+              aria-disabled={busy}
+              onClick={() => void run(schedule)}
             >
               {t("recovery.confirm")}
             </Button>
