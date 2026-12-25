@@ -77,6 +77,27 @@ describe("LanguageSwitch", () => {
     expect(document.documentElement.lang).toBe("en");
   });
 
+  it.each([0, 1])("语言入口 %i 忽略长按和输入法确认", (index) => {
+    renderSwitches();
+    const trigger = screen.getAllByRole("combobox", { name: "语言" })[index]!;
+    fireEvent.keyDown(trigger, { key: "Enter", repeat: true });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    const option = screen.getByRole("option", { name: "English" });
+    option.focus();
+    for (const press of [
+      { isComposing: true },
+      { keyCode: 229 },
+      { repeat: true },
+    ]) {
+      fireEvent.keyDown(option, { key: "Enter", ...press });
+      expect(option).toHaveFocus();
+      expect(document.documentElement.lang).toBe("zh-CN");
+    }
+    fireEvent.keyDown(option, { key: "Enter" });
+    expect(document.documentElement.lang).toBe("en");
+  });
+
   it("语言列表可只通过键盘选择，选项标记自己的语言", () => {
     renderSwitches();
     fireEvent.keyDown(screen.getAllByRole("combobox", { name: "语言" })[0]!, {

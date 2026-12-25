@@ -50,12 +50,8 @@ import {
 } from "@/components/ui/tooltip";
 import { useLatestTranslator } from "@/hooks/use-latest-translator";
 import { useI18n } from "@/providers/i18n";
-import {
-  useSettings,
-  type Font,
-  type FontSize,
-  type Radius,
-} from "@/providers/settings";
+import { useSettings } from "@/providers/settings";
+import type { MessageKey } from "@/i18n/zh-CN";
 import {
   getAppInfo,
   getWindowGeometry,
@@ -69,17 +65,61 @@ import {
 import { nativeErrorText } from "@/lib/native-error";
 import { SETTINGS_ICONS } from "@/lib/settings-icons";
 import { THEME_CHOICES } from "@/lib/theme-choices";
-import { SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH } from "@/lib/settings-model";
+import {
+  FONTS,
+  FONT_SIZES,
+  MOTIONS,
+  RADII,
+  SIDEBAR_MIN_WIDTH,
+  SIDEBAR_MAX_WIDTH,
+} from "@/lib/settings-model";
 import { cn } from "@/lib/utils";
 import { DiagnosticsContent } from "./diagnostics";
 import { focusSetting } from "@/commands/settings-search";
 
-const FONT_OPTIONS = [
-  { value: "geist", labelKey: "settings.fontGeist" },
-  { value: "system", labelKey: "settings.fontSystem" },
-  { value: "serif", labelKey: "settings.fontSerif" },
-  { value: "mono", labelKey: "settings.fontMono" },
-] as const;
+const FONT_LABELS = {
+  geist: "settings.fontGeist",
+  system: "settings.fontSystem",
+  serif: "settings.fontSerif",
+  mono: "settings.fontMono",
+} as const;
+
+function AppearanceOptions<T extends string>({
+  id,
+  value,
+  options,
+  labels,
+  onChange,
+}: {
+  id: "radius" | "fontSize" | "motion";
+  value: T;
+  options: readonly T[];
+  labels: Record<T, MessageKey>;
+  onChange: (value: T) => void;
+}) {
+  const { t } = useI18n();
+  const label = t(`settings.${id}`);
+  return (
+    <SettingRow id={`settings-${id}`} icon={SETTINGS_ICONS[id]} label={label}>
+      <ToggleGroup
+        type="single"
+        aria-label={label}
+        value={value}
+        onKeyDownCapture={guardControlActivation}
+        onValueChange={(raw) => {
+          const next = options.find((item) => item === raw);
+          if (next && next !== value) onChange(next);
+        }}
+      >
+        {options.map((item) => (
+          <ToggleGroupItem key={item} value={item}>
+            {t(labels[item])}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+    </SettingRow>
+  );
+}
 
 export default function Settings() {
   const { t } = useI18n();
@@ -410,30 +450,17 @@ export default function Settings() {
           <NodeThemePicker />
           <ColorSchemeControls />
 
-          <SettingRow
-            id="settings-radius"
-            icon={SETTINGS_ICONS.radius}
-            label={t("settings.radius")}
-          >
-            <ToggleGroup
-              type="single"
-              aria-label={t("settings.radius")}
-              value={settings.radius}
-              onValueChange={(value) => {
-                if (value) update({ radius: value as Radius });
-              }}
-            >
-              <ToggleGroupItem value="sharp">
-                {t("settings.radiusSharp")}
-              </ToggleGroupItem>
-              <ToggleGroupItem value="soft">
-                {t("settings.radiusSoft")}
-              </ToggleGroupItem>
-              <ToggleGroupItem value="round">
-                {t("settings.radiusRound")}
-              </ToggleGroupItem>
-            </ToggleGroup>
-          </SettingRow>
+          <AppearanceOptions
+            id="radius"
+            value={settings.radius}
+            options={RADII}
+            labels={{
+              sharp: "settings.radiusSharp",
+              soft: "settings.radiusSoft",
+              round: "settings.radiusRound",
+            }}
+            onChange={(radius) => update({ radius })}
+          />
 
           <SettingRow
             id="settings-font"
@@ -442,71 +469,51 @@ export default function Settings() {
           >
             <Select
               value={settings.font}
-              onValueChange={(value) => update({ font: value as Font })}
+              onValueChange={(value) => {
+                const font = FONTS.find((item) => item === value);
+                if (font && font !== settings.font) update({ font });
+              }}
             >
               <SelectTrigger
                 className="w-40"
                 size="sm"
                 aria-label={t("settings.font")}
+                onKeyDownCapture={guardControlActivation}
               >
                 <SelectValue />
               </SelectTrigger>
-              <SelectContent>
-                {FONT_OPTIONS.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {t(option.labelKey)}
+              <SelectContent onKeyDownCapture={guardControlActivation}>
+                {FONTS.map((font) => (
+                  <SelectItem key={font} value={font}>
+                    {t(FONT_LABELS[font])}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           </SettingRow>
 
-          <SettingRow
-            id="settings-fontSize"
-            icon={SETTINGS_ICONS.fontSize}
-            label={t("settings.fontSize")}
-          >
-            <ToggleGroup
-              type="single"
-              aria-label={t("settings.fontSize")}
-              value={settings.fontSize}
-              onValueChange={(value) => {
-                if (value) update({ fontSize: value as FontSize });
-              }}
-            >
-              <ToggleGroupItem value="sm">
-                {t("settings.fontSizeSm")}
-              </ToggleGroupItem>
-              <ToggleGroupItem value="md">
-                {t("settings.fontSizeMd")}
-              </ToggleGroupItem>
-              <ToggleGroupItem value="lg">
-                {t("settings.fontSizeLg")}
-              </ToggleGroupItem>
-            </ToggleGroup>
-          </SettingRow>
+          <AppearanceOptions
+            id="fontSize"
+            value={settings.fontSize}
+            options={FONT_SIZES}
+            labels={{
+              sm: "settings.fontSizeSm",
+              md: "settings.fontSizeMd",
+              lg: "settings.fontSizeLg",
+            }}
+            onChange={(fontSize) => update({ fontSize })}
+          />
 
-          <SettingRow
-            id="settings-motion"
-            icon={SETTINGS_ICONS.motion}
-            label={t("settings.motion")}
-          >
-            <ToggleGroup
-              type="single"
-              aria-label={t("settings.motion")}
-              value={settings.motion}
-              onValueChange={(value) => {
-                if (value) update({ motion: value as "full" | "reduced" });
-              }}
-            >
-              <ToggleGroupItem value="full">
-                {t("settings.motionFull")}
-              </ToggleGroupItem>
-              <ToggleGroupItem value="reduced">
-                {t("settings.motionReduced")}
-              </ToggleGroupItem>
-            </ToggleGroup>
-          </SettingRow>
+          <AppearanceOptions
+            id="motion"
+            value={settings.motion}
+            options={MOTIONS}
+            labels={{
+              full: "settings.motionFull",
+              reduced: "settings.motionReduced",
+            }}
+            onChange={(motion) => update({ motion })}
+          />
         </div>
       </fieldset>
 
