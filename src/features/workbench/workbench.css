@@ -3043,6 +3043,12 @@
   gap: 0.5rem;
   min-width: 0;
 }
+.workbench-timeline-unmatched [data-slot="slider-range"] {
+  background: transparent;
+}
+.workbench-timeline-unmatched:not(:focus-within) [data-slot="slider-thumb"] {
+  opacity: 0;
+}
 .workbench-live-compare-actions {
   display: flex;
   flex-wrap: wrap;

@@ -77,31 +77,30 @@ function LocalSelection({
   ];
   return (
     <>
-      {choices.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {choices.map(({ value, label }) => {
-            const checked = selected.includes(value);
-            return (
-              <Button
-                size="sm"
-                variant={checked ? "secondary" : "outline"}
-                className="min-w-0 max-w-full"
-                aria-pressed={checked}
-                key={value}
-                onClick={() =>
-                  setSelection(
-                    checked
-                      ? selected.filter((key) => key !== value)
-                      : [...selected, value],
-                  )
-                }
-              >
-                <span className="truncate">{label}</span>
-              </Button>
-            );
-          })}
-        </div>
-      )}
+      <DeviceTimeline lanes={combined}>
+        {choices.map(({ value, label }) => {
+          const checked = selected.includes(value);
+          return (
+            <Button
+              size="sm"
+              variant={checked ? "secondary" : "outline"}
+              className="min-w-0 max-w-full"
+              aria-pressed={checked}
+              key={value}
+              title={label}
+              onClick={() =>
+                setSelection(
+                  checked
+                    ? selected.filter((key) => key !== value)
+                    : [...selected, value],
+                )
+              }
+            >
+              <span className="truncate">{label}</span>
+            </Button>
+          );
+        })}
+      </DeviceTimeline>
       {active.map(({ session, choice }) => (
         <LocalWatch
           key={choice.value}
@@ -110,12 +109,6 @@ function LocalSelection({
           watch={watchSession}
         />
       ))}
-      <DeviceTimeline
-        key={JSON.stringify(
-          combined.map((lane) => [lane.identity, Boolean(lane.metrics)]),
-        )}
-        lanes={combined}
-      />
     </>
   );
 }

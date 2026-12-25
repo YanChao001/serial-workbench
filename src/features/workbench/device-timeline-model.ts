@@ -88,6 +88,15 @@ export function timelineTracks(
   }));
 }
 
+// 只用能精确表示当前差值的单位，保留大整数和纳秒余数。
+export function formatTimelineDuration(ns: bigint) {
+  if (ns === 0n) return "0 ns";
+  if (ns % 1_000_000_000n === 0n) return String(ns / 1_000_000_000n) + " s";
+  if (ns % 1_000_000n === 0n) return String(ns / 1_000_000n) + " ms";
+  if (ns % 1_000n === 0n) return String(ns / 1_000n) + " µs";
+  return String(ns) + " ns";
+}
+
 const columns = 256;
 export function column(time: bigint, axis: Axis) {
   const span = axis.end - axis.start;

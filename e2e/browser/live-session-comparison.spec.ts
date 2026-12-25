@@ -77,7 +77,7 @@ async function appendRecords(page: Page, start: number, count: number) {
   ).toEqual([1, 1]);
 }
 
-async function openComparison(page: Page, zh = false) {
+async function openComparison(page: Page, zh = false, initialCount = 76) {
   await page.setViewportSize({ width: 1240, height: 760 });
   await seedWorkbenchFixture(page, {
     language: zh ? "zh" : "en",
@@ -116,7 +116,7 @@ async function openComparison(page: Page, zh = false) {
     )
     .toBe(2);
 
-  await appendRecords(page, 0, 76);
+  await appendRecords(page, 0, initialCount);
 
   const menu = page.getByRole("button", {
     name: zh ? zhCN["workbench.tools.more"] : "Workspace menu",
@@ -454,6 +454,126 @@ test("live comparison links two authorized scroll positions and keeps the other 
   await dialog.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(menu).toBeFocused();
+});
+
+test("device timeline pins the only RX before arrival of more data", async ({
+  page,
+}, info) => {
+  const { dialog } = await openComparison(page, true, 1);
+  await page.setViewportSize({ width: 440, height: 660 });
+  await dialog.getByRole("button", { name: "设备时间轴", exact: true }).click();
+  const timeline = dialog.getByRole("region", { name: "设备时间轴" });
+  const peer = timeline.getByRole("group", {
+    name: "Peer serial",
+    exact: true,
+  });
+  const local = timeline.getByRole("group", {
+    name: "Virtual serial",
+    exact: true,
+  });
+  const cursor = peer.getByRole("slider");
+  const follow = timeline.getByRole("button", { name: "跟随最新" });
+  await expect(cursor).toHaveAttribute("aria-valuetext", "事件 1");
+  await expect(cursor).toBeDisabled();
+  await page.screenshot({ path: info.outputPath("single-zh.png") });
+  const pin = peer.getByRole("button", { name: "固定此条", exact: true });
+  await pin.press("Enter");
+  await expect(peer.getByRole("button", { name: "已固定" })).toBeFocused();
+  await appendRecords(page, 1, 4);
+  await expect(cursor).toHaveAttribute("aria-valuemax", "4");
+  await expect(cursor).toHaveAttribute("aria-valuenow", "0");
+  await expect(follow).toHaveAttribute("aria-pressed", "false");
+  await page.screenshot({ path: info.outputPath("pinned-zh.png") });
+  await expect(local.getByText("无匹配的接收记录")).toBeVisible();
+  await expect(local.getByRole("slider")).toHaveAttribute(
+    "aria-valuetext",
+    "无匹配的接收记录",
+  );
+  await expect(local.getByRole("slider")).toHaveCSS("opacity", "0");
+  await expect(peer).toContainText("+41 ms");
+  expect(
+    await timeline.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await auditAccessibility(page, info, "timeline-zh");
+  await local.getByRole("button", { name: "固定最新" }).click();
+  await expect(local.getByRole("button", { name: "已固定" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(local.getByRole("slider")).toHaveAttribute(
+    "aria-valuetext",
+    "事件 5",
+  );
+  await follow.click();
+  await expect(cursor).toHaveAttribute("aria-valuenow", "4");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("device timeline keeps a surviving pin and returns to the same comparison positions", async ({
+  page,
+}, info) => {
+  const { dialog } = await openComparison(page);
+  const log = (side: string) =>
+    dialog.getByRole("region", {
+      name: "Session " + side + " receive records",
+    });
+  await dialog.getByRole("button", { name: "Link scrolling" }).click();
+  await scrollTo(log("A"), 14);
+  await scrollTo(log("B"), 25);
+  const toggle = dialog.getByRole("button", {
+    name: "Device timeline",
+    exact: true,
+  });
+  await toggle.click();
+  const timeline = dialog.getByRole("region", { name: "Device timeline" });
+  const back = dialog.getByRole("button", {
+    name: "Back to comparison",
+    exact: true,
+  });
+  await appendRecords(page, 76, 3);
+  await back.click();
+  await expect(back).toHaveCount(0);
+  await expect(toggle).toBeFocused();
+  await expect
+    .poll(() => log("A").evaluate((el) => el.scrollTop))
+    .toBe(13 * 56);
+  await expect
+    .poll(() => log("B").evaluate((el) => el.scrollTop))
+    .toBe(24 * 56);
+  await toggle.click();
+  const peer = timeline.getByRole("group", {
+    name: "Peer serial",
+    exact: true,
+  });
+  const local = timeline.getByRole("group", {
+    name: "Virtual serial",
+    exact: true,
+  });
+  const cursor = peer.getByRole("slider");
+  await cursor.press("Home");
+  await cursor.press("ArrowRight");
+  await expect(cursor).toHaveAttribute("aria-valuenow", "1");
+  await page.evaluate(() => {
+    window.workbenchFixture.deniedRawSessions.push("session");
+    window.workbenchFixture.endRaw(
+      { code: "PERMISSION_DENIED", message: "Revoked", retryable: false },
+      "session",
+    );
+  });
+  await expect(
+    local.getByText(
+      "Receive records for this session are currently unavailable.",
+    ),
+  ).toBeVisible();
+  await expect(local.getByRole("slider")).toHaveCount(0);
+  await expect(cursor).toHaveAttribute("aria-valuenow", "1");
+  await expect(cursor).toBeFocused();
+  await dialog.screenshot({ path: info.outputPath("survivor-en.png") });
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
 });
 
 test("device timeline links RX cursors, holds a selection during incoming data and resumes live updates", async ({
