@@ -151,8 +151,11 @@ const geometry: desktop.WindowGeometry = {
   defaultHeight: 740,
 };
 
-function confirmReset() {
-  fireEvent.click(screen.getByRole("button", { name: "重置偏好" }));
+async function confirmReset() {
+  // 窗口尺寸与偏好分别加载，尺寸就绪时重置入口可能仍处于禁用状态。
+  const reset = screen.getByRole("button", { name: "重置偏好" });
+  await waitFor(() => expect(reset).toBeEnabled());
+  fireEvent.click(reset);
   return within(screen.getByRole("dialog"));
 }
 
@@ -657,11 +660,11 @@ describe("设置页", () => {
     const view = () => <SettingsView />;
     const { unmount } = render(view());
     fireEvent.click(screen.getByRole("radio", { name: "纯色" }));
-    expect(screen.getByRole("slider", { name: "背景透明度" })).toHaveAttribute(
+    expect(screen.getByRole("slider", { name: "壁纸可见度" })).toHaveAttribute(
       "data-disabled",
     );
     fireEvent.click(screen.getByRole("radio", { name: "云朵晴空" }));
-    const slider = screen.getByRole("slider", { name: "背景透明度" });
+    const slider = screen.getByRole("slider", { name: "壁纸可见度" });
     expect(slider).toHaveAttribute("aria-valuenow", "50");
     fireEvent.keyDown(slider, { key: "ArrowRight" });
     expect(slider).toHaveAttribute("aria-valuenow", "60");
@@ -677,19 +680,19 @@ describe("设置页", () => {
     unmount();
     render(view());
     expect(screen.getByRole("radio", { name: "云朵晴空" })).toBeChecked();
-    expect(screen.getByRole("slider", { name: "背景透明度" })).toHaveAttribute(
+    expect(screen.getByRole("slider", { name: "壁纸可见度" })).toHaveAttribute(
       "aria-valuenow",
       "0",
     );
-    fireEvent.keyDown(screen.getByRole("slider", { name: "背景透明度" }), {
+    fireEvent.keyDown(screen.getByRole("slider", { name: "壁纸可见度" }), {
       key: "End",
     });
-    expect(screen.getByRole("slider", { name: "背景透明度" })).toHaveAttribute(
+    expect(screen.getByRole("slider", { name: "壁纸可见度" })).toHaveAttribute(
       "aria-valuenow",
       "100",
     );
     fireEvent.click(screen.getByRole("radio", { name: "纯色" }));
-    expect(screen.getByRole("slider", { name: "背景透明度" })).toHaveAttribute(
+    expect(screen.getByRole("slider", { name: "壁纸可见度" })).toHaveAttribute(
       "data-disabled",
     );
     expect(document.documentElement).toHaveAttribute(
@@ -1035,7 +1038,7 @@ describe("设置页", () => {
       if (operation === "preset") fireEvent.click(large());
       else
         fireEvent.click(
-          confirmReset().getByRole("button", { name: "重置偏好" }),
+          (await confirmReset()).getByRole("button", { name: "重置偏好" }),
         );
       vi.mocked(desktop.getWindowGeometry).mockResolvedValue({
         ...geometry,
@@ -1398,7 +1401,7 @@ describe("设置页", () => {
     await waitFor(() =>
       expect(screen.getByRole("radio", { name: "居中" })).toBeChecked(),
     );
-    const dialog = confirmReset();
+    const dialog = await confirmReset();
     expect(dialog.queryByRole("checkbox")).not.toBeInTheDocument();
     fireEvent.click(dialog.getByRole("button", { name: "重置偏好" }));
     await waitFor(() => expect(desktop.saveClientState).toHaveBeenCalledOnce());
@@ -1430,7 +1433,7 @@ describe("设置页", () => {
     });
     render(<SettingsView />);
     await screen.findByText("当前尺寸 1280 × 800");
-    const dialog = confirmReset();
+    const dialog = await confirmReset();
     fireEvent.click(dialog.getByRole("button", { name: "重置偏好" }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledOnce());
     expect(dialog.queryByRole("alert")).not.toBeInTheDocument();
@@ -1454,7 +1457,7 @@ describe("设置页", () => {
     });
     render(<SettingsView />);
     await screen.findByText("当前尺寸 1280 × 800");
-    const dialog = confirmReset();
+    const dialog = await confirmReset();
     fireEvent.click(dialog.getByRole("button", { name: "重置偏好" }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledOnce());
     expect(dialog.queryByRole("alert")).not.toBeInTheDocument();

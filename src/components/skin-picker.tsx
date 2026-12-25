@@ -27,6 +27,9 @@ import { useSettings } from "@/providers/settings";
 export function SkinPicker() {
   const { t } = useI18n();
   const { settings, update } = useSettings();
+  const plain =
+    settings.background.kind === "preset" &&
+    settings.background.value === "plain";
 
   return (
     <fieldset data-surface="panel" className="min-w-0 space-y-3">
@@ -183,34 +186,33 @@ export function SkinPicker() {
                 className="flex items-center justify-between gap-2 text-xs text-muted-foreground"
                 aria-hidden="true"
               >
-                <span>{t("settings.intensityCovered")}</span>
+                <span>{t("settings.intensityHidden")}</span>
                 <output
                   data-surface="transparent"
                   className="inline overflow-visible p-0 text-foreground tabular-nums"
                 >
                   {settings.backgroundIntensity}%
                 </output>
-                <span>{t("settings.intensityTransparent")}</span>
+                <span>{t("settings.intensityVisible")}</span>
               </div>
               <Slider
                 min={0}
                 max={100}
                 step={10}
                 value={[settings.backgroundIntensity]}
-                disabled={
-                  settings.background.kind === "preset" &&
-                  settings.background.value === "plain"
-                }
+                disabled={plain}
+                aria-describedby={plain ? "skin-intensity-plain" : undefined}
                 aria-labelledby="skin-intensity-heading"
                 aria-valuetext={t("settings.intensityValue", {
                   value: settings.backgroundIntensity,
                   level: settings.backgroundIntensity / 10 + 1,
                 })}
                 onValueChange={([value]) => {
-                  if (value !== undefined)
-                    update({
-                      backgroundIntensity: normalizeBackgroundIntensity(value),
-                    });
+                  if (plain || value === undefined) return;
+                  const backgroundIntensity =
+                    normalizeBackgroundIntensity(value);
+                  if (backgroundIntensity !== settings.backgroundIntensity)
+                    update({ backgroundIntensity });
                 }}
                 className="min-h-5"
               />
@@ -226,6 +228,14 @@ export function SkinPicker() {
                   />
                 ))}
               </div>
+              {plain && (
+                <p
+                  id="skin-intensity-plain"
+                  className="text-xs text-muted-foreground"
+                >
+                  {t("settings.intensityPlain")}
+                </p>
+              )}
             </div>
           </SettingRow>
         </div>

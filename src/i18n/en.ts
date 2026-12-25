@@ -650,11 +650,13 @@ export const en = {
   "settings.bgCloudscape": "Paper flights",
   "settings.bgCloudscapeDescription":
     "Paper planes, envelopes and dotted flight paths",
-  "settings.backgroundIntensity": "Background transparency",
+  "settings.backgroundIntensity": "Wallpaper visibility",
   "settings.backgroundIntensityDescription":
     "Higher values reveal more of your wallpaper.",
-  "settings.intensityCovered": "Opaque",
-  "settings.intensityTransparent": "Transparent",
+  "settings.intensityHidden": "Hidden",
+  "settings.intensityPlain":
+    "Choose a background other than Plain to adjust visibility.",
+  "settings.intensityVisible": "Fully visible",
   "settings.intensityValue": "{value}% · Stop {level} of 11",
   "settings.skinGallery": "Window skins",
   "settings.skinGalleryDescription":

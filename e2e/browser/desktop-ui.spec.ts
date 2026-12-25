@@ -969,7 +969,7 @@ for (const theme of ["light", "dark"]) {
         .toBe(wallpaper === "black" ? 0 : 255);
       for (const intensity of [0, 50, 100]) {
         const slider = page.getByRole("slider", {
-          name: "Background transparency",
+          name: "Wallpaper visibility",
           exact: true,
         });
         await slider.press("Home");
@@ -1076,7 +1076,7 @@ for (const theme of ["light", "dark"]) {
     }
 
     const slider = page.getByRole("slider", {
-      name: "Background transparency",
+      name: "Wallpaper visibility",
       exact: true,
     });
     await slider.press("Home");
@@ -1271,7 +1271,7 @@ for (const theme of ["light", "dark"]) {
       exact: true,
     });
     const slider = page.getByRole("slider", {
-      name: "Background transparency",
+      name: "Wallpaper visibility",
       exact: true,
     });
     const font = page.getByRole("combobox", { name: "Font", exact: true });
@@ -2163,7 +2163,7 @@ test("settings transparency uses regular label typography and recovery remains a
     await intensity.evaluate((node) => getComputedStyle(node).fontSize),
   ).toBe(await font.evaluate((node) => getComputedStyle(node).fontSize));
   const slider = page.getByRole("slider", {
-    name: "Background transparency",
+    name: "Wallpaper visibility",
     exact: true,
   });
   await expect(slider).toHaveAttribute(
@@ -3257,7 +3257,7 @@ for (const theme of ["light", "dark"]) {
     await seedMediaFixture(page, { theme: theme as "light" | "dark" });
     await page.goto("./#/settings");
     const slider = page.getByRole("slider", {
-      name: "Background transparency",
+      name: "Wallpaper visibility",
       exact: true,
     });
     await expect(slider).toHaveAttribute("aria-valuenow", "50");

@@ -89,6 +89,19 @@ describe("settings search metadata", () => {
     ])
       expect(searchSettings(query, createTranslator(en))[0]?.id).toBe("skin");
   });
+  it("keeps both previous and current visibility labels searchable in either language", () => {
+    for (const dictionary of [zhCN, en]) {
+      for (const query of [
+        "background transparency",
+        "背景透明度",
+        "wallpaper visibility",
+        "壁纸可见度",
+      ])
+        expect(
+          searchSettings(query, createTranslator(dictionary))[0]?.anchor,
+        ).toBe("settings-backgroundIntensity");
+    }
+  });
   it("配色文件操作直达方案区，保留主题色的独立入口", () => {
     for (const dictionary of [zhCN, en]) {
       const translate = createTranslator(dictionary);
