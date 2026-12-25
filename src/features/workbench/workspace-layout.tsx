@@ -5062,6 +5062,7 @@ export function WorkspaceLayout({
                   />
                   <div className="flex min-h-0 flex-1">
                     <StreamView
+                      historyOnly
                       items={previousItems}
                       trimmed={previousTrimmed}
                       encoding={receiveEncoding}

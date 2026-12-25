@@ -123,6 +123,9 @@ test("shows one gap and continues when retention advances during subscription", 
     .getByRole("log");
   const gap = log.getByText("Reader queue overflow [1, 11)", { exact: true });
   await expect(gap).toBeVisible();
+  await expect(
+    page.getByText(en["workbench.gapHelp"], { exact: true }),
+  ).toBeVisible();
   await page.evaluate(
     (items) => window.workbenchFixture.emitRaw(items),
     packets(1, 1, 12, 120),

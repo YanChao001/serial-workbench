@@ -627,6 +627,21 @@ test("learns variable-length samples on one archive page and reveals their recor
   await replay.getByRole("radio", { name: "HEX", exact: true }).click();
   const raw = replay.getByRole("log").locator("[data-hex-source]");
   await expect(raw).toHaveCount(6);
+  const historicGap = replay.getByRole("log").locator('[data-direction="gap"]');
+  await expect(historicGap).toContainText(
+    `Capture queue overflow · Missing source events [5, 6) · Byte range RX [${position}, ${position + 2n})`,
+  );
+  await expect(
+    page.getByText(en["workbench.gapHelp"], { exact: true }),
+  ).toHaveCount(0);
+  await expect(historicGap.locator(".workbench-stream-meta")).toContainText(
+    "Replay · Time unavailable",
+  );
+  await historicGap.scrollIntoViewIfNeeded();
+  expect(
+    await historicGap.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await replay.screenshot({ path: info.outputPath("gap-history.png") });
   await raw.evaluateAll(([first, second]) => {
     const start = first?.firstChild;
     const end = second?.firstChild;
@@ -723,13 +738,18 @@ test("learns variable-length samples on one archive page and reveals their recor
   await expect(evidence).toContainText("Value plus 2 equals frame length");
   await expect(evidence).not.toContainText("big endian");
   await evidence.scrollIntoViewIfNeeded();
+  await evidence
+    .getByRole("button", { name: en["workbench.learning.reveal"] })
+    .nth(1)
+    .click({ trial: true });
+  await expect(
+    page.getByText(en["workbench.gapHelp"], { exact: true }),
+  ).toHaveCount(0);
   await dialog.screenshot({
     path: info.outputPath("learning-replay.png"),
   });
   await info.attach("replay-learning-evidence", {
-    body: await evidence.screenshot({
-      style: "[data-sonner-toaster] { visibility: hidden; }",
-    }),
+    body: await evidence.screenshot(),
     contentType: "image/png",
   });
   await evidence
@@ -744,6 +764,7 @@ test("learns variable-length samples on one archive page and reveals their recor
     .getByRole("button", { name: en["workbench.nextReplayPage"] })
     .click();
   await expect(replay.getByRole("log")).toContainText("F1 40 05");
+  await expect(historicGap).toHaveCount(0);
   await replay
     .getByRole("button", { name: en["workbench.fieldChart.replayTitle"] })
     .click();

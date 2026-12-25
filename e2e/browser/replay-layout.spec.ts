@@ -286,6 +286,17 @@ test("replay chart traces a compacted and filtered field to both original captur
   await replay.getByRole("radio", { name: "HEX", exact: true }).click();
   const raw = replay.getByRole("log").locator("[data-hex-source]");
   await expect(raw).toHaveCount(4);
+  const gaps = replay.getByRole("log").locator('[data-direction="gap"]');
+  await expect(gaps).toHaveCount(2);
+  await expect(gaps.first()).toContainText(
+    "Missing source events [53, 54) · Byte range RX [190, 192)",
+  );
+  await expect(gaps.last()).toContainText(
+    "Queue cleared · Byte range RX Unknown",
+  );
+  await expect(
+    page.getByText(en["workbench.gapHelp"], { exact: true }),
+  ).toHaveCount(0);
   await raw.evaluateAll(([first, second]) => {
     const start = first?.firstChild;
     const end = second?.firstChild;
@@ -340,10 +351,9 @@ test("replay chart traces a compacted and filtered field to both original captur
   await expect(bus.getByText("Source gap", { exact: true })).toBeVisible();
   await expect(bus.getByText("Reader gap", { exact: true })).toBeVisible();
   await expect(bus.getByText("Unexplained sequence jump")).toHaveCount(0);
-  await page.mouse.move(0, 0);
   await expect(
-    page.getByText(en["workbench.gapHelp"], { exact: true }).first(),
-  ).toBeHidden({ timeout: 12000 });
+    page.getByText(en["workbench.gapHelp"], { exact: true }),
+  ).toHaveCount(0);
   await expect(bus.getByText("94 B observed", { exact: true })).toBeVisible();
   const trend = bus.getByRole("group", { name: "Bus load trend" });
   await expect(trend.getByRole("button")).toHaveAccessibleName(
