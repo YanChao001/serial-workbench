@@ -166,6 +166,9 @@ export type WorkspaceEditorLabels = {
   exportWorkspaceFile?: string;
   exportConfiguration?: string;
   apply: string;
+  pendingImport: string;
+  pendingImportWithEdits: string;
+  importReplacesDraft: string;
   cancelImport: string;
   changes: string;
   noView: string;
@@ -357,8 +360,15 @@ function WorkspaceEditorDraft({
   const [importSource, setImportSource] = useState<"file" | "paste">("file");
   const importBody = useRef<HTMLDivElement>(null);
   const importTitle = useRef<HTMLHeadingElement>(null);
-  const [importJson, setImportJson] = useState("");
-  const [importFileName, setImportFileName] = useState<string>();
+  const importText = useRef<HTMLTextAreaElement>(null);
+  const [pastedJson, setPastedJson] = useState("");
+  const [importFile, setImportFile] = useState<{
+    name: string;
+    json?: string;
+  }>();
+  const importJson =
+    importSource === "paste" ? pastedJson : (importFile?.json ?? "");
+  const hasImport = importOpen && Boolean(pastedJson || importFile);
   const importFileControl = useRef<HTMLInputElement | null>(null);
   const importBrowseButton = useRef<HTMLButtonElement>(null);
   const localFileActionsButton = useRef<HTMLButtonElement>(null);
@@ -388,8 +398,12 @@ function WorkspaceEditorDraft({
       : importCandidate;
   const canApplyImport = packagePreview ? onApplyConfiguration : onSave;
   useEffect(() => {
-    if (importOpen && importBody.current) importBody.current.scrollTop = 0;
-    if (importCandidate) importTitle.current?.focus({ preventScroll: true });
+    if (!importOpen) return;
+    if (importBody.current) importBody.current.scrollTop = 0;
+    const target = importCandidate
+      ? importTitle.current
+      : (importText.current ?? importBrowseButton.current);
+    target?.focus({ preventScroll: true });
   }, [importOpen, importCandidate]);
   const importGeneration = useRef(0);
   const importPending = useRef(false);
@@ -415,7 +429,7 @@ function WorkspaceEditorDraft({
       hasNewerBase() &&
       !pending.current &&
       !importPending.current &&
-      !(importOpen && importJson) &&
+      !hasImport &&
       !invalidColumns &&
       sameWorkspace(previousDraft, original.document.value) &&
       (value === undefined
@@ -585,15 +599,14 @@ function WorkspaceEditorDraft({
   }
   function changeImportJson(json: string) {
     invalidateImport();
-    setImportJson(json);
-    setImportFileName(undefined);
+    setPastedJson(json);
   }
   function cancelImport() {
     invalidateImport();
     setImportSource("file");
     setImportOpen(false);
-    setImportJson("");
-    setImportFileName(undefined);
+    setPastedJson("");
+    setImportFile(undefined);
   }
   async function previewImport() {
     if (!onPreviewImport || disabled) return;
@@ -630,8 +643,7 @@ function WorkspaceEditorDraft({
   }
   async function readImportFile(file: File) {
     invalidateImport();
-    setImportJson("");
-    setImportFileName(file.name);
+    setImportFile({ name: file.name });
     setImportSource("file");
     const generation = importGeneration.current;
     importPending.current = true;
@@ -641,13 +653,17 @@ function WorkspaceEditorDraft({
           throw { code: "MESSAGE_TOO_LARGE" };
         return file.text();
       });
-      if (generation === importGeneration.current) setImportJson(json);
+      if (generation === importGeneration.current)
+        setImportFile({ name: file.name, json });
+    } catch (reason) {
+      if (generation === importGeneration.current) setImportFile(undefined);
+      throw reason;
     } finally {
       if (generation === importGeneration.current)
         importPending.current = false;
     }
   }
-  async function applyImport(signal?: AbortSignal) {
+  async function applyImport() {
     if (!candidate || disabled) return;
     const submit = packagePreview
       ? onApplyConfiguration &&
@@ -658,7 +674,7 @@ function WorkspaceEditorDraft({
     if (!submit) return;
     const snapshot = latest.current;
     const generation = importGeneration.current;
-    const result = await request(submit, signal, true).catch(
+    const result = await request(submit, undefined, true).catch(
       (reason: unknown) => {
         if (
           packagePreview &&
@@ -675,16 +691,8 @@ function WorkspaceEditorDraft({
     if (unchanged) change(result.document.value);
     const sourceUnchanged = generation === importGeneration.current;
     setSaved(unchanged && sourceUnchanged);
-    if (sourceUnchanged) {
-      setCandidate(undefined);
-      setImportSource("file");
-      setImportOpen(false);
-      setImportJson("");
-      setImportFileName(undefined);
-    }
+    if (sourceUnchanged) cancelImport();
     onAcknowledged?.(result);
-    if (signal && (!unchanged || !sourceUnchanged))
-      throw new Error(labels.editedWhileSaving ?? "New changes need saving");
   }
   const importChanges = candidate ? diffWorkspaceImport(draft, candidate) : [];
   function changeName(item: (typeof importChanges)[number]) {
@@ -741,16 +749,14 @@ function WorkspaceEditorDraft({
   }
   useUnsavedWork({
     id: `workspace-configuration-${base.scope.scopeId}`,
-    label: importOpen && importJson ? labels.import : labels.title,
-    dirty: dirty || Boolean(importOpen && importJson),
-    save:
-      importOpen && importJson
-        ? candidate && canApplyImport
-          ? applyImport
-          : undefined
-        : invalidColumns
-          ? undefined
-          : save,
+    label: hasImport
+      ? dirty
+        ? labels.pendingImportWithEdits
+        : labels.pendingImport
+      : labels.title,
+    dirty: dirty || hasImport,
+    // 离开时的通用保存只能保存工作区草稿，导入必须在预览页单独确认。
+    save: hasImport || invalidColumns ? undefined : save,
     discard: () => {
       discard();
       cancelImport();
@@ -943,10 +949,7 @@ function WorkspaceEditorDraft({
               size="sm"
               variant="outline"
               disabled={locked}
-              onClick={() => {
-                invalidateImport();
-                importTitle.current?.focus({ preventScroll: true });
-              }}
+              onClick={invalidateImport}
             >
               {labels.changeImportSource ?? "Change source"}
             </Button>
@@ -1316,6 +1319,8 @@ function WorkspaceEditorDraft({
                       (value === "file" || value === "paste")
                     ) {
                       invalidateImport();
+                      if (importFile?.json === undefined)
+                        setImportFile(undefined);
                       setImportSource(value);
                     }
                   }}
@@ -1331,7 +1336,7 @@ function WorkspaceEditorDraft({
                   <WorkbenchFileField
                     label={labels.importFile ?? "Configuration file"}
                     actionLabel={labels.chooseImportFile}
-                    filename={importFileName}
+                    filename={importFile?.name}
                     placeholder={labels.emptyImportFile}
                     buttonRef={importBrowseButton}
                     disabled={disabled || (busy && !importPending.current)}
@@ -1339,6 +1344,7 @@ function WorkspaceEditorDraft({
                   />
                 ) : (
                   <Textarea
+                    ref={importText}
                     aria-label={labels.importJson ?? "Configuration content"}
                     className="workbench-workspace-json"
                     value={importJson}
@@ -1364,6 +1370,14 @@ function WorkspaceEditorDraft({
             )}
             {candidate && (
               <div className="@container/configuration-preview min-w-0">
+                {dirty && (
+                  <p
+                    id={`${id}-import-replaces-draft`}
+                    className="mb-2 border-s-2 border-destructive ps-2 text-sm font-medium wrap-anywhere"
+                  >
+                    {labels.importReplacesDraft}
+                  </p>
+                )}
                 <div
                   className={
                     packagePreview
@@ -1455,7 +1469,7 @@ function WorkspaceEditorDraft({
                                   </div>
                                   <div>
                                     <span className="me-1 text-muted-foreground">
-                                      {labels.after ?? "Import candidate"}
+                                      {labels.after ?? "After import"}
                                     </span>
                                     <FieldColumnsSummary
                                       columns={candidate?.layout.fieldColumns}
@@ -1484,32 +1498,24 @@ function WorkspaceEditorDraft({
                                   />
                                 </>
                               )}
-                            {item.section === "name" &&
-                              item.kind !== "added" && (
+                            {item.section === "name" && (
+                              <dl className="grid grid-cols-2 gap-3">
                                 <div>
-                                  <span className="text-muted-foreground">
+                                  <dt className="text-xs text-muted-foreground">
                                     {labels.before ?? "Current draft"}
-                                  </span>
-                                  <p>
-                                    {typeof item.before === "string"
-                                      ? item.before
-                                      : ""}
-                                  </p>
+                                  </dt>
+                                  <dd className="font-medium">{draft.name}</dd>
                                 </div>
-                              )}
-                            {item.section === "name" &&
-                              item.kind !== "removed" && (
                                 <div>
-                                  <span className="text-muted-foreground">
-                                    {labels.after ?? "Import candidate"}
-                                  </span>
-                                  <p>
-                                    {typeof item.after === "string"
-                                      ? item.after
-                                      : ""}
-                                  </p>
+                                  <dt className="text-xs text-muted-foreground">
+                                    {labels.after ?? "After import"}
+                                  </dt>
+                                  <dd className="font-medium">
+                                    {candidate.name}
+                                  </dd>
                                 </div>
-                              )}
+                              </dl>
+                            )}
                           </li>
                         ))}
                       </ul>
@@ -1574,11 +1580,13 @@ function WorkspaceEditorDraft({
                 )}
               <Button
                 size="sm"
+                aria-describedby={
+                  candidate && dirty ? `${id}-import-replaces-draft` : undefined
+                }
                 disabled={
                   locked ||
                   !importJson.trim() ||
                   !onPreviewImport ||
-                  (!candidate && importSource === "file" && !importFileName) ||
                   (!!candidate && !canApplyImport)
                 }
                 onClick={() =>

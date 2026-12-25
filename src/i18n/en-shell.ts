@@ -187,6 +187,8 @@ export const enShell = {
   "navContext.commands": "Quick actions",
   "nativeError.clipboardWriteFailed": "Could not copy. Try again.",
   "nativeError.busy": "Too many operations are running. Try again shortly.",
+  "lifecycle.resolveDescription":
+    "Some items need your attention. Cancel to return, or discard the items below to continue.",
   "lifecycle.scopeDescription": "Save or discard changes before continuing.",
   "lifecycle.installTitle": "Review before installing",
   "lifecycle.installChanged":
@@ -202,7 +204,7 @@ export const enShell = {
     "Installing closes local sessions and may interrupt recordings, transfers or plugin tasks. Cancel this installation to keep them running.",
   "lifecycle.installLater": "Install later",
   "lifecycle.continueInstall": "Continue installation",
-  "lifecycle.title": "Save unfinished work",
+  "lifecycle.title": "Unfinished work",
   "lifecycle.retryTitle": "Window close protection unavailable",
   "lifecycle.description":
     "{action} All {count} windows must be ready to continue.",

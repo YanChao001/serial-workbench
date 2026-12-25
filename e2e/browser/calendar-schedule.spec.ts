@@ -472,7 +472,7 @@ test("an unsubmitted schedule is registered as unsaved work", async ({
     .fill(once);
   await page.keyboard.press("Escape");
   await expect(
-    page.getByRole("heading", { name: "Save unfinished work" }),
+    page.getByRole("heading", { name: "Unfinished work" }),
   ).toBeVisible();
   await expect(
     page.getByRole("listitem").filter({ hasText: "Calendar schedule" }),

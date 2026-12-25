@@ -493,7 +493,7 @@ for (const closing of [true, false]) {
     if (closing) {
       await page.keyboard.press("Escape");
       await expect(
-        page.getByRole("heading", { name: "Save unfinished work" }),
+        page.getByRole("heading", { name: "Unfinished work" }),
       ).toBeVisible();
     } else {
       await publishSessionChange(page, 2, { readOnly: true });

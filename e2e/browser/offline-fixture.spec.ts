@@ -135,7 +135,7 @@ test("creates a fixture through the desktop bridge, retaining its draft when sel
   await expect(tick).toHaveValue("25");
   await expect(create).toBeFocused();
   await tool.getByRole("button", { name: "Close view" }).click();
-  const unsaved = page.getByRole("dialog", { name: "Save unfinished work" });
+  const unsaved = page.getByRole("dialog", { name: "Unfinished work" });
   await expect(unsaved).toBeVisible();
   await unsaved.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(tick).toHaveValue("25");

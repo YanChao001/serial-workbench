@@ -71,6 +71,127 @@ function preset(name: string): WorkspaceDocument {
 }
 
 for (const language of ["en", "zh"] as const) {
+  test(`workspace import requires explicit confirmation (${language})`, async ({
+    page,
+  }, info) => {
+    const zh = language === "zh";
+    const t = zh ? zhCN : en;
+    const incoming = preset("Station B");
+    const json = JSON.stringify({ formatVersion: "0.1", value: incoming });
+    await page.setViewportSize({
+      width: zh ? 400 : 1120,
+      height: zh ? 660 : 760,
+    });
+    await seedWorkbenchFixture(page, {
+      language,
+      theme: zh ? "dark" : "light",
+      sidebarCollapsed: true,
+      workspace: preset("Station A"),
+      extensionQueryResults: {
+        "workspace.importPreview": {
+          kind: "workspace_import_preview",
+          value: incoming,
+        },
+      },
+    });
+    await page.goto("./#/");
+    const title = t["workbench.tools.workspace"];
+    await page.getByRole("button", { name: title, exact: true }).click();
+    const editor = page.getByRole("dialog", { name: title, exact: true });
+    const button = (name: string) =>
+      editor.getByRole("button", { name, exact: true });
+    const name = editor.getByRole("textbox", {
+      name: t["workbench.tools.workspaceName"],
+      exact: true,
+    });
+    await name.fill("Draft A");
+    const files = button(t["workbench.tools.workspaceFileActions"]);
+    await files.click();
+    await page
+      .getByRole("button", { name: t["workbench.tools.import"], exact: true })
+      .click();
+    await editor
+      .getByRole("radio", { name: t["workbench.tools.pasteJson"] })
+      .click();
+    const input = editor.getByRole("textbox", {
+      name: t["workbench.tools.importJson"],
+    });
+    await input.fill(json);
+    const preview = button(t["workbench.tools.previewImport"]);
+    await preview.click();
+    const apply = button(t["workbench.tools.apply"]);
+    await expect(apply).toBeEnabled();
+    await evidence(page, info, "draft-preview");
+    await page.keyboard.press("Escape");
+    const review = page.getByRole("dialog", { name: t["lifecycle.title"] });
+    await expect(review).toBeVisible();
+    await evidence(page, info, "pending-import");
+    const writes = () =>
+      page.evaluate(() =>
+        window.workbenchFixture.workspaceWrites.map((item) => item.name),
+      );
+    const save = review.getByRole("button", { name: t["lifecycle.save"] });
+    await expect(save).toHaveCount(0);
+    await expect(review).toHaveAccessibleDescription(
+      t["lifecycle.resolveDescription"],
+    );
+    await expect(
+      review.getByText(t["workbench.tools.pendingImportWithEdits"]),
+    ).toBeVisible();
+    const cancel = review.getByRole("button", {
+      name: t["common.cancel"],
+      exact: true,
+    });
+    await expect(cancel).toBeFocused();
+    await cancel.press("Enter");
+    await expect(review).toBeHidden();
+    await expect(apply).toHaveAccessibleDescription(
+      t["workbench.tools.importReplacesDraft"],
+    );
+    await button(t["workbench.tools.changeImportSource"]).press("Enter");
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue(json);
+    await editor
+      .getByRole("radio", {
+        name: t["workbench.tools.importFromFile"],
+        exact: true,
+      })
+      .click();
+    await expect(preview).toBeDisabled();
+    await editor.locator('input[type="file"]').setInputFiles({
+      name: "alternate.json",
+      mimeType: "application/json",
+      buffer: Buffer.from("{}"),
+    });
+    await expect(preview).toBeEnabled();
+    await editor
+      .getByRole("radio", { name: t["workbench.tools.pasteJson"] })
+      .click();
+    await expect(input).toHaveValue(json);
+    await preview.click();
+    await expect(apply).toBeEnabled();
+    expect(await writes()).toEqual([]);
+    if (zh) {
+      await button(t["workbench.tools.cancelImport"]).click();
+      await expect(files).toBeFocused();
+      await expect(name).toHaveValue("Draft A");
+      await page.keyboard.press("Escape");
+      await review.getByRole("button", { name: t["lifecycle.save"] }).click();
+      await expect(editor).toBeHidden();
+      expect(await writes()).toEqual(["Draft A"]);
+    } else {
+      await apply.click();
+      await expect(name).toHaveValue("Station B");
+      expect(await writes()).toEqual(["Station B"]);
+    }
+    expect(
+      await page.evaluate(() => window.workbenchFixture.connectRequests),
+    ).toEqual([]);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+
   test(`workspace revert protects edits and export uses the saved version (${language})`, async ({
     page,
   }, info) => {
@@ -1028,7 +1149,7 @@ async function switchWorkspace(page: Page, name: string) {
     .click();
   await page.getByRole("option", { name, exact: true }).click();
   const unfinished = page.getByRole("dialog", {
-    name: "Save unfinished work",
+    name: en["lifecycle.title"],
     exact: true,
   });
   if (await unfinished.isVisible())

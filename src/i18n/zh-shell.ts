@@ -165,6 +165,8 @@ export const zhShell = {
   "navContext.commands": "快捷操作",
   "nativeError.clipboardWriteFailed": "复制失败，请重试。",
   "nativeError.busy": "操作繁忙，请稍后重试。",
+  "lifecycle.resolveDescription":
+    "部分内容需要单独处理。选择“取消”返回，或放弃下列内容并继续。",
   "lifecycle.scopeDescription": "请先保存或放弃修改，再继续。",
   "lifecycle.installTitle": "安装更新前确认",
   "lifecycle.installChanged": "本机活动已变化，请重新确认是否安装。",
@@ -178,7 +180,7 @@ export const zhShell = {
     "继续安装将关闭本机会话，并可能中断录制、传输或插件任务。需要保留这些工作时，请取消本次安装。",
   "lifecycle.installLater": "稍后安装",
   "lifecycle.continueInstall": "继续安装",
-  "lifecycle.title": "保存未完成的工作",
+  "lifecycle.title": "未完成的工作",
   "lifecycle.retryTitle": "关闭窗口时无法保护未保存的更改",
   "lifecycle.description": "{action}需等 {count} 个窗口全部就绪后才能继续。",
   "lifecycle.closeWork": "关闭当前窗口前，请先保存或处理未完成的工作。",

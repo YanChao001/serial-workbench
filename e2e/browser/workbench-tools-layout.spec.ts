@@ -527,7 +527,7 @@ test("workspace selection restores its display modes and uses its connection pre
   );
   await page.getByRole("option", { name: "Bench B", exact: true }).click();
   await page
-    .getByRole("dialog", { name: "Save unfinished work", exact: true })
+    .getByRole("dialog", { name: en["lifecycle.title"], exact: true })
     .getByRole("button", { name: "Discard and continue", exact: true })
     .click();
   await expect(

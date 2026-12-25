@@ -24,12 +24,20 @@ const action = builtinAutomation.contributes.actions.find(
 );
 if (!validateActionSpec(action)) throw new Error("Missing signed rule action");
 
-async function openRule(page: Page) {
+async function openConnectedRuleMenu(page: Page) {
   await page.goto("./#/");
   await page
     .getByRole("button", { name: "Open Virtual serial", exact: true })
     .click();
-  const dialog = await openRuleMenu(page);
+  // 建立会话会重建工具栏，等目标标签选中后再打开菜单。
+  await expect(
+    page.getByRole("tab", { name: "Virtual serial", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+  return openRuleMenu(page);
+}
+
+async function openRule(page: Page) {
+  const dialog = await openConnectedRuleMenu(page);
   await dialog
     .getByRole("button", { name: "Load example", exact: true })
     .click();
@@ -760,7 +768,7 @@ test("rule drops a delayed check before asking to discard the draft", async ({
     .toBe("preflight");
   await page.keyboard.press("Escape");
   await expect(
-    page.getByRole("heading", { name: "Save unfinished work" }),
+    page.getByRole("heading", { name: "Unfinished work" }),
   ).toBeVisible();
   await page.evaluate(() =>
     window.workbenchFixture.releaseAutomationRuleReply(),
@@ -1451,7 +1459,9 @@ for (const scenario of [
     }
     if (scenario === "editing" || scenario === "preprocessing") {
       const panel = page.getByRole("dialog", { name: "Send preprocessing" });
-      const example = panel.getByRole("button", { name: "Load JSON example" });
+      const restore = panel.getByRole("button", {
+        name: en["workbench.preprocessRestoreDefinition"],
+      });
       const definition = panel.getByRole("textbox", {
         name: "Step definition",
       });
@@ -1461,8 +1471,10 @@ for (const scenario of [
         await panel
           .getByRole("switch", { name: "Enable preprocessing" })
           .click();
-        await example.click();
-        await expect(example).toBeFocused();
+        await panel
+          .getByRole("button", { name: en["workbench.preprocessExample"] })
+          .click();
+        await expect(restore).toBeFocused();
         steps = await definition.inputValue();
         expect(steps).not.toBe("");
       }
@@ -1474,7 +1486,7 @@ for (const scenario of [
       await expect(dialog).toBeHidden();
       await expect(peer).toHaveAttribute("aria-selected", "true");
       if (steps !== undefined) {
-        await expect(example).toBeFocused();
+        await expect(restore).toBeFocused();
         await expect(definition).toHaveValue(steps);
         await page.keyboard.press("Escape");
         await expect(panel).toBeHidden();
@@ -1932,11 +1944,7 @@ test("auto-reply preview exposes the exact request, response, and delay before a
   page,
 }, info) => {
   await seedWorkbenchFixture(page, { automation: { action, state: "held" } });
-  await page.goto("./#/");
-  await page
-    .getByRole("button", { name: "Open Virtual serial", exact: true })
-    .click();
-  const dialog = await openRuleMenu(page);
+  const dialog = await openConnectedRuleMenu(page);
   const example = dialog.getByRole("button", {
     name: en["ruleTrigger.responseExample"],
     exact: true,

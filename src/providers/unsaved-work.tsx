@@ -497,7 +497,11 @@ export function UnsavedWorkProvider({ children }: { children: ReactNode }) {
     if (installOnly) return t("lifecycle.installDescription");
     const review = presented.current;
     if (!review || review.request.kind === "scope")
-      return t("lifecycle.scopeDescription");
+      return t(
+        review?.canSave === false
+          ? "lifecycle.resolveDescription"
+          : "lifecycle.scopeDescription",
+      );
     const action = t(reviewAction[review.request.value.action]);
     return review.count > 1
       ? t("lifecycle.description", { action, count: review.count })

@@ -133,7 +133,7 @@ test("a recorded sequence survives dismissal while the editor loads", async ({
   });
   await page.keyboard.press("Escape");
   await page
-    .getByRole("dialog", { name: "Save unfinished work" })
+    .getByRole("dialog", { name: "Unfinished work" })
     .getByRole("button", { name: "Discard and continue" })
     .click();
   await expect(dialog).toBeHidden();
@@ -749,7 +749,7 @@ test("sequence abandons pending approval before asking about unsaved edits", asy
     .toBe(true);
   await page.keyboard.press("Escape");
   await expect(
-    page.getByRole("heading", { name: "Save unfinished work" }),
+    page.getByRole("heading", { name: "Unfinished work" }),
   ).toBeVisible();
   await page.evaluate(() => window.workbenchFixture.releaseAutomationCheck());
   await expect
@@ -959,7 +959,7 @@ test("line input records one CRLF and replays exact bytes independently of RX wi
   expect(await runs()).toEqual([definition]);
   await page.keyboard.press("Escape");
   await page
-    .getByRole("dialog", { name: "Save unfinished work" })
+    .getByRole("dialog", { name: "Unfinished work" })
     .getByRole("button", { name: "Discard and continue" })
     .click();
   await expect(dialog).toBeHidden();
@@ -1230,7 +1230,7 @@ test("records a completed file range after closing the transfer tool", async ({
     .toBe("1");
   await page.keyboard.press("Escape");
   const unfinished = page.getByRole("dialog").filter({
-    has: page.getByRole("heading", { name: "Save unfinished work" }),
+    has: page.getByRole("heading", { name: "Unfinished work" }),
   });
   await unfinished
     .getByRole("button", { name: "Discard and continue" })
