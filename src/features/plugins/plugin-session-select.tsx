@@ -1,3 +1,4 @@
+import { useId } from "react";
 import {
   Select,
   SelectContent,
@@ -14,16 +15,19 @@ export function PluginSessionSelect({
   id,
   sessions,
   current,
+  missing,
   disabled,
   onChange,
 }: {
   id?: string;
   sessions: Sessions;
   current: Sessions[number] | undefined;
+  missing: boolean;
   disabled?: boolean;
   onChange: (key: string) => void;
 }) {
   const { t } = useI18n();
+  const hint = useId();
   return (
     <Select
       disabled={disabled}
@@ -33,10 +37,21 @@ export function PluginSessionSelect({
       <SelectTrigger
         id={id}
         aria-label={t("plugins.viewSession")}
+        aria-describedby={missing ? hint : undefined}
         title={current?.label}
         className="min-w-0 max-w-full"
       >
-        <SelectValue placeholder={t("plugins.selectViewSession")}>
+        <SelectValue
+          placeholder={
+            missing ? (
+              <span id={hint} role="status">
+                {t("plugins.viewSessionChanged")}
+              </span>
+            ) : (
+              t("plugins.selectViewSession")
+            )
+          }
+        >
           {current?.label}
         </SelectValue>
       </SelectTrigger>

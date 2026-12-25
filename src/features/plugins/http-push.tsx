@@ -15,7 +15,10 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { PluginSessionSelect } from "./plugin-session-select";
-import { usePluginSessions } from "./use-plugin-sessions";
+import {
+  usePluginSessions,
+  usePluginSessionChoice,
+} from "./use-plugin-sessions";
 import { isTauri, saveTextExport } from "@/lib/tauri";
 import { useToolAction } from "../workbench/transfer-capture-actions";
 import { readNextEventSeq } from "@/lib/host-stream-cursor";
@@ -61,12 +64,7 @@ export default function HttpPush({ hostId, archiveSha256 }: Props) {
   const { t } = useI18n();
   const { state, connection } = useHost();
   const sessions = usePluginSessions(hostId);
-  // Bind the initial choice to its epoch. Opening a second session must not
-  // discard the current batch or silently retarget it when the first closes.
-  const [selected, select] = useState(() =>
-    sessions.length === 1 ? (sessions[0]?.key ?? "") : "",
-  );
-  const current = sessions.find((s) => s.key === selected);
+  const { current, select, missing } = usePluginSessionChoice(sessions);
   if (
     ![httpPushAction, httpPreviewAction].every((id) =>
       state.catalog.some(
@@ -92,6 +90,7 @@ export default function HttpPush({ hostId, archiveSha256 }: Props) {
       <PluginSessionSelect
         sessions={sessions}
         current={current}
+        missing={missing}
         onChange={select}
       />
       {current && (

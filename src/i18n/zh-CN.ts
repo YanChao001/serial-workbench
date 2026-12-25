@@ -311,8 +311,9 @@ export const zhCN = {
   "plugins.exportChartPng": "另存为 PNG…",
   "plugins.chartStart": "起始事件序号",
   "plugins.chartCount": "样本数（1–128）",
-  "plugins.chartRangeError":
-    "起始事件序号为 1 至 18446744073709551615，样本数为 1 至 128。请填写不带前导零的整数。",
+  "plugins.chartStartError":
+    "起始事件序号请输入 1 至 18446744073709551615 的整数，首位不能为 0。",
+  "plugins.chartCountError": "样本数请输入 1 至 128 的整数，首位不能为 0。",
   "plugins.stopWaiting": "停止等待",
   "plugins.resumeWaiting": "继续等待 · {action}",
   "plugins.waitingForTask": "后台已接纳任务。停止等待不会取消后台任务。",
@@ -320,7 +321,8 @@ export const zhCN = {
   "plugins.chartSaved": "图表已保存。",
   "plugins.chartExportError":
     "无法保存图表。请确认会话中有足够的样本，然后重试。",
-  "plugins.openViewNumber": "打开视图 {number}",
+  "plugins.openNamedView": "打开视图 {view}",
+  "plugins.viewSessionChanged": "连接已断开，请重选",
   "plugins.confirmExecutionDescription":
     "启用后，插件可用你的账户权限访问文件、网络并启动程序。确认信任不会自动启用插件或授予工作台权限。",
   "plugins.revokeExecution": "撤销执行信任",

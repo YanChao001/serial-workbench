@@ -107,21 +107,21 @@ export function PluginId({ id }: { id: string }) {
   );
 }
 
-export function pluginViewTitles(id: string, displayName: string | undefined) {
-  return {
-    en: pluginName(
+export function pluginViewTitles(
+  id: string,
+  displayName: string | undefined,
+  view?: string,
+) {
+  function title(language: "en" | "zh") {
+    const name = pluginName(
       id,
       displayName,
-      createTranslator(LOCALES.en.messages),
-      false,
-    ),
-    zh: pluginName(
-      id,
-      displayName,
-      createTranslator(LOCALES.zh.messages),
-      true,
-    ),
-  };
+      createTranslator(LOCALES[language].messages),
+      language === "zh",
+    );
+    return view ? view + " · " + name : name;
+  }
+  return { en: title("en"), zh: title("zh") };
 }
 
 export function pluginDescription(
