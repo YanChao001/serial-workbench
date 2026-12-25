@@ -3098,6 +3098,7 @@ export function WorkspaceLayout({
     cancelOperation &&
     mayAttempt("transfer.paste")
       ? {
+          destination: sessionDevice?.systemName || session.deviceId,
           start: (bytes: Uint8Array, pacing?: PastePacing) =>
             invoke({
               actionId: "transfer.paste",

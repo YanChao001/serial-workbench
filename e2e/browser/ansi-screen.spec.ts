@@ -336,7 +336,10 @@ test("ANSI clipboard waits for confirmation and submits one paced paste", async 
 
   await paste();
   await expect(brackets).toBeChecked();
-  await expect(group.getByRole("status")).toHaveText("Bytes to send 1216");
+  await expect(group.getByRole("status")).toContainText(
+    "Bytes to send 1216 · Lines 3",
+  );
+  await expect(group.getByRole("status")).not.toContainText("Ends with CR");
   const confirmation = await group.boundingBox();
   const terminal = await screen.locator(".workbench-ansi-screen").boundingBox();
   expect(confirmation).not.toBeNull();
@@ -354,7 +357,10 @@ test("ANSI clipboard waits for confirmation and submits one paced paste", async 
 
   await paste();
   await brackets.click();
-  await expect(group.getByRole("status")).toHaveText("Bytes to send 1204");
+  await expect(group.getByRole("status")).toContainText(
+    "Bytes to send 1204 · Lines 3",
+  );
+  await expect(group.getByRole("status")).toContainText("CR may run commands");
   const sendPaste = group.getByRole("button", { name: "Send paste" });
   await group.focus();
   await page.keyboard.down("Enter");
@@ -407,7 +413,7 @@ test("ANSI clipboard waits for confirmation and submits one paced paste", async 
   await expect(interval).toHaveText("Auto chunking");
   await interval.click();
   await page.getByRole("option", { name: "50 ms", exact: true }).click();
-  await expect(group.getByRole("status")).toHaveText("Bytes to send 8");
+  await expect(group.getByRole("status")).toContainText("Bytes to send 8");
   expect(await pasteCalls()).toHaveLength(2);
   await group.getByRole("button", { name: "Send paste" }).click();
   await expect(screen.getByRole("status")).toHaveText(

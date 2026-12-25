@@ -36,6 +36,7 @@ export type PastePacing = {
 };
 
 export type AnsiPasteTarget = {
+  destination: string;
   start(bytes: Uint8Array, pacing?: PastePacing): Promise<Operation>;
   wait(
     operation: Operation,
@@ -45,8 +46,39 @@ export type AnsiPasteTarget = {
   cancel(operation: Operation): Promise<void>;
 };
 
+// 仅统计归一化后的正文，避免把括号粘贴的 ESC 和多字节编码中的零字节当成控制输入。
+const special = /[\p{Cc}\p{Bidi_Control}\u2028\u2029]/gu;
+
+function describePaste(text: string) {
+  const trailingCR = text.endsWith("\r");
+  let returns = 0;
+  let controls = 0;
+  for (const [char] of text.matchAll(special)) {
+    if (char === "\r") returns++;
+    else controls++;
+  }
+  return {
+    text,
+    trailingCR,
+    lines: trailingCR ? returns : returns + 1,
+    controls,
+  };
+}
+
+export function visiblePaste(text: string) {
+  return text.replaceAll("\\", "\\\\").replace(special, (char) => {
+    if (char === "\r") return "\\r\n";
+    if (char === "\t") return "\\t";
+    const hex = char.charCodeAt(0).toString(16).toUpperCase();
+    return hex.length > 2
+      ? "\\u" + hex.padStart(4, "0")
+      : "\\x" + hex.padStart(2, "0");
+  });
+}
+
 export type PasteEncoding =
-  { bytes: Uint8Array } | { error: "encoding" | "overflow" | "bracket" };
+  | { bytes: Uint8Array; review: ReturnType<typeof describePaste> }
+  | { error: "encoding" | "overflow" | "bracket" };
 
 export function encodeAnsiPaste(
   text: string,
@@ -60,21 +92,23 @@ export function encodeAnsiPaste(
     (text.includes(bracketEndSequence) || text.includes("\u009b201~"))
   )
     return { error: "bracket" };
+  const normalized = text.replace(/\r?\n/g, "\r");
   let body: Uint8Array;
   try {
-    body = encodeText(text.replace(/\r?\n/g, "\r"), encoding);
+    body = encodeText(normalized, encoding);
   } catch {
     return { error: "encoding" };
   }
   const length =
     body.length + (bracketed ? bracketStart.length + bracketEnd.length : 0);
   if (length > TX_MAX_BYTES) return { error: "overflow" };
-  if (!bracketed) return { bytes: body };
+  const review = describePaste(normalized);
+  if (!bracketed) return { bytes: body, review };
   const bytes = new Uint8Array(length);
   bytes.set(bracketStart);
   bytes.set(body, bracketStart.length);
   bytes.set(bracketEnd, bracketStart.length + body.length);
-  return { bytes };
+  return { bytes, review };
 }
 
 export function ansiPasteParams(

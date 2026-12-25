@@ -511,11 +511,37 @@
 }
 .workbench-ansi-view {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(min(35%, 5rem), 1fr);
   min-height: 0;
   min-width: 0;
   overflow: hidden;
   padding: 0.5rem 0.75rem;
+}
+.workbench-ansi-tools {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 2px;
+}
+.workbench-ansi-paste {
+  display: grid;
+  gap: 0.375rem;
+  margin-block-end: 0.5rem;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--muted);
+  color: var(--foreground);
+  font: var(--text-xs)/1.4 var(--font-sans);
+}
+.workbench-ansi-paste pre {
+  max-height: 6lh;
+  overflow: auto;
+  padding: 0.375rem;
+  background: var(--background);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: var(--text-xs)/1.5 var(--font-mono);
 }
 .workbench-ansi-controls {
   display: flex;

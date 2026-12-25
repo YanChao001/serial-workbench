@@ -22,7 +22,6 @@ import { defaults } from "@serial-workbench/contracts";
 import { guardActionEnter } from "@/commands/guard-action-enter";
 import { isImeKey, shortcutClaimsKey } from "@/commands/shortcuts";
 import { shortcutAvailable } from "@/commands/types";
-import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import { AnsiKeyHelp } from "./ansi-key-help";
 import { ExternalLink } from "@/components/external-link";
@@ -53,39 +52,10 @@ import { AnsiSearchControls } from "./ansi-search-controls";
 import { AnsiShellControls } from "./ansi-shell-controls";
 import { appendAnsiLocalEcho } from "./ansi-local-echo";
 import { terminalTypographyStyle } from "./stream-presentation";
-import { PASTE_INTERVALS, type PasteInterval } from "./ansi-paste";
+import { AnsiPasteConfirmation } from "./ansi-paste-confirmation";
 import { createPtyResize, type PtyControl } from "./ansi-pty";
 import { useSessionAnnouncement } from "./use-session-announcement";
 import { useAnsiPaste } from "./use-ansi-paste";
-
-const intervalOptions = PASTE_INTERVALS.map((value) => ({
-  value,
-  label: `${value} ms`,
-}));
-
-function PasteIntervalSelect({
-  label,
-  defaultLabel,
-  value,
-  onChange,
-}: {
-  label: string;
-  defaultLabel: string;
-  value: PasteInterval | undefined;
-  onChange(value: PasteInterval | "auto"): void;
-}) {
-  return (
-    <label className="flex items-center gap-2">
-      {label}
-      <OptionsSelect
-        label={label}
-        value={value ?? "auto"}
-        options={[{ value: "auto", label: defaultLabel }, ...intervalOptions]}
-        onValueChange={onChange}
-      />
-    </label>
-  );
-}
 
 function joinOperatorRuns(text: string): [number, number][] {
   return Array.from(text.matchAll(/[!#%&*+./:;<=>?^|~-]{2,}/g), (match) => [
@@ -237,7 +207,6 @@ export default function AnsiScreen({
   const element = useRef<HTMLDivElement>(null);
   const keyboardSwitch = useRef<HTMLButtonElement>(null);
   const localEchoText = useRef<HTMLPreElement>(null);
-  const pasteConfirmation = useRef<HTMLDivElement>(null);
   const active = useRef<Projection | null>(null);
   const savingSnapshot = useRef(false);
   const [snapshotStatus, setSnapshotStatus] = useState<
@@ -313,7 +282,6 @@ export default function AnsiScreen({
   const [armed, setArmed] = useState<string | null>(null);
   const [mouseArmed, setMouseArmed] = useState<string | null>(null);
   const live = useSessionAnnouncement();
-  const pasteHintId = useId();
   const sizeHintId = useId();
   const [writtenSize, setWrittenSize] = useState<string | null>(null);
   const [sizeRequested, setSizeRequested] = useState(false);
@@ -528,9 +496,6 @@ export default function AnsiScreen({
     [],
   );
   useLayoutEffect(() => {
-    if (hasPastePreview) pasteConfirmation.current?.focus();
-  }, [hasPastePreview]);
-  useLayoutEffect(() => {
     const echo = localEchoText.current;
     if (echo) echo.scrollTop = echo.scrollHeight;
   }, [localEcho]);
@@ -696,7 +661,7 @@ export default function AnsiScreen({
       className="workbench-ansi-view"
       style={terminalTypographyStyle(typography)}
     >
-      <div className="min-w-0">
+      <div className="workbench-ansi-tools">
         <div className="workbench-ansi-controls">
           <label className="flex items-center gap-2">
             <Switch
@@ -920,83 +885,25 @@ export default function AnsiScreen({
             </ul>
           </details>
         )}
-        {paste.preview && paste.payload && (
-          <div
-            ref={pasteConfirmation}
-            role="group"
-            aria-label={labels.ansiPaste}
-            className="workbench-ansi-controls"
-            tabIndex={-1}
-          >
-            {paste.preview.bracketAvailable && (
-              <label className="flex items-center gap-2">
-                <Switch
-                  onKeyDown={guardActionEnter}
-                  checked={paste.preview.bracketed}
-                  onCheckedChange={paste.setBracketed}
-                />
-                {labels.ansiPasteBracketed}
-              </label>
-            )}
-            {paste.canPace && (
-              <PasteIntervalSelect
-                label={labels.ansiPasteCharacterInterval}
-                defaultLabel={labels.ansiPasteAutoChunk}
-                value={paste.preview.pacing.characterMs}
-                onChange={(ms) => paste.setIntervalMs("characterMs", ms)}
-              />
-            )}
-            {paste.canPaceLines && (
-              <PasteIntervalSelect
-                label={labels.ansiPasteLineInterval}
-                defaultLabel={labels.none}
-                value={paste.preview.pacing.lineMs}
-                onChange={(ms) => paste.setIntervalMs("lineMs", ms)}
-              />
-            )}
-            <span role="status" aria-live={live} id={pasteHintId}>
-              {paste.preview.modeChanged && labels.ansiPasteModeChanged + " "}
-              {"bytes" in paste.payload ? (
-                <>
-                  {labels.ansiPasteBytes} {paste.payload.bytes.length}
-                </>
-              ) : (
-                {
-                  encoding: labels.unrepresentableEncoding,
-                  overflow: labels.ansiPasteTooLarge,
-                  bracket: labels.ansiPasteInvalidBracket,
-                }[paste.payload.error]
-              )}
-            </span>
-            <Button
-              size="sm"
-              aria-describedby={pasteHintId}
-              onKeyDown={guardActionEnter}
-              disabled={!("bytes" in paste.payload)}
-              onClick={() => {
-                const terminal = active.current?.terminal;
-                if (terminal) {
-                  const bracketed = terminal.modes.bracketedPasteMode;
-                  void paste.send(bracketed);
-                  if (bracketed === paste.preview?.bracketAvailable)
-                    terminal.focus();
-                }
-              }}
-            >
-              {labels.ansiPaste}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onKeyDown={guardActionEnter}
-              onClick={() => {
-                void paste.cancel();
-                active.current?.terminal.focus();
-              }}
-            >
-              {labels.cancel}
-            </Button>
-          </div>
+        {paste.preview && paste.payload && keyboard?.paste && (
+          <AnsiPasteConfirmation
+            key={paste.preview.id}
+            destination={keyboard.paste.destination}
+            labels={labels}
+            paste={paste}
+            onSend={() => {
+              const terminal = active.current?.terminal;
+              if (!terminal) return;
+              const bracketed = terminal.modes.bracketedPasteMode;
+              void paste.send(bracketed);
+              if (bracketed === paste.preview?.bracketAvailable)
+                terminal.focus();
+            }}
+            onCancel={() => {
+              void paste.cancel();
+              active.current?.terminal.focus();
+            }}
+          />
         )}
         {paste.current && (
           <div className="workbench-ansi-controls">

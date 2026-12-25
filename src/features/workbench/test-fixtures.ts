@@ -506,6 +506,13 @@ export const labels: WorkbenchLabels = {
   ansiPasteBracketed: "Use bracketed paste for this send",
   ansiPasteModeChanged: "Paste mode changed. Review and confirm again.",
   ansiPasteBytes: "Bytes to send",
+  ansiPasteLines: "Lines",
+  ansiPasteLastCR: "Ends with CR",
+  ansiPasteEnter: "CR may run commands",
+  ansiPasteControls: "Other controls",
+  ansiPasteReveal: "Show text",
+  ansiPasteHide: "Hide text",
+  ansiPasteTarget: "Send to",
   ansiPasteTooLarge: "Paste exceeds 128 KiB after encoding.",
   ansiPasteInvalidBracket:
     "The clipboard contains a bracketed-paste closing sequence.",
