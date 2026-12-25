@@ -2,6 +2,55 @@
 import { expect, test } from "@playwright/test";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
+test("mixed input preserves selected text across held Enter, focus changes and composition", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, { language: "en", theme: "dark" });
+  await page.goto("./#/");
+  const sender = page.getByRole("region", { name: "Send", exact: true });
+  const draft = sender.getByRole("textbox", { name: "Send draft" });
+  await draft.fill("KEEP");
+  await sender.getByRole("button", { name: "Mixed input" }).click();
+  const dialog = page.getByRole("dialog", { name: "Mixed input" });
+  const mixed = dialog.getByRole("textbox", { name: "Mixed input" });
+  await mixed.fill("41 42");
+  const cancel = dialog.getByRole("button", { name: "Cancel", exact: true });
+  await mixed.focus();
+  await page.keyboard.down("Enter");
+  await expect(mixed).toHaveValue("41 42\n");
+  await cancel.focus();
+  await mixed.focus();
+  await mixed.selectText();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await page.screenshot({ path: info.outputPath("mixed-selection.png") });
+  await expect(mixed).toBeFocused();
+  await page.emulateMedia({ forcedColors: "active" });
+  await expect(dialog.locator(".workbench-source-backdrop")).toBeHidden();
+  await page.screenshot({
+    path: info.outputPath("mixed-selection-contrast.png"),
+  });
+  await page.emulateMedia({ forcedColors: "none" });
+  await expect(mixed).toHaveValue("41 42\n");
+  await mixed.dispatchEvent("compositionstart");
+  await page.keyboard.down("Enter");
+  await mixed.dispatchEvent("compositionend");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(mixed).toHaveValue("41 42\n");
+  await mixed.dispatchEvent("compositionstart");
+  await cancel.focus();
+  await mixed.focus();
+  await mixed.selectText();
+  await page.keyboard.press("Enter");
+  await expect(mixed).toHaveValue("\n");
+  await page.keyboard.press("Escape");
+  await expect(draft).toHaveValue("KEEP");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("mixed input uses the selected send encoding and submits the HEX draft with its ending", async ({
   page,
 }) => {

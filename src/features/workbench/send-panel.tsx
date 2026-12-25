@@ -318,7 +318,6 @@ export function SendPanel({
 }: SendPanelProps) {
   const composer = useComposerLayout();
   const draftInput = useRef<HTMLTextAreaElement>(null);
-  const draftOwnsEnter = useRef(false);
   const [composing, setComposing] = useState(false);
   const currentDraft = useRef(draft);
   currentDraft.current = draft;
@@ -1386,7 +1385,6 @@ export function SendPanel({
               // 原生热键可在本次渲染撤销发送目标前到达。
               globalSend.current = undefined;
               setComposing(true);
-              draftOwnsEnter.current = false;
             }}
             onCompositionEnd={() => setComposing(false)}
             onBlur={(event) => {
@@ -1396,26 +1394,15 @@ export function SendPanel({
                 event.currentTarget
               )
                 setComposing(false);
-              draftOwnsEnter.current = false;
             }}
             onKeyDown={(event) => {
               const key = event.nativeEvent;
               // 选词确认留给输入法。组合结束后仍按住的回车不能接管草稿换行。
               if (composing || isImeKey(key)) {
                 preventEditorEnter(event);
-                draftOwnsEnter.current = false;
                 return;
               }
               const sendShortcut = matchesShortcut(key, SEND_EDITOR_SHORTCUT);
-              // 仅延续编辑器内的换行。发送后先松开修饰键或焦点移入时，重复键不能覆盖选区。
-              if (key.key === "Enter") {
-                if (key.repeat && !draftOwnsEnter.current) {
-                  event.preventDefault();
-                  return;
-                }
-                if (!key.repeat)
-                  draftOwnsEnter.current = !lineInput && !sendShortcut;
-              }
               if (lineInput && key.key === "Enter") {
                 const submit =
                   matchesShortcut(key, {

@@ -707,6 +707,8 @@ it("keeps IME confirmation out of multiline draft editing and sending", () => {
     fireEvent.compositionEnd(input);
     expect(fireEvent.keyDown(input, { ...enter, repeat: true })).toBe(false);
     expect(fireEvent.keyDown(input, enter)).toBe(true);
+    // jsdom 不会像浏览器一样自动在换行后派发 input。
+    fireEvent.input(input, { inputType: "insertLineBreak" });
     expect(fireEvent.keyDown(input, { ...enter, repeat: true })).toBe(true);
     fireEvent.compositionStart(input);
     fireEvent.compositionEnd(input);

@@ -67,18 +67,40 @@ function restoreSelection(
   input.setSelectionRange(selection.start, selection.end, selection.direction);
 }
 
-// 在 X11 上，系统热键收起 Fcitx 候选时，WebKitGTK 会在组字结束后
-// 补送更早的按键并再次提交同一段拼写。只在第二次写入前取消，保留原生撤销。
-function guardCompositionCommit(input: HTMLTextAreaElement) {
+function guardDraftInput(input: HTMLTextAreaElement) {
   const controller = new AbortController();
   const options = { signal: controller.signal };
   let active = false;
+  // 快捷键可在文档层才消费 Enter。只有此编辑器真的换行，才能延续长按。
+  let repeatingLineBreak = false;
+  input.addEventListener(
+    "blur",
+    () => {
+      if (input.ownerDocument.activeElement !== input) active = false;
+      repeatingLineBreak = false;
+    },
+    options,
+  );
+  input.addEventListener(
+    "input",
+    (event) => {
+      repeatingLineBreak =
+        !active &&
+        event instanceof InputEvent &&
+        !event.isComposing &&
+        event.inputType === "insertLineBreak";
+    },
+    options,
+  );
+  // X11 上系统热键收起 Fcitx 候选时，WebKitGTK 可能补送更早的按键并重复提交拼写。
+  // 只在第二次写入前取消，保留原生撤销。
   let commit: { time: number; text: string; caret: number } | undefined;
   let replay = false;
   input.addEventListener(
     "compositionstart",
     () => {
       active = true;
+      repeatingLineBreak = false;
       commit = undefined;
     },
     options,
@@ -102,6 +124,15 @@ function guardCompositionCommit(input: HTMLTextAreaElement) {
   input.addEventListener(
     "keydown",
     (event) => {
+      if (event.key === "Enter") {
+        if (!event.repeat) repeatingLineBreak = false;
+        if (
+          (active || (event.repeat && !repeatingLineBreak)) &&
+          !event.isComposing &&
+          event.keyCode !== 229
+        )
+          event.preventDefault();
+      }
       replay =
         !!commit &&
         event.key === "Unidentified" &&
@@ -165,7 +196,7 @@ export function SendDraftEditor({
   );
 
   useLayoutEffect(() => {
-    if (input.current) return guardCompositionCommit(input.current);
+    if (input.current) return guardDraftInput(input.current);
   }, []);
 
   // 相邻的 CRLF 和 LF 在屏幕上都是空行，单靠前后缀无法确定删掉的是哪一行。
