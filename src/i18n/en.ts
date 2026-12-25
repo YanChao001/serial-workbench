@@ -2195,7 +2195,12 @@ export const en = {
   "workbench.tools.export": "Export",
   "workbench.tools.exportWorkspaceFile": "Export workspace file",
   "workbench.tools.apply": "Import",
-  "workbench.tools.cancelImport": "Back",
+  "workbench.tools.pendingImport": "Pending configuration import",
+  "workbench.tools.pendingImportWithEdits":
+    "Workspace edits and pending configuration import",
+  "workbench.tools.importReplacesDraft":
+    "Importing will replace your unsaved workspace edits. To keep them, cancel the import and save the workspace first.",
+  "workbench.tools.cancelImport": "Cancel import",
   "workbench.tools.changes": "Import preview",
   "workbench.tools.noView": "No views yet.",
   "workbench.tools.importUnavailable": "Import preview is unavailable",
@@ -2272,7 +2277,7 @@ export const en = {
   "workbench.tools.removed": "Removed",
   "workbench.tools.changed": "Changed",
   "workbench.tools.before": "Current draft",
-  "workbench.tools.after": "Import candidate",
+  "workbench.tools.after": "After import",
   "workbench.tools.workspaceFormat": "Workspace JSON",
   "workbench.tools.importScope":
     "SWB_PROFILE and SWB_LOG_LEVEL apply at startup and leave imported workspace fields unchanged.",

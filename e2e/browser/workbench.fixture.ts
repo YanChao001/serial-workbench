@@ -146,6 +146,7 @@ type FixtureExtensionReply =
       {
         kind:
           | "extension"
+          | "workspace_import_preview"
           | "lan_recordings"
           | "node_packages"
           | "node_package_runtime"

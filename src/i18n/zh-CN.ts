@@ -2019,7 +2019,11 @@ export const zhCN = {
   "workbench.tools.export": "导出",
   "workbench.tools.exportWorkspaceFile": "导出工作区文件",
   "workbench.tools.apply": "导入",
-  "workbench.tools.cancelImport": "返回",
+  "workbench.tools.pendingImport": "待导入的配置",
+  "workbench.tools.pendingImportWithEdits": "工作区修改及待导入的配置",
+  "workbench.tools.importReplacesDraft":
+    "导入将覆盖当前工作区的未保存修改。如需保留，请取消导入并先保存工作区。",
+  "workbench.tools.cancelImport": "取消导入",
   "workbench.tools.changes": "导入预览",
   "workbench.tools.noView": "暂无视图。",
   "workbench.tools.importUnavailable": "导入预览不可用",
@@ -2094,7 +2098,7 @@ export const zhCN = {
   "workbench.tools.removed": "移除",
   "workbench.tools.changed": "修改",
   "workbench.tools.before": "当前草稿",
-  "workbench.tools.after": "导入候选",
+  "workbench.tools.after": "导入后",
   "workbench.tools.workspaceFormat": "工作区 JSON",
   "workbench.tools.importScope":
     "SWB_PROFILE 和 SWB_LOG_LEVEL 仅在启动时生效，不覆盖导入的工作区字段。",

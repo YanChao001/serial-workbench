@@ -3079,7 +3079,7 @@ test("desktop workbench opens a shared serial view and keeps local drafts and se
   await draft.fill("draft for the shared port");
   panel = await connectionPanel();
   await panel.getByRole("button", { name: "Return to this computer" }).click();
-  const unsaved = page.getByRole("dialog", { name: "Save unfinished work" });
+  const unsaved = page.getByRole("dialog", { name: "Unfinished work" });
   await expect(unsaved).toBeVisible();
   await unsaved
     .getByRole("button", { name: "Save and continue", exact: true })

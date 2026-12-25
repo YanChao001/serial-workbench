@@ -209,7 +209,7 @@ export async function checkManualRecording({
   await download.saveAs(saved);
   assert.equal(await readFile(saved, "utf8"), serialized);
   const unsaved = page.getByRole("dialog", {
-    name: /^(Save unfinished work|保存未完成的工作)$/,
+    name: /^(Unfinished work|未完成的工作)$/,
   });
   await sequence.locator("input[type=file][accept]").setInputFiles(saved);
   await unsaved

@@ -124,7 +124,7 @@ async function sendFileWithNativePicker(session) {
   await click(dialog.$("button[data-slot='dialog-close']"));
   await byText(
     "*",
-    "Save unfinished work",
+    "Unfinished work",
     "//*[@role='dialog']",
   ).waitForDisplayed();
   await click(dialogButton("Discard and continue"));

@@ -961,6 +961,7 @@ test("exports a selected command and previews a configuration package before app
   ).toBe(true);
   await workspace.getByRole("button", { name: "Change input" }).click();
   await expect(scope).toHaveCount(0);
+  await expect(content).toBeFocused();
   await page.setViewportSize({ width: 1240, height: 800 });
   await workspace.getByRole("radio", { name: "File", exact: true }).click();
   await expect(
@@ -980,6 +981,23 @@ test("exports a selected command and previews a configuration package before app
   });
   await workspace.getByRole("button", { name: "Preview changes" }).click();
   await expect(workspace.getByText("Quick commands to add (1)")).toBeVisible();
+  await page.keyboard.press("Escape");
+  const pendingImport = page.getByRole("dialog", {
+    name: en["lifecycle.title"],
+  });
+  await expect(
+    pendingImport.getByText("Pending configuration import"),
+  ).toBeVisible();
+  await expect(
+    pendingImport.getByRole("button", { name: "Save and continue" }),
+  ).toHaveCount(0);
+  await pendingImport
+    .getByRole("button", { name: "Cancel", exact: true })
+    .click();
+  await expect(workspace.getByText("Quick commands to add (1)")).toBeVisible();
+  expect(await page.evaluate(() => window.configurationFixture.apply)).toEqual(
+    [],
+  );
   const layoutSummary = workspace
     .locator("summary")
     .filter({ hasText: /· Layout$/ });

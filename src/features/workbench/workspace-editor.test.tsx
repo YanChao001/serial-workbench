@@ -117,7 +117,7 @@ it("rejects a configuration file beyond the attached request budget before readi
   expect(screen.getByLabelText("Workspace name")).toHaveValue("Bench");
 });
 
-it("registers entered configuration until explicit validation, application or discard", async () => {
+it("keeps import out of generic save even after validation", async () => {
   let work: UnsavedWork | undefined;
   const save = vi.fn();
   render(
@@ -150,7 +150,8 @@ it("registers entered configuration until explicit validation, application or di
   expect(work?.save).toBeUndefined();
   fireEvent.click(screen.getByRole("button", { name: "Preview import" }));
   await screen.findByRole("region", { name: labels.changes });
-  expect(work?.save).toBeTypeOf("function");
+  expect(work?.label).toBe(labels.pendingImport);
+  expect(work?.save).toBeUndefined();
   expect(save).not.toHaveBeenCalled();
   await act(async () => work?.discard());
   expect(work?.dirty).toBe(false);
@@ -212,6 +213,9 @@ const labels: WorkspaceEditorLabels = {
   importJson: "Configuration content",
   importFile: "Configuration file",
   apply: "Apply import",
+  pendingImport: en["workbench.tools.pendingImport"],
+  pendingImportWithEdits: en["workbench.tools.pendingImportWithEdits"],
+  importReplacesDraft: en["workbench.tools.importReplacesDraft"],
   cancelImport: "Cancel import",
   changes: "Import changes",
   noView: "Select a named view",

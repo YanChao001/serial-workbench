@@ -375,7 +375,7 @@ test("scheduled send retains unsent frames and timing until explicit discard", a
   await period.fill("314");
   await page.keyboard.press("Escape");
   await expect(
-    page.getByRole("heading", { name: "Save unfinished work" }),
+    page.getByRole("heading", { name: "Unfinished work" }),
   ).toBeVisible();
   await expect(
     page.getByRole("listitem").filter({ hasText: "Scheduled send" }),

@@ -30,7 +30,7 @@ export async function checkRuleCommand({
     name: /^(Rule definition \(JSON\)|规则定义（JSON）)$/,
   });
   const unsaved = page.getByRole("dialog", {
-    name: /^(Save unfinished work|保存未完成的工作)$/,
+    name: /^(Unfinished work|未完成的工作)$/,
   });
   async function writeEffect(marker, effect) {
     await open();

@@ -179,7 +179,7 @@ test("closing during both permission checks prevents submissions even while deci
     .toBe(2);
   await page.keyboard.press("Escape");
   await expect(
-    page.getByRole("heading", { name: "Save unfinished work" }),
+    page.getByRole("heading", { name: "Unfinished work" }),
   ).toBeVisible();
   await page.evaluate(() => window.workbenchFixture.broadcastGate!.release());
   await expect
