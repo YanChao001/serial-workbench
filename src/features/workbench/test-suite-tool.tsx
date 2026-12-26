@@ -8,13 +8,14 @@ import {
 } from "react";
 import type { Operation } from "@serial-workbench/contracts";
 import { ContractValidationError } from "@serial-workbench/contracts";
-import { guardActionEnter } from "@/commands/guard-action-enter";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { SequenceDefinitionLimitError } from "./sequence-definition";
 import {
   useScheduleGuard,
   type ScheduleAccess,
 } from "./use-schedule-admission";
+import { useDraftInput } from "./use-draft-input";
 import { ScheduleDestination } from "./schedule-destination";
 import {
   SuiteResponseFault,
@@ -176,6 +177,8 @@ export function TestSuiteTool({
     setInterrupted(true);
   }, []);
   const restriction = useScheduleGuard(access, actionId, interrupt);
+  const editor = useDraftInput();
+  const executionStatus = useRef<HTMLParagraphElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const filePending = useRef(false);
   const csvInput = useRef<HTMLInputElement>(null);
@@ -242,6 +245,7 @@ export function TestSuiteTool({
       filePending.current
     )
       return;
+    executionStatus.current?.focus({ preventScroll: true });
     const current = new AbortController();
     const signal = AbortSignal.any([current.signal, lifetime]);
     controller.current = current;
@@ -358,6 +362,7 @@ export function TestSuiteTool({
   }
 
   function stop() {
+    executionStatus.current?.focus({ preventScroll: true });
     const execution = running.current;
     if (!execution) {
       controller.current?.abort();
@@ -480,284 +485,320 @@ export function TestSuiteTool({
     }
   }
 
+  const changed = report?.cases.some((item) => item.reason === "scope_changed");
+  const status = busy
+    ? t(
+        stopping
+          ? "testSuite.stopping"
+          : interrupted
+            ? "testSuite.settling"
+            : "testSuite.running",
+        {
+          completed: report?.cases.length ?? 0,
+          total: parsed.suite?.cases.length ?? 0,
+        },
+      )
+    : access && needsNewSession
+      ? t("testSuite.needsNewSession")
+      : report && !simulate && !changed
+        ? t("testSuite.sample", {
+            passed: suiteCounts(report).passed,
+            total: report.cases.length,
+          })
+        : undefined;
+
   return (
-    <section className="grid gap-3">
+    <section
+      className="workbench-tool-form workbench-tool-form-fixed min-w-0"
+      onKeyDownCapture={guardControlActivation}
+    >
       {access ? (
         <ScheduleDestination
           access={access}
           restriction={restriction}
-          changed={
-            !busy &&
-            report?.cases.some((item) => item.reason === "scope_changed") ===
-              true
-          }
+          changed={!!changed && !busy}
           changedMessage="testSuite.interrupted"
         />
       ) : (
         <p>{t("testSuite.unavailable")}</p>
       )}
-      <label htmlFor={id}>{t("testSuite.definition")}</label>
-      <Textarea
-        id={id}
-        value={definition}
-        onChange={(event) => setDefinition(event.currentTarget.value)}
-        className="min-h-40 font-mono text-xs"
-        disabled={busy || fileBusy}
-        aria-invalid={Boolean(parsed.error)}
-        aria-describedby={parsed.error ? id + "-error" : undefined}
-      />
-      {parsed.error && (
-        <p id={id + "-error"} role="alert" className="text-sm text-destructive">
-          {parsed.error instanceof SequenceDefinitionLimitError
-            ? t("commandSequence.tooLarge", { limit: testSuiteMaxBytes / 1024 })
-            : t("commandSequence.invalid", { path: parsed.error.path })}
-        </p>
-      )}
-      {notice && <p role="alert">{notice}</p>}
-      {!busy && access && needsNewSession && (
-        <p role="status">{t("testSuite.needsNewSession")}</p>
-      )}
-      <input
-        hidden
-        type="file"
-        accept=".json,application/json"
-        ref={fileInput}
-        onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          event.currentTarget.value = "";
-          if (file) void open(file);
-        }}
-      />
-      <input
-        hidden
-        type="file"
-        accept=".csv,text/csv"
-        ref={csvInput}
-        onChange={(event) => {
-          const selection = csvSelection.current;
-          csvSelection.current = null;
-          const file = event.currentTarget.files?.[0];
-          event.currentTarget.value = "";
-          if (file && selection) void importCsv(file, selection);
-        }}
-      />
-      <div onKeyDown={guardActionEnter} className="flex flex-wrap gap-2">
-        <Button
-          variant="outline"
-          disabled={busy || fileBusy}
-          onClick={() => fileInput.current?.click()}
-        >
-          {t("commandSequence.open")}
-        </Button>
-        <Button
-          variant="outline"
-          disabled={busy || fileBusy || !parsed.suite}
-          onClick={() => void save("test-suite.json", definition)}
-        >
-          {t(isTauri() ? "commandSequence.save" : "commandSequence.download")}
-        </Button>
-        <Button
-          variant="outline"
-          disabled={busy || fileBusy}
-          onClick={() => void loadExample(example)}
-        >
-          {t("commandSequence.example")}
-        </Button>
-        <Button
-          variant="outline"
-          disabled={busy || fileBusy}
-          onClick={() => void loadExample(dataExample)}
-        >
-          {t("testSuite.dataExample")}
-        </Button>
-        <Button
-          variant={simulate ? "default" : "outline"}
-          aria-pressed={simulate}
-          disabled={busy || fileBusy || (!simulate && !parsed.suite)}
-          onClick={() =>
-            setSimulation(simulate ? undefined : initialFaultSettings)
-          }
-        >
-          {t("responseFault.title")}
-        </Button>
-        <Button
-          disabled={
-            simulate ||
-            !!restriction ||
-            !access ||
-            !actionId ||
-            !parsed.suite ||
-            needsNewSession ||
-            busy ||
-            fileBusy
-          }
-          onClick={() => void start()}
-        >
-          {t("testSuite.run")}
-        </Button>
-        {busy && (
-          <Button variant="outline" disabled={stopping} onClick={stop}>
-            {t("testSuite.stop")}
-          </Button>
-        )}
-      </div>
-      {simulate && (
-        <p role="status" className="text-sm wrap-anywhere">
-          {t("responseFault.hint")}
-        </p>
-      )}
-      {simulation && parsed.suite && (
-        <SuiteResponseFault
-          key={key}
-          settings={simulation}
-          onChange={setSimulation}
-          suite={parsed.suite}
-          disabled={fileBusy}
-          onSave={(json) => void save("response-fault.json", json)}
-        />
-      )}
-      {csvCases.length > 0 && (
-        <details>
-          <summary>{t("testSuite.csvInputs")}</summary>
-          <div
-            onKeyDown={guardActionEnter}
-            className="mt-2 flex flex-wrap gap-2"
-          >
-            {csvCases.map(({ index, name }) => (
-              <Button
-                key={index}
-                variant="outline"
-                disabled={busy || fileBusy}
-                onClick={() => {
-                  csvSelection.current = { index, definition };
-                  csvInput.current?.click();
-                }}
-              >
-                {t("testSuite.importCsv", { name })}
-              </Button>
-            ))}
-          </div>
-        </details>
-      )}
-      {!busy && rounds > 0 && (
-        <p className="text-sm">
-          {t("testSuite.dataRounds", {
-            total: parsed.suite?.cases.length ?? 0,
-          })}
-        </p>
-      )}
-      {busy && (
-        <p role="status">
-          {t(
-            stopping
-              ? "testSuite.stopping"
-              : interrupted
-                ? "testSuite.settling"
-                : "testSuite.running",
-            {
-              completed: report?.cases.length ?? 0,
-              total: parsed.suite?.cases.length ?? 0,
-            },
-          )}
-        </p>
-      )}
-      {report && (
-        <div className="grid gap-3">
-          <table className="w-full table-fixed text-sm">
-            <caption className="text-start">{t("testSuite.results")}</caption>
-            <thead>
-              <tr>
-                <th scope="col" className="text-start">
-                  {t("testSuite.case")}
-                </th>
-                <th scope="col" className="text-start">
-                  {t("testSuite.status")}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {report.cases.map((item) => (
-                <tr key={JSON.stringify([item.name, item.source])}>
-                  <td className="break-all py-1">
-                    {item.name}
-                    {item.source && (
-                      <span className="block text-xs">
-                        {t(
-                          item.source.kind === "csv"
-                            ? "testSuite.csvLine"
-                            : "testSuite.tableRow",
-                          { row: item.source.row },
-                        )}
-                      </span>
-                    )}
-                  </td>
-                  <td className="wrap-anywhere py-1">
-                    {t(`testSuite.status.${item.status}`)}
-                    {item.reason && (
-                      <>
-                        {" "}
-                        {item.reason === "scope_changed" ? (
-                          <span className="block text-xs text-muted-foreground">
-                            {t("testSuite.caseInterrupted")}
-                          </span>
-                        ) : item.reason === "FILE_PROTOCOL_CONFLICT" ? (
-                          t("nativeError.fileProtocolConflict")
-                        ) : (
-                          <code className="text-xs">{item.reason}</code>
-                        )}
-                      </>
-                    )}
-                    {item.operationId && (
-                      <code className="block text-xs">{item.operationId}</code>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {!busy && (
-            <div onKeyDown={guardActionEnter} className="flex flex-wrap gap-2">
-              <Button
-                variant="outline"
-                disabled={fileBusy}
-                onClick={() =>
-                  void save("test-suite-report.xml", suiteJUnit(report))
-                }
-              >
-                {t("testSuite.junit")}
-              </Button>
-              <Button
-                variant="outline"
-                disabled={fileBusy}
-                onClick={() =>
-                  void save(
-                    "test-suite-report.html",
-                    suiteHtml(report, history),
-                  )
-                }
-              >
-                {t("testSuite.html")}
-              </Button>
-            </div>
+      <div className="workbench-tool-page grid flex-1 min-w-0 content-start">
+        <div className="grid min-w-0 gap-1">
+          <label htmlFor={id}>{t("testSuite.definition")}</label>
+          <Textarea
+            ref={editor}
+            id={id}
+            value={definition}
+            onChange={(event) => setDefinition(event.currentTarget.value)}
+            className="min-h-40 font-mono text-xs"
+            disabled={busy || fileBusy}
+            aria-invalid={Boolean(parsed.error)}
+            aria-describedby={parsed.error ? id + "-error" : undefined}
+          />
+          {parsed.error && (
+            <p
+              id={id + "-error"}
+              role="alert"
+              className="text-sm text-destructive"
+            >
+              {parsed.error instanceof SequenceDefinitionLimitError
+                ? t("commandSequence.tooLarge", {
+                    limit: testSuiteMaxBytes / 1024,
+                  })
+                : t("commandSequence.invalid", { path: parsed.error.path })}
+            </p>
           )}
         </div>
-      )}
-      {history.length > 1 && (
-        <ol aria-label={t("testSuite.history")} className="grid gap-1 text-sm">
-          {history.map((sample, index) => {
-            const counts = suiteCounts(sample);
-            return (
-              <li key={sample.startedAt + index}>
-                <time dateTime={sample.startedAt}>{sample.startedAt}</time>{" "}
-                {t("testSuite.sample", {
-                  passed: counts.passed,
-                  total: sample.cases.length,
-                })}
-              </li>
-            );
-          })}
-        </ol>
-      )}
+        {notice && (
+          <p role="alert" className="wrap-anywhere text-sm text-destructive">
+            {notice}
+          </p>
+        )}
+        <input
+          hidden
+          type="file"
+          accept=".json,application/json"
+          ref={fileInput}
+          onChange={(event) => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = "";
+            if (file) void open(file);
+          }}
+        />
+        <input
+          hidden
+          type="file"
+          accept=".csv,text/csv"
+          ref={csvInput}
+          onChange={(event) => {
+            const selection = csvSelection.current;
+            csvSelection.current = null;
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = "";
+            if (file && selection) void importCsv(file, selection);
+          }}
+        />
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            disabled={busy || fileBusy}
+            onClick={() => fileInput.current?.click()}
+          >
+            {t("commandSequence.open")}
+          </Button>
+          <Button
+            variant="outline"
+            disabled={busy || fileBusy || !parsed.suite}
+            onClick={() => void save("test-suite.json", definition)}
+          >
+            {t(isTauri() ? "commandSequence.save" : "commandSequence.download")}
+          </Button>
+          <Button
+            variant="outline"
+            disabled={busy || fileBusy}
+            onClick={() => void loadExample(example)}
+          >
+            {t("commandSequence.example")}
+          </Button>
+          <Button
+            variant="outline"
+            disabled={busy || fileBusy}
+            onClick={() => void loadExample(dataExample)}
+          >
+            {t("testSuite.dataExample")}
+          </Button>
+          <Button
+            variant={simulate ? "default" : "outline"}
+            aria-pressed={simulate}
+            disabled={busy || fileBusy || (!simulate && !parsed.suite)}
+            onClick={() =>
+              setSimulation(simulate ? undefined : initialFaultSettings)
+            }
+          >
+            {t("responseFault.title")}
+          </Button>
+        </div>
+        {simulate && (
+          <p role="status" className="text-sm wrap-anywhere">
+            {t("responseFault.hint")}
+          </p>
+        )}
+        {simulation && parsed.suite && (
+          <SuiteResponseFault
+            key={key}
+            settings={simulation}
+            onChange={setSimulation}
+            suite={parsed.suite}
+            disabled={fileBusy}
+            onSave={(json) => void save("response-fault.json", json)}
+          />
+        )}
+        {csvCases.length > 0 && (
+          <details>
+            <summary>{t("testSuite.csvInputs")}</summary>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {csvCases.map(({ index, name }) => (
+                <Button
+                  key={index}
+                  variant="outline"
+                  disabled={busy || fileBusy}
+                  onClick={() => {
+                    csvSelection.current = { index, definition };
+                    csvInput.current?.click();
+                  }}
+                >
+                  {t("testSuite.importCsv", { name })}
+                </Button>
+              ))}
+            </div>
+          </details>
+        )}
+        {!busy && rounds > 0 && (
+          <p className="text-sm">
+            {t("testSuite.dataRounds", {
+              total: parsed.suite?.cases.length ?? 0,
+            })}
+          </p>
+        )}
+        {report && (
+          <div className="grid gap-3">
+            <table className="w-full table-fixed text-sm">
+              <caption className="text-start">{t("testSuite.results")}</caption>
+              <thead>
+                <tr>
+                  <th scope="col" className="text-start">
+                    {t("testSuite.case")}
+                  </th>
+                  <th scope="col" className="text-start">
+                    {t("testSuite.status")}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {report.cases.map((item) => (
+                  <tr key={JSON.stringify([item.name, item.source])}>
+                    <td className="break-all py-1">
+                      {item.name}
+                      {item.source && (
+                        <span className="block text-xs">
+                          {t(
+                            item.source.kind === "csv"
+                              ? "testSuite.csvLine"
+                              : "testSuite.tableRow",
+                            { row: item.source.row },
+                          )}
+                        </span>
+                      )}
+                    </td>
+                    <td className="wrap-anywhere py-1">
+                      {t(`testSuite.status.${item.status}`)}
+                      {item.reason && (
+                        <>
+                          {" "}
+                          {item.reason === "scope_changed" ? (
+                            <span className="block text-xs text-muted-foreground">
+                              {t("testSuite.caseInterrupted")}
+                            </span>
+                          ) : item.reason === "FILE_PROTOCOL_CONFLICT" ? (
+                            t("nativeError.fileProtocolConflict")
+                          ) : (
+                            <code className="text-xs">{item.reason}</code>
+                          )}
+                        </>
+                      )}
+                      {item.operationId && (
+                        <code className="block text-xs">
+                          {item.operationId}
+                        </code>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {!busy && (
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  disabled={fileBusy}
+                  onClick={() =>
+                    void save("test-suite-report.xml", suiteJUnit(report))
+                  }
+                >
+                  {t("testSuite.junit")}
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={fileBusy}
+                  onClick={() =>
+                    void save(
+                      "test-suite-report.html",
+                      suiteHtml(report, history),
+                    )
+                  }
+                >
+                  {t("testSuite.html")}
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+        {history.length > 1 && (
+          <ol
+            aria-label={t("testSuite.history")}
+            className="grid gap-1 text-sm"
+          >
+            {history.map((sample, index) => {
+              const counts = suiteCounts(sample);
+              return (
+                <li key={sample.startedAt + index}>
+                  <time dateTime={sample.startedAt}>{sample.startedAt}</time>{" "}
+                  {t("testSuite.sample", {
+                    passed: counts.passed,
+                    total: sample.cases.length,
+                  })}
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </div>
+      <div className="workbench-tool-footer">
+        <p
+          role={
+            simulate || (!busy && changed && !needsNewSession)
+              ? undefined
+              : "status"
+          }
+          tabIndex={-1}
+          ref={executionStatus}
+          className="me-auto min-w-0 flex-1 basis-44 text-sm wrap-anywhere"
+        >
+          {status}
+        </p>
+        <div className="flex min-w-0 flex-wrap justify-end gap-2">
+          <Button
+            disabled={
+              simulate ||
+              !!restriction ||
+              !access ||
+              !actionId ||
+              !parsed.suite ||
+              needsNewSession ||
+              busy ||
+              fileBusy
+            }
+            onClick={() => void start()}
+          >
+            {t("testSuite.run")}
+          </Button>
+          {busy && (
+            <Button variant="outline" disabled={stopping} onClick={stop}>
+              {t("testSuite.stop")}
+            </Button>
+          )}
+        </div>
+      </div>
     </section>
   );
 }

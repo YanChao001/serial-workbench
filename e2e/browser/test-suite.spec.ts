@@ -261,7 +261,7 @@ test("offline response faults preview the selected case without dispatching the 
 
 test("the workbench runs ordered cases and exports reports and trends from two actual runs", async ({
   page,
-}) => {
+}, info) => {
   await seedWorkbenchFixture(page, {
     automation: {
       action,
@@ -309,6 +309,7 @@ test("the workbench runs ordered cases and exports reports and trends from two a
     results.getByRole("row", { name: /Disabled Skipped configured_skip/ }),
   ).toBeVisible();
 
+  await dialog.screenshot({ path: info.outputPath("suite-results-wide.png") });
   const history = dialog.getByRole("list", { name: "Run history" });
   await expect(history.getByRole("listitem")).toHaveCount(2);
   await expect(history).toContainText("2 of 3 cases passed");
@@ -577,25 +578,54 @@ for (const closing of [true, false]) {
 
 test("stopping awaits the active Host operation before classifying cancellation and skip", async ({
   page,
-}) => {
+}, info) => {
+  await page.setViewportSize({ width: 375, height: 420 });
   await seedWorkbenchFixture(page, {
     watchSessionChanges: true,
     automation: { action, state: "held" },
   });
   const dialog = await openSuite(page);
   await dialog.getByRole("button", { name: "Load example" }).click();
-  await dialog.getByRole("button", { name: "Run suite" }).click();
+  const run = dialog.getByRole("button", { name: "Run suite" });
+  const stop = dialog.getByRole("button", { name: "Stop suite" });
+  const status = dialog.getByRole("status");
+  const destination = dialog.getByText(/session generation 1/);
+  await run.focus();
+  await page.keyboard.down("Enter");
   await expect.poll(async () => (await suiteCalls(page)).length).toBe(1);
+  await dialog.screenshot({
+    path: info.outputPath("suite-running-narrow.png"),
+  });
+  await expect(status).toBeFocused({ timeout: 1000 });
+  await expect(destination).toBeInViewport({ ratio: 1, timeout: 1000 });
+  await expect(status).toBeInViewport({ ratio: 1, timeout: 1000 });
+  await page.keyboard.press("Tab");
+  await expect(stop).toBeFocused({ timeout: 1000 });
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.filter(
+        (call) => call.actionId === "operation.cancel",
+      ),
+    ),
+  ).toHaveLength(0);
   await publishSessionChange(page, 2, { readOnly: true });
   await expect(dialog.getByText("Read only", { exact: true })).toBeVisible();
   await expect(dialog.getByRole("status")).toContainText(
     "No further cases will start",
   );
-  await dialog.getByRole("button", { name: "Stop suite" }).click();
+  await stop.press("Enter");
+  await expect(status).toBeFocused({ timeout: 1000 });
   await expect(dialog.getByRole("status")).toContainText(
     "Waiting for the active case",
   );
   await waitForAutomationCancellation(page, "fixture-sequence");
+  await dialog.screenshot({
+    path: info.outputPath("suite-stopping-narrow.png"),
+  });
+  await expect(status).toBeInViewport({ ratio: 1, timeout: 1000 });
+  await expect(stop).toBeInViewport({ ratio: 1, timeout: 1000 });
   await expect(
     dialog.getByRole("cell", { name: "Cancelled", exact: false }),
   ).toHaveCount(0);
@@ -609,6 +639,15 @@ test("stopping awaits the active Host operation before classifying cancellation 
   await expect(
     results.getByRole("row", { name: /Echo 54 Skipped/ }),
   ).toBeVisible();
+  await expect(status).toBeFocused({ timeout: 1000 });
+  await expect(status).not.toBeEmpty();
+  await results.scrollIntoViewIfNeeded();
+  await expect(status).toBeInViewport({ ratio: 1 });
+  await expect(run).toBeInViewport({ ratio: 1 });
+  await expect(destination).toBeInViewport({ ratio: 1 });
+  await dialog.screenshot({
+    path: info.outputPath("suite-cancelled-narrow.png"),
+  });
   expect(await suiteCalls(page)).toHaveLength(1);
 });
 
