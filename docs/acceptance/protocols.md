@@ -468,11 +468,15 @@ Float32 写入拒绝溢出和舍入成零的非零输入。核对 `1e-50` 禁用
 
 ## NMEA 0183 报文模板（PROTO-04）
 
+[#1600](https://github.com/YanChao001/serial-workbench/pull/1600) [窄窗分帧回归](../../e2e/browser/framing-tool.spec.ts)核对经纬度和原文同屏。错误在第 2、4 行时，连续三次定位应依次选中第 2、4、2 行的错误片段。单行超过 256 字符可选中超限部分。超过 32 条或 8192 个字符时保留输入、聚焦并定位，不再显示上轮结果。
+
 在工作台「协议分帧」中展开「NMEA 0183」，使用示例或粘贴带 XOR 校验的样本，每行一条，最多 32 条。GGA 核对定位质量、经纬度、海拔和大地水准面差。RMC 核对 UTC、日期、数据状态、航速和航向。GSA 核对十二个卫星槽位及 DOP，GSV 核对片号、卫星槽位和可选信号标识，VTG 核对真航向、磁航向和两种速度单位。空字段保持缺失，RMC 日期保留两位年。点击字段原文应选中对应行的字节区间，修改某行 XOR 后应能定位错误并继续查看其余结果。
 
 随包动作 `swb.reference.fields.nmea` 接收 `text`，按原始行号返回字段、`invalid` 或 `unsupported`。运行 `node --test scripts/nmea.test.mjs` 核对五类报文、旧版与新版尾字段、扩展精度、无定位、错误范围和输入上限。隔离 Host 核对随包动作的会话读取权限和实际结果文件。实际接收器、真实串口数据和离线发行实装继续按 T12 验收。 [u-blox M10 接口说明第 2 章](https://content.u-blox.com/sites/default/files/documents/u-blox-M10-SPG-5.30_InterfaceDescription_UBXDOC-304424225-20395.pdf)
 
 ## AT 响应与主动上报模板（PROTO-04）
+
+[#1600](https://github.com/YanChao001/serial-workbench/pull/1600) 在协议分帧粘贴多行命令、第 513 个命令字符和第 8193 个记录字符，保留原文、提示错误并清空旧报告。第 65 条记录拒绝分类，更正至 64 条后可再分析。在[会话模板](../../e2e/browser/session-templates.spec.ts)补入最终结果，核对等待、清空旧报告和重新分类。切换模板后按 Esc 或点取消，焦点回选择框，原命令、记录和结果保留。离线分析不建立连接、不发送。
 
 在「协议分帧」展开「AT 响应」，载入示例并核对 `AT+CREG?` 回显、`+CREG: 5` 主动上报、`+CREG: 2,5` 查询响应和 `OK` 结果。可留空命令独立浏览接收记录。在 ATV0 下用数字 `2` 与 `0` 核对来电和结束结果。另核对输入提示、`+CME ERROR`、`+CMS ERROR`、`CONNECT` 后数据和原始行号。只分析一条在途命令，使用 CR、LF 或 CRLF 分行，留空不将结果归给特定命令。
 
