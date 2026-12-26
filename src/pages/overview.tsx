@@ -753,6 +753,7 @@ export default function Overview({
       receiveTimeLineCapture: t("workbench.receiveTimeLineCapture"),
       receiveTimeSampleClock: t("workbench.receiveTimeSampleClock"),
       showTransmitEcho: t("workbench.showTransmitEcho"),
+      transmitHidden: t("workbench.transmitHidden"),
       transmitSource: t("workbench.transmitSource"),
       hexColumns: t("workbench.hexColumns"),
       hexGroup: t("workbench.hexGroup"),

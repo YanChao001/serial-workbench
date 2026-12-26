@@ -238,13 +238,12 @@ it("can hide outgoing bytes while a device echo and the TX receipt remain visibl
   };
   render(<StreamView items={[tx, rx]} labels={labels} />);
   const log = screen.getByRole("log");
-  const outgoing = log.querySelector(
-    '[data-direction="tx"] .workbench-payload',
-  );
+  const outgoing = () =>
+    log.querySelector('[data-direction="tx"] .workbench-payload');
   const received = log.querySelector(
     '[data-direction="rx"] .workbench-payload',
   );
-  expect(outgoing).toBeVisible();
+  expect(outgoing()).toBeVisible();
   expect(received).toBeVisible();
   expect(received).toHaveTextContent("Hello");
   expect(screen.getByText(labels.transmitSource)).toBeInTheDocument();
@@ -252,11 +251,14 @@ it("can hide outgoing bytes while a device echo and the TX receipt remain visibl
   fireEvent.click(screen.getByRole("button", { name: labels.encodingHelp }));
   const echo = screen.getByRole("switch", { name: labels.showTransmitEcho });
   fireEvent.click(echo);
-  expect(outgoing).not.toBeVisible();
+  expect(outgoing()).toBeNull();
+  expect(screen.getByText(labels.transmitHidden)).toBeVisible();
+  expect(screen.getAllByText("Hello")).toHaveLength(1);
   expect(received).toBeVisible();
   expect(screen.getByRole("button", { name: labels.receipt })).toBeVisible();
   fireEvent.click(echo);
-  expect(outgoing).toBeVisible();
+  expect(outgoing()).toBeVisible();
+  expect(screen.queryByText(labels.transmitHidden)).toBeNull();
 });
 it("keeps stopped stream bytes and offers recovery before the technical error details", async () => {
   render(
