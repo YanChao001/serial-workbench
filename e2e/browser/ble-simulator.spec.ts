@@ -1040,7 +1040,11 @@ test("BLE simulator binds UART B, renders split UTF-8 and rediscovers B before r
     await page.setViewportSize({ width: 400, height: 580 });
     await reopen.press("Enter");
     await expectBinding();
-    await expect(connect).toHaveAccessibleDescription(en["bleSim.reopen"]);
+    await expect(connect).toHaveAccessibleDescription(
+      [second.name + " · " + en["bleSim.command"], en["bleSim.reopen"]].join(
+        " ",
+      ),
+    );
     await expect(connect).toBeInViewport();
     await auditAccessibility(page, test.info(), "ble-reopen");
     await page.screenshot({ path: test.info().outputPath("ble-reopen.png") });
@@ -1137,6 +1141,17 @@ test("narrow Chinese BLE simulator retains a rejected draft and blocks stale sub
   await expect(notify).toHaveText(alternate);
   await expect(mode).toHaveText(zhCN["bleSim.command"]);
   await expect(connect).toBeEnabled();
+  await page.setViewportSize({ width: 360, height: 290 });
+  await notify.focus();
+  await page.screenshot({
+    path: test.info().outputPath("ble-simulator-short.png"),
+  });
+  await expect(connect).toBeInViewport({ ratio: 1 });
+  await expect(connect).toHaveAccessibleDescription(
+    "UART A · " + zhCN["bleSim.command"],
+  );
+  await expect(refresh).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByRole("alert")).toBeInViewport({ ratio: 1 });
   expect(await requests()).toHaveLength(1);
   await failDiscovery(page);
   await refresh.press("Enter");
@@ -1144,6 +1159,10 @@ test("narrow Chinese BLE simulator retains a rejected draft and blocks stale sub
   await expect(refresh).toBeEnabled();
   await expect(refresh).toBeFocused();
   await expect(dialog.getByRole("alert")).toBeVisible();
+  await page.keyboard.press("Shift+Tab");
+  await expect(dialog.locator(".workbench-network-fields")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(refresh).toBeFocused();
   await auditAccessibility(page, test.info(), "ble-discovery-failure");
   await page.evaluate(
     ({ action, value }) =>

@@ -48,6 +48,7 @@ export function PluginTransportParameters({
   const editor = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState("{}");
   const [invalid, setInvalid] = useState(false);
+  const [jsonSubmitted, setJsonSubmitted] = useState(false);
   useUnsavedWork({
     id,
     label: labels.pluginTransportParameters,
@@ -73,10 +74,15 @@ export function PluginTransportParameters({
       editor.current?.focus();
       return;
     }
+    setJsonSubmitted(true);
     onSubmit(params);
   }
 
-  const problem = invalid ? labels.pluginTransportInvalid : error;
+  const problem = invalid
+    ? labels.pluginTransportInvalid
+    : jsonSubmitted && !opening
+      ? error
+      : undefined;
   return (
     <>
       {(discovery || mode !== "json") && (
@@ -88,8 +94,9 @@ export function PluginTransportParameters({
             aria-disabled={opening}
             onKeyDown={guardActionEnter}
             onClick={() => {
-              if (!opening)
-                setMode(mode === "json" && discovery ? discovery : "json");
+              if (opening) return;
+              setJsonSubmitted(false);
+              setMode(mode === "json" && discovery ? discovery : "json");
             }}
           >
             {t(mode === "json" ? "bleSim.discover" : "bleSim.manual")}
@@ -142,6 +149,7 @@ export function PluginTransportParameters({
             onChange={(event) => {
               setText(event.currentTarget.value);
               setInvalid(false);
+              setJsonSubmitted(false);
             }}
           />
           <div className="workbench-tool-footer">

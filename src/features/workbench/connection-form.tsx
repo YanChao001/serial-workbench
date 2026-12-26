@@ -56,8 +56,8 @@ export function ConnectionForm({ children, className, busy, onSubmit }: Props) {
   );
 }
 
-// 仅预览溢出时加入 Tab 顺序；同时观察换行后的内容和受限高度的容器。
-function trackPreviewOverflow(element: HTMLElement | null) {
+// 仅当预览或只读字段区需要滚动时加入 Tab 顺序。
+export function trackOverflowTabStop(element: HTMLElement | null) {
   if (!element) return;
   const measure = () => {
     if (element.scrollHeight > element.clientHeight) element.tabIndex = 0;
@@ -68,7 +68,10 @@ function trackPreviewOverflow(element: HTMLElement | null) {
   const observer = new ResizeObserver(measure);
   observer.observe(element);
   if (element.firstElementChild) observer.observe(element.firstElementChild);
-  return () => observer.disconnect();
+  return () => {
+    observer.disconnect();
+    element.removeAttribute("tabindex");
+  };
 }
 
 export function ConnectionActions({
@@ -77,12 +80,16 @@ export function ConnectionActions({
   button,
   reviewHint,
   error,
+  secondary,
+  disabled = false,
 }: {
   endpoint?: string;
   opening: boolean;
   button: string;
   reviewHint?: string;
   error?: string;
+  secondary?: ReactNode;
+  disabled?: boolean;
 }) {
   const id = useId();
   const { t } = useI18n();
@@ -96,18 +103,21 @@ export function ConnectionActions({
       <div className="workbench-tool-footer">
         {endpoint && (
           <code
-            ref={trackPreviewOverflow}
+            ref={trackOverflowTabStop}
             id={id + "-target"}
-            className="min-w-0 flex-1 max-h-[4.5em] overflow-auto text-xs wrap-anywhere"
+            className="min-w-0 flex-1 max-h-[calc(3lh+0.2em)] overflow-auto text-xs wrap-anywhere"
             dir="ltr"
           >
             <span className="block">{endpoint}</span>
           </code>
         )}
-        <DialogCancel disabled={opening}>{t("common.cancel")}</DialogCancel>
+        {secondary ?? (
+          <DialogCancel disabled={opening}>{t("common.cancel")}</DialogCancel>
+        )}
         <Button
           type="submit"
-          aria-disabled={opening}
+          disabled={disabled}
+          aria-disabled={opening || disabled}
           aria-describedby={
             [endpoint && id + "-target", reviewHint]
               .filter(Boolean)
