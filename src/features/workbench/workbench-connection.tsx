@@ -5,7 +5,7 @@ import type {
   SessionSnapshot,
   SerialConfiguration,
 } from "@serial-workbench/contracts";
-import { guardActionEnter } from "@/commands/guard-action-enter";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { registerScopedCommands } from "@/commands/register-scoped";
 import { paneShortcut } from "@/commands/view-navigation";
 import { CommandsContext } from "@/providers/commands-context";
@@ -21,6 +21,7 @@ import {
 } from "react";
 import { LanWorkbenchContext } from "@/features/lan/lan-workbench-context";
 import {
+  Check,
   Plug,
   Unplug,
   Settings2,
@@ -318,6 +319,18 @@ export function WorkbenchConnection({
   const [menuScope, setMenuScope] = useState<string>();
   const menuOpen = menuScope === viewCommandScope;
   if (menuScope !== undefined && !menuOpen) setMenuScope(undefined);
+  const listOpen = deviceListOpen && !disabled && !recordedPeer;
+  const choosing = menuOpen || listOpen;
+  useLayoutEffect(() => {
+    // 两个模态列表都挂在外壳之外。隐藏背景时同步移出焦点顺序，退出时先恢复再回焦。
+    if (!choosing) return;
+    const shell = header.current?.closest<HTMLElement>(".app-shell");
+    if (!shell || shell.inert) return;
+    shell.inert = true;
+    return () => {
+      shell.inert = false;
+    };
+  }, [choosing]);
   const menuOpensDialog = useRef(false);
   const menuViewFocus = useRef<HTMLElement | null>(null);
   function closeFocusTarget(id: string) {
@@ -360,6 +373,28 @@ export function WorkbenchConnection({
     if (restoreDisabled || choices.changed?.has(target.deviceId)) return;
     menuViewFocus.current = closeFocusTarget("wireless");
     if (target.deviceId !== deviceId || !activePreset) onDeviceChange(target);
+  }
+  function wirelessItem(target: DeviceDescriptor, title?: string) {
+    const changed = choices.changed?.has(target.deviceId);
+    const current =
+      !changed &&
+      !unmatchedDeviceName &&
+      !!device &&
+      sameOpenDevice(device, target);
+    return (
+      <DropdownMenuItem
+        key={target.deviceId}
+        className="pr-7"
+        aria-current={current || undefined}
+        disabled={restoreDisabled || changed}
+        onSelect={() => chooseWireless(target)}
+      >
+        <span className="min-w-0 flex-1 whitespace-normal wrap-anywhere">
+          {names.label(target, title)}
+        </span>
+        {current && <Check aria-hidden="true" className="absolute right-2" />}
+      </DropdownMenuItem>
+    );
   }
   const menuLabel = toolLabels?.more ?? labels.expand;
   // 关闭会话已有 Host 目录命令。设备操作只定位按钮，保留显式确认。
@@ -716,6 +751,7 @@ export function WorkbenchConnection({
     <header
       ref={header}
       className="workbench-connection"
+      onKeyDownCapture={guardControlActivation}
       data-surface="transparent"
     >
       {announcement && (
@@ -742,7 +778,6 @@ export function WorkbenchConnection({
           className="workbench-device-action"
           aria-busy={closing || undefined}
           disabled={!canClose || closing}
-          onKeyDown={guardActionEnter}
           onClick={onClose}
         >
           {closing ? (
@@ -757,7 +792,7 @@ export function WorkbenchConnection({
       ) : (
         <>
           <Select
-            open={deviceListOpen && !disabled}
+            open={listOpen}
             value={selectedValue()}
             onValueChange={(value) => {
               if (choices.changed?.has(value)) return;
@@ -780,7 +815,6 @@ export function WorkbenchConnection({
             <SelectTrigger
               size="sm"
               className="workbench-device-select"
-              onKeyDownCapture={guardActionEnter}
               aria-keyshortcuts={
                 disabled
                   ? undefined
@@ -925,7 +959,6 @@ export function WorkbenchConnection({
               aria-disabled={recovery.busy}
               className="aria-disabled:opacity-50"
               aria-busy={recovery.busy}
-              onKeyDown={guardActionEnter}
               onClick={() => {
                 if (!recovery.busy) recovery.onRetry();
               }}
@@ -944,7 +977,6 @@ export function WorkbenchConnection({
               aria-description={reconnectText}
               aria-busy={stoppingReconnect || undefined}
               disabled={stopDisabled}
-              onKeyDown={guardActionEnter}
               onClick={(event) =>
                 runConnectionAction(event.currentTarget, onStopReconnect)
               }
@@ -980,7 +1012,6 @@ export function WorkbenchConnection({
               aria-pressed="true"
               aria-busy={closing || undefined}
               disabled={!canClose || closing || opening !== null}
-              onKeyDown={guardActionEnter}
               onClick={(event) =>
                 runConnectionAction(event.currentTarget, onClose)
               }
@@ -1012,7 +1043,6 @@ export function WorkbenchConnection({
                       : (toolLabels?.chooseDevice ?? labels.devices)
                     : (openDescription ?? labels.open)
               }
-              onKeyDown={guardActionEnter}
               onClick={(event) => {
                 // 插件先打开参数框，保留触发按钮供取消时返回。
                 if (device?.fingerprint.transport === "plugin") onOpen();
@@ -1057,7 +1087,6 @@ export function WorkbenchConnection({
         tooltip={
           draftRecovery?.label ?? toolLabels?.saveCurrentLayoutHint ?? saveLabel
         }
-        onKeyDown={guardActionEnter}
         onClick={draftRecovery?.onRetry ?? onSave}
       >
         {draftRecovery ? (
@@ -1090,13 +1119,12 @@ export function WorkbenchConnection({
           setMenuScope(open ? viewCommandScope : undefined)
         }
       >
-        <DropdownMenuTrigger asChild onKeyDown={guardActionEnter}>
+        <DropdownMenuTrigger asChild>
           <WorkbenchIconButton ref={menuTrigger} label={menuLabel}>
             <MoreHorizontal aria-hidden="true" />
           </WorkbenchIconButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent
-          onKeyDownCapture={guardActionEnter}
           align="end"
           onCloseAutoFocus={(event) => {
             // 工具窗负责进入与退出焦点，菜单的退出动画可能更晚结束。
@@ -1128,7 +1156,7 @@ export function WorkbenchConnection({
                   {t("workbench.wireless.title")}
                 </DropdownMenuSubTrigger>
                 <DropdownMenuPortal>
-                  <DropdownMenuSubContent className="max-h-[60vh] max-w-[min(20rem,85vw)] overflow-y-auto">
+                  <DropdownMenuSubContent>
                     {(wireless.ports.some((port) =>
                       choices.changed?.has(port.deviceId),
                     ) ||
@@ -1136,41 +1164,20 @@ export function WorkbenchConnection({
                         choices.changed?.has(device.deviceId),
                       )) &&
                       changedHint}
-                    {wireless.adapters.map(({ device: target, title }) => (
-                      <DropdownMenuItem
-                        key={target.deviceId}
-                        disabled={
-                          restoreDisabled ||
-                          choices.changed?.has(target.deviceId)
-                        }
-                        onSelect={() => chooseWireless(target)}
-                      >
-                        {names.label(
-                          target,
-                          t(title, {
-                            packageId: target.driver ?? target.systemName,
-                          }),
-                        )}
-                      </DropdownMenuItem>
-                    ))}
+                    {wireless.adapters.map(({ device: target, title }) =>
+                      wirelessItem(
+                        target,
+                        t(title, {
+                          packageId: target.driver ?? target.systemName,
+                        }),
+                      ),
+                    )}
                     {wireless.ports.length > 0 && (
                       <DropdownMenuLabel className="whitespace-normal text-muted-foreground">
                         {t("workbench.wireless.spp")}
                       </DropdownMenuLabel>
                     )}
-                    {wireless.ports.map((port) => (
-                      <DropdownMenuItem
-                        key={port.deviceId}
-                        disabled={
-                          restoreDisabled || choices.changed?.has(port.deviceId)
-                        }
-                        onSelect={() => chooseWireless(port)}
-                      >
-                        <span className="whitespace-normal wrap-anywhere">
-                          {names.label(port)}
-                        </span>
-                      </DropdownMenuItem>
-                    ))}
+                    {wireless.ports.map((port) => wirelessItem(port))}
                   </DropdownMenuSubContent>
                 </DropdownMenuPortal>
               </DropdownMenuSub>
