@@ -154,7 +154,7 @@ serial-workbench-cli --profile <绝对目录> revoke --params-json http-push-rev
 
 另分两页输入 `0.000001` 和 `0.000002` V。在英文宽窗和中文窄窗核对样本、极值与五个纵轴刻度。两端读数必须不同，刻度从 1 到 2 µV 递增，标签左边缘可见。恒定电压居中显示一个刻度。相邻浮点数无法再细分时，仅标注两端。
 
-运行 `node --test scripts/reference-chart-window.test.mjs scripts/product-chart.test.mjs`，核对跨页淘汰、无效点、缺点率与统计，并检查随包归档摘要。0.1.3 用[原始视图](../../packages/plugin-sdk/examples/reference-chart/builtin-view-0.1.3.ts)、原消息通道及当时的四种租约重建，逐字节核对 ZIP 内的清单、后台、HTML、CSS 和视图脚本。新版另按下方输出路径和无路径配置在内存构建两次，比较摘要并确认 `sample-window.ts`、`voltage-scale.ts` 均参与输出。这一步不签名，安装包仍使用 0.1.3。
+运行 `node --test scripts/reference-chart-window.test.mjs scripts/product-chart.test.mjs`，核对跨页淘汰、无效点、缺点率与统计，并检查随包归档摘要。0.1.3 用[原始视图](../../packages/plugin-sdk/examples/reference-chart/builtin-view-0.1.3.ts)、[原样式](../../packages/plugin-sdk/examples/reference-chart/builtin-view-0.1.3.css)、原消息通道及当时的四种租约重建，逐字节核对 ZIP 内的清单、后台、HTML、CSS 和视图脚本。新版另按下方输出路径和无路径配置在内存构建两次，比较摘要并确认 `sample-window.ts`、`voltage-scale.ts` 均参与输出。这一步不签名，安装包仍使用 0.1.3。
 
 下次升级随包版本时，使用 `builtin.ts` 和新版 `view.ts` 从仓库根目录构建同目录的后台和视图，然后按 `sign_builtin_chart <main.js> <32 字节种子文件> <新归档 ZIP> swb.product <版本专用 key ID>` 调用 `cargo run -p serial-workbench-host --example sign_builtin_chart --`。将签名收据的归档摘要和来源审批写入 `crates/host/resources/node-packages/chart.json`，同时记录后台、清单、HTML、CSS、视图脚本的 SHA-256。将 0.1.3 归档登记为升级前驱。新版通过 `node --test scripts/product-chart.test.mjs` 和升级验收后，移除 0.1.3 视图副本及其专用入口判断，保留前驱验证。
 

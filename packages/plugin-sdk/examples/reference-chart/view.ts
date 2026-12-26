@@ -42,10 +42,20 @@ channels.id = "channels";
 for (const n of [1, 2, 3, 4]) channels.add(new Option(String(n), String(n)));
 const channelStats = document.createElement("select");
 channelStats.id = "channel-stats";
-statistics.before(channelStats);
+const statsLabel = document.createElement("label");
+statsLabel.htmlFor = channelStats.id;
+statistics.before(statsLabel, channelStats);
 // 暂停只冻结显示。新页继续写入有界窗口与离屏表格，恢复时一次换回。
 let pendingRows: HTMLTableSectionElement | undefined;
 const controls = document.createElement("div");
+controls.id = "controls";
+const scope = document.createElement("span");
+scope.id = "scope";
+const source = document.createElement("p");
+source.id = "source";
+status.after(source);
+let sessionId = "";
+let anchor: string | undefined;
 const follow = document.createElement("button");
 follow.id = "follow";
 follow.type = "button";
@@ -61,19 +71,11 @@ cursor.min = "0";
 const readout = document.createElement("span");
 readout.id = "readout";
 cursor.setAttribute("aria-controls", plot.id);
-controls.append(
-  channels,
-  " ",
-  follow,
-  " ",
-  zoom,
-  " ",
-  cursor,
-  document.createElement("br"),
-  readout,
-);
+controls.append(channels, follow, zoom, cursor, scope, readout);
 plot.before(controls);
-let lost = false;
+plot.setAttribute("aria-describedby", scope.id + " " + readout.id);
+let latestExpired = 0n;
+let lastExpired = 0n;
 let state: "waiting" | "reading" | "stopped" = "waiting";
 let summary = trace.statistics();
 
@@ -122,21 +124,25 @@ function refreshCycles() {
   cycles = voltageCycles(samples, Number(channels.value));
 }
 function refreshWindow() {
+  lastExpired = latestExpired;
   firstPosition = trace.firstPosition;
   lastPosition = trace.lastPosition;
   summary = trace.statistics();
   refreshCycles();
 }
 let drawnScale = devicePixelRatio;
-function draw(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D) {
-  const selected = pendingRows ? cycles[cursor.valueAsNumber] : undefined;
+function visibleWindow() {
   const size = Number(zoom.value) || cycles.length;
+  if (size >= cycles.length) return cycles;
   const start = Math.max(
     0,
     Math.min(cycles.length - size, cursor.valueAsNumber - Math.floor(size / 2)),
   );
-  const visible =
-    size < cycles.length ? cycles.slice(start, start + size) : cycles;
+  return cycles.slice(start, start + size);
+}
+function draw(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D) {
+  const selected = pendingRows ? cycles[cursor.valueAsNumber] : undefined;
+  const visible = visibleWindow();
   const { width, height } = canvas.getBoundingClientRect();
   const scale = devicePixelRatio || 1;
   drawnScale = scale;
@@ -168,7 +174,7 @@ function draw(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D) {
   );
   const left = Math.min(width * 0.5, Math.max(56, Math.ceil(labelWidth) + 14)),
     right = width - 16,
-    top = 18;
+    top = channels.value === "1" ? 18 : 29;
   // 缺点统计包含首尾失效的位置，横轴只覆盖仍可绘制的点。内部断点保留原始间距。
   const first = visible[0]!.position;
   const last = visible[visible.length - 1]!.position;
@@ -285,11 +291,23 @@ function stopReading() {
 function renderStatus() {
   const zh = current.locale === "zh-CN";
   if (state === "reading") {
+    const lost = lastExpired >= firstPosition;
     const unit = zh ? "个样本" : samples.length === 1 ? "sample" : "samples";
-    setText(sampleCount, `${samples.length} ${unit}${lost ? " · " : ""}`);
+    setText(
+      sampleCount,
+      `${samples.length} ${unit}${lost || !samples.length ? " · " : ""}`,
+    );
     setText(
       notice,
-      lost ? (zh ? "早期数据已过期" : "Earlier data expired") : "",
+      lost
+        ? zh
+          ? "早期数据已过期"
+          : "Earlier data expired"
+        : !samples.length
+          ? zh
+            ? "暂无有效电压"
+            : "No valid voltages"
+          : "",
     );
   } else {
     setText(sampleCount, "");
@@ -339,29 +357,51 @@ function renderStatistics(samplesChanged = true) {
 function updateCursor() {
   const cycle = cycles[cursor.valueAsNumber];
   if (!pendingRows || !cycle) return;
-  const value = cycle.readings
-    .map((sample, index) => {
-      const prefix =
-        cycle.readings.length === 1 ? "" : "CH" + (index + 1) + " ";
-      if (!sample) return prefix + "—";
-      const bytes = sample.bytes
-        ? " · " +
-          (current.locale === "zh-CN" ? "字节 " : "Bytes ") +
-          sample.bytes
-        : "";
-      return (
-        prefix +
-        "#" +
-        sample.position +
-        " · " +
-        current.reading(sample.voltage) +
-        " V" +
-        bytes
-      );
-    })
-    .join(" | ");
-  setText(readout, value);
-  cursor.setAttribute("aria-valuetext", value);
+  const readings = cycle.readings.map((sample, index) => {
+    const prefix = cycle.readings.length === 1 ? "" : "CH" + (index + 1) + " ";
+    if (!sample) return prefix + "—";
+    const bytes = sample.bytes
+      ? " · " + (current.locale === "zh-CN" ? "字节 " : "Bytes ") + sample.bytes
+      : "";
+    return (
+      prefix +
+      "#" +
+      sample.position +
+      " · " +
+      current.reading(sample.voltage) +
+      " V" +
+      bytes
+    );
+  });
+  const entries = readings.map((text, index) => {
+    const row = document.createElement("span");
+    row.textContent = text;
+    if (cycle.readings[index]?.position === anchor) row.dataset.anchor = "true";
+    return row;
+  });
+  readout.replaceChildren(...entries);
+  cursor.setAttribute("aria-valuetext", readings.join(" | "));
+  const visible = visibleWindow();
+  const first = visible[0]!.position;
+  const last = visible[visible.length - 1]!.position;
+  const zh = current.locale === "zh-CN";
+  const unit =
+    cycle.readings.length === 1
+      ? zh
+        ? "序号"
+        : "Positions"
+      : zh
+        ? "轮次"
+        : "Cycles";
+  setText(
+    scope,
+    (zh ? "已暂停" : "Paused") +
+      " · " +
+      unit +
+      " " +
+      first +
+      (first === last ? "" : "–" + last),
+  );
   render();
 }
 
@@ -369,7 +409,8 @@ function updateControls() {
   const zh = current.locale === "zh-CN";
   const paused = !!pendingRows;
   const count = Number(channels.value);
-  channels.disabled = state === "stopped";
+  setText(source, sessionId ? (zh ? "会话 " : "Session ") + sessionId : "");
+  channels.disabled = channelStats.disabled = state === "stopped";
   channels.setAttribute(
     "aria-label",
     zh ? "轮询通道数" : "Interleaved channels",
@@ -384,15 +425,19 @@ function updateControls() {
         : option.value + (zh ? " 通道轮询" : " interleaved channels"),
     );
   }
-  channelStats.hidden = count === 1;
+  channelStats.hidden = statsLabel.hidden = count === 1;
+  setText(statsLabel, zh ? "统计通道" : "Statistics channel");
   channelStats.setAttribute(
     "aria-label",
     zh ? "统计通道" : "Statistics channel",
   );
   if (channelStats.options.length !== count) {
+    const previous = channelStats.selectedIndex;
     channelStats.replaceChildren();
     for (let i = 0; i < count; i++)
       channelStats.add(new Option("CH" + (i + 1), String(i)));
+    if (previous >= 0 && previous < count)
+      channelStats.selectedIndex = previous;
   }
 
   setText(follow, paused ? (zh ? "恢复" : "Resume") : zh ? "暂停" : "Pause");
@@ -418,47 +463,75 @@ function updateControls() {
                 : " cycles"),
     );
   }
+  if (state === "stopped") {
+    setText(follow, zh ? "已停止" : "Stopped");
+    setText(
+      scope,
+      zh
+        ? "请关闭窗口，从工作台重新打开图表。"
+        : "Close this view and reopen the chart from the workbench.",
+    );
+    if (!paused) setText(readout, "");
+    return;
+  }
   if (paused) updateCursor();
-  else
+  else {
+    setText(scope, "");
     setText(
       readout,
-      state === "stopped"
-        ? ""
-        : zh
-          ? "暂停后可缩放和查看读数，后台继续采样。"
-          : "Pause to zoom and inspect points. Sampling continues.",
+      zh
+        ? "暂停显示后可缩放和查看读数，后台仍可接收新样本。"
+        : "Pause to zoom and inspect readings. New samples may still arrive.",
     );
+  }
 }
 
 channels.addEventListener("change", () => {
-  const selected = cycles[cursor.valueAsNumber]?.readings.find(
-    (sample) => sample !== undefined,
-  );
   refreshCycles();
   if (pendingRows) {
     cursor.max = String(cycles.length - 1);
+    // 轮次会随通道数重排，跨多次切换始终按同一原始样本定位。
     cursor.value = String(
-      Math.max(
-        0,
-        cycles.findIndex((cycle) => cycle.readings.includes(selected)),
+      cycles.findIndex((cycle) =>
+        cycle.readings.some((sample) => sample?.position === anchor),
       ),
     );
   }
   renderLocale(current.locale);
 });
 channelStats.addEventListener("change", () => renderStatistics());
-cursor.addEventListener("input", updateCursor);
-zoom.addEventListener("change", render);
+cursor.addEventListener("input", () => {
+  const readings = cycles[cursor.valueAsNumber]?.readings;
+  if (!pendingRows || !readings) return;
+  const channel =
+    anchor === undefined
+      ? 0
+      : Number((BigInt(anchor) - 1n) % BigInt(readings.length));
+  anchor = (
+    readings[channel] ?? readings.find((sample) => sample !== undefined)
+  )?.position;
+  updateCursor();
+});
+zoom.addEventListener("change", updateCursor);
+follow.addEventListener("keydown", (event) => {
+  if (
+    (event.key === "Enter" || event.key === " ") &&
+    (event.repeat || event.isComposing || event.keyCode === 229)
+  )
+    event.preventDefault();
+});
 follow.addEventListener("click", () => {
   if (pendingRows) {
     values.replaceChildren(...Array.from(pendingRows.rows));
     pendingRows = undefined;
+    anchor = undefined;
     samples = trace.samples;
     refreshWindow();
     zoom.value = "0";
     cursor.removeAttribute("aria-valuetext");
   } else {
     samples = samples.slice();
+    anchor = samples.at(-1)?.position;
     pendingRows = document.createElement("tbody");
     for (const row of Array.from(values.rows))
       pendingRows.append(row.cloneNode(true));
@@ -553,10 +626,16 @@ const observer = new ResizeObserver(render);
 observer.observe(plot);
 window.addEventListener("pagehide", stopReading, { once: true });
 const view = connectDerivedView({
-  onSession() {},
+  onSession(snapshot) {
+    sessionId = snapshot.sessionId + " @ " + snapshot.sessionEpoch;
+    setText(
+      source,
+      (current.locale === "zh-CN" ? "会话 " : "Session ") + sessionId,
+    );
+  },
   onLocale: renderLocale,
   onPage(page, gap) {
-    lost ||= gap !== undefined;
+    if (gap) latestExpired = BigInt(gap.skippedThrough);
     const changed = trace.append(
       page,
       pendingRows ?? values,
@@ -567,6 +646,7 @@ const view = connectDerivedView({
     if (follow.disabled && changed) follow.disabled = false;
     if (changed) refreshWindow();
     else {
+      lastExpired = latestExpired;
       lastPosition = trace.lastPosition;
       summary = trace.statistics();
     }

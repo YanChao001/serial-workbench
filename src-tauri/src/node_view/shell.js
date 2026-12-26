@@ -18,6 +18,13 @@ let snapshotSent = false;
 
 // 随包图表 0.1.3 只监听画布尺寸。借用可见时的拉取，在跨屏后触发一次布局往返。
 const legacyChart = document.body.hasAttribute("data-chart-scale");
+// 已签名的 0.1.3 表格会把微伏值舍入为零。说明放在可信壳中，归档原样加载。
+const precision = legacyChart ? document.createElement("p") : undefined;
+if (precision) {
+  precision.id = "chart-precision";
+  precision.hidden = true;
+  document.body.append(precision);
+}
 let scale = legacyChart ? devicePixelRatio : 0;
 let layoutFrame;
 let lastScaleCheck = -Infinity;
@@ -43,6 +50,11 @@ globalThis.swbViewSetLocale = (value) => {
   if (value !== "en" && value !== "zh-CN") return;
   locale = value;
   document.documentElement.lang = locale;
+  if (precision)
+    precision.textContent =
+      locale === "zh-CN"
+        ? "样本表最多显示 5 位小数，微伏级读数可能显示为 0 V。"
+        : "Sample table · Up to 5 decimal places. Microvolt readings can appear as 0 V.";
   const { titleZh, titleEn } = document.body.dataset;
   const title = locale === "zh-CN" ? titleZh : titleEn;
   if (title) {
@@ -71,7 +83,10 @@ function retire(code) {
   clearTimeout(watchdog);
   script?.remove();
   port?.close();
-  if (code !== "VIEW_STOPPED") frame.remove();
+  if (code !== "VIEW_STOPPED") {
+    frame.remove();
+    precision?.remove();
+  }
   const stop = document.createElement("script");
   stop.src = `stop.js?${encodeURIComponent(code)}`;
   document.head.append(stop);
@@ -168,6 +183,7 @@ window.addEventListener("message", (event) => {
   };
   port.onmessageerror = () => retire("INVALID_MESSAGE");
   status.hidden = true;
+  if (precision) precision.hidden = false;
   pull();
 });
 frame.addEventListener("load", () => {

@@ -441,6 +441,8 @@ export const en = {
   "plugins.reloadView": "Reload view",
   "plugins.viewConnecting": "Connecting to the plugin view…",
   "plugins.viewPreparing": "Checking the session and plugin resources…",
+  "plugins.chartPrecision":
+    "Sample table · Up to 5 decimal places. Microvolt readings can appear as 0 V.",
   "plugins.viewLoading": "Loading the plugin view…",
   "plugins.viewInterrupted":
     "Plugin data stopped arriving. Check the connection and try again.",
