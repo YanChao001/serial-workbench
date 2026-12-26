@@ -6,7 +6,7 @@ import {
   type AsciiLineEnding,
   type AsciiSendParams,
 } from "@serial-workbench/contracts";
-import { Button } from "@/components/ui/button";
+import { useTransferSample } from "./use-transfer-sample";
 import { WorkbenchFileField } from "./workbench-file-field";
 import { Input } from "@/components/ui/input";
 import {
@@ -23,16 +23,16 @@ import {
   type FileProtocolProps,
   useFileProtocolTask,
 } from "./file-protocol-actions";
-import {
-  FileProtocolCancel,
-  FileProtocolStatus,
-} from "./file-protocol-controls";
+import { ModemTransferForm } from "./file-protocol-controls";
+
+// 与内置发送器的首个读块一致，避免为大文件在界面重复读取全文。
+const sampleLimit = 4096n;
 
 export function AsciiTransfer(props: FileProtocolProps) {
   const { t, disabled } = props;
   const id = useId();
   const task = useFileProtocolTask(props, "ascii");
-  const { busy, work } = task;
+  const { busy } = task;
   const [file, setFile] = useState<SelectedFileResource>();
   const [lineEnding, setLineEnding] = useState<AsciiLineEnding>("preserve");
   const [rate, setRate] = useState("960");
@@ -48,6 +48,23 @@ export function AsciiTransfer(props: FileProtocolProps) {
   const fileSize = file && parseU64(file.length);
   const tooLarge =
     fileSize !== undefined && fileSize > BigInt(XMODEM_FILE_MAX_BYTES);
+  const sampleLength =
+    fileSize !== undefined && !tooLarge && !disabled
+      ? fileSize < sampleLimit
+        ? fileSize
+        : sampleLimit
+      : undefined;
+  const sample = useTransferSample(file, 0n, sampleLength, props.host.readFile);
+  const checking = !!sampleLength && sample === undefined;
+  const invalidOffset = sample?.findIndex((byte) => byte > 0x7f) ?? -1;
+  const cannotSend =
+    busy ||
+    !file ||
+    invalidRate ||
+    invalidDelay ||
+    tooLarge ||
+    checking ||
+    invalidOffset >= 0;
   const label = t("workbench.ascii.startSend");
   const endings = {
     preserve: t("workbench.ascii.preserve"),
@@ -57,7 +74,7 @@ export function AsciiTransfer(props: FileProtocolProps) {
   } satisfies Record<AsciiLineEnding, string>;
 
   function start() {
-    if (!file || busy || invalidRate || invalidDelay || tooLarge) return;
+    if (!file || cannotSend) return;
     const params = {
       sourceRef: file.reference,
       lineEnding,
@@ -68,7 +85,13 @@ export function AsciiTransfer(props: FileProtocolProps) {
   }
 
   return (
-    <div className="workbench-file-protocol grid min-w-0 gap-3">
+    <ModemTransferForm
+      props={props}
+      task={task}
+      label={label}
+      disabled={cannotSend}
+      onStart={start}
+    >
       {disabled && <p role="status">{t("workbench.ascii.unavailable")}</p>}
       <div className="workbench-form-fields">
         <WorkbenchFileField
@@ -155,19 +178,27 @@ export function AsciiTransfer(props: FileProtocolProps) {
           </div>
         </div>
       </div>
+      {file && !tooLarge && !disabled && (
+        <div className="grid gap-1 text-sm tabular-nums">
+          <p>{t("workbench.ascii.sourceSize", { bytes: file.length })}</p>
+          {invalidOffset >= 0 ? (
+            <p role="alert" className="text-destructive">
+              {t("workbench.ascii.badSample", { offset: invalidOffset })}
+            </p>
+          ) : checking ? (
+            <p role="status">
+              {t("workbench.tools.browserFile.samplePending")}
+            </p>
+          ) : sample === null || fileSize === undefined ? (
+            <p role="status">{t("workbench.ascii.unchecked")}</p>
+          ) : fileSize > sampleLimit ? (
+            <p>
+              {t("workbench.ascii.partial", { bytes: String(sampleLimit) })}
+            </p>
+          ) : null}
+        </div>
+      )}
       <p className="text-muted-foreground">{t("workbench.ascii.hint")}</p>
-      {work.error && <p role="alert">{work.error}</p>}
-      <FileProtocolStatus task={task} props={props} />
-      <div className="workbench-tool-footer flex flex-wrap items-center gap-2">
-        <Button
-          type="button"
-          onClick={start}
-          disabled={busy || !file || invalidRate || invalidDelay || tooLarge}
-        >
-          {label}
-        </Button>
-        <FileProtocolCancel task={task} props={props} label={label} />
-      </div>
-    </div>
+    </ModemTransferForm>
   );
 }

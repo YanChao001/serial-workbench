@@ -2697,6 +2697,13 @@ export const en = {
   "workbench.ascii.lineDelay": "Between lines (ms)",
   "workbench.ascii.hint":
     "Prepare the peer to receive 7-bit ASCII text. This mode provides no peer confirmation.",
+  "workbench.ascii.sourceSize": "Source file · {bytes} B",
+  "workbench.ascii.badSample":
+    "Non-ASCII byte at source offset {offset}. Choose a 7-bit ASCII file.",
+  "workbench.ascii.partial":
+    "Only the first {bytes} bytes were checked. A later non-ASCII byte stops transmission after any earlier writes.",
+  "workbench.ascii.unchecked":
+    "Could not check the source. A non-ASCII byte may stop the transfer after earlier writes.",
   "workbench.ascii.completed": "Host accepted {bytes} · Peer unconfirmed",
   "workbench.ascii.invalidByte":
     "Stopped at source byte offset {offset}. Host accepted {bytes} · Peer unconfirmed.",

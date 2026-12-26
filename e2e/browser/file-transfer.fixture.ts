@@ -42,6 +42,7 @@ export async function openProtocolTransfer(
     language?: "en" | "zh";
     theme?: "light" | "dark";
     transferSource?: SelectedFileResource;
+    transferSourceContent?: { bytesBase64: string; fingerprint: string };
     captureTarget?: SelectedFileResource;
     batchSources?: SelectedFileResource[];
     batchDirectory?: SelectedFileResource;
