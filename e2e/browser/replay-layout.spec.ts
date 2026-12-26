@@ -448,7 +448,12 @@ test("replay chart traces a compacted and filtered field to both original captur
     name: en["workbench.fields.byteMap"],
   });
   await byteMap.getByRole("button", { name: "Inspect voltage bytes" }).click();
-  await expect(byteMap.getByText("Bytes [162, 164)")).toBeVisible();
+  await expect(
+    byteMap.getByText("Original bytes [162, 164)", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    byteMap.getByText("Bytes [162, 164)", { exact: true }),
+  ).toBeVisible();
   await expect(byteMap.getByText("16 V", { exact: true })).toBeVisible();
   await expect(
     dialog.getByRole("button", { name: en["workbench.fields.edit"] }),
@@ -1482,6 +1487,7 @@ for (const theme of ["light", "dark"] as const) {
       .getByRole("option", { name: "Bytes [5, 10)", exact: true })
       .click();
     await expect(source).toHaveText("A5 02 01 08 09");
+    await expect(map.getByText("Original bytes [5, 10)")).toBeVisible();
     await expect(map.getByText("Bytes [3, 4)")).toHaveCount(0);
     await decode.click();
     await expect(payload).toHaveAttribute("data-field-role", "address");
@@ -1493,6 +1499,59 @@ for (const theme of ["light", "dark"] as const) {
     await expect(payload).toHaveAttribute("data-field-role", "payload");
     await expect(payload).toHaveAttribute("aria-pressed", "false");
     await expect(source.locator("[data-unclassified-bytes]")).toHaveText("09");
+    const nibble = {
+      kind: "bits",
+      byteOffset: 0,
+      width: 1,
+      order: "big",
+      bitLength: 4,
+    };
+    await definition.fill(
+      JSON.stringify({
+        ...document,
+        fields: [
+          { ...nibble, id: "header", bitOffset: 4 },
+          { ...nibble, id: "address", bitOffset: 0 },
+          {
+            id: "sum",
+            kind: "checksum",
+            byteOffset: 4,
+            algorithm: "sum",
+            order: "big",
+            coverageStart: 0,
+            coverageEnd: 4,
+          },
+        ],
+      }),
+    );
+    await decode.click();
+    await expect(
+      map.getByText(en["workbench.fields.sharedBytes"], { exact: false }),
+    ).toBeVisible();
+    const shared = source.getByText("A5", { exact: true });
+    await shared.click();
+    await expect(shared).toHaveAccessibleName("Inspect header bytes · A5");
+    await expect(shared).toHaveAccessibleDescription(
+      /header.*10.*Bytes \[5, 6\).*Field bits \[4, 8\)/,
+    );
+    await shared.click();
+    await expect(shared).toHaveAccessibleDescription(
+      /address.*5.*Bytes \[5, 6\).*Field bits \[0, 4\)/,
+    );
+    await page.keyboard.press("ArrowRight");
+    await expect(source).toBeFocused();
+    await expect(
+      map.getByRole("button", { name: "sum", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(map.getByText("Expected checksum B0")).toBeVisible();
+    await expect(
+      dialog
+        .getByRole("row")
+        .filter({ hasText: "sum" })
+        .filter({ hasText: "Expected checksum B0" }),
+    ).toHaveCount(1);
+    await map.screenshot({ path: test.info().outputPath("shared-map.png") });
+    await auditAccessibility(page, test.info(), "shared-byte-map");
   });
 }
 

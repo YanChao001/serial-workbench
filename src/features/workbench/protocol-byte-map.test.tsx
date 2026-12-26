@@ -65,6 +65,68 @@ function renderByteMap() {
   return { user, region, source: within(region), fields };
 }
 
+it("cycles the fields that share a byte and keeps arrow navigation on the byte region", async () => {
+  const { user, region, source, fields } = renderByteMap();
+  const shared = source.getByText("12");
+  for (const name of ["address", "length", "address"]) {
+    await user.click(shared);
+    expect(fields.getByRole("button", { pressed: true })).toHaveTextContent(
+      name,
+    );
+  }
+  await user.keyboard("{ArrowRight}");
+  expect(region).toHaveFocus();
+  expect(fields.getByRole("button", { pressed: true })).toHaveTextContent(
+    "length",
+  );
+  expect(
+    screen.getByText("Original bytes [9007199254740995, 9007199254741001)"),
+  ).toBeVisible();
+});
+
+it("reports checksum mismatch and an unmapped reading without inventing a physical value", async () => {
+  const user = userEvent.setup();
+  render(
+    <ProtocolByteMap
+      hex="FF 01"
+      origin={0n}
+      readings={[
+        {
+          id: "sample",
+          kind: "integer",
+          bytes: { start: 0, end: 1 },
+          rawHex: "FF",
+          value: "",
+          unit: "mV",
+          rawValue: "255",
+          calibration: { kind: "table", revision: "v3", status: "unmapped" },
+        },
+        {
+          id: "sum",
+          kind: "checksum",
+          bytes: { start: 1, end: 2 },
+          rawHex: "01",
+          value: "01",
+          checksum: {
+            coverage: { start: 0, end: 1 },
+            expectedHex: "FF",
+            valid: false,
+          },
+        },
+      ]}
+    />,
+  );
+  await user.click(screen.getByRole("button", { name: "sample" }));
+  expect(
+    screen.getByText(en["workbench.fields.calibrationUnmapped"]),
+  ).toBeVisible();
+  expect(screen.getByText("Raw 255 · calibration v3")).toBeVisible();
+  expect(screen.queryByText(/mV/)).toBeNull();
+  await user.click(screen.getByRole("button", { name: "sum" }));
+  expect(screen.getByText("Expected checksum FF")).toBeVisible();
+  expect(screen.queryByText(en["workbench.fields.checksumValid"])).toBeNull();
+});
+
 it("steps through shared fields, skips gaps and stops at both ends", async () => {
   const { user, region, source, fields } = renderByteMap();
   region.focus();
@@ -79,9 +141,10 @@ it("steps through shared fields, skips gaps and stops at both ends", async () =>
       expect(fields.getByRole("button", { pressed: true })).toHaveTextContent(
         name,
       );
-      expect(
-        source.getByRole("button", { pressed: true }),
-      ).toHaveAccessibleName(`Inspect ${name} bytes`);
+      const segment = source.getByRole("button", { pressed: true });
+      expect(segment).toHaveAccessibleName(
+        `Inspect ${name} bytes · ${segment.textContent}`,
+      );
     }
   }
   for (const modifier of ["altKey", "ctrlKey", "metaKey", "shiftKey"]) {
@@ -126,7 +189,7 @@ it("keeps the role and exact original byte location for fields sharing a byte", 
   }
   expect(source.getByText("00")).toHaveAttribute("data-unclassified-bytes");
   expect(
-    source.getByRole("button", { name: "Inspect reading bytes" }),
+    source.getByRole("button", { name: "Inspect reading bytes · 34" }),
   ).toHaveAttribute("data-field-role", "plain");
 
   for (const [name, value, bits] of [
@@ -135,7 +198,7 @@ it("keeps the role and exact original byte location for fields sharing a byte", 
   ] as const) {
     await user.click(fields.getByRole("button", { name }));
     const segment = source.getByRole("button", {
-      name: `Inspect ${name} bytes`,
+      name: `Inspect ${name} bytes · 12`,
       pressed: true,
     });
     expect(segment).toHaveTextContent("12");
@@ -148,6 +211,6 @@ it("keeps the role and exact original byte location for fields sharing a byte", 
     ).toBeVisible();
   }
   expect(
-    source.queryByRole("button", { name: "Inspect address bytes" }),
+    source.queryByRole("button", { name: "Inspect address bytes · 12" }),
   ).toBeNull();
 });

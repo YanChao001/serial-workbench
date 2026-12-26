@@ -5,7 +5,9 @@ export function ProtocolReadingValue({ reading }: { reading: FieldReading }) {
   return (
     <>
       {reading.calibration?.status === "unmapped" ? (
-        <span>{t("workbench.fields.calibrationUnmapped")}</span>
+        <span className="font-medium text-destructive">
+          {t("workbench.fields.calibrationUnmapped")}
+        </span>
       ) : (
         <span>
           {reading.value}
@@ -22,7 +24,11 @@ export function ProtocolReadingValue({ reading }: { reading: FieldReading }) {
       ) : null}
       {reading.label ? <div>{reading.label}</div> : null}
       {reading.checksum ? (
-        <div>
+        <div
+          className={
+            reading.checksum.valid ? undefined : "font-medium text-destructive"
+          }
+        >
           {reading.checksum.valid
             ? t("workbench.fields.checksumValid")
             : t("workbench.fields.checksumExpected", {

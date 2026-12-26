@@ -4789,7 +4789,9 @@ export const en = {
   "workbench.fields.byteMap": "Protocol byte map",
   "workbench.fields.byteKeys":
     "Focus the bytes and press ← or → to inspect fields in byte order.",
-  "workbench.fields.inspectBytes": "Inspect {field} bytes",
+  "workbench.fields.sharedBytes":
+    "Click a shared byte again to cycle through its fields.",
+  "workbench.fields.inspectBytes": "Inspect {field} bytes · {hex}",
   "workbench.fields.byteRole": "Display role",
   "workbench.fields.role.header": "Header",
   "workbench.fields.role.address": "Address",

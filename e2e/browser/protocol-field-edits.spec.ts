@@ -77,6 +77,18 @@ for (const narrow of [true, false]) {
       await sample.fill("99");
       await preview.click();
       await expect(generated).toHaveText("63 00 00 00 00 00");
+      const map = dialog.getByRole("region", {
+        name: t["workbench.fields.byteMap"],
+      });
+      await expect(
+        map.getByText(t["workbench.fields.generatedSource"] + " [0, 6)"),
+      ).toBeVisible();
+      await map.getByRole("button", { name: "sample", exact: true }).click();
+      await expect(map.getByText("99", { exact: true })).toBeVisible();
+      await expect
+        .poll(() => map.evaluate((el) => el.scrollWidth - el.clientWidth))
+        .toBeLessThanOrEqual(1);
+      await map.screenshot({ path: info.outputPath("generated-map.png") });
       await button(t["workbench.fields.focusValues"]).click();
       await expect(sample).toBeFocused();
       await expect(sample).toHaveValue("99");
@@ -176,3 +188,66 @@ for (const narrow of [true, false]) {
     },
   );
 }
+
+test("long generated field stays navigable without sending", async ({
+  page,
+}, info) => {
+  const { t, dialog, definition, edit, generated, preview } = await openFields(
+    page,
+    true,
+  );
+  await definition.fill(
+    JSON.stringify({
+      version: "1",
+      byteLength: 4096,
+      fields: [{ id: "tail", kind: "bytes", byteOffset: 4095, width: 1 }],
+    }),
+  );
+  await edit.click();
+  await dialog.getByRole("textbox", { name: "tail", exact: true }).fill("AB");
+  await preview.click();
+  await expect(generated).toHaveText("00 ".repeat(4095) + "AB");
+  await generated.press("End");
+  await expect(generated).toBeFocused();
+  await expect
+    .poll(() =>
+      generated.evaluate(
+        (el) => el.scrollHeight - el.clientHeight - el.scrollTop,
+      ),
+    )
+    .toBeLessThanOrEqual(1);
+  await generated.screenshot({ path: info.outputPath("generated-tail.png") });
+  const map = dialog.getByRole("region", {
+    name: t["workbench.fields.byteMap"],
+  });
+  const bytes = map.getByRole("region", {
+    name: t["workbench.fields.generatedSource"],
+  });
+  const field = map.getByRole("button", { name: "tail", exact: true });
+  await field.press("Enter");
+  await expect(field).toBeFocused();
+  await expect(field).toHaveAccessibleDescription(/4095, 4096/);
+  const last = bytes.getByRole("button");
+  await expect
+    .poll(async () => {
+      const frame = await bytes.boundingBox();
+      const end = await last.boundingBox();
+      return (
+        !!end &&
+        !!frame &&
+        end.y >= frame.y &&
+        end.y + end.height <= frame.y + frame.height
+      );
+    })
+    .toBe(true);
+  await expect
+    .poll(() => dialog.evaluate((el) => el.scrollWidth - el.clientWidth))
+    .toBeLessThanOrEqual(1);
+  await dialog.screenshot({ path: info.outputPath("map-tail.png") });
+  expect(await generated.evaluate((el) => el.clientHeight)).toBeLessThanOrEqual(
+    200,
+  );
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
