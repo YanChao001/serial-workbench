@@ -5156,6 +5156,34 @@ export async function seedWorkbenchFixture(
               }
               if (
                 request.method === "action.invoke" &&
+                request.params.actionId === "capture.recover" &&
+                fixture.captureVerification
+              ) {
+                const id = "recover-" + request.params.requestId;
+                return {
+                  ok: true,
+                  result: {
+                    operation: {
+                      ...sentOperation,
+                      operationId: id,
+                      rootOperationId: id,
+                      requestId: request.params.requestId,
+                      actionId: "capture.recover",
+                      target: request.params.target,
+                      executionMode: request.params.executionMode,
+                      state: "failed",
+                      result: undefined,
+                      error: {
+                        code: "TARGET_EXISTS",
+                        message: "Fixture conflict",
+                        retryable: false,
+                      },
+                    },
+                  },
+                };
+              }
+              if (
+                request.method === "action.invoke" &&
                 request.params.actionId === "capture.verify" &&
                 fixture.captureVerification
               )
@@ -5164,8 +5192,8 @@ export async function seedWorkbenchFixture(
                   result: {
                     operation: {
                       ...sentOperation,
-                      operationId: "fixture-capture-verify",
-                      rootOperationId: "fixture-capture-verify",
+                      operationId: "verify-" + request.params.requestId,
+                      rootOperationId: "verify-" + request.params.requestId,
                       requestId: request.params.requestId,
                       actionId: "capture.verify",
                       target: request.params.target,

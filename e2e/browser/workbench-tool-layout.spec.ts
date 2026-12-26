@@ -1383,6 +1383,72 @@ for (const { width, height, language, theme, t } of [
       });
       await page.setViewportSize({ width, height });
     }
+    const verify = playback.getByRole("button", {
+      name: t["workbench.tools.verify"],
+      exact: true,
+    });
+    await verify.click();
+    await browse.click();
+    await expect(recover).toBeEnabled();
+    await recover.focus();
+    await expect(recover).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(browse).toBeDisabled();
+    const retry = playback.getByRole("button", {
+      name: t["workbench.tools.reverify"],
+      exact: true,
+    });
+    await expect(retry).toBeEnabled();
+    await expect(
+      playback.getByRole("group", {
+        name: t["workbench.tools.recoverPrefix"],
+        exact: true,
+      }),
+    ).toBeFocused();
+    await expect(playback.getByRole("alert")).toHaveText(
+      t["nativeError.targetExists"],
+    );
+    await retry.focus();
+    await expect(retry).toBeInViewport();
+    await dialog.screenshot({
+      path: info.outputPath("capture-recovery-retry.png"),
+    });
+    await page.evaluate(() => {
+      const report = window.workbenchFixture.captureVerification;
+      if (!report) throw new Error("Missing verification");
+      window.workbenchFixture.captureVerification = {
+        ...report,
+        verificationId: "fresh-proof",
+      };
+    });
+    await retry.press("Enter");
+    await expect(retry).toHaveCount(0);
+    await expect(
+      playback.getByRole("group", {
+        name: t["workbench.tools.verify"],
+        exact: true,
+      }),
+    ).toBeFocused();
+    await expect(browse).toBeEnabled();
+    await expect(
+      playback.getByRole("textbox", {
+        name: t["workbench.tools.recoveryDestinationFile"],
+      }),
+    ).toHaveValue("");
+    await expect(recover).toBeDisabled();
+    expect(
+      await page.evaluate(() =>
+        window.workbenchFixture.invocations
+          .filter(({ actionId }) => actionId === "capture.recover")
+          .map(({ params }) => params),
+      ),
+    ).toEqual([
+      {
+        verificationId: verification.verificationId,
+        sourceFingerprint: verification.sourceFingerprint,
+        targetRef: reference,
+      },
+    ]);
     await dialog
       .getByRole("tab", {
         name: t["workbench.tools.recording"],
