@@ -332,6 +332,10 @@ recorded_send_2                   recorded_send_2
 
 `cargo test --locked -p serial-workbench-ipc --lib serial_credentials::tests -- --test-threads=1` 使用私有 profile 验证创建锁、同名同值重试和同名异值拒绝。Host 用例再从同一原生创建接口保存测试凭据，经真实 Control IPC 显式确认，并由独立测试对端核对实际写入。两部分日志为 `.cache/recorded-command-sequence/windows-named-credential.log`。
 
+[#1591](https://github.com/YanChao001/serial-workbench/pull/1591) 用[模拟桌面桥](../../e2e/browser/credential-send.spec.ts)核对发送与序列绑定。65 字符的名称不能按前 64 字符提交，50000 毫秒不能按 5000 毫秒提交。超出 256 字节或 1024 字符、非 HEX 和半字节都禁止保存。检查掩码输入框的错误说明、键盘返回和退出清空。380 × 410 下错误和操作可见。取消尚未提交的确认后重开，回焦名称，保留名称与时限，零请求。已提交但首个应答丢失时，重开后按原请求号重查，只写一次。
+
+[组件测试](../../src/features/workbench/credential-send-control.test.tsx)在确认后变更配置，旧确认不能提交。模拟保存或请求接纳晚到，切换会话代次后原等待终止，旧结果不回填新窗口。仅用合成夹具，未访问系统凭据。
+
 `pnpm test:ui e2e/browser/credential-send.spec.ts --workers=1` 用桌面桥接夹具验证英文宽窗和中文窄窗。按住 Enter 再按 Tab 移到保存凭据、确认发送或确认凭据序列时，重复键不能触发操作。松开后重新按一次才提交。遮罩输入只进入保存命令，保存后清空。凭据名称、端口、代次与时限进入发送确认，返回和重新预览期间均零次写入。模拟接纳回执丢失后，重查复用原请求 ID，夹具记录一次写入。模拟 Host 保留未知终态时，界面显示 1 字节已接纳和 1 字节未确认，确认面退出且原请求只派发一次。窗口截图和回归结果保留在 `.cache/recorded-command-sequence/credential-workbench-ui/`。本机真实窗口按原生桌面门禁复验。
 
 `pnpm test:ui e2e/browser/credential-send.spec.ts e2e/browser/command-sequence.spec.ts --workers=1` 使用桌面桥接夹具，从同一会话依次发送普通首帧、凭据帧和普通尾帧。三个回执确认后，生成稿按顺序显示两条普通帧和一个带写入期限的凭据槽。保存的 JSON 与预览稿一致，省略本机名称、HEX 和 Base64 正文。预览和导出期间没有额外写入或序列提交。截图与结果在 `.cache/recorded-command-sequence/credential-recording-ui-retest/`。定向 Vitest 核对回执乱序、未知写入截停及非法凭据槽字段。
