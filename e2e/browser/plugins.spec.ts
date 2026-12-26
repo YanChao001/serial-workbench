@@ -3469,6 +3469,7 @@ async function seedStatistics(
   plugin: NonNullable<
     Parameters<typeof seedWorkbenchFixture>[1]["plugin"]
   > = statisticsPlugin(),
+  theme?: "light" | "dark",
 ) {
   const { manifest, archiveSha256 } = plugin.installation;
   const { id, version } = manifest;
@@ -3478,6 +3479,7 @@ async function seedStatistics(
   if (!action) throw new Error("Missing professional XY action");
   await seedWorkbenchFixture(page, {
     language,
+    theme,
     plugin,
     framing: {
       action,
@@ -4211,6 +4213,76 @@ test("statistics drafts survive details closure and explicit runtime recovery", 
   ).toEqual([action.actionId]);
 });
 
+test("professional XY preserves small changes above a large offset and rejects a report for another source", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 460, height: 730 });
+  await seedStatistics(page, "zh", statisticsPlugin(), "dark");
+  await page.goto("./#/plugins");
+  await page
+    .getByRole("button", { name: /Sample Window Statistics and XY Alignment/ })
+    .click();
+  const t = createTranslator(getLocale("zh").messages);
+  const panel = page.getByRole("region", {
+    name: t("plugins.xy.title"),
+    exact: true,
+  });
+  const input = panel.getByRole("textbox", { name: t("plugins.xy.input") });
+  const series = (sourceId: string, samples: string[]) => ({
+    sourceId,
+    clockId: "shared",
+    samples: samples.map((value, index) => ({
+      monoNs: String(index + 1),
+      value,
+    })),
+  });
+  const request = {
+    x: series("encoder", [
+      "100000000000000000",
+      "100000000000000016",
+      "100000000000000032",
+    ]),
+    y: series("voltage", ["1", "2", "3"]),
+    method: "exact",
+    maxGapNs: "2",
+  };
+  const report = alignXY(request, new AbortController().signal);
+  const run = panel.getByRole("button", { name: t("plugins.xy.run") });
+  const result = panel.getByRole("region", { name: t("plugins.xy.result") });
+  await input.fill(JSON.stringify(request));
+  await page.evaluate(
+    (file) => window.workbenchFixture.setFramingResult(file),
+    xyReportFile(report),
+  );
+  await run.click();
+  const plot = result.getByRole("img");
+  await expect(plot.locator("circle").nth(1)).toHaveAttribute("cx", "185");
+  const extent = await result
+    .locator("figcaption > div")
+    .first()
+    .locator("span")
+    .last()
+    .innerText();
+  expect(extent.split(" – ").map(Number)).toEqual([1e17, 1e17 + 32]);
+  await result.evaluate((node) => node.scrollIntoView({ block: "start" }));
+  await page.screenshot({ path: info.outputPath("xy-exact-zh.png") });
+  await auditAccessibility(page, info, "xy-exact-zh");
+  await page.evaluate(
+    (file) => window.workbenchFixture.setFramingResult(file),
+    xyReportFile({ ...report, x: { ...report.x, sourceId: "different" } }),
+  );
+  await run.click();
+  await expect(
+    page
+      .locator("[data-sonner-toast]")
+      .filter({ hasText: t("plugins.xy.failed") }),
+  ).toBeVisible();
+  await expect(result).toHaveCount(0);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("professional XY displays the verified result and inspects calibrated sample origins", async ({
   page,
 }, testInfo) => {
@@ -4301,12 +4373,15 @@ test("professional XY displays the verified result and inspects calibrated sampl
   await expect(trace).toHaveCount(1);
   const plot = result.getByRole("figure");
   await expectAnalysisLayout(result, plot, sample, true);
+  await result.evaluate((node) => node.scrollIntoView({ block: "start" }));
+  await expect(plot.locator("figcaption")).toBeInViewport({ ratio: 1 });
   await result.screenshot({ path: testInfo.outputPath("professional-xy.png") });
   await page.setViewportSize({ width: 400, height: 690 });
   await expectAnalysisLayout(result, plot, sample, false);
   await result.evaluate((element) =>
     element.scrollIntoView({ block: "start" }),
   );
+  await expect(sample).toBeInViewport({ ratio: 1 });
   await page.screenshot({
     path: testInfo.outputPath("professional-xy-narrow.png"),
     animations: "disabled",
@@ -4318,6 +4393,21 @@ test("professional XY displays the verified result and inspects calibrated sampl
   await expect(sample).toHaveValue("9");
   await expect(result.getByText(/X #9.*58000 ns/)).toBeVisible();
 
+  // 首尾样本的坐标相同，时间不同。重选当前点时保留末帧的来源。
+  await sample.fill("33");
+  await expect(result.getByText(/X #33.*82000 ns/)).toBeVisible();
+  await plot.locator("circle").last().click();
+  await expect(sample).toHaveValue("33");
+  await expect(result.getByText(/X #33.*82000 ns/)).toBeVisible();
+  await expect(result.getByText(/2 samples share this point/)).toBeVisible();
+  await sample.fill("");
+  await expect(sample).toHaveValue("");
+  await sample.pressSequentially("12");
+  await expect(result.getByText(/X #12.*61000 ns/)).toBeVisible();
+  await sample.fill("34");
+  await sample.press("Enter");
+  await expect(sample).toHaveValue("12");
+  await auditAccessibility(page, testInfo, "xy-interpolated");
   const corrupt = { ...xyReportFile(report), fingerprint: "0".repeat(64) };
   await page.evaluate(
     (value) => window.workbenchFixture.setFramingResult(value),
@@ -4330,6 +4420,13 @@ test("professional XY displays the verified result and inspects calibrated sampl
       .filter({ hasText: "Couldn’t read a verified report" }),
   ).toBeVisible();
   await expect(result).toHaveCount(0);
+  const oversized = "{}".padEnd(49152, " ") + "!";
+  await input.fill(oversized);
+  expect(await input.inputValue()).toBe(oversized);
+  await expect(input).toHaveAccessibleDescription(/49152 characters/);
+  await expect(
+    panel.getByRole("button", { name: "Align channels" }),
+  ).toBeDisabled();
   await input.fill("[]");
   await panel.getByRole("button", { name: "Align channels" }).click();
   await expect(panel.getByRole("alert")).toContainText(

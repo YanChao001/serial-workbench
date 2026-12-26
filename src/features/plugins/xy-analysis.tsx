@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { HostRequestError } from "@serial-workbench/host-client";
+import { XyCaptureSummary } from "@/components/xy-capture-summary";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -71,6 +72,7 @@ function XyAnalysis({
   const captured = axes?.x && axes.y ? { x: axes.x, y: axes.y } : undefined;
   const { value, set } = useAnalysisDrafts().xy;
   const { input, example, loaded } = value;
+  const tooLong = input.length > maxAnalysisInput;
   const id = useId();
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const pending = useRef<AbortController | null>(null);
@@ -148,27 +150,37 @@ function XyAnalysis({
           id={id + "-input"}
           className="min-h-32 font-mono text-xs"
           spellCheck={false}
-          maxLength={maxAnalysisInput}
-          aria-invalid={invalid || undefined}
+          aria-invalid={invalid || tooLong || undefined}
           aria-describedby={
-            id + "-help" + (invalid ? " " + id + "-invalid" : "")
+            id + "-help" + (invalid || tooLong ? " " + id + "-invalid" : "")
           }
           value={input}
           disabled={busy}
           onChange={(event) => {
-            set({ ...value, input: event.target.value, example: false });
+            const next = event.target.value;
+            set({
+              input: next,
+              example: false,
+              loaded: next.trim() ? loaded : undefined,
+            });
             setProblem(null);
             setReport(undefined);
             setInvalid(false);
           }}
         />
-        {invalid ? (
+        {invalid || tooLong ? (
           <p role="alert" id={id + "-invalid"} className="text-destructive">
-            {t("plugins.xy.invalid")}
+            {tooLong
+              ? t("plugins.xy.limit", { limit: maxAnalysisInput })
+              : t("plugins.xy.invalid")}
           </p>
         ) : null}
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="submit" size="sm" disabled={busy || !input.trim()}>
+          <Button
+            type="submit"
+            size="sm"
+            disabled={busy || tooLong || !input.trim()}
+          >
             {t("plugins.xy.run")}
           </Button>
           <Button
@@ -211,6 +223,7 @@ function XyAnalysis({
             </p>
           ) : null}
         </div>
+        {captured && <XyCaptureSummary axes={captured} />}
         {captured ? (
           <p className="text-muted-foreground">
             {t("plugins.xy.capturedNote")}

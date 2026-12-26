@@ -287,10 +287,23 @@ export const en = {
   "plugins.spectrum.binRange": "Bin range",
   "plugins.spectrum.count": "Samples",
   "plugins.spectrum.noValues": "No observed values to count.",
+  "workbench.fieldChart.xyReplaceX": "Replace X",
+  "workbench.fieldChart.xyReplaceY": "Replace Y",
+  "workbench.fieldChart.xyExpired":
+    "Source changed. Scan and plot the fields again.",
+  "plugins.xy.limit":
+    "Input exceeds {limit} characters. Shorten it before aligning.",
+  "plugins.xy.overlap":
+    "{count} samples share this point. Select by X sample number.",
+  "plugins.xy.legend":
+    "Solid points are exact matches. Hollow points are interpolated.",
+  "plugins.xy.replayOwner": "Replay {session}",
+  "plugins.xy.liveOwner": "Live {session}",
   "workbench.fieldChart.xyStageX": "Stage as X",
   "workbench.fieldChart.xyStageY": "Stage as Y",
   "workbench.fieldChart.xyOpen": "Open cross-source XY",
   "workbench.fieldChart.xyClear": "Clear staged samples",
+  "workbench.fieldChart.xySingle": "{axis} · {field} · 1 sample",
   "workbench.fieldChart.xyStaged": "{axis} · {field} · {count} samples",
   "workbench.fieldChart.xyOmitted":
     "Skipped {count} frames without a verifiable receive time.",

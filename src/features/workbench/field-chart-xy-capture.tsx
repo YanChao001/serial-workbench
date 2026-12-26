@@ -1,5 +1,6 @@
-import { useContext, useId, useMemo, useState } from "react";
+import { useContext, useId, useMemo, useState, useRef } from "react";
 import type { SessionSnapshot } from "@serial-workbench/contracts";
+import { XyCaptureSummary } from "@/components/xy-capture-summary";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { parseU64 } from "@/lib/u64";
@@ -21,6 +22,7 @@ export function capturedFieldChannel(
   entries: readonly FieldChartFrame[],
   start: number,
   field: FieldReading,
+  owner: CapturedXyChannel["owner"],
 ):
   | { status: "ready"; channel: CapturedXyChannel }
   | { status: "range" | "time" } {
@@ -80,6 +82,8 @@ export function capturedFieldChannel(
     status: "ready",
     channel: {
       field: field.id,
+      unit: field.unit,
+      owner,
       host: inspection.target.hostId,
       instance: initial.instance,
       session: inspection.target.sessionId,
@@ -130,6 +134,7 @@ export function FieldChartXyCapture({
   const state = useXyCapture();
   const { t } = useI18n();
   const id = useId();
+  const firstAction = useRef<HTMLButtonElement>(null);
   const owner = replaySession ?? inspection.target;
   const source =
     owner.sessionId && owner.sessionEpoch
@@ -149,17 +154,33 @@ export function FieldChartXyCapture({
     openedSource.generation === source.generation
       ? source
       : undefined;
+  const kind = replaySession ? "replay" : "live";
+  const { sessionId, sessionEpoch } = owner;
   const captured = useMemo(
     () =>
-      state?.available
-        ? capturedFieldChannel(inspection, entries, start, field)
+      state?.available && sessionId && sessionEpoch
+        ? capturedFieldChannel(inspection, entries, start, field, {
+            kind,
+            id: sessionId,
+            epoch: sessionEpoch,
+          })
         : undefined,
-    [state?.available, inspection, entries, start, field],
+    [
+      state?.available,
+      inspection,
+      entries,
+      start,
+      field,
+      kind,
+      sessionId,
+      sessionEpoch,
+    ],
   );
   if (!state?.available || !captured) return null;
   const { x, y } = state.axes;
-  const note =
-    captured.status === "ready"
+  const note = !currentSource
+    ? t("workbench.fieldChart.xyExpired")
+    : captured.status === "ready"
       ? captured.channel.omitted
         ? t("workbench.fieldChart.xyOmitted", {
             count: captured.channel.omitted,
@@ -182,6 +203,8 @@ export function FieldChartXyCapture({
         {(["x", "y"] as const).map((axis) => (
           <Button
             key={axis}
+            ref={axis === "x" ? firstAction : undefined}
+            aria-describedby={note ? id + "-note" : undefined}
             type="button"
             size="sm"
             variant="outline"
@@ -193,39 +216,36 @@ export function FieldChartXyCapture({
           >
             {t(
               axis === "x"
-                ? "workbench.fieldChart.xyStageX"
-                : "workbench.fieldChart.xyStageY",
+                ? x
+                  ? "workbench.fieldChart.xyReplaceX"
+                  : "workbench.fieldChart.xyStageX"
+                : y
+                  ? "workbench.fieldChart.xyReplaceY"
+                  : "workbench.fieldChart.xyStageY",
             )}
           </Button>
         ))}
         {x && y ? <OpenCrossSourceXy /> : null}
         {x || y ? (
-          <Button type="button" size="sm" variant="ghost" onClick={state.clear}>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              state.clear();
+              firstAction.current?.focus();
+            }}
+          >
             {t("workbench.fieldChart.xyClear")}
           </Button>
         ) : null}
       </div>
-      <div aria-live="polite">
-        {x ? (
-          <p className="wrap-anywhere">
-            {t("workbench.fieldChart.xyStaged", {
-              axis: "X",
-              field: x.field,
-              count: x.samples.length,
-            })}
-          </p>
-        ) : null}
-        {y ? (
-          <p className="wrap-anywhere">
-            {t("workbench.fieldChart.xyStaged", {
-              axis: "Y",
-              field: y.field,
-              count: y.samples.length,
-            })}
-          </p>
-        ) : null}
-      </div>
-      {note ? <p className="text-muted-foreground">{note}</p> : null}
+      <XyCaptureSummary axes={state.axes} />
+      {note ? (
+        <p id={id + "-note"} className="text-muted-foreground">
+          {note}
+        </p>
+      ) : null}
     </section>
   );
 }

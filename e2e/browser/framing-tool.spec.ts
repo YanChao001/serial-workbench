@@ -5226,11 +5226,16 @@ test("the workbench scans only visible receive data through the Host action and 
   await dialog.getByText("Bus load", { exact: true }).click();
   const capture = chart.getByRole("region", { name: "Cross-source XY" });
   await capture.getByRole("button", { name: "Stage as X" }).click();
-  await expect(capture.getByText("X · reading · 1 samples")).toBeVisible();
+  await expect(capture.getByText("X · reading (mV) · 1 sample")).toBeVisible();
   await expect(
     capture.getByRole("button", { name: "Open cross-source XY" }),
   ).toHaveCount(0);
+  await expect(capture.getByText(/Live .* @/)).toBeVisible();
   await capture.getByRole("button", { name: "Clear staged samples" }).click();
+  await expect(
+    capture.getByRole("button", { name: "Stage as X" }),
+  ).toBeFocused();
+  await expect(capture.getByText(/Live .* @/)).toHaveCount(0);
   await expect(reading).toHaveAttribute("data-chart-selected", "true");
   await dialog
     .getByRole("button", { name: en["workbench.fields.edit"] })

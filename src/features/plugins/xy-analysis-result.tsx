@@ -1,6 +1,10 @@
 import { selectPlotPoint } from "@/lib/chart-selection";
 import { useId, useMemo, useState } from "react";
-import { Input } from "@/components/ui/input";
+import { ChartWindowInput } from "@/features/workbench/chart-window-input";
+import {
+  xyAxis,
+  fieldChartNumbers,
+} from "@/features/workbench/field-chart-scale";
 import { Label } from "@/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useI18n } from "@/providers/i18n";
@@ -9,22 +13,6 @@ import type { XyPair, XyReport } from "./xy-analysis-model";
 
 const low = 28;
 const high = 342;
-
-function axis(values: number[], start: number, end: number) {
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const scale = Math.max(Math.abs(min), Math.abs(max)) || 1;
-  const base = min / scale;
-  const span = max / scale - base;
-  return {
-    min,
-    max,
-    pixel: (value: number) =>
-      span === 0
-        ? (start + end) / 2
-        : start + ((value / scale - base) / span) * (end - start),
-  };
-}
 
 function coordinates(pairs: XyReport["pairs"]) {
   const points = pairs.flatMap(({ x, y, breakBefore }) => {
@@ -40,20 +28,20 @@ function coordinates(pairs: XyReport["pairs"]) {
     ];
   });
   if (!points.length) return undefined;
-  const horizontal = axis(
+  const horizontal = xyAxis(
     points.map((point) => point.x),
     low,
     high,
   );
-  const vertical = axis(
+  const vertical = xyAxis(
     points.map((point) => point.y),
     high,
     low,
   );
   const placed = points.map((point) => ({
     ...point,
-    x: horizontal.pixel(point.x),
-    y: vertical.pixel(point.y),
+    x: horizontal.position(point.x),
+    y: vertical.position(point.y),
   }));
   const trace = placed
     .map(({ index, x, y, breakBefore }, i) => {
@@ -68,26 +56,31 @@ function coordinates(pairs: XyReport["pairs"]) {
 
 function Plot({
   report,
+  captured,
   graph,
   selected,
   onSelect,
 }: {
   report: XyReport;
+  captured?: CapturedXyPair;
   graph: NonNullable<ReturnType<typeof coordinates>>;
   selected: number;
   onSelect(index: number): void;
 }) {
   const { t, language } = useI18n();
   const [connect, setConnect] = useState(true);
-  const number = new Intl.NumberFormat(language, {
-    maximumSignificantDigits: 6,
-  });
+  const { reading } = useMemo(() => fieldChartNumbers(language), [language]);
+  const caption = useId();
   const axes = [
-    { name: report.x.sourceId, ...graph.horizontal },
-    { name: report.y.sourceId, ...graph.vertical },
+    { name: report.x.sourceId, unit: captured?.x.unit, ...graph.horizontal },
+    { name: report.y.sourceId, unit: captured?.y.unit, ...graph.vertical },
   ];
+  const active = graph.points.find((p) => p.index === selected);
+  const overlap = active
+    ? graph.points.filter((p) => p.x === active.x && p.y === active.y).length
+    : 0;
   return (
-    <figure className="grid min-w-0 gap-2">
+    <figure className="grid min-w-0 content-start gap-2">
       <ToggleGroup
         type="single"
         aria-label={t("plugins.xy.plotStyle")}
@@ -111,10 +104,14 @@ function Plot({
             : "workbench.fieldChart.scatterLabel",
           { x: report.x.sourceId, y: report.y.sourceId },
         )}
+        aria-describedby={caption}
+        cursor="crosshair"
         viewBox="0 0 370 370"
         data-surface="artwork"
-        className="w-full max-w-96 rounded-md border bg-background text-primary"
-        onClick={(event) => selectPlotPoint(event, graph.points, onSelect)}
+        className="w-full max-w-56 justify-self-center rounded-md border bg-background text-primary @min-[42rem]/analysis:max-w-[clamp(14rem,38vh,24rem)]"
+        onClick={(event) =>
+          selectPlotPoint(event, graph.points, onSelect, active)
+        }
       >
         <path
           d="M 28 28 H 342 V 342 H 28 Z M 28 106.5 H 342 M 28 185 H 342 M 28 263.5 H 342 M 106.5 28 V 342 M 185 28 V 342 M 263.5 28 V 342"
@@ -143,13 +140,30 @@ function Plot({
           />
         ))}
       </svg>
-      <figcaption className="flex flex-wrap justify-between gap-x-4 gap-y-1 wrap-anywhere text-muted-foreground tabular-nums">
-        {axes.map(({ name, min, max }, index) => (
-          <span key={index}>
-            {index === 0 ? "X" : "Y"} {name} ({number.format(min)} –{" "}
-            {number.format(max)})
-          </span>
+      <figcaption
+        id={caption}
+        className="grid gap-1 wrap-anywhere text-xs tabular-nums"
+      >
+        {axes.map(({ name, unit, min, max }, index) => (
+          <div className="flex flex-wrap justify-between gap-x-2" key={index}>
+            <span className="font-medium">
+              {index === 0 ? "X" : "Y"} · {name}
+              {unit ? " (" + unit + ")" : ""}
+            </span>
+            <span>
+              {reading(min)}
+              {min === max ? "" : " – " + reading(max)}
+            </span>
+          </div>
         ))}
+        {graph.points.some((point) => point.interpolated) && (
+          <span className="text-muted-foreground">
+            {t("plugins.xy.legend")}
+          </span>
+        )}
+        {overlap > 1 && (
+          <span>{t("plugins.xy.overlap", { count: overlap })}</span>
+        )}
       </figcaption>
     </figure>
   );
@@ -175,6 +189,9 @@ function Origin({
       <p>
         {side} #{point.index + 1} · {point.time} ns ·{" "}
         {point.value ?? t("plugins.xy.missingValue")}
+        {origin && point.value !== null && channel?.unit
+          ? " " + channel.unit
+          : ""}
       </p>
       {origin ? (
         <p className="text-xs text-muted-foreground">
@@ -252,21 +269,24 @@ export function XyAnalysisResult({
   return (
     <section
       aria-labelledby={id + "-results"}
-      className="@container/analysis grid min-w-0 gap-3 border-t pt-4"
+      className="@container/analysis grid min-w-0 gap-2 border-t pt-3 pb-2"
     >
-      <h4 id={id + "-results"} className="font-semibold">
-        {t("plugins.xy.result")}
-      </h4>
-      <p role="status">
-        {t("plugins.xy.counts", {
-          total: report.pairs.length,
-          valid: graph?.points.length ?? 0,
-        })}
-      </p>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 @min-[42rem]/analysis:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <h4 id={id + "-results"} className="font-semibold">
+          {t("plugins.xy.result")}
+        </h4>
+        <p role="status" className="text-xs text-muted-foreground tabular-nums">
+          {t("plugins.xy.counts", {
+            total: report.pairs.length,
+            valid: graph?.points.length ?? 0,
+          })}
+        </p>
+      </div>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-2 @min-[42rem]/analysis:gap-5 @min-[42rem]/analysis:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         {graph ? (
           <Plot
             report={report}
+            captured={captured}
             graph={graph}
             selected={selected}
             onSelect={setSelected}
@@ -275,7 +295,26 @@ export function XyAnalysisResult({
           <p>{t("workbench.fieldChart.noPairs")}</p>
         )}
         <div className="grid min-w-0 content-start gap-3 border-t pt-3 @min-[42rem]/analysis:border-s @min-[42rem]/analysis:border-t-0 @min-[42rem]/analysis:ps-4 @min-[42rem]/analysis:pt-0">
-          <dl className="grid min-w-0 gap-2">
+          {pair && (
+            <div className="grid min-w-0 gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Label htmlFor={id + "-pair"}>{t("plugins.xy.point")}</Label>
+                <ChartWindowInput
+                  id={id + "-pair"}
+                  className="w-20 tabular-nums"
+                  min={1}
+                  max={report.pairs.length}
+                  value={selected + 1}
+                  onSelect={(n) => setSelected(n - 1)}
+                />
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  / {report.pairs.length}
+                </span>
+              </div>
+              <Evidence pair={pair} captured={captured} />
+            </div>
+          )}
+          <dl className="grid min-w-0 gap-2 border-t pt-2">
             <div>
               <dt className="text-muted-foreground">
                 {t("plugins.xy.clocks")}
@@ -320,29 +359,6 @@ export function XyAnalysisResult({
                 </p>
               ))
             : null}
-          {pair ? (
-            <div className="grid gap-2 border-t pt-3">
-              <Label htmlFor={id + "-pair"}>{t("plugins.xy.point")}</Label>
-              <Input
-                id={id + "-pair"}
-                type="number"
-                className="w-24"
-                min={1}
-                max={report.pairs.length}
-                value={selected + 1}
-                onChange={(event) => {
-                  const index = event.currentTarget.valueAsNumber - 1;
-                  if (
-                    Number.isInteger(index) &&
-                    index >= 0 &&
-                    index < report.pairs.length
-                  )
-                    setSelected(index);
-                }}
-              />
-              <Evidence pair={pair} captured={captured} />
-            </div>
-          ) : null}
         </div>
       </div>
     </section>

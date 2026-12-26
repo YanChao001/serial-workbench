@@ -77,6 +77,7 @@ export function ChartFrameJump({
 // A valid window may start with an out-of-range digit after old frames expire.
 // Keep the edit local until it names a window, including while new data arrives.
 export function ChartWindowInput({
+  id,
   min,
   max,
   value,
@@ -84,6 +85,7 @@ export function ChartWindowInput({
   className,
   onSelect,
 }: {
+  id?: string;
   min: number;
   max: number;
   value: number;
@@ -94,6 +96,7 @@ export function ChartWindowInput({
   const [draft, setDraft] = useState<string>();
   return (
     <Input
+      id={id}
       className={className}
       type="number"
       min={min}
