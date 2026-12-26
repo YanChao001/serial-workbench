@@ -60,7 +60,7 @@
 | 工作台／录制 | 当前会话录制入口 → 录制工具 | 来源、文件、容量／分卷、脱敏、写入和验证水位 | 文件行降列，状态在操作下方，停止动作仍可达 | [录制工具](../src/features/workbench/capture-tools.tsx) |
 | 工作台／回放与证据导出 | 录制工具 → 打开回放／回放栏 | 录制来源、只读回放、索引、定位、导出与独立发送预览 | 搜索与定位进回放工具菜单，保持回放控制与退出 | [录制内搜索](../src/features/workbench/replay-search-tool.tsx) |
 | 工作台／复现实验与共享 | 工作区 → 文件 → 实验包 | 配置与样本、版本依赖、差异和敏感正文预览、导入结果 | 清单、差异及确认按原顺序纵排 | [复现实验包工具](../src/features/workbench/experiment-package-tool.tsx) |
-| 工作台／任务与回执 | 任务面板／当前操作的详情 | 目标、接纳、进度、停止等待、终态、真实回执 | 主项先显示名称与状态，详情下一行伸展 | [对照](../src/features/workbench/operation-panel.tsx) |
+| 工作台／任务与回执 | 任务面板／当前操作的详情 | 目标、接纳、进度、停止等待、终态、真实回执 | 多项可筛选，进行中优先。名称与状态在上，目标与时间在下，列表独立滚动 | [对照](../src/features/workbench/operation-panel.tsx) |
 | 工作台／活动跟随与接管 | 活动面板与任务原入口 | 来源、跟随窗口、输入、过程与结果、暂停及接管 | 进度与控制置于选中活动，层叠详情逐层退出 | [对照](../src/features/workbench/activity-panel.tsx) |
 | 工作台／指标与缺口 | 会话状态栏 → 指标详情 | 字节、帧、队列、磁盘、时间源、读者与设备来源 | 常显指标保留少量关键项，分源详情按组折行 | [对照](../src/features/workbench/metrics-panel.tsx) |
 | 工作台／诊断与自检 | 当前会话工具 → 诊断／环回自检，也可从设置打开全局诊断 | 目标、检查建议、接线、样本、报告及验证动作 | 按检查步骤纵排，异常靠近原步骤，报告单区滚动 | [环回自检验收](./acceptance/desktop.md#环回自检diag-01line-15) |
@@ -272,7 +272,8 @@
 | P0     | 会话控制 → DTR、RTS 手动输出                       | [#1577](https://github.com/YanChao001/serial-workbench/pull/1577) 占用提示未指明线路，返回值相反时回执仍以「已确认」结尾。已验[逐线说明、相反返回值和换代隔离](./acceptance/connections.md#手动输出line-06)，长按只提交一次。                                                                                                                            |
 | P0     | 会话控制 → 等待输出排空与等待队列结算              | [#1578](https://github.com/YanChao001/serial-workbench/pull/1578) 只读会话误禁队列等待，受理后缺少取消入口，超时提示遮挡结果。已验[截止位置、只读权限、停止等待和排空未知](./acceptance/connections.md#队列观察与清理line-16)。                                                                                                                          |
 | P1     | 会话控制 → 回执与详情                              | [#1579](https://github.com/YanChao001/serial-workbench/pull/1579) 第 13 条回执和近期操作曾遗漏最新项，详情误示停止等待。已验[空态、受理顺序、展开和回焦](./acceptance/connections.md#会话回执列表)，查阅不追加操作。                                                                                                                                     |
-| P1     | 工作区菜单 → 任务 → 长列表与详情                   | 待查同名任务、活动项位置、详情识别和键盘回焦。                                                                                                                                                                                                                                                                                                           |
+| P1     | 工作区菜单 → 任务 → 长列表与详情                   | [#1580](https://github.com/YanChao001/serial-workbench/pull/1580) 更新进度会把查看中的任务移到末尾。已验[同名区分、进度和终态位置、筛选及回焦](./acceptance/transfer.md#文件传输进度xfer-04)，保留已读回执和取消状态。                                                                                                                                   |
+| P1     | 工作区菜单 → 任务 → 文件发送回执                   | 待查页码、末页、加载失败、重试、请求归属和键盘回焦。                                                                                                                                                                                                                                                                                                     |
 
 ## 交互与反馈
 
