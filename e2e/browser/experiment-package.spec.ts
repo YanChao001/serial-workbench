@@ -1,4 +1,6 @@
 import { expect, test } from "@playwright/test";
+import { repeatEnterAfterTab } from "./keyboard";
+import { pasteLines } from "./automation-hex";
 import type {
   DeviceBinding,
   ExperimentInspection,
@@ -257,7 +259,38 @@ for (const { width, height, columns, language, theme, dictionary } of [
       name: new RegExp(dictionary["workbench.experiment.firmware"]),
     });
     await expect(firmware).toHaveCount(7);
-    await firmware.first().fill("v1.4.2");
+    const previewExport = tool.getByRole("button", {
+      name: dictionary["workbench.experiment.preview"],
+    });
+    const version = firmware.first();
+    const limit = "a".repeat(64);
+    await version.focus();
+    await page.keyboard.insertText(limit + "Z");
+    await expect(version).toHaveValue(limit + "Z");
+    await expect(previewExport).toBeDisabled();
+    await expect(version).toHaveAccessibleDescription(
+      dictionary["workbench.experiment.invalidFirmware"],
+    );
+    await expect(firmware.nth(1)).not.toHaveAttribute("aria-invalid", "true");
+    await version.scrollIntoViewIfNeeded();
+    await dialog.screenshot({
+      path: info.outputPath("experiment-firmware-limit.png"),
+    });
+    await version.fill(limit);
+    await expect(previewExport).toBeEnabled();
+    await pasteLines(version, "v1.4\r\n.2");
+    await expect(version).toHaveValue("v1.4 .2");
+    await expect(previewExport).toBeDisabled();
+    expect(
+      await page.evaluate(() =>
+        window.workbenchFixture.queryInputs.filter(
+          ({ actionId }) => actionId === "workspace.experiment.export",
+        ),
+      ),
+    ).toEqual([]);
+    await version.fill("v1.4.2");
+    await expect(version).toHaveAccessibleDescription("");
+    await expect(previewExport).toBeEnabled();
     const first = (await firmware.first().boundingBox())!;
     const second = (await firmware.nth(1).boundingBox())!;
     expect(Math.abs(first.x - second.x)).toBeLessThan(1);
@@ -288,6 +321,19 @@ for (const { width, height, columns, language, theme, dictionary } of [
     await expect(tool.getByText("b".repeat(64), { exact: true })).toHaveCount(
       0,
     );
+    const exportReview = tool
+      .locator('.workbench-workspace-content > div[tabindex="-1"]')
+      .first();
+    const savePackage = tool.getByRole("button", {
+      name: dictionary["workbench.experiment.save"],
+      exact: true,
+    });
+    await expect(exportReview).toBeFocused();
+    await repeatEnterAfterTab(page, exportReview, savePackage);
+    await expect(savePackage).toBeFocused();
+    expect(
+      await page.evaluate(() => window.workbenchFixture.savedTextExports),
+    ).toEqual([]);
     if (columns === 1) {
       await test.step("recording revocation invalidates the current preview without reconnecting", async () => {
         const save = tool.getByRole("button", {
@@ -409,11 +455,20 @@ for (const { width, height, columns, language, theme, dictionary } of [
     await dialog.screenshot({
       path: info.outputPath("experiment-preview.png"),
     });
-    await tool
-      .getByRole("button", {
-        name: dictionary["workbench.experiment.confirmImport"],
-      })
-      .click();
+    const confirm = tool.getByRole("button", {
+      name: dictionary["workbench.experiment.confirmImport"],
+      exact: true,
+    });
+    const review = tool
+      .locator('.workbench-experiment-import div[tabindex="-1"]')
+      .first();
+    await expect(review).toBeFocused();
+    await repeatEnterAfterTab(page, review, confirm);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.workspaceWrites.length),
+    ).toBe(0);
+    await expect(confirm).toBeFocused();
+    await confirm.press("Enter");
     await expect(
       tool.getByText(dictionary["workbench.experiment.imported"]),
     ).toBeVisible();

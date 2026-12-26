@@ -2219,7 +2219,7 @@ export const en = {
   "workbench.experiment.views": "Views",
   "workbench.experiment.firmware": "Firmware versions",
   "workbench.experiment.invalidFirmware":
-    "Use 1 to 64 letters, numbers, or . - + _ for a version.",
+    "Up to 64 characters (A–Z, a–z, 0–9, .-+_)",
   "workbench.experiment.evidence": "Included material",
   "workbench.experiment.parsers": "Parser plug-ins",
   "workbench.experiment.recordingNumber": "Recording {number}",
