@@ -409,6 +409,12 @@ RTS 结算后焦点回到原按钮。发送定时 BREAK 后，停止可用时接
 
 ## 队列观察与清理（LINE-16）
 
+[#1578](https://github.com/YanChao001/serial-workbench/pull/1578) 在[受控会话](../../e2e/browser/m1b-observability.spec.ts)区分应用队列等待与驱动排空，计时口径见[等待与超时](#等待与超时line-17)。
+
+- 中文深色 360 × 600 和英文浅色 880 × 600 的只读会话可等应用队列，无法排空驱动。非法 ID 和越界时长不提交。长按 Enter 只启动一次，取消目标是本次等待。最终取消或超时后焦点回到入口，改写草稿不改变底部显示的截止 ID。
+- 从近期操作选取只填入 ID，明确提交后才等待。驱动排空分别返回已确认和取消后的未知结果，后者提示核对连接。未用队列结算或驱动排空代替对端收讫。
+- [组件回归](../../src/features/workbench/session-controls.test.tsx)核对 Host、会话、代次、动作种类、ID 长度、权限撤回与其他客户端的待办归属。真实硬件缓冲与线路时序另验。
+
 [#1575](https://github.com/YanChao001/serial-workbench/pull/1575) 用[无头场景](../../e2e/browser/m1b-observability.spec.ts)复查只读观察和可写清理。运行 `pnpm test:ui e2e/browser/m1b-observability.spec.ts -g "OS queue|purging queues"`。
 
 - 中文深色 360 × 600 与英文浅色 380 × 600 下，按 Enter 开始、停止、重新等待到超时。按钮边界和下方输入区不动，最后的 20 位字节数完整，时间保留毫秒。服务忙时原位显示原因并撤下旧样本，手动重试到 0 B。全程没有控制写入。只读数值不证明驱动排空或对端收讫。
