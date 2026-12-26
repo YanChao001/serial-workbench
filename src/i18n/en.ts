@@ -2792,8 +2792,7 @@ export const en = {
   "workbench.tools.interChunkMs": "Chunk interval (ms)",
   "workbench.tools.preview": "Bytes to send",
   "workbench.tools.sendFile": "Send file",
-  "workbench.tools.invalidRange":
-    "Enter a valid range within the selected file",
+  "workbench.tools.invalidRange": "Select at least one byte within the file.",
   "workbench.tools.pacing":
     "Chunks: {chunks} · Estimated pacing delay: {delayMs} ms (excludes I/O)",
   "workbench.tools.invalidTransferOptions":
