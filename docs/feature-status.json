@@ -2392,7 +2392,10 @@
       "scopeNote": "",
       "software": {
         "status": "passed",
-        "evidence": ["https://github.com/YanChao001/serial-workbench/pull/64"]
+        "evidence": [
+          "https://github.com/YanChao001/serial-workbench/pull/64",
+          "https://github.com/YanChao001/serial-workbench/pull/1597"
+        ]
       },
       "hardware": {
         "status": "not-started",
