@@ -3501,6 +3501,12 @@ export const en = {
   "serialBridge.address": "Listen address",
   "serialBridge.allowedPeers": "Allowed IPs",
   "serialBridge.peerExample": "e.g. 192.168.1.21",
+  "serialBridge.loopbackOnly": "Loopback only",
+  "serialBridge.lastKnown": "Last known target shown below. Rechecking status.",
+  "serialBridge.newClients": "New client access",
+  "serialBridge.updating": "Waiting for Host…",
+  "serialBridge.scopeHint":
+    "Read-only by default. Non-loopback listeners need allowed IPs. Re-enable sending after changing the address or IPs.",
   "serialBridge.allowWrite": "Allow clients to send",
   "serialBridge.clients": "Connected clients",
   "serialBridge.noClients": "No clients connected",

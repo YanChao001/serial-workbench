@@ -21,7 +21,8 @@ import {
 import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
 import { useToolAction } from "./transfer-capture-actions";
 import { formatSerialLine } from "./serial-configuration";
-import { canWriteSession } from "./session-write";
+import { canWriteSession, sessionWriteRestriction } from "./session-write";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 
 function sessionKey(session: SessionSnapshot) {
   return JSON.stringify([session.sessionId, session.sessionEpoch]);
@@ -39,7 +40,6 @@ function endpointIdentity(item: SessionSnapshot) {
 const defaults = {
   address: "127.0.0.1:7000",
   peers: "",
-  allowWrite: false,
 };
 
 export default function SerialBridgeTool({
@@ -73,8 +73,9 @@ export default function SerialBridgeTool({
       item.sessionId === target.id && item.sessionEpoch === target.sessionEpoch,
   );
   const message = current?.capabilities.semantics === "message";
+  const restriction = current && sessionWriteRestriction(current);
   const candidates =
-    current && canWriteSession(current)
+    current && !restriction
       ? sessions.filter(
           (item) =>
             item.sessionId !== target.id &&
@@ -158,32 +159,54 @@ export default function SerialBridgeTool({
   const active = state?.kind === "listening" ? state : undefined;
   const stopped = state?.kind === "stopped";
   const editable = stopped && !action.busy;
-  const endpoints =
-    editable && current && selected && !unverified
+  const address = draft.address.trim();
+  const allowedPeers = draft.peers
+    .trim()
+    .split(/[\s,]+/)
+    .filter(Boolean);
+  // 双向桥和客户端写入只授权本次目标，停止后保留地址，重新确认写入。
+  const scope =
+    current && !restriction && stopped && !unverified
       ? JSON.stringify([
           target.hostId,
           endpointIdentity(current),
-          endpointIdentity(selected),
+          linking
+            ? selected && endpointIdentity(selected)
+            : ["tcp", address, allowedPeers],
         ])
       : undefined;
-  const confirmed = !!confirmation && confirmation === endpoints;
+  const confirmed = !!confirmation && confirmation === scope;
   if (confirmation && !confirmed) setConfirmation(undefined);
+  const allowWrite = !linking && confirmed;
+  const canToggle =
+    !!state &&
+    !stopping &&
+    (!stopped ||
+      (!unverified &&
+        (linking ? !!selected && confirmed : !message && !!address)));
   useUnsavedWork({
     id,
     label: t("serialBridge.title"),
-    dirty: stopped && draft !== committed,
+    dirty:
+      stopped &&
+      (draft.address !== committed.address ||
+        draft.peers !== committed.peers ||
+        allowWrite),
     retainAfterUnmount: false,
-    discard: () => setDraft(committed),
+    discard: () => {
+      setDraft(committed);
+      setConfirmation(undefined);
+    },
   });
 
   function change(next: Partial<typeof defaults>) {
     setDraft((previous) => ({ ...previous, ...next }));
   }
   function toggle() {
-    if (!state || stopping || (stopped && unverified)) return;
+    if (!state || action.busy || !canToggle) return;
     if (stopped && linking) {
-      if (!selected || !confirmed) return;
       setConfirmation(undefined);
+      if (!selected) return;
       void action.run(async (signal) => {
         const reply = await manage(
           {
@@ -209,28 +232,30 @@ export default function SerialBridgeTool({
           ? {
               kind: "start",
               target,
-              address: draft.address.trim(),
-              allowedPeers: draft.peers
-                .trim()
-                .split(/[\s,]+/)
-                .filter(Boolean),
-              allowWrite: draft.allowWrite,
+              address,
+              allowedPeers,
+              allowWrite,
             }
           : { kind: "stop", target },
         signal,
       );
       if (signal.aborted) return;
       acceptState(reply.serialBridge);
-      if (state.kind === "stopped") setCommitted(draft);
+      if (state.kind === "stopped") {
+        setCommitted(draft);
+        setConfirmation(undefined);
+      }
     });
   }
-  function revoke(actorId: string) {
-    if (!takeover) return;
+  function revoke(actorId: string, button: HTMLButtonElement) {
+    if (!takeover || action.busy || unverified) return;
     void action.run(async (signal) => {
       const receipt = await takeover(target, actorId, signal);
       if (receipt.state !== "succeeded") throw receipt.error;
       const reply = await manage({ kind: "status", target }, signal);
-      if (!signal.aborted) acceptState(reply.serialBridge);
+      if (signal.aborted) return;
+      if (document.activeElement === button) statusRef.current?.focus();
+      acceptState(reply.serialBridge);
     });
   }
 
@@ -239,8 +264,9 @@ export default function SerialBridgeTool({
     <section
       className="workbench-tool-form workbench-tool-form-fixed gap-2 text-sm"
       aria-busy={action.busy}
+      onKeyDownCapture={guardControlActivation}
     >
-      <div className="workbench-tool-page grid flex-1 content-start gap-3">
+      <div className="workbench-tool-page grid flex-1 content-start gap-2">
         {(current || port) && (
           <div className="workbench-form-row">
             <span>{t("serialBridge.port")}</span>
@@ -281,6 +307,11 @@ export default function SerialBridgeTool({
             </Select>
           </div>
         ) : null}
+        {unverified && state && !stopped && (
+          <p className="text-xs wrap-anywhere text-muted-foreground">
+            {t("serialBridge.lastKnown")}
+          </p>
+        )}
         {linked ? (
           <div className="workbench-form-row">
             <span>{t("serialBridge.destination")}</span>
@@ -291,16 +322,17 @@ export default function SerialBridgeTool({
         ) : linking ? (
           <label className="flex min-w-0 items-start gap-2">
             <Checkbox
-              disabled={!endpoints}
+              disabled={!editable || !selected || !scope}
               checked={confirmed}
               onCheckedChange={(checked) =>
-                setConfirmation(checked === true ? endpoints : undefined)
+                setConfirmation(checked === true ? scope : undefined)
               }
             />
             {t("serialBridge.confirm")}
           </label>
         ) : (
-          !message && (
+          !message &&
+          state && (
             <>
               <div className="workbench-form-row">
                 <label htmlFor={`${id}-address`}>
@@ -319,83 +351,53 @@ export default function SerialBridgeTool({
                   }
                 />
               </div>
-              <div className="workbench-form-row">
-                <label htmlFor={`${id}-peers`}>
-                  {t("serialBridge.allowedPeers")}
-                </label>
-                <Input
-                  id={`${id}-peers`}
-                  value={active?.allowedPeers.join(", ") ?? draft.peers}
-                  readOnly={!editable}
-                  spellCheck={false}
-                  placeholder={t("serialBridge.peerExample")}
-                  onChange={(event) =>
-                    change({ peers: event.currentTarget.value })
-                  }
-                />
-              </div>
-              <label className="flex min-w-0 items-center gap-2">
-                <Checkbox
-                  checked={active?.allowWrite ?? draft.allowWrite}
-                  disabled={!editable}
-                  onCheckedChange={(checked) =>
-                    change({ allowWrite: checked === true })
-                  }
-                />
-                {t("serialBridge.allowWrite")}
-              </label>
-              <section
-                className="grid min-w-0 gap-1.5 border-t pt-2"
-                aria-labelledby={`${id}-clients`}
-              >
-                <h3 id={`${id}-clients`} className="font-medium">
-                  {t("serialBridge.clients")}
-                </h3>
-                {active?.peers.length ? (
-                  <ul className="grid divide-y">
-                    {active.peers.map((peer) => (
-                      <li
-                        key={peer.actorId}
-                        className="grid min-h-8 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 py-1"
-                      >
-                        <div className="min-w-0">
-                          <div className="truncate" title={peer.address}>
-                            {peer.address}
-                          </div>
-                          <div className="text-xs text-muted-foreground">
-                            {t(
-                              peer.canWrite
-                                ? "serialBridge.readWrite"
-                                : "serialBridge.readOnly",
-                            )}
-                          </div>
-                        </div>
-                        {peer.canWrite && takeover && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            disabled={action.busy}
-                            onClick={() => revoke(peer.actorId)}
-                            aria-label={t("serialBridge.revokeFor", {
-                              address: peer.address,
-                            })}
-                          >
-                            {t("serialBridge.revoke")}
-                          </Button>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-muted-foreground">
-                    {t("serialBridge.noClients")}
+              {stopped && (
+                <>
+                  <div className="workbench-form-row">
+                    <label htmlFor={`${id}-peers`}>
+                      {t("serialBridge.allowedPeers")}
+                    </label>
+                    <Input
+                      id={`${id}-peers`}
+                      value={draft.peers}
+                      readOnly={!editable}
+                      spellCheck={false}
+                      placeholder={t("serialBridge.peerExample")}
+                      onChange={(event) =>
+                        change({ peers: event.currentTarget.value })
+                      }
+                    />
+                  </div>
+                  <label className="flex min-w-0 items-center gap-2">
+                    <Checkbox
+                      checked={allowWrite}
+                      disabled={!editable || !scope || !address}
+                      aria-describedby={`${id}-scope`}
+                      onCheckedChange={(checked) =>
+                        setConfirmation(checked === true ? scope : undefined)
+                      }
+                    />
+                    {t("serialBridge.allowWrite")}
+                  </label>
+                  <p
+                    id={`${id}-scope`}
+                    className="text-xs text-muted-foreground wrap-anywhere"
+                  >
+                    {restriction ? t(restriction) : t("serialBridge.scopeHint")}
                   </p>
-                )}
-              </section>
+                </>
+              )}
+              {active && !unverified && (
+                <ListenerDetails
+                  active={active}
+                  busy={action.busy}
+                  revoke={takeover ? revoke : undefined}
+                />
+              )}
             </>
           )
         )}
-        {stopped && !candidates.length && (
+        {stopped && !restriction && !candidates.length && !statusError && (
           <p className="text-muted-foreground">
             {t(
               message ? "serialBridge.needStream" : "serialBridge.needMessage",
@@ -448,36 +450,115 @@ export default function SerialBridgeTool({
           className="me-auto text-muted-foreground"
         >
           {t(
-            unverified
-              ? "serialBridge.unknown"
-              : !state
-                ? "common.loading"
-                : stopping
-                  ? "serialBridge.stopping"
-                  : linked
-                    ? "serialBridge.linked"
-                    : active
-                      ? "serialBridge.listening"
-                      : "serialBridge.stopped",
+            action.busy
+              ? "serialBridge.updating"
+              : unverified
+                ? "serialBridge.unknown"
+                : !state
+                  ? "common.loading"
+                  : stopping
+                    ? "serialBridge.stopping"
+                    : linked
+                      ? "serialBridge.linked"
+                      : active
+                        ? "serialBridge.listening"
+                        : "serialBridge.stopped",
           )}
         </span>
         <Button
           size="sm"
           className="min-w-24"
           variant={stopped ? "default" : "outline"}
-          disabled={
-            !state ||
-            action.busy ||
-            stopping ||
-            (stopped &&
-              (unverified ||
-                (linking ? !selected || !confirmed : !draft.address.trim())))
-          }
+          aria-disabled={action.busy || undefined}
+          disabled={!canToggle && !action.busy}
           onClick={toggle}
         >
           {t(stopped || !state ? "serialBridge.start" : "serialBridge.stop")}
         </Button>
       </footer>
     </section>
+  );
+}
+
+function ListenerDetails({
+  active,
+  busy,
+  revoke,
+}: {
+  active: Extract<SerialBridgeState, { kind: "listening" }>;
+  busy: boolean;
+  revoke?: (actorId: string, button: HTMLButtonElement) => void;
+}) {
+  const { t } = useI18n();
+  const id = useId();
+  return (
+    <>
+      <div className="workbench-form-row">
+        <span>{t("serialBridge.allowedPeers")}</span>
+        <span className="wrap-anywhere select-text">
+          {active.allowedPeers.length
+            ? active.allowedPeers.join(", ")
+            : t("serialBridge.loopbackOnly")}
+        </span>
+      </div>
+      <div className="workbench-form-row">
+        <span>{t("serialBridge.newClients")}</span>
+        <span>
+          {t(
+            active.allowWrite
+              ? "serialBridge.readWrite"
+              : "serialBridge.readOnly",
+          )}
+        </span>
+      </div>
+      <section
+        className="grid min-w-0 gap-1.5 border-t pt-2"
+        aria-labelledby={`${id}-clients`}
+      >
+        <h3 id={`${id}-clients`} className="font-medium">
+          {t("serialBridge.clients")}
+        </h3>
+        {active.peers.length ? (
+          <ul className="grid divide-y">
+            {active.peers.map((peer) => (
+              <li
+                key={peer.actorId}
+                className="grid min-h-8 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 py-1"
+              >
+                <div className="min-w-0">
+                  <div className="truncate" title={peer.address}>
+                    {peer.address}
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    {t(
+                      peer.canWrite
+                        ? "serialBridge.readWrite"
+                        : "serialBridge.readOnly",
+                    )}
+                  </div>
+                </div>
+                {peer.canWrite && revoke && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-disabled={busy || undefined}
+                    onClick={(event) =>
+                      revoke(peer.actorId, event.currentTarget)
+                    }
+                    aria-label={t("serialBridge.revokeFor", {
+                      address: peer.address,
+                    })}
+                  >
+                    {t("serialBridge.revoke")}
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-muted-foreground">{t("serialBridge.noClients")}</p>
+        )}
+      </section>
+    </>
   );
 }

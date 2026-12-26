@@ -238,7 +238,7 @@ CLI 管理用同一 profile 的本机用户控制身份。`lan status` 查看身
 
 看到「状态待核实」时，工作台会自动重查。此时不能启动新桥，仍可请求停止原有转发。若随后显示「已停止」，此前的查询错误会保留到关闭提示或重新启动。双向转发启动前，任一端失去写权限或桥接状态查询失败，原来的确认都会取消。恢复后核对两端再勾选。
 
-把已打开的本机串口提供给普通 TCP 客户端时，从连接工具菜单打开「串口网络桥」。默认监听 `127.0.0.1:7000`，客户端只能收数据。对外监听时填写允许的客户端 IP，需要客户端发送时勾选「允许客户端发送」。已连接列表可单独撤销一个客户端的发送权。CLI 使用同一 profile 运行 `serial-bridge --params-json <文件>`，文件按 `SerialBridgeParams` 指定 `start`、`status` 或 `stop` 及目标会话代次。停止桥接后串口仍可本机使用，关闭串口会停止其监听。 [网络桥 DTO](../crates/core/src/serial_bridge.rs)
+把已打开的本机串口提供给普通 TCP 客户端时，从连接工具菜单打开「串口网络桥」。默认监听 `127.0.0.1:7000`，客户端只能收数据。对外监听时填写允许的客户端 IP，需要客户端发送时勾选「允许客户端发送」。更改监听范围或线路配置、切换桥接目标或停止后再启动，都要重新勾选。监听期间区分新客户端权限和现有客户端的实际权限，已连接列表可单独撤销一个客户端的发送权。CLI 使用同一 profile 运行 `serial-bridge --params-json <文件>`，文件按 `SerialBridgeParams` 指定 `start`、`status` 或 `stop` 及目标会话代次。停止桥接后串口仍可本机使用，关闭串口会停止其监听。 [网络桥 DTO](../crates/core/src/serial_bridge.rs)
 
 在 A 用 `authorize` 为已注册的 CLI 或命名 MCP 客户端授予 `lan.connect`。授权目标的 `hostId` 用 A 的 Host ID，`kind` 为 `swb:lan-peer`，`id` 用 B 的 Host ID。CLI 的查询、操作与回执命令和 MCP 启动参数都可加 `--lan-peer <B Host ID> --lan-address <B IP:端口>`，`--profile` 继续使用 A 的本机配置。业务目标使用 B 命名空间，CLI 调用需用同一路由保存的上下文。配对、授权与停止 Host 仍在所属机器执行。可复现流程见 [LAN 进程验收](../e2e/lan-route.mjs)。
 

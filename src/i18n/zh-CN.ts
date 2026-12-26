@@ -3203,6 +3203,12 @@ export const zhCN = {
   "serialBridge.address": "监听地址",
   "serialBridge.allowedPeers": "允许的 IP",
   "serialBridge.peerExample": "例如 192.168.1.21",
+  "serialBridge.loopbackOnly": "仅本机回环",
+  "serialBridge.lastKnown": "下方为上次确认的目标，正在重新查询状态。",
+  "serialBridge.newClients": "新客户端权限",
+  "serialBridge.updating": "等待主机确认…",
+  "serialBridge.scopeHint":
+    "默认只读。对外监听需指定允许的 IP。更改地址或 IP 后需重新允许发送。",
   "serialBridge.allowWrite": "允许客户端发送",
   "serialBridge.clients": "已连接的客户端",
   "serialBridge.noClients": "暂无客户端连接",
