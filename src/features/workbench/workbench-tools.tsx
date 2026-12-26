@@ -1375,7 +1375,13 @@ export function WorkbenchTools({
     ]);
     const sessionAccess = protocolSessionAccess(true);
     const followOnly = context.session?.readOnly === true;
+    const sourceName = host.state.devices.find(
+      (device) =>
+        device.hostId === target.hostId &&
+        device.deviceId === context.session?.deviceId,
+    )?.systemName;
     const modbusTimeline = sessionAccess && {
+      sourceName: sourceName ?? context.session?.deviceId,
       followOnly,
       feed: connection
         ? {
@@ -1427,13 +1433,7 @@ export function WorkbenchTools({
         onReport={context.framingSummary?.publish}
         scriptFrame={context.framingSummary?.value?.scriptFrame}
         target={target}
-        sourceName={
-          host.state.devices.find(
-            (device) =>
-              device.hostId === target.hostId &&
-              device.deviceId === context.session?.deviceId,
-          )?.systemName
-        }
+        sourceName={sourceName}
         items={context.sourceItems ?? context.items}
         rawSourceKey={context.sourceItems ? context.rawSourceKey : undefined}
         connection={

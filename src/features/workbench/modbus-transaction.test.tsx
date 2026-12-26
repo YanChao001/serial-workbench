@@ -26,9 +26,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function access() {
+function access(available = true) {
   return {
-    available: true,
+    available,
     configurationRevision: "1",
     target: {
       hostId: "host",
@@ -59,7 +59,7 @@ function registerPanel(source: ReturnType<typeof access>) {
   );
   const panel = render(tool("1"));
   fireEvent.click(screen.getByText(en["workbench.registers.title"]));
-  return () => panel.rerender(tool("2"));
+  return (revision = "2") => panel.rerender(tool(revision));
 }
 
 function matched(ignoredFrames = 0): Timeline {
@@ -97,6 +97,44 @@ function matched(ignoredFrames = 0): Timeline {
   };
 }
 
+const reviewWrite = () =>
+  screen.getByRole("button", { name: "Review write · FC06" });
+const confirmWrite = () =>
+  screen.getByRole("button", { name: en["workbench.registers.confirm"] });
+
+it.each(["configuration", "access", "epoch", "address", "value"] as const)(
+  "drops a pending register review on %s change without submitting",
+  async (cause) => {
+    const source = access();
+    const refresh = registerPanel(source);
+    const value = screen.getByLabelText("Value to write");
+    const address = screen.getByLabelText("Write address");
+    fireEvent.change(value, { target: { value: "17" } });
+    fireEvent.click(reviewWrite());
+    expect(screen.getByRole("dialog")).toHaveTextContent("0011");
+    const oldConfirm = confirmWrite();
+    expect(
+      screen.getByRole("button", { name: en["common.cancel"] }),
+    ).toHaveFocus();
+    if (cause === "address" || cause === "value") {
+      fireEvent.change(cause === "address" ? address : value, {
+        target: { value: "18" },
+      });
+    } else {
+      if (cause === "access") source.available = false;
+      if (cause === "epoch")
+        source.target = { ...source.target, sessionEpoch: "2" };
+      refresh(cause === "configuration" ? "2" : "1");
+    }
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(oldConfirm);
+    await act(async () => {});
+    expect(source.requireAllowed).not.toHaveBeenCalled();
+    expect(source.invoke).not.toHaveBeenCalled();
+    if (cause === "configuration") expect(value).toHaveValue("17");
+  },
+);
+
 it("verifies an FC06 acknowledgement on the first poll and clears it on line changes", async () => {
   const ack = matched();
   const bytes = encodeModbusFrame("rtu", "response", {
@@ -114,8 +152,10 @@ it("verifies an FC06 acknowledgement on the first poll and clears it on line cha
   fireEvent.change(screen.getByLabelText("Value to write"), {
     target: { value: "42" },
   });
+  fireEvent.click(reviewWrite());
+  expect(run).not.toHaveBeenCalled();
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Write value · FC06" }));
+    fireEvent.click(confirmWrite());
   });
   const readback = () =>
     screen.queryByRole("group", { name: en["workbench.registers.readback"] });
@@ -282,9 +322,10 @@ it.each(["check", "accepted"] as const)(
     const reconfigure = registerPanel(source);
     const value = screen.getByLabelText("Value to write");
     fireEvent.change(value, { target: { value: "17" } });
-    const write = screen.getByRole("button", { name: "Write value · FC06" });
+    const write = reviewWrite();
+    fireEvent.click(write);
     await act(async () => {
-      fireEvent.click(write);
+      fireEvent.click(confirmWrite());
     });
     expect(source.requireAllowed).toHaveBeenCalledOnce();
     reconfigure();
@@ -507,9 +548,7 @@ it("never transfers a pending write to another address or session epoch", () => 
   source.target = { ...source.target, sessionEpoch: "2" };
   refresh();
   expect(draft).toHaveValue("");
-  expect(
-    screen.getByRole("button", { name: "Write value · FC06" }),
-  ).toBeDisabled();
+  expect(reviewWrite()).toBeDisabled();
   expect(source.invoke).not.toHaveBeenCalled();
 });
 

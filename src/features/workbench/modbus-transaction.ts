@@ -26,6 +26,7 @@ export type ModbusTransactionAccess = Pick<
   "invoke" | "waitForOperation" | "readFile"
 > & {
   target: Target;
+  sourceName?: string;
   configurationRevision: string;
   feed?: RegisterFeed;
   followOnly?: boolean;
@@ -43,6 +44,8 @@ export function useModbusAction(access: ModbusTransactionAccess) {
     target.hostId,
     target.sessionId,
     target.sessionEpoch,
+    access.feed?.instanceEpoch,
+    access.followOnly,
     configurationRevision,
     available,
   ]);

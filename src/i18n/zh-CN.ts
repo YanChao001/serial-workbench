@@ -3935,7 +3935,7 @@ export const zhCN = {
   "workbench.instrument.previous": "上次读数",
   "workbench.instrument.confirmed": "已读回",
   "workbench.instrument.adjust": "调整待写值",
-  "workbench.instrument.hint": "滑块只修改草稿，点击写入按钮后才提交。",
+  "workbench.instrument.hint": "滑块只修改草稿。核对写入信息并确认后才会发送。",
   "workbench.instrument.submitted":
     "单元 {unit} · 地址 {address} · 提交值 {value}",
   "workbench.instrument.address": "显示地址",
@@ -3972,7 +3972,13 @@ export const zhCN = {
   "workbench.registers.invalidWrite":
     "请在选定范围内填写对齐的地址，以及符合类型的值。",
   "workbench.registers.writeWords": "PDU 地址 {address} · 线缆字（HEX）",
-  "workbench.registers.write": "写回变量 · FC{code}",
+  "workbench.registers.write": "核对写入 · FC{code}",
+  "workbench.registers.review": "写入保持寄存器 · FC{code}",
+  "workbench.registers.destination": "{device} · {transport} · 单元 {unit}",
+  "workbench.registers.epoch": "代次 {epoch}",
+  "workbench.registers.entered": "输入值",
+  "workbench.registers.encoded": "实际写入值",
+  "workbench.registers.confirm": "写入设备",
   "workbench.registers.readback": "写后回读比对",
   "workbench.registers.expectedWords": "期望字（HEX）",
   "workbench.registers.actualWords": "回读字（HEX）",
