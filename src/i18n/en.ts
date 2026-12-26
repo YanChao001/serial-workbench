@@ -1804,7 +1804,9 @@ export const en = {
   "workbench.lineRxOverflow": "RX buffer overflow",
   "workbench.lineBreakSignal": "Break signal",
   "workbench.frameCounts": "Session frame count",
-  "workbench.tools.inputChanges": "Sampled changes",
+  "workbench.tools.inputLine": "Signal",
+  "workbench.tools.inputSnapshot": "Input sample snapshot",
+  "workbench.tools.inputChanges": "Changes",
   "workbench.tools.inputChangeHint":
     "Counts reset after a gap or when you reopen this panel. Sampling every 500 ms can miss short pulses.",
   "workbench.tools.inputSignals": "Actual input samples",

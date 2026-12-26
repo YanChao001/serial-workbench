@@ -119,7 +119,6 @@ export const controlLabels = {
   throughOperation: "Through operation",
   queueWaitMs: "Queue wait (ms)",
   waitBoundary: "Wait boundary",
-  inputChanges: "Sampled changes",
   inputChangeHint:
     "Counts reset after a gap or when you reopen this panel. Sampling every 500 ms can miss short pulses.",
   inputSignals: "Actual input samples",

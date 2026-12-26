@@ -2695,6 +2695,12 @@
   border-top: 1px solid var(--border);
   padding-top: var(--workbench-dialog-spacing);
 }
+.workbench-input-samples :is(th, td) {
+  padding-inline: 0.125rem;
+}
+.workbench-input-samples :is(th, td):not(:first-child) {
+  text-align: center;
+}
 .workbench-session-actions {
   display: grid;
   gap: var(--workbench-dialog-spacing);

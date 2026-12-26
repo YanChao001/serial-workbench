@@ -304,17 +304,34 @@ for (const readOnly of [false, true])
       name: "Actual input samples",
       exact: true,
     });
-    await expect(inputs.getByLabel("CTS", { exact: true })).toHaveText("On");
-    await expect(inputs.getByLabel("DSR", { exact: true })).toHaveText("Off");
-    await expect(inputs.getByLabel("RI", { exact: true })).toHaveText("On");
-    await expect(inputs.getByLabel("CD", { exact: true })).toHaveText("Off");
+    await expect(inputs.getByRole("columnheader")).toHaveText([
+      "Signal",
+      "CTS",
+      "DSR",
+      "RI",
+      "CD",
+    ]);
+    const status = inputs
+      .getByRole("row", { name: /^Status/ })
+      .getByRole("cell");
+    const changes = inputs
+      .getByRole("row", { name: /^Changes/ })
+      .getByRole("cell");
+    await expect(status).toHaveText(["On", "Off", "On", "Off"]);
+    await expect(status.first()).toHaveAccessibleName("On");
     const timestamp = "2026-11-08T12:00:01Z";
     const sampledAt = inputs.getByLabel("Sampled at", { exact: true });
     await expect(sampledAt).toHaveAttribute("datetime", timestamp);
     await expect(sampledAt).toHaveText(
       await page.evaluate(
         (value) =>
-          new Date(value).toLocaleTimeString(undefined, { hourCycle: "h23" }),
+          new Date(value).toLocaleTimeString(undefined, {
+            hourCycle: "h23",
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+            fractionalSecondDigits: 3,
+          }),
         timestamp,
       ),
     );
@@ -366,7 +383,7 @@ for (const readOnly of [false, true])
         ),
       )
       .toBeGreaterThanOrEqual(2);
-    await expect(inputs.getByLabel("CTS · Sampled changes")).toHaveText("0");
+    await expect(changes).toHaveText(["0", "0", "0", "0"]);
     if (observations.inputs === "unsupported")
       throw new Error("Expected modem inputs");
     await page.evaluate((sample) => {
@@ -377,10 +394,8 @@ for (const readOnly of [false, true])
         cd: true,
       };
     }, observations.inputs);
-    await expect(inputs.getByLabel("CTS · Sampled changes")).toHaveText("1");
-    await expect(inputs.getByLabel("CD · Sampled changes")).toHaveText("1");
-    await expect(inputs.getByLabel("RI · Sampled changes")).toHaveText("0");
-    await expect(inputs.getByLabel("CTS", { exact: true })).toHaveText("Off");
+    await expect(changes).toHaveText(["1", "0", "0", "1"]);
+    await expect(status).toHaveText(["Off", "Off", "On", "On"]);
     const requests = await page.evaluate(() =>
       window.workbenchFixture.queryInputs.filter(
         (q) => q.actionId === "session.inputs",
@@ -755,35 +770,40 @@ test("stopping a finite BREAK waits for the Host to confirm release", async ({
   ).toHaveCount(2);
 });
 
+async function openSampleControls(page: Page, zh: boolean) {
+  const words = zh ? zhCN : en;
+  await seedWorkbenchFixture(page, {
+    language: zh ? "zh" : "en",
+    theme: zh ? "dark" : "light",
+    observations,
+    sidebarCollapsed: true,
+    readOnly: true,
+  });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", {
+      name: words["workbench.open"] + " Virtual serial",
+      exact: true,
+    })
+    .click();
+  await page
+    .getByRole("button", {
+      name: words["workbench.tools.controls"],
+      exact: true,
+    })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: words["workbench.tools.controls"],
+    exact: true,
+  });
+  return { words, dialog };
+}
+
 for (const zh of [true, false])
   test(`OS queue wait keeps its control and sample together when narrow (${zh ? "zh" : "en"})`, async ({
     page,
   }, info) => {
-    const words = zh ? zhCN : en;
-    await seedWorkbenchFixture(page, {
-      language: zh ? "zh" : "en",
-      theme: zh ? "dark" : "light",
-      observations,
-      sidebarCollapsed: true,
-      readOnly: true,
-    });
-    await page.goto("./#/");
-    await page
-      .getByRole("button", {
-        name: words["workbench.open"] + " Virtual serial",
-        exact: true,
-      })
-      .click();
-    await page
-      .getByRole("button", {
-        name: words["workbench.tools.controls"],
-        exact: true,
-      })
-      .click();
-    const dialog = page.getByRole("dialog", {
-      name: words["workbench.tools.controls"],
-      exact: true,
-    });
+    const { words, dialog } = await openSampleControls(page, zh);
     await page.setViewportSize({ width: zh ? 360 : 380, height: 600 });
     const queue = dialog.getByRole("region", {
       name: words["workbench.tools.osQueue"],
@@ -946,6 +966,92 @@ test("a read-only session observes the OS queue on demand and stops at zero with
   ).toEqual([]);
 });
 
+for (const zh of [true, false])
+  test(`input sample details keep the selected reading while live changes continue (${zh ? "zh" : "en"})`, async ({
+    page,
+  }, info) => {
+    const words = zh ? zhCN : en;
+    if (observations.inputs === "unsupported")
+      throw new Error("Expected modem inputs");
+    const first = observations.inputs;
+    const next = {
+      ...first,
+      cts: !first.cts,
+      cd: !first.cd,
+      sampledAt: "2026-11-08T12:00:01.625Z",
+      sampledMonoNs: "1123456789",
+    };
+    const { dialog: panel } = await openSampleControls(page, zh);
+    const inputs = panel.getByRole("region", {
+      name: words["workbench.tools.inputSignals"],
+    });
+    await page.setViewportSize({ width: zh ? 360 : 380, height: 560 });
+    const trigger = inputs.getByRole("button", {
+      name: words["common.details"],
+    });
+    await expect(trigger).toBeEnabled();
+    await inputs.scrollIntoViewIfNeeded();
+    const box = () => trigger.boundingBox();
+    await trigger.focus();
+    const original = await box();
+    await trigger.press("Enter");
+    const details = page.getByRole("textbox", {
+      name: words["workbench.tools.inputSignals"],
+    });
+    await expect(details).toHaveValue(JSON.stringify(first, null, 2));
+    await expect(
+      page.getByRole("dialog", {
+        name: words["workbench.tools.inputSnapshot"],
+        exact: true,
+      }),
+    ).toBeVisible();
+    await details.press("Control+a");
+    await page.evaluate((sample) => {
+      window.workbenchFixture.sessionInputSample = sample;
+    }, next);
+    const counts = inputs.getByRole("row").filter({
+      has: page.getByRole("rowheader", {
+        name: words["workbench.tools.inputChanges"],
+      }),
+    });
+    await expect(counts.getByRole("cell")).toHaveText(["1", "0", "0", "1"]);
+    await page.screenshot({ path: info.outputPath("input-snapshot.png") });
+    await expect(details).toHaveValue(JSON.stringify(first, null, 2));
+    expect(
+      await details.evaluate(
+        (el: HTMLTextAreaElement) => el.selectionEnd - el.selectionStart,
+      ),
+    ).toBe(JSON.stringify(first, null, 2).length);
+    await page.keyboard.press("Escape");
+    await expect(details).toBeHidden();
+    await expect(trigger).toBeFocused();
+    expect(await box()).toEqual(original);
+    await expect(inputs.locator("time")).toHaveText(/[.,]625$/);
+    await expect(inputs.locator("time")).toHaveAttribute(
+      "datetime",
+      next.sampledAt,
+    );
+    expect(
+      await counts.getByRole("rowheader").evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return range.getClientRects().length;
+      }),
+    ).toBe(1);
+    await scan(page, ".workbench-input-samples", info);
+    await panel.screenshot({ path: info.outputPath("input-samples.png") });
+    await trigger.press("Enter");
+    await expect(details).toHaveValue(JSON.stringify(next, null, 2));
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+    expect(
+      await inputs.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.invocations),
+    ).toEqual([]);
+  });
+
 test("unsupported input sampling displays unknown rather than inferred control-line state", async ({
   page,
 }, info) => {
@@ -968,10 +1074,12 @@ test("unsupported input sampling displays unknown rather than inferred control-l
   await expect(inputs).toContainText(
     "CTS / DSR / RI / CD sampling is unavailable",
   );
-  for (const name of ["CTS", "DSR", "RI", "CD"])
-    await expect(inputs.getByLabel(name, { exact: true })).toHaveText(
-      "Unknown",
-    );
+  await expect(
+    inputs.getByRole("cell", { name: "Unknown", exact: true }),
+  ).toHaveCount(4);
+  await expect(
+    inputs.getByRole("cell", { name: "—", exact: true }),
+  ).toHaveCount(4);
   await expect(
     inputs.getByRole("button", { name: "Refresh inputs", exact: true }),
   ).toHaveCount(0);
@@ -1006,6 +1114,11 @@ test("unsupported input sampling displays unknown rather than inferred control-l
   ).toEqual([]);
   await inputs.scrollIntoViewIfNeeded();
   await page.screenshot({ path: info.outputPath("inputs-unsupported.png") });
+  await expect(
+    page.getByText(en["workbench.tools.inputSignalsUnavailable"], {
+      exact: true,
+    }),
+  ).toHaveCount(1, { timeout: 1000 });
 });
 
 test("runtime status separates waiting, slow samples and current data on a narrow Chinese screen", async ({

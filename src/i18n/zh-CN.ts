@@ -1638,7 +1638,9 @@ export const zhCN = {
   "workbench.lineRxOverflow": "接收缓冲区溢出",
   "workbench.lineBreakSignal": "BREAK 信号",
   "workbench.frameCounts": "会话累计帧数",
-  "workbench.tools.inputChanges": "采样变化次数",
+  "workbench.tools.inputLine": "信号",
+  "workbench.tools.inputSnapshot": "输入采样快照",
+  "workbench.tools.inputChanges": "变化次数",
   "workbench.tools.inputChangeHint":
     "采样中断或重新打开面板后从零计数。每 500 毫秒采样一次，可能漏掉短脉冲。",
   "workbench.tools.inputSignals": "实际输入采样",
