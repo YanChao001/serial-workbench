@@ -129,14 +129,35 @@ for (const ui of [
     await expect(start).toBeEnabled();
     const initial = await dialog.boundingBox();
     const initialButton = await start.boundingBox();
-    await start.press("Enter");
+    await start.focus();
+    await page.keyboard.down("Enter");
     await expect(dialog.getByText("127.0.0.1:6101")).toBeVisible();
     await expect(dialog.getByText("internal-bridge-client")).toHaveCount(0);
     const stop = dialog.getByRole("button", { name: ui.stop });
     await expect(stop).toBeEnabled();
+    await expect(stop).toBeFocused();
+    await expect(
+      dialog.getByText(ui.language === "en" ? "Loopback only" : "仅本机回环"),
+    ).toBeInViewport();
+    await expect(dialog.getByPlaceholder(/192\.168/)).toHaveCount(0);
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    expect(
+      await statusChecks.evaluate((checks) => checks.actions),
+    ).toHaveLength(1);
+    await dialog.screenshot({
+      path: test.info().outputPath("bridge-listening.png"),
+    });
     expect(await dialog.boundingBox()).toEqual(initial);
     expect(await stop.boundingBox()).toEqual(initialButton);
-    await stop.press("Enter");
+    await page.keyboard.down("Enter");
+    await expect(start).toBeEnabled();
+    await expect(start).toBeFocused();
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    expect(
+      await statusChecks.evaluate((checks) => checks.actions),
+    ).toHaveLength(2);
     await expect(start).toBeEnabled();
     expect(await dialog.boundingBox()).toEqual(initial);
 
@@ -165,6 +186,13 @@ for (const ui of [
     await failStatus(true);
     await expect(status).toHaveText(ui.unknown);
     await expect(stop).toBeEnabled();
+    await expect(dialog.getByText("127.0.0.1:6101")).toHaveCount(0);
+    await expect(
+      dialog.getByText(/Last known target|上次确认的目标/),
+    ).toBeInViewport();
+    await dialog.screenshot({
+      path: test.info().outputPath("bridge-unknown.png"),
+    });
     await expect(notice).toBeInViewport({ ratio: 1 });
     await stop.press("Enter");
     await expect(start).toBeVisible();
