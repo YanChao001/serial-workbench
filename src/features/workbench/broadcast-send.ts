@@ -120,6 +120,8 @@ export function startBroadcast(
       update(index, {
         phase: settled.state === "unknown" ? "unknown" : "done",
         operation: settled,
+        stop: undefined,
+        stopError: undefined,
       });
     } catch (error) {
       update(index, { phase: "unknown", error });
@@ -131,7 +133,12 @@ export function startBroadcast(
     try {
       await host.cancel(operation);
     } catch (stopError) {
-      update(index, { stop: "failed", stopError });
+      // 只在原操作仍待结算时提示停止失败。失联后仍可重试，终态优先。
+      if (
+        rows[index]?.operation === operation &&
+        rows[index]?.stop === "requested"
+      )
+        update(index, { stop: "failed", stopError });
     }
   }
 

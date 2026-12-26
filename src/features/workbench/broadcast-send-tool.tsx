@@ -13,7 +13,7 @@ import {
   type Target,
 } from "@serial-workbench/contracts";
 import { formatHex, parseHex } from "@serial-workbench/host-client";
-import { guardActionEnter } from "@/commands/guard-action-enter";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { sessionWriteProbe } from "@/lib/host-target";
@@ -48,6 +48,15 @@ const byteCount = (ranges: TxReceipt["acceptedRanges"]) =>
       0n,
     )
     .toString();
+
+// 逐路操作可随回执独立消失。仅接续当前按钮的焦点，保留用户切走后的落点。
+function retainReceiptFocus(button: HTMLButtonElement | null) {
+  if (!button) return;
+  return () => {
+    if (button.ownerDocument.activeElement === button)
+      button.closest("li")?.focus();
+  };
+}
 
 export default function BroadcastSendTool({
   host,
@@ -286,7 +295,10 @@ export default function BroadcastSendTool({
   }
 
   return (
-    <section className="grid min-w-0 gap-3">
+    <section
+      className="grid min-w-0 gap-3"
+      onKeyDownCapture={guardControlActivation}
+    >
       <p className="text-sm text-muted-foreground">
         {t("broadcastSend.help", { count: broadcastTargetLimit })}
       </p>
@@ -435,12 +447,7 @@ export default function BroadcastSendTool({
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            size="sm"
-            disabled={!canStart}
-            onKeyDown={guardActionEnter}
-            onClick={start}
-          >
+          <Button size="sm" disabled={!canStart} onClick={start}>
             {t(
               needsReview && !dirty && bytes
                 ? "broadcastSend.resend"
@@ -467,6 +474,7 @@ export default function BroadcastSendTool({
           <h3 className="font-medium">{t("broadcastSend.results")}</h3>
           <ul className="grid min-w-0 gap-2">
             {rows.map((row, index) => {
+              const identityId = id + "-receipt-" + index;
               const receipt =
                 row.operation?.result?.kind === "tx"
                   ? row.operation.result.value
@@ -474,11 +482,12 @@ export default function BroadcastSendTool({
               return (
                 <li
                   key={row.destination.target.id}
+                  tabIndex={-1}
                   data-surface="reading"
                   className="flex min-w-0 flex-wrap items-start justify-between gap-2 rounded-md border p-2 text-sm wrap-anywhere"
                 >
                   <div className="grid min-w-0 flex-1 basis-44 gap-1">
-                    <p className="font-medium">
+                    <p id={identityId} className="font-medium">
                       {t("broadcastSend.identity", {
                         port: row.destination.label,
                         epoch: row.destination.target.sessionEpoch ?? "",
@@ -525,7 +534,8 @@ export default function BroadcastSendTool({
                       <Button
                         size="sm"
                         variant="outline"
-                        onKeyDown={guardActionEnter}
+                        ref={retainReceiptFocus}
+                        aria-describedby={identityId}
                         onClick={() => run?.stop(index)}
                       >
                         {t("broadcastSend.stop")}
@@ -535,6 +545,8 @@ export default function BroadcastSendTool({
                       <Button
                         size="sm"
                         variant="outline"
+                        ref={retainReceiptFocus}
+                        aria-describedby={identityId}
                         onClick={() => run?.recheck(index)}
                       >
                         {t("broadcastSend.recheck")}

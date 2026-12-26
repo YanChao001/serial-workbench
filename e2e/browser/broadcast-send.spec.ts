@@ -162,6 +162,50 @@ async function delayBroadcast(page: Page, all = false) {
   }, all);
 }
 
+test("stopping one permission check keeps keyboard focus on that port and leaves its peer running", async ({
+  page,
+}, info) => {
+  const { first, second, editor, confirm, receipts } =
+    await prepareBroadcast(page);
+  await first.check();
+  await second.check();
+  await editor.fill("00 FF");
+  await delayBroadcast(page, true);
+  await confirm.click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.broadcastGate?.entered),
+    )
+    .toBe(2);
+  const row = receipts
+    .getByRole("listitem")
+    .filter({ hasText: "Virtual serial" });
+  const stop = row.getByRole("button", { name: "Stop this port" });
+  await stop.focus();
+  await stop.press("Enter");
+  await expect(row.getByText("Not sent", { exact: true })).toBeVisible();
+  await expect(row).toBeFocused();
+  await page.keyboard.press("Tab");
+  const peer = receipts.getByRole("button", { name: "Stop this port" });
+  await expect(peer).toBeFocused();
+  await expect(peer).toHaveAccessibleDescription(/Peer serial/);
+  await page.evaluate(() => window.workbenchFixture.broadcastGate!.release());
+  await expect(
+    receipts.getByText("2 bytes accepted · 0 bytes unconfirmed"),
+  ).toBeVisible();
+  await expect(
+    receipts.getByRole("listitem").filter({ hasText: "Peer serial" }),
+  ).toBeFocused();
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations
+        .filter((item) => item.actionId === "session.tx")
+        .map((item) => item.target.sessionId),
+    ),
+  ).toEqual(["second-session"]);
+  await page.screenshot({ path: info.outputPath("broadcast-stopped.png") });
+});
+
 test("closing during both permission checks prevents submissions even while deciding about the draft", async ({
   page,
 }) => {
