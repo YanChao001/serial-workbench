@@ -10,7 +10,7 @@ import {
   projectStreamItems,
 } from "./stream-model";
 import { searchStream } from "./stream-search";
-import { txItem } from "./test-fixtures";
+import { rx, txItem } from "./test-fixtures";
 import { previousRxParts } from "./previous-rx-export";
 
 it("keeps complete RX segments and gaps in bounded previous-session files", () => {
@@ -217,43 +217,6 @@ describe("TX block projection", () => {
     ]);
   });
 });
-
-export function rx(
-  bytesBase64: string,
-  start: string,
-  end: string,
-  seq = "1",
-  message?: MessageFragment,
-): StreamItem {
-  return {
-    kind: "source",
-    event: {
-      hostId: "host",
-      instanceEpoch: "1",
-      sessionId: "session",
-      sessionEpoch: "1",
-      eventSeq: seq,
-      configurationRevision: "1",
-      time: {
-        clockId: "clock",
-        sourceMonoNs: "1",
-        receivedWallTime: "2026-11-08T00:00:00Z",
-        precision: {
-          source: "host_read",
-          resolutionNs: "1",
-          syncMethod: "none",
-        },
-      },
-      kind: "rx",
-      payload: {
-        bytesBase64,
-        byteStart: start,
-        byteEnd: end,
-        ...(message && { message }),
-      },
-    },
-  };
-}
 
 describe("stream byte search", () => {
   const message = {

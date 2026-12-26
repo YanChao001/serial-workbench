@@ -5976,6 +5976,9 @@ export const en = {
   "workbench.reconnect.stopping": "Stopping reconnect",
   "workbench.reconnect.reviewDevice": "Review device binding",
   "workbench.reconnect.exportRx": "Export previous RX",
+  "workbench.reconnect.exportEmpty":
+    "Session epoch {epoch}. No RX data or gaps to export.",
+  "workbench.reconnect.exportBusy": "Exporting…",
   "workbench.reconnect.exportHint":
     "Session epoch {epoch}. Retained RX and gaps only. Save before the next disconnect.",
   "workbench.reconnect.exportPart": "Export part",

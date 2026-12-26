@@ -471,10 +471,27 @@ test("same-device recovery keeps prior traffic read-only and sends only explicit
   });
   await expect(exportRx).toBeEnabled();
   await dialog.screenshot({ path: test.info().outputPath("previous-rx.png") });
-  await exportRx.click();
+  await exportRx.focus();
+  await page.keyboard.down("Enter");
   const savedFiles = () =>
     page.evaluate(() => window.workbenchFixture.savedTextExports);
   await expect.poll(savedFiles).toHaveLength(1);
+  await expect(dialog.getByText("Saved", { exact: true })).toBeVisible();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(exportRx).toBeFocused();
+  const originalSize = page.viewportSize();
+  await page.setViewportSize({ width: 420, height: 600 });
+  await expect(exportRx).toBeInViewport();
+  await expect
+    .poll(() =>
+      dialog.evaluate((element) => element.scrollWidth - element.clientWidth),
+    )
+    .toBeLessThanOrEqual(1);
+  await dialog.screenshot({
+    path: test.info().outputPath("previous-rx-saved.png"),
+  });
+  if (originalSize) await page.setViewportSize(originalSize);
   const file = (await savedFiles())[0]!;
   expect(file.name).toBe("previous-rx.json");
   expect(JSON.parse(file.content)).toEqual({

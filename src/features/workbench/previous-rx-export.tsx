@@ -1,9 +1,11 @@
 import { useMemo, useState } from "react";
 import type { StreamItem } from "@serial-workbench/contracts";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import { isTauri, saveTextExport } from "@/lib/tauri";
 import { useI18n } from "@/providers/i18n";
+import { restorePickerFocus } from "./file-picker-focus";
 import { useToolAction } from "./transfer-capture-actions";
 
 // Reserve space for the envelope within the native 8 MiB text export limit.
@@ -52,14 +54,21 @@ export function PreviousRxExport({
   const { t } = useI18n();
   const parts = useMemo(() => previousRxParts(items), [items]);
   const [index, setIndex] = useState(0);
-  const [saved, setSaved] = useState<number>();
+  const [attempt, setAttempt] = useState<{ part: number; saved: boolean }>();
   const action = useToolAction(() => t("workbench.reconnect.exportFailed"));
   const current = Math.min(index, parts.length - 1);
   const part = parts[current];
-  if (!part) return null;
+  if (!part)
+    return (
+      <p className="text-xs text-muted-foreground wrap-anywhere">
+        {t("workbench.reconnect.exportEmpty", { epoch: sessionEpoch })}
+      </p>
+    );
   const multiple = parts.length > 1;
-  function save() {
+  function save(trigger: HTMLButtonElement) {
     void action.run(async (signal) => {
+      trigger.focus({ preventScroll: true });
+      setAttempt({ part: current, saved: false });
       const file = multiple
         ? `previous-rx-${current + 1}-of-${parts.length}.json`
         : "previous-rx.json";
@@ -70,14 +79,38 @@ export function PreviousRxExport({
         ...(multiple && { part: current + 1, parts: parts.length }),
         items: part,
       });
-      const result = await saveTextExport(file, content);
-      if (result && !signal.aborted) setSaved(current);
+      try {
+        const result = await saveTextExport(file, content);
+        if (!signal.aborted)
+          setAttempt(result ? { part: current, saved: true } : undefined);
+      } finally {
+        if (!signal.aborted) restorePickerFocus(trigger);
+      }
     });
   }
   return (
-    <div className="flex flex-wrap items-center gap-2 text-xs">
+    <div
+      className="flex flex-wrap items-center gap-2 text-xs"
+      onKeyDownCapture={guardControlActivation}
+    >
       <span className="min-w-0 flex-1 basis-44 text-muted-foreground wrap-anywhere">
         {t("workbench.reconnect.exportHint", { epoch: sessionEpoch })}
+        {attempt?.part === current &&
+          (action.error ? (
+            <span className="ms-2 text-destructive" role="alert">
+              {action.error}
+            </span>
+          ) : (
+            <span className="ms-2 text-foreground" role="status">
+              {attempt.saved
+                ? t(
+                    isTauri()
+                      ? "workbench.reconnect.exportSaved"
+                      : "workbench.reconnect.exportRequested",
+                  )
+                : t("workbench.reconnect.exportBusy")}
+            </span>
+          ))}
       </span>
       {multiple && (
         <OptionsSelect
@@ -92,7 +125,10 @@ export function PreviousRxExport({
             }),
           }))}
           disabled={action.busy}
-          onValueChange={(v) => setIndex(Number(v))}
+          onValueChange={(v) => {
+            setIndex(Number(v));
+            setAttempt(undefined);
+          }}
         />
       )}
       <Button
@@ -100,23 +136,12 @@ export function PreviousRxExport({
         size="sm"
         variant="outline"
         aria-disabled={action.busy || undefined}
-        onClick={save}
+        aria-busy={action.busy || undefined}
+        className="aria-disabled:opacity-50"
+        onClick={(event) => save(event.currentTarget)}
       >
         {t("workbench.reconnect.exportRx")}
       </Button>
-      {action.error ? (
-        <span role="alert">{action.error}</span>
-      ) : (
-        saved === current && (
-          <span role="status">
-            {t(
-              isTauri()
-                ? "workbench.reconnect.exportSaved"
-                : "workbench.reconnect.exportRequested",
-            )}
-          </span>
-        )
-      )}
     </div>
   );
 }

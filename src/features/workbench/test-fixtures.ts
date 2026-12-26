@@ -1,4 +1,5 @@
 import type {
+  MessageFragment,
   SessionSnapshot,
   Operation,
   StreamItem,
@@ -629,6 +630,43 @@ export const labels: WorkbenchLabels = {
   errorDetails: "Error details",
   unavailable: "Host is unavailable",
 };
+export function rx(
+  bytesBase64: string,
+  start: string,
+  end: string,
+  seq = "1",
+  message?: MessageFragment,
+): StreamItem {
+  return {
+    kind: "source",
+    event: {
+      hostId: "host",
+      instanceEpoch: "1",
+      sessionId: "session",
+      sessionEpoch: "1",
+      eventSeq: seq,
+      configurationRevision: "1",
+      time: {
+        clockId: "clock",
+        sourceMonoNs: "1",
+        receivedWallTime: "2026-11-08T00:00:00Z",
+        precision: {
+          source: "host_read",
+          resolutionNs: "1",
+          syncMethod: "none",
+        },
+      },
+      kind: "rx",
+      payload: {
+        bytesBase64,
+        byteStart: start,
+        byteEnd: end,
+        ...(message && { message }),
+      },
+    },
+  };
+}
+
 export function txItem(
   kind: "tx_intent" | "tx",
   byteStart = "0",
