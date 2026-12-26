@@ -1,4 +1,5 @@
 /// <reference lib="dom" />
+import { holdEnter } from "./keyboard";
 import { writeFile } from "node:fs/promises";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { auditAccessibility } from "./accessibility";
@@ -1356,7 +1357,7 @@ test("folds long receive messages until requested and shows only one bounded pag
   await expect(detail.locator("pre")).toHaveCount(0);
 
   await expect(summary).toHaveAttribute("aria-expanded", "false");
-  await summary.press("Enter");
+  await holdEnter(page, summary);
   await expect(summary).toHaveAttribute("aria-expanded", "true");
   await expect(detail.getByRole("status")).toContainText("1/2");
   expect((await detail.locator("pre").textContent())?.length).toBe(65535);
@@ -1370,6 +1371,32 @@ test("folds long receive messages until requested and shows only one bounded pag
     detail.getByRole("button", { name: "Next record page" }),
   ).toBeDisabled();
 
+  await summary.press("Space");
+  await expect(detail.locator("pre")).toHaveCount(0);
+  await summary.press("Enter");
+  await expect(summary).toBeFocused();
+  const originalViewport = page.viewportSize()!;
+  await page.setViewportSize({ width: 360, height: 620 });
+  await expect(summary.locator("svg")).toBeVisible();
+  const nav = detail.locator(".workbench-long-record-navigation");
+  expect(
+    await nav.evaluate((node) => node.scrollWidth - node.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await detail.screenshot({ path: info.outputPath("record-resumed.png") });
+  await expect(detail.getByRole("status")).toContainText("2/2");
+  await expect(detail.locator("pre")).toHaveText("中LONG-TAIL");
+  const previousPage = detail.getByRole("button", {
+    name: "Previous record page",
+  });
+  await holdEnter(page, previousPage);
+  await expect(previousPage).toBeFocused();
+  await expect(previousPage).toBeDisabled();
+  await expect(detail.getByRole("status")).toContainText("1/2");
+  const nextPage = detail.getByRole("button", { name: "Next record page" });
+  await nextPage.press("Enter");
+  await expect(nextPage).toBeDisabled();
+  await expect(nextPage).toBeFocused();
+  await page.setViewportSize(originalViewport);
   await terminal.getByRole("radio", { name: "HEX", exact: true }).click();
   const hex = detail.locator("pre");
   await expect(hex).toContainText("B8 AD 4C 4F 4E 47");

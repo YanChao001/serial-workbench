@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { useI18n } from "@/providers/i18n";
-import { LongRecordNavigation } from "./stream-long-record-view";
+import {
+  LongRecordDisclosure,
+  LongRecordNavigation,
+} from "./stream-long-record-view";
 
 const framingPreviewPageBytes = 256;
 
@@ -22,38 +25,38 @@ export function FramingHex({
   const frameStart = BigInt(byteStart);
 
   return (
-    <details
-      className="workbench-long-record"
-      open={opened}
-      onToggle={(event) => setOpened(event.currentTarget.open)}
+    <LongRecordDisclosure
+      opened={opened}
+      onToggle={() => setOpened(!opened)}
+      summary={
+        <>
+          {t("workbench.longRecord")} · {length} B
+        </>
+      }
     >
-      <summary>
-        {t("workbench.longRecord")} · {length} B
-      </summary>
-      {opened && (
-        <div className="workbench-long-record-page">
-          <LongRecordNavigation
-            labels={{
-              offset: t("workbench.offset"),
-              longRecordPrevious: t("workbench.longRecordPrevious"),
-              longRecordNext: t("workbench.longRecordNext"),
-            }}
-            offset={frameStart + BigInt(from)}
-            end={frameStart + BigInt(to)}
-            page={page}
-            pageCount={Math.ceil(length / framingPreviewPageBytes)}
-            onPageChange={setPage}
-          />
-          <pre
-            className="workbench-payload"
-            dir="ltr"
-            tabIndex={0}
-            aria-label={t("workbench.hex")}
-          >
-            <code>{hex.slice(from * 3, to * 3 - 1)}</code>
-          </pre>
-        </div>
-      )}
-    </details>
+      <div className="workbench-long-record-page">
+        <LongRecordNavigation
+          labels={{
+            offset: t("workbench.offset"),
+            longRecordPrevious: t("workbench.longRecordPrevious"),
+            longRecordNext: t("workbench.longRecordNext"),
+          }}
+          offset={frameStart + BigInt(from)}
+          end={frameStart + BigInt(to)}
+          page={page}
+          pageCount={Math.ceil(length / framingPreviewPageBytes)}
+          onPageChange={setPage}
+        />
+        <pre
+          key={page}
+          className="workbench-payload"
+          dir="ltr"
+          tabIndex={0}
+          aria-label={t("workbench.hex")}
+        >
+          <code>{hex.slice(from * 3, to * 3 - 1)}</code>
+        </pre>
+      </div>
+    </LongRecordDisclosure>
   );
 }

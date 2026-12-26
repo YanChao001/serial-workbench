@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import type { TextEncoding, TxReceipt } from "@serial-workbench/contracts";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronRight } from "lucide-react";
 import { guardControlActivation } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import type { WorkbenchLabels } from "./labels";
@@ -84,7 +84,6 @@ export function LongStreamRecordView({
     remembered.set(record.key, value);
     setReading(value);
   }
-  const pageRegion = useId();
   const length = record.end - record.offset;
   const messageType = record.message?.messageType;
   const messageLabel =
@@ -98,38 +97,66 @@ export function LongStreamRecordView({
     record.message &&
     (record.message.fragmentOffset !== "0" || declared !== length);
   return (
+    <LongRecordDisclosure
+      opened={reading.opened}
+      onToggle={() => updateReading({ ...reading, opened: !reading.opened })}
+      summary={
+        <>
+          {labels.longRecord} · {length.toString()}
+          {partial ? "/" + declared?.toString() : ""} B
+          {messageLabel ? " · " + messageLabel : ""}
+          {partial ? " · " + labels.longRecordPartial : ""}
+          {receipt ? " · " + workbenchStatus(receipt.outcome, labels) : ""}
+          {receipt?.backendError ? " · " + receipt.backendError.code : ""}
+        </>
+      }
+    >
+      <LongRecordPage
+        record={record}
+        requested={reading.page}
+        setRequested={(page) => updateReading({ opened: true, page })}
+        labels={labels}
+        mode={mode}
+        encoding={encoding}
+        hexFormat={hexFormat}
+        hexSource={hexSource}
+        highlight={highlight}
+      />
+    </LongRecordDisclosure>
+  );
+}
+
+export function LongRecordDisclosure({
+  opened,
+  onToggle,
+  summary,
+  children,
+}: {
+  opened: boolean;
+  onToggle: () => void;
+  summary: ReactNode;
+  children: ReactNode;
+}) {
+  const pageRegion = useId();
+  return (
     <div className="workbench-long-record" data-slot="disclosure">
       <button
         type="button"
         className="workbench-long-record-trigger"
         data-slot="disclosure-trigger"
-        aria-expanded={reading.opened}
+        aria-expanded={opened}
         aria-controls={pageRegion}
-        onClick={() =>
-          updateReading({ opened: !reading.opened, page: initialPage ?? 0 })
-        }
+        onKeyDownCapture={guardControlActivation}
+        onClick={onToggle}
       >
-        {labels.longRecord} · {length.toString()}
-        {partial ? "/" + declared?.toString() : ""} B
-        {messageLabel ? " · " + messageLabel : ""}
-        {partial ? " · " + labels.longRecordPartial : ""}
-        {receipt ? " · " + workbenchStatus(receipt.outcome, labels) : ""}
-        {receipt?.backendError ? " · " + receipt.backendError.code : ""}
+        <ChevronRight
+          aria-hidden="true"
+          className={opened ? "size-3.5 rotate-90" : "size-3.5"}
+        />
+        <span>{summary}</span>
       </button>
-      <div id={pageRegion} hidden={!reading.opened}>
-        {reading.opened && (
-          <LongRecordPage
-            record={record}
-            requested={reading.page}
-            setRequested={(page) => updateReading({ opened: true, page })}
-            labels={labels}
-            mode={mode}
-            encoding={encoding}
-            hexFormat={hexFormat}
-            hexSource={hexSource}
-            highlight={highlight}
-          />
-        )}
+      <div id={pageRegion} hidden={!opened}>
+        {opened && children}
       </div>
     </div>
   );
@@ -192,6 +219,7 @@ function LongRecordPage({
       />
       {mode !== "hex" && (
         <pre
+          key={`text-${page}`}
           className="workbench-payload"
           aria-label={labels.text}
           tabIndex={0}
@@ -201,6 +229,7 @@ function LongRecordPage({
       )}
       {mode !== "text" && (
         <pre
+          key={`hex-${page}`}
           className="workbench-payload"
           dir="ltr"
           data-long-record-page={page}
@@ -242,11 +271,13 @@ export function LongRecordNavigation({
       onKeyDownCapture={guardControlActivation}
     >
       <span role="status">
-        {labels.offset} [{offset.toString()}, {end.toString()}) · {page + 1}/
-        {pageCount}
+        {labels.offset} [{offset.toString()}, {end.toString()}){" "}
+        <span className="whitespace-nowrap">
+          · {page + 1}/{pageCount}
+        </span>
       </span>
       {pageCount > 1 && (
-        <>
+        <span className="flex gap-1">
           <Button
             type="button"
             size="icon-xs"
@@ -271,7 +302,7 @@ export function LongRecordNavigation({
           >
             <ArrowRight aria-hidden="true" />
           </Button>
-        </>
+        </span>
       )}
     </div>
   );

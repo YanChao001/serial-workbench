@@ -214,6 +214,8 @@ Windows x64 候选 `cc4014fa` 通过隔离 Host、CLI 与无头 Chromium 的完�
 
 ## 长记录翻页（DISP-15、PERF-06）
 
+[#1564](https://github.com/YanChao001/serial-workbench/pull/1564) 接收区曾在折叠后丢失手动页码。无头 Chromium 在 360 × 620 窗口重开部分接收记录，仍显示第 2 页、跨页字符和精确字节偏移。翻到首尾页时焦点留在对应按钮。另验虚拟列表返回、搜索命中、HEX 选择与只读回放。三页组件用例从定位页翻到第 3 页，折叠和重挂载保留第 3 页，新的定位请求返回第 2 页。这里只复核交互，性能基准见下文。
+
 交付与验证见 [PR #279](https://github.com/YanChao001/serial-workbench/pull/279)。
 
 以 `76ca4a5e` 和 `f2f8d41f` 查看同一条 524,299 字节 UTF-8 接收记录的第 9 页。Windows x64 无头 Chromium 三次由第 8 页翻到第 9 页，基线每次解开 699,088 个 Base64 字符，候选各解开 24 个。两版页码、绝对偏移和 `中LONG-TAIL` 一致。点击到正文写入 DOM 的样本分别为 1.8–3.9 ms 和 0.3–0.5 ms。复跑脚本为 `.cache/t06-record-page-probe.spec.ts`，两组 `record-page.json` 分别位于 `.cache/t06-record-page-probe-baseline/` 与 `.cache/t06-record-page-probe-candidate/` 的测试子目录，SHA-256 为 `cae6dafd0388ae78c575da90bc56facf51407bd12a0f4c5f953180345e9548` 和 `3ee186ade5af53e0e5330931df858a17e95708578a76ef341547ec38d20c6a31`。
@@ -221,6 +223,8 @@ Windows x64 候选 `cc4014fa` 通过隔离 Host、CLI 与无头 Chromium 的完�
 `stream-long-record.test.ts` 覆盖晚页的 4 字节回看、跨页边界与跨原始块续接、正文内 BOM、无效和未结束的 UTF-8，以及旧 UTF-16 的跨页代理对。Windows 通过 54 项定向 Vitest 和 10 项无头 Chromium 回归，涵盖查阅、恢复页码、HEX 原字节选择、只读回放和四档跟随像素对齐。持续接收首批长帧、60 FPS 与 T06 适用平台继续验收。
 
 ## 长帧折叠（DISP-19）
+
+[#1564](https://github.com/YanChao001/serial-workbench/pull/1564) 在协议分帧和[接收长记录](#长记录翻页disp-15perf-06)复现长按回车刚展开就收起。共用展开按钮，显式标出开合方向。无头 Chromium 用 600 字节帧复验长按展开、翻页只前进一步、下一页从顶部开始、重开保留第 2 页且不重新扫描。窄窗核对长偏移、页码与并排按钮。原生 WebView 另验。
 
 Windows x64 无头 Chromium 用基线 `88e62e22` 复现分帧列表在用户点击前呈现完整的 600 字节 HEX。候选 `09e2f879` 默认显示长度、事件与字节范围。短帧 `DE AD` 直接显示，扫描摘要持续标明 2 个未成帧字节。键盘展开后依次核对三页的全部 256、256、88 字节。第 3 页保留超过 JavaScript 安全整数的精确偏移 `[9007199254741612, 9007199254741700)`。收起移除正文节点、保留摘要焦点，重新展开停在上次页，分页未新增扫描。浏览器复核了 420 × 460 和 1240 × 760 窗口。
 

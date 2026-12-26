@@ -88,6 +88,11 @@ it("remembers the page after locating a byte and reopens a new location request"
   expect(screen.getByRole("status")).toHaveTextContent("2/3");
   fireEvent.click(screen.getByRole("button", { name: labels.longRecordNext }));
   expect(screen.getByRole("status")).toHaveTextContent("3/3");
+  const summary = screen.getByRole("button", { name: /^Long record/ });
+  fireEvent.click(summary);
+  expect(screen.queryByRole("status")).toBeNull();
+  fireEvent.click(summary);
+  expect(screen.getByRole("status")).toHaveTextContent("3/3");
   first.unmount();
   const returned = render(show(request));
   expect(screen.getByRole("status")).toHaveTextContent("3/3");

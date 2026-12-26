@@ -1,3 +1,4 @@
+import { holdEnter } from "./keyboard";
 import { auditAccessibility } from "./accessibility";
 import { pasteLines } from "./automation-hex";
 import { buildOfflineFraming } from "../../scripts/test-fixtures/offline-plugin.mjs";
@@ -880,9 +881,15 @@ test("long framing results keep a summary and render only the requested preview 
   ).toHaveValue("C0 DE AD C0");
   await escapedInput.clear();
   await escapes.click();
-  const summary = results.getByText("Long record · 600 B", { exact: true });
+  const summary = results.getByRole("button", {
+    name: "Long record · 600 B",
+    exact: true,
+  });
   await expect(summary).toBeVisible();
-  await summary.press("Enter");
+  await expect(summary.locator("svg")).toBeVisible();
+  await summary.screenshot({ path: info.outputPath("frame-closed.png") });
+  await holdEnter(page, summary);
+  await expect(summary).toHaveAttribute("aria-expanded", "true");
   const preview = results.locator("pre");
   const next = results.getByRole("button", {
     name: en["workbench.longRecordNext"],
@@ -892,8 +899,13 @@ test("long framing results keep a summary and render only the requested preview 
   });
   await expect(preview).toHaveText("A1 ".repeat(255) + "A1");
   await expect(previous).toBeDisabled();
-  await next.click();
+  await preview.evaluate((node) => {
+    node.scrollTop = node.scrollHeight;
+  });
+  await holdEnter(page, next);
+  await expect(next).toBeFocused();
   await expect(preview).toHaveText("B2 ".repeat(255) + "B2");
+  expect(await preview.evaluate((node) => node.scrollTop)).toBe(0);
   await dialog.screenshot({
     path: info.outputPath("framing-preview-narrow.png"),
   });
