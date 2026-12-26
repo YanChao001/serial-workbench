@@ -32,6 +32,8 @@ Windows 干净候选 `438e5852` 使用 Node 26.13.0 运行 `node scripts/ci-file
 
 ## XMODEM 收发（XFER-01）
 
+[#1605](https://github.com/YanChao001/serial-workbench/pull/1605) [输入边界](../../e2e/browser/file-transfer.fixture.ts)核对 XMODEM 接收长度、Y/ZMODEM 和 Kermit 发送文件名。67108864 字节、255 或 64 字符在相应边界可用，再追加一位需保留全文并禁用操作。分行粘贴的数字不拼接，按 Enter 不启动任务。恢复合法值后按原目标收发。
+
 **单文件与批量确认。** 在 [XMODEM](../../e2e/browser/xmodem-transfer.spec.ts) 的预计字节数和 [YMODEM](../../e2e/browser/ymodem-transfer.spec.ts) 的对端文件名中按住回车，移焦到接收或批量发送，重复按键不得提交。松开后独立确认，应只提交一次。窄窗核对目标设备、会话、代次与主操作同时可见。用[连续任务用例](../../src/features/workbench/xmodem-transfer.test.tsx)核对同一会话的下一笔接收可以取消，旧代任务与回退版本不得覆盖结果。 YMODEM 批量添加五个文件后，滚到首行仍能看到文件总数与字节总量。从首行、末行和唯一一行分别移除，焦点应落到相邻文件名或「添加文件」，不得提交。
 
 **XFER-01 软件验收通过。** [四目标完整 CI `1c40f5e2`](https://github.com/YanChao001/serial-workbench/actions/runs/49813896004) 在 Windows x64、Linux x64、Apple Silicon 和 Intel Mac 通过。Apple Silicon 容量取消后补跑同一候选。四份 Host 收据与四份原生桌面收据的协议包 SHA-256 均为 `9f91be7f27ebd5df4979910a47f6b9cd81da9123bb69fa422c5e40d3c35e0c47`。实机线路、设备互通与发行另验。
@@ -144,6 +146,8 @@ Windows 代码候选 `30d5f07fecd00774ec3220ad291d073e71a4c607` 的 0.7.0 签名
 运行 `pnpm test:ui e2e/browser/transfer-readback.spec.ts --workers=1`，核对英文宽窗的并排证据选择、中文深色窄窗的换行和键盘算法选择。定向组件测试覆盖实际提交、两份来源摘要、早期回读和不同会话过滤，以及改选算法后清除活动摘要。允许同名覆盖的对端接续[单次重传专项](#kermit-单次重传xfer-05)。
 
 ## Kermit 单次重传（XFER-05）
+
+[#1605](https://github.com/YanChao001/serial-workbench/pull/1605) 在 375 像素中文深色窗口和英文窗口输入 64 字符文件名，覆盖提示显示完整目标。第 65 个字符与分行粘贴均不得启用重试。原名匹配仍由协议校验，界面不推断设备允许覆盖。
 
 在[回读面板](../../e2e/browser/transfer-readback.spec.ts)核对发送与回读记录。末八位相同时显示完整编号。按住回车从文件名移到重传按钮不得提交。改选记录、切换摘要算法、失去写权限或提交一次后，重传勾选和文件名都清空。[组件测试](../../src/features/workbench/transfer-readback.test.tsx)覆盖权限恢复和重传结果，恢复写权限后保留仍有效的比对记录，默认只校验。
 
