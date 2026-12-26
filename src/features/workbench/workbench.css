@@ -1620,6 +1620,24 @@
   gap: 0;
   overflow: hidden;
 }
+.workbench-dialog[data-workbench-size]:has(
+    .workbench-transfer-receipts[data-paged]
+  ) {
+  --workbench-dialog-height: 36rem;
+}
+.workbench-transfer-receipts > ul {
+  max-block-size: min(14rem, 38dvh);
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+@container workbench-tool (min-width: 38rem) {
+  .workbench-transfer-receipts > ul {
+    max-block-size: min(20rem, 55dvh);
+  }
+}
+.workbench-transfer-receipts > ul > li:last-child {
+  border-bottom: 0;
+}
 .workbench-operation-details {
   max-block-size: var(--radix-popover-content-available-height);
   overflow-y: auto;

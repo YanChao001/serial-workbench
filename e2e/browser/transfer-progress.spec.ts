@@ -409,6 +409,155 @@ for (const zh of [true, false]) {
   });
 }
 
+async function startTransferTask(page: Page, zh: boolean, paged = false) {
+  const dialog = await openProtocolTransfer(page, {
+    language: zh ? "zh" : "en",
+    theme: zh ? "dark" : "light",
+    transferSource: transferFile(
+      "fixed-source",
+      "payload.bin",
+      paged ? "70" : "10",
+    ),
+  });
+  await dialog
+    .getByRole("button", { name: zh ? "选择源文件" : "Select source file" })
+    .click();
+  if (paged) {
+    await dialog
+      .getByRole("tab", { name: zh ? "高级" : "Advanced", exact: true })
+      .click();
+    await dialog
+      .getByLabel(zh ? "分块大小（字节）" : "Chunk size (bytes)")
+      .fill("2");
+  }
+  await dialog
+    .getByRole("button", { name: zh ? "发送文件" : "Send file", exact: true })
+    .click();
+  await expect(dialog.getByRole("progressbar")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page
+    .getByRole("dialog", { name: zh ? "未完成的工作" : "Unfinished work" })
+    .getByRole("button", { name: zh ? "放弃并继续" : "Discard and continue" })
+    .click();
+  await expect(dialog).toBeHidden();
+  return showTasks(page, zh);
+}
+
+for (const zh of [false, true]) {
+  test(`file receipt cursor survives a denied page and returns keyboard focus (${zh ? "zh" : "en"})`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 980, height: 760 });
+    const tasks = await startTransferTask(page, zh, true);
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          window.workbenchFixture.setTransferProgress(
+            "70",
+            "0",
+            "succeeded",
+            "70",
+          ),
+        ),
+      )
+      .toBeGreaterThan(0);
+    await expect(
+      tasks.getByRole("button", { name: zh ? "取消" : "Cancel", exact: true }),
+    ).toHaveCount(0);
+    await page.setViewportSize({ width: zh ? 360 : 820, height: 590 });
+    const label = zh ? "回执" : "Receipt";
+    const receipts = tasks.getByRole("region", { name: label, exact: true });
+    const open = receipts.getByRole("button", { name: label, exact: true });
+    const next = receipts.getByRole("button", {
+      name: zh ? "下一页" : "Next",
+      exact: true,
+    });
+    const prev = receipts.getByRole("button", {
+      name: zh ? "上一页" : "Previous",
+      exact: true,
+    });
+    const retry = receipts.getByRole("button", {
+      name: zh ? "重试" : "Retry",
+      exact: true,
+    });
+    const rows = receipts.getByRole("listitem");
+    const offsets = () =>
+      page.evaluate(() => window.workbenchFixture.receiptStarts);
+    await open.press("Enter");
+    await expect(rows).toHaveCount(32);
+    await expect(rows.first()).toContainText("[0, 2)");
+    await expect(rows.last()).toContainText("[62, 64)");
+    const status = receipts.getByRole("status");
+    await expect(status).toContainText(
+      zh ? "第 1 页 · 1–32 / 35 条 · 已封存" : "Page 1 · 1–32 of 35 · Sealed",
+    );
+    const refresh = receipts.getByRole("button", {
+      name: zh ? "刷新" : "Refresh",
+      exact: true,
+    });
+    await expect(open).toBeFocused();
+    await expect(open).toHaveAttribute("aria-expanded", "true");
+    const top = (await open.boundingBox())!.y;
+    await tasks.screenshot({ path: info.outputPath("first.png") });
+    const trigger = rows.first().getByRole("button");
+    await expect(trigger).toHaveAccessibleDescription(/\[0, 2\)/);
+    await trigger.press("Enter");
+    const details = page.getByRole("textbox", {
+      name: zh ? "查看详情" : "View details",
+      exact: true,
+    });
+    await expect(details).toHaveValue(/"sourceOffset": "0"/);
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+    await rows.last().getByRole("button").focus();
+    await expect(next).toBeInViewport();
+    await page.evaluate(() => {
+      window.workbenchFixture.denyReceiptPage = true;
+    });
+    await next.press("Enter");
+    await expect(retry).toBeFocused();
+    expect((await open.boundingBox())!.y).toBe(top);
+    await expect(receipts.getByRole("alert")).toBeVisible();
+    await expect(rows).toHaveCount(0);
+    await page.screenshot({ path: info.outputPath("retry.png") });
+    await retry.press("Enter");
+    await expect(rows).toHaveCount(3);
+    await expect(rows.first()).toContainText("[64, 66)");
+    await expect(rows.last()).toContainText("[68, 70)");
+    await expect(next).toBeDisabled();
+    await tasks.screenshot({ path: info.outputPath("last.png") });
+    await expect(status).toContainText(
+      zh ? "第 2 页 · 33–35 / 35 条" : "Page 2 · 33–35 of 35",
+    );
+    await expect(receipts.getByRole("alert")).toHaveCount(0);
+    await expect(refresh).toBeFocused();
+    await page.keyboard.down("Enter");
+    await expect.poll(offsets).toEqual(["0", "32", "32", "32"]);
+    await expect(refresh).toBeFocused();
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    await prev.press("Enter");
+    await expect(rows).toHaveCount(32);
+    await expect(prev).toBeDisabled();
+    await expect(next).toBeFocused();
+    expect((await open.boundingBox())!.y).toBe(top);
+    await auditAccessibility(page, info, "receipt-pages");
+    await open.press("Enter");
+    await expect(open).toHaveAttribute("aria-expanded", "false");
+    await expect(rows).toHaveCount(0);
+    await expect(next).toHaveCount(0);
+    await expect(open).toBeFocused();
+    expect(await offsets()).toEqual(["0", "32", "32", "32", "0"]);
+    expect(
+      await page.evaluate(() =>
+        window.workbenchFixture.invocations
+          .map(({ actionId }) => actionId)
+          .filter((id) => id === "transfer.file" || id === "operation.cancel"),
+      ),
+    ).toEqual(["transfer.file"]);
+  });
+}
+
 for (const zh of [false, true]) {
   test(`task cancellation requires a fresh press and follows settlement in ${zh ? "Chinese" : "English"}`, async ({
     page,
@@ -417,25 +566,7 @@ for (const zh of [false, true]) {
       width: zh ? 1240 : 420,
       height: zh ? 800 : 620,
     });
-    const dialog = await openProtocolTransfer(page, {
-      language: zh ? "zh" : "en",
-      theme: zh ? "dark" : "light",
-      transferSource: transferFile("fixed-source", "payload.bin", "10"),
-    });
-    await dialog
-      .getByRole("button", { name: zh ? "选择源文件" : "Select source file" })
-      .click();
-    await dialog
-      .getByRole("button", { name: zh ? "发送文件" : "Send file", exact: true })
-      .click();
-    await expect(dialog.getByRole("progressbar")).toBeVisible();
-    await page.keyboard.press("Escape");
-    await page
-      .getByRole("dialog", { name: zh ? "未完成的工作" : "Unfinished work" })
-      .getByRole("button", { name: zh ? "放弃并继续" : "Discard and continue" })
-      .click();
-    await expect(dialog).toBeHidden();
-    const tasks = await showTasks(page, zh);
+    const tasks = await startTransferTask(page, zh);
     const cancel = tasks.getByRole("button", {
       name: zh ? "取消" : "Cancel",
       exact: true,

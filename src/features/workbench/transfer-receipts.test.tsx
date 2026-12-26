@@ -56,6 +56,7 @@ it("loads receipts only on demand and pages by the Host cursor", async () => {
     .fn<ReceiptReader>()
     .mockResolvedValueOnce(page("0", true))
     .mockResolvedValueOnce(page("4096", false))
+    .mockResolvedValueOnce(page("4096", false))
     .mockResolvedValueOnce(page("0", true));
   render(
     <TransferReceipts receiptsRef={receiptsRef} read={read} labels={labels} />,
@@ -73,10 +74,109 @@ it("loads receipts only on demand and pages by the Host cursor", async () => {
   });
   expect(screen.queryByText(/Offset 0/)).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: labels.refresh }));
+  await screen.findByText("Offset 4096");
+  expect(screen.getByRole("status")).toHaveTextContent(
+    labels.operationText.receiptPage(2, "2", "2", "2"),
+  );
   fireEvent.click(screen.getByRole("button", { name: "Previous page" }));
   await screen.findByText(/Offset 0/);
-  expect(read.mock.calls[2]?.[0].startOrdinal).toBe("0");
+  expect(read.mock.calls.map(([params]) => params.startOrdinal)).toEqual([
+    "0",
+    "1",
+    "1",
+    "0",
+  ]);
 });
+it("distinguishes a live empty page from a sealed receipt list after a refresh", async () => {
+  const read = vi
+    .fn<ReceiptReader>()
+    .mockResolvedValueOnce({
+      ...page("0", false),
+      receipts: [],
+      count: "0",
+      nextOrdinal: "0",
+      sealed: false,
+    })
+    .mockResolvedValueOnce({
+      ...page("0", false),
+      count: "1",
+      nextOrdinal: "1",
+    });
+  render(
+    <TransferReceipts receiptsRef={receiptsRef} read={read} labels={labels} />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: labels.receipt }));
+  await screen.findByText(labels.noReceipt, { exact: false });
+  expect(screen.getByRole("status")).toHaveTextContent(
+    labels.operationText.receiptsLive,
+  );
+  expect(screen.queryByRole("list")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: labels.refresh }));
+  await screen.findByText("Offset 0");
+  expect(screen.getByRole("status")).toHaveTextContent(
+    labels.operationText.receiptsSealed,
+  );
+  expect(read.mock.calls.map(([params]) => params.startOrdinal)).toEqual([
+    "0",
+    "0",
+  ]);
+});
+
+it("does not steal focus if the user leaves during a pending page read", async () => {
+  let finish!: (page: FileTransferReceiptsResult) => void;
+  const read: ReceiptReader = () =>
+    new Promise((resolve) => {
+      finish = resolve;
+    });
+  render(
+    <>
+      <TransferReceipts receiptsRef={receiptsRef} read={read} labels={labels} />
+      <button>Elsewhere</button>
+    </>,
+  );
+  const open = screen.getByRole("button", { name: labels.receipt });
+  act(() => open.focus());
+  fireEvent.click(open);
+  expect(screen.getByRole("status")).toHaveTextContent(labels.loading);
+  expect(screen.getByRole("region", { name: labels.receipt })).toHaveFocus();
+  const other = screen.getByRole("button", { name: "Elsewhere" });
+  act(() => other.focus());
+  await act(async () => finish(page("0", true)));
+  expect(other).toHaveFocus();
+});
+
+it("collapses a pending read, ignores its late result and starts fresh on reopen", async () => {
+  let finish!: (value: FileTransferReceiptsResult) => void;
+  const read = vi
+    .fn<ReceiptReader>()
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    )
+    .mockResolvedValueOnce(page("0", true));
+  render(
+    <TransferReceipts receiptsRef={receiptsRef} read={read} labels={labels} />,
+  );
+  const toggle = screen.getByRole("button", { name: labels.receipt });
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute("aria-expanded", "true");
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  expect(read.mock.calls[0]?.[1]?.aborted).toBe(true);
+  fireEvent.click(toggle);
+  await screen.findByText("Offset 0");
+  await act(async () => finish(page("4096", false)));
+  expect(screen.queryByText("Offset 4096")).not.toBeInTheDocument();
+  expect(screen.getByText("Offset 0")).toBeVisible();
+  expect(read.mock.calls.map(([params]) => params.startOrdinal)).toEqual([
+    "0",
+    "0",
+  ]);
+});
+
 it("aborts a pending page when its result view unmounts", async () => {
   let signal: AbortSignal | undefined;
   const read: ReceiptReader = (_params, value) => {
@@ -104,7 +204,7 @@ it("reports a page query failure once with a safe localized summary and no raw p
   await act(async () =>
     fireEvent.click(screen.getByRole("button", { name: labels.receipt })),
   );
-  expect(toast.custom).toHaveBeenCalledOnce();
+  expect(toast.custom).not.toHaveBeenCalled();
   expect(getUserLog()).toMatchObject([
     {
       module: "transfer",
@@ -114,7 +214,9 @@ it("reports a page query failure once with a safe localized summary and no raw p
     },
   ]);
   expect(document.body).not.toHaveTextContent("private/receipt/path");
-  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    labels.operationText.failure("PERMISSION_DENIED"),
+  );
   view.rerender(
     <TransferReceipts
       receiptsRef={{ ...receiptsRef }}
@@ -122,7 +224,7 @@ it("reports a page query failure once with a safe localized summary and no raw p
       labels={labels}
     />,
   );
-  expect(toast.custom).toHaveBeenCalledOnce();
+  expect(toast.custom).not.toHaveBeenCalled();
   expect(screen.getByRole("button", { name: labels.retry })).toBeEnabled();
 });
 
