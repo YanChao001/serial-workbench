@@ -85,7 +85,7 @@ export type SessionControlsLabels = Record<
   | "dtrOff"
   | "rtsOn"
   | "rtsOff"
-  | "flowOwnsLine"
+  | "controlMismatch"
   | "drainTimeout"
   | "invalidDuration"
   | "breakDuration"
@@ -168,6 +168,7 @@ export type SessionControlsLabels = Record<
   readWaitHint?: string;
   writeWaitHint?: string;
   reconnectHint?: string;
+  lineOwner(line: string, owner: string): string;
   waitingLine(action: string): string;
   operationText: OperationText;
   gates: Record<SessionSnapshot["txGate"], string>;
@@ -489,6 +490,15 @@ function ControlsForm({
       stop();
     };
   }, [inputs, watchActions]);
+  const { flowControl } = session.configuration;
+  const lineOwners = {
+    dtr: flowControl === "dsrDtr" ? "dsrDtr" : undefined,
+    rts: session.capabilities.driverRs485
+      ? "driver"
+      : flowControl === "rtsCts"
+        ? "rtsCts"
+        : undefined,
+  } as const;
   function canAct(action: ControlAction) {
     if (
       blocked ||
@@ -505,10 +515,7 @@ function ControlsForm({
       case "session.control":
         if (
           !session.capabilities[action.params.line] ||
-          (action.params.line === "rts" &&
-            session.configuration.flowControl === "rtsCts") ||
-          (action.params.line === "dtr" &&
-            session.configuration.flowControl === "dsrDtr")
+          lineOwners[action.params.line] !== undefined
         )
           return false;
         break;
@@ -678,13 +685,19 @@ function ControlsForm({
           ...previous,
           [receipt.line]: receipt,
         }));
-        const { mismatch, message } = describeControlReceipt(receipt, labels);
-        if (mismatch)
+        const { mismatch } = describeControlReceipt(receipt, labels);
+        if (mismatch) {
+          const message = [
+            lineLabel(action.params),
+            labels.rejected,
+            `${labels.actual}: ${receipt.actual ? labels.on : labels.off}`,
+          ].join(" · ");
           notifyWorkbenchFailure(
             operationFailureKey(terminal),
             { module: "serial", level: "warning", message },
             "preferred",
           );
+        }
       }
       if (action.actionId === "session.configure") {
         if (
@@ -915,27 +928,46 @@ function ControlsForm({
                   disabled={blocked || busy}
                 >
                   <legend className="sr-only">{labels.controlLines}</legend>
-                  <div className="grid min-w-0 gap-2 @sm/workbench-tool:grid-cols-2">
-                    {(["dtr", "rts"] as const).map((line) => (
-                      <div
-                        key={line}
-                        className="grid min-w-0 grid-cols-2 gap-2"
-                      >
-                        {([true, false] as const).map((value) => (
-                          <Button
-                            key={String(value)}
-                            size="sm"
-                            variant="outline"
-                            {...controlButton({
-                              actionId: "session.control",
-                              params: { line, value },
-                            })}
-                          >
-                            {lineLabel({ line, value })}
-                          </Button>
-                        ))}
-                      </div>
-                    ))}
+                  <div className="grid min-w-0 items-start gap-2 @sm/workbench-tool:grid-cols-2">
+                    {(["dtr", "rts"] as const).map((line) => {
+                      const owner = lineOwners[line];
+                      const hintId =
+                        owner !== undefined ? id + "-owner-" + line : undefined;
+                      return (
+                        <div
+                          key={line}
+                          role="group"
+                          aria-label={line.toUpperCase()}
+                          className="grid min-w-0 grid-cols-2 gap-x-2 gap-y-1"
+                        >
+                          {([true, false] as const).map((value) => (
+                            <Button
+                              key={String(value)}
+                              size="sm"
+                              variant="outline"
+                              aria-describedby={hintId}
+                              {...controlButton({
+                                actionId: "session.control",
+                                params: { line, value },
+                              })}
+                            >
+                              {lineLabel({ line, value })}
+                            </Button>
+                          ))}
+                          {owner !== undefined && (
+                            <p
+                              id={hintId}
+                              className="col-span-2 text-xs text-muted-foreground"
+                            >
+                              {labels.lineOwner(
+                                line.toUpperCase(),
+                                labels[owner],
+                              )}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                   {(lineReceipts.dtr || lineReceipts.rts) && (
                     <section
@@ -962,12 +994,6 @@ function ControlsForm({
                       className="mt-2 text-sm text-muted-foreground"
                     >
                       {labels.waitingLine(lineLabel(pendingLine))}
-                    </p>
-                  )}
-                  {(session.configuration.flowControl === "rtsCts" ||
-                    session.configuration.flowControl === "dsrDtr") && (
-                    <p className="text-xs text-muted-foreground">
-                      {labels.flowOwnsLine}
                     </p>
                   )}
                   <div className="workbench-session-actions mt-2">

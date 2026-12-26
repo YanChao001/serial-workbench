@@ -14,7 +14,10 @@ import {
   observations,
   publishSessionChange,
 } from "./workbench.fixture";
-import { verification } from "../../src/features/workbench/test-fixtures";
+import {
+  session,
+  verification,
+} from "../../src/features/workbench/test-fixtures";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 
@@ -451,6 +454,74 @@ for (const readOnly of [false, true])
     await expect(trigger).toBeFocused();
   });
 
+for (const zh of [true, false])
+  test(`manual outputs identify the managed line and keep an opposite confirmed value visible (${zh ? "zh" : "en"})`, async ({
+    page,
+  }, info) => {
+    const { dialog, words } = await openSampleControls(page, zh, false);
+    await page.setViewportSize({ width: zh ? 360 : 880, height: 600 });
+    const dtr = dialog.getByRole("button", {
+      name: words["workbench.tools.dtrOn"],
+      exact: true,
+    });
+    const rts = dialog.getByRole("button", {
+      name: words["workbench.tools.rtsOn"],
+      exact: true,
+    });
+    const controls = () =>
+      page.evaluate(() =>
+        window.workbenchFixture.invocations
+          .filter((c) => c.actionId === "session.control")
+          .map((c) => c.params),
+      );
+    await publishSessionChange(page, 2, {
+      configuration: { ...session().configuration, flowControl: "dsrDtr" },
+    });
+    await expect(dtr).toBeDisabled();
+    await expect(rts).toBeEnabled();
+    await expect(dtr).toHaveAccessibleDescription(/DSR\/DTR/);
+    await expect(rts).toHaveAccessibleDescription("");
+    await publishSessionChange(page, 3, {
+      configuration: { ...session().configuration, flowControl: "rtsCts" },
+    });
+    await expect(rts).toBeDisabled();
+    await expect(dtr).toBeEnabled();
+    await expect(rts).toHaveAccessibleDescription(/RTS\/CTS/);
+    await expect(dtr).toHaveAccessibleDescription("");
+    expect(await controls()).toEqual([]);
+    await page.evaluate(() => {
+      window.workbenchFixture.controlReadback = false;
+    });
+    await dtr.focus();
+    await page.keyboard.down("Enter");
+    const receipts = dialog.getByRole("region", {
+      name: words["workbench.tools.lastLineReceipts"],
+    });
+    await expect(receipts).toContainText(
+      words["workbench.tools.controlMismatch"],
+    );
+    await expect(receipts).toContainText(words["workbench.tools.off"]);
+    await expect(dtr).toBeFocused();
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    const alert = page
+      .getByRole("alert")
+      .filter({ hasText: words["workbench.tools.rejected"] });
+    await expect(alert).toContainText(words["workbench.tools.dtrOn"]);
+    await expect(alert).toContainText(words["workbench.tools.off"]);
+    await expect(alert).not.toContainText(
+      words["workbench.tools.controlMismatch"],
+    );
+    await dialog.screenshot({ path: info.outputPath("managed-output.png") });
+    await dialog.getByRole("tab").last().click();
+    await expect(
+      dialog.getByLabel(words["workbench.tools.controlReceipt"], {
+        exact: true,
+      }),
+    ).toContainText(words["workbench.tools.controlMismatch"]);
+    expect(await controls()).toEqual([{ line: "dtr", value: true }]);
+  });
+
 test("control lines require a fresh Enter after leaving the duration field", async ({
   page,
 }) => {
@@ -770,14 +841,15 @@ test("stopping a finite BREAK waits for the Host to confirm release", async ({
   ).toHaveCount(2);
 });
 
-async function openSampleControls(page: Page, zh: boolean) {
+async function openSampleControls(page: Page, zh: boolean, readOnly = true) {
   const words = zh ? zhCN : en;
   await seedWorkbenchFixture(page, {
     language: zh ? "zh" : "en",
     theme: zh ? "dark" : "light",
     observations,
     sidebarCollapsed: true,
-    readOnly: true,
+    readOnly,
+    watchSessionChanges: !readOnly,
   });
   await page.goto("./#/");
   await page

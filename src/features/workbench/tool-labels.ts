@@ -39,7 +39,9 @@ export function workbenchToolLabels(t: Translate) {
     dtrOff: t("workbench.tools.dtrOff"),
     rtsOn: t("workbench.tools.rtsOn"),
     rtsOff: t("workbench.tools.rtsOff"),
-    flowOwnsLine: t("workbench.tools.flowOwnsLine"),
+    controlMismatch: t("workbench.tools.controlMismatch"),
+    lineOwner: (line: string, owner: string) =>
+      t("workbench.tools.lineOwner", { line, owner }),
     waitingLine: (action: string) =>
       t("workbench.tools.waitingLine", { action }),
     drainTimeout: t("workbench.tools.drainTimeout"),

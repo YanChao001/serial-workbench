@@ -70,7 +70,7 @@ export function describeControlReceipt(
       line.toUpperCase(),
       `${labels.requested}: ${request}${outcome}`,
       `${labels.actual}: ${effective}`,
-      controlStatus(status, labels),
+      mismatch ? labels.controlMismatch : controlStatus(status, labels),
     ].join(" · "),
   };
 }

@@ -252,6 +252,7 @@ export type WorkbenchFixture = {
   beforePluginList?: () => Promise<void>;
   resumePluginList?: () => void;
   queryInputs: Query[];
+  controlReadback?: boolean;
   queueSample?: QueueStatus | "busy";
   purgeGate?: Promise<void>;
   releasePurge?: () => void;
@@ -4168,7 +4169,7 @@ export async function seedWorkbenchFixture(
                           value: {
                             line,
                             requested: value,
-                            actual: value,
+                            actual: fixture.controlReadback ?? value,
                             status: "confirmed",
                           },
                         },
