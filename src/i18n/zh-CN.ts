@@ -5084,7 +5084,8 @@ export const zhCN = {
   "tcpConnection.remoteAddress": "远端地址",
   "tcpConnection.port": "端口",
   "tcpConnection.invalidBindAddress": "请输入本机 IPv4 或 IPv6 地址。",
-  "tcpConnection.invalidRemoteAddress": "请输入主机名或 IP 地址。",
+  "tcpConnection.invalidRemoteAddress":
+    "请输入主机名或 IP 地址，端口请单独填写。",
   "tcpConnection.invalidPort": "请输入 1 至 65535 之间的端口。",
   "tcpConnection.listenerHelp": "每个侦听会话接纳一个对端。",
   "tcpConnection.connect": "连接",

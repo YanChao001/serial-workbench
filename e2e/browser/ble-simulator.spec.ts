@@ -348,6 +348,10 @@ test("wireless TCP retries only on confirmation and never replays a draft", asyn
   expect(await requests()).toEqual([original, original]);
   await expect(connect).toBeFocused();
   await page.keyboard.press("Shift+Tab");
+  await expect(
+    dialog.getByRole("button", { name: "Cancel", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
   await expect(port).toBeFocused();
   await page.keyboard.press("Shift+Tab");
   await expect(remote).toBeFocused();
@@ -370,7 +374,7 @@ test("wireless TCP retries only on confirmation and never replays a draft", asyn
   await expect(port).toHaveValue("43212");
   await selectRole(en["tcpConnection.client"]);
   await expect(hint).toBeHidden();
-  await expect(connect).toHaveAccessibleDescription("");
+  await expect(connect).toHaveAccessibleDescription("backup.example:43211");
   expect(await requests()).toEqual([original, original]);
   await port.press("Enter");
   await expect(dialog).toBeHidden();
@@ -399,7 +403,9 @@ test("wireless TCP retries only on confirmation and never replays a draft", asyn
   await expect(hint).toBeVisible();
   await expect(connect).toBeInViewport();
   await auditAccessibility(page, test.info(), "tcp-reopen");
-  await expect(connect).toHaveAccessibleDescription(en["tcpConnection.reopen"]);
+  await expect(connect).toHaveAccessibleDescription(
+    "backup.example:43211 " + en["tcpConnection.reopen"],
+  );
   await page.screenshot({ path: test.info().outputPath("tcp-reopen.png") });
   await expect(remote).toHaveValue("backup.example");
   await expect(port).toHaveValue("43211");

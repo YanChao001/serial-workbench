@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import type { DeviceDescriptor } from "@serial-workbench/contracts";
+import { validTcpHost, formatTcpAddress } from "./tcp-port";
 import { en } from "@/i18n/en";
 import { createTranslator } from "@/i18n/translate";
 import {
@@ -44,6 +45,28 @@ it("does not report placeholder capabilities or reuse another target's session",
     );
   }
 });
+it("keeps TCP hosts separate from pasted ports and preserves IPv6 scopes", () => {
+  for (const role of ["client", "server"] as const) {
+    for (const host of ["127.0.0.1", "::1", "fe80::1%en0", "::ffff:127.0.0.1"])
+      expect(validTcpHost(host, role)).toBe(true);
+    for (const host of [
+      "radio.example:443",
+      "127.0.0.1:80",
+      "fe80::1%",
+      "::1%en0:80",
+      "::1%a%b",
+      "[::1]:80",
+      "a:b:c",
+      "a%b",
+    ])
+      expect(validTcpHost(host, role)).toBe(false);
+  }
+  expect(validTcpHost("localhost", "server")).toBe(false);
+  expect(validTcpHost("localhost", "client")).toBe(true);
+  expect(validTcpHost("256.0.0.1", "server")).toBe(false);
+  expect(formatTcpAddress("fe80::1%en0", 23)).toBe("[fe80::1%en0]:23");
+});
+
 it("prepares only the disconnected TCP client belonging to the same target, workspace and session epoch", () => {
   const tcp = {
     ...device,

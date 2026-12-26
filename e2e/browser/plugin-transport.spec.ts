@@ -1,5 +1,6 @@
 import { builtinTcp, device, networkCapabilities } from "./transport.fixture";
 import { holdWorkbenchChunk } from "./hold-workbench-chunk";
+import { auditAccessibility } from "./accessibility";
 import { expect, test } from "@playwright/test";
 import { once } from "node:events";
 import { createRequire } from "node:module";
@@ -949,6 +950,21 @@ test("the bundled TCP server validates fields and opens through the normal devic
   expect(await requests()).toEqual([]);
 
   await local.fill("::1");
+  await port.fill("43211");
+  await role.press("Enter");
+  await page
+    .getByRole("option", { name: en["tcpConnection.client"], exact: true })
+    .press("Enter");
+  await expect(remote).toHaveValue("localhost");
+  await expect(port).toHaveValue("43210");
+  await role.press("Enter");
+  await page
+    .getByRole("option", { name: en["tcpConnection.server"], exact: true })
+    .press("Enter");
+  await expect(local).toHaveValue("::1");
+  await expect(port).toHaveValue("43211");
+  await port.fill("43210");
+  expect(await requests()).toEqual([]);
   const [roleBox, addressBox, portBox, buttonBox] = await Promise.all(
     [role, local, port, listen].map((control) => control.boundingBox()),
   );
@@ -962,7 +978,12 @@ test("the bundled TCP server validates fields and opens through the normal devic
       buttonBox!.height,
     ]).size,
   ).toBe(1);
+  await expect(listen).toHaveAccessibleDescription("[::1]:43210");
+  await expect(dialog.getByText("[::1]:43210", { exact: true })).toBeInViewport(
+    { ratio: 1 },
+  );
   await dialog.screenshot({ path: info.outputPath("tcp-server-wide.png") });
+  await auditAccessibility(page, info, "tcp-listener");
   await listen.click();
   await expect(dialog).toBeHidden();
   await expect(settings).toHaveAttribute(
@@ -1000,6 +1021,86 @@ test("the bundled TCP server validates fields and opens through the normal devic
   await expect
     .poll(() => page.evaluate(() => window.workbenchFixture.windowWorkNames))
     .not.toContain(en["tcpConnection.title"]);
+});
+
+test("TCP client checks pasted address and port before any request", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 360, height: 300 });
+  await seedWorkbenchFixture(page, { device: builtinTcp });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "Open TCP connection", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "TCP connection",
+    exact: true,
+  });
+  const address = dialog.getByRole("textbox", {
+    name: "Remote address",
+    exact: true,
+  });
+  const port = dialog.getByRole("textbox", { name: "Port", exact: true });
+  const role = dialog.getByRole("combobox", { name: "Role" });
+  await role.focus();
+  await page.keyboard.down("Enter");
+  try {
+    await page.keyboard.press("ArrowDown");
+    const server = page.getByRole("option", {
+      name: en["tcpConnection.server"],
+    });
+    await expect(server).toBeFocused();
+    await page.keyboard.down("Enter");
+    await expect(server).toBeFocused();
+  } finally {
+    await page.keyboard.up("Enter");
+  }
+  await page.keyboard.press("Escape");
+  await expect(role).toHaveText(en["tcpConnection.client"]);
+  await address.fill("debug.example:7000");
+  await port.fill("8000");
+  await port.press("Enter");
+  await page.screenshot({ path: info.outputPath("tcp-client-conflict.png") });
+  await expect(address).toBeFocused();
+  await expect(address).toHaveAccessibleDescription(
+    en["tcpConnection.invalidRemoteAddress"],
+  );
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectRequests),
+  ).toEqual([]);
+  const connect = dialog.getByRole("button", { name: "Connect", exact: true });
+  await expect(connect).toBeInViewport({ ratio: 1 });
+  const longHost = Array(4).fill("m".repeat(59)).join(".") + ".example";
+  await address.fill(longHost);
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await expect(connect).toHaveAccessibleDescription(longHost + ":8000");
+  await expect(connect).toBeInViewport({ ratio: 1 });
+  await dialog.screenshot({ path: info.outputPath("tcp-long-host.png") });
+  await auditAccessibility(page, info, "tcp-long-host");
+  const preview = dialog.locator("code");
+  await expect(preview).toHaveAttribute("tabindex", "0");
+  await port.focus();
+  await page.keyboard.press("Tab");
+  await expect(preview).toBeFocused();
+  await page.keyboard.press("End");
+  await expect
+    .poll(() => preview.evaluate((node) => node.scrollTop))
+    .toBeGreaterThan(0);
+  await address.fill("2001:db8::1");
+  await expect(connect).toHaveAccessibleDescription("[2001:db8::1]:8000");
+  await expect(preview).not.toHaveAttribute("tabindex", "0");
+  await port.press("Enter");
+  await expect(dialog).toBeHidden();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectRequests),
+  ).toEqual([
+    {
+      deviceId: builtinTcp.deviceId,
+      params: expect.objectContaining({
+        transportParams: { role: "client", host: "2001:db8::1", port: 8000 },
+      }),
+    },
+  ]);
 });
 
 test("the narrow Chinese TCP client keeps an editable draft after a Host failure", async ({
@@ -1065,7 +1166,17 @@ test("the narrow Chinese TCP client keeps an editable draft after a Host failure
     },
   ]);
   await dialog.screenshot({ path: info.outputPath("tcp-client-narrow.png") });
-  await port.press("Escape");
+  await remote.fill("other.example");
+  await expect(inlineError).toHaveCount(0);
+  await expect(connect).toHaveAccessibleDescription("other.example:65535");
+  await page.setViewportSize({ width: 360, height: 260 });
+  await port.focus();
+  await page.screenshot({ path: info.outputPath("tcp-client-short.png") });
+  await expect(connect).toBeInViewport({ ratio: 1 });
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectRequests),
+  ).toHaveLength(1);
+  await dialog.getByRole("button", { name: "取消", exact: true }).click();
   await page.getByRole("button", { name: "放弃并继续", exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(open).toBeFocused();
@@ -1966,7 +2077,9 @@ test("the wide RFC 2217 form keeps the negotiated line settings in the session r
   await expect(dtrOn).toBeEnabled();
   await expect(rtsOn).toBeDisabled();
   await expect(
-    controlDialog.getByText("Flow control owns this line", { exact: true }),
+    controlDialog
+      .getByRole("group", { name: "RTS", exact: true })
+      .getByText("RTS/CTS controls RTS.", { exact: true }),
   ).toBeVisible();
   await expect.poll(layout).toEqual({
     sameRow: true,
