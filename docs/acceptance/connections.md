@@ -364,6 +364,10 @@ NET-12 通过模拟 GATT 软件验收。另在[安装版与暂存版](./extensio
 
 本机桌面按附着结果校验管道表单。用 `plugin-transport.spec.ts` 模拟三种本机平台，核对 Windows 拒绝 Unix 路径、Linux 拒绝裸管道名、macOS 拒绝 104 字节路径。错误时焦点留在输入框且无请求，修正后只提交一次。平台未知时保留下列跨平台提示。Windows 只填管道名，128 字符可用，129 字符拒绝。Unix 路径按 UTF-8 字节计数，输入 `/` 和 34 个「界」应显示 103 字节。104–107 字节提示仅 Linux 可用，108 字节回车应保留焦点且不发请求。配对浏览器不根据客户端系统排除远端合法路径。
 
+[#1590](https://github.com/YanChao001/serial-workbench/pull/1590) 在[同一草稿](../../src/features/workbench/pipe-connection-parameters.test.tsx)切换 Host 平台，104 字节路径在 macOS 下禁止提交，在 Linux 下可用，Windows 需要裸管道名。未知平台保留跨平台提示。已知平台只显示对应的字节上限。非法路径无预览，提交回焦输入框。
+
+[中文 360 × 265](../../e2e/browser/plugin-transport.spec.ts) 输入带连续空格的 94 字节路径。核对完整预览、输入框、设备忙、取消与打开。按住 Enter 只提交一次。设备忙不把合法路径标为错误，修改后再改回原值也不恢复旧反馈。解除忙状态后重新确认，逐字核对两次请求，零发送。三种平台另验组字不提交、Tab 经取消到打开及反向返回。
+
 [本机管道参考包](../../packages/plugin-sdk/examples/reference-pipe/)通过 SDK 传输接口返回字节流，不声明串口控制。用 `node --test scripts/reference-pipe.test.mjs` 在 Windows 创建随机命名管道，在 Linux 和 macOS 创建临时 Unix 域套接字。核对含零字节的回显、短读后 EOF、取消读取后续读、停用时关闭和无效端点拒绝。执行 `pnpm plugin-sdk:pipe` 后用 `node scripts/reference-pipe.test.mjs --bundle` 隔离加载独立入口，复跑同一组断言。安装与授权由下方 Host 联测覆盖。
 
 Windows 已通过随机命名管道验证。[工作台用例](../../e2e/browser/plugin-transport.spec.ts) 从「本机管道」表单取得端点，核对非法输入不提交、打开后仅显示字节流能力。在无头浏览器中发送 `00 FF 0D 0A`，夹具把请求交给真实 SDK 连接，分次读取回显并送回接收区。点击关闭会话后等待对端关闭，再交付关闭回执。全程只有一次发送。

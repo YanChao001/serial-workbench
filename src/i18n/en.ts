@@ -5669,6 +5669,8 @@ export const en = {
     "Use a bare pipe name on Windows (e.g. swb-test) or an absolute socket path on Linux or macOS (e.g. /tmp/swb.sock). The endpoint is local to the Host.",
   "pipeConnection.invalid":
     "Enter an absolute Unix socket path or just the Windows pipe name. Use letters A–Z, digits, _ or - and dots after the first character.",
+  "pipeConnection.hostLimit":
+    "{count} UTF-8 bytes · {platform} limit {limit} bytes.",
   "pipeConnection.pathLimit":
     "{count} UTF-8 bytes · Maximum on the Host: macOS {macos}, Linux {linux}.",
   "pipeConnection.linuxOnly":
