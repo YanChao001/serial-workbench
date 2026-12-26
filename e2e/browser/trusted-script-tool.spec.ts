@@ -3,7 +3,10 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { validateActionSpec } from "../../packages/contracts/src/generated/validators.mjs";
 import { session } from "../../src/features/workbench/test-fixtures";
 import { builtinAutomation } from "./json-fixtures";
-import { seedWorkbenchFixture } from "./workbench.fixture";
+import {
+  publishSessionChange,
+  seedWorkbenchFixture,
+} from "./workbench.fixture";
 
 const actionId = "swb.builtin.automation.script";
 const scriptContribution: unknown = builtinAutomation.contributes.actions.find(
@@ -153,6 +156,71 @@ test("protocol ownership and revision changes require fresh script confirmation"
           sessionId: snapshot.sessionId,
           sessionEpoch: snapshot.sessionEpoch,
           hostId: "workbench-gui-host",
+        }),
+      }),
+    ],
+  });
+});
+
+test("same-port reconnect keeps the script draft but discards the old consent", async ({
+  page,
+}, info) => {
+  const dialog = await openScript(page, "ready");
+  const editor = dialog.getByRole("textbox", { name: "Source code" });
+  const source = "export default async (): Promise<number> => 12;";
+  await dialog.getByRole("combobox", { name: "Language" }).click();
+  await page.getByRole("option", { name: "TypeScript", exact: true }).click();
+  await editor.fill(source);
+  await dialog
+    .getByRole("button", { name: "Toggle breakpoint at cursor" })
+    .click();
+  const point = dialog.getByRole("button", {
+    name: "Remove breakpoint on line 1",
+  });
+  await expect(point).toBeVisible();
+  const review = dialog.getByRole("button", { name: "Review and run…" });
+  await review.click();
+  const confirm = page.getByRole("dialog", {
+    name: "Confirm script execution",
+  });
+  await expect(confirm).toBeVisible();
+  await publishSessionChange(page, 2, {
+    deviceId: "virtual:echo",
+    sessionEpoch: "2",
+  });
+  await expect(confirm).toBeHidden();
+  await expect(review).toBeEnabled();
+  expect(await submitted(page)).toEqual({ native: [], generic: [] });
+  await expect(editor).toHaveText(source, { timeout: 2500 });
+  await expect(point).toBeVisible();
+  await page.keyboard.press("Escape");
+  const unsaved = page.getByRole("dialog", { name: "Unfinished work" });
+  await expect(unsaved).toContainText("Run script");
+  await unsaved.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(editor).toHaveText(source);
+  await expect(
+    dialog.getByRole("combobox", { name: "Language" }),
+  ).toContainText("TypeScript");
+  await review.click();
+  await expect(confirm).toContainText(
+    "Host workbench-gui-host · Session session · Epoch 2",
+  );
+  await expect(confirm).toContainText("Virtual Echo");
+  await confirm.screenshot({ path: info.outputPath("script-reconnected.png") });
+  await confirm
+    .getByRole("button", { name: "Run script", exact: true })
+    .click();
+  await expect(dialog.getByRole("status")).toHaveText("Completed");
+  expect(await submitted(page)).toEqual({
+    generic: [],
+    native: [
+      expect.objectContaining({
+        source,
+        language: "ts",
+        sessionRevision: "2",
+        target: expect.objectContaining({
+          sessionId: "session",
+          sessionEpoch: "2",
         }),
       }),
     ],
@@ -483,6 +551,10 @@ test("wide debugger confirms the exact breakpoints, steps, inspects a caller and
     name: "Confirm script debugging",
   });
   await expect(confirm.getByText("Breakpoints · 3")).toBeVisible();
+  await expect(confirm).toContainText(
+    "Host workbench-gui-host · Session session · Epoch 1",
+    { timeout: 2000 },
+  );
   expect(await submitted(page)).toEqual({ native: [], generic: [] });
   await expect(
     confirm.getByRole("button", { name: "Back to editing" }),
@@ -887,6 +959,13 @@ test("narrow Chinese tool reopens the active script and distinguishes requested 
   await expect(
     confirmation.getByRole("button", { name: "返回编辑" }),
   ).toBeFocused();
+  await expect(confirmation).toContainText(
+    "主机 workbench-gui-host · 会话 session · 代次 1",
+    { timeout: 2000 },
+  );
+  await confirmation.screenshot({
+    path: info.outputPath("script-confirmation-narrow.png"),
+  });
   await confirmation.getByRole("button", { name: "运行脚本" }).click();
   await expect(dialog.getByRole("status")).toHaveText("已完成");
   await dialog.getByRole("button", { name: "确认并运行…" }).click();

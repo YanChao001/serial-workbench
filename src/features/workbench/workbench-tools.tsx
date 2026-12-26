@@ -905,7 +905,15 @@ export function WorkbenchTools({
         <Suspense fallback={null}>
           <TrustedScriptTool
             scriptFrame={context.framingSummary?.value?.scriptFrame}
-            key={JSON.stringify([key, context.revealedOperationId])}
+            key={JSON.stringify([
+              attachmentKey,
+              attachment?.actorId,
+              target?.hostId,
+              target?.id,
+              target?.sessionId,
+              session?.deviceId,
+              context.revealedOperationId,
+            ])}
             access={
               access &&
               session &&

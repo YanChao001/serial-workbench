@@ -183,20 +183,7 @@ function ScriptOutput({
   );
 }
 
-export default function TrustedScriptTool({
-  scriptFrame,
-  access,
-  target,
-  hostId,
-  actorId,
-  operations,
-  revealedOperationId,
-  wait,
-  read,
-  cancel,
-  stops,
-  scriptDebug,
-}: {
+type ScriptToolProps = {
   scriptFrame?: import("./framing-model").FramingFrame;
   access?: Access;
   target?: Target;
@@ -209,11 +196,74 @@ export default function TrustedScriptTool({
   scriptDebug?: HostContextValue["scriptDebug"];
   cancel?: HostContextValue["stopScript"];
   stops?: HostContextValue["state"]["scriptStops"];
-}) {
+};
+
+function ScriptSessionIdentity({ target }: { target: Target }) {
+  const { t } = useI18n();
+  if (!target.sessionId || !target.sessionEpoch) return null;
+  return (
+    <p className="text-xs wrap-anywhere text-muted-foreground select-text">
+      {t("trustedScript.eventSource", {
+        host: target.hostId,
+        session: target.sessionId,
+        epoch: target.sessionEpoch,
+      })}
+    </p>
+  );
+}
+
+export default function TrustedScriptTool(props: ScriptToolProps) {
   const { t } = useI18n();
   const id = useId();
   const [draft, setDraft] = useState(initial);
   const [acceptedDraft, setAcceptedDraft] = useState(initial);
+  useUnsavedWork({
+    id,
+    label: t("trustedScript.title"),
+    dirty:
+      props.revealedOperationId === undefined &&
+      (draft.source !== acceptedDraft.source ||
+        draft.language !== acceptedDraft.language ||
+        draft.breakpoints.join(",") !== acceptedDraft.breakpoints.join(",")),
+    retainAfterUnmount: false,
+    discard: () => setDraft(acceptedDraft),
+  });
+
+  // 同一设备的会话重开时只保留编辑内容，旧确认、重试与调试请求都止于原代次。
+  return (
+    <ScriptSession
+      key={props.target?.sessionEpoch}
+      {...props}
+      draft={draft}
+      setDraft={setDraft}
+      setAcceptedDraft={setAcceptedDraft}
+    />
+  );
+}
+
+function ScriptSession({
+  scriptFrame,
+  access,
+  target,
+  hostId,
+  actorId,
+  operations,
+  revealedOperationId,
+  wait,
+  read,
+  cancel,
+  stops,
+  scriptDebug,
+  draft,
+  setDraft,
+  setAcceptedDraft,
+}: ScriptToolProps & {
+  draft: Draft;
+  setDraft: (draft: Draft) => void;
+  setAcceptedDraft: (draft: Draft) => void;
+}) {
+  const { t } = useI18n();
+  const id = useId();
   const [preview, setPreview] = useState<Confirmation>();
   const [retry, setRetry] = useState<Confirmation>();
   const [operationId, setOperationId] = useState<string>();
@@ -327,17 +377,6 @@ export default function TrustedScriptTool({
       ? JSON.stringify([operation.operationId, reference])
       : undefined;
 
-  useUnsavedWork({
-    id,
-    label: t("trustedScript.title"),
-    dirty:
-      !historical &&
-      (draft.source !== acceptedDraft.source ||
-        draft.language !== acceptedDraft.language ||
-        draft.breakpoints.join(",") !== acceptedDraft.breakpoints.join(",")),
-    retainAfterUnmount: false,
-    discard: () => setDraft(acceptedDraft),
-  });
   useEffect(
     () => () => {
       request.current?.abort();
@@ -642,15 +681,7 @@ export default function TrustedScriptTool({
           <h3 id={id + "-output"} className="text-sm font-medium">
             {t("trustedScript.output")}
           </h3>
-          {operation.target.sessionId && operation.target.sessionEpoch && (
-            <p className="text-xs wrap-anywhere text-muted-foreground">
-              {t("trustedScript.eventSource", {
-                host: operation.target.hostId,
-                session: operation.target.sessionId,
-                epoch: operation.target.sessionEpoch,
-              })}
-            </p>
-          )}
+          <ScriptSessionIdentity target={operation.target} />
           {stop && !stop.pending && active && (
             <p role="alert" className="wrap-anywhere text-sm text-destructive">
               {nativeErrorText(stop.failure, t)}
@@ -743,6 +774,9 @@ export default function TrustedScriptTool({
             <p className="wrap-anywhere">
               {t("trustedScript.target")} · {access?.port}
             </p>
+            {confirmation && (
+              <ScriptSessionIdentity target={confirmation.intent.target} />
+            )}
             <p>
               {t("trustedScript.language")} ·{" "}
               {confirmation?.intent.language === "ts"
@@ -756,7 +790,7 @@ export default function TrustedScriptTool({
               </p>
             )}
             <p>{t("trustedScript.digest")}</p>
-            <code className="wrap-anywhere text-xs">
+            <code className="wrap-anywhere text-xs select-text">
               {confirmation?.intent.sourceSha256}
             </code>
           </div>
