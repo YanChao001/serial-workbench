@@ -109,9 +109,11 @@ async function readResult(
 function ScriptOutput({
   operation,
   read,
+  onRetry,
 }: {
   operation: Operation;
   read: HostContextValue["readFile"];
+  onRetry: () => void;
 }) {
   const { t } = useI18n();
   const [attempt, setAttempt] = useState(0);
@@ -144,6 +146,7 @@ function ScriptOutput({
           size="sm"
           variant="outline"
           onClick={() => {
+            onRetry();
             setResult(undefined);
             setAttempt((n) => n + 1);
           }}
@@ -163,7 +166,7 @@ function ScriptOutput({
           <ol
             aria-label={t("scriptEditor.log")}
             tabIndex={0}
-            className="max-h-[20dvh] list-decimal overflow-auto rounded-md border py-1 ps-8 pe-2 font-mono wrap-anywhere whitespace-pre-wrap"
+            className="max-h-[20dvh] list-decimal select-text overflow-auto rounded-md border py-1 ps-8 pe-2 font-mono wrap-anywhere whitespace-pre-wrap"
           >
             {result.logs.map((line, index) => (
               <li key={index}>{line}</li>
@@ -175,7 +178,7 @@ function ScriptOutput({
       <pre
         aria-label={label}
         tabIndex={0}
-        className="max-h-[30dvh] overflow-auto rounded-md border p-2 wrap-anywhere whitespace-pre-wrap"
+        className="max-h-[30dvh] select-text overflow-auto rounded-md border p-2 wrap-anywhere whitespace-pre-wrap"
       >
         {result.text}
       </pre>
@@ -273,6 +276,7 @@ function ScriptSession({
   const sourceField = useRef<ScriptEditorHandle>(null);
   const stopButton = useRef<HTMLButtonElement>(null);
   const statusField = useRef<HTMLParagraphElement>(null);
+  const outputHeading = useRef<HTMLHeadingElement>(null);
   const backButton = useRef<HTMLButtonElement>(null);
   const request = useRef<AbortController | null>(null);
   const scopeKey = access
@@ -533,171 +537,194 @@ function ScriptSession({
 
   return (
     <div
-      className="grid min-w-0 gap-4 py-2 @container/script"
+      className="workbench-tool-form workbench-tool-form-fixed min-w-0"
       onKeyDownCapture={guardControlActivation}
     >
-      {!historical && (
-        <>
-          <div className="grid min-w-0 items-start gap-2 @min-[26rem]/script:grid-cols-[minmax(0,1fr)_auto]">
-            <div className="min-w-0">
-              <p className="wrap-anywhere text-sm">
-                {t("trustedScript.target")} · {access?.port ?? "—"}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {t("trustedScript.runtime", { version: runtimeVersion })}
-              </p>
+      <div className="workbench-tool-page grid flex-1 min-w-0 content-start gap-3 @container/script">
+        {!historical && (
+          <>
+            <div className="grid min-w-0 items-start gap-2 @min-[26rem]/script:grid-cols-[minmax(0,1fr)_auto]">
+              <div className="min-w-0">
+                <p className="wrap-anywhere text-sm">
+                  {t("trustedScript.target")} · {access?.port ?? "—"}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {t("trustedScript.runtime", { version: runtimeVersion })}
+                </p>
+              </div>
+              <label className="flex min-w-0 items-center gap-2 text-sm">
+                <span className="shrink-0 whitespace-nowrap">
+                  {t("trustedScript.language")}
+                </span>
+                <OptionsSelect
+                  value={draft.language}
+                  disabled={editorLocked}
+                  options={[
+                    { value: "js", label: "JavaScript" },
+                    { value: "ts", label: "TypeScript" },
+                  ]}
+                  onValueChange={(language) => update({ ...draft, language })}
+                />
+              </label>
             </div>
-            <label className="flex min-w-0 items-center gap-2 text-sm">
-              <span className="shrink-0 whitespace-nowrap">
-                {t("trustedScript.language")}
-              </span>
-              <OptionsSelect
-                value={draft.language}
-                disabled={editorLocked}
-                options={[
-                  { value: "js", label: "JavaScript" },
-                  { value: "ts", label: "TypeScript" },
-                ]}
-                onValueChange={(language) => update({ ...draft, language })}
+            <div className="grid min-w-0 gap-1.5">
+              <ScriptEditor
+                scriptFrame={access ? scriptFrame : undefined}
+                id={id}
+                ref={sourceField}
+                language={draft.language}
+                source={draft.source}
+                oversize={oversize}
+                readOnly={editorLocked}
+                breakpoints={draft.breakpoints}
+                activeLine={locateSource ? pausedFrame?.line : undefined}
+                onToggleBreakpoint={scriptDebug ? toggleBreakpoint : undefined}
+                onChange={(source, breakpoints) =>
+                  update({ ...draft, source, breakpoints })
+                }
               />
-            </label>
-          </div>
-          <div className="grid min-w-0 gap-1.5">
-            <ScriptEditor
-              scriptFrame={access ? scriptFrame : undefined}
-              id={id}
-              ref={sourceField}
-              language={draft.language}
-              source={draft.source}
-              oversize={oversize}
-              readOnly={editorLocked}
-              breakpoints={draft.breakpoints}
-              activeLine={locateSource ? pausedFrame?.line : undefined}
-              onToggleBreakpoint={scriptDebug ? toggleBreakpoint : undefined}
-              onChange={(source, breakpoints) =>
-                update({ ...draft, source, breakpoints })
-              }
-            />
-            {scriptDebug && draft.breakpoints.length > 0 && (
-              <div
-                role="group"
-                aria-label={t("scriptDebug.breakpoints")}
-                className="flex min-w-0 flex-wrap items-center gap-1.5"
-              >
-                {draft.breakpoints.map((line) => (
-                  <div key={line} className="inline-flex items-center">
+              {scriptDebug && draft.breakpoints.length > 0 && (
+                <div
+                  role="group"
+                  aria-label={t("scriptDebug.breakpoints")}
+                  className="flex min-w-0 flex-wrap items-center gap-1.5"
+                >
+                  {draft.breakpoints.map((line) => (
+                    <div key={line} className="inline-flex items-center">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="rounded-r-none focus-visible:z-10"
+                        aria-label={t("scriptDebug.gotoBreakpoint", { line })}
+                        onClick={() => sourceField.current?.locate(line, 1)}
+                      >
+                        {t("scriptDebug.line", { line })}
+                      </Button>
+                      <Button
+                        size="icon-sm"
+                        variant="outline"
+                        className="-ml-px rounded-l-none focus-visible:z-10"
+                        disabled={editorLocked}
+                        aria-label={t("scriptDebug.remove", { line })}
+                        title={t("scriptDebug.remove", { line })}
+                        onClick={() => {
+                          toggleBreakpoint(line);
+                          sourceField.current?.focus();
+                        }}
+                      >
+                        <span aria-hidden="true">×</span>
+                      </Button>
+                    </div>
+                  ))}
+                  {draft.breakpoints.length > 1 && (
                     <Button
                       size="sm"
-                      variant="outline"
-                      className="rounded-r-none focus-visible:z-10"
-                      aria-label={t("scriptDebug.gotoBreakpoint", { line })}
-                      onClick={() => sourceField.current?.locate(line, 1)}
-                    >
-                      {t("scriptDebug.line", { line })}
-                    </Button>
-                    <Button
-                      size="icon-sm"
-                      variant="outline"
-                      className="-ml-px rounded-l-none focus-visible:z-10"
+                      variant="ghost"
                       disabled={editorLocked}
-                      aria-label={t("scriptDebug.remove", { line })}
-                      title={t("scriptDebug.remove", { line })}
                       onClick={() => {
-                        toggleBreakpoint(line);
+                        update({ ...draft, breakpoints: [] });
                         sourceField.current?.focus();
                       }}
                     >
-                      <span aria-hidden="true">×</span>
+                      {t("scriptDebug.clearBreakpoints")}
                     </Button>
-                  </div>
-                ))}
-                {draft.breakpoints.length > 1 && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={editorLocked}
-                    onClick={() => {
-                      update({ ...draft, breakpoints: [] });
-                      sourceField.current?.focus();
-                    }}
-                  >
-                    {t("scriptDebug.clearBreakpoints")}
-                  </Button>
-                )}
-                {draft.breakpoints.length === 32 && (
-                  <p className="text-xs text-muted-foreground">
-                    {t("scriptDebug.limit")}
-                  </p>
-                )}
-              </div>
+                  )}
+                  {draft.breakpoints.length === 32 && (
+                    <p className="text-xs text-muted-foreground">
+                      {t("scriptDebug.limit")}
+                    </p>
+                  )}
+                </div>
+              )}
+              <p
+                id={id + "-bytes"}
+                className="text-end text-xs text-muted-foreground"
+              >
+                {oversize
+                  ? t("trustedScript.limit")
+                  : t("trustedScript.bytes", { count: byteCount })}
+              </p>
+            </div>
+            {!access && (
+              <p className="text-sm text-muted-foreground">
+                {t("trustedScript.unavailable")}
+              </p>
             )}
-            <p
-              id={id + "-bytes"}
-              className="text-end text-xs text-muted-foreground"
-            >
-              {oversize
-                ? t("trustedScript.limit")
-                : t("trustedScript.bytes", { count: byteCount })}
-            </p>
-          </div>
-          {!access && (
-            <p className="text-sm text-muted-foreground">
-              {t("trustedScript.unavailable")}
-            </p>
-          )}
-        </>
-      )}
-      {error !== undefined && (
-        <p role="alert" className="wrap-anywhere text-sm text-destructive">
-          {nativeErrorText(error, t)}
-        </p>
-      )}
-      {operation && (
-        <p ref={statusField} role="status" tabIndex={-1} className="text-sm">
-          {debugStatus ??
-            operationText(t, (code) => code ?? "").states[operation.state]}
-        </p>
-      )}
-      {pause && (
-        <ScriptDebugDetails
-          variablesWatch={debuggerState}
-          pause={pause}
-          restoreFocus={restoreDebugFocus}
-          disabled={debugDisabled}
-          failure={debuggerState.failure}
-          send={debuggerState.send}
-          locate={
-            locateSource
-              ? (frame) => sourceField.current?.locate(frame.line, frame.column)
-              : undefined
-          }
-        />
-      )}
-      {operation && (
-        <section
-          aria-labelledby={id + "-output"}
-          className="grid min-w-0 gap-2"
-        >
-          <h3 id={id + "-output"} className="text-sm font-medium">
-            {t("trustedScript.output")}
-          </h3>
-          <ScriptSessionIdentity target={operation.target} />
-          {stop && !stop.pending && active && (
-            <p role="alert" className="wrap-anywhere text-sm text-destructive">
-              {nativeErrorText(stop.failure, t)}
-            </p>
-          )}
-          {operation.error && operation.state !== "cancelled" && (
-            <p className="wrap-anywhere text-sm text-destructive">
-              {nativeErrorText(operation.error, t)}
-            </p>
-          )}
-          {resultKey && (
-            <ScriptOutput key={resultKey} operation={operation} read={read} />
-          )}
-        </section>
-      )}
-      <div className="sticky bottom-0 flex flex-wrap justify-end gap-2 rounded-md bg-background/95 py-1 backdrop-blur-sm">
+          </>
+        )}
+        {error !== undefined && (
+          <p role="alert" className="wrap-anywhere text-sm text-destructive">
+            {nativeErrorText(error, t)}
+          </p>
+        )}
+        {pause && (
+          <ScriptDebugDetails
+            variablesWatch={debuggerState}
+            pause={pause}
+            restoreFocus={restoreDebugFocus}
+            disabled={debugDisabled}
+            failure={debuggerState.failure}
+            send={debuggerState.send}
+            locate={
+              locateSource
+                ? (frame) =>
+                    sourceField.current?.locate(frame.line, frame.column)
+                : undefined
+            }
+          />
+        )}
+        {operation && (
+          <section
+            aria-labelledby={id + "-output"}
+            className="grid min-w-0 gap-2 border-t pt-2"
+          >
+            <div className="flex items-baseline flex-wrap gap-x-3 gap-y-1">
+              <h3
+                ref={outputHeading}
+                tabIndex={-1}
+                id={id + "-output"}
+                className="text-sm font-medium"
+              >
+                {t("trustedScript.output")}
+              </h3>
+              <ScriptSessionIdentity target={operation.target} />
+            </div>
+            {stop && !stop.pending && active && (
+              <p
+                role="alert"
+                className="wrap-anywhere text-sm text-destructive"
+              >
+                {nativeErrorText(stop.failure, t)}
+              </p>
+            )}
+            {operation.error && operation.state !== "cancelled" && (
+              <p className="wrap-anywhere text-sm text-destructive">
+                {nativeErrorText(operation.error, t)}
+              </p>
+            )}
+            {resultKey && (
+              <ScriptOutput
+                key={resultKey}
+                operation={operation}
+                read={read}
+                onRetry={() => outputHeading.current?.focus()}
+              />
+            )}
+          </section>
+        )}
+      </div>
+      <div className="workbench-tool-footer">
+        {operation && (
+          <p
+            ref={statusField}
+            role="status"
+            tabIndex={-1}
+            className="me-auto min-w-0 flex-1 basis-36 text-sm wrap-anywhere"
+          >
+            {debugStatus ??
+              operationText(t, (code) => code ?? "").states[operation.state]}
+          </p>
+        )}
         {pause && (
           <ScriptDebugActions
             pause={pause}
@@ -711,7 +738,10 @@ function ScriptSession({
             ref={stopButton}
             variant="outline"
             disabled={stop?.pending || operation.state === "cancel_requested"}
-            onClick={() => cancel(operation.operationId)}
+            onClick={() => {
+              statusField.current?.focus({ preventScroll: true });
+              cancel(operation.operationId);
+            }}
           >
             {t("trustedScript.stop")}
           </Button>

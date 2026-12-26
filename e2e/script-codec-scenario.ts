@@ -15,5 +15,5 @@ export const codecLocators = {
   length: `${dialog}//input[@id=${dialog}//label[normalize-space()='Frame length (bytes)']/@for] | ${dialog}//label[normalize-space()='Frame length (bytes)']//input`,
   frame: `${dialog}//li[./code[normalize-space()='${frameHex}']]`,
   confirm: `${dialog}[.//*[normalize-space()='Confirm script execution']]`,
-  output: `${dialog}//section[./h3[normalize-space()='Script output']]`,
+  output: `${dialog}//section[@aria-labelledby=.//h3[normalize-space()='Script output']/@id]`,
 } as const;

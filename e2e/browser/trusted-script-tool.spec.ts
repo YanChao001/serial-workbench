@@ -63,6 +63,11 @@ async function openTool(page: Page, narrow: boolean) {
 }
 
 async function insertSnippet(page: Page, dialog: Locator, name: string) {
+  const shortcut = dialog.getByRole("button", { name, exact: true });
+  if (await shortcut.isVisible()) {
+    await shortcut.click();
+    return;
+  }
   await dialog
     .getByRole("button", { name: "Insert snippet", exact: true })
     .press("ArrowDown");
@@ -282,6 +287,9 @@ test("reading script output again never runs the script a second time", async ({
     '"bytes": "00 FF"',
   );
   await expect(output.getByRole("alert")).toHaveCount(0);
+  await expect(
+    output.getByRole("heading", { name: "Script output" }),
+  ).toBeFocused({ timeout: 1500 });
   const calls = await submitted(page);
   expect(calls.native).toHaveLength(1);
   expect(calls.generic).toHaveLength(0);
@@ -350,7 +358,21 @@ test("explicit native intent binds exact source and renders the verified result"
   await expect(
     dialog.getByText("Host workbench-gui-host · Session session · Epoch 1"),
   ).toBeVisible();
+  const result = dialog.getByLabel("Return value");
+  await expect(result).toBeInViewport({ ratio: 0.95, timeout: 2000 });
+  await expect(
+    dialog.getByRole("button", { name: "Virtual Echo example" }),
+  ).toBeVisible();
   await dialog.screenshot({ path: info.outputPath("trusted-script-wide.png") });
+  await page.setViewportSize({ width: 375, height: 420 });
+  await result.scrollIntoViewIfNeeded();
+  const resultBox = await result.boundingBox();
+  const reviewBox = await review.boundingBox();
+  expect(resultBox!.y + resultBox!.height).toBeLessThanOrEqual(reviewBox!.y);
+  await expect(review).toBeInViewport({ ratio: 1 });
+  await dialog.screenshot({
+    path: info.outputPath("script-output-narrow.png"),
+  });
 });
 
 for (const narrow of [false, true]) {
@@ -415,23 +437,25 @@ for (const narrow of [false, true]) {
       name: narrow ? "插入片段" : "Insert snippet",
       exact: true,
     });
-    const codec = page.getByRole("menuitem", {
-      name: narrow ? "帧编解码" : "Frame codec",
-      exact: true,
-    });
-    await snippets.press("ArrowDown");
+    const codec = narrow
+      ? page.getByRole("menuitem", { name: "帧编解码", exact: true })
+      : dialog.getByRole("button", { name: "Frame codec", exact: true });
+    if (narrow) await snippets.press("ArrowDown");
+    else await expect(snippets).toBeHidden();
     await codec.click();
     await expect(editor).toBeFocused();
     await editor.press("Control+Home");
     await expect(editor).toContainText("export function encode(");
     await expect(editor).toContainText("export function decode(");
-    await snippets.press("ArrowDown");
+    if (narrow) await snippets.press("ArrowDown");
     await expect(codec).toBeDisabled();
-    await page.keyboard.press("Escape");
-    await expect(codec).toBeHidden();
+    if (narrow) {
+      await page.keyboard.press("Escape");
+      await expect(codec).toBeHidden();
+    }
     await editor.press("Control+z");
     await expect(editor).toHaveText("");
-    await snippets.press("ArrowDown");
+    if (narrow) await snippets.press("ArrowDown");
     await expect(codec).toBeEnabled();
     expect(await submitted(page)).toEqual({ native: [], generic: [] });
   });
@@ -865,6 +889,10 @@ test("narrow debugger reopens the owned pause and drops revoked and post-stop va
   await variables.scrollIntoViewIfNeeded();
   await expect(variables).toBeInViewport();
   await expect(stop).toBeInViewport();
+  await expect(dialog.getByRole("status")).toBeInViewport({ ratio: 1 });
+  expect(
+    await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
   await dialog.screenshot({ path: info.outputPath("script-debug-narrow.png") });
   await page.evaluate(() => {
     window.workbenchFixture.holdNextDebugRead = true;
@@ -985,6 +1013,7 @@ test("narrow Chinese tool reopens the active script and distinguishes requested 
   });
   await stop.click();
   await expect(dialog.getByRole("status")).toHaveText("已请求停止");
+  await expect(dialog.getByRole("status")).toBeFocused();
   await expect(stop).toBeDisabled();
   await page.evaluate(() =>
     window.workbenchFixture.finishAutomationCancellation(),
