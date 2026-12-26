@@ -105,6 +105,72 @@ test("session templates preview locally and require an explicit serial open", as
   );
 });
 
+test("AT responses in session templates stay offline and preserve the sample when a template switch is cancelled", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 600 });
+  await seedWorkbenchFixture(page, { language: "zh", theme: "dark" });
+  await page.goto("./#/");
+  const dialog = await openTemplates(page, zhCN);
+  await selectTemplate(
+    page,
+    zhCN["sessionTemplate.at"],
+    zhCN["sessionTemplate.label"],
+  );
+  const pending = dialog.getByRole("textbox", {
+    name: zhCN["workbench.at.command"],
+  });
+  const text = dialog.getByRole("textbox", { name: zhCN["workbench.at.text"] });
+  const classify = dialog.getByRole("button", {
+    name: zhCN["workbench.at.parse"],
+  });
+  await pending.fill("AT+CREG?");
+  await text.fill("+CREG: 5");
+  await classify.click();
+  const result = dialog.getByRole("region", {
+    name: zhCN["workbench.at.results"],
+  });
+  await expect(result.getByRole("status")).toHaveText(
+    zhCN["workbench.at.state.waiting"],
+  );
+  await text.fill("+CREG: 5\n+CREG: 2,5\nOK");
+  await expect(result).toHaveCount(0);
+  await pending.press("Enter");
+  await expect(result.getByRole("status")).toHaveText(
+    zhCN["workbench.at.state.complete"],
+  );
+  await result.scrollIntoViewIfNeeded();
+  await dialog.screenshot({ path: info.outputPath("at-zh.png") });
+  const picker = dialog.getByRole("combobox", {
+    name: zhCN["sessionTemplate.label"],
+    exact: true,
+  });
+  for (const method of ["escape", "click"]) {
+    await picker.click();
+    await page
+      .getByRole("option", { name: zhCN["sessionTemplate.stm32"], exact: true })
+      .click();
+    const cancel = page.getByRole("button", {
+      name: zhCN["common.cancel"],
+      exact: true,
+    });
+    await expect(cancel).toBeFocused();
+    if (method === "escape") await page.keyboard.press("Escape");
+    else await cancel.click();
+    await expect(cancel).toHaveCount(0);
+    await expect(picker).toBeFocused();
+  }
+  await expect(pending).toHaveValue("AT+CREG?");
+  await expect(text).toHaveValue("+CREG: 5\n+CREG: 2,5\nOK");
+  await expect(result).toBeVisible();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectRequests),
+  ).toEqual([]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("an Arduino example prepares the bundled TCP client without opening or sending", async ({
   page,
 }) => {

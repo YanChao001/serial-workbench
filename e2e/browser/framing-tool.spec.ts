@@ -4876,7 +4876,8 @@ test("DMX512 and S.Bus keep separate samples when switching tools in a dark narr
 
 test("NMEA verifies mixed samples and locates raw fields and checksum errors", async ({
   page,
-}) => {
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 550 });
   await seedWorkbenchFixture(page, { language: "en" });
   await page.goto("./#/");
   await page.getByRole("button", { name: en["workbench.tools.more"] }).click();
@@ -4919,6 +4920,10 @@ test("NMEA verifies mixed samples and locates raw fields and checksum errors", a
   await expect(input).toHaveValue(original);
   const latitude = report.getByRole("row").filter({ hasText: "latitude" });
   await expect(latitude).toContainText("48.1173 deg");
+  await latitude.scrollIntoViewIfNeeded();
+  await dialog.screenshot({ path: info.outputPath("nmea-table.png") });
+  await checkSampleTable(report.getByRole("table"));
+  await expect(report.getByRole("button", { name: /1 invalid/ })).toBeVisible();
   await latitude
     .getByRole("button", { name: "Locate latitude, byte range [14, 24)" })
     .click();
@@ -4935,9 +4940,11 @@ test("NMEA verifies mixed samples and locates raw fields and checksum errors", a
   await expect(report.getByRole("status")).toHaveText(
     "Check checksum on line 3.",
   );
-  await report
-    .getByRole("button", { name: en["workbench.nmea.locate"] })
-    .click();
+  await holdEnter(
+    page,
+    report.getByRole("button", { name: en["workbench.nmea.locate"] }),
+  );
+  await expect(input).toHaveValue(original);
   await expect(input).toBeFocused();
   expect(await selectedText()).toBe("00");
   await line.click();
@@ -4947,11 +4954,60 @@ test("NMEA verifies mixed samples and locates raw fields and checksum errors", a
   await expect(
     report.getByRole("row").filter({ hasText: "utcDate" }),
   ).toContainText("23-03-94");
+  await holdEnter(page, report.getByRole("button", { name: /1 invalid/ }));
+  await expect(input).toBeFocused();
+  expect(await selectedText()).toBe("00");
+  await expect(line).toHaveText("Line 3 · Invalid");
+  await input.fill(gga + "\n$bad\n" + rmc + "\n" + gga.slice(0, -2) + "00");
+  await parse.click();
+  const nextError = report.getByRole("button", { name: /2 invalid/ });
+  for (const [index, selection] of [
+    [2, "$bad"],
+    [4, "00"],
+    [2, "$bad"],
+  ] as const) {
+    await holdEnter(page, nextError);
+    await expect(line).toHaveText("Line " + index + " · Invalid");
+    expect(await selectedText()).toBe(selection);
+  }
+  await input.fill(gga.padEnd(257, "A"));
+  await parse.click();
+  await expect(report.getByRole("status")).toContainText("256");
+  await report
+    .getByRole("button", { name: en["workbench.nmea.locate"] })
+    .click();
+  expect(await selectedText()).toBe("A");
+  const tooMany = [...Array<string>(32).fill(gga), "", rmc].join("\n");
+  await input.fill(tooMany);
+  await parse.click();
+  await expect(input).toBeFocused();
+  expect(await selectedText()).toBe(rmc);
+  await expect(report).toHaveCount(0);
+  await expect(input).toHaveAccessibleDescription(/32/);
+  const tooLong = (gga + "\n").padEnd(8192, "A") + "!";
+  await input.selectText();
+  await page.keyboard.insertText(tooLong);
+  await parse.click();
+  await dialog.screenshot({ path: info.outputPath("nmea-limit.png") });
+  expect((await input.inputValue()).length).toBe(8193);
+  await expect(report).toHaveCount(0);
+  await expect(input).toBeFocused();
+  await expect(input).toHaveAccessibleDescription(/8192/);
+  expect(await selectedText()).toBe("!");
+  await input.fill(rmc);
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await parse.click();
+  await expect(report.getByRole("status")).toContainText("GPRMC");
+  await auditAccessibility(page, info, "nmea");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
 });
 
 test("AT responses separate interleaved URCs, numeric results and SMS bodies", async ({
   page,
-}) => {
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 550 });
   await seedWorkbenchFixture(page, { language: "en" });
   await page.goto("./#/");
   await page.getByRole("button", { name: en["workbench.tools.more"] }).click();
@@ -4985,6 +5041,8 @@ test("AT responses separate interleaved URCs, numeric results and SMS bodies", a
     en["workbench.at.kind.response"],
   );
   await expect(row("OK")).toContainText(en["workbench.at.kind.result"]);
+  await row("OK").scrollIntoViewIfNeeded();
+  await dialog.screenshot({ path: info.outputPath("at-table.png") });
   await dialog
     .getByRole("button", { name: en["workbench.at.example"] })
     .click();
@@ -5036,6 +5094,43 @@ test("AT responses separate interleaved URCs, numeric results and SMS bodies", a
     .click();
   await expect(command).toHaveValue("AT+CREG?");
   await expect(report).toHaveCount(0);
+  const over = "AT" + "A".repeat(510) + "!";
+  await command.selectText();
+  await page.keyboard.insertText(over);
+  await parse.click();
+  expect((await command.inputValue()).length).toBe(513);
+  await expect(command).toBeFocused();
+  await expect(command).toHaveAccessibleDescription(/512/);
+  await expect(report).toHaveCount(0);
+  await command.selectText();
+  await page.keyboard.insertText("AT\nAT");
+  await command.press("Enter");
+  await expect(command).toHaveValue("AT\nAT");
+  await expect(command).toHaveAccessibleDescription(/one AT command/);
+  await expect(report).toHaveCount(0);
+  await command.fill("AT");
+  await sample.selectText();
+  const long = ("R".repeat(2046) + "\n").repeat(4) + "\n\nOK!";
+  await page.keyboard.insertText(long);
+  await parse.click();
+  await dialog.screenshot({ path: info.outputPath("at-limit.png") });
+  expect((await sample.inputValue()).length).toBe(8193);
+  await expect(sample).toBeFocused();
+  await expect(sample).toHaveAccessibleDescription(/8192/);
+  await expect(report).toHaveCount(0);
+  await sample.fill("RING\n".repeat(65));
+  await parse.click();
+  await expect(sample).toBeFocused();
+  await expect(sample).toHaveAccessibleDescription(/64/);
+  await sample.fill("RING\n".repeat(63) + "OK");
+  await command.press("Enter");
+  await expect(report.getByRole("status")).toHaveText(
+    en["workbench.at.state.complete"],
+  );
+  await expect(report.locator("tbody tr")).toHaveCount(64);
+  await row("OK").scrollIntoViewIfNeeded();
+  await checkSampleTable(report.getByRole("table"));
+  await auditAccessibility(page, info, "at");
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
     [],
   );
