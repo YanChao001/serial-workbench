@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { ChevronRight } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
 import { formatHex } from "@serial-workbench/host-client";
 import { Button } from "@/components/ui/button";
 import {
@@ -48,19 +51,30 @@ function MidiRow({
   locate: () => void;
 }) {
   const { t } = useI18n();
+  const [expanded, setExpanded] = useState(false);
   const { status, data, start, end, running } = message;
   const key = status < 0xf0 ? status & 0xf0 : status;
   const zeroOff = key === 0x90 && data[1] === 0;
   const label = kinds[zeroOff ? 0x80 : key];
   const values = () => {
     if (key === 0xf0)
-      return (
-        <details>
-          <summary className="cursor-pointer">{data.length} B</summary>
-          <code className="block max-w-64 break-all whitespace-normal">
-            {formatHex(data)}
-          </code>
-        </details>
+      return data.length ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          aria-expanded={expanded}
+          className="h-auto min-h-6 max-w-full gap-1 px-1 whitespace-normal"
+          onClick={() => setExpanded(!expanded)}
+        >
+          <ChevronRight
+            aria-hidden
+            className={expanded ? "size-3 rotate-90" : "size-3"}
+          />
+          {data.length} B
+        </Button>
+      ) : (
+        "0 B"
       );
     if (key === 0xe0 || key === 0xf2) {
       const value = data[0]! + 128 * data[1]!;
@@ -69,20 +83,45 @@ function MidiRow({
     return data.length ? data.join(" · ") : "—";
   };
   return (
-    <TableRow>
-      <TableCell>
-        <Button type="button" size="sm" variant="outline" onClick={locate}>
-          [{start}, {end})
-        </Button>
-      </TableCell>
-      <TableCell>
-        <code>{status.toString(16).toUpperCase()}</code>
-        {running && <> · {t("workbench.midi.running")}</>}
-      </TableCell>
-      <TableCell>{status < 0xf0 ? (status & 15) + 1 : "—"}</TableCell>
-      <TableCell>{label ? t(label) : "—"}</TableCell>
-      <TableCell className="font-mono">{values()}</TableCell>
-    </TableRow>
+    <>
+      <TableRow>
+        <TableCell>
+          <Button
+            type="button"
+            size="xs"
+            className="h-auto min-h-6 max-w-full px-1 whitespace-normal"
+            variant="outline"
+            onClick={locate}
+          >
+            [{start}, {end})
+          </Button>
+        </TableCell>
+        <TableCell>
+          <code>{status.toString(16).toUpperCase()}</code>
+          {running && (
+            <span className="block text-xs text-muted-foreground">
+              {t("workbench.midi.running")}
+            </span>
+          )}
+        </TableCell>
+        <TableCell>{status < 0xf0 ? (status & 15) + 1 : "—"}</TableCell>
+        <TableCell>{label ? t(label) : "—"}</TableCell>
+        <TableCell className="font-mono">{values()}</TableCell>
+      </TableRow>
+      {expanded && key === 0xf0 && (
+        <TableRow>
+          <TableCell colSpan={5}>
+            <Textarea
+              readOnly
+              spellCheck={false}
+              aria-label={t("workbench.midi.sysex") + " · HEX"}
+              className="h-28 w-full resize-none font-mono text-xs"
+              value={formatHex(data)}
+            />
+          </TableCell>
+        </TableRow>
+      )}
+    </>
   );
 }
 
@@ -98,11 +137,12 @@ export default function MidiTool({
       title={t("workbench.midi.title")}
       inputLabel={t("workbench.midi.input")}
       help={t("workbench.midi.help", midiLimits)}
-      parseLabel={t("workbench.midi.parse")}
-      exampleLabel={t("workbench.midi.example")}
-      sample={protocolSamples.midi}
+      actions={[{ label: t("workbench.midi.parse"), run: decodeMidi }]}
+      example={{
+        label: t("workbench.midi.example"),
+        text: protocolSamples.midi,
+      }}
       limit={midiLimits.bytes}
-      decode={decodeMidi}
       describe={(error) =>
         error instanceof MidiError
           ? {
@@ -119,30 +159,34 @@ export default function MidiTool({
           <p className="text-xs text-muted-foreground">
             {t("workbench.midi.legend")}
           </p>
-          <div className="max-h-80 overflow-auto">
-            <Table aria-label={t("workbench.midi.results")}>
-              <TableHeader>
-                <TableRow>
-                  {(
-                    ["range", "status", "channel", "message", "data"] as const
-                  ).map((key) => (
-                    <TableHead scope="col" key={key}>
-                      {t(`workbench.midi.${key}`)}
-                    </TableHead>
-                  ))}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {result.map((message) => (
-                  <MidiRow
-                    key={message.start}
-                    message={message}
-                    locate={() => locate(message.start, message.end)}
-                  />
+          <Table
+            aria-label={t("workbench.midi.results")}
+            containerProps={{
+              className: "max-h-80 overflow-auto scroll-pt-12",
+            }}
+            className="tabular-nums text-xs @md:text-sm [&_td]:whitespace-normal [&_td]:wrap-anywhere [&_th]:whitespace-normal [&_:is(th,td)]:px-1 @md:[&_:is(th,td)]:px-2"
+          >
+            <TableHeader className="sticky top-0 z-10 bg-card">
+              <TableRow>
+                {(
+                  ["range", "status", "channel", "message", "data"] as const
+                ).map((key) => (
+                  <TableHead scope="col" key={key}>
+                    {t(`workbench.midi.${key}`)}
+                  </TableHead>
                 ))}
-              </TableBody>
-            </Table>
-          </div>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {result.map((message) => (
+                <MidiRow
+                  key={message.start}
+                  message={message}
+                  locate={() => locate(message.start, message.end)}
+                />
+              ))}
+            </TableBody>
+          </Table>
         </>
       )}
     </HexSampleTool>

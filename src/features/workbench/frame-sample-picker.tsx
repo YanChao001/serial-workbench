@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, type RefObject } from "react";
 import { OptionsSelect } from "@/components/options-select";
 import { useI18n } from "@/providers/i18n";
 import { frameId, type FramingFrame } from "./framing-model";
@@ -19,21 +19,25 @@ export function FrameSamplePicker({
   limit,
   text,
   change,
+  input,
 }: {
   frames: readonly FramingFrame[];
   limit: number;
   text: string;
   change: (value: string) => void;
+  input: RefObject<HTMLTextAreaElement | null>;
 }) {
   const { t } = useI18n();
   const id = useId();
   const samples = frames.filter((entry) => entry.hex.length <= limit * 3);
   if (!samples.length) return null;
   return (
-    <div className="grid gap-1">
+    <div className="grid min-w-0 gap-1">
       <label htmlFor={id + "-sample"}>{t("workbench.escape.sample")}</label>
       <OptionsSelect
         id={id + "-sample"}
+        focusAfterSelection={input}
+        multiline
         value=""
         placeholder={t("workbench.escape.choose")}
         disabled={!!text}

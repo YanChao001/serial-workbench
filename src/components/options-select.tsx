@@ -33,6 +33,8 @@ type OptionsSelectProps<T extends string> = Pick<
   /** 标识末尾影响选项辨认时，允许当前值和列表项折行。 */
   multiline?: boolean;
   triggerRef?: RefObject<HTMLButtonElement | null>;
+  /** 选值后触发器失效时，将键盘焦点交给接收该值的控件。取消仍回到触发器。 */
+  focusAfterSelection?: RefObject<HTMLElement | null>;
 };
 
 /** 枚举选项统一使用应用弹层，选值由给定选项收窄，不伪造原生 change 事件。 */
@@ -46,8 +48,10 @@ export function OptionsSelect<T extends string>({
   disabled = false,
   className,
   triggerRef,
+  focusAfterSelection,
   ...props
 }: OptionsSelectProps<T>) {
+  const selected = useRef(false);
   const internalTrigger = useRef<HTMLButtonElement>(null);
   const trigger = triggerRef ?? internalTrigger;
   const inheritedDisabled = useFieldsetDisabled(trigger);
@@ -69,7 +73,11 @@ export function OptionsSelect<T extends string>({
         const option = options.find(
           (item) => item.value === raw && !item.disabled,
         );
-        if (option) onValueChange(option.value);
+        if (!option) return;
+        onValueChange(option.value);
+        if (!focusAfterSelection) return;
+        if (open) selected.current = true;
+        else focusAfterSelection.current?.focus();
       }}
     >
       <SelectTrigger
@@ -85,7 +93,17 @@ export function OptionsSelect<T extends string>({
       >
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
-      <SelectContent>
+      <SelectContent
+        onCloseAutoFocus={(event) => {
+          if (!selected.current) return;
+          selected.current = false;
+          const target = focusAfterSelection?.current;
+          if (!target?.isConnected) return;
+          target.focus();
+          if (target.ownerDocument.activeElement === target)
+            event.preventDefault();
+        }}
+      >
         {options.map((option) => (
           <SelectItem
             key={option.value}

@@ -12,8 +12,8 @@
 
 **当前专注界面审查。** 功能补齐队列暂缓。逐项发现、修复、证据和平台待验范围统一维护在[界面审查进度](./ui-layout.md#界面审查进度)。同步核对仅命令可达的入口。
 
-- **最近完成**　[快速操作目标变更](./acceptance/clients.md#工作台命令搜索ux-01)、[图表报警与试听](./acceptance/charts.md#阈值报警viz-14)、[CRC 样本识别](./acceptance/protocols.md#crc-识别与验证proto-03)和[Modbus 报文与跟踪](./acceptance/protocols.md#modbus-报文模板proto-04proto-20)。
-- **下一项**　按[回扫清单](./ui-layout.md#界面审查进度)核对 SLIP 和 DLE 帧的样本交接、边界转义、长帧、错位和还原。随后复查 MIDI 1.0 字节流。实体接线留待专用设备可用后复验。
+- **最近完成**　[图表报警与试听](./acceptance/charts.md#阈值报警viz-14)、[CRC 样本识别](./acceptance/protocols.md#crc-识别与验证proto-03)、[Modbus 报文与跟踪](./acceptance/protocols.md#modbus-报文模板proto-04proto-20)和[二进制样本与字节定位](./acceptance/protocols.md#slip-与-dleproto-04)。
+- **下一项**　按[回扫清单](./ui-layout.md#界面审查进度)核对 NMEA 和 AT 文本样本的长报文、错误定位、状态更新与跨入口草稿。随后复查总线负载。实体接线留待专用设备可用后复验。
 
 **下次联验。** [局域网共享](./acceptance/lan.md#配对浏览器与-lan)已通过受控双页和四目标双 Host 回环。获准初始化隔离测试身份后，在 Windows 原生双窗口中确认旧草稿不能恢复已撤权限或解除新配对，原会话仍可收发。[更新流程](./acceptance/release.md#更新与安装确认)已用受控测试核对启动时旧快照失效、窗口恢复与手动刷新共用读取、新操作独立刷新、安装前活动清单，以及处理草稿时会话换代或任务替换后的再次确认。用签名候选在多窗口推迟安装，确认会话不中断，再安装并重启复核状态。按[许可清单](./acceptance/release.md#许可清单sec-06)对照同次构建的 `dist/` 和安装包摘要，在安装版「关于」复核八份随包文件、前端依赖清单及导出原文。
 
