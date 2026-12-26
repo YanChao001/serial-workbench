@@ -567,6 +567,50 @@ test("Chinese queue review keeps the scope distinct from direction on a narrow s
   ).toEqual([]);
 });
 
+async function delayPurge(page: Page) {
+  await page.evaluate(() => {
+    const fixture = window.workbenchFixture;
+    fixture.purgeGate = new Promise<void>((done) => {
+      fixture.releasePurge = done;
+    });
+  });
+}
+
+test("purging queues preserves the receipt tab when a late result arrives", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { observations });
+  await openSession(page);
+  const panel = await openTool(page, "Control lines and receipts");
+  await delayPurge(page);
+  await panel
+    .getByRole("button", { name: "Purge queues", exact: true })
+    .click();
+  const review = page.getByRole("dialog", { name: "Purge queued data?" });
+  await review
+    .getByRole("button", { name: "Purge queues", exact: true })
+    .click();
+  await expect(review).toBeHidden();
+  const receipts = panel.getByRole("tab", { name: /^Receipt/ });
+  await receipts.click();
+  await expect(receipts).toBeFocused();
+  await page.evaluate(() => {
+    window.workbenchFixture.releasePurge?.();
+  });
+  await expect(panel).toContainText(
+    "The driver did not report the discarded byte range.",
+  );
+  await expect(receipts).toBeFocused();
+  expect(
+    await page.evaluate(
+      () =>
+        window.workbenchFixture.invocations.filter(
+          (c) => c.actionId === "session.purge",
+        ).length,
+    ),
+  ).toBe(1);
+});
+
 test("purging queues binds confirmation to the selected port, scope and revision", async ({
   page,
 }, info) => {
@@ -621,6 +665,7 @@ test("purging queues binds confirmation to the selected port, scope and revision
   await expect(review).toContainText("TX");
   await expect(review).toContainText("Driver");
   await expect(review).not.toContainText("Application + Driver");
+  await delayPurge(page);
   await review.screenshot({ path: info.outputPath("purge-driver.png") });
   await scan(page, '[role="dialog"][data-state="open"]', info);
   await page.keyboard.press("Tab");
@@ -631,6 +676,11 @@ test("purging queues binds confirmation to the selected port, scope and revision
     .toEqual([
       { params: { direction: "tx", scope: "driver" }, expectedRevision: "3" },
     ]);
+  await expect(purge).toBeDisabled();
+  await expect(panel.getByRole("tabpanel")).toBeFocused();
+  await page.evaluate(() => {
+    window.workbenchFixture.releasePurge?.();
+  });
   await expect(purge).toBeFocused();
   await panel.getByRole("tab", { name: /^Receipt/ }).click();
   await expect(panel).toContainText(
@@ -704,6 +754,119 @@ test("stopping a finite BREAK waits for the Host to confirm release", async ({
     dialog.getByLabel("BREAK receipt").getByText("Confirmed", { exact: true }),
   ).toHaveCount(2);
 });
+
+for (const zh of [true, false])
+  test(`OS queue wait keeps its control and sample together when narrow (${zh ? "zh" : "en"})`, async ({
+    page,
+  }, info) => {
+    const words = zh ? zhCN : en;
+    await seedWorkbenchFixture(page, {
+      language: zh ? "zh" : "en",
+      theme: zh ? "dark" : "light",
+      observations,
+      sidebarCollapsed: true,
+      readOnly: true,
+    });
+    await page.goto("./#/");
+    await page
+      .getByRole("button", {
+        name: words["workbench.open"] + " Virtual serial",
+        exact: true,
+      })
+      .click();
+    await page
+      .getByRole("button", {
+        name: words["workbench.tools.controls"],
+        exact: true,
+      })
+      .click();
+    const dialog = page.getByRole("dialog", {
+      name: words["workbench.tools.controls"],
+      exact: true,
+    });
+    await page.setViewportSize({ width: zh ? 360 : 380, height: 600 });
+    const queue = dialog.getByRole("region", {
+      name: words["workbench.tools.osQueue"],
+    });
+    const button = queue.getByRole("button");
+    const status = queue.getByRole("status");
+    const inputs = dialog.getByRole("region", {
+      name: words["workbench.tools.inputSignals"],
+    });
+    await expect(button).toHaveAccessibleDescription(
+      words["workbench.tools.osQueueHint"],
+    );
+    await expect(status).toHaveText(words["workbench.operation.unsampled"]);
+    const stamp = "2026-11-08T12:00:01.125Z";
+    await page.evaluate((observedAt) => {
+      window.workbenchFixture.queueSample = {
+        pendingBytes: "18446744073709551615",
+        observedAt,
+      };
+    }, stamp);
+    await expect(button).toBeEnabled();
+    await queue.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    const before = await page.evaluate(
+      () => window.workbenchFixture.invocations,
+    );
+    await button.focus();
+    const box = async () => ({
+      button: await button.boundingBox(),
+      inputsTop: (await inputs.boundingBox())?.y,
+    });
+    await dialog.screenshot({ path: info.outputPath("queue-ready.png") });
+    const initial = await box();
+    await button.press("Enter");
+    const bytes = queue.getByText("18446744073709551615 B", { exact: true });
+    await expect(bytes).toBeVisible();
+    await expect(button).toHaveAccessibleName(
+      words["workbench.tools.osQueueStop"],
+    );
+    await dialog.screenshot({ path: info.outputPath("queue-wait.png") });
+    const waiting = await box();
+    await button.press("Enter");
+    await expect(status).toHaveText(words["workbench.tools.osQueueStopped"]);
+    await expect(button).toBeFocused();
+    await expect(bytes).toBeInViewport({ ratio: 1 });
+    await expect(queue.locator("time")).toHaveAttribute("datetime", stamp);
+    await expect(queue.locator("time")).toHaveText(/[.,]125$/);
+    await dialog.screenshot({ path: info.outputPath("queue-stopped.png") });
+    expect(waiting).toEqual(initial);
+    expect(await box()).toEqual(initial);
+    await button.press("Enter");
+    await expect(status).toHaveText(words["workbench.tools.osQueueWatching"]);
+    await expect(status).toHaveText(words["workbench.tools.osQueueTimeout"], {
+      timeout: 10000,
+    });
+    await expect(bytes).toBeVisible();
+    await expect(button).toBeFocused();
+    expect(await box()).toEqual(initial);
+
+    await page.evaluate(() => {
+      window.workbenchFixture.queueSample = "busy";
+    });
+    await button.press("Enter");
+    await expect(queue.getByRole("alert")).toHaveText(
+      words["nativeError.hostBusy"],
+    );
+    await expect(bytes).toHaveCount(0);
+    await expect(queue.locator("time")).toHaveText("—");
+    await expect(button).toBeFocused();
+    await dialog.screenshot({ path: info.outputPath("queue-error.png") });
+    await page.evaluate((observedAt) => {
+      window.workbenchFixture.queueSample = { pendingBytes: "0", observedAt };
+    }, stamp);
+    await button.press("Enter");
+    await expect(status).toHaveText(words["workbench.tools.osQueueEmpty"]);
+    await expect(queue.getByRole("alert")).toHaveCount(0);
+    await expect(queue.getByText("0 B", { exact: true })).toBeVisible();
+    expect(
+      await queue.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.invocations),
+    ).toEqual(before);
+  });
 
 test("a read-only session observes the OS queue on demand and stops at zero without draining", async ({
   page,

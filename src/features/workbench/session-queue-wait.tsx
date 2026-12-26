@@ -1,8 +1,9 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import type { QueueStatus, Target } from "@serial-workbench/contracts";
 import { Button } from "@/components/ui/button";
 import { nativeErrorCode } from "@/lib/native-error";
 import type { HostContextValue } from "@/providers/host-context";
+import { formatSampleTime } from "./metric-format";
 import type { SessionControlsLabels } from "./session-controls";
 import { WorkbenchNotice } from "./workbench-notice";
 
@@ -32,22 +33,23 @@ export function SessionQueueWait({
   watchActions: HostContextValue["watchActions"];
   labels: SessionControlsLabels;
 }) {
-  const [allowed, setAllowed] = useState(false);
+  const hintId = useId();
+  const [allowed, setAllowed] = useState<boolean>();
   const [observation, setObservation] = useState<Observation>({});
   const pending = useRef<AbortController | null>(null);
 
   useLayoutEffect(() => {
     let active = true;
-    setAllowed(false);
+    setAllowed(undefined);
     setObservation({});
     const stop = watchActions(
       [{ actionId: "tx.queueStatus", target, params: {} }],
       ([check]) => {
         if (!active) return;
+        const checking = !check?.result && !check?.error;
         const granted = check?.result?.allowed === true && !check.error;
-        setAllowed(granted);
-        if (granted || (check?.renewing && !check.result && !check.error))
-          return;
+        setAllowed(checking ? undefined : granted);
+        if (granted || (checking && check?.renewing)) return;
         pending.current?.abort();
         setObservation({});
       },
@@ -124,32 +126,57 @@ export function SessionQueueWait({
           type="button"
           variant="outline"
           size="sm"
+          className="w-28 max-w-full"
+          aria-describedby={hintId}
           onClick={toggleWait}
           disabled={!allowed && !waiting}
         >
           {waiting ? labels.osQueueStop : labels.osQueueWait}
         </Button>
       </div>
-      <p className="text-xs text-muted-foreground">{labels.osQueueHint}</p>
-      {phase && <p role="status">{labels[phase]}</p>}
-      {sample && (
-        <div className="flex flex-wrap gap-2 text-xs tabular-nums">
-          <span>{sample.pendingBytes} B</span>
+      <p id={hintId} className="text-xs text-muted-foreground">
+        {labels.osQueueHint}
+      </p>
+      <div className="grid gap-1 text-xs tabular-nums">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+          {error ? (
+            <p
+              role="alert"
+              className="text-destructive [overflow-wrap:anywhere]"
+            >
+              {message}
+            </p>
+          ) : (
+            <p role="status">
+              {phase
+                ? labels[phase]
+                : allowed === false
+                  ? labels.osQueueUnavailable
+                  : labels.noQueueSample}
+            </p>
+          )}
+          <span className="font-medium">
+            {sample ? sample.pendingBytes + " B" : "—"}
+          </span>
+        </div>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-muted-foreground">
           <span>{labels.sampledAt}</span>
-          <time dateTime={sample.observedAt}>
-            {new Date(sample.observedAt).toLocaleTimeString(undefined, {
-              hourCycle: "h23",
-            })}
+          <time
+            dateTime={sample?.observedAt}
+            title={sample?.observedAt}
+            aria-label={labels.sampledAt}
+          >
+            {formatSampleTime(sample?.observedAt)}
           </time>
         </div>
-      )}
+      </div>
       {error && (
         <WorkbenchNotice
           inline
           noticeKey={`session-queue:${error}`}
           log={{ module: "serial", level: "error", code: error, message }}
         >
-          <span role="alert">{message}</span>
+          {message}
         </WorkbenchNotice>
       )}
     </section>

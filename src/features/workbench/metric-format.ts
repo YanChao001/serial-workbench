@@ -1,3 +1,17 @@
+const sampleClock = new Intl.DateTimeFormat(undefined, {
+  hourCycle: "h23",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  fractionalSecondDigits: 3,
+});
+
+export function formatSampleTime(timestamp?: string): string {
+  if (!timestamp) return "—";
+  const time = Date.parse(timestamp);
+  return Number.isFinite(time) ? sampleClock.format(time) : "—";
+}
+
 /** wire 计数始终保留十进制整数，显示换算不经过浮点数。 */
 export function formatByteSize(value: string | null | undefined): string {
   if (value === null || value === undefined) return "—";
