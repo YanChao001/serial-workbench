@@ -1,4 +1,6 @@
 import {
+  type ComponentProps,
+  type ReactNode,
   useEffect,
   useId,
   useLayoutEffect,
@@ -13,7 +15,7 @@ import type { Operation, Target } from "@serial-workbench/contracts";
 import { guardActionEnter } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
+import { SingleTokenInput } from "../workbench/single-token-input";
 import { PluginSessionSelect } from "./plugin-session-select";
 import {
   usePluginSessions,
@@ -254,6 +256,44 @@ function ReceiptExport({
   );
 }
 
+function PushField({
+  label,
+  issue,
+  children,
+  ...input
+}: ComponentProps<typeof SingleTokenInput> & {
+  label: string;
+  issue?: string;
+  children?: ReactNode;
+}) {
+  const id = useId();
+  const errorId = id + "-error";
+  return (
+    <div className="grid min-w-0 gap-1 row-span-3 grid-rows-subgrid">
+      <label htmlFor={id}>{label}</label>
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <SingleTokenInput
+          {...input}
+          id={id}
+          className="min-w-0 flex-1 basis-44"
+          aria-invalid={!!issue}
+          aria-describedby={issue ? errorId : undefined}
+        />
+        {children}
+      </div>
+      {issue && (
+        <p
+          role="alert"
+          id={errorId}
+          className="text-xs text-destructive wrap-anywhere"
+        >
+          {issue}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function PushForm({
   scope,
   supportsRange,
@@ -273,7 +313,6 @@ function PushForm({
   const [cursor, setCursor] = useState("1");
   const [expiredBefore, setExpiredBefore] = useState<string>();
   const expiryId = useId();
-  const endpointId = useId();
   const startInput = useRef<HTMLInputElement>(null);
   const feedback = useRef<HTMLParagraphElement>(null);
   const [stopBefore, setStopBefore] = useState("");
@@ -419,7 +458,15 @@ function PushForm({
   const atEnd = !!start && start === end;
   const rangeExpired = !!expiredBefore && !!end && BigInt(expiredBefore) >= end;
   const validRange = !!start && (!stopBefore || (!!end && start < end));
-  const ready = validEndpoint(url) && validRange && /^[0-3]$/.test(retries);
+  const validUrl = validEndpoint(url);
+  const validRetries = /^[0-3]$/.test(retries);
+  const endError =
+    stopBefore && !end
+      ? t("workbench.eventInvalid")
+      : start && end && end < start
+        ? t("httpPush.invalidEnd")
+        : undefined;
+  const ready = validUrl && validRange && validRetries;
   const checks = useMemo(
     () =>
       preview && ready
@@ -508,12 +555,7 @@ function PushForm({
     setRemaining(seconds);
   }
   async function openReceipts(file: File) {
-    if (
-      !host.connection ||
-      !supportsRange ||
-      pending.current ||
-      !validEndpoint(url)
-    )
+    if (!host.connection || !supportsRange || pending.current || !validUrl)
       return;
     const owner = new AbortController();
     pending.current = owner;
@@ -853,22 +895,18 @@ function PushForm({
         {t("httpPush.help")}
       </p>
       <div className="grid min-w-0 gap-1">
-        <label htmlFor={endpointId}>{t("httpPush.url")}</label>
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <Input
-            id={endpointId}
-            className="min-w-0 flex-1 basis-52"
-            disabled={busy}
-            value={url}
-            maxLength={2048}
-            autoComplete="off"
-            onChange={(e) => {
-              reset();
-              setHistory({ receipts: [], total: 0, corrections: 0 });
-              setImported(undefined);
-              setUrl(e.currentTarget.value);
-            }}
-          />
+        <PushField
+          label={t("httpPush.url")}
+          disabled={busy}
+          value={url}
+          issue={url && !validUrl ? t("httpPush.invalid") : undefined}
+          onValueChange={(value) => {
+            reset();
+            setHistory({ receipts: [], total: 0, corrections: 0 });
+            setImported(undefined);
+            setUrl(value);
+          }}
+        >
           {!busy && recoverable.length > 0 && (
             <Button
               type="button"
@@ -881,65 +919,64 @@ function PushForm({
               {t("httpPush.recover", { count: recoverable.length })}
             </Button>
           )}
-        </div>
+        </PushField>
         {recovery.hasPending && !url ? (
           <p className="text-xs text-muted-foreground">
             {t("httpPush.recoverHint")}
           </p>
         ) : null}
       </div>
-      <div className="grid grid-cols-2 gap-2">
-        <label className="grid min-w-0 gap-1">
-          {t("httpPush.first")}
-          <Input
-            inputMode="numeric"
-            maxLength={20}
-            disabled={busy}
-            ref={startInput}
-            value={cursor}
-            onChange={(e) => {
-              reset();
-              setCursor(e.currentTarget.value);
-            }}
-          />
-        </label>
-        <label className="grid min-w-0 gap-1">
-          {t("httpPush.retries")}
-          <Input
-            inputMode="numeric"
-            maxLength={1}
-            disabled={busy}
-            value={retries}
-            onChange={(e) => {
-              confirm(false);
-              setRetries(e.currentTarget.value);
-            }}
-          />
-        </label>
+      <div className="grid grid-cols-[minmax(0,2fr)_minmax(5rem,1fr)] gap-x-2 gap-y-1">
+        <PushField
+          label={t("httpPush.first")}
+          issue={!start ? t("workbench.eventInvalid") : undefined}
+          disabled={busy}
+          ref={startInput}
+          inputMode="numeric"
+          value={cursor}
+          onValueChange={(value) => {
+            reset();
+            setCursor(value);
+          }}
+        />
+        <PushField
+          label={t("httpPush.retries")}
+          issue={
+            !validRetries
+              ? t("workbench.integerRange", { min: 0, max: 3 })
+              : undefined
+          }
+          inputMode="numeric"
+          disabled={busy}
+          value={retries}
+          onValueChange={(value) => {
+            confirm(false);
+            setRetries(value);
+          }}
+        />
       </div>
       {supportsRange && (
-        <div className="flex items-end flex-wrap gap-2">
-          <label className="grid min-w-0 flex-1 basis-44 gap-1">
-            {t("httpPush.stopBefore")}
-            <Input
-              inputMode="numeric"
-              maxLength={20}
-              disabled={busy}
-              value={stopBefore}
-              onChange={(e) => {
-                reset();
-                setStopBefore(e.currentTarget.value);
-              }}
-            />
-          </label>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={busy || !host.connection}
-            onClick={() => void inspectRange("end")}
+        <div className="grid min-w-0">
+          <PushField
+            label={t("httpPush.stopBefore")}
+            issue={endError}
+            inputMode="numeric"
+            disabled={busy}
+            value={stopBefore}
+            onValueChange={(value) => {
+              reset();
+              setStopBefore(value);
+            }}
           >
-            {t("httpPush.freeze")}
-          </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy || !host.connection}
+              onClick={() => void inspectRange("end")}
+            >
+              {t("httpPush.freeze")}
+            </Button>
+          </PushField>
         </div>
       )}
       <div className="flex flex-wrap gap-2">
@@ -1004,13 +1041,8 @@ function PushForm({
         </p>
       ) : null}
       {atEnd && <p>{t("httpPush.atEnd")}</p>}
-      {url && !ready && !atEnd && (
-        <p role="alert" className="text-destructive">
-          {t("httpPush.invalid")}
-        </p>
-      )}
-      {validEndpoint(url) && <ReceiverAccess target={target} url={url} />}
-      {supportsRange && validEndpoint(url) && (
+      {validUrl && <ReceiverAccess target={target} url={url} />}
+      {supportsRange && validUrl && (
         <div className="grid min-w-0 gap-1 text-xs wrap-anywhere">
           <input
             type="file"

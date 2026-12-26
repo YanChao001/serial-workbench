@@ -5976,7 +5976,8 @@ export const en = {
     "Send one batch of RX data from this session (up to 16 events, 64 KiB).",
   "httpPush.send": "Send RX batch",
   "httpPush.invalid":
-    "Use HTTPS or loopback HTTP, positive event numbers and 0–3 retries. The optional end must follow the first event.",
+    "Enter the approved HTTPS or loopback HTTP URL (up to 2048 characters) without credentials, spaces, query or fragment.",
+  "httpPush.invalidEnd": "Choose an end after the first event.",
   "httpPush.submitting":
     "Submitting. Wait for the task receipt before sending again.",
   "httpPush.sending":

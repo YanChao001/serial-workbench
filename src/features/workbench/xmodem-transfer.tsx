@@ -1,3 +1,4 @@
+import { SingleTokenInput } from "./single-token-input";
 import { useId, useState, type ReactNode } from "react";
 import { XMODEM_FILE_MAX_BYTES } from "@serial-workbench/contracts";
 import { WorkbenchFileField } from "./workbench-file-field";
@@ -13,7 +14,6 @@ import {
 } from "./file-protocol-actions";
 import {
   FileProtocolBlockSize,
-  FileProtocolInput,
   FileProtocolForm,
   FileProtocolDirection,
   type ProtocolDirection,
@@ -276,7 +276,7 @@ export function XmodemTransfer(props: FileProtocolProps) {
             {t("workbench.xmodem.expectedBytes")}
           </label>
           <div className="grid min-w-0 gap-1">
-            <FileProtocolInput
+            <SingleTokenInput
               id={id + "-length"}
               inputMode="numeric"
 

@@ -1,3 +1,4 @@
+import { SingleTokenInput } from "./single-token-input";
 import { useId, useRef, useState } from "react";
 import {
   KERMIT_FILE_NAME_MAX_BYTES,
@@ -18,7 +19,6 @@ import {
   zmodemSend,
 } from "./file-protocol-actions";
 import {
-  FileProtocolInput,
   FileProtocolForm,
   FileProtocolDirection,
   type ProtocolDirection,
@@ -142,7 +142,7 @@ function NamedFileTransfer(
           {source && (
             <label>
               <span>{t("workbench.ymodem.name")}</span>
-              <FileProtocolInput
+              <SingleTokenInput
                 value={name}
 
                 disabled={busy}

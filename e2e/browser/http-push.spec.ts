@@ -1,3 +1,4 @@
+import { pasteLines } from "./automation-hex";
 import { auditAccessibility } from "./accessibility";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
@@ -210,6 +211,81 @@ async function openPush(page: Page, language: "zh" | "en", legacy = false) {
     name: language === "en" ? "HTTP push" : "HTTP 推送",
   });
 }
+
+test("complete push inputs gate preview and edits revoke consent", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 390, height: 720 });
+  const panel = await openPush(page, "en");
+  const endpoint = panel.getByLabel("HTTP endpoint");
+  const first = panel.getByLabel("First event", { exact: true });
+  const stop = panel.getByLabel("Stop before event");
+  const retries = panel.getByLabel("Retries");
+  const preview = panel.getByRole("button", { name: "Preview batch" });
+  const consent = panel.getByRole("checkbox");
+  const send = panel.getByRole("button", { name: "Send RX batch" });
+  const limit = "18446744073709551615";
+  const url = "https://receiver.example/".padEnd(2048, "a");
+  await endpoint.fill(url);
+  await first.fill(limit);
+  await expect(preview).toBeEnabled();
+  for (const [field, value] of [
+    [endpoint, url + "z"],
+    [first, limit + "0"],
+    [stop, limit + "1"],
+    [retries, "30"],
+  ] as const) {
+    await field.selectText();
+    await page.keyboard.insertText(value);
+    expect.soft((await field.inputValue()).length).toBe(value.length);
+    expect.soft(await field.getAttribute("aria-invalid")).toBe("true");
+  }
+  await expect(preview).toBeDisabled();
+  await panel.screenshot({ path: info.outputPath("http-input-errors.png") });
+  expect(
+    await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+  ).toBe(true);
+  await endpoint.fill("https://receiver.example/rx");
+  await first.fill("4");
+  await stop.fill("3");
+  await expect(stop).toHaveAccessibleDescription(/after/);
+  await stop.fill("4");
+  await expect(stop).not.toHaveAttribute("aria-invalid", "true");
+  await expect(retries).toHaveAccessibleDescription(/0.*3/);
+  await first.fill("1");
+  await stop.fill("");
+  await retries.fill("0");
+  for (const [field, value, valid] of [
+    [first, "1\n2", "1"],
+    [stop, "2\n3", ""],
+    [endpoint, "https://receiver.example/\nrx", "https://receiver.example/rx"],
+  ] as const) {
+    await pasteLines(field, value);
+    await expect(field).toHaveValue(value.replace("\n", " "));
+    await expect(preview).toBeDisabled();
+    await field.fill(valid);
+  }
+  expect(await pushCalls(page)).toEqual([]);
+  await preview.click();
+  await consent.check();
+  await expect(send).toBeEnabled();
+  await pasteLines(retries, "0\n3");
+  await expect(consent).not.toBeChecked();
+  await expect(consent).toBeDisabled();
+  await retries.fill("0");
+  await expect(consent).toBeEnabled();
+  await expect(send).toBeDisabled();
+  await consent.check();
+  await expect(send).toBeEnabled();
+  await first.fill(limit + "1");
+  await expect(preview).toBeDisabled();
+  await first.fill("1");
+  await expect(preview).toBeEnabled();
+  await expect(consent).toBeDisabled();
+  expect((await pushCalls(page)).map(({ actionId }) => actionId)).toEqual([
+    previewId,
+  ]);
+});
 
 test("narrow Chinese push panel rejects an unapproved URL form before dispatch", async ({
   page,
