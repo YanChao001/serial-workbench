@@ -437,6 +437,11 @@ export function WorkbenchConnection({
     const unregister = registerScopedCommands(register, [
       {
         id: "workbench:focusConnectionAction",
+        selectionScope: JSON.stringify([
+          viewCommandScope,
+          deviceId,
+          focusAction,
+        ]),
         group: "tools",
         labelKey: "commands.groupTools",
         label: focusLabel,
@@ -513,6 +518,7 @@ export function WorkbenchConnection({
       register,
       entries.map(({ id, label, icon, run }) => ({
         id: "workbench:" + id,
+        selectionScope: viewCommandScope,
         group: "tools",
         labelKey: "commands.groupTools",
         label,

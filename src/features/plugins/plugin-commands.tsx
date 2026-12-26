@@ -36,6 +36,10 @@ export function PluginCommands() {
           register,
           entries.map(({ item, label, disambiguator }) => ({
             id: "plugin:" + item.id,
+            selectionScope: JSON.stringify([
+              connection.generation,
+              item.archiveSha256,
+            ]),
             group: "plugins",
             labelKey: "nav.plugins",
             label,

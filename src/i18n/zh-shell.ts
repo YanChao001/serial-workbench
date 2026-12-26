@@ -11,6 +11,8 @@ export const zhShell = {
   "commands.search": "搜索页面和操作",
   "commands.description": "搜索页面与操作，方向键选择，回车执行",
   "commands.empty": "没有匹配的操作",
+  "commands.selectionChanged":
+    "操作或目标已变化。请用 ↑ ↓、修改搜索词或点击重新选择。",
   "commands.open": "快速操作",
   "commands.shortcuts": "快捷键速查",
   "commands.shortcutSearch": "搜索快捷键",

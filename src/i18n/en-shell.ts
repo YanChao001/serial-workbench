@@ -15,6 +15,8 @@ export const enShell = {
   "commands.description":
     "Search pages and actions; use arrow keys to select and Enter to run.",
   "commands.empty": "No matching actions",
+  "commands.selectionChanged":
+    "The action or target changed. Use ↑ or ↓, edit the search, or click to select again.",
   "commands.open": "Quick actions",
   "commands.shortcuts": "Keyboard shortcuts",
   "commands.shortcutSearch": "Search keyboard shortcuts",

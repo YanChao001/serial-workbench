@@ -555,9 +555,15 @@ test("Ctrl+K opens a workbench tool from ANSI input without sending keys", async
   await expect(
     page.locator('[data-slot="dialog-content"][data-state="closed"]'),
   ).toHaveCount(0);
-  await expect(
-    metrics.getByRole("region", { name, exact: true }),
-  ).toHaveAttribute("aria-busy", "false");
+  const runtime = metrics.getByRole("region", { name, exact: true });
+  for (const part of [
+    en["workbench.sessionMetrics"],
+    en["workbench.hostMetrics"],
+  ]) {
+    await expect(
+      runtime.getByRole("region", { name: part, exact: true }),
+    ).toHaveAttribute("aria-busy", "false");
+  }
   await expect(metrics.locator(":focus")).toHaveCount(1);
   await expect(page.getByRole("tooltip")).toHaveCount(0);
   await page.keyboard.press("Escape");
@@ -814,9 +820,7 @@ for (const action of [
   });
 }
 
-test("workspace menu dismisses a focused close action when a late connection switches views", async ({
-  page,
-}) => {
+async function openViewsWithPendingConnection(page: Page) {
   const { tabs, command } = await openViewCommands(page, {
     ...fixtureDevice,
     deviceId: "peer-device",
@@ -846,7 +850,47 @@ test("workspace menu dismisses a focused close action when a late connection swi
   await page.getByRole("button", { name: "Open Peer serial" }).press("Enter");
   const opens = () => page.evaluate(() => window.workbenchFixture.connectCalls);
   await expect.poll(opens).toEqual([fixtureDevice.deviceId, "peer-device"]);
+  return { tabs, gate, opens };
+}
 
+test("quick actions do not close other views after a late connection switches the selected view", async ({
+  page,
+}, info) => {
+  const { tabs, gate, opens } = await openViewsWithPendingConnection(page);
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("dialog", { name: "Quick actions" });
+  const search = palette.getByRole("combobox");
+  const close = palette.getByRole("option", {
+    name: "Close other views",
+    exact: true,
+  });
+  await search.fill("Close other views");
+  await expect(close).toHaveAttribute("aria-selected", "true");
+  await gate.evaluate(({ release }) => release());
+  await expect(page.getByRole("tab", { includeHidden: true })).toHaveCount(3);
+  await expect(close).toBeVisible();
+  await expect(search).toHaveAccessibleDescription(
+    en["commands.selectionChanged"],
+  );
+  await palette.screenshot({ path: info.outputPath("quick-view-change.png") });
+  await search.press("Enter");
+  await expect(palette).toBeVisible();
+  await expect(search).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("tab", { name: "Peer serial", selected: true }),
+  ).toBeVisible();
+  await expect(tabs).toHaveCount(3);
+  expect(await opens()).toEqual([fixtureDevice.deviceId, "peer-device"]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("workspace menu dismisses a focused close action when a late connection switches views", async ({
+  page,
+}) => {
+  const { tabs, gate, opens } = await openViewsWithPendingConnection(page);
   const menu = page.getByRole("button", {
     name: "Workspace menu",
     exact: true,

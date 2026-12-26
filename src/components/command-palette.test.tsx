@@ -165,6 +165,40 @@ it("keeps held Enter out of the selected command but allows fresh Enter", async 
   expect(execute).toHaveBeenCalledExactlyOnceWith("registered-command");
 });
 
+it("requires a new selection if a same-name command replaces the selected target", async () => {
+  const command = commands[1]!;
+  const view = render(<Palette registered={[command]} />);
+  const input = await screen.findByRole("combobox", { name: "Quick actions" });
+  fireEvent.change(input, { target: { value: "Registered" } });
+  const replacement = { ...command, id: "other-session" };
+  view.rerender(<Palette registered={[replacement]} />);
+  expect(await screen.findByRole("status")).toHaveTextContent(
+    "action or target changed",
+  );
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(execute).not.toHaveBeenCalled();
+  fireEvent.keyDown(input, { key: "ArrowDown", isComposing: true });
+  expect(screen.getByRole("status")).toBeVisible();
+  fireEvent.keyDown(input, { key: "ArrowDown" });
+  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(execute).toHaveBeenCalledExactlyOnceWith("other-session");
+});
+
+it("allows searching again after a selected action disappears without blocking unrelated changes", async () => {
+  const view = render(<Palette registered={commands} />);
+  const input = await screen.findByRole("combobox", { name: "Quick actions" });
+  fireEvent.change(input, { target: { value: "Registered" } });
+  view.rerender(<Palette registered={[commands[1]!]} />);
+  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  view.rerender(<Palette registered={[commands[0]!]} />);
+  expect(await screen.findByRole("status")).toBeVisible();
+  fireEvent.change(input, { target: { value: "Settings" } });
+  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(execute).toHaveBeenCalledExactlyOnceWith("settings");
+});
+
 it("shows an empty state for unmatched commands", async () => {
   render(<Palette />);
   fireEvent.change(

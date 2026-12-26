@@ -316,7 +316,14 @@ export function SessionTabs({
         icon: X,
         run: () => actions.current.close(selected),
       });
-    if (commands.length) return registerScopedCommands(register, commands);
+    if (commands.length)
+      return registerScopedCommands(
+        register,
+        commands.map((command) => ({
+          ...command,
+          selectionScope: commandScope,
+        })),
+      );
   }, [
     register,
     commandScope,
