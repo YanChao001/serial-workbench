@@ -3948,11 +3948,12 @@ export const zhCN = {
   "workbench.anomalies.timeoutLimit": "帧间时限（ms，可选）",
   "workbench.anomalies.repeat": "标出相邻且字节完全相同的帧",
   "workbench.anomalies.inspect": "检查当前页帧",
-  "workbench.anomalies.invalidSequence": "请选择字段定义中的整数或位字段。",
+  "workbench.anomalies.invalidSequence": "请填写上方定义中整数或位字段的 ID。",
+  "workbench.anomalies.longSequence": "序号字段 ID 最多 64 个字符。",
   "workbench.anomalies.summary": "已检查 {frames} 帧 · {findings} 条异常",
   "workbench.anomalies.unverified":
     "已跳过 {count} 帧，原始字节缺失或与分帧结果不符。",
-  "workbench.anomalies.gaps": "{count} 个区间的来源证据不连续。",
+  "workbench.anomalies.gaps": "原始记录不连续，已跳过 {count} 个区间的比较。",
   "workbench.anomalies.limited": "当前显示前 128 条异常。",
   "workbench.anomalies.length": "实收 {length} 字节 · 期望 {expected} 字节",
   "workbench.anomalies.checksum":

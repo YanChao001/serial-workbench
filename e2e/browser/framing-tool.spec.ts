@@ -5399,9 +5399,103 @@ test("a frame range locates the exact cross-chunk receive bytes from the keyboar
   );
 });
 
+test("anomaly rules preserve the entire sequence field and reject invalid bounds", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 580 });
+  const { dialog } = await openTcpFrames(page);
+  const summary = dialog.getByText(en["workbench.anomalies.title"], {
+    exact: true,
+  });
+  await summary.click();
+  const panel = summary.locator("..");
+  const sequence = panel.getByLabel(en["workbench.anomalies.sequence"]);
+  const inspect = panel.getByRole("button", {
+    name: en["workbench.anomalies.inspect"],
+  });
+  const field = "s".repeat(64);
+  const definition = dialog.getByLabel(en["workbench.fields.definition"]);
+  await definition.fill(
+    JSON.stringify({
+      version: "1",
+      byteLength: 3,
+      fields: [
+        { id: field, kind: "integer", byteOffset: 0, width: 1, order: "big" },
+      ],
+    }),
+  );
+  await sequence.focus();
+  await page.keyboard.insertText(field + "x");
+  await expect(sequence).toHaveValue(field + "x");
+  await expect(sequence).toHaveAccessibleDescription(/64 characters/);
+  await expect(inspect).toBeDisabled();
+  await panel.screenshot({ path: info.outputPath("sequence-paste.png") });
+  await sequence.fill("unknown");
+  await inspect.click();
+  await expect(sequence).toBeFocused();
+  await expect(sequence).toHaveAccessibleDescription(
+    en["workbench.anomalies.invalidSequence"],
+  );
+  await expect(panel.getByRole("status")).toHaveCount(0);
+  const timeout = panel.getByLabel(en["workbench.anomalies.timeoutLimit"]);
+  const missing = panel.getByLabel(en["workbench.anomalies.missingLimit"]);
+  await sequence.fill(field);
+  await missing.fill("65536");
+  await timeout.fill("60001");
+  await expect(missing).toHaveAccessibleDescription(/0 to 65535/);
+  await expect(timeout).toHaveAccessibleDescription(/1 to 60000/);
+  await expect(inspect).toBeDisabled();
+  await expect
+    .poll(
+      async () => await panel.evaluate((el) => el.scrollWidth - el.clientWidth),
+    )
+    .toBeLessThanOrEqual(1);
+  const offsets = await Promise.all(
+    [missing, timeout].map(async (input) => (await input.boundingBox())!.y),
+  );
+  expect(Math.abs(offsets[0]! - offsets[1]!)).toBeLessThan(2);
+  await panel.screenshot({ path: info.outputPath("anomaly-inputs.png") });
+  await missing.fill("65535");
+  await timeout.fill("1e");
+  await expect(timeout).toHaveValue("1e");
+  await expect(inspect).toBeDisabled();
+  await pasteLines(timeout, "6\n00");
+  await expect(timeout).toHaveValue("6 00");
+  await expect(inspect).toBeDisabled();
+  await timeout.fill("60000");
+  await timeout.dispatchEvent("compositionstart", { data: "" });
+  await timeout.press("Enter");
+  await timeout.dispatchEvent("compositionend", { data: "" });
+  await expect(panel.getByRole("status")).toHaveCount(0);
+  await timeout.press("Enter");
+  await expect(panel.getByRole("status")).toHaveText(
+    "Frames checked 8 · Findings 4",
+  );
+  await expect(panel.getByRole("listitem").first()).toContainText(
+    "Missing frames 2",
+  );
+  await missing.fill("0");
+  await expect(panel.getByRole("status")).toHaveCount(0);
+  await missing.press("Enter");
+  await expect(panel.getByRole("listitem").first()).toContainText(
+    "Sequence jump",
+  );
+  await definition.fill("");
+  await expect(panel.getByRole("status")).toHaveCount(0);
+  await expect(inspect).toBeDisabled();
+  await sequence.fill("");
+  await expect(missing).toBeDisabled();
+  await timeout.fill("5");
+  await inspect.click();
+  await expect(panel.getByRole("status")).toHaveText(
+    "Frames checked 8 · Findings 1",
+  );
+  await expect(panel.getByRole("listitem")).toContainText("20.000 ms");
+});
+
 test("TCP peer anomalies identify the exact received frame across chunks", async ({
   page,
-}) => {
+}, info) => {
   const { dialog, receive } = await openTcpFrames(page);
   const title = dialog.getByText(en["workbench.anomalies.title"], {
     exact: true,
@@ -5432,12 +5526,12 @@ test("TCP peer anomalies identify the exact received frame across chunks", async
     .getByRole("button", { name: en["workbench.anomalies.inspect"] })
     .click();
   await expect(panel.getByRole("status")).toHaveText(
-    "8 frames checked · 6 findings",
+    "Frames checked 8 · Findings 6",
   );
   const rows = panel.getByRole("listitem");
   await expect(rows).toContainText([
     "Frame timeout after 20.000 ms on fixture-clock at event #4",
-    "2 missing frames · expected sequence 1 · received 3",
+    "Missing frames 2 · expected sequence 1 · received 3",
     "Repeated sequence 3",
     "Sequence jump · expected 4 · received 249",
     "Checksum sum · received 00 · expected FA",
@@ -5451,9 +5545,16 @@ test("TCP peer anomalies identify the exact received frame across chunks", async
   const locate = corrupted.getByRole("button", {
     name: en["workbench.learning.reveal"],
   });
-  await locate.click();
+  await expect(locate).toHaveAccessibleName(
+    /View source bytes.*Bytes 18 to 21.*events 4 to 6/,
+  );
+  await expect(locate).toHaveAccessibleDescription(/Checksum sum/);
+  await locate.focus();
+  await panel.screenshot({ path: info.outputPath("anomaly-results.png") });
+  await locate.press("Enter");
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(rows).toHaveCount(6);
+  await expect(locate).toBeFocused();
   await locate.click();
   await page
     .getByRole("button", { name: "Discard and continue", exact: true })
@@ -5804,7 +5905,7 @@ test("the workbench scans only visible receive data through the Host action and 
     .getByRole("button", { name: en["workbench.anomalies.inspect"] })
     .click();
   await expect(review.getByRole("status")).toHaveText(
-    "1 frames checked · 1 findings",
+    "Frames checked 1 · Findings 1",
   );
   await expect(review.getByRole("listitem")).toContainText(
     "Checksum crc · received 0A · expected 41",
