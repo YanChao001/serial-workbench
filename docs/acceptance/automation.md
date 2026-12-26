@@ -428,6 +428,8 @@ AUTO-01 软件验收通过。[`e5fb052e` 四目标预检](https://github.com/Yan
 
 ## 用户脚本调试（AUTO-03）
 
+**跨焦点按键。** 用 `pnpm test:ui e2e/browser/trusted-script-tool.spec.ts` 核对长按 Enter。打开运行确认框后焦点留在“返回编辑”，重复事件不能关闭或提交。单步请求未返回和下一次暂停后均不得重复执行。继续运行后焦点转到“停止”，松开前应保持运行且没有取消请求。再按一次 Enter 才能停止当前脚本，核对只发出一次取消请求。[#1513](https://github.com/YanChao001/serial-workbench/pull/1513)
+
 [`9257f57f` 四目标隔离预检](https://github.com/YanChao001/serial-workbench/actions/runs/50119705270)已核对 TCP 暂停采集、Virtual Echo 和两种运行时归档往返。[`1c12bcd7` 四目标预检](https://github.com/YanChao001/serial-workbench/actions/runs/50125272995)复验上述路径以及 Lua 与 MicroPython 的传感器单步、变量和调用栈。结合 [IPC 四目标检查](https://github.com/YanChao001/serial-workbench/actions/runs/50071243520)的撤权后快照拒绝、后台相邻任务和浏览器操作，[AUTO-03](https://github.com/YanChao001/serial-workbench/pull/985)通过软件验收。外部语言使用 SDK 本地源码调试，实机链路归 AUTO-01。检查 `debug-tcp.log`。受控 TCP 对端先回复 `81`，TS 脚本停在第 3 行后再发 `A5`。另一业务身份从暂停后的游标读取新增 RX，复查暂停修订与行号不变。单步到第 4 行后取消，核对 worker 归零、连接关闭前对端未收到额外字节。Virtual Echo 另验撤权与历史回读。
 
 重开运行中的脚本时先立即查询调试器。连续三次收到 `SCRIPT_DEBUG_UNAVAILABLE` 后，每 2 秒复查一次。有效快照或其他响应恢复 200 毫秒间隔，换任务立即重新查询，关闭后停止。用 `pnpm test src/features/workbench/script-debug-panel.test.tsx` 核对虚拟时钟下持续不可用的前 10 秒共 7 次查询，以及迟到快照、换任务和卸载。
