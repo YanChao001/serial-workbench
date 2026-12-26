@@ -272,6 +272,8 @@ export type WorkbenchFixture = {
   sessionInputSample?: SessionInputs;
   breakOperation?: Operation;
   sessionMetricsSample?: SessionMetrics | "denied";
+  sessionMetricsGate?: Promise<void>;
+  resumeSessionMetrics?: () => void;
   hostMetricsSample?: HostMetrics;
   deniedRawSessions: string[];
   expireRawThrough?: string;
@@ -6486,6 +6488,7 @@ export async function seedWorkbenchFixture(
                       },
                     };
               if (query.actionId === "session.metrics" && observationProfile) {
+                await fixture.sessionMetricsGate;
                 const sample =
                   fixture.sessionMetricsSample ?? observationProfile.metrics;
                 if (sample === "denied")

@@ -23,6 +23,32 @@ const metrics = {
   reader: { usedBytes: "3", peakBytes: "5", limitBytes: "10" },
   captureQueue: { usedBytes: "7", peakBytes: "8", limitBytes: "16" },
 } satisfies HostMetrics;
+it("marks a late sample without overlapping queries and clears the stale hint after recovery", async () => {
+  vi.useFakeTimers();
+  let finish!: (value: HostMetrics) => void;
+  const read = vi
+    .fn()
+    .mockResolvedValueOnce(metrics)
+    .mockImplementationOnce(
+      () =>
+        new Promise<HostMetrics>((done) => {
+          finish = done;
+        }),
+    );
+  render(<MetricsPanel read={read} labels={labels} />);
+  expect(screen.getByRole("status")).toHaveTextContent(labels.loading);
+  await act(async () => {});
+  await act(async () => vi.advanceTimersByTimeAsync(1999));
+  expect(screen.queryByRole("status")).toBeNull();
+  await act(async () => vi.advanceTimersByTimeAsync(4001));
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(screen.getByRole("status")).toHaveTextContent(labels.metricWaiting);
+  expect(screen.getByTitle(metrics.rssBytes)).toBeVisible();
+  await act(async () => finish({ ...metrics, rssBytes: "444" }));
+  expect(screen.queryByRole("status")).toBeNull();
+  expect(screen.getByTitle("444")).toBeVisible();
+});
+
 it("updates Host metrics automatically, keeps exact values in details and cancels on close", async () => {
   vi.useFakeTimers();
   let pending: AbortSignal | undefined;
@@ -48,9 +74,7 @@ it("updates Host metrics automatically, keeps exact values in details and cancel
     await vi.advanceTimersByTimeAsync(1000);
   });
   await act(async () => vi.advanceTimersByTimeAsync(0));
-  expect(screen.getByRole("alert")).toHaveTextContent(
-    labels.operationText.failure("PERMISSION_DENIED"),
-  );
+  expect(screen.getByRole("status")).toHaveTextContent(labels.metricDenied);
   expect(screen.queryByTitle(metrics.rssBytes)).not.toBeInTheDocument();
   expect(screen.getByText(labels.metricUnavailable)).toBeInTheDocument();
   expect(
@@ -67,7 +91,7 @@ it("updates Host metrics automatically, keeps exact values in details and cancel
   vi.useRealTimers();
 });
 
-it("reports one safe notification and module log for repeated metrics failures, then a new recovery episode", async () => {
+it("keeps repeated failures inline with one safe log per episode and no global toast", async () => {
   vi.useFakeTimers();
   const notify = vi.spyOn(toast, "custom");
   const read = vi.fn().mockRejectedValue({
@@ -82,10 +106,8 @@ it("reports one safe notification and module log for repeated metrics failures, 
   );
   await act(async () => {});
   await act(async () => vi.advanceTimersByTimeAsync(0));
-  expect(notify).toHaveBeenCalledTimes(1);
-  expect(screen.getByRole("alert")).toHaveTextContent(
-    labels.operationText.failure("PERMISSION_DENIED"),
-  );
+  expect(notify).not.toHaveBeenCalled();
+  expect(screen.getByRole("status")).toHaveTextContent(labels.metricDenied);
   expect(
     screen.queryByText(/private-user-data|\[object Object\]/),
   ).not.toBeInTheDocument();
@@ -99,12 +121,12 @@ it("reports one safe notification and module log for repeated metrics failures, 
   ]);
   await act(async () => vi.advanceTimersByTimeAsync(3000));
   expect(read).toHaveBeenCalledTimes(4);
-  expect(notify).toHaveBeenCalledTimes(1);
+  expect(notify).not.toHaveBeenCalled();
   expect(getUserLog()[0]?.count).toBe(1);
   read.mockResolvedValueOnce(metrics);
   await act(async () => vi.advanceTimersByTimeAsync(1000));
   await act(async () => vi.advanceTimersByTimeAsync(1000));
-  expect(notify).toHaveBeenCalledTimes(2);
+  expect(notify).not.toHaveBeenCalled();
   expect(getUserLog()[0]?.count).toBe(2);
   view.unmount();
 });
@@ -281,9 +303,11 @@ it("clears stale session values on epoch mismatch and restores them on a valid s
   expect(screen.getByText("222 B/s")).toBeInTheDocument();
   await act(async () => vi.advanceTimersByTimeAsync(1000));
   await act(async () => vi.advanceTimersByTimeAsync(0));
-  expect(screen.getByRole("alert")).toHaveTextContent(
+  expect(screen.getByRole("status")).toHaveAttribute(
+    "title",
     labels.operationText.failure("EPOCH_MISMATCH"),
   );
+  expect(screen.getByRole("status")).toHaveTextContent(labels.metricRetry);
   expect(screen.queryByTitle(sessionMetrics.rxBytes)).not.toBeInTheDocument();
   expect(screen.queryByText("222 B/s")).not.toBeInTheDocument();
   expect(screen.getByText(labels.metricUnavailable)).toBeInTheDocument();
@@ -300,6 +324,7 @@ it("clears stale session values on epoch mismatch and restores them on a valid s
   ).toBeNull();
   await act(async () => vi.advanceTimersByTimeAsync(1000));
   expect(screen.getByText("444 B/s")).toBeInTheDocument();
+  expect(screen.queryByRole("status")).toBeNull();
   expect(screen.getByTitle(sessionMetrics.rxBytes)).toBeInTheDocument();
 });
 
