@@ -125,6 +125,8 @@ test("virtual loopback uses shared wide form and renders scoped real-result fiel
   await size.fill("10");
   const start = dialog.getByRole("button", { name: "Run self-test" });
   await expect(start).toBeDisabled();
+  await expect(size).toHaveAccessibleDescription(/Bytes per frame.*24.*256/);
+  await expect(dialog.getByText(/Bytes per frame.*24.*256/)).toBeInViewport();
   await size.fill("64");
   await expect(dialog.getByText("Planned transfer of 256 B.")).toBeVisible();
   await page.evaluate(() => {
@@ -678,6 +680,16 @@ test("short physical-port tool requires wiring and waits for cancelled terminal 
   await expect(start).toBeDisabled();
   expect(await starts(page)).toHaveLength(0);
   await confirmation.check();
+  const count = dialog.getByRole("spinbutton", { name: "帧数", exact: true });
+  const timeout = dialog.getByRole("spinbutton", { name: /每帧等待/ });
+  await timeout.fill("5000");
+  await expect(start).toBeDisabled();
+  await expect(timeout).toHaveAccessibleDescription(/15 秒/);
+  await expect(count).toHaveAccessibleDescription(/15 秒/);
+  expect(await starts(page)).toHaveLength(0);
+  await timeout.fill("500");
+  await expect(dialog.getByText("计划发送 256 B。")).toBeInViewport();
+  await expect(count).not.toHaveAttribute("aria-invalid", "true");
   await expect(start).toBeInViewport();
   await dialog.screenshot({ path: info.outputPath("loopback-narrow.png") });
   await start.click();

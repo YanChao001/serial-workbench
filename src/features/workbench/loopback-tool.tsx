@@ -1,4 +1,13 @@
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import {
   ContractValidationError,
   type Operation,
@@ -375,12 +384,19 @@ export function LoopbackTool({
   const stopRequested = useRef<"user_stop" | "access_lost" | undefined>(
     undefined,
   );
-  const [wired, setWired] = useState(false);
+  const validationId = useId();
+  const [confirmedWiring, setConfirmedWiring] = useState<string>();
+  const wiringTarget =
+    access?.source === "serial_loopback"
+      ? JSON.stringify([access.port, access.origin])
+      : undefined;
+  const wired = wiringTarget !== undefined && wiringTarget === confirmedWiring;
   const [submitted, setSubmitted] = useState<Operation>();
   const [starting, setStarting] = useState(false);
   const [stopping, setStopping] = useState<string>();
   const [notice, setNotice] = useState<
     | "not_submitted"
+    | "access_lost"
     | {
         error: unknown;
         cancelled?: boolean;
@@ -477,12 +493,13 @@ export function LoopbackTool({
     observe(id, controller.signal);
     return () => controller.abort();
   }, [id, submitted]);
-  useEffect(() => {
-    if (!access) {
-      stopRequested.current ??= "access_lost";
-      intervalRequest.current?.abort();
-    }
-  }, [access]);
+  // 接线确认只属于当前端口与线路配置。准备结果晚到时，不能凭旧确认提交。
+  useLayoutEffect(() => {
+    if (access && (confirmedWiring === undefined || wired)) return;
+    if (confirmedWiring !== undefined) setConfirmedWiring(undefined);
+    stopRequested.current ??= "access_lost";
+    intervalRequest.current?.abort();
+  }, [access, confirmedWiring, wired]);
 
   const settings = {
     frameBytes: Number(draft.frameBytes),
@@ -508,13 +525,27 @@ export function LoopbackTool({
   const interval = multiRound ? Number(intervalDraft) : 0;
   const badInterval =
     multiRound && (!/^[0-9]+$/.test(intervalDraft) || interval > maxInterval);
+  const rangeProblem = invalid
+    ? {
+        label: t(`loopback.field.${invalid}`),
+        min: limits[invalid].min,
+        max: limits[invalid].max,
+      }
+    : badRounds
+      ? { label: t("loopback.rounds"), min: 1, max: maxRounds }
+      : badInterval
+        ? { label: t("loopback.interval"), min: 0, max: maxInterval }
+        : undefined;
+  const validation = rangeProblem
+    ? `${rangeProblem.label} · ${t("workbench.integerRange", { min: rangeProblem.min, max: rangeProblem.max })}`
+    : durationInvalid
+      ? t("loopback.duration")
+      : undefined;
   const busy = running || active;
   const canStart =
     access &&
     !busy &&
-    !badRounds &&
-    !badInterval &&
-    !invalid &&
+    !rangeProblem &&
     !durationInvalid &&
     (!physical || wired);
   const report = result?.id === id ? result?.report : undefined;
@@ -598,8 +629,12 @@ export function LoopbackTool({
         );
         signal.throwIfAborted();
         if (stopRequested.current) {
-          if (!round && stopRequested.current === "user_stop")
-            setNotice("not_submitted");
+          if (!round)
+            setNotice(
+              stopRequested.current === "user_stop"
+                ? "not_submitted"
+                : "access_lost",
+            );
           break;
         }
         const admission = new AbortController();
@@ -741,7 +776,10 @@ export function LoopbackTool({
   }
 
   return (
-    <section className="workbench-tool-form workbench-tool-form-fixed text-sm">
+    <section
+      className="workbench-tool-form workbench-tool-form-fixed text-sm"
+      onKeyDownCapture={guardControlActivation}
+    >
       {access ? (
         <p className="wrap-anywhere font-medium">
           {access.port} · {t(`loopback.source.${access.source}`)}
@@ -751,24 +789,32 @@ export function LoopbackTool({
       )}
       <div className="workbench-tool-page grid flex-1 content-start gap-3">
         <div className="workbench-form-grid workbench-form-grid-pair">
-          {fields.map((field) => (
-            <label key={field} className="workbench-form-row">
-              <span>{t(`loopback.field.${field}`)}</span>
-              <Input
-                type="number"
-                step={1}
-                min={limits[field].min}
-                max={limits[field].max}
-                value={draft[field]}
-                disabled={busy || !access}
-                aria-invalid={invalid === field || undefined}
-                onChange={(event) => {
-                  const value = event.currentTarget.value;
-                  setDraft((current) => ({ ...current, [field]: value }));
-                }}
-              />
-            </label>
-          ))}
+          {fields.map((field) => {
+            const affected =
+              invalid === field ||
+              (!rangeProblem &&
+                durationInvalid &&
+                (field === "count" || field === "timeoutMs"));
+            return (
+              <label key={field} className="workbench-form-row">
+                <span>{t(`loopback.field.${field}`)}</span>
+                <Input
+                  type="number"
+                  step={1}
+                  min={limits[field].min}
+                  max={limits[field].max}
+                  value={draft[field]}
+                  disabled={busy || !access}
+                  aria-invalid={affected || undefined}
+                  aria-describedby={affected ? validationId : undefined}
+                  onChange={(event) => {
+                    const value = event.currentTarget.value;
+                    setDraft((current) => ({ ...current, [field]: value }));
+                  }}
+                />
+              </label>
+            );
+          })}
           {virtual && (
             <label className="workbench-form-row">
               <span>{t("loopback.rounds")}</span>
@@ -780,6 +826,9 @@ export function LoopbackTool({
                 value={roundDraft}
                 disabled={busy}
                 aria-invalid={badRounds || undefined}
+                aria-describedby={
+                  badRounds && !invalid ? validationId : undefined
+                }
                 onChange={(event) => setRoundDraft(event.currentTarget.value)}
               />
             </label>
@@ -795,6 +844,9 @@ export function LoopbackTool({
                 value={intervalDraft}
                 disabled={busy}
                 aria-invalid={badInterval || undefined}
+                aria-describedby={
+                  badInterval && !invalid ? validationId : undefined
+                }
                 onChange={(event) =>
                   setIntervalDraft(event.currentTarget.value)
                 }
@@ -816,40 +868,13 @@ export function LoopbackTool({
           <label className="flex items-start gap-2">
             <Checkbox
               checked={wired}
-              onCheckedChange={(value) => setWired(value === true)}
+              onCheckedChange={(value) =>
+                setConfirmedWiring(value === true ? wiringTarget : undefined)
+              }
               disabled={busy}
             />
             <span>{t("loopback.wired", { port: access.port })}</span>
           </label>
-        )}
-        {badRounds ? (
-          <p role="status">
-            {t("workbench.integerRange", { min: 1, max: maxRounds })}
-          </p>
-        ) : badInterval ? (
-          <p role="status">
-            {t("workbench.integerRange", { min: 0, max: maxInterval })}
-          </p>
-        ) : invalid ? (
-          <p role="status">
-            {t("workbench.integerRange", {
-              min: limits[invalid].min,
-              max: limits[invalid].max,
-            })}
-          </p>
-        ) : durationInvalid ? (
-          <p role="status">{t("loopback.duration")}</p>
-        ) : (
-          <p>
-            {t(
-              multiRound && stopOnBitError
-                ? "loopback.previewLimit"
-                : "loopback.preview",
-              {
-                bytes: settings.frameBytes * settings.count * rounds,
-              },
-            )}
-          </p>
         )}
         {multiRound && <p>{t("loopback.seriesHint")}</p>}
         {interval > 0 && !badInterval && (
@@ -997,7 +1022,7 @@ export function LoopbackTool({
           </div>
         )}
         {report && (
-          <div className="grid gap-2">
+          <div className="grid gap-2 border-t pt-2">
             <p className="wrap-anywhere select-text text-xs">
               {t("loopback.run", {
                 tag: report.runTag,
@@ -1144,12 +1169,15 @@ export function LoopbackTool({
         <p role="status" className="wrap-anywhere">
           {notice === "not_submitted"
             ? t("loopback.notSubmitted")
-            : notice.cancelled
-              ? t("loopback.cancelled")
-              : notice.nextRound &&
-                  nativeErrorCode(notice.error) === "AUTOMATION_SESSION_CHANGED"
-                ? t("loopback.nextRoundChanged")
-                : nativeErrorText(notice.error, t)}
+            : notice === "access_lost"
+              ? t("loopback.notSubmittedChanged")
+              : notice.cancelled
+                ? t("loopback.cancelled")
+                : notice.nextRound &&
+                    nativeErrorCode(notice.error) ===
+                      "AUTOMATION_SESSION_CHANGED"
+                  ? t("loopback.nextRoundChanged")
+                  : nativeErrorText(notice.error, t)}
         </p>
       )}
       {incompleteSeries && !running && (
@@ -1165,12 +1193,26 @@ export function LoopbackTool({
       {report && (!incompleteSeries || report.outcome !== "completed") && (
         <p role="status">{t(`loopback.outcome.${report.outcome}`)}</p>
       )}
-      <div
-        className="workbench-tool-footer"
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && event.repeat) event.preventDefault();
-        }}
-      >
+      {validation && (
+        <p
+          id={validationId}
+          role="status"
+          className="wrap-anywhere text-destructive"
+        >
+          {validation}
+        </p>
+      )}
+      <div className="workbench-tool-footer">
+        {!busy && !validation && access && (
+          <span className="me-auto text-xs tabular-nums wrap-anywhere">
+            {t(
+              multiRound && stopOnBitError
+                ? "loopback.previewLimit"
+                : "loopback.preview",
+              { bytes: settings.frameBytes * settings.count * rounds },
+            )}
+          </span>
+        )}
         <Button
           type="button"
           onClick={() => void start()}

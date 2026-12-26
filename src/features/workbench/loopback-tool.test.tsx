@@ -929,6 +929,71 @@ it.each([false, true])(
 const stopButton = () =>
   screen.getByRole("button", { name: en["loopback.stop"] });
 
+it.each(["access", "configuration", "port", "source"] as const)(
+  "requires fresh wiring confirmation after a change to %s",
+  async (change) => {
+    const { access, view } = setup();
+    const { rerender } = render(view([], "serial_loopback"));
+    const check = () =>
+      screen.getByRole("checkbox", { name: /wired together/ });
+    fireEvent.click(check());
+    rerender(view([], "serial_loopback"));
+    expect(check()).toBeChecked();
+    if (change === "access") rerender(view([], "unavailable"));
+    if (change === "source") rerender(view([]));
+    if (change === "port") access.port = "replacement";
+    if (change === "configuration")
+      access.origin = { ...access.origin, configurationRevision: "24" };
+    rerender(view([], "serial_loopback"));
+    expect(check()).not.toBeChecked();
+    expect(start()).toBeDisabled();
+    fireEvent.click(start());
+    expect(access.invoke).not.toHaveBeenCalled();
+    fireEvent.click(check());
+    expect(start()).toBeEnabled();
+  },
+);
+
+it("does not submit an old wiring confirmation when the port changes during preparation", async () => {
+  const { access, view } = setup();
+  const gate = pendingReply<void>();
+  const prepare = access.prepare;
+  vi.spyOn(access, "prepare").mockImplementationOnce(async () => {
+    await gate.promise;
+    return prepare();
+  });
+  const { rerender } = render(view([], "serial_loopback"));
+  fireEvent.click(screen.getByRole("checkbox", { name: /wired together/ }));
+  fireEvent.click(start());
+  expect(access.prepare).toHaveBeenCalledOnce();
+  access.port = "replacement";
+  rerender(view([], "serial_loopback"));
+  await act(async () => gate.resolve());
+  expect(access.invoke).not.toHaveBeenCalled();
+  expect(screen.getByText(en["loopback.notSubmittedChanged"])).toBeVisible();
+  expect(start()).toBeDisabled();
+  expect(
+    screen.getByRole("checkbox", { name: /replacement/ }),
+  ).not.toBeChecked();
+});
+
+it("keeps repeated and composing keys from starting or stopping a test", () => {
+  const { view } = setup();
+  const { rerender } = render(view([]));
+  expect(fireEvent.keyDown(start(), { key: "Enter", isComposing: true })).toBe(
+    false,
+  );
+  expect(fireEvent.keyDown(start(), { key: "Enter", keyCode: 229 })).toBe(
+    false,
+  );
+  expect(fireEvent.keyDown(start(), { key: "Enter" })).toBe(true);
+  rerender(view([queued]));
+  expect(fireEvent.keyDown(stopButton(), { key: "Enter", repeat: true })).toBe(
+    false,
+  );
+  expect(fireEvent.keyDown(stopButton(), { key: " " })).toBe(true);
+});
+
 it("stops a single wired test before submission, even when preparation finishes late", async () => {
   const { access, view } = setup();
   const gate = pendingReply<void>();

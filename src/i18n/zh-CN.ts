@@ -2951,6 +2951,8 @@ export const zhCN = {
   "baudTrial.apply": "填入草稿",
   "baudTrial.restoreFailed": "无法确认原配置已恢复，请核对连接参数后再发送。",
   "loopback.stopPending": "已请求停止，正在核对任务是否已接纳。",
+  "loopback.notSubmittedChanged":
+    "目标或访问状态已变化，自检未提交。请重新核对端口。",
   "loopback.notSubmitted": "已在提交自检前停止。",
   "loopback.starting": "正在准备环回自检。",
   "loopback.running": "运行中，已比较 {completed} / {total} 帧。",
