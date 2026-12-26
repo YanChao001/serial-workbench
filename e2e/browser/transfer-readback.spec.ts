@@ -1,6 +1,10 @@
 /// <reference lib="dom" />
 import { expect, test, type Page } from "@playwright/test";
-import { openProtocolTransfer, transferFile } from "./file-transfer.fixture";
+import {
+  checkProtocolInput,
+  openProtocolTransfer,
+  transferFile,
+} from "./file-transfer.fixture";
 
 const source = transferFile("readback-fixture-source", "SOURCE.BIN", "6");
 
@@ -44,6 +48,14 @@ async function showRetryForm(page: Page, language: "en" | "zh") {
   const name = page.getByRole("textbox", {
     name: chinese ? "对端完整文件名" : "Exact peer file name",
   });
+  await checkProtocolInput(name, start, 64);
+  const bounded = "x".repeat(60) + ".bin";
+  await name.fill(bounded);
+  await expect(name).toHaveAccessibleDescription(new RegExp(bounded));
+  await expect(start).toBeEnabled();
+  await page
+    .getByRole("dialog")
+    .screenshot({ path: test.info().outputPath("overwrite-name.png") });
   await name.fill("../SOURCE.BIN");
   await expect(name).toHaveAttribute("aria-invalid", "true");
   await expect(name).toHaveAccessibleDescription(/ASCII/);

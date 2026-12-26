@@ -5,7 +5,6 @@ import {
 } from "@serial-workbench/contracts";
 import { Button } from "@/components/ui/button";
 import { WorkbenchFileField } from "./workbench-file-field";
-import { Input } from "@/components/ui/input";
 import type { SelectedFileResource } from "@/lib/tauri";
 import { parseU64 } from "@/lib/u64";
 import { isYmodemFileName } from "../../../packages/plugin-sdk/examples/reference-file-protocol/ymodem.ts";
@@ -19,6 +18,7 @@ import {
   zmodemSend,
 } from "./file-protocol-actions";
 import {
+  FileProtocolInput,
   FileProtocolForm,
   FileProtocolDirection,
   type ProtocolDirection,
@@ -142,18 +142,21 @@ function NamedFileTransfer(
           {source && (
             <label>
               <span>{t("workbench.ymodem.name")}</span>
-              <Input
+              <FileProtocolInput
                 value={name}
-                maxLength={maximumName}
+
                 disabled={busy}
                 aria-invalid={invalidName}
                 aria-describedby={invalidName ? id + "-name-error" : undefined}
-                onChange={(event) => setName(event.target.value)}
+                onValueChange={setName}
               />
             </label>
           )}
           {invalidName && (
-            <p id={id + "-name-error"}>
+            <p
+              className="text-destructive wrap-anywhere"
+              id={id + "-name-error"}
+            >
               {t(`workbench.${protocol}.invalidName`, { max: maximumName })}
             </p>
           )}

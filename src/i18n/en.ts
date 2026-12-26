@@ -2583,6 +2583,8 @@ export const en = {
   "workbench.readback.allowRetry": "Retry once on mismatch",
   "workbench.readback.verifyRetry": "Verify and allow one retry",
   "workbench.readback.overwriteName": "Exact peer file name",
+  "workbench.readback.retryTarget":
+    "Check that the device is ready to receive and can overwrite {name}.",
   "workbench.readback.retryHint":
     "Use this when the device is waiting to receive and allows overwriting this file.",
   "workbench.readback.retryUnavailable":
@@ -2851,7 +2853,7 @@ export const en = {
   "workbench.zmodem.armExpired": "The peer did not start within 60 seconds.",
   "workbench.zmodem.unavailable": "Open a writable byte stream to use ZMODEM.",
   "workbench.zmodem.invalidName":
-    "Use an ASCII file name without spaces, paths, or reserved device names.",
+    "Use up to {max} ASCII characters. Avoid spaces, paths and reserved device names.",
   "workbench.zmodem.prefix": "Previous partial file (optional)",
   "workbench.zmodem.pickPrefix": "Choose partial file",
   "workbench.zmodem.removePrefix": "Remove partial file",
@@ -2882,7 +2884,7 @@ export const en = {
   "workbench.ymodem.unknownSize": "Size unavailable. Select the file again.",
   "workbench.ymodem.excess": "{bytes} ({excess} B over limit)",
   "workbench.ymodem.invalidName":
-    "Use a unique ASCII file name without spaces, paths, or reserved device names.",
+    "Use a unique name of up to 255 ASCII characters. Avoid spaces, paths and reserved device names.",
   "workbench.ymodem.invalidHeader":
     "The peer sent an invalid YMODEM file header.",
   "workbench.ymodem.tooLarge":
@@ -2905,7 +2907,7 @@ export const en = {
   "workbench.xmodem.block1024": "1024 bytes",
   "workbench.xmodem.expectedBytes": "Expected bytes (optional)",
   "workbench.xmodem.invalidLength":
-    "Enter a whole number within the file size limit.",
+    "Enter 0 to {max} bytes as a whole number without leading zeros.",
   "workbench.xmodem.fileTooLarge": "XMODEM supports files up to 64 MiB.",
   "workbench.xmodem.padding": "Leave blank to keep the final block's padding.",
   "workbench.xmodem.unavailable":

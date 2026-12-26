@@ -1,7 +1,11 @@
 /// <reference lib="dom" />
 import { expect, test } from "@playwright/test";
 import { transferFileLocators } from "../transfer-file-locators";
-import { openProtocolTransfer, transferFile } from "./file-transfer.fixture";
+import {
+  checkProtocolInput,
+  openProtocolTransfer,
+  transferFile,
+} from "./file-transfer.fixture";
 
 test("Kermit starts with a selected file and a checked single peer name", async ({
   page,
@@ -31,8 +35,8 @@ test("Kermit starts with a selected file and a checked single peer name", async 
   await expect(pick).toBeFocused();
   const peerName = panel.getByRole("textbox", { name: "Name on peer" });
   await expect(peerName).toHaveAttribute("aria-invalid", "true");
-  await expect(peerName).toHaveAttribute("maxlength", "64");
   await expect(start).toBeDisabled();
+  await checkProtocolInput(peerName, start, 64);
   await peerName.fill("PORT.BIN");
   await expect(start).toBeEnabled();
   await peerName.focus();

@@ -8,7 +8,6 @@ import {
 } from "@serial-workbench/contracts";
 import { matchesSessionOperation } from "@/lib/host-target";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -26,7 +25,7 @@ import {
   type FileProtocolProps,
 } from "./file-protocol-actions";
 import { formatByteSize } from "./metric-format";
-import { FileProtocolForm } from "./file-protocol-controls";
+import { FileProtocolInput, FileProtocolForm } from "./file-protocol-controls";
 
 function OperationSelect({
   label,
@@ -233,27 +232,31 @@ export function TransferReadback(
             <label htmlFor={nameId}>
               {t("workbench.readback.overwriteName")}
             </label>
-            <Input
+            <FileProtocolInput
               id={nameId}
               aria-describedby={retryHintId}
               aria-invalid={invalidName}
               className="max-w-sm"
               value={overwriteName}
-              maxLength={KERMIT_FILE_NAME_MAX_BYTES}
+
               disabled={task.busy}
-              onChange={(event) => setOverwriteName(event.currentTarget.value)}
+              onValueChange={setOverwriteName}
             />
             <p
               id={retryHintId}
               className={
-                invalidName ? "text-destructive" : "text-muted-foreground"
+                invalidName
+                  ? "text-destructive wrap-anywhere"
+                  : "text-muted-foreground wrap-anywhere"
               }
             >
               {invalidName
                 ? t("workbench.kermit.invalidName", {
                     max: KERMIT_FILE_NAME_MAX_BYTES,
                   })
-                : t("workbench.readback.retryHint")}
+                : validOverwriteName
+                  ? t("workbench.readback.retryTarget", { name: overwriteName })
+                  : t("workbench.readback.retryHint")}
             </p>
           </div>
         )}

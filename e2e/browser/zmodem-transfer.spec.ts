@@ -1,6 +1,10 @@
 /// <reference lib="dom" />
 import { expect, test } from "@playwright/test";
-import { openProtocolTransfer, transferFile } from "./file-transfer.fixture";
+import {
+  checkProtocolInput,
+  openProtocolTransfer,
+  transferFile,
+} from "./file-transfer.fixture";
 import { transferFileLocators } from "../transfer-file-locators";
 import { zhCN as t } from "../../src/i18n/zh-CN";
 
@@ -32,6 +36,7 @@ test("ZMODEM sends only after explicit selection and a valid peer file name", as
   const name = panel.getByRole("textbox", { name: "Name on peer" });
   await expect(name).toHaveAttribute("aria-invalid", "true");
   await expect(start).toBeDisabled();
+  await checkProtocolInput(name, start, 255);
   await name.fill("payload.bin");
   await expect(start).toBeEnabled();
   await dialog.screenshot({

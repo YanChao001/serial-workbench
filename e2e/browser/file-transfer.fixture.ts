@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-import { expect, type Page } from "@playwright/test";
+import { pasteLines } from "./automation-hex";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { validateNodePackageManifest } from "../../packages/contracts/src/generated/validators.mjs";
 import type { SelectedFileResource } from "../../src/lib/generated/bindings";
 import { seedWorkbenchFixture } from "./workbench.fixture";
@@ -16,6 +17,39 @@ const manifest: unknown = JSON.parse(
 if (!validateNodePackageManifest(manifest))
   throw new Error("Invalid file protocol manifest");
 const fileProtocolActions = manifest.contributes.actions;
+
+export async function checkProtocolInput(
+  field: Locator,
+  start: Locator,
+  limit: 64 | 255 | "length",
+) {
+  const page = field.page();
+  const prefix = limit === "length" ? "67108864" : "x".repeat(limit);
+  await field.fill(prefix);
+  await expect(start).toBeEnabled();
+  await field.press("End");
+  await page.keyboard.insertText("0");
+  await expect(field).toHaveValue(prefix + "0");
+  await expect(field).toHaveAttribute("aria-invalid", "true");
+  await expect(start).toBeDisabled();
+  await expect(field).toHaveAccessibleDescription(
+    limit === "length" ? /67108864/ : new RegExp(String(limit)),
+  );
+  await page
+    .getByRole("dialog")
+    .screenshot({ path: test.info().outputPath("boundary-error.png") });
+  await pasteLines(field, "1\r\n2");
+  await expect(field).toHaveValue("1 2");
+  await expect(start).toBeDisabled();
+  await field.press("Enter");
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.filter((call) =>
+        call.actionId.startsWith("swb.builtin.file-protocol."),
+      ),
+    ),
+  ).toEqual([]);
+}
 
 export function transferFile(
   id: string,
