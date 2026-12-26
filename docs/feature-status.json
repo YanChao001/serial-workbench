@@ -1913,7 +1913,8 @@
           "https://github.com/YanChao001/serial-workbench/pull/578",
           "https://github.com/YanChao001/serial-workbench/pull/579",
           "https://github.com/YanChao001/serial-workbench/pull/581",
-          "https://github.com/YanChao001/serial-workbench/pull/583"
+          "https://github.com/YanChao001/serial-workbench/pull/583",
+          "https://github.com/YanChao001/serial-workbench/pull/1564"
         ]
       },
       "hardware": {
@@ -1999,7 +2000,8 @@
         "status": "passed",
         "evidence": [
           "https://github.com/YanChao001/serial-workbench/pull/287",
-          "https://github.com/YanChao001/serial-workbench/pull/316"
+          "https://github.com/YanChao001/serial-workbench/pull/316",
+          "https://github.com/YanChao001/serial-workbench/pull/1564"
         ]
       },
       "hardware": {
