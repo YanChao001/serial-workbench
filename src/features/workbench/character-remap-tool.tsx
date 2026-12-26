@@ -1,5 +1,13 @@
-import { useId, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useLayoutEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import type { StreamItem, TextEncoding } from "@serial-workbench/contracts";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -110,12 +118,23 @@ export function CharacterRemapTool({
     ),
   );
   const addReplacement = useRef<HTMLButtonElement>(null);
+  const focusRow = useRef<number | "add" | null>(null);
   const [direction, setDirection] = useState<Direction>("rx");
   const [drafts, setDrafts] = useState(() => ({
     rx: draftFromRules(appliedReceive),
     tx: draftFromRules(appliedSend),
   }));
   const draft = drafts[direction];
+  useLayoutEffect(() => {
+    const row = focusRow.current;
+    if (row === null) return;
+    focusRow.current = null;
+    const control =
+      row === "add"
+        ? addReplacement.current
+        : document.getElementById(id + "-" + row + "-source");
+    control?.focus();
+  }, [draft.replacements, id]);
   const change = (patch: Partial<RemapDraft>) =>
     setDrafts((current) => ({
       ...current,
@@ -130,12 +149,13 @@ export function CharacterRemapTool({
   ) =>
     JSON.stringify(rulesOf(edited)) ===
     JSON.stringify(saved ?? rulesOf(emptyDraft));
-  const dirty =
-    !matches(drafts.rx, appliedReceive) || !matches(drafts.tx, appliedSend);
+  const rxDirty = !matches(drafts.rx, appliedReceive);
+  const txDirty = !matches(drafts.tx, appliedSend);
+  const changed = direction === "rx" ? rxDirty : txDirty;
   useUnsavedWork({
     id,
     label: t("characterRemap.title"),
-    dirty,
+    dirty: rxDirty || txDirty,
     discard: () =>
       setDrafts({
         rx: draftFromRules(appliedReceive),
@@ -202,8 +222,31 @@ export function CharacterRemapTool({
     label: t(`characterRemap.case.${value}`),
   }));
 
+  function applyStatus() {
+    if (!apply)
+      return t(
+        direction === "rx"
+          ? "characterRemap.receiveConnect"
+          : "characterRemap.sendConnect",
+      );
+    if (changed)
+      return t(
+        applied ? "characterRemap.previousActive" : "characterRemap.pending",
+      );
+    if (applied)
+      return t(
+        direction === "rx"
+          ? "characterRemap.receiveApplied"
+          : "characterRemap.sendApplied",
+      );
+    return null;
+  }
+
   return (
-    <div className="min-w-0 space-y-4">
+    <div
+      className="workbench-tool-form workbench-tool-form-fixed workbench-remap min-w-0"
+      onKeyDownCapture={guardControlActivation}
+    >
       <ToggleGroup
         type="single"
         value={direction}
@@ -218,227 +261,235 @@ export function CharacterRemapTool({
         <ToggleGroupItem value="tx">{t("characterRemap.send")}</ToggleGroupItem>
       </ToggleGroup>
 
-      <div className="workbench-form-grid workbench-form-grid-pair">
-        <Field label={t("characterRemap.newline")} id={id + "-newline"}>
-          <OptionsSelect
-            id={id + "-newline"}
-            value={draft.newline}
-            options={newlineOptions}
-            onValueChange={(newline) => change({ newline })}
-          />
-        </Field>
-        <Field label={t("characterRemap.backspace")} id={id + "-backspace"}>
-          <OptionsSelect
-            id={id + "-backspace"}
-            value={draft.backspace}
-            options={backspaceOptions}
-            onValueChange={(backspace) => change({ backspace })}
-          />
-        </Field>
-        <Field label={t("characterRemap.case")} id={id + "-case"}>
-          <OptionsSelect
-            id={id + "-case"}
-            value={draft.letterCase}
-            options={caseOptions}
-            onValueChange={(letterCase) => change({ letterCase })}
-          />
-        </Field>
-      </div>
-
-      <section
-        aria-labelledby={id + "-replacements"}
-        className="space-y-2 border-t pt-3"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 id={id + "-replacements"} className="text-sm font-medium">
-            {t("characterRemap.replacements")}
-          </h3>
-          <Button
-            ref={addReplacement}
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={
-              draft.replacements.length >= characterRemapLimits.replacements
-            }
-            onClick={() =>
-              change({
-                replacements: [
-                  ...draft.replacements,
-                  { id: ++nextRow.current, source: "", replacement: "" },
-                ],
-              })
-            }
-          >
-            {t("characterRemap.add")}
-          </Button>
+      <div className="workbench-tool-page flex-1 space-y-2" key={direction}>
+        <div className="workbench-form-grid">
+          <Field label={t("characterRemap.newline")} id={id + "-newline"}>
+            <OptionsSelect
+              id={id + "-newline"}
+              value={draft.newline}
+              options={newlineOptions}
+              onValueChange={(newline) => change({ newline })}
+            />
+          </Field>
+          <Field label={t("characterRemap.backspace")} id={id + "-backspace"}>
+            <OptionsSelect
+              id={id + "-backspace"}
+              value={draft.backspace}
+              options={backspaceOptions}
+              onValueChange={(backspace) => change({ backspace })}
+            />
+          </Field>
+          <Field label={t("characterRemap.case")} id={id + "-case"}>
+            <OptionsSelect
+              id={id + "-case"}
+              value={draft.letterCase}
+              options={caseOptions}
+              onValueChange={(letterCase) => change({ letterCase })}
+            />
+          </Field>
         </div>
-        {draft.replacements.map((value, index) => {
-          const row = id + "-" + value.id;
-          const issue = rowIssues.find((entry) => entry.row === index)?.code;
-          const sourceInvalid = issue === "source" || issue === "duplicate";
-          return (
-            <div key={value.id} className="space-y-1.5">
-              <div className="workbench-remap-row">
-                <Field label={t("characterRemap.source")} id={row + "-source"}>
-                  <Input
-                    id={row + "-source"}
-                    className="font-mono"
-                    spellCheck={false}
-                    value={value.source}
-                    maxLength={2}
-                    aria-invalid={sourceInvalid}
-                    aria-describedby={
-                      sourceInvalid ? row + "-issue" : undefined
-                    }
-                    onChange={(event) =>
-                      updateRow(value.id, "source", event.currentTarget.value)
-                    }
-                  />
-                </Field>
-                <Field
-                  label={t("characterRemap.replacement")}
-                  id={row + "-replacement"}
-                >
-                  <Input
-                    id={row + "-replacement"}
-                    className="font-mono"
-                    spellCheck={false}
-                    value={value.replacement}
-                    maxLength={characterRemapLimits.replacementLength}
-                    aria-invalid={issue === "replacement"}
-                    aria-describedby={
-                      issue === "replacement" ? row + "-issue" : undefined
-                    }
-                    onChange={(event) =>
-                      updateRow(
-                        value.id,
-                        "replacement",
-                        event.currentTarget.value,
-                      )
-                    }
-                  />
-                </Field>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="justify-self-start"
-                  onClick={() => {
-                    const neighbor =
-                      draft.replacements[index + 1] ??
-                      draft.replacements[index - 1];
-                    const nextFocus = neighbor
-                      ? document.getElementById(
-                          id + "-" + neighbor.id + "-source",
-                        )
-                      : addReplacement.current;
-                    nextFocus?.focus({ preventScroll: true });
-                    change({
-                      replacements: draft.replacements.filter(
-                        (item) => item.id !== value.id,
-                      ),
-                    });
-                  }}
-                >
-                  {t("characterRemap.remove")}
-                </Button>
-              </div>
-              {issue && (
-                <p
-                  className="text-sm text-destructive"
-                  id={row + "-issue"}
-                  role="status"
-                >
-                  {t(`characterRemap.error.${issue}`)}
-                </p>
-              )}
-            </div>
-          );
-        })}
-      </section>
 
-      <section
-        className="space-y-2 border-t pt-3"
-        aria-label={t("characterRemap.preview")}
-      >
-        <ToggleGroup
-          type="single"
-          value={draft.sample}
-          aria-label={t("characterRemap.sample")}
-          onValueChange={(value) => {
-            if (value === "current" || value === "example")
-              change({ sample: value });
+        <section
+          aria-labelledby={id + "-replacements"}
+          className="space-y-2 border-t pt-2"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 id={id + "-replacements"} className="text-sm font-medium">
+              {t("characterRemap.replacements")}
+            </h3>
+            <Button
+              ref={addReplacement}
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={
+                draft.replacements.length >= characterRemapLimits.replacements
+              }
+              onClick={() => {
+                const row = ++nextRow.current;
+                focusRow.current = row;
+                change({
+                  replacements: [
+                    ...draft.replacements,
+                    { id: row, source: "", replacement: "" },
+                  ],
+                });
+              }}
+            >
+              {t("characterRemap.add")}
+            </Button>
+          </div>
+          {draft.replacements.map((value, index) => {
+            const row = id + "-" + value.id;
+            const issue = rowIssues.find((entry) => entry.row === index)?.code;
+            const sourceInvalid = issue === "source" || issue === "duplicate";
+            return (
+              <div key={value.id} className="space-y-1.5">
+                <div className="workbench-remap-row">
+                  <Field
+                    label={t("characterRemap.source")}
+                    id={row + "-source"}
+                  >
+                    <Input
+                      id={row + "-source"}
+                      className="font-mono"
+                      spellCheck={false}
+                      value={value.source}
+                      aria-invalid={sourceInvalid}
+                      aria-describedby={
+                        sourceInvalid ? row + "-issue" : undefined
+                      }
+                      onChange={(event) =>
+                        updateRow(value.id, "source", event.currentTarget.value)
+                      }
+                    />
+                  </Field>
+                  <Field
+                    label={t("characterRemap.replacement")}
+                    id={row + "-replacement"}
+                  >
+                    <Input
+                      id={row + "-replacement"}
+                      className="font-mono"
+                      spellCheck={false}
+                      value={value.replacement}
+                      aria-invalid={issue === "replacement"}
+                      aria-describedby={
+                        issue === "replacement" ? row + "-issue" : undefined
+                      }
+                      onChange={(event) =>
+                        updateRow(
+                          value.id,
+                          "replacement",
+                          event.currentTarget.value,
+                        )
+                      }
+                    />
+                  </Field>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="justify-self-start"
+                    onClick={() => {
+                      const neighbor =
+                        draft.replacements[index + 1] ??
+                        draft.replacements[index - 1];
+                      focusRow.current = neighbor?.id ?? "add";
+                      change({
+                        replacements: draft.replacements.filter(
+                          (item) => item.id !== value.id,
+                        ),
+                      });
+                    }}
+                  >
+                    {t("characterRemap.remove")}
+                  </Button>
+                </div>
+                {issue && (
+                  <p
+                    className="text-sm text-destructive"
+                    id={row + "-issue"}
+                    role="status"
+                  >
+                    {t(`characterRemap.error.${issue}`, {
+                      limit: characterRemapLimits.replacementLength,
+                    })}
+                  </p>
+                )}
+              </div>
+            );
+          })}
+        </section>
+
+        <section
+          className="space-y-2 border-t pt-2"
+          aria-label={t("characterRemap.preview")}
+        >
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <ToggleGroup
+              type="single"
+              value={draft.sample}
+              aria-label={t("characterRemap.sample")}
+              onValueChange={(value) => {
+                if (value === "current" || value === "example")
+                  change({ sample: value });
+              }}
+            >
+              <ToggleGroupItem value="current">
+                {t("characterRemap.current")}
+              </ToggleGroupItem>
+              <ToggleGroupItem value="example">
+                {t("characterRemap.example")}
+              </ToggleGroupItem>
+            </ToggleGroup>
+            <p
+              className="text-xs text-muted-foreground"
+              role={failed ? "alert" : loading ? "status" : undefined}
+            >
+              {failed
+                ? t("workbench.encodingLoadFailed")
+                : loading
+                  ? t("workbench.encodingLoading")
+                  : shown === undefined || shown.length === 0
+                    ? t(
+                        direction === "tx"
+                          ? "characterRemap.emptySend"
+                          : "characterRemap.emptyReceive",
+                      )
+                    : t("characterRemap.escaped")}
+            </p>
+          </div>
+          <div className="workbench-form-grid workbench-form-grid-pair">
+            <Field label={t("characterRemap.before")} id={id + "-before"}>
+              <Textarea
+                id={id + "-before"}
+                className="min-h-20 resize-y font-mono"
+                readOnly
+                value={shown === undefined ? "" : asEscapedText(shown)}
+              />
+            </Field>
+            <Field label={t("characterRemap.after")} id={id + "-after"}>
+              <Textarea
+                id={id + "-after"}
+                className="min-h-20 resize-y font-mono"
+                readOnly
+                value={mapped.ok ? asEscapedText(mapped.text) : ""}
+              />
+            </Field>
+          </div>
+          {original && original.length > limit && (
+            <p className="text-xs text-muted-foreground">
+              {t("characterRemap.sampleLimit", { limit })}
+            </p>
+          )}
+          {previewIssue && (
+            <p className="text-sm text-destructive" role="status">
+              {t(`characterRemap.error.${previewIssue.code}`)}
+            </p>
+          )}
+        </section>
+      </div>
+      <div className="workbench-tool-footer">
+        <p
+          className="me-auto text-xs text-muted-foreground empty:hidden"
+          role="status"
+        >
+          {applyStatus()}
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-disabled={!changed}
+          className="aria-disabled:opacity-50"
+          onClick={() => {
+            if (changed)
+              change({ ...draftFromRules(applied), sample: draft.sample });
           }}
         >
-          <ToggleGroupItem value="current">
-            {t("characterRemap.current")}
-          </ToggleGroupItem>
-          <ToggleGroupItem value="example">
-            {t("characterRemap.example")}
-          </ToggleGroupItem>
-        </ToggleGroup>
-        <div className="workbench-form-grid workbench-form-grid-pair">
-          <Field label={t("characterRemap.before")} id={id + "-before"}>
-            <Textarea
-              id={id + "-before"}
-              className="min-h-20 resize-y font-mono"
-              readOnly
-              value={shown === undefined ? "" : asEscapedText(shown)}
-            />
-          </Field>
-          <Field label={t("characterRemap.after")} id={id + "-after"}>
-            <Textarea
-              id={id + "-after"}
-              className="min-h-20 resize-y font-mono"
-              readOnly
-              value={mapped.ok ? asEscapedText(mapped.text) : ""}
-            />
-          </Field>
-        </div>
-        <p
-          className="text-xs text-muted-foreground"
-          role={failed ? "alert" : loading ? "status" : undefined}
-        >
-          {failed
-            ? t("workbench.encodingLoadFailed")
-            : loading
-              ? t("workbench.encodingLoading")
-              : shown === undefined || shown.length === 0
-                ? t(
-                    direction === "tx"
-                      ? "characterRemap.emptySend"
-                      : "characterRemap.emptyReceive",
-                  )
-                : t("characterRemap.escaped")}
-        </p>
-        {original && original.length > limit && (
-          <p className="text-xs text-muted-foreground">
-            {t("characterRemap.sampleLimit", { limit })}
-          </p>
-        )}
-        {previewIssue && (
-          <p className="text-sm text-destructive" role="status">
-            {t(`characterRemap.error.${previewIssue.code}`)}
-          </p>
-        )}
-      </section>
-      <div className="workbench-remap-apply">
-        <p className="text-xs text-muted-foreground" role="status">
-          {apply
-            ? applied && matches(draft, applied)
-              ? t(
-                  direction === "rx"
-                    ? "characterRemap.receiveApplied"
-                    : "characterRemap.sendApplied",
-                )
-              : null
-            : t(
-                direction === "rx"
-                  ? "characterRemap.receiveConnect"
-                  : "characterRemap.sendConnect",
-              )}
-        </p>
+          {t("characterRemap.revert")}
+        </Button>
         <Button
           type="button"
           size="sm"
