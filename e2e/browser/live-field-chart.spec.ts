@@ -6,8 +6,80 @@ import { expect, test } from "@playwright/test";
 import { validateNodePackageManifest } from "../../packages/contracts/src/generated/validators.mjs";
 import type { RawEvent, Query } from "@serial-workbench/contracts";
 import { en } from "../../src/i18n/en";
+import { auditAccessibility } from "./accessibility";
+import { openVerifiedFrame } from "./verified-frame.fixture";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
+
+test("live field chart shows a gap and a paused cursor in a narrow Chinese dark view", async ({
+  page,
+}, info) => {
+  const { dialog, rx } = await openVerifiedFrame(page, [0, 24], {
+    fixedOnly: true,
+    language: "zh",
+    theme: "dark",
+  });
+  const field = "motor_supply_voltage_channel_0123456789_0123456789";
+  await dialog.getByRole("textbox", { name: "字段定义", exact: true }).fill(
+    JSON.stringify({
+      version: "1",
+      byteLength: 2,
+      fields: [
+        {
+          id: field,
+          kind: "integer",
+          byteOffset: 0,
+          width: 2,
+          order: "big",
+          unit: "V",
+        },
+      ],
+    }),
+  );
+  const summary = page.getByText("实时字段图表", { exact: true });
+  await summary.click();
+  const chart = dialog.locator("details").filter({ has: summary }).last();
+  await page.evaluate(() => {
+    window.workbenchFixture.automationCursorPosition = "3";
+  });
+  await chart.getByRole("button", { name: "开始采样" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+    )
+    .toBe(2);
+  expect(
+    await page.evaluate(
+      (items) =>
+        window.workbenchFixture.emitRaw(
+          items,
+          undefined,
+          window.workbenchFixture.rawSubscriptions[1]!,
+        ),
+      [rx(3, 0, [0, 24]), rx(4, 4, [0, 26])],
+    ),
+  ).toBe(1);
+  const plot = chart.getByRole("img", { name: field + " 实时曲线" });
+  await expect(plot).toHaveAccessibleDescription(/首个缺口在第 1 帧后/);
+  await expect(plot.locator("path[data-chart-samples]")).toHaveAttribute(
+    "d",
+    /^M[^M]+M[^M]+$/,
+  );
+  await chart.getByRole("button", { name: "暂停跟随" }).click();
+  await expect(chart.getByText("跟随已暂停 · 仍在采样")).toBeVisible();
+  await expect(chart.getByText("第 2 帧", { exact: true })).toBeVisible();
+  expect(
+    await chart.evaluate((node) => node.scrollWidth <= node.clientWidth),
+  ).toBe(true);
+  await plot.evaluate((node) => node.scrollIntoView({ block: "center" }));
+  await dialog.screenshot({ path: info.outputPath("live-zh-dark.png") });
+  await auditAccessibility(page, info, "live-zh-dark");
+  await chart.getByRole("button", { name: "停止采样" }).click();
+  await expect(plot).toHaveCount(0);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
 
 test("live field chart rolls two million-point channels under an independent Raw reader", async ({
   page,
@@ -351,9 +423,34 @@ test("live field chart rolls two million-point channels under an independent Raw
       };
     });
   });
-  await chart
-    .getByRole("button", { name: "Start sampling", exact: true })
-    .click();
+  const sampling = chart.getByRole("button", {
+    name: "Start sampling",
+    exact: true,
+  });
+  const stopSampling = chart.getByRole("button", {
+    name: "Stop sampling",
+    exact: true,
+  });
+  const pause = chart.getByRole("button", {
+    name: "Pause chart follow",
+    exact: true,
+  });
+  const resume = chart.getByRole("button", {
+    name: "Resume chart follow",
+    exact: true,
+  });
+  async function holdEnter(button: typeof sampling, next: typeof sampling) {
+    await button.focus();
+    await page.keyboard.down("Enter");
+    try {
+      await expect(next).toBeFocused();
+      await page.keyboard.down("Enter");
+    } finally {
+      await page.keyboard.up("Enter");
+    }
+    await expect(next).toBeFocused();
+  }
+  await holdEnter(sampling, stopSampling);
   const countText = chart.getByRole("status", { name: "", exact: true });
   await expect
     .poll(() => page.evaluate(() => Reflect.get(window, "liveChartStages")))
@@ -421,6 +518,14 @@ test("live field chart rolls two million-point channels under an independent Raw
     await jumpFrame.fill(invalid);
     await expect(jump).toBeDisabled();
   }
+  await holdEnter(pause, resume);
+  await expect(resume).toHaveAccessibleDescription(
+    en["workbench.fieldChart.pausedSampling"],
+  );
+  await holdEnter(resume, pause);
+  await expect(
+    chart.getByText(en["workbench.fieldChart.pausedSampling"]),
+  ).toHaveCount(0);
   await jumpFrame.fill("999000");
   await expect(cursor).toHaveAttribute("aria-valuenow", String(count - 1));
   await jumpFrame.press("Enter");
@@ -502,6 +607,11 @@ test("live field chart rolls two million-point channels under an independent Raw
     ),
   ).toBeVisible();
   await expect(missing).toBeVisible();
+  await expect(currentPlot).toHaveAccessibleDescription(
+    /First gap after frame 1,000,000/,
+  );
+  await expect(chart.locator("path[data-chart-gaps]")).toHaveCount(2);
+  await expect(chart.locator("path[data-chart-samples]")).toHaveCount(0);
   await expect(coverage).toHaveCount(2);
   await chart.screenshot({
     path: info.outputPath("live-million-field-chart.png"),
@@ -703,6 +813,8 @@ test("live field chart rolls two million-point channels under an independent Raw
         direction === "low"
           ? [[10], [9, 11, 12], [13, 14]]
           : [[11], [12, 9, 8], [7, 6]];
+      if (direction === "low")
+        readings.push(Array.from({ length: 16 }, () => [9, 9, 14, 14]).flat());
       const pages = readings.map((values, index) => {
         const start = offset;
         const prefix = (width - (start % width)) % width;
@@ -875,7 +987,11 @@ test("live field chart rolls two million-point channels under an independent Raw
   await expect(announcement).toHaveText("Alarm · voltage 12 V");
   await expect(announcement).toHaveAttribute("aria-live", "off");
   const voltage = chart.getByRole("img", { name: "Live trace for voltage" });
-  await expect(voltage).toHaveClass(/text-destructive/);
+  await expect(
+    chart.getByText("Latest event · Alarm · Frame 6,004"),
+  ).toBeVisible();
+  await expect(voltage).not.toHaveClass(/text-destructive/);
+  await expect(voltage.locator("circle")).toHaveCount(0);
   await expect(alarms.first()).toContainText("RX [24012, 24016) B");
   await expect(alarms.first().locator("time")).toHaveAttribute(
     "datetime",
@@ -1037,6 +1153,14 @@ test("live field chart rolls two million-point channels under an independent Raw
   await releaseAlarm(4);
   await expect(alarms).toHaveCount(1);
   await expect(alarms.first()).toContainText(/Alarm.*voltage.*\b9\b/);
+  await alarms.first().getByRole("button").click();
+  await expect(cursor).toHaveAttribute("aria-valuenow", "6003");
+  await expect(voltage).toHaveClass(/text-destructive/);
+  await expect(voltage.locator("circle")).toHaveCount(1);
+  await windowStart.fill("1");
+  await expect(cursor).toHaveAttribute("aria-valuemin", "0");
+  await cursor.press("Home");
+  await expect(voltage).not.toHaveClass(/text-destructive/);
   await releaseAlarm(5);
   await expect(alarms).toHaveCount(2);
   await expect(alarms.first()).toContainText(/Recovered.*voltage.*\b14\b/);
@@ -1048,7 +1172,10 @@ test("live field chart rolls two million-point channels under an independent Raw
     .getByRole("region", { name: "Alarm events" })
     .screenshot({ path: info.outputPath("alarm-low.png") });
   // 手动停止只保留上轮记录。修改下一轮草稿不得改写历史条件或恢复定位。
-  await chart.getByRole("button", { name: "Stop sampling" }).click();
+  await holdEnter(stopSampling, sampling);
+  await expect(sampling).toHaveAccessibleDescription(
+    en["workbench.alarm.expires"],
+  );
   expect(await audioCalls()).toEqual([
     ...tone,
     "close",
@@ -1109,10 +1236,36 @@ test("live field chart rolls two million-point channels under an independent Raw
   await expect(stopped).toHaveCount(0);
   await restartFromHistory("low");
   await expect(alarms).toHaveCount(0);
+  const plotTop = () =>
+    chart.evaluate((el) => {
+      const plot = el.querySelector("figure")!;
+      const toolbar = el.querySelector("[role=status]:not([aria-label])")!;
+      return (
+        plot.getBoundingClientRect().top - toolbar.getBoundingClientRect().top
+      );
+    });
+  const beforeEvents = await plotTop();
   await expect(exportAlarms).toHaveCount(0);
   await expect(chart.getByText(/Last save included/)).toHaveCount(0);
   await releaseAlarm(5);
   await expect(alarms).toHaveCount(2);
+  await releaseAlarm(6);
+  await expect(alarms).toHaveCount(32);
+  await expect(
+    chart.getByText("Latest event · Recovered · Frame 6,072"),
+  ).toBeVisible();
+  await expect(cursor).toHaveAttribute("aria-valuenow", "0");
+  await expect(chart.getByText("Frame 1", { exact: true })).toBeVisible();
+  await countText.evaluate((node) => node.scrollIntoView({ block: "start" }));
+  await dialog.screenshot({ path: info.outputPath("full-log.png") });
+  expect(Math.abs((await plotTop()) - beforeEvents)).toBeLessThanOrEqual(1);
+  await expect(
+    chart.getByRole("img", { name: "Live trace for voltage" }),
+  ).toBeInViewport({ ratio: 1 });
+  await auditAccessibility(page, info, "live-alarm");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
   await cursor.press("ArrowRight");
   await expect(cursor).toHaveAttribute("aria-valuenow", "1");
   await expect(cursor).toHaveAttribute(

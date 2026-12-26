@@ -94,6 +94,7 @@ export function useLiveFieldAlarm(
       raised && { ...raised, unit },
     );
   }
+  const expiryId = history?.stopped ? id + "-expires" : undefined;
   const dropped = history
     ? history.alarm.total - history.alarm.events.length
     : 0;
@@ -287,6 +288,7 @@ export function useLiveFieldAlarm(
       <label className="flex w-fit items-center gap-2">
         <Checkbox
           ref={enableControl}
+          aria-describedby={expiryId}
           checked={enabled}
           disabled={running}
           onCheckedChange={(checked) => {
@@ -401,7 +403,9 @@ export function useLiveFieldAlarm(
               })
             : t("workbench.alarm.exportAll")}
           {history.stopped && (
-            <span className="block">{t("workbench.alarm.expires")}</span>
+            <span id={expiryId} className="block">
+              {t("workbench.alarm.expires")}
+            </span>
           )}
           <span aria-live={live} className="block">
             {lastExport &&
@@ -462,7 +466,9 @@ export function useLiveFieldAlarm(
         <section
           aria-label={history ? t("workbench.alarm.events") : undefined}
           className={
-            history ? "mt-2 grid gap-1 text-sm tabular-nums" : "sr-only"
+            history
+              ? "mt-3 grid min-w-0 gap-1 border-t pt-2 text-sm tabular-nums wrap-anywhere"
+              : "sr-only"
           }
         >
           <div
@@ -514,6 +520,7 @@ export function useLiveFieldAlarm(
     log,
     observe,
     retainOnStop,
+    expiryId,
     clear,
     history,
     activeField: history?.alarm.active ? history.field : undefined,

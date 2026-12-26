@@ -7,6 +7,7 @@ import type {
 } from "@serial-workbench/contracts";
 import { validateNodePackageManifest } from "../../packages/contracts/src/generated/validators.mjs";
 import { en } from "../../src/i18n/en";
+import { zhCN } from "../../src/i18n/zh-CN";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 
@@ -18,6 +19,8 @@ export async function openVerifiedFrame(
     prepareWorkspace,
     workspace,
     fixedOnly,
+    language = "en",
+    theme,
     additionalActions = [],
     plugin,
   }: {
@@ -25,10 +28,13 @@ export async function openVerifiedFrame(
     prepareWorkspace?: () => Promise<void>;
     workspace?: WorkspaceDocument;
     fixedOnly?: boolean;
+    language?: "en" | "zh";
+    theme?: "dark" | "light";
     additionalActions?: ActionSpec[];
     plugin?: Parameters<typeof seedWorkbenchFixture>[1]["plugin"];
   } = {},
 ) {
+  const messages = language === "zh" ? zhCN : en;
   const hex = bytes
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join(" ")
@@ -91,7 +97,8 @@ export async function openVerifiedFrame(
   }
   await page.setViewportSize({ width: 420, height: 460 });
   await seedWorkbenchFixture(page, {
-    language: "en",
+    language,
+    theme,
     workspace,
     plugin,
     framing: {
@@ -114,7 +121,10 @@ export async function openVerifiedFrame(
   await page.goto("./#/");
   await prepareWorkspace?.();
   await page
-    .getByRole("button", { name: "Open Virtual serial", exact: true })
+    .getByRole("button", {
+      name: language === "zh" ? "打开 Virtual serial" : "Open Virtual serial",
+      exact: true,
+    })
     .click();
   await expect
     .poll(() =>
@@ -145,32 +155,34 @@ export async function openVerifiedFrame(
   };
   await emit([rx(3, 0, bytes)]);
   await page
-    .getByRole("region", { name: "Receive", exact: true })
+    .getByRole("region", { name: messages["workbench.terminal"], exact: true })
     .getByRole("radio", { name: "HEX", exact: true })
     .click();
   await expect(page.getByRole("log")).toContainText(hex);
-  await page.getByRole("button", { name: en["workbench.tools.more"] }).click();
   await page
-    .getByRole("menuitem", { name: en["workbench.tools.framing"] })
+    .getByRole("button", { name: messages["workbench.tools.more"] })
+    .click();
+  await page
+    .getByRole("menuitem", { name: messages["workbench.tools.framing"] })
     .click();
   const dialog = page.getByRole("dialog", {
-    name: en["workbench.tools.framing"],
+    name: messages["workbench.tools.framing"],
   });
-  await expect(dialog.getByLabel(en["workbench.framing.start"])).toHaveValue(
-    "3",
-  );
+  await expect(
+    dialog.getByLabel(messages["workbench.framing.start"]),
+  ).toHaveValue("3");
   await dialog
-    .getByLabel(en["workbench.framing.fixedLength"], { exact: true })
+    .getByLabel(messages["workbench.framing.fixedLength"], { exact: true })
     .fill(String(bytes.length));
   if (!fixedOnly)
     await dialog
-      .getByLabel(en["workbench.framing.header"], { exact: true })
+      .getByLabel(messages["workbench.framing.header"], { exact: true })
       .fill(hex.slice(0, 2));
   await dialog
-    .getByRole("button", { name: en["workbench.framing.scan"] })
+    .getByRole("button", { name: messages["workbench.framing.scan"] })
     .click();
   await expect(
-    dialog.getByRole("region", { name: en["workbench.framing.results"] }),
+    dialog.getByRole("region", { name: messages["workbench.framing.results"] }),
   ).toContainText(hex);
   return { dialog, emit, rx, fileRef, sample, action, anchorPage };
 }

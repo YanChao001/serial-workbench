@@ -4511,6 +4511,12 @@ export const zhCN = {
   "workbench.alarm.active": "报警",
   "workbench.alarm.recovered": "已恢复",
   "workbench.alarm.source": "事件",
+  "workbench.fieldChart.chooseChannels":
+    "请至少选择一个通道，最多 {limit} 个。",
+  "workbench.fieldChart.monitoring": "监测中 · 暂无报警",
+  "workbench.fieldChart.latestAlarm": "最新事件 · {state} · 第 {frame} 帧",
+  "workbench.fieldChart.firstGap": "首个缺口在第 {frame} 帧后",
+  "workbench.fieldChart.pausedSampling": "跟随已暂停 · 仍在采样",
   "workbench.fieldChart.liveTitle": "实时字段图表",
   "workbench.fieldChart.liveChannels": "图表通道",
   "workbench.fieldChart.liveStart": "开始采样",
