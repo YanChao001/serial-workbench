@@ -8,15 +8,28 @@ import {
   type TxGate,
   type TxOutcome,
 } from "@serial-workbench/contracts";
-import type { HistoryStreamItem } from "@/lib/receive-history";
+import type { HistoryStreamItem, ReceiveIdleMs } from "@/lib/receive-history";
 import type { WorkbenchLabels } from "./labels";
+
+export type StreamRowTime = { time: EventTime; idleMs?: ReceiveIdleMs };
+
+export function streamRowTime(
+  item?: HistoryStreamItem,
+): StreamRowTime | undefined {
+  if (item?.kind !== "source") return;
+  return {
+    time: item.displayTime ?? item.event.time,
+    idleMs: item.event.kind === "rx" ? item.receiveIdleMs : undefined,
+  };
+}
 
 export function streamTimeTitle(
   item: HistoryStreamItem,
   labels: WorkbenchLabels,
 ): string | undefined {
-  if (item.kind !== "source") return;
-  const time = item.displayTime ?? item.event.time;
+  const row = streamRowTime(item);
+  if (!row) return;
+  const { time, idleMs } = row;
   const {
     source,
     resolutionNs,
@@ -25,7 +38,6 @@ export function streamTimeTitle(
     offsetErrorNs,
     rttNs,
   } = time.precision;
-  const idleMs = item.event.kind === "rx" ? item.receiveIdleMs : undefined;
   const hasSync =
     syncMethod !== "none" ||
     offsetEstimateNs !== undefined ||
@@ -45,7 +57,7 @@ export function streamTimeTitle(
   const lines = [
     summary,
     `${details.clockId} · ${time.clockId}`,
-    `${details.sync} · ${syncMethod}`,
+    `${details.sync} · ${syncMethod === "none" ? details.unsynced : syncMethod}`,
   ];
   if (time.sourceWallTime)
     lines.push(`${details.sourceWall} · ${time.sourceWallTime}`);

@@ -109,6 +109,7 @@ import {
 import {
   presentStreamTimes,
   streamDuration,
+  streamRowTime,
   streamTimeTitle,
   terminalTypographyStyle,
   compactStreamTime,
@@ -1909,10 +1910,7 @@ export function StreamView({
     const displayRow = visibleRows[Number(clicked?.dataset.streamRowIndex)];
     const rowItem =
       displayRow && displayed[projected[displayRow.displayIndex]!.itemIndex];
-    const rowTime =
-      rowItem?.kind === "source"
-        ? (rowItem.displayTime ?? rowItem.event.time)
-        : undefined;
+    const rowTime = streamRowTime(rowItem);
     const selected = root.ownerDocument.getSelection();
     const range =
       selected?.rangeCount && !selected.isCollapsed

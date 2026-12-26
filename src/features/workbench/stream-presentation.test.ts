@@ -206,6 +206,10 @@ it.each([
     expect(title).toContain(label + " · 20 ns");
     expect(title).toContain("Clock ID · instrument");
     expect(title).toContain("Synchronization · external");
+    item.event.time.precision.syncMethod = "none";
+    expect(streamTimeTitle(item, labels)).toContain(
+      "Synchronization · Not synchronized",
+    );
     expect(title).toContain("Round trip · 103 ns");
     expect(title).not.toContain("Estimated offset");
   },
