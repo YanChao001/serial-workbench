@@ -4519,6 +4519,10 @@ export const en = {
     "Unconfirmed write. Start after it to analyze a continuous segment.",
   "workbench.trace.invalid":
     "Invalid or unsupported Modbus TCP frame. Start at a known frame boundary.",
+  "workbench.trace.startInput":
+    "Enter a whole event number from 0 to 18446744073709551615, or leave it blank.",
+  "workbench.trace.changed":
+    "Settings changed. Analyze again to update the snapshot below.",
   "workbench.trace.timeoutInput": "Enter a timeout from 1 to 60000 ms.",
   "workbench.timeline.title": "Modbus master timing",
   "workbench.timeline.unavailable": "Enable the bundled Modbus Master package.",
@@ -4716,6 +4720,12 @@ export const en = {
     "Enter the complete frame as HEX. Include the RTU CRC, the ASCII delimiters and LRC, or the TCP MBAP header.",
   "workbench.modbus.packetHelp":
     "Enter a unit ID and a PDU with zero-based addresses. A TCP packet also requires a transaction ID.",
+  "workbench.modbus.checksumError":
+    "Checksum mismatch. Check the full frame and checksum bytes ({path}).",
+  "workbench.modbus.lengthError":
+    "Check the frame length for the selected transport ({path}).",
+  "workbench.modbus.invalidJson":
+    "Check the JSON syntax before previewing the frame.",
   "workbench.modbus.invalid": "Check {path} in the frame or packet.",
   "workbench.modbus.verify": "Verify frame",
   "workbench.modbus.build": "Preview frame",

@@ -1,4 +1,8 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
+import {
+  guardActionEnter,
+  guardControlActivation,
+} from "@/commands/guard-action-enter";
 import { formatHex } from "@serial-workbench/host-client";
 import type { RawEvent } from "@serial-workbench/contracts";
 import { OptionsSelect } from "@/components/options-select";
@@ -132,30 +136,57 @@ export default function ModbusTraceTool({ source }: { source: TraceSource }) {
   const [routing, setRouting] = useState<TraceSettings["routing"]>("gateway");
   const [timeout, setTimeoutText] = useState("1000");
   const [start, setStart] = useState("");
-  const [result, setResult] = useState<
-    ReturnType<typeof readModbusTrace> | "timeoutInput"
-  >();
-  const scan = () => {
-    const from = parseU64(start.trim());
-    if (start.trim() && from === undefined) return setResult("range");
-    if (!/^[1-9]\d{0,4}$/.test(timeout) || Number(timeout) > 60000)
-      return setResult("timeoutInput");
+  const [result, setResult] = useState<ReturnType<typeof readModbusTrace>>();
+  const [issue, setIssue] = useState<"startInput" | "timeoutInput">();
+  const startField = useRef<HTMLInputElement>(null);
+  const timeoutField = useRef<HTMLInputElement>(null);
+  const report = typeof result === "object" ? result : undefined;
+  const from = parseU64(start.trim());
+  const invalidStart = !!start.trim() && from === undefined;
+  const invalidTimeout =
+    !/^[1-9]\d{0,4}$/.test(timeout) || Number(timeout) > 60000;
+  const changed =
+    report &&
+    (invalidStart ||
+      invalidTimeout ||
+      report.settings.from !== from ||
+      report.settings.routing !== routing ||
+      report.settings.timeoutMs !== Number(timeout));
+  function edit() {
+    setIssue(undefined);
+    if (typeof result === "string") setResult(undefined);
+  }
+  function scan(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (invalidStart || invalidTimeout) {
+      setIssue(invalidStart ? "startInput" : "timeoutInput");
+      (invalidStart ? startField : timeoutField).current?.focus();
+      return;
+    }
+    setIssue(undefined);
     setResult(
       readModbusTrace(source, { from, routing, timeoutMs: Number(timeout) }),
     );
-  };
+  }
   return (
-    <div className="mt-2 space-y-2">
+    <div className="@container mt-2 min-w-0 space-y-2">
       <p className="text-xs text-muted-foreground">
         {t("workbench.trace.help")}
       </p>
-      <div className="flex flex-wrap items-end gap-2 text-xs">
-        <div>
+      <form
+        className="grid grid-cols-2 items-end gap-2 text-sm @2xl:grid-cols-[1.4fr_1fr_1fr_auto] [&>label]:grid [&>label]:min-w-0 [&>label]:gap-1"
+        onSubmit={scan}
+        onKeyDownCapture={guardControlActivation}
+      >
+        <div className="col-span-full grid min-w-0 gap-1 @2xl:col-span-1">
           <label htmlFor={id}>{t("workbench.modbus.routing")}</label>
           <OptionsSelect<TraceSettings["routing"]>
             id={id}
             value={routing}
-            onValueChange={setRouting}
+            onValueChange={(next) => {
+              edit();
+              setRouting(next);
+            }}
             options={[
               { value: "gateway", label: t("workbench.modbus.gateway") },
               { value: "direct", label: t("workbench.modbus.direct") },
@@ -165,25 +196,58 @@ export default function ModbusTraceTool({ source }: { source: TraceSource }) {
         <label>
           {t("workbench.trace.start")}
           <Input
-            className="w-40"
+            ref={startField}
+            aria-invalid={issue === "startInput"}
+            aria-describedby={
+              issue === "startInput" ? id + "-error" : undefined
+            }
+            className="w-full min-w-0"
+            onKeyDown={guardActionEnter}
             inputMode="numeric"
             value={start}
-            onChange={(event) => setStart(event.target.value)}
+            onChange={(event) => {
+              edit();
+              setStart(event.target.value);
+            }}
           />
         </label>
         <label>
           {t("workbench.timeline.timeout")}
           <Input
-            className="w-28"
+            ref={timeoutField}
+            aria-invalid={issue === "timeoutInput"}
+            aria-describedby={
+              issue === "timeoutInput" ? id + "-error" : undefined
+            }
+            className="w-full min-w-0"
+            onKeyDown={guardActionEnter}
             inputMode="numeric"
             value={timeout}
-            onChange={(event) => setTimeoutText(event.target.value)}
+            onChange={(event) => {
+              edit();
+              setTimeoutText(event.target.value);
+            }}
           />
         </label>
-        <Button size="sm" type="button" onClick={scan}>
+        <Button
+          size="sm"
+          type="submit"
+          className="col-span-full justify-self-start @2xl:col-span-1"
+        >
           {t("workbench.trace.scan")}
         </Button>
-      </div>
+      </form>
+      {issue ? (
+        <p id={id + "-error"} role="alert" className="text-xs text-destructive">
+          {t(`workbench.trace.${issue}`)}
+        </p>
+      ) : (
+        changed && (
+          <p role="status" className="text-xs text-muted-foreground">
+            {t("workbench.trace.changed")}
+          </p>
+        )
+      )}
       {typeof result === "string" ? (
         <p role="alert" className="text-xs">
           {t(`workbench.trace.${result}`)}

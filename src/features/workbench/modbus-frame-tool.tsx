@@ -1,6 +1,10 @@
 import { useId, useMemo, useState, type FormEvent } from "react";
 import { guardControlActivation } from "@/commands/guard-action-enter";
-import { formatHex, parseHex } from "@serial-workbench/host-client";
+import {
+  formatHex,
+  HexInputError,
+  parseHex,
+} from "@serial-workbench/host-client";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -42,13 +46,11 @@ const initialDraft: Draft = {
   inputs: { decode: "", encode: "", compare: "", response: "" },
 };
 
-function sampleHex(input: string, path: string) {
-  try {
-    return parseHex(input);
-  } catch {
-    throw new ProtocolFieldError(path, "Expected hexadecimal sample");
-  }
-}
+const hexTextLimit = modbusFrameLimits.ascii * 3;
+const packetTextLimit = 24_576;
+type FrameIssue = { response: boolean } & (
+  { path: string } | { textLimit: number } | { hex: true }
+);
 
 function frameExample(
   transport: ModbusTransport,
@@ -87,7 +89,7 @@ export default function ModbusFrameTool() {
   const [draft, setDraft] = useState(initialDraft);
   const input = draft.inputs[draft.mode];
   const [result, setResult] = useState<Result>();
-  const [issue, setIssue] = useState<string>();
+  const [issue, setIssue] = useState<FrameIssue>();
   useUnsavedWork({
     id,
     label: t("workbench.modbus.title"),
@@ -117,30 +119,43 @@ export default function ModbusFrameTool() {
       ? JSON.stringify(result.data.packet, null, 2)
       : undefined;
 
+  const comparing = draft.mode === "compare";
+  const responseIssue = !!issue?.response;
+  const inputIssue = !!issue && !responseIssue;
+
+  function report(problem: FrameIssue, range?: { start: number; end: number }) {
+    setIssue(problem);
+    const field = problem.response ? reply.current : editor.current;
+    field?.focus();
+    if (range) field?.setSelectionRange(range.start, range.end);
+  }
+
+  function readHex(text: string, response = false) {
+    try {
+      return parseHex(text);
+    } catch (error) {
+      if (!(error instanceof HexInputError)) throw error;
+      report({ response, hex: true }, error);
+    }
+  }
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setResult(undefined);
     setIssue(undefined);
+    const textLimit = draft.mode === "encode" ? packetTextLimit : hexTextLimit;
+    if (input.length > textLimit)
+      return report(
+        { response: false, textLimit },
+        { start: textLimit, end: input.length },
+      );
+    if (comparing && draft.inputs.response.length > hexTextLimit)
+      return report(
+        { response: true, textLimit: hexTextLimit },
+        { start: hexTextLimit, end: draft.inputs.response.length },
+      );
     try {
-      if (draft.mode === "compare") {
-        const response = draft.inputs.response;
-        const data = compareModbusExchange(
-          draft.transport,
-          sampleHex(input, "request.frame.hex"),
-          response.trim()
-            ? sampleHex(response, "response.frame.hex")
-            : undefined,
-          draft.unitRouting,
-        );
-        setResult({ kind: "compared", data });
-      } else if (draft.mode === "decode") {
-        const data = decodeModbusFrame(
-          draft.transport,
-          draft.direction,
-          sampleHex(input, "frame.hex"),
-        );
-        setResult({ kind: "decoded", data });
-      } else {
+      if (draft.mode === "encode") {
         const packet: unknown = JSON.parse(input);
         const bytes = encodeModbusFrame(
           draft.transport,
@@ -155,26 +170,50 @@ export default function ModbusFrameTool() {
               ? JSON.stringify(new TextDecoder().decode(bytes))
               : undefined,
         });
+        return;
+      }
+      const bytes = readHex(input);
+      if (!bytes) return;
+      if (comparing) {
+        let response: Uint8Array | undefined;
+        if (draft.inputs.response.trim()) {
+          response = readHex(draft.inputs.response, true);
+          if (!response) return;
+        }
+        const data = compareModbusExchange(
+          draft.transport,
+          bytes,
+          response,
+          draft.unitRouting,
+        );
+        setResult({ kind: "compared", data });
+      } else {
+        const data = decodeModbusFrame(draft.transport, draft.direction, bytes);
+        setResult({ kind: "decoded", data });
       }
     } catch (error) {
-      const path =
-        error instanceof ProtocolFieldError
-          ? error.path
-          : error instanceof SyntaxError && draft.mode === "encode"
-            ? "packet.json"
-            : undefined;
-      if (!path) throw error;
-      setIssue(path);
-      (draft.mode === "compare" && path.startsWith("response.")
-        ? reply
-        : editor
-      ).current?.focus();
+      if (error instanceof SyntaxError && draft.mode === "encode")
+        return report({ response: false, path: "packet.json" });
+      if (!(error instanceof ProtocolFieldError)) throw error;
+      report({
+        response: comparing && error.path.startsWith("response."),
+        path: error.path,
+      });
     }
   }
 
-  const comparing = draft.mode === "compare";
-  const responseIssue = comparing && issue?.startsWith("response.");
-  const inputIssue = Boolean(issue) && !responseIssue;
+  function issueText(problem: FrameIssue) {
+    if ("textLimit" in problem)
+      return t("workbench.escape.textLimit", { textLimit: problem.textLimit });
+    if ("hex" in problem) return t("workbench.escape.hex");
+    const { path } = problem;
+    if (path === "packet.json") return t("workbench.modbus.invalidJson");
+    if (path.endsWith("frame.crc") || path.endsWith("frame.lrc"))
+      return t("workbench.modbus.checksumError", { path });
+    if (path.endsWith("frame.length"))
+      return t("workbench.modbus.lengthError", { path });
+    return t("workbench.modbus.invalid", { path });
+  }
   const inputLabel =
     draft.mode === "encode"
       ? "workbench.modbus.packet"
@@ -197,7 +236,7 @@ export default function ModbusFrameTool() {
       <summary className="cursor-pointer text-sm font-medium">
         {t("workbench.modbus.title")}
       </summary>
-      <form className="space-y-3" onSubmit={submit}>
+      <form className="@container space-y-3" onSubmit={submit}>
         <div className="flex flex-wrap gap-2 [&>label]:min-w-0 [&>label]:grow">
           <label className="grid gap-1.5 text-sm" htmlFor={id + "-mode"}>
             {t("workbench.modbus.mode")}
@@ -255,47 +294,55 @@ export default function ModbusFrameTool() {
             </label>
           ) : null}
         </div>
-        <label className="grid gap-1.5 text-sm" htmlFor={id + "-input"}>
-          {t(inputLabel)}
-          <Textarea
-            ref={editor}
-            id={id + "-input"}
-            className="min-h-20 font-mono text-xs"
-            value={input}
-            maxLength={
-              draft.mode === "encode" ? 24_576 : modbusFrameLimits.ascii * 3
-            }
-            spellCheck={false}
-            aria-invalid={inputIssue}
-            aria-describedby={id + (inputIssue ? "-error" : "-help")}
-            onChange={(event) =>
-              changeInput(draft.mode, event.currentTarget.value)
-            }
-          />
-        </label>
-        {comparing ? (
-          <label className="grid gap-1.5 text-sm" htmlFor={id + "-response"}>
-            {t("workbench.modbus.responseFrame")}
+        <div
+          className={
+            comparing ? "grid min-w-0 gap-3 @xl:grid-cols-2" : "grid min-w-0"
+          }
+        >
+          <label
+            className="grid min-w-0 gap-1.5 text-sm"
+            htmlFor={id + "-input"}
+          >
+            {t(inputLabel)}
             <Textarea
-              ref={reply}
-              id={id + "-response"}
+              ref={editor}
+              id={id + "-input"}
               className="min-h-20 font-mono text-xs"
-              value={draft.inputs.response}
-              maxLength={modbusFrameLimits.ascii * 3}
+              value={input}
               spellCheck={false}
-              aria-invalid={responseIssue}
-              aria-describedby={id + (responseIssue ? "-error" : "-help")}
+              aria-invalid={inputIssue}
+              aria-describedby={id + (inputIssue ? "-error" : "-help")}
               onChange={(event) =>
-                change({
-                  inputs: {
-                    ...draft.inputs,
-                    response: event.currentTarget.value,
-                  },
-                })
+                changeInput(draft.mode, event.currentTarget.value)
               }
             />
           </label>
-        ) : null}
+          {comparing ? (
+            <label
+              className="grid min-w-0 gap-1.5 text-sm"
+              htmlFor={id + "-response"}
+            >
+              {t("workbench.modbus.responseFrame")}
+              <Textarea
+                ref={reply}
+                id={id + "-response"}
+                className="min-h-20 font-mono text-xs"
+                value={draft.inputs.response}
+                spellCheck={false}
+                aria-invalid={responseIssue}
+                aria-describedby={id + (responseIssue ? "-error" : "-help")}
+                onChange={(event) =>
+                  change({
+                    inputs: {
+                      ...draft.inputs,
+                      response: event.currentTarget.value,
+                    },
+                  })
+                }
+              />
+            </label>
+          ) : null}
+        </div>
         <p id={id + "-help"} className="text-xs text-muted-foreground">
           {t(
             draft.mode === "encode"
@@ -311,7 +358,8 @@ export default function ModbusFrameTool() {
             className="text-sm text-destructive"
             role="alert"
           >
-            {t("workbench.modbus.invalid", { path: issue })}
+            {t(responseIssue ? "workbench.modbus.responseFrame" : inputLabel)} ·{" "}
+            {issueText(issue)}
           </p>
         ) : null}
         <div className="flex flex-wrap gap-2">

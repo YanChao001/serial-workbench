@@ -2234,7 +2234,8 @@ async function verifyLiveSlave(
 
 test("passive TCP trace pairs reversed replies without sending and clears on revocation", async ({
   page,
-}) => {
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 520 });
   const [intent, tx, rx] = workbenchStreamItems();
   if (
     intent?.kind !== "source" ||
@@ -2353,12 +2354,19 @@ test("passive TCP trace pairs reversed replies without sending and clears on rev
   await expect(rows.last()).toContainText("2.000 ms");
   await expect(result).toContainText("5.000 ms");
   const scan = dialog.getByRole("button", { name: en["workbench.trace.scan"] });
-  await dialog
+  const timeout = dialog
     .getByText(en["workbench.trace.title"], { exact: true })
     .locator("..")
-    .getByLabel(en["workbench.timeline.timeout"], { exact: true })
-    .fill("3");
+    .getByLabel(en["workbench.timeline.timeout"], { exact: true });
+  await timeout.fill("3");
   await expect(rows.first()).toContainText(en["workbench.trace.matched"]);
+  const changed = dialog.getByText(en["workbench.trace.changed"]);
+  await expect(changed).toBeVisible();
+  await expect(result).toContainText("1000 ms");
+  await dialog.screenshot({ path: info.outputPath("snapshot-change.png") });
+  await timeout.fill("1000");
+  await expect(changed).toHaveCount(0);
+  await timeout.fill("3");
   await scan.click();
   await expect(rows.first()).toContainText(en["workbench.trace.late"]);
   await expect(rows.last()).toContainText(en["workbench.trace.matched"]);
@@ -2367,6 +2375,28 @@ test("passive TCP trace pairs reversed replies without sending and clears on rev
   await scan.click();
   await expect(rows.first()).toContainText("ID 2");
   await expect(rows.last()).toContainText(en["workbench.trace.orphan"]);
+  await timeout.fill("60001");
+  await scan.click();
+  await expect(timeout).toBeFocused();
+  await expect(timeout).toHaveAccessibleDescription(/60000/);
+  await expect(timeout).toHaveAttribute("aria-invalid", "true");
+  await expect(rows.first()).toContainText("ID 2");
+  await dialog.screenshot({ path: info.outputPath("snapshot-timeout.png") });
+  await timeout.fill("5");
+  await expect(
+    dialog.getByText(en["workbench.trace.timeoutInput"]),
+  ).toHaveCount(0);
+  const from = dialog.getByLabel(en["workbench.trace.start"]);
+  await from.fill("18446744073709551616");
+  await from.press("Enter");
+  await expect(from).toHaveAccessibleDescription(/18446744073709551615/);
+  await from.fill("3");
+  await from.press("Enter");
+  await expect(changed).toHaveCount(0);
+  await expect(result).toContainText("5 ms");
+  await auditAccessibility(page, info, "modbus-trace");
+  await scan.click();
+  await expect(result).toBeVisible();
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
     [],
   );
@@ -3780,6 +3810,7 @@ test("Modbus frames verify RTU and construct ASCII and TCP without sending", asy
   await frame.fill("01 03 00 00 00 0A C5 CC");
   await verify.click();
   await expect(dialog.getByRole("alert")).toContainText("frame.crc");
+  await expect(frame).toHaveAccessibleDescription(/Checksum mismatch/);
   await expect(frame).toBeFocused();
   await frame.fill("01 03 00 00 00 0A C5 CD");
   await verify.click();
@@ -3817,6 +3848,16 @@ test("Modbus frames verify RTU and construct ASCII and TCP without sending", asy
       pdu: { functionCode: 3, address: 0, quantity: 10 },
     }),
   );
+  const original = await packet.inputValue();
+  const oversized = original.padEnd(24576) + "!";
+  await packet.selectText();
+  await page.keyboard.insertText(oversized);
+  await build.click();
+  await expect(packet).toBeFocused();
+  await expect(packet).toHaveAccessibleDescription(/24576/);
+  expect((await packet.inputValue()).length).toBe(oversized.length);
+  await expect(generated).toHaveCount(0);
+  await packet.fill(original);
   await build.click();
   await expect(generated).toHaveText("00 01 00 00 00 06 01 03 00 00 00 0A");
   const loadHex = dialog.getByRole("button", {
@@ -4130,7 +4171,8 @@ test("Modbus examples protect both comparison inputs and the response alone offl
 
 test("Modbus compares offline samples and keeps both drafts across operations", async ({
   page,
-}) => {
+}, info) => {
+  await page.setViewportSize({ width: 1100, height: 670 });
   await seedWorkbenchFixture(page, { language: "en" });
   await page.goto("./#/");
   await page.getByRole("button", { name: en["workbench.tools.more"] }).click();
@@ -4175,7 +4217,42 @@ test("Modbus compares offline samples and keeps both drafts across operations", 
   await selectMode(en["workbench.modbus.compare"]);
   await expect(request).toHaveValue(sampleRequest);
   await expect(response).toHaveValue(sampleResponse);
-
+  await response.scrollIntoViewIfNeeded();
+  const y = async (box: typeof response) =>
+    box.evaluate((node) => node.getBoundingClientRect().top);
+  expect(await y(request)).toBeCloseTo(await y(response), 0);
+  await dialog.screenshot({ path: info.outputPath("compare-wide.png") });
+  for (const field of [response, request]) {
+    const sample = await field.inputValue();
+    const over = sample.padEnd(1539) + "G";
+    await field.selectText();
+    await page.keyboard.insertText(over);
+    await compare.click();
+    expect((await field.inputValue()).length).toBe(over.length);
+    await expect(field).toBeFocused();
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+    await expect(field).toHaveAccessibleDescription(/1539/);
+    await expect(
+      dialog.getByText(en["workbench.modbus.result.matched"], { exact: true }),
+    ).toHaveCount(0);
+    await field.fill(sample);
+  }
+  await page.setViewportSize({ width: 420, height: 500 });
+  await response.fill("00 0X");
+  await compare.click();
+  await expect(response).toBeFocused();
+  expect(await y(request)).toBeLessThan(await y(response));
+  await expect(response).toHaveAccessibleDescription(
+    /Response HEX.*complete HEX/,
+  );
+  expect(
+    await response.evaluate((node) =>
+      node instanceof HTMLTextAreaElement
+        ? node.value.slice(node.selectionStart, node.selectionEnd)
+        : "",
+    ),
+  ).toBe("X");
+  await dialog.screenshot({ path: info.outputPath("compare-narrow.png") });
   await response.fill("00 01 00 00 00 03 FF 83 02");
   await compare.click();
   await expect(
