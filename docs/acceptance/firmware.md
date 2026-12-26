@@ -60,6 +60,12 @@ node e2e/firmware-symbols-desktop.mjs
 
 **软件验收通过。** [四目标专项](https://github.com/YanChao001/serial-workbench/actions/runs/49979458877)使用提交 `35ed7317`。Windows x64、Ubuntu x64、macOS Intel 与 Apple Silicon 各通过 14 项 SDK 与解码测试、1 项隔离 Host 测试及 5 项浏览器测试。每个目标的构建版 Worker 均通过两组同版定位与错版拒绝检查，四份 `receipt.json` 的 SHA-256 均为 `70bda752ae979c937e8c2c224068d0d546f781e0146273da303998cc3f9f6eba`。本次使用无头 Chromium 和模拟回溯，未覆盖签名安装、原生 WebView 或真机。
 
+## 烧录二次确认（XFER-07）
+
+[#1506](https://github.com/YanChao001/serial-workbench/pull/1506) 串口、USB DFU、OpenOCD 共用确认窗口。目标与影响放在标题下，工具、固件、文件大小和擦除范围分行。地址区间左闭右开，擦除字节按终点减起点显示。核对 BOSSA 模拟样例的 4 字节固件和 524288 字节擦除范围，避免把固件大小当作擦除量。串口额外显示会话和代次，USB 和调试探针保留路径、芯片及重号提示。
+
+运行 `pnpm test src/features/workbench/firmware-review.test.tsx` 和 `pnpm test:ui e2e/browser/firmware.spec.ts e2e/browser/usb-dfu.spec.ts e2e/browser/openocd.spec.ts`。默认聚焦取消，Esc 退回发起按钮。按键重复和组字不能直接提交，范围改变后旧确认失效，恢复原值也要重新打开。受控回归核对取消零启动及显式提交参数。原生桌面脚本的文件名和字节数核对随平台专项复跑。
+
 ## Windows esptool 单固件烧录（XFER-07）
 
 Windows 代码候选 `7c4adbecc11b202e4bb66263b31f3df06b11a912` 通过 4 项 esptool 定向测试、3 项独占端口交还回归、1 项本机 IPC 回归及 1,154 项生成契约测试。官方程序在 Host 管理的 Windows Job 内完成版本与帮助探测。模拟工具按实际进程输出和退出状态验证写入进度、校验、失败及取消。0.1.0 参考签名包的归档 SHA-256 为 `a0a6469470d211d06e399d89bb951a8732ea2fbc754921e8587e17b2f893f9a6`。本机收据和检查摘要见 `.cache/esptool/candidate-receipt.json`。工作台入口、真板及公开市场发行待验。 [交付 PR #144](https://github.com/YanChao001/serial-workbench/pull/144)
