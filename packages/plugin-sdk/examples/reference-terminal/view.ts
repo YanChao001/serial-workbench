@@ -10,13 +10,27 @@ const receive = document.querySelector<HTMLPreElement>("#receive");
 const stop = document.querySelector<HTMLButtonElement>("#stop");
 const hold = document.querySelector<HTMLButtonElement>("#hold");
 const clipped = document.querySelector<HTMLElement>("#clipped");
-if (!status || !receive || !stop || !hold || !clipped)
+const source = document.querySelector<HTMLElement>("#source");
+const device = document.querySelector<HTMLElement>("#device");
+const pending = document.querySelector<HTMLElement>("#pending");
+if (
+  !status ||
+  !receive ||
+  !stop ||
+  !hold ||
+  !clipped ||
+  !source ||
+  !device ||
+  !pending
+)
   throw new Error("Monitor layout is missing");
 
 const displayLimit = 256 * 1024;
 let displayed = 0;
 let frozen: DocumentFragment | null = null;
 let trimmed = false;
+let session = "";
+let backlog: "none" | "new" | "clipped" = "none";
 let lineStart = true;
 let zh = false;
 let state: "connecting" | "waiting" | "receiving" | "stopped" | "disconnected" =
@@ -31,6 +45,14 @@ const deviceText = (value: string) =>
       "\\x" + character.charCodeAt(0).toString(16).padStart(2, "0"),
   );
 
+function showPending() {
+  if (!pending) return;
+  const labels = zh
+    ? { none: "", new: "有新数据", clipped: "缓冲已截短" }
+    : { none: "", new: "New data", clipped: "Buffer clipped" };
+  pending.textContent = labels[backlog];
+}
+
 // 冻结时只更新独立的文本片段，保留可见节点、选区和滚动位置。
 function append(text: string) {
   if (!receive || !text) return;
@@ -40,6 +62,7 @@ function append(text: string) {
     receive.scrollHeight - receive.clientHeight - receive.scrollTop < 4;
   target.append(document.createTextNode(text));
   displayed += text.length;
+  const clipping = displayed > displayLimit;
   while (displayed > displayLimit && target.firstChild instanceof Text) {
     const first = target.firstChild;
     let count = displayed - displayLimit;
@@ -56,7 +79,12 @@ function append(text: string) {
     trimmed = true;
   }
   if (target.childNodes.length > 1024) target.normalize();
-  if (!frozen && trimmed && clipped?.hidden) clipped.hidden = false;
+  if (frozen) {
+    if (backlog === "none" || (backlog === "new" && clipping)) {
+      backlog = clipping ? "clipped" : "new";
+      showPending();
+    }
+  } else if (trimmed && clipped?.hidden) clipped.hidden = false;
   if (atEnd) receive.scrollTop = receive.scrollHeight;
 }
 
@@ -66,10 +94,14 @@ function toggleDisplay() {
     frozen = document.createDocumentFragment();
     frozen.append(receive.textContent);
   } else {
-    receive.replaceChildren(frozen);
+    if (backlog !== "none") {
+      receive.replaceChildren(frozen);
+      backlog = "none";
+      showPending();
+    }
     frozen = null;
-    clipped.hidden = !trimmed;
     receive.scrollTop = receive.scrollHeight;
+    clipped.hidden = !trimmed;
     if (stop?.disabled) {
       receive.focus();
       hold.disabled = true;
@@ -104,6 +136,10 @@ function addDisplayLine(parts: string[], text: string) {
 
 function renderStatus() {
   if (!status || !hold) return;
+  status.dataset.state =
+    frozen && state !== "stopped" && state !== "disconnected"
+      ? "paused"
+      : state;
   hold.textContent = frozen
     ? zh
       ? "显示最新"
@@ -121,22 +157,31 @@ function renderStatus() {
     ? {
         connecting: "正在连接…",
         waiting: "等待串口数据…",
-        receiving: "",
+        receiving: "正在读取",
         stopped: "读取已停止",
         disconnected: "监听已断开",
       }[state]
     : {
         connecting: "Connecting…",
         waiting: "Waiting for serial data…",
-        receiving: "",
+        receiving: "Reading",
         stopped: "Reading stopped",
         disconnected: "Monitor disconnected",
       }[state];
 }
 
+function showSession() {
+  if (source && session) {
+    source.textContent = (zh ? "会话 " : "Session ") + session;
+    source.title = source.textContent;
+  }
+}
+
 function renderLocale(locale: ViewLocale) {
   zh = locale === "zh-CN";
   document.documentElement.lang = locale;
+  showSession();
+  showPending();
   if (clipped) clipped.textContent = zh ? "仅显示最近数据" : "Latest data only";
   if (stop) stop.textContent = zh ? "停止读取" : "Stop reading";
   document.title = zh ? "串口监听" : "Serial Monitor";
@@ -145,7 +190,11 @@ function renderLocale(locale: ViewLocale) {
 }
 
 const view = connectReadOnlyView({
-  onSession() {
+  onSession(snapshot) {
+    session = snapshot.sessionId + " @ " + snapshot.sessionEpoch;
+    device.textContent = snapshot.deviceId;
+    device.title = snapshot.deviceId;
+    showSession();
     hold.disabled = false;
     stop.disabled = false;
     state = "waiting";
@@ -188,7 +237,8 @@ const view = connectReadOnlyView({
 function finish(reason: "stopped" | "disconnected") {
   if (!stop || !receive || state === "stopped" || state === "disconnected")
     return;
-  stopViewReading(view);
+  // 回调失败时 SDK 已释放独立读取器。
+  if (reason === "stopped") stopViewReading(view);
   state = reason;
   if (
     reason === "stopped" ||
@@ -199,6 +249,16 @@ function finish(reason: "stopped" | "disconnected") {
   if (hold) hold.disabled = !frozen;
   stop.disabled = true;
   renderStatus();
+}
+// 暂停和恢复共用同一按钮。长按不能将刚选中的文本替换成后台缓冲。
+for (const button of [hold, stop]) {
+  button.addEventListener("keydown", (event) => {
+    if (
+      (event.key === "Enter" || event.key === " ") &&
+      (event.repeat || event.isComposing || event.keyCode === 229)
+    )
+      event.preventDefault();
+  });
 }
 hold.addEventListener("click", toggleDisplay);
 stop.addEventListener("click", () => finish("stopped"));
