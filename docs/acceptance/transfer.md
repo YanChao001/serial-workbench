@@ -275,6 +275,10 @@ ARM64 运行时定向复验确认首方插件首次启动与重启后的登记�
 
 ## 文件传输进度（XFER-04）
 
+**任务列表与停止。** [#1543](https://github.com/YanChao001/serial-workbench/pull/1543) 用 `pnpm test:ui e2e/browser/transfer-progress.spec.ts -g "task cancellation requires"` 打开虚拟设备，发送文件后从工作区菜单进入任务。420 px 英文浅色和 1240 px 中文深色均核对提交时间、设备、会话和代次。按住回车再用 Tab 移到取消，取消请求为零。松开后单独按一次只取消所选传输，焦点留在任务行。主机报告已请求停止时只显示一处等待状态，收到终态后再显示已停止，保留传输计数和回执入口。
+
+[任务行](../../src/features/workbench/operation-panel.test.tsx)和[取消控件](../../src/features/workbench/operation-actions.test.tsx)另验重连不借用新设备名、跨主机同号任务隔离、拒绝后原位重试和权限变化。
+
 [分块回执](../../src/features/workbench/transfer-receipts.test.tsx)中的未知范围相对本块。界面分别加上 TX 起点和源偏移，显示两个半开区间，详情保留原值。用超过 `2^53` 的 TX 起点和不同的源偏移复验。操作终态为 `unknown` 时，即使最后保存的未知计数为零，也提示先核对设备收到的范围。写入暂记为未知时不提前提示重发。
 
 [发送状态测试](../../e2e/browser/transfer-progress.spec.ts)在已选源、权限有效的情况下切换到 `control_unknown`，检查发送暂停、文件名保留、没有提交。停止原任务、查回执和只读查验分别判断。
