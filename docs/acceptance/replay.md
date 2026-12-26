@@ -131,6 +131,8 @@ cargo test --locked -p serial-workbench-host --test capture_api_host physical_se
 
 ## 录制内搜索（LOG-10）
 
+**输入和定位。** [#1538](https://github.com/YanChao001/serial-workbench/pull/1538) 用 `pnpm test:ui e2e/browser/replay-layout.spec.ts -g "recording search"` 核对中文深色和英文浅色。组字回车、Shift+回车、超出 256 字节的文本和不完整的 HEX 不发查询。多行文本保留原输入并提示如何搜索换行，HEX 按行分隔字节。改写条件后不显示先前的字段错误。按住回车只发起一轮搜索，核对一次启动和一次自动翻页，结果跳转按钮关联方向、记录与字节范围，关闭后焦点回到入口。
+
 回放搜索读层运行 `cargo test --locked -p serial-workbench-host --lib capture::replay::search::tests -- --test-threads=1`。由真实录制写入器生成可校验的卷及索引，核对跨页、重叠命中、跨源隔离、方向、缺口、配置修订和报文分片。密集命中跨页时，同一记录按字节偏移续查。通过阻断页末权限检查确认本页结果未提交，复查时从原偏移继续。已打开的回放游标保持在原位置，重开后用新搜索游标验证同样的命中。
 
 归档打开后改写一帧，并为改写内容计算有效的帧内摘要。搜索拒绝发布新内容，返回 `SOURCE_CHANGED`，保留提交前的记录位置和字节偏移。

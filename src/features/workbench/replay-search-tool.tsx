@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import type {
   ReplaySearchCommand,
@@ -9,6 +9,8 @@ import type {
   TextEncoding,
 } from "@serial-workbench/contracts";
 import { parseHex } from "@serial-workbench/host-client";
+import { matchesShortcut } from "@/commands/shortcuts";
+import { pasteSeparatedLines } from "./single-line-paste";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -134,6 +136,8 @@ export function ReplaySearchTool({
   const launching = useRef<number | undefined>(undefined);
   const jump = useRef<AbortController | undefined>(undefined);
   const contentId = useId();
+  const input = useRef<HTMLInputElement>(null);
+  const [multiline, setMultiline] = useState(false);
   const open =
     openOwner?.run === run &&
     openOwner.id === target.sessionId &&
@@ -146,6 +150,14 @@ export function ReplaySearchTool({
     mode === "text" ? encoding : null,
   ]);
   const showingMatches = view.query === query;
+  const queryError =
+    view.failure === "workbench.replaySearchInvalid" ||
+    view.failure === "workbench.replaySearchLength";
+  const inputIssue = multiline
+    ? t("workbench.replaySearchMultiline")
+    : showingMatches && queryError && view.failure
+      ? t(view.failure)
+      : undefined;
   const page = showingMatches ? view.page : undefined;
   const progress = showingMatches ? view.progress : undefined;
   const locked =
@@ -232,12 +244,13 @@ export function ReplaySearchTool({
       if (attempt.work === work) attempt.work = undefined;
     });
   }
-  async function start(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function start() {
     const started = revision.current;
-    if (launching.current === started || locked) return;
+    if (launching.current === started || locked || !text.length) return;
+    input.current?.focus();
+    setMultiline(false);
     launching.current = started;
-    setView({ phase: "preparing" });
+    setView({ phase: "preparing", query });
     let failure: Failure = "workbench.replaySearchInvalid";
     try {
       if (mode === "text") await prepareTextEncoding(encoding);
@@ -339,6 +352,7 @@ export function ReplaySearchTool({
         onClick={() => {
           revision.current++;
           setView(initial);
+          setMultiline(false);
           setOpenOwner({
             run,
             id: target.sessionId,
@@ -362,8 +376,9 @@ export function ReplaySearchTool({
         }}
         onRequestClose={close}
       >
-        <form
-          onSubmit={(event) => void start(event)}
+        <div
+          role="search"
+          aria-label={title}
           className="workbench-tool-form workbench-replay-search"
         >
           <p className="workbench-replay-search-name">{recording}</p>
@@ -376,17 +391,47 @@ export function ReplaySearchTool({
                 {t("workbench.replaySearchContent")}
               </Label>
               <Input
+                ref={input}
                 id={contentId}
                 value={text}
-                disabled={locked}
-                onChange={(event) => setText(event.target.value)}
+                readOnly={locked}
+                aria-invalid={!!inputIssue}
+                aria-describedby={inputIssue ? contentId + "-issue" : undefined}
+                onKeyDown={(event) => {
+                  if (
+                    matchesShortcut(event.nativeEvent, {
+                      key: "Enter",
+                      allowInEditable: true,
+                    })
+                  ) {
+                    event.preventDefault();
+                    void start();
+                  }
+                }}
+                onPaste={(event) => {
+                  if (locked) return;
+                  if (mode === "hex") pasteSeparatedLines(event, setText);
+                  else if (
+                    /[\r\n]/.test(event.clipboardData.getData("text/plain"))
+                  ) {
+                    event.preventDefault();
+                    setMultiline(true);
+                  }
+                }}
+                onChange={(event) => {
+                  setMultiline(false);
+                  setText(event.target.value);
+                }}
               />
             </div>
             <Select
               value={mode}
               disabled={locked}
               onValueChange={(value) => {
-                if (value === "text" || value === "hex") setMode(value);
+                if (value === "text" || value === "hex") {
+                  setMultiline(false);
+                  setMode(value);
+                }
               }}
             >
               <SelectTrigger aria-label={t("workbench.replaySearchMode")}>
@@ -417,7 +462,10 @@ export function ReplaySearchTool({
                   setDirection(value);
               }}
             >
-              <SelectTrigger aria-label={t("workbench.replaySearchDirection")}>
+              <SelectTrigger
+                className="workbench-replay-search-direction"
+                aria-label={t("workbench.replaySearchDirection")}
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -431,8 +479,22 @@ export function ReplaySearchTool({
               </SelectContent>
             </Select>
           </div>
+          {inputIssue && (
+            <p
+              id={contentId + "-issue"}
+              role="alert"
+              className="workbench-error"
+            >
+              {inputIssue}
+            </p>
+          )}
           <div className="workbench-replay-search-actions">
-            <Button type="submit" size="sm" disabled={locked || !text.length}>
+            <Button
+              type="button"
+              size="sm"
+              disabled={locked || !text.length}
+              onClick={() => void start()}
+            >
               {t("workbench.replaySearchStart")}
             </Button>
             {view.phase === "ready" && showingMatches && (
@@ -468,18 +530,21 @@ export function ReplaySearchTool({
                 })}
             </p>
           )}
-          {view.failure && (
-            <p className="workbench-error" role="alert">
-              {t(view.failure)}
-            </p>
-          )}
+          {view.failure &&
+            !queryError &&
+            (view.failure !== "workbench.replaySearchJumpFailed" ||
+              showingMatches) && (
+              <p className="workbench-error" role="alert">
+                {t(view.failure)}
+              </p>
+            )}
           {!!page?.hits.length && (
             <ol
               className="workbench-replay-search-results"
               tabIndex={0}
               aria-label={t("workbench.replaySearchResults")}
             >
-              {page.hits.map((hit) => (
+              {page.hits.map((hit, index) => (
                 <li
                   key={[
                     hit.firstRecord,
@@ -488,7 +553,7 @@ export function ReplaySearchTool({
                     hit.byteStart,
                   ].join(":")}
                 >
-                  <div>
+                  <div id={contentId + "-match-" + index}>
                     <span>
                       {hit.direction === "rx"
                         ? "RX"
@@ -509,6 +574,7 @@ export function ReplaySearchTool({
                     type="button"
                     size="sm"
                     variant="outline"
+                    aria-describedby={contentId + "-match-" + index}
                     disabled={jumpDisabled || jumping}
                     onClick={() => void locate(hit)}
                   >
@@ -518,7 +584,7 @@ export function ReplaySearchTool({
               ))}
             </ol>
           )}
-        </form>
+        </div>
       </WorkbenchDialog>
     </>
   );

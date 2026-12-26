@@ -1827,6 +1827,8 @@ export const en = {
   "workbench.replaySearchProgress": "Scanned {scanned} / {total} records",
   "workbench.replaySearchInvalid":
     "Enter valid HEX or text representable in the selected encoding.",
+  "workbench.replaySearchMultiline":
+    "Multiple lines were not pasted. Paste one line or use HEX to search for line breaks.",
   "workbench.replaySearchLength": "Enter 1–256 bytes to search.",
   "workbench.replaySearchFailed": "Search failed. Start again to retry.",
   "workbench.replaySearchStopFailed":

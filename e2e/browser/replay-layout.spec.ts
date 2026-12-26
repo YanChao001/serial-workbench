@@ -2608,7 +2608,6 @@ for (const options of [
     title: "搜索录制",
     content: "搜索内容",
     direction: "方向",
-    start: "开始搜索",
     jump: "跳转到记录",
     located: "已定位录制序号 2",
   },
@@ -2621,7 +2620,6 @@ for (const options of [
     title: "Search recording",
     content: "Search content",
     direction: "Direction",
-    start: "Start search",
     jump: "Go to record",
     located: "Located record 2",
   },
@@ -2731,10 +2729,62 @@ for (const options of [
       const dialog = page.getByRole("dialog", { name: options.title });
       const input = dialog.getByRole("textbox", { name: options.content });
       await expect(input).toBeFocused();
+      const searchCalls = () =>
+        page.evaluate(
+          () =>
+            window.workbenchFixture.queryInputs.filter(
+              ({ actionId }) => actionId === "replay.search",
+            ).length,
+        );
       await input.fill("PING");
-      await dialog.getByRole("button", { name: options.start }).click();
+      await input.dispatchEvent("compositionstart", { data: "" });
+      await input.press("Enter");
+      await input.dispatchEvent("compositionend", { data: "" });
+      await input.press("Shift+Enter");
+      await input.fill("测".repeat(86));
+      await input.press("Enter");
+      expect(await searchCalls()).toBe(0);
+      await expect(input).toHaveAccessibleDescription(/256/);
+      await expect(input).toBeFocused();
+      await input.fill("PING");
+      await expect(dialog.getByRole("alert")).toHaveCount(0);
+      await pasteLines(input, "PI\r\nNG");
+      await expect(input).toHaveValue("PING");
+      await expect(input).toHaveAccessibleDescription(/HEX/);
+      const words = options.language === "zh" ? zhCN : en;
+      const mode = dialog.getByRole("combobox", {
+        name: words["workbench.replaySearchMode"],
+      });
+      await mode.click();
+      await page.getByRole("option", { name: "HEX", exact: true }).click();
+      await pasteLines(input, "50 4\n9 4E 47");
+      await expect(input).toHaveValue("50 4 9 4E 47");
+      await input.press("Enter");
+      await expect(input).toHaveAccessibleDescription(/HEX/);
+      expect(await searchCalls()).toBe(0);
+      await mode.click();
+      await page
+        .getByRole("option", {
+          name: words["workbench.replaySearchText"],
+          exact: true,
+        })
+        .click();
+      await input.fill("PING");
+      await input.focus();
+      await page.keyboard.down("Enter");
+      try {
+        await expect(
+          dialog.getByRole("button", { name: options.jump }),
+        ).toBeVisible();
+        await expect(input).toBeFocused();
+        await page.keyboard.down("Enter");
+      } finally {
+        await page.keyboard.up("Enter");
+      }
+      expect(await searchCalls()).toBe(2);
       const go = dialog.getByRole("button", { name: options.jump });
       await expect(go).toBeVisible();
+      await expect(go).toHaveAccessibleDescription(/RX.*2–3/);
       const geometry = await dialog.evaluate((element) => {
         const children = [
           ...element.querySelectorAll(
