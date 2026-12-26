@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -32,6 +33,7 @@ import { useUnsavedWork } from "@/providers/unsaved-work";
 import { CommandSequenceError } from "../../../packages/plugin-sdk/examples/reference-automation/command-sequence-model";
 import type { Dispatch, SetStateAction } from "react";
 import type { CommandSequenceDraft } from "./command-sequence-tool";
+import { TestSuiteResults } from "./test-suite-report";
 import type { TestSuiteSessions } from "./test-suite-sessions";
 import {
   readSequenceResult,
@@ -43,8 +45,6 @@ import {
   replaceTestSuiteCsv,
   runTestSuite,
   suiteCounts,
-  suiteHtml,
-  suiteJUnit,
   testSuiteCsvCases,
   testSuiteMaxBytes,
   type TestSuiteReport,
@@ -214,7 +214,20 @@ export function TestSuiteTool({
   const history = access
     ? (series.find((item) => item.key === key)?.reports ?? [])
     : [];
-  const report = busy ? progress : history.at(-1);
+  const report = simulate ? undefined : busy ? progress : history.at(-1);
+  const results = useRef<HTMLDivElement>(null);
+  const wasRunning = useRef(false);
+  useLayoutEffect(() => {
+    // 只跟随当前执行的终态。切换历史、编辑草稿或退出模拟时保持原阅读位置。
+    if (
+      wasRunning.current &&
+      !busy &&
+      document.activeElement === executionStatus.current
+    ) {
+      results.current?.scrollIntoView({ block: "start" });
+    }
+    wasRunning.current = busy;
+  }, [busy]);
   const needsNewSession = unresolvedSessions.has(sessionKey);
   const setDefinition = (value: string) =>
     onDraftChange((previous) => replaceDefinition(previous, value));
@@ -498,9 +511,9 @@ export function TestSuiteTool({
           total: parsed.suite?.cases.length ?? 0,
         },
       )
-    : access && needsNewSession
+    : access && needsNewSession && !simulate
       ? t("testSuite.needsNewSession")
-      : report && !simulate && !changed
+      : report && !changed
         ? t("testSuite.sample", {
             passed: suiteCounts(report).passed,
             total: report.cases.length,
@@ -661,106 +674,15 @@ export function TestSuiteTool({
           </p>
         )}
         {report && (
-          <div className="grid gap-3">
-            <table className="w-full table-fixed text-sm">
-              <caption className="text-start">{t("testSuite.results")}</caption>
-              <thead>
-                <tr>
-                  <th scope="col" className="text-start">
-                    {t("testSuite.case")}
-                  </th>
-                  <th scope="col" className="text-start">
-                    {t("testSuite.status")}
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {report.cases.map((item) => (
-                  <tr key={JSON.stringify([item.name, item.source])}>
-                    <td className="break-all py-1">
-                      {item.name}
-                      {item.source && (
-                        <span className="block text-xs">
-                          {t(
-                            item.source.kind === "csv"
-                              ? "testSuite.csvLine"
-                              : "testSuite.tableRow",
-                            { row: item.source.row },
-                          )}
-                        </span>
-                      )}
-                    </td>
-                    <td className="wrap-anywhere py-1">
-                      {t(`testSuite.status.${item.status}`)}
-                      {item.reason && (
-                        <>
-                          {" "}
-                          {item.reason === "scope_changed" ? (
-                            <span className="block text-xs text-muted-foreground">
-                              {t("testSuite.caseInterrupted")}
-                            </span>
-                          ) : item.reason === "FILE_PROTOCOL_CONFLICT" ? (
-                            t("nativeError.fileProtocolConflict")
-                          ) : (
-                            <code className="text-xs">{item.reason}</code>
-                          )}
-                        </>
-                      )}
-                      {item.operationId && (
-                        <code className="block text-xs">
-                          {item.operationId}
-                        </code>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {!busy && (
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  variant="outline"
-                  disabled={fileBusy}
-                  onClick={() =>
-                    void save("test-suite-report.xml", suiteJUnit(report))
-                  }
-                >
-                  {t("testSuite.junit")}
-                </Button>
-                <Button
-                  variant="outline"
-                  disabled={fileBusy}
-                  onClick={() =>
-                    void save(
-                      "test-suite-report.html",
-                      suiteHtml(report, history),
-                    )
-                  }
-                >
-                  {t("testSuite.html")}
-                </Button>
-              </div>
-            )}
+          <div ref={results} className="min-w-0">
+            <TestSuiteResults
+              report={report}
+              history={history}
+              busy={busy}
+              fileBusy={fileBusy}
+              onSave={save}
+            />
           </div>
-        )}
-        {history.length > 1 && (
-          <ol
-            aria-label={t("testSuite.history")}
-            className="grid gap-1 text-sm"
-          >
-            {history.map((sample, index) => {
-              const counts = suiteCounts(sample);
-              return (
-                <li key={sample.startedAt + index}>
-                  <time dateTime={sample.startedAt}>{sample.startedAt}</time>{" "}
-                  {t("testSuite.sample", {
-                    passed: counts.passed,
-                    total: sample.cases.length,
-                  })}
-                </li>
-              );
-            })}
-          </ol>
         )}
       </div>
       <div className="workbench-tool-footer">
