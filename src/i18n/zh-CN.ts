@@ -4110,6 +4110,9 @@ export const zhCN = {
   "workbench.trace.unconfirmed": "写入未完全确认，请从该事件之后的连续段开始。",
   "workbench.trace.invalid":
     "Modbus TCP 帧无效或不受支持，请从已知的帧边界开始。",
+  "workbench.trace.startInput":
+    "事件号应为 0 至 18446744073709551615 的整数，也可留空。",
+  "workbench.trace.changed": "条件已更改。下方仍是上次快照，请重新分析。",
   "workbench.trace.timeoutInput": "超时请输入 1 至 60000 毫秒的整数。",
   "workbench.timeline.title": "Modbus 主站时序",
   "workbench.timeline.unavailable": "请启用随包的 Modbus 主站。",
@@ -4287,6 +4290,10 @@ export const zhCN = {
     "用 HEX 输入完整帧，包含对应封装的 CRC、LRC 与 ASCII 分隔符，或 MBAP 头。",
   "workbench.modbus.packetHelp":
     "填写单元标识和 PDU，地址从 0 开始。TCP 报文还需填写事务 ID。",
+  "workbench.modbus.checksumError":
+    "校验不符，请核对完整报文和校验字节（{path}）。",
+  "workbench.modbus.lengthError": "请按所选传输方式核对帧长度（{path}）。",
+  "workbench.modbus.invalidJson": "请检查 JSON 格式后再预览报文。",
   "workbench.modbus.invalid": "请检查报文中的 {path}。",
   "workbench.modbus.verify": "验证报文",
   "workbench.modbus.build": "预览报文",
