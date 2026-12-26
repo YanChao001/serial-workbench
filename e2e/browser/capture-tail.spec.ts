@@ -841,6 +841,46 @@ test("saved recording refs restore readonly Raw tails, retain drafts, and persis
     await expect(clockValue("Offset uncertainty")).toHaveText("Unknown");
     await clock.press("Enter");
     await expect(clock).toBeFocused();
+    const picker = information.getByRole("combobox", {
+      name: "Record",
+      exact: true,
+    });
+    await expect(picker).toContainText("#41 · Received bytes");
+    await picker.click();
+    const options = page.getByRole("listbox");
+    await expect(options.getByRole("option")).toHaveText([
+      "#41 · Received bytes",
+      "#42 · Reader gap",
+      "#43 · Transmit receipt",
+      "#44 · Body not loaded",
+    ]);
+    await options.screenshot({
+      path: info.outputPath(`record-selector-${viewport.width}.png`),
+    });
+    await options
+      .getByRole("option", { name: "#42 · Reader gap" })
+      .press("Enter");
+    await expect(picker).toBeFocused();
+    const evidence = sources.locator("..");
+    await expect(evidence).toContainText("Reader queue overflow");
+    await expect(evidence).toContainText("[2, 3)");
+    await expect(clock).toHaveCount(0);
+    await picker.click();
+    await options
+      .getByRole("option", { name: "#43 · Transmit receipt" })
+      .click();
+    await expect(evidence).toContainText("Bytes with unknown outcome: [0, 1)");
+    await expect(evidence).not.toContainText("Reader queue overflow");
+    await expect(evidence).not.toContainText("unknown-write");
+    await picker.click();
+    await options
+      .getByRole("option", { name: "#44 · Body not loaded" })
+      .click();
+    await expect(evidence).not.toContainText("Bytes with unknown outcome");
+    await expect(evidence).not.toContainText("original-host");
+    await expect(
+      evidence.getByRole("button", { name: "Load record" }),
+    ).toHaveCount(0);
     const largeRecord = information.getByText(/Large record summary #44/);
     await largeRecord.scrollIntoViewIfNeeded();
     await expect(largeRecord).toBeInViewport({ ratio: 1 });

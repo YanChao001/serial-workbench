@@ -1087,7 +1087,8 @@ export const en = {
   "workbench.captureProvenance.host": "Source host",
   "workbench.captureProvenance.session": "Source session",
   "workbench.captureProvenance.unknown": "Unknown",
-  "workbench.captureProvenance.kind": "Record type",
+  "workbench.captureProvenance.gapReason": "Gap reason",
+  "workbench.captureProvenance.readerGap": "Reader gap",
   "workbench.captureProvenance.direction": "Direction",
   "workbench.captureProvenance.sequence": "Source sequence",
   "workbench.captureProvenance.configuration": "Configuration revision",
@@ -1117,7 +1118,7 @@ export const en = {
   "workbench.captureProvenance.deviceClock": "Device clock",
   "workbench.captureProvenance.lineCapture": "Line capture",
   "workbench.captureProvenance.sampleClock": "Sample clock",
-  "workbench.captureProvenance.unread": "Record body not loaded.",
+  "workbench.captureProvenance.unread": "Body not loaded",
   "workbench.captureFirstRecord": "First displayed record",
   "workbench.captureDiagnosis": "Log diagnosis",
   "workbench.diagnosisImportHint":

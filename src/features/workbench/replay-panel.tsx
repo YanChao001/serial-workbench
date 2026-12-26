@@ -81,7 +81,6 @@ import { useToolActionObservation } from "./use-tool-action-availability";
 import type { ChartSourceSelection } from "./stream-chart-selection";
 import { WorkbenchNotice, operationFailureEventKey } from "./workbench-notice";
 import { workbenchStatus } from "./stream-presentation";
-import { TxReceiptFacts } from "./tx-receipt-facts";
 import type { WorkbenchLabels } from "./labels";
 import type { StreamPresentationLabels } from "./stream-presentation";
 import type { ReplayChartAccess } from "./replay-range-chart-reader";
@@ -1064,7 +1063,7 @@ export function ReplayPanel({
                 <CaptureProvenance
                   records={page.records}
                   expanded={expanded}
-                  labels={labels.captureProvenance}
+                  labels={labels}
                   replay={{
                     busy,
                     read: (record) =>
@@ -1083,12 +1082,6 @@ export function ReplayPanel({
                         },
                         archiveMode ? "archive" : "playback",
                       ),
-                    receipt: (receipt) => (
-                      <div>
-                        <p>{workbenchStatus(receipt.outcome, labels)}</p>
-                        <TxReceiptFacts receipt={receipt} labels={labels} />
-                      </div>
-                    ),
                   }}
                 />
               ) : (

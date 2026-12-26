@@ -192,9 +192,7 @@ it("shows the selected replay record and its exact settlement without raw JSON",
                 bytesBase64: "SEVMTE8=",
                 byteStart: "9007199254740999",
                 byteEnd: "9007199254741004",
-                acceptedRanges: [
-                  { start: "9007199254740999", end: "9007199254741004" },
-                ],
+                acceptedRanges: [{ start: "0", end: "5" }],
                 unknownRanges: [],
                 peerAcknowledged: false,
               },
@@ -242,9 +240,18 @@ it("shows the selected replay record and its exact settlement without raw JSON",
     details.getByRole("combobox", { name: labels.captureProvenance.record }),
     { key: "ArrowDown" },
   );
-  fireEvent.click(await screen.findByRole("option", { name: "#43" }));
+  fireEvent.click(
+    await screen.findByRole("option", {
+      name: "#43 · " + labels.captureProvenance.settlement,
+    }),
+  );
   expect(details.getByText(labels.accepted)).toBeVisible();
   expect(details.getByText(/Requested bytes.*9007199254740999/)).toBeVisible();
+  expect(
+    details.getByText(
+      labels.acceptedBytes + ": [9007199254740999, 9007199254741004)",
+    ),
+  ).toBeVisible();
   expect(details.queryByRole("textbox")).not.toBeInTheDocument();
   expect(details.queryByText(/private-operation-uuid/)).not.toBeInTheDocument();
 });
