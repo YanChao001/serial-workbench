@@ -202,7 +202,8 @@ function UsbDfuSelection({
         value={selected}
         onChange={selectTarget}
         scanLabel={t("workbench.firmware.dfuScan")}
-        scanDisabled={scanning || stale || picking}
+        scanning={scanning}
+        scanDisabled={stale || picking}
         onScan={scanUsb}
       />
       {!scan && (

@@ -185,7 +185,8 @@ function OpenOcdProbeSelect({
         value={selected}
         onChange={inspect}
         scanLabel={t("workbench.firmware.openOcdScan")}
-        scanDisabled={scan?.kind === "waiting" || stale}
+        scanning={scan?.kind === "waiting"}
+        scanDisabled={stale}
         onScan={scanAdapters}
       />
       {scan?.kind === "waiting" && (

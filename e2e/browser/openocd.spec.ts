@@ -78,6 +78,7 @@ type Fixture = {
   finish: boolean;
   removedProbeId?: string;
   replaceArchive?: boolean;
+  releaseScan?: () => void;
   releaseChip?: () => void;
 };
 
@@ -174,6 +175,11 @@ for (const terminal of [
                 };
               case "host_open_ocd_adapters":
                 data.scans += 1;
+                if (narrow && data.scans === 1) {
+                  await new Promise<void>((resolve) => {
+                    data.releaseScan = resolve;
+                  });
+                }
                 check(
                   JSON.stringify(args.params) ===
                     JSON.stringify(profiles.profiles[narrow ? 1 : 0]!.probe),
@@ -321,8 +327,25 @@ for (const terminal of [
           .click();
       };
       await expect(target).toBeDisabled();
-      await scan.click();
-      if (!narrow) {
+      await scan.press("Enter");
+      if (narrow) {
+        await expect(panel.getByText("正在扫描调试探针…")).toBeVisible();
+        await expect(scan).toBeFocused({ timeout: 1500 });
+        await expect(scan).toBeDisabled();
+        await expect(scan).toHaveAttribute("aria-busy", "true");
+        await page.keyboard.press("Space");
+        await expect(target).toBeDisabled();
+        await page.evaluate(() =>
+          (Reflect.get(window, "openOcdFixture") as Fixture).releaseScan?.(),
+        );
+        await expect(target).toBeEnabled();
+        await expect(scan).toBeFocused();
+        expect(
+          await page.evaluate(
+            () => (Reflect.get(window, "openOcdFixture") as Fixture).scans,
+          ),
+        ).toBe(1);
+      } else {
         await expect(
           panel.getByText(/Connect just one accessible/),
         ).toBeVisible();
