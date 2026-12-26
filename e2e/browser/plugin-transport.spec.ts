@@ -493,9 +493,7 @@ for (const picker of [false, true]) {
   });
 }
 
-test("BlueZ requires a fresh peripheral and service choice for identical UART UUIDs", async ({
-  page,
-}, info) => {
+function bluezFixture() {
   const manifest: unknown = createRequire(import.meta.url)(
     "../../packages/plugin-sdk/examples/reference-bluez/manifest.json",
   );
@@ -503,6 +501,137 @@ test("BlueZ requires a fresh peripheral and service choice for identical UART UU
     throw new Error("Invalid BlueZ manifest");
   const action = manifest.contributes.queries[0]!;
   const provider = manifest.contributes.transports[0]!.actionId;
+  return { manifest, action, provider };
+}
+
+test("BlueZ reviews long peripheral IDs and duplicate service names before opening", async ({
+  page,
+}, info) => {
+  const { manifest, action, provider } = bluezFixture();
+  const services = simulatedCatalog().services.map((s) => ({
+    ...s,
+    name: "UART",
+  }));
+  const prefix = "bench-" + "9".repeat(56);
+  const b = prefix + "B";
+  const peripherals = [prefix + "A", b].map((id) => ({
+    id,
+    name: "Controller",
+    revision: "bench1",
+    services,
+  }));
+  await page.setViewportSize({ width: 360, height: 380 });
+  await seedWorkbenchFixture(page, {
+    extraActions: [action],
+    device: {
+      ...device,
+      driver: manifest.id,
+      systemName: provider,
+      capabilities: networkCapabilities,
+    },
+    extensionQueryResults: {
+      [action.actionId]: { kind: "extension", value: { peripherals } },
+    },
+    connectFailure: { code: "DEVICE_BUSY", message: "busy", retryable: true },
+  });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "Open " + provider, exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: en["workbench.pluginTransportParameters"],
+  });
+  const connect = dialog.getByRole("button", {
+    name: en["workbench.open"],
+    exact: true,
+  });
+  const refresh = dialog.getByRole("button", {
+    name: en["bleSim.refresh"],
+    exact: true,
+  });
+  const json = dialog.getByRole("textbox", { name: provider, exact: true });
+  await json.fill('{"timeout":32}');
+  await dialog.getByRole("button", { name: en["bleSim.discover"] }).click();
+  const peripheral = dialog.getByRole("combobox", {
+    name: en["bleSim.peripheral"],
+    exact: true,
+  });
+  await peripheral.press("Enter");
+  const second = page.getByRole("option", {
+    name: "Controller · " + b,
+    exact: true,
+  });
+  await expect(second).toBeVisible();
+  expect(
+    await second
+      .getByText("Controller", { exact: true })
+      .evaluate((el) => el.getClientRects().length),
+  ).toBe(1);
+  await page.screenshot({ path: info.outputPath("bluez-identical.png") });
+  await second.click();
+  await expect(peripheral).toHaveAccessibleDescription(b);
+  await expect(connect).toBeDisabled();
+  const service = dialog.getByRole("combobox", {
+    name: en["bleSim.service"],
+    exact: true,
+  });
+  await service.press("Enter");
+  const name = "UART · " + services[1]!.uuid;
+  const opt = page.getByRole("option", { name, exact: true });
+  await expect(opt).toBeVisible();
+  await page.screenshot({ path: info.outputPath("bluez-service-list.png") });
+  await opt.click();
+  await expect(service).toBeFocused();
+  await expect(service).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: info.outputPath("bluez-selected.png") });
+  const preview = dialog.locator("code");
+  await expect(preview).toHaveAttribute("tabindex", "0");
+  await preview.focus();
+  await page.keyboard.press("End");
+  await expect
+    .poll(() => preview.evaluate((el) => el.scrollTop))
+    .toBeGreaterThan(0);
+  await expect(connect).toBeInViewport({ ratio: 1 });
+  await expect(refresh).toBeInViewport({ ratio: 1 });
+  await expect(connect).toHaveAccessibleDescription(
+    [b, name, en["bleSim.command"]].join(" · "),
+  );
+  await auditAccessibility(page, info, "bluez-long-selection");
+  const requests = () =>
+    page.evaluate(() => window.workbenchFixture.connectRequests);
+  expect(await requests()).toEqual([]);
+  await connect.click();
+  await expect(dialog.getByRole("alert")).toHaveText(
+    en["nativeError.deviceBusy"],
+  );
+  expect(await requests()).toEqual([
+    {
+      deviceId: device.deviceId,
+      params: expect.objectContaining({
+        transportParams: {
+          peripheralId: b,
+          revision: "bench1",
+          service: services[1]!.uuid,
+          notify: services[1]!.characteristics[0]!.uuid,
+          write: services[1]!.characteristics[1]!.uuid,
+          mode: "command",
+        },
+      }),
+    },
+  ]);
+  await dialog.getByRole("button", { name: en["bleSim.manual"] }).click();
+  await expect(json).toHaveValue('{"timeout":32}');
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  expect(await requests()).toHaveLength(1);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("BlueZ requires a fresh peripheral and service choice for identical UART UUIDs", async ({
+  page,
+}, info) => {
+  const { manifest, action, provider } = bluezFixture();
   const { services } = simulatedCatalog();
   const a = { ...services[0]!, name: "UART" };
   const b = { ...services[1]!, name: a.name, uuid: a.uuid };
@@ -599,6 +728,12 @@ test("BlueZ requires a fresh peripheral and service choice for identical UART UU
   await expect(connect).toBeFocused();
   await expect(connect).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: info.outputPath("bluez-short.png") });
+  await expect(connect).toHaveAccessibleDescription(
+    "B · UART · " + en["bleSim.command"],
+  );
+  await expect(
+    dialog.getByText("B · UART · " + en["bleSim.command"], { exact: true }),
+  ).toBeInViewport({ ratio: 1 });
   const requests = () =>
     page.evaluate(() => window.workbenchFixture.connectRequests);
   expect(await requests()).toEqual([]);

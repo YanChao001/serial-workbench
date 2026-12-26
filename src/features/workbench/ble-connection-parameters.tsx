@@ -8,7 +8,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ConnectionForm } from "./connection-form";
+import {
+  ConnectionActions,
+  ConnectionForm,
+  trackOverflowTabStop,
+} from "./connection-form";
 import { Button } from "@/components/ui/button";
 import { useHost } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
@@ -128,6 +132,24 @@ export function BleConnectionParameters({
   };
   const restored = initialBinding && !edits && ready;
   const valid = ready && catalog && service && resolveBinding(catalog, params);
+  const services =
+    catalog?.services.map((item) => ({
+      value: item.uuid,
+      label: catalog.services.some(
+        (other) => other !== item && other.name === item.name,
+      )
+        ? item.name + " · " + item.uuid
+        : item.name,
+    })) ?? [];
+  const preview = valid
+    ? [
+        peripheral?.id,
+        services.find((item) => item.value === params.service)?.label,
+        t(valid.mode === "command" ? "bleSim.command" : "bleSim.request"),
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : undefined;
   const issue = pending
     ? undefined
     : !ready
@@ -173,7 +195,7 @@ export function BleConnectionParameters({
   }
   return (
     <ConnectionForm
-      className="workbench-ble-connection grid min-w-0 gap-2 pb-2"
+      className="workbench-network-connection workbench-ble-connection"
       busy={pending || opening}
       onSubmit={() => {
         if (!valid) return;
@@ -183,125 +205,128 @@ export function BleConnectionParameters({
         );
       }}
     >
-      {peripherals &&
-        (peripherals.length === 0 ? (
-          <p role="status" className="text-sm text-muted-foreground">
-            {t("bleSim.noPeripherals")}
-          </p>
-        ) : (
-          <label className="grid min-w-0 gap-1 text-sm">
-            {t("bleSim.peripheral")}
-            <Select
-              value={peripheral?.id ?? ""}
-              disabled={opening}
-              onValueChange={(peripheralId) => edit({ peripheralId })}
-            >
-              <SelectTrigger
-                className="w-full min-w-0"
-                aria-label={t("bleSim.peripheral")}
-                aria-describedby={peripheral ? id : undefined}
+      <div
+        className="workbench-network-fields grid content-start gap-2"
+        ref={
+          !ready || opening || peripherals?.length === 0
+            ? trackOverflowTabStop
+            : undefined
+        }
+        onFocus={(event) => {
+          if (
+            event.currentTarget.contains(event.target) &&
+            event.target !== event.currentTarget
+          )
+            event.target.scrollIntoView?.({ block: "nearest" });
+        }}
+      >
+        {peripherals &&
+          (peripherals.length === 0 ? (
+            <p role="status" className="text-sm text-muted-foreground">
+              {t("bleSim.noPeripherals")}
+            </p>
+          ) : (
+            <label className="grid min-w-0 gap-1 text-sm">
+              {t("bleSim.peripheral")}
+              <Select
+                value={peripheral?.id ?? ""}
+                disabled={opening}
+                onValueChange={(peripheralId) => edit({ peripheralId })}
               >
-                <SelectValue placeholder={t("bleSim.selectPeripheral")}>
-                  {peripheral && (
-                    <span className="truncate">{peripheral.name}</span>
-                  )}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent className="w-(--radix-select-trigger-width)">
-                {peripherals.map(({ id, name }) => (
-                  <SelectItem
-                    key={id}
-                    value={id}
-                    className="whitespace-normal wrap-anywhere"
-                  >
-                    <bdi>{name}</bdi> ·{" "}
-                    <bdi className="font-mono text-xs">{id}</bdi>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {peripheral && (
-              <bdi id={id} className="font-mono text-xs wrap-anywhere">
-                {peripheral.id}
-              </bdi>
-            )}
-          </label>
-        ))}
-      {catalog && (
-        <>
-          <p className="text-sm text-muted-foreground" role="status">
-            {service &&
-              t(
-                peripheral
-                  ? "bleSim.writePayload"
-                  : discovery
-                    ? "bleSim.payload"
-                    : "bleSim.hint",
-                {
-                  count: service.payloadBytes,
-                },
+                <SelectTrigger
+                  className="w-full min-w-0"
+                  aria-label={t("bleSim.peripheral")}
+                  aria-describedby={peripheral ? id : undefined}
+                >
+                  <SelectValue placeholder={t("bleSim.selectPeripheral")}>
+                    {peripheral && (
+                      <span className="truncate">{peripheral.name}</span>
+                    )}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent className="w-(--radix-select-trigger-width)">
+                  {peripherals.map(({ id, name }) => (
+                    <SelectItem
+                      key={id}
+                      value={id}
+                      className="whitespace-normal wrap-anywhere"
+                    >
+                      <span className="block min-w-0">
+                        <bdi>{name}</bdi> ·{" "}
+                        <bdi className="font-mono text-xs">{id}</bdi>
+                      </span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {peripheral && (
+                <bdi id={id} className="font-mono text-xs wrap-anywhere">
+                  {peripheral.id}
+                </bdi>
               )}
-            {restored && (
+            </label>
+          ))}
+        {catalog && (
+          <>
+            {service && (
+              <p className="text-sm text-muted-foreground" role="status">
+                {t(
+                  peripheral
+                    ? "bleSim.writePayload"
+                    : discovery
+                      ? "bleSim.payload"
+                      : "bleSim.hint",
+                  {
+                    count: service.payloadBytes,
+                  },
+                )}
+                {restored && (
+                  <>
+                    {" "}
+                    <span id={id}>{t("bleSim.reopen")}</span>
+                  </>
+                )}
+              </p>
+            )}
+            {field("service", t("bleSim.service"), services)}
+            {service && (
               <>
-                {" "}
-                <span id={id}>{t("bleSim.reopen")}</span>
+                {field("notify", t("bleSim.notify"), notifications.map(byUuid))}
+                {field("write", t("bleSim.write"), writes.map(byUuid))}
+                {field(
+                  "mode",
+                  t("bleSim.mode"),
+                  modes.map((m) => ({ value: m, label: t(`bleSim.${m}`) })),
+                )}
               </>
             )}
-          </p>
-          {field(
-            "service",
-            t("bleSim.service"),
-            catalog.services.map((s) => ({
-              value: s.uuid,
-              label: catalog.services.some(
-                (other) => other !== s && other.name === s.name,
-              )
-                ? s.name + " · " + s.uuid
-                : s.name,
-            })),
-          )}
-          {service && (
-            <>
-              {field("notify", t("bleSim.notify"), notifications.map(byUuid))}
-              {field("write", t("bleSim.write"), writes.map(byUuid))}
-              {field(
-                "mode",
-                t("bleSim.mode"),
-                modes.map((m) => ({ value: m, label: t(`bleSim.${m}`) })),
-              )}
-            </>
-          )}
-        </>
-      )}
-      {pending && discovery && <p role="status">{t("common.loading")}</p>}
-      {issue && (
-        <p role="alert" className="text-sm text-destructive wrap-anywhere">
-          {issue}
-        </p>
-      )}
-      <div className="flex justify-end gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          disabled={!connection}
-          aria-disabled={pending || opening}
-          onClick={() => {
-            if (pending || opening || !connection) return;
-            setSubmitted(false);
-            refresh((n) => n + 1);
-          }}
-        >
-          {t("bleSim.refresh")}
-        </Button>
-        <Button
-          type="submit"
-          aria-describedby={restored ? id : undefined}
-          disabled={!valid}
-          aria-disabled={opening || !valid}
-        >
-          {t(opening ? "workbench.opening" : "workbench.open")}
-        </Button>
+          </>
+        )}
+        {pending && <p role="status">{t("common.loading")}</p>}
       </div>
+      <ConnectionActions
+        opening={opening}
+        disabled={!valid}
+        error={issue}
+        endpoint={preview}
+        reviewHint={restored ? id : undefined}
+        button={t(opening ? "workbench.opening" : "workbench.open")}
+        secondary={
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!connection}
+            aria-disabled={pending || opening}
+            onClick={() => {
+              if (pending || opening || !connection) return;
+              setSubmitted(false);
+              refresh((n) => n + 1);
+            }}
+          >
+            {t("bleSim.refresh")}
+          </Button>
+        }
+      />
     </ConnectionForm>
   );
 }
