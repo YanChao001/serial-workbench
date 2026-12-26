@@ -4261,9 +4261,25 @@ export const en = {
   "workbench.trace.timeoutInput": "Enter a timeout from 1 to 60000 ms.",
   "workbench.timeline.title": "Modbus master timing",
   "workbench.timeline.unavailable": "Enable the bundled Modbus Master package.",
+  "workbench.timeline.review": "Review write · FC{code}",
+  "workbench.timeline.reviewBroadcast": "Review broadcast · FC{code}",
+  "workbench.timeline.writeTitle": "Write to device · FC{code}",
+  "workbench.timeline.broadcastTitle": "Serial broadcast · FC{code}",
+  "workbench.timeline.broadcastWarning":
+    "All devices on this bus may act on this write. No response is expected.",
+  "workbench.timeline.confirmBroadcast": "Send broadcast",
+  "workbench.timeline.transactionId": "Transaction ID",
+  "workbench.timeline.pduRange": "PDU address",
+  "workbench.timeline.coilCount": "Coils {count}",
+  "workbench.timeline.wordCount": "Registers {count}",
+  "workbench.timeline.coilValues": "Coils in address order · 1 on, 0 off",
+  "workbench.timeline.wordValues": "Register address and value · Decimal / HEX",
+  "workbench.timeline.noReply":
+    "Serial broadcast · Unit 0 · No response or retry",
+  "workbench.timeline.reviewHint": "Unit {unit} · PDU {range} · No retry",
+  "workbench.timeline.prior": "Previous request · The draft has changed",
   "workbench.timeline.send": "Send request",
-  "workbench.timeline.pending":
-    "Waiting for the Host to settle this transaction",
+  "workbench.timeline.pending": "Waiting for the transaction result…",
   "workbench.timeline.timeout": "Response timeout after write (ms)",
   "workbench.timeline.lateWindow": "Late window (ms)",
   "workbench.timeline.retry": "Read retries",
@@ -4285,7 +4301,8 @@ export const en = {
   "workbench.timeline.jitter": "First-attempt latency spread",
   "workbench.timeline.exception": "Exception code",
   "workbench.timeline.ignored": "Skipped frames",
-  "workbench.timeline.broadcast": "Serial broadcast completed after turnaround",
+  "workbench.timeline.broadcast":
+    "Broadcast sent · No device acknowledgement · Turnaround",
   "workbench.timeline.indeterminate":
     "Serial retry response attribution is indeterminate",
   "workbench.timeline.noSource": "Confirmed source time unavailable",

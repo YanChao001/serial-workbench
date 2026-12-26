@@ -1054,11 +1054,12 @@ function fixtureResult(
   };
 }
 
-async function openRegisters(
+async function openModbusTool(
   page: Page,
   result: ReturnType<typeof fixtureResult>,
   readOnly = false,
   language: "zh" | "en" = "en",
+  tool: "registers" | "timeline" = "registers",
 ) {
   const t = language === "zh" ? zhCN : en;
   const manifest: unknown = JSON.parse(
@@ -1101,7 +1102,7 @@ async function openRegisters(
   const dialog = page.getByRole("dialog", {
     name: t["workbench.tools.framing"],
   });
-  const heading = dialog.getByText(t["workbench.registers.title"], {
+  const heading = dialog.getByText(t[`workbench.${tool}.title`], {
     exact: true,
   });
   await heading.click();
@@ -1116,7 +1117,7 @@ test("register watch keeps its PDU address through incomplete settings and settl
     functionCode: 3,
     values: [42],
   });
-  const { view, dialog } = await openRegisters(page, result);
+  const { view, dialog } = await openModbusTool(page, result);
   await page.setViewportSize({ width: 420, height: 535 });
   const address = view.getByRole("spinbutton", {
     name: en["workbench.registers.address"],
@@ -1223,7 +1224,7 @@ test("register watch keeps its PDU address through incomplete settings and settl
 test("register review keeps rounded Float32 and a cancelled FC16 offline in a narrow window", async ({
   page,
 }, info) => {
-  const { view } = await openRegisters(
+  const { view } = await openModbusTool(
     page,
     fixtureResult("register-review", { functionCode: 3, values: [0, 0] }),
     false,
@@ -1280,8 +1281,8 @@ test("register meters follow a second browser's reads without issuing transactio
       { txSeq: 2, offset: 0 },
     );
     const [{ view: primary }, { view: passive }] = await Promise.all([
-      openRegisters(page, first),
-      openRegisters(peer, first, true),
+      openModbusTool(page, first),
+      openModbusTool(peer, first, true),
     ]);
     await expect(
       passive.getByText(en["workbench.instrument.followHint"]),
@@ -1467,7 +1468,7 @@ function modbusCalls(page: Page, action: "transaction" | "slave.serve") {
 test("Modbus registers watch confirmed values and write the selected register words", async ({
   page,
 }, info) => {
-  const { view, dialog } = await openRegisters(
+  const { view, dialog } = await openModbusTool(
     page,
     fixtureResult(
       "register-read",
@@ -2208,6 +2209,181 @@ test("passive TCP trace pairs reversed replies without sending and clears on rev
   await revokeReceiveAccess(page);
   await expect(result).toHaveCount(0);
   await expect(openTrace).toBeDisabled();
+});
+
+test("Modbus master reviews a serial broadcast before one confirmed transaction", async ({
+  page,
+}, info) => {
+  const body = Buffer.from(
+    JSON.stringify({ outcome: "broadcast_completed", turnaroundMs: 150 }),
+  );
+  const result = {
+    ...fixtureResult("broadcast-test"),
+    bytesBase64: body.toString("base64"),
+    totalBytes: String(body.length),
+    nextOffset: String(body.length),
+    fingerprint: createHash("sha256").update(body).digest("hex"),
+  };
+  const { view, dialog } = await openModbusTool(
+    page,
+    result,
+    false,
+    "zh",
+    "timeline",
+  );
+  await page.setViewportSize({ width: 420, height: 510 });
+  const request = view.getByRole("textbox", {
+    name: zhCN["workbench.modbus.requestFrame"],
+  });
+  const wire = encodeModbusFrame("rtu", "request", {
+    unitId: 0,
+    pdu: { functionCode: 16, address: 102, values: [4660, 65535] },
+  });
+  const hex = Buffer.from(wire)
+    .toString("hex")
+    .toUpperCase()
+    .match(/../g)!
+    .join(" ");
+  await request.fill(hex);
+  const trigger = view.getByRole("button", {
+    name: zhCN["workbench.timeline.reviewBroadcast"].replace("{code}", "16"),
+  });
+  await expect(view.getByRole("spinbutton")).toHaveCount(0);
+  await expect(
+    view.getByText(zhCN["workbench.timeline.noReply"]),
+  ).toBeVisible();
+  const review = page.getByRole("dialog", {
+    name: zhCN["workbench.timeline.broadcastTitle"].replace("{code}", "16"),
+  });
+  const cancel = review.getByRole("button", { name: zhCN["common.cancel"] });
+  const confirm = review.getByRole("button", {
+    name: zhCN["workbench.timeline.confirmBroadcast"],
+  });
+  const calls = () => modbusCalls(page, "transaction");
+  await trigger.click();
+  await expect(cancel).toBeFocused();
+  await expect(review).toContainText(
+    zhCN["workbench.timeline.broadcastWarning"],
+  );
+  await expect(review).toContainText("102–103");
+  await expect(review).toContainText("4660 · 0x1234");
+  await expect(review).toContainText("65535 · 0xFFFF");
+  await expect(review).toContainText("RTU");
+  await expect(review).toContainText("workbench-gui-host / session");
+  await expect(confirm).toBeInViewport({ ratio: 1 });
+  await expect
+    .poll(() => review.evaluate((el) => el.scrollWidth - el.clientWidth))
+    .toBeLessThanOrEqual(1);
+  await auditAccessibility(page, info, "master-broadcast");
+  await page.screenshot({ path: info.outputPath("master-broadcast.png") });
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await expect(request).toHaveValue(hex);
+  await repeatEnterAfterTab(page, trigger, confirm);
+  await expect(confirm).toBeFocused();
+  expect(await calls()).toHaveLength(0);
+  await cancel.click();
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await confirm.click();
+  const report = view.getByRole("region", {
+    name: zhCN["workbench.timeline.result"],
+  });
+  await expect(report.getByRole("status")).toContainText(
+    zhCN["workbench.timeline.broadcast"],
+  );
+  await expect(report).toContainText("150 ms");
+  await expect(report).not.toContainText(zhCN["workbench.timeline.timeouts"]);
+  await expect(report).toContainText(hex);
+  await report.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await dialog.screenshot({ path: info.outputPath("master-result.png") });
+  await request.fill("00");
+  await expect(report).toContainText(zhCN["workbench.timeline.prior"]);
+  await expect(report).toContainText(hex);
+  const submitted = await calls();
+  expect(submitted).toHaveLength(1);
+  expect(submitted[0]).toMatchObject({
+    target: { sessionId: "session", sessionEpoch: "1" },
+    params: {
+      requestBase64: Buffer.from(wire).toString("base64"),
+      transport: "rtu",
+      retryLimit: 0,
+    },
+  });
+});
+
+test("Modbus master keeps TCP unit zero local to the selected route and shows every coil", async ({
+  page,
+}, info) => {
+  const { view, dialog } = await openModbusTool(
+    page,
+    fixtureResult("tcp-master-write"),
+    false,
+    "en",
+    "timeline",
+  );
+  await page.setViewportSize({ width: 448, height: 520 });
+  const select = async (label: string, name: string) => {
+    await view.getByRole("combobox", { name: label }).click();
+    await page.getByRole("option", { name, exact: true }).click();
+  };
+  await select(en["workbench.modbus.transport"], "TCP");
+  await select(en["workbench.modbus.routing"], en["workbench.modbus.direct"]);
+  const request = view.getByRole("textbox", {
+    name: en["workbench.modbus.requestFrame"],
+  });
+  const values = Array.from({ length: 1968 }, (_, i) => i % 3 === 0);
+  const wire = encodeModbusFrame("tcp", "request", {
+    unitId: 0,
+    transactionId: 65535,
+    pdu: { functionCode: 15, address: 12, values },
+  });
+  await request.fill(Buffer.from(wire).toString("hex"));
+  const trigger = view.getByRole("button", {
+    name: en["workbench.timeline.review"].replace("{code}", "15"),
+  });
+  await expect(
+    view.getByRole("combobox", { name: en["workbench.timeline.retry"] }),
+  ).toBeDisabled();
+  await view
+    .getByRole("combobox", { name: en["workbench.modbus.transport"] })
+    .evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await dialog.screenshot({ path: info.outputPath("master-tcp.png") });
+  await view
+    .getByRole("spinbutton", { name: en["workbench.timeline.timeout"] })
+    .press("Enter");
+  const review = page.getByRole("dialog", {
+    name: en["workbench.timeline.writeTitle"].replace("{code}", "15"),
+  });
+  await expect(
+    review.getByRole("button", { name: en["common.cancel"] }),
+  ).toBeFocused();
+  await expect(review).toContainText("TCP · Unit 0");
+  await expect(review).toContainText(en["workbench.modbus.direct"]);
+  await expect(review).not.toContainText(
+    en["workbench.timeline.broadcastWarning"],
+  );
+  await expect(review).toContainText("65535");
+  await expect(review).toContainText("12–1979");
+  await expect(review).toContainText("1001001001001001");
+  const detail = review.locator("dl");
+  await expect
+    .poll(() => detail.evaluate((el) => el.scrollWidth - el.clientWidth))
+    .toBeLessThanOrEqual(1);
+  await auditAccessibility(page, info, "master-coils");
+  await page.screenshot({ path: info.outputPath("master-coils.png") });
+  await page.keyboard.press("Shift+Tab");
+  await expect(detail).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(review.getByText("1964–1979", { exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(
+    review.getByRole("button", { name: en["workbench.registers.confirm"] }),
+  ).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  expect(await modbusCalls(page, "transaction")).toHaveLength(0);
 });
 
 test("the Modbus master timeline uses the selected Host session and shows split receive evidence", async ({

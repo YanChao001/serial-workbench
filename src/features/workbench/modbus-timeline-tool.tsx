@@ -9,7 +9,10 @@ import {
 import { Link } from "react-router-dom";
 import { formatHex, parseHex } from "@serial-workbench/host-client";
 import { OptionsSelect } from "@/components/options-select";
-import { guardActionEnter } from "@/commands/guard-action-enter";
+import {
+  guardActionEnter,
+  guardControlActivation,
+} from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -17,6 +20,8 @@ import { bytesToBase64 } from "@/lib/base64";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import { changedDraft, ProtocolDraftButton } from "./protocol-draft-button";
+import { ModbusWriteReview } from "./modbus-write-review";
+import { ModbusWriteValues } from "./modbus-write-values";
 import { useDraftInput } from "./use-draft-input";
 import {
   decodeModbusFrame,
@@ -183,10 +188,14 @@ export default function ModbusTimelineTool({
   const [timeout, setTimeoutMs] = useState("1000");
   const [late, setLate] = useState("100");
   const [retry, setRetry] = useState<"0" | "1" | "2">("0");
+  const [reviewing, setReviewing] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   const [issue, setIssue] = useState(false);
   const [report, setReport] = useState<
     ReturnType<typeof parseModbusTimeline> & {
       requestHex: string;
+      draftKey: string;
+      broadcast: boolean;
       transport: ModbusTransport;
       routing?: "gateway" | "direct";
       timeout: number;
@@ -204,21 +213,46 @@ export default function ModbusTimelineTool({
         "request",
         bytes,
       );
-      const code = packet.pdu.functionCode;
+      const { pdu } = packet;
+      if (!("address" in pdu)) return;
+      const values =
+        "value" in pdu ? [pdu.value] : "values" in pdu ? pdu.values : undefined;
       return {
+        broadcast,
+        write: values && {
+          unit: packet.unitId,
+          transactionId:
+            "transactionId" in packet ? packet.transactionId : undefined,
+          code: String(pdu.functionCode).padStart(2, "0"),
+          address: pdu.address,
+          values,
+        },
         requestBase64: bytesToBase64(bytes),
         requestHex: formatHex(bytes),
         // The TCP transaction ID pairs a single exchange, not a latency series.
         sampleRequest: bytesToBase64(
           transport === "tcp" ? bytes.subarray(2) : bytes,
         ),
-        canRetry: !broadcast && code >= 1 && code <= 4,
+        canRetry: pdu.functionCode >= 1 && pdu.functionCode <= 4,
       };
     } catch {
       return undefined;
     }
   }, [request, transport]);
   const retries = frame?.canRetry ? retry : "0";
+  const write = frame?.write;
+  const draftKey = JSON.stringify([
+    transport,
+    transport === "tcp" ? routing : undefined,
+    request,
+    timeout,
+    late,
+    retries,
+  ]);
+  useLayoutEffect(() => {
+    setReviewing(false);
+    setIssue(false);
+  }, [action.scope, access.sourceName, draftKey]);
   useLayoutEffect(() => {
     setReport(undefined);
     previousSamples.current = undefined;
@@ -248,7 +282,7 @@ export default function ModbusTimelineTool({
     [transport],
   );
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!access.available || action.busy) return;
     if (!frame) {
@@ -257,9 +291,18 @@ export default function ModbusTimelineTool({
       return;
     }
     setIssue(false);
+    if (write) setReviewing(true);
+    else handleSend();
+  }
+
+  function handleSend() {
+    if (!frame || !access.available || action.busy || (write && !reviewing))
+      return;
+    setReviewing(false);
     const { requestBase64 } = frame;
-    const timeoutMs = Number(timeout);
-    const lateMs = Number(late);
+    // 广播只等周转时间，不能把隐藏的未填字段当作事务参数。
+    const timeoutMs = frame.broadcast ? 1000 : Number(timeout);
+    const lateMs = frame.broadcast ? 0 : Number(late);
     void action.run(async (signal, valid) => {
       setReport(undefined);
       const timeline = await runModbusTransaction(
@@ -309,6 +352,8 @@ export default function ModbusTimelineTool({
       }
       setReport({
         ...timeline,
+        draftKey,
+        broadcast: frame.broadcast,
         requestHex: frame.requestHex,
         transport,
         ...(transport === "tcp" && { routing }),
@@ -328,6 +373,9 @@ export default function ModbusTimelineTool({
   return (
     <details
       data-protocol-tool="timeline"
+      onToggle={(event) => {
+        if (!event.currentTarget.open) setReviewing(false);
+      }}
       className="rounded-md border border-border bg-card px-3 py-2"
     >
       <summary className="cursor-pointer text-sm font-medium">
@@ -341,9 +389,13 @@ export default function ModbusTimelineTool({
           </Link>
         </p>
       ) : (
-        <form className="mt-3 space-y-3" onSubmit={submit}>
+        <form
+          className="mt-3 space-y-3"
+          onSubmit={handleSubmit}
+          onChange={action.clearError}
+        >
           <fieldset disabled={action.busy} className="space-y-3">
-            <div className="grid grid-cols-2 gap-2">
+            <div className="flex flex-wrap gap-2 [&>div]:min-w-0 [&>div]:grow">
               <div className="space-y-1">
                 <label htmlFor={`${id}-transport`}>
                   {t("workbench.modbus.transport")}
@@ -404,57 +456,91 @@ export default function ModbusTimelineTool({
                 </p>
               ) : null}
             </div>
-            <div className="workbench-form-grid">
-              <div className="space-y-1">
-                <label htmlFor={`${id}-timeout`}>
-                  {t("workbench.timeline.timeout")}
-                </label>
-                <Input
-                  onKeyDown={guardActionEnter}
-                  id={`${id}-timeout`}
-                  type="number"
-                  required
-                  min={50}
-                  max={5000}
-                  value={timeout}
-                  onChange={(event) => setTimeoutMs(event.target.value)}
-                />
+            {!frame?.broadcast && (
+              <div className="workbench-form-grid [&>div]:content-end">
+                <div className="space-y-1">
+                  <label htmlFor={`${id}-timeout`}>
+                    {t("workbench.timeline.timeout")}
+                  </label>
+                  <Input
+                    onKeyDown={guardActionEnter}
+                    id={`${id}-timeout`}
+                    type="number"
+                    required
+                    min={50}
+                    max={5000}
+                    value={timeout}
+                    onChange={(event) => setTimeoutMs(event.target.value)}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor={`${id}-late`}>
+                    {t("workbench.timeline.lateWindow")}
+                  </label>
+                  <Input
+                    onKeyDown={guardActionEnter}
+                    id={`${id}-late`}
+                    type="number"
+                    required
+                    min={transport !== "tcp" && retries !== "0" ? 50 : 0}
+                    max={3000}
+                    value={late}
+                    onChange={(event) => setLate(event.target.value)}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor={`${id}-retry`}>
+                    {t("workbench.timeline.retry")}
+                  </label>
+                  <OptionsSelect<"0" | "1" | "2">
+                    id={`${id}-retry`}
+                    disabled={!frame?.canRetry}
+                    value={retries}
+                    onValueChange={setRetry}
+                    options={[
+                      { value: "0", label: "0" },
+                      { value: "1", label: "1" },
+                      { value: "2", label: "2" },
+                    ]}
+                  />
+                </div>
               </div>
-              <div className="space-y-1">
-                <label htmlFor={`${id}-late`}>
-                  {t("workbench.timeline.lateWindow")}
-                </label>
-                <Input
-                  onKeyDown={guardActionEnter}
-                  id={`${id}-late`}
-                  type="number"
-                  required
-                  min={transport !== "tcp" && retries !== "0" ? 50 : 0}
-                  max={3000}
-                  value={late}
-                  onChange={(event) => setLate(event.target.value)}
-                />
-              </div>
-              <div className="space-y-1">
-                <label htmlFor={`${id}-retry`}>
-                  {t("workbench.timeline.retry")}
-                </label>
-                <OptionsSelect<"0" | "1" | "2">
-                  id={`${id}-retry`}
-                  disabled={!frame?.canRetry}
-                  value={retries}
-                  onValueChange={setRetry}
-                  options={[
-                    { value: "0", label: "0" },
-                    { value: "1", label: "1" },
-                    { value: "2", label: "2" },
-                  ]}
-                />
-              </div>
-            </div>
+            )}
+            {write && (
+              <p
+                className={
+                  frame.broadcast ? "text-destructive" : "text-muted-foreground"
+                }
+              >
+                {frame.broadcast
+                  ? t("workbench.timeline.noReply")
+                  : t("workbench.timeline.reviewHint", {
+                      unit: write.unit,
+                      range:
+                        write.values.length === 1
+                          ? String(write.address)
+                          : write.address +
+                            "–" +
+                            (write.address + write.values.length - 1),
+                    })}
+              </p>
+            )}
             <div className="flex flex-wrap items-center gap-2">
-              <Button onKeyDown={guardActionEnter} type="submit">
-                {t("workbench.timeline.send")}
+              <Button
+                ref={trigger}
+                onKeyDown={guardControlActivation}
+                type="submit"
+                aria-haspopup={write ? "dialog" : undefined}
+                variant={frame?.broadcast ? "destructive" : "default"}
+              >
+                {write
+                  ? t(
+                      frame.broadcast
+                        ? "workbench.timeline.reviewBroadcast"
+                        : "workbench.timeline.review",
+                      { code: write.code },
+                    )
+                  : t("workbench.timeline.send")}
               </Button>
               <ProtocolDraftButton
                 label={t("workbench.modbus.example")}
@@ -485,11 +571,38 @@ export default function ModbusTimelineTool({
           ) : null}
         </form>
       )}
+      {reviewing && write && access.available && !action.busy && (
+        <ModbusWriteReview
+          access={access}
+          transport={transport}
+          routing={routing}
+          unit={write.unit}
+          broadcast={frame.broadcast}
+          trigger={trigger}
+          onCancel={() => setReviewing(false)}
+          onConfirm={handleSend}
+          title={t(
+            frame.broadcast
+              ? "workbench.timeline.broadcastTitle"
+              : "workbench.timeline.writeTitle",
+            { code: write.code },
+          )}
+        >
+          <ModbusWriteValues
+            address={write.address}
+            values={write.values}
+            transactionId={write.transactionId}
+          />
+        </ModbusWriteReview>
+      )}
       {report ? (
         <section
           className="mt-3 space-y-2"
           aria-label={t("workbench.timeline.result")}
         >
+          {report.draftKey !== draftKey && (
+            <p className="font-medium">{t("workbench.timeline.prior")}</p>
+          )}
           <p className="text-xs">
             {t("workbench.timeline.submitted")} ·{" "}
             {report.transport.toUpperCase()}
@@ -498,7 +611,7 @@ export default function ModbusTimelineTool({
             ) : null}
             <code className="block break-words">{report.requestHex}</code>
           </p>
-          {report.turnaroundMs === undefined ? (
+          {!report.broadcast ? (
             <p className="text-xs">
               {t("workbench.timeline.deadline")} {report.timeout} ms ·{" "}
               {t("workbench.timeline.lateWindow")} {report.late} ·{" "}

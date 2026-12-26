@@ -6,6 +6,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { formatHex } from "@serial-workbench/host-client";
 import { en } from "@/i18n/en";
@@ -525,6 +526,109 @@ it("counts late responses within timeouts and excludes unconfirmed writes", asyn
   }
 });
 
+it.each([
+  "configuration",
+  "access",
+  "epoch",
+  "device",
+  "payload",
+  "timeout",
+] as const)(
+  "invalidates an unsent master write on %s change",
+  async (cause) => {
+    const source = access();
+    const tool = (sourceName = "bench") => (
+      <I18nContext.Provider value={language}>
+        <MemoryRouter>
+          <ModbusTimelineTool access={{ ...source, sourceName }} />
+        </MemoryRouter>
+      </I18nContext.Provider>
+    );
+    const panel = render(tool());
+    fireEvent.click(screen.getByText(en["workbench.timeline.title"]));
+    const request = screen.getByLabelText(en["workbench.modbus.requestFrame"]);
+    const timeout = screen.getByLabelText(en["workbench.timeline.timeout"]);
+    const wire = (value: number) =>
+      formatHex(
+        encodeModbusFrame("rtu", "request", {
+          unitId: 5,
+          pdu: { functionCode: 6, address: 12, value },
+        }),
+      );
+    fireEvent.change(request, { target: { value: wire(65535) } });
+    fireEvent.click(reviewWrite());
+    const pending = confirmWrite();
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      "bench · RTU · Unit 5",
+    );
+    expect(screen.getByRole("dialog")).toHaveTextContent("65535 · 0xFFFF");
+    if (cause === "payload")
+      fireEvent.change(request, { target: { value: wire(42) } });
+    else if (cause === "timeout")
+      fireEvent.change(timeout, { target: { value: "750" } });
+    else {
+      if (cause === "access") source.available = false;
+      if (cause === "epoch")
+        source.target = { ...source.target, sessionEpoch: "2" };
+      if (cause === "configuration") source.configurationRevision = "2";
+      panel.rerender(tool(cause === "device" ? "other" : "bench"));
+    }
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(pending);
+    await act(async () => {});
+    expect(source.requireAllowed).not.toHaveBeenCalled();
+    expect(source.invoke).not.toHaveBeenCalled();
+  },
+);
+
+it("keeps an ASCII coil review through cursor advancement and cancels authorization on session change", async () => {
+  const source = access();
+  let release!: () => void;
+  source.requireAllowed.mockImplementation(
+    () =>
+      new Promise<void>((resolve) => {
+        release = resolve;
+      }),
+  );
+  const tool = () => (
+    <I18nContext.Provider value={language}>
+      <ModbusTimelineTool access={{ ...source }} />
+    </I18nContext.Provider>
+  );
+  const panel = render(tool());
+  fireEvent.click(screen.getByText(en["workbench.timeline.title"]));
+  fireEvent.keyDown(screen.getByLabelText(en["workbench.modbus.transport"]), {
+    key: "Enter",
+  });
+  fireEvent.keyDown(screen.getByRole("option", { name: "ASCII" }), {
+    key: "Enter",
+  });
+  const wire = encodeModbusFrame("ascii", "request", {
+    unitId: 7,
+    pdu: { functionCode: 5, address: 25, value: true },
+  });
+  fireEvent.change(screen.getByLabelText(en["workbench.modbus.requestFrame"]), {
+    target: { value: formatHex(wire) },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Review write · FC05" }));
+  source.startEventSeq = "12";
+  panel.rerender(tool());
+  expect(screen.getByRole("dialog")).toHaveTextContent("Coils 1");
+  expect(source.requireAllowed).not.toHaveBeenCalled();
+  fireEvent.click(confirmWrite());
+  expect(source.requireAllowed).toHaveBeenCalledOnce();
+  expect(source.requireAllowed.mock.calls[0]?.[0].params).toMatchObject({
+    startEventSeq: "12",
+    requestBase64: bytesToBase64(wire),
+    retryLimit: 0,
+  });
+  source.target = { ...source.target, sessionEpoch: "2" };
+  panel.rerender(tool());
+  expect(source.requireAllowed.mock.calls[0]?.[1].aborted).toBe(true);
+  await act(async () => release());
+  expect(source.invoke).not.toHaveBeenCalled();
+});
+
 it.each([1, 0])(
   "never carries read retries into a write request (unit %i)",
   async (unitId) => {
@@ -554,17 +658,33 @@ it.each([1, 0])(
       screen.getByLabelText(en["workbench.modbus.requestFrame"]),
       { target: { value: formatHex(write) } },
     );
+    if (unitId === 0) {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Review broadcast · FC06" }),
+      );
+    } else {
+      expect(retry).toBeDisabled();
+      expect(retry).toHaveTextContent("0");
+      fireEvent.click(reviewWrite());
+    }
+    expect(reader).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("button", { name: en["common.cancel"] }),
+    ).toHaveFocus();
     await act(async () => {
       fireEvent.click(
-        screen.getByRole("button", { name: en["workbench.timeline.send"] }),
+        unitId === 0
+          ? screen.getByRole("button", {
+              name: en["workbench.timeline.confirmBroadcast"],
+            })
+          : confirmWrite(),
       );
     });
+    expect(reader).toHaveBeenCalledOnce();
     expect(reader.mock.calls[0]?.[1]).toMatchObject({
       requestBase64: bytesToBase64(write),
       retryLimit: 0,
     });
-    expect(retry).toBeDisabled();
-    expect(retry).toHaveTextContent("0");
   },
 );
 
