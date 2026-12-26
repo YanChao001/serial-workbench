@@ -1,4 +1,5 @@
 import { useId, useState, type FormEvent } from "react";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import {
@@ -33,6 +34,8 @@ export default function NmeaTool() {
   const selected = result?.lines.find(
     (entry) => String(entry.line) === selectedLine,
   );
+  const errors = result?.lines.filter((entry) => entry.status === "invalid");
+  const limitExceeded = text.length > nmeaLimits.text;
   useUnsavedWork({
     id,
     label: t("workbench.nmea.title"),
@@ -58,6 +61,16 @@ export default function NmeaTool() {
       if (!(error instanceof ProtocolFieldError)) throw error;
       setResult(undefined);
       setIssue(true);
+      const input = textarea.current;
+      input?.focus();
+      if (limitExceeded) input?.setSelectionRange(nmeaLimits.text, text.length);
+      else {
+        const extra = Array.from(text.matchAll(/[^\n]+/g))[
+          nmeaLimits.sentences
+        ];
+        if (extra)
+          input?.setSelectionRange(extra.index, extra.index + extra[0].length);
+      }
     }
   }
 
@@ -73,7 +86,11 @@ export default function NmeaTool() {
   }
 
   return (
-    <details data-protocol-tool="nmea" className="space-y-3 border-t pt-3">
+    <details
+      data-protocol-tool="nmea"
+      className="@container space-y-3 border-t pt-3"
+      onKeyDownCapture={guardControlActivation}
+    >
       <summary className="cursor-pointer text-sm font-medium">
         {t("workbench.nmea.title")}
       </summary>
@@ -88,7 +105,6 @@ export default function NmeaTool() {
             aria-invalid={issue}
             value={text}
             onChange={(event) => changeText(event.currentTarget.value)}
-            maxLength={nmeaLimits.text}
             spellCheck={false}
           />
         </label>
@@ -101,7 +117,9 @@ export default function NmeaTool() {
             className="text-sm text-destructive"
             role="alert"
           >
-            {t("workbench.nmea.limit", { count: nmeaLimits.sentences })}
+            {limitExceeded
+              ? t("workbench.escape.textLimit", { textLimit: nmeaLimits.text })
+              : t("workbench.nmea.limit", { count: nmeaLimits.sentences })}
           </p>
         ) : null}
         <div className="flex flex-wrap gap-2">
@@ -110,6 +128,7 @@ export default function NmeaTool() {
           </Button>
           <ProtocolDraftButton
             label={t("workbench.nmea.example")}
+            destination={textarea}
             affected={[
               changedDraft(
                 t("workbench.nmea.input"),
@@ -126,33 +145,59 @@ export default function NmeaTool() {
       </form>
       {result && selected ? (
         <section className="space-y-2" aria-label={t("workbench.nmea.results")}>
-          <label
-            htmlFor={id + "-line"}
-            className="grid w-fit max-w-full gap-1.5 text-sm"
-          >
-            {t("workbench.nmea.resultLine")}
-            <OptionsSelect
-              id={id + "-line"}
-              value={selectedLine}
-              onValueChange={setSelectedLine}
-              options={result.lines.map((entry) => ({
-                value: String(entry.line),
-                label: t("workbench.nmea.lineOption", {
-                  line: entry.line,
-                  detail:
-                    entry.status === "invalid"
-                      ? t("workbench.nmea.invalidLabel")
-                      : entry.talker + entry.type,
-                }),
-              }))}
-            />
-          </label>
+          <div className="flex min-w-0 flex-wrap items-end gap-2">
+            <label
+              htmlFor={id + "-line"}
+              className="grid w-fit max-w-full gap-1.5 text-sm"
+            >
+              {t("workbench.nmea.resultLine")}
+              <OptionsSelect
+                id={id + "-line"}
+                value={selectedLine}
+                onValueChange={setSelectedLine}
+                options={result.lines.map((entry) => ({
+                  value: String(entry.line),
+                  label: t("workbench.nmea.lineOption", {
+                    line: entry.line,
+                    detail:
+                      entry.status === "invalid"
+                        ? t("workbench.nmea.invalidLabel")
+                        : entry.talker + entry.type,
+                  }),
+                }))}
+              />
+            </label>
+            {!!errors?.length &&
+              (errors.length > 1 || selected.status !== "invalid") && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    const next =
+                      errors.find((entry) => entry.line > selected.line) ??
+                      errors[0]!;
+                    setSelectedLine(String(next.line));
+                    locate(next.line, next.start, next.end);
+                  }}
+                >
+                  {t("workbench.nmea.nextInvalid", { count: errors.length })}
+                </Button>
+              )}
+          </div>
           {selected.status === "invalid" ? (
             <div className="space-y-2">
               <p role="status" className="text-sm text-destructive">
                 {t("workbench.nmea.invalid", {
                   line: selected.line,
-                  path: selected.path,
+                  path:
+                    selected.path === "length"
+                      ? t("workbench.nmea.length", {
+                          limit: nmeaLimits.sentence,
+                        })
+                      : selected.path === "checksum"
+                        ? t("workbench.nmea.checksum")
+                        : selected.path,
                 })}
               </p>
               <Button
@@ -180,13 +225,16 @@ export default function NmeaTool() {
                   checksum: selected.checksum,
                 })}
               </p>
-              <Table aria-label={t("workbench.nmea.fields")}>
+              <Table
+                aria-label={t("workbench.nmea.fields")}
+                className="table-fixed text-xs tabular-nums @md:text-sm [&_td]:whitespace-normal [&_td]:wrap-anywhere [&_:is(th,td)]:px-1 @md:[&_:is(th,td)]:px-2"
+              >
                 <TableHeader>
                   <TableRow>
-                    <TableHead scope="col">
+                    <TableHead scope="col" className="w-[32%]">
                       {t("workbench.nmea.field")}
                     </TableHead>
-                    <TableHead scope="col">
+                    <TableHead scope="col" className="w-[39%]">
                       {t("workbench.nmea.value")}
                     </TableHead>
                     <TableHead scope="col">{t("workbench.nmea.raw")}</TableHead>
@@ -197,7 +245,7 @@ export default function NmeaTool() {
                     <TableRow key={field.id}>
                       <th
                         scope="row"
-                        className="p-2 text-left font-mono text-xs font-normal"
+                        className="py-1 text-left font-mono text-xs font-normal wrap-anywhere"
                       >
                         {field.id}
                       </th>
@@ -212,7 +260,7 @@ export default function NmeaTool() {
                           type="button"
                           size="sm"
                           variant="ghost"
-                          className="font-mono text-xs"
+                          className="h-auto min-h-6 max-w-full px-1 font-mono text-xs whitespace-normal wrap-anywhere"
                           onClick={() =>
                             locate(selected.line, field.start, field.end)
                           }

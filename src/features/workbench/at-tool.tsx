@@ -1,7 +1,11 @@
-import { useId, useState, type FormEvent } from "react";
+import { useId, useState } from "react";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import {
+  guardControlActivation,
+  preventEditorEnter,
+} from "@/commands/guard-action-enter";
+import { isInitialShortcutPress } from "@/commands/shortcuts";
 import {
   Table,
   TableBody,
@@ -38,9 +42,10 @@ export default function AtTool({
   const { t } = useI18n();
   const id = useId();
   const transcript = useDraftInput();
+  const command = useDraftInput();
   const [draft, setDraft] = useState(initial);
   const [result, setResult] = useState<ReturnType<typeof parseAtResponse>>();
-  const [issue, setIssue] = useState<string>();
+  const [issue, setIssue] = useState<"text" | "command">();
   useUnsavedWork({
     id,
     label: t("workbench.at.title"),
@@ -58,8 +63,17 @@ export default function AtTool({
     setIssue(undefined);
   }
 
-  function parse(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function fail(field: "command" | "text") {
+    setResult(undefined);
+    setIssue(field);
+    const input = field === "command" ? command.current : transcript.current;
+    input?.focus();
+    if (draft[field].length > atLimits[field])
+      input?.setSelectionRange(atLimits[field], draft[field].length);
+    else if (field === "command") input?.select();
+  }
+  function parse() {
+    if (draft.command.length > atLimits.command) return fail("command");
     try {
       setResult(
         parseAtResponse(draft.text, draft.command.trim(), draft.format),
@@ -67,29 +81,46 @@ export default function AtTool({
       setIssue(undefined);
     } catch (error) {
       if (!(error instanceof ProtocolFieldError)) throw error;
-      setResult(undefined);
-      setIssue(error.path);
+      if (error.path !== "command" && error.path !== "text") throw error;
+      fail(error.path);
     }
   }
 
   return (
     <details
       data-protocol-tool="at"
+      onKeyDownCapture={guardControlActivation}
       open={initiallyExpanded}
       className="space-y-3 border-t pt-3"
     >
       <summary className="cursor-pointer text-sm font-medium">
         {t("workbench.at.title")}
       </summary>
-      <form className="space-y-3" onSubmit={parse}>
-        <div className="grid gap-3 sm:grid-cols-[minmax(10rem,1fr)_auto]">
+      <form
+        className="@container space-y-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          parse();
+        }}
+      >
+        <div className="grid gap-2 @lg:grid-cols-[minmax(10rem,1fr)_auto]">
           <label className="grid gap-1.5 text-sm" htmlFor={id + "-command"}>
             {t("workbench.at.command")}
-            <Input
+            <Textarea
               id={id + "-command"}
-              className="font-mono text-xs"
+              ref={command}
+              rows={draft.command.includes("\n") ? 2 : 1}
+              className="min-h-(--control-height) py-1 font-mono text-xs"
               value={draft.command}
-              maxLength={atLimits.command}
+              onKeyDown={(event) => {
+                if (
+                  !event.defaultPrevented &&
+                  preventEditorEnter(event) &&
+                  isInitialShortcutPress(event.nativeEvent) &&
+                  draft.text.trim()
+                )
+                  parse();
+              }}
               spellCheck={false}
               aria-invalid={issue === "command"}
               aria-describedby={id + (issue === "command" ? "-error" : "-help")}
@@ -120,7 +151,6 @@ export default function AtTool({
             ref={transcript}
             id={id + "-text"}
             value={draft.text}
-            maxLength={atLimits.text}
             className="min-h-24 font-mono text-xs"
             spellCheck={false}
             aria-invalid={issue === "text"}
@@ -137,12 +167,14 @@ export default function AtTool({
             role="alert"
             className="text-sm text-destructive"
           >
-            {t(
-              issue === "command"
-                ? "workbench.at.invalidCommand"
-                : "workbench.at.invalidText",
-              { count: atLimits.lines },
-            )}
+            {draft[issue].length > atLimits[issue]
+              ? t("workbench.escape.textLimit", { textLimit: atLimits[issue] })
+              : t(
+                  issue === "command"
+                    ? "workbench.at.invalidCommand"
+                    : "workbench.at.invalidText",
+                  { count: atLimits.lines },
+                )}
           </p>
         ) : null}
         <div className="flex flex-wrap gap-2">
@@ -151,6 +183,7 @@ export default function AtTool({
           </Button>
           <ProtocolDraftButton
             label={t("workbench.at.example")}
+            destination={transcript}
             affected={[
               changedDraft(
                 t("workbench.at.command"),
@@ -180,47 +213,52 @@ export default function AtTool({
           <p role="status" className="text-sm">
             {t(`workbench.at.state.${result.state}`)}
           </p>
-          <div className="max-h-72 overflow-auto rounded-md border">
-            <Table
-              aria-label={t("workbench.at.results")}
-              className="table-fixed"
-            >
-              <TableHeader>
-                <TableRow>
-                  <TableHead scope="col" className="w-12">
-                    {t("workbench.at.line")}
-                  </TableHead>
-                  <TableHead scope="col" className="w-28">
-                    {t("workbench.at.kind")}
-                  </TableHead>
-                  <TableHead scope="col">{t("workbench.at.source")}</TableHead>
+          <Table
+            aria-label={t("workbench.at.results")}
+            containerProps={{
+              className:
+                "max-h-72 overflow-auto scroll-pt-10 rounded-md border",
+              role: "group",
+              "aria-label": t("workbench.at.source"),
+              tabIndex: 0,
+            }}
+            className="table-fixed text-xs"
+          >
+            <TableHeader className="sticky top-0 z-10 bg-card">
+              <TableRow>
+                <TableHead scope="col" className="w-12">
+                  {t("workbench.at.line")}
+                </TableHead>
+                <TableHead scope="col" className="w-28">
+                  {t("workbench.at.kind")}
+                </TableHead>
+                <TableHead scope="col">{t("workbench.at.source")}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {result.lines.map((entry) => (
+                <TableRow key={entry.line}>
+                  <th
+                    scope="row"
+                    className="p-2 text-left font-mono text-xs font-normal"
+                  >
+                    {entry.line}
+                  </th>
+                  <TableCell className="whitespace-normal">
+                    {t(`workbench.at.kind.${entry.kind}`)}
+                    {"code" in entry ? (
+                      <code className="block wrap-anywhere text-xs">
+                        {entry.code}
+                      </code>
+                    ) : null}
+                  </TableCell>
+                  <TableCell className="wrap-anywhere font-mono text-xs whitespace-pre-wrap">
+                    {entry.raw}
+                  </TableCell>
                 </TableRow>
-              </TableHeader>
-              <TableBody>
-                {result.lines.map((entry) => (
-                  <TableRow key={entry.line}>
-                    <th
-                      scope="row"
-                      className="p-2 text-left font-mono text-xs font-normal"
-                    >
-                      {entry.line}
-                    </th>
-                    <TableCell className="whitespace-normal">
-                      {t(`workbench.at.kind.${entry.kind}`)}
-                      {"code" in entry ? (
-                        <code className="block wrap-anywhere text-xs">
-                          {entry.code}
-                        </code>
-                      ) : null}
-                    </TableCell>
-                    <TableCell className="wrap-anywhere font-mono text-xs whitespace-pre-wrap">
-                      {entry.raw}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+              ))}
+            </TableBody>
+          </Table>
         </section>
       ) : null}
     </details>

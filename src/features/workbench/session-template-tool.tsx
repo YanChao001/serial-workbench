@@ -80,6 +80,7 @@ export default function SessionTemplateTool({
     device?.fingerprint,
     ...CONFIG_FIELDS.map((field) => requested[field]),
   ]);
+  const templatePicker = useRef<HTMLButtonElement>(null);
   const openRevision = useRef(0);
   const confirming = useRef<number | undefined>(undefined);
   // 确认绑定实际提交的配置。设备、等待参数或资格一度改变后，旧点击失效。
@@ -142,6 +143,7 @@ export default function SessionTemplateTool({
       <div className="grid gap-1.5">
         <OptionsSelect
           label={t("sessionTemplate.label")}
+          triggerRef={templatePicker}
           value={selected}
           options={[
             { value: "stm32", label: t("sessionTemplate.stm32") },
@@ -154,8 +156,10 @@ export default function SessionTemplateTool({
           onValueChange={(next) => {
             const revision = openRevision.current;
             void beforeReplace().then((allowed) => {
-              if (allowed && revision === openRevision.current)
-                setSelected(next);
+              if (revision !== openRevision.current) return;
+              if (allowed) setSelected(next);
+              // 确认框可能记住的是已卸载的菜单项，取消后回到模板选择框。
+              else templatePicker.current?.focus();
             });
           }}
         />
