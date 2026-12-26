@@ -54,6 +54,8 @@ Windows x64 实现候选 `14b04a1b6276e0e7a0323af19d2da098c2a2d6bf` 通过 67 �
 
 ## 异步写盘（LOG-06）
 
+**运行状态与停止。** [#1534](https://github.com/YanChao001/serial-workbench/pull/1534) 在[受控共享录制](../../e2e/browser/lan-access.spec.ts)中以 420 px 窄窗从精确字节按住回车移焦至停止，核对零调用，松开后再按只提交一次。请求中显示等待，封存后才可打开。刷新失败保留上次计数并标明快照，重试成功后清除标记，焦点留在状态。[状态单测](../../src/features/workbench/capture-status.test.tsx)另验首次读取失败、权限变化、停止失败可重试和已封存后晚到的停止错误。
+
 **平台回归。** [候选 `3ffc1985`](https://github.com/YanChao001/serial-workbench/actions/runs/49630362028) 的 [Windows](https://github.com/YanChao001/serial-workbench/actions/runs/49630362028/job/152853874187)、[Linux](https://github.com/YanChao001/serial-workbench/actions/runs/49630362028/job/152853874178)、[Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/49630362028/job/152853874155) 和 [Intel Mac](https://github.com/YanChao001/serial-workbench/actions/runs/49630362028/job/152853874260) 均通过含启动回执回归的 Rust 单元测试。
 
 **启动回执与状态查询。** [Host 回归](../../crates/host/src/capture/final_fix_tests.rs) `published_capture_reference_immediately_exposes_the_live_summary` 在新建和追加的回执可读后暂停启动流程。此时按引用查询必须匹配本次操作并返回 `Recording`，放行后验证写入和停止。回执写入失败时关闭订阅、撤销活动登记并保留原错误，未封存的前缀按恢复流程另存，禁止直接追加。
