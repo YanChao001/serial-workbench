@@ -6076,7 +6076,78 @@ test("bus load marks earlier windows as uncovered after moving to the next frame
   expect(
     (await bars.nth(2).locator("span").boundingBox())?.height,
   ).toBeGreaterThan(40);
+  for (const name of ["Window width", "Trend metric"]) {
+    const label = bus.getByText(name, { exact: true });
+    const box = bus.getByRole("combobox", { name, exact: true });
+    const bounds = await label.boundingBox();
+    const field = await box.boundingBox();
+    if (!bounds || !field) throw Error("Missing bus load controls");
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(field.x);
+    expect(
+      await label.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
+  }
   await bus.screenshot({ path: info.outputPath("bus-trend.png") });
+  await page.setViewportSize({ width: 420, height: 580 });
+  await bars.nth(2).scrollIntoViewIfNeeded();
+  await dialog.screenshot({ path: info.outputPath("bus-narrow.png") });
+  const interval = bus.getByRole("combobox", { name: "Window width" });
+  const metric = bus.getByRole("combobox", { name: "Trend metric" });
+  await interval.click();
+  await page.getByRole("option", { name: "10 ms", exact: true }).click();
+  await expect(metric).toHaveText("Frames/s");
+  await expect(bars.nth(20)).toHaveAttribute("aria-pressed", "true");
+  await expect(row("200–210")).toHaveAttribute("aria-current", "true");
+  await expect(row("200–210")).toBeInViewport();
+  await dialog.screenshot({ path: info.outputPath("bus-anchor.png") });
+  await bars.first().press("End");
+  await expect(bars.last()).toBeFocused();
+  await expect(bars.last()).toHaveAccessibleName(/Rate unavailable/);
+  await expect(row("510–520")).toHaveAttribute("aria-current", "true");
+  await expect(bars.last()).toHaveAccessibleName(/Partial/);
+  const pane = bus.getByRole("group", { name: "Bus load", exact: true });
+  await pane.scrollIntoViewIfNeeded();
+  await expect(row("510–520")).toBeInViewport();
+  await dialog.screenshot({ path: info.outputPath("bus-last.png") });
+  await pane.focus();
+  await pane.evaluate((node) => {
+    node.scrollLeft = node.scrollWidth;
+  });
+  await expect(row("510–520").getByRole("rowheader")).toBeInViewport();
+  await expect(row("510–520").getByRole("cell").last()).toBeInViewport();
+  const timeHeader = await pane.getByRole("columnheader").first().boundingBox();
+  const rateHeader = await pane
+    .getByRole("columnheader", { name: "Frames/s", exact: true })
+    .boundingBox();
+  if (!timeHeader || !rateHeader) throw Error("Missing rate headers");
+  expect(rateHeader.x).toBeGreaterThanOrEqual(
+    timeHeader.x + timeHeader.width - 1,
+  );
+  await dialog.screenshot({ path: info.outputPath("bus-coverage.png") });
+  await pane.evaluate((node) => {
+    node.scrollLeft = 0;
+  });
+  await bars.last().press("Home");
+  await expect(bars.first()).toBeFocused();
+  await interval.click();
+  await page.getByRole("option", { name: "1000 ms", exact: true }).click();
+  await expect(bars).toHaveCount(1);
+  await expect(bars.first()).toHaveAccessibleName(/Rate unavailable/);
+  await interval.click();
+  await page.getByRole("option", { name: "100 ms", exact: true }).click();
+  await expect(bars).toHaveCount(6);
+  await expect(metric).toHaveText("Frames/s");
+  await bars.nth(3).click();
+  await expect(bars.nth(3)).toHaveAccessibleName(
+    /Rate unavailable.*Reader gap/,
+  );
+  await expect(row("300–400")).toHaveAttribute("aria-current", "true");
+  await expect
+    .poll(() => bus.evaluate((el) => el.scrollWidth - el.clientWidth))
+    .toBeLessThanOrEqual(1);
+  await dialog.screenshot({ path: info.outputPath("bus-gap.png") });
+  await page.setViewportSize({ width: 1200, height: 750 });
+  await auditAccessibility(page, info, "bus-load");
   const length = dialog.getByLabel(en["workbench.framing.fixedLength"], {
     exact: true,
   });

@@ -1,25 +1,28 @@
-import { useId, useState } from "react";
-import { OptionsSelect } from "@/components/options-select";
 import { useI18n } from "@/providers/i18n";
 import type { busRates } from "./bus-load-model";
 
-const metrics = ["received", "accepted", "frames", "errors"] as const;
-type Metric = (typeof metrics)[number];
-
-type TrendRow = { range: string; rates: ReturnType<typeof busRates> };
+export type BusMetric = "received" | "accepted" | "frames" | "errors";
+type TrendRow = {
+  range: string;
+  coverage: string[];
+  rates: ReturnType<typeof busRates>;
+};
 export function BusTrend({
   rows,
+  metric,
+  active,
+  select,
   number,
   percent,
 }: {
   rows: TrendRow[];
+  metric: BusMetric;
+  active: number;
+  select: (index: number) => void;
   number: Intl.NumberFormat;
   percent: Intl.NumberFormat;
 }) {
   const { t } = useI18n();
-  const id = useId();
-  const [metric, setMetric] = useState<Metric>("received");
-  const [selected, setSelected] = useState(0);
   const values = rows.map((row) => row.rates[metric]);
   const peak =
     metric === "errors"
@@ -34,27 +37,17 @@ export function BusTrend({
         : metric === "errors"
           ? percent.format(value)
           : number.format(value);
-    return rows[index]!.range + " ms · " + label + " · " + reading;
+    const row = rows[index]!;
+    return [
+      row.range + " ms",
+      label,
+      reading,
+      ...(value === undefined ? row.coverage : []),
+    ].join(" · ");
   };
-  const active = Math.min(selected, rows.length - 1);
   return (
     <div className="grid min-w-0 gap-2 rounded-md border bg-muted/20 p-2 text-xs tabular-nums">
-      <div className="flex flex-wrap items-center gap-2">
-        <label htmlFor={id}>{t("workbench.busLoad.metric")}</label>
-        <OptionsSelect
-          id={id}
-          value={metric}
-          options={metrics.map((value) => ({
-            value,
-            label: t(`workbench.busLoad.${value}`),
-          }))}
-          onValueChange={(value) => {
-            const next = metrics.find((key) => key === value);
-            if (next) setMetric(next);
-          }}
-        />
-        <span className="font-medium">{describe(active)}</span>
-      </div>
+      <span className="font-medium wrap-anywhere">{describe(active)}</span>
       <div
         className="flex h-16 items-stretch border-b"
         role="group"
@@ -69,8 +62,10 @@ export function BusTrend({
             aria-pressed={index === active}
             tabIndex={index === active ? 0 : -1}
             className="relative flex min-w-0 flex-1 cursor-pointer items-end justify-center hover:bg-primary/10 focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-primary/15"
-            onFocus={() => setSelected(index)}
-            onClick={() => setSelected(index)}
+            onFocus={() => {
+              if (index !== active) select(index);
+            }}
+            onClick={() => select(index)}
             onKeyDown={(event) => {
               const next =
                 event.key === "ArrowLeft"
