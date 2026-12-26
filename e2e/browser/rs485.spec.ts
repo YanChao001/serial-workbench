@@ -1,5 +1,7 @@
 ﻿/// <reference lib="dom" />
 import { expect, test, type Page } from "@playwright/test";
+import { auditAccessibility } from "./accessibility";
+import { zhCN } from "../../src/i18n/zh-CN";
 import { session } from "../../src/features/workbench/test-fixtures";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
@@ -7,12 +9,13 @@ import { workbenchStreamItems } from "./workbench-stream.fixture";
 async function openSender(
   page: Page,
   mode?: "rts" | "drain" | "rtsCts" | "driver" | "rs422" | "history",
+  language: "en" | "zh" = "en",
 ) {
   await page.setViewportSize({ width: 420, height: 640 });
   const { capabilities, configuration } = session();
   const missing = mode === "history" ? undefined : mode;
   await seedWorkbenchFixture(page, {
-    language: "en",
+    language,
     sidebarCollapsed: true,
     sendHistory: mode === "history",
     manualSendReceipts: mode === "history",
@@ -40,11 +43,15 @@ async function openSender(
   });
   await page.goto("./#/");
   await page
-    .getByRole("button", { name: "Open Virtual serial", exact: true })
+    .getByRole("button", {
+      name: language === "zh" ? "打开 Virtual serial" : "Open Virtual serial",
+      exact: true,
+    })
     .click();
-  const sender = page.getByRole("region", { name: "Send", exact: true });
+  const sendName = language === "zh" ? "发送" : "Send";
+  const sender = page.getByRole("region", { name: sendName, exact: true });
   const draft = sender.locator("textarea.workbench-draft");
-  const send = sender.getByRole("button", { name: "Send", exact: true });
+  const send = sender.getByRole("button", { name: sendName, exact: true });
   await draft.fill("A");
   await expect(send).toBeEnabled();
   return {
@@ -60,6 +67,60 @@ async function openSender(
     sent: () => page.evaluate(() => window.workbenchFixture.sentBytes),
   };
 }
+
+test("RS-485 keeps a rejected delay visible and returns to the invalid field", async ({
+  page,
+}, info) => {
+  const { send, trigger, writes } = await openSender(page, undefined, "zh");
+  const dialog = page.getByRole("dialog", { name: "RS-485", exact: true });
+  const enable = dialog.getByRole("checkbox", { name: zhCN["rs485.enable"] });
+  const after = dialog.getByRole("textbox", { name: zhCN["rs485.after"] });
+  const before = dialog.getByRole("textbox", { name: zhCN["rs485.before"] });
+  await trigger.press("Enter");
+  await enable.press("Space");
+  await page.setViewportSize({ width: 380, height: 380 });
+  await after.fill("10001");
+  await expect(send).toBeDisabled();
+  await expect(after).toHaveValue("10001");
+  const alert = dialog.getByRole("alert");
+  await expect(alert).toHaveText(zhCN["rs485.invalid"]);
+  await page.screenshot({ path: info.outputPath("rs485-invalid.png") });
+  await expect(alert).toBeInViewport({ ratio: 1 });
+  await expect(after).toHaveAccessibleDescription(zhCN["rs485.invalid"]);
+  await expect(before).not.toHaveAttribute("aria-invalid", "true");
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await page.keyboard.down("Enter");
+  try {
+    await expect(dialog).toBeVisible();
+    await expect(after).toBeFocused();
+    await expect(after).toBeInViewport({ ratio: 1 });
+    await expect(alert).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: info.outputPath("rs485-reopen.png") });
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+    await page.keyboard.down("Enter");
+    await expect(dialog).toBeHidden();
+  } finally {
+    await page.keyboard.up("Enter");
+  }
+  await trigger.press("Enter");
+  await expect(after).toBeFocused();
+  await page.keyboard.type("1000");
+  await expect(after).toHaveValue("1000");
+  await expect(after).not.toHaveAttribute("aria-describedby");
+  await expect(alert).toHaveCount(0);
+  await expect(send).toBeEnabled();
+  await before.fill("03");
+  await expect(before).toHaveAccessibleDescription(zhCN["rs485.invalid"]);
+  await page.keyboard.press("Escape");
+  await trigger.press("Enter");
+  await expect(before).toBeFocused();
+  await auditAccessibility(page, info, "turnaround-before-delay");
+  await page.keyboard.press("Escape");
+  await expect(send).toBeDisabled();
+  expect(await writes()).toEqual([]);
+});
 
 test("RS-485 validates turnaround delays and restores ordinary single sends", async ({
   page,

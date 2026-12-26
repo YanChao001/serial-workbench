@@ -175,6 +175,12 @@ it("never falls back to ordinary TX for invalid delays or lost RTS ownership, an
   );
   expect(tx()).toBeDisabled();
   expect(trigger()).toHaveAttribute("aria-pressed", "true");
+  await user.click(trigger());
+  const enable = screen.getByRole("checkbox", { name: en["rs485.enable"] });
+  expect(enable).toHaveAccessibleDescription(en["rs485.unavailable"]);
+  expect(enable).toBeEnabled();
+  expect(enable).toBeChecked();
+  await user.keyboard("{Escape}");
   rerender(
     <Editor
       current={{
