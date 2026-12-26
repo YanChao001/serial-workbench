@@ -37,6 +37,7 @@ export type SerialConfigurationFieldsProps = {
   showReconnectBackoff?: boolean;
   driverOwnsRts?: boolean;
   durationUnit?: string;
+  validation?: { baud: string; baudTooLarge: string; duration: string };
   writeWaitMode?: WriteWaitMode;
   onWriteWaitModeChange?: (value: WriteWaitMode) => void;
   writeWaitLabels?: { title: string; automatic: string; fixed: string };
@@ -52,10 +53,18 @@ export function SerialConfigurationFields({
   showReconnectBackoff = true,
   driverOwnsRts = false,
   durationUnit,
+  validation,
   writeWaitMode,
   onWriteWaitModeChange,
   writeWaitLabels,
 }: SerialConfigurationFieldsProps) {
+  const validBaud = validBaudRate(value.baudRate);
+  const baudError =
+    validation &&
+    !validBaud &&
+    (/^[1-9][0-9]*$/.test(value.baudRate)
+      ? validation.baudTooLarge
+      : validation.baud);
   const hints = {
     readWaitMs: labels.readWaitHint,
     writeWaitMs: labels.writeWaitHint,
@@ -82,9 +91,19 @@ export function SerialConfigurationFields({
               options={BAUD_PRESETS}
               value={value.baudRate}
               disabled={disabled}
-              aria-invalid={!validBaudRate(value.baudRate)}
+              aria-invalid={!validBaud}
+              aria-describedby={baudError ? id + "-baud-error" : undefined}
               onValueChange={(next) => update("baudRate", next)}
             />
+            {baudError && (
+              <p
+                className="workbench-form-hint text-xs text-destructive"
+                id={id + "-baud-error"}
+                role="alert"
+              >
+                {baudError}
+              </p>
+            )}
           </div>
           <div className="workbench-form-row">
             <label htmlFor={id + "-data-bits"}>{labels.dataBits}</label>
@@ -178,38 +197,56 @@ export function SerialConfigurationFields({
                 writeWaitMode !== "automatic" ||
                 !validDuration(value.writeWaitMs)),
           )
-          .map((field) => (
-            <div className="workbench-form-row" key={field}>
-              <div className="flex items-center gap-1">
-                <label htmlFor={id + "-" + field}>{labels[field]}</label>
-                {hints[field] && (
-                  <HelpTooltip label={`${labels[field]}?`}>
-                    {hints[field]}
-                  </HelpTooltip>
-                )}
-              </div>
-              <div
-                className={
-                  durationUnit ? "workbench-duration-control" : undefined
-                }
-              >
-                <Input
-                  id={id + "-" + field}
-                  inputMode="numeric"
-                  value={value[field]}
-                  disabled={disabled}
-                  aria-describedby={
-                    durationUnit ? id + "-" + field + "-unit" : undefined
+          .map((field) => {
+            const error = !validDuration(value[field]) && validation?.duration;
+            const fieldId = id + "-" + field;
+            return (
+              <div className="workbench-form-row" key={field}>
+                <div className="flex items-center gap-1">
+                  <label htmlFor={id + "-" + field}>{labels[field]}</label>
+                  {hints[field] && (
+                    <HelpTooltip label={`${labels[field]}?`}>
+                      {hints[field]}
+                    </HelpTooltip>
+                  )}
+                </div>
+                <div
+                  className={
+                    durationUnit ? "workbench-duration-control" : undefined
                   }
-                  aria-invalid={!validDuration(value[field])}
-                  onChange={(event) => update(field, event.target.value)}
-                />
-                {durationUnit && (
-                  <span id={id + "-" + field + "-unit"}>{durationUnit}</span>
+                >
+                  <Input
+                    id={id + "-" + field}
+                    inputMode="numeric"
+                    value={value[field]}
+                    disabled={disabled}
+                    aria-describedby={
+                      [
+                        durationUnit && fieldId + "-unit",
+                        error && fieldId + "-error",
+                      ]
+                        .filter(Boolean)
+                        .join(" ") || undefined
+                    }
+                    aria-invalid={!validDuration(value[field])}
+                    onChange={(event) => update(field, event.target.value)}
+                  />
+                  {durationUnit && (
+                    <span id={id + "-" + field + "-unit"}>{durationUnit}</span>
+                  )}
+                </div>
+                {error && (
+                  <p
+                    id={fieldId + "-error"}
+                    role="alert"
+                    className="workbench-form-hint text-xs text-destructive"
+                  >
+                    {error}
+                  </p>
                 )}
               </div>
-            </div>
-          ))}
+            );
+          })}
     </div>
   );
 }

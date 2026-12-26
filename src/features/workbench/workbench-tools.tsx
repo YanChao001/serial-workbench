@@ -432,9 +432,9 @@ export function WorkbenchTools({
         : undefined;
     return (
       <>
-        {(tool === "controls" || context.connectionDevice) && (
+        {(context.session || context.connectionDevice) && (
           <div className="mb-2 max-h-[24dvh] shrink-0 overflow-y-auto text-xs wrap-anywhere">
-            {tool === "controls" && context.session && (
+            {context.session && (
               <div className="flex flex-wrap items-baseline gap-x-3">
                 <bdi className="font-medium select-text">
                   {portName || context.session.deviceId}
@@ -447,7 +447,7 @@ export function WorkbenchTools({
               </div>
             )}
             {context.connectionDevice &&
-              (tool === "parameters" || portName) && (
+              (!context.session || (tool === "controls" && portName)) && (
                 <p className="text-muted-foreground">
                   {connectionSummary(
                     context.connectionDevice,

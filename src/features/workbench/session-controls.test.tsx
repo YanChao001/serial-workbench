@@ -455,6 +455,9 @@ it("keeps local parameters discard-only and confirms only matching applied field
   fireEvent.click(screen.getByRole("button", { name: "Apply configuration" }));
   await waitFor(() => expect(waitForOperation).toHaveBeenCalledOnce());
   expect([...work.values()][0]?.dirty).toBe(true);
+  expect(
+    screen.getByRole("button", { name: "Reset configuration" }),
+  ).toBeDisabled();
   fireEvent.change(screen.getByLabelText("Baud rate"), {
     target: { value: "38400" },
   });
@@ -480,6 +483,15 @@ it("keeps local parameters discard-only and confirms only matching applied field
   );
   expect(screen.getByLabelText("Baud rate")).toHaveValue("38400");
   expect(screen.getByLabelText("Read wait (ms)")).toHaveValue("23");
+  expect(
+    screen.getByRole("button", { name: "Reset configuration" }),
+  ).toHaveAccessibleDescription(/Baud rate 57600.*Read wait \(ms\) 100/);
+  fireEvent.click(screen.getByText(controlLabels.configurationReceipt));
+  const table = screen.getByRole("table", {
+    name: controlLabels.configurationReceipt,
+  });
+  expect(table).toHaveTextContent("57600");
+  expect(table).toHaveTextContent(controlLabels.unknown);
   expect([...work.values()][0]?.dirty).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Reset configuration" }));
   expect(screen.getByLabelText("Baud rate")).toHaveValue("57600");
@@ -712,6 +724,7 @@ it.each(["clean", "edited"])(
       fireEvent.change(baud, { target: { value: "19200" } });
     }
     await settle();
+    expect(screen.queryByText(controlLabels.configurationReceipt)).toBeNull();
     if (draft === "edited") {
       expect(baud).toHaveValue("19200");
       expect(reset).toBeEnabled();
@@ -1319,6 +1332,9 @@ it("blocks invalid numeric models and respects configuration and unknown control
   for (const value of ["0", "18446744073709551616"]) {
     fireEvent.change(baud, { target: { value } });
     expect(baud).toBeInvalid();
+    expect(baud).toHaveAccessibleDescription(
+      value === "0" ? controlLabels.invalidBaud : controlLabels.baudTooLarge,
+    );
     expect(apply).toBeDisabled();
     fireEvent.click(apply);
   }

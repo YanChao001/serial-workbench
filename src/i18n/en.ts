@@ -1887,6 +1887,11 @@ export const en = {
   "workbench.tools.pendingConfigurationHint":
     "Sending is paused until all settings are confirmed. Review and reapply the full configuration.",
   "workbench.tools.resetConfiguration": "Reset configuration",
+  "workbench.tools.configurationBaseline": "Unapplied · Reset to",
+  "workbench.tools.invalidBaud":
+    "Enter a positive integer without leading zeros.",
+  "workbench.tools.baudTooLarge":
+    "Baud rate is too large. Enter a lower value.",
   "workbench.tools.invalidConfiguration":
     "Enter positive integers within the supported range",
   "workbench.tools.lastLineReceipts": "Last output receipts in this panel",

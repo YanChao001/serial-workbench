@@ -10,7 +10,7 @@ import { OperationDetails } from "./operation-details";
 import { operationName } from "./operation-text";
 import type { SessionControlsLabels } from "./session-controls";
 
-function configurationValue(
+export function configurationValue(
   field: keyof SerialConfiguration,
   value: unknown,
   labels: SessionControlsLabels,

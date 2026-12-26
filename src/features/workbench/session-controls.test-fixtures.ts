@@ -81,6 +81,9 @@ export const controlLabels = {
   reconnectBackoffMs: "Reconnect backoff (ms)",
   applyConfiguration: "Apply configuration",
   resetConfiguration: "Reset configuration",
+  configurationBaseline: "Reset to",
+  baudTooLarge: "This baud rate is too large.",
+  invalidBaud: "Enter a positive integer without leading zeros.",
   invalidConfiguration:
     "Enter positive integer values within the supported range",
   controlLines: "Control lines",

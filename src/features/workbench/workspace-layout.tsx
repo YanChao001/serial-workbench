@@ -340,7 +340,7 @@ const workbenchDialogSizes: Partial<
   Record<WorkbenchPanel, WorkbenchDialogSize>
 > = {
   workspace: "workspace",
-  parameters: "compact",
+  parameters: "workspace",
   controls: "large",
   serialBridge: "compact",
   capture: "large",
