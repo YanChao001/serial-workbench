@@ -200,6 +200,8 @@ pnpm test:ui e2e/browser/ansi-interactions.spec.ts e2e/browser/ansi-screen.spec.
 
 ## 静默分帧（DISP-09）
 
+[#1568](https://github.com/YanChao001/serial-workbench/pull/1568) 在接收静默间隔下拉框按 Enter、Home 到 1 ms，Esc 取消后仍为 100 ms，焦点回到下拉框。改成 10 ms 后，在 360 px 窗口用 Shift+F10 依次查看 `AB`、`CD` 的行时间详情，分别显示 100 ms 和 10 ms，接收时间分别取 B 和 D。Esc 回到对应行。中文窄窗用右键核对原阈值。带独立消息边界的分片不显示静默间隔。
+
 [无头工作台](../../e2e/browser/receive-history.spec.ts)先用默认 100 ms 间隔接收相隔 50 ms 的 A、B。改为 10 ms 后依次接收 C、D、E、F，相邻间隔为 9,999,999、10,000,000、10,000,001 ns。核对四包 `AB`、`CD`、`E`、`F`，长度为 2、2、1、1 字节，时间分别取 B、D、E、F。旧包保留原阈值，订阅数仍为一。核对 Host 收块来源、1,000 ns 分辨率与 USB 合块提示。
 
 [协议示例](../../scripts/reference-framing.test.mjs)从 C 开始跨页读取，在 D 后翻页。核对 `CD` 和 `E` 的源事件和原字节范围。接收区已显示的 `F` 在扫描结果中仍为 1 字节未完成尾段。这组纳秒差值只用于测试边界比较，实际可观测的间隔受来源精度和 USB 合块影响。
