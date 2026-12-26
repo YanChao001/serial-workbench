@@ -1,11 +1,10 @@
 import { repeatEnterAfterTab } from "./keyboard";
-import { expect, test } from "@playwright/test";
+import { pasteLines } from "./automation-hex";
+import { expect, test, type Page } from "@playwright/test";
 import { operation, session } from "../../src/features/workbench/test-fixtures";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
-test("previews recorded TX before allowing confirmed transmission to the chosen session", async ({
-  page,
-}, info) => {
+async function openTransmit(page: Page) {
   await page.setViewportSize({ width: 420, height: 660 });
   await seedWorkbenchFixture(page, {
     sidebarCollapsed: true,
@@ -36,6 +35,9 @@ test("previews recorded TX before allowing confirmed transmission to the chosen 
         transmissions: [] as unknown[],
         allowed: true,
         readAllowed: true,
+        cancelPicker: false,
+        rejectTransmit: false,
+        oldRevision: false,
       };
       Reflect.set(window, "transmitReplayFixture", fixture);
       const source = {
@@ -53,12 +55,14 @@ test("previews recorded TX before allowing confirmed transmission to the chosen 
             command === "choose_file_resource" &&
             args.role === "capturePeerSource"
           )
-            return {
-              reference: source,
-              name: "controller.swbc",
-              length: "1024",
-              mime: "application/octet-stream",
-            };
+            return fixture.cancelPicker
+              ? null
+              : {
+                  reference: source,
+                  name: "controller.swbc",
+                  length: "1024",
+                  mime: "application/octet-stream",
+                };
           const rpc = args.request;
           if (command === "host_request" && object(rpc) && object(rpc.params)) {
             const call = rpc.params;
@@ -77,8 +81,11 @@ test("previews recorded TX before allowing confirmed transmission to the chosen 
                     value: {
                       captureRef: source,
                       target,
-                      targetRevision:
-                        target.sessionEpoch === "2" ? "2" : revision,
+                      targetRevision: fixture.oldRevision
+                        ? "91"
+                        : target.sessionEpoch === "2"
+                          ? "2"
+                          : revision,
                       configuration,
                       direction: "tx",
                       bytesPerSecond: params.bytesPerSecond,
@@ -136,6 +143,15 @@ test("previews recorded TX before allowing confirmed transmission to the chosen 
                 revision: call.expectedRevision,
                 mode: call.executionMode,
               });
+              if (fixture.rejectTransmit)
+                return {
+                  ok: false,
+                  error: {
+                    code: "PERMISSION_DENIED",
+                    message: "Transmission refused",
+                    retryable: false,
+                  },
+                };
               const operationId = crypto.randomUUID();
               return {
                 ok: true,
@@ -204,6 +220,129 @@ test("previews recorded TX before allowing confirmed transmission to the chosen 
   const destination = tool.getByRole("combobox", { name: "Writable session" });
   const rate = tool.getByRole("textbox", { name: "Speed (bytes/s)" });
 
+  return { tool, recording, picker, browse, destination, rate, preview, send };
+}
+async function chooseTarget(page: Page) {
+  const ui = await openTransmit(page);
+  await ui.browse.click();
+  await ui.destination.click();
+  await page.getByRole("option").filter({ hasText: "115200" }).first().click();
+  return ui;
+}
+async function counts(page: Page) {
+  return page.evaluate(() => {
+    const fixture = Reflect.get(window, "transmitReplayFixture");
+    return [
+      Reflect.get(fixture, "previews").length,
+      Reflect.get(fixture, "transmissions").length,
+    ];
+  });
+}
+test("changing a recording retires confirmation even when the file chooser is cancelled", async ({
+  page,
+}) => {
+  const { preview, send, browse, recording } = await chooseTarget(page);
+  await preview.click();
+  await expect(send).toBeEnabled();
+  await page.evaluate(() =>
+    Reflect.set(
+      Reflect.get(window, "transmitReplayFixture"),
+      "cancelPicker",
+      true,
+    ),
+  );
+  await browse.press("Enter");
+  await expect(browse).toBeFocused();
+  await expect(recording).toHaveValue("controller.swbc");
+  expect(await counts(page)).toEqual([1, 0]);
+  await expect(send).toBeDisabled();
+  await expect(preview).toBeEnabled();
+  await page.evaluate(() =>
+    Reflect.set(
+      Reflect.get(window, "transmitReplayFixture"),
+      "oldRevision",
+      true,
+    ),
+  );
+  await preview.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("preview is stale");
+  await expect(send).toBeDisabled();
+  await expect(preview).toBeFocused();
+  expect(await counts(page)).toEqual([2, 0]);
+});
+test("a refused replay transmission consumes confirmation and leaves a fresh preview usable", async ({
+  page,
+}) => {
+  const { preview, send, tool } = await chooseTarget(page);
+  await preview.click();
+  await page.evaluate(() =>
+    Reflect.set(
+      Reflect.get(window, "transmitReplayFixture"),
+      "rejectTransmit",
+      true,
+    ),
+  );
+  await send.click();
+  await expect(tool.getByRole("alert")).toBeVisible();
+  expect(await counts(page)).toEqual([1, 1]);
+  await expect(send).toBeDisabled();
+  await preview.click();
+  await expect(send).toBeEnabled();
+  await expect(tool.getByRole("alert")).toHaveCount(0);
+  expect(await counts(page)).toEqual([2, 1]);
+});
+test("speed and source range changes never join lines or leave a hidden invalid selection", async ({
+  page,
+}, info) => {
+  const { preview, send, rate, tool } = await chooseTarget(page);
+  await preview.click();
+  await expect(send).toBeEnabled();
+  await pasteLines(rate, "20\n48");
+  await expect(rate).toHaveValue("20 48");
+  await expect(rate).toHaveAccessibleDescription(/16777216/);
+  await expect(preview).toBeDisabled();
+  await expect(send).toBeDisabled();
+  await rate.fill("16777217");
+  await expect(preview).toBeDisabled();
+  await rate.fill("16777216");
+  await expect(preview).toBeEnabled();
+  const range = tool.getByText("Recorded source range", { exact: true });
+  await range.click();
+  const field = (name: string) =>
+    tool.getByRole("textbox", { name, exact: true });
+  await field("Source Host ID").fill("recording-host");
+  await field("Source session ID").fill("recorded-session");
+  await field("Source session epoch").fill("1");
+  await field("First source event").fill("2");
+  const end = field("End event (exclusive)");
+  await end.fill("3");
+  await expect(preview).toBeEnabled();
+  await pasteLines(end, "3\n4");
+  await expect(end).toHaveValue("3 4");
+  await expect(end).toHaveAttribute("aria-invalid", "true");
+  await end.fill("2");
+  await expect(end).toHaveAccessibleDescription(/greater/);
+  await range.click();
+  await expect(tool.getByText(/greater/)).toBeVisible();
+  await expect(preview).toBeDisabled();
+  await page.screenshot({ path: info.outputPath("range-error.png") });
+  await range.click();
+  await end.fill("3");
+  await range.click();
+  await expect(preview).toBeEnabled();
+  await repeatEnterAfterTab(page, rate, preview);
+  await expect(send).toBeDisabled();
+  expect(await counts(page)).toEqual([1, 0]);
+  await preview.press("Enter");
+  await expect(send).toBeEnabled();
+  await expect(preview).toBeFocused();
+  expect(await counts(page)).toEqual([2, 0]);
+});
+test("previews recorded TX before allowing confirmed transmission to the chosen session", async ({
+  page,
+}, info) => {
+  const { tool, recording, picker, browse, destination, rate, preview, send } =
+    await openTransmit(page);
   async function expectAlignedFields() {
     const [file, label, target, speed, folder, chevron] = await Promise.all([
       picker.boundingBox(),
@@ -301,6 +440,7 @@ test("previews recorded TX before allowing confirmed transmission to the chosen 
     Reflect.set(Reflect.get(window, "transmitReplayFixture"), "allowed", false),
   );
   await expect(send).toBeDisabled();
+  await expect(tool.getByText(/Preview only/)).toBeVisible();
   expect(await invocations()).toEqual([]);
   await page.evaluate(() =>
     Reflect.set(Reflect.get(window, "transmitReplayFixture"), "allowed", true),

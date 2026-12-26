@@ -10,7 +10,10 @@ import type {
 import { formatHex } from "@serial-workbench/host-client";
 import { base64ToBytes } from "@/lib/base64";
 import { isOperationActive } from "@/lib/operation-state";
-import { guardActionEnter } from "@/commands/guard-action-enter";
+import { validateId } from "../../../packages/contracts/src/generated/validators.mjs";
+import { parseU64 } from "@/lib/u64";
+import { pasteSeparatedLines } from "./single-line-paste";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -47,23 +50,12 @@ const emptySource = {
   eventStart: "",
   eventEnd: "",
 };
-const UINT64_MAX = 18_446_744_073_709_551_615n;
+type SourceField = (typeof sourceFields)[number];
 
-function positiveCounter(value: string): boolean {
-  return /^[1-9]\d{0,19}$/.test(value) && BigInt(value) <= UINT64_MAX;
-}
-
-function sourceRange(fields: typeof emptySource): SourceRange | undefined {
-  if (
-    !fields.hostId ||
-    !fields.sessionId ||
-    !positiveCounter(fields.sessionEpoch) ||
-    !positiveCounter(fields.eventStart) ||
-    !positiveCounter(fields.eventEnd) ||
-    BigInt(fields.eventStart) >= BigInt(fields.eventEnd)
-  )
-    return;
-  return { ...fields, direction: "tx" };
+function validSourceField(field: SourceField, value: string) {
+  return field === "hostId" || field === "sessionId"
+    ? validateId(value)
+    : (parseU64(value) ?? 0n) > 0n;
 }
 
 export default function ReplayTransmitTool({
@@ -94,8 +86,7 @@ export default function ReplayTransmitTool({
     nativeErrorCode(error) === "REPLAY_PEER_LIMIT"
       ? t("workbench.replayTransmit.limit")
       : nativeErrorText(error, t);
-  const prepare = useToolAction(formatError);
-  const transmit = useToolAction(formatError);
+  const action = useToolAction(formatError);
   const stop = useToolAction(formatError);
   const { devices, sessions, replaySessionEpochs } = host.state;
   const attachment = host.connection?.attachment;
@@ -127,9 +118,33 @@ export default function ReplayTransmitTool({
           sessionEpoch: selected.sessionEpoch,
         }
       : undefined;
-  const scopedSource = sourceRange(sourceFieldsDraft);
   const scoped = sourceFields.some((field) => sourceFieldsDraft[field] !== "");
-  const rateValid = positiveCounter(rate) && BigInt(rate) <= 16_777_216n;
+  const invalidFields = scoped
+    ? sourceFields.filter(
+        (field) => !validSourceField(field, sourceFieldsDraft[field]),
+      )
+    : [];
+  const rangeIssue = invalidFields.length
+    ? t("workbench.replayTransmit.rangeInvalid")
+    : scoped &&
+        BigInt(sourceFieldsDraft.eventStart) >=
+          BigInt(sourceFieldsDraft.eventEnd)
+      ? t("workbench.replayTransmit.rangeOrder")
+      : undefined;
+  const scopedSource: SourceRange | undefined =
+    scoped && !rangeIssue
+      ? { ...sourceFieldsDraft, direction: "tx" }
+      : undefined;
+  const speed = parseU64(rate);
+  const rateValid = speed !== undefined && speed > 0n && speed <= 16_777_216n;
+  function changeRate(value: string) {
+    setRate(value);
+    setPreview(undefined);
+  }
+  function changeSource(field: SourceField, value: string) {
+    setSourceFieldsDraft((current) => ({ ...current, [field]: value }));
+    setPreview(undefined);
+  }
   const selection: ReplayTransmitSelection | undefined =
     resource && rateValid && (!scoped || scopedSource)
       ? {
@@ -207,8 +222,7 @@ export default function ReplayTransmitTool({
       : undefined;
   const operationState = operation?.state ?? summary?.state;
   const stopTarget = summary ?? detail;
-  const busy =
-    prepare.busy || transmit.busy || isOperationActive(operationState);
+  const busy = action.busy || isOperationActive(operationState);
   const visible =
     availability?.scope === plannedParams && availability?.canRead === true;
   const bytes = useMemo(
@@ -218,7 +232,10 @@ export default function ReplayTransmitTool({
   const body = useMemo(() => (bytes ? formatHex(bytes) : ""), [bytes]);
 
   return (
-    <div className="workbench-replay-transmit grid min-w-0 gap-4 py-2">
+    <div
+      className="workbench-replay-transmit grid min-w-0 gap-3 py-2"
+      onKeyDownCapture={guardControlActivation}
+    >
       <div className="workbench-form-fields">
         <WorkbenchFileField
           label={t("workbench.replayTransmit.source")}
@@ -226,13 +243,13 @@ export default function ReplayTransmitTool({
           filename={resource?.name}
           disabled={busy}
           onChoose={() =>
-            void prepare.run(async (signal) => {
+            void action.run(async (signal) => {
+              setPreview(undefined);
               const next = await host.pickFile("capturePeerSource", signal);
               signal.throwIfAborted();
               if (next) {
                 setResource(next);
                 setSourceFieldsDraft(emptySource);
-                setPreview(undefined);
               }
             })
           }
@@ -268,54 +285,97 @@ export default function ReplayTransmitTool({
             </SelectContent>
           </Select>
         </div>
-        <label>
-          <span>{t("workbench.replayTransmit.rate")}</span>
+        <div className="workbench-form-row">
+          <label htmlFor={id + "-rate"}>
+            {t("workbench.replayTransmit.rate")}
+          </label>
           <Input
+            id={id + "-rate"}
             inputMode="numeric"
             value={rate}
             disabled={busy}
             aria-invalid={!rateValid}
-            onChange={(event) => {
-              setRate(event.target.value);
-              setPreview(undefined);
-            }}
+            aria-describedby={!rateValid ? id + "-speed-error" : undefined}
+            onPaste={(event) => pasteSeparatedLines(event, changeRate)}
+            onChange={(event) => changeRate(event.target.value)}
           />
-        </label>
-      </div>
-      <details className="grid gap-2 rounded-md border p-3">
-        <summary className="cursor-pointer text-sm font-medium">
-          {t("workbench.replayTransmit.range")}
-        </summary>
-        <div className="workbench-form-fields mt-3">
-          {sourceFields.map((field) => (
-            <div className="workbench-form-row" key={field}>
-              <label htmlFor={id + "-" + field}>
-                {t(`workbench.replayTransmit.${field}`)}
-              </label>
-              <Input
-                id={id + "-" + field}
-                value={sourceFieldsDraft[field]}
-                disabled={busy}
-                onChange={(event) => {
-                  setSourceFieldsDraft((current) => ({
-                    ...current,
-                    [field]: event.target.value,
-                  }));
-                  setPreview(undefined);
-                }}
-              />
-            </div>
-          ))}
+          {!rateValid && (
+            <p
+              id={id + "-speed-error"}
+              role="status"
+              className="workbench-form-hint text-sm text-destructive"
+            >
+              {t("workbench.replayTransmit.rateInvalid")}
+            </p>
+          )}
         </div>
-        {scoped && !scopedSource && (
-          <p role="status" className="mt-2 text-sm text-muted-foreground">
-            {t("workbench.replayTransmit.rangeInvalid")}
+      </div>
+      <div className="min-w-0">
+        <details>
+          <summary
+            className="cursor-pointer text-sm font-medium"
+            aria-describedby={rangeIssue ? id + "-range-error" : undefined}
+          >
+            <span>{t("workbench.replayTransmit.range")}</span>
+            {scopedSource && (
+              <span className="ml-2 text-muted-foreground wrap-anywhere">
+                [{scopedSource.eventStart}, {scopedSource.eventEnd})
+              </span>
+            )}
+          </summary>
+          <div className="workbench-form-fields mt-2">
+            {sourceFields.map((field) => {
+              const invalid =
+                invalidFields.includes(field) ||
+                (!!rangeIssue && !invalidFields.length && field === "eventEnd");
+              return (
+                <div className="workbench-form-row" key={field}>
+                  <label htmlFor={id + "-" + field}>
+                    {t(`workbench.replayTransmit.${field}`)}
+                  </label>
+                  <Input
+                    id={id + "-" + field}
+                    inputMode={
+                      field === "hostId" || field === "sessionId"
+                        ? "text"
+                        : "numeric"
+                    }
+                    value={sourceFieldsDraft[field]}
+                    disabled={busy}
+                    aria-invalid={invalid}
+                    aria-describedby={invalid ? id + "-range-error" : undefined}
+                    onPaste={(event) =>
+                      pasteSeparatedLines(event, (value) =>
+                        changeSource(field, value),
+                      )
+                    }
+                    onChange={(event) =>
+                      changeSource(field, event.target.value)
+                    }
+                  />
+                </div>
+              );
+            })}
+          </div>
+        </details>
+        {rangeIssue && (
+          <p
+            id={id + "-range-error"}
+            role="status"
+            className="mt-1 text-sm text-destructive"
+          >
+            {rangeIssue}
           </p>
         )}
-      </details>
+      </div>
       {selectedKey && !target && !busy && (
         <p role="status" className="text-sm text-muted-foreground">
           {t("workbench.replayTransmit.reselect")}
+        </p>
+      )}
+      {visible && !availability?.allowed && !busy && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t("workbench.replayTransmit.writeUnavailable")}
         </p>
       )}
       {visible && planned && bytes && selected && (
@@ -359,17 +419,29 @@ export default function ReplayTransmitTool({
         <Button
           variant="outline"
           size="sm"
-          disabled={!key || !target || !selection || busy}
+          disabled={
+            !key || !target || !selection || !host.previewReplayTransmit
+          }
+          aria-disabled={busy || undefined}
           onClick={() => {
-            if (!key || !target || !selection || !host.previewReplayTransmit)
+            if (
+              busy ||
+              !key ||
+              !target ||
+              !selection ||
+              !host.previewReplayTransmit
+            )
               return;
             const run = host.previewReplayTransmit;
             setPreview(undefined);
-            void prepare.run(async (signal) => {
+            void action.run(async (signal) => {
               const value = await run(target, selection, signal);
               signal.throwIfAborted();
-              if (value.targetRevision === selected?.revision)
-                setPreview({ key, value, selection });
+              if (value.targetRevision !== selected?.revision)
+                throw Object.assign(new Error(), {
+                  code: "REPLAY_PREVIEW_CHANGED",
+                });
+              setPreview({ key, value, selection });
             });
           }}
         >
@@ -384,10 +456,11 @@ export default function ReplayTransmitTool({
             availability?.scope !== plannedParams ||
             availability?.allowed !== true
           }
-          onKeyDown={guardActionEnter}
           onClick={() => {
             if (!planned || !plannedParams) return;
-            void transmit.run(async (signal) => {
+            void action.run(async (signal) => {
+              // 发起请求即消耗本次确认，拒绝或回执丢失时也不能沿用旧预览。
+              setPreview(undefined);
               const pending = await host.invoke(
                 {
                   actionId: "replay.transmit",
@@ -400,7 +473,6 @@ export default function ReplayTransmitTool({
               );
               signal.throwIfAborted();
               setAcceptedId(pending.operationId);
-              setPreview(undefined);
               await host.waitForOperation(pending, signal);
             });
           }}
@@ -435,9 +507,9 @@ export default function ReplayTransmitTool({
             : null}
         </p>
       )}
-      {(stop.error ?? transmit.error ?? prepare.error) && (
+      {(stop.error ?? action.error) && (
         <p role="alert" className="text-sm text-destructive">
-          {stop.error ?? transmit.error ?? prepare.error}
+          {stop.error ?? action.error}
         </p>
       )}
     </div>
