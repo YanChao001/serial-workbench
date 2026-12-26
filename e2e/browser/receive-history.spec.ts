@@ -2312,9 +2312,102 @@ test("copies and exports one HEX selection with exact offsets and explicit prese
     .toBe(1);
 });
 
+test("HEX inspector distinguishes a reverse three-byte selection from its interpreted prefix", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, {
+    sidebarCollapsed: true,
+    language: "zh",
+    theme: "dark",
+  });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "打开 Virtual serial", exact: true })
+    .click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+    )
+    .toBe(1);
+  const input: unknown[] = workbenchStreamItems().filter(
+    (item) => item.kind === "source" && item.event.kind === "rx",
+  );
+  await page.evaluate((items) => window.workbenchFixture.emitRaw(items), input);
+  const terminal = page.getByRole("region", {
+    name: zhCN["workbench.terminal"],
+    exact: true,
+  });
+  await terminal.getByRole("radio", { name: "HEX", exact: true }).click();
+  const payload = terminal.getByRole("log").locator("[data-hex-source]");
+  await expect(payload).toHaveText("4F 4B 0D 0A");
+  await payload.evaluate((element) => {
+    const node = element.firstChild!;
+    document.getSelection()?.setBaseAndExtent(node, 11, node, 3);
+  });
+  const inspect = terminal.getByRole("button", {
+    name: zhCN["workbench.inspectNumber"],
+  });
+  await inspect.click();
+  const panel = page.getByRole("dialog", {
+    name: zhCN["workbench.inspectNumber"],
+  });
+  await expect(panel).toContainText("4B 0D");
+  await panel.screenshot({ path: info.outputPath("hex-three.png") });
+  await expect(panel).toContainText("字节选区 3 B");
+  await page.setViewportSize({ width: 340, height: 430 });
+  await expect(panel).toBeInViewport({ ratio: 1 });
+  expect(
+    await panel.evaluate((node) => node.scrollWidth - node.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await expect(panel).toContainText("未参与解析");
+  await expect(panel.locator("dd").nth(1)).toHaveText("0A");
+  await expect(
+    panel.getByRole("combobox", { name: zhCN["workbench.numberWidth"] }),
+  ).toHaveAccessibleDescription(/未参与解析.*0A/);
+  const order = panel.getByRole("combobox", {
+    name: zhCN["workbench.checksumOrder"],
+  });
+  await choose(
+    page,
+    zhCN["workbench.checksumOrder"],
+    zhCN["workbench.checksumLittleEndian"],
+  );
+  await expect(panel).toContainText("0D4B");
+  await choose(page, zhCN["workbench.numberWidth"], "8");
+  await expect(order).toBeDisabled();
+  await expect(order).toHaveText("—");
+  await expect(panel.locator("dd").nth(1)).toHaveText("0D 0A");
+  await panel.screenshot({ path: info.outputPath("hex-byte.png") });
+  await choose(page, zhCN["workbench.numberWidth"], "16");
+  await expect(order).toHaveText(zhCN["workbench.checksumLittleEndian"]);
+  await order.press("Enter");
+  await expect(page.getByRole("listbox")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(order).toBeFocused();
+  await expect(panel).toBeVisible();
+  await expect(panel).toContainText("0D4B");
+  await page.keyboard.press("Escape");
+  await expect(inspect).toBeFocused();
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const selection = document.getSelection();
+        return [
+          selection?.toString(),
+          selection?.anchorOffset,
+          selection?.focusOffset,
+        ];
+      }),
+    )
+    .toEqual(["4B 0D 0A", 11, 3]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("HEX numeric inspector interprets selected raw bytes with explicit width and byte order", async ({
   page,
-}) => {
+}, info) => {
   await seedWorkbenchFixture(page, { sidebarCollapsed: true, language: "en" });
   await page.goto("./#/");
   await page.getByRole("button", { name: "Open Virtual serial" }).click();
@@ -2368,12 +2461,27 @@ test("HEX numeric inspector interprets selected raw bytes with explicit width an
       .locator("dt")
       .filter({ hasText: new RegExp("^" + name + "$") })
       .locator("xpath=following-sibling::dd[1]");
-  await expect(value("Source bytes")).toHaveText("80 00 00 00 FF FF FF FF");
+  await expect(value(en["workbench.numberSourceBytes"])).toHaveText(
+    "80 00 00 00 FF FF FF FF",
+  );
   await expect(panel).toContainText("Byte offset " + start.toString());
   await expect(value("HEX")).toHaveText("80000000FFFFFFFF");
+  await panel.screenshot({ path: info.outputPath("hex-wide.png") });
+  await expect(value("BIN")).toHaveCSS("user-select", "text");
+  await value("BIN").selectText();
+  expect(await page.evaluate(() => document.getSelection()?.toString())).toBe(
+    "1" + "0".repeat(31) + "1".repeat(32),
+  );
+  await expect(value("Unused bytes")).toHaveCount(0);
 
   await choose(page, "Width (bits)", "32");
-  await expect(value("Source bytes")).toHaveText("80 00 00 00");
+  await expect(value(en["workbench.numberSourceBytes"])).toHaveText(
+    "80 00 00 00",
+  );
+  await expect(value("Unused bytes")).toHaveText("FF FF FF FF");
+  expect(await page.evaluate(() => document.getSelection()?.toString())).toBe(
+    "",
+  );
   await expect(value("Signed DEC")).toHaveText("-2147483648");
   await expect(value("Unsigned DEC")).toHaveText("2147483648");
   await expect(value("Float 32")).toHaveText("-0");
@@ -2382,7 +2490,9 @@ test("HEX numeric inspector interprets selected raw bytes with explicit width an
   await choose(page, "Byte order", "Low byte first");
   await expect(value("HEX")).toHaveText("00000080");
   await expect(value("Signed DEC")).toHaveText("128");
-  await expect(value("Source bytes")).toHaveText("80 00 00 00");
+  await expect(value(en["workbench.numberSourceBytes"])).toHaveText(
+    "80 00 00 00",
+  );
   await page.keyboard.press("Escape");
   await expect(inspect).toBeFocused();
   await expect
@@ -2394,7 +2504,7 @@ test("HEX numeric inspector interprets selected raw bytes with explicit width an
 
 test("HEX formatting restores a cross-line byte selection across case, grouping and ASCII changes", async ({
   page,
-}) => {
+}, info) => {
   await page.setViewportSize({ width: 720, height: 460 });
   await seedWorkbenchFixture(page, { sidebarCollapsed: true, language: "en" });
   await page.goto("./#/");
@@ -2470,6 +2580,17 @@ test("HEX formatting restores a cross-line byte selection across case, grouping 
   await page.getByRole("switch", { name: "Show HEX addresses" }).click();
   const ascii = page.getByRole("switch", { name: "Show ASCII column" });
   await ascii.click();
+  const lineWidth = menu.getByRole("combobox", {
+    name: en["workbench.hexColumns"],
+  });
+  await expect(lineWidth).toHaveAccessibleDescription(
+    en["workbench.hexFitHint"],
+  );
+  await expect(
+    menu.getByRole("switch", { name: en["workbench.wrapReceiveText"] }),
+  ).toHaveCount(0);
+  await lineWidth.scrollIntoViewIfNeeded();
+  await menu.screenshot({ path: info.outputPath("hex-display.png") });
   await ascii.press("Escape");
   await expect(options).toBeFocused();
   const displayed =
@@ -2627,6 +2748,9 @@ test("receive text and HEX line layout preserve the raw bytes and their offset",
     exact: true,
   });
   await options.click();
+  await expect(
+    page.getByRole("combobox", { name: en["workbench.hexColumns"] }),
+  ).toHaveCount(0);
   const wrap = page.getByRole("switch", { name: "Wrap received text" });
   await expect(wrap).toBeChecked();
   await wrap.click();

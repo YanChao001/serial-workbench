@@ -2577,13 +2577,15 @@ export function StreamView({
                   />
                 </label>
               )}
-              <label className="flex items-center justify-between gap-3 text-sm">
-                {labels.wrapReceiveText}
-                <Switch
-                  checked={wrapReceiveText}
-                  onCheckedChange={setWrapReceiveText}
-                />
-              </label>
+              {mode !== "hex" && (
+                <label className="flex items-center justify-between gap-3 text-sm">
+                  {labels.wrapReceiveText}
+                  <Switch
+                    checked={wrapReceiveText}
+                    onCheckedChange={setWrapReceiveText}
+                  />
+                </label>
+              )}
               <label className="flex items-center justify-between gap-3 text-sm">
                 {labels.showTransmitEcho}
                 <Switch
@@ -2591,38 +2593,56 @@ export function StreamView({
                   onCheckedChange={setShowTransmitEcho}
                 />
               </label>
-              <label className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                {labels.hexColumns}
-                <Select
-                  value={hexFormat.columns}
-                  onValueChange={(value) => {
-                    const columns = HEX_COLUMNS.find(
-                      (option) => option === value,
-                    );
-                    if (columns) updateHexFormat({ columns });
-                  }}
-                >
-                  <SelectTrigger size="sm" aria-label={labels.hexColumns}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {HEX_COLUMNS.map((columns) => (
-                      <SelectItem
-                        key={columns}
-                        value={columns}
-                        disabled={
-                          columns === "0" &&
-                          (hexFormat.offsets || hexFormat.ascii)
+              {showHexTools && (
+                <>
+                  <label className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                    {labels.hexColumns}
+                    <Select
+                      value={hexFormat.columns}
+                      onValueChange={(value) => {
+                        const columns = HEX_COLUMNS.find(
+                          (option) => option === value,
+                        );
+                        if (columns) updateHexFormat({ columns });
+                      }}
+                    >
+                      <SelectTrigger
+                        size="sm"
+                        aria-label={labels.hexColumns}
+                        aria-describedby={
+                          hexFormat.offsets || hexFormat.ascii
+                            ? id + "-hex-fit"
+                            : undefined
                         }
                       >
-                        {columns === "0" ? labels.automaticColumns : columns}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </label>
-              {mode !== "text" && (
-                <>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {HEX_COLUMNS.map((columns) => (
+                          <SelectItem
+                            key={columns}
+                            value={columns}
+                            disabled={
+                              columns === "0" &&
+                              (hexFormat.offsets || hexFormat.ascii)
+                            }
+                          >
+                            {columns === "0"
+                              ? labels.automaticColumns
+                              : columns}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </label>
+                  {(hexFormat.offsets || hexFormat.ascii) && (
+                    <p
+                      className="text-xs text-muted-foreground"
+                      id={id + "-hex-fit"}
+                    >
+                      {labels.hexFitHint}
+                    </p>
+                  )}
                   <label className="flex flex-wrap items-center justify-between gap-2 text-sm">
                     {labels.hexGroup}
                     <Select

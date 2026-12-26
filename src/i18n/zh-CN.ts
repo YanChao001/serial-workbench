@@ -1165,7 +1165,10 @@ export const zhCN = {
   "workbench.numberSelection":
     "在同一 HEX 流中选择连续的 1 至 8 字节，再打开此面板。",
   "workbench.numberWidth": "位宽",
-  "workbench.numberSourceBytes": "原始字节",
+  "workbench.numberUnused": "未参与解析",
+  "workbench.hexFitHint":
+    "地址和 ASCII 栏需要固定行宽。关闭两项后可选「适应视图」。",
+  "workbench.numberSourceBytes": "参与解析",
   "workbench.numberSigned": "有符号十进制",
   "workbench.numberUnsigned": "无符号十进制",
   "workbench.numberFloat": "浮点",

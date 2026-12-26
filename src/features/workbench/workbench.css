@@ -879,10 +879,17 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+.workbench-number-controls,
 .workbench-number-values {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-columns: minmax(6rem, max-content) minmax(0, 1fr);
   gap: 0.25rem 0.75rem;
+}
+.workbench-number-controls {
+  row-gap: 0.375rem;
+  align-items: center;
+}
+.workbench-number-values {
   font-size: var(--text-xs);
 }
 .workbench-number-values dt {
@@ -890,6 +897,7 @@
 }
 .workbench-number-values dd {
   margin: 0;
+  user-select: text;
   font-family: var(--font-mono);
   overflow-wrap: anywhere;
 }
