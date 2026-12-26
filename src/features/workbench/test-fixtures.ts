@@ -387,6 +387,7 @@ export const labels: WorkbenchLabels = {
   receiveTimeLineCapture: "Line capture",
   receiveTimeSampleClock: "Sample clock",
   showTransmitEcho: "Show outgoing bytes",
+  transmitHidden: "Outgoing bytes hidden",
   transmitSource: "Transmit (TX)",
   hexColumns: "HEX bytes per line",
   hexGroup: "HEX bytes per group",

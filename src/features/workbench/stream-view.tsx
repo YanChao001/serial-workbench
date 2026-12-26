@@ -22,6 +22,8 @@ import {
   Circle,
   Download,
   Eraser,
+  Eye,
+  EyeOff,
   FileText,
   Gauge,
   Info,
@@ -927,6 +929,8 @@ export function StreamView({
     matchVisibility !== "hide"
       ? match
       : null;
+  const hiddenTransmitHit =
+    !showTransmitEcho && activeMatch?.span?.direction === "tx";
   const invalidQuery = currentSearch?.error === "syntax";
   const searchMessage = currentSearch?.error
     ? {
@@ -1828,7 +1832,7 @@ export function StreamView({
       observer.disconnect();
       cancelAnimationFrame(frame);
     };
-  }, [activeMatch]);
+  }, [activeMatch, showTransmitEcho]);
   const highlightTexts = useMemo(
     () =>
       highlightEnabled
@@ -2107,9 +2111,13 @@ export function StreamView({
             className="workbench-stream-content"
             data-mode={mode}
             style={typographyStyle}
-            hidden={row.kind === "tx" && !showTransmitEcho}
           >
-            {row.emptyMessage ? (
+            {row.kind === "tx" && !showTransmitEcho ? (
+              <span className="inline-flex select-none items-center gap-1 font-sans text-xs text-muted-foreground">
+                <EyeOff className="size-3" aria-hidden="true" />
+                {labels.transmitHidden}
+              </span>
+            ) : row.emptyMessage ? (
               <span className="select-none text-xs text-muted-foreground">
                 {labels.emptyMessage}
               </span>
@@ -3007,11 +3015,28 @@ export function StreamView({
                     </span>
                     <span aria-hidden="true">@{activeMatch.offset}</span>
                   </span>
+                  {hiddenTransmitHit && (
+                    <span className="sr-only"> {labels.transmitHidden}</span>
+                  )}
                 </>
               ) : (
                 labels.noMatches
               ))}
           </span>
+          {/* 收发命中交替时保持上一处、下一处按钮的位置。 */}
+          {!showTransmitEcho && (
+            <WorkbenchIconButton
+              label={labels.showTransmitEcho}
+              variant={hiddenTransmitHit ? "secondary" : "ghost"}
+              onKeyDownCapture={guardControlActivation}
+              onClick={() => {
+                setShowTransmitEcho(true);
+                searchInput.current?.focus({ preventScroll: true });
+              }}
+            >
+              <Eye aria-hidden="true" />
+            </WorkbenchIconButton>
+          )}
           <WorkbenchIconButton
             label={labels.searchPrevious}
             aria-keyshortcuts="Shift+Enter"

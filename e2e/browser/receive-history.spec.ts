@@ -2127,6 +2127,109 @@ test("an incomplete RX character preserves records until a fresh search after re
   await expect(log).toContainText("中");
 });
 
+test("hiding TX discards the byte selection but keeps an identical RX and receipt", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 360, height: 584 });
+  await seedWorkbenchFixture(page, {
+    language: "zh",
+    theme: "dark",
+    sidebarCollapsed: true,
+  });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "打开 Virtual serial", exact: true })
+    .click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+    )
+    .toBe(1);
+  const items = workbenchStreamItems();
+  const rx = items.find(
+    (item) => item.kind === "source" && item.event.kind === "rx",
+  );
+  const tx = items.find(
+    (item) => item.kind === "source" && item.event.kind === "tx",
+  );
+  if (
+    rx?.kind !== "source" ||
+    rx.event.kind !== "rx" ||
+    tx?.kind !== "source" ||
+    tx.event.kind !== "tx"
+  )
+    throw new Error("Missing records");
+  rx.event.payload.bytesBase64 = tx.event.payload.bytesBase64;
+  rx.event.payload.byteEnd = tx.event.payload.byteEnd;
+  const sample: unknown[] = items;
+  await page.evaluate(
+    (events: unknown[]) => window.workbenchFixture.emitRaw(events),
+    sample,
+  );
+  const terminal = page.getByRole("region", {
+    name: zhCN["workbench.terminal"],
+    exact: true,
+  });
+  await terminal.getByRole("radio", { name: "HEX", exact: true }).click();
+  const log = terminal.getByRole("log");
+  const txRow = log.locator("[data-direction=tx]");
+  const outgoing = txRow.locator("[data-hex-source]");
+  const received = log.locator("[data-direction=rx] [data-hex-source]");
+  const body = "53 54 41 54 55 53 3F";
+  await expect(outgoing).toHaveText(body);
+  await expect(received).toHaveText(body);
+  await outgoing.evaluate((element) => {
+    const text = element.firstChild!;
+    document.getSelection()?.setBaseAndExtent(text, 0, text, 5);
+  });
+  expect(await page.evaluate(() => document.getSelection()?.toString())).toBe(
+    "53 54",
+  );
+  const display = terminal.getByRole("button", {
+    name: zhCN["workbench.tools.displayOptions"],
+  });
+  await display.click();
+  const toggle = page.getByRole("switch", {
+    name: zhCN["workbench.showTransmitEcho"],
+  });
+  await toggle.press("Space");
+  await expect(toggle).not.toBeChecked();
+  await toggle.press("Escape");
+  await expect(display).toBeFocused();
+  await expect(outgoing).toHaveCount(0);
+  await expect(received).toHaveText(body);
+  await expect(
+    txRow.getByRole("button", { name: zhCN["workbench.receipt"] }),
+  ).toBeVisible();
+  const hidden = txRow.getByText(zhCN["workbench.transmitHidden"]);
+  await expect(hidden).toBeVisible();
+  await terminal.screenshot({
+    path: info.outputPath("direction-hidden-zh.png"),
+  });
+  await hidden.click({ button: "right" });
+  const menu = page.getByRole("menu", {
+    name: zhCN["workbench.receiveContext"],
+  });
+  for (const name of [
+    zhCN["workbench.contextSend"],
+    zhCN["workbench.contextCopyAs"],
+  ])
+    await expect(menu.getByRole("menuitem", { name })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+  await page.keyboard.press("Escape");
+  await display.click();
+  await toggle.click();
+  await toggle.press("Escape");
+  await expect(outgoing).toHaveText(body);
+  await expect(received).toHaveText(body);
+  await expect(hidden).toHaveCount(0);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("filters regex matches across receive records and isolates transmit search and view", async ({
   page,
 }, info) => {
@@ -2229,6 +2332,61 @@ test("filters regex matches across receive records and isolates transmit search 
   await input.press("Enter");
   await expect(result).toContainText("2/2");
   await capture("search-tx");
+  const display = terminal.getByRole("button", {
+    name: en["workbench.tools.displayOptions"],
+  });
+  const toggle = page.getByRole("switch", {
+    name: en["workbench.showTransmitEcho"],
+  });
+  const targetTx = span("tx", 0);
+  await display.click();
+  await toggle.click();
+  await toggle.press("Escape");
+  await expect(targetTx.locator(".workbench-payload")).toHaveCount(0);
+  await expect(targetTx).not.toContainText("HIT-TX");
+  await expect(
+    targetTx.getByText(en["workbench.transmitHidden"]),
+  ).toBeVisible();
+  await expect(
+    targetTx.getByRole("button", { name: en["workbench.receipt"] }),
+  ).toBeVisible();
+  await expect(result).toContainText("2/2");
+  await capture("search-tx-hidden");
+  await expect(result).toContainText(en["workbench.transmitHidden"]);
+  const reveal = terminal.getByRole("button", {
+    name: en["workbench.showTransmitEcho"],
+  });
+  await expect(reveal).toBeVisible();
+  await input.press("Shift+Enter");
+  await expect(result).toContainText("1/2");
+  await expect(result).not.toContainText(en["workbench.transmitHidden"]);
+  await expect(reveal).toBeVisible();
+  await input.press("Enter");
+  await expect(result).toContainText("2/2");
+  await page.setViewportSize({ width: 340, height: 548 });
+  await expect(reveal).toBeInViewport({ ratio: 1 });
+  await capture("search-tx-narrow");
+  const nextHit = terminal.getByRole("button", {
+    name: en["workbench.find"],
+    exact: true,
+  });
+  const txPosition = await nextHit.boundingBox();
+  await nextHit.click();
+  await expect(result).toContainText("1/2");
+  expect(await nextHit.boundingBox()).toEqual(txPosition);
+  await nextHit.click();
+  await expect(result).toContainText("2/2");
+  await reveal.dispatchEvent("keydown", { key: "Enter", repeat: true });
+  await expect(targetTx.locator(".workbench-payload")).toHaveCount(0);
+  await reveal.press("Enter");
+  await expect(input).toBeFocused();
+  await expect(targetTx.locator(".workbench-payload")).toHaveText("HIT-TX");
+  await expect(result).not.toContainText(en["workbench.transmitHidden"]);
+  await expect(reveal).toHaveCount(0);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+  await page.setViewportSize({ width: 720, height: 550 });
   await input.dispatchEvent("keydown", { key: "Enter", isComposing: true });
   await input.dispatchEvent("keydown", { key: "Enter", keyCode: 229 });
   await input.dispatchEvent("keydown", { key: "Enter", repeat: true });
@@ -3069,7 +3227,8 @@ test("receive text and HEX line layout preserve the raw bytes and their offset",
   const txBody = tx.locator('[data-hex-grouped="true"]');
   await expect(txBody).toBeVisible();
   await page.getByRole("switch", { name: "Show outgoing bytes" }).click();
-  await expect(txBody).toBeHidden();
+  await expect(txBody).toHaveCount(0);
+  await expect(tx.getByText(en["workbench.transmitHidden"])).toBeVisible();
   await expect(hex).toBeVisible();
   await expect(
     tx.getByRole("button", { name: en["workbench.receipt"] }),

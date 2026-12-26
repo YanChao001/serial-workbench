@@ -1278,6 +1278,7 @@ export const en = {
   "workbench.receiveTimeLineCapture": "Line capture",
   "workbench.receiveTimeSampleClock": "Sample clock",
   "workbench.showTransmitEcho": "Show outgoing bytes",
+  "workbench.transmitHidden": "Outgoing bytes hidden",
   "workbench.transmitSource": "Transmit (TX)",
   "workbench.hexColumns": "HEX bytes per line",
   "workbench.hexGroup": "HEX bytes per group",

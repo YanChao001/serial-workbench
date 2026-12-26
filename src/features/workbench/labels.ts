@@ -337,6 +337,7 @@ export type WorkbenchLabels = {
   | "receiveTimeLineCapture"
   | "receiveTimeSampleClock"
   | "showTransmitEcho"
+  | "transmitHidden"
   | "transmitSource"
   | "hexColumns"
   | "hexGroup"
