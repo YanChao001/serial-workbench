@@ -1602,6 +1602,7 @@ export const zhCN = {
     "尚未匹配此视图的端口，请在上方选择当前端口后连接。",
   "workbench.pinned": "已置顶",
   "workbench.transferProgress.readBytes": "已读取源文件字节",
+  "workbench.transferProgress.readFailed": "查询失败",
   "workbench.transferProgress.bar": "传输进度",
   "workbench.transferProgress.rate": "实测速率",
   "workbench.transferProgress.eta": "预计剩余时间",

@@ -177,6 +177,8 @@ export type WorkbenchFixture = {
   offerSessionWindow: (payload: unknown) => number;
   dropTransferFile: (x: number, y: number, generation?: string) => number;
   transferDropClaims: string[];
+  sourceReadCount: number;
+  rejectSourceRead?: boolean;
   receiptStarts: string[];
   denyReceiptPage?: boolean;
   setTransferProgress: (
@@ -1748,6 +1750,7 @@ export async function seedWorkbenchFixture(
           });
         return dropListeners.size;
       },
+      sourceReadCount: 0,
       receiptStarts: [],
       setTransferProgress(accepted, unknown, state, read) {
         if (
@@ -6495,6 +6498,16 @@ export async function seedWorkbenchFixture(
                   query.target.kind !== reference.kind
                 )
                   throw new Error("Wrong transfer receipt scope");
+                fixture.sourceReadCount++;
+                if (fixture.rejectSourceRead)
+                  return {
+                    ok: false,
+                    error: {
+                      code: "HOST_BUSY",
+                      message: "private/payload.bin",
+                      retryable: true,
+                    },
+                  };
                 return {
                   ok: true,
                   result: {

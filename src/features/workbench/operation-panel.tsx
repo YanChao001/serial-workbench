@@ -248,17 +248,17 @@ function TaskRow({
         </time>
         <span>{targetName}</span>
       </div>
-      {isTransfer(operation.actionId) ? (
-        <TransferProgress
-          operation={operation}
-          labels={text.transfer}
-          readProgress={readTransferProgress}
-        />
-      ) : (
-        operation.progress && (
-          <p>{operationProgress(operation.progress, text)}</p>
-        )
-      )}
+      {isTransfer(operation.actionId)
+        ? visible && (
+            <TransferProgress
+              operation={operation}
+              labels={text.transfer}
+              readProgress={readTransferProgress}
+            />
+          )
+        : operation.progress && (
+            <p>{operationProgress(operation.progress, text)}</p>
+          )}
       {operation.error && (
         <p className="text-xs text-destructive wrap-anywhere">
           {text.failure(operation.error.code)}

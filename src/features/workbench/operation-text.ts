@@ -10,6 +10,7 @@ export type TransferProgressLabels = Record<
   | "bar"
   | "requestedBytes"
   | "readBytes"
+  | "readFailed"
   | "acceptedBytes"
   | "unknownBytes"
   | "unknownHint"
@@ -210,6 +211,7 @@ export function operationText(
       eta: t("workbench.transferProgress.eta"),
       requestedBytes: t("workbench.requestedBytes"),
       readBytes: t("workbench.transferProgress.readBytes"),
+      readFailed: t("workbench.transferProgress.readFailed"),
       acceptedBytes: t("workbench.acceptedBytes"),
       unknownBytes: t("workbench.unknownBytes"),
       unknownHint: t("workbench.transferUnknownHint"),

@@ -497,30 +497,16 @@ function TransferOptionsForm({
       <h3 className="sr-only">{labels.transferOptions}</h3>
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
         {current && !browserProgress && (
-          <details
-            key={current.operationId}
-            open
-            className="min-w-0 shrink-0 text-sm"
-          >
-            <summary
-              data-surface="transparent"
-              className="cursor-pointer wrap-anywhere"
-            >
-              <span role="status" className="font-medium">
-                {labels.operationText.states[current.state]}
-              </span>
-              <span className="ml-2 text-xs text-muted-foreground">
-                {current.operationId}
-              </span>
-            </summary>
-            <div className="mt-2">
-              <TransferProgress
-                operation={current}
-                labels={labels.operationText.transfer}
-                readProgress={readTransferProgress}
-              />
-            </div>
-          </details>
+          <TransferProgressDetails
+            key={JSON.stringify([
+              current.executionHostId,
+              current.operationId,
+              current.target.sessionEpoch,
+            ])}
+            operation={current}
+            labels={labels.operationText}
+            readProgress={readTransferProgress}
+          />
         )}
         <div hidden={active || !!browserProgress} className="min-h-32 flex-1">
           <Tabs defaultValue="basic" className="workbench-tool-pages">
@@ -757,6 +743,46 @@ function TransferOptionsForm({
         {action.error && <p role="alert">{action.error}</p>}
       </WorkbenchNotice>
     </section>
+  );
+}
+
+function TransferProgressDetails({
+  operation,
+  labels,
+  readProgress,
+}: {
+  operation: Operation;
+  labels: OperationText;
+  readProgress?: TransferReadProgressReader;
+}) {
+  const [expanded, setExpanded] = useState(true);
+  return (
+    <details
+      open={expanded}
+      onToggle={(event) => setExpanded(event.currentTarget.open)}
+      className="min-w-0 shrink-0 text-sm"
+    >
+      <summary
+        data-surface="transparent"
+        className="cursor-pointer wrap-anywhere"
+      >
+        <span role="status" className="font-medium">
+          {labels.states[operation.state]}
+        </span>
+        <span className="ml-2 text-xs text-muted-foreground">
+          {operation.operationId}
+        </span>
+      </summary>
+      {expanded && (
+        <div className="mt-2">
+          <TransferProgress
+            operation={operation}
+            labels={labels.transfer}
+            readProgress={readProgress}
+          />
+        </div>
+      )}
+    </details>
   );
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ObjectRef, Operation } from "@serial-workbench/contracts";
 import { isOperationActive } from "@/lib/operation-state";
 import { Progress } from "@/components/ui/progress";
@@ -54,56 +54,58 @@ function useSourceRead(
   active: boolean,
   reader: TransferReadProgressReader | undefined,
 ) {
-  const [snapshot, setSnapshot] = useState<{
-    reader: TransferReadProgressReader;
-    hostId: string;
-    id: string;
-    read?: string;
-  }>();
   const { hostId, id, revision, kind } = receiptsRef ?? {};
-  useEffect(() => {
+  // 同号回执可能换版。终态也要单独取样，不能把上一次运行中的读数当成最终值。
+  const query = useMemo(() => {
     if (!reader || !hostId || !id || kind !== "transfer_receipts") return;
-    const readProgress = reader;
-    const controller = new AbortController();
-    const reference = {
-      hostId,
-      id,
-      kind,
-      ...(revision === undefined ? {} : { revision }),
+    return {
+      reader,
+      active,
+      reference: {
+        hostId,
+        id,
+        kind,
+        ...(revision === undefined ? {} : { revision }),
+      },
     };
+  }, [reader, active, hostId, id, kind, revision]);
+  const [snapshot, setSnapshot] = useState<{
+    query: NonNullable<typeof query>;
+    read?: bigint;
+    failed: boolean;
+  }>();
+  useEffect(() => {
+    if (!query) return;
+    const current = query;
+    const controller = new AbortController();
     let timer: number | undefined;
     async function sample() {
+      let read: bigint | undefined;
+      let failed = false;
       try {
-        const value = await readProgress(
-          { receiptsRef: reference },
+        const value = await current.reader(
+          { receiptsRef: current.reference },
           controller.signal,
         );
-        if (controller.signal.aborted) return;
-        setSnapshot({
-          reader: readProgress,
-          hostId: reference.hostId,
-          id: reference.id,
-          read: value.read,
-        });
+        read = parseU64(value.read ?? "");
       } catch {
-        if (!controller.signal.aborted) setSnapshot(undefined);
+        failed = true;
       }
-      if (active && !controller.signal.aborted)
-        timer = window.setTimeout(() => void sample(), 500);
+      if (controller.signal.aborted) return;
+      setSnapshot((prev) =>
+        prev?.query === current && prev.read === read && prev.failed === failed
+          ? prev
+          : { query: current, read, failed },
+      );
+      if (current.active) timer = window.setTimeout(() => void sample(), 500);
     }
     void sample();
     return () => {
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [reader, hostId, id, revision, kind, active]);
-
-  return snapshot &&
-    snapshot.reader === reader &&
-    snapshot.hostId === hostId &&
-    snapshot.id === id
-    ? parseU64(snapshot.read ?? "")
-    : undefined;
+  }, [query]);
+  return snapshot?.query === query ? snapshot : undefined;
 }
 
 export function TransferProgress(props: {
@@ -190,11 +192,13 @@ function TransferProgressView({
           <div>
             <dt>{labels.readBytes}</dt>
             <dd aria-label={labels.readBytes}>
-              {sourceRead !== undefined &&
-              requested !== undefined &&
-              sourceRead <= requested
-                ? bytes(sourceRead)
-                : "—"}
+              {sourceRead?.failed
+                ? labels.readFailed
+                : sourceRead?.read !== undefined &&
+                    requested !== undefined &&
+                    sourceRead.read <= requested
+                  ? bytes(sourceRead.read)
+                  : "—"}
             </dd>
           </div>
         )}
