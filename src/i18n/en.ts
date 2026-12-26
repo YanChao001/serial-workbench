@@ -3548,9 +3548,16 @@ export const en = {
   "connectionSequence.delay": "Wait (ms)",
   "connectionSequence.hex": "HEX bytes",
   "connectionSequence.timeout": "Timeout (ms)",
-  "connectionSequence.invalidStep":
-    "Check the line, timing or HEX bytes for this step.",
-  "connectionSequence.invalidPlan": "Check the wait and total duration.",
+  "connectionSequence.invalid":
+    "Unable to validate the sequence. Check the steps and parameters.",
+  "connectionSequence.empty":
+    "Add a step or set a wait above 0 ms before opening.",
+  "connectionSequence.flowConflict":
+    "{flow} controls {line}. Choose the other control line.",
+  "connectionSequence.invalidHex":
+    "Enter 1 to 256 complete HEX bytes, e.g. A5 01.",
+  "connectionSequence.totalWait":
+    "Waits and timeouts after opening total {total} ms. The limit is 24000 ms.",
   "connectionSequence.run": "Open and run",
   "connectionSequence.result": "Results",
   "connectionSequence.finished": "Sequence ended",

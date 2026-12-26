@@ -3249,8 +3249,14 @@ export const zhCN = {
   "connectionSequence.delay": "等待（ms）",
   "connectionSequence.hex": "HEX 字节",
   "connectionSequence.timeout": "超时（ms）",
-  "connectionSequence.invalidStep": "检查本步骤的控制线、时长或 HEX 字节。",
-  "connectionSequence.invalidPlan": "检查等待时长和累计时长。",
+  "connectionSequence.invalid": "无法校验连接时序，请检查步骤和参数。",
+  "connectionSequence.empty": "添加步骤，或设置大于 0 的连接前等待时间。",
+  "connectionSequence.flowConflict":
+    "{flow} 流控已占用 {line}，请换用另一条控制线。",
+  "connectionSequence.invalidHex":
+    "请输入 1 至 256 个完整的 HEX 字节，例如 A5 01。",
+  "connectionSequence.totalWait":
+    "连接后等待和超时共 {total} ms，不能超过 24000 ms。",
   "connectionSequence.run": "连接并运行",
   "connectionSequence.result": "执行结果",
   "connectionSequence.finished": "时序已结束",
