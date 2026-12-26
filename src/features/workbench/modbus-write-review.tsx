@@ -23,16 +23,18 @@ export function ModbusWriteReview({
   routing,
   unit,
   title,
+  confirmLabel,
   broadcast = false,
   trigger,
   onCancel,
   onConfirm,
   children,
 }: {
-  access: ModbusTransactionAccess;
+  access: Pick<ModbusTransactionAccess, "sourceName" | "target">;
   transport: ModbusTransport;
   routing: ModbusUnitRouting;
   unit: number;
+  confirmLabel?: string;
   title: string;
   broadcast?: boolean;
   trigger: RefObject<HTMLButtonElement | null>;
@@ -106,11 +108,12 @@ export function ModbusWriteReview({
             variant={broadcast ? "destructive" : "default"}
             onClick={onConfirm}
           >
-            {t(
-              broadcast
-                ? "workbench.timeline.confirmBroadcast"
-                : "workbench.registers.confirm",
-            )}
+            {confirmLabel ??
+              t(
+                broadcast
+                  ? "workbench.timeline.confirmBroadcast"
+                  : "workbench.registers.confirm",
+              )}
           </Button>
         </DialogFooter>
       </DialogContent>

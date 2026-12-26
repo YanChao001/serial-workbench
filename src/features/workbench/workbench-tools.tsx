@@ -319,6 +319,25 @@ export function WorkbenchTools({
       readFile: host.readFile,
     };
   }
+  function protocolSourceName() {
+    return host.state.devices.find(
+      (device) =>
+        device.hostId === context.target?.hostId &&
+        device.deviceId === context.session?.deviceId,
+    )?.systemName;
+  }
+  function slaveAccess(session: ReturnType<typeof protocolSessionAccess>) {
+    if (!session || context.session?.readOnly) return;
+    return {
+      ...session,
+      sourceName: protocolSourceName() ?? context.session?.deviceId,
+      invoke: host.invoke,
+      requireAllowed,
+      available: hasModbusSlave,
+      onReport: context.slaveSummary?.publish,
+      cancel: onCancelOperation,
+    };
+  }
   if (tool === "characterRemap" && context.characterRemap) {
     return <CharacterRemapTool {...context.characterRemap} />;
   }
@@ -396,14 +415,7 @@ export function WorkbenchTools({
               : undefined
           }
           modbusAvailable={hasModbusSlave}
-          modbusAccess={
-            sessionAccess && {
-              ...sessionAccess,
-              available: hasModbusSlave,
-              onReport: context.slaveSummary?.publish,
-              cancel: onCancelOperation,
-            }
-          }
+          modbusAccess={slaveAccess(sessionAccess)}
           beforeReplace={context.beforeReplace}
         />
       </Suspense>
@@ -1375,11 +1387,7 @@ export function WorkbenchTools({
     ]);
     const sessionAccess = protocolSessionAccess(true);
     const followOnly = context.session?.readOnly === true;
-    const sourceName = host.state.devices.find(
-      (device) =>
-        device.hostId === target.hostId &&
-        device.deviceId === context.session?.deviceId,
-    )?.systemName;
+    const sourceName = protocolSourceName();
     const modbusTimeline = sessionAccess && {
       sourceName: sourceName ?? context.session?.deviceId,
       followOnly,
@@ -1404,15 +1412,7 @@ export function WorkbenchTools({
             "includeTrace" in spec.inputSchema.properties,
         ),
     };
-    const modbusSlave =
-      !followOnly && sessionAccess
-        ? {
-            ...sessionAccess,
-            available: hasModbusSlave,
-            onReport: context.slaveSummary?.publish,
-            cancel: onCancelOperation,
-          }
-        : undefined;
+    const modbusSlave = slaveAccess(sessionAccess);
     const learningAction = protocolLearningActionFor(catalog);
     const learningAccess =
       learningAction && connection?.hostTarget.hostId === target.hostId

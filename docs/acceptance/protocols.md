@@ -333,6 +333,10 @@ PROTO-17 已通过软件验收。主站按下节事务用例核对，三种封�
 
 随包动作 `swb.reference.fields.modbusServer` 接收 `transport`、`requestBase64`、`model` 和可选的 TCP `unitRouting`。每次调用返回新模型，需要继续模拟时将其传给后续调用。正常或异常回复的线缆字节位于 `responseBase64`。运行 `node --test scripts/modbus-server.test.mjs scripts/modbus-frame.test.mjs`，并用固定 Node 的隔离 Host 验证授权、回显与返回的寄存器模型。 [应用协议](https://www.modbus.org/file/secure/modbusprotocolspecification.pdf) · [串行规范](https://www.modbus.org/file/secure/modbusoverserial.pdf) · [TCP 实现指南](https://www.modbus.org/file/secure/messagingimplementationguide.pdf)
 
+**[实时应答与停止](https://github.com/YanChao001/serial-workbench/pull/1491)。** 从「协议分帧」及「会话模板」载入示例。启动时核对设备、会话代次、模型来源、接收时限、帧数和延迟。串行单元号仅限 1 至 247，广播写入静默。TCP 网关仅匹配模型单元号，直连处理全部单元号。默认聚焦取消。取消或长按回车移焦均不启动，独立确认后仅提交一次。重置模型时立即按 Escape，只取消重置并回到原按钮。
+
+运行 `pnpm test:ui e2e/browser/framing-tool.spec.ts e2e/browser/session-templates.spec.ts --grep "live .*slave|Modbus slave|Modbus simulator"`。核对实际应答、写入后的模型和停止等待。停止请求提交中、已提交和已确认停止分别显示，以 Host 终态为准，迟到的停止错误不能覆盖已完成报告。用 `pnpm test src/features/workbench/modbus-server-tool.test.tsx` 验证撤权后旧预检不得派发，已接纳的操作按原身份结算，换线路后旧报告不得更新模型和诊断统计。
+
 实时模式沿用当前地址模型。打开并选中可写会话，在同一面板设定 100 至 120000 ms 的接收时限、1 至 64 帧和 0 至 2000 ms 的应答延迟后启动。首方动作 `swb.reference.modbus.slave.serve` 从留存尾部读取 Raw，在 65536 字节预算及同一可续期事务租约内工作。连接建立与关闭由 Host 管理。RTU 现场接线使用无本地回显的链路，真实字符间静默和线路计时仍需独立对端和仪器确认。
 
 **任务丢弃统计（PERF-10）。** 从站终态的 `plugin_result` 中，每条 `processed[].status = discarded` 计一帧。其中 `path` 为 `frame.crc` 或 `frame.lrc` 的计入校验失败子集。静默、广播、忽略其他站号和异常应答均不算丢弃。停止时有残帧（`pendingFrame`）单独提示。只统计本次任务已返回的完整请求，不能外推到整个会话。

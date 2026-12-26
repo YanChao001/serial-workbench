@@ -4065,6 +4065,26 @@ export const zhCN = {
   "workbench.modbus.edit": "编辑解码后的报文",
   "workbench.modbus.generated": "生成的 Modbus HEX",
   "workbench.modbus.loadGenerated": "载入 HEX 解码",
+  "workbench.modbusServer.serialUnit":
+    "RTU 和 ASCII 的从站单元号须为 1 至 247，请检查模型中的 unitId。",
+  "workbench.modbusServer.live.limits":
+    "接收时限 100–120000 ms，处理 1–64 帧，应答延迟 0–2000 ms。请输入整数。",
+  "workbench.modbusServer.live.review": "核对实时从站",
+  "workbench.modbusServer.live.confirm": "启动实时应答",
+  "workbench.modbusServer.live.scope": "应答范围",
+  "workbench.modbusServer.live.allUnits":
+    "所有单元号，直连模式不按模型单元号过滤",
+  "workbench.modbusServer.live.onlyUnit": "仅单元 {unit}",
+  "workbench.modbusServer.live.serial":
+    "单元 {unit}，广播写入只更新模型，不应答",
+  "workbench.modbusServer.live.model": "模型来源",
+  "workbench.modbusServer.live.independent":
+    "将向该会话发送应答。关闭面板不会停止从站。",
+  "workbench.modbusServer.live.submitting": "正在校验权限并提交启动请求",
+  "workbench.modbusServer.live.reading": "从站已结束，正在核验结果",
+  "workbench.modbusServer.live.previous":
+    "会话或权限已变更，正在等待原任务结束。结果不会写入当前模型。",
+  "workbench.modbusServer.live.behavior": "运行方式",
   "workbench.modbusServer.live.title": "Modbus 实时从站",
   "workbench.modbusServer.live.duration": "接收时限（ms）",
   "workbench.modbusServer.live.limit": "最多处理帧数",
@@ -4072,6 +4092,7 @@ export const zhCN = {
   "workbench.modbusServer.live.start": "启动从站",
   "workbench.modbusServer.live.stop": "请求停止",
   "workbench.modbusServer.live.running": "等待 Host 结算从站",
+  "workbench.modbusServer.live.requestingStop": "正在提交停止请求",
   "workbench.modbusServer.live.stopping": "已请求停止，等待 Host 终态",
   "workbench.modbusServer.live.cancelled": "Host 已确认停止",
   "workbench.modbusServer.live.unavailable": "请启用随包的 Modbus 从站。",

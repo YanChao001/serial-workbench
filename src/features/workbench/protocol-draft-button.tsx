@@ -1,4 +1,4 @@
-import { useRef, useState, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { confirmationKeys } from "@/commands/confirmation-keys";
 import { guardControlActivation } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,8 @@ import {
   DialogCancel,
 } from "@/components/ui/dialog";
 import { useI18n } from "@/providers/i18n";
+
+import { dismissWorkbenchPopup } from "./workbench-dialog-exit";
 
 export function changedDraft(label: string, current: string, next: string) {
   return current.trim() !== "" && current !== next && label;
@@ -36,6 +38,17 @@ export function ProtocolDraftButton({
   const cancel = useRef<HTMLButtonElement>(null);
   const focus = useRef<HTMLElement>(null);
   const fields = affected.filter(Boolean).join(" · ");
+  // Escape may reach the trigger before focus enters the confirmation.
+  useLayoutEffect(() => {
+    const trigger = focus.current;
+    if (!open || !trigger) return;
+    function dismiss(event: Event) {
+      event.preventDefault();
+      setOpen(false);
+    }
+    trigger.addEventListener(dismissWorkbenchPopup, dismiss);
+    return () => trigger.removeEventListener(dismissWorkbenchPopup, dismiss);
+  }, [open]);
   function handleClose() {
     setOpen(false);
   }

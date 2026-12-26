@@ -36,18 +36,17 @@ export type ModbusTransactionAccess = Pick<
 };
 
 /** 切换线路配置时终止旧计划和预检。已接纳的操作继续按原身份结算。 */
-export function useModbusAction(access: ModbusTransactionAccess) {
+export function useModbusAction(access?: ModbusTransactionAccess) {
   const { t } = useI18n();
   const action = useToolAction((reason) => nativeErrorText(reason, t));
-  const { target, configurationRevision, available } = access;
   const scope = JSON.stringify([
-    target.hostId,
-    target.sessionId,
-    target.sessionEpoch,
-    access.feed?.instanceEpoch,
-    access.followOnly,
-    configurationRevision,
-    available,
+    access?.target.hostId,
+    access?.target.sessionId,
+    access?.target.sessionEpoch,
+    access?.feed?.instanceEpoch,
+    access?.followOnly,
+    access?.configurationRevision,
+    access?.available,
   ]);
   const [started, setStarted] = useState<string>();
   const pending = useRef<AbortController>(undefined);

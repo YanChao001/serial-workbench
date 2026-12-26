@@ -1,24 +1,35 @@
-import { useId, useMemo, useState, type FormEvent } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import definition from "../../../resources/examples/workbench/modbus-server.json";
 import { formatHex, parseHex } from "@serial-workbench/host-client";
 import {
   ContractValidationError,
   type Operation,
-  type Target,
 } from "@serial-workbench/contracts";
 import { matchesSessionOperation } from "@/lib/host-target";
 import { OptionsSelect } from "@/components/options-select";
-import { guardActionEnter } from "@/commands/guard-action-enter";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import { changedDraft, ProtocolDraftButton } from "./protocol-draft-button";
+import { useBeforeWorkbenchLeave } from "./workbench-dialog-exit";
 import { useDraftInput } from "./use-draft-input";
-import type { HostContextValue } from "@/providers/host-context";
+import {
+  useModbusAction,
+  type ModbusTransactionAccess,
+} from "./modbus-transaction";
+import { ModbusWriteReview } from "./modbus-write-review";
 import { readVerifiedFile } from "@/lib/host-reader";
-import { nativeErrorText } from "@/lib/native-error";
+
 import { isRecord } from "@/lib/settings-model";
 import { ProtocolFieldError } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-fields";
 import type { ModbusUnitRouting } from "../../../packages/plugin-sdk/examples/reference-protocol-fields/modbus-exchange";
@@ -35,7 +46,6 @@ import {
 import { parseModbusSlaveReport } from "./modbus-slave-model";
 import { modbusSlaveAction } from "./framing-action";
 import { slaveDiscardText, type SlaveSummary } from "./parser-summary";
-import { useToolAction } from "./transfer-capture-actions";
 
 type Draft = {
   transport: ModbusTransport;
@@ -45,14 +55,8 @@ type Draft = {
 };
 type Model = ReturnType<typeof simulateModbusServer>["model"];
 type Result = ReturnType<typeof simulateModbusServer>;
-export type ModbusSlaveAccess = Pick<
-  HostContextValue,
-  "invoke" | "readFile" | "waitForOperation"
-> & {
-  target: Target;
-  startEventSeq: string;
+export type ModbusSlaveAccess = ModbusTransactionAccess & {
   onReport?: (report: SlaveSummary) => void;
-  available: boolean;
   cancel?: (operation: Operation, signal?: AbortSignal) => Promise<void>;
 };
 const exampleDefinition = JSON.stringify(definition, null, 2);
@@ -92,20 +96,52 @@ export default function ModbusServerTool({
   const [cancelled, setCancelled] = useState(false);
   const [liveReport, setLiveReport] =
     useState<ReturnType<typeof parseModbusSlaveReport>>();
-  const live = useToolAction((reason) => nativeErrorText(reason, t));
-  const stop = useToolAction((reason) => nativeErrorText(reason, t));
+  const live = useModbusAction(access);
+  const stop = useModbusAction(access);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const checking = useRef(false);
+  useBeforeWorkbenchLeave(() => {
+    setReview(undefined);
+    if (checking.current) live.invalidate();
+  });
+  const [review, setReview] = useState<Model>();
+  const [phase, setPhase] = useState<
+    "submitting" | "running" | "reading" | "previous"
+  >("submitting");
+  useLayoutEffect(() => {
+    setReview(undefined);
+  }, [
+    live.scope,
+    access?.sourceName,
+    draft,
+    model,
+    duration,
+    requestLimit,
+    replyDelay,
+  ]);
+  useLayoutEffect(() => {
+    setRunning(undefined);
+    setStopRequested(false);
+    setCancelled(false);
+    setLiveReport(undefined);
+    setPhase("previous");
+  }, [live.scope]);
   useUnsavedWork({
     id,
     label: t("workbench.modbusServer.title"),
     dirty: draft.definition !== "" || draft.request !== "",
     retainAfterUnmount: false,
     discard: () => {
+      live.invalidate();
+      stop.invalidate();
       change(initial);
       setModel(undefined);
     },
   });
 
   function change(patch: Partial<Draft>) {
+    live.clearError();
+    stop.clearError();
     setDraft((previous) => ({ ...previous, ...patch }));
     setIssue(undefined);
     setResult(undefined);
@@ -130,6 +166,9 @@ export default function ModbusServerTool({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (live.busy) return;
+    live.clearError();
+    stop.clearError();
     setResult(undefined);
     setLiveReport(undefined);
     setCancelled(false);
@@ -151,45 +190,83 @@ export default function ModbusServerTool({
     }
   }
 
-  function startLive() {
-    if (!access?.available || live.busy || stop.busy) return;
+  function reviewLive() {
+    if (!access?.available || live.busy || stop.busy || !validSettings) return;
     setIssue(undefined);
-    let initialModel: Model;
+    live.clearError();
+    stop.clearError();
     try {
       const definition: unknown = model ?? JSON.parse(draft.definition);
-      initialModel = parseModbusServerModel(definition);
+      const parsed = parseModbusServerModel(definition);
+      if (
+        draft.transport !== "tcp" &&
+        (parsed.unitId < 1 || parsed.unitId > 247)
+      ) {
+        setIssue("model.unitId");
+        modelEditor.current?.focus();
+        return;
+      }
+      setReview(parsed);
     } catch (error) {
       if (error instanceof ProtocolFieldError) setIssue(error.path);
       else if (error instanceof SyntaxError) setIssue("model.json");
       else throw error;
-      return;
+      modelEditor.current?.focus();
     }
+  }
+
+  function startLive() {
+    if (
+      !access?.available ||
+      !review ||
+      live.busy ||
+      stop.busy ||
+      !validSettings
+    )
+      return;
+    setReview(undefined);
+    setPhase("submitting");
     setLiveReport(undefined);
     setResult(undefined);
     setStopRequested(false);
     setCancelled(false);
     const { target } = access;
-    void live.run(async (signal) => {
+    void live.run(async (signal, current) => {
       try {
-        const accepted = await access.invoke(
-          {
-            actionId: modbusSlaveAction,
-            target,
-            params: {
-              transport: draft.transport,
-              ...(draft.transport === "tcp" && { unitRouting: draft.routing }),
-              model: initialModel,
-              startEventSeq: access.startEventSeq,
-              durationMs: duration,
-              requestLimit,
-              replyDelayMs: replyDelay,
-            },
-            executionMode: "independent",
+        const input = {
+          actionId: modbusSlaveAction,
+          target,
+          params: {
+            transport: draft.transport,
+            ...(draft.transport === "tcp" && { unitRouting: draft.routing }),
+            model: review,
+            startEventSeq: access.startEventSeq,
+            durationMs: duration,
+            requestLimit,
+            replyDelayMs: replyDelay,
           },
-          signal,
-        );
+          executionMode: "independent" as const,
+        };
+        checking.current = true;
+        try {
+          await access.requireAllowed(input, current);
+        } finally {
+          checking.current = false;
+        }
+        if (current.aborted) return;
+        const accepted = await access.invoke(input, signal);
         signal.throwIfAborted();
-        setRunning(accepted);
+        if (
+          accepted.actionId !== modbusSlaveAction ||
+          !matchesSessionOperation(accepted, target)
+        )
+          throw new ContractValidationError(
+            "Modbus slave admission belongs to another session",
+          );
+        if (!current.aborted) {
+          setPhase("running");
+          setRunning(accepted);
+        }
         let completed: Operation;
         try {
           completed = await access.waitForOperation(accepted, signal);
@@ -201,15 +278,21 @@ export default function ModbusServerTool({
             reason.executionHostId !== target.hostId
           )
             throw reason;
-          signal.throwIfAborted();
+          current.throwIfAborted();
           setCancelled(true);
           return;
         }
+        current.throwIfAborted();
+        setRunning(undefined);
+        setPhase("reading");
+        stop.invalidate();
+        stop.clearError();
         const ref =
           completed.result?.kind === "reference"
             ? completed.result.value.resultRef
             : undefined;
         if (
+          completed.state !== "succeeded" ||
           completed.actionId !== modbusSlaveAction ||
           completed.operationId !== accepted.operationId ||
           !matchesSessionOperation(completed, target) ||
@@ -220,12 +303,12 @@ export default function ModbusServerTool({
           throw new ContractValidationError(
             "Modbus slave result belongs to another operation",
           );
-        const bytes = await readVerifiedFile(ref, access.readFile, signal);
+        const bytes = await readVerifiedFile(ref, access.readFile, current);
         const content: unknown = JSON.parse(
           new TextDecoder("utf-8", { fatal: true }).decode(bytes),
         );
         const report = parseModbusSlaveReport(content, target);
-        signal.throwIfAborted();
+        current.throwIfAborted();
         setModel(report.model);
         setLiveReport(report);
         access.onReport?.({
@@ -234,7 +317,12 @@ export default function ModbusServerTool({
           pendingFrame: report.pendingFrame,
         });
       } finally {
-        if (!signal.aborted) setRunning(undefined);
+        if (!signal.aborted) {
+          stop.invalidate();
+          stop.clearError();
+          setRunning(undefined);
+          setStopRequested(false);
+        }
       }
     });
   }
@@ -242,9 +330,10 @@ export default function ModbusServerTool({
   function stopLive() {
     const cancel = access?.cancel;
     if (!running || !cancel || stopRequested || stop.busy) return;
-    void stop.run(async (signal) => {
-      await cancel(running, signal);
-      signal.throwIfAborted();
+    trigger.current?.focus({ preventScroll: true });
+    void stop.run(async (_, current) => {
+      await cancel(running, current);
+      current.throwIfAborted();
       setStopRequested(true);
     });
   }
@@ -256,11 +345,16 @@ export default function ModbusServerTool({
   const validDelay =
     Number.isInteger(replyDelay) && replyDelay >= 0 && replyDelay <= 2000;
 
+  const validSettings = validTime && validLimit && validDelay;
+  const direct = draft.transport === "tcp" && draft.routing === "direct";
   return (
     <details
+      onToggle={(event) => {
+        if (!event.currentTarget.open) setReview(undefined);
+      }}
       data-protocol-tool="server"
       open={initiallyExpanded}
-      className="space-y-3 border-t pt-3"
+      className="space-y-3 rounded-md border border-border bg-card px-3 py-2"
     >
       <summary className="cursor-pointer text-sm font-medium">
         {t("workbench.modbusServer.title")}
@@ -341,12 +435,16 @@ export default function ModbusServerTool({
               className="text-sm text-destructive"
               role="alert"
             >
-              {t("workbench.modbusServer.invalid", { path: issue })}
+              {issue === "model.unitId" && draft.transport !== "tcp"
+                ? t("workbench.modbusServer.serialUnit")
+                : t("workbench.modbusServer.invalid", { path: issue })}
             </p>
           ) : null}
           <div className="flex flex-wrap gap-2">
             <Button
               type="submit"
+              variant="outline"
+              onKeyDown={guardControlActivation}
               disabled={!draft.request.trim() || !draft.definition.trim()}
             >
               {t("workbench.modbusServer.run")}
@@ -389,17 +487,26 @@ export default function ModbusServerTool({
       </form>
       {access ? (
         <section
-          className="space-y-2 rounded-md border p-3"
+          className="space-y-2 border-t pt-3 text-sm wrap-anywhere"
           aria-label={t("workbench.modbusServer.live.title")}
         >
+          <h3 className="font-medium">
+            {t("workbench.modbusServer.live.title")} ·{" "}
+            {access.sourceName ?? access.target.sessionId ?? access.target.id}
+          </h3>
           {access.available ? (
             <>
-              <fieldset className="workbench-form-grid" disabled={live.busy}>
+              <fieldset
+                className="workbench-form-grid [&>label]:content-end"
+                disabled={live.busy}
+              >
                 <label className="grid gap-1 text-sm">
                   {t("workbench.modbusServer.live.duration")}
                   <Input
                     type="number"
                     min={100}
+                    aria-invalid={!validTime || undefined}
+                    aria-describedby={!validTime ? id + "-limits" : undefined}
                     max={120000}
                     value={Number.isNaN(duration) ? "" : duration}
                     onChange={(event) =>
@@ -412,6 +519,8 @@ export default function ModbusServerTool({
                   <Input
                     type="number"
                     min={1}
+                    aria-invalid={!validLimit || undefined}
+                    aria-describedby={!validLimit ? id + "-limits" : undefined}
                     max={64}
                     value={Number.isNaN(requestLimit) ? "" : requestLimit}
                     onChange={(event) =>
@@ -424,6 +533,8 @@ export default function ModbusServerTool({
                   <Input
                     type="number"
                     min={0}
+                    aria-invalid={!validDelay || undefined}
+                    aria-describedby={!validDelay ? id + "-limits" : undefined}
                     max={2000}
                     value={Number.isNaN(replyDelay) ? "" : replyDelay}
                     onChange={(event) =>
@@ -432,19 +543,24 @@ export default function ModbusServerTool({
                   />
                 </label>
               </fieldset>
+              {!validSettings && (
+                <p
+                  id={id + "-limits"}
+                  role="status"
+                  className="text-destructive"
+                >
+                  {t("workbench.modbusServer.live.limits")}
+                </p>
+              )}
               <div className="flex flex-wrap gap-2">
                 <Button
                   type="button"
-                  onKeyDown={guardActionEnter}
-                  onClick={startLive}
-                  disabled={
-                    live.busy ||
-                    stop.busy ||
-                    !draft.definition.trim() ||
-                    !validTime ||
-                    !validLimit ||
-                    !validDelay
-                  }
+                  aria-haspopup="dialog"
+                  ref={trigger}
+                  onKeyDown={guardControlActivation}
+                  onClick={reviewLive}
+                  aria-disabled={live.busy || stop.busy || undefined}
+                  disabled={!draft.definition.trim() || !validSettings}
                 >
                   {t("workbench.modbusServer.live.start")}
                 </Button>
@@ -452,8 +568,9 @@ export default function ModbusServerTool({
                   <Button
                     type="button"
                     variant="outline"
+                    onKeyDown={guardControlActivation}
                     onClick={stopLive}
-                    disabled={stop.busy || stopRequested}
+                    aria-disabled={stop.busy || stopRequested || undefined}
                   >
                     {t("workbench.modbusServer.live.stop")}
                   </Button>
@@ -465,19 +582,61 @@ export default function ModbusServerTool({
               {t("workbench.modbusServer.live.unavailable")}
             </p>
           )}
+          {review && access.available && (
+            <ModbusWriteReview
+              title={t("workbench.modbusServer.live.review")}
+              confirmLabel={t("workbench.modbusServer.live.confirm")}
+              trigger={trigger}
+              transport={draft.transport}
+              routing={draft.routing}
+              access={access}
+              unit={review.unitId}
+              onCancel={() => setReview(undefined)}
+              onConfirm={startLive}
+            >
+              <dt>{t("workbench.modbusServer.live.scope")}</dt>
+              <dd className="font-medium">
+                {direct
+                  ? t("workbench.modbusServer.live.allUnits")
+                  : draft.transport === "tcp"
+                    ? t("workbench.modbusServer.live.onlyUnit", {
+                        unit: review.unitId,
+                      })
+                    : t("workbench.modbusServer.live.serial", {
+                        unit: review.unitId,
+                      })}
+              </dd>
+              <dt>{t("workbench.modbusServer.live.model")}</dt>
+              <dd>
+                {model
+                  ? t("workbench.modbusServer.current")
+                  : t("workbench.modbusServer.model")}
+              </dd>
+              <dt>{t("workbench.modbusServer.live.duration")}</dt>
+              <dd>{duration}</dd>
+              <dt>{t("workbench.modbusServer.live.limit")}</dt>
+              <dd>{requestLimit}</dd>
+              <dt>{t("workbench.modbusServer.live.delay")}</dt>
+              <dd>{replyDelay}</dd>
+              <dt>{t("workbench.modbusServer.live.behavior")}</dt>
+              <dd>{t("workbench.modbusServer.live.independent")}</dd>
+            </ModbusWriteReview>
+          )}
           {live.busy ? (
             <p role="status">
               {t(
-                stopRequested
+                running && stopRequested
                   ? "workbench.modbusServer.live.stopping"
-                  : "workbench.modbusServer.live.running",
+                  : running && stop.busy
+                    ? "workbench.modbusServer.live.requestingStop"
+                    : `workbench.modbusServer.live.${phase}`,
               )}
             </p>
           ) : null}
           {cancelled ? (
             <p role="status">{t("workbench.modbusServer.live.cancelled")}</p>
           ) : null}
-          {live.error || stop.error ? (
+          {live.error || (running && stop.error) ? (
             <p role="alert" className="text-destructive">
               {live.error ?? stop.error}
             </p>
@@ -509,6 +668,8 @@ export default function ModbusServerTool({
             </>
           ) : null}
         </section>
+      ) : live.busy ? (
+        <p role="status">{t("workbench.modbusServer.live.previous")}</p>
       ) : null}
       {result ? (
         <div className="space-y-2">
@@ -536,7 +697,11 @@ export default function ModbusServerTool({
           <summary className="cursor-pointer text-sm font-medium">
             {t("workbench.modbusServer.current")}
           </summary>
-          <pre className="mt-2 max-h-52 overflow-auto rounded-md border p-2 text-xs">
+          <pre
+            tabIndex={0}
+            aria-label={t("workbench.modbusServer.current")}
+            className="mt-2 max-h-52 overflow-auto rounded-md border p-2 text-xs"
+          >
             {JSON.stringify(model, null, 2)}
           </pre>
         </details>

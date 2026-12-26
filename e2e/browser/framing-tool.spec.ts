@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { repeatEnterAfterTab } from "./keyboard";
 import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { readFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import type { Operation, StreamItem } from "@serial-workbench/contracts";
 import { builtinAutomation } from "./json-fixtures";
 import {
@@ -1889,23 +1889,28 @@ test("Modbus registers watch confirmed values and write the selected register wo
 
 test("the live Modbus slave uses its Host session and commits the settled model", async ({
   page,
-}) => {
-  await verifyLiveSlave(page, "tcp");
+}, info) => {
+  await verifyLiveSlave(page, "tcp", info);
 });
 
 test("the live RTU slave retains the CRC failure and confirmed reply with their source ranges", async ({
   page,
-}) => {
-  await verifyLiveSlave(page, "rtu");
+}, info) => {
+  await verifyLiveSlave(page, "rtu", info);
 });
 
 test("the live ASCII slave confirms the complete LRC and CRLF frame", async ({
   page,
-}) => {
-  await verifyLiveSlave(page, "ascii");
+}, info) => {
+  await verifyLiveSlave(page, "ascii", info);
 });
 
-async function verifyLiveSlave(page: Page, transport: "tcp" | "rtu" | "ascii") {
+async function verifyLiveSlave(
+  page: Page,
+  transport: "tcp" | "rtu" | "ascii",
+  info: TestInfo,
+) {
+  const labels = transport === "ascii" ? zhCN : en;
   const manifest: unknown = JSON.parse(
     readFileSync(
       new URL(
@@ -1999,7 +2004,8 @@ async function verifyLiveSlave(page: Page, transport: "tcp" | "rtu" | "ascii") {
   );
   await page.setViewportSize({ width: 720, height: 650 });
   await seedWorkbenchFixture(page, {
-    language: "en",
+    language: transport === "ascii" ? "zh" : "en",
+    theme: transport === "ascii" ? "dark" : "light",
     framing: {
       action,
       page: {
@@ -2015,47 +2021,98 @@ async function verifyLiveSlave(page: Page, transport: "tcp" | "rtu" | "ascii") {
   });
   await page.goto("./#/");
   await page
-    .getByRole("button", { name: "Open Virtual serial", exact: true })
+    .getByRole("button", {
+      name: labels["workbench.open"] + " Virtual serial",
+      exact: true,
+    })
     .click();
-  await page.getByRole("button", { name: en["workbench.tools.more"] }).click();
   await page
-    .getByRole("menuitem", { name: en["workbench.tools.framing"] })
+    .getByRole("button", { name: labels["workbench.tools.more"] })
+    .click();
+  await page
+    .getByRole("menuitem", { name: labels["workbench.tools.framing"] })
     .click();
   const dialog = page.getByRole("dialog", {
-    name: en["workbench.tools.framing"],
+    name: labels["workbench.tools.framing"],
   });
-  const heading = dialog.getByText(en["workbench.modbusServer.title"], {
+  const heading = dialog.getByText(labels["workbench.modbusServer.title"], {
     exact: true,
   });
   await heading.click();
   const slave = heading.locator("..");
   const live = slave.getByRole("region", {
-    name: en["workbench.modbusServer.live.title"],
+    name: labels["workbench.modbusServer.live.title"],
   });
   const start = live.getByRole("button", {
-    name: en["workbench.modbusServer.live.start"],
+    name: labels["workbench.modbusServer.live.start"],
   });
   await expect(start).toBeDisabled();
   await slave
-    .getByRole("combobox", { name: en["workbench.modbus.transport"] })
+    .getByRole("combobox", { name: labels["workbench.modbus.transport"] })
     .click();
   await page
     .getByRole("option", { name: transport.toUpperCase(), exact: true })
     .click();
   await slave
-    .getByRole("button", { name: en["workbench.modbusServer.example"] })
+    .getByRole("button", { name: labels["workbench.modbusServer.example"] })
     .click();
   await live
-    .getByRole("spinbutton", { name: en["workbench.modbusServer.live.limit"] })
+    .getByRole("spinbutton", {
+      name: labels["workbench.modbusServer.live.limit"],
+    })
     .fill(String(processed.length));
   const delay = live.getByRole("spinbutton", {
-    name: en["workbench.modbusServer.live.delay"],
+    name: labels["workbench.modbusServer.live.delay"],
+  });
+  await expect(live.getByRole("heading")).toContainText("Virtual serial");
+  if (transport === "rtu") {
+    await page.setViewportSize({ width: 420, height: 540 });
+    await delay.fill("2001");
+    await expect(delay).toHaveAccessibleDescription(/2000 ms/);
+    await expect(start).toBeDisabled();
+    await delay.fill("0");
+  }
+  await live.scrollIntoViewIfNeeded();
+  await dialog.screenshot({
+    path: info.outputPath("slave-" + transport + ".png"),
   });
   await repeatEnterAfterTab(page, delay, start);
   expect(await modbusCalls(page, "slave.serve")).toHaveLength(0);
   await page.keyboard.press("Enter");
+  const review = page.getByRole("dialog", {
+    name: labels["workbench.modbusServer.live.review"],
+  });
+  const confirm = review.getByRole("button", {
+    name: labels["workbench.modbusServer.live.confirm"],
+  });
+  const cancel = review.getByRole("button", { name: labels["common.cancel"] });
+  await expect(cancel).toBeFocused();
+  await expect(review).toContainText("workbench-gui-host / session");
+  await expect(review).toContainText(labels["workbench.modbusServer.model"]);
+  await expect(review).toContainText(
+    labels[
+      transport === "tcp"
+        ? "workbench.modbusServer.live.onlyUnit"
+        : "workbench.modbusServer.live.serial"
+    ].replace("{unit}", "1"),
+  );
+  await expect(review).toContainText("15000");
+  await expect(confirm).toBeInViewport({ ratio: 1 });
+  if (transport === "ascii")
+    await review.screenshot({ path: info.outputPath("slave-zh.png") });
+  if (transport === "rtu") {
+    await page.screenshot({ path: info.outputPath("slave-review.png") });
+    await auditAccessibility(page, info, "slave-review");
+    await repeatEnterAfterTab(page, review.locator("dl"), confirm);
+    await expect(review).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(start).toBeFocused();
+    await start.click();
+  }
+  expect(await modbusCalls(page, "slave.serve")).toHaveLength(0);
+  await confirm.click();
   await expect(live.getByRole("status")).toContainText(
-    en["workbench.modbusServer.live.reason.request_limit"],
+    labels["workbench.modbusServer.live.reason.request_limit"],
   );
   const rows = live.getByRole("listitem");
   await expect(rows).toHaveCount(processed.length);
@@ -2064,19 +2121,19 @@ async function verifyLiveSlave(page: Page, transport: "tcp" | "rtu" | "ascii") {
     await expect(live).toContainText(discardText);
     const discarded = rows.filter({ hasText: "[10, 18)" });
     await expect(discarded).toContainText(
-      en["workbench.modbusServer.live.frame.discarded"],
+      labels["workbench.modbusServer.live.frame.discarded"],
     );
     await expect(discarded).toContainText("CRC");
     await expect(discarded).toContainText("#4..6");
     await expect(discarded).not.toContainText(
-      en["workbench.modbusServer.live.txConfirmed"],
+      labels["workbench.modbusServer.live.txConfirmed"],
     );
   }
   await expect(
     rows.filter({ hasText: `[${startByte}, ${endByte})` }),
-  ).toContainText(en["workbench.modbusServer.live.txConfirmed"]);
+  ).toContainText(labels["workbench.modbusServer.live.txConfirmed"]);
   await slave
-    .getByText(en["workbench.modbusServer.current"], { exact: true })
+    .getByText(labels["workbench.modbusServer.current"], { exact: true })
     .click();
   await expect(slave.locator("pre")).toContainText("258");
   const calls = await modbusCalls(page, "slave.serve");
@@ -2097,32 +2154,54 @@ async function verifyLiveSlave(page: Page, transport: "tcp" | "rtu" | "ascii") {
     },
   });
 
+  if (transport === "tcp") {
+    await slave
+      .getByRole("combobox", { name: labels["workbench.modbus.routing"] })
+      .click();
+    await page
+      .getByRole("option", { name: labels["workbench.modbus.direct"] })
+      .click();
+  }
   await page.evaluate(() => window.workbenchFixture.holdNextFraming());
   await start.click();
-  await live
-    .getByRole("button", { name: en["workbench.modbusServer.live.stop"] })
-    .click();
+  if (transport === "tcp") {
+    await expect(review).toContainText(
+      labels["workbench.modbusServer.live.allUnits"],
+    );
+    await review.screenshot({ path: info.outputPath("slave-direct.png") });
+  }
+  await expect(review).toContainText(labels["workbench.modbusServer.current"]);
+  await confirm.click();
+  const stop = live.getByRole("button", {
+    name: labels["workbench.modbusServer.live.stop"],
+  });
+  await expect(stop).toBeVisible();
+  await expect(start).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(stop).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(live.getByRole("status")).toHaveText(
-    en["workbench.modbusServer.live.stopping"],
+    labels["workbench.modbusServer.live.stopping"],
   );
   await expect(start).toBeDisabled();
   await page.evaluate(() =>
     window.workbenchFixture.settleFramingCancellation(),
   );
   await expect(live.getByRole("status")).toHaveText(
-    en["workbench.modbusServer.live.cancelled"],
+    labels["workbench.modbusServer.live.cancelled"],
   );
   await expect(start).toBeEnabled();
+  await expect(start).toBeFocused();
   await expect(slave.locator("pre")).toContainText("258");
   if (transport === "rtu") {
     // 取消下一轮不能覆盖上一轮已核验的 CRC 丢弃记录。
     await page.keyboard.press("Escape");
     await page
-      .getByRole("button", { name: en["lifecycle.discard"], exact: true })
+      .getByRole("button", { name: labels["lifecycle.discard"], exact: true })
       .click();
     await expect(dialog).toBeHidden();
     const guide = await openLossDiagnostics(page);
-    const taskLabel = guide.getByText(en["workbench.guide.slaveTask"], {
+    const taskLabel = guide.getByText(labels["workbench.guide.slaveTask"], {
       exact: true,
     });
     await expect(taskLabel).toBeVisible();
@@ -2130,11 +2209,11 @@ async function verifyLiveSlave(page: Page, transport: "tcp" | "rtu" | "ascii") {
       discardText,
     );
     await expect(
-      guide.getByText(en["workbench.guide.framingPage"], { exact: true }),
+      guide.getByText(labels["workbench.guide.framingPage"], { exact: true }),
     ).toHaveCount(0);
     await revokeReceiveAccess(page);
     await expect(
-      guide.getByText(en["workbench.diagnostics.permissionDenied"]),
+      guide.getByText(labels["workbench.diagnostics.permissionDenied"]),
     ).toBeVisible();
     await expect(taskLabel).toHaveCount(0);
     await expect(guide).not.toContainText(discardText);
