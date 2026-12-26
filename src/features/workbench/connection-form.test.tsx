@@ -28,6 +28,39 @@ it("rejects button and implicit submissions while the connection is pending", ()
   expect(submit).toHaveBeenCalledTimes(2);
 });
 
+it("keeps repeated and composing activations out of connection choices", () => {
+  const choose = vi.fn();
+  render(
+    <ConnectionForm className="test" busy={false} onSubmit={vi.fn()}>
+      <button type="button" onKeyDown={choose}>
+        Mode
+      </button>
+      <input aria-label="Name" />
+    </ConnectionForm>,
+  );
+  const mode = screen.getByRole("button");
+  for (const key of ["Enter", " "]) {
+    for (const state of [
+      { repeat: true },
+      { isComposing: true },
+      { keyCode: 229 },
+    ])
+      expect(fireEvent.keyDown(mode, { key, ...state })).toBe(false);
+  }
+  expect(choose).not.toHaveBeenCalled();
+  expect(fireEvent.keyDown(mode, { key: "ArrowDown", repeat: true })).toBe(
+    true,
+  );
+  expect(fireEvent.keyDown(mode, { key: "Enter" })).toBe(true);
+  expect(choose).toHaveBeenCalledTimes(2);
+  expect(
+    fireEvent.keyDown(screen.getByLabelText("Name"), {
+      key: " ",
+      repeat: true,
+    }),
+  ).toBe(true);
+});
+
 it("blocks held Enter in single-line fields while keeping multiline editing", () => {
   render(
     <ConnectionForm className="test" busy={false} onSubmit={vi.fn()}>

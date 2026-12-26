@@ -1189,6 +1189,136 @@ const builtinUdp = {
   capabilities: networkCapabilities,
 } satisfies DeviceDescriptor;
 
+test("UDP mode needs an independent key before switching to broadcast", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { device: builtinUdp });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "Open UDP datagrams", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "UDP datagrams" });
+  const mode = dialog.getByRole("combobox", { name: "Mode", exact: true });
+  await mode.focus();
+  await page.keyboard.down("Enter");
+  try {
+    await expect(
+      page.getByRole("option", { name: "Unicast", exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    const broadcast = page.getByRole("option", {
+      name: "Broadcast",
+      exact: true,
+    });
+    await expect(broadcast).toBeFocused();
+    await page.keyboard.down("Enter");
+    await expect(broadcast).toBeFocused();
+    await broadcast.dispatchEvent("keydown", {
+      key: " ",
+      isComposing: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    await expect(broadcast).toBeFocused();
+  } finally {
+    await page.keyboard.up("Enter");
+  }
+  await page.keyboard.press("Escape");
+  await expect(mode).toHaveText("Unicast");
+  await expect(
+    dialog.getByRole("textbox", { name: "Destination address" }),
+  ).toBeVisible();
+  await mode.press("Enter");
+  await page
+    .getByRole("option", { name: "Unicast", exact: true })
+    .press("ArrowDown");
+  await expect(
+    page.getByRole("option", { name: "Broadcast", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(mode).toHaveText("Broadcast");
+  await expect(mode).toBeFocused();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectRequests),
+  ).toEqual([]);
+});
+
+test("short UDP form keeps the directed broadcast target visible and validates the interface", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 360, height: 300 });
+  await seedWorkbenchFixture(page, {
+    device: builtinUdp,
+    localHostPlatform: "linux",
+    openedCapabilities: { ...builtinUdp.capabilities, semantics: "message" },
+  });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "Open UDP datagrams", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "UDP datagrams" });
+  const mode = dialog.getByRole("combobox", { name: "Mode", exact: true });
+  await mode.click();
+  await page.getByRole("option", { name: "Broadcast", exact: true }).click();
+  const host = dialog.getByRole("textbox", { name: "Broadcast address" });
+  const port = dialog.getByRole("textbox", { name: "Destination port" });
+  const local = dialog.getByRole("textbox", {
+    name: en["tcpConnection.bindAddress"],
+    exact: true,
+  });
+  const open = dialog.getByRole("button", {
+    name: "Open session",
+    exact: true,
+  });
+  await host.fill("192.0.2.255");
+  await port.fill("42000");
+  await port.press("Enter");
+  await expect(local).toBeFocused();
+  await expect(local).toHaveAttribute("aria-invalid", "true");
+  await expect(local).toHaveAccessibleDescription(
+    en["udpConnection.directedInterface"],
+  );
+  await expect(local).toBeInViewport({ ratio: 1 });
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectRequests),
+  ).toEqual([]);
+  await page.screenshot({ path: info.outputPath("udp-directed-error.png") });
+  await local.fill("192.0.2.21");
+  await host.focus();
+  const target = "Local 192.0.2.21:auto → Destination 192.0.2.255:42000";
+  await expect(open).toHaveAccessibleDescription(target);
+  await page.screenshot({ path: info.outputPath("udp-directed-short.png") });
+  await expect(open).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByText(target, { exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  const cancel = dialog.getByRole("button", {
+    name: en["common.cancel"],
+    exact: true,
+  });
+  await expect(cancel).toBeInViewport({ ratio: 1 });
+  expect((await cancel.boundingBox())!.y).toBe((await open.boundingBox())!.y);
+  await auditAccessibility(page, info, "udp-directed-short");
+  await open.click();
+  await expect(dialog).toBeHidden();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectRequests),
+  ).toEqual([
+    {
+      deviceId: builtinUdp.deviceId,
+      params: expect.objectContaining({
+        transportParams: {
+          family: "ipv4",
+          mode: "broadcast",
+          host: "192.0.2.255",
+          port: 42000,
+          localAddress: "192.0.2.21",
+        },
+      }),
+    },
+  ]);
+});
+
 test("the wide UDP form submits the IPv6 multicast interface and preserves mode drafts", async ({
   page,
 }, info) => {
@@ -1431,8 +1561,11 @@ test("the narrow Chinese UDP form retains a failed broadcast draft and returns f
   await expect(host).toHaveValue("255.255.255.255");
   await expect(port).toHaveValue("42000");
   const retry = dialog.getByRole("button", { name: "打开会话", exact: true });
-  await retry.scrollIntoViewIfNeeded();
   await expect(retry).toBeInViewport({ ratio: 1 });
+  await expect(feedback).toBeInViewport({ ratio: 1 });
+  await expect(
+    dialog.getByRole("button", { name: zhCN["common.cancel"], exact: true }),
+  ).toBeInViewport({ ratio: 1 });
   await expect(retry).toHaveAccessibleDescription(
     "本机 0.0.0.0:自动 → 目标 255.255.255.255:42000 " +
       zhCN["udpConnection.macNetwork"],
@@ -1442,6 +1575,11 @@ test("the narrow Chinese UDP form retains a failed broadcast draft and returns f
   });
   await port.fill("42001");
   await expect(feedback).toHaveCount(0);
+  await port.fill("42000");
+  await expect(feedback).toHaveCount(0);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectRequests),
+  ).toHaveLength(1);
   await port.press("Escape");
   await page.getByRole("button", { name: "放弃并继续", exact: true }).click();
   await expect(dialog).toBeHidden();

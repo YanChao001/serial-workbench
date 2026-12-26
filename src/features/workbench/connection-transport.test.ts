@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import type { DeviceDescriptor } from "@serial-workbench/contracts";
-import { validTcpHost, formatTcpAddress } from "./tcp-port";
+import { validTcpHost } from "./tcp-port";
+import { formatSocketAddress } from "./socket-address";
 import { en } from "@/i18n/en";
 import { createTranslator } from "@/i18n/translate";
 import {
@@ -64,7 +65,12 @@ it("keeps TCP hosts separate from pasted ports and preserves IPv6 scopes", () =>
   expect(validTcpHost("localhost", "server")).toBe(false);
   expect(validTcpHost("localhost", "client")).toBe(true);
   expect(validTcpHost("256.0.0.1", "server")).toBe(false);
-  expect(formatTcpAddress("fe80::1%en0", 23)).toBe("[fe80::1%en0]:23");
+});
+
+it("formats TCP and UDP endpoints with an explicit port or the automatic binding label", () => {
+  expect(formatSocketAddress("0.0.0.0", "自动")).toBe("0.0.0.0:自动");
+  expect(formatSocketAddress("::", "auto")).toBe("[::]:auto");
+  expect(formatSocketAddress("fe80::1%en0", 23)).toBe("[fe80::1%en0]:23");
 });
 
 it("prepares only the disconnected TCP client belonging to the same target, workspace and session epoch", () => {

@@ -26,10 +26,6 @@ export function validTcpHost(host: string, role: TcpRole) {
   }
 }
 
-export function formatTcpAddress(host: string, port: number) {
-  return (host.includes(":") ? "[" + host + "]" : host) + ":" + port;
-}
-
 export function parseTcpPort(value: string) {
   if (!/^\d{1,5}$/.test(value)) return undefined;
   const port = Number(value);
