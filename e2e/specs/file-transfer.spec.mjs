@@ -538,19 +538,24 @@ async function checkReadback(peer, originalSha256) {
   assert.notEqual(mismatch.sha256, originalSha256);
   assert.equal(peer.received() - beforeMismatch, 0);
 
-  const retryToggle = $(
-    panel +
-      "//*[@role='checkbox' and @id=//label[normalize-space()='Retry once on mismatch']/@for]",
-  );
-  assert.equal(await retryToggle.getAttribute("aria-checked"), "false");
-  await click(retryToggle);
-  const retry = inside(panel, "button", "Verify and allow one retry");
-  await retry.waitForEnabled({ reverse: true });
-  await $(
-    panel +
-      "//input[@id=//label[normalize-space()='Exact peer file name']/@for]",
-  ).setValue("PORT.BIN");
-  await retry.waitForEnabled();
+  async function confirmRetry() {
+    const retryToggle = $(
+      panel +
+        "//*[@role='checkbox' and @id=//label[normalize-space()='Retry once on mismatch']/@for]",
+    );
+    await retryToggle.waitForEnabled();
+    assert.equal(await retryToggle.getAttribute("aria-checked"), "false");
+    await click(retryToggle);
+    const retry = inside(panel, "button", "Verify and allow one retry");
+    await retry.waitForEnabled({ reverse: true });
+    await $(
+      panel +
+        "//input[@id=//label[normalize-space()='Exact peer file name']/@for]",
+    ).setValue("PORT.BIN");
+    await retry.waitForEnabled();
+    return retry;
+  }
+  const retry = await confirmRetry();
   assert.equal(
     peer.received() - beforeMismatch,
     0,
@@ -565,7 +570,8 @@ async function checkReadback(peer, originalSha256) {
     [4, "B", ""],
   ]) {
     await peer.expectPacket(sequence, kind, data);
-    if (kind === "B") await retry.waitForEnabled({ reverse: true });
+    if (kind === "B")
+      await inside(panel, "button", "Cancel").waitForDisplayed();
     await peer.write(
       kermitPacket(sequence, "Y", kind === "S" ? kermitInit : ""),
     );
@@ -575,7 +581,7 @@ async function checkReadback(peer, originalSha256) {
     "The peer acknowledged the 6 B retry.",
   ).waitForDisplayed();
   const afterRetry = peer.received();
-  await click(retry);
+  await click(await confirmRetry());
   await status(
     panel,
     "The readback is no longer the latest confirmed exchange.",

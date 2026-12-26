@@ -18,7 +18,7 @@ import {
 } from "./file-protocol-actions";
 import {
   FileProtocolBlockSize,
-  ModemTransferForm,
+  FileProtocolForm,
   FileProtocolDirection,
   type ProtocolDirection,
   type ProtocolBlockBytes,
@@ -95,7 +95,7 @@ export function YmodemTransfer(props: FileProtocolProps) {
   }
 
   return (
-    <ModemTransferForm
+    <FileProtocolForm
       props={props}
       task={task}
       label={label}
@@ -237,6 +237,6 @@ export function YmodemTransfer(props: FileProtocolProps) {
           <p>{t("workbench.ymodem.directoryRules")}</p>
         </>
       )}
-    </ModemTransferForm>
+    </FileProtocolForm>
   );
 }

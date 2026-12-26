@@ -14,7 +14,7 @@ import {
 } from "./file-protocol-actions";
 import {
   FileProtocolBlockSize,
-  ModemTransferForm,
+  FileProtocolForm,
   FileProtocolDirection,
   type ProtocolDirection,
   type ProtocolBlockBytes,
@@ -127,7 +127,7 @@ export function FileTransferModes({
         <TabsContent
           value="readback"
           forceMount
-          className="data-[state=inactive]:hidden"
+          className="min-h-0 data-[state=inactive]:hidden"
         >
           {readback}
         </TabsContent>
@@ -199,7 +199,7 @@ export function XmodemTransfer(props: FileProtocolProps) {
   }
 
   return (
-    <ModemTransferForm
+    <FileProtocolForm
       props={props}
       task={task}
       label={startLabel}
@@ -269,6 +269,6 @@ export function XmodemTransfer(props: FileProtocolProps) {
           </div>
         </div>
       )}
-    </ModemTransferForm>
+    </FileProtocolForm>
   );
 }
