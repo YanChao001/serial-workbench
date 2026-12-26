@@ -1210,6 +1210,7 @@ export const zhCN = {
   "workbench.contextSendUnavailable":
     "发送目标或权限已变更。请在可写会话中重新选择字节。",
   "workbench.contextSendError": "无法确认写入。再次发送前请查看原操作。",
+  "workbench.sessionIdentity": "主机 {host} · 会话 {session} · 代次 {epoch}",
   "workbench.annotations": "会话标注",
   "workbench.diagnosisCause": "可能原因",
   "workbench.diagnosisSteps": "建议验证步骤 · 仅供手动核对",
@@ -2867,7 +2868,7 @@ export const zhCN = {
   "trustedScript.run": "运行脚本",
   "trustedScript.staging": "正在准备脚本…",
   "trustedScript.submitting": "等待 Host 接纳…",
-  "trustedScript.eventSource": "主机 {host} · 会话 {session} · 代次 {epoch}",
+
   "trustedScript.output": "脚本输出",
   "trustedScript.stop": "停止",
   "trustedScript.reading": "正在读取脚本输出…",
