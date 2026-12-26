@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Copy, RotateCw } from "lucide-react";
 import {
   ContractValidationError,
@@ -8,6 +8,7 @@ import {
   type VirtualSerialPairs,
 } from "@serial-workbench/contracts";
 import { HostRequestError } from "@serial-workbench/host-client";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
 import type { NodeRuntimePlatform } from "@/lib/generated/bindings";
@@ -66,6 +67,8 @@ export function VirtualSerialPairsPanel({
     | "unavailableEndpoint"
     | { port: string }
   >();
+  const pathId = useId();
+  const origin = useRef<Element | null>(null);
   const createButton = useRef<HTMLButtonElement>(null);
   const refreshButton = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef<"create" | "refresh" | null>(null);
@@ -101,14 +104,32 @@ export function VirtualSerialPairsPanel({
         ? createButton.current
         : refreshButton.current;
     returnFocus.current = null;
-    (button ?? refreshButton.current)?.focus();
+    const target = button ?? refreshButton.current;
+    if (!target) return;
+    const doc = target.ownerDocument;
+    const active = doc.activeElement;
+    // 只接回本次操作留下的焦点，不能覆盖等待期间用户选中的页签或其他控件。
+    if (
+      active === origin.current ||
+      active === doc.body ||
+      active === target.closest('[role="dialog"]')
+    )
+      target.focus();
   }, [action.busy, directory]);
+
+  function run(task: Parameters<typeof action.run>[0]) {
+    void action.run((signal) => {
+      origin.current =
+        refreshButton.current?.ownerDocument.activeElement ?? null;
+      return task(signal);
+    });
+  }
 
   function reviewPair(
     pair: VirtualSerialPair,
     intent: { copy?: string } | { side: number },
   ) {
-    void action.run(async (signal) => {
+    run(async (signal) => {
       setNotice(undefined);
       if ("side" in intent && beforeChoose && !(await beforeChoose())) return;
       signal.throwIfAborted();
@@ -204,7 +225,7 @@ export function VirtualSerialPairsPanel({
 
   function change(intent: LocalVirtualPairChange) {
     if (pending) return;
-    void action.run(async (signal) => {
+    run(async (signal) => {
       setNotice(undefined);
       const item = {
         generation,
@@ -230,10 +251,7 @@ export function VirtualSerialPairsPanel({
     <section
       aria-label={t("virtualPairs.title")}
       aria-busy={loading || action.busy}
-      onKeyDown={(event) => {
-        // 刷新或释放后可能聚焦创建，不能把同一次长按当成新的操作。
-        if (event.key === "Enter" && event.repeat) event.preventDefault();
-      }}
+      onKeyDownCapture={guardControlActivation}
       className="grid min-w-0 gap-2"
     >
       <div className="workbench-toolbar flex-wrap">
@@ -254,7 +272,7 @@ export function VirtualSerialPairsPanel({
           aria-disabled={action.busy || undefined}
           label={t("virtualPairs.refresh")}
           onClick={() =>
-            void action.run(async (signal) => {
+            run(async (signal) => {
               if (pending) {
                 setNotice(undefined);
                 return readChange(pending, signal, true);
@@ -270,23 +288,34 @@ export function VirtualSerialPairsPanel({
         </WorkbenchIconButton>
       </div>
       {loading && <p role="status">{t("common.loading")}</p>}
-      {problem && (
-        <p role="alert" className="text-destructive">
-          {problem}
-        </p>
-      )}
-      {pending && (
-        <p role="status" className="text-muted-foreground">
-          {t("virtualPairs.pending")}
-        </p>
-      )}
-      {notice && (
-        <p role="status" className="text-muted-foreground">
-          {typeof notice === "string"
-            ? t(`virtualPairs.${notice}`)
-            : t("virtualPairs.endpointCopied", { port: notice.port })}
-        </p>
-      )}
+      <div className="grid gap-1 min-w-0 wrap-anywhere empty:hidden">
+        {!problem &&
+          !pending &&
+          !notice &&
+          !!snapshot?.pairs.length &&
+          onChoose && (
+            <p className="text-muted-foreground">
+              {t("virtualPairs.selectHint")}
+            </p>
+          )}
+        {problem && (
+          <p role="alert" className="text-destructive">
+            {problem}
+          </p>
+        )}
+        {pending && (
+          <p role="status" className="text-muted-foreground">
+            {t("virtualPairs.pending")}
+          </p>
+        )}
+        {notice && (
+          <p role="status" className="text-muted-foreground">
+            {typeof notice === "string"
+              ? t(`virtualPairs.${notice}`)
+              : t("virtualPairs.endpointCopied", { port: notice.port })}
+          </p>
+        )}
+      </div>
       {snapshot && !snapshot.canCreatePty && (
         <p className="text-muted-foreground">
           {t(
@@ -300,11 +329,11 @@ export function VirtualSerialPairsPanel({
         <p className="text-muted-foreground">{t("virtualPairs.empty")}</p>
       )}
       {!!snapshot?.pairs.length && (
-        <ul className="grid min-w-0 gap-2">
-          {snapshot.pairs.map((pair) => (
+        <ul className="workbench-virtual-pairs grid min-w-0 gap-2">
+          {snapshot.pairs.map((pair, index) => (
             <li
               key={pair.pairId}
-              className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-md border px-2 py-1.5"
+              className="grid min-w-0 items-center gap-2 rounded-md border px-2 py-1.5"
             >
               <div className="grid min-w-0 gap-1">
                 {pair.endpoints.map((port, side) => (
@@ -312,7 +341,16 @@ export function VirtualSerialPairsPanel({
                     key={port}
                     className="flex min-w-0 items-center justify-between gap-2"
                   >
-                    <code className="min-w-0 flex-1 select-text wrap-anywhere">
+                    <span
+                      aria-hidden="true"
+                      className="font-mono text-xs text-muted-foreground"
+                    >
+                      {side === 0 ? "A" : "B"}
+                    </span>
+                    <code
+                      id={`${pathId}-${index}-${side}`}
+                      className="min-w-0 flex-1 select-text wrap-anywhere"
+                    >
                       {port}
                     </code>
                     {onChoose && (
@@ -344,12 +382,13 @@ export function VirtualSerialPairsPanel({
                   </span>
                 )}
               </div>
-              <div className="workbench-toolbar">
+              <div className="workbench-virtual-pair-actions grid gap-2">
                 <Button
                   size="sm"
                   variant="outline"
                   disabled={!pair.active || releasing === pair.pairId}
                   aria-disabled={action.busy || undefined}
+                  aria-describedby={`${pathId}-${index}-0 ${pathId}-${index}-1`}
                   aria-label={t("virtualPairs.copy", {
                     port: pair.endpoints[0],
                   })}
@@ -361,6 +400,7 @@ export function VirtualSerialPairsPanel({
                   size="sm"
                   variant="outline"
                   disabled={!!pending}
+                  aria-describedby={`${pathId}-${index}-0 ${pathId}-${index}-1`}
                   aria-label={t("virtualPairs.releaseNamed", {
                     port: pair.endpoints[0],
                   })}

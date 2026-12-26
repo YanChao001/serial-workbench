@@ -66,6 +66,13 @@ for (const { width, language, theme, words } of [
         let busy = true;
         let pendingReadFailures = 0;
         let firstCreate = true;
+        let extra: VirtualSerialPair[] = [];
+        window.addEventListener("fixture-long-pair", () => {
+          const path = "/dev/serial/by-id/" + "lab-controller-".repeat(5);
+          extra = [
+            { ...pair, pairId: "other", endpoints: [path + "A", path + "B"] },
+          ];
+        });
         window.addEventListener("fixture-reuse-virtual-ports", () => {
           // 另一窗口释放旧对，新对重用两个路径。保留界面的旧快照。
           pair = { ...pair, pairId: pair.pairId + "-new" };
@@ -83,7 +90,10 @@ for (const { width, language, theme, words } of [
                   message: "fixture private device directory",
                 };
               }
-              return { canCreatePty: true, pairs: active ? [pair] : [] };
+              return {
+                canCreatePty: true,
+                pairs: active ? [pair, ...extra] : [],
+              };
             }
             if (command !== "host_change_virtual_serial_pair")
               return Reflect.apply(invoke, internals, [command, args]);
@@ -133,6 +143,13 @@ for (const { width, language, theme, words } of [
                   },
                 };
               }
+              await new Promise<void>((resolve) =>
+                window.addEventListener(
+                  "fixture-release-done",
+                  () => resolve(),
+                  { once: true },
+                ),
+              );
               active = false;
               pendingReadFailures = 2;
             } else {
@@ -355,6 +372,18 @@ for (const { width, language, theme, words } of [
         pair.endpoints[0],
       ),
     });
+    const composing = await release.evaluate((button) =>
+      button.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          isComposing: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      ),
+    );
+    expect(composing).toBe(false);
+    expect(await changes()).toBe(1);
     await release.press("Enter");
     await expect.poll(changes).toBe(2);
     await expect(release).toBeDisabled();
@@ -373,6 +402,12 @@ for (const { width, language, theme, words } of [
       path: info.outputPath("virtual-ports-busy.png"),
     });
     await page.keyboard.press("Enter");
+    await expect.poll(changes).toBe(3);
+    const tab = dialog.getByRole("tab", { name: words["virtualPairs.title"] });
+    if (width === 420) await tab.focus();
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event("fixture-release-done")),
+    );
     await expect(dialog.getByRole("status")).toHaveText(
       words["virtualPairs.released"],
     );
@@ -381,7 +416,7 @@ for (const { width, language, theme, words } of [
     for (const endpoint of pair.endpoints)
       await expect(dialog.getByText(endpoint, { exact: true })).toHaveCount(0);
     await expect(create).toHaveCount(0);
-    await expect(refresh).toBeFocused();
+    await expect(width === 420 ? tab : refresh).toBeFocused();
     await refresh.press("Enter");
     await expect(refresh).toBeFocused();
     await expect(dialog.getByRole("alert")).toBeVisible();
@@ -407,6 +442,53 @@ for (const { width, language, theme, words } of [
     );
     expect(await changes()).toBe(4);
     await expect(create).toBeFocused();
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event("fixture-long-pair")),
+    );
+    await refresh.press("Enter");
+    const paths = dialog.locator("code");
+    await expect(paths).toHaveCount(4);
+    await dialog.screenshot({
+      path: info.outputPath("virtual-ports-multiple.png"),
+    });
+    const longRelease = dialog.getByRole("button", {
+      name: words["virtualPairs.releaseNamed"].replace(
+        "{port}",
+        await paths.nth(2).innerText(),
+      ),
+    });
+    await expect(longRelease).toHaveAccessibleDescription(
+      (await paths.allTextContents()).slice(2).join(" "),
+    );
+    await longRelease.focus();
+    await expect(longRelease).toBeInViewport({ ratio: 1 });
+    expect((await longRelease.boundingBox())?.x).toBe(
+      (await release.boundingBox())?.x,
+    );
+    expect(
+      await paths.last().evaluate((node) => {
+        const panel = node.closest("section")!;
+        return panel.scrollWidth - panel.clientWidth;
+      }),
+    ).toBeLessThanOrEqual(1);
+    await dialog
+      .getByRole("button", {
+        name: words["virtualPairs.copyEndpoint"].replace(
+          "{port}",
+          await paths.last().innerText(),
+        ),
+        exact: true,
+      })
+      .press("Enter");
+    await expect(dialog.getByRole("status")).toContainText(
+      await paths.last().innerText(),
+    );
+    expect(
+      await dialog
+        .getByRole("status")
+        .evaluate((node) => node.scrollWidth - node.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    expect(await changes()).toBe(4);
   });
 }
 
@@ -992,11 +1074,38 @@ for (const viewport of [
     await dialog.screenshot({ path: testInfo.outputPath("transfer-file.png") });
 
     await dialog.getByRole("tab", { name: "Advanced", exact: true }).click();
-    const advanced = dialog.getByRole("tabpanel");
-    const field = advanced.locator(".workbench-form-fields > label").first();
-    expect(await field.evaluate(countColumns)).toBe(columns);
-    const input = field.getByRole("textbox");
-    await expect(input).toHaveCSS("height", "28px");
+    const advanced = dialog.getByRole("tabpanel", {
+      name: "Advanced",
+      exact: true,
+    });
+    const fields = advanced.getByRole("textbox");
+    await expect(fields).toHaveCount(6);
+    await expect(
+      advanced.getByRole("textbox", {
+        name: en["workbench.tools.offset"],
+        exact: true,
+      }),
+    ).toHaveCSS("height", "28px");
+    // 高级参数按可用宽度重排，直接检查渲染列数和六个输入框的边界。
+    const layout = () =>
+      fields.evaluateAll((nodes) => {
+        const panel = nodes[0]!
+          .closest('[role="tabpanel"]')!
+          .getBoundingClientRect();
+        const boxes = nodes.map((node) => node.getBoundingClientRect());
+        return {
+          columns: new Set(boxes.map((box) => Math.round(box.left))).size,
+          fits: boxes.every(
+            (box) =>
+              box.height === 28 &&
+              box.left >= panel.left &&
+              box.right <= panel.right + 1,
+          ),
+        };
+      });
+    await expect
+      .poll(layout)
+      .toEqual({ columns: width === 480 ? 2 : 3, fits: true });
     expect(
       await dialog.evaluate((element) => {
         const body = element.querySelector(".workbench-dialog-body");
@@ -1019,7 +1128,7 @@ for (const viewport of [
     });
     if (width === 480) {
       await page.setViewportSize({ width: 320, height });
-      await expect.poll(() => field.evaluate(countColumns)).toBe(1);
+      await expect.poll(layout).toEqual({ columns: 1, fits: true });
       await expect(
         dialog.getByRole("button", { name: "Send file", exact: true }),
       ).toBeVisible();

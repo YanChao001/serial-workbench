@@ -91,6 +91,24 @@ it.each<[string, VirtualSerialPair[]]>([
   },
 );
 
+it("requires a fresh keypress for actions and describes both release endpoints", async () => {
+  panel();
+  const release = await screen.findByRole("button", {
+    name: /Release the pair/,
+  });
+  expect(release).toHaveAccessibleDescription(pair.endpoints.join(" "));
+  for (const button of [await create(), release, await copy(), refresh()]) {
+    for (const key of ["Enter", " "]) {
+      expect(fireEvent.keyDown(button, { key, isComposing: true })).toBe(false);
+      expect(fireEvent.keyDown(button, { key, repeat: true })).toBe(false);
+      expect(fireEvent.keyDown(button, { key, keyCode: 229 })).toBe(false);
+      expect(fireEvent.keyDown(button, { key })).toBe(true);
+    }
+  }
+  expect(change).not.toHaveBeenCalled();
+  expect(writeSystemClipboard).not.toHaveBeenCalled();
+});
+
 it("checks both paths even when copying only the unchanged endpoint", async () => {
   panel();
   list.mockResolvedValueOnce({

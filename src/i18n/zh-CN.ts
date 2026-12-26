@@ -1819,8 +1819,9 @@ export const zhCN = {
   "virtualPairs.title": "虚拟串口",
   "virtualPairs.create": "创建串口对",
   "virtualPairs.refresh": "刷新虚拟串口",
-  "virtualPairs.release": "释放",
-  "virtualPairs.releaseNamed": "释放 {port} 所在串口对",
+  "virtualPairs.release": "释放两端",
+  "virtualPairs.releaseNamed": "释放两端（{port} 所在串口对）",
+  "virtualPairs.selectHint": "选用后回到连接栏，手动打开端口。",
   "virtualPairs.choose": "选用",
   "virtualPairs.chooseEndpoint": "在连接栏选用 {port}",
   "virtualPairs.unavailableEndpoint":
