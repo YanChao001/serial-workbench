@@ -11,6 +11,7 @@ export type WorkbenchLabels = {
   captureProvenance: ReturnType<typeof captureProvenanceLabels>;
   historyTrimCount: (count: string) => string;
   replayComparison?: (count: number) => string;
+  replayRecordRange: (total: string) => string;
   replayArchiveRange: (first: string, last: string, total: string) => string;
   captureRedactionOmitted: Record<CaptureRedactionOmission, string>;
   captureStorage: {
@@ -92,6 +93,7 @@ export type WorkbenchLabels = {
   | "previousReplayPage"
   | "nextReplayPage"
   | "seekRecord"
+  | "replayRecordInvalid"
   | "stepReplay"
   | "replayPlayback"
   | "replayFieldChart"

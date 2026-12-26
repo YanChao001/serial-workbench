@@ -37,7 +37,8 @@ import {
 } from "lucide-react";
 import { ToolbarStatus } from "@/components/toolbar-status";
 import { matchesShortcut } from "@/commands/shortcuts";
-import { guardActionEnter } from "@/commands/guard-action-enter";
+import { guardControlActivation } from "@/commands/guard-action-enter";
+import { pasteSeparatedLines } from "./single-line-paste";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -189,6 +190,7 @@ export function ReplayPanel({
   const attempts = useRef(0);
   const browseTrigger = useRef<HTMLButtonElement>(null);
   const seekInput = useRef<HTMLInputElement>(null);
+  const breakpointInput = useRef<HTMLInputElement>(null);
   const pending = useRef<{
     controller: AbortController;
     scope: "archive" | "playback";
@@ -489,7 +491,6 @@ export function ReplayPanel({
     return {
       disabled: !allowed,
       "aria-disabled": busy || undefined,
-      onKeyDown: guardActionEnter,
       onClick() {
         if (allowed && !busy) void run();
       },
@@ -508,6 +509,15 @@ export function ReplayPanel({
     (!activeArchive || seekOrdinal <= activeArchive.total);
   const validBreakpoint =
     breakpointOrdinal !== undefined && breakpointOrdinal > 0n;
+  const seekIssue =
+    seek && !validSeek
+      ? activeArchive
+        ? activeArchive.total === 0n
+          ? labels.captureEmpty
+          : labels.replayRecordRange(activeArchive.total.toString())
+        : labels.replayRecordInvalid
+      : undefined;
+  const breakpointInvalid = !!breakpoint && !validBreakpoint;
   const timedSpeeds = [25, 50, 100, 150, 200, 300, 400];
   const rate = playback?.rate;
   const speed = rate?.kind === "timed" ? rate.speedPercent : undefined;
@@ -718,7 +728,10 @@ export function ReplayPanel({
     });
   return (
     <section aria-label={labels.replay} className="workbench-replay">
-      <div className="workbench-toolbar workbench-replay-toolbar">
+      <div
+        className="workbench-toolbar workbench-replay-toolbar"
+        onKeyDownCapture={guardControlActivation}
+      >
         <h2 className="sr-only">{labels.replay}</h2>
         {(archiveAccess || archivePage) && (
           <WorkbenchIconButton
@@ -807,6 +820,9 @@ export function ReplayPanel({
           ref={seekInput}
           aria-label={labels.seekRecord}
           value={seek}
+          aria-invalid={!!seekIssue}
+          aria-describedby={seekIssue ? noticeId + "-seek-issue" : undefined}
+          onPaste={(event) => pasteSeparatedLines(event, setSeek)}
           onChange={(event) => setSeek(event.target.value)}
           onKeyDown={(event) => {
             if (
@@ -824,11 +840,12 @@ export function ReplayPanel({
         />
         <WorkbenchIconButton
           label={labels.seekRecord}
-          disabled={!archivePage && (!availableControls || !validSeek)}
+          disabled={!archivePage && (!controlsAllowed || !validSeek)}
           aria-disabled={
-            archivePage
+            busy ||
+            (archivePage
               ? !availableControls || !validSeek || !archiveMode
-              : undefined
+              : undefined)
           }
           onClick={handleSeek}
         >
@@ -863,7 +880,18 @@ export function ReplayPanel({
           />
         )}
         <ToolbarStatus className="workbench-replay-status">
-          <span role="status" title={locatedLabel || status}>
+          <span role="status" title={seekIssue || locatedLabel || status}>
+            {seekIssue && (
+              <>
+                <span
+                  id={noticeId + "-seek-issue"}
+                  className="text-destructive"
+                >
+                  {seekIssue}
+                </span>
+                {(status || locatedLabel) && " · "}
+              </>
+            )}
             {locatedLabel
               ? [status, locatedLabel].filter(Boolean).join(" · ")
               : status}
@@ -923,25 +951,46 @@ export function ReplayPanel({
                   {labels.replayBreakpoint}
                 </Label>
                 <Input
+                  ref={breakpointInput}
                   id={noticeId + "-breakpoint"}
-                  disabled={!availableControls}
+                  disabled={!controlsAllowed}
+                  readOnly={busy}
+                  aria-invalid={breakpointInvalid}
+                  aria-describedby={
+                    breakpointInvalid
+                      ? noticeId + "-breakpoint-issue"
+                      : undefined
+                  }
+                  onPaste={(event) =>
+                    pasteSeparatedLines(event, setBreakpointDraft)
+                  }
                   inputMode="numeric"
                   value={breakpoint}
                   onChange={(event) => setBreakpointDraft(event.target.value)}
                 />
+                {breakpointInvalid && (
+                  <p
+                    role="status"
+                    className="text-sm text-destructive"
+                    id={noticeId + "-breakpoint-issue"}
+                  >
+                    {labels.replayRecordInvalid}
+                  </p>
+                )}
                 <div className="flex flex-wrap gap-1.5">
                   <Button
                     size="sm"
                     variant="outline"
                     disabled={!availableControls || !validBreakpoint}
                     onClick={() => {
-                      if (validBreakpoint)
-                        void sendControl(playback?.paused ?? false, {
-                          playback: {
-                            kind: "set_breakpoint",
-                            record: breakpointOrdinal.toString(),
-                          },
-                        });
+                      if (!availableControls || !validBreakpoint) return;
+                      breakpointInput.current?.focus();
+                      void sendControl(playback?.paused ?? false, {
+                        playback: {
+                          kind: "set_breakpoint",
+                          record: breakpointOrdinal.toString(),
+                        },
+                      });
                     }}
                   >
                     {labels.setReplayBreakpoint}
@@ -953,11 +1002,17 @@ export function ReplayPanel({
                       !availableControls ||
                       playback?.breakpointRecord === undefined
                     }
-                    onClick={() =>
-                      void sendControl(playback?.paused ?? false, {
+                    onClick={() => {
+                      if (
+                        !availableControls ||
+                        playback?.breakpointRecord === undefined
+                      )
+                        return;
+                      breakpointInput.current?.focus();
+                      void sendControl(playback.paused, {
                         playback: { kind: "set_breakpoint" },
-                      })
-                    }
+                      });
+                    }}
                   >
                     {labels.clearReplayBreakpoint}
                   </Button>

@@ -1633,6 +1633,8 @@ export const zhCN = {
   "workbench.pauseReplay": "暂停回放",
   "workbench.resumeReplay": "继续回放",
   "workbench.readReplay": "读取回放",
+  "workbench.replayRecordInvalid": "记录号须为正整数。",
+  "workbench.replayRecordRange": "记录号范围 1–{total}",
   "workbench.seekRecord": "定位记录",
   "workbench.browseReplay": "浏览归档",
   "workbench.previousReplayPage": "上一页归档",
