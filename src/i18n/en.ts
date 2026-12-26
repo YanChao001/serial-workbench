@@ -3223,6 +3223,8 @@ export const en = {
     "Restoration could not be confirmed. Check the connection settings before sending.",
   "loopback.stopPending":
     "Stop requested. Checking whether the test was accepted.",
+  "loopback.notSubmittedChanged":
+    "Target or access changed. Check the port before retrying. No test was submitted.",
   "loopback.notSubmitted": "Stopped before the test was submitted.",
   "loopback.starting": "Preparing the loopback test.",
   "loopback.running": "Running. Compared {completed} / {total} frames.",
