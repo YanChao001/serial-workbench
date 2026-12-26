@@ -1624,7 +1624,7 @@ for (const paired of [true, false]) {
     const expected = paired ? sent : settled;
     const kinds = paired ? (["tx_intent", "tx"] as const) : (["tx"] as const);
     const records: ReplayRecord[] = kinds.map((kind, index) => {
-      const item = txItem(kind);
+      const item = txItem(kind, "0", paired ? "accepted" : "unknown");
       if (item.kind !== "source") throw new Error("Missing TX");
       const event = item.event;
       event.time.receivedWallTime = kind === "tx_intent" ? sent : settled;
@@ -1647,6 +1647,17 @@ for (const paired of [true, false]) {
     const bytes = tx.locator("[data-hex-source]");
     await expect(bytes).toHaveText("48 65 6C 6C 6F");
     await expect(tx.locator("time")).toHaveAttribute("datetime", expected);
+    if (!paired) {
+      const trigger = tx.getByRole("button", { name: "Receipt", exact: true });
+      await expect(
+        tx.getByText(en["workbench.unknown"], { exact: true }),
+      ).toBeVisible();
+      await trigger.press("Enter");
+      const detail = page.getByRole("dialog", { name: "Receipt", exact: true });
+      await expect(detail).toContainText("Bytes with unknown outcome: [2, 5)");
+      await page.keyboard.press("Escape");
+      await expect(trigger).toBeFocused();
+    }
     await expect(tx.locator("time")).toHaveAttribute(
       "title",
       paired ? "Host read · 1000 ns" : "Host read · 1 ns",

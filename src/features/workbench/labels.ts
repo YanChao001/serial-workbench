@@ -278,6 +278,7 @@ export type WorkbenchLabels = {
   | "sendWaitFailed"
   | "receipt"
   | "previousReceipt"
+  | "noReceipt"
   | "awaitingReceipt"
   | "previousPage"
   | "nextPage"

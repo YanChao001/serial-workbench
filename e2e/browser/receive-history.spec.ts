@@ -5,6 +5,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { auditAccessibility } from "./accessibility";
 import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { replaceRawReader, seedWorkbenchFixture } from "./workbench.fixture";
+import { txItem } from "../../src/features/workbench/test-fixtures";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 import { expectCopyAsText, selectedCopy } from "./receive-text-copy";
 import { en } from "../../src/i18n/en";
@@ -2145,6 +2146,101 @@ test("an incomplete RX character preserves records until a fresh search after re
   await expect(log).toContainText("中");
 });
 
+test("TX receipt state stays with its row through late settlement and keyboard review", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 360, height: 720 });
+  await seedWorkbenchFixture(page, {
+    language: "zh",
+    theme: "dark",
+    sidebarCollapsed: true,
+  });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "打开 Virtual serial", exact: true })
+    .click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+    )
+    .toBe(1);
+  const outcomes = ["partial", "unknown", "rejected", "accepted"] as const;
+  function sample(index: number, intent = false) {
+    const item = txItem(
+      intent ? "tx_intent" : "tx",
+      String(index * 5),
+      outcomes[index],
+    );
+    if (
+      item.kind !== "source" ||
+      (item.event.kind !== "tx_intent" && item.event.kind !== "tx")
+    )
+      throw new Error("Missing TX fixture");
+    item.event.hostId = "workbench-gui-host";
+    item.event.eventSeq = String(intent ? 1 : index + 2);
+    item.event.time.sourceMonoNs = item.event.eventSeq;
+    item.event.payload.operationId = "send-" + index;
+    return item;
+  }
+  const emit = async (items: unknown[]) =>
+    expect(
+      await page.evaluate(
+        (data) => window.workbenchFixture.emitRaw(data),
+        items,
+      ),
+    ).toBe(1);
+  await emit([sample(0, true)]);
+  const log = page.getByRole("log");
+  const tx = log.locator('[data-direction="tx"]');
+  const trigger = tx.first().getByRole("button", { name: "回执", exact: true });
+  const detail = page.getByRole("dialog", { name: "回执", exact: true });
+  await expect(trigger).toBeVisible();
+  await expect(tx.first().getByText("暂无回执", { exact: true })).toBeVisible();
+  await expect(trigger).toHaveAccessibleDescription(/尚无回执.*\[0, 5\)/);
+  await log.screenshot({ path: info.outputPath("receipt-pending.png") });
+  await trigger.press("Enter");
+  await expect(detail).toContainText(zhCN["workbench.awaitingReceipt"]);
+  await emit(outcomes.map((_, i) => sample(i)));
+  await expect(tx).toHaveCount(4);
+  await expect(detail).toContainText("后端已接受字节: [0, 2)");
+  await expect(detail).toContainText("后端未接纳字节: [2, 5)");
+  await expect(detail).toContainText(zhCN["workbench.peerUnconfirmed"]);
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await expect(tx.getByText("暂无回执", { exact: true })).toHaveCount(0);
+  await expect(
+    tx.nth(3).getByText(zhCN["workbench.accepted"], { exact: true }),
+  ).toHaveCount(0);
+  expect(
+    await log.evaluate((node) => node.scrollWidth - node.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await log.screenshot({ path: info.outputPath("receipt-results.png") });
+  for (const [i, state] of outcomes.entries()) {
+    const row = tx.nth(i);
+    const label = zhCN[`workbench.${state}`];
+    await expect(row).toHaveAttribute("data-outcome", state);
+    if (state !== "accepted")
+      await expect(row.getByText(label, { exact: true })).toBeVisible();
+    await expect(
+      row.getByRole("button", { name: "回执" }),
+    ).toHaveAccessibleDescription(new RegExp(label));
+  }
+  const second = tx.nth(1).getByRole("button", { name: "回执" });
+  await second.dispatchEvent("keydown", { key: "Enter", repeat: true });
+  await second.dispatchEvent("keydown", { key: "Enter", isComposing: true });
+  await expect(detail).toBeHidden();
+  await holdEnter(page, second);
+  await expect(detail).toContainText("后端已接受字节: [5, 7)");
+  await expect(detail).toContainText("结果未知字节: [7, 10)");
+  await expect(detail).not.toContainText(zhCN["workbench.unacceptedBytes"]);
+  await detail.screenshot({ path: info.outputPath("receipt-unknown.png") });
+  await page.keyboard.press("Escape");
+  await expect(second).toBeFocused();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("hiding TX discards the byte selection but keeps an identical RX and receipt", async ({
   page,
 }, info) => {
@@ -2293,7 +2389,13 @@ test("filters regex matches across receive records and isolates transmit search 
           bytesBase64: Buffer.from(input).toString("base64"),
           byteStart: start,
           byteEnd: end,
-          ...(kind === "tx" ? { acceptedRanges: [{ start, end }] } : {}),
+          ...(kind === "tx"
+            ? {
+                acceptedRanges: [
+                  { start: "0", end: String(Buffer.byteLength(input)) },
+                ],
+              }
+            : {}),
         },
       },
     };
