@@ -1170,6 +1170,96 @@ test("applies ordered text highlights and keeps receiving when a rule is invalid
   );
 });
 
+test("row timestamps preserve supplied digits and expose the source clock from the keyboard", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 620 });
+  await seedWorkbenchFixture(page, { sidebarCollapsed: true, language: "en" });
+  await page.goto("./#/");
+  await page.getByRole("button", { name: "Open Virtual serial" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+    )
+    .toBe(1);
+  const fixture = workbenchStreamItems().find(
+    (item) => item.kind === "source" && item.event.kind === "rx",
+  );
+  if (fixture?.kind !== "source") throw new Error("Missing RX fixture");
+  const stamps = ["2026-11-08T05:06:07Z", "2026-11-08T05:06:08.1Z"];
+  await page.evaluate(
+    (events) => window.workbenchFixture.emitRaw(events),
+    stamps.map((sourceWallTime, index) => ({
+      kind: "source" as const,
+      event: {
+        ...fixture.event,
+        eventSeq: String(index + 70),
+        time: {
+          ...fixture.event.time,
+          sourceMonoNs: String(1000000000 * (index + 1)),
+          sourceWallTime,
+        },
+        payload: {
+          byteStart: String(index),
+          byteEnd: String(index + 1),
+          bytesBase64: "QQ==",
+        },
+      },
+    })),
+  );
+  const terminal = page.getByRole("region", { name: "Receive", exact: true });
+  const log = terminal.getByRole("log");
+  const rows = log.locator("[data-direction=rx]");
+  const times = rows.locator("time");
+  await expect(times).toHaveCount(2);
+  const display = terminal.getByRole("button", { name: "Display options" });
+  await display.click();
+  await choose(page, "Time format", "UTC date and time");
+  await expect(times).toHaveText([
+    "2026-11-08 05:06:07Z",
+    "2026-11-08 05:06:08.1Z",
+  ]);
+  await choose(page, "Time format", "Custom UTC");
+  const pattern = page.getByRole("textbox", { name: "Time pattern" });
+  const valid = "YYYY" + "-".repeat(26) + "MM";
+  await pattern.fill(valid);
+  await expect(pattern).not.toHaveAttribute("aria-invalid", "true");
+  await pattern.fill(valid + "!");
+  await expect(pattern).toHaveValue(valid + "!");
+  await expect(pattern).toHaveAttribute("aria-invalid", "true");
+  await expect(pattern).toHaveAccessibleDescription(/Invalid pattern.*33\/32/);
+  await expect(times.first()).toHaveText("2026-11-08 05:06:07Z");
+  const panel = page.getByRole("dialog", { name: "Display options" });
+  await expect(panel.getByRole("status")).toBeInViewport({ ratio: 1 });
+  await panel.screenshot({ path: info.outputPath("time-pattern.png") });
+  await pattern.fill("HH:mm");
+  await expect(times.last()).toHaveText("05:06Z");
+  await pattern.press("Escape");
+  await expect(display).toBeFocused();
+  await log.press("Enter");
+  await expect(rows.first()).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(rows.last()).toBeFocused();
+  await page.keyboard.press("Shift+F10");
+  const menu = page.getByRole("menu", { name: en["workbench.receiveContext"] });
+  const name = en["workbench.contextRowTime"];
+  await menu.getByRole("menuitem", { name }).press("Enter");
+  const detail = page.getByRole("dialog", { name });
+  await expect(detail).toContainText(stamps[1]!);
+  await expect(detail).not.toContainText(stamps[0]!);
+  await expect(detail).toContainText("fixture-clock");
+  await expect(detail).toContainText("2000000000 ns");
+  await expect(detail).toContainText("1000 ns");
+  await detail.screenshot({ path: info.outputPath("time-source.png") });
+  await page.keyboard.press("Escape");
+  await expect(rows.last()).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(log).toBeFocused();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("switches timestamp format and precision without obscuring byte counts in a narrow view", async ({
   page,
 }, info) => {

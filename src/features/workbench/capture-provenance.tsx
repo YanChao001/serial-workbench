@@ -11,7 +11,7 @@ import type { CaptureProvenanceLabels as Labels } from "./capture-provenance-lab
 
 import { directionalRange, interval } from "./capture-ranges";
 
-type Fact = readonly [string, string | undefined];
+type Fact = readonly [string, ReactNode];
 
 function Facts({ rows }: { rows: readonly Fact[] }) {
   return (
@@ -32,6 +32,19 @@ function nanoseconds(value: string | undefined) {
   return value === undefined ? undefined : value + " ns";
 }
 
+function wallTime(value: string | undefined) {
+  if (!value) return value;
+  const split = value.indexOf("T");
+  if (split < 0) return value;
+  return (
+    <time dateTime={value}>
+      {value.slice(0, split)}
+      <wbr />
+      {value.slice(split)}
+    </time>
+  );
+}
+
 function SourceClock({ time, labels }: { time: EventTime; labels: Labels }) {
   const { precision } = time;
   return (
@@ -39,26 +52,44 @@ function SourceClock({ time, labels }: { time: EventTime; labels: Labels }) {
       <summary className="cursor-pointer">
         {labels.clock} · {labels.timeSources[precision.source]}
       </summary>
-      <Facts
-        rows={[
-          [labels.clockId, time.clockId],
-          [labels.monotonic, nanoseconds(time.sourceMonoNs)],
-          [labels.received, time.receivedWallTime],
-          [labels.sourceWall, time.sourceWallTime],
-          [labels.precision, nanoseconds(precision.resolutionNs)],
-          [labels.sync, precision.syncMethod],
-          [labels.offset, nanoseconds(precision.offsetEstimateNs)],
-          [
-            labels.uncertainty,
-            nanoseconds(precision.offsetErrorNs) ??
-              (precision.offsetEstimateNs === undefined
-                ? undefined
-                : labels.unknown),
-          ],
-          [labels.roundTrip, nanoseconds(precision.rttNs)],
-        ]}
-      />
+      <SourceClockFacts time={time} labels={labels} />
     </details>
+  );
+}
+
+export function SourceClockFacts({
+  time,
+  labels,
+}: {
+  time: EventTime;
+  labels: Labels;
+}) {
+  const { precision } = time;
+  return (
+    <Facts
+      rows={[
+        [labels.clockId, time.clockId],
+        [labels.monotonic, nanoseconds(time.sourceMonoNs)],
+        [labels.received, wallTime(time.receivedWallTime)],
+        [labels.sourceWall, wallTime(time.sourceWallTime)],
+        [labels.precision, nanoseconds(precision.resolutionNs)],
+        [
+          labels.sync,
+          precision.syncMethod === "none"
+            ? labels.unsynced
+            : precision.syncMethod,
+        ],
+        [labels.offset, nanoseconds(precision.offsetEstimateNs)],
+        [
+          labels.uncertainty,
+          nanoseconds(precision.offsetErrorNs) ??
+            (precision.offsetEstimateNs === undefined
+              ? undefined
+              : labels.unknown),
+        ],
+        [labels.roundTrip, nanoseconds(precision.rttNs)],
+      ]}
+    />
   );
 }
 

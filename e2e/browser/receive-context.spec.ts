@@ -1103,6 +1103,41 @@ test("read-only session annotations refresh after expiry and disappear on revoca
   ).toEqual([]);
 });
 
+test("revoking access closes the read-only row clock in a narrow Chinese window", async ({
+  page,
+}, info) => {
+  const { hex, menu } = await receive(page, true, false, {
+    language: "zh",
+    theme: "dark",
+    port: "模拟串口",
+  });
+  await page.setViewportSize({ width: 340, height: 480 });
+  await hex.click({ button: "right" });
+  const name = zhCN["workbench.contextRowTime"];
+  await menu.getByRole("menuitem", { name }).click();
+  const detail = page.getByRole("dialog", { name });
+  await expect(detail.locator("time")).toHaveAttribute(
+    "datetime",
+    "2026-11-10T11:22:33.456Z",
+  );
+  await expect(detail).toContainText("2026-11-10T11:22:33.456Z");
+  await expect(detail).toContainText(zhCN["timeline.unsynced"]);
+  await expect(detail).toContainText("1000 ns");
+  await expect(detail).toContainText(
+    zhCN["workbench.captureProvenance.hostRead"],
+  );
+  expect(
+    await detail.evaluate((node) => node.scrollWidth - node.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await detail.screenshot({ path: info.outputPath("time-source-zh.png") });
+  await revokeRead(page);
+  await expect(detail).toHaveCount(0);
+  await expect(page.getByText("fixture-clock", { exact: true })).toHaveCount(0);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("revoking access after selecting bytes disables confirmation", async ({
   page,
 }) => {

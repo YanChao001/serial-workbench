@@ -55,6 +55,37 @@ it("formats custom local and UTC timestamps after conversion and precision limit
   ).toBe("2026-11-10 17:02:03.123456Z");
   expect(compactStreamTime("bad", undefined, options)).toBe("bad");
 });
+it("rejects an oversized time pattern even with a valid prefix", () => {
+  const valid = "YYYY" + "-".repeat(26) + "MM";
+  expect(compileTimePattern(valid)).toBeDefined();
+  expect(compileTimePattern(valid + "!")).toBeUndefined();
+  expect(compileTimePattern("YYYY" + "-".repeat(27) + "MM")).toBeUndefined();
+});
+
+it.each(["", ".1", ".01", ".000", ".123"])(
+  "keeps supplied wall-clock digits %s at millisecond precision",
+  (fraction) => {
+    const stamp = "2026-11-08T05:06:07" + fraction + "+08:00";
+    expect(compactStreamTime(stamp, "Asia/Shanghai")).toBe(
+      "2026-11-08 05:06:07" + fraction,
+    );
+    const options = {
+      format: "utcDateTime",
+      unit: "ms",
+      resolutionNs: "1000",
+    } as const;
+    expect(compactStreamTime(stamp, undefined, options)).toBe(
+      "2026-11-07 21:06:07" + fraction + "Z",
+    );
+    expect(
+      compactStreamTime(stamp, "Asia/Shanghai", {
+        ...options,
+        format: "localTimeOnly",
+      }),
+    ).toBe("05:06:07" + fraction);
+  },
+);
+
 it("rejects partial, repeated or unsupported timestamp fields", () => {
   for (const pattern of [
     "",

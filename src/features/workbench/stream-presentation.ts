@@ -91,7 +91,6 @@ const timeOptions = {
   hour: "2-digit",
   minute: "2-digit",
   second: "2-digit",
-  fractionalSecondDigits: 3,
   hourCycle: "h23",
 } satisfies Intl.DateTimeFormatOptions;
 const localTime = new Intl.DateTimeFormat("en-GB", timeOptions);
@@ -113,11 +112,13 @@ export const timeUnits = ["s", "ms", "µs", "ns"] as const;
 export type StreamTimeUnit = (typeof timeUnits)[number];
 const fractionalDigits = { s: 0, ms: 3, µs: 6, ns: 9 };
 
+export const MAX_TIME_PATTERN_LENGTH = 32;
 export const defaultTimePattern = "YYYY-MM-DD HH:mm:ss";
 export type TimePattern = (text: string) => string;
 
 // 仅在模板改变时解析。输入是已转换时区并限制精度的日期时间，秒包含可用的小数。
 export function compileTimePattern(pattern: string): TimePattern | undefined {
+  if (pattern.length > MAX_TIME_PATTERN_LENGTH) return;
   const parts = pattern.split(/(YYYY|MM|DD|HH|mm|ss)/u);
   const fields = new Set<string>();
   for (const [index, part] of parts.entries()) {
@@ -160,7 +161,7 @@ export function compactStreamTime(
   const utc =
     options?.format === "utcDateTime" || options?.format === "customUtc";
   let text: string;
-  if (utc) text = value.toISOString().slice(0, -1).replace("T", " ");
+  if (utc) text = value.toISOString().slice(0, -5).replace("T", " ");
   else {
     text = (
       timeZone
@@ -176,20 +177,16 @@ export function compactStreamTime(
       text = date + " " + text;
     }
   }
-  if (options && (options.unit !== "ms" || options.resolutionNs.length > 7)) {
-    // Date 只能保留毫秒。更细的位数必须同时来自原始墙钟和已知分辨率。
-    // 分辨率由 1 ns 增到 10 ns 时，秒的小数位上限相应从 9 位减到 8 位。
-    const digits = Math.min(
-      fractionalDigits[options.unit],
-      options.resolutionNs === "0"
-        ? 3
-        : Math.max(0, 10 - options.resolutionNs.length),
-    );
-    const fraction =
-      digits &&
-      /\.(\d+)(?:Z|[+-]\d{2}:\d{2})$/iu.exec(absolute)?.[1]?.slice(0, digits);
-    text = text.slice(0, -4) + (fraction ? "." + fraction : "");
-  }
+  // Date 会补足毫秒，秒的小数只取原始墙钟，并受记录分辨率限制。
+  const resolution = options?.resolutionNs ?? "0";
+  const digits = Math.min(
+    fractionalDigits[options?.unit ?? "ms"],
+    resolution === "0" ? 3 : Math.max(0, 10 - resolution.length),
+  );
+  const fraction =
+    digits &&
+    /\.(\d+)(?:Z|[+-]\d{2}:\d{2})$/iu.exec(absolute)?.[1]?.slice(0, digits);
+  if (fraction) text += "." + fraction;
   if (
     options?.pattern &&
     (options.format === "customUtc" || options.format === "customLocal")
