@@ -269,6 +269,7 @@ const StreamRowMetadata = memo(function StreamRowMetadata({
   timeUnit,
   relativeTime,
   direction,
+  txOutcome,
   byteStart,
   byteEnd,
 }: {
@@ -282,6 +283,7 @@ const StreamRowMetadata = memo(function StreamRowMetadata({
   /** Undefined in wall-clock mode. Null means the selected delta is unavailable. */
   relativeTime?: string | null;
   direction?: "rx" | "tx";
+  txOutcome?: TxReceipt["outcome"];
   byteStart?: string;
   byteEnd?: string;
 }) {
@@ -312,6 +314,12 @@ const StreamRowMetadata = memo(function StreamRowMetadata({
       : timeUnit !== "ns";
   return (
     <div className="workbench-stream-meta">
+      {direction === "tx" && txOutcome !== "accepted" && (
+        <strong className="me-auto inline-flex items-center gap-1 font-medium text-foreground">
+          {txOutcome && <TriangleAlert aria-hidden="true" className="size-3" />}
+          {txOutcome ? workbenchStatus(txOutcome, labels) : labels.noReceipt}
+        </strong>
+      )}
       {replayLabel && `${replayLabel} · `}
       <time
         className="workbench-stream-time"
@@ -2080,6 +2088,7 @@ export function StreamView({
             <StreamRowMetadata
               item={displayed[projected[row.displayIndex]!.itemIndex]!}
               labels={labels}
+              txOutcome={row.kind === "tx" ? row.receipt?.outcome : undefined}
               replayLabel={replay ? presentationLabels.replay : undefined}
               missingTime={presentationLabels.missingTime}
               timeFormat={timeFormat}
@@ -3462,11 +3471,18 @@ function TxStreamReceipt({
   byteEnd: string;
   labels: WorkbenchLabels;
 }) {
+  const status = receipt
+    ? workbenchStatus(receipt.outcome, labels)
+    : labels.awaitingReceipt;
+  const description = `${status} · [${byteStart}, ${byteEnd})`;
   return (
     <Popover>
       <PopoverTrigger asChild>
         <WorkbenchIconButton
           label={labels.receipt}
+          tooltip={`${labels.receipt} · ${description}`}
+          aria-description={description}
+          onKeyDown={guardControlActivation}
           className="workbench-direction-button"
         >
           <Upload aria-hidden="true" />
@@ -3478,18 +3494,13 @@ function TxStreamReceipt({
         aria-label={labels.receipt}
       >
         <PopoverTitle>{labels.receipt}</PopoverTitle>
+        <p>{status}</p>
         {receipt ? (
-          <>
-            <p>{workbenchStatus(receipt.outcome, labels)}</p>
-            <TxReceiptFacts receipt={receipt} labels={labels} />
-          </>
+          <TxReceiptFacts receipt={receipt} labels={labels} />
         ) : (
-          <>
-            <p>{labels.awaitingReceipt}</p>
-            <p>
-              {labels.requestedBytes}: [{byteStart}, {byteEnd})
-            </p>
-          </>
+          <p>
+            {labels.requestedBytes}: [{byteStart}, {byteEnd})
+          </p>
         )}
       </PopoverContent>
     </Popover>

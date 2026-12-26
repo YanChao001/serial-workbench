@@ -965,6 +965,7 @@ export const zhCN = {
   "workbench.holdSendHint": "按住连发，松开停止。",
   "workbench.holdingSend": "正在按住连发。",
   "workbench.sendWaitFailed": "无法确认写入结果，请查看发送回执。",
+  "workbench.noReceipt": "暂无回执",
   "workbench.awaitingReceipt": "尚无回执，发送结果未确认",
   "workbench.receipt": "回执",
   "workbench.previousReceipt": "上次回执",

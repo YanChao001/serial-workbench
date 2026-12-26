@@ -324,6 +324,7 @@ export const labels: WorkbenchLabels = {
   sendWaitFailed: "Could not confirm the write. Check the send receipt.",
   receipt: "Receipt",
   previousReceipt: "Previous receipt",
+  noReceipt: "No receipt",
   awaitingReceipt: "Receipt unavailable; outcome not confirmed",
   previousPage: "Previous page",
   nextPage: "Next page",
@@ -723,26 +724,15 @@ export function txItem(
               sessionId: "session",
               sessionEpoch: "1",
               outcome,
+              // Hello 占 5 字节。回执内的范围相对本次写入，独立于发送流的起点。
               acceptedRanges:
                 outcome === "accepted"
-                  ? [{ start: payload.byteStart, end: payload.byteEnd }]
+                  ? [{ start: "0", end: "5" }]
                   : outcome === "partial" || outcome === "unknown"
-                    ? [
-                        {
-                          start: payload.byteStart,
-                          end: String(BigInt(byteStart) + 2n),
-                        },
-                      ]
+                    ? [{ start: "0", end: "2" }]
                     : [],
               unknownRanges:
-                outcome === "unknown"
-                  ? [
-                      {
-                        start: String(BigInt(byteStart) + 2n),
-                        end: payload.byteEnd,
-                      },
-                    ]
-                  : [],
+                outcome === "unknown" ? [{ start: "2", end: "5" }] : [],
               peerAcknowledged: false,
             },
           }),
