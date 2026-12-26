@@ -154,6 +154,7 @@ export default function ProtocolFieldPreview({
     definition: string;
     format: FieldDefinitionFormat;
     field: string;
+    unit?: string;
     frame: FramingFrame;
   }>();
   const [fileDefinitionIssue, setFileDefinitionIssue] =
@@ -827,7 +828,7 @@ export default function ProtocolFieldPreview({
           replaySession={replaySession}
           sourceSelection={sourceSelection}
           onRevealSource={onRevealSource}
-          onSelect={(entry, field) => {
+          onSelect={(entry, field, unit) => {
             if (valuesDirty) return;
             pendingFile.current?.abort();
             setSelected(frameId(entry.frame));
@@ -837,6 +838,7 @@ export default function ProtocolFieldPreview({
               definition,
               format,
               field,
+              unit,
               frame: entry.frame,
             });
           }}
@@ -853,6 +855,7 @@ export default function ProtocolFieldPreview({
             format,
             chart.field,
           ])}
+          unit={chart.unit}
           access={replayRange.access}
           input={{
             sourceKey: replayRange.sourceKey,
@@ -918,6 +921,7 @@ export default function ProtocolFieldPreview({
                             ...chart,
                             frame,
                             field: reading.id,
+                            unit: reading.unit,
                           })
                         }
                       >

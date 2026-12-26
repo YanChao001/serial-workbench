@@ -88,7 +88,10 @@ export function ChartFrameCursor(props: FrameCursorProps) {
         </p>
       )}
       {props.mode === "range" ? (
-        <div className="grid gap-1 break-words tabular-nums" aria-live={live}>
+        <div
+          className="grid min-w-0 gap-1 wrap-anywhere tabular-nums"
+          aria-live={live}
+        >
           <span>{readout}</span>
           {props.origin && (
             <span className="text-muted-foreground">{props.origin}</span>

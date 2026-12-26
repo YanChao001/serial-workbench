@@ -295,6 +295,27 @@ export function locateChartSelection(
   }
 }
 
+export function missingFrameSlotsBetween(
+  previous: FieldChartFrame,
+  entry: FieldChartFrame,
+  frameWidth: number | undefined,
+) {
+  const left = previous.source;
+  const right = entry.source;
+  if (
+    !frameWidth ||
+    !left ||
+    !right ||
+    left.key !== right.key ||
+    left.revision !== right.revision ||
+    left.clock !== right.clock
+  )
+    return;
+  const gap = BigInt(entry.frame.byteStart) - BigInt(previous.frame.byteEnd);
+  const width = BigInt(frameWidth);
+  if (gap > 0n && gap % width === 0n) return String(gap / width);
+}
+
 export function sharesChartSegment(
   left: FieldChartFrame,
   right: FieldChartFrame,

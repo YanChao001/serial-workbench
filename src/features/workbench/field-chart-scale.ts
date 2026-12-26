@@ -5,6 +5,29 @@ export function fieldChartNumbers(language: string) {
   return { reading, detail, count: new Intl.NumberFormat(language) };
 }
 
+// 三种帧图共用 640 单位宽的绘图区，两端各留 16，与点击选帧的反变换一致。
+export function chartFrameX(index: number, start: number, end: number) {
+  return 16 + ((index - start) * 608) / Math.max(end - start - 1, 1);
+}
+
+// 长录制的缺失帧占据横坐标，按已识别帧绘图时则标在相邻点之间。
+export function chartGapPath(
+  start: number,
+  end: number,
+  position: (index: number) => number | undefined,
+) {
+  let markers = "";
+  let lastX = -1;
+  for (let i = start; i < end; i++) {
+    const index = position(i);
+    if (index === undefined) continue;
+    const at = Math.round(chartFrameX(index, start, end));
+    if (at !== lastX) markers += `M${at} 4v152`;
+    lastX = at;
+  }
+  return markers;
+}
+
 export function fieldAxis(
   low: number,
   high: number,

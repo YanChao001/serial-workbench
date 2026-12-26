@@ -9,7 +9,13 @@ import { Input } from "@/components/ui/input";
 import { saveTextExport } from "@/lib/tauri";
 import { parseU64 } from "@/lib/u64";
 import { useI18n } from "@/providers/i18n";
-import { fieldAxis, fieldChartNumbers } from "./field-chart-scale";
+import { FieldGapMarkers, FieldTraceCaption } from "./field-trace-caption";
+import {
+  chartGapPath,
+  chartFrameX,
+  fieldAxis,
+  fieldChartNumbers,
+} from "./field-chart-scale";
 import {
   compileProtocolFieldDocument,
   type FieldDefinitionFormat,
@@ -24,6 +30,7 @@ import {
   fieldChartSpans,
   isChartField,
   locateChartSelection,
+  missingFrameSlotsBetween,
   type FieldChartFrame,
 } from "./field-chart-model";
 import type { ChartSourceSelection } from "./stream-chart-selection";
@@ -73,7 +80,7 @@ export function FieldChart({
   replaySession?: Pick<SessionSnapshot, "sessionId" | "sessionEpoch">;
   sourceSelection?: ChartSourceSelection;
   onRevealSource?: (source: ChartSourceSelection) => void;
-  onSelect: (entry: FieldChartFrame, field: string) => void;
+  onSelect: (entry: FieldChartFrame, field: string, unit?: string) => void;
 }) {
   const { t, language } = useI18n();
   const id = useId();
@@ -83,7 +90,12 @@ export function FieldChart({
   const [yField, setYField] = useState("");
   const [recent, setRecent] = useState(false);
   const [lookup, setLookup] = useState({ event: "", byte: "" });
-  const [lookupMissed, setLookupMissed] = useState(false);
+  const [lookupMissed, setLookupMissed] = useState<{
+    plot: Plot;
+    field: string;
+  }>();
+  const badEvent = lookup.event !== "" && parseU64(lookup.event) === undefined;
+  const badByte = lookup.byte !== "" && parseU64(lookup.byte) === undefined;
   const savingCsv = useRef(false);
   const [csvPending, setCsvPending] = useState(false);
   const [csvResult, setCsvResult] = useState<{
@@ -171,9 +183,20 @@ export function FieldChart({
   const maximum = statistics.metrics?.maximum ?? 0;
   const scale = Math.max(Math.abs(minimum), Math.abs(maximum)) || 1;
   const end = entries.length;
+  const markers = useMemo(
+    () =>
+      !paired && width && statistics.missingPositions > 0n
+        ? chartGapPath(start, end, (i) =>
+            i > start &&
+            missingFrameSlotsBetween(entries[i - 1]!, entries[i]!, width)
+              ? i - 0.5
+              : undefined,
+          )
+        : "",
+    [paired, width, statistics.missingPositions, start, end, entries],
+  );
   const { x, y, traces, drawnCount } = useMemo(() => {
-    const x = (index: number) =>
-      16 + ((index - start) * 608) / Math.max(end - start - 1, 1);
+    const x = (index: number) => chartFrameX(index, start, end);
     const y = fieldAxis(minimum, maximum, 144, 16);
     const sampled = sampleFieldTrace(segments, compact ? 32 : 640, scale);
     let drawnCount = 0;
@@ -256,7 +279,12 @@ export function FieldChart({
       : undefined;
   function select(index: number, channelId = channel?.id) {
     const entry = entries[index];
-    if (entry && channelId && !selectionLocked) onSelect(entry, channelId);
+    if (entry && channelId && !selectionLocked)
+      onSelect(
+        entry,
+        channelId,
+        fields.find(({ id }) => id === channelId)?.unit,
+      );
   }
 
   function build() {
@@ -272,18 +300,18 @@ export function FieldChart({
         entries: nextEntries,
         selectionUnavailable: Boolean(sourceSelection && !source),
       });
-      if (source && !selectionLocked) {
-        onSelect(source.entry, source.field);
-        return;
-      }
       const initial =
-        nextEntries.find((entry) => entry.frame === frame) ?? nextEntries[0];
+        source?.entry ??
+        nextEntries.find((entry) => entry.frame === frame) ??
+        nextEntries[0];
       const nextFields = nextEntries
         .find((entry) => entry.readings)
         ?.readings?.filter(isChartField);
       const channel =
-        nextFields?.find(({ id }) => id === field) ?? nextFields?.[0];
-      if (initial && channel && !selectionLocked) onSelect(initial, channel.id);
+        nextFields?.find(({ id }) => id === (source?.field ?? field)) ??
+        nextFields?.[0];
+      if (initial && channel && !selectionLocked)
+        onSelect(initial, channel.id, channel.unit);
     } catch (reason) {
       if (!(reason instanceof ProtocolFieldError)) throw reason;
       setPlot({ ...snapshot, error: reason.path });
@@ -292,7 +320,7 @@ export function FieldChart({
 
   function locateSource(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!channel || selectionLocked) return;
+    if (!current || !channel || selectionLocked) return;
     const byte = parseU64(lookup.byte);
     const sequence = parseU64(lookup.event);
     if (byte === undefined || sequence === undefined) return;
@@ -308,7 +336,9 @@ export function FieldChart({
         )
       );
     });
-    setLookupMissed(index < 0);
+    setLookupMissed(
+      index < 0 ? { plot: current, field: channel.id } : undefined,
+    );
     if (index >= 0) {
       if (index < recentStart) setRecent(false);
       select(index);
@@ -417,20 +447,22 @@ export function FieldChart({
                   />
                 </div>
               ) : null}
-              <label className="flex items-center gap-2">
-                <Checkbox
-                  checked={showRecent}
-                  disabled={selectionLocked}
-                  onCheckedChange={(value) => {
-                    const enabled = value === true;
-                    setRecent(enabled);
-                    if (enabled && selected < entries.length - 32)
-                      select(entries.length - 32);
-                  }}
-                />
-                {t("workbench.fieldChart.recent")}
-              </label>
-              {!paired ? (
+              {recentStart > 0 && (
+                <label className="flex items-center gap-2">
+                  <Checkbox
+                    checked={showRecent}
+                    disabled={selectionLocked}
+                    onCheckedChange={(value) => {
+                      const enabled = value === true;
+                      setRecent(enabled);
+                      if (enabled && selected < recentStart)
+                        select(recentStart);
+                    }}
+                  />
+                  {t("workbench.fieldChart.recent")}
+                </label>
+              )}
+              {!paired && statistics.validCount > 32 ? (
                 <label className="flex items-center gap-2">
                   <Checkbox
                     checked={compact}
@@ -439,15 +471,107 @@ export function FieldChart({
                   {t("workbench.fieldChart.compact")}
                 </label>
               ) : null}
+            </div>
+            {paired ? (
+              <FieldXyPlot
+                entries={entries}
+                start={start}
+                selected={selected}
+                xField={channel.id}
+                yField={paired.id}
+                connect={mode === "xy"}
+                onSelect={select}
+              />
+            ) : (
+              <div className="grid min-w-0 gap-1">
+                <FieldTraceCaption
+                  id={id + "-caption"}
+                  field={channel.id}
+                  unit={channel.unit}
+                  minimum={statistics.metrics?.minimum}
+                  maximum={statistics.metrics?.maximum}
+                  first={start + 1}
+                  last={end}
+                />
+                {markers && (
+                  <span className="sr-only" id={id + "-missing"}>
+                    {t("workbench.fieldChart.statistics.missingPositions")} ·{" "}
+                    {number.format(statistics.missingPositions)}
+                  </span>
+                )}
+                <svg
+                  aria-describedby={
+                    markers
+                      ? id + "-caption " + id + "-missing"
+                      : id + "-caption"
+                  }
+                  role="img"
+                  aria-label={t("workbench.fieldChart.plotLabel")}
+                  viewBox="0 0 640 160"
+                  data-surface="artwork"
+                  className="w-full rounded border text-primary"
+                  cursor={selectionLocked ? undefined : "crosshair"}
+                  onClick={(event) =>
+                    selectPlotFrame(event, start, end, select)
+                  }
+                >
+                  <line
+                    x1={x(selected)}
+                    x2={x(selected)}
+                    y1="4"
+                    y2="156"
+                    stroke="currentColor"
+                    strokeDasharray="3 4"
+                    opacity="0.65"
+                  />
+                  {traces}
+                  <FieldGapMarkers path={markers} />
+                  {activeValue !== undefined ? (
+                    <circle
+                      cx={x(selected)}
+                      cy={y(activeValue)}
+                      r="6"
+                      fill="currentColor"
+                    />
+                  ) : null}
+                </svg>
+              </div>
+            )}
+            <ChartFrameCursor
+              mode="field"
+              min={start + 1}
+              max={entries.length}
+              value={selected + 1}
+              readout={cursorValues.join(" · ")}
+              locked={selectionLocked}
+              onSelect={(position) => select(position - 1)}
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className="text-xs text-muted-foreground tabular-nums"
+                id={id + "-export"}
+              >
+                {start + 1 === end
+                  ? t("workbench.fieldChart.exportOne", {
+                      frame: number.format(end),
+                    })
+                  : t("workbench.fieldChart.exportExtent", {
+                      first: number.format(start + 1),
+                      last: number.format(end),
+                    })}
+              </span>
               <Button
                 type="button"
+                size="sm"
                 variant="outline"
+                aria-describedby={id + "-export"}
                 onClick={handleSaveCsv}
                 disabled={csvPending}
               >
                 {t("workbench.fieldChart.exportCsv")}
               </Button>
               <FieldChartMdf4
+                scopeId={id + "-export"}
                 inspection={inspection}
                 entries={entries}
                 start={start}
@@ -456,13 +580,6 @@ export function FieldChart({
                 replaySession={replaySession}
               />
             </div>
-            <FieldChartXyCapture
-              inspection={inspection}
-              entries={entries}
-              start={start}
-              field={channel}
-              replaySession={replaySession}
-            />
             <div aria-live="polite">
               {visibleCsvResult === "saved" ? (
                 <p className="text-muted-foreground">
@@ -475,54 +592,6 @@ export function FieldChart({
                 {t("workbench.fieldChart.csvFailed")}
               </p>
             ) : null}
-            {paired ? (
-              <FieldXyPlot
-                entries={entries}
-                start={start}
-                selected={selected}
-                xField={channel.id}
-                yField={paired.id}
-                connect={mode === "xy"}
-                onSelect={select}
-              />
-            ) : (
-              <svg
-                role="img"
-                aria-label={t("workbench.fieldChart.plotLabel")}
-                viewBox="0 0 640 160"
-                data-surface="artwork"
-                className="w-full rounded border text-primary"
-                onClick={(event) => selectPlotFrame(event, start, end, select)}
-              >
-                <line
-                  x1={x(selected)}
-                  x2={x(selected)}
-                  y1="4"
-                  y2="156"
-                  stroke="currentColor"
-                  strokeDasharray="3 4"
-                  opacity="0.65"
-                />
-                {traces}
-                {activeValue !== undefined ? (
-                  <circle
-                    cx={x(selected)}
-                    cy={y(activeValue)}
-                    r="6"
-                    fill="currentColor"
-                  />
-                ) : null}
-              </svg>
-            )}
-            <ChartFrameCursor
-              mode="field"
-              min={start + 1}
-              max={entries.length}
-              value={selected + 1}
-              readout={cursorValues.join(" · ")}
-              locked={selectionLocked}
-              onSelect={(position) => select(position - 1)}
-            />
             {!paired ? (
               <details>
                 <summary className="cursor-pointer">
@@ -648,14 +717,17 @@ export function FieldChart({
                   {t("workbench.fieldChart.sourceEvent")}
                   <Input
                     value={lookup.event}
-                    maxLength={20}
+                    aria-invalid={badEvent}
+                    aria-describedby={
+                      badEvent ? id + "-lookup-error" : undefined
+                    }
                     inputMode="numeric"
                     onChange={(event) => {
                       setLookup({
                         ...lookup,
                         event: event.currentTarget.value,
                       });
-                      setLookupMissed(false);
+                      setLookupMissed(undefined);
                     }}
                   />
                 </label>
@@ -663,11 +735,14 @@ export function FieldChart({
                   {t("workbench.fieldChart.sourceByte")}
                   <Input
                     value={lookup.byte}
-                    maxLength={20}
+                    aria-invalid={badByte}
+                    aria-describedby={
+                      badByte ? id + "-lookup-error" : undefined
+                    }
                     inputMode="numeric"
                     onChange={(event) => {
                       setLookup({ ...lookup, byte: event.currentTarget.value });
-                      setLookupMissed(false);
+                      setLookupMissed(undefined);
                     }}
                   />
                 </label>
@@ -683,12 +758,29 @@ export function FieldChart({
                   {t("workbench.fieldChart.locate")}
                 </Button>
               </form>
-              {lookupMissed ? (
+              {(badEvent || badByte) && (
+                <p
+                  id={id + "-lookup-error"}
+                  className="mt-1 text-destructive wrap-anywhere"
+                >
+                  {t("workbench.fieldChart.invalidOffset")}
+                </p>
+              )}
+              {lookupMissed &&
+              lookupMissed.plot === current &&
+              lookupMissed.field === channel.id ? (
                 <p role="status">
                   {t("workbench.fieldChart.sourceUnavailable")}
                 </p>
               ) : null}
             </details>
+            <FieldChartXyCapture
+              inspection={inspection}
+              entries={entries}
+              start={start}
+              field={channel}
+              replaySession={replaySession}
+            />
           </>
         ) : null}
       </section>

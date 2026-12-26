@@ -376,6 +376,7 @@ test("replay chart traces a compacted and filtered field to both original captur
   await chart.getByRole("checkbox", { name: "Compact curve" }).check();
   await expect(drawn.locator("polyline")).toHaveCount(2);
   await expect(drawn.locator("circle")).toHaveCount(33);
+  await expect(drawn.locator("path[data-chart-gaps]")).toHaveCount(1);
   await expect(chart.getByText("32 / 46", { exact: true })).toBeVisible();
   await expect(missing).toHaveText("1 / 47 (2.13%)");
   await expect(positions).toHaveText("1");
@@ -384,7 +385,13 @@ test("replay chart traces a compacted and filtered field to both original captur
     .locator("dl")
     .filter({ hasText: "Missing points" })
     .screenshot({ path: info.outputPath("replay-trace-statistics.png") });
+  await expect(drawn).toHaveAccessibleDescription(
+    /voltage \(V\).*Min 0.5 · Max 45.*Frames 1–46/,
+  );
+  await chart.evaluate((node) => node.scrollIntoView({ block: "start" }));
+  await dialog.screenshot({ path: info.outputPath("field-panel.png") });
   const csv = chart.getByRole("button", { name: "Export CSV", exact: true });
+  await expect(csv).toHaveAccessibleDescription("Export frames 1–46");
   const exported = () =>
     page.evaluate(() => window.workbenchFixture.savedTextExports.at(-1));
   await csv.click();
@@ -394,13 +401,31 @@ test("replay chart traces a compacted and filtered field to both original captur
   expect(fullExport?.content.trimEnd().split("\r\n")).toHaveLength(47);
 
   await chart.getByText("Locate by source byte", { exact: true }).click();
-  await chart.getByRole("textbox", { name: "Source event number" }).fill("52");
-  await chart.getByRole("textbox", { name: "Source byte offset" }).fill("165");
+  const eventNumber = chart.getByRole("textbox", {
+    name: "Source event number",
+  });
+  const byteOffset = chart.getByRole("textbox", { name: "Source byte offset" });
+  await eventNumber.fill("52");
+  await byteOffset.fill("100000000000000000001");
+  await expect(byteOffset).toHaveValue("100000000000000000001");
+  await expect(byteOffset).toHaveAccessibleDescription(/18446744073709551615/);
+  await expect(
+    chart.getByRole("button", { name: "Locate byte" }),
+  ).toBeDisabled();
+  await byteOffset.fill("165");
+  await eventNumber.fill("100000000000000000001");
+  await expect(eventNumber).toHaveAccessibleDescription(/18446744073709551615/);
+  await expect(
+    chart.getByRole("button", { name: "Locate byte" }),
+  ).toBeDisabled();
+  await eventNumber.fill("52");
   await chart.getByRole("button", { name: "Locate byte" }).click();
   await expect(chart.getByRole("status")).toHaveText("Frame 33 · 16.5 V");
   await expect(chart.getByRole("listitem")).toContainText("Capture record 40");
 
   await chart.getByRole("checkbox", { name: "Last 32 frames" }).check();
+  await expect(csv).toHaveAccessibleDescription("Export frames 15–46");
+  await expect(chart.getByText("Field chart CSV saved.")).toHaveCount(0);
   await expect(positions).toHaveText("1");
   await expect(missing).toHaveText("1 / 33 (3.03%)");
   const cursor = chart.getByRole("slider", { name: "Frame cursor" });
@@ -527,6 +552,7 @@ test("replay chart traces a compacted and filtered field to both original captur
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(dialog).toBeVisible();
   const mdf4 = chart.getByRole("button", { name: "Export MDF4", exact: true });
+  await expect(mdf4).toHaveAccessibleDescription("Export frames 15–46");
   await page.evaluate(() => {
     window.workbenchFixture.chartArtifactSaveResult = false;
   });

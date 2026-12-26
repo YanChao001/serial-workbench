@@ -7,7 +7,7 @@ import {
 } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-field-document";
 import { createLiveMonitor, type LiveThreshold } from "./live-field-threshold";
 import { compileChartSampler } from "./field-chart-model";
-import { fieldAxis } from "./field-chart-scale";
+import { fieldAxis, chartFrameX } from "./field-chart-scale";
 import { collectColumnTrace, sampleFieldTrace } from "./field-chart-trace";
 import { createFixedReceiveScan } from "./fixed-receive-frame-scan";
 
@@ -93,10 +93,6 @@ export type LiveChartPreview = {
     eventEnd: string;
   };
 };
-
-export function liveChartX(index: number, start: number, end: number) {
-  return 16 + ((index - start) * 608) / Math.max(end - start - 1, 1);
-}
 
 export function createLiveChart(input: LiveChartInput) {
   const { width, fields } = input;
@@ -249,7 +245,7 @@ export function createLiveChart(input: LiveChartInput) {
         selectedCount: 0,
       };
 
-    const x = (index: number) => liveChartX(index, start, end);
+    const x = (index: number) => chartFrameX(index, start, end);
     const y = fieldAxis(minimum, maximum, 88, 8);
     const sampled = sampleFieldTrace(segments, 640, scale);
     mark?.("sampleMs");
@@ -319,7 +315,7 @@ export function createLiveChart(input: LiveChartInput) {
       const next = offsets[index % liveChartCapacity]!;
       if (next - previous > step) {
         firstAfter ??= index;
-        const x = Math.round(liveChartX(index - 0.5, start, end));
+        const x = Math.round(chartFrameX(index - 0.5, start, end));
         if (x !== lastX) {
           path += `M${x} 4v88`;
           lastX = x;

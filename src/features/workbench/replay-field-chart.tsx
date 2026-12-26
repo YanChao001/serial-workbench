@@ -93,6 +93,8 @@ export default function ReplayFieldChart({
   const source = sources.get(key);
   const at = parseU64(offset);
   const length = /^\d{1,4}$/.test(width) ? Number(width) : 0;
+  const invalidOffset = offset !== "" && at === undefined;
+  const invalidWidth = width !== "" && (!length || length > 4096);
   const valid = source && at !== undefined && length >= 1 && length <= 4096;
   const current =
     attempt?.records === records &&
@@ -156,7 +158,7 @@ export default function ReplayFieldChart({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="@container space-y-4">
       <form onSubmit={analyze} className="space-y-3">
         <div className="grid gap-1">
           <label htmlFor={id + "-source"}>
@@ -175,13 +177,16 @@ export default function ReplayFieldChart({
             }))}
           />
         </div>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid min-w-0 gap-2 @[440px]:grid-cols-2">
           <label className="grid gap-1">
             {t("workbench.fieldChart.replayOffset")}
             <Input
               value={offset}
               inputMode="numeric"
-              maxLength={20}
+              aria-invalid={invalidOffset}
+              aria-describedby={
+                invalidOffset ? id + "-offset-error" : undefined
+              }
               onChange={(event) => {
                 setOffset(event.currentTarget.value);
                 setSampleError(false);
@@ -193,7 +198,8 @@ export default function ReplayFieldChart({
             <Input
               value={width}
               inputMode="numeric"
-              maxLength={4}
+              aria-invalid={invalidWidth}
+              aria-describedby={invalidWidth ? id + "-width-error" : undefined}
               onChange={(event) => {
                 setWidth(event.currentTarget.value);
                 setSampleError(false);
@@ -201,6 +207,19 @@ export default function ReplayFieldChart({
             />
           </label>
         </div>
+        {invalidOffset && (
+          <p
+            id={id + "-offset-error"}
+            className="text-sm text-destructive wrap-anywhere"
+          >
+            {t("workbench.fieldChart.invalidOffset")}
+          </p>
+        )}
+        {invalidWidth && (
+          <p id={id + "-width-error"} className="text-sm text-destructive">
+            {t("workbench.fieldChart.invalidWidth")}
+          </p>
+        )}
         <div className="flex flex-wrap gap-2">
           <Button type="submit" variant="outline" disabled={!valid}>
             {t("workbench.framing.scan")}
