@@ -1546,6 +1546,9 @@
   --workbench-dialog-width: 28rem;
   --workbench-dialog-height: 26rem;
 }
+.workbench-dialog:has([data-gap-report]) {
+  --workbench-dialog-width: 38rem;
+}
 .workbench-dialog[data-workbench-size="workspace"] {
   --workbench-dialog-width: 45rem;
   --workbench-dialog-height: 32.5rem;
@@ -2354,6 +2357,7 @@
 }
 .workbench-diagnostics {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--app-space-3);
 }
 .workbench-diagnostics > div:not(.workbench-diagnostic-actions) {
@@ -2909,10 +2913,13 @@
   min-width: 0;
 }
 .workbench-diagnostic-facts dt {
-  flex-shrink: 0;
+  max-inline-size: 52%;
+  overflow-wrap: anywhere;
   color: var(--muted-foreground);
 }
 .workbench-diagnostic-facts dd {
+  min-inline-size: 0;
+  font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
   text-align: end;
 }

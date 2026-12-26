@@ -496,10 +496,8 @@ export function DiagnosticPanel({
           ]}
         />
       </div>
-      {mode === "symbols" ? (
+      {mode === "symbols" && (
         <FirmwareSymbols draft={recordDraft} onDraftChange={setRecordDraft} />
-      ) : (
-        children
       )}
       {mode !== "symbols" && (focusedDevice || labels.connectionState) && (
         <dl className="workbench-diagnostic-facts">
@@ -639,8 +637,22 @@ export function DiagnosticPanel({
       )}
       {(mode === "loss" ||
         (overview && (streamError || hasGap || parserIssue))) && (
-        <div>
-          <h3>{labels.inspectGaps}</h3>
+        <div data-gap-report={mode === "loss" ? "" : undefined}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3>{labels.inspectGaps}</h3>
+            <div className="workbench-toolbar flex-wrap">
+              {onInspectBytes && (
+                <Button size="sm" variant="outline" onClick={onInspectBytes}>
+                  {labels.hex}
+                </Button>
+              )}
+              {onInspectMetrics && (
+                <Button size="sm" variant="outline" onClick={onInspectMetrics}>
+                  {labels.metrics}
+                </Button>
+              )}
+            </div>
+          </div>
           <p>
             {streamPermissionDenied
               ? labels.permissionDenied
@@ -678,7 +690,7 @@ export function DiagnosticPanel({
                   </div>
                 )}
                 {source && (
-                  <div>
+                  <div className="col-span-full">
                     <dt>{labels.latestSourceGap}</dt>
                     <dd>
                       {source.eventSeq} ·{" "}
@@ -689,7 +701,7 @@ export function DiagnosticPanel({
                 )}
                 {latest && (
                   <>
-                    <div>
+                    <div className="col-span-full">
                       <dt>{labels.latestReaderGap}</dt>
                       <dd>{`${labels.gapReasons[latest.reason]} [${latest.missingEventRange.start}, ${latest.missingEventRange.end})`}</dd>
                     </div>
@@ -728,18 +740,6 @@ export function DiagnosticPanel({
               )}
             </dl>
           )}
-          <div className="workbench-toolbar">
-            {onInspectBytes && (
-              <Button size="sm" variant="outline" onClick={onInspectBytes}>
-                {labels.hex}
-              </Button>
-            )}
-            {onInspectMetrics && (
-              <Button size="sm" variant="outline" onClick={onInspectMetrics}>
-                {labels.metrics}
-              </Button>
-            )}
-          </div>
         </div>
       )}
       {(mode === "disconnect" ||
@@ -807,6 +807,7 @@ export function DiagnosticPanel({
           )}
         </div>
       )}
+      {mode !== "symbols" && children}
     </section>
   );
 }

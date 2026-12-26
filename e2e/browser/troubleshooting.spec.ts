@@ -179,7 +179,8 @@ test("encoding diagnosis uses live RX and returns to the same view without resen
 
 test("retained byte ranges distinguish reader loss from unknown source loss", async ({
   page,
-}) => {
+}, info) => {
+  await page.setViewportSize({ width: 360, height: 540 });
   await seedWorkbenchFixture(page, { language: "en" });
   await page.goto("./#/");
   await page
@@ -239,6 +240,36 @@ test("retained byte ranges distinguish reader loss from unknown source loss", as
   await expect(
     guide.getByText(en["workbench.guide.unknownGapBytes"], { exact: true }),
   ).toBeVisible();
+  const details = guide.locator(".workbench-dialog-body");
+  const hex = guide.getByRole("button", {
+    name: en["workbench.tools.hex"],
+    exact: true,
+  });
+  await expect(hex).toBeInViewport();
+  await expect(guide.getByText("RX 128 B · TX 0 B")).toBeInViewport();
+  expect(
+    await details.evaluate((node) => node.scrollWidth - node.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  const latest = guide
+    .getByText(en["workbench.guide.latestSourceGap"], { exact: true })
+    .locator("..")
+    .locator("dd");
+  await expect(latest).toContainText("Backend loss");
+  expect(
+    await latest.evaluate(
+      (node) =>
+        node.clientHeight / parseFloat(getComputedStyle(node).lineHeight),
+    ),
+  ).toBeLessThanOrEqual(3.1);
+  await page.screenshot({ path: info.outputPath("gap-small.png") });
+  await page.setViewportSize({ width: 860, height: 680 });
+  await expect(
+    guide.getByText(en["workbench.guide.nextEvent"], { exact: true }),
+  ).toBeInViewport();
+  await expect(
+    guide.getByRole("button", { name: en["workbench.diagnosisLoad"] }),
+  ).toBeInViewport();
+  await page.screenshot({ path: info.outputPath("gap-wide.png") });
   await guide
     .getByRole("button", { name: en["workbench.tools.hex"], exact: true })
     .click();
