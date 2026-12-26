@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Input } from "@/components/ui/input";
 import { AutomationHexInput } from "./automation-hex-input";
+import { pasteSeparatedLines } from "./single-line-paste";
 import { isRecord } from "@/lib/settings-model";
 import { nativeErrorText } from "@/lib/native-error";
 import type {
@@ -37,6 +38,7 @@ import {
   sameCalendar,
   type CalendarActionId,
   type CalendarDraft,
+  type CalendarField,
   type CalendarInput,
   type CalendarPreview,
   type CalendarReport,
@@ -227,6 +229,59 @@ export function CalendarScheduleTool({
     setDraft((old) => ({ ...old, [key]: value }));
   }
 
+  function scheduleField(
+    field: CalendarField,
+    label: string,
+    placeholder?: string,
+  ) {
+    const id = workId + "-" + field;
+    const invalid =
+      prepared.problem === "schedule" &&
+      prepared.invalid.includes(field) &&
+      (field === "count" || !!draft[field] || !!draft.hex);
+    const message =
+      field === "count"
+        ? t("calendar.invalidCount", { max: calendarMaxRuns })
+        : field === "expression"
+          ? t("calendar.invalidCron")
+          : field === "timeZone"
+            ? t("calendar.invalidZone")
+            : t("calendar.invalidTime");
+    const change = (value: string) => update(field, value);
+    return (
+      <div className="grid min-w-0 content-start gap-1.5 text-sm">
+        <label htmlFor={id}>{label}</label>
+        <Input
+          id={id}
+          className="min-w-0 font-mono"
+          value={draft[field]}
+          placeholder={placeholder}
+          spellCheck={false}
+          type={field === "count" ? "number" : "text"}
+          min={field === "count" ? 1 : undefined}
+          max={field === "count" ? calendarMaxRuns : undefined}
+          aria-invalid={invalid || undefined}
+          aria-describedby={invalid ? id + "-error" : undefined}
+          onChange={(event) => change(event.currentTarget.value)}
+          onPaste={
+            field === "count"
+              ? undefined
+              : (event) => pasteSeparatedLines(event, change)
+          }
+        />
+        {invalid && (
+          <p
+            id={id + "-error"}
+            role="alert"
+            className="text-destructive wrap-anywhere"
+          >
+            {message}
+          </p>
+        )}
+      </div>
+    );
+  }
+
   async function stopOperation(
     operation: Operation,
     cancel: NonNullable<Access["cancel"]>,
@@ -380,92 +435,43 @@ export function CalendarScheduleTool({
           </ToggleGroup>
           {draft.mode === "cron" ? (
             <div className="grid min-w-0 gap-3 @min-[32rem]/calendar-form:grid-cols-2">
-              <label className="grid min-w-0 content-start gap-1.5 text-sm">
-                {t("calendar.expression")}
-                <Input
-                  className="min-w-0 font-mono"
-                  value={draft.expression}
-                  placeholder="15 8 * * MON-FRI"
-                  spellCheck={false}
-                  maxLength={160}
-                  onChange={(event) =>
-                    update("expression", event.currentTarget.value)
-                  }
-                />
-              </label>
-              <label className="grid min-w-0 content-start gap-1.5 text-sm">
-                {t("calendar.zone")}
-                <Input
-                  className="min-w-0 font-mono"
-                  value={draft.timeZone}
-                  placeholder="Asia/Shanghai"
-                  spellCheck={false}
-                  maxLength={100}
-                  onChange={(event) =>
-                    update("timeZone", event.currentTarget.value)
-                  }
-                />
-              </label>
-              <label className="grid min-w-0 content-start gap-1.5 text-sm">
-                {t("calendar.end")}
-                <Input
-                  className="min-w-0 font-mono"
-                  value={draft.endAt}
-                  placeholder="2026-12-31T23:59:00+08:00"
-                  spellCheck={false}
-                  maxLength={35}
-                  onChange={(event) =>
-                    update("endAt", event.currentTarget.value)
-                  }
-                />
-              </label>
-              <label className="grid min-w-0 content-start gap-1.5 text-sm">
-                {t("calendar.count")}
-                <Input
-                  type="number"
-                  min={1}
-                  max={calendarMaxRuns}
-                  step={1}
-                  value={draft.count}
-                  onChange={(event) =>
-                    update("count", event.currentTarget.value)
-                  }
-                />
-              </label>
+              {scheduleField(
+                "expression",
+                t("calendar.expression"),
+                "15 8 * * MON-FRI",
+              )}
+              {scheduleField("timeZone", t("calendar.zone"), "Asia/Shanghai")}
+              {scheduleField(
+                "endAt",
+                t("calendar.end"),
+                "2026-12-31T23:59:00+08:00",
+              )}
+              {scheduleField("count", t("calendar.count"))}
             </div>
           ) : (
-            <label className="grid min-w-0 content-start gap-1.5 text-sm">
-              {t("calendar.at")}
-              <Input
-                className="min-w-0 font-mono"
-                value={draft.at}
-                placeholder="2026-12-31T08:30:00+08:00"
-                spellCheck={false}
-                maxLength={35}
-                onChange={(event) => update("at", event.currentTarget.value)}
-              />
-            </label>
+            scheduleField("at", t("calendar.at"), "2026-12-31T08:30:00+08:00")
           )}
           <AutomationHexInput
             label={t("repeatSend.sendHex")}
             value={draft.hex}
-            error={prepared.problem === "hex" ? prepared.error : undefined}
+            error={prepared.problem ? prepared.error : undefined}
             disabled={busy}
             onChange={(value) => update("hex", value)}
-          />
-          {reusableDraft ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="justify-self-start"
-              onClick={() => {
-                if (draftBytes) update("hex", formatHex(draftBytes));
-              }}
-            >
-              {t("repeatSend.useDraft")}
-            </Button>
-          ) : null}
+          >
+            {reusableDraft ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="justify-self-start"
+                onClick={() => {
+                  if (draftBytes) update("hex", formatHex(draftBytes));
+                }}
+              >
+                {t("repeatSend.useDraft")}
+              </Button>
+            ) : null}
+          </AutomationHexInput>
         </fieldset>
         <p className="text-sm text-muted-foreground">{t("calendar.policy")}</p>
         {prepared.params ? (
@@ -476,10 +482,6 @@ export function CalendarScheduleTool({
                 : "calendar.previewAt",
               { at: prepared.previewAt, bytes: String(prepared.size) },
             )}
-          </p>
-        ) : prepared.problem === "schedule" ? (
-          <p className="text-sm text-muted-foreground">
-            {t("calendar.invalidSchedule")}
           </p>
         ) : null}
         {draft.mode === "cron" && (

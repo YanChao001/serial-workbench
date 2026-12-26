@@ -3582,8 +3582,12 @@ export const zhCN = {
   "calendar.noSlots": "截至结束时间没有匹配的触发时刻。",
   "calendar.beyondWindow": "结束时间距当前超过 366 天。",
   "calendar.previewEnd": "截至 {at} · 每轮发送 {bytes} 字节",
-  "calendar.invalidSchedule":
-    "请检查时刻、UTC 偏移、cron 字段、时区和尝试次数。",
+  "calendar.invalidTime":
+    "请填写有效日期、时间和 UTC 偏移，例如 2026-12-31T08:30:00+08:00。",
+  "calendar.invalidCron":
+    "请填写五段 cron 表达式，最多 160 个字符，例如 15 8 * * MON-FRI。",
+  "calendar.invalidZone": "请填写 IANA 时区，例如 Asia/Shanghai。",
+  "calendar.invalidCount": "请输入 1 至 {max} 的整数，不加前导零。",
   "calendar.arm": "启用计划",
   "calendar.stop": "停止计划",
   "calendar.checkAgain": "重新检查结果",
