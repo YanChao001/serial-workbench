@@ -3205,6 +3205,16 @@ export const en = {
   "workbench.uart.fileChanged":
     "The selected file changed while being read. Select it again.",
   "workbench.uart.sampleRate": "Sample rate (Hz)",
+  "workbench.uart.pickChannel": "Choose channel",
+  "workbench.uart.ambiguousChannel":
+    "Several channels match. Select the intended channel or skip that direction.",
+  "workbench.uart.noChannel": "Select at least one RX or TX channel.",
+  "workbench.uart.rateRange":
+    "Enter a whole number from 1 to 1,000,000,000,000 Hz.",
+  "workbench.uart.slowClock": "The clock is too slow for four samples per bit.",
+  "workbench.uart.invalidBaud": "Enter a positive whole baud rate.",
+  "workbench.uart.baudLimit":
+    "Use {limit} baud or less for at least 4 samples per bit.",
   "workbench.uart.inspect": "Read channels",
   "workbench.uart.skipChannel": "Skip this direction",
   "workbench.uart.measure": "Measure baud",

@@ -18,7 +18,11 @@ import { createTranslator } from "@/i18n/translate";
 import { I18nContext } from "@/providers/i18n-context";
 import { operation, txItem } from "./test-fixtures";
 import { UartWaveformTool } from "./uart-waveform-tool";
-import { waveformActions, type WaveformAccess } from "./uart-waveform-model";
+import {
+  maxWaveformBaud,
+  waveformActions,
+  type WaveformAccess,
+} from "./uart-waveform-model";
 
 vi.mock("@/lib/tauri", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/tauri")>()),
@@ -234,6 +238,42 @@ it("keeps the capture picker focusable while rejecting a duplicate request and a
   expect(choose).not.toHaveAttribute("aria-disabled");
   expect(choose).toHaveFocus();
   expect(access.fileMetadata).not.toHaveBeenCalled();
+});
+
+it("limits decoding to four samples per bit for both timestamped CSV and fractional VCD clocks", () => {
+  const femtoseconds = { ...clock, tickFs: "1", tickDivisor: "1" };
+  expect(maxWaveformBaud(femtoseconds, 153603n)).toBe(38400n);
+  expect(maxWaveformBaud(clock, 1_000_000_000_000n)).toBe(460800n);
+  expect(
+    maxWaveformBaud({ ...clock, tickFs: "3000000000", tickDivisor: "2" }),
+  ).toBe(166666n);
+  expect(maxWaveformBaud(femtoseconds, 3n)).toBe(0n);
+});
+
+it("keeps held or composing Enter from inspecting or decoding a waveform", async () => {
+  const { access } = fixture();
+  fireEvent.click(screen.getByRole("button", { name: "Choose capture" }));
+  const rate = await screen.findByLabelText("Sample rate (Hz)");
+  fireEvent.change(rate, { target: { value: "1843200" } });
+  function ignored(field: HTMLElement) {
+    for (const key of [
+      { repeat: true },
+      { isComposing: true },
+      { keyCode: 229 },
+    ])
+      fireEvent.keyDown(field, { key: "Enter", ...key });
+  }
+  ignored(rate);
+  expect(access.invoke).not.toHaveBeenCalled();
+  fireEvent.keyDown(rate, { key: "Enter" });
+  const baud = await screen.findByLabelText(en["workbench.uart.baud"]);
+  await waitFor(() => expect(baud).toBeEnabled());
+  ignored(baud);
+  fireEvent.keyDown(rate, { key: "Enter" });
+  expect(access.invoke).toHaveBeenCalledTimes(1);
+  fireEvent.keyDown(baud, { key: "Enter" });
+  await screen.findByRole("heading", { name: "Source tick timeline" });
+  expect(access.invoke).toHaveBeenCalledTimes(2);
 });
 
 it("uses explicit CSV timing, preserves a cancelled selection, and displays exact RX and TX source locations", async () => {

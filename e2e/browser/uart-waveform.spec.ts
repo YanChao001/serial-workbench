@@ -854,9 +854,99 @@ test("imports measured VCD and preserves alignment when paging through parity-ch
   expect(firstRemainingRange?.split("–")[0]).toBe(calls[2]?.params.txAfter);
 });
 
+test("ambiguous UART channels and invalid rates wait for explicit corrections", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 410, height: 620 });
+  const { calls } = await seedMeasuredUartWorkbench(page, {
+    name: "multiple.csv",
+    captureBase64: Buffer.from("Sample,A.rx,B.rx\n0,1,1\n1000,1,1").toString(
+      "base64",
+    ),
+    baudSync: true,
+  });
+  const { dialog } = await openWaveformTool(page);
+  await dialog.getByRole("button", { name: "Choose capture" }).click();
+  const rate = dialog.getByLabel("Sample rate (Hz)");
+  const inspect = dialog.getByRole("button", { name: "Read channels" });
+  const overflow = "100000000000000000000";
+  await rate.fill(overflow);
+  await expect(rate).toHaveValue(overflow);
+  await expect(rate).toHaveAccessibleDescription(
+    en["workbench.uart.rateRange"],
+  );
+  await expect(inspect).toBeDisabled();
+  await rate.fill("1000000000000");
+  await expect(inspect).toBeEnabled();
+  await rate.fill("1000000000001");
+  await expect(inspect).toBeDisabled();
+  await rate.fill("153600");
+  await rate.press("Enter");
+  const rx = dialog.getByRole("combobox", { name: "RX", exact: true });
+  const tx = dialog.getByRole("combobox", { name: "TX", exact: true });
+  const decode = dialog.getByRole("button", { name: "Decode", exact: true });
+  const measure = dialog.getByRole("button", {
+    name: en["workbench.uart.measure"],
+  });
+  const baud = dialog.getByLabel("Baud rate", { exact: true });
+  await expect(rx).toHaveText(en["workbench.uart.pickChannel"]);
+  await expect(rx).toBeFocused();
+  await expect(rx).toHaveAccessibleDescription(
+    en["workbench.uart.ambiguousChannel"],
+  );
+  await expect(measure).toBeDisabled();
+  await expect(decode).toBeDisabled();
+  await expect(baud).toHaveAccessibleDescription(/38400/);
+  await decode.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath("clock-410.png") });
+  await rx.press("ArrowDown");
+  await page
+    .getByRole("option", { name: en["workbench.uart.skipChannel"] })
+    .click();
+  await expect(rx).toHaveAccessibleDescription(en["workbench.uart.noChannel"]);
+  await expect(measure).toBeDisabled();
+  await rx.press("ArrowDown");
+  await page.getByRole("option", { name: "B.rx" }).click();
+  await expect(measure).toBeEnabled();
+  await expect(decode).toBeDisabled();
+  await baud.fill(overflow);
+  await expect(baud).toHaveValue(overflow);
+  await expect(decode).toBeDisabled();
+  await baud.fill("38401");
+  await baud.press("Enter");
+  await expect(decode).toBeDisabled();
+  await baud.fill("38400");
+  await expect(decode).toBeEnabled();
+  await tx.click();
+  await page.getByRole("option", { name: "B.rx" }).click();
+  await expect(tx).toHaveAccessibleDescription(en["workbench.uart.distinct"]);
+  await expect(decode).toBeDisabled();
+  await expect(measure).toBeDisabled();
+  await tx.click();
+  await page
+    .getByRole("option", { name: en["workbench.uart.skipChannel"] })
+    .click();
+  for (const key of [{ repeat: true }, { isComposing: true }, { keyCode: 229 }])
+    await baud.dispatchEvent("keydown", { key: "Enter", ...key });
+  expect(calls).toHaveLength(1);
+  await baud.press("Enter");
+  await expect(
+    dialog.getByRole("heading", { name: "Source tick timeline" }),
+  ).toBeVisible();
+  expect(calls).toHaveLength(2);
+  expect(calls[1]?.params).toMatchObject({
+    rx: "B.rx",
+    uart: { baud: "38400" },
+  });
+  expect(calls[1]?.params).not.toHaveProperty("tx");
+  expect(
+    await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+});
+
 test("measure 0x55 on a selected capture before applying the rate to the offline decoder", async ({
   page,
-}) => {
+}, info) => {
   const bits = "11" + "01".repeat(10) + "11";
   const rows = ["Sample,RX"];
   for (const level of bits)
@@ -878,6 +968,10 @@ test("measure 0x55 on a selected capture before applying the rate to the offline
   const baud = dialog.getByRole("textbox", { name: "Baud rate", exact: true });
   await expect(dialog.getByText(/9600 baud/)).toBeVisible();
   await expect(baud).toHaveValue("115200");
+  await expect(
+    dialog.getByRole("button", { name: "Decode", exact: true }),
+  ).toBeDisabled();
+  await dialog.screenshot({ path: info.outputPath("uart-measure.png") });
   await dialog
     .getByRole("button", { name: en["workbench.uart.applyBaud"] })
     .click();

@@ -2933,6 +2933,15 @@ export const zhCN = {
   "workbench.uart.fileType": "选择 .vcd 或 .csv 波形文件。",
   "workbench.uart.fileChanged": "读取期间所选文件发生变化，请重新选择。",
   "workbench.uart.sampleRate": "采样率（Hz）",
+  "workbench.uart.pickChannel": "选择通道",
+  "workbench.uart.ambiguousChannel":
+    "匹配到多个通道，请选择目标通道或跳过该方向。",
+  "workbench.uart.noChannel": "请至少选择一个 RX 或 TX 通道。",
+  "workbench.uart.rateRange": "请输入 1 至 1,000,000,000,000 Hz 的整数。",
+  "workbench.uart.slowClock": "当前时钟无法满足每位至少 4 个采样点。",
+  "workbench.uart.invalidBaud": "波特率应为正整数。",
+  "workbench.uart.baudLimit":
+    "每位至少需要 4 个采样点，波特率不能超过 {limit}。",
   "workbench.uart.inspect": "读取通道",
   "workbench.uart.skipChannel": "跳过此方向",
   "workbench.uart.measure": "测量波特率",

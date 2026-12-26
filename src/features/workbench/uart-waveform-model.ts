@@ -162,6 +162,18 @@ export function waveformClock(value: unknown) {
 }
 
 export type WaveformClock = ReturnType<typeof waveformClock>;
+// 与离线解码器的时钟约束一致。时间戳 CSV 的刻度可以细于实际采样间隔。
+export const maxCsvSampleRate = 1_000_000_000_000n;
+export function maxWaveformBaud(clock: WaveformClock, sampleRate?: bigint) {
+  const ticksPerSecond =
+    (1_000_000_000_000_000n * BigInt(clock.tickDivisor)) / BigInt(clock.tickFs);
+  return (
+    (sampleRate !== undefined && sampleRate < ticksPerSecond
+      ? sampleRate
+      : ticksPerSecond) / 4n
+  );
+}
+
 export const baudSyncAction = "swb.market.baud-sync.measure";
 export function baudMeasurement(value: unknown, clock: WaveformClock) {
   if (!isRecord(value)) invalid();

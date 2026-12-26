@@ -1,5 +1,12 @@
-import { useId, useState } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import type { Target } from "@serial-workbench/contracts";
+import { isInitialShortcutPress, isImeKey } from "@/commands/shortcuts";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,6 +21,8 @@ import { WorkbenchFileField } from "./workbench-file-field";
 import {
   baudMeasurement,
   callWaveform,
+  maxCsvSampleRate,
+  maxWaveformBaud,
   pickWaveform,
   WaveformInputError,
   waveformClock,
@@ -46,8 +55,11 @@ const initialDraft = {
   inverted: false,
 };
 const labelStyle = "grid min-w-0 gap-1 text-sm";
-const parameterGrid =
-  "grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-3";
+function enter(event: KeyboardEvent<HTMLInputElement>, run: () => void) {
+  if (event.key !== "Enter" || isImeKey(event.nativeEvent)) return;
+  event.preventDefault();
+  if (isInitialShortcutPress(event.nativeEvent)) run();
+}
 
 export function UartWaveformTool({
   markerSource,
@@ -68,6 +80,16 @@ export function UartWaveformTool({
   const [sampleRateHz, setRate] = useState("");
   const [appliedRate, setAppliedRate] = useState("");
   const [clock, setClock] = useState<WaveformClock>();
+  const inspectionFields = useRef<HTMLFieldSetElement>(null);
+  const nextChannel = useRef<"rx" | "tx" | null>(null);
+  useLayoutEffect(() => {
+    const field = nextChannel.current;
+    nextChannel.current = null;
+    if (field && clock)
+      inspectionFields.current?.ownerDocument
+        .getElementById(id + "-" + field)
+        ?.focus();
+  }, [clock, id]);
   const [draft, setDraft] = useState(initialDraft);
   const [applied, setApplied] = useState(initialDraft);
   const [page, setPage] = useState<{
@@ -104,13 +126,31 @@ export function UartWaveformTool({
     captureBase64: capture.captureBase64,
     ...(capture.format === "csv" && { sampleRateHz }),
   };
+  const sampleRate =
+    capture?.format === "csv" ? parseU64(sampleRateHz) : undefined;
   const rateValid =
-    capture?.format !== "csv" || Boolean(parseU64(sampleRateHz));
-  const rx = clock?.channels[Number(draft.rx)];
-  const tx = clock?.channels[Number(draft.tx)];
-  const canDecode = Boolean(
-    clock && (rx || tx) && rx !== tx && parseU64(draft.baud),
-  );
+    capture?.format !== "csv" ||
+    (!!sampleRate && sampleRate <= maxCsvSampleRate);
+  const rateIssue = sampleRateHz !== "" && !rateValid;
+  const rx = draft.rx ? clock?.channels[Number(draft.rx)] : undefined;
+  const tx = draft.tx ? clock?.channels[Number(draft.tx)] : undefined;
+  const needsChoice = !draft.rx || !draft.tx;
+  const channelIssue = needsChoice
+    ? t("workbench.uart.ambiguousChannel")
+    : rx === tx
+      ? t(rx ? "workbench.uart.distinct" : "workbench.uart.noChannel")
+      : undefined;
+  const baud = parseU64(draft.baud);
+  const limit = clock && maxWaveformBaud(clock, sampleRate);
+  const baudIssue =
+    limit === 0n
+      ? t("workbench.uart.slowClock")
+      : !baud
+        ? t("workbench.uart.invalidBaud")
+        : limit !== undefined && baud > limit
+          ? t("workbench.uart.baudLimit", { limit: String(limit) })
+          : undefined;
+  const canDecode = !!clock && !channelIssue && !baudIssue;
   const channels = [
     { value: "-", label: t("workbench.uart.skipChannel") },
     ...(clock?.channels ?? []).map((label, index) => ({
@@ -201,8 +241,11 @@ export function UartWaveformTool({
       signal.throwIfAborted();
       function find(direction: "rx" | "tx") {
         const name = new RegExp(`(?:^|[./])${direction}d?$`, "i");
-        const index = found.channels.findIndex((channel) => name.test(channel));
-        return index < 0 ? "-" : String(index);
+        const matches = found.channels.filter((channel) => name.test(channel));
+        if (matches.length > 1) return "";
+        return matches[0] === undefined
+          ? "-"
+          : String(found.channels.indexOf(matches[0]));
       }
       const selected = { rx: find("rx"), tx: find("tx") };
       if (
@@ -211,6 +254,10 @@ export function UartWaveformTool({
         found.channels.length === 1
       )
         selected.rx = "0";
+      const fields = inspectionFields.current;
+      if (fields?.contains(fields.ownerDocument.activeElement))
+        nextChannel.current =
+          selected.tx === "" && selected.rx !== "" ? "tx" : "rx";
       setDraft((current) => ({ ...current, ...selected }));
       setApplied((current) => ({ ...current, ...selected }));
       setAppliedRate(sampleRateHz);
@@ -221,7 +268,14 @@ export function UartWaveformTool({
 
   const channel = rx ?? tx;
   function measure() {
-    if (!capture || !input || !clock || !channel || !measureAction || rx === tx)
+    if (
+      !capture ||
+      !input ||
+      !clock ||
+      !channel ||
+      !measureAction ||
+      channelIssue
+    )
       return;
     void action.run(async (signal) => {
       setStage("measure");
@@ -265,15 +319,20 @@ export function UartWaveformTool({
     });
   }
 
+  function decodeFirst() {
+    decode({ number: 1, channels: { ...(rx && { rx }), ...(tx && { tx }) } });
+  }
   return (
-    <form
-      className="min-w-0 space-y-4"
-      onSubmit={(event) => {
-        event.preventDefault();
-        decode({
-          number: 1,
-          channels: { ...(rx && { rx }), ...(tx && { tx }) },
-        });
+    <div
+      className="min-w-0 space-y-3"
+      onKeyDownCapture={(event) => {
+        if (
+          event.key === "Enter" &&
+          event.repeat &&
+          !isImeKey(event.nativeEvent) &&
+          event.target instanceof HTMLButtonElement
+        )
+          event.preventDefault();
       }}
     >
       <WorkbenchFileField
@@ -311,15 +370,23 @@ export function UartWaveformTool({
           </p>
         </div>
       )}
-      <fieldset className="min-w-0 space-y-3" disabled={action.busy}>
+      <fieldset
+        ref={inspectionFields}
+        className="min-w-0 space-y-3"
+        disabled={action.busy && stage !== "inspect"}
+      >
         {capture?.format === "csv" && (
           <label className="workbench-form-row">
             <span>{t("workbench.uart.sampleRate")}</span>
             <Input
               inputMode="numeric"
               value={sampleRateHz}
-              maxLength={20}
-              aria-invalid={sampleRateHz !== "" && !rateValid}
+              readOnly={action.busy}
+              aria-invalid={rateIssue}
+              aria-describedby={rateIssue ? id + "-rate-error" : undefined}
+              onKeyDown={(event) => {
+                if (!clock) enter(event, inspect);
+              }}
               onChange={(event) => {
                 setMeasurement(undefined);
                 setRate(event.target.value);
@@ -329,29 +396,41 @@ export function UartWaveformTool({
             />
           </label>
         )}
-        {capture ? (
-          <Button
-            variant="outline"
-            size="sm"
-            type="button"
-            disabled={!rateValid}
-            onClick={inspect}
-          >
-            {t("workbench.uart.inspect")}
-          </Button>
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            {t("workbench.uart.inputHint")}
+        {rateIssue && (
+          <p id={id + "-rate-error"} className="text-xs text-destructive">
+            {t("workbench.uart.rateRange")}
           </p>
         )}
+        {!clock &&
+          (capture ? (
+            <Button
+              variant="outline"
+              size="sm"
+              type="button"
+              disabled={!rateValid}
+              aria-disabled={action.busy || !rateValid}
+              onClick={inspect}
+            >
+              {t("workbench.uart.inspect")}
+            </Button>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {t("workbench.uart.inputHint")}
+            </p>
+          ))}
         {clock && (
           <>
-            <div className={parameterGrid}>
+            <div className="grid grid-cols-2 gap-3">
               <div className={labelStyle}>
                 <label htmlFor={`${id}-rx`}>RX</label>
                 <OptionsSelect
                   id={`${id}-rx`}
                   value={draft.rx}
+                  placeholder={t("workbench.uart.pickChannel")}
+                  aria-invalid={!draft.rx || (!!rx && rx === tx)}
+                  aria-describedby={
+                    channelIssue ? id + "-channel-error" : undefined
+                  }
                   options={channels}
                   onValueChange={(value) => update("rx", value)}
                 />
@@ -361,35 +440,41 @@ export function UartWaveformTool({
                 <OptionsSelect
                   id={`${id}-tx`}
                   value={draft.tx}
+                  placeholder={t("workbench.uart.pickChannel")}
+                  aria-invalid={!draft.tx || (!!rx && rx === tx)}
+                  aria-describedby={
+                    channelIssue ? id + "-channel-error" : undefined
+                  }
                   options={channels}
                   onValueChange={(value) => update("tx", value)}
                 />
               </div>
-              <label className={labelStyle}>
-                {t("workbench.uart.baud")}
-                <Input
-                  inputMode="numeric"
-                  value={draft.baud}
-                  maxLength={20}
-                  aria-invalid={!parseU64(draft.baud)}
-                  onChange={(event) => update("baud", event.target.value)}
-                />
-              </label>
             </div>
+            {channelIssue && (
+              <p
+                role="status"
+                id={id + "-channel-error"}
+                className="text-xs text-muted-foreground"
+              >
+                {channelIssue}
+              </p>
+            )}
             {measureAction && (
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={!channel || rx === tx}
+                  disabled={!!channelIssue}
                   onClick={measure}
                 >
                   {t("workbench.uart.measure")}
                 </Button>
-                <span className="text-muted-foreground wrap-anywhere">
-                  {t("workbench.uart.measureHint", { channel: channel ?? "—" })}
-                </span>
+                {!channelIssue && channel && (
+                  <span className="text-muted-foreground wrap-anywhere">
+                    {t("workbench.uart.measureHint", { channel })}
+                  </span>
+                )}
                 {measurement && (
                   <span role="status" className="wrap-anywhere">
                     {measurement.status === "detected"
@@ -413,64 +498,88 @@ export function UartWaveformTool({
                 )}
               </div>
             )}
-            <div className={parameterGrid}>
-              <div className={labelStyle}>
-                <label htmlFor={`${id}-data`}>
-                  {t("workbench.uart.dataBits")}
+            <div className="@container">
+              <div className="grid grid-cols-2 gap-3 @min-[32rem]:grid-cols-4">
+                <label className={labelStyle}>
+                  {t("workbench.uart.baud")}
+                  <Input
+                    inputMode="numeric"
+                    value={draft.baud}
+                    aria-invalid={!!baudIssue}
+                    aria-describedby={
+                      baudIssue ? id + "-baud-error" : undefined
+                    }
+                    onChange={(event) => update("baud", event.target.value)}
+                    onKeyDown={(event) => enter(event, decodeFirst)}
+                  />
                 </label>
-                <OptionsSelect
-                  id={`${id}-data`}
-                  value={draft.dataBits}
-                  options={dataOptions.map((value) => ({
-                    value,
-                    label: value,
-                  }))}
-                  onValueChange={(value) => update("dataBits", value)}
-                />
-              </div>
-              <div className={labelStyle}>
-                <label htmlFor={`${id}-parity`}>
-                  {t("workbench.uart.parity")}
-                </label>
-                <OptionsSelect
-                  id={`${id}-parity`}
-                  value={draft.parity}
-                  options={parityOptions.map((value) => ({
-                    value,
-                    label: t(`workbench.uart.${value}`),
-                  }))}
-                  onValueChange={(value) => update("parity", value)}
-                />
-              </div>
-              <div className={labelStyle}>
-                <label htmlFor={`${id}-stop`}>
-                  {t("workbench.uart.stopBits")}
-                </label>
-                <OptionsSelect
-                  id={`${id}-stop`}
-                  value={draft.stopBits}
-                  options={stopOptions.map((value) => ({
-                    value,
-                    label: value,
-                  }))}
-                  onValueChange={(value) => update("stopBits", value)}
-                />
+                <div className={labelStyle}>
+                  <label htmlFor={`${id}-data`}>
+                    {t("workbench.uart.dataBits")}
+                  </label>
+                  <OptionsSelect
+                    id={`${id}-data`}
+                    value={draft.dataBits}
+                    options={dataOptions.map((value) => ({
+                      value,
+                      label: value,
+                    }))}
+                    onValueChange={(value) => update("dataBits", value)}
+                  />
+                </div>
+                <div className={labelStyle}>
+                  <label htmlFor={`${id}-parity`}>
+                    {t("workbench.uart.parity")}
+                  </label>
+                  <OptionsSelect
+                    id={`${id}-parity`}
+                    value={draft.parity}
+                    options={parityOptions.map((value) => ({
+                      value,
+                      label: t(`workbench.uart.${value}`),
+                    }))}
+                    onValueChange={(value) => update("parity", value)}
+                  />
+                </div>
+                <div className={labelStyle}>
+                  <label htmlFor={`${id}-stop`}>
+                    {t("workbench.uart.stopBits")}
+                  </label>
+                  <OptionsSelect
+                    id={`${id}-stop`}
+                    value={draft.stopBits}
+                    options={stopOptions.map((value) => ({
+                      value,
+                      label: value,
+                    }))}
+                    onValueChange={(value) => update("stopBits", value)}
+                  />
+                </div>
               </div>
             </div>
-            <label className="flex w-fit items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={draft.inverted}
-                onChange={(event) => update("inverted", event.target.checked)}
-              />
-              {t("workbench.uart.inverted")}
-            </label>
-            {rx === tx && rx && (
-              <p className="text-sm">{t("workbench.uart.distinct")}</p>
+            {baudIssue && (
+              <p id={id + "-baud-error"} className="text-xs text-destructive">
+                {baudIssue}
+              </p>
             )}
-            <Button type="submit" size="sm" disabled={!canDecode}>
-              {t("workbench.uart.decode")}
-            </Button>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="flex w-fit items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={draft.inverted}
+                  onChange={(event) => update("inverted", event.target.checked)}
+                />
+                {t("workbench.uart.inverted")}
+              </label>
+              <Button
+                type="button"
+                onClick={decodeFirst}
+                size="sm"
+                disabled={!canDecode}
+              >
+                {t("workbench.uart.decode")}
+              </Button>
+            </div>
           </>
         )}
       </fieldset>
@@ -538,6 +647,6 @@ export function UartWaveformTool({
           )}
         </>
       )}
-    </form>
+    </div>
   );
 }
