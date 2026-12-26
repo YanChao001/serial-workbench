@@ -329,6 +329,91 @@ it("stopping during permission checks admits no lease or configuration", async (
   expect(f.actions()).toEqual([]);
 });
 
+function trialView(f: ReturnType<typeof fixture>, snapshot = f.initial) {
+  return (
+    <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
+      <SessionControls
+        session={snapshot}
+        target={f.target}
+        operations={[]}
+        labels={controlLabels}
+        invoke={f.access.invoke}
+        watchActions={allowControlActions}
+        waitForOperation={f.access.waitForOperation}
+        baudTrial={f.access}
+      />
+    </I18nContext.Provider>
+  );
+}
+
+it("clears the previous consent after editing the configuration or the candidate rates", async () => {
+  const f = fixture();
+  render(trialView(f));
+  const consent = screen.getByRole("checkbox", {
+    name: en["baudTrial.confirm"],
+  });
+  const start = screen.getByRole("button", { name: en["baudTrial.start"] });
+  fireEvent.click(consent);
+  expect(start).toBeEnabled();
+  fireEvent.change(screen.getByLabelText("Baud rate"), {
+    target: { value: "57600" },
+  });
+  expect(consent).not.toBeChecked();
+  expect(start).toBeDisabled();
+  expect(screen.getByText(en["baudTrial.draft"])).toBeVisible();
+  fireEvent.click(
+    screen.getByRole("button", { name: controlLabels.resetConfiguration }),
+  );
+  expect(start).toBeDisabled();
+  fireEvent.click(consent);
+  fireEvent.change(screen.getByLabelText(en["baudTrial.rates"]), {
+    target: { value: rates.join(", ") },
+  });
+  expect(start).toBeDisabled();
+  expect(consent).not.toBeChecked();
+  expect(f.actions()).toEqual([]);
+});
+
+it("keeps stop reachable and waits for release before returning focus to the rates", async () => {
+  const f = fixture();
+  const pending = gate();
+  f.pause.mockReturnValueOnce(pending.wait);
+  const { rerender } = render(trialView(f));
+  f.publish.mockImplementation((value) => rerender(trialView(f, value)));
+  const input = screen.getByLabelText(en["baudTrial.rates"]);
+  fireEvent.change(input, { target: { value: rates.join(", ") } });
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: en["baudTrial.confirm"] }),
+  );
+  const start = screen.getByRole("button", { name: en["baudTrial.start"] });
+  start.focus();
+  fireEvent.click(start);
+  await waitFor(() => expect(f.pause).toHaveBeenCalledOnce());
+  const stop = screen.getByRole("button", { name: en["baudTrial.stop"] });
+  expect(stop).toHaveFocus();
+  expect(fireEvent.keyDown(stop, { key: "Enter", repeat: true })).toBe(false);
+  expect(fireEvent.keyDown(stop, { key: "Enter", isComposing: true })).toBe(
+    false,
+  );
+  fireEvent.click(stop);
+  expect(stop).toBeDisabled();
+  expect(screen.getByText(en["baudTrial.stopping"])).toBeVisible();
+  expect(f.actions()).toEqual(["lease.acquire", "session.configure"]);
+  pending.open();
+  await screen.findByText(en["baudTrial.stopped"]);
+  expect(f.actions()).toEqual([
+    "lease.acquire",
+    "session.configure",
+    "lease.release",
+  ]);
+  expect(input).toHaveFocus();
+  expect(input).toHaveValue("9600, 19200");
+  expect(screen.getByLabelText("Baud rate")).toHaveValue("115200");
+  expect(
+    screen.queryByRole("button", { name: en["baudTrial.apply"] }),
+  ).toBeNull();
+});
+
 it("keeps trial readbacks out of the draft until the operator accepts a restored, unique plugin match", async () => {
   const f = fixture();
   f.plugin.mockImplementation(async (op, current) => {
@@ -440,6 +525,7 @@ it("keeps trial readbacks out of the draft until the operator accepts a restored
   expect(f.actions().at(-1)).toBe("lease.release");
   expect(baud).toHaveValue("115200");
   fireEvent.click(fill);
+  expect(baud).toHaveFocus();
   expect(baud).toHaveValue("19200");
   expect(invoke).not.toHaveBeenCalled();
   expect(applied).not.toHaveBeenCalled();

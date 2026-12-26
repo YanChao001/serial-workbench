@@ -812,7 +812,7 @@ function ControlsForm({
         className={
           mode === "controls"
             ? "flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto"
-            : "workbench-tool-page flex-1 space-y-4"
+            : "workbench-tool-page grid content-start flex-1 gap-3"
         }
       >
         {session.readOnly && <p role="status">{labels.readOnly}</p>}
@@ -879,11 +879,13 @@ function ControlsForm({
             access={baudTrial}
             session={session}
             target={actionTarget}
-            disabled={
-              blocked || busy || dirty || pendingConfiguration || leased
-            }
+            dirty={dirty}
+            disabled={blocked || busy || pendingConfiguration || leased}
             onBusy={setTrialBusy}
-            onApply={(baudRate) => setDraft({ ...draft, baudRate })}
+            onApply={(baudRate) => {
+              setDraft({ ...draft, baudRate });
+              document.getElementById(id + "-baud")?.focus();
+            }}
           />
         )}
         {mode === "controls" && (

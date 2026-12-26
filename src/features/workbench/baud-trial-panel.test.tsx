@@ -24,7 +24,11 @@ afterEach(() => {
 function fixture() {
   const onApply = vi.fn();
   const onBusy = vi.fn();
-  const view = (disabled = false, configurationRevision = "1") => (
+  const view = (
+    disabled = false,
+    configurationRevision = "1",
+    dirty = false,
+  ) => (
     <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
       <BaudTrialPanel
         access={{} as BaudTrialAccess}
@@ -37,6 +41,7 @@ function fixture() {
           sessionEpoch: "1",
         }}
         disabled={disabled}
+        dirty={dirty}
         onApply={onApply}
         onBusy={onBusy}
       />
@@ -93,6 +98,22 @@ it("requires fresh confirmation after edits and only fills a matching revision o
   expect(onApply).toHaveBeenCalledWith("9600");
   rerender(view(false, "3"));
   expect(screen.queryByText(en["baudTrial.apply"])).toBeNull();
+});
+
+it("does not revive consent when the user resets a pending configuration draft", () => {
+  const { view, rerender } = fixture();
+  const checkbox = screen.getByRole("checkbox");
+  fireEvent.click(checkbox);
+  expect(checkbox).toBeChecked();
+  rerender(view(false, "1", true));
+  expect(screen.getByText(en["baudTrial.draft"])).toBeInTheDocument();
+  expect(checkbox).toBeDisabled();
+  expect(checkbox).not.toBeChecked();
+  rerender(view());
+  expect(checkbox).toBeEnabled();
+  expect(checkbox).not.toBeChecked();
+  expect(screen.getByText(en["baudTrial.start"])).toBeDisabled();
+  expect(run).not.toHaveBeenCalled();
 });
 
 it("keeps stop available while the session is busy and waits for restoration", async () => {

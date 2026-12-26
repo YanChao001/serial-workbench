@@ -1,5 +1,7 @@
 /// <reference lib="dom" />
 import { expect, test } from "@playwright/test";
+import { validateActionSpec } from "../../packages/contracts/src/generated/validators.mjs";
+import { baudSyncManifest } from "./json-fixtures";
 import { session } from "../../src/features/workbench/test-fixtures";
 import {
   publishSessionChange,
@@ -8,6 +10,74 @@ import {
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 import { zhCN } from "../../src/i18n/zh-CN";
 import { en } from "../../src/i18n/en";
+
+test("live baud trial requires fresh consent and a new keypress after a permission change", async ({
+  page,
+}, info) => {
+  const observe = baudSyncManifest.contributes.actions.find(
+    (item) => item.actionId === "swb.market.baud-sync.observe",
+  );
+  if (!validateActionSpec(observe)) throw new Error("Missing trial observer");
+  await seedWorkbenchFixture(page, {
+    extraActions: [observe],
+    language: "zh",
+    theme: "dark",
+    sidebarCollapsed: true,
+    watchSessionChanges: true,
+  });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "打开 Virtual serial", exact: true })
+    .click();
+  await page
+    .getByRole("button", {
+      name: zhCN["workbench.tools.parameters"],
+      exact: true,
+    })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: zhCN["workbench.tools.parameters"],
+  });
+  const input = dialog.getByRole("textbox", { name: zhCN["baudTrial.rates"] });
+  const consent = dialog.getByRole("checkbox", {
+    name: zhCN["baudTrial.confirm"],
+  });
+  const start = dialog.getByRole("button", { name: zhCN["baudTrial.start"] });
+  await input.fill("19200，19200");
+  await expect(input).toHaveAttribute("aria-invalid", "true");
+  await expect(start).toBeDisabled();
+  await expect(input).toHaveAccessibleDescription(/2.*8/);
+  await input.fill("9600，19200");
+  await consent.click();
+  await expect(start).toBeEnabled();
+  await start.focus();
+  await dialog.screenshot({ path: info.outputPath("trial-ready.png") });
+  await publishSessionChange(page, 2, { readOnly: true });
+  await expect(start).toBeDisabled();
+  await expect(consent).not.toBeChecked();
+  await publishSessionChange(page, 3, { readOnly: false });
+  await expect(consent).toBeEnabled();
+  await expect(start).toBeDisabled();
+  await consent.click();
+  await page.setViewportSize({ width: 390, height: 480 });
+  await input.focus();
+  await page.keyboard.down("Enter");
+  await start.focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(consent).toBeChecked();
+  await expect(start).toBeEnabled();
+  await expect(start).toBeInViewport();
+  await expect(dialog).toContainText("代次 1");
+  await dialog.screenshot({ path: info.outputPath("trial-narrow.png") });
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.filter(({ actionId }) =>
+        ["session.configure", "session.tx", "lease.acquire"].includes(actionId),
+      ),
+    ),
+  ).toEqual([]);
+});
 
 test("online edits keep the new session values available for a local reset", async ({
   page,
