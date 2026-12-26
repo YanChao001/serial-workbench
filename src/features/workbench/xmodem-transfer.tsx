@@ -118,7 +118,7 @@ export function FileTransferModes({
         <TabsContent
           value="zmodem"
           forceMount
-          className="data-[state=inactive]:hidden"
+          className="min-h-0 data-[state=inactive]:hidden"
         >
           {resumable}
         </TabsContent>
@@ -136,7 +136,7 @@ export function FileTransferModes({
         <TabsContent
           value="kermit"
           forceMount
-          className="data-[state=inactive]:hidden"
+          className="min-h-0 data-[state=inactive]:hidden"
         >
           {kermit}
         </TabsContent>

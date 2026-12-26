@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import {
   KERMIT_FILE_NAME_MAX_BYTES,
   XMODEM_FILE_MAX_BYTES,
@@ -19,9 +19,8 @@ import {
   zmodemSend,
 } from "./file-protocol-actions";
 import {
-  FileProtocolCancel,
+  ModemTransferForm,
   FileProtocolDirection,
-  FileProtocolStatus,
   type ProtocolDirection,
 } from "./file-protocol-controls";
 
@@ -51,7 +50,9 @@ function NamedFileTransfer(
   const [target, setTarget] = useState<SelectedFileResource>();
   const [prefix, setPrefix] = useState<SelectedFileResource>();
   const task = useFileProtocolTask(props, protocol);
-  const { busy, work } = task;
+  const { busy } = task;
+  const prefixPicker = useRef<HTMLButtonElement>(null);
+  const offerWait = !isKermit && direction === "receive" && canArmReceive;
   const sending = direction === "send";
   const input = sending ? source : prefix;
   const maximum = BigInt(XMODEM_FILE_MAX_BYTES);
@@ -87,7 +88,34 @@ function NamedFileTransfer(
   }
 
   return (
-    <div className="workbench-file-protocol grid min-w-0 gap-3">
+    <ModemTransferForm
+      props={props}
+      task={task}
+      label={label}
+      disabled={!canStart}
+      onStart={() => start()}
+      alternate={
+        offerWait && (
+          <Button
+            type="button"
+            variant="outline"
+            aria-describedby={id + "-wait"}
+            onClick={() => start(true)}
+            disabled={!canStart}
+          >
+            {t("workbench.zmodem.waitForPeer")}
+          </Button>
+        )
+      }
+      summary={
+        offerWait &&
+        !task.active && (
+          <p className="text-xs text-muted-foreground" id={id + "-wait"}>
+            {t("workbench.zmodem.waitHint")}
+          </p>
+        )
+      }
+    >
       {disabled && (
         <p role="status">{t(`workbench.${protocol}.unavailable`)}</p>
       )}
@@ -150,6 +178,7 @@ function NamedFileTransfer(
               <WorkbenchFileField
                 label={t("workbench.zmodem.prefix")}
                 actionLabel={t("workbench.zmodem.pickPrefix")}
+                buttonRef={prefixPicker}
                 filename={prefix?.name}
                 ariaDisabled={busy}
                 onChoose={(event) =>
@@ -157,48 +186,32 @@ function NamedFileTransfer(
                 }
               />
               {prefix && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="justify-self-end"
-                  disabled={busy}
-                  onClick={() => setPrefix(undefined)}
-                >
-                  {t("workbench.zmodem.removePrefix")}
-                </Button>
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <span className="text-sm tabular-nums">
+                    {prefix.length} B
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => {
+                      setPrefix(undefined);
+                      prefixPicker.current?.focus();
+                    }}
+                  >
+                    {t("workbench.zmodem.removePrefix")}
+                  </Button>
+                </div>
               )}
-              <p>{t("workbench.zmodem.prefixHint")}</p>
+              <p className="text-xs text-muted-foreground">
+                {t("workbench.zmodem.prefixHint")}
+              </p>
             </div>
           )}
         </>
       )}
       {tooLarge && <p role="status">{t(`workbench.${protocol}.tooLarge`)}</p>}
-      {work.error && <p role="alert">{work.error}</p>}
-      <FileProtocolStatus task={task} props={props} />
-      <div className="workbench-tool-footer flex flex-wrap items-center gap-2">
-        {!sending && canArmReceive && (
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => start(true)}
-            disabled={!canStart}
-          >
-            {t("workbench.zmodem.waitForPeer")}
-          </Button>
-        )}
-        <Button type="button" onClick={() => start()} disabled={!canStart}>
-          {label}
-        </Button>
-        <FileProtocolCancel
-          task={task}
-          props={props}
-          label={
-            task.operation?.actionId === zmodemArmReceive
-              ? t("workbench.zmodem.waitForPeer")
-              : label
-          }
-        />
-      </div>
-    </div>
+    </ModemTransferForm>
   );
 }

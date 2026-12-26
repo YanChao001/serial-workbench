@@ -94,8 +94,13 @@ test("ZMODEM receive binds two distinct resources in a Chinese dark narrow dialo
   );
   await panel.getByRole("button", { name: "移除前缀文件" }).click();
   await expect(previous).toHaveValue("");
+  await expect(choosePrefix).toBeFocused();
   await choosePrefix.click();
   await expect(start).toBeEnabled();
+  await expect(panel.getByText("512 B")).toBeInViewport({ ratio: 1 });
+  await expect(
+    panel.getByText("目标 · Virtual serial · 会话 session · 代次 1"),
+  ).toBeInViewport({ ratio: 1 });
   await expect(start).toBeInViewport({ ratio: 1 });
   expect(
     await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth),
@@ -153,6 +158,10 @@ test("automatic ZMODEM waits only after explicitly arming a selected target", as
   await expect(selected).toHaveValue("");
   await panel.getByRole("button", { name: "Choose save location" }).click();
   await expect(wait).toBeEnabled();
+  await expect(wait).toHaveAccessibleDescription(/60 seconds/);
+  await expect(
+    panel.getByText("Target · Virtual serial · Session session · Epoch 1"),
+  ).toBeInViewport({ ratio: 1 });
   await expect(wait).toBeInViewport({ ratio: 1 });
   await dialog.screenshot({
     path: testInfo.outputPath("zmodem-auto-narrow.png"),
@@ -165,6 +174,11 @@ test("automatic ZMODEM waits only after explicitly arming a selected target", as
         )
         .map(({ actionId, params }) => ({ actionId, params })),
     );
+  await panel.getByRole("textbox", { name: "Save location" }).focus();
+  await page.keyboard.down("Enter");
+  await wait.focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
   expect(await armCalls()).toEqual([]);
   await wait.click();
   await expect.poll(armCalls).toEqual([

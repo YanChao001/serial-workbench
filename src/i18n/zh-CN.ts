@@ -2478,6 +2478,8 @@ export const zhCN = {
   "workbench.zmodem.startSend": "用 ZMODEM 发送",
   "workbench.zmodem.startReceive": "用 ZMODEM 接收",
   "workbench.zmodem.waitForPeer": "等待对端发起",
+  "workbench.zmodem.waitHint":
+    "等待对端发起时，60 秒内只接收一次。等待期间仍可发送。",
   "workbench.zmodem.waiting": "等待对端发起，最多 60 秒",
   "workbench.zmodem.armExpired": "对端未在 60 秒内发起传输。",
   "workbench.zmodem.unavailable": "打开可写的字节流会话后使用 ZMODEM。",
@@ -2487,7 +2489,7 @@ export const zhCN = {
   "workbench.zmodem.pickPrefix": "选择前缀文件",
   "workbench.zmodem.removePrefix": "移除前缀文件",
   "workbench.zmodem.prefixHint":
-    "续传前由对端校验所选前缀，完整文件保存到新位置。",
+    "前缀校验一致时续传，否则从头接收。完整文件另存。",
   "workbench.zmodem.resumed": "从字节 {offset} 续传 · 已完成 {bytes}",
   "workbench.zmodem.tooLarge": "ZMODEM 文件上限为 64 MiB。",
   "workbench.zmodem.retryLimit": "对端未确认 ZMODEM 传输，请检查连接后重试。",
@@ -2536,6 +2538,7 @@ export const zhCN = {
   "workbench.xmodem.padding": "留空时保留最后一块的填充字节。",
   "workbench.xmodem.unavailable": "打开可写的字节流会话后使用 XMODEM。",
   "workbench.xmodem.completed": "已完成 · {bytes}",
+  "workbench.xmodem.readingReceipt": "正在读取传输回执…",
   "workbench.xmodem.receiptUnavailable":
     "暂时无法读取传输结果，请查看任务详情。",
   "workbench.xmodem.retryLimit": "对端未确认传输，请检查连接后重试。",

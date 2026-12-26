@@ -5,10 +5,8 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { Translate } from "@/i18n/translate";
 import {
   asciiSend,
-  xmodemReceive,
-  xmodemSend,
-  ymodemReceive,
-  ymodemSend,
+  zmodemArmReceive,
+  zmodemReceive,
   type FileProtocolProps,
   type useFileProtocolTask,
 } from "./file-protocol-actions";
@@ -86,13 +84,6 @@ export function FileProtocolBlockSize({
 
 type ProtocolTask = ReturnType<typeof useFileProtocolTask>;
 
-const modemActions = new Map<string, Parameters<Translate>[0]>([
-  [xmodemSend, "workbench.xmodem.startSend"],
-  [xmodemReceive, "workbench.xmodem.startReceive"],
-  [ymodemSend, "workbench.ymodem.startSend"],
-  [ymodemReceive, "workbench.ymodem.startReceive"],
-]);
-
 export function ModemTransferForm({
   props,
   task,
@@ -100,6 +91,7 @@ export function ModemTransferForm({
   onStart,
   disabled,
   summary,
+  alternate,
   children,
 }: {
   props: FileProtocolProps;
@@ -108,20 +100,31 @@ export function ModemTransferForm({
   onStart: () => void;
   disabled: boolean;
   summary?: ReactNode;
+  alternate?: ReactNode;
   children: ReactNode;
 }) {
   const action = task.operation?.actionId;
-  const key = action ? modemActions.get(action) : undefined;
-  const operationLabel = key ? props.t(key) : label;
+  const actionLabel =
+    action === zmodemArmReceive && task.operation?.progress
+      ? zmodemReceive
+      : action;
+  const operationLabel = actionLabel
+    ? (props.operationText.actions[actionLabel] ?? label)
+    : label;
+  const external = task.active && !task.fromForm;
   return (
     <div
       className="flex h-full min-h-0 flex-col gap-2"
       onKeyDownCapture={guardControlActivation}
     >
       <div className="grid min-h-0 flex-1 content-start gap-2 overflow-y-auto">
-        {children}
+        {external ? (
+          <p className="text-sm wrap-anywhere">{task.operation?.operationId}</p>
+        ) : (
+          children
+        )}
       </div>
-      {summary}
+      {!external && summary}
       {task.work.error && <p role="alert">{task.work.error}</p>}
       {task.operation && (
         <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
@@ -131,7 +134,9 @@ export function ModemTransferForm({
       )}
       <div className="workbench-tool-footer">
         {props.destination && (
-          <p className="min-w-0 flex-1 text-sm font-medium text-balance break-keep wrap-anywhere">
+          <p
+            className={`min-w-0 flex-1 text-sm font-medium text-balance break-keep wrap-anywhere ${alternate && !task.active ? "basis-full" : "basis-32"}`}
+          >
             {props.destination}
           </p>
         )}
@@ -142,9 +147,12 @@ export function ModemTransferForm({
             label={operationLabel}
           />
         ) : (
-          <Button type="button" onClick={onStart} disabled={disabled}>
-            {label}
-          </Button>
+          <div className="ml-auto flex flex-wrap justify-end gap-2">
+            {alternate}
+            <Button type="button" onClick={onStart} disabled={disabled}>
+              {label}
+            </Button>
+          </div>
         )}
       </div>
     </div>
