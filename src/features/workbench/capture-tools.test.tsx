@@ -901,6 +901,101 @@ it("tracks the actual verification operation and retains its report when recover
     screen.queryByRole("textbox", { name: "View details" }),
   ).not.toBeInTheDocument();
 });
+it("locks the accepted recovery to its destination and requires a fresh verification before retry", async () => {
+  const pending = {
+    ...operation("recover"),
+    actionId: "capture.recover",
+    state: "running" as const,
+  };
+  const target = {
+    ...selectedFile,
+    name: "copy.swbc",
+    reference: { ...selectedFile.reference, id: "copy" },
+  };
+  let checks = 0;
+  const verify = vi.fn().mockImplementation(async () => ({
+    ...operation("verify-" + ++checks),
+    actionId: "capture.verify",
+    result: {
+      kind: "capture_verification",
+      value: { ...verification, verificationId: "proof-" + checks },
+    },
+  }));
+  const props = {
+    contextKey: "host:1",
+    openPlayback: true,
+    labels: toolLabels,
+    sessionRefs: [],
+    watchActions: allowControlActions,
+    pickFile: vi
+      .fn()
+      .mockResolvedValueOnce(selectedFile)
+      .mockResolvedValueOnce(target)
+      .mockResolvedValueOnce(target),
+    onVerify: verify,
+    onRecover: vi
+      .fn()
+      .mockResolvedValueOnce(pending)
+      .mockResolvedValueOnce({
+        ...operation("copy-done"),
+        actionId: "capture.recover",
+      }),
+  };
+  const view = render(<CaptureTools {...props} />);
+  const user = userEvent.setup();
+  const button = (name: string) => screen.getByRole("button", { name });
+  await user.click(button(toolLabels.selectCapture));
+  await user.click(button(toolLabels.verify));
+  await user.click(button(toolLabels.selectTarget));
+  await user.click(button(toolLabels.recoverPrefix));
+  await screen.findByText("Running");
+  expect(button(toolLabels.selectTarget)).toBeDisabled();
+  expect(button(toolLabels.verify)).toBeDisabled();
+  expect(button(toolLabels.selectCapture)).toBeDisabled();
+  view.rerender(
+    <CaptureTools
+      {...props}
+      operations={[
+        {
+          ...pending,
+          revision: "2",
+          state: "failed",
+          error: {
+            code: "TARGET_EXISTS",
+            message: "Target exists",
+            retryable: false,
+          },
+        },
+      ]}
+    />,
+  );
+  expect(button(toolLabels.selectTarget)).toBeDisabled();
+  expect(button(toolLabels.selectCapture)).toBeEnabled();
+  expect(screen.getByDisplayValue(target.name)).toBeVisible();
+  const retry = button("Verify again");
+  await user.click(retry);
+  expect(verify).toHaveBeenCalledTimes(2);
+  expect(screen.queryByDisplayValue(target.name)).toBeNull();
+  expect(
+    screen.queryByText(toolLabels.operationText.failure("TARGET_EXISTS")),
+  ).toBeNull();
+  expect(button(toolLabels.recoverPrefix)).toBeDisabled();
+  expect(props.onRecover).toHaveBeenCalledOnce();
+  await user.click(button(toolLabels.selectTarget));
+  await user.click(button(toolLabels.recoverPrefix));
+  expect(props.onRecover).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      verificationId: "proof-2",
+      targetRef: target.reference,
+    }),
+    expect.any(AbortSignal),
+  );
+  expect(button(toolLabels.selectTarget)).toBeDisabled();
+  expect(screen.getByDisplayValue(target.name)).toBeVisible();
+  expect(
+    screen.getByRole("group", { name: toolLabels.recoverPrefix }),
+  ).toHaveTextContent("Completed");
+});
 it("aborts verification and drops a late report when attachment generation changes", async () => {
   let signal: AbortSignal | undefined,
     resolve!: (value: ReturnType<typeof operation>) => void;

@@ -2912,6 +2912,9 @@ export const en = {
   "workbench.tools.confirmReplacement": "Confirm replacement",
   "workbench.tools.startCapture": "Start capture",
   "workbench.tools.verify": "Verify capture",
+  "workbench.tools.reverify": "Verify again",
+  "workbench.tools.recoveryRetryHint":
+    "Verify the recording again and choose a new destination before retrying.",
   "workbench.tools.recoveryPreview": "Recovery preview",
   "workbench.tools.recoveryPreservesSource":
     "Save a separate copy. The source stays read-only.",

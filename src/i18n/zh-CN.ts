@@ -2662,6 +2662,9 @@ export const zhCN = {
   "workbench.tools.confirmReplacement": "确认替换",
   "workbench.tools.startCapture": "开始录制",
   "workbench.tools.verify": "校验录制",
+  "workbench.tools.reverify": "重新校验",
+  "workbench.tools.recoveryRetryHint":
+    "重试前请重新校验录制，再选择新的保存位置。",
   "workbench.tools.recoveryPreview": "恢复预览",
   "workbench.tools.recoveryPreservesSource":
     "将已校验记录另存为副本。原录制保持只读。",

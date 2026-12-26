@@ -104,6 +104,9 @@ export const toolLabels = {
     "Replacement confirms this metadata snapshot; Host rejects a later fingerprint conflict.",
   verify: "Verify capture",
   recoveryPreview: "Recovery preview",
+  reverify: "Verify again",
+  recoveryRetryHint:
+    "Verify the recording again and choose a new destination before retrying.",
   recoveryPreservesSource: "Save a separate copy. The source stays read-only.",
   recoveryFailedVolume: "First affected volume",
   recoveryVolumeCorrupt: "Damaged",

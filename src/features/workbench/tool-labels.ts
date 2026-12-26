@@ -352,6 +352,8 @@ export function workbenchToolLabels(t: Translate) {
     selectExisting: t("workbench.tools.selectExisting"),
     metadataSnapshot: t("workbench.tools.metadataSnapshot"),
     verify: t("workbench.tools.verify"),
+    reverify: t("workbench.tools.reverify"),
+    recoveryRetryHint: t("workbench.tools.recoveryRetryHint"),
     recoveryPreview: t("workbench.tools.recoveryPreview"),
     recoveryPreservesSource: t("workbench.tools.recoveryPreservesSource"),
     recoveryFailedVolume: t("workbench.tools.recoveryFailedVolume"),

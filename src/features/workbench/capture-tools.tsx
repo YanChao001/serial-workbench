@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { defaults } from "@serial-workbench/contracts";
 import type {
   ActionSpec,
@@ -124,6 +124,8 @@ export type CaptureToolsLabels = Record<
   destinationFile: string;
   recoveryDestinationFile: string;
   recoveryPreservesSource: string;
+  reverify: string;
+  recoveryRetryHint: string;
   recoveryFailedVolume: string;
   recoveryVolumeCorrupt: string;
   recoveryVolumeMissing: string;
@@ -305,7 +307,10 @@ function CaptureToolsForm({
     name: string;
   }>();
   const exporting = isOperationActive(exportTask?.state);
-  const [recoveryUsed, setRecoveryUsed] = useState(false);
+  const [recoveryTask, setRecoveryTask] = useCaptureTask(operations);
+  const recovering = isOperationActive(recoveryTask?.state);
+  const verificationRow = useRef<HTMLDivElement>(null);
+  const recoveryRow = useRef<HTMLDivElement>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [draft, setDraft] = useState<CaptureToolsDraft>(
     initialDraft ?? {
@@ -460,14 +465,14 @@ function CaptureToolsForm({
       : undefined;
   const recoverParams = useMemo(
     () =>
-      recoveryTarget && report?.recoverable && !recoveryUsed
+      recoveryTarget && report?.recoverable && !recoveryTask
         ? {
             verificationId: report.verificationId,
             sourceFingerprint: report.sourceFingerprint,
             targetRef: recoveryTarget.reference,
           }
         : undefined,
-    [recoveryTarget, report, recoveryUsed],
+    [recoveryTarget, report, recoveryTask],
   );
   const pluginExportAvailable = Boolean(onPluginExport);
   const exporters = useMemo(
@@ -575,11 +580,9 @@ function CaptureToolsForm({
       : undefined;
   const footerSubject =
     page === "playback"
-      ? currentResult?.actionId === "capture.recover"
-        ? labels.recoverPrefix
-        : currentResult?.actionId === "replay.open"
-          ? labels.openReplay
-          : undefined
+      ? currentResult?.actionId === "replay.open"
+        ? labels.openReplay
+        : undefined
       : currentResult?.actionId === "capture.start"
         ? labels.startCapture
         : undefined;
@@ -649,11 +652,24 @@ function CaptureToolsForm({
     const value = actionObservation(actionId);
     return !locked && value?.result?.allowed === true && value.error === null;
   };
-  const recoveryError =
-    actionObservation("capture.recover")?.error ??
-    (currentResult?.actionId === "capture.recover"
-      ? currentResult.error
-      : undefined);
+  const recoveryError = actionObservation("capture.recover")?.error;
+  const canVerify =
+    !verifying &&
+    !recovering &&
+    !!verifyParams &&
+    !!onVerify &&
+    canAct("capture.verify");
+  function verifySource() {
+    if (!canVerify || !verifyParams || !onVerify) return;
+    verificationRow.current?.focus();
+    void action.run(async (signal) => {
+      setVerificationOperation(undefined);
+      setRecoverySelection(undefined);
+      setRecoveryTask(undefined);
+      const operation = await onVerify(verifyParams, signal);
+      if (!signal.aborted) setVerificationOperation(operation);
+    });
+  }
   const firstFailedVolume = report?.volumeResults.find(
     (volume) => volume.status === "corrupt" || volume.status === "missing",
   );
@@ -798,7 +814,7 @@ function CaptureToolsForm({
                 label={labels.sourceFile}
                 actionLabel={labels.selectCapture}
                 filename={source?.name}
-                disabled={locked}
+                disabled={locked || recovering}
                 onChoose={
                   pickFile &&
                   (() =>
@@ -810,7 +826,7 @@ function CaptureToolsForm({
                         setExportTargets(new Map());
                         setVerificationOperation(undefined);
                         setResult(undefined);
-                        setRecoveryUsed(false);
+                        setRecoveryTask(undefined);
                       }
                     }))
                 }
@@ -833,34 +849,18 @@ function CaptureToolsForm({
                   ]}
                 />
               </label>
-              <div className="flex flex-wrap items-center gap-2">
+              <div
+                ref={verificationRow}
+                tabIndex={-1}
+                role="group"
+                aria-label={labels.verify}
+                className="flex flex-wrap items-center gap-2"
+              >
                 <Button
                   size="sm"
                   variant="outline"
-                  disabled={
-                    verifying ||
-                    !verifyParams ||
-                    !onVerify ||
-                    !canAct("capture.verify")
-                  }
-                  onClick={() =>
-                    void action.run(async (signal) => {
-                      if (
-                        verifying ||
-                        !verifyParams ||
-                        !onVerify ||
-                        !canAct("capture.verify")
-                      )
-                        return;
-                      setVerificationOperation(undefined);
-                      setRecoverySelection(undefined);
-                      const operation = await onVerify(verifyParams, signal);
-                      if (!signal.aborted) {
-                        setVerificationOperation(operation);
-                        setRecoveryUsed(false);
-                      }
-                    })
-                  }
+                  disabled={!canVerify}
+                  onClick={verifySource}
                 >
                   {labels.verify}
                 </Button>
@@ -926,13 +926,6 @@ function CaptureToolsForm({
                   {report.recoverable && (
                     <p>{labels.recoveryPreservesSource}</p>
                   )}
-                  {recoveryError && (
-                    <p role="status">
-                      {labels.operationText.failure(
-                        nativeErrorCode(recoveryError),
-                      )}
-                    </p>
-                  )}
                 </div>
               )}
               {report?.recoverable && (
@@ -941,7 +934,7 @@ function CaptureToolsForm({
                     label={labels.recoveryDestinationFile}
                     actionLabel={labels.selectTarget}
                     filename={recoveryTarget?.name}
-                    disabled={locked}
+                    disabled={locked || !!recoveryTask}
                     onChoose={
                       pickFile &&
                       (() =>
@@ -959,36 +952,80 @@ function CaptureToolsForm({
                         }))
                     }
                   />
-                  <div>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={
-                        !recoverParams ||
-                        !onRecover ||
-                        !canAct("capture.recover")
-                      }
-                      onClick={() =>
-                        void action.run(async (signal) => {
-                          if (
-                            !recoverParams ||
-                            !onRecover ||
-                            !canAct("capture.recover")
-                          )
-                            return;
-                          const operation = await onRecover(
-                            recoverParams,
-                            signal,
-                          );
-                          if (!signal.aborted) {
-                            setResult(operation);
-                            setRecoveryUsed(true);
-                          }
-                        })
-                      }
-                    >
-                      {labels.recoverPrefix}
-                    </Button>
+                  {!recoveryTask && recoveryError && (
+                    <p role="status">
+                      {labels.operationText.failure(
+                        nativeErrorCode(recoveryError),
+                      )}
+                    </p>
+                  )}
+                  <div
+                    ref={recoveryRow}
+                    tabIndex={-1}
+                    role="group"
+                    aria-label={labels.recoverPrefix}
+                    className="grid min-w-0 justify-items-start gap-2"
+                  >
+                    {recoveryTask ? (
+                      <>
+                        <TaskStatus
+                          operation={recoveryTask}
+                          subject={labels.recoverPrefix}
+                          text={labels.operationText}
+                        />
+                        {recoveryTask.error && (
+                          <p role="alert" className="text-sm text-destructive">
+                            {labels.operationText.failure(
+                              nativeErrorCode(recoveryTask.error),
+                            )}
+                          </p>
+                        )}
+                        {!recovering && recoveryTask.state !== "succeeded" && (
+                          <>
+                            <p className="text-sm text-muted-foreground">
+                              {labels.recoveryRetryHint}
+                            </p>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={!canVerify}
+                              onClick={verifySource}
+                            >
+                              {labels.reverify}
+                            </Button>
+                          </>
+                        )}
+                      </>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={
+                          !recoverParams ||
+                          !onRecover ||
+                          !canAct("capture.recover")
+                        }
+                        onClick={() =>
+                          void action.run(async (signal) => {
+                            if (
+                              !recoverParams ||
+                              !onRecover ||
+                              !canAct("capture.recover")
+                            )
+                              return;
+                            recoveryRow.current?.focus();
+                            const operation = await onRecover(
+                              recoverParams,
+                              signal,
+                            );
+                            // Host 开始恢复即消耗校验凭据，失败后不能用原凭据重试。
+                            if (!signal.aborted) setRecoveryTask(operation);
+                          })
+                        }
+                      >
+                        {labels.recoverPrefix}
+                      </Button>
+                    )}
                   </div>
                 </>
               )}

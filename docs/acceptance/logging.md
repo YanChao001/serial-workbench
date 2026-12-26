@@ -119,6 +119,8 @@ Windows x64 实现候选 `412644ddf07781ccaef2e2b6afa889d4a41be15d` 通过 69 �
 
 ## 崩溃安全（LOG-12）
 
+**恢复后重试。** [#1541](https://github.com/YanChao001/serial-workbench/pull/1541) 恢复开始后，Host 会消耗本次校验凭据。用 `pnpm test src/features/workbench/capture-tools.test.tsx` 核对请求被拒时保留报告，任务接纳后锁定保存位置，运行中不能替换来源或重做校验。失败后重新校验、选择目标，下一次恢复只使用新凭据。用 `pnpm test:ui e2e/browser/workbench-tool-layout.spec.ts -g "capture tools"` 模拟目标已存在，核对中英文提示和键盘重试。重新校验只读，原目标清空，未另选位置时不能恢复。
+
 **回放与修复。** [#1535](https://github.com/YanChao001/serial-workbench/pull/1535) 用[受损分卷夹具](../../e2e/browser/workbench-tool-layout.spec.ts)核对 410、520、1240 px 下的受损位置、已验证记录数和另存入口。缺少发送回执仅说明录制中没有对应结算。恢复目标只供当前验证 ID 与源指纹使用，验证中不能重复发起，失败不复用旧报告。[工具测试](../../src/features/workbench/capture-tools.test.tsx)同时核对取消保留、目标冲突、授权晚到和来源切换。
 
 用 `cargo test --locked -p serial-workbench-host --test capture_recovery --test capture_integrity --test capture_api_host` 检查跨卷半记录。第一、二卷完整，第三卷被截断，第四卷保持完好。只另存前两条并核对可读字节区间、恢复副本的未完成状态及原指纹。查询与提交均拒绝占用目标和源目录内的目标，拒绝时保留原件及已有目标。用 `cargo test --locked -p serial-workbench-host --lib capture::` 检查复制中的源变化以及发布前撤销源读取或目标写入。 [跨卷与冲突](../../crates/host/tests/capture_integrity.rs) · [Host 入口](../../crates/host/tests/capture_api_host.rs)
