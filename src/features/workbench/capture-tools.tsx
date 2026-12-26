@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { OptionsSelect } from "@/components/options-select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { recordingKey } from "./capture-receipt";
 import { OperationDetails } from "./operation-details";
 import type { OperationText } from "./operation-text";
 import { isOperationActive } from "@/lib/operation-state";
@@ -168,6 +169,49 @@ export type CaptureToolsProps = {
     signal?: AbortSignal,
   ) => Promise<void>;
 };
+// 操作列表只保留近期任务。记住本面板已观察到的终态，避免列表淘汰后退回接纳状态。
+function useCaptureTask(operations: readonly Operation[] | undefined) {
+  const [task, setTask] = useState<Operation>();
+  const observed = task
+    ? operations?.find(
+        (item) =>
+          item.operationId === task.operationId &&
+          recordingKey(item) === recordingKey(task) &&
+          BigInt(item.revision) >= BigInt(task.revision) &&
+          (isOperationActive(task.state) || !isOperationActive(item.state)),
+      )
+    : undefined;
+  useEffect(() => {
+    if (observed && observed !== task)
+      setTask((current) => (current === task ? observed : current));
+  }, [observed, task]);
+  return [observed ?? task, setTask] as const;
+}
+
+function TaskStatus({
+  operation,
+  subject,
+  text,
+}: {
+  operation: Operation;
+  subject: string;
+  text: OperationText;
+}) {
+  return (
+    <div className="flex min-w-0 max-w-full items-center gap-1">
+      <div role="status" className="flex min-w-0 items-center gap-2 text-sm">
+        <span title={subject} className="truncate text-muted-foreground">
+          {subject}
+        </span>
+        <span className="shrink-0">{text.states[operation.state]}</span>
+      </div>
+      <OperationDetails operation={operation} label={text.details} text={text}>
+        <p className="wrap-anywhere">{subject}</p>
+      </OperationDetails>
+    </div>
+  );
+}
+
 export function CaptureTools(props: CaptureToolsProps) {
   return <CaptureToolsForm key={props.contextKey} {...props} />;
 }
@@ -251,9 +295,16 @@ function CaptureToolsForm({
     return () => controller.abort();
   }, [target, readMetadata]);
   const [source, setSource] = useState<SelectedFileResource>();
-  const [verificationOperation, setVerificationOperation] =
-    useState<Operation>();
-  const [result, setResult] = useState<Operation>();
+  const [currentVerification, setVerificationOperation] =
+    useCaptureTask(operations);
+  const [currentResult, setResult] = useCaptureTask(operations);
+  const [exportTask, setExportTask] = useCaptureTask(operations);
+  const [submittedExport, setSubmittedExport] = useState<{
+    params: TextExportParams;
+    format: string;
+    name: string;
+  }>();
+  const exporting = isOperationActive(exportTask?.state);
   const [recoveryUsed, setRecoveryUsed] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [draft, setDraft] = useState<CaptureToolsDraft>(
@@ -288,10 +339,6 @@ function CaptureToolsForm({
     changeWriteMode,
     onSaveDraft,
   );
-  const currentVerification =
-    operations?.find(
-      (value) => value.operationId === verificationOperation?.operationId,
-    ) ?? verificationOperation;
   const verifying =
     !!currentVerification && isOperationActive(currentVerification.state);
   const report =
@@ -299,9 +346,6 @@ function CaptureToolsForm({
     currentVerification.result?.kind === "capture_verification"
       ? currentVerification.result.value
       : undefined;
-  const currentResult =
-    operations?.find((value) => value.operationId === result?.operationId) ??
-    result;
   const redacted = mode === "redacted";
   const redactedAppend = redacted && draft.writeMode === "append";
   const sameRules = submittedRules?.rules === rules;
@@ -438,21 +482,44 @@ function CaptureToolsForm({
               !spec.targetKinds.includes(source?.reference.kind ?? "file")
             )
               return [];
-            return [{ actionId: spec.actionId, extension }];
+            return [
+              {
+                actionId: spec.actionId,
+                extension,
+                format: `plugin:${extension}:${spec.actionId}`,
+              },
+            ];
           })
         : [],
     [catalog, pluginExportAvailable, source?.reference.kind],
   );
-  const exporter = exporters.find(
-    ({ actionId }) => requestedFormat === `plugin:${actionId}`,
-  );
+  const exporter = exporters.find(({ format }) => requestedFormat === format);
   const exportFormat = exporter
     ? requestedFormat
     : requestedFormat === "csv" || requestedFormat === "text"
       ? requestedFormat
       : "jsonl";
   const exportActionId = exporter?.actionId ?? "capture.export";
-  const exportTarget = exportTargets.get(exportFormat);
+  // 插件退出不能自动启用另一格式的旧文件。主动切换仍保留各自选过的位置。
+  const fallback = requestedFormat !== exportFormat;
+  const exportTarget = fallback ? undefined : exportTargets.get(exportFormat);
+  useEffect(() => {
+    const stale = [...exportTargets.keys()].filter(
+      (format) =>
+        format.startsWith("plugin:") &&
+        !exporters.some((item) => item.format === format),
+    );
+    if (fallback) {
+      setExportFormat(exportFormat);
+      stale.push(exportFormat);
+    }
+    if (stale.length)
+      setExportTargets((previous) => {
+        const next = new Map(previous);
+        for (const format of stale) next.delete(format);
+        return next;
+      });
+  }, [exportTargets, exporters, fallback, exportFormat]);
   const exportPicker = exporter
     ? {
         role: { exportCaptureTarget: exporter.extension },
@@ -499,6 +566,23 @@ function CaptureToolsForm({
       textDirection,
     ],
   );
+  const visibleExport =
+    submittedExport &&
+    (exporting ||
+      (submittedExport.format === exportFormat &&
+        submittedExport.params === exportParams))
+      ? submittedExport
+      : undefined;
+  const footerSubject =
+    page === "playback"
+      ? currentResult?.actionId === "capture.recover"
+        ? labels.recoverPrefix
+        : currentResult?.actionId === "replay.open"
+          ? labels.openReplay
+          : undefined
+      : currentResult?.actionId === "capture.start"
+        ? labels.startCapture
+        : undefined;
   const verifyParams = useMemo(
     () => (source ? { captureRef: source.reference } : undefined),
     [source],
@@ -920,7 +1004,7 @@ function CaptureToolsForm({
                     { value: "jsonl", label: "JSONL" },
                     { value: "csv", label: "CSV" },
                     { value: "text", label: labels.textLogFormat },
-                    ...exporters.map(({ actionId, extension }) => {
+                    ...exporters.map(({ actionId, extension, format }) => {
                       const name =
                         extension === "sqlite"
                           ? "SQLite"
@@ -931,7 +1015,7 @@ function CaptureToolsForm({
                           other.extension === extension,
                       );
                       return {
-                        value: `plugin:${actionId}`,
+                        value: format,
                         label: duplicate ? `${name} · ${actionId}` : name,
                       };
                     }),
@@ -1003,6 +1087,13 @@ function CaptureToolsForm({
                     }))
                 }
               />
+              {visibleExport && exportTask && (
+                <TaskStatus
+                  operation={exportTask}
+                  subject={visibleExport.name}
+                  text={labels.operationText}
+                />
+              )}
             </div>
           </fieldset>
         </TabsContent>
@@ -1052,15 +1143,12 @@ function CaptureToolsForm({
         </TabsContent>
       </Tabs>
       <div className="workbench-tool-footer">
-        {currentResult && (
-          <div className="workbench-toolbar">
-            <span>{labels.operationText.states[currentResult.state]}</span>
-            <OperationDetails
-              operation={currentResult}
-              label={labels.operationText.details}
-              text={labels.operationText}
-            />
-          </div>
+        {currentResult && footerSubject && (
+          <TaskStatus
+            operation={currentResult}
+            subject={footerSubject}
+            text={labels.operationText}
+          />
         )}
         {page === "playback" ? (
           <>
@@ -1069,13 +1157,21 @@ function CaptureToolsForm({
               size="sm"
               variant="outline"
               disabled={
+                exporting ||
                 !exportParams ||
                 !(exporter ? onPluginExport : onExport) ||
                 !canAct(exportActionId)
               }
               onClick={() =>
                 void action.run(async (signal) => {
-                  if (!exportParams || !canAct(exportActionId)) return;
+                  if (
+                    exporting ||
+                    !exportParams ||
+                    !exportTarget ||
+                    !canAct(exportActionId)
+                  )
+                    return;
+                  setExportTask(undefined);
                   const operation = exporter
                     ? await onPluginExport?.(
                         exporter.actionId,
@@ -1083,7 +1179,14 @@ function CaptureToolsForm({
                         signal,
                       )
                     : await onExport?.(exportParams, signal);
-                  if (!signal.aborted && operation) setResult(operation);
+                  if (!signal.aborted && operation) {
+                    setSubmittedExport({
+                      params: exportParams,
+                      format: exportFormat,
+                      name: exportTarget.name,
+                    });
+                    setExportTask(operation);
+                  }
                 })
               }
             >

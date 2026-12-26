@@ -1223,6 +1223,59 @@ for (const { width, height, language, theme, t } of [
         ),
       ),
     ).toHaveLength(0);
+    const selectJsonl = playback.getByRole("button", {
+      name: t["workbench.tools.selectJsonlTarget"],
+      exact: true,
+    });
+    const submitExport = dialog.getByRole("button", {
+      name: t["workbench.tools.exportText"],
+      exact: true,
+    });
+    const completed = dialog.getByText(t["workbench.operation.succeeded"], {
+      exact: true,
+    });
+    await selectJsonl.click();
+    await expect(output).toHaveValue("first.jsonl");
+    await submitExport.press("Enter");
+    await expect(completed).toBeVisible();
+    await page.evaluate(() => {
+      const file = window.workbenchFixture.exportJsonlDestination;
+      if (!file) throw new Error("Missing export target");
+      window.workbenchFixture.exportJsonlDestination = {
+        ...file,
+        name: "second.jsonl",
+        reference: { ...file.reference, id: "output-B" },
+      };
+    });
+    await selectJsonl.click();
+    await expect(output).toHaveValue("second.jsonl");
+    await expect(completed).toHaveCount(0);
+    await submitExport.click();
+    await expect(completed).toBeInViewport();
+    const exportReceipt = playback
+      .getByRole("status")
+      .filter({ hasText: "second.jsonl" });
+    await expect(exportReceipt).toContainText(
+      t["workbench.operation.succeeded"],
+    );
+    await expect(
+      playback.getByText("first.jsonl", { exact: true }),
+    ).toHaveCount(0);
+    await dialog.screenshot({
+      path: info.outputPath("capture-export-result.png"),
+    });
+    expect(
+      await page.evaluate(() =>
+        window.workbenchFixture.invocations
+          .filter(({ actionId }) => actionId === "capture.export")
+          .map(({ params }) => params),
+      ),
+    ).toEqual(
+      ["output-A", "output-B"].map((id) => ({
+        captureRef: { ...reference, id: "source-B" },
+        targetRef: { ...reference, id },
+      })),
+    );
     const format = playback.getByRole("combobox", {
       name: t["workbench.tools.exportFormat"],
       exact: true,
@@ -1234,6 +1287,7 @@ for (const { width, height, language, theme, t } of [
         exact: true,
       })
       .click();
+    await expect(completed).toHaveCount(0);
     const fileControl = playback.locator(".workbench-file-selection").first();
     const folder = fileControl.getByRole("button");
     const fileText = fileControl.getByRole("textbox");

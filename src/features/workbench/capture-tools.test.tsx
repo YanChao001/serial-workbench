@@ -581,11 +581,66 @@ it("exports a text log using the selected encoding, time, and direction", async 
     },
     expect.any(AbortSignal),
   );
+  await screen.findByText("Completed");
+  await selectOption(toolLabels.textLogDirection, "TX");
+  expect(screen.queryByText("Completed")).toBeNull();
   await selectOption(toolLabels.exportFormat, "JSONL");
   expect(
     screen.queryByRole("combobox", { name: toolLabels.textLogEncoding }),
   ).toBeNull();
   expect(exportButton).toBeDisabled();
+});
+
+it("keeps an active export bound to its host and target until a real terminal receipt", async () => {
+  const pending = {
+    ...operation("export-A"),
+    actionId: "capture.export",
+    state: "running" as const,
+    revision: "1",
+  };
+  const done = { ...pending, state: "succeeded" as const, revision: "2" };
+  const props = {
+    contextKey: "host:1",
+    labels: toolLabels,
+    sessionRefs: [],
+    watchActions: allowControlActions,
+    openPlayback: true,
+    pickFile: vi
+      .fn()
+      .mockResolvedValueOnce(selectedFile)
+      .mockResolvedValueOnce({ ...selectedFile, name: "A.jsonl" })
+      .mockResolvedValueOnce({ ...selectedFile, name: "B.jsonl" }),
+    onExport: vi.fn().mockResolvedValue(pending),
+  };
+  const view = render(<CaptureTools {...props} />);
+  const user = userEvent.setup();
+  const button = (name: string) => screen.getByRole("button", { name });
+  await user.click(button(toolLabels.selectCapture));
+  await user.click(button(toolLabels.selectJsonlTarget));
+  const submit = button(toolLabels.exportText);
+  await user.click(submit);
+  await screen.findByText("Running");
+  expect(submit).toBeDisabled();
+  view.rerender(
+    <CaptureTools
+      {...props}
+      operations={[{ ...done, executionHostId: "foreign" }]}
+    />,
+  );
+  expect(submit).toBeDisabled();
+  expect(screen.getByText("Running")).toBeVisible();
+  await user.click(submit);
+  expect(props.onExport).toHaveBeenCalledOnce();
+  view.rerender(<CaptureTools {...props} operations={[done]} />);
+  expect(await screen.findByText("Completed")).toBeVisible();
+  view.rerender(<CaptureTools {...props} operations={[pending]} />);
+  expect(screen.getByText("Completed")).toBeVisible();
+  view.rerender(<CaptureTools {...props} operations={[]} />);
+  expect(submit).toBeEnabled();
+  expect(screen.getByText("Completed")).toBeVisible();
+  await user.click(button(toolLabels.selectJsonlTarget));
+  expect(screen.getByDisplayValue("B.jsonl")).toBeVisible();
+  expect(screen.queryByText("Completed")).toBeNull();
 });
 
 it("uses a separately picked CSV destination and keeps the JSONL destination", async () => {
@@ -701,6 +756,11 @@ it("uses the enabled SQLite formatter and drops its destination when that format
     pickFile: vi
       .fn()
       .mockResolvedValueOnce(selectedFile)
+      .mockResolvedValueOnce({
+        ...selectedFile,
+        name: "previous.jsonl",
+        reference: { ...selectedFile.reference, id: "previous" },
+      })
       .mockResolvedValueOnce(destination),
     onExport: vi.fn(),
     onPluginExport: vi.fn().mockResolvedValue(operation()),
@@ -711,6 +771,10 @@ it("uses the enabled SQLite formatter and drops its destination when that format
     screen.getByRole("button", { name: "Select capture source" }),
   );
   await screen.findByDisplayValue(selectedFile.name);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Select JSONL destination" }),
+  );
+  await screen.findByDisplayValue("previous.jsonl");
   await selectOption("Export format", "SQLite");
   fireEvent.click(
     screen.getByRole("button", { name: "Select export destination" }),
@@ -741,13 +805,23 @@ it("uses the enabled SQLite formatter and drops its destination when that format
     ),
   );
   expect(props.onExport).not.toHaveBeenCalled();
-
+  await screen.findByText("Completed");
   view.rerender(<CaptureTools {...props} catalog={[]} />);
+  expect(screen.queryByText("Completed")).toBeNull();
   expect(screen.queryByDisplayValue(destination.name)).not.toBeInTheDocument();
   expect(
     screen.getByRole("button", { name: "Select JSONL destination" }),
   ).toBeInTheDocument();
+  expect(screen.queryByDisplayValue("previous.jsonl")).toBeNull();
   expect(exportButton).toBeDisabled();
+  view.rerender(<CaptureTools {...props} catalog={[spec]} />);
+  expect(
+    screen.getByRole("combobox", { name: "Export format" }),
+  ).toHaveTextContent("JSONL");
+  await selectOption("Export format", "SQLite");
+  expect(screen.queryByDisplayValue(destination.name)).toBeNull();
+  expect(exportButton).toBeDisabled();
+  expect(props.onExport).not.toHaveBeenCalled();
 });
 it("tracks the actual verification operation and retains its report when recovery fails", async () => {
   const selected = { ...operation("verify"), state: "running" as const };
