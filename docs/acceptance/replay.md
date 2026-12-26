@@ -52,6 +52,8 @@ Host 专项用 `cargo test --locked -p serial-workbench-host --lib recorded_peer
 
 ## 离线录制夹具（AUTO-19）
 
+**编辑与选文件。** [#1531](https://github.com/YanChao001/serial-workbench/pull/1531) 在[定义测试](../../src/features/workbench/offline-fixture-definition.test.ts)核对无符号整数、时钟余量、原始帧数量、字节总量与超长断言。运行 `pnpm test:ui e2e/browser/offline-fixture.spec.ts`，在种子最大值后再粘一位，提交应保留全部数字，焦点回到种子。坏帧提示轮次和字段。按住 Enter 从断言区移到创建按钮，确认没有文件请求。取消选择保留草稿和焦点。创建后再编辑，旧成功回执消失。切到文件页核对失败路径、录制序号、执行器摘要和副本文件名。
+
 CLI 专项构建并运行同一候选的相邻 Host 与 CLI。使用独立给定的两轮请求和四条 RX 记录封存合成录制。测试进程转发验证通过的虚拟输入并逐条比较独立期望，核对中文相对路径、无配置目录副作用、原子导出、重复运行相同 JSON、不同种子导致的已知时钟差，以及错误路径、请求偏移和录制序号。
 
 ```sh
