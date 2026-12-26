@@ -234,6 +234,7 @@ export type WorkbenchLabels = {
   | "sendEncoding"
   | "encodingAuto"
   | "encodingAutoShort"
+  | "encodingFallback"
   | "encodingPending"
   | "encodingGuessHelp"
   | "encodingCandidates"

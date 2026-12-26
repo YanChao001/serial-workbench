@@ -953,6 +953,7 @@ export const en = {
   "workbench.sendEncoding": "Send encoding",
   "workbench.encodingAuto": "Auto",
   "workbench.encodingAutoShort": "Auto",
+  "workbench.encodingFallback": "Auto · failed",
   "workbench.encodingPending": "Auto · waiting",
   "workbench.encodingCandidates": "Detected candidates",
   "workbench.encodingSampleBytes": "Sample bytes",

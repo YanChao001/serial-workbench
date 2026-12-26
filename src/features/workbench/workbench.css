@@ -50,6 +50,24 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* 等待与识别完成共用宽度，避免异步结果改变接收工具栏行数。 */
+.workbench-receive-toolbar .workbench-encoding-select[data-automatic] {
+  width: min(9.5rem, 100%);
+}
+.workbench-encoding-menu {
+  inline-size: min(21rem, var(--listbox-max-width));
+}
+.workbench-encoding-menu [data-slot="select-item"] > span:last-child {
+  flex: 1;
+}
+.workbench-codec-row {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  grid-template-columns: 5rem minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.375rem;
+}
 .workbench-connection {
   flex-wrap: nowrap;
   height: var(--app-toolbar-row-height);
@@ -2526,7 +2544,7 @@
     padding-inline: var(--app-space-1);
   }
   .workbench-receive-toolbar .workbench-encoding-select {
-    width: 4.5rem;
+    width: fit-content;
   }
   .workbench-stream-totals {
     gap: var(--workbench-gap);

@@ -1,11 +1,11 @@
+import { useId, useMemo } from "react";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { formatHex } from "@serial-workbench/host-client";
 import type { TextEncoding } from "@serial-workbench/contracts";
 import {
   Select,
   SelectContent,
-  SelectGroup,
   SelectItem,
-  SelectLabel,
   SelectSeparator,
   SelectTrigger,
   SelectValue,
@@ -16,9 +16,14 @@ import {
   isTextEncoding,
   TEXT_ENCODINGS,
 } from "@/lib/text-encoding";
-import type { EncodingDetection } from "@/lib/encoding-detection";
+import type {
+  EncodingCandidate,
+  EncodingDetection,
+} from "@/lib/encoding-detection";
 
 type EncodingEvidenceLabels = Record<
+  | "encodingLoading"
+  | "encodingLoadFailed"
   | "encodingCandidates"
   | "encodingSampleBytes"
   | "encodingEvidencePending"
@@ -28,11 +33,33 @@ type EncodingEvidenceLabels = Record<
   string
 >;
 
-// The sample stores one byte per character. A cut through a multibyte
-// character should not turn a valid candidate into an apparent decode error.
+// 样本每个字符对应一个字节。末尾可能截在多字节字符中间，预览不补替代符。
 function samplePreview(bytes: Uint8Array, encoding: TextEncoding) {
   const decoded = createTextDecoder(encoding).decode(bytes, { stream: true });
   return JSON.stringify(decoded).slice(1, -1);
+}
+
+function previewCodecs(sample: string | undefined) {
+  if (!sample) return;
+  const bytes = Uint8Array.from(sample, (char) => char.charCodeAt(0));
+  return {
+    hex: formatHex(bytes),
+    text: new Map(
+      TEXT_ENCODINGS.map((encoding) => [
+        encoding,
+        samplePreview(bytes, encoding),
+      ]),
+    ),
+  };
+}
+
+function describeCandidate(
+  candidate: EncodingCandidate,
+  labels: EncodingEvidenceLabels,
+) {
+  if (candidate.reason === "bom") return labels.encodingEvidenceBom;
+  if (candidate.reason === "utf8") return labels.encodingEvidenceUtf8;
+  return labels.encodingEvidenceGuess + " " + candidate.confidence + "/100";
 }
 
 export function TextEncodingSelect({
@@ -54,19 +81,18 @@ export function TextEncodingSelect({
   automaticValue?: string;
   hint?: string;
   evidence?: {
-    detection: EncodingDetection;
+    detection?: EncodingDetection;
+    failed: boolean;
     labels: EncodingEvidenceLabels;
     sample: string;
   };
   disabled?: boolean;
 }) {
-  const candidates = evidence?.detection.candidates ?? [];
-  const prefix = evidence?.sample
-    ? Uint8Array.from(evidence.sample.slice(0, 12), (char) =>
-        char.charCodeAt(0),
-      )
-    : undefined;
-  const current = value ?? evidence?.detection.encoding;
+  const detection = evidence?.detection;
+  const preferred = detection?.candidates[0];
+  const sampleId = useId();
+  const prefix = evidence?.sample.slice(0, 12);
+  const preview = useMemo(() => previewCodecs(prefix), [prefix]);
   return (
     <Select
       disabled={disabled}
@@ -81,7 +107,14 @@ export function TextEncodingSelect({
         size="sm"
         className="workbench-encoding-select"
         aria-label={label}
-        title={hint}
+        data-automatic={value === null || undefined}
+        title={
+          value === null
+            ? [automaticValue ?? automatic, hint].filter(Boolean).join("\n")
+            : ENCODING_NAMES[value]
+        }
+        aria-description={hint}
+        onKeyDownCapture={guardControlActivation}
       >
         <SelectValue>
           {value === null
@@ -89,82 +122,93 @@ export function TextEncodingSelect({
             : ENCODING_NAMES[value]}
         </SelectValue>
       </SelectTrigger>
-      <SelectContent>
+      <SelectContent
+        aria-describedby={evidence ? sampleId : undefined}
+        className={evidence ? "workbench-encoding-menu" : undefined}
+        onKeyDownCapture={guardControlActivation}
+      >
         {automatic && <SelectItem value="auto">{automatic}</SelectItem>}
         {evidence && (
           <>
             <SelectSeparator />
-            <SelectGroup>
-              <SelectLabel className="max-w-64">
-                {evidence.labels.encodingCandidates}
-                <span className="text-muted-foreground block">
-                  {evidence.labels.encodingSampleBytes}{" "}
-                  {evidence.detection.sampleBytes}
-                  {evidence.detection.reason === "pending" &&
-                    ` · ${evidence.labels.encodingEvidencePending}`}
+            <div id={sampleId} className="grid gap-0.5 px-1.5 py-1 text-xs">
+              <div className="flex flex-wrap justify-between gap-x-2 text-muted-foreground">
+                <span>
+                  {evidence.labels.encodingSampleBytes} {evidence.sample.length}
                 </span>
-                {prefix && current && (
+                {preferred && <span>{evidence.labels.encodingCandidates}</span>}
+              </div>
+              <code className="block break-words text-xs">
+                HEX {preview?.hex ?? "—"}
+                {evidence.sample.length > 12 ? " …" : ""}
+              </code>
+              <span role="status">
+                {evidence.failed ? (
+                  evidence.labels.encodingLoadFailed
+                ) : !detection ? (
+                  evidence.labels.encodingLoading
+                ) : preferred ? (
                   <>
-                    <code className="block text-xs break-words">
-                      HEX {formatHex(prefix)}
-                      {evidence.sample.length > prefix.length ? " …" : ""}
-                    </code>
-                    <span className="block break-all">
-                      {ENCODING_NAMES[current]} ·{" "}
-                      <bdi>{samplePreview(prefix, current)}</bdi>
-                    </span>
+                    {ENCODING_NAMES[preferred.encoding]} ·{" "}
+                    {describeCandidate(preferred, evidence.labels)}
                   </>
+                ) : (
+                  evidence.labels.encodingEvidencePending
                 )}
-              </SelectLabel>
-              {candidates.map(({ encoding, reason, confidence }) => {
-                const name = ENCODING_NAMES[encoding];
-                const detail = {
-                  bom: evidence.labels.encodingEvidenceBom,
-                  utf8: evidence.labels.encodingEvidenceUtf8,
-                  guess: `${evidence.labels.encodingEvidenceGuess} ${confidence}/100`,
-                }[reason];
-                return (
-                  <SelectItem
-                    key={encoding}
-                    value={encoding}
-                    textValue={name}
-                    aria-label={name}
-                    aria-description={detail}
-                  >
-                    <span className="grid min-w-0">
-                      <span>
-                        {name}{" "}
-                        <span
-                          aria-hidden="true"
-                          className="text-muted-foreground text-xs"
-                        >
-                          {detail}
-                        </span>
-                      </span>
-                      {prefix && (
-                        <bdi
-                          aria-hidden="true"
-                          className="max-w-60 truncate font-mono text-xs"
-                        >
-                          {samplePreview(prefix, encoding)}
-                        </bdi>
-                      )}
-                    </span>
-                  </SelectItem>
-                );
-              })}
-            </SelectGroup>
+              </span>
+            </div>
             <SelectSeparator />
           </>
         )}
-        {TEXT_ENCODINGS.filter(
-          (encoding) =>
-            !candidates.some((candidate) => candidate.encoding === encoding),
-        ).map((encoding) => (
-          <SelectItem key={encoding} value={encoding}>
-            {ENCODING_NAMES[encoding]}
-          </SelectItem>
-        ))}
+        {/* 识别结果只更新原位提示。重新分组会移除用户已经聚焦的编码。 */}
+        {TEXT_ENCODINGS.map((encoding) => {
+          const name = ENCODING_NAMES[encoding];
+          const candidate = detection?.candidates.find(
+            (item) => item.encoding === encoding,
+          );
+          const detail =
+            candidate &&
+            evidence &&
+            describeCandidate(candidate, evidence.labels);
+          const text = preview?.text.get(encoding);
+          return (
+            <SelectItem
+              key={encoding}
+              value={encoding}
+              textValue={name}
+              aria-label={name}
+              aria-description={detail}
+              title={detail}
+            >
+              {preview ? (
+                <span className="workbench-codec-row">
+                  <span>{name}</span>
+                  <bdi
+                    aria-hidden="true"
+                    className="truncate font-mono text-xs"
+                    title={text}
+                  >
+                    {text}
+                  </bdi>
+                  {candidate && (
+                    <span
+                      aria-hidden="true"
+                      className="text-xs font-medium tabular-nums"
+                    >
+                      {candidate.reason === "guess"
+                        ? candidate.confidence + "/100"
+                        : candidate.reason === "bom"
+                          ? "BOM"
+                          : "UTF-8"}
+                    </span>
+                  )}
+                </span>
+              ) : (
+                name
+              )}
+            </SelectItem>
+          );
+        })}
       </SelectContent>
     </Select>
   );

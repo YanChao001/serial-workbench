@@ -308,6 +308,7 @@ export const labels: WorkbenchLabels = {
   encodingEvidenceBom: "Byte-order mark",
   encodingEvidenceUtf8: "Valid UTF-8 bytes",
   encodingEvidenceGuess: "Byte distribution",
+  encodingFallback: "Auto · failed",
   encodingPending: "Auto · waiting",
   encodingGuessHelp:
     "Detected from a byte sample. Select an encoding manually if needed.",
