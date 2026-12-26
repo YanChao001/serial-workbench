@@ -229,11 +229,11 @@ export function Rfc2217ConnectionParameters({
 
   return (
     <ConnectionForm
-      className="workbench-rfc2217-connection"
+      className="workbench-network-connection"
       busy={opening}
       onSubmit={submit}
     >
-      <div className="workbench-rfc2217-fields grid content-start gap-3">
+      <div className="workbench-network-fields grid content-start gap-3">
         <div className="grid min-w-0 items-start gap-3 @sm/workbench-tool:grid-cols-[minmax(0,1fr)_9rem]">
           {connectionFields.map(({ key, label, valid, message, ref }) => {
             const fieldId = id + "-" + key;

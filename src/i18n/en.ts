@@ -5599,7 +5599,8 @@ export const en = {
   "tcpConnection.remoteAddress": "Remote address",
   "tcpConnection.port": "Port",
   "tcpConnection.invalidBindAddress": "Enter a local IPv4 or IPv6 address.",
-  "tcpConnection.invalidRemoteAddress": "Enter a host name or IP address.",
+  "tcpConnection.invalidRemoteAddress":
+    "Enter a host name or IP address without the port.",
   "tcpConnection.invalidPort": "Enter a port from 1 to 65535.",
   "tcpConnection.listenerHelp": "Each listening session accepts one peer.",
   "tcpConnection.connect": "Connect",
