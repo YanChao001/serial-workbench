@@ -27,6 +27,7 @@ import {
   type SerialFirmwareSelection,
 } from "./firmware-selection";
 import { FirmwareReview } from "./firmware-review";
+import { firmwareOutcome, firmwarePortReturn } from "./firmware-outcome";
 import { FirmwareReceipt } from "./firmware-receipt";
 import { UsbDfuForm } from "./usb-dfu-form";
 import { OpenOcdForm } from "./openocd-form";
@@ -86,25 +87,9 @@ export function FirmwareTool({
     generation,
     mode === "serial" ? target : { hostId, kind: "host", id: hostId },
   );
-  const dfu =
-    operation?.result?.kind === "usb_dfu_flash"
-      ? operation.result.value
-      : undefined;
-  const openOcd =
-    operation?.result?.kind === "open_ocd_flash"
-      ? operation.result.value
-      : undefined;
-  const openOcdVerified =
-    operation?.state === "succeeded" &&
-    openOcd?.writeVerified &&
-    openOcd.deviceRevalidated;
   const progress =
     !job?.observationError && operation?.progress?.unit === "percent"
       ? operation.progress.completed
-      : undefined;
-  const result =
-    operation?.result?.kind === "tool_handoff"
-      ? operation.result.value
       : undefined;
   const error = job?.error ?? operation?.error?.code;
   const firmwareFileError =
@@ -113,15 +98,6 @@ export function FirmwareTool({
       : error === "FIRMWARE_FORMAT_UNSUPPORTED"
         ? t("workbench.firmware.formatUnsupported")
         : undefined;
-  const unconfirmed = result?.ownershipUnconfirmed
-    ? t("workbench.firmware.portReserved")
-    : dfu?.ownershipUnconfirmed
-      ? t("workbench.firmware.usbReserved")
-      : openOcd?.ownershipUnconfirmed
-        ? t("workbench.firmware.probeReserved")
-        : operation?.state === "unknown"
-          ? t("workbench.firmware.unknown")
-          : undefined;
   const status = task.running
     ? job?.cancelPending || operation?.state === "cancel_requested"
       ? t("workbench.firmware.cancelPending")
@@ -130,14 +106,8 @@ export function FirmwareTool({
         : job?.observationError
           ? undefined
           : t("workbench.firmware.preparing")
-    : (unconfirmed ??
-      (operation?.state === "cancelled"
-        ? t("workbench.firmware.cancelled")
-        : result?.recipe?.writeVerified || dfu?.writeVerified || openOcdVerified
-          ? t("workbench.firmware.verified")
-          : job
-            ? t("workbench.firmware.failed")
-            : undefined));
+    : undefined;
+  const outcome = job && !task.running ? firmwareOutcome(t, operation) : [];
   return (
     <section
       className="grid min-w-0 gap-3 @container"
@@ -165,40 +135,14 @@ export function FirmwareTool({
               aria-live="polite"
             >
               {status && <p>{status}</p>}
-              {!unconfirmed && result?.reopened && (
-                <p>{t("workbench.firmware.returned")}</p>
-              )}
-              {!unconfirmed && dfu?.deviceRevalidated && (
-                <p>{t("workbench.firmware.dfuReturned")}</p>
-              )}
-              {!unconfirmed &&
-                dfu?.writeVerified &&
-                !dfu.deviceRevalidated &&
-                !task.running && (
-                  <p>{t("workbench.firmware.dfuReturnFailed")}</p>
-                )}
-              {!unconfirmed && openOcdVerified && (
-                <p>{t("workbench.firmware.openOcdReturned")}</p>
-              )}
-              {!unconfirmed &&
-                openOcd?.writeCompleted &&
-                !openOcdVerified &&
-                !task.running && (
-                  <p>
-                    {t(
-                      openOcd.writeVerified
-                        ? "workbench.firmware.openOcdReturnFailed"
-                        : "workbench.firmware.openOcdReadbackFailed",
-                    )}
-                  </p>
-                )}
-              {!unconfirmed && result?.recipe?.reopenErrorCode && (
-                <p>{t("workbench.firmware.returnFailed")}</p>
-              )}
+              {outcome.map((line) => (
+                <p key={line}>{line}</p>
+              ))}
               {firmwareFileError ? (
                 <p>{firmwareFileError}</p>
               ) : (
                 error &&
+                error !== firmwarePortReturn(operation)?.error &&
                 operation?.state !== "cancelled" && (
                   <code className="block text-xs wrap-anywhere">{error}</code>
                 )

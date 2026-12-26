@@ -175,6 +175,25 @@ it("carries the selection only to the original session or its exact returned epo
     },
   };
   const finished = { ...job, operation: receipt };
+  expect(
+    firmwareSelectionForTarget(
+      { ...job, operation: { ...receipt, state: "unknown" } },
+      "1",
+      returned,
+    ),
+  ).toBeUndefined();
+  if (receipt.result?.kind !== "tool_handoff")
+    throw new Error("Expected handoff");
+  const reserved: Operation = {
+    ...receipt,
+    result: {
+      kind: "tool_handoff",
+      value: { ...receipt.result.value, ownershipUnconfirmed: true },
+    },
+  };
+  expect(
+    firmwareSelectionForTarget({ ...job, operation: reserved }, "1", returned),
+  ).toBeUndefined();
   expect(firmwareSelectionForTarget(finished, "1", returned)).toBe(selection);
   for (const changed of [
     { ...returned, hostId: "other-host" },

@@ -2528,7 +2528,7 @@ export const en = {
   "workbench.firmware.openOcdReturned":
     "Probe revalidated. Start the chip manually.",
   "workbench.firmware.openOcdReturnFailed":
-    "Readback matched. Check the probe before continuing.",
+    "Check the probe before continuing.",
   "workbench.firmware.openOcdReadbackFailed":
     "Write completed. Readback verification failed or was interrupted.",
   "workbench.firmware.dfuEmptyProfiles":
@@ -2541,7 +2541,7 @@ export const en = {
   "workbench.firmware.byteCount": "{bytes} bytes",
   "workbench.firmware.dfuReturned": "USB released. Device remains in DFU mode.",
   "workbench.firmware.dfuReturnFailed":
-    "Readback matched. The device could not be confirmed after flashing.",
+    "The device could not be confirmed after flashing.",
   "workbench.firmware.tab": "Firmware",
   "workbench.firmware.device": "Target",
   "workbench.firmware.recipe": "Flash tool",
@@ -2561,6 +2561,11 @@ export const en = {
   "workbench.firmware.readbackDigest": "Readback SHA-256",
   "workbench.firmware.writeExit": "Write exit code",
   "workbench.firmware.readbackExit": "Readback exit code",
+  "workbench.firmware.reopenedSession": "Reopened session",
+  "workbench.firmware.returnError": "Port return error",
+  "workbench.firmware.checkBeforeBoot":
+    "Device contents may have changed. Check before starting the device.",
+  "workbench.firmware.probeRevalidated": "Probe revalidated.",
   "workbench.firmware.reopenedEpoch": "Reopened session epoch",
   "workbench.firmware.mismatch": "Readback differs from the firmware",
   "workbench.firmware.range": "Erase range",

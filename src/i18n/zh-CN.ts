@@ -2318,7 +2318,7 @@ export const zhCN = {
   "workbench.firmware.openOcdWarning":
     "将通过 {device}（{location}）暂停芯片 {id}（UID {uid}），擦除以下区间并写入固件。完成后需手动启动芯片。",
   "workbench.firmware.openOcdReturned": "已复核探针。请手动启动芯片。",
-  "workbench.firmware.openOcdReturnFailed": "读回匹配。探针状态仍需复核。",
+  "workbench.firmware.openOcdReturnFailed": "探针状态仍需复核。",
   "workbench.firmware.openOcdReadbackFailed":
     "写入已完成。读回校验失败或中断。",
   "workbench.firmware.dfuEmptyProfiles":
@@ -2330,7 +2330,7 @@ export const zhCN = {
     "将在 {device} 上擦除整个涉及的扇区。读回结束前请保持设备连接。",
   "workbench.firmware.byteCount": "{bytes} 字节",
   "workbench.firmware.dfuReturned": "USB 已释放。设备仍处于 DFU 模式。",
-  "workbench.firmware.dfuReturnFailed": "读回一致。烧录后未能再次确认设备。",
+  "workbench.firmware.dfuReturnFailed": "烧录后未能再次确认设备。",
   "workbench.firmware.tab": "固件",
   "workbench.firmware.device": "目标",
   "workbench.firmware.recipe": "烧录工具",
@@ -2349,6 +2349,10 @@ export const zhCN = {
   "workbench.firmware.readbackDigest": "读回 SHA-256",
   "workbench.firmware.writeExit": "写入退出码",
   "workbench.firmware.readbackExit": "读回退出码",
+  "workbench.firmware.reopenedSession": "重开会话",
+  "workbench.firmware.returnError": "串口交还错误",
+  "workbench.firmware.checkBeforeBoot": "设备内容可能已改变，请先核对再启动。",
+  "workbench.firmware.probeRevalidated": "已复核探针。",
   "workbench.firmware.reopenedEpoch": "重开会话代次",
   "workbench.firmware.mismatch": "读回内容与固件不符",
   "workbench.firmware.range": "擦除范围",
