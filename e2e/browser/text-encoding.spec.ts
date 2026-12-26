@@ -261,6 +261,13 @@ for (const fail of [false, true]) {
       if (fail) {
         release();
         await expect(message).toBeVisible();
+        await expect(field).toHaveText(en["workbench.encodingFallback"]);
+        await field.press("Enter");
+        await expect(page.getByRole("listbox")).toContainText(
+          en["workbench.encodingLoadFailed"],
+        );
+        await page.keyboard.press("Escape");
+        await expect(field).toBeFocused();
       }
       await choose(page, label, "Latin-1");
       if (!fail) {
@@ -281,6 +288,181 @@ for (const fail of [false, true]) {
     ).toEqual([]);
   });
 }
+
+test("open receive menu keeps the focused codec when candidates arrive", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 340, height: 490 });
+  await seedWorkbenchFixture(page, { language: "en", sidebarCollapsed: true });
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const chunk = "**/assets/encoding-detection-*.js";
+  let pending = false;
+  await page.route(chunk, async (route) => {
+    pending = true;
+    await gate;
+    await route.continue();
+  });
+  const text =
+    "这是串口工作台的中文编码识别测试，我们正在发送接收数据并检查设备连接状态。".repeat(
+      5,
+    );
+  const bytes = iconv.encode(text, "gbk");
+  const field = page.getByRole("combobox", {
+    name: en["workbench.receiveEncoding"],
+  });
+  const option = page.getByRole("option", { name: "GB18030", exact: true });
+  const menu = page.getByRole("listbox");
+  try {
+    await page.goto("./#/");
+    await page
+      .getByRole("button", { name: "Open Virtual serial", exact: true })
+      .click();
+    await expect
+      .poll(() =>
+        page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+      )
+      .toBe(1);
+    await page.evaluate(
+      (events: unknown[]) => window.workbenchFixture.emitRaw(events),
+      receive(bytes),
+    );
+    await expect(page.locator("[data-direction=rx]")).toBeVisible();
+    await field.press("Enter");
+    await expect.poll(() => pending).toBe(true);
+    await expect(
+      page.getByRole("option", { name: "UTF-8", exact: true }),
+    ).toBeFocused();
+    await page.keyboard.type("gb1");
+    await expect(option).toBeFocused();
+    await expect(menu).toContainText(en["workbench.encodingLoading"]);
+    const before = await option.boundingBox();
+    await menu.screenshot({ path: info.outputPath("codec-wait.png") });
+    release();
+    await expect(option).toHaveAccessibleDescription(/^Byte distribution/);
+    await expect(option).toBeFocused();
+    await expect(option).toBeInViewport({ ratio: 1 });
+    await menu.screenshot({ path: info.outputPath("codec-result.png") });
+    expect(await option.boundingBox()).toEqual(before);
+    await page.keyboard.down("Enter");
+    await expect(field).toHaveText("GB18030");
+    await expect(field).toBeFocused();
+    await page.keyboard.down("Enter");
+    await expect(menu).toHaveCount(0);
+    await page.keyboard.up("Enter");
+    await expect(
+      page.locator('[data-direction="rx"] .workbench-stream-content'),
+    ).toHaveText(text);
+    await field.press("Enter");
+    await page.keyboard.press("ArrowDown");
+    await expect(
+      page.getByRole("option", { name: "Big5", exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(field).toBeFocused();
+    await expect(field).toHaveText("GB18030");
+    expect(
+      await field
+        .locator('[data-slot="select-value"]')
+        .evaluate((e) => e.scrollWidth - e.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  } finally {
+    release();
+  }
+});
+
+test("a Chinese receive menu keeps its last option reachable when the first bytes arrive", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 320, height: 452 });
+  await seedWorkbenchFixture(page, {
+    language: "zh",
+    theme: "dark",
+    sidebarCollapsed: true,
+  });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", {
+      name: zhCN["workbench.open"] + " Virtual serial",
+      exact: true,
+    })
+    .click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+    )
+    .toBe(1);
+  const field = page.getByRole("combobox", {
+    name: zhCN["workbench.receiveEncoding"],
+  });
+  const menu = page.getByRole("listbox");
+  const last = menu.getByRole("option", { name: "UTF-16 BE" });
+  await field.press("Enter");
+  await expect(menu).toContainText(zhCN["workbench.encodingEvidencePending"]);
+  await page.keyboard.press("End");
+  await expect(last).toBeFocused();
+  // Chromium 对滚动位置取整，24 px 选项底边可能相差不足半个像素。
+  await expect(last).toBeInViewport({ ratio: 0.98 });
+  const initialY = (await last.boundingBox())!.y;
+  const bytes = Buffer.from("\ufeff串口测试\n", "utf16le");
+  await page.evaluate(
+    (events: unknown[]) => window.workbenchFixture.emitRaw(events),
+    receive(bytes),
+  );
+  const utf16 = menu.getByRole("option", { name: "UTF-16 LE" });
+  await expect(utf16).toHaveAccessibleDescription(
+    zhCN["workbench.encodingEvidenceBom"],
+  );
+  await expect(last).toBeFocused();
+  await expect(last).toBeInViewport({ ratio: 0.98 });
+  await expect(last.getByText("UTF-16 BE", { exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  expect(
+    Math.abs((await last.boundingBox())!.y - initialY),
+  ).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: info.outputPath("codec-last.png") });
+  await last.dispatchEvent("keydown", {
+    key: "Enter",
+    code: "Enter",
+    isComposing: true,
+  });
+  await expect(last).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(
+    menu.getByRole("option", { name: zhCN["workbench.encodingAuto"] }),
+  ).toBeFocused();
+  await expect(menu).toContainText("串口测试\\n");
+  await menu.screenshot({ path: info.outputPath("codec-bom-zh.png") });
+  expect(
+    await menu.evaluate((node) => node.scrollWidth - node.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await page.keyboard.press("Enter");
+  await expect(field).toBeFocused();
+  await expect(field).toHaveText(
+    zhCN["workbench.encodingAutoShort"] + " · UTF-16 LE",
+  );
+  await page
+    .locator(".workbench-receive-toolbar")
+    .screenshot({ path: info.outputPath("codec-trigger.png") });
+  expect(
+    await field
+      .locator('[data-slot="select-value"]')
+      .evaluate((e) => e.scrollWidth - e.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await expect(field).toHaveAttribute("title", /UTF-16 LE/);
+  await expect(
+    page.locator('[data-direction="rx"] .workbench-stream-content'),
+  ).toHaveText("串口测试");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
 
 test("auto receive detection handles split GBK data and UTF-16 sends include an encoded line ending", async ({
   page,
@@ -303,7 +485,7 @@ test("auto receive detection handles split GBK data and UTF-16 sends include an 
   });
   await receiveEncoding.click();
   await expect(
-    page.getByText("Sample bytes 0 · Insufficient evidence"),
+    page.getByRole("listbox").getByText("Sample bytes 0"),
   ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect
@@ -348,7 +530,9 @@ test("auto receive detection handles split GBK data and UTF-16 sends include an 
   const prefix = bytes.subarray(0, 12);
   const hex = prefix.toString("hex").toUpperCase().match(/../g)?.join(" ");
   await expect(menu).toContainText(`HEX ${hex} …`);
-  await expect(menu).toContainText("Latin-1 · " + prefix.toString("latin1"));
+  await expect(
+    menu.getByRole("option", { name: "Latin-1", exact: true }),
+  ).toContainText(prefix.toString("latin1"));
   await expect(gb18030).toContainText(text.slice(0, 6));
   await expect(
     page.locator('[data-direction="rx"] .workbench-stream-content'),

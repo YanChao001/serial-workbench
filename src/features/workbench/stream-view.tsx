@@ -2285,18 +2285,19 @@ export function StreamView({
           label={labels.receiveEncoding}
           automatic={labels.encodingAuto}
           automaticValue={
-            !detection || detection.reason === "pending"
-              ? labels.encodingPending
-              : `${labels.encodingAutoShort} · ${ENCODING_NAMES[receiveCodec]}`
+            detectionFailed
+              ? labels.encodingFallback
+              : !detection || detection.reason === "pending"
+                ? labels.encodingPending
+                : `${labels.encodingAutoShort} · ${ENCODING_NAMES[receiveCodec]}`
           }
           hint={encoding === null ? labels.encodingGuessHelp : undefined}
-          evidence={
-            detection && {
-              detection,
-              labels,
-              sample: encodingMenuOpen ? encodingSample : "",
-            }
-          }
+          evidence={{
+            failed: detectionFailed,
+            detection,
+            labels,
+            sample: encodingMenuOpen ? encodingSample : "",
+          }}
           onOpenChange={setEncodingMenuOpen}
           onChange={(value) => {
             setEncoding(value);
@@ -2878,7 +2879,7 @@ export function StreamView({
           )}
         </div>
       </div>
-      {detectionFailed && (
+      {detectionFailed && !encodingMenuOpen && (
         <WorkbenchNotice noticeKey="receive-encoding-detection" level="error">
           <span role="alert">{labels.encodingLoadFailed}</span>
         </WorkbenchNotice>

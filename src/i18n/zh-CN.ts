@@ -862,6 +862,7 @@ export const zhCN = {
   "workbench.sendEncoding": "发送编码",
   "workbench.encodingAuto": "自动识别",
   "workbench.encodingAutoShort": "自动",
+  "workbench.encodingFallback": "自动 · 失败",
   "workbench.encodingPending": "自动 · 待识别",
   "workbench.encodingCandidates": "识别候选",
   "workbench.encodingSampleBytes": "样本字节数",

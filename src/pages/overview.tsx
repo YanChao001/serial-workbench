@@ -585,6 +585,7 @@ export default function Overview({
       sendEncoding: t("workbench.sendEncoding"),
       encodingAuto: t("workbench.encodingAuto"),
       encodingAutoShort: t("workbench.encodingAutoShort"),
+      encodingFallback: t("workbench.encodingFallback"),
       encodingPending: t("workbench.encodingPending"),
       encodingGuessHelp: t("workbench.encodingGuessHelp"),
       encodingCandidates: t("workbench.encodingCandidates"),
