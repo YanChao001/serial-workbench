@@ -10,6 +10,7 @@ import { repeatEnterAfterTab } from "./keyboard";
 import {
   seedWorkbenchFixture,
   publishSessionChange,
+  waitForAutomationCancellation,
 } from "./workbench.fixture";
 
 const action = builtinAutomation.contributes.actions.find(
@@ -266,6 +267,7 @@ test("a cron plan survives panel close and stops by its accepted operation ID", 
     "Task fixture-calendar",
   );
   const stop = dialog.getByRole("button", { name: "Stop schedule" });
+  await expect(dialog.getByText(/Local draft/)).toBeInViewport();
   await publishSessionChange(page, 2, { readOnly: true });
   await expect(dialog.getByText("Read only", { exact: true })).toBeVisible();
   await expect(dialog.getByRole("status")).toContainText(
@@ -276,17 +278,7 @@ test("a cron plan survives panel close and stops by its accepted operation ID", 
   expect(await invocationCount(page, "operation.cancel")).toBe(0);
   await expect(stop).toBeEnabled();
   await stop.press("Enter");
-  await expect
-    .poll(() =>
-      page.evaluate(() =>
-        window.workbenchFixture.invocations.some(
-          (call) =>
-            call.actionId === "operation.cancel" &&
-            call.target.id === "fixture-calendar",
-        ),
-      ),
-    )
-    .toBe(true);
+  await waitForAutomationCancellation(page, "fixture-calendar");
   await expect(dialog.getByRole("status")).not.toContainText(
     "Host confirmed that the task stopped.",
   );
@@ -404,6 +396,155 @@ test("an accepted schedule waits for Host arming progress", async ({
   await expect(
     dialog.getByRole("button", { name: "Stop schedule" }),
   ).toBeEnabled();
+});
+
+test("a completed calendar task can reread its report without another submission", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { automation: { action, state: "ready" } });
+  await openSession(page);
+  const dialog = await openSchedule(page);
+  const arm = dialog.getByRole("button", { name: "Arm schedule" });
+  const status = dialog.getByRole("status");
+  const field = dialog.getByRole("textbox", { name: "Bytes to send (HEX)" });
+  await dialog
+    .getByRole("textbox", { name: "Run at (with UTC offset)" })
+    .fill(once);
+  await field.fill("01");
+  await page.evaluate(() => {
+    window.workbenchFixture.automationReadFailures = 1;
+  });
+  await arm.click();
+  const retry = dialog.getByRole("button", { name: "Check result again" });
+  await expect(retry).toBeVisible();
+  await expect(status).not.toContainText("Task status is unconfirmed");
+  await expect(
+    dialog.getByRole("button", { name: "Stop schedule" }),
+  ).toHaveCount(0);
+  await expect(field).toBeEnabled();
+  await retry.press("Enter");
+  await expect(status).toContainText("Calendar schedule completed.");
+  await expect(status).toBeFocused();
+  await field.fill("02");
+  await expect(status).toContainText("Last run");
+  await expect(
+    dialog.locator("summary").filter({ hasText: "Schedule receipts" }),
+  ).toContainText("Last run");
+  expect(await invocationCount(page, builtinCalendarTaskAction)).toBe(1);
+});
+
+test("stopping calendar preflight keeps the draft without submitting or cancelling a Host task", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    automation: { action, state: "ready", delayAutomationCheck: 1 },
+  });
+  await openSession(page);
+  const dialog = await openSchedule(page);
+  const arm = dialog.getByRole("button", { name: "Arm schedule" });
+  const field = dialog.getByRole("textbox", { name: "Bytes to send (HEX)" });
+  await dialog
+    .getByRole("textbox", { name: "Run at (with UTC offset)" })
+    .fill(once);
+  await field.fill("0F");
+  await arm.click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.automationCheckHeld),
+    )
+    .toBe(true);
+  await dialog.getByRole("button", { name: "Stop schedule" }).click();
+  await page.evaluate(() => window.workbenchFixture.releaseAutomationCheck());
+  await expect(dialog.getByRole("status")).toContainText(
+    "The schedule was not submitted",
+  );
+  await expect(arm).toBeEnabled();
+  await expect(field).toHaveValue("0F");
+  expect(await invocationCount(page, builtinCalendarTaskAction)).toBe(0);
+  expect(await invocationCount(page, "operation.cancel")).toBe(0);
+});
+
+test("a delayed calendar stop error cannot contradict confirmed cancellation", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, {
+    automation: { action, state: "held", delayFirstCancellationReply: true },
+  });
+  await openSession(page);
+  const dialog = await openSchedule(page);
+  const status = dialog.getByRole("status");
+  await dialog
+    .getByRole("textbox", { name: "Run at (with UTC offset)" })
+    .fill(once);
+  await dialog.getByRole("textbox", { name: "Bytes to send (HEX)" }).fill("02");
+  await dialog.getByRole("button", { name: "Arm schedule" }).click();
+  await expect(status).toContainText("The schedule is armed on the Host.");
+  await dialog.getByRole("button", { name: "Stop schedule" }).click();
+  const held = () =>
+    page.evaluate(() => window.workbenchFixture.automationCancelReplyHeld);
+  await expect.poll(held).toBe(true);
+  await page.evaluate(() =>
+    window.workbenchFixture.finishAutomationCancellation(),
+  );
+  await expect(status).toContainText("Host confirmed that the task stopped.");
+  await page.evaluate(() =>
+    window.workbenchFixture.releaseAutomationCancelReply(),
+  );
+  await expect.poll(held).toBe(false);
+  await dialog.screenshot({ path: info.outputPath("calendar-after-stop.png") });
+  await expect(dialog.getByRole("alert")).toHaveCount(0, { timeout: 1200 });
+  await expect(status).toContainText("Host confirmed that the task stopped.");
+  await expect(status).toBeFocused();
+  expect(await invocationCount(page, "operation.cancel")).toBe(1);
+  expect(await invocationCount(page, builtinCalendarTaskAction)).toBe(1);
+});
+
+test("calendar observation failures leave the original task reachable in a short window", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 375, height: 420 });
+  await seedWorkbenchFixture(page, { automation: { action, state: "held" } });
+  await openSession(page);
+  const dialog = await openSchedule(page);
+  await dialog
+    .getByRole("textbox", { name: "Run at (with UTC offset)" })
+    .fill(once);
+  await dialog.getByRole("textbox", { name: "Bytes to send (HEX)" }).fill("01");
+  await page.evaluate(() => {
+    window.workbenchFixture.denyAutomationObservation = true;
+  });
+  const arm = dialog.getByRole("button", { name: "Arm schedule" });
+  const stop = dialog.getByRole("button", { name: "Stop schedule" });
+  const retry = dialog.getByRole("button", { name: "Check result again" });
+  const status = dialog.getByRole("status");
+  await arm.click();
+  await expect(retry).toBeEnabled();
+  await expect(arm).toBeDisabled();
+  await dialog.screenshot({ path: info.outputPath("calendar-unobserved.png") });
+  await expect(dialog.getByText(/Destination Virtual serial/)).toBeInViewport({
+    ratio: 1,
+    timeout: 1200,
+  });
+  await expect(stop).toBeInViewport({ ratio: 1 });
+  await expect(retry).toBeInViewport({ ratio: 1 });
+  await expect(status).toBeFocused();
+  await expect(status).toContainText("Task status is unconfirmed");
+  await expect(status).not.toContainText("slots settled");
+  await page.evaluate(() => {
+    window.workbenchFixture.denyAutomationObservation = false;
+  });
+  await retry.click();
+  await expect(status).toContainText("The schedule is armed on the Host.");
+  await expect(status).toBeFocused();
+  await stop.press("Enter");
+  await waitForAutomationCancellation(page, "fixture-calendar");
+  await expect(status).toContainText("Waiting for Host to stop");
+  await expect(status).toBeFocused();
+  await page.evaluate(() =>
+    window.workbenchFixture.finishAutomationCancellation(),
+  );
+  await expect(status).toContainText("Host confirmed that the task stopped.");
+  expect(await invocationCount(page, builtinCalendarTaskAction)).toBe(1);
 });
 
 test("a late cancellation error belongs to the previous task", async ({
