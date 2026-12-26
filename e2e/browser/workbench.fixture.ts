@@ -177,6 +177,8 @@ export type WorkbenchFixture = {
   offerSessionWindow: (payload: unknown) => number;
   dropTransferFile: (x: number, y: number, generation?: string) => number;
   transferDropClaims: string[];
+  receiptStarts: string[];
+  denyReceiptPage?: boolean;
   setTransferProgress: (
     accepted: string,
     unknown: string,
@@ -1746,6 +1748,7 @@ export async function seedWorkbenchFixture(
           });
         return dropListeners.size;
       },
+      receiptStarts: [],
       setTransferProgress(accepted, unknown, state, read) {
         if (
           !transferOperation ||
@@ -6413,16 +6416,37 @@ export async function seedWorkbenchFixture(
                 const chunk = Number(transferCall.params.chunkBytes);
                 const length = Number(transferCall.params.length);
                 const count = Math.ceil(length / chunk);
-                const start = ordinal * chunk;
-                const size = Math.min(chunk, length - start);
-                const sourceOffset = Number(transferCall.params.offset) + start;
+                const inspect =
+                  query.params.maxReceipts === "32" &&
+                  query.params.maxBytes === "65536";
                 if (
                   command !== "host_raw_request" ||
                   query.target.id !== receiptsRef.id ||
-                  query.params.maxReceipts !== "1" ||
-                  (ordinal !== 0 && ordinal !== count - 1)
+                  query.target.kind !== receiptsRef.kind ||
+                  ordinal < 0 ||
+                  ordinal > count ||
+                  (!inspect &&
+                    (query.params.maxReceipts !== "1" ||
+                      (ordinal !== 0 && ordinal !== count - 1)))
                 )
-                  throw new Error("Unexpected recording receipt query");
+                  throw new Error("Unexpected file receipt query");
+                if (inspect) {
+                  fixture.receiptStarts.push(String(ordinal));
+                  if (fixture.denyReceiptPage) {
+                    fixture.denyReceiptPage = false;
+                    return {
+                      ok: false,
+                      error: {
+                        code: "PERMISSION_DENIED",
+                        message: "private/receipt.bin",
+                        retryable: false,
+                      },
+                    };
+                  }
+                }
+                const current = transferOperation;
+                const offset = Number(transferCall.params.offset);
+                const next = Math.min(count, ordinal + (inspect ? 32 : 1));
                 return {
                   ok: true,
                   result: {
@@ -6430,26 +6454,33 @@ export async function seedWorkbenchFixture(
                     value: {
                       receiptsRef,
                       count: String(count),
-                      nextOrdinal: String(ordinal + 1),
-                      hasMore: ordinal + 1 < count,
+                      nextOrdinal: String(next),
+                      hasMore: next < count,
                       sealed: true,
-                      receipts: [
-                        {
-                          sourceOffset: String(sourceOffset),
-                          receipt: {
-                            operationId: transferOperation.operationId,
-                            sessionId: transferOperation.target.sessionId,
-                            sessionEpoch: transferOperation.target.sessionEpoch,
-                            byteStart: String(start),
-                            byteEnd: String(start + size),
-                            bytesBase64: btoa("\0".repeat(size)),
-                            acceptedRanges: [{ start: "0", end: String(size) }],
-                            unknownRanges: [],
-                            outcome: "accepted",
-                            peerAcknowledged: false,
-                          },
+                      receipts: Array.from(
+                        { length: next - ordinal },
+                        (_, i) => {
+                          const start = (ordinal + i) * chunk;
+                          const size = Math.min(chunk, length - start);
+                          return {
+                            sourceOffset: String(offset + start),
+                            receipt: {
+                              operationId: current.operationId,
+                              sessionId: current.target.sessionId,
+                              sessionEpoch: current.target.sessionEpoch,
+                              byteStart: String(start),
+                              byteEnd: String(start + size),
+                              bytesBase64: btoa("\0".repeat(size)),
+                              acceptedRanges: [
+                                { start: "0", end: String(size) },
+                              ],
+                              unknownRanges: [],
+                              outcome: "accepted",
+                              peerAcknowledged: false,
+                            },
+                          };
                         },
-                      ],
+                      ),
                     },
                   },
                 };

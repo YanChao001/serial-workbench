@@ -24,6 +24,14 @@ export type TransferProgressLabels = Record<
 export type OperationText = {
   actions: Record<string, string>;
   states: Record<OperationState, string>;
+  receiptPage: (
+    page: number,
+    first: string,
+    last: string,
+    total: string,
+  ) => string;
+  receiptsSealed: string;
+  receiptsLive: string;
   filterTasks: string;
   noMatchingTasks: string;
   taskCount: (shown: number, total: number, active: number) => string;
@@ -155,6 +163,10 @@ export function operationText(
     },
     states: operationStateText(t),
     otherAction: t("workbench.tools.operation"),
+    receiptPage: (page, first, last, total) =>
+      t("workbench.operation.receiptPage", { page, first, last, total }),
+    receiptsSealed: t("workbench.operation.receiptsSealed"),
+    receiptsLive: t("workbench.operation.receiptsLive"),
     filterTasks: t("workbench.operation.filterTasks"),
     noMatchingTasks: t("workbench.operation.noMatchingTasks"),
     taskCount: (shown, total, active) =>

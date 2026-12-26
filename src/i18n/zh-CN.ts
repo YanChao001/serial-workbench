@@ -5556,6 +5556,10 @@ export const zhCN = {
   "workbench.operation.connect": "连接设备",
   "workbench.operation.saveSettings": "保存设置",
   "workbench.operation.authorize": "确认访问权限",
+  "workbench.operation.receiptPage":
+    "第 {page} 页 · {first}–{last} / {total} 条",
+  "workbench.operation.receiptsSealed": "已封存",
+  "workbench.operation.receiptsLive": "未封存",
   "workbench.operation.filterTasks": "按任务、目标或时间筛选",
   "workbench.operation.noMatchingTasks": "没有匹配的任务",
   "workbench.operation.taskCount": "{shown} / {total} · 进行中 {active}",
