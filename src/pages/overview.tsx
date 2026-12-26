@@ -738,6 +738,8 @@ export default function Overview({
       highlightForeground: t("workbench.highlightForeground"),
       highlightBackground: t("workbench.highlightBackground"),
       highlightBold: t("workbench.highlightBold"),
+      highlightTooLong: t("workbench.highlightTooLong"),
+      highlightNoStyle: t("workbench.highlightNoStyle"),
       highlightAdd: t("workbench.highlightAdd"),
       highlightInvalid: t("workbench.highlightInvalid"),
       highlightLimit: t("workbench.highlightLimit"),

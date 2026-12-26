@@ -5,7 +5,8 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { guardControlActivation } from "@/commands/guard-action-enter";
+import { HighlightTextInput } from "./highlight-text-input";
 import type { HighlightRuleProps } from "./highlight-rule-controls";
 import { hasVisibleHighlightStyle } from "./stream-highlight";
 import { renderStreamHighlights } from "./stream-highlight-text";
@@ -36,13 +37,16 @@ export function StreamHighlightEditor({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="sm:max-w-xl"
+        className="flex min-w-0 flex-col gap-2 sm:max-w-2xl"
+        onKeyDownCapture={guardControlActivation}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           restoreFocus();
         }}
       >
-        <DialogTitle>{editor.labels.highlightRules}</DialogTitle>
+        <DialogTitle className="pr-8">
+          {editor.labels.highlightRules}
+        </DialogTitle>
         <DialogDescription>{editor.labels.highlightHelp}</DialogDescription>
         <HighlightForm {...editor} />
       </DialogContent>
@@ -78,20 +82,20 @@ function HighlightForm({
 
   return (
     <>
-      <div className="grid min-w-0 gap-1.5">
-        <label className="flex items-center gap-2">
-          <span className="shrink-0">{labels.highlightSample}</span>
-          <Input
-            className="min-w-0 flex-1 font-mono"
-            maxLength={256}
+      <div className="grid min-w-0 shrink-0 gap-1.5">
+        <label className="flex flex-wrap items-baseline gap-2">
+          <span>{labels.highlightSample}</span>
+          <HighlightTextInput
+            label={labels.highlightSample}
+            tooLong={labels.highlightTooLong}
             value={sample}
-            onChange={(event) => setSample(event.target.value)}
-            spellCheck={false}
+            onChange={setSample}
           />
         </label>
         <output
           aria-label={labels.highlightPreview}
-          className="min-h-7 rounded-sm bg-muted px-2 py-1 font-mono text-sm whitespace-pre-wrap [overflow-wrap:anywhere]"
+          tabIndex={0}
+          className="min-h-7 max-h-20 overflow-y-auto rounded-sm bg-muted px-2 py-1 font-mono text-sm whitespace-pre-wrap [overflow-wrap:anywhere]"
         >
           {renderStreamHighlights(
             sample,

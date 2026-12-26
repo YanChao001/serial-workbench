@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { holdEnter } from "./keyboard";
+import { holdEnter, repeatEnterAfterTab } from "./keyboard";
 import { writeFile } from "node:fs/promises";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { auditAccessibility } from "./accessibility";
@@ -699,6 +699,108 @@ async function highlightWorkbench(page: Page) {
   return { terminal, log, display, editor, openEditor, rule, add, addText };
 }
 
+test("highlight editing keeps preview and actions reachable and avoids repeat changes", async ({
+  page,
+}, info) => {
+  const { openEditor, editor, rule, add, display, log, addText } =
+    await highlightWorkbench(page);
+  await page.setViewportSize({ width: 470, height: 554 });
+  await openEditor();
+  const pattern = (n: number) =>
+    rule(n).getByRole("textbox", { name: "Pattern" });
+  const sample = editor.getByRole("textbox", { name: "Sample text" });
+  const preview = editor.getByRole("status", { name: "Highlight preview" });
+  for (const [i, value] of ["warn", "trace", "debug", "error"].entries()) {
+    await add.click();
+    await pattern(i + 1).fill(value);
+  }
+  await editor.screenshot({ path: info.outputPath("rules-narrow.png") });
+  await holdEnter(page, rule(4).getByRole("button", { name: "Move rule up" }));
+  const order = await editor
+    .getByRole("textbox", { name: "Pattern" })
+    .evaluateAll((nodes) =>
+      nodes.map((node) =>
+        node instanceof HTMLInputElement ? node.value : "-",
+      ),
+    );
+  expect(order).toEqual(["warn", "trace", "error", "debug"]);
+  await expect(preview).toBeInViewport({ ratio: 1 });
+  await expect(add).toBeInViewport({ ratio: 1 });
+  const oversized = "x".repeat(256) + "y";
+  await pattern(1).fill(oversized);
+  await expect(pattern(1)).toHaveValue("warn");
+  await expect(pattern(1)).toHaveAccessibleDescription(/257\/256/);
+  await sample.fill(oversized);
+  await expect(sample).toHaveValue("RX ERROR code=42");
+  await expect(sample).toHaveAccessibleDescription(/257\/256/);
+  await editor.screenshot({ path: info.outputPath("rules-large.png") });
+  await sample.fill("x".repeat(256));
+  await pattern(1).fill("x".repeat(256));
+  await expect(preview.locator("[data-stream-highlight]")).toHaveText(
+    "x".repeat(256),
+  );
+  await page.setViewportSize({ width: 360, height: 412 });
+  await sample.focus();
+  await page.keyboard.press("Tab");
+  await expect(preview).toBeFocused();
+  await page.keyboard.press("End");
+  await expect
+    .poll(() => preview.evaluate((node) => node.scrollTop))
+    .toBeGreaterThan(0);
+  await expect(add).toBeInViewport({ ratio: 1 });
+  await editor.screenshot({ path: info.outputPath("rules-scroll.png") });
+  await page.setViewportSize({ width: 470, height: 554 });
+  await pattern(1).fill("warn");
+  await sample.fill("warn");
+  const bold = rule(1).getByRole("switch", { name: "Bold" });
+  await bold.click();
+  await expect(rule(1).getByRole("status")).toHaveText(
+    en["workbench.highlightNoStyle"],
+  );
+  const color = rule(1).getByRole("switch", { name: "Text color" });
+  await color.click();
+  const swatch = rule(1).locator('input[type="color"]');
+  await swatch.fill("#ab154a");
+  await color.click();
+  await color.click();
+  await expect(swatch).toHaveValue("#ab154a");
+  await expect(preview.locator("[data-stream-highlight]")).toHaveCSS(
+    "color",
+    "rgb(171, 21, 74)",
+  );
+  for (let i = 5; i <= 8; i++) {
+    await add.press("Enter");
+    await expect(pattern(i)).toBeFocused();
+    await pattern(i).fill("label" + i);
+  }
+  await expect(add).toBeDisabled();
+  await expect(add).toBeInViewport({ ratio: 1 });
+  await expect(preview).toBeInViewport({ ratio: 1 });
+  await expect(pattern(8)).toBeInViewport({ ratio: 1 });
+  await editor.screenshot({ path: info.outputPath("rules-full.png") });
+  const lastDelete = rule(8).getByRole("button", { name: "Remove rule" });
+  await repeatEnterAfterTab(
+    page,
+    rule(8).getByRole("switch", { name: "Enabled", exact: true }),
+    lastDelete,
+  );
+  await expect(lastDelete).toBeFocused();
+  await expect(add).toBeDisabled();
+  await lastDelete.press("Enter");
+  await expect(add).toBeEnabled();
+  await expect(pattern(7)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(display).toBeFocused();
+  await addText("warn", 0, "1");
+  await expect(log.locator("[data-stream-highlight]")).toHaveCSS(
+    "color",
+    "rgb(171, 21, 74)",
+  );
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("highlight rule keyboard edits follow the rule through moves and removal", async ({
   page,
 }) => {
@@ -792,7 +894,7 @@ test("failed highlight controls leave the receive log and dialog usable", async 
 
 test("checks a Chinese highlight sample in a narrow dark window without live input", async ({
   page,
-}) => {
+}, info) => {
   await page.setViewportSize({ width: 520, height: 680 });
   await seedWorkbenchFixture(page, {
     sidebarCollapsed: true,
@@ -814,6 +916,7 @@ test("checks a Chinese highlight sample in a narrow dark window without live inp
   await editor.getByRole("textbox", { name: "表达式" }).fill("超时");
   const preview = editor.getByRole("status", { name: "高亮预览" });
   await expect(preview.locator("[data-stream-highlight]")).toHaveText("超时");
+  await editor.screenshot({ path: info.outputPath("rules-zh.png") });
   await expect(preview.locator("[data-stream-highlight]")).toHaveCSS(
     "font-weight",
     "700",
@@ -1012,7 +1115,12 @@ test("applies ordered text highlights and keeps receiving when a rule is invalid
   await add.click();
   await rule(3).getByRole("combobox", { name: "Match type" }).click();
   await page.getByRole("option", { name: "Regular expression" }).click();
-  await rule(3).getByRole("textbox", { name: "Pattern" }).fill("[");
+  const badPattern = rule(3).getByRole("textbox", { name: "Pattern" });
+  await badPattern.fill("[");
+  await expect(badPattern).toHaveAccessibleDescription(
+    "Invalid regular expression",
+  );
+  await expect(badPattern).toBeFocused();
   await expect(rule(3).getByRole("status")).toHaveText(
     "Invalid regular expression",
   );

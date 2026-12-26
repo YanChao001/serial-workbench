@@ -322,6 +322,8 @@ export type WorkbenchLabels = {
   | "highlightForeground"
   | "highlightBackground"
   | "highlightBold"
+  | "highlightTooLong"
+  | "highlightNoStyle"
   | "highlightAdd"
   | "highlightInvalid"
   | "highlightLimit"
