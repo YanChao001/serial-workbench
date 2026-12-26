@@ -125,6 +125,20 @@ function startChart() {
   return { chart, view, reveal, preview, append };
 }
 
+it("explains an empty channel selection before sampling", () => {
+  openChart();
+  const channel = screen.getByRole("checkbox", { name: "value" });
+  fireEvent.click(channel);
+  const start = screen.getByRole("button", {
+    name: en["workbench.fieldChart.liveStart"],
+  });
+  expect(start).toBeDisabled();
+  expect(start).toHaveAccessibleDescription(/Select at least one channel/);
+  fireEvent.click(channel);
+  expect(start).not.toHaveAttribute("aria-describedby");
+  expect(start).toBeEnabled();
+});
+
 it("invalidates a pending reveal only when the paused frame expires", () => {
   const { chart, view, reveal, preview } = startChart();
   const reading = () => screen.getByLabelText("value", { selector: "output" });

@@ -33,6 +33,7 @@ import { isChartField } from "./field-chart-model";
 import {
   liveChartChannelLimit,
   liveChartWindow,
+  liveChartX,
   type LiveChartPreview,
   type LiveChartView,
 } from "./live-field-chart-model";
@@ -355,6 +356,12 @@ export function LiveFieldChart({
   }
 
   if (!channels.length) return null;
+  const channelHint =
+    !fields.length ||
+    (channels.length > liveChartChannelLimit &&
+      fields.length === liveChartChannelLimit);
+  const paused = running && !following;
+  const lastAlarm = running && alarm.history?.alarm.events[0];
 
   return (
     <details
@@ -363,10 +370,17 @@ export function LiveFieldChart({
         if (!event.currentTarget.open) stop("collapse");
       }}
     >
-      <summary className="cursor-pointer text-sm font-medium">
+      <summary
+        className="cursor-pointer text-sm font-medium"
+        aria-describedby={alarm.expiryId}
+      >
         {t("workbench.fieldChart.liveTitle")}
       </summary>
-      <fieldset className="mt-3 min-w-0" disabled={running}>
+      <fieldset
+        className="mt-3 min-w-0"
+        disabled={running}
+        aria-describedby={channelHint ? id + "-channels" : undefined}
+      >
         <legend className="sr-only">
           {t("workbench.fieldChart.liveChannels")}
         </legend>
@@ -397,6 +411,16 @@ export function LiveFieldChart({
             </label>
           ))}
         </div>
+        {channelHint && (
+          <p
+            id={id + "-channels"}
+            className="mt-1 text-xs text-muted-foreground"
+          >
+            {t("workbench.fieldChart.chooseChannels", {
+              limit: Math.min(channels.length, liveChartChannelLimit),
+            })}
+          </p>
+        )}
       </fieldset>
       {alarm.controls}
       <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -405,6 +429,13 @@ export function LiveFieldChart({
           size="sm"
           variant="outline"
           disabled={!running && (!fields.length || alarm.invalid)}
+          aria-describedby={
+            !running
+              ? !fields.length
+                ? id + "-channels"
+                : alarm.expiryId
+              : undefined
+          }
           onClick={() => (running ? stop("manual") : void start())}
         >
           {t(
@@ -418,14 +449,15 @@ export function LiveFieldChart({
           size="sm"
           variant="outline"
           disabled={!running || !frame}
+          aria-describedby={paused && frame ? id + "-paused" : undefined}
           onClick={() =>
             following ? show(preview?.start, frame?.index) : show()
           }
         >
           {t(
-            following
-              ? "workbench.fieldChart.livePause"
-              : "workbench.fieldChart.liveResume",
+            paused
+              ? "workbench.fieldChart.liveResume"
+              : "workbench.fieldChart.livePause",
           )}
         </Button>
         <span
@@ -445,7 +477,31 @@ export function LiveFieldChart({
                 : null}
         </span>
       </div>
-      {alarm.log(preview?.oldest ?? 0, preview?.total ?? 0, jumpToFrame)}
+      {running && alarm.rule && (
+        <div className="mt-1 flex min-w-0 gap-2 text-xs tabular-nums">
+          <span className="min-w-0 truncate text-muted-foreground">
+            {alarm.rule.field}
+          </span>
+          <span
+            className={
+              lastAlarm && lastAlarm.active
+                ? "font-medium text-(color:--surface-destructive-foreground)"
+                : "text-muted-foreground"
+            }
+          >
+            {lastAlarm
+              ? t("workbench.fieldChart.latestAlarm", {
+                  state: t(
+                    lastAlarm.active
+                      ? "workbench.alarm.active"
+                      : "workbench.alarm.recovered",
+                  ),
+                  frame: number.format(lastAlarm.index + 1),
+                })
+              : t("workbench.fieldChart.monitoring")}
+          </span>
+        </div>
+      )}
       {pages && pages.length > 0 && (
         <DashboardView
           pages={pages}
@@ -500,10 +556,19 @@ export function LiveFieldChart({
                 })}
               </span>
             )}
-            {preview.missingFrameSlots > 0n && (
-              <span className="tabular-nums">
-                {t("workbench.fieldChart.liveMissingSlots", {
-                  count: preview.missingFrameSlots.toLocaleString(language),
+            {preview.gaps && (
+              <span
+                id={id + "-gap"}
+                className="border-l-2 border-dotted border-destructive pl-1.5 text-xs font-medium text-foreground tabular-nums"
+              >
+                <span>
+                  {t("workbench.fieldChart.liveMissingSlots", {
+                    count: preview.missingFrameSlots.toLocaleString(language),
+                  })}
+                </span>
+                {" · "}
+                {t("workbench.fieldChart.firstGap", {
+                  frame: number.format(preview.gaps.firstAfter),
                 })}
               </span>
             )}
@@ -524,9 +589,7 @@ export function LiveFieldChart({
           <div className="grid min-w-0 gap-2 @[540px]:grid-cols-2">
             {preview.traces.map((trace, index) => {
               const x = (position: number) =>
-                16 +
-                ((position - preview.start) * 608) /
-                  Math.max(preview.end - preview.start - 1, 1);
+                liveChartX(position, preview.start, preview.end);
               const cursorX = x(frame.index);
               const marks =
                 alarm.history?.field === trace.id &&
@@ -553,7 +616,10 @@ export function LiveFieldChart({
                 preview.decodeFailures;
               const unit = unitFor(trace.id);
               return (
-                <figure key={trace.id} className="grid min-w-0 gap-1">
+                <figure
+                  key={trace.id}
+                  className="grid min-w-0 gap-1 wrap-anywhere"
+                >
                   <figcaption className="flex flex-wrap justify-between gap-x-2 tabular-nums">
                     <span>
                       {trace.id}
@@ -566,10 +632,14 @@ export function LiveFieldChart({
                     aria-label={t("workbench.fieldChart.livePlot", {
                       field: trace.id,
                     })}
+                    aria-describedby={preview.gaps ? id + "-gap" : undefined}
                     viewBox="0 0 640 96"
                     data-surface="artwork"
                     className={
-                      alarm.activeField === trace.id
+                      alarm.activeField === trace.id &&
+                      preview.end === preview.total &&
+                      lastAlarm &&
+                      lastAlarm.index < preview.end
                         ? "h-24 w-full rounded border border-destructive text-destructive"
                         : "h-24 w-full rounded border text-primary"
                     }
@@ -587,6 +657,17 @@ export function LiveFieldChart({
                     }
                     cursor={running ? "crosshair" : undefined}
                   >
+                    {preview.gaps && (
+                      <path
+                        data-chart-gaps=""
+                        d={preview.gaps.path}
+                        fill="none"
+                        className="stroke-destructive"
+                        strokeWidth="2"
+                        strokeDasharray="2 4"
+                        vectorEffect="non-scaling-stroke"
+                      />
+                    )}
                     <line
                       x1={cursorX}
                       x2={cursorX}
@@ -604,6 +685,17 @@ export function LiveFieldChart({
                       strokeLinecap="round"
                       vectorEffect="non-scaling-stroke"
                     />
+                    {trace.markers && (
+                      <path
+                        data-chart-samples=""
+                        d={trace.markers}
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="5"
+                        strokeLinecap="round"
+                        vectorEffect="non-scaling-stroke"
+                      />
+                    )}
                     {marks.map((event) => (
                       <circle
                         key={event.index}
@@ -656,9 +748,24 @@ export function LiveFieldChart({
           </div>
           {/* 原生 range 还会为默认值单独发出读屏事件。共享滑块在同一滑块柄上提交位置和读数。 */}
           <div className="grid gap-1">
-            <span id={id + "-cursor-label"}>
-              {t("workbench.fieldChart.cursor")}
-            </span>
+            <div className="flex flex-wrap items-baseline gap-x-2">
+              <span id={id + "-cursor-label"}>
+                {t("workbench.fieldChart.cursor")}
+              </span>
+              <span className="font-medium tabular-nums">
+                {t("workbench.fieldChart.frame", {
+                  value: number.format(frame.index + 1),
+                })}
+              </span>
+              {paused && (
+                <span
+                  id={id + "-paused"}
+                  className="text-xs text-muted-foreground"
+                >
+                  {t("workbench.fieldChart.pausedSampling")}
+                </span>
+              )}
+            </div>
             <Slider
               ref={slider}
               id={id + "-cursor"}
@@ -756,6 +863,7 @@ export function LiveFieldChart({
           </div>
         </div>
       )}
+      {alarm.log(preview?.oldest ?? 0, preview?.total ?? 0, jumpToFrame)}
     </details>
   );
 }

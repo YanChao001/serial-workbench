@@ -60,6 +60,7 @@ export type LiveChartView = {
 type Trace = {
   id: string;
   path: string;
+  markers?: string;
   validCount: number;
   selectedCount: number;
   minimum: number | undefined;
@@ -79,6 +80,8 @@ export type LiveChartPreview = {
   end: number;
   traces: readonly Trace[];
   missingFrameSlots: bigint;
+  // One path shared by all channels. firstAfter is a one-based frame number.
+  gaps?: { firstAfter: number; path: string };
   checksumFailures: number;
   decodeFailures: number;
   sample?: {
@@ -90,6 +93,10 @@ export type LiveChartPreview = {
     eventEnd: string;
   };
 };
+
+export function liveChartX(index: number, start: number, end: number) {
+  return 16 + ((index - start) * 608) / Math.max(end - start - 1, 1);
+}
 
 export function createLiveChart(input: LiveChartInput) {
   const { width, fields } = input;
@@ -242,18 +249,22 @@ export function createLiveChart(input: LiveChartInput) {
         selectedCount: 0,
       };
 
-    const x = (index: number) =>
-      16 + ((index - start) * 608) / Math.max(end - start - 1, 1);
+    const x = (index: number) => liveChartX(index, start, end);
     const y = fieldAxis(minimum, maximum, 88, 8);
     const sampled = sampleFieldTrace(segments, 640, scale);
     mark?.("sampleMs");
     // 按真实选点计数。保留断段端点可能超出目标，省略共线绘图指令不再扣减。
     let selectedCount = 0;
+    // 稀疏曲线突出实际读数，尤其是缺口两侧的孤立点。整条曲线共用一条标记路径。
+    let markers = "";
     const path = sampled
       .map((segment) => {
         selectedCount += segment.length;
         const coordinate = ({ index, value }: (typeof segment)[number]) =>
           `${x(index).toFixed(2)} ${y(value).toFixed(2)}`;
+        if (validCount <= 32) {
+          for (const point of segment) markers += `M${coordinate(point)}h0.1`;
+        }
         let previous = segment[0]!;
         let line = `M${coordinate(previous)}`;
         for (let index = 1; index < segment.length; index++) {
@@ -273,7 +284,15 @@ export function createLiveChart(input: LiveChartInput) {
       })
       .join("");
     mark?.("pathMs");
-    return { id, path, minimum, maximum, validCount, selectedCount };
+    return {
+      id,
+      path,
+      markers: markers || undefined,
+      minimum,
+      maximum,
+      validCount,
+      selectedCount,
+    };
   }
 
   let plotted:
@@ -283,10 +302,34 @@ export function createLiveChart(input: LiveChartInput) {
         | "end"
         | "traces"
         | "missingFrameSlots"
+        | "gaps"
         | "checksumFailures"
         | "decodeFailures"
       >
     | undefined;
+  // Only scan windows with a known byte gap. Adjacent missing slots share a
+  // boundary and repeated boundaries in one plot pixel share a marker.
+  function gapMarkers(start: number, end: number) {
+    let previous = offsets[start % liveChartCapacity]!;
+    const step = BigInt(width);
+    let firstAfter: number | undefined;
+    let path = "";
+    let lastX = -1;
+    for (let index = start + 1; index < end; index++) {
+      const next = offsets[index % liveChartCapacity]!;
+      if (next - previous > step) {
+        firstAfter ??= index;
+        const x = Math.round(liveChartX(index - 0.5, start, end));
+        if (x !== lastX) {
+          path += `M${x} 4v88`;
+          lastX = x;
+        }
+      }
+      previous = next;
+    }
+    return firstAfter === undefined ? undefined : { firstAfter, path };
+  }
+
   function preview(
     view: LiveChartView,
     work?: LiveChartPreviewWork,
@@ -327,6 +370,7 @@ export function createLiveChart(input: LiveChartInput) {
         checksumFailures,
         decodeFailures,
         missingFrameSlots,
+        gaps: missingFrameSlots > 0n ? gapMarkers(start, end) : undefined,
         traces: fields.map((_, channel) => trace(channel, start, end, mark)),
       };
     }

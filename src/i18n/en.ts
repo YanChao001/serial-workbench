@@ -4954,6 +4954,12 @@ export const en = {
   "workbench.alarm.active": "Alarm",
   "workbench.alarm.recovered": "Recovered",
   "workbench.alarm.source": "Events",
+  "workbench.fieldChart.chooseChannels":
+    "Select at least one channel (up to {limit}).",
+  "workbench.fieldChart.monitoring": "Monitoring · no alarms yet",
+  "workbench.fieldChart.latestAlarm": "Latest event · {state} · Frame {frame}",
+  "workbench.fieldChart.firstGap": "First gap after frame {frame}",
+  "workbench.fieldChart.pausedSampling": "Follow paused · still sampling",
   "workbench.fieldChart.liveTitle": "Live field chart",
   "workbench.fieldChart.liveChannels": "Chart channels",
   "workbench.fieldChart.liveStart": "Start sampling",

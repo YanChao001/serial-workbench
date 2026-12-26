@@ -380,6 +380,7 @@ it("separates LTTB thinning from a missing frame and counts only slots inside th
   chart.push([rx("7", 0, block(320)), gap, rx("9", after, block(321))]);
   const first = chart.preview({ version: 0, cursor: 320 });
   expect(first.missingFrameSlots).toBe(1n);
+  expect(first.gaps).toEqual({ firstAfter: 320, path: "M320 4v88" });
   expect(first.sample?.byteStart).toBe(String(origin + BigInt(after)));
   for (const trace of first.traces) {
     expect(trace).toMatchObject({ validCount: 641, selectedCount: 640 });
@@ -391,6 +392,7 @@ it("separates LTTB thinning from a missing frame and counts only slots inside th
   const tail = chart.preview({ version: 1 });
   expect(tail.start).toBe(320);
   expect(tail.missingFrameSlots).toBe(0n);
+  expect(tail.gaps).toBeUndefined();
   expect(chart.preview({ version: 2, start: 0 }).missingFrameSlots).toBe(1n);
 });
 
@@ -403,7 +405,20 @@ it("counts an interrupted frame and an unaligned restart by fixed frame position
   const view = chart.preview({ version: 0 });
   expect(view.sample?.byteStart).toBe(String(origin + 12n));
   expect(view.missingFrameSlots).toBe(2n);
+  expect(view.gaps).toEqual({ firstAfter: 1, path: "M320 4v88" });
   expect(view.traces[0]).toMatchObject({ validCount: 2, selectedCount: 2 });
+});
+
+it("marks byte gaps at their shared position without shifting the cursor", () => {
+  const chart = createLiveChart(input);
+  const frame = [0, 1, 0, 2];
+  chart.push([rx("7", 0, frame), rx("8", 8, frame), rx("9", 20, frame)]);
+  const view = chart.preview({ version: 0, cursor: 1 });
+  expect(view.missingFrameSlots).toBe(3n);
+  expect(view.gaps).toEqual({ firstAfter: 1, path: "M168 4v88M472 4v88" });
+  expect(view.traces[0]?.markers?.match(/M/g)).toHaveLength(3);
+  expect(view.sample?.byteStart).toBe(String(origin + 8n));
+  expect(chart.preview({ version: 1, cursor: 2 }).gaps).toBe(view.gaps);
 });
 
 it("keeps singleton segments above the LTTB target without claiming frame loss", () => {
@@ -416,8 +431,10 @@ it("keeps singleton segments above the LTTB target without claiming frame loss",
   );
   const view = chart.preview({ version: 0 });
   expect(view.missingFrameSlots).toBe(0n);
+  expect(view.gaps).toBeUndefined();
   expect(view.traces[0]).toMatchObject({ validCount: 641, selectedCount: 641 });
   expect(view.traces[0]?.path.match(/M/g)).toHaveLength(641);
+  expect(view.traces[0]?.markers).toBeUndefined();
 });
 
 it("breaks the trace across known lost bytes and retires upon configuration change", () => {
