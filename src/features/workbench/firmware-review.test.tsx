@@ -9,7 +9,7 @@ afterEach(cleanup);
 it("requires a fresh Enter at both stages of firmware confirmation", async () => {
   const t = createTranslator(en);
   const start = vi.fn();
-  render(
+  const form = (end: number) => (
     <FirmwareReview
       t={t}
       filePicker={{
@@ -29,12 +29,13 @@ it("requires a fresh Enter at both stages of firmware confirmation", async () =>
         pick: vi.fn(),
         reset: vi.fn(),
       }}
-      range={{ start: 0, end: 4096 }}
+      range={{ start: 0, end }}
       invalidRange="Invalid range"
       description="Test flash"
       start={start}
-    />,
+    />
   );
+  const view = render(form(4096));
   const button = (name: string) => screen.getByRole("button", { name });
   function checkKeys(target: HTMLElement) {
     for (const input of [
@@ -42,7 +43,8 @@ it("requires a fresh Enter at both stages of firmware confirmation", async () =>
       { isComposing: true },
       { keyCode: 229 },
     ]) {
-      expect(fireEvent.keyDown(target, { key: "Enter", ...input })).toBe(false);
+      for (const key of ["Enter", " "])
+        expect(fireEvent.keyDown(target, { key, ...input })).toBe(false);
     }
     expect(fireEvent.keyDown(target, { key: "Enter" })).toBe(true);
   }
@@ -53,6 +55,12 @@ it("requires a fresh Enter at both stages of firmware confirmation", async () =>
   checkKeys(button(t("workbench.cancel")));
   checkKeys(button(t("workbench.firmware.start")));
   expect(start).not.toHaveBeenCalled();
+  view.rerender(form(8192));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  view.rerender(form(4096));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  fireEvent.click(review);
+  await screen.findByRole("dialog");
   fireEvent.click(button(t("workbench.cancel")));
   expect(start).not.toHaveBeenCalled();
 });

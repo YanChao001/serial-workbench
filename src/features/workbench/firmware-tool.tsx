@@ -540,12 +540,13 @@ function SerialRecipeReview({
       invalidRange={t("workbench.firmware.invalidRange", {
         size: String(recipe.sectorSize),
       })}
-      description={t("workbench.firmware.warning", {
+      description={t("workbench.firmware.warning")}
+      destination={t("workbench.replayTransmit.destination", {
         device: deviceName,
-        tool: recipe.toolId + " " + recipe.toolVersion,
-        recipe: recipeName(recipe),
-        bytes: file?.length ?? "",
+        session: target.sessionId ?? target.id,
+        epoch: target.sessionEpoch ?? "—",
       })}
+      tool={`${recipe.toolId} ${recipe.toolVersion} · ${recipeName(recipe)}`}
       start={submit}
     />
   );

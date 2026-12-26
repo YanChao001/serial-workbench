@@ -1119,11 +1119,8 @@ async function confirmFlashReview(
     targetDetails.every((detail) => warning.includes(detail)),
     warning,
   );
-  await byText(
-    "p",
-    `${basename(input)} (${firmwareBytes} bytes)`,
-    flashDialog,
-  ).waitForDisplayed();
+  await byText("p", basename(input), flashDialog).waitForDisplayed();
+  await byText("dd", `${firmwareBytes} bytes`, flashDialog).waitForDisplayed();
   if (afterEscape) {
     await browser.waitUntil(() => dialogButton("Cancel").isFocused());
     await browser.keys(Key.Escape);

@@ -2328,7 +2328,7 @@ export const zhCN = {
     "起始地址须对齐扇区，固件须落在可写 Flash 范围内。",
   "workbench.firmware.dfuWarning":
     "将在 {device} 上擦除整个涉及的扇区。读回结束前请保持设备连接。",
-  "workbench.firmware.dfuFileLength": "{name}（{bytes} 字节）",
+  "workbench.firmware.byteCount": "{bytes} 字节",
   "workbench.firmware.dfuReturned": "USB 已释放。设备仍处于 DFU 模式。",
   "workbench.firmware.dfuReturnFailed": "读回一致。烧录后未能再次确认设备。",
   "workbench.firmware.tab": "固件",
@@ -2364,7 +2364,7 @@ export const zhCN = {
     "请输入以 {size} 字节扇区对齐且在工具范围内的偏移，固件必须非空。",
   "workbench.firmware.review": "确认烧录",
   "workbench.firmware.warning":
-    "{tool}（{recipe}）将擦除下列范围，{device} 的串口连接会暂时断开。固件大小为 {bytes} 字节。",
+    "串口将暂时断开。烧录工具会先擦除下列范围，再写入固件。",
   "workbench.firmware.start": "开始烧录",
   "workbench.firmware.cancelFlash": "取消烧录",
   "workbench.firmware.cancelPending": "正在等待烧录停止…",

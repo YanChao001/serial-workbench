@@ -269,7 +269,6 @@ function UsbDfuSelection({
             ]
               .filter(Boolean)
               .join(" ")}
-            includeFileLength
             start={submit}
           />
         </Fragment>

@@ -15,7 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { guardActionEnter } from "@/commands/guard-action-enter";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -290,7 +290,10 @@ export function FirmwareConfirmation({
   t,
   description,
   tool,
-  fileLabel,
+  destination,
+  fileName,
+  fileBytes,
+  eraseBytes,
   range,
   trigger,
   close,
@@ -299,7 +302,10 @@ export function FirmwareConfirmation({
   t: Translate;
   description: string;
   tool?: string;
-  fileLabel: string;
+  destination?: string;
+  fileName: string;
+  fileBytes: string;
+  eraseBytes: number;
   range: string;
   trigger: RefObject<HTMLButtonElement | null>;
   close: () => void;
@@ -316,22 +322,44 @@ export function FirmwareConfirmation({
       <DialogContent
         showCloseButton={false}
         initialFocusRef={cancelButton}
-        onKeyDown={guardActionEnter}
+        className="sm:max-w-lg"
+        onKeyDownCapture={guardControlActivation}
         returnFocusRef={trigger}
       >
         <DialogHeader>
           <DialogTitle>{t("workbench.firmware.review")}</DialogTitle>
           <DialogDescription className="wrap-anywhere">
+            {destination && (
+              <span className="block font-medium text-foreground">
+                {destination}
+              </span>
+            )}
             {description}
           </DialogDescription>
         </DialogHeader>
-        <div className="grid min-w-0 gap-1 wrap-anywhere">
-          {tool && <p>{tool}</p>}
-          <p>{fileLabel}</p>
-          <p>
-            <code>{range}</code>
-          </p>
-        </div>
+        <dl className="grid min-w-0 grid-cols-[fit-content(34%)_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1 border-t pt-2 wrap-anywhere [&>dt]:text-muted-foreground [&>dd]:select-text">
+          {tool && (
+            <>
+              <dt>{t("workbench.firmware.tool")}</dt>
+              <dd>{tool}</dd>
+            </>
+          )}
+          <dt>{t("workbench.firmware.fileLabel")}</dt>
+          <dd>
+            <p>{fileName}</p>
+          </dd>
+          <dt>{t("workbench.tools.fileSize")}</dt>
+          <dd className="tabular-nums">
+            {t("workbench.firmware.byteCount", { bytes: fileBytes })}
+          </dd>
+          <dt>{t("workbench.firmware.range")}</dt>
+          <dd className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+            <code className="min-w-0">{range}</code>
+            <span className="font-medium tabular-nums">
+              {t("workbench.firmware.byteCount", { bytes: String(eraseBytes) })}
+            </span>
+          </dd>
+        </dl>
         <DialogFooter>
           <DialogCancel ref={cancelButton}>
             {t("workbench.cancel")}
