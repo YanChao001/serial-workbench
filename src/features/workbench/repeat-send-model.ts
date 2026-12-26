@@ -17,13 +17,7 @@ import {
   repeatSendLimits,
 } from "../../../packages/plugin-sdk/examples/reference-automation/repeat-send-settings";
 
-export {
-  builtinRepeatSendAction,
-  repeatJitterLimit,
-  repeatSendAction,
-  repeatSendFrameBytes,
-  repeatSendLimits,
-};
+export { builtinRepeatSendAction, repeatSendAction, repeatSendFrameBytes };
 export type RepeatSendActionId =
   typeof builtinRepeatSendAction | typeof repeatSendAction;
 
@@ -71,22 +65,10 @@ export function prepareRepeatSend(
   const { bytes: startOn } = startFrame;
   const { bytes: stopOn } = stopFrame;
   const { bytes: expect } = replyFrame;
-  if (!send || !startOn || !stopOn || !expect)
-    return {
-      problem: "hex" as const,
-      errors: {
-        send: sendFrame.error,
-        startOn: startFrame.error,
-        stopOn: stopFrame.error,
-        expect: replyFrame.error,
-      },
-    };
   const period = integer(draft.periodMs, ...repeatSendLimits.periodMs);
   const count = integer(draft.count, ...repeatSendLimits.count);
-  const jitter =
-    period === undefined
-      ? undefined
-      : integer(draft.jitterMs, 0, repeatJitterLimit(period));
+  const jitterLimit = repeatJitterLimit(period ?? repeatSendLimits.periodMs[1]);
+  const jitter = integer(draft.jitterMs, 0, jitterLimit);
   const delay = integer(draft.startDelayMs, ...repeatSendLimits.startDelayMs);
   const startTimeout = integer(
     draft.startTimeoutMs,
@@ -96,6 +78,27 @@ export function prepareRepeatSend(
     draft.responseTimeoutMs,
     ...repeatSendLimits.responseTimeoutMs,
   );
+  const timing = {
+    periodMs: period,
+    count,
+    jitterMs: jitter,
+    startDelayMs: delay,
+    startTimeoutMs: startTimeout,
+    responseTimeoutMs: responseTimeout,
+  };
+  const limits = { ...repeatSendLimits, jitterMs: [0, jitterLimit] as const };
+  if (!send || !startOn || !stopOn || !expect)
+    return {
+      timing,
+      limits,
+      problem: "hex" as const,
+      errors: {
+        send: sendFrame.error,
+        startOn: startFrame.error,
+        stopOn: stopFrame.error,
+        expect: replyFrame.error,
+      },
+    };
   if (
     period === undefined ||
     count === undefined ||
@@ -104,8 +107,10 @@ export function prepareRepeatSend(
     (startOn.length && startTimeout === undefined) ||
     (expect.length && responseTimeout === undefined)
   )
-    return { problem: "timing" as const };
+    return { timing, limits, problem: "timing" as const };
   return {
+    timing,
+    limits,
     send,
     params: {
       sendBase64: bytesToBase64(send),

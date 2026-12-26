@@ -3096,7 +3096,7 @@ export const en = {
   "loopback.field.seed": "Seed",
   "loopback.field.timeoutMs": "Wait per frame (ms)",
   "loopback.wired": "TX and RX on {port} are wired together",
-  "loopback.invalid": "Enter an integer from {min} to {max}.",
+  "workbench.integerRange": "Enter an integer from {min} to {max}.",
   "loopback.duration":
     "Frame count times wait per frame must be 15 seconds or less.",
   "loopback.nextRoundChanged":
@@ -3983,8 +3983,9 @@ export const en = {
   "repeatSend.hexCharacters": "Use at most {max} characters, including spaces.",
   "repeatSend.hexBytes": "Use at most {max} bytes.",
   "repeatSend.checkConditions": "Check the HEX conditions",
-  "repeatSend.invalidTiming":
-    "Check the round count, delays and timeouts. Jitter must be below half the period.",
+  "repeatSend.checkTiming": "Check timing settings",
+  "repeatSend.localDraft":
+    "Local draft only. The running task’s settings were not restored.",
   "repeatSend.changed":
     "Nothing was submitted. Check the target and permissions before restarting.",
   "repeatSend.start": "Start scheduled send",

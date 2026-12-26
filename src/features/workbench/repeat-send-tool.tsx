@@ -28,9 +28,7 @@ import {
   initialRepeatSendDraft,
   prepareRepeatSend,
   readRepeatResult,
-  repeatJitterLimit,
   repeatSendFrameBytes,
-  repeatSendLimits,
   sameRepeatSend,
   type RepeatSendActionId,
   type RepeatSendDraft,
@@ -58,45 +56,6 @@ type Access = Pick<
     cancel?: (operation: Operation, signal: AbortSignal) => Promise<void>;
   };
 
-type NumericSetting =
-  | "periodMs"
-  | "count"
-  | "jitterMs"
-  | "startDelayMs"
-  | "startTimeoutMs"
-  | "responseTimeoutMs";
-
-function RepeatNumber({
-  label,
-  value,
-  onChange,
-  min,
-  max,
-  disabled,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  min: number;
-  max: number;
-  disabled: boolean;
-}) {
-  return (
-    <label className="grid gap-1 text-sm">
-      {label}
-      <Input
-        type="number"
-        min={min}
-        max={max}
-        step={1}
-        value={value}
-        disabled={disabled}
-        onChange={(event) => onChange(event.currentTarget.value)}
-      />
-    </label>
-  );
-}
-
 export function RepeatSendTool({
   access,
   actionId,
@@ -112,13 +71,17 @@ export function RepeatSendTool({
 }) {
   const { t } = useI18n();
   const [draft, setDraft] = useState(initialRepeatSendDraft);
-  const [submitted, setSubmitted] = useState(initialRepeatSendDraft);
+  const formId = useId();
+  const [submitted, setSubmitted] = useState<{
+    id?: string;
+    draft: RepeatSendDraft;
+  }>({ draft: initialRepeatSendDraft });
   useUnsavedWork({
-    id: useId(),
+    id: formId,
     label: t("repeatSend.title"),
-    dirty: JSON.stringify(draft) !== JSON.stringify(submitted),
+    dirty: JSON.stringify(draft) !== JSON.stringify(submitted.draft),
     retainAfterUnmount: false,
-    discard: () => setDraft(submitted),
+    discard: () => setDraft(submitted.draft),
   });
   const [run, setRun] = useState<Run>(() =>
     pending?.operation
@@ -187,20 +150,37 @@ export function RepeatSendTool({
   const prepared = prepareRepeatSend(draft, access?.startEventSeq ?? "1");
   const set = (field: keyof RepeatSendDraft, value: string) =>
     setDraft((previous) => ({ ...previous, [field]: value }));
-  const ms = (
-    field: NumericSetting,
-    label: DictKey,
-    limits: readonly [number, number],
-  ) => (
-    <RepeatNumber
-      label={t(label)}
-      value={draft[field]}
-      onChange={(value) => set(field, value)}
-      min={limits[0]}
-      max={limits[1]}
-      disabled={busy}
-    />
-  );
+  const numberField = (field: keyof typeof prepared.timing, label: DictKey) => {
+    const [min, max] = prepared.limits[field];
+    const error = prepared.timing[field] === undefined;
+    const id = formId + "-" + field;
+    return (
+      <div className="grid min-w-0 content-start gap-1 text-sm">
+        <label htmlFor={id}>{t(label)}</label>
+        <Input
+          id={id}
+          type="number"
+          min={min}
+          max={max}
+          step={1}
+          value={draft[field]}
+          aria-invalid={error || undefined}
+          aria-describedby={error ? id + "-error" : undefined}
+          disabled={busy}
+          onChange={(event) => set(field, event.currentTarget.value)}
+        />
+        {error && (
+          <p
+            className="text-destructive wrap-anywhere"
+            id={id + "-error"}
+            role="alert"
+          >
+            {t("workbench.integerRange", { min, max })}
+          </p>
+        )}
+      </div>
+    );
+  };
 
   async function observe(
     scope: Access,
@@ -307,7 +287,7 @@ export function RepeatSendTool({
         throw new ContractValidationError(
           "Repeat send belongs to another session",
         );
-      setSubmitted(draft);
+      setSubmitted({ id: accepted.operationId, draft });
       await observe(access, accepted, signal);
     } catch (error) {
       if (!signal.aborted)
@@ -372,13 +352,12 @@ export function RepeatSendTool({
   const changed = run.phase === "changed" && !current;
   const taskId = activeId ?? tracked?.operationId ?? settledId;
   const progress = current?.progress;
-  const jitterLimit =
-    Math.max(
-      0,
-      repeatJitterLimit(
-        Math.min(Number(draft.periodMs), repeatSendLimits.periodMs[1]),
-      ),
-    ) || 0;
+  const { timing } = prepared;
+  const invalidAdvancedTiming =
+    timing.startDelayMs === undefined ||
+    timing.jitterMs === undefined ||
+    (draft.startOn.trim() && timing.startTimeoutMs === undefined) ||
+    (draft.expect.trim() && timing.responseTimeoutMs === undefined);
   return (
     <section
       className="workbench-tool-form workbench-tool-form-fixed min-w-0"
@@ -395,17 +374,21 @@ export function RepeatSendTool({
             {t("repeatSend.unavailable")}
           </p>
         )}
+        {busy && taskId && submitted.id !== taskId && (
+          <p className="text-sm text-muted-foreground">
+            {t("repeatSend.localDraft")}
+          </p>
+        )}
         <AutomationHexInput
           label={t("repeatSend.sendHex")}
           error={prepared.errors?.send}
           value={draft.send}
           disabled={busy}
           onChange={(value) => set("send", value)}
-        />
-        {draftBytes &&
-          draftBytes.length > 0 &&
-          draftBytes.length <= repeatSendFrameBytes && (
-            <div>
+        >
+          {draftBytes &&
+            draftBytes.length > 0 &&
+            draftBytes.length <= repeatSendFrameBytes && (
               <Button
                 type="button"
                 size="sm"
@@ -415,11 +398,11 @@ export function RepeatSendTool({
               >
                 {t("repeatSend.useDraft")}
               </Button>
-            </div>
-          )}
+            )}
+        </AutomationHexInput>
         <div className="workbench-form-grid workbench-form-grid-pair">
-          {ms("periodMs", "repeatSend.period", repeatSendLimits.periodMs)}
-          {ms("count", "repeatSend.count", repeatSendLimits.count)}
+          {numberField("periodMs", "repeatSend.period")}
+          {numberField("count", "repeatSend.count")}
         </div>
         <details className="group">
           <summary
@@ -434,15 +417,16 @@ export function RepeatSendTool({
                 {t("repeatSend.checkConditions")}
               </span>
             )}
+            {invalidAdvancedTiming && (
+              <span className="ml-2 text-destructive group-open:hidden">
+                {t("repeatSend.checkTiming")}
+              </span>
+            )}
           </summary>
           <div className="mt-2 grid gap-3">
             <div className="workbench-form-grid workbench-form-grid-pair">
-              {ms(
-                "startDelayMs",
-                "repeatSend.initialDelay",
-                repeatSendLimits.startDelayMs,
-              )}
-              {ms("jitterMs", "repeatSend.jitter", [0, jitterLimit])}
+              {numberField("startDelayMs", "repeatSend.initialDelay")}
+              {numberField("jitterMs", "repeatSend.jitter")}
             </div>
             <AutomationHexInput
               label={t("repeatSend.startHex")}
@@ -452,11 +436,7 @@ export function RepeatSendTool({
               onChange={(value) => set("startOn", value)}
             />
             {draft.startOn.trim() &&
-              ms(
-                "startTimeoutMs",
-                "repeatSend.startTimeout",
-                repeatSendLimits.startTimeoutMs,
-              )}
+              numberField("startTimeoutMs", "repeatSend.startTimeout")}
             <AutomationHexInput
               label={t("repeatSend.stopHex")}
               error={prepared.errors?.stopOn}
@@ -472,11 +452,7 @@ export function RepeatSendTool({
               onChange={(value) => set("expect", value)}
             />
             {draft.expect.trim() &&
-              ms(
-                "responseTimeoutMs",
-                "repeatSend.replyTimeout",
-                repeatSendLimits.responseTimeoutMs,
-              )}
+              numberField("responseTimeoutMs", "repeatSend.replyTimeout")}
           </div>
         </details>
         {prepared.send && (
@@ -486,11 +462,6 @@ export function RepeatSendTool({
             </p>
             <code className="break-all">{formatHex(prepared.send)}</code>
           </div>
-        )}
-        {prepared.problem === "timing" && (
-          <p className="text-sm text-destructive">
-            {t("repeatSend.invalidTiming")}
-          </p>
         )}
         {run.phase === "finished" && run.result.attempted.length > 0 && (
           <details>

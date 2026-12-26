@@ -56,9 +56,14 @@ test("scheduled send previews the full draft and submits explicit independent Ho
   const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
   await draft.fill("PING");
   const dialog = await openSchedule(page);
-  await dialog
-    .getByRole("button", { name: "Use bytes from send draft" })
-    .click();
+  const copy = dialog.getByRole("button", {
+    name: "Use bytes from send draft",
+  });
+  const original = dialog.getByRole("textbox", { name: "Bytes to send (HEX)" });
+  await original.fill("01");
+  await repeatEnterAfterTab(page, original, copy);
+  await expect(original).toHaveValue("01");
+  await copy.click();
   await expect(
     dialog.getByText(/Destination Virtual serial · session generation 1/),
   ).toBeVisible();
@@ -123,6 +128,98 @@ test("scheduled send previews the full draft and submits explicit independent Ho
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(draft).toHaveValue("PING");
+});
+
+test("scheduled send identifies invalid numbers even with a broken frame or hidden timings", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 410, height: 590 });
+  await seedWorkbenchFixture(page, {
+    automation: { action: builtinAction, state: "ready" },
+  });
+  await openVirtualSerial(page);
+  const dialog = await openSchedule(page);
+  const run = dialog.getByRole("button", { name: "Start scheduled send" });
+  const send = dialog.getByRole("textbox", { name: "Bytes to send (HEX)" });
+  const number = (name: string) =>
+    dialog.getByRole("spinbutton", { name, exact: true });
+  const period = number("Period (ms)");
+  const rounds = number("Number of rounds");
+  await send.fill("A");
+  await period.fill("9");
+  await rounds.fill("65");
+  await dialog.screenshot({
+    path: info.outputPath("repeat-invalid-numbers.png"),
+  });
+  await expect(period).toHaveAccessibleDescription(/10.*60000/, {
+    timeout: 1200,
+  });
+  await expect(rounds).toHaveAccessibleDescription(/1.*64/);
+  await expect(run).toBeDisabled();
+  await send.fill("AA");
+  await period.fill("100");
+  await rounds.fill("2");
+  await expect(run).toBeEnabled();
+  const advanced = dialog.getByText("Delay, jitter and receive conditions", {
+    exact: true,
+  });
+  await advanced.click();
+  const jitter = number("Jitter (± ms)");
+  await jitter.fill("50");
+  await expect(jitter).toHaveAccessibleDescription(/0.*49/);
+  await period.fill("101");
+  await expect(jitter).not.toHaveAttribute("aria-invalid", "true");
+  await expect(run).toBeEnabled();
+  await period.fill("100");
+  await dialog.getByText("Delay, jitter and receive conditions").click();
+  const warning = dialog.getByText(/Check timing/);
+  await expect(warning).toBeVisible();
+  await expect(run).toBeDisabled();
+  await warning.click();
+  await jitter.fill("49");
+  const delay = number("Initial delay (ms)");
+  await delay.fill("-1");
+  await expect(delay).toHaveAccessibleDescription(/0.*60000/);
+  await delay.fill("0");
+  const startOn = dialog.getByRole("textbox", {
+    name: "Start after receiving (HEX)",
+  });
+  const reply = dialog.getByRole("textbox", {
+    name: "Expected reply after each send (HEX)",
+  });
+  await startOn.fill("41");
+  await reply.fill("42");
+  const startTimeout = number("Start condition timeout (ms)");
+  const replyTimeout = number("Reply timeout after write (ms)");
+  await startTimeout.fill("49");
+  await replyTimeout.fill("5001");
+  await expect(startTimeout).toHaveAccessibleDescription(/50.*60000/);
+  await expect(replyTimeout).toHaveAccessibleDescription(/50.*5000/);
+  await expect(run).toBeDisabled();
+  await startOn.fill("");
+  await reply.fill("");
+  await expect(run).toBeEnabled();
+  await reply.fill("42");
+  await expect(run).toBeDisabled();
+  await replyTimeout.fill("5000");
+  await expect(run).toBeEnabled();
+  const calls = () =>
+    page.evaluate(
+      (id) =>
+        window.workbenchFixture.invocations.filter((c) => c.actionId === id),
+      builtinRepeatSendAction,
+    );
+  expect(await calls()).toHaveLength(0);
+  await run.click();
+  await expect.poll(async () => (await calls()).length).toBe(1);
+  const submitted = (await calls())[0]!.params;
+  expect(submitted).toMatchObject({
+    periodMs: 100,
+    count: 2,
+    jitterMs: 49,
+    responseTimeoutMs: 5000,
+  });
+  expect(submitted).not.toHaveProperty("startTimeoutMs");
 });
 
 test("scheduled send discards late approval across TX gates and protocol leases", async ({
@@ -309,6 +406,7 @@ test("a lost scheduled send observation blocks restarting across reopen and rech
   await expect(dialog.getByRole("status")).toContainText("fixture-repeat");
   await expect(input).toBeDisabled();
   await expect(retry).toBeEnabled();
+  await expect(dialog.getByText(/Local draft/)).toBeInViewport();
   await page.evaluate(() => {
     window.workbenchFixture.denyAutomationObservation = false;
   });
@@ -332,6 +430,7 @@ test("a lost scheduled send observation blocks restarting across reopen and rech
     "Host confirmed that the task stopped.",
   );
   await expect(input).toBeEnabled();
+  await expect(dialog.getByText(/Local draft/)).toHaveCount(0);
   await input.fill("CA FE");
   await expect(start).toBeEnabled();
   await page.keyboard.press("Escape");

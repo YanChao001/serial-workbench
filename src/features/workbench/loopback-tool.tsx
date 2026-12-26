@@ -824,15 +824,15 @@ export function LoopbackTool({
         )}
         {badRounds ? (
           <p role="status">
-            {t("loopback.invalid", { min: 1, max: maxRounds })}
+            {t("workbench.integerRange", { min: 1, max: maxRounds })}
           </p>
         ) : badInterval ? (
           <p role="status">
-            {t("loopback.invalid", { min: 0, max: maxInterval })}
+            {t("workbench.integerRange", { min: 0, max: maxInterval })}
           </p>
         ) : invalid ? (
           <p role="status">
-            {t("loopback.invalid", {
+            {t("workbench.integerRange", {
               min: limits[invalid].min,
               max: limits[invalid].max,
             })}
