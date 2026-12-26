@@ -222,6 +222,10 @@ Windows 代码候选 `e259b87f7781cf148576484a95da15f17acc64dc` 使用固定 Nod
 
 ## 工作台删除设备文件（XFER-06）
 
+[#1504](https://github.com/YanChao001/serial-workbench/pull/1504) 在设备文件页和删除窗口核对设备、会话和代次。复跑 `pnpm test:ui e2e/browser/device-files.spec.ts`，按住 Enter 从输入框移焦到列目录、读取、新建、删除按钮，均应零请求。松开再独立操作只提交一次。375 像素中文深色下长文件名可换行，逐字确认路径，Esc 退回原行。英文宽窗核对删除成功，中文核对原已缺失。
+
+`pnpm test src/features/workbench/device-files-tool.test.tsx` 覆盖改选源文件与改写目标路径后重置新建确认，删除权限恢复后重新输入路径并确认停写。读取源文件或等待 RX 游标时撤权再恢复、卸载后晚返回均不提交。已接纳的操作继续按实际回执判断。另跑 `node --test e2e/device-files-peer.test.mjs` 核对受控 TCP 对端字节。原生与真实配对脚本已同步选择按钮、文件名及长度定位，待独立环境复跑。
+
 Windows 代码候选 `d635939760b805a1b80249d44e26601f0bc12a15` 通过 930 项工作台及 Host 组件回归、19 项无头 Chromium、类型检查、定向 lint 及桌面和 Web 前端构建。本机截图与日志见 `.cache/device-file-delete-workbench/candidate-receipt.json`，设备协议继续使用[签名 Host 删除专项](#micropython-设备文件删除xfer-06)。 [交付 PR #142](https://github.com/YanChao001/serial-workbench/pull/142)
 
 运行 `pnpm test:ui e2e/browser/device-files.spec.ts --workers=1`。在目录页确认普通文件行拥有删除入口，目录行可继续打开。英文浅色 1240×790 用键盘选中 `/flash/wave.bin`，核对确认层聚焦输入框，错误路径和未选中停写确认均禁止提交。Escape 后焦点回到原文件行，重新打开需要重新确认。中文深色 375×640 用长设备文件名复验换行、完整路径、确认按钮和底栏回执。独立确认后只提交该路径一次，宽窗显示已删除，窄窗显示原已缺失。组件另核对动作授权撤回、回执路径和回执不完整时保留的命令阶段。
