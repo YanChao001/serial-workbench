@@ -1713,8 +1713,15 @@
 ) {
   --workbench-dialog-height: 26rem;
 }
+.workbench-dialog:has(.workbench-mqtt-connection) {
+  --workbench-dialog-height: 40rem;
+}
+.workbench-mqtt-connection .workbench-network-fields {
+  scroll-padding-block-end: 3rem;
+}
 @container workbench-tool (max-width: 28rem) {
   :is(
+      .workbench-mqtt-connection,
       .workbench-udp-connection,
       .workbench-websocket-connection,
       .workbench-rfc2217-connection

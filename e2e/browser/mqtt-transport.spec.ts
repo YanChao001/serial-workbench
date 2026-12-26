@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { HostError } from "@serial-workbench/contracts";
+import { auditAccessibility } from "./accessibility";
 import { device, networkCapabilities } from "./transport.fixture";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 import { en } from "../../src/i18n/en";
@@ -85,6 +86,10 @@ async function verifyConnection(
   await expect(form.ignoreRetained).toBeChecked({
     checked: transportParams.ignoreRetained === true,
   });
+  await expect(form.connect).toHaveAccessibleDescription(
+    String(transportParams.url) + " · QoS " + String(transportParams.qos),
+  );
+  await expect(form.connect).toBeInViewport({ ratio: 1 });
   if (screenshot) {
     expect(
       await form.dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
@@ -103,7 +108,8 @@ async function verifyConnection(
 
 test("MQTT accepts loopback plaintext and omits an unused will", async ({
   page,
-}) => {
+}, info) => {
+  await page.setViewportSize({ width: 1100, height: 750 });
   const form = await openMqtt(page);
   const url = "mqtt://127.0.0.1:1883";
   await form.url.fill("mqtts://broker.example:8883");
@@ -118,6 +124,16 @@ test("MQTT accepts loopback plaintext and omits an unused will", async ({
   await form.originTag.check();
   await expect(form.originTag).toHaveAccessibleDescription(/20 bytes/);
   await form.originTag.uncheck();
+  const [receive, send] = await Promise.all([
+    form.subscribe.boundingBox(),
+    form.publish.boundingBox(),
+  ]);
+  expect(receive!.y).toBe(send!.y);
+  expect(receive!.x + receive!.width).toBeLessThan(send!.x);
+  await expect(form.dialog.getByText(/0\/256 UTF-16/)).toBeInViewport({
+    ratio: 1,
+  });
+  await form.dialog.screenshot({ path: info.outputPath("mqtt-wide.png") });
   await verifyConnection(form, { url, ...topics, qos: 0 });
 });
 
@@ -130,6 +146,7 @@ test("MQTT keeps the Host account selected and blocks a plaintext downgrade", as
   await expect(form.hostAuth).toHaveAccessibleDescription(/0\.4\.0\+.*TLS/);
   await form.hostAuth.press("Space");
   await form.url.fill("mqtt://127.0.0.1:1883");
+  await expect(form.connect).not.toHaveAccessibleDescription(/broker.example/);
   await form.connect.click();
   await expect(form.url).toBeFocused();
   await expect(form.url).toHaveAccessibleDescription(
@@ -156,6 +173,7 @@ test("Chinese MQTT form can ignore retained messages without a will", async ({
   await expect(form.ignoreRetained).toBeInViewport();
   await form.originTag.check();
   await expect(form.originTag).toHaveAccessibleDescription(/20 字节/);
+  await expect(form.connect).toBeInViewport({ ratio: 1 });
   await verifyConnection(
     form,
     {
@@ -237,6 +255,12 @@ test("Enter in a will preserves lines and never opens MQTT before confirmation",
   expect(await form.requests()).toEqual([]);
   await expect(form.ignoreRetained).not.toBeChecked();
   await form.willMessage.press("Tab");
+  const cancel = form.dialog.getByRole("button", {
+    name: zhCN["common.cancel"],
+    exact: true,
+  });
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(form.connect).toBeFocused();
   try {
     await page.keyboard.down("Enter");
@@ -268,6 +292,18 @@ test("Enter in a will preserves lines and never opens MQTT before confirmation",
     await form.dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
   ).toBeLessThanOrEqual(1);
   await form.dialog.screenshot({ path: info.outputPath("mqtt-will-zh.png") });
+  await expect(form.connect).toBeInViewport({ ratio: 1 });
+  await expect(cancel).toBeInViewport({ ratio: 1 });
+  await expect(form.connect).toHaveAccessibleDescription(
+    "mqtt://127.0.0.1:1883 · QoS 0",
+  );
+  await auditAccessibility(page, info, "mqtt-will-retry");
+  await expect(form.dialog.getByRole("alert")).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 360, height: 300 });
+  await expect(form.connect).toBeFocused();
+  await expect(form.connect).toBeInViewport({ ratio: 1 });
+  await expect(form.dialog.getByRole("alert")).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: info.outputPath("mqtt-will-short.png") });
   await page.evaluate(() => window.workbenchFixture.clearConnectFailure());
   await page.keyboard.press("Enter");
   await expect(form.dialog).toBeHidden();

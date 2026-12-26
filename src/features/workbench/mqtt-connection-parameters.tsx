@@ -1,8 +1,7 @@
 import { useId, useState } from "react";
 import type { OpenParams } from "@serial-workbench/contracts";
 import { OptionsSelect } from "@/components/options-select";
-import { ConnectionForm } from "./connection-form";
-import { Button } from "@/components/ui/button";
+import { ConnectionActions, ConnectionForm } from "./connection-form";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -76,7 +75,11 @@ export function MqttConnectionParameters({
     const issue = invalid === key && (attempted || problem === "hostAuth");
     const multiline = key === "willMessage";
     const Control = multiline ? Textarea : Input;
-    const hint = multiline ? id + "-will-hint" : undefined;
+    const hint = multiline
+      ? id + "-will-hint"
+      : key === "url"
+        ? id + "-broker"
+        : undefined;
     const label = t(`mqttConnection.${key}`);
     const message =
       key === "url"
@@ -123,7 +126,7 @@ export function MqttConnectionParameters({
   }
   return (
     <ConnectionForm
-      className="grid min-w-0 gap-3"
+      className="workbench-network-connection workbench-mqtt-connection"
       busy={opening}
       onSubmit={(form) => {
         setAttempted(true);
@@ -140,88 +143,99 @@ export function MqttConnectionParameters({
         onSubmit(params);
       }}
     >
-      {field("url")}
-      <p className="text-sm text-muted-foreground wrap-anywhere">
-        {t("mqttConnection.hint")}
-      </p>
-      <label className="flex items-center gap-2 text-sm">
-        <Checkbox
-          checked={draft.hostAuth}
-          disabled={opening || (!draft.hostAuth && !url.startsWith("mqtts://"))}
-          aria-describedby={id + "-auth"}
-          onCheckedChange={(value) =>
-            edit({ ...draft, hostAuth: value === true })
-          }
-        />
-        {t("mqttConnection.hostAuth")}
-      </label>
-      <p
-        id={id + "-auth"}
-        className="text-sm text-muted-foreground wrap-anywhere"
-      >
-        {t("mqttConnection.authHint")}
-      </p>
-      {field("subscribeTopic")}
-      <label className="flex items-center gap-2 text-sm">
-        <Checkbox
-          checked={draft.ignoreRetained}
-          disabled={opening}
-          onCheckedChange={(value) =>
-            edit({ ...draft, ignoreRetained: value === true })
-          }
-        />
-        {t("mqttConnection.ignoreRetained")}
-      </label>
-      {field("publishTopic")}
-      <label className="flex items-center gap-2 text-sm">
-        <Checkbox
-          checked={draft.originTag}
-          disabled={opening}
-          aria-describedby={draft.originTag ? id + "-origin" : undefined}
-          onCheckedChange={(value) =>
-            edit({ ...draft, originTag: value === true })
-          }
-        />
-        {t("mqttConnection.originTag")}
-      </label>
-      {draft.originTag && (
-        <p
-          id={id + "-origin"}
-          className="text-sm text-muted-foreground wrap-anywhere"
-        >
-          {t("mqttConnection.originHint")}
-        </p>
-      )}
-      <label className="grid min-w-0 gap-1 text-sm">
-        {t("mqttConnection.qos")}
-        <OptionsSelect
-          label={t("mqttConnection.qos")}
-          value={String(qos)}
-          options={quality}
-          className="w-full min-w-0"
-          disabled={opening}
-          onValueChange={(value) =>
-            edit({ ...draft, qos: value === "2" ? 2 : value === "1" ? 1 : 0 })
-          }
-        />
-      </label>
-      <fieldset className="grid min-w-0 gap-2">
-        <legend className="mb-1 text-sm">{t("mqttConnection.will")}</legend>
-        {field("willTopic")}
-        {field("willMessage")}
-      </fieldset>
-      {submitted && !opening && error && (
-        <p role="alert" className="text-sm text-destructive wrap-anywhere">
-          {error}
-        </p>
-      )}
-      <Button
-        type="submit"
-        aria-disabled={opening}
-        className="justify-self-end"
-      >
-        {t(opening ? "tcpConnection.connecting" : "tcpConnection.connect")}
-      </Button>
+      <div className="workbench-network-fields grid content-start gap-3">
+        <div className="grid min-w-0 gap-1.5">
+          {field("url")}
+          <p
+            id={id + "-broker"}
+            className="text-sm text-muted-foreground wrap-anywhere"
+          >
+            {t("mqttConnection.hint")}
+          </p>
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox
+              checked={draft.hostAuth}
+              disabled={
+                opening || (!draft.hostAuth && !url.startsWith("mqtts://"))
+              }
+              aria-describedby={id + "-auth"}
+              onCheckedChange={(value) =>
+                edit({ ...draft, hostAuth: value === true })
+              }
+            />
+            {t("mqttConnection.hostAuth")}
+          </label>
+          <p
+            id={id + "-auth"}
+            className="text-sm text-muted-foreground wrap-anywhere"
+          >
+            {t("mqttConnection.authHint")}
+          </p>
+        </div>
+        <div className="grid min-w-0 items-start gap-3 @sm/workbench-tool:grid-cols-2">
+          <div className="grid min-w-0 gap-1.5">
+            {field("subscribeTopic")}
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox
+                checked={draft.ignoreRetained}
+                disabled={opening}
+                onCheckedChange={(value) =>
+                  edit({ ...draft, ignoreRetained: value === true })
+                }
+              />
+              {t("mqttConnection.ignoreRetained")}
+            </label>
+          </div>
+          <div className="grid min-w-0 gap-1.5">
+            {field("publishTopic")}
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox
+                checked={draft.originTag}
+                disabled={opening}
+                aria-describedby={draft.originTag ? id + "-origin" : undefined}
+                onCheckedChange={(value) =>
+                  edit({ ...draft, originTag: value === true })
+                }
+              />
+              {t("mqttConnection.originTag")}
+            </label>
+            {draft.originTag && (
+              <p
+                id={id + "-origin"}
+                className="text-sm text-muted-foreground wrap-anywhere"
+              >
+                {t("mqttConnection.originHint")}
+              </p>
+            )}
+          </div>
+        </div>
+        <label className="grid min-w-0 gap-1 text-sm">
+          {t("mqttConnection.qos")}
+          <OptionsSelect
+            label={t("mqttConnection.qos")}
+            value={String(qos)}
+            options={quality}
+            className="w-full min-w-0"
+            disabled={opening}
+            onValueChange={(value) =>
+              edit({ ...draft, qos: value === "2" ? 2 : value === "1" ? 1 : 0 })
+            }
+          />
+        </label>
+        <fieldset className="grid min-w-0 gap-2">
+          <legend className="mb-1 text-sm">{t("mqttConnection.will")}</legend>
+          {field("willTopic")}
+          {field("willMessage")}
+        </fieldset>
+      </div>
+      <ConnectionActions
+        opening={opening}
+        error={submitted ? error : undefined}
+        endpoint={invalid ? undefined : url + " · QoS " + qos}
+        button={t(
+          opening ? "tcpConnection.connecting" : "tcpConnection.connect",
+        )}
+      />
     </ConnectionForm>
   );
 }
