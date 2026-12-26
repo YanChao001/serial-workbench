@@ -5435,6 +5435,9 @@ export const zhCN = {
   "workbench.reconnect.stopping": "正在停止重连",
   "workbench.reconnect.reviewDevice": "查看设备绑定",
   "workbench.reconnect.exportRx": "导出上次接收",
+  "workbench.reconnect.exportEmpty":
+    "会话代次 {epoch}，没有可导出的接收数据或缺口。",
+  "workbench.reconnect.exportBusy": "正在导出…",
   "workbench.reconnect.exportHint":
     "会话代次 {epoch}，仅导出留存的接收数据和缺口。请在下次断线前保存。",
   "workbench.reconnect.exportPart": "导出分卷",
