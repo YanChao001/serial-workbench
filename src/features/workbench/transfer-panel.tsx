@@ -139,20 +139,7 @@ export default function TransferPanel({
     connection && target
       ? readNextEventSeq(connection, target, signal)
       : Promise.reject(new Error("SESSION_NOT_OPEN"));
-  const nativeProtocol: FileProtocolProps | undefined =
-    connection && !host.browserFile
-      ? {
-          t,
-          host,
-          operations: host.state.operations,
-          target,
-          disabled: streamWriteDisabled,
-          revision: session?.revision,
-          operationText: labels.operationText,
-          readCursor,
-          cancel: onCancelOperation,
-        }
-      : undefined;
+  const availableProtocol = connection && !host.browserFile;
   const available = (actions: readonly string[]) =>
     actions.every((id) => catalog.some((entry) => entry.actionId === id));
   const device =
@@ -166,6 +153,28 @@ export default function TransferPanel({
     [host.state.devices],
   );
   const deviceName = device ? names.label(device) : (session?.deviceId ?? "");
+  const destination =
+    target && session
+      ? t("workbench.replayTransmit.destination", {
+          device: deviceName,
+          session: session.sessionId,
+          epoch: session.sessionEpoch,
+        })
+      : undefined;
+  const nativeProtocol: FileProtocolProps | undefined = availableProtocol
+    ? {
+        t,
+        host,
+        operations: host.state.operations,
+        target,
+        destination,
+        disabled: streamWriteDisabled,
+        revision: session?.revision,
+        operationText: labels.operationText,
+        readCursor,
+        cancel: onCancelOperation,
+      }
+    : undefined;
   const revealedDeviceFile =
     context.revealedOperationId &&
     [...host.state.operations, ...host.state.operationSummaries].find(
@@ -289,15 +298,7 @@ export default function TransferPanel({
         watchActions={watchActions}
         target={target}
         contextKey={key}
-        destination={
-          target && session
-            ? t("workbench.replayTransmit.destination", {
-                device: deviceName,
-                session: session.sessionId,
-                epoch: session.sessionEpoch,
-              })
-            : undefined
-        }
+        destination={destination}
         labels={labels}
         writeWaitMs={sendWaitMs(
           session?.configuration ?? defaults.serialConfiguration,

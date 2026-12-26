@@ -32,6 +32,8 @@ Windows 干净候选 `438e5852` 使用 Node 26.13.0 运行 `node scripts/ci-file
 
 ## XMODEM 收发（XFER-01）
 
+**单文件与批量确认。** 在 [XMODEM](../../e2e/browser/xmodem-transfer.spec.ts) 的预计字节数和 [YMODEM](../../e2e/browser/ymodem-transfer.spec.ts) 的对端文件名中按住回车，移焦到接收或批量发送，重复按键不得提交。松开后独立确认，应只提交一次。窄窗核对目标设备、会话、代次与主操作同时可见。用[连续任务用例](../../src/features/workbench/xmodem-transfer.test.tsx)核对同一会话的下一笔接收可以取消，旧代任务与回退版本不得覆盖结果。 YMODEM 批量添加五个文件后，滚到首行仍能看到文件总数与字节总量。从首行、末行和唯一一行分别移除，焦点应落到相邻文件名或「添加文件」，不得提交。
+
 **XFER-01 软件验收通过。** [四目标完整 CI `1c40f5e2`](https://github.com/YanChao001/serial-workbench/actions/runs/49813896004) 在 Windows x64、Linux x64、Apple Silicon 和 Intel Mac 通过。Apple Silicon 容量取消后补跑同一候选。四份 Host 收据与四份原生桌面收据的协议包 SHA-256 均为 `9f91be7f27ebd5df4979910a47f6b9cd81da9123bb69fa422c5e40d3c35e0c47`。实机线路、设备互通与发行另验。
 
 四目标 XMODEM 均发送 2,192 个线上字节，回复为 `43 15 06 06 06 06`。源和目标均为 1,025 字节且摘要相同。Host 确认重传内容一致、重复块只保存一次、最终确认前已发布文件、取消后移除未完成文件。

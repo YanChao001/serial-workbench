@@ -9,6 +9,7 @@ import type { HostContextValue } from "@/providers/host-context";
 import { operationText } from "./operation-text";
 import { operation } from "./test-fixtures";
 import { xmodemReceive, xmodemSend } from "./file-protocol-actions";
+import { allowControlActions } from "./session-controls.test-fixtures";
 import { XmodemTransfer } from "./xmodem-transfer";
 
 const t = createTranslator(en);
@@ -50,25 +51,36 @@ function fixture(actionId: string) {
         ...admitted,
         state: "cancelled",
       }),
-    watchActions: vi.fn<HostContextValue["watchActions"]>(() => () => {}),
+    watchActions: allowControlActions,
   };
   const readCursor = vi
     .fn<(signal: AbortSignal) => Promise<string>>()
     .mockResolvedValue("741");
   const user = userEvent.setup();
-  render(
+  const cancel = vi.fn().mockResolvedValue(undefined);
+  const panel = (operations: Operation[]) => (
     <XmodemTransfer
+      cancel={cancel}
       t={t}
       host={host}
       target={target}
-      operations={[]}
+      operations={operations}
       disabled={false}
       revision="21"
       readCursor={readCursor}
       operationText={operationText(t, (code) => code ?? "Failed")}
-    />,
+    />
   );
-  return { user, file, host, readCursor };
+  const view = render(panel([]));
+  return {
+    user,
+    file,
+    host,
+    readCursor,
+    admitted,
+    cancel,
+    refresh: (operations: Operation[]) => view.rerender(panel(operations)),
+  };
 }
 
 it("only starts a selected source after explicit confirmation and reads a fresh cursor", async () => {
@@ -97,6 +109,37 @@ it("only starts a selected source after explicit confirmation and reads a fresh 
     },
     expect.any(AbortSignal),
   );
+});
+
+it("keeps a new receive task cancellable after an earlier send has stopped", async () => {
+  const { user, host, admitted, cancel, refresh } = fixture(xmodemSend);
+  await user.click(screen.getByRole("button", { name: "Select source file" }));
+  await user.click(screen.getByRole("button", { name: "Send with XMODEM" }));
+  await screen.findByText("Stopped");
+  const previous = { ...admitted, state: "cancelled" as const };
+  const next = {
+    ...admitted,
+    operationId: "next",
+    actionId: xmodemReceive,
+    state: "running" as const,
+  };
+  host.waitForOperation.mockImplementation(
+    () => new Promise<Operation>(() => {}),
+  );
+  refresh([previous, { ...next, target: { ...target, sessionEpoch: "18" } }]);
+  expect(
+    screen.queryByRole("button", { name: "Cancel" }),
+  ).not.toBeInTheDocument();
+  refresh([previous, next]);
+  const stop = screen.getByRole("button", { name: "Cancel" });
+  await user.click(stop);
+  expect(cancel).toHaveBeenCalledExactlyOnceWith(next, expect.any(AbortSignal));
+  refresh([{ ...next, revision: "3", state: "cancelled" }, previous]);
+  expect(
+    screen.queryByRole("button", { name: "Cancel" }),
+  ).not.toBeInTheDocument();
+  refresh([next]);
+  expect(screen.getByText("Stopped")).toBeVisible();
 });
 
 it("chooses a receive destination and sends only a valid explicit length", async () => {

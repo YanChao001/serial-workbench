@@ -63,6 +63,17 @@ test("XMODEM uses explicit start, keyboard tabs and a scoped save location", asy
   ).toBe(true);
   await dialog.screenshot({ path: testInfo.outputPath("xmodem-narrow.png") });
 
+  await length.focus();
+  await page.keyboard.down("Enter");
+  await receive.focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(receive).toBeEnabled();
+  await expect(
+    dialog
+      .getByRole("tabpanel", { name: "XMODEM" })
+      .getByText("Target · Virtual serial · Session session · Epoch 1"),
+  ).toBeInViewport({ ratio: 1 });
   const actions = await page.evaluate(() => ({
     picked: window.workbenchFixture.filePickerCalls.map(({ role }) => role),
     started: window.workbenchFixture.invocations.filter(({ actionId }) =>

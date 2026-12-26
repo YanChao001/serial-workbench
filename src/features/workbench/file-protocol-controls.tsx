@@ -1,8 +1,14 @@
-import { useId } from "react";
+import { guardControlActivation } from "@/commands/guard-action-enter";
+import { Button } from "@/components/ui/button";
+import { useId, type ReactNode } from "react";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { Translate } from "@/i18n/translate";
 import {
   asciiSend,
+  xmodemReceive,
+  xmodemSend,
+  ymodemReceive,
+  ymodemSend,
   type FileProtocolProps,
   type useFileProtocolTask,
 } from "./file-protocol-actions";
@@ -23,13 +29,10 @@ export function FileProtocolDirection({
   value,
   disabled,
   onChange,
-  stacked,
-}: OptionProps<ProtocolDirection> & { stacked?: boolean }) {
+}: OptionProps<ProtocolDirection>) {
   const id = useId();
   return (
-    <div
-      className={stacked ? "grid gap-1" : "flex flex-wrap items-center gap-2"}
-    >
+    <div className="flex flex-wrap items-center gap-2">
       <span id={id}>{t("workbench.xmodem.direction")}</span>
       <ToggleGroup
         type="single"
@@ -56,20 +59,14 @@ export function FileProtocolBlockSize({
   value,
   disabled,
   onChange,
-  formRow,
-}: OptionProps<ProtocolBlockBytes> & { formRow?: boolean }) {
+}: OptionProps<ProtocolBlockBytes>) {
   const id = useId();
   return (
-    <div
-      className={
-        formRow ? "workbench-form-row" : "flex flex-wrap items-center gap-2"
-      }
-    >
+    <div className="flex flex-wrap items-center gap-2">
       <span id={id}>{t("workbench.xmodem.blockBytes")}</span>
       <ToggleGroup
         type="single"
         aria-labelledby={id}
-        className={formRow ? "justify-self-start" : undefined}
         value={value}
         disabled={disabled}
         onValueChange={(next) => {
@@ -88,6 +85,71 @@ export function FileProtocolBlockSize({
 }
 
 type ProtocolTask = ReturnType<typeof useFileProtocolTask>;
+
+const modemActions = new Map<string, Parameters<Translate>[0]>([
+  [xmodemSend, "workbench.xmodem.startSend"],
+  [xmodemReceive, "workbench.xmodem.startReceive"],
+  [ymodemSend, "workbench.ymodem.startSend"],
+  [ymodemReceive, "workbench.ymodem.startReceive"],
+]);
+
+export function ModemTransferForm({
+  props,
+  task,
+  label,
+  onStart,
+  disabled,
+  summary,
+  children,
+}: {
+  props: FileProtocolProps;
+  task: ProtocolTask;
+  label: string;
+  onStart: () => void;
+  disabled: boolean;
+  summary?: ReactNode;
+  children: ReactNode;
+}) {
+  const action = task.operation?.actionId;
+  const key = action ? modemActions.get(action) : undefined;
+  const operationLabel = key ? props.t(key) : label;
+  return (
+    <div
+      className="flex h-full min-h-0 flex-col gap-2"
+      onKeyDownCapture={guardControlActivation}
+    >
+      <div className="grid min-h-0 flex-1 content-start gap-2 overflow-y-auto">
+        {children}
+      </div>
+      {summary}
+      {task.work.error && <p role="alert">{task.work.error}</p>}
+      {task.operation && (
+        <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
+          <span className="font-medium">{operationLabel}</span>
+          <FileProtocolStatus task={task} props={props} />
+        </div>
+      )}
+      <div className="workbench-tool-footer">
+        {props.destination && (
+          <p className="min-w-0 flex-1 text-sm font-medium text-balance break-keep wrap-anywhere">
+            {props.destination}
+          </p>
+        )}
+        {task.active ? (
+          <FileProtocolCancel
+            task={task}
+            props={props}
+            label={operationLabel}
+          />
+        ) : (
+          <Button type="button" onClick={onStart} disabled={disabled}>
+            {label}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export function FileProtocolStatus({
   task,

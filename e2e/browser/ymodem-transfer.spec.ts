@@ -41,6 +41,12 @@ test("YMODEM submits two ordered sources only after a valid explicit start", asy
   await names.nth(1).fill("empty.bin");
   await expect(start).toBeEnabled();
   await expect(start).toBeInViewport({ ratio: 1 });
+  await names.nth(1).focus();
+  await page.keyboard.down("Enter");
+  await start.focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(start).toBeEnabled();
   await dialog.screenshot({
     path: testInfo.outputPath("ymodem-send-wide.png"),
   });
@@ -70,6 +76,52 @@ test("YMODEM submits two ordered sources only after a valid explicit start", asy
         ],
       },
     ]);
+});
+
+test("YMODEM keeps the target and batch action visible and returns focus after removing rows", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 540 });
+  const dialog = await openProtocolTransfer(page, {
+    batchSources: Array.from({ length: 5 }, (_, i) =>
+      transferFile("batch-" + i, "payload-" + i + ".bin", "1024"),
+    ),
+  });
+  await dialog.getByRole("tab", { name: "YMODEM" }).click();
+  const panel = dialog.getByRole("tabpanel", { name: "YMODEM" });
+  const add = panel.getByRole("button", { name: "Add file" });
+  for (let i = 0; i < 5; i++) await add.click();
+  const names = panel.getByRole("textbox", { name: "Name on peer" });
+  await names.first().focus();
+  const count = panel.getByRole("status").filter({ hasText: "5 of 32 files" });
+  await expect(count).toContainText("5,120 B");
+  await expect(count).toBeInViewport({ ratio: 1 });
+  await expect(add).toBeInViewport({ ratio: 1 });
+  await expect(
+    panel.getByText("Target · Virtual serial · Session session · Epoch 1"),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(
+    panel.getByRole("button", { name: "Send batch with YMODEM" }),
+  ).toBeInViewport({ ratio: 1 });
+  await dialog.screenshot({ path: info.outputPath("ymodem-list-narrow.png") });
+  const remove = panel.getByRole("button", { name: /Remove/ });
+  await remove.first().press("Enter");
+  await expect(names.first()).toBeFocused();
+  await expect(names.first()).toHaveValue("payload-1.bin");
+  await remove.last().press("Enter");
+  await expect(names.last()).toBeFocused();
+  for (let i = 0; i < 3; i++) await remove.first().press("Enter");
+  await expect(add).toBeFocused();
+  await expect(
+    panel.getByRole("button", { name: "Send batch with YMODEM" }),
+  ).toBeDisabled();
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.filter(({ actionId }) =>
+        actionId.endsWith(".ymodem-send"),
+      ),
+    ),
+  ).toEqual([]);
 });
 
 test("YMODEM chooses a scoped save folder in the Chinese dark narrow workbench", async ({
@@ -117,6 +169,10 @@ test("YMODEM chooses a scoped save folder in the Chinese dark narrow workbench",
   expect(
     await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth),
   ).toBe(true);
+  await expect(
+    panel.getByText("目标 · Virtual serial · 会话 session · 代次 1"),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(start).toBeInViewport({ ratio: 1 });
   await dialog.screenshot({
     path: testInfo.outputPath("ymodem-receive-zh-dark-narrow.png"),
   });

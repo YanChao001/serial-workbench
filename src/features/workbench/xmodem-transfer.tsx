@@ -1,6 +1,5 @@
 import { useId, useState, type ReactNode } from "react";
 import { XMODEM_FILE_MAX_BYTES } from "@serial-workbench/contracts";
-import { Button } from "@/components/ui/button";
 import { WorkbenchFileField } from "./workbench-file-field";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -15,9 +14,8 @@ import {
 } from "./file-protocol-actions";
 import {
   FileProtocolBlockSize,
-  FileProtocolCancel,
+  ModemTransferForm,
   FileProtocolDirection,
-  FileProtocolStatus,
   type ProtocolDirection,
   type ProtocolBlockBytes,
 } from "./file-protocol-controls";
@@ -102,7 +100,7 @@ export function FileTransferModes({
         <TabsContent
           value="xmodem"
           forceMount
-          className="data-[state=inactive]:hidden"
+          className="min-h-0 data-[state=inactive]:hidden"
         >
           {protocol}
         </TabsContent>
@@ -111,7 +109,7 @@ export function FileTransferModes({
         <TabsContent
           value="ymodem"
           forceMount
-          className="data-[state=inactive]:hidden"
+          className="min-h-0 data-[state=inactive]:hidden"
         >
           {batch}
         </TabsContent>
@@ -174,7 +172,7 @@ export function XmodemTransfer(props: FileProtocolProps) {
   const [expected, setExpected] = useState("");
   const [file, setFile] = useState<SelectedFileResource>();
   const task = useFileProtocolTask(props, "xmodem");
-  const { busy, work } = task;
+  const { busy } = task;
   const sending = direction === "send";
   const maxBytes = BigInt(XMODEM_FILE_MAX_BYTES);
   const length = parseU64(expected);
@@ -201,13 +199,18 @@ export function XmodemTransfer(props: FileProtocolProps) {
   }
 
   return (
-    <div className="grid min-w-0 gap-3">
+    <ModemTransferForm
+      props={props}
+      task={task}
+      label={startLabel}
+      onStart={start}
+      disabled={busy || !file || !!invalidLength || !!tooLarge}
+    >
       {disabled && <p role="status">{t("workbench.xmodem.unavailable")}</p>}
       <FileProtocolDirection
         t={t}
         value={direction}
         disabled={busy}
-        stacked
         onChange={(value) => {
           setDirection(value);
           setFile(undefined);
@@ -239,7 +242,6 @@ export function XmodemTransfer(props: FileProtocolProps) {
           value={blockBytes}
           disabled={busy}
           onChange={setBlockBytes}
-          formRow
         />
       ) : (
         <div className="workbench-form-row">
@@ -267,18 +269,6 @@ export function XmodemTransfer(props: FileProtocolProps) {
           </div>
         </div>
       )}
-      {work.error && <p role="alert">{work.error}</p>}
-      <FileProtocolStatus task={task} props={props} />
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          type="button"
-          onClick={start}
-          disabled={busy || !file || invalidLength || tooLarge}
-        >
-          {startLabel}
-        </Button>
-        <FileProtocolCancel task={task} props={props} label={startLabel} />
-      </div>
-    </div>
+    </ModemTransferForm>
   );
 }
