@@ -3474,8 +3474,10 @@ export const zhCN = {
   "commandSequence.inputsInvalid": "请检查 {path} 的 HEX 字节或序列长度。",
   "commandSequence.chooseInputFileFor": "为 {name} 选择文件",
   "commandSequence.inputFileBound": "已从文件绑定 {bytes} 字节。",
-  "commandSequence.inputFileSize": "请选择 1 至 {max} 字节的文件。",
-  "commandSequence.inputFileRead": "无法读取所选文件，请重新选择。",
+  "commandSequence.inputFileSize":
+    "参数未绑定。请选择 1 至 {max} 字节的文件或修改 HEX 值。",
+  "commandSequence.inputFileRead":
+    "文件读取失败，参数未绑定。请重新选择文件或修改 HEX 值。",
   "commandSequence.previewInput": "发送输入 {name}",
   "commandSequence.previewSend": "发送",
   "commandSequence.sequenceFiles": "文件输入",

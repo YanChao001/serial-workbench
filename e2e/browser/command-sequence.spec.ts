@@ -438,6 +438,88 @@ test("a long file step exports its range and runs only after a file is rebound",
   ]);
 });
 
+test("a failed binary replacement blocks old bytes until that input is repaired", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 412, height: 610 });
+  await seedWorkbenchFixture(page, { automation: { action, state: "ready" } });
+  await selectSerial(page);
+  const dialog = await openSequence(page);
+  const definition = {
+    version: 1,
+    variables: { payload: null, tail: null },
+    steps: [
+      { kind: "send", hex: "$" + "{payload}" },
+      { kind: "send", hex: "$" + "{tail}" },
+    ],
+  };
+  await dialog.locator("input[type=file][accept]").setInputFiles({
+    name: "two-inputs.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(definition)),
+  });
+  const run = dialog.getByRole("button", { name: "Run sequence" });
+  const payload = dialog.getByLabel("payload", { exact: true });
+  const tail = dialog.getByLabel("tail", { exact: true });
+  async function choose(name: string, bytes: number[]) {
+    const picker = page.waitForEvent("filechooser");
+    await dialog
+      .getByRole("button", { name: "Choose file for " + name })
+      .click();
+    await (
+      await picker
+    ).setFiles({
+      name: "bytes.bin",
+      mimeType: "application/octet-stream",
+      buffer: Buffer.from(bytes),
+    });
+  }
+  await tail.fill("BB");
+  await choose("payload", [0xaa]);
+  await expect(run).toBeEnabled();
+  await choose("payload", []);
+  const issue = dialog.getByText(/1 and .* bytes/);
+  await expect(issue).toBeVisible();
+  await issue.scrollIntoViewIfNeeded();
+  await dialog.screenshot({
+    path: info.outputPath("sequence-replacement.png"),
+  });
+  await expect(run).toBeDisabled({ timeout: 1200 });
+  await expect(payload).toHaveValue("AA");
+  await expect(payload).toHaveAccessibleDescription(/1 and .* bytes/);
+  await expect(dialog.getByText(/Bound .* bytes from a file/)).toHaveCount(0);
+  await tail.fill("BC");
+  await expect(run).toBeDisabled();
+  await page.evaluate(() => {
+    const read = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = async function () {
+      File.prototype.arrayBuffer = read;
+      throw new Error("fixture file read failed");
+    };
+  });
+  await choose("tail", [0xcc]);
+  await expect(tail).toHaveAttribute("aria-invalid", "true");
+  await expect(payload).toHaveAttribute("aria-invalid", "true");
+  await choose("payload", [0xdd]);
+  await expect(payload).toHaveValue("DD");
+  await expect(run).toBeDisabled();
+  await expect(tail).toHaveValue("BC");
+  const calls = () =>
+    page.evaluate(
+      (id) =>
+        window.workbenchFixture.invocations.filter((c) => c.actionId === id),
+      builtinCommandSequenceAction,
+    );
+  expect(await calls()).toHaveLength(0);
+  await tail.fill("EF");
+  await expect(run).toBeEnabled();
+  await run.click();
+  await expect.poll(async () => (await calls()).length).toBe(1);
+  expect((await calls())[0]?.params.definition).toBe(
+    JSON.stringify({ ...definition, variables: { payload: "DD", tail: "EF" } }),
+  );
+});
+
 test("closing a sequence drops a late binary input read and leaves its file reference unbound", async ({
   page,
 }) => {
