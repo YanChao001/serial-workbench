@@ -12,8 +12,8 @@
 
 **当前专注界面审查。** 功能补齐队列暂缓。逐项发现、修复、证据和平台待验范围统一维护在[界面审查进度](./ui-layout.md#界面审查进度)。同步核对仅命令可达的入口。
 
-- **最近完成**　[发送队列观察与清理回焦](./acceptance/connections.md#队列观察与清理line-16)、[信号输入与采样快照](./acceptance/connections.md#信号线面板line-07)、[手动输出与流控占用](./acceptance/connections.md#手动输出line-06)、[应用队列等待与驱动排空](./acceptance/connections.md#队列观察与清理line-16)、[会话回执列表](./acceptance/connections.md#会话回执列表)和[任务筛选与详情](./acceptance/transfer.md#文件传输进度xfer-04)。
-- **下一项**　回扫发现[工作台工具](../src/features/workbench/workspace-layout.tsx)仍有入口仅被相邻流程覆盖。接下来核对「工作区菜单 → 任务 → 文件发送回执」的页码、末页、加载失败、重试、请求归属和键盘回焦。继续交叉核对路由、命令与动态入口。实体接线留待专用设备可用后复验。
+- **最近完成**　[信号输入与采样快照](./acceptance/connections.md#信号线面板line-07)、[手动输出与流控占用](./acceptance/connections.md#手动输出line-06)、[应用队列等待与驱动排空](./acceptance/connections.md#队列观察与清理line-16)、[会话回执列表](./acceptance/connections.md#会话回执列表)、[任务筛选与详情](./acceptance/transfer.md#文件传输进度xfer-04)和[分块回执分页](./acceptance/transfer.md#文件传输进度xfer-04)。
+- **下一项**　回扫发现[工作台工具](../src/features/workbench/workspace-layout.tsx)仍有入口仅被相邻流程覆盖。接下来交叉核对「文件传输」和「任务」共用的源文件读取进度，检查筛选隐藏、读取失败、切换版本、终态与晚到结果。继续交叉核对路由、命令与动态入口。实体接线留待专用设备可用后复验。
 
 **下次联验。** [局域网共享](./acceptance/lan.md#配对浏览器与-lan)已通过受控双页和四目标双 Host 回环。获准初始化隔离测试身份后，在 Windows 原生双窗口中确认旧草稿不能恢复已撤权限或解除新配对，原会话仍可收发。[更新流程](./acceptance/release.md#更新与安装确认)已用受控测试核对启动时旧快照失效、窗口恢复与手动刷新共用读取、新操作独立刷新、安装前活动清单，以及处理草稿时会话换代或任务替换后的再次确认。用签名候选在多窗口推迟安装，确认会话不中断，再安装并重启复核状态。按[许可清单](./acceptance/release.md#许可清单sec-06)对照同次构建的 `dist/` 和安装包摘要，在安装版「关于」复核八份随包文件、前端依赖清单及导出原文。
 
