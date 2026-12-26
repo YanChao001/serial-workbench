@@ -58,6 +58,7 @@ export function remapCharacters(
   for (const [row, { source, replacement }] of rules.replacements.entries()) {
     if (
       !source ||
+      source.length > 2 ||
       [...source].length !== 1 ||
       unpairedSurrogate.test(source) ||
       source === "\r" ||

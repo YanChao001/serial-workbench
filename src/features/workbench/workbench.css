@@ -471,12 +471,11 @@
   font-size: var(--text-xs);
 }
 
-.workbench-remap-apply {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.25rem 0.75rem;
+.workbench-dialog-body .workbench-remap {
+  gap: var(--workbench-dialog-spacing);
+}
+.workbench-remap > .workbench-tool-page {
+  padding-block: 0 var(--app-space-1);
 }
 .workbench-remap-result-header {
   margin-block-end: 0.25rem;
@@ -489,9 +488,6 @@
   font: var(--text-xs)/1.4 var(--font-sans);
   font-variant-numeric: tabular-nums;
   color: var(--muted-foreground);
-}
-.workbench-remap-apply > button {
-  margin-inline-start: auto;
 }
 .workbench-remap-status.workbench-gap {
   margin-block: 0.5rem;
@@ -2822,8 +2818,10 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
     gap: 0.5rem;
   }
+}
+@container workbench-tool (min-width: 21rem) {
   .workbench-remap-row {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+    grid-template-columns: minmax(5rem, 1fr) minmax(0, 2fr) auto;
   }
 }
 .workbench-form-grid > *,

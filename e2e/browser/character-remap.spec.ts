@@ -69,8 +69,35 @@ test("receive and send previews use their own rules and leave Raw and the send d
   await expect(after).toHaveValue("ab\\nline");
   await choose(page, "Newlines", "CRLF");
   await choose(page, "Letter case", "Uppercase");
-  await dialog.getByRole("button", { name: "Add replacement" }).click();
-  await dialog.getByRole("textbox", { name: "Source character" }).fill("a");
+  const add = dialog.getByRole("button", { name: "Add replacement" });
+  const source = dialog.getByRole("textbox", { name: "Source character" });
+  const replacement = dialog.getByRole("textbox", { name: "Replacement text" });
+  const apply = dialog.getByRole("button", { name: "Apply to send" });
+  await add.press("Enter");
+  await expect(source).toBeFocused();
+  await source.fill("🚀x");
+  await expect(source).toHaveValue("🚀x");
+  await expect(source).toHaveAttribute("aria-invalid", "true");
+  await expect(apply).toBeDisabled();
+  await source.fill("a");
+  await replacement.focus();
+  const long = "A".repeat(32) + "Z";
+  await page.keyboard.insertText(long);
+  await expect(replacement).toHaveValue(long);
+  await expect(replacement).toHaveAccessibleDescription(/32 UTF-16/);
+  await expect(apply).toBeDisabled();
+  await replacement.fill("A".repeat(32));
+  await expect(apply).toBeEnabled();
+  await dialog.getByRole("button", { name: "Remove", exact: true }).focus();
+  await page.keyboard.down("Enter");
+  await expect(add).toBeFocused();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(source).toHaveCount(0);
+  await expect(add).toBeFocused();
+  await expect(apply).toBeInViewport({ ratio: 1 });
+  await add.click();
+  await source.fill("a");
   await dialog.getByRole("textbox", { name: "Replacement text" }).fill("z");
   await expect(after).toHaveValue("ZB\\r\\nLINE");
   expect((await before.boundingBox())?.y).toBe((await after.boundingBox())?.y);
@@ -81,6 +108,26 @@ test("receive and send previews use their own rules and leave Raw and the send d
     path: info.outputPath("character-remap-wide.png"),
   });
 
+  const revert = dialog.getByRole("button", { name: "Revert edits" });
+  await page.keyboard.down("Enter");
+  await apply.focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(dialog.getByText("Changes not applied")).toBeVisible();
+  await revert.press("Enter");
+  await expect(revert).toBeFocused();
+  await expect(revert).toBeDisabled();
+  await expect(after).toHaveValue("ab\\nline");
+  await expect(source).toHaveCount(0);
+  await dialog.getByRole("radio", { name: "Example", exact: true }).click();
+  for (let n = 0; n < 16; n++) await add.click();
+  await expect(add).toBeDisabled();
+  await expect(source.last()).toBeFocused();
+  await expect(source.last()).toBeInViewport({ ratio: 1 });
+  await expect(revert).toBeInViewport({ ratio: 1 });
+  await revert.click();
+  await expect(source).toHaveCount(0);
+  await expect(before).toHaveValue("status?\\nnext=x\\b3");
   await dialog.getByRole("radio", { name: "Receive preview" }).click();
   await expect(after).toHaveValue("ok\\n");
   await page.keyboard.press("Escape");
@@ -225,6 +272,12 @@ test("the narrow Chinese preview uses the most recent message and reports duplic
     410,
   );
   await after.scrollIntoViewIfNeeded();
+  await expect(
+    dialog.getByRole("button", { name: "应用到接收区" }),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByRole("radio", { name: "接收预览" })).toBeInViewport({
+    ratio: 1,
+  });
   await dialog.screenshot({
     path: info.outputPath("character-remap-narrow.png"),
   });
@@ -519,6 +572,14 @@ test("applied send mapping uses the preview bytes and keeps the original draft",
   await dialog.getByRole("textbox", { name: "Source character" }).fill("a");
   await dialog.getByRole("textbox", { name: "Replacement text" }).fill("z");
   await dialog.getByRole("button", { name: "Apply to send" }).click();
+  await expect(dialog.getByRole("status")).toHaveText("Send mapping active");
+  const replaceText = dialog.getByRole("textbox", { name: "Replacement text" });
+  await replaceText.fill("other");
+  await expect(dialog.getByRole("status")).toHaveText(
+    "Previous rules still active",
+  );
+  await dialog.getByRole("button", { name: "Revert edits" }).click();
+  await expect(replaceText).toHaveValue("z");
   await expect(dialog.getByRole("status")).toHaveText("Send mapping active");
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();

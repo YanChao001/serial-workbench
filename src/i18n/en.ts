@@ -2991,6 +2991,9 @@ export const en = {
   "characterRemap.source": "Source character",
   "characterRemap.replacement": "Replacement text",
   "characterRemap.remove": "Remove",
+  "characterRemap.revert": "Revert edits",
+  "characterRemap.pending": "Changes not applied",
+  "characterRemap.previousActive": "Previous rules still active",
   "characterRemap.preview": "Mapping preview",
   "characterRemap.sample": "Preview input",
   "characterRemap.current": "Current sample",
@@ -3006,7 +3009,7 @@ export const en = {
   "characterRemap.error.duplicate":
     "This source character already has a replacement.",
   "characterRemap.error.replacement":
-    "Enter valid replacement text within the length limit.",
+    "Enter valid text up to {limit} UTF-16 code units.",
   "characterRemap.error.tooMany": "Remove a replacement to continue.",
   "characterRemap.error.output":
     "The mapped sample is too long. Shorten a replacement or try the example.",
