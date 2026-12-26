@@ -11,6 +11,7 @@ import {
   type Operation,
   type Target,
 } from "@serial-workbench/contracts";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { matchesSessionOperation } from "@/lib/host-target";
 import { isOperationActive } from "@/lib/operation-state";
 import { Button } from "@/components/ui/button";
@@ -492,7 +493,10 @@ export default function TrustedScriptTool({
   }
 
   return (
-    <div className="grid min-w-0 gap-4 py-2 @container/script">
+    <div
+      className="grid min-w-0 gap-4 py-2 @container/script"
+      onKeyDownCapture={guardControlActivation}
+    >
       {!historical && (
         <>
           <div className="grid min-w-0 items-start gap-2 @min-[26rem]/script:grid-cols-[minmax(0,1fr)_auto]">

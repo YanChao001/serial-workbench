@@ -236,7 +236,8 @@ test("explicit native intent binds exact source and renders the verified result"
   await expect(
     dialog.getByText(Buffer.byteLength(source) + " B"),
   ).toBeVisible();
-  await review.click();
+  await review.focus();
+  await page.keyboard.down("Enter");
   const confirmation = page.getByRole("dialog", {
     name: "Confirm script execution",
   });
@@ -246,6 +247,10 @@ test("explicit native intent binds exact source and renders the verified result"
   await expect(confirmation.getByText(digest)).toBeVisible();
   const back = confirmation.getByRole("button", { name: "Back to editing" });
   await expect(back).toBeFocused();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(confirmation).toHaveAttribute("data-state", "open");
+  await expect(back).toBeFocused({ timeout: 1500 });
   expect(await submitted(page)).toEqual({ native: [], generic: [] });
   await back.press("Enter");
   await expect(confirmation).toBeHidden();
@@ -517,7 +522,8 @@ test("wide debugger confirms the exact breakpoints, steps, inspects a caller and
     await page.evaluate(() => window.workbenchFixture.debugCommands),
   ).toHaveLength(0);
   const step = dialog.getByRole("button", { name: "Step into", exact: true });
-  await step.click();
+  await step.focus();
+  await page.keyboard.down("Enter");
   await expect(editor.locator(".script-paused-line")).toContainText(
     "function compute",
   );
@@ -525,12 +531,15 @@ test("wide debugger confirms the exact breakpoints, steps, inspects a caller and
   await expect(dialog.getByRole("status")).toHaveText(
     "Waiting for the debugger…",
   );
-  await step.press("Enter");
+  await page.keyboard.down("Enter");
   expect(
     await page.evaluate(() => window.workbenchFixture.debugCommands),
   ).toHaveLength(1);
   await page.evaluate(() => window.workbenchFixture.releaseDebugAck?.());
   await expect(step).toBeEnabled();
+  await expect(step).toBeFocused();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
   await expect(dialog.getByRole("status")).toHaveText("Paused on line 4");
   await expect(
     dialog.getByRole("button", { name: "Remove breakpoint on line 3" }),
@@ -626,17 +635,24 @@ test("wide debugger confirms the exact breakpoints, steps, inspects a caller and
     .toBe(true);
   const resume = dialog.getByRole("button", { name: "Continue", exact: true });
   await resume.focus();
-  await page.keyboard.press("Enter");
+  await page.keyboard.down("Enter");
   await expect(dialog.getByRole("status")).toHaveText(
     "Waiting for the debugger…",
   );
   await expect(resume).toBeFocused();
   await page.evaluate(() => window.workbenchFixture.releaseDebugRead());
   await expect(dialog.getByRole("status")).toHaveText("Running");
-  await expect(
-    dialog.getByRole("button", { name: "Stop", exact: true }),
-  ).toBeFocused();
+  const stop = dialog.getByRole("button", { name: "Stop", exact: true });
+  await expect(stop).toBeFocused();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
   await expect(variables).toBeHidden();
+  await expect(dialog.getByRole("status")).toHaveText("Running", {
+    timeout: 1500,
+  });
+  expect(await scriptCancellations(page)).toEqual([]);
+  await expect(stop).toBeEnabled({ timeout: 1500 });
+  await dialog.screenshot({ path: info.outputPath("debug-resumed.png") });
   expect(
     await page.evaluate(() => window.workbenchFixture.debugCommands),
   ).toEqual([
@@ -645,6 +661,11 @@ test("wide debugger confirms the exact breakpoints, steps, inspects a caller and
     { action: "stepOut", revision: "4" },
     { action: "continue", revision: "5" },
   ]);
+  await stop.press("Enter");
+  await expect
+    .poll(() => scriptCancellations(page))
+    .toEqual(["fixture-script-1"]);
+  await expect(stop).toBeDisabled();
 });
 
 test("narrow debugger reopens the owned pause and drops revoked and post-stop values", async ({
@@ -790,6 +811,14 @@ test("narrow debugger reopens the owned pause and drops revoked and post-stop va
   expect((await submitted(page)).native).toHaveLength(1);
 });
 
+async function scriptCancellations(page: Page) {
+  return page.evaluate(() =>
+    window.workbenchFixture.invocations
+      .filter((call) => call.actionId === "operation.cancel")
+      .map((call) => call.target.id),
+  );
+}
+
 test("a script stop survives closing and reopening during cancellation authorization", async ({
   page,
 }) => {
@@ -804,12 +833,7 @@ test("a script stop survives closing and reopening during cancellation authoriza
     .click();
   const status = dialog.getByRole("status");
   const stop = dialog.getByRole("button", { name: "Stop", exact: true });
-  const cancellations = () =>
-    page.evaluate(() =>
-      window.workbenchFixture.invocations
-        .filter((call) => call.actionId === "operation.cancel")
-        .map((call) => call.target.id),
-    );
+  const cancellations = () => scriptCancellations(page);
   await expect(status).toHaveText("Running");
   await stop.click();
   await expect
