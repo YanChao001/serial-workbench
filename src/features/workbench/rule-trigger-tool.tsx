@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -15,7 +16,8 @@ import {
 } from "@serial-workbench/contracts";
 import { isOperationActive } from "@/lib/operation-state";
 import { NotificationTestButton } from "@/components/notification-test-button";
-import { guardActionEnter } from "@/commands/guard-action-enter";
+import { useDraftInput } from "./use-draft-input";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -154,7 +156,6 @@ export function RuleTriggerTool({
   const { settings } = useSettings();
   const observations = useRuleTaskObservations();
   const id = useId();
-  const editor = useRef<HTMLTextAreaElement>(null);
   const [definition, setDraft] = useState("");
   const [backgroundAlert, setBackgroundAlert] = useState(false);
   const [saved, setSaved] = useState("");
@@ -290,6 +291,18 @@ export function RuleTriggerTool({
     starting !== undefined ||
     refreshing ||
     (shown ? isOperationActive(shown.state) && !finished?.terminal : false);
+  const following = Boolean(watched && busy && !hasDefinition);
+  const editor = useDraftInput(
+    !following &&
+      monitorPosition === undefined &&
+      (!revealedOperationId || !!watched),
+  );
+  function loadExample(value: string) {
+    if (hasDefinition || busy || saving) return;
+    setDefinition(value);
+    setNotice(undefined);
+    editor.current?.focus();
+  }
   const observedId = watched?.operationId;
   const alertStatus =
     access && watched
@@ -363,6 +376,7 @@ export function RuleTriggerTool({
     stopRequest.current?.controller.abort();
     stopRequest.current = null;
     setInterrupted(false);
+    focusStatus.current = true;
     setStarting("preparing");
     setStopQueued(false);
     setNotice(undefined);
@@ -466,6 +480,7 @@ export function RuleTriggerTool({
   }
 
   function stop() {
+    statusRegion.current?.focus();
     const current = request.current;
     if (abortPreparation()) {
       setNotice(t("ruleTrigger.preflightStopped"));
@@ -483,6 +498,7 @@ export function RuleTriggerTool({
 
   async function save() {
     if (!validated || saving || busy) return;
+    setNotice(undefined);
     setSaving(true);
     try {
       if (await saveTextExport("serial-rule.json", definition))
@@ -496,10 +512,12 @@ export function RuleTriggerTool({
 
   const destination = access ?? (monitor?.actionId ? monitor : undefined);
   const statusRegion = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (starting === "preparing" || starting === "submitting")
-      statusRegion.current?.scrollIntoView({ block: "nearest" });
-  }, [starting]);
+  const focusStatus = useRef(false);
+  useLayoutEffect(() => {
+    if (!focusStatus.current) return;
+    focusStatus.current = false;
+    statusRegion.current?.focus();
+  }, [starting, watched, notice]);
 
   if (monitorPosition !== undefined) {
     const task = monitor && observations?.monitors.get(monitor.scope);
@@ -527,7 +545,10 @@ export function RuleTriggerTool({
     return <p role="status">{t("ruleTrigger.returnExpired")}</p>;
 
   return (
-    <section className="grid min-w-0 gap-3">
+    <section
+      className="grid min-w-0 gap-3"
+      onKeyDownCapture={guardControlActivation}
+    >
       <ScheduleDestination
         access={destination}
         restriction={restriction}
@@ -546,47 +567,56 @@ export function RuleTriggerTool({
       {!actionId ? (
         <p className="text-sm">{t("ruleTrigger.unavailable")}</p>
       ) : null}
-      {chart && !hasDefinition && actionId && (
+      {!following && chart && !hasDefinition && actionId && (
         <ChartFieldRule
           key={JSON.stringify([chart.format, chart.definition, chart.fields])}
           chart={chart}
           disabled={busy || saving}
-          onCreate={(draft) => {
-            setDefinition(draft);
-            setNotice(undefined);
-            editor.current?.focus();
-          }}
+          onCreate={loadExample}
         />
       )}
-      <div className="workbench-form-grid workbench-sequence-form">
-        <div className="grid min-w-0 content-start gap-1">
-          <label className="grid gap-2 text-sm">
-            {t("ruleTrigger.definition")}
-            <Textarea
-              ref={editor}
-              className="workbench-sequence-source min-w-0 font-mono text-xs"
-              spellCheck={false}
-              value={definition}
-              disabled={busy || saving}
-              aria-invalid={Boolean(definitionError) || undefined}
-              aria-describedby={definitionError ? id + "-invalid" : undefined}
-              onChange={(event) => {
-                setDefinition(event.currentTarget.value);
-                setNotice(undefined);
-              }}
-            />
-          </label>
-          {definitionError && (
-            <p
-              id={id + "-invalid"}
-              className="text-sm text-destructive wrap-anywhere"
-            >
-              {definitionError}
-            </p>
-          )}
+      {watched && !following && (
+        <p id={id + "-draft"} className="text-sm text-muted-foreground">
+          {t("ruleTrigger.localDraft")}
+        </p>
+      )}
+      {!following && (
+        <div className="workbench-form-grid workbench-sequence-form">
+          <div className="grid min-w-0 content-start gap-1">
+            <label className="grid gap-2 text-sm">
+              {t("ruleTrigger.definition")}
+              <Textarea
+                ref={editor}
+                className="workbench-sequence-source min-w-0 font-mono text-xs"
+                spellCheck={false}
+                value={definition}
+                readOnly={busy || saving}
+                aria-invalid={Boolean(definitionError) || undefined}
+                aria-describedby={
+                  definitionError
+                    ? id + "-invalid"
+                    : watched
+                      ? id + "-draft"
+                      : undefined
+                }
+                onChange={(event) => {
+                  setDefinition(event.currentTarget.value);
+                  setNotice(undefined);
+                }}
+              />
+            </label>
+            {definitionError && (
+              <p
+                id={id + "-invalid"}
+                className="text-sm text-destructive wrap-anywhere"
+              >
+                {definitionError}
+              </p>
+            )}
+          </div>
+          <RulePreview rule={validated} invalid={!!definitionError} />
         </div>
-        <RulePreview rule={validated} invalid={!!definitionError} />
-      </div>
+      )}
       {offerBackgroundAlert && (
         <div className="grid gap-1 text-sm">
           <div className="flex flex-wrap items-center gap-2">
@@ -658,65 +688,73 @@ export function RuleTriggerTool({
           </SelectContent>
         </Select>
       ) : null}
-      <div
-        onKeyDown={guardActionEnter}
-        className="flex flex-wrap items-start gap-2 [&>button]:h-auto [&>button]:min-h-(--control-height) [&>button]:max-w-full [&>button]:py-1 [&>button]:whitespace-normal"
-      >
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={() => setDefinition(example)}
-          disabled={busy || saving || hasDefinition}
-        >
-          {t("commandSequence.example")}
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={() => setDefinition(responseExample)}
-          disabled={busy || saving || hasDefinition}
-        >
-          {t("ruleTrigger.responseExample")}
-        </Button>
-        {registered(sqliteRuleAction) && registered(sqliteAppendAction) && (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => setDefinition(sqliteExample)}
-            disabled={busy || saving || hasDefinition}
-          >
-            {t("ruleTrigger.sqliteExample")}
-          </Button>
+      <div className="flex flex-wrap items-start gap-2 [&>button]:h-auto [&>button]:min-h-(--control-height) [&>button]:max-w-full [&>button]:py-1 [&>button]:whitespace-normal">
+        {!following && !hasDefinition && (
+          <>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => loadExample(example)}
+              disabled={busy || saving}
+            >
+              {t("commandSequence.example")}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => loadExample(responseExample)}
+              disabled={busy || saving}
+            >
+              {t("ruleTrigger.responseExample")}
+            </Button>
+            {registered(sqliteRuleAction) && registered(sqliteAppendAction) && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => loadExample(sqliteExample)}
+                disabled={busy || saving}
+              >
+                {t("ruleTrigger.sqliteExample")}
+              </Button>
+            )}
+          </>
         )}
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={() => void save()}
-          disabled={!validated || busy || saving}
-        >
-          {t(isTauri() ? "commandSequence.save" : "commandSequence.download")}
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          onClick={() => void arm()}
-          disabled={
-            !access ||
-            !!restriction ||
-            !actionId ||
-            !observations ||
-            !validated ||
-            Boolean(definitionError) ||
-            busy ||
-            saving
-          }
-        >
-          {t("ruleTrigger.arm")}
-        </Button>
+        {!following && (
+          <>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => void save()}
+              disabled={!validated || busy}
+              aria-disabled={saving || undefined}
+            >
+              {t(
+                isTauri() ? "commandSequence.save" : "commandSequence.download",
+              )}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => void arm()}
+              disabled={
+                !access ||
+                !!restriction ||
+                !actionId ||
+                !observations ||
+                !validated ||
+                Boolean(definitionError) ||
+                busy ||
+                saving
+              }
+            >
+              {t("ruleTrigger.arm")}
+            </Button>
+          </>
+        )}
         {starting === "preparing" ||
         (access?.cancel &&
           (starting === "submitting" ||
@@ -728,6 +766,7 @@ export function RuleTriggerTool({
             size="sm"
             variant="outline"
             onClick={stop}
+            aria-describedby={watched && !starting ? id + "-task" : undefined}
             disabled={
               stopQueued ||
               (!starting &&
@@ -757,6 +796,7 @@ export function RuleTriggerTool({
             size="sm"
             variant="outline"
             onClick={() => {
+              statusRegion.current?.focus();
               setResult(undefined);
               setRetry((value) => value + 1);
             }}
@@ -812,7 +852,9 @@ export function RuleTriggerTool({
           </p>
         ) : null}
         {watched ? (
-          <p>{t("repeatSend.task", { id: watched.operationId })}</p>
+          <p id={id + "-task"}>
+            {t("repeatSend.task", { id: watched.operationId })}
+          </p>
         ) : null}
         {finished && "stopped" in finished ? (
           <p>{t("repeatSend.cancelled")}</p>

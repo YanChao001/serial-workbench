@@ -479,6 +479,12 @@ test("switching active rules persists across panel closes and stops only the sel
   await expect(status.getByText(original, { exact: true })).toBeVisible();
   await selectTask(peer);
   await expect(task).toHaveText(peer);
+  await expect(
+    dialog.getByRole("textbox", { name: en["ruleTrigger.definition"] }),
+  ).toHaveCount(0);
+  await expect(
+    dialog.getByRole("button", { name: "Stop rule", exact: true }),
+  ).toHaveAccessibleDescription(peer);
   expect(
     await dialog.evaluate((node) => node.scrollWidth - node.clientWidth),
   ).toBeLessThanOrEqual(1);
@@ -518,6 +524,9 @@ test("a background match stays readable while another rule is selected", async (
   const task = dialog.getByRole("combobox", { name: "Rule task", exact: true });
   const peer = "Task fixture-rule-peer";
   const match = "Matched · fixture-rule";
+  const originalDefinition = await dialog
+    .getByRole("textbox", { name: en["ruleTrigger.definition"] })
+    .inputValue();
   await dialog
     .getByRole("switch", { name: en["ruleTrigger.backgroundAlert"] })
     .click();
@@ -535,6 +544,12 @@ test("a background match stays readable while another rule is selected", async (
   await task.click();
   await page.getByRole("option", { name: peer, exact: true }).click();
   await expect(status.getByText(peer, { exact: true })).toBeVisible();
+  const local = dialog.getByRole("textbox", {
+    name: en["ruleTrigger.definition"],
+  });
+  await expect(local).toHaveAccessibleDescription(en["ruleTrigger.localDraft"]);
+  await expect(local).toHaveJSProperty("readOnly", true);
+  await expect(local).toHaveValue(originalDefinition);
   await emitRuleSource(page, "44");
   await page.evaluate(() => {
     window.workbenchFixture.backgroundRuleAlertResult = "submitted";
@@ -1949,10 +1964,11 @@ test("auto-reply preview exposes the exact request, response, and delay before a
     name: en["ruleTrigger.responseExample"],
     exact: true,
   });
-  await example.click();
+  await example.press("Enter");
   const editor = dialog.getByRole("textbox", {
     name: en["ruleTrigger.definition"],
   });
+  await expect(editor).toBeFocused();
   const original = await editor.inputValue();
   const arm = dialog.getByRole("button", { name: "Arm rule", exact: true });
   const preview = dialog
@@ -1964,7 +1980,11 @@ test("auto-reply preview exposes the exact request, response, and delay before a
   await expect(
     dialog.getByText(en["ruleTrigger.hexBoundary"], { exact: true }),
   ).toBeVisible();
-  await expect(example).toBeDisabled();
+  await expect(example).toHaveCount(0);
+  await editor.fill("");
+  await expect(example).toBeEnabled();
+  await example.press("Enter");
+  await expect(editor).toHaveValue(original);
   expect(await invocations(page)).toHaveLength(0);
 
   await page.setViewportSize({ width: 1240, height: 760 });
@@ -2012,7 +2032,7 @@ test("auto-reply preview exposes the exact request, response, and delay before a
       )
       .toBe(1);
     await expect(save).toBeEnabled();
-    await save.focus();
+    await expect(save).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(arm).toBeFocused();
     await page.keyboard.down("Enter");
@@ -2022,6 +2042,7 @@ test("auto-reply preview exposes the exact request, response, and delay before a
   await expect(arm).toBeEnabled();
   expect(await invocations(page)).toHaveLength(0);
   await arm.press("Enter");
+  await expect(dialog.getByRole("status")).toBeFocused();
   await expect.poll(async () => (await invocations(page)).length).toBe(1);
   const [call] = await invocations(page);
   expect(call?.executionMode).toBe("independent");
