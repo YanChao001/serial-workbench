@@ -2706,6 +2706,8 @@ export const en = {
   "workbench.zmodem.startSend": "Send with ZMODEM",
   "workbench.zmodem.startReceive": "Receive with ZMODEM",
   "workbench.zmodem.waitForPeer": "Wait for peer",
+  "workbench.zmodem.waitHint":
+    "Wait up to 60 seconds for one incoming transfer. You can still send while waiting.",
   "workbench.zmodem.waiting":
     "Waiting for the peer to start · up to 60 seconds",
   "workbench.zmodem.armExpired": "The peer did not start within 60 seconds.",
@@ -2716,7 +2718,7 @@ export const en = {
   "workbench.zmodem.pickPrefix": "Choose partial file",
   "workbench.zmodem.removePrefix": "Remove partial file",
   "workbench.zmodem.prefixHint":
-    "The peer verifies the selected prefix before resuming. The completed file is saved separately.",
+    "A matching partial file resumes the transfer. Otherwise it starts at byte 0. The result is saved separately.",
   "workbench.zmodem.resumed": "Resumed at byte {offset} · Completed {bytes}",
   "workbench.zmodem.tooLarge": "ZMODEM supports files up to 64 MiB.",
   "workbench.zmodem.retryLimit":
@@ -2771,6 +2773,7 @@ export const en = {
   "workbench.xmodem.unavailable":
     "Open a writable stream session to transfer with XMODEM.",
   "workbench.xmodem.completed": "Completed · {bytes}",
+  "workbench.xmodem.readingReceipt": "Reading transfer receipt…",
   "workbench.xmodem.receiptUnavailable":
     "The transfer result could not be read. Check the task details.",
   "workbench.xmodem.retryLimit":

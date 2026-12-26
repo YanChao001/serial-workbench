@@ -79,6 +79,7 @@ export function useFileProtocolTask(
   }: FileProtocolProps,
   kind: keyof typeof actions,
 ) {
+  const [startedId, setStartedId] = useState<string>();
   const [submitted, setSubmitted] = useState<Operation>();
   const [outcome, setOutcome] = useState<{
     id: string;
@@ -126,10 +127,10 @@ export function useFileProtocolTask(
       if (
         !matchesSessionOperation(settled, target) ||
         !matchesOperationUpdate(settled, current) ||
-        isOperationActive(settled.state) ||
-        signal.aborted
+        isOperationActive(settled.state)
       )
-        return;
+        throw new Error("Invalid file protocol operation");
+      if (signal.aborted) return;
       setSubmitted((previous) =>
         previous && !matchesOperationUpdate(settled, previous)
           ? previous
@@ -299,24 +300,29 @@ export function useFileProtocolTask(
       if (
         matchesSessionOperation(accepted, target) &&
         accepted.actionId === actionId
-      )
+      ) {
+        setStartedId(accepted.operationId);
         setSubmitted(accepted);
+      }
     });
   }
 
+  // 插件执行成功仍可能返回超时或校验失败，等读完文件再展示协议结果。
+  const pendingText =
+    operation?.state === "succeeded"
+      ? t("workbench.xmodem.readingReceipt")
+      : waitingForPeer
+        ? t("workbench.zmodem.waiting")
+        : undefined;
   return {
     work,
     operation,
     active,
+    fromForm: !!operationId && operationId === startedId,
     busy,
     readback: outcome?.id === operationId ? outcome?.readback : undefined,
     retry: outcome?.id === operationId ? outcome?.retry : undefined,
-    text:
-      outcome?.id === operationId && outcome
-        ? outcome.text
-        : waitingForPeer
-          ? t("workbench.zmodem.waiting")
-          : undefined,
+    text: outcome?.id === operationId && outcome ? outcome.text : pendingText,
     start,
     chooseFile,
   };

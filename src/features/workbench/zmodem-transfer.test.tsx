@@ -1,4 +1,6 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { createHash, webcrypto } from "node:crypto";
+import { nativeErrorText } from "@/lib/native-error";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Operation, Target } from "@serial-workbench/contracts";
@@ -20,7 +22,10 @@ const target: Target = {
   sessionId: "session-4",
   sessionEpoch: "19",
 };
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 function selected(
   id: string,
@@ -174,12 +179,132 @@ it("arms the selected destination and reports cancellation only after the same o
   );
   await user.click(screen.getByRole("button", { name: "Cancel" }));
   expect(cancel).toHaveBeenCalledWith(armed, expect.any(AbortSignal));
-  expect(wait).toBeDisabled();
+  expect(
+    screen.queryByRole("button", { name: "Wait for peer" }),
+  ).not.toBeInTheDocument();
   expect(screen.queryByText("Stopped")).toBeNull();
   expect(settle).toBeDefined();
   await act(async () =>
     settle?.({ ...armed, state: "cancelled", revision: "10" }),
   );
   expect(screen.getByRole("status")).toHaveTextContent("Stopped");
-  expect(wait).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Wait for peer" })).toBeEnabled();
+});
+
+it("follows an existing automatic receive without attaching a new draft and changes direction on the first progress report", async () => {
+  const armed: Operation = {
+    ...operation("armed", target.id),
+    executionHostId: target.hostId,
+    target,
+    actionId: zmodemArmReceive,
+    revision: "1",
+    state: "running",
+  };
+  const host = {
+    pickFile: vi.fn(),
+    invoke: vi.fn(),
+    readFile: vi.fn(),
+    waitForOperation: vi.fn(() => new Promise<Operation>(() => {})),
+    watchActions: allowControlActions,
+  };
+  const cancel = vi.fn().mockResolvedValue(undefined);
+  const panel = (entry: Operation) => (
+    <ZmodemTransfer
+      t={t}
+      host={host}
+      target={target}
+      operations={[entry]}
+      disabled={false}
+      canArmReceive
+      readCursor={async () => "0"}
+      operationText={operationText(t, () => "Failed")}
+      cancel={cancel}
+    />
+  );
+  const view = render(panel(armed));
+  expect(screen.getByText("armed")).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: "Select source file" }),
+  ).not.toBeInTheDocument();
+  expect(screen.getByRole("status")).toHaveTextContent("Waiting for the peer");
+  const receiving: Operation = {
+    ...armed,
+    revision: "2",
+    progress: { completed: "0", unit: "bytes" },
+  };
+  view.rerender(panel(receiving));
+  expect(screen.getByText("Receive with ZMODEM")).toBeVisible();
+  expect(screen.getByRole("status")).toHaveTextContent("0 B");
+  expect(screen.queryByText(/Waiting for the peer/)).not.toBeInTheDocument();
+  await userEvent.setup().click(screen.getByRole("button", { name: "Cancel" }));
+  expect(cancel).toHaveBeenCalledExactlyOnceWith(
+    receiving,
+    expect.any(AbortSignal),
+  );
+  expect(host.invoke).not.toHaveBeenCalled();
+});
+
+it("does not report success while reading a timed-out automatic receive receipt", async () => {
+  vi.stubGlobal("crypto", webcrypto);
+  const ref = {
+    hostId: target.hostId,
+    kind: "plugin_result" as const,
+    id: "deadline",
+    revision: "1",
+  };
+  const done: Operation = {
+    ...operation(ref.id, target.id),
+    executionHostId: target.hostId,
+    target,
+    actionId: zmodemArmReceive,
+    state: "succeeded",
+    result: { kind: "reference", value: { resultRef: ref } },
+  };
+  const bytes = Buffer.from(
+    JSON.stringify({ outcome: "failed", errorCode: "ZMODEM_ARM_EXPIRED" }),
+  );
+  let finish!: () => void;
+  const readFile = vi.fn<HostContextValue["readFile"]>(
+    () =>
+      new Promise((resolve) => {
+        finish = () =>
+          resolve({
+            fileRef: ref,
+            offset: "0",
+            nextOffset: String(bytes.length),
+            totalBytes: String(bytes.length),
+            bytesBase64: bytes.toString("base64"),
+            fingerprint: createHash("sha256").update(bytes).digest("hex"),
+            atEnd: true,
+          });
+      }),
+  );
+  const host = {
+    pickFile: vi.fn(),
+    invoke: vi.fn(),
+    readFile,
+    waitForOperation: vi.fn().mockResolvedValue(done),
+    watchActions: allowControlActions,
+  };
+  render(
+    <ZmodemTransfer
+      t={t}
+      host={host}
+      target={target}
+      operations={[done]}
+      disabled={false}
+      canArmReceive
+      readCursor={async () => "0"}
+      operationText={operationText(t, (code) => nativeErrorText({ code }, t))}
+    />,
+  );
+  await waitFor(() => expect(readFile).toHaveBeenCalledOnce());
+  expect(screen.getByRole("status")).toHaveTextContent(
+    "Reading transfer receipt",
+  );
+  await act(async () => finish());
+  expect(
+    await screen.findByText("The peer did not start within 60 seconds."),
+  ).toBeVisible();
+  expect(host.invoke).not.toHaveBeenCalled();
 });

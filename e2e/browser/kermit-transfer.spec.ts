@@ -35,6 +35,11 @@ test("Kermit starts with a selected file and a checked single peer name", async 
   await expect(start).toBeDisabled();
   await peerName.fill("PORT.BIN");
   await expect(start).toBeEnabled();
+  await peerName.focus();
+  await page.keyboard.down("Enter");
+  await start.focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
   const sends = () =>
     page.evaluate(() =>
       window.workbenchFixture.invocations
@@ -42,6 +47,9 @@ test("Kermit starts with a selected file and a checked single peer name", async 
         .map(({ params }) => params),
     );
   expect(await sends()).toEqual([]);
+  await expect(
+    panel.getByText("Target · Virtual serial · Session session · Epoch 1"),
+  ).toBeInViewport({ ratio: 1 });
   await dialog.screenshot({ path: testInfo.outputPath("kermit-wide.png") });
   await start.click();
   await expect
@@ -89,6 +97,9 @@ test("Kermit receives into the explicitly chosen target in a narrow window", asy
       () => window.workbenchFixture.filePickerCalls.at(-1)?.role,
     ),
   ).toBe("protocolReadbackTarget");
+  await expect(
+    panel.getByText("目标 · Virtual serial · 会话 session · 代次 1"),
+  ).toBeInViewport({ ratio: 1 });
   await expect(start).toBeInViewport({ ratio: 1 });
   expect(
     await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth),
