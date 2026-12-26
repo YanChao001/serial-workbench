@@ -3540,6 +3540,8 @@ export const en = {
   "ruleTrigger.task": "Rule task",
   "ruleTrigger.arm": "Arm rule",
   "ruleTrigger.stop": "Stop rule",
+  "ruleTrigger.localDraft":
+    "Local draft and preview. Switching tasks does not load their definitions.",
   "ruleTrigger.preview": "Rule preview",
   "ruleTrigger.empty": "Enter a rule or load an example to preview it.",
   "ruleTrigger.invalidPreview": "Fix the rule definition to see its preview.",

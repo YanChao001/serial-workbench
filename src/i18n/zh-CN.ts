@@ -3237,6 +3237,8 @@ export const zhCN = {
   "ruleTrigger.task": "规则任务",
   "ruleTrigger.arm": "武装规则",
   "ruleTrigger.stop": "停止规则",
+  "ruleTrigger.localDraft":
+    "下方是本地草稿和预览。切换任务不会载入该任务的规则定义。",
   "ruleTrigger.preview": "规则预览",
   "ruleTrigger.empty": "输入规则定义或载入示例后可预览。",
   "ruleTrigger.invalidPreview": "修正规则定义后即可预览。",
