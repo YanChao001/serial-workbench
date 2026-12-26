@@ -467,7 +467,12 @@ it("reads only on request, renders checked referenced records, and seeks with th
     expect.any(AbortSignal),
   );
   const seek = screen.getByRole("textbox", { name: "Seek to record" });
+  const jump = screen.getByRole("button", { name: "Seek to record" });
+  fireEvent.change(seek, { target: { value: "18446744073709551616" } });
+  expect(seek).toHaveAttribute("aria-invalid", "true");
+  expect(jump).toBeDisabled();
   fireEvent.change(seek, { target: { value: "9007199254740999" } });
+  expect(seek).not.toHaveAttribute("aria-invalid", "true");
   for (const state of [
     { repeat: true },
     { keyCode: 229 },
@@ -955,6 +960,7 @@ it("sets and clears an exact breakpoint using snapshots requested after the cont
   expect(clear).toBeDisabled();
   fireEvent.change(input, { target: { value: "0" } });
   expect(set).toBeDisabled();
+  expect(input).toHaveAccessibleDescription(/positive/);
   fireEvent.change(input, { target: { value: record } });
   fireEvent.click(set);
   const base = {

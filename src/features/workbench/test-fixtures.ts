@@ -112,6 +112,8 @@ export const labels: WorkbenchLabels = {
   resumeReplay: "Resume replay",
   readReplay: "Read replay",
   seekRecord: "Seek to record",
+  replayRecordInvalid: en["workbench.replayRecordInvalid"],
+  replayRecordRange: (total) => `Record 1–${total}`,
   browseReplay: "Browse archive",
   previousReplayPage: "Previous archive page",
   nextReplayPage: "Next archive page",

@@ -8,6 +8,8 @@
 
 ## 只读回放控制
 
+**记录号与断点。** [#1537](https://github.com/YanChao001/serial-workbench/pull/1537) 用[面板单测](../../src/features/workbench/replay-panel.test.tsx)和[只读回放场景](../../e2e/browser/replay-layout.spec.ts)核对 64 位记录号、换行粘贴和百万条索引越界。错误关联输入框，归档定位显示有效范围，保留当前页。定位回车后按住并移焦到跳转按钮不再重复提交。设置或清除断点后焦点回到记录号，单步、变速和断点停靠按实际控制回执及快照验证。
+
 **历史缺口（LOG-01、LOG-08、LOG-13）。** [回放学习](../../e2e/browser/protocol-learning.spec.ts)在 420 × 610 下显示事件缺口 `[5, 6)` 和高位 RX 字节范围。打开字段图后，不隐藏通知、不等待告警过期，检查第二行可操作、第一行可定位。换页后旧缺口退出。[回放图表](../../e2e/browser/replay-layout.spec.ts)保留来源与读者缺口，未知范围不计作零字节。[断线前历史](../../e2e/browser/session-reconnect.spec.ts)检查零字节缺口和导出原文。[通知回归](../../src/features/workbench/stream-gap-notices.test.tsx)检查历史页不记实时日志，不推进同源告警去重位置，实时新缺口仍能提示。
 
 **键盘单步与跳转（LOG-08、UX-02）。** [按住 Enter 单步](https://github.com/YanChao001/serial-workbench/pull/1221)，等待读取时焦点留在按钮，按空格不能重复提交。回执到达后长按不继续读取，松开再按才前进一条。等待期间按 Tab 可移到跳转输入框，读取完成后焦点不跳回。到达末尾时禁用单步，全程不发送串口数据。 在跳转框输入有效记录号。组字期间按回车、键码 229、长按重复和带修饰键的回车都应保留当前位置，不暂停回放。结束组字后单独按一次回车，只提交一次定位。

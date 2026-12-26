@@ -6,6 +6,7 @@ import {
 } from "./terminal-effects";
 import { auditAccessibility } from "./accessibility";
 import { pasteLines } from "./automation-hex";
+import { repeatEnterAfterTab } from "./keyboard";
 import { fieldDraftPrompt } from "../chart-draft-locators";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -1177,6 +1178,16 @@ for (const {
     await page.keyboard.press("Escape");
     await expect(detailsButton).toBeFocused();
     const ordinal = panel.getByRole("textbox", { name: seek });
+    await ordinal.fill("1000001");
+    await expect(ordinal).toHaveAccessibleDescription(/1000000/);
+    await expect(ordinal).toHaveAttribute("aria-invalid", "true");
+    await ordinal.press("Enter");
+    await expect(
+      receive.getByText("ARCHIVE-0000001", { exact: true }),
+    ).toHaveCount(1);
+    await page.screenshot({
+      path: info.outputPath("replay-archive-ordinal.png"),
+    });
     await ordinal.fill("999901");
     await ordinal.press("Enter");
     await expect(status).toHaveText(lastRange);
@@ -1787,6 +1798,12 @@ test("replay decodes split UTF-8 within a page and clears pending bytes on seek"
             op.params.seekRecord !== undefined,
         ).length,
     );
+  await pasteLines(ordinal, "1\n2");
+  await expect(ordinal).toHaveValue("1 2");
+  await expect(ordinal).toHaveAccessibleDescription(/positive/);
+  await ordinal.press("Enter");
+  expect(await seeks()).toBe(0);
+  await ordinal.clear();
   const seekAndStep = async (record: string) => {
     const before = await seeks();
     await ordinal.fill(record);
@@ -1797,7 +1814,17 @@ test("replay decodes split UTF-8 within a page and clears pending bytes on seek"
     await ordinal.dispatchEvent("keydown", { key: "Enter", repeat: true });
     await ordinal.press("Meta+Enter");
     expect(await seeks()).toBe(before);
-    await ordinal.press("Enter");
+    await page.keyboard.down("Enter");
+    try {
+      await expect(payload).toHaveCount(0);
+      await page.keyboard.press("Tab");
+      await expect(
+        panel.getByRole("button", { name: "Seek to record" }),
+      ).toBeFocused();
+      await page.keyboard.down("Enter");
+    } finally {
+      await page.keyboard.up("Enter");
+    }
     await expect(payload).toHaveCount(0);
     expect(await seeks()).toBe(before + 1);
     await panel.getByRole("button", { name: "Step one record" }).click();
@@ -1890,7 +1917,7 @@ test("consecutive replay steps complete a split UTF-8 character", async ({
 
 test("attached read-only replay steps, changes speed and stops before its breakpoint", async ({
   page,
-}) => {
+}, info) => {
   const { panel, scope, target } = await openSteppedReplay(
     page,
     ["FIRST-STEP", "BEFORE-BREAK", "AT-BREAK", "AFTER-BREAK"].map((text) =>
@@ -1915,9 +1942,22 @@ test("attached read-only replay steps, changes speed and stops before its breakp
   await expect(speed).toHaveText("200%");
   const breakpoint = page.getByRole("textbox", { name: "Breakpoint record" });
   const clear = page.getByRole("button", { name: "Clear breakpoint" });
+  const set = page.getByRole("button", { name: "Set breakpoint" });
   await breakpoint.fill("3");
-  await page.getByRole("button", { name: "Set breakpoint" }).click();
+  await repeatEnterAfterTab(page, breakpoint, set);
+  await expect(set).toBeFocused();
+  await expect(clear).toBeDisabled();
+  await pasteLines(breakpoint, "3\r\n4");
+  await expect(breakpoint).toHaveValue("3 4");
+  await expect(breakpoint).toHaveAccessibleDescription(/positive/);
+  await expect(set).toBeDisabled();
+  await page.screenshot({
+    path: info.outputPath("replay-invalid-breakpoint.png"),
+  });
+  await breakpoint.fill("3");
+  await set.press("Enter");
   await expect(clear).toBeEnabled();
+  await expect(breakpoint).toBeFocused();
   await page.keyboard.press("Escape");
 
   await resume.click();
@@ -1929,8 +1969,9 @@ test("attached read-only replay steps, changes speed and stops before its breakp
 
   await options.click();
   await expect(breakpoint).toHaveValue("3");
-  await clear.click();
+  await clear.press("Enter");
   await expect(breakpoint).toHaveValue("");
+  await expect(breakpoint).toBeFocused();
   await expect(clear).toBeDisabled();
   await expect(status).toHaveText("Paused");
   await page.keyboard.press("Escape");

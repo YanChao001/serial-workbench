@@ -1794,6 +1794,8 @@ export const en = {
   "workbench.pauseReplay": "Pause replay",
   "workbench.resumeReplay": "Resume replay",
   "workbench.readReplay": "Read replay",
+  "workbench.replayRecordInvalid": "Enter a positive record number.",
+  "workbench.replayRecordRange": "Record range 1–{total}",
   "workbench.seekRecord": "Seek to record",
   "workbench.browseReplay": "Browse archive",
   "workbench.previousReplayPage": "Previous archive page",

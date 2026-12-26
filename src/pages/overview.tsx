@@ -474,6 +474,8 @@ export default function Overview({
       resumeReplay: t("workbench.resumeReplay"),
       readReplay: t("workbench.readReplay"),
       seekRecord: t("workbench.seekRecord"),
+      replayRecordInvalid: t("workbench.replayRecordInvalid"),
+      replayRecordRange: (total) => t("workbench.replayRecordRange", { total }),
       browseReplay: t("workbench.browseReplay"),
       previousReplayPage: t("workbench.previousReplayPage"),
       nextReplayPage: t("workbench.nextReplayPage"),
