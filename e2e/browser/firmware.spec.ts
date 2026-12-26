@@ -196,6 +196,8 @@ for (const scenario of [
             calls,
             starts: 0,
             cancels: 0,
+            missing: false,
+            cancelAttempts: 0,
             finish: false,
             list: { installRevision: "9", recipes },
           };
@@ -286,7 +288,17 @@ for (const scenario of [
                 args.requestId !== admitted.requestId
               )
                 throw new Error("The operation observation changed target");
-              if (args.cancel === true) fixture.cancels++;
+              if (fixture.missing) return null;
+              if (args.cancel === true) {
+                fixture.cancelAttempts++;
+                if (chinese && fixture.cancelAttempts === 1)
+                  throw {
+                    code: "IPC_DISCONNECTED",
+                    message: "Cancel reply lost",
+                    retryable: true,
+                  };
+                fixture.cancels++;
+              }
               if (fileRejection)
                 return {
                   ...admitted,
@@ -682,6 +694,25 @@ for (const scenario of [
           () => Reflect.get(window, "firmwareFixture").starts,
         ),
       ).toBe(1);
+      if (scenario === "wide") {
+        await page.evaluate(() => {
+          Reflect.get(window, "firmwareFixture").missing = true;
+        });
+        await expect(
+          panel.getByText("Flash status unavailable. Checking again…"),
+        ).toBeVisible();
+        await expect(panel.getByText("Flashing 50%")).toHaveCount(0);
+        await expect(panel.getByRole("progressbar")).toHaveCount(0);
+        await expect(review).toHaveCount(0);
+        await panel.screenshot({
+          path: info.outputPath("firmware-missing.png"),
+        });
+        await page.evaluate(() => {
+          Reflect.get(window, "firmwareFixture").missing = false;
+        });
+        await expect(panel.getByText("Flashing 50%")).toBeVisible();
+        await expect(panel.getByRole("progressbar")).toBeVisible();
+      }
       const admission = await page.evaluate(() =>
         Reflect.get(window, "firmwareFixture").calls.at(-1),
       );
@@ -710,9 +741,38 @@ for (const scenario of [
           .getByRole("menuitem", { name: "文件传输", exact: true })
           .click();
         await expect(panel.getByText("正在烧录 50%")).toBeVisible();
-        await panel
-          .getByRole("button", { name: "取消烧录", exact: true })
-          .click();
+        const cancel = panel.getByRole("button", {
+          name: "取消烧录",
+          exact: true,
+        });
+        await expect(
+          panel.getByText("目标 · COM5 · device · 会话 session · 代次 1"),
+        ).toBeVisible();
+        await dialog.getByRole("tab", { name: "固件", exact: true }).focus();
+        await page.keyboard.down("Enter");
+        await cancel.focus();
+        await page.keyboard.down("Enter");
+        await page.keyboard.up("Enter");
+        expect(
+          await page.evaluate(
+            () => Reflect.get(window, "firmwareFixture").cancelAttempts,
+          ),
+        ).toBe(0);
+        await cancel.click();
+        const failure = panel.getByText("未确认取消，请核对烧录状态后重试。");
+        await expect(failure).toBeVisible();
+        await expect(cancel).toBeEnabled();
+        await panel.screenshot({
+          path: info.outputPath("firmware-cancel-failed.png"),
+        });
+        await cancel.press("Enter");
+        await expect(failure).toHaveCount(0);
+        await expect(cancel).toBeDisabled();
+        expect(
+          await page.evaluate(
+            () => Reflect.get(window, "firmwareFixture").cancelAttempts,
+          ),
+        ).toBe(2);
         await expect(panel.getByText("正在等待烧录停止…")).toBeVisible();
       }
       await page.evaluate(() => {
