@@ -387,6 +387,7 @@ export const labels: WorkbenchLabels = {
   transmitSource: "Transmit (TX)",
   hexColumns: "HEX bytes per line",
   hexGroup: "HEX bytes per group",
+  hexFitHint: "Turn off addresses and ASCII to fit lines to the view.",
   hexLowerCase: "Lowercase HEX",
   hexAddresses: "Show HEX addresses",
   hexAscii: "Show ASCII column",
@@ -398,7 +399,8 @@ export const labels: WorkbenchLabels = {
   numberSelection:
     "Select 1–8 contiguous bytes from the same HEX stream, then open this panel.",
   numberWidth: "Width (bits)",
-  numberSourceBytes: "Source bytes",
+  numberSourceBytes: "Bytes used",
+  numberUnused: "Unused bytes",
   numberSigned: "Signed DEC",
   numberUnsigned: "Unsigned DEC",
   numberFloat: "Float",

@@ -1284,7 +1284,10 @@ export const en = {
   "workbench.numberSelection":
     "Select 1–8 contiguous bytes from the same HEX stream, then open this panel.",
   "workbench.numberWidth": "Width (bits)",
-  "workbench.numberSourceBytes": "Source bytes",
+  "workbench.numberSourceBytes": "Bytes used",
+  "workbench.numberUnused": "Unused bytes",
+  "workbench.hexFitHint":
+    "Addresses and ASCII require fixed line lengths. Turn both off to use Fit to view.",
   "workbench.numberSigned": "Signed DEC",
   "workbench.numberUnsigned": "Unsigned DEC",
   "workbench.numberFloat": "Float",
