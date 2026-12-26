@@ -617,9 +617,79 @@ for (const zh of [false, true]) {
   });
 }
 
+async function checkSamplingPaused(page: Page) {
+  const count = () =>
+    page.evaluate(() => window.workbenchFixture.sourceReadCount);
+  const before = await count();
+  expect(before).toBeGreaterThan(0);
+  await page.clock.runFor(1250);
+  expect(await count()).toBe(before);
+}
+
+for (const zh of [false, true]) {
+  test(`hidden source progress pauses and resumes in task search (${zh ? "zh" : "en"})`, async ({
+    page,
+  }, info) => {
+    await page.clock.install();
+    const tasks = await startTransferTask(page, zh);
+    await page.setViewportSize({ width: zh ? 360 : 820, height: 610 });
+    await publishTasks(page, [verification(8, "succeeded")]);
+    const read = tasks.getByLabel(
+      zh ? "已读取源文件字节" : "Source bytes read",
+      { exact: true },
+    );
+    const bar = tasks.getByRole("progressbar");
+    await page.evaluate(() =>
+      window.workbenchFixture.setTransferProgress("4", "0", "running", "6"),
+    );
+    await expect(read).toHaveText("6 B");
+    const filter = tasks.getByRole("searchbox");
+    await filter.fill("sample-8-bin");
+    await expect(bar).toBeHidden();
+    await checkSamplingPaused(page);
+    await page.evaluate(() => {
+      window.workbenchFixture.rejectSourceRead = true;
+    });
+    await filter.press("Escape");
+    await expect(bar).toHaveAttribute("aria-valuetext", "4 B / 10 B");
+    await expect(filter).toBeFocused();
+    await expect
+      .soft(read)
+      .toHaveText(zh ? "查询失败" : "Query failed", { timeout: 2500 });
+    await expect(tasks).not.toContainText("private/payload.bin");
+    await tasks.screenshot({ path: info.outputPath("source-unavailable.png") });
+    await page.evaluate(() => {
+      window.workbenchFixture.rejectSourceRead = false;
+      window.workbenchFixture.setTransferProgress("4", "0", "running", "7");
+    });
+    await expect(read).toHaveText("7 B");
+    await expect(filter).toBeFocused();
+    await tasks.screenshot({ path: info.outputPath("source-restored.png") });
+    await page.evaluate(() =>
+      window.workbenchFixture.setTransferProgress("4", "0", "cancelled", "8"),
+    );
+    await expect(read).toHaveText("8 B");
+    await expect(bar).toHaveAttribute("aria-valuetext", "4 B / 10 B");
+    await checkSamplingPaused(page);
+    await auditAccessibility(page, info, "source-read");
+    expect(
+      await page.evaluate(() =>
+        window.workbenchFixture.invocations
+          .filter(
+            (c) =>
+              c.actionId === "operation.cancel" ||
+              c.actionId === "transfer.file",
+          )
+          .map((c) => c.actionId),
+      ),
+    ).toEqual(["transfer.file"]);
+  });
+}
+
 test("file transfer follows Host byte evidence and explicitly cancels the same operation", async ({
   page,
 }) => {
+  await page.clock.install();
   await openSerial(page);
   const dialog = await openFileTransfer(page);
   await dialog.getByRole("button", { name: "Select source file" }).click();
@@ -639,6 +709,15 @@ test("file transfer follows Host byte evidence and explicitly cancels the same o
     .toBeGreaterThan(0);
   await expect(bar).toHaveAttribute("aria-valuetext", "4 B / 10 B");
   await expect(dialog.getByLabel("Source bytes read")).toHaveText("6 B");
+  const summary = dialog
+    .locator("summary")
+    .filter({ hasText: "fixture-file-transfer" });
+  await summary.press("Enter");
+  await expect(bar).toBeHidden();
+  await checkSamplingPaused(page);
+  await summary.press("Enter");
+  await expect(dialog.getByLabel("Source bytes read")).toHaveText("6 B");
+  await expect(summary).toBeFocused();
   await expect(dialog.getByLabel("Bytes with unknown outcome")).toHaveText(
     "1 B",
   );

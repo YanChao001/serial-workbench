@@ -125,6 +125,52 @@ it("explains an unknown terminal outcome even if the last stored byte count was 
   );
   expect(screen.getByText(copy.unknownHint)).toBeInTheDocument();
 });
+it("clears the previous source reading when the receipt revision changes and ignores a late sample", async () => {
+  vi.useFakeTimers();
+  const original = transfer("100");
+  if (original.result?.kind !== "file_transfer")
+    throw new Error("missing reference");
+  const result = original.result;
+  const { receiptsRef } = result.value;
+  const revised = { ...receiptsRef, revision: "2" };
+  let finish!: (value: {
+    receiptsRef: typeof receiptsRef;
+    read: string;
+  }) => void;
+  const read = vi
+    .fn<TransferReadProgressReader>()
+    .mockResolvedValueOnce({ receiptsRef, read: "150" })
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    )
+    .mockImplementationOnce(() => new Promise(() => {}))
+    .mockResolvedValueOnce({ receiptsRef: revised, read: "170" });
+  const copy = labels.operationText.transfer;
+  const show = (op: Operation) => (
+    <TransferProgress operation={op} labels={copy} readProgress={read} />
+  );
+  const view = render(show(original));
+  await act(() => vi.advanceTimersByTimeAsync(500));
+  expect(screen.getByLabelText(copy.readBytes)).toHaveTextContent("150 B");
+  const next = {
+    kind: "file_transfer",
+    value: { ...result.value, receiptsRef: revised },
+  } as const;
+  view.rerender(show(transfer("100", { result: next })));
+  expect(read.mock.calls[1]?.[1]?.aborted).toBe(true);
+  expect(screen.getByLabelText(copy.readBytes)).not.toHaveTextContent("150 B");
+  await act(async () => finish({ receiptsRef, read: "999" }));
+  expect(screen.getByLabelText(copy.readBytes)).not.toHaveTextContent("999 B");
+  view.rerender(show(transfer("100", { result: next, state: "cancelled" })));
+  await act(() => vi.advanceTimersByTimeAsync(2000));
+  expect(read.mock.calls[2]?.[1]?.aborted).toBe(true);
+  expect(screen.getByLabelText(copy.readBytes)).toHaveTextContent("170 B");
+  expect(read).toHaveBeenCalledTimes(4);
+});
+
 it("shows unknown historical read evidence and resumes sampling after a transient failure", async () => {
   vi.useFakeTimers();
   const current = transfer("100");
@@ -149,7 +195,9 @@ it("shows unknown historical read evidence and resumes sampling after a transien
   expect(screen.getByLabelText(copy.readBytes)).toHaveTextContent("—");
   expect(reader).toHaveBeenCalledWith({ receiptsRef }, expect.any(AbortSignal));
   await act(() => vi.advanceTimersByTimeAsync(500));
-  expect(screen.getByLabelText(copy.readBytes)).toHaveTextContent("—");
+  expect(screen.getByLabelText(copy.readBytes)).toHaveTextContent(
+    copy.readFailed,
+  );
   await act(() => vi.advanceTimersByTimeAsync(500));
   expect(screen.getByLabelText(copy.readBytes)).toHaveTextContent("150 B");
   expect(screen.getByLabelText(copy.acceptedBytes)).toHaveTextContent("100 B");

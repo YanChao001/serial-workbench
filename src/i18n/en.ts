@@ -1766,6 +1766,7 @@ export const en = {
     "This view’s port has not been matched. Select a current port above, then connect.",
   "workbench.pinned": "Pinned",
   "workbench.transferProgress.readBytes": "Source bytes read",
+  "workbench.transferProgress.readFailed": "Query failed",
   "workbench.transferProgress.bar": "Transfer progress",
   "workbench.transferProgress.rate": "Observed write rate",
   "workbench.transferProgress.eta": "Estimated time remaining",
