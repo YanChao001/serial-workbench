@@ -1516,11 +1516,14 @@ export const en = {
     "Drop the oldest display record or source event in full. If a single read or record exceeds the limit, keep its tail.",
   "workbench.historyDisplayUsage": "Display records",
   "workbench.historySourceUsage": "Source events",
-  "workbench.historyTrimCount": "Will remove {count}",
-  "workbench.historyWillTrim": "Will trim",
+  "workbench.historyScope":
+    "All sessions in this window share these limits. Lower limits can permanently trim live and frozen data.",
+  "workbench.historyOtherSessions": "Other sessions affected: {count}",
+  "workbench.historyTrimCount": "This session: remove {count}",
+  "workbench.historyWillTrim": "This session: trim",
   "workbench.historyEvicted": "Trimmed so far:",
   "workbench.historyHint":
-    "Limits apply to all sessions. Options show the impact on this session. Each session has two caches. Each drops its oldest data when its count or byte limit is exceeded. Only the display merges reads by idle gap and counts a send and its receipt once. Clearing the view keeps cached data. Record to keep the full history.",
+    "Display and source caches drop their oldest data independently. Only the display groups reads by idle gap and combines sends with receipts. Clearing the view keeps cached data. Record to keep the full history.",
   "workbench.sourceTrimmed": "Source cache trimmed",
   "workbench.sourceTrimmedHint":
     "Older events have left the local source cache. Merged text can still be visible. Record the session to retain the original events.",

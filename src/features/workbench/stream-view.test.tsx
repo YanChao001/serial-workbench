@@ -61,6 +61,28 @@ it.each(["text", "hex"] as const)(
   },
 );
 
+it("only reads other session usage while display options are open", () => {
+  const read = vi.fn(() => []);
+  const view = (items: StreamItem[]) => (
+    <StreamView
+      items={items}
+      labels={labels}
+      otherHistoryUsage={read}
+      onHistoryLimitsChange={vi.fn()}
+    />
+  );
+  const { rerender } = render(view([]));
+  rerender(view([txItem("tx")]));
+  expect(read).not.toHaveBeenCalled();
+  const options = screen.getByRole("button", { name: labels.encodingHelp });
+  fireEvent.click(options);
+  expect(read).toHaveBeenCalled();
+  fireEvent.click(options);
+  read.mockClear();
+  rerender(view([]));
+  expect(read).not.toHaveBeenCalled();
+});
+
 it("notifies live configuration changes without adding rows to received data", async () => {
   const source = txItem("tx");
   if (source.kind !== "source") throw new Error("Missing source");

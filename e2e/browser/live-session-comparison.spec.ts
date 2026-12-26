@@ -11,6 +11,7 @@ function records(
   long: boolean,
   startIndex = 0,
   count = 76,
+  intervalMs = 10,
 ): StreamItem[] {
   const source = { hostId, instanceEpoch: "1", sessionId, sessionEpoch: "1" };
   const size = long ? 4 : 2;
@@ -35,7 +36,9 @@ function records(
         configurationRevision: "1",
         time: {
           clockId: "fixture-comparison-clock",
-          sourceMonoNs: String(index * 10_000_000 + (long ? 0 : 1_000_000)),
+          sourceMonoNs: String(
+            index * intervalMs * 1_000_000 + (long ? 0 : 1_000_000),
+          ),
           receivedWallTime: "2026-11-10T11:22:33.456Z",
           precision: {
             source: "host_read",
@@ -62,7 +65,12 @@ async function scrollTo(log: Locator, row: number) {
   );
 }
 
-async function appendRecords(page: Page, start: number, count: number) {
+async function appendRecords(
+  page: Page,
+  start: number,
+  count: number,
+  intervalMs?: number,
+) {
   expect(
     await page.evaluate(
       ([leftItems, rightItems]) => [
@@ -70,14 +78,14 @@ async function appendRecords(page: Page, start: number, count: number) {
         window.workbenchFixture.emitRaw(rightItems, "session"),
       ],
       [
-        records("second-session", true, start, count),
-        records("session", false, start, count),
+        records("second-session", true, start, count, intervalMs),
+        records("session", false, start, count, intervalMs),
       ] as [unknown[], unknown[]],
     ),
   ).toEqual([1, 1]);
 }
 
-async function openComparison(page: Page, zh = false, initialCount = 76) {
+async function openSessions(page: Page, zh: boolean, initialCount: number) {
   await page.setViewportSize({ width: 1240, height: 760 });
   await seedWorkbenchFixture(page, {
     language: zh ? "zh" : "en",
@@ -116,7 +124,82 @@ async function openComparison(page: Page, zh = false, initialCount = 76) {
     )
     .toBe(2);
 
-  await appendRecords(page, 0, initialCount);
+  if (initialCount) await appendRecords(page, 0, initialCount);
+}
+
+test("receive retention previews trimming in another session before committing", async ({
+  page,
+}, info) => {
+  await openSessions(page, false, 0);
+  // 留出超过合并间隔的静默时间，让每次接收都占一条显示记录。
+  await appendRecords(page, 0, 6, 200);
+  await page.setViewportSize({ width: 440, height: 600 });
+  const display = page.getByRole("button", {
+    name: "Display options",
+    exact: true,
+  });
+  await display.click();
+  const group = page.getByRole("group", { name: "Display retention" });
+  const maximum = group.getByRole("combobox", {
+    name: "Maximum display records",
+  });
+  const usage = group.getByRole("definition").first();
+  await expect(usage).toHaveText(/^6 \/ [\d,]+ · 24 B$/);
+  await expect(maximum).toHaveAccessibleDescription(
+    /All sessions in this window/,
+  );
+  await maximum.press("Enter");
+  const ten = page.getByRole("option", { name: "10", exact: true });
+  await expect(ten).toHaveAccessibleDescription("");
+  const incoming: unknown[] = records("session", false, 6, 12, 200);
+  expect(
+    await page.evaluate(
+      (items) => window.workbenchFixture.emitRaw(items, "session"),
+      incoming,
+    ),
+  ).toBe(1);
+  await ten.focus();
+  await expect(ten).toHaveAccessibleDescription("Other sessions affected: 1");
+  await page
+    .getByRole("listbox")
+    .screenshot({ path: info.outputPath("other-session.png") });
+  await expect(
+    page.getByRole("option", { name: "1", exact: true }),
+  ).toHaveAccessibleDescription(
+    "This session: remove 5 Other sessions affected: 1",
+  );
+  await ten.dispatchEvent("keydown", { key: "Enter", repeat: true });
+  await ten.dispatchEvent("keydown", { key: "Enter", isComposing: true });
+  await expect(ten).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(maximum).toBeFocused();
+  await expect(usage).toHaveText(/^6 \/ [\d,]+ · 24 B$/);
+  await maximum.press("Escape");
+  const tab = (name: string) => page.getByRole("tab", { name, exact: true });
+  await tab("Virtual serial").click();
+  await display.click();
+  await expect(usage).toHaveText(/^18 \/ [\d,]+ · 36 B$/);
+  await maximum.click();
+  await expect(ten).toHaveAccessibleDescription("This session: remove 8");
+  await page.keyboard.press("Escape");
+  await maximum.press("Escape");
+  await tab("Peer serial").click();
+  await display.click();
+  await maximum.click();
+  await expect(ten).toHaveAccessibleDescription("Other sessions affected: 1");
+  await ten.press("Enter");
+  await expect(usage).toHaveText("6 / 10 · 24 B");
+  await maximum.press("Escape");
+  await tab("Virtual serial").click();
+  await display.click();
+  await expect(usage).toHaveText("10 / 10 · 20 BTrimmed so far: 8 · 16 B");
+  await expect(group.getByRole("definition").last()).toHaveText(
+    "18 / 16,384 · 36 B",
+  );
+});
+
+async function openComparison(page: Page, zh = false, initialCount = 76) {
+  await openSessions(page, zh, initialCount);
 
   const menu = page.getByRole("button", {
     name: zh ? zhCN["workbench.tools.more"] : "Workspace menu",
