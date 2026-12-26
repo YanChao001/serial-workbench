@@ -231,7 +231,7 @@ async function exerciseDeviceFiles(peer) {
 
   await mode("Create");
   await path.setValue(newFile);
-  const picker = control("Select source file");
+  const picker = $(`${panel}//button[@aria-label='Select source file']`);
   const source = join(output, "device-source.bin");
   writeFileSync(source, upload, { flag: "wx" });
   const beforeSelection = peer.received();
@@ -252,7 +252,11 @@ async function exerciseDeviceFiles(peer) {
   await control("Create device file").waitForEnabled({ reverse: true });
   const opened = await selectNativeFile(picker, "Open", source);
   await waitForPickerReady(true);
-  await byText("*", "device-source.bin · 4 B", panel).waitForDisplayed();
+  assert.equal(
+    await inputWithin(panel, "Local source file").getValue(),
+    "device-source.bin",
+  );
+  await byText("output", "4 B", panel).waitForDisplayed();
   await confirmIdle(true);
   assert.equal(opened.owner, cancel.owner);
   assert.equal(opened.applicationPid, cancel.applicationPid);

@@ -144,8 +144,9 @@ try {
     buffer: Buffer.of(0xab, 0, 0xfe, 7),
   });
   await expect(
-    tool.getByText("selected.bin · 4 B", { exact: true }),
-  ).toBeVisible();
+    tool.getByRole("textbox", { name: /^(Local source file|本地源文件)$/u }),
+  ).toHaveValue("selected.bin");
+  await expect(tool.getByText("4 B", { exact: true })).toBeVisible();
   await clickIdle();
   assert.equal(actions.length, 2);
   await submit(

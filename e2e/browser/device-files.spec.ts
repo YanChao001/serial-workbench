@@ -1,9 +1,17 @@
 /// <reference lib="dom" />
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { validateNodePackageManifest } from "../../packages/contracts/src/generated/validators.mjs";
 import { seedWorkbenchFixture } from "./workbench.fixture";
+
+async function holdAcrossFocus(page: Page, input: Locator, button: Locator) {
+  await input.focus();
+  await page.keyboard.down("Enter");
+  await button.focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+}
 
 function actionsFromPackage(name: string) {
   const manifest: unknown = JSON.parse(
@@ -121,10 +129,12 @@ async function openDeviceFiles(
   await page.getByRole("menuitem", { name: dialogName, exact: true }).click();
   const dialog = page.getByRole("dialog", { name: dialogName, exact: true });
   await dialog.getByRole("tab", { name: tabName, exact: true }).click();
-  return {
-    dialog,
-    tool: dialog.getByRole("tabpanel", { name: tabName, exact: true }),
-  };
+  const tool = dialog.getByRole("tabpanel", { name: tabName, exact: true });
+  const destination = chinese
+    ? "目标 · Virtual serial · 会话 session · 代次 1"
+    : "Target · Virtual serial · Session session · Epoch 1";
+  await expect(tool.getByText(destination, { exact: true })).toBeVisible();
+  return { dialog, tool, destination };
 }
 
 test("device files list is an explicit, scoped action in the wide workbench", async ({
@@ -150,6 +160,12 @@ test("device files list is an explicit, scoped action in the wide workbench", as
         )
         .map(({ params }) => params),
     );
+  expect(await invocations()).toEqual([]);
+  await holdAcrossFocus(
+    page,
+    tool.getByRole("textbox", { name: "Device path" }),
+    start,
+  );
   expect(await invocations()).toEqual([]);
   await start.click();
   await expect(
@@ -221,6 +237,12 @@ for (const language of ["en", "zh"] as const) {
           .map(({ params }) => params),
       );
     expect(await invocations()).toEqual([]);
+    await holdAcrossFocus(
+      page,
+      tool.getByRole("textbox", { name: chinese ? "设备路径" : "Device path" }),
+      submit,
+    );
+    expect(await invocations()).toEqual([]);
     await submit.press("Enter");
     const feedback = tool.getByText(
       chinese
@@ -276,6 +298,19 @@ test("device binary read and range controls fit a narrow Chinese workbench", asy
     .getByRole("checkbox", { name: /空白的 MicroPython/ })
     .press("Space");
   await expect(start).toBeEnabled();
+  await holdAcrossFocus(
+    page,
+    tool.getByRole("textbox", { name: "读取字节数" }),
+    start,
+  );
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.some(
+        ({ actionId }) =>
+          actionId === "swb.reference.device-files.micropython.read",
+      ),
+    ),
+  ).toBe(false);
   await start.click();
   const bytes = tool.getByText("00 04 FF 0A", { exact: true });
   await expect(bytes).toBeVisible();
@@ -331,12 +366,16 @@ for (const language of ["en", "zh"] as const) {
       chinese ? { width: 375, height: 640 } : { width: 1240, height: 790 },
     );
     const fileName = chinese
-      ? "连续采样数据_capture_previous_session_before_calibration.bin"
+      ? "连续采样数据_capture_previous_session_before_calibration_2026_12_25_001_backup_before_restarting_firmware.bin"
       : "wave.bin";
     const path = `/flash/${fileName}`;
-    const { dialog, tool } = await openDeviceFiles(page, language, {
-      fileName,
-    });
+    const { dialog, tool, destination } = await openDeviceFiles(
+      page,
+      language,
+      {
+        fileName,
+      },
+    );
     await tool
       .getByRole("textbox", { name: chinese ? "设备路径" : "Device path" })
       .fill("/flash");
@@ -382,8 +421,21 @@ for (const language of ["en", "zh"] as const) {
         exact: true,
       }),
     ).toHaveCount(0);
+    const entry = tool.getByRole("button", { name: fileName, exact: true });
+    expect(
+      await entry.evaluate(
+        (node) =>
+          node.scrollHeight <= node.clientHeight &&
+          node.scrollWidth <= node.clientWidth,
+      ),
+    ).toBe(true);
+    if (chinese)
+      await dialog.screenshot({
+        path: testInfo.outputPath("device-list-zh.png"),
+      });
     await row.press("Enter");
     await expect(input).toBeFocused();
+    await expect(confirm.getByText(destination, { exact: true })).toBeVisible();
     await expect(confirm.getByText(path, { exact: true })).toBeVisible();
     await input.fill("/flash/different.bin");
     await readiness.press("Space");
@@ -409,6 +461,9 @@ for (const language of ["en", "zh"] as const) {
     await confirm.screenshot({
       path: testInfo.outputPath(`device-delete-confirm-${language}.png`),
     });
+    await holdAcrossFocus(page, input, submit);
+    expect(await invocations()).toEqual([]);
+    await expect(confirm).toBeVisible();
     await submit.press("Enter");
     await expect(confirm).toHaveCount(0);
     const feedback = tool.getByText(
