@@ -1699,6 +1699,29 @@
   height: 100%;
   min-height: 0;
 }
+.workbench-virtual-pairs {
+  container-type: inline-size;
+}
+.workbench-virtual-pairs > li {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.workbench-virtual-pair-actions {
+  border-inline-start: 1px solid var(--border);
+  padding-inline-start: 0.5rem;
+}
+@container (max-width: 27rem) {
+  .workbench-virtual-pairs > li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .workbench-virtual-pair-actions {
+    grid-template-columns: repeat(2, auto);
+    justify-content: end;
+    border-inline-start: none;
+    padding-inline-start: 0;
+    border-block-start: 1px solid var(--border);
+    padding-block-start: 0.375rem;
+  }
+}
 .workbench-device-browser {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);

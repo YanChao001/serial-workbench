@@ -1994,7 +1994,9 @@ export const en = {
   "virtualPairs.title": "Virtual ports",
   "virtualPairs.create": "Create port pair",
   "virtualPairs.refresh": "Refresh virtual ports",
-  "virtualPairs.release": "Release",
+  "virtualPairs.release": "Release the pair",
+  "virtualPairs.selectHint":
+    "Select a port, then open it from the connection bar.",
   "virtualPairs.releaseNamed": "Release the pair for {port}",
   "virtualPairs.choose": "Select",
   "virtualPairs.chooseEndpoint": "Select {port} in the connection bar",
