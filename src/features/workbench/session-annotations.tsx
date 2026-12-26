@@ -1,5 +1,14 @@
-import { useEffect, useId, useRef, useState, type RefObject } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useId,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import type { SessionAnnotation, Target } from "@serial-workbench/contracts";
+import { guardControlActivation } from "@/commands/guard-action-enter";
+import { isInitialShortcutPress } from "@/commands/shortcuts";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -12,6 +21,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { nativeErrorCode } from "@/lib/native-error";
 import type { HostContextValue } from "@/providers/host-context";
+import { SessionIdentity } from "./session-identity";
 import { AnnotationText } from "./log-diagnoses";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
@@ -41,11 +51,23 @@ export function SessionAnnotationDialog({
   const { t } = useI18n();
   const id = useId();
   const input = useRef<HTMLTextAreaElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
   const [draft, setDraft] = useState("");
   const [discard, setDiscard] = useState(false);
   const [items, setItems] = useState<SessionAnnotation[]>([]);
   const [reading, setReading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const previous = useRef({ discard, saving });
+  useLayoutEffect(() => {
+    const prior = previous.current;
+    previous.current = { discard, saving };
+    if (discard) cancel.current?.focus();
+    else if (
+      prior.discard ||
+      (prior.saving && !saving && document.activeElement === document.body)
+    )
+      input.current?.focus();
+  }, [discard, saving]);
   const [revision, setRevision] = useState(0);
   const [issue, setIssue] = useState<
     | "annotationDenied"
@@ -102,7 +124,8 @@ export function SessionAnnotationDialog({
   }
   function close() {
     if (saving) return;
-    if (dirty) setDiscard(true);
+    if (discard) setDiscard(false);
+    else if (dirty) setDiscard(true);
     else onClose();
   }
 
@@ -141,6 +164,10 @@ export function SessionAnnotationDialog({
     >
       <DialogContent
         className="min-w-0 sm:max-w-lg"
+        onKeyDownCapture={guardControlActivation}
+        onEscapeKeyDown={(event) => {
+          if (!isInitialShortcutPress(event)) event.preventDefault();
+        }}
         initialFocusRef={add ? input : undefined}
         returnFocusRef={returnFocusRef}
       >
@@ -148,6 +175,7 @@ export function SessionAnnotationDialog({
           <DialogTitle>{label}</DialogTitle>
           <DialogDescription>{t("workbench.annotationHint")}</DialogDescription>
         </DialogHeader>
+        <SessionIdentity target={target} />
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-mono text-xs">
             {t("workbench.locationEvent")} {anchor.event}
@@ -164,7 +192,7 @@ export function SessionAnnotationDialog({
         </div>
         {items.length > 0 && (
           <ul
-            className="grid min-w-0 max-h-56 gap-1 overflow-y-auto"
+            className="grid min-w-0 max-h-[min(14rem,30dvh)] gap-1 overflow-y-auto"
             aria-label={label}
           >
             {items.map(({ actorId, eventSeq, text }, index) => (
@@ -209,7 +237,14 @@ export function SessionAnnotationDialog({
           <label className="grid gap-1">
             <span className="flex justify-between gap-2">
               {t("workbench.annotationText")}
-              <span id={id} className="font-mono text-xs text-muted-foreground">
+              <span
+                id={id}
+                className={
+                  bytes > 512
+                    ? "font-mono text-xs text-destructive"
+                    : "font-mono text-xs text-muted-foreground"
+                }
+              >
                 {bytes}/512 B
               </span>
             </span>
@@ -230,11 +265,15 @@ export function SessionAnnotationDialog({
         )}
         {discard ? (
           <>
-            <p role="alert">{t("workbench.annotationUnsaved")}</p>
+            <p role="alert" id={`${id}-discard`}>
+              {t("workbench.annotationUnsaved")}
+            </p>
             <DialogFooter>
               <Button
                 type="button"
                 variant="outline"
+                ref={cancel}
+                aria-describedby={`${id}-discard`}
                 onClick={() => setDiscard(false)}
               >
                 {t("common.cancel")}

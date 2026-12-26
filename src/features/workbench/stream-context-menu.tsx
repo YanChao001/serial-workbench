@@ -110,22 +110,32 @@ export function StreamContextMenu({
   onSplit: (anchor: StreamBookmark) => void;
 }) {
   const [context, setContext] = useState<ScopedContext>();
-  const [annotation, setAnnotation] = useState<StreamBookmark>();
+  const [annotation, setAnnotation] = useState<{
+    anchor: StreamBookmark;
+    source: Pick<AnnotationSource, "instanceEpoch" | "target">;
+  }>();
   const [preview, setPreview] = useState<Preview>();
   const hintId = useId();
   const openingPreview = useRef(false);
   const returnTarget = useRef<HTMLElement | null>(null);
   const copyGeneration = useRef(0);
-  const canAnnotate = !!annotations;
+  const sameSession =
+    annotation &&
+    annotations &&
+    sourceAvailable &&
+    annotation.source.instanceEpoch === annotations.instanceEpoch &&
+    annotation.source.target.hostId === annotations.target.hostId &&
+    annotation.source.target.id === annotations.target.id &&
+    annotation.source.target.sessionEpoch === annotations.target.sessionEpoch;
   useEffect(() => {
-    if (!sourceAvailable || !canAnnotate) setAnnotation(undefined);
+    if (annotation && !sameSession) setAnnotation(undefined);
     if (!sourceAvailable) {
       copyGeneration.current++;
       setContext(undefined);
     } else if (context?.sendScope && context.sendScope !== sender?.scope) {
       setContext({ ...context, sendScope: undefined });
     }
-  }, [context, sender?.scope, sourceAvailable, canAnnotate]);
+  }, [context, sender?.scope, sourceAvailable, annotation, sameSession]);
 
   const sendSelection =
     sourceAvailable &&
@@ -329,13 +339,20 @@ export function StreamContextMenu({
                 const anchor = context?.anchor;
                 if (
                   !anchor ||
+                  !sourceAvailable ||
                   !onLocateAnnotation?.(anchor.event, anchor.reference)
                 ) {
                   notifyMessage("info", labels.locationUnavailable);
                   return;
                 }
                 openingPreview.current = true;
-                setAnnotation(anchor);
+                setAnnotation({
+                  anchor,
+                  source: {
+                    target: annotations.target,
+                    instanceEpoch: annotations.instanceEpoch,
+                  },
+                });
               }}
             >
               {annotations.label}
@@ -357,10 +374,10 @@ export function StreamContextMenu({
           )}
         </ContextMenuContent>
       </ContextMenu>
-      {annotation && annotations && onLocateAnnotation && (
+      {annotation && sameSession && annotations && onLocateAnnotation && (
         <SessionAnnotationDialog
           source={annotations}
-          anchor={annotation}
+          anchor={annotation.anchor}
           returnFocusRef={viewport}
           onLocate={onLocateAnnotation}
           onClose={() => setAnnotation(undefined)}

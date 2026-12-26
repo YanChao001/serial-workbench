@@ -1330,6 +1330,8 @@ export const en = {
     "The destination or its permissions changed. Select the bytes again in a writable session.",
   "workbench.contextSendError":
     "The write could not be confirmed. Check the original operation before sending again.",
+  "workbench.sessionIdentity":
+    "Host {host} · Session {session} · Epoch {epoch}",
   "workbench.annotations": "Session annotations",
   "workbench.diagnosisCause": "Possible cause",
   "workbench.diagnosisSteps": "Suggested checks · manual only",
@@ -3131,8 +3133,7 @@ export const en = {
   "trustedScript.run": "Run script",
   "trustedScript.staging": "Preparing the script…",
   "trustedScript.submitting": "Waiting for Host acceptance…",
-  "trustedScript.eventSource":
-    "Host {host} · Session {session} · Epoch {epoch}",
+
   "trustedScript.output": "Script output",
   "trustedScript.stop": "Stop",
   "trustedScript.reading": "Reading script output…",

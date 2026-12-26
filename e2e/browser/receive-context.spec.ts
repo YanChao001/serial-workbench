@@ -1,5 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
-import { seedWorkbenchFixture } from "./workbench.fixture";
+import {
+  publishSessionChange,
+  seedWorkbenchFixture,
+} from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 
 async function receive(
@@ -11,6 +14,7 @@ async function receive(
     language: "en",
     sidebarCollapsed: true,
     manualSendReceipts: true,
+    watchSessionChanges: true,
     readOnly,
   });
   await page.goto("./#/");
@@ -690,6 +694,108 @@ test("session annotations share and locate the source RX event without sending b
   await expect(
     log.locator('[data-location-target="true"] [data-hex-source]'),
   ).toHaveText("4F 4B 0D 0A");
+});
+
+test("session annotations return to editing and require a fresh press to share", async ({
+  page,
+}) => {
+  const { hex, menu, log } = await receive(page);
+  await hex.click({ button: "right" });
+  await menu.getByRole("menuitem", { name: "Session annotations" }).click();
+  const dialog = page.getByRole("dialog", { name: "Session annotations" });
+  const input = dialog.getByRole("textbox", { name: "Annotation" });
+  const share = dialog.getByRole("button", { name: "Share annotation" });
+  const cancel = dialog.getByRole("button", { name: "Cancel", exact: true });
+  const writes = () =>
+    page.evaluate(
+      () =>
+        window.workbenchFixture.invocations.filter(
+          ({ actionId }) => actionId === "session.annotate",
+        ).length,
+    );
+  await expect(input).toBeFocused();
+  await input.fill("Inspect frame 3");
+  await expect(share).toBeEnabled();
+  await dialog.screenshot({
+    path: test.info().outputPath("annotation-wide.png"),
+  });
+  await page.setViewportSize({ width: 385, height: 460 });
+  await page.keyboard.press("Escape");
+  await expect(cancel).toBeVisible();
+  await dialog.screenshot({
+    path: test.info().outputPath("annotation-discard.png"),
+  });
+  await expect(cancel).toBeFocused();
+  await expect(cancel).toBeInViewport();
+  await expect(dialog).toContainText(
+    "Host workbench-gui-host · Session session · Epoch 1",
+  );
+  await page.keyboard.press("Escape");
+  await expect(input).toBeFocused();
+  await page.keyboard.down("Escape");
+  await expect(cancel).toBeFocused();
+  await page.keyboard.down("Escape");
+  await page.keyboard.up("Escape");
+  await expect(cancel).toBeFocused();
+  await cancel.click();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("Inspect frame 3");
+  await input.focus();
+  await page.keyboard.down("Enter");
+  await share.focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(input).toHaveValue("Inspect frame 3\n");
+  expect(await writes()).toBe(0);
+  await expect(share).toBeEnabled();
+  await share.press("Enter");
+  await expect(dialog).toContainText("Annotation shared");
+  await expect(input).toBeFocused();
+  expect(await writes()).toBe(1);
+  await page.keyboard.press("Escape");
+  await expect(log).toBeFocused();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("session annotations keep a draft within its original epoch", async ({
+  page,
+}) => {
+  const { hex, menu } = await receive(page);
+  await hex.click({ button: "right" });
+  await menu.getByRole("menuitem", { name: "Session annotations" }).click();
+  const dialog = page.getByRole("dialog", { name: "Session annotations" });
+  const input = dialog.getByRole("textbox", { name: "Annotation" });
+  await input.fill("Only for event 3 of epoch 1");
+  const share = dialog.getByRole("button", { name: "Share annotation" });
+  await expect(share).toBeEnabled();
+  await input.dispatchEvent("keydown", { key: "Escape", isComposing: true });
+  await expect(input).toBeFocused();
+  expect(
+    await share.evaluate((button) =>
+      button.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          isComposing: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      ),
+    ),
+  ).toBe(false);
+  await publishSessionChange(page, 2, { sessionEpoch: "2" });
+  await expect(dialog).toBeHidden();
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.filter(
+        ({ actionId }) => actionId === "session.annotate",
+      ),
+    ),
+  ).toEqual([]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
 });
 
 test("session annotations retain an unsent draft on refresh failure and enforce the UTF-8 limit", async ({

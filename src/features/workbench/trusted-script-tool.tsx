@@ -30,6 +30,7 @@ import { nativeErrorText } from "@/lib/native-error";
 import { isRecord } from "@/lib/settings-model";
 import type { LocalScriptIntent } from "@/lib/tauri";
 import type { HostContextValue } from "@/providers/host-context";
+import { SessionIdentity } from "./session-identity";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import { version as runtimeVersion } from "../../../resources/runtime/node-release.json";
@@ -200,20 +201,6 @@ type ScriptToolProps = {
   cancel?: HostContextValue["stopScript"];
   stops?: HostContextValue["state"]["scriptStops"];
 };
-
-function ScriptSessionIdentity({ target }: { target: Target }) {
-  const { t } = useI18n();
-  if (!target.sessionId || !target.sessionEpoch) return null;
-  return (
-    <p className="text-xs wrap-anywhere text-muted-foreground select-text">
-      {t("trustedScript.eventSource", {
-        host: target.hostId,
-        session: target.sessionId,
-        epoch: target.sessionEpoch,
-      })}
-    </p>
-  );
-}
 
 export default function TrustedScriptTool(props: ScriptToolProps) {
   const { t } = useI18n();
@@ -687,7 +674,7 @@ function ScriptSession({
               >
                 {t("trustedScript.output")}
               </h3>
-              <ScriptSessionIdentity target={operation.target} />
+              <SessionIdentity target={operation.target} />
             </div>
             {stop && !stop.pending && active && (
               <p
@@ -805,7 +792,7 @@ function ScriptSession({
               {t("trustedScript.target")} · {access?.port}
             </p>
             {confirmation && (
-              <ScriptSessionIdentity target={confirmation.intent.target} />
+              <SessionIdentity target={confirmation.intent.target} />
             )}
             <p>
               {t("trustedScript.language")} ·{" "}
