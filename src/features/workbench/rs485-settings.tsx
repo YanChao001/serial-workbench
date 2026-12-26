@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { DriverRs485, SessionSnapshot } from "@serial-workbench/contracts";
 import { ArrowLeftRight } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -14,6 +14,7 @@ import { WorkbenchIconButton } from "./workbench-icon-button";
 import { canWriteSession } from "./session-write";
 
 const defaults: SendTurnaround = { txRts: true, beforeMs: "0", afterMs: "0" };
+const delayKeys = ["beforeMs", "afterMs"] as const;
 const delay = /^(?:0|[1-9][0-9]{0,2}|1000)$/;
 
 function DriverDirection({ settings }: { settings: DriverRs485 }) {
@@ -71,6 +72,8 @@ export function useRs485(
 ) {
   const { t } = useI18n();
   const echoHint = useId();
+  const issueId = useId();
+  const firstInvalid = useRef<HTMLInputElement>(null);
   const scope = JSON.stringify([
     owner,
     session?.sessionId,
@@ -94,7 +97,8 @@ export function useRs485(
     session.capabilities.rts &&
     session.capabilities.drain &&
     session.configuration.flowControl !== "rtsCts";
-  const valid = delay.test(params.beforeMs) && delay.test(params.afterMs);
+  const invalidKey = delayKeys.find((key) => !delay.test(params[key]));
+  const valid = invalidKey === undefined;
   const issue = !enabled
     ? undefined
     : !available
@@ -102,6 +106,11 @@ export function useRs485(
       : !valid
         ? t("rs485.invalid")
         : undefined;
+  const problem = issue && (
+    <p id={issueId} role="alert" className="text-xs text-destructive">
+      {issue}
+    </p>
+  );
   const trigger =
     driver && !enabled ? (
       <DriverDirection key={scope} settings={driver} />
@@ -120,24 +129,35 @@ export function useRs485(
           </PopoverTrigger>
           <PopoverContent
             aria-label="RS-485"
-            className="workbench-detail-popover workbench-form-popover grid gap-3 text-sm"
+            className="workbench-detail-popover workbench-form-popover grid gap-2 text-sm"
+            onOpenAutoFocus={(event) => {
+              const input = firstInvalid.current;
+              if (!input || !available) return;
+              event.preventDefault();
+              input.focus();
+              input.select();
+            }}
             side="top"
             align="end"
           >
-            <label className="flex items-center gap-2">
-              <Checkbox
-                checked={enabled}
-                onCheckedChange={(value) =>
-                  setDraft({
-                    ...draft,
-                    enabled: value === true,
-                    collapseEcho: false,
-                  })
-                }
-              />
-              {t("rs485.enable")}
-            </label>
-            <p className="text-xs text-muted-foreground">{t("rs485.hint")}</p>
+            <div className="grid gap-1">
+              <label className="flex items-center gap-2">
+                <Checkbox
+                  checked={enabled}
+                  aria-describedby={enabled && !available ? issueId : undefined}
+                  onCheckedChange={(value) =>
+                    setDraft({
+                      ...draft,
+                      enabled: value === true,
+                      collapseEcho: false,
+                    })
+                  }
+                />
+                {t("rs485.enable")}
+              </label>
+              {!available && problem}
+              <p className="text-xs text-muted-foreground">{t("rs485.hint")}</p>
+            </div>
             {enabled && (
               <>
                 <label className="flex items-center gap-2">
@@ -152,25 +172,35 @@ export function useRs485(
                   />
                   {t("rs485.high")}
                 </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {(["beforeMs", "afterMs"] as const).map((key) => (
-                    <label key={key} className="grid min-w-0 gap-1 text-xs">
-                      {key === "beforeMs"
-                        ? t("rs485.before")
-                        : t("rs485.after")}
-                      <Input
-                        inputMode="numeric"
-                        value={params[key]}
-                        aria-invalid={!delay.test(params[key])}
-                        onChange={(event) =>
-                          setDraft({
-                            ...draft,
-                            params: { ...params, [key]: event.target.value },
-                          })
-                        }
-                      />
-                    </label>
-                  ))}
+                <div className="grid gap-1">
+                  <div className="grid grid-cols-2 gap-2">
+                    {delayKeys.map((key) => (
+                      <label key={key} className="grid min-w-0 gap-1 text-xs">
+                        {key === "beforeMs"
+                          ? t("rs485.before")
+                          : t("rs485.after")}
+                        <Input
+                          ref={key === invalidKey ? firstInvalid : undefined}
+                          inputMode="numeric"
+                          className="tabular-nums"
+                          aria-describedby={
+                            available && !delay.test(params[key])
+                              ? issueId
+                              : undefined
+                          }
+                          value={params[key]}
+                          aria-invalid={!delay.test(params[key])}
+                          onChange={(event) =>
+                            setDraft({
+                              ...draft,
+                              params: { ...params, [key]: event.target.value },
+                            })
+                          }
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  {available && problem}
                 </div>
                 <div className="grid gap-1">
                   <label className="flex items-center gap-2">
@@ -187,11 +217,6 @@ export function useRs485(
                     {t("rs485.echoHint")}
                   </p>
                 </div>
-                {issue && (
-                  <p role="alert" className="text-xs text-destructive">
-                    {issue}
-                  </p>
-                )}
               </>
             )}
           </PopoverContent>
