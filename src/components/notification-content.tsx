@@ -1,3 +1,4 @@
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { ChevronDownIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -54,6 +55,7 @@ export function NotificationDetails({
               size="icon-xs"
               aria-label={label}
               className="app-notification-details-trigger"
+              onKeyDownCapture={guardControlActivation}
             >
               <ChevronDownIcon aria-hidden="true" />
             </Button>

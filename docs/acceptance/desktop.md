@@ -139,6 +139,8 @@
 
 ## 通知与托盘（UX-07）
 
+**实时数据停止。** [#1574](https://github.com/YanChao001/serial-workbench/pull/1574) 用[接收通知用例](../../e2e/browser/connection-notice.spec.ts)注入 `CURSOR_EXPIRED`，确认原始内容和草稿保留，提示先保存记录再重开会话。410 px 英文浅色窗口下详情箭头与提示首行对齐。中文深色窗口核对 Alt+T、Tab、重复和组字回车、Esc 回焦。打开长详情后卡片不动，详情可滚动。组件测试核对后端断开与未分类错误的不同指引，[共享端用例](../../e2e/browser/lan-access.spec.ts)核对撤权后隐藏记录、阻止写入和保留草稿。
+
 **工作台日志。** [#1554](https://github.com/YanChao001/serial-workbench/pull/1554) 在[本机服务失联用例](../../e2e/browser/host-unavailable.spec.ts)检查启动失败与会话中断。设备选择器刷新失败只由连接状态报告一次，草稿保留。通知消失后从工作区菜单打开「日志」，按模块、级别、内容、设备或错误代码筛选。无匹配时禁用清除。中英核对 880 px 与 410 px 的布局，详情复制与显示文本一致，错误代码可查，原始异常中的敏感路径和参数不进入详情。
 
 [日志面板测试](../../src/features/workbench/workbench-log-panel.test.tsx)核对隐去的模块、确认期间新增的记录和更新的重复计数不被删除。清除按打开确认时的条目计数，默认聚焦取消。Esc 回到清除按钮，确认后回到搜索框。复制失败可重试，旧复制完成不为更新后的内容显示成功。

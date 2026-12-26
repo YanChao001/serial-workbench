@@ -282,26 +282,37 @@ it("can hide outgoing bytes while a device echo and the TX receipt remain visibl
   expect(outgoing()).toBeVisible();
   expect(screen.queryByText(labels.transmitHidden)).toBeNull();
 });
-it("keeps stopped stream bytes and offers recovery before the technical error details", async () => {
-  render(
-    <StreamView
-      items={[txItem("tx")]}
-      labels={labels}
-      error={new Error("Subscription source epoch ended")}
-    />,
-  );
-  expect(screen.getByText("Hello")).toBeVisible();
-  const fault = await screen.findByRole("alert");
-  expect(fault).toHaveTextContent(labels.streamUnavailable);
-  expect(fault).toHaveTextContent(labels.disconnectHelp);
-  expect(
-    screen.queryByText("Subscription source epoch ended"),
-  ).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: labels.errorDetails }));
-  expect(
-    screen.getByRole("region", { name: labels.errorDetails }),
-  ).toHaveTextContent("Subscription source epoch ended");
-});
+it.each([
+  [undefined, labels.streamStoppedHelp],
+  ["BACKEND_DISCONNECTED", labels.disconnectHelp],
+  ["CURSOR_EXPIRED", labels.streamCursorHelp],
+] as const)(
+  "keeps stopped stream bytes and offers recovery for %s before technical details",
+  async (code, help) => {
+    render(
+      <StreamView
+        items={[txItem("tx")]}
+        labels={labels}
+        error={Object.assign(new Error("Subscription source epoch ended"), {
+          code,
+        })}
+      />,
+    );
+    expect(screen.getByText("Hello")).toBeVisible();
+    const fault = await screen.findByRole("alert");
+    expect(fault).toHaveTextContent(labels.streamUnavailable);
+    expect(fault).toHaveTextContent(help);
+    if (code !== "BACKEND_DISCONNECTED")
+      expect(fault).not.toHaveTextContent(labels.disconnectHelp);
+    expect(
+      screen.queryByText("Subscription source epoch ended"),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: labels.errorDetails }));
+    expect(
+      screen.getByRole("region", { name: labels.errorDetails }),
+    ).toHaveTextContent("Subscription source epoch ended");
+  },
+);
 it.each(["accepted", "partial", "unknown", "rejected"] as const)(
   "updates TX bytes in place with their %s receipt and preserves a gap",
   (outcome) => {

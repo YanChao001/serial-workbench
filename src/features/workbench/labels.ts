@@ -554,6 +554,8 @@ export type WorkbenchLabels = {
   | "writeRestricted"
   | "streamDenied"
   | "streamPermissionHelp"
+  | "streamCursorHelp"
+  | "streamStoppedHelp"
   | "streamUnavailable"
   | "errorDetails"
   | "unavailable",
