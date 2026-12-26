@@ -42,6 +42,8 @@ Windows x64 候选 `94785ceeabde28ce3b8aa0e0f82adcca29212d86` 通过桌面命名
 
 ## 追加与覆盖（LOG-05）
 
+**切换写入方式。** [#1533](https://github.com/YanChao001/serial-workbench/pull/1533) 在[录制工具测试](../../src/features/workbench/capture-tools.test.tsx)及无头回归中从新建切到追加或覆盖，旧保存路径退出，原授权晚到也不能提交。追加与覆盖可共用已选目录，切回覆盖要重新确认。确认框关联录制名，高级页开始按钮旁核对方式和目标。取消重选、读取失败或更换连接后，旧确认无效。
+
 在「录制」选择写入方式。新建由保存对话框选择路径，追加和覆盖由目录选择器选择既有录制。先完成一段录制，再改变同一会话的串口参数，确认追加拒绝且指纹仍一致。恢复原设置再追加，核对原卷和索引逐字节相同，同一录制发布新修订，旧修订被拒绝。通过只读回放核对暂停期间的配置事件被 `capture_paused` 缺口覆盖，新接收字节与已发送的样本一致。
 
 覆盖使用当前目标指纹并要求显式确认。尝试以过期指纹覆盖，确认拒绝且目标目录无变化。正确覆盖从单独候选开始，在校验接收内容后才发布新录制，原卷、索引、清单在历史目录逐字节保留。核对异常退出时的已验证前缀及同名路径冲突。 [Host 录制测试](../../crates/host/tests/capture_api_host.rs) · [容器验证测试](../../crates/host/tests/capture_integrity.rs)
@@ -100,6 +102,8 @@ Windows x64 候选 `2bcf3f337c21e2a9d29da871c7fd302576ab175a` 通过 Host 的录
 2026-12-15 在 Windows 调试构建 [cad013e8](https://github.com/YanChao001/serial-workbench/pull/557) 复验。两次扫描之间释放首轮索引和逐条摘要。百万条合成 RX 分 8 卷，索引 12,000,056 字节。写入 157.689 秒，封存 32.955 秒，注册 384 毫秒，打开 16.684 秒。直读末条 2.121 毫秒，反向 100 条 90.571 毫秒，浏览后播放游标仍为 1。后段每 2 秒读取一次测试进程峰值工作集，28 次观测最高为 99,020,800 字节。以上是单次样本，未做同条件内存对照。
 
 ## 磁盘保护（LOG-11）
+
+**输入与定位。** [#1533](https://github.com/YanChao001/serial-workbench/pull/1533) 运行 `pnpm test:ui e2e/browser/m1b-observability.spec.ts -g "capture limits"`。容量与预留按整数 MiB 校验，下限分别为 1 和 0。容量输入 2.5 时仅该字段报错，回到录制页后开始按钮旁仍可定位到高级页的容量项。修正后对照授权与调用中的字节数，覆盖还需确认当前目标。
 
 用 `cargo test --locked -p serial-workbench-host --test capture_storage_limits` 核对录制的容量、预留、记录数及卷数。夹具读取目标盘的实际可用空间，并调整测试预警阈值验证空闲时先告警。分别触发三个硬限制，独立扫描已提交前缀并检查原件指纹，核对并行录制仍继续。跨卷用例比较保护前卷数与归档实际可读的记录数。 [Host 磁盘保护测试](../../crates/host/tests/capture_storage_limits.rs)
 
