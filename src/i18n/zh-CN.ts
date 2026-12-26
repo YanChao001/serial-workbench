@@ -1665,6 +1665,8 @@ export const zhCN = {
   "workbench.replaySearchEmpty": "录制中没有匹配项。",
   "workbench.replaySearchProgress": "已检查 {scanned} / {total} 条记录",
   "workbench.replaySearchInvalid": "请输入有效的 HEX，或所选编码可表示的文本。",
+  "workbench.replaySearchMultiline":
+    "未粘贴多行文本。请粘贴单行，或用 HEX 搜索换行字节。",
   "workbench.replaySearchLength": "请输入 1–256 字节进行搜索。",
   "workbench.replaySearchFailed": "搜索失败，请重新开始。",
   "workbench.replaySearchStopFailed": "无法确认搜索是否停止，请再试一次。",

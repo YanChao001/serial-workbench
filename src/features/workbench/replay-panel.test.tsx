@@ -1886,7 +1886,13 @@ it("scans to a hit, reads its first record without resuming playback and restore
   const input = within(dialog).getByRole("textbox", { name: "Search content" });
   expect(input).toHaveFocus();
   expect(within(dialog).getByText(recordingName)).toBeVisible();
+  fireEvent.change(input, { target: { value: "x".repeat(257) } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Start search" }));
+  await within(dialog).findByRole("alert");
+  expect(input).toHaveAccessibleDescription(/256/);
+  expect(run).not.toHaveBeenCalled();
   fireEvent.change(input, { target: { value: "PING" } });
+  expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole("button", { name: "Start search" }));
   expect(
     await within(dialog).findByText(

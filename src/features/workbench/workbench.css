@@ -3055,7 +3055,10 @@
   padding: 0.5rem 0.25rem;
 }
 .workbench-replay-search-results > li > div {
-  display: grid;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.125rem 0.625rem;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -3066,7 +3069,9 @@
   .workbench-replay-search-fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .workbench-replay-search-input {
+  .workbench-replay-search-input,
+  .workbench-replay-search-fields[data-search-format="text"]
+    .workbench-replay-search-direction {
     grid-column: 1 / -1;
   }
 }
