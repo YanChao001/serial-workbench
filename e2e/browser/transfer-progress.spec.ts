@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { SessionSnapshot } from "@serial-workbench/contracts";
 import { session } from "../../src/features/workbench/test-fixtures";
+import { repeatEnterAfterTab } from "./keyboard";
 import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { openProtocolTransfer, transferFile } from "./file-transfer.fixture";
 import { seedWorkbenchFixture } from "./workbench.fixture";
@@ -247,6 +248,95 @@ test("a closed TX gate blocks file sends despite existing authorization", async 
     ),
   ).toHaveLength(0);
 });
+
+for (const zh of [false, true]) {
+  test(`task cancellation requires a fresh press and follows settlement in ${zh ? "Chinese" : "English"}`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({
+      width: zh ? 1240 : 420,
+      height: zh ? 800 : 620,
+    });
+    const dialog = await openProtocolTransfer(page, {
+      language: zh ? "zh" : "en",
+      theme: zh ? "dark" : "light",
+      transferSource: transferFile("fixed-source", "payload.bin", "10"),
+    });
+    await dialog
+      .getByRole("button", { name: zh ? "选择源文件" : "Select source file" })
+      .click();
+    await dialog
+      .getByRole("button", { name: zh ? "发送文件" : "Send file", exact: true })
+      .click();
+    await expect(dialog.getByRole("progressbar")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page
+      .getByRole("dialog", { name: zh ? "未完成的工作" : "Unfinished work" })
+      .getByRole("button", { name: zh ? "放弃并继续" : "Discard and continue" })
+      .click();
+    await expect(dialog).toBeHidden();
+    await page
+      .getByRole("button", {
+        name: zh ? "工作区菜单" : "Workspace menu",
+        exact: true,
+      })
+      .press("ArrowDown");
+    await page
+      .getByRole("menuitem", { name: zh ? "任务" : "Tasks", exact: true })
+      .click();
+    const tasks = page.getByRole("dialog", {
+      name: zh ? "任务" : "Tasks",
+      exact: true,
+    });
+    const cancel = tasks.getByRole("button", {
+      name: zh ? "取消" : "Cancel",
+      exact: true,
+    });
+    const calls = () =>
+      page.evaluate(() =>
+        window.workbenchFixture.invocations
+          .filter(({ actionId }) => actionId === "operation.cancel")
+          .map(({ target }) => target.id),
+      );
+    await expect(cancel).toBeEnabled();
+    await expect(cancel).toHaveAccessibleDescription(
+      /Virtual serial.*(Epoch|代次) 1/,
+    );
+    const row = tasks.getByRole("listitem", {
+      name: zh ? "发送文件" : "Send file",
+    });
+    await tasks.screenshot({ path: info.outputPath("task-ready.png") });
+    await repeatEnterAfterTab(page, tasks, cancel);
+    await expect(cancel).toBeFocused();
+    expect(await calls()).toEqual([]);
+    await cancel.press("Enter");
+    await expect(
+      tasks.getByText(zh ? "已请求停止" : "Stop requested", { exact: true }),
+    ).toBeVisible();
+    await expect(cancel).toHaveCount(0);
+    await expect(row).toBeFocused();
+    await tasks.screenshot({ path: info.outputPath("task-pending.png") });
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          window.workbenchFixture.setTransferProgress(
+            "4",
+            "1",
+            "cancelled",
+            "7",
+          ),
+        ),
+      )
+      .toBeGreaterThan(0);
+    await expect(
+      tasks.getByText(zh ? "已停止" : "Stopped", { exact: true }),
+    ).toBeVisible();
+    await expect(cancel).toHaveCount(0);
+    await expect(row).toBeFocused();
+    expect(await calls()).toEqual(["fixture-file-transfer"]);
+    await tasks.screenshot({ path: info.outputPath("task-settled.png") });
+  });
+}
 
 test("file transfer follows Host byte evidence and explicitly cancels the same operation", async ({
   page,

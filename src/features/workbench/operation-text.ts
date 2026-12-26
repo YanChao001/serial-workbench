@@ -1,4 +1,8 @@
-import type { OperationState, Progress } from "@serial-workbench/contracts";
+import type {
+  OperationState,
+  Progress,
+  Operation,
+} from "@serial-workbench/contracts";
 import type { Translate } from "../../i18n/translate";
 import { formatByteSize } from "./metric-format";
 
@@ -20,6 +24,7 @@ export type TransferProgressLabels = Record<
 export type OperationText = {
   actions: Record<string, string>;
   states: Record<OperationState, string>;
+  taskTarget: (target: Operation["target"], device?: string) => string;
   otherAction: string;
   thisClient: string;
   otherClient: string;
@@ -147,6 +152,20 @@ export function operationText(
     },
     states: operationStateText(t),
     otherAction: t("workbench.tools.operation"),
+    taskTarget: (target, device) => {
+      const session =
+        target.sessionId ?? (target.kind === "session" ? target.id : undefined);
+      if (session && target.sessionEpoch)
+        return t("workbench.replayTransmit.destination", {
+          device: device ?? target.hostId,
+          session,
+          epoch: target.sessionEpoch,
+        });
+      return t("workbench.operation.target", {
+        host: target.hostId,
+        id: session ?? target.id,
+      });
+    },
     thisClient: t("workbench.operation.thisClient"),
     otherClient: t("workbench.operation.otherClient"),
     details: t("common.details"),

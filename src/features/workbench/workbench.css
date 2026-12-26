@@ -1299,6 +1299,20 @@
 .workbench-operations {
   gap: var(--workbench-dialog-spacing);
 }
+.workbench-dialog[data-workbench-size]:has(.workbench-operations) {
+  --workbench-dialog-height: auto;
+  max-height: min(36rem, calc(100dvh - 2 * var(--workbench-dialog-gutter)));
+}
+.workbench-operations > ul > li {
+  padding-inline: 0.375rem;
+}
+.workbench-operations > ul > li:last-child {
+  border-bottom: 0;
+}
+.workbench-operations > ul > li:focus-visible {
+  outline: 2px solid var(--ui-focus-color);
+  outline-offset: -2px;
+}
 .workbench-operations > ul:empty {
   display: none;
 }

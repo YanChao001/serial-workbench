@@ -1,12 +1,25 @@
 import type { Operation } from "@serial-workbench/contracts";
 import type { HostContextValue } from "@/providers/host-context";
 
-export async function requestOperationCancel(
-  host: Pick<HostContextValue, "checkAction" | "invoke" | "waitForOperation">,
-  operation: Pick<Operation, "operationId" | "executionHostId">,
-  signal?: AbortSignal,
-) {
-  const input = {
+type CancelTarget = Pick<Operation, "operationId" | "executionHostId">;
+
+export function operationControlKey(operation: Operation) {
+  const { target } = operation;
+  return JSON.stringify([
+    operation.executionHostId,
+    operation.operationId,
+    operation.actorId,
+    operation.actionId,
+    target.hostId,
+    target.kind,
+    target.id,
+    target.sessionId,
+    target.sessionEpoch,
+  ]);
+}
+
+export function cancelInput(operation: CancelTarget) {
+  return {
     actionId: "operation.cancel",
     target: {
       hostId: operation.executionHostId,
@@ -14,7 +27,15 @@ export async function requestOperationCancel(
       id: operation.operationId,
     },
     params: { reason: "user" },
-  };
+  } as const;
+}
+
+export async function requestOperationCancel(
+  host: Pick<HostContextValue, "checkAction" | "invoke" | "waitForOperation">,
+  operation: CancelTarget,
+  signal?: AbortSignal,
+) {
+  const input = cancelInput(operation);
   const check = await host.checkAction(input, signal);
   signal?.throwIfAborted();
   if (!check.allowed) throw { code: "PERMISSION_DENIED" };

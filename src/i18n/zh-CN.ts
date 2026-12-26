@@ -5457,6 +5457,7 @@ export const zhCN = {
   "workbench.operation.connect": "连接设备",
   "workbench.operation.saveSettings": "保存设置",
   "workbench.operation.authorize": "确认访问权限",
+  "workbench.operation.target": "主机 {host} · 目标 {id}",
   "workbench.operation.status": "状态",
   "workbench.operation.liveWorkers": "当前工作线程",
   "workbench.operation.peakWorkers": "峰值工作线程",

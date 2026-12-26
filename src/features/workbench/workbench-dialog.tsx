@@ -289,6 +289,8 @@ export function WorkbenchPanels({
   if (kind === "tasks")
     return (
       <OperationPanel
+        sessions={state.sessions}
+        devices={state.devices}
         operations={state.operations}
         labels={labels}
         readFileReceipts={readFileReceipts}
