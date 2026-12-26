@@ -145,6 +145,22 @@ test("a read-only session copies one complete fragmented message without selecti
   );
 });
 
+test("row clock omits the idle gap for a framed message", async ({ page }) => {
+  const { log, menu } = await receive(page, true, "message");
+  await log.press("Enter");
+  await page.keyboard.press("Shift+F10");
+  const name = en["workbench.contextRowTime"];
+  await menu.getByRole("menuitem", { name }).press("Enter");
+  const detail = page.getByRole("dialog", { name });
+  await expect(detail).toContainText("fixture-clock");
+  await expect(detail).not.toContainText(en["workbench.receiveIdleGap"]);
+  await page.keyboard.press("Escape");
+  await expect(log.locator("[data-direction=rx]")).toBeFocused();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("the keyboard copies a read-only fragmented message and returns to the same receive row", async ({
   page,
 }) => {
@@ -1122,6 +1138,9 @@ test("revoking access closes the read-only row clock in a narrow Chinese window"
   );
   await expect(detail).toContainText("2026-11-10T11:22:33.456Z");
   await expect(detail).toContainText(zhCN["timeline.unsynced"]);
+  await expect(detail).toContainText(
+    zhCN["workbench.receiveIdleGap"] + " 100 ms",
+  );
   await expect(detail).toContainText("1000 ns");
   await expect(detail).toContainText(
     zhCN["workbench.captureProvenance.hostRead"],

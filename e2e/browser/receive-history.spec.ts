@@ -1385,7 +1385,7 @@ test("switches timestamp format and precision without obscuring byte counts in a
 
 test("sets the live idle gap without reframing existing packets or restarting the reader", async ({
   page,
-}) => {
+}, info) => {
   await seedWorkbenchFixture(page, { sidebarCollapsed: true, language: "en" });
   await page.goto("./#/");
   await page.getByRole("button", { name: "Open Virtual serial" }).click();
@@ -1444,6 +1444,17 @@ test("sets the live idle gap without reframing existing packets or restarting th
   await terminal.getByRole("button", { name: "Display options" }).click();
   const threshold = page.getByRole("combobox", { name: "Receive idle gap" });
   await expect(threshold).toHaveText("100 ms");
+  await expect(threshold).toHaveAccessibleDescription(
+    /USB buffering can hide gaps/,
+  );
+  await threshold.press("Enter");
+  await page.keyboard.press("Home");
+  await expect(
+    page.getByRole("option", { name: "1 ms", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(threshold).toBeFocused();
+  await expect(threshold).toHaveText("100 ms");
   await expect(page.getByText(/USB buffering can hide gaps/)).toBeVisible();
   await choose(page, "Receive idle gap", "10 ms");
   await expect(threshold).toHaveText("10 ms");
@@ -1476,6 +1487,26 @@ test("sets the live idle gap without reframing existing packets or restarting th
     "Receive idle gap 10 ms · Host read · 1000 ns",
   );
 
+  await page.setViewportSize({ width: 360, height: 510 });
+  await log.press("Enter");
+  const name = en["workbench.contextRowTime"];
+  for (const [index, gap] of [100, 10].entries()) {
+    if (index) await page.keyboard.press("ArrowDown");
+    await expect(flows.nth(index)).toBeFocused();
+    await page.keyboard.press("Shift+F10");
+    await page.getByRole("menuitem", { name }).press("Enter");
+    const detail = page.getByRole("dialog", { name });
+    await expect(detail).toContainText(wallTime(index * 2 + 1));
+    await detail.screenshot({ path: info.outputPath("idle-" + gap + ".png") });
+    await expect(detail).toContainText("Receive idle gap " + gap + " ms");
+    await page.keyboard.press("Escape");
+    await expect(flows.nth(index)).toBeFocused();
+  }
+  await page.keyboard.press("Escape");
+  await expect(log).toBeFocused();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
   // Intel Mac 单行接收基准曾在连续两批间隔 133.757 ms。
   await terminal.getByRole("button", { name: "Display options" }).click();
   await choose(page, "Receive idle gap", "1000 ms");

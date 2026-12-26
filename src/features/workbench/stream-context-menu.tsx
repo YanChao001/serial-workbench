@@ -10,7 +10,6 @@ import {
 } from "react";
 import { ChevronRight } from "lucide-react";
 import type {
-  EventTime,
   Operation,
   RawEvent,
   Target,
@@ -55,7 +54,7 @@ import {
 } from "./session-annotations";
 import { SourceClockFacts } from "./capture-provenance";
 import { SessionIdentity } from "./session-identity";
-import { workbenchStatus } from "./stream-presentation";
+import { type StreamRowTime, workbenchStatus } from "./stream-presentation";
 import { TxReceiptFacts } from "./tx-receipt-facts";
 
 export type StreamContextSend = {
@@ -67,7 +66,7 @@ export type StreamContextSend = {
 };
 
 export type StreamContextPoint = {
-  rowTime?: EventTime;
+  rowTime?: StreamRowTime;
   anchor?: StreamBookmark;
   message?: Extract<RawEvent, { kind: "rx" }>;
   bytes?: { range: StreamHexSelection; sample: LocatedStreamCopySample };
@@ -120,10 +119,11 @@ export function StreamContextMenu({
     anchor: StreamBookmark;
     source: Pick<AnnotationSource, "instanceEpoch" | "target">;
   }>();
-  const [clock, setClock] = useState<{
-    time: EventTime;
-    origin: HTMLElement | null;
-  }>();
+  const [clock, setClock] = useState<
+    StreamRowTime & {
+      origin: HTMLElement | null;
+    }
+  >();
   const [preview, setPreview] = useState<Preview>();
   const hintId = useId();
   const openingPreview = useRef(false);
@@ -344,7 +344,7 @@ export function StreamContextMenu({
                 if (!context.rowTime) return;
                 openingPreview.current = true;
                 setClock({
-                  time: context.rowTime,
+                  ...context.rowTime,
                   origin: returnTarget.current,
                 });
               }}
@@ -428,6 +428,11 @@ export function StreamContextMenu({
                     clock.time.precision.source
                   ]
                 }
+                {clock.idleMs !== undefined && (
+                  <span className="block">
+                    {labels.receiveIdleGap} {clock.idleMs} ms
+                  </span>
+                )}
               </DialogDescription>
             </DialogHeader>
             <SourceClockFacts
