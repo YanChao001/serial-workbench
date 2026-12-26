@@ -264,7 +264,8 @@ test("scheduled send recovers the accepted task on reopening and waits for actua
 
 test("a lost scheduled send observation blocks restarting across reopen and rechecks only the original task", async ({
   page,
-}) => {
+}, info) => {
+  await page.setViewportSize({ width: 375, height: 420 });
   await seedWorkbenchFixture(page, {
     automation: { action: builtinAction, state: "held" },
   });
@@ -296,6 +297,12 @@ test("a lost scheduled send observation blocks restarting across reopen and rech
   );
   await expect(start).toBeDisabled();
   await expect(retry).toBeEnabled();
+  const status = dialog.getByRole("status");
+  const target = dialog.getByText(/Destination Virtual serial/);
+  await dialog.screenshot({ path: info.outputPath("repeat-unobserved.png") });
+  await expect(target).toBeInViewport({ ratio: 1, timeout: 1200 });
+  await expect(stop).toBeInViewport({ ratio: 1, timeout: 1200 });
+  await expect(status).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await openSchedule(page);
@@ -305,13 +312,18 @@ test("a lost scheduled send observation blocks restarting across reopen and rech
   await page.evaluate(() => {
     window.workbenchFixture.denyAutomationObservation = false;
   });
-  await retry.click();
+  await retry.press("Enter");
   await expect(retry).toBeHidden();
+  await expect(status).toBeFocused();
+  await expect(stop).toBeInViewport({ ratio: 1 });
   await expect(dialog.getByRole("status")).toContainText(
     "1 of 5 rounds confirmed",
   );
   await stop.click();
   await waitForAutomationCancellation(page, "fixture-repeat");
+  await expect(status).toBeFocused();
+  await expect(status).toContainText("Waiting for Host to stop");
+  await dialog.screenshot({ path: info.outputPath("repeat-stopping.png") });
   await expect(input).toBeDisabled();
   await page.evaluate(() =>
     window.workbenchFixture.finishAutomationCancellation(),
@@ -337,6 +349,55 @@ test("a lost scheduled send observation blocks restarting across reopen and rech
       builtinRepeatSendAction,
     ),
   ).toBe(1);
+});
+
+test("rechecking a restored send can settle before the stop reply", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    automation: {
+      action: builtinAction,
+      state: "held",
+      delayFirstCancellationReply: true,
+    },
+  });
+  await openVirtualSerial(page);
+  const dialog = await openSchedule(page);
+  const input = dialog.getByRole("textbox", { name: "Bytes to send (HEX)" });
+  await input.fill("CA FE");
+  const start = dialog.getByRole("button", { name: "Start scheduled send" });
+  await start.click();
+  const status = dialog.getByRole("status");
+  await expect(status).toContainText("1 of 5 rounds confirmed");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await openSchedule(page);
+  const retry = dialog.getByRole("button", { name: "Check task again" });
+  await expect(retry).toBeEnabled();
+  await dialog.getByRole("button", { name: "Stop scheduled send" }).click();
+  const held = () =>
+    page.evaluate(() => window.workbenchFixture.automationCancelReplyHeld);
+  await expect.poll(held).toBe(true);
+  await expect(status).toContainText("Waiting for Host to stop");
+  await page.evaluate(() =>
+    window.workbenchFixture.finishAutomationCancellation(),
+  );
+  await retry.click();
+  await expect(status).toContainText("Host confirmed that the task stopped.");
+  await expect(input).toBeEnabled();
+  await page.evaluate(() =>
+    window.workbenchFixture.releaseAutomationCancelReply(),
+  );
+  await expect.poll(held).toBe(false);
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await expect(status).toContainText("Host confirmed that the task stopped.");
+  expect(
+    await page.evaluate(
+      (id) =>
+        window.workbenchFixture.invocations.filter((c) => c.actionId === id),
+      builtinRepeatSendAction,
+    ),
+  ).toHaveLength(1);
 });
 
 test("scheduled send leaves device admission untouched when the selected actor is denied", async ({

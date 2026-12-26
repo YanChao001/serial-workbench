@@ -5,6 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   seedWorkbenchFixture,
   publishSessionChange,
+  waitForAutomationCancellation,
 } from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 import { builtinAutomation } from "./json-fixtures";
@@ -265,17 +266,7 @@ test("command sequence imports a definition and recovers an accepted task until 
   await expect(dialog.getByRole("status")).toContainText(
     "Waiting for Host to stop the task",
   );
-  await expect
-    .poll(() =>
-      page.evaluate(() =>
-        window.workbenchFixture.invocations.some(
-          (call) =>
-            call.actionId === "operation.cancel" &&
-            call.target.id === "fixture-sequence",
-        ),
-      ),
-    )
-    .toBe(true);
+  await waitForAutomationCancellation(page, "fixture-sequence");
   await page.evaluate(() =>
     window.workbenchFixture.finishAutomationCancellation(),
   );
@@ -757,17 +748,7 @@ test("a transient status read failure leaves task observation and stopping avail
   await expect(dialog.getByRole("status")).toContainText(
     "Waiting for Host to stop the task",
   );
-  await expect
-    .poll(() =>
-      page.evaluate(() =>
-        window.workbenchFixture.invocations.some(
-          (call) =>
-            call.actionId === "operation.cancel" &&
-            call.target.id === "fixture-sequence",
-        ),
-      ),
-    )
-    .toBe(true);
+  await waitForAutomationCancellation(page, "fixture-sequence");
   await page.evaluate(() =>
     window.workbenchFixture.finishAutomationCancellation(),
   );
@@ -870,6 +851,7 @@ test("sequence retains its draft when a gate changes and allows stopping after r
   await expect(dialog.getByRole("status")).toContainText(
     "Waiting for Host to stop",
   );
+  await waitForAutomationCancellation(page, "fixture-sequence");
   await page.evaluate(() =>
     window.workbenchFixture.finishAutomationCancellation(),
   );
