@@ -15,6 +15,7 @@ export function AutomationHexInput({
   disabled,
   masked,
   error,
+  sourceError,
   children,
 }: {
   label: string;
@@ -23,11 +24,12 @@ export function AutomationHexInput({
   disabled: boolean;
   masked?: boolean;
   error?: AutomationHexError;
+  sourceError?: string;
   children?: ReactNode;
 }) {
   const id = useId();
   const { t } = useI18n();
-  const message =
+  const hexError =
     !value || !error
       ? undefined
       : error === "characters"
@@ -35,6 +37,7 @@ export function AutomationHexInput({
         : error === "bytes"
           ? t("repeatSend.hexBytes", { max: repeatSendFrameBytes })
           : t("repeatSend.invalidHex");
+  const message = sourceError ?? hexError;
   return (
     <div className="grid min-w-0 content-start gap-1 text-sm">
       <label

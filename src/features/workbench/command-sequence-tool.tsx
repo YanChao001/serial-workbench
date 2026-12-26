@@ -121,13 +121,10 @@ type Access = Pick<
 type SequenceInputValue = {
   hex: string;
   fileBytes?: number;
+  fileError?: "size" | "read";
   error?: AutomationHexError;
 };
 type SequenceInputSelection = { name: string; definition: string };
-type SequenceInputFileError = SequenceInputSelection & {
-  reason: "size" | "read";
-};
-
 type CredentialReview = {
   assertions: ReturnType<typeof sequenceAssertions>;
   intent: Omit<LocalCredentialSequenceIntent, "startEventSeq">;
@@ -348,15 +345,12 @@ export function CommandSequenceTool({
   const inputFile = useRef<HTMLInputElement>(null);
   const browserSequenceFile = useRef<HTMLInputElement>(null);
   const inputSelection = useRef<SequenceInputSelection | undefined>(undefined);
-  const [inputFileError, setInputFileError] =
-    useState<SequenceInputFileError>();
   const activeDefinition = useRef(definition);
   activeDefinition.current = definition;
 
   function resetInputBindings() {
     inputSelection.current = undefined;
     sequenceSelection.current = undefined;
-    setInputFileError(undefined);
     setSequenceFileError(undefined);
     setProvided(undefined);
     setSequenceFiles(undefined);
@@ -480,7 +474,7 @@ export function CommandSequenceTool({
     if (!values) return {};
     const bindings = new Map<string, string>();
     for (const [name, value] of values) {
-      if (value.error) return {};
+      if (value.fileError || value.error) return {};
       bindings.set(name, value.hex);
     }
     try {
@@ -812,7 +806,6 @@ export function CommandSequenceTool({
   }
 
   function setInputValue(name: string, value: SequenceInputValue) {
-    setInputFileError(undefined);
     setProvided((previous) => ({
       definition,
       values: new Map(
@@ -840,9 +833,15 @@ export function CommandSequenceTool({
       command.current
     )
       return;
+    // 换文件失败时保留掩码草稿，但不再授权旧值参与本次运行。
+    const fail = (fileError: "size" | "read") =>
+      setInputValue(selection.name, {
+        hex: values?.get(selection.name)?.hex ?? "",
+        fileError,
+      });
     if (file.size === 0 || file.size > commandSequenceFrameBytes) {
       inputSelection.current = undefined;
-      setInputFileError({ ...selection, reason: "size" });
+      fail("size");
       return;
     }
     const isCurrent = () =>
@@ -851,12 +850,11 @@ export function CommandSequenceTool({
       activeDefinition.current === selection.definition;
     fileRequest.current = true;
     setFileBusy(true);
-    setInputFileError(undefined);
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       if (!isCurrent()) return;
       if (bytes.byteLength !== file.size) {
-        setInputFileError({ ...selection, reason: "read" });
+        fail("read");
         return;
       }
       setInputValue(selection.name, {
@@ -864,7 +862,7 @@ export function CommandSequenceTool({
         fileBytes: bytes.byteLength,
       });
     } catch {
-      if (isCurrent()) setInputFileError({ ...selection, reason: "read" });
+      if (isCurrent()) fail("read");
     } finally {
       if (inputSelection.current === selection)
         inputSelection.current = undefined;
@@ -1163,11 +1161,7 @@ export function CommandSequenceTool({
                 <div className="grid max-h-60 gap-2 overflow-auto p-0.5">
                   {inputs.names.map((name) => {
                     const value = values?.get(name);
-                    const fileError =
-                      inputFileError?.name === name &&
-                      inputFileError.definition === definition
-                        ? inputFileError.reason
-                        : undefined;
+                    const fileError = value?.fileError;
                     return (
                       <div key={name} className="grid min-w-0 gap-1">
                         <AutomationHexInput
@@ -1175,6 +1169,15 @@ export function CommandSequenceTool({
                           label={name}
                           value={value?.hex ?? ""}
                           error={value?.error}
+                          sourceError={
+                            fileError === "size"
+                              ? t("commandSequence.inputFileSize", {
+                                  max: commandSequenceFrameBytes,
+                                })
+                              : fileError === "read"
+                                ? t("commandSequence.inputFileRead")
+                                : undefined
+                          }
                           disabled={busy}
                           onChange={(hex) => setInputValue(name, { hex })}
                         >
@@ -1199,18 +1202,6 @@ export function CommandSequenceTool({
                             {t("commandSequence.inputFileBound", {
                               bytes: value.fileBytes,
                             })}
-                          </p>
-                        )}
-                        {fileError && (
-                          <p
-                            role="status"
-                            className="text-destructive wrap-anywhere"
-                          >
-                            {fileError === "size"
-                              ? t("commandSequence.inputFileSize", {
-                                  max: commandSequenceFrameBytes,
-                                })
-                              : t("commandSequence.inputFileRead")}
                           </p>
                         )}
                       </div>

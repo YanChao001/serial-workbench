@@ -3815,9 +3815,10 @@ export const en = {
   "commandSequence.inputsInvalid": "Check HEX and sequence limits at {path}.",
   "commandSequence.chooseInputFileFor": "Choose file for {name}",
   "commandSequence.inputFileBound": "Bound {bytes} bytes from a file.",
-  "commandSequence.inputFileSize": "Choose a file between 1 and {max} bytes.",
+  "commandSequence.inputFileSize":
+    "Input not bound. Choose a file between 1 and {max} bytes or edit the HEX value.",
   "commandSequence.inputFileRead":
-    "Could not read the selected file. Choose it again.",
+    "Input not bound. Could not read the file. Choose another file or edit the HEX value.",
   "commandSequence.previewInput": "Send input {name}",
   "commandSequence.previewSend": "Send",
   "commandSequence.sequenceFiles": "File inputs",
