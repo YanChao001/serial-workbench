@@ -19,6 +19,7 @@ export async function openVerifiedFrame(
     prepareWorkspace,
     workspace,
     fixedOnly,
+    watchSessionChanges,
     language = "en",
     theme,
     additionalActions = [],
@@ -28,6 +29,7 @@ export async function openVerifiedFrame(
     prepareWorkspace?: () => Promise<void>;
     workspace?: WorkspaceDocument;
     fixedOnly?: boolean;
+    watchSessionChanges?: boolean;
     language?: "en" | "zh";
     theme?: "dark" | "light";
     additionalActions?: ActionSpec[];
@@ -97,6 +99,7 @@ export async function openVerifiedFrame(
   }
   await page.setViewportSize({ width: 420, height: 460 });
   await seedWorkbenchFixture(page, {
+    watchSessionChanges,
     language,
     theme,
     workspace,

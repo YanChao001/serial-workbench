@@ -1,13 +1,7 @@
 import { useId, useMemo, useState } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { OptionsSelect } from "@/components/options-select";
 import { useI18n } from "@/providers/i18n";
 import {
   liveRecoveryBoundary,
@@ -25,6 +19,7 @@ export function useThresholdFields(
   const id = useId();
   const [field, setField] = useState(continuous ? (fields[0] ?? "") : "");
   const [below, setBelow] = useState(false);
+  const [limitEdited, setLimitEdited] = useState(false);
   const [draft, setDraft] = useState({
     limit: "",
     hysteresis: "0",
@@ -54,7 +49,9 @@ export function useThresholdFields(
   }, [enabled, selected, below, draft]);
   const samples = Number(draft.consecutive);
   const invalidInputs = {
-    limit: !draft.limit.trim() || !Number.isFinite(Number(draft.limit)),
+    limit:
+      limitEdited &&
+      (!draft.limit.trim() || !Number.isFinite(Number(draft.limit))),
     hysteresis:
       !draft.hysteresis.trim() ||
       !Number.isFinite(Number(draft.hysteresis)) ||
@@ -63,8 +60,7 @@ export function useThresholdFields(
   };
   const showError =
     invalid &&
-    (!continuous ||
-      !!draft.limit ||
+    (limitEdited ||
       !rule?.field ||
       invalidInputs.hysteresis ||
       invalidInputs.consecutive);
@@ -85,12 +81,19 @@ export function useThresholdFields(
       <div className="grid min-w-0 gap-2 @sm:grid-cols-2 @2xl:grid-cols-4">
         <div className="grid min-w-0 gap-1">
           <label htmlFor={id}>{t("workbench.alarm.field")}</label>
-          <Select
+          <OptionsSelect
+            id={id}
+            multiline
+            placeholder="—"
+            aria-invalid={!rule.field}
+            aria-describedby={!rule.field ? id + "-error" : undefined}
+            options={fields.map((name) => ({ value: name, label: name }))}
             value={rule.field}
             onValueChange={(value) => {
               if (!value || value === field) return;
               continuous?.onEdit();
               setField(value);
+              setLimitEdited(false);
               setDraft({
                 limit: "",
                 hysteresis: "0",
@@ -98,23 +101,7 @@ export function useThresholdFields(
               });
             }}
             disabled={running || !fields.length}
-          >
-            <SelectTrigger
-              id={id}
-              className="w-full"
-              aria-invalid={!rule.field}
-              aria-describedby={!rule.field ? id + "-error" : undefined}
-            >
-              <SelectValue placeholder="—" />
-            </SelectTrigger>
-            <SelectContent>
-              {fields.map((name) => (
-                <SelectItem key={name} value={name}>
-                  {name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          />
         </div>
         {(["limit", "hysteresis", "consecutive"] as const).map((key) => (
           <label className="grid min-w-0 gap-1" key={key}>
@@ -127,6 +114,10 @@ export function useThresholdFields(
             <Input
               type="number"
               disabled={running}
+              aria-required={key === "limit" || undefined}
+              placeholder={
+                key === "limit" ? t("workbench.alarm.enterLimit") : undefined
+              }
               aria-invalid={(showError && invalidInputs[key]) || undefined}
               aria-describedby={
                 showError && invalidInputs[key] ? id + "-error" : undefined
@@ -137,6 +128,7 @@ export function useThresholdFields(
               value={draft[key]}
               onChange={(event) => {
                 continuous?.onEdit();
+                if (key === "limit") setLimitEdited(true);
                 setDraft({ ...draft, [key]: event.currentTarget.value });
               }}
             />

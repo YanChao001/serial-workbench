@@ -30,6 +30,8 @@ type OptionsSelectProps<T extends string> = Pick<
   options: readonly SelectOption<T>[];
   label?: string;
   placeholder?: string;
+  /** 标识末尾影响选项辨认时，允许当前值和列表项折行。 */
+  multiline?: boolean;
   triggerRef?: RefObject<HTMLButtonElement | null>;
 };
 
@@ -40,6 +42,7 @@ export function OptionsSelect<T extends string>({
   options,
   label,
   placeholder,
+  multiline = false,
   disabled = false,
   className,
   triggerRef,
@@ -73,7 +76,12 @@ export function OptionsSelect<T extends string>({
         {...props}
         ref={trigger}
         aria-label={label}
-        className={cn("options-select", className)}
+        className={cn(
+          "options-select",
+          multiline &&
+            "h-auto! py-1 text-left whitespace-normal wrap-anywhere *:data-[slot=select-value]:line-clamp-none",
+          className,
+        )}
       >
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
@@ -83,6 +91,9 @@ export function OptionsSelect<T extends string>({
             key={option.value}
             value={option.value}
             disabled={option.disabled}
+            className={
+              multiline ? "whitespace-normal wrap-anywhere" : undefined
+            }
           >
             {option.label}
           </SelectItem>
