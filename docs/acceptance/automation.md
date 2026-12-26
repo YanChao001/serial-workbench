@@ -432,6 +432,11 @@ AUTO-01 软件验收通过。[`e5fb052e` 四目标预检](https://github.com/Yan
 
 ## 用户脚本调试（AUTO-03）
 
+用 `pnpm test:ui e2e/browser/trusted-script-tool.spec.ts` 检查以下键盘路径。[#1516](https://github.com/YanChao001/serial-workbench/pull/1516)
+
+- 用 Enter 设置、定位或移除断点，按住至焦点回到源码。原稿逐行不变，无运行提交。在源码内重新按住 Enter 应能连续换行。
+- 切换调用帧后核对暂停行与变量来源。监视区和变量区按相同顺序展示类型和值。用空格取消监视后聚焦下一项，末行回到上一项，列表清空后回到筛选框。移除监视不发送调试指令。
+
 **跨焦点按键。** 用 `pnpm test:ui e2e/browser/trusted-script-tool.spec.ts` 核对长按 Enter。打开运行确认框后焦点留在“返回编辑”，重复事件不能关闭或提交。单步请求未返回和下一次暂停后均不得重复执行。继续运行后焦点转到“停止”，松开前应保持运行且没有取消请求。再按一次 Enter 才能停止当前脚本，核对只发出一次取消请求。[#1513](https://github.com/YanChao001/serial-workbench/pull/1513)
 
 [`9257f57f` 四目标隔离预检](https://github.com/YanChao001/serial-workbench/actions/runs/50119705270)已核对 TCP 暂停采集、Virtual Echo 和两种运行时归档往返。[`1c12bcd7` 四目标预检](https://github.com/YanChao001/serial-workbench/actions/runs/50125272995)复验上述路径以及 Lua 与 MicroPython 的传感器单步、变量和调用栈。结合 [IPC 四目标检查](https://github.com/YanChao001/serial-workbench/actions/runs/50071243520)的撤权后快照拒绝、后台相邻任务和浏览器操作，[AUTO-03](https://github.com/YanChao001/serial-workbench/pull/985)通过软件验收。外部语言使用 SDK 本地源码调试，实机链路归 AUTO-01。检查 `debug-tcp.log`。受控 TCP 对端先回复 `81`，TS 脚本停在第 3 行后再发 `A5`。另一业务身份从暂停后的游标读取新增 RX，复查暂停修订与行号不变。单步到第 4 行后取消，核对 worker 归零、连接关闭前对端未收到额外字节。Virtual Echo 另验撤权与历史回读。
