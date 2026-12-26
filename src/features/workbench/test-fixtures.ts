@@ -369,6 +369,8 @@ export const labels: WorkbenchLabels = {
   highlightForeground: "Text color",
   highlightBackground: "Background color",
   highlightBold: "Bold",
+  highlightTooLong: en["workbench.highlightTooLong"],
+  highlightNoStyle: en["workbench.highlightNoStyle"],
   highlightAdd: "Add rule",
   highlightInvalid: "Invalid regular expression",
   highlightLimit: "This record has more highlights than can be displayed.",

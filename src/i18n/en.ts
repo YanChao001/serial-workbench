@@ -1258,6 +1258,9 @@ export const en = {
   "workbench.highlightForeground": "Text color",
   "workbench.highlightBackground": "Background color",
   "workbench.highlightBold": "Bold",
+  "workbench.highlightTooLong": "Input too long. Previous text kept.",
+  "workbench.highlightNoStyle":
+    "Choose bold, a text color or a background color to show matches.",
   "workbench.highlightAdd": "Add rule",
   "workbench.highlightInvalid": "Invalid regular expression",
   "workbench.highlightLimit":

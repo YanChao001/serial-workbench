@@ -10,9 +10,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { HighlightTextInput } from "./highlight-text-input";
 import type { WorkbenchLabels } from "./labels";
 import {
-  MAX_HIGHLIGHT_PATTERN,
+  hasVisibleHighlightStyle,
   MAX_HIGHLIGHT_RULES,
   type StreamHighlightRule,
 } from "./stream-highlight";
@@ -83,140 +84,175 @@ export default function HighlightRuleControls({
 
   return (
     <>
-      <ol className="grid gap-2">
-        {rules.map((rule, index) => (
-          <li key={rule.id}>
-            <fieldset className="grid gap-2 rounded-md border p-2">
-              <legend className="px-1">
-                {labels.highlightRule} {index + 1}
-              </legend>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="flex items-center gap-2">
-                  <Switch
-                    checked={rule.enabled}
-                    onCheckedChange={(enabled) => patch(index, { enabled })}
-                  />
-                  {labels.highlightEnabled}
-                </label>
-                <div className="flex items-center gap-1">
-                  <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    id={`${id}-up-${rule.id}`}
-                    aria-label={labels.highlightUp}
-                    disabled={index === 0}
-                    onClick={() => move(index, index - 1)}
-                  >
-                    <ArrowUp aria-hidden="true" />
-                  </Button>
-                  <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    id={`${id}-down-${rule.id}`}
-                    aria-label={labels.highlightDown}
-                    disabled={index === rules.length - 1}
-                    onClick={() => move(index, index + 1)}
-                  >
-                    <ArrowDown aria-hidden="true" />
-                  </Button>
-                  <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label={labels.highlightRemove}
-                    onClick={() => remove(index)}
-                  >
-                    <Trash2 aria-hidden="true" />
-                  </Button>
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Select
-                  value={rule.mode}
-                  onValueChange={(mode) => {
-                    if (mode === "keyword" || mode === "regex")
-                      patch(index, { mode });
-                  }}
-                >
-                  <SelectTrigger size="sm" aria-label={labels.highlightMode}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="keyword">
-                      {labels.highlightKeyword}
-                    </SelectItem>
-                    <SelectItem value="regex">
-                      {labels.highlightRegex}
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-                <Input
-                  className="min-w-28 flex-1"
-                  id={`${id}-pattern-${rule.id}`}
-                  aria-label={labels.highlightPattern}
-                  aria-invalid={invalid?.includes(rule.id) || undefined}
-                  maxLength={MAX_HIGHLIGHT_PATTERN}
-                  value={rule.pattern}
-                  onChange={(event) =>
-                    patch(index, { pattern: event.target.value })
-                  }
-                />
-              </div>
-              {invalid?.includes(rule.id) && (
-                <p role="status">{labels.highlightInvalid}</p>
-              )}
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                <label className="flex items-center gap-2">
-                  <Switch
-                    checked={rule.bold}
-                    onCheckedChange={(bold) => patch(index, { bold })}
-                  />
-                  {labels.highlightBold}
-                </label>
-                {(
-                  [
-                    ["foreground", labels.highlightForeground, "#b84615"],
-                    ["background", labels.highlightBackground, "#ffeb99"],
-                  ] as const
-                ).map(([property, label, fallback]) => (
-                  <div key={property} className="flex items-center gap-1.5">
-                    <label className="flex items-center gap-2">
-                      <Switch
-                        checked={!!rule[property]}
-                        onCheckedChange={(checked) =>
-                          patch(index, {
-                            [property]: checked ? fallback : undefined,
-                          })
-                        }
-                      />
-                      {label}
-                    </label>
-                    {rule[property] && (
-                      <Input
-                        className="h-7 w-9 p-0.5"
-                        aria-label={label}
-                        type="color"
-                        value={rule[property]}
-                        onChange={(event) =>
-                          patch(index, { [property]: event.target.value })
-                        }
-                      />
-                    )}
+      <div className="flex items-center justify-between gap-2 border-t pt-2">
+        <span className="text-xs tabular-nums text-muted-foreground">
+          {labels.highlightRule} · {rules.length}/{MAX_HIGHLIGHT_RULES}
+        </span>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={rules.length >= MAX_HIGHLIGHT_RULES}
+          id={`${id}-add`}
+          onClick={add}
+        >
+          {labels.highlightAdd}
+        </Button>
+      </div>
+      {rules.length > 0 && (
+        <ol className="-m-1 grid min-h-24 min-w-0 gap-2 overflow-y-auto overscroll-contain p-1">
+          {rules.map((rule, index) => (
+            <li key={rule.id}>
+              <fieldset className="grid gap-2 rounded-md border p-2">
+                <legend className="px-1">
+                  {labels.highlightRule} {index + 1}
+                </legend>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="flex items-center gap-2">
+                    <Switch
+                      checked={rule.enabled}
+                      onCheckedChange={(enabled) => patch(index, { enabled })}
+                    />
+                    {labels.highlightEnabled}
+                  </label>
+                  <div className="flex items-center gap-1">
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      id={`${id}-up-${rule.id}`}
+                      aria-label={labels.highlightUp}
+                      title={labels.highlightUp}
+                      disabled={index === 0}
+                      onClick={() => move(index, index - 1)}
+                    >
+                      <ArrowUp aria-hidden="true" />
+                    </Button>
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      id={`${id}-down-${rule.id}`}
+                      aria-label={labels.highlightDown}
+                      title={labels.highlightDown}
+                      disabled={index === rules.length - 1}
+                      onClick={() => move(index, index + 1)}
+                    >
+                      <ArrowDown aria-hidden="true" />
+                    </Button>
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={labels.highlightRemove}
+                      title={labels.highlightRemove}
+                      onClick={() => remove(index)}
+                    >
+                      <Trash2 aria-hidden="true" />
+                    </Button>
                   </div>
-                ))}
-              </div>
-            </fieldset>
-          </li>
-        ))}
-      </ol>
-      <Button
-        type="button"
-        variant="outline"
-        disabled={rules.length >= MAX_HIGHLIGHT_RULES}
-        id={`${id}-add`}
-        onClick={add}
-      >
-        {labels.highlightAdd}
-      </Button>
+                </div>
+                <div className="flex flex-wrap items-start gap-2">
+                  <Select
+                    value={rule.mode}
+                    onValueChange={(mode) => {
+                      if (mode === "keyword" || mode === "regex")
+                        patch(index, { mode });
+                    }}
+                  >
+                    <SelectTrigger aria-label={labels.highlightMode}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="keyword">
+                        {labels.highlightKeyword}
+                      </SelectItem>
+                      <SelectItem value="regex">
+                        {labels.highlightRegex}
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <HighlightTextInput
+                    id={`${id}-pattern-${rule.id}`}
+                    label={labels.highlightPattern}
+                    tooLong={labels.highlightTooLong}
+                    error={
+                      invalid?.includes(rule.id)
+                        ? labels.highlightInvalid
+                        : undefined
+                    }
+                    value={rule.pattern}
+                    onChange={(pattern) => patch(index, { pattern })}
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <label className="flex items-center gap-2">
+                    <Switch
+                      checked={rule.bold}
+                      onCheckedChange={(bold) => patch(index, { bold })}
+                    />
+                    {labels.highlightBold}
+                  </label>
+                  {(
+                    [
+                      ["foreground", labels.highlightForeground, "#b84615"],
+                      ["background", labels.highlightBackground, "#ffeb99"],
+                    ] as const
+                  ).map(([property, label, fallback]) => (
+                    <HighlightColor
+                      key={property}
+                      label={label}
+                      value={rule[property]}
+                      fallback={fallback}
+                      onChange={(color) => patch(index, { [property]: color })}
+                    />
+                  ))}
+                </div>
+                {rule.enabled &&
+                  rule.pattern &&
+                  !hasVisibleHighlightStyle(rule) && (
+                    <p className="text-xs text-muted-foreground" role="status">
+                      {labels.highlightNoStyle}
+                    </p>
+                  )}
+              </fieldset>
+            </li>
+          ))}
+        </ol>
+      )}
     </>
+  );
+}
+
+function HighlightColor({
+  label,
+  value,
+  fallback,
+  onChange,
+}: {
+  label: string;
+  value: string | undefined;
+  fallback: string;
+  onChange: (color: string | undefined) => void;
+}) {
+  const previous = useRef(fallback);
+  return (
+    <div className="flex items-center gap-1.5">
+      <label className="flex items-center gap-2">
+        <Switch
+          checked={!!value}
+          onCheckedChange={(checked) => {
+            if (value) previous.current = value;
+            onChange(checked ? previous.current : undefined);
+          }}
+        />
+        {label}
+      </label>
+      {value && (
+        <Input
+          className="h-7 w-9 p-0.5"
+          aria-label={label}
+          type="color"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      )}
+    </div>
   );
 }

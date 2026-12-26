@@ -12,8 +12,8 @@
 
 **当前专注界面审查。** 功能补齐队列暂缓。逐项发现、修复、证据和平台待验范围统一维护在[界面审查进度](./ui-layout.md#界面审查进度)。同步核对仅命令可达的入口。
 
-- **最近完成**　[虚拟串口对](./acceptance/connections.md#虚拟串口对conn-11)、[接收区右键操作](./acceptance/display.md#接收区右键操作ux-08)、[HEX 数值解释](./acceptance/display.md#hex-格式与数值解释disp-02disp-03)、[字节选区复制与导出](./acceptance/display.md#接收选区导出disp-20)、[长记录与长帧](./acceptance/display.md#长帧折叠disp-19)和[记录定位与书签](./acceptance/display.md#行号包号与原事件定位disp-14)。
-- **下一项**　回扫发现[工作台工具](../src/features/workbench/workspace-layout.tsx)仍有入口仅被相邻流程覆盖。接下来核对接收区文本高亮规则，检查规则编辑、顺序、删除、试样预览、错误及回焦。继续交叉核对路由、命令与动态入口。实体接线留待专用设备可用后复验。
+- **最近完成**　[接收区右键操作](./acceptance/display.md#接收区右键操作ux-08)、[HEX 数值解释](./acceptance/display.md#hex-格式与数值解释disp-02disp-03)、[字节选区复制与导出](./acceptance/display.md#接收选区导出disp-20)、[长记录与长帧](./acceptance/display.md#长帧折叠disp-19)、[记录定位与书签](./acceptance/display.md#行号包号与原事件定位disp-14)和[文本高亮规则](./acceptance/display.md#文本高亮规则disp-07)。
+- **下一项**　回扫发现[工作台工具](../src/features/workbench/workspace-layout.tsx)仍有入口仅被相邻流程覆盖。接下来核对接收区时间显示，检查绝对与相对时间、间隔、自定义格式、来源精度、窄窗对齐和键盘操作。继续交叉核对路由、命令与动态入口。实体接线留待专用设备可用后复验。
 
 **下次联验。** [局域网共享](./acceptance/lan.md#配对浏览器与-lan)已通过受控双页和四目标双 Host 回环。获准初始化隔离测试身份后，在 Windows 原生双窗口中确认旧草稿不能恢复已撤权限或解除新配对，原会话仍可收发。[更新流程](./acceptance/release.md#更新与安装确认)已用受控测试核对启动时旧快照失效、窗口恢复与手动刷新共用读取、新操作独立刷新、安装前活动清单，以及处理草稿时会话换代或任务替换后的再次确认。用签名候选在多窗口推迟安装，确认会话不中断，再安装并重启复核状态。按[许可清单](./acceptance/release.md#许可清单sec-06)对照同次构建的 `dist/` 和安装包摘要，在安装版「关于」复核八份随包文件、前端依赖清单及导出原文。
 

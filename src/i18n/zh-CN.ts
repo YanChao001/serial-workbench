@@ -1142,6 +1142,8 @@ export const zhCN = {
   "workbench.highlightForeground": "文字颜色",
   "workbench.highlightBackground": "背景颜色",
   "workbench.highlightBold": "加粗",
+  "workbench.highlightTooLong": "输入过长，已保留原文",
+  "workbench.highlightNoStyle": "请选择加粗、文字色或背景色以显示高亮。",
   "workbench.highlightAdd": "添加规则",
   "workbench.highlightInvalid": "正则表达式无效",
   "workbench.highlightLimit": "此记录的高亮数量超出显示上限。",
