@@ -1778,7 +1778,28 @@ export const zhCN = {
   "workbench.tools.drain": "等待输出排空",
   "workbench.tools.throughOperation": "截止操作 ID",
   "workbench.tools.queueWaitMs": "队列等待（毫秒）",
-  "workbench.tools.waitBoundary": "等待边界",
+  "workbench.tools.recentQueue": "近期操作",
+  "workbench.tools.chooseBoundary": "选取操作填入 ID",
+  "workbench.tools.invalidBoundaryId":
+    "请输入 1 至 128 个字母、数字、点、下划线、冒号或连字符。",
+  "workbench.tools.drainHint": "等待驱动排空输出，无法据此确认对端已收到。",
+  "workbench.tools.drainUnavailable": "此连接不支持驱动排空。",
+  "workbench.tools.boundaryHint":
+    "从受理起等待应用队列处理到该 ID。后续入队不延长等待，取消不影响原操作。",
+  "workbench.tools.cancelDrain": "取消排空",
+  "workbench.tools.cancelBoundary": "停止队列等待",
+  "workbench.tools.cancelWaitPending": "已请求取消，正在等待结果。",
+  "workbench.tools.boundaryComplete":
+    "应用队列已处理到该操作，驱动可能仍有待发数据。",
+  "workbench.tools.boundaryCancelled": "已停止等待。原队列操作不受影响。",
+  "workbench.tools.boundaryTimeout":
+    "等待应用队列超时。原队列操作不受影响，请查看各自的回执。",
+  "workbench.tools.drainComplete": "驱动已排空输出，对端收取情况未确认。",
+  "workbench.tools.drainCancelled": "排空已取消，输出状态请以驱动回执为准。",
+  "workbench.tools.drainUnknown":
+    "驱动排空结果未知，请核对连接和回执后再操作。",
+  "workbench.tools.drainFailed": "驱动排空失败。",
+  "workbench.tools.waitBoundary": "等待队列结算",
   "workbench.tools.osQueue": "操作系统发送队列",
   "workbench.tools.osQueueWait": "等待归零",
   "workbench.tools.osQueueStop": "停止等待",
@@ -5256,6 +5277,7 @@ export const zhCN = {
     "对端未请求客户端证书。请检查服务端的双向 TLS 配置。",
   "nativeError.limitExceeded":
     "资源容量已达上限，请检查运行状态并释放不再使用的资源后重试。",
+  "nativeError.queueTimeout": "应用队列等待超时，请核对操作回执。",
   "nativeError.writeTimeout": "发送等待超时，请查看发送详情后决定是否重试。",
   "nativeError.controlNotApplied": "控制线命令尚未发送，请等连接就绪后重试。",
   "nativeError.controlUnknown":

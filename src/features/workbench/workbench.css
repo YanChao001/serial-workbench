@@ -2718,6 +2718,9 @@
   .workbench-session-actions > .workbench-form-fields > :not(button) {
     grid-column: 1;
   }
+  .workbench-session-actions > .workbench-form-fields > .workbench-wait-hint {
+    grid-column: 1 / -1;
+  }
   .workbench-session-actions > .workbench-form-fields > button {
     grid-column: 2;
     grid-row: 1;
@@ -3106,6 +3109,13 @@
       .workbench-configuration-fields > label
     ) {
     grid-template-columns: minmax(5.5rem, 30%) minmax(0, 1fr);
+  }
+}
+@container workbench-tool (19rem < width <= 28rem) {
+  .workbench-dialog-body
+    .workbench-session-actions
+    :is(.workbench-form-row, .workbench-form-fields > label) {
+    grid-template-columns: minmax(8.5rem, 44%) minmax(0, 1fr);
   }
 }
 @container workbench-tool (max-width: 19rem) {

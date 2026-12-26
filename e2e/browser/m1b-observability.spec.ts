@@ -774,6 +774,316 @@ test("purging queues binds confirmation to the selected port, scope and revision
   );
 });
 
+async function waitControl(page: Page, state: "running" | "cancel_requested") {
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.controlOperation?.state),
+    )
+    .toBe(state);
+}
+async function settleWait(
+  page: Page,
+  outcome: "boundary" | "timeout" | "cancel" | "drain" | "unknown",
+) {
+  await page.evaluate((outcome) => {
+    const fixture = window.workbenchFixture;
+    const op = fixture.controlOperation;
+    const request = fixture.invocations.find(
+      (call) => call.requestId === op?.requestId,
+    );
+    if (!op || !request || !["running", "cancel_requested"].includes(op.state))
+      throw Error("Missing pending wait");
+    const anchor = request.params.throughOperationId;
+    const isDrain = op.actionId === "tx.drain";
+    if (
+      isDrain !== (outcome === "drain" || outcome === "unknown") ||
+      (!isDrain && typeof anchor !== "string")
+    )
+      throw Error("Wrong pending wait");
+    fixture.controlOperation = {
+      ...op,
+      revision: "3",
+      state:
+        outcome === "timeout"
+          ? "failed"
+          : outcome === "unknown"
+            ? "unknown"
+            : outcome === "cancel"
+              ? "cancelled"
+              : "succeeded",
+      result:
+        outcome === "timeout"
+          ? undefined
+          : isDrain
+            ? {
+                kind: "drained",
+                value: {
+                  status: outcome === "unknown" ? "unknown" : "confirmed",
+                },
+              }
+            : {
+                kind: "boundary",
+                value: { throughOperationId: String(anchor) },
+              },
+      error:
+        outcome === "timeout" || outcome === "unknown"
+          ? {
+              code: outcome === "timeout" ? "QUEUE_TIMEOUT" : "WRITE_TIMEOUT",
+              message: "controlled wait expired",
+              retryable: false,
+            }
+          : undefined,
+    };
+  }, outcome);
+}
+
+for (const zh of [false, true])
+  test(`application queue wait cancels only its own wait in a read-only session (${zh ? "zh" : "en"})`, async ({
+    page,
+  }, info) => {
+    const { words, dialog } = await openSampleControls(page, zh);
+    await page.setViewportSize({ width: zh ? 360 : 880, height: 600 });
+    const anchor = dialog.getByLabel(
+      words["workbench.tools.throughOperation"],
+      { exact: true },
+    );
+    const start = dialog.getByRole("button", {
+      name: words["workbench.tools.waitBoundary"],
+      exact: true,
+    });
+    const drain = dialog.getByRole("button", {
+      name: words["workbench.tools.drain"],
+      exact: true,
+    });
+    await expect(dialog).toContainText(words["workbench.readOnly"]);
+    await expect(
+      dialog.getByText(words["workbench.readOnly"], { exact: true }),
+    ).toHaveCount(0);
+    await anchor.scrollIntoViewIfNeeded();
+    await dialog.screenshot({ path: info.outputPath("application-wait.png") });
+    await expect(drain).toBeDisabled();
+    await expect(start).toBeDisabled();
+    await expect(anchor).toBeEditable();
+    const queue = dialog.getByRole("group", {
+      name: words["workbench.tools.waitBoundary"],
+      exact: true,
+    });
+    const duration = queue.getByLabel(words["workbench.tools.queueWaitMs"]);
+    await anchor.fill("bad id");
+    await expect(anchor).toHaveAttribute("aria-invalid", "true");
+    await expect(anchor).toHaveAccessibleDescription(
+      words["workbench.tools.invalidBoundaryId"],
+    );
+    await expect(start).toBeDisabled();
+    await anchor.fill("  transmit-9  ");
+    await duration.fill("2147483648");
+    await expect(duration).toHaveAttribute("aria-invalid", "true");
+    await expect(start).toBeDisabled();
+    await duration.fill("1250");
+    await expect(start).toBeEnabled();
+    await expect(start).toHaveAccessibleDescription(
+      words["workbench.tools.boundaryHint"],
+    );
+    const before = await page.evaluate(
+      () => window.workbenchFixture.invocations.length,
+    );
+    await start.focus();
+    await page.keyboard.down("Enter");
+    await waitControl(page, "running");
+    const stop = dialog.getByRole("button", {
+      name: words["workbench.tools.cancelBoundary"],
+      exact: true,
+    });
+    await expect(stop).toBeFocused();
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    await expect(stop).toBeEnabled();
+    await expect(anchor).toBeDisabled();
+    await stop.press("Enter");
+    await waitControl(page, "cancel_requested");
+    await expect(stop).toBeDisabled();
+    await expect(start).toBeDisabled();
+    await expect(
+      dialog.getByText(words["workbench.tools.cancelWaitPending"]),
+    ).toBeInViewport();
+    await dialog.screenshot({ path: info.outputPath("wait-cancelling.png") });
+    const { calls, waitId } = await page.evaluate(
+      (index) => ({
+        calls: window.workbenchFixture.invocations.slice(index),
+        waitId: window.workbenchFixture.controlOperation?.operationId,
+      }),
+      before,
+    );
+    expect(calls.map((c) => c.actionId)).toEqual([
+      "tx.waitBoundary",
+      "operation.cancel",
+    ]);
+    expect(calls[0]?.params).toEqual({
+      throughOperationId: "transmit-9",
+      queueWaitMs: "1250",
+    });
+    expect(calls[1]?.target.id).toBe(waitId);
+    expect(waitId).not.toBe("transmit-9");
+    await settleWait(page, "cancel");
+    await expect(start).toBeFocused();
+    const result = dialog.getByRole("status", {
+      name: words["workbench.tools.waitBoundary"],
+      exact: true,
+    });
+    await expect(result).toBeInViewport();
+    await expect(result).toContainText(
+      words["workbench.tools.boundaryCancelled"],
+    );
+    await expect(result).toContainText("transmit-9");
+    await start.press("Enter");
+    await waitControl(page, "running");
+    await settleWait(page, "timeout");
+    await expect(start).toBeFocused();
+    await expect(result).toContainText(
+      words["workbench.tools.boundaryTimeout"],
+    );
+    await expect(drain).toBeDisabled();
+    await expect(start).toBeInViewport();
+    await expect(result).toBeInViewport();
+    await expect(result).toContainText("transmit-9");
+    await anchor.fill("other-id");
+    await expect(result).toContainText("transmit-9");
+    await expect(
+      page.getByText(words["nativeError.queueTimeout"], { exact: true }),
+    ).toHaveCount(0);
+    await dialog.screenshot({ path: info.outputPath("wait-timeout.png") });
+    await dialog.getByRole("tab").last().click();
+    await expect(dialog).toContainText(
+      words["workbench.tools.boundaryTimeout"],
+    );
+    await expect(dialog).toContainText("transmit-9");
+    expect(
+      await page.evaluate(
+        (index) =>
+          window.workbenchFixture.invocations
+            .slice(index)
+            .map((c) => c.actionId),
+        before,
+      ),
+    ).toEqual(["tx.waitBoundary", "operation.cancel", "tx.waitBoundary"]);
+  });
+
+test("driver drain reports an unknown outcome and returns focus", async ({
+  page,
+}, info) => {
+  const { words, dialog } = await openSampleControls(page, false, false);
+  const drain = dialog.getByRole("button", {
+    name: words["workbench.tools.drain"],
+    exact: true,
+  });
+  const timeout = dialog.getByLabel(words["workbench.tools.drainTimeout"], {
+    exact: true,
+  });
+  const result = dialog.getByRole("status", {
+    name: words["workbench.tools.drain"],
+    exact: true,
+  });
+  await timeout.fill("0");
+  await expect(drain).toBeDisabled();
+  await timeout.fill("525");
+  await expect(drain).toBeEnabled();
+  await drain.press("Enter");
+  await waitControl(page, "running");
+  const stop = dialog.getByRole("button", {
+    name: words["workbench.tools.cancelDrain"],
+    exact: true,
+  });
+  await expect(stop).toBeFocused();
+  await settleWait(page, "drain");
+  await expect(drain).toBeFocused();
+  await expect(result).toContainText(words["workbench.tools.drainComplete"]);
+  await drain.press("Enter");
+  await waitControl(page, "running");
+  await expect(stop).toBeFocused();
+  await stop.press("Enter");
+  await waitControl(page, "cancel_requested");
+  await expect(drain).toBeDisabled();
+  await settleWait(page, "unknown");
+  await expect(drain).toBeFocused();
+  await expect(result).toContainText(words["workbench.tools.drainUnknown"]);
+  await expect(result).toBeInViewport();
+  await dialog.screenshot({ path: info.outputPath("driver-unknown.png") });
+  const calls = await page.evaluate(() =>
+    window.workbenchFixture.invocations
+      .filter((c) => c.actionId === "tx.drain")
+      .map((c) => c.params),
+  );
+  expect(calls).toEqual([{ writeWaitMs: "525" }, { writeWaitMs: "525" }]);
+});
+
+test("a recent queued operation fills the boundary ID without repeating the command", async ({
+  page,
+}, info) => {
+  const { words, dialog } = await openSampleControls(page, true, false);
+  await page.setViewportSize({ width: 360, height: 600 });
+  const anchor = dialog.getByLabel(words["workbench.tools.throughOperation"], {
+    exact: true,
+  });
+  const start = dialog.getByRole("button", {
+    name: words["workbench.tools.waitBoundary"],
+    exact: true,
+  });
+  const dtr = dialog.getByRole("button", {
+    name: words["workbench.tools.dtrOn"],
+    exact: true,
+  });
+  await dtr.click();
+  await expect(dtr).toBeEnabled();
+  const recent = dialog.getByRole("combobox", {
+    name: words["workbench.tools.recentQueue"],
+  });
+  await expect(recent).toBeVisible();
+  await expect(anchor).toHaveValue("");
+  await expect(start).toBeDisabled();
+  const before = await page.evaluate(
+    () => window.workbenchFixture.invocations.length,
+  );
+  await recent.focus();
+  await recent.press("Enter");
+  const option = page.getByRole("option", { name: /line-\d+/ });
+  await expect(option).toBeVisible();
+  const id = (await option.innerText()).match(/line-\d+/)?.[0];
+  if (!id) throw Error("Missing queue anchor");
+  await page.screenshot({ path: info.outputPath("wait-recent.png") });
+  await page.keyboard.press("Enter");
+  await expect(anchor).toHaveValue(id);
+  await expect(recent).toBeFocused();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.invocations.length),
+  ).toBe(before);
+  await start.press("Enter");
+  await waitControl(page, "running");
+  await settleWait(page, "boundary");
+  await expect(start).toBeFocused();
+  const group = dialog.getByRole("group", {
+    name: words["workbench.tools.waitBoundary"],
+    exact: true,
+  });
+  const result = dialog.getByRole("status", {
+    name: words["workbench.tools.waitBoundary"],
+    exact: true,
+  });
+  await expect(result).toContainText(words["workbench.tools.boundaryComplete"]);
+  await expect(result).toContainText(id);
+  await group.scrollIntoViewIfNeeded();
+  await dialog.screenshot({ path: info.outputPath("wait-complete.png") });
+  await scan(page, '[data-panel-id="session-controls"]', info);
+  await dialog.getByRole("tab").last().click();
+  await expect(dialog).toContainText(id);
+  expect(
+    await page.evaluate(
+      (index) =>
+        window.workbenchFixture.invocations.slice(index).map((c) => c.actionId),
+      before,
+    ),
+  ).toEqual(["tx.waitBoundary"]);
+});
+
 test("stopping a finite BREAK waits for the Host to confirm release", async ({
   page,
 }, info) => {
@@ -797,14 +1107,14 @@ test("stopping a finite BREAK waits for the Host to confirm release", async ({
   await page.keyboard.up("Enter");
   await expect(stop).toBeEnabled();
   expect(
-    await page.evaluate(() => window.workbenchFixture.breakOperation?.state),
+    await page.evaluate(() => window.workbenchFixture.controlOperation?.state),
   ).toBe("running");
   await stop.press("Enter");
   await expect(stop).toBeDisabled();
   await expect(send).toBeDisabled();
   await expect
     .poll(() =>
-      page.evaluate(() => window.workbenchFixture.breakOperation?.state),
+      page.evaluate(() => window.workbenchFixture.controlOperation?.state),
     )
     .toBe("cancel_requested");
   await expect(
@@ -816,10 +1126,10 @@ test("stopping a finite BREAK waits for the Host to confirm release", async ({
   await dialog.screenshot({ path: info.outputPath("break-stopping.png") });
   await page.evaluate(() => {
     const fixture = window.workbenchFixture;
-    const pulse = fixture.breakOperation;
+    const pulse = fixture.controlOperation;
     if (pulse?.state !== "cancel_requested")
       throw new Error("Missing cancel request");
-    fixture.breakOperation = {
+    fixture.controlOperation = {
       ...pulse,
       revision: "3",
       state: "cancelled",

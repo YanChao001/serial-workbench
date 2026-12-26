@@ -74,6 +74,7 @@ const ERROR_KEYS: Record<string, MessageKey> = {
   TAKEOVER_PENDING: "browserTakeover.pending",
   LIMIT_EXCEEDED: "nativeError.limitExceeded",
   WORKSPACE_DELETED: "nativeError.workspaceDeleted",
+  QUEUE_TIMEOUT: "nativeError.queueTimeout",
   WRITE_TIMEOUT: "nativeError.writeTimeout",
   CONTROL_UNKNOWN: "nativeError.controlUnknown",
   CONTROL_NOT_APPLIED: "nativeError.controlNotApplied",

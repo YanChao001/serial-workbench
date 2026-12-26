@@ -39,7 +39,7 @@
 | 工作台／连接栏与会话标签 | 顶部连接栏、下方会话标签 | 工作区、端口、参数、连接、会话及状态 | 次操作进菜单，连接与发送可达，标签独立滚动 | [对照](../src/features/workbench/workbench-connection.tsx) |
 | 工作台／设备库 | 端口选择旁的设备管理入口 | 设备清单、最近／收藏、身份明细、重绑定 | 清单与详情分栏滚动，确认保留当前所选目标 | [对照](../src/features/workbench/device-library.tsx) |
 | 工作台／连接配置 | 连接栏的参数与连接配置 | 设备后端、基础参数、按类型展开的高级字段、实际读回 | 字段从共享标签列变为标签在上，反馈就近 | [对照](../src/features/workbench/serial-configuration-fields.tsx) |
-| 工作台／会话控制 | 当前会话工具 → 会话控制 | 控制线、读入状态、Break、排空、清空、动作回执 | 顶部保留目标和页签，动作随字段换行，清理和只读观察分组 | [对照](../src/features/workbench/session-controls.tsx) |
+| 工作台／会话控制 | 当前会话工具 → 会话控制 | 控制线、读入状态、Break、排空、清空、动作回执 | 顶部保留目标和页签，分开应用队列、驱动排空与清理，底部保留取消入口和等待结果 | [对照](../src/features/workbench/session-controls.tsx) |
 | 工作台／工作区与视图布局 | 工作区菜单 → 编辑／布局 | 目录随展开更新。点选串口后直接加入视图草稿。文件菜单直达配置导入、两种导出和实验包。窗口及底栏尺寸随视口确定，切换步骤时保持位置。文件和粘贴是并列导入方式，预览后确认。版本冲突时可查看最新版本 | 窄窗把连接预设移到视图后，正文滚动，底部操作常显 | [对照](../src/features/workbench/workspace-editor.tsx) |
 | 工作台／原始流 | 中央接收区 → 文本／HEX | 方向时间、字节、查找过滤、选区、跟随、缺口 | 查找使用区内预留位，次动作进菜单，数据区独立滚动 | [对照](../src/features/workbench/stream-view.tsx) |
 | 工作台／终端 | 当前会话的终端视图 | 屏幕、键盘模式、回滚搜索、连接及安全提示 | 终端保留字号和可用列，模式动作收进同组菜单 | [对照](../src/features/workbench/ansi-screen.tsx) |
@@ -270,7 +270,8 @@
 | P0     | 会话控制 → 清理队列 → 延迟回执                     | [#1575](https://github.com/YanChao001/serial-workbench/pull/1575) 确认框先关闭时焦点留在控制页。已验[等待后返回入口与主动切页保留焦点](./acceptance/connections.md#队列观察与清理line-16)，只清理一次。                                                                                                                                                  |
 | P1     | 会话控制 → 实际输入采样                            | [#1576](https://github.com/YanChao001/serial-workbench/pull/1576) 详情会改写选中文字，不支持采样时重复通知。已验[两行读数、毫秒、固定快照与回焦](./acceptance/connections.md#信号线面板line-07)，中断后撤下详情，恢复重新计数。                                                                                                                          |
 | P0     | 会话控制 → DTR、RTS 手动输出                       | [#1577](https://github.com/YanChao001/serial-workbench/pull/1577) 占用提示未指明线路，返回值相反时回执仍以「已确认」结尾。已验[逐线说明、相反返回值和换代隔离](./acceptance/connections.md#手动输出line-06)，长按只提交一次。                                                                                                                            |
-| P0     | 会话控制 → 等待输出排空与等待边界                  | 待查时长、截止操作 ID、等待结果、超时后回焦与队列层次。                                                                                                                                                                                                                                                                                                  |
+| P0     | 会话控制 → 等待输出排空与等待队列结算              | [#1578](https://github.com/YanChao001/serial-workbench/pull/1578) 只读会话误禁队列等待，受理后缺少取消入口，超时提示遮挡结果。已验[截止位置、只读权限、停止等待和排空未知](./acceptance/connections.md#队列观察与清理line-16)。                                                                                                                          |
+| P1     | 会话控制 → 回执与详情                              | 待查空态、长历史、目标区分、详情可达性和键盘回焦。                                                                                                                                                                                                                                                                                                       |
 
 ## 交互与反馈
 

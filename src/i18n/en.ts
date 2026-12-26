@@ -1952,7 +1952,34 @@ export const en = {
   "workbench.tools.drain": "Drain output",
   "workbench.tools.throughOperation": "Through operation",
   "workbench.tools.queueWaitMs": "Queue wait (ms)",
-  "workbench.tools.waitBoundary": "Wait for boundary",
+  "workbench.tools.recentQueue": "Recent operations",
+  "workbench.tools.chooseBoundary": "Select to fill in the ID",
+  "workbench.tools.invalidBoundaryId":
+    "Use 1–128 ASCII letters, digits, dots, underscores, colons or hyphens.",
+  "workbench.tools.drainHint":
+    "Wait for the driver to drain its output. Delivery is not verified.",
+  "workbench.tools.drainUnavailable":
+    "Driver drain is unavailable for this connection.",
+  "workbench.tools.boundaryHint":
+    "Wait from acceptance through this ID. Later items don't extend the wait. Cancelling leaves the queue intact.",
+  "workbench.tools.cancelDrain": "Cancel drain",
+  "workbench.tools.cancelBoundary": "Stop queue wait",
+  "workbench.tools.cancelWaitPending":
+    "Cancellation requested. Awaiting the result.",
+  "workbench.tools.boundaryComplete":
+    "The application queue has settled through this operation. The driver may still have pending bytes.",
+  "workbench.tools.boundaryCancelled":
+    "Stopped waiting. The queued operations are unchanged.",
+  "workbench.tools.boundaryTimeout":
+    "Application queue wait timed out. Queued operations are unchanged. Check their receipts.",
+  "workbench.tools.drainComplete":
+    "Driver output drained. Delivery is unconfirmed.",
+  "workbench.tools.drainCancelled":
+    "Drain cancelled. Check the driver receipt for output status.",
+  "workbench.tools.drainUnknown":
+    "Driver drain outcome unknown. Check the connection and receipt before continuing.",
+  "workbench.tools.drainFailed": "Driver drain failed.",
+  "workbench.tools.waitBoundary": "Wait for queue",
   "workbench.tools.osQueue": "OS transmit queue",
   "workbench.tools.osQueueWait": "Wait for zero",
   "workbench.tools.osQueueStop": "Stop waiting",
@@ -5780,6 +5807,8 @@ export const en = {
     "The peer did not request a client certificate. Check the server's mutual TLS configuration.",
   "nativeError.limitExceeded":
     "Resource capacity is full. Check runtime status and release unused resources, then retry.",
+  "nativeError.queueTimeout":
+    "Application queue wait timed out. Check the operation receipt.",
   "nativeError.writeTimeout":
     "The send wait timed out. Check the send details before retrying.",
   "nativeError.controlNotApplied":
