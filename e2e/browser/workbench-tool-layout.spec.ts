@@ -1279,13 +1279,32 @@ for (const { width, height, language, theme, t } of [
       name: t["workbench.tools.redaction.pattern"],
       exact: true,
     });
+    const replacement = dialog.getByRole("textbox", {
+      name: t["workbench.tools.redaction.replacement"],
+      exact: true,
+    });
+    const longPattern = "A".repeat(256) + "$";
+    await expression.focus();
+    await page.keyboard.insertText(longPattern);
+    await expect(expression).toHaveValue(longPattern);
+    await expect(expression).toHaveAccessibleDescription(/256/);
+    await expect(start).toBeDisabled();
     await expression.fill("token=[^\\s]+");
-    await dialog
-      .getByRole("textbox", {
-        name: t["workbench.tools.redaction.replacement"],
-        exact: true,
-      })
-      .fill("token=[masked]");
+    await replacement.focus();
+    const longValue = "X".repeat(129);
+    await page.keyboard.insertText(longValue);
+    await expect(replacement).toHaveValue(longValue);
+    await expect(replacement).toHaveAccessibleDescription(/128/);
+    await expect(start).toBeDisabled();
+    await replacement.fill("a\nb");
+    await expect(replacement).toHaveValue("a\nb");
+    await expect(start).toBeDisabled();
+    await replacement.fill("隐".repeat(43));
+    await expect(replacement).toHaveAccessibleDescription(/128/);
+    await dialog.screenshot({
+      path: info.outputPath("capture-rule-limit.png"),
+    });
+    await replacement.fill("token=[masked]");
     expect((await expression.boundingBox())?.height).toBe(
       (await contentType.boundingBox())?.height,
     );
@@ -1295,9 +1314,23 @@ for (const { width, height, language, theme, t } of [
         exact: true,
       })
       .click();
-    await dialog
-      .getByRole("button", { name: t["workbench.tools.redaction.run"] })
-      .click();
+    const sampleText = dialog.getByRole("textbox", {
+      name: t["workbench.tools.redaction.sample"],
+      exact: true,
+    });
+    const runPreview = dialog.getByRole("button", {
+      name: t["workbench.tools.redaction.run"],
+    });
+    const original = await sampleText.inputValue();
+    await sampleText.fill("中".repeat(2731));
+    await expect(sampleText).toHaveAccessibleDescription(/8192/);
+    await expect(runPreview).toBeDisabled();
+    await expect(start).toBeEnabled();
+    await sampleText.fill("s\n".repeat(64) + "z");
+    await expect(sampleText).toHaveAccessibleDescription(/64/);
+    await expect(runPreview).toBeDisabled();
+    await sampleText.fill(original);
+    await runPreview.click();
     await expect(dialog.locator(".workbench-redaction-output")).toHaveText(
       "token=[masked]",
     );

@@ -2624,6 +2624,13 @@ export const zhCN = {
   "workbench.tools.redaction.run": "运行预览",
   "workbench.tools.redaction.result": "预览结果",
   "workbench.tools.redaction.replacements": "替换 {count} 处",
+  "workbench.tools.redaction.patternLimit":
+    "请输入单行表达式，最多 256 个 UTF-8 字节。",
+  "workbench.tools.redaction.replacementLimit":
+    "替换内容限单行，最多 128 个 UTF-8 字节。控制字符只允许制表符。",
+  "workbench.tools.redaction.sampleLimit":
+    "请输入样例，最多 8192 个 UTF-8 字节、64 行。控制字符只允许制表符和换行。",
+  "workbench.tools.redaction.fixRules": "请到「编辑规则」补全或修正规则。",
   "workbench.tools.redaction.invalidRule": "请检查这条规则的表达式与替换内容。",
   "workbench.tools.selectTarget": "选择录制目标",
   "workbench.tools.selectCapture": "选择录制文件",

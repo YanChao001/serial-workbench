@@ -333,6 +333,10 @@ export function workbenchToolLabels(t: Translate) {
       result: t("workbench.tools.redaction.result"),
       replacements: (count) =>
         t("workbench.tools.redaction.replacements", { count }),
+      patternLimit: t("workbench.tools.redaction.patternLimit"),
+      replacementLimit: t("workbench.tools.redaction.replacementLimit"),
+      sampleLimit: t("workbench.tools.redaction.sampleLimit"),
+      fixRules: t("workbench.tools.redaction.fixRules"),
       invalidRule: t("workbench.tools.redaction.invalidRule"),
     },
     overflowPolicy: t("workbench.tools.overflowPolicy"),

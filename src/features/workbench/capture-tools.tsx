@@ -20,6 +20,7 @@ import type {
   TextExportParams,
 } from "@serial-workbench/contracts";
 import type { FileResourceRole, SelectedFileResource } from "@/lib/tauri";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { OptionsSelect } from "@/components/options-select";
@@ -528,6 +529,7 @@ function CaptureToolsForm({
   }
   return (
     <section
+      onKeyDownCapture={guardControlActivation}
       aria-label={labels.captureTools}
       aria-busy={action.busy}
       className="workbench-tool-form"

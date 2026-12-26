@@ -2873,6 +2873,14 @@ export const en = {
   "workbench.tools.redaction.run": "Run preview",
   "workbench.tools.redaction.result": "Preview result",
   "workbench.tools.redaction.replacements": "Replacements: {count}",
+  "workbench.tools.redaction.patternLimit":
+    "Use one non-empty expression, up to 256 UTF-8 bytes.",
+  "workbench.tools.redaction.replacementLimit":
+    "Use one line, up to 128 UTF-8 bytes. Only tabs may be control characters.",
+  "workbench.tools.redaction.sampleLimit":
+    "Enter up to 8192 UTF-8 bytes in 64 lines. Use only tabs and line breaks as control characters.",
+  "workbench.tools.redaction.fixRules":
+    "Complete or correct the rules on the Edit rules tab.",
   "workbench.tools.redaction.invalidRule":
     "Check the expression and replacement for this rule.",
   "workbench.tools.selectTarget": "Select capture destination",
