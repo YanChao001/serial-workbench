@@ -1,13 +1,56 @@
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
+import { cleanup, render, screen, fireEvent } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
 import { en } from "@/i18n/en";
 import { createTranslator } from "@/i18n/translate";
 import { zhCN } from "@/i18n/zh-CN";
 import { OperationPanel } from "./operation-panel";
 import { operationStateText } from "./operation-text";
-import { labels, operation } from "./test-fixtures";
+import { allowControlActions } from "./session-controls.test-fixtures";
+import { labels, operation, session } from "./test-fixtures";
 
 afterEach(cleanup);
+it("distinguishes identical tasks without borrowing the reconnected device for an old session", () => {
+  const task = (id: string, sessionEpoch: string) => ({
+    ...operation(id),
+    actionId: "capture.verify",
+    state: "running" as const,
+    target: { ...operation(id).target, sessionEpoch },
+  });
+  const current = task("new", "2"),
+    previous = task("old", "1");
+  const cancel = vi.fn().mockImplementation(() => new Promise(() => {}));
+  render(
+    <OperationPanel
+      labels={labels}
+      operations={[previous, current]}
+      sessions={[{ ...session(), sessionEpoch: "2" }]}
+      devices={[
+        {
+          deviceId: "device",
+          hostId: "host",
+          systemName: "Bench A",
+          fingerprint: { transport: "virtual", evidence: "unreliable" },
+          capabilities: session().capabilities,
+        },
+      ]}
+      watchActions={allowControlActions}
+      onCancelOperation={cancel}
+    />,
+  );
+  const past = screen.getByRole("button", {
+    name: labels.cancel,
+    description: /host.*Epoch 1/,
+  });
+  expect(past).not.toHaveAccessibleDescription(/Bench A/);
+  const present = screen.getByRole("button", {
+    name: labels.cancel,
+    description: /Bench A.*Epoch 2/,
+  });
+  fireEvent.click(present);
+  expect(cancel).toHaveBeenCalledWith(current, expect.any(AbortSignal));
+  expect(past).toBeEnabled();
+  expect(present).toBeDisabled();
+});
 
 it.each([
   ["en", en, "Stop requested", "Stopped"],

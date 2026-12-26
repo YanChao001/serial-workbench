@@ -6001,6 +6001,7 @@ export const en = {
   "workbench.operation.connect": "Connect device",
   "workbench.operation.saveSettings": "Save settings",
   "workbench.operation.authorize": "Confirm access",
+  "workbench.operation.target": "Host {host} · Target {id}",
   "workbench.operation.status": "Status",
   "workbench.operation.liveWorkers": "Live workers",
   "workbench.operation.peakWorkers": "Peak workers",

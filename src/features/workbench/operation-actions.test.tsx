@@ -60,6 +60,66 @@ it("requests cancellation without claiming settlement and follows actual Host st
     screen.getByRole("button", { name: "Request cancellation" }),
   ).toBeDisabled();
 });
+it("isolates late cancel replies when another host reuses the operation number", async () => {
+  let resolve!: () => void;
+  const cancel = vi
+    .fn()
+    .mockImplementationOnce(
+      () =>
+        new Promise<void>((done) => {
+          resolve = done;
+        }),
+    )
+    .mockResolvedValue(undefined);
+  const panel = (host: string) => (
+    <OperationActions
+      operation={{
+        ...operation("shared"),
+        executionHostId: host,
+        state: "running",
+      }}
+      labels={toolLabels}
+      watchActions={allowControlActions}
+      onCancel={cancel}
+    />
+  );
+  const view = render(panel("first"));
+  const button = () => screen.getByRole("button", { name: toolLabels.cancel });
+  fireEvent.click(button());
+  const firstSignal: AbortSignal = cancel.mock.calls[0]![1];
+  expect(button()).toBeDisabled();
+  view.rerender(panel("second"));
+  expect(firstSignal.aborted).toBe(true);
+  expect(button()).toBeEnabled();
+  await act(async () => resolve());
+  expect(screen.queryByRole("status")).toBeNull();
+  fireEvent.click(button());
+  await screen.findByRole("status");
+  expect(cancel).toHaveBeenCalledTimes(2);
+});
+it("allows retry after a refusal and retires the error when the host reports a stop request", async () => {
+  const cancel = vi.fn().mockRejectedValue({ code: "PERMISSION_DENIED" });
+  const panel = (state: "running" | "cancel_requested") => (
+    <OperationActions
+      operation={{ ...operation(), state }}
+      labels={toolLabels}
+      watchActions={allowControlActions}
+      onCancel={cancel}
+      inTaskList
+      formatError={() => "Refused"}
+    />
+  );
+  const view = render(panel("running"));
+  const button = screen.getByRole("button", { name: toolLabels.cancel });
+  fireEvent.click(button);
+  await screen.findByText("Refused");
+  expect(button).toBeEnabled();
+  fireEvent.click(button);
+  await waitFor(() => expect(cancel).toHaveBeenCalledTimes(2));
+  view.rerender(panel("cancel_requested"));
+  expect(screen.queryByText("Refused")).toBeNull();
+  expect(button).not.toBeInTheDocument();
+});
 it("rebuilds observation under StrictMode and clears an allowed result when the watcher changes", () => {
   const first = observeControlActions(),
     second = observeControlActions();

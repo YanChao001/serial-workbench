@@ -1,6 +1,8 @@
 ﻿import { useMemo, useState } from "react";
 import type { Operation } from "@serial-workbench/contracts";
 import { Button } from "@/components/ui/button";
+import { guardControlActivation } from "@/commands/guard-action-enter";
+import { cancelInput, operationControlKey } from "@/lib/operation-cancel";
 import { useToolAction } from "./transfer-capture-actions";
 import type {
   HostActionCheckInput,
@@ -20,15 +22,24 @@ export type OperationActionsProps = {
   labels: OperationActionsLabels;
   formatError?: (code: string | undefined) => string;
   disabled?: boolean;
+  describedBy?: string;
+  inTaskList?: boolean;
   onCancel?: (operationId: string, signal?: AbortSignal) => Promise<unknown>;
 };
 export function OperationActions(props: OperationActionsProps) {
-  return <OperationActionsView key={props.operation.operationId} {...props} />;
+  return (
+    <OperationActionsView
+      key={operationControlKey(props.operation)}
+      {...props}
+    />
+  );
 }
 function OperationActionsView({
   operation,
   labels,
   disabled,
+  describedBy,
+  inTaskList,
   onCancel,
   watchActions,
   formatError,
@@ -37,50 +48,43 @@ function OperationActionsView({
     (reason) => formatError?.(nativeErrorCode(reason)) ?? labels.operation,
   );
   const [requested, setRequested] = useState(false);
+  const { executionHostId, operationId } = operation;
   const inputs = useMemo<HostActionCheckInput[]>(
-    () => [
-      {
-        actionId: "operation.cancel",
-        target: {
-          hostId: operation.executionHostId,
-          kind: "operation",
-          id: operation.operationId,
-        },
-        params: { reason: "user" },
-      },
-    ],
-    [operation.executionHostId, operation.operationId],
+    () => [cancelInput({ executionHostId, operationId })],
+    [executionHostId, operationId],
   );
   const allowed = useToolActionAvailability(inputs, watchActions);
   const cancellable =
     operation.state === "queued" || operation.state === "running";
+  if (inTaskList && operation.state === "cancel_requested") return null;
+  const error =
+    cancellable && action.error ? (
+      <span role="alert" className="block text-destructive wrap-anywhere">
+        {action.error}
+      </span>
+    ) : null;
+  const canCancel =
+    !disabled &&
+    !action.busy &&
+    !requested &&
+    cancellable &&
+    !!onCancel &&
+    allowed(inputs[0]);
   return (
     <div className="space-y-2">
       <Button
         size="sm"
         variant="outline"
-        disabled={
-          disabled ||
-          action.busy ||
-          requested ||
-          !cancellable ||
-          !onCancel ||
-          !allowed(inputs[0])
-        }
-        onClick={() =>
+        aria-describedby={describedBy}
+        onKeyDownCapture={guardControlActivation}
+        disabled={!canCancel}
+        onClick={() => {
+          if (!canCancel || !onCancel) return;
           void action.run(async (signal) => {
-            if (
-              disabled ||
-              requested ||
-              !cancellable ||
-              !onCancel ||
-              !allowed(inputs[0])
-            )
-              return;
-            await onCancel!(operation.operationId, signal);
+            await onCancel(operationId, signal);
             if (!signal.aborted) setRequested(true);
-          })
-        }
+          });
+        }}
       >
         {labels.cancel}
       </Button>
@@ -88,9 +92,11 @@ function OperationActionsView({
         (requested && cancellable)) && (
         <p role="status">{labels.cancelRequested}</p>
       )}
+      {inTaskList && error}
       <WorkbenchNotice
+        inline={inTaskList}
         eventKey={action.eventKey}
-        noticeKey={`${operation.operationId}:${action.failureIndex}`}
+        noticeKey={`${operationControlKey(operation)}:${action.failureIndex}`}
         log={{
           module:
             operation.actionId === "session.configure"
@@ -99,11 +105,11 @@ function OperationActionsView({
                 ? "capture"
                 : "transfer",
           level: "error",
-          message: action.error ?? "",
+          message: cancellable ? (action.error ?? "") : "",
           code: action.errorCode,
         }}
       >
-        {action.error ? <span role="alert">{action.error}</span> : null}
+        {error}
       </WorkbenchNotice>
     </div>
   );
