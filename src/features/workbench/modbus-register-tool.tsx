@@ -30,6 +30,7 @@ import {
   registerWriteAddress,
   registerResult,
   selectRegisterWrite,
+  wordText,
   type RegisterDraft,
   type RegisterWrite,
 } from "./modbus-register-model";
@@ -57,10 +58,6 @@ function waitForPoll(ms: number, signal: AbortSignal) {
     }
     signal.addEventListener("abort", stop, { once: true });
   });
-}
-
-function wordText(word: number) {
-  return word.toString(16).padStart(4, "0").toUpperCase();
 }
 
 function valueText(value: number) {

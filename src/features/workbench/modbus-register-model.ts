@@ -51,6 +51,10 @@ export const initialRegisterDraft: RegisterDraft = {
   interval: "1000",
 };
 
+export function wordText(word: number) {
+  return word.toString(16).padStart(4, "0").toUpperCase();
+}
+
 export function registerOrders(format: RegisterFormat): RegisterOrder[] {
   return format === "u16" || format === "i16"
     ? ["AB", "BA"]
