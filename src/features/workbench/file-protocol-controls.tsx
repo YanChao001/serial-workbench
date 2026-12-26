@@ -1,8 +1,6 @@
 import { guardControlActivation } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
-import { useId, type ComponentProps, type ReactNode } from "react";
-import { Input } from "@/components/ui/input";
-import { pasteSeparatedLines } from "./single-line-paste";
+import { useId, type ReactNode } from "react";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { Translate } from "@/i18n/translate";
 import {
@@ -23,24 +21,6 @@ type OptionProps<Value> = {
   disabled: boolean;
   onChange: (value: Value) => void;
 };
-
-// 文件名和字节数都不允许空格。保留超长值和换行分隔，让协议校验完整输入。
-export function FileProtocolInput({
-  onValueChange,
-  ...props
-}: Omit<ComponentProps<typeof Input>, "maxLength" | "onChange" | "onPaste"> & {
-  onValueChange: (value: string) => void;
-}) {
-  return (
-    <Input
-      {...props}
-      autoComplete="off"
-      spellCheck={false}
-      onChange={(event) => onValueChange(event.currentTarget.value)}
-      onPaste={(event) => pasteSeparatedLines(event, onValueChange)}
-    />
-  );
-}
 
 export function FileProtocolDirection({
   t,

@@ -1,3 +1,4 @@
+import { SingleTokenInput } from "./single-token-input";
 import { useId, useRef, useState } from "react";
 import {
   XMODEM_FILE_MAX_BYTES,
@@ -17,7 +18,6 @@ import {
 } from "./file-protocol-actions";
 import {
   FileProtocolBlockSize,
-  FileProtocolInput,
   FileProtocolForm,
   FileProtocolDirection,
   type ProtocolDirection,
@@ -160,7 +160,7 @@ export function YmodemTransfer(props: FileProtocolProps) {
                   </div>
                   <label className="grid min-w-0 gap-1">
                     <span>{t("workbench.ymodem.name")}</span>
-                    <FileProtocolInput
+                    <SingleTokenInput
                       value={name}
 
                       disabled={busy}

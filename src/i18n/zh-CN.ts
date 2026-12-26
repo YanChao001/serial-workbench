@@ -5426,7 +5426,8 @@ export const zhCN = {
     "确认向上述地址发送当前会话的一批接收数据，最多 16 个事件、64 KiB。",
   "httpPush.send": "发送本批接收数据",
   "httpPush.invalid":
-    "请使用 HTTPS 或本机回环 HTTP，事件序号为正整数，重试次数为 0 至 3。若填写结束序号，需大于起始序号。",
+    "请输入获准的 HTTPS 或本机回环 HTTP 地址，最多 2048 个字符，不含凭据、空白、查询参数或片段。",
+  "httpPush.invalidEnd": "结束序号应大于起始序号。",
   "httpPush.submitting": "正在提交，尚未收到任务回执。请勿重复发送。",
   "httpPush.sending":
     "正在等待 HTTP 结果。停止等待或关闭面板后，后台任务仍可继续执行。",

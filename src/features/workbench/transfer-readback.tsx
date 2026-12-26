@@ -1,3 +1,4 @@
+import { SingleTokenInput } from "./single-token-input";
 import { useId, useState } from "react";
 import {
   KERMIT_FILE_NAME_MAX_BYTES,
@@ -25,7 +26,7 @@ import {
   type FileProtocolProps,
 } from "./file-protocol-actions";
 import { formatByteSize } from "./metric-format";
-import { FileProtocolInput, FileProtocolForm } from "./file-protocol-controls";
+import { FileProtocolForm } from "./file-protocol-controls";
 
 function OperationSelect({
   label,
@@ -232,7 +233,7 @@ export function TransferReadback(
             <label htmlFor={nameId}>
               {t("workbench.readback.overwriteName")}
             </label>
-            <FileProtocolInput
+            <SingleTokenInput
               id={nameId}
               aria-describedby={retryHintId}
               aria-invalid={invalidName}
