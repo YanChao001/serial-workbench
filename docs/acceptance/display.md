@@ -16,6 +16,8 @@
 
 ## 收发方向和回放来源（DISP-05）
 
+[#1573](https://github.com/YanChao001/serial-workbench/pull/1573) 用 `pnpm test:ui e2e/browser/receive-history.spec.ts e2e/browser/replay-layout.spec.ts -g "TX receipt state|replay TX copies"` 复验。360 px 中文窗口注入四笔相同的 `Hello`。在首行「暂无回执」时打开详情，迟到的回执应更新原行，后端接纳 `[0, 2)`，未接纳 `[2, 5)`，设备确认未提供。第二笔请求从偏移 5 开始，接纳 `[5, 7)`，结果未知 `[7, 10)`。回执内区间相对单次写入，展示时只加一次起点。另核对拒绝、后端全量接纳、Esc 返回原按钮、重复和组字回车、英文只读回放的独立回执，全程零发送。
+
 [#1570](https://github.com/YanChao001/serial-workbench/pull/1570) 在 360 px 中文深色窗口发送和接收记录均为 `STATUS?`。选中 TX 的前两个字节，关闭「显示发送内容」。RX 仍显示全部 7 字节，TX 显示隐藏提示并保留回执。右键隐藏行不能复制或预览发送旧选区。重新显示后两行原字节不变，全程零发送。
 
 在 340 px 英文窗口用正则匹配跨行 RX 和隐藏的 TX。两种命中交替时「查找下一个」位置不变。长按回车不恢复显示，单独确认后显示发送内容，回到搜索框并保留命中序号和偏移。
