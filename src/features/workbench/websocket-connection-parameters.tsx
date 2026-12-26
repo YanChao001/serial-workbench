@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { OpenParams } from "@serial-workbench/contracts";
 import { OptionsSelect } from "@/components/options-select";
-import { ConnectionForm } from "./connection-form";
+import { ConnectionActions, ConnectionForm } from "./connection-form";
+import { formatSocketAddress } from "./socket-address";
 import { Button } from "@/components/ui/button";
 import { WorkbenchFileField } from "./workbench-file-field";
 import { Input } from "@/components/ui/input";
@@ -16,7 +17,8 @@ import {
 
 const initial = {
   role: "client" as WebsocketRole,
-  sendType: "binary" as WebsocketSendType,
+  clientSendType: "binary" as WebsocketSendType,
+  serverSendType: "binary" as WebsocketSendType,
   url: "",
   peerCertificateSha256: "",
   clientCertificateSha256: "",
@@ -25,7 +27,10 @@ const initial = {
   path: "/device",
   browserOrigin: "",
 };
-type Field = Exclude<keyof typeof initial, "role" | "sendType">;
+type Field = Exclude<
+  keyof typeof initial,
+  "role" | "clientSendType" | "serverSendType"
+>;
 const clientIdentityText = {
   windows: {
     label: "websocketConnection.clientCertificateSha256",
@@ -59,17 +64,17 @@ export function WebsocketConnectionParameters({
   const { t } = useI18n();
   const id = useId();
   const [fields, setFields] = useState(initial);
-  const [attempted, setAttempted] = useState(false);
-  const [submitted, setSubmitted] = useState<string>();
+  const [attempted, setAttempted] = useState<"invalid" | "submitted">();
   const [certificate, setCertificate] = useState<SelectedFileResource>();
   const [choosingCertificate, setChoosingCertificate] = useState(false);
   const [certificatePickFailed, setCertificatePickFailed] = useState(false);
   const certificateRequest = useRef<AbortController | undefined>(undefined);
   const certificateButton = useRef<HTMLButtonElement>(null);
-  const connectionActions = useRef<HTMLDivElement>(null);
   useEffect(() => () => certificateRequest.current?.abort(), []);
-  const { role, sendType } = fields;
+  const { role } = fields;
   const listening = role === "server";
+  const typeKey = listening ? "serverSendType" : "clientSendType";
+  const sendType = fields[typeKey];
   const common = { role, sendType };
   const browserOrigin = fields.browserOrigin.trim();
   const url = fields.url.trim();
@@ -114,19 +119,31 @@ export function WebsocketConnectionParameters({
       : identity && (!secureUrl || !clientCertificateSha256)
         ? "clientCertificateSha256"
         : undefined;
-  const signature = JSON.stringify([
-    endpoint,
-    caCertificateRef,
-    clientCertificateSha256,
-  ]);
-  const hostError =
-    !opening && !invalid && !certificateNeedsWss && submitted === signature
-      ? error
-      : undefined;
-  useEffect(() => {
-    if (hostError)
-      connectionActions.current?.scrollIntoView({ block: "nearest" });
-  }, [hostError]);
+  // 预览规范化后的端点，查询参数只保留在原输入和实际请求中。
+  const target =
+    invalid || certificateNeedsWss || !endpoint.role
+      ? undefined
+      : endpoint.role === "server"
+        ? "ws://" +
+          formatSocketAddress(endpoint.bindAddress, endpoint.port) +
+          endpoint.path
+        : endpoint.url.replace(/\?.*$/, "?…");
+  const preview =
+    target &&
+    target +
+      " · " +
+      t(
+        sendType === "binary"
+          ? "websocketConnection.binary"
+          : "websocketConnection.text",
+      );
+  const button = listening
+    ? t(opening ? "tcpConnection.starting" : "tcpConnection.listen")
+    : t(opening ? "tcpConnection.connecting" : "tcpConnection.connect");
+
+  function edited() {
+    if (attempted === "submitted") setAttempted(undefined);
+  }
 
   useUnsavedWork({
     id,
@@ -140,8 +157,7 @@ export function WebsocketConnectionParameters({
     retainAfterUnmount: false,
     discard: () => {
       setFields(initial);
-      setAttempted(false);
-      setSubmitted(undefined);
+      setAttempted(undefined);
       certificateRequest.current?.abort();
       certificateRequest.current = undefined;
       setCertificate(undefined);
@@ -152,7 +168,7 @@ export function WebsocketConnectionParameters({
 
   function submit(form: HTMLFormElement) {
     if (certificateRequest.current) return;
-    setAttempted(true);
+    setAttempted(invalid || certificateNeedsWss ? "invalid" : "submitted");
     if (!endpoint.role || invalid) {
       const input = form.elements.namedItem(invalid ?? "");
       if (input instanceof HTMLInputElement) input.focus();
@@ -162,7 +178,6 @@ export function WebsocketConnectionParameters({
       certificateButton.current?.focus();
       return;
     }
-    setSubmitted(signature);
     if (endpoint.role === "server") {
       const { role, sendType, bindAddress, port, path, browserOrigin } =
         endpoint;
@@ -196,7 +211,10 @@ export function WebsocketConnectionParameters({
     setCertificatePickFailed(false);
     try {
       const picked = await pickCaCertificate(request.signal);
-      if (picked && !request.signal.aborted) setCertificate(picked);
+      if (picked && !request.signal.aborted) {
+        edited();
+        setCertificate(picked);
+      }
     } catch {
       if (!request.signal.aborted) setCertificatePickFailed(true);
     } finally {
@@ -215,7 +233,7 @@ export function WebsocketConnectionParameters({
     placeholder?: string,
   ) {
     const inputId = id + "-" + name;
-    const failed = attempted && invalid === name;
+    const failed = attempted === "invalid" && invalid === name;
     const messageId = inputId + "-message";
     return (
       <div className="workbench-form-row min-w-0">
@@ -234,6 +252,7 @@ export function WebsocketConnectionParameters({
           aria-describedby={failed || hint ? messageId : undefined}
           onChange={(event) => {
             const value = event.currentTarget.value;
+            edited();
             setFields((current) => ({ ...current, [name]: value }));
           }}
         />
@@ -259,161 +278,159 @@ export function WebsocketConnectionParameters({
 
   return (
     <ConnectionForm
-      className="grid min-w-0 gap-3"
+      className="workbench-network-connection workbench-websocket-connection"
       busy={busy}
       onSubmit={submit}
     >
-      <div className="workbench-form-fields">
-        <div className="workbench-form-row">
-          <label htmlFor={id + "-role"}>{t("tcpConnection.role")}</label>
-          <OptionsSelect<WebsocketRole>
-            id={id + "-role"}
-            className="w-full"
-            value={role}
-            disabled={busy}
-            options={[
-              { value: "client", label: t("websocketConnection.client") },
-              { value: "server", label: t("websocketConnection.server") },
-            ]}
-            onValueChange={(value) => {
-              setFields((current) => ({ ...current, role: value }));
-              setAttempted(false);
-            }}
-          />
+      <div className="workbench-network-fields grid content-start gap-3">
+        <div className="workbench-form-fields">
+          <div className="workbench-form-row">
+            <label htmlFor={id + "-role"}>{t("tcpConnection.role")}</label>
+            <OptionsSelect<WebsocketRole>
+              id={id + "-role"}
+              className="w-full"
+              value={role}
+              disabled={busy}
+              options={[
+                { value: "client", label: t("websocketConnection.client") },
+                { value: "server", label: t("websocketConnection.server") },
+              ]}
+              onValueChange={(value) => {
+                setFields((current) => ({ ...current, role: value }));
+                setAttempted(undefined);
+              }}
+            />
+          </div>
+          <div className="workbench-form-row">
+            <label htmlFor={id + "-send-type"}>
+              {t("websocketConnection.sendType")}
+            </label>
+            <OptionsSelect<WebsocketSendType>
+              id={id + "-send-type"}
+              className="w-full"
+              value={sendType}
+              disabled={busy}
+              options={[
+                { value: "binary", label: t("websocketConnection.binary") },
+                { value: "text", label: t("websocketConnection.text") },
+              ]}
+              onValueChange={(value) => {
+                edited();
+                setFields((current) => ({ ...current, [typeKey]: value }));
+              }}
+            />
+          </div>
         </div>
-        <div className="workbench-form-row">
-          <label htmlFor={id + "-send-type"}>
-            {t("websocketConnection.sendType")}
-          </label>
-          <OptionsSelect<WebsocketSendType>
-            id={id + "-send-type"}
-            className="w-full"
-            value={sendType}
-            disabled={busy}
-            options={[
-              { value: "binary", label: t("websocketConnection.binary") },
-              { value: "text", label: t("websocketConnection.text") },
-            ]}
-            onValueChange={(value) =>
-              setFields((current) => ({ ...current, sendType: value }))
-            }
-          />
-        </div>
-      </div>
-      {listening ? (
-        <fieldset className="workbench-connection-fields grid min-w-0 gap-3">
-          <legend className="sr-only">
-            {t("websocketConnection.listenerSettings")}
-          </legend>
-          {field(
-            "bindAddress",
-            t("tcpConnection.bindAddress"),
-            t("tcpConnection.invalidBindAddress"),
-          )}
-          {field(
-            "port",
-            t("tcpConnection.port"),
-            t("tcpConnection.invalidPort"),
-          )}
-          {field(
-            "path",
-            t("websocketConnection.path"),
-            t("websocketConnection.invalidPath"),
-          )}
-          {field(
-            "browserOrigin",
-            t("websocketConnection.browserOrigin"),
-            t("websocketConnection.invalidOrigin"),
-            t("websocketConnection.originHelp"),
-            "http://localhost:5173",
-          )}
-        </fieldset>
-      ) : (
-        <>
-          {field(
-            "url",
-            t("websocketConnection.url"),
-            t("websocketConnection.invalidUrl"),
-            undefined,
-            "ws://127.0.0.1:8080/device",
-          )}
-          {(secureUrl || fields.peerCertificateSha256) &&
-            field(
-              "peerCertificateSha256",
-              t("websocketConnection.peerCertificateSha256"),
-              t(
-                secureUrl
-                  ? "websocketConnection.invalidFingerprints"
-                  : "websocketConnection.fingerprintsRequireWss",
-              ),
-              t("websocketConnection.fingerprintHelp"),
+        {listening ? (
+          <fieldset className="workbench-connection-fields grid min-w-0 gap-3">
+            <legend className="sr-only">
+              {t("websocketConnection.listenerSettings")}
+            </legend>
+            {field(
+              "bindAddress",
+              t("tcpConnection.bindAddress"),
+              t("tcpConnection.invalidBindAddress"),
             )}
-          {identityText &&
-            (secureUrl || fields.clientCertificateSha256) &&
-            field(
-              "clientCertificateSha256",
-              t(identityText.label),
-              t(
-                secureUrl
-                  ? "websocketConnection.invalidClientCertificate"
-                  : "websocketConnection.fingerprintsRequireWss",
-              ),
-              t(identityText.help),
+            {field(
+              "port",
+              t("tcpConnection.port"),
+              t("tcpConnection.invalidPort"),
             )}
-          {pickCaCertificate && (secureUrl || certificate) && (
-            <div className="grid min-w-0 gap-1.5">
-              <WorkbenchFileField
-                label={t("websocketConnection.caCertificate")}
-                actionLabel={t("websocketConnection.chooseCaCertificate")}
-                filename={certificate?.name}
-                buttonRef={certificateButton}
-                disabled={busy}
-                onChoose={() => void chooseCertificate()}
-              />
-              {certificate && (
-                <Button
-                  variant="ghost"
-                  type="button"
-                  className="justify-self-end"
+            {field(
+              "path",
+              t("websocketConnection.path"),
+              t("websocketConnection.invalidPath"),
+            )}
+            {field(
+              "browserOrigin",
+              t("websocketConnection.browserOrigin"),
+              t("websocketConnection.invalidOrigin"),
+              t("websocketConnection.originHelp"),
+              "http://localhost:5173",
+            )}
+          </fieldset>
+        ) : (
+          <>
+            {field(
+              "url",
+              t("websocketConnection.url"),
+              t("websocketConnection.invalidUrl"),
+              undefined,
+              "ws://127.0.0.1:8080/device",
+            )}
+            {(secureUrl || fields.peerCertificateSha256) &&
+              field(
+                "peerCertificateSha256",
+                t("websocketConnection.peerCertificateSha256"),
+                t(
+                  secureUrl
+                    ? "websocketConnection.invalidFingerprints"
+                    : "websocketConnection.fingerprintsRequireWss",
+                ),
+                t("websocketConnection.fingerprintHelp"),
+              )}
+            {identityText &&
+              (secureUrl || fields.clientCertificateSha256) &&
+              field(
+                "clientCertificateSha256",
+                t(identityText.label),
+                t(
+                  secureUrl
+                    ? "websocketConnection.invalidClientCertificate"
+                    : "websocketConnection.fingerprintsRequireWss",
+                ),
+                t(identityText.help),
+              )}
+            {pickCaCertificate && (secureUrl || certificate) && (
+              <div className="grid min-w-0 gap-1.5">
+                <WorkbenchFileField
+                  label={t("websocketConnection.caCertificate")}
+                  actionLabel={t("websocketConnection.chooseCaCertificate")}
+                  filename={certificate?.name}
+                  buttonRef={certificateButton}
                   disabled={busy}
-                  onClick={() => {
-                    setCertificate(undefined);
-                    setCertificatePickFailed(false);
-                    certificateButton.current?.focus();
-                  }}
-                >
-                  {t("websocketConnection.clearCaCertificate")}
-                </Button>
-              )}
-              {attempted && !invalid && certificateNeedsWss ? (
-                <p role="alert" className="text-sm text-destructive">
-                  {t("websocketConnection.caRequiresWss")}
-                </p>
-              ) : certificatePickFailed ? (
-                <p role="alert" className="text-sm text-destructive">
-                  {t("websocketConnection.caPickFailed")}
-                </p>
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  {t("websocketConnection.caCertificateHelp")}
-                </p>
-              )}
-            </div>
-          )}
-        </>
-      )}
-      <div className="grid min-w-0 gap-3" ref={connectionActions}>
-        {hostError ? (
-          <p role="alert" className="text-sm text-destructive wrap-anywhere">
-            {hostError}
-          </p>
-        ) : null}
-        <Button type="submit" aria-disabled={busy} className="justify-self-end">
-          {listening
-            ? t(opening ? "tcpConnection.starting" : "tcpConnection.listen")
-            : t(opening ? "tcpConnection.connecting" : "tcpConnection.connect")}
-        </Button>
+                  onChoose={() => void chooseCertificate()}
+                />
+                {certificate && (
+                  <Button
+                    variant="ghost"
+                    type="button"
+                    className="justify-self-end"
+                    disabled={busy}
+                    onClick={() => {
+                      edited();
+                      setCertificate(undefined);
+                      setCertificatePickFailed(false);
+                      certificateButton.current?.focus();
+                    }}
+                  >
+                    {t("websocketConnection.clearCaCertificate")}
+                  </Button>
+                )}
+                {attempted === "invalid" && !invalid && certificateNeedsWss ? (
+                  <p role="alert" className="text-sm text-destructive">
+                    {t("websocketConnection.caRequiresWss")}
+                  </p>
+                ) : certificatePickFailed ? (
+                  <p role="alert" className="text-sm text-destructive">
+                    {t("websocketConnection.caPickFailed")}
+                  </p>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    {t("websocketConnection.caCertificateHelp")}
+                  </p>
+                )}
+              </div>
+            )}
+          </>
+        )}
       </div>
+      <ConnectionActions
+        endpoint={preview}
+        opening={busy}
+        button={button}
+        error={attempted === "submitted" ? error : undefined}
+      />
     </ConnectionForm>
   );
 }

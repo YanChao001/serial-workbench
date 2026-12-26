@@ -1707,11 +1707,16 @@
     --workbench-dialog-height: 22rem;
   }
 }
-.workbench-dialog:has(.workbench-udp-connection) {
+.workbench-dialog:has(
+  .workbench-udp-connection,
+  .workbench-websocket-connection
+) {
   --workbench-dialog-height: 26rem;
 }
 @container workbench-tool (max-width: 28rem) {
-  .workbench-udp-connection .workbench-tool-footer > code {
+  :is(.workbench-udp-connection, .workbench-websocket-connection)
+    .workbench-tool-footer
+    > code {
     flex-basis: 100%;
   }
 }
