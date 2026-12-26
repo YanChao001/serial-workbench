@@ -193,7 +193,14 @@ describe("diagnostics actions", () => {
     expect(
       screen.getByRole("button", { name: "Copy diagnostics" }),
     ).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    const retry = screen.getByRole("button", { name: "Retry" });
+    retry.focus();
+    fireEvent.click(retry);
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Refresh diagnostics" }),
+      ).toHaveFocus(),
+    );
     await waitFor(() =>
       expect(
         screen.getByRole("button", { name: "Copy diagnostics" }),
@@ -203,6 +210,17 @@ describe("diagnostics actions", () => {
       screen.getByRole("button", { name: "Copy diagnostics" }),
     ).toBeEnabled();
   });
+  it("shows an empty log separately from an unavailable log", async () => {
+    vi.mocked(getDiagnosticsReport).mockResolvedValueOnce({
+      ...report,
+      recentLogs: "",
+    });
+    view();
+    expect(await screen.findByText("No entries")).toBeVisible();
+    expect(screen.getByText("Revision 4")).toBeVisible();
+    expect(screen.queryByText("Unavailable")).not.toBeInTheDocument();
+  });
+
   it("suppresses notifications when a pending copy finishes after navigation", async () => {
     const copy = deferred<void>();
     vi.mocked(copyText).mockReturnValueOnce(copy.promise);
@@ -217,6 +235,50 @@ describe("diagnostics actions", () => {
     await act(async () => copy.reject(new Error("closed")));
     expect(toast.error).not.toHaveBeenCalled();
     expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("keeps the inspected snapshot stable until refresh finishes", async () => {
+    const pending = deferred<DiagnosticsReport>();
+    view();
+    const details = screen.getByRole("button", { name: "Report and logs" });
+    await waitFor(() => expect(details).toBeEnabled());
+    vi.mocked(getDiagnosticsReport).mockReturnValueOnce(pending.promise);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh diagnostics" }),
+    );
+    fireEvent.click(details);
+    expect(screen.queryByTestId("diagnostics-report")).not.toBeInTheDocument();
+    await act(async () =>
+      pending.resolve({
+        ...report,
+        collectedAt: "2026-12-12T01:02:03.789Z",
+        recentLogs: null,
+        settingsRevision: null,
+        configuration: null,
+      }),
+    );
+    expect(screen.getByText(/2026-12-12/)).toHaveAttribute(
+      "datetime",
+      "2026-12-12T01:02:03.789Z",
+    );
+    expect(screen.getByText("Unavailable")).toBeVisible();
+    expect(screen.getByText("Not included")).toBeVisible();
+    fireEvent.click(details);
+    expect(screen.getByTestId("diagnostics-report")).toHaveTextContent(
+      '"recentLogs": null',
+    );
+  });
+
+  it("blocks repeat and composition on report controls but accepts a fresh press", async () => {
+    view();
+    const save = screen.getByRole("button", { name: "Save diagnostics JSON" });
+    await waitFor(() => expect(save).toBeEnabled());
+    expect(fireEvent.keyDown(save, { key: "Enter", repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(save, { key: "Enter", isComposing: true })).toBe(
+      false,
+    );
+    expect(fireEvent.keyDown(save, { key: "Enter", keyCode: 229 })).toBe(false);
+    expect(fireEvent.keyDown(save, { key: "Enter" })).toBe(true);
   });
 
   it("preserves the loaded report and identifies it after a failed refresh", async () => {
@@ -239,6 +301,9 @@ describe("diagnostics actions", () => {
       screen.getByRole("button", { name: "Copy diagnostics" }),
     ).toBeEnabled();
     fireEvent.click(reportButton);
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      "Refresh failed. Showing the previous report.",
+    );
     expect(screen.getByTestId("diagnostics-report")).toHaveTextContent(
       '"settingsRevision": "4"',
     );
