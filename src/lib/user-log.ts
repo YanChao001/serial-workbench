@@ -50,7 +50,13 @@ export function subscribeUserLog(listener: () => void) {
   };
 }
 export function clearUserLog() {
-  records = [];
+  removeUserLogEntries(snapshot);
+}
+
+// 重复故障会生成同 id 的新快照。只移除确认前看到且此后未更新的记录。
+export function removeUserLogEntries(entries: readonly UserLogEntry[]) {
+  const selected = new Set(entries);
+  records = records.filter(({ entry }) => !selected.has(entry));
   publish();
 }
 

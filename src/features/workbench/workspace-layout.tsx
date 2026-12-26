@@ -4093,9 +4093,13 @@ export function WorkspaceLayout({
           )
         }
         onSave={() => void saveWindowLayout()}
-        onRefresh={() =>
-          void act(() => host.refresh({ enumerateDevices: true }), "connection")
-        }
+        onRefresh={async () => {
+          try {
+            await host.refresh({ enumerateDevices: true });
+          } catch {
+            // 刷新失败由 Host 状态统一提示并记入连接日志，避免同一错误再产生一条操作故障。
+          }
+        }}
         onUnavailableFocus={focusConnection}
         onReplay={(returnFocus) => openReplay(onOpenReplay, returnFocus)}
         onSharedRecordings={
