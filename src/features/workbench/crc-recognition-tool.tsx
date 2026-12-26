@@ -1,5 +1,17 @@
-import { useId, useRef, useState, type FormEvent } from "react";
-import { parseHex } from "@serial-workbench/host-client";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
+import { HexInputError, parseHex } from "@serial-workbench/host-client";
+import {
+  guardActionEnter,
+  guardControlActivation,
+} from "@/commands/guard-action-enter";
+import { pasteSeparatedLines } from "./single-line-paste";
+import { useDraftInput } from "./use-draft-input";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,12 +31,100 @@ type Sample = { id: number; bytes: string; checksum: string };
 type SampleField = "bytes" | "checksum";
 const initialSample: Sample = { id: 0, bytes: "", checksum: "" };
 
-function readHex(value: string, index: number, field: SampleField) {
-  try {
-    return parseHex(value);
-  } catch {
-    throw new ProtocolFieldError(`samples[${index}].${field}`, "Invalid HEX");
-  }
+const textLimit = maxCrcSampleBytes * 4;
+type SampleIssue = {
+  id: number;
+  field: SampleField;
+  reason: "hex" | "textLimit" | "bytes" | "checksum";
+  range?: { start: number; end: number };
+};
+
+function SampleRow({
+  sample,
+  group,
+  index,
+  issue,
+  change,
+  remove,
+}: {
+  sample: Sample;
+  group: string;
+  index: number;
+  issue?: SampleIssue;
+  change: (key: number, field: SampleField, value: string) => void;
+  remove?: () => void;
+}) {
+  const { t } = useI18n();
+  const editor = useDraftInput();
+  const sampleLabel = t("workbench.crc.sample", { index: index + 1 });
+  const errorId = group + "-error";
+  const updateChecksum = (value: string) =>
+    change(sample.id, "checksum", value);
+  const message =
+    issue &&
+    (issue.reason === "hex"
+      ? t("workbench.escape.hex")
+      : issue.reason === "textLimit"
+        ? t("workbench.escape.textLimit", { textLimit })
+        : issue.reason === "bytes"
+          ? t("workbench.crc.byteLimit", { limit: maxCrcSampleBytes })
+          : t("workbench.crc.invalid"));
+  const error = issue && (
+    <p id={errorId} role="alert" className="text-xs text-destructive">
+      {sampleLabel} · {t(`workbench.crc.${issue.field}`)} · {message}
+    </p>
+  );
+  return (
+    <fieldset className="grid min-w-0 gap-2 rounded-md border p-2 text-sm">
+      <legend className="px-1 font-medium">{sampleLabel}</legend>
+      <div className="grid min-w-0 gap-1">
+        <label htmlFor={group + "-bytes"}>{t("workbench.crc.bytes")}</label>
+        <Textarea
+          ref={editor}
+          id={group + "-bytes"}
+          aria-invalid={issue?.field === "bytes"}
+          aria-describedby={issue?.field === "bytes" ? errorId : undefined}
+          className="min-h-14 font-mono text-xs"
+          value={sample.bytes}
+          spellCheck={false}
+          onChange={(event) =>
+            change(sample.id, "bytes", event.currentTarget.value)
+          }
+        />
+        {issue?.field === "bytes" && error}
+      </div>
+      <div className="grid min-w-0 gap-1">
+        <label htmlFor={group + "-checksum"}>
+          {t("workbench.crc.checksum")}
+        </label>
+        <div className="flex items-center gap-2">
+          <Input
+            id={group + "-checksum"}
+            aria-invalid={issue?.field === "checksum"}
+            aria-describedby={issue?.field === "checksum" ? errorId : undefined}
+            className="min-w-0 flex-1 font-mono"
+            value={sample.checksum}
+            spellCheck={false}
+            onPaste={(event) => pasteSeparatedLines(event, updateChecksum)}
+            onKeyDown={guardActionEnter}
+            onChange={(event) => updateChecksum(event.currentTarget.value)}
+          />
+          {remove && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-label={t("workbench.crc.removeSample", { index: index + 1 })}
+              onClick={remove}
+            >
+              {t("workbench.crc.remove")}
+            </Button>
+          )}
+        </div>
+        {issue?.field === "checksum" && error}
+      </div>
+    </fieldset>
+  );
 }
 
 function hex(value: number, width: number) {
@@ -45,7 +145,23 @@ export default function CrcRecognitionTool() {
   const [width, setWidth] = useState("auto");
   const [order, setOrder] = useState<CrcOrder>("auto");
   const [result, setResult] = useState<ReturnType<typeof recognizeCrc>>();
-  const [failure, setFailure] = useState<string>();
+  const [failure, setFailure] = useState<SampleIssue>();
+  const focusSample = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    const target = failure?.id ?? focusSample.current;
+    if (target === undefined) return;
+    focusSample.current = undefined;
+    const input = document.getElementById(
+      id + "-" + target + "-" + (failure?.field ?? "bytes"),
+    );
+    if (!(
+      input instanceof HTMLTextAreaElement || input instanceof HTMLInputElement
+    ))
+      return;
+    input.focus();
+    if (failure?.range)
+      input.setSelectionRange(failure.range.start, failure.range.end);
+  }, [samples, failure, id]);
   const dirty =
     width !== "auto" ||
     order !== "auto" ||
@@ -78,21 +194,50 @@ export default function CrcRecognitionTool() {
     clearResult();
   }
 
+  function read(sample: Sample, field: SampleField) {
+    const text = sample[field];
+    if (text.length > textLimit) {
+      setFailure({
+        id: sample.id,
+        field,
+        reason: "textLimit",
+        range: { start: textLimit, end: text.length },
+      });
+      return;
+    }
+    try {
+      return parseHex(text);
+    } catch (error) {
+      if (!(error instanceof HexInputError)) throw error;
+      setFailure({ id: sample.id, field, reason: "hex", range: error });
+    }
+  }
+
   function analyze(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     clearResult();
+    const parsed = [];
+    for (const sample of samples) {
+      const bytes = read(sample, "bytes");
+      if (!bytes) return;
+      const checksum = read(sample, "checksum");
+      if (!checksum) return;
+      parsed.push({ bytes, checksum });
+    }
     try {
       setResult(
-        recognizeCrc(
-          samples.map((sample, index) => ({
-            bytes: readHex(sample.bytes, index, "bytes"),
-            checksum: readHex(sample.checksum, index, "checksum"),
-          })),
-          { order, width: width === "auto" ? undefined : Number(width) },
-        ),
+        recognizeCrc(parsed, {
+          order,
+          width: width === "auto" ? undefined : Number(width),
+        }),
       );
     } catch (error) {
-      setFailure(error instanceof ProtocolFieldError ? error.path : "samples");
+      if (!(error instanceof ProtocolFieldError)) throw error;
+      const path = /^samples\[(\d+)\]\.(bytes|checksum)$/.exec(error.path);
+      const sample = path && samples[Number(path[1])];
+      if (!sample || !path) throw error;
+      const field = path[2] === "bytes" ? "bytes" : "checksum";
+      setFailure({ id: sample.id, field, reason: field });
     }
   }
 
@@ -108,7 +253,11 @@ export default function CrcRecognitionTool() {
       <summary className="cursor-pointer text-sm font-medium">
         {t("workbench.crc.title")}
       </summary>
-      <form className="space-y-3" onSubmit={analyze}>
+      <form
+        className="space-y-2"
+        onSubmit={analyze}
+        onKeyDownCapture={guardControlActivation}
+      >
         <p className="text-xs text-muted-foreground">
           {t("workbench.crc.help")}
         </p>
@@ -148,76 +297,29 @@ export default function CrcRecognitionTool() {
             />
           </label>
         </div>
-        {samples.map((sample, index) => {
-          const group = id + "-" + sample.id;
-          const samplePosition = `samples[${index}]`;
-          const sampleLabel = t("workbench.crc.sample", { index: index + 1 });
-          return (
-            <fieldset
-              key={sample.id}
-              className="space-y-2 rounded-md border p-2"
-            >
-              <legend className="px-1 text-sm font-medium">
-                {sampleLabel}
-              </legend>
-              <label
-                className="grid gap-1.5 text-sm"
-                htmlFor={group + "-bytes"}
-              >
-                {t("workbench.crc.bytes")}
-                <Textarea
-                  id={group + "-bytes"}
-                  aria-invalid={failure === samplePosition + ".bytes"}
-                  className="min-h-14 font-mono text-xs"
-                  value={sample.bytes}
-                  maxLength={maxCrcSampleBytes * 3}
-                  spellCheck={false}
-                  onChange={(event) =>
-                    updateSample(sample.id, "bytes", event.currentTarget.value)
-                  }
-                />
-              </label>
-              <label
-                className="grid gap-1.5 text-sm"
-                htmlFor={group + "-checksum"}
-              >
-                {t("workbench.crc.checksum")}
-                <Input
-                  id={group + "-checksum"}
-                  aria-invalid={failure === samplePosition + ".checksum"}
-                  className="font-mono"
-                  value={sample.checksum}
-                  maxLength={12}
-                  spellCheck={false}
-                  onChange={(event) =>
-                    updateSample(
-                      sample.id,
-                      "checksum",
-                      event.currentTarget.value,
-                    )
-                  }
-                />
-              </label>
-              {samples.length > 1 ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  aria-label={t("workbench.crc.removeSample", {
-                    index: index + 1,
-                  })}
-                  onClick={() => {
+        {samples.map((sample, index) => (
+          <SampleRow
+            key={sample.id}
+            sample={sample}
+            group={id + "-" + sample.id}
+            index={index}
+            issue={failure?.id === sample.id ? failure : undefined}
+            change={updateSample}
+            remove={
+              samples.length > 1
+                ? () => {
+                    focusSample.current = (
+                      samples[index + 1] ?? samples[index - 1]
+                    )?.id;
                     setSamples((current) =>
                       current.filter(({ id }) => id !== sample.id),
                     );
                     clearResult();
-                  }}
-                >
-                  {t("workbench.crc.remove")}
-                </Button>
-              ) : null}
-            </fieldset>
-          );
-        })}
+                  }
+                : undefined
+            }
+          />
+        ))}
         <div className="flex flex-wrap gap-2">
           <Button type="submit">{t("workbench.crc.analyze")}</Button>
           <Button
@@ -226,6 +328,7 @@ export default function CrcRecognitionTool() {
             disabled={samples.length >= maxCrcSamples}
             onClick={() => {
               const next = { ...initialSample, id: nextSample.current++ };
+              focusSample.current = next.id;
               setSamples((current) => [...current, next]);
               clearResult();
             }}
@@ -233,11 +336,6 @@ export default function CrcRecognitionTool() {
             {t("workbench.crc.add")}
           </Button>
         </div>
-        {failure ? (
-          <p role="alert" className="text-sm text-destructive">
-            {t("workbench.crc.invalid", { path: failure })}
-          </p>
-        ) : null}
       </form>
       {result ? (
         <div className="space-y-2">
@@ -253,16 +351,16 @@ export default function CrcRecognitionTool() {
           </p>
           {result.candidates.length > 0 ? (
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-start text-xs">
+              <table className="w-full table-fixed border-collapse text-start text-xs wrap-anywhere">
                 <caption className="sr-only">
                   {t("workbench.crc.candidates")}
                 </caption>
                 <thead>
                   <tr>
-                    <th scope="col" className="p-1 text-start">
+                    <th scope="col" className="w-[29%] p-1 text-start">
                       {t("workbench.crc.model")}
                     </th>
-                    <th scope="col" className="p-1 text-start">
+                    <th scope="col" className="w-[23%] p-1 text-start">
                       {t("workbench.crc.order")}
                     </th>
                     <th scope="col" className="p-1 text-start">
@@ -289,7 +387,7 @@ export default function CrcRecognitionTool() {
                         )}
                       </td>
                       <td className="p-1">
-                        <code className="block whitespace-nowrap">
+                        <code className="block whitespace-normal">
                           {t("workbench.crc.register", {
                             poly: hex(candidate.polynomial, candidate.width),
                             initial: hex(candidate.initial, candidate.width),

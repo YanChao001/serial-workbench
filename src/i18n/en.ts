@@ -5029,8 +5029,9 @@ export const en = {
   "workbench.crc.add": "Add sample",
   "workbench.crc.remove": "Remove sample",
   "workbench.crc.removeSample": "Remove sample {index}",
+  "workbench.crc.byteLimit": "Enter 1–{limit} bytes.",
   "workbench.crc.invalid":
-    "Check the input at {path}. Use complete HEX bytes and a consistent checksum width.",
+    "Use 1–4 bytes. Match the selected width and the length of the other checksums.",
   "workbench.crc.matched": "One catalogue candidate matches all samples.",
   "workbench.crc.moreSamples":
     "Add a different sample to narrow the candidates. A different message length can help.",
