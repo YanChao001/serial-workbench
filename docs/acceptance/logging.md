@@ -18,6 +18,8 @@ Windows x64 实现候选 `547f31de0220d1707d32000ee52ad45e44e3c893` 通过 `carg
 
 ## 结构化日志（LOG-03）
 
+**保存位置。** [#1535](https://github.com/YanChao001/serial-workbench/pull/1535) 在同一来源内分别记住 JSONL、CSV 的目标。重新选定来源后清空各格式的保存位置，切回旧格式仍需重选。仅选文件不发起导出、恢复或回放。运行 `pnpm test:ui e2e/browser/workbench-tool-layout.spec.ts -g "capture tools"` 复查中英文布局及底栏。
+
 在串口工作台的录制工具中打开「回放」，选择已封存的录制和导出位置。CSV、JSONL 随应用提供。安装并启用独立签名的 SQLite 录制导出插件后，同一格式菜单提供 SQLite。先选格式再选其对应的目标文件，切换格式时保留各自选过的位置。停用插件后先确认 SQLite 选项与目标消失，再导出 CSV 或 JSONL。 [录制工具检查](../../src/features/workbench/capture-tools.test.tsx)
 
 软件验收使用当前候选的固定 Node。将包含 `runtime/` 的目录设为 `SWB_NODE_RUNTIME_TEST_ROOT`，将当前 Rust 目标三元组设为 `SWB_SQLITE_LOG_TARGET`。macOS 同时将 `runtime/node-image.json` 的绝对路径设为 `SWB_NODE_RUNTIME_BUILD_IMAGE`。运行 `node scripts/ci-sqlite-log.mjs`。测试通过本机 Host 安装、确认执行信任并启用独立签名包，导出超过 1 MiB 的数据库。以独立 SQLite 连接执行 `integrity_check`，核对首末记录、超过 JavaScript 安全整数范围的来源序号、150 KB BLOB 和录制指纹。重复请求应返回同一回执，另一次请求写入已有目标应报冲突且保留原文件。成功后私有暂存目录应为空。四个目标的 `sqlite-log-host-<target>-attempt-<n>` 收据带候选、运行时和包摘要。 [可复现实验](../../scripts/ci-sqlite-log.mjs) · [数据批次回归](../../scripts/sqlite-log-export.test.mjs)
@@ -114,6 +116,8 @@ Windows x64 候选 `2bcf3f337c21e2a9d29da871c7fd302576ab175a` 通过 Host 的录
 Windows x64 实现候选 `412644ddf07781ccaef2e2b6afa889d4a41be15d` 通过 69 项 Host、41 项组件及 17 项无头 Chromium 检查。Host 按默认条件跳过 16 项，浏览器跳过 1 项需另行启用的回放图表用例。两套契约生成检查与 TypeScript 检查通过。Host、组件和浏览器日志 SHA-256 分别为 `90a64d9f202d6c27a8f789687bfb463e0f3c8d85527253ebd465e00c2e547b50`、`e3cedabc00b68e226f046117b7d9ea8a2ff86287e417229e78a9faed0f3e87b3` 和 `fc997b2ba7993403a699369cd9c1417083c55295cf79cf413b0ffa5f0a14bd2d`。Linux 实际写满见[隔离验收](#隔离文件系统写满perf-05)，四平台发行另验。 [交付 PR #295](https://github.com/YanChao001/serial-workbench/pull/295)
 
 ## 崩溃安全（LOG-12）
+
+**回放与修复。** [#1535](https://github.com/YanChao001/serial-workbench/pull/1535) 用[受损分卷夹具](../../e2e/browser/workbench-tool-layout.spec.ts)核对 410、520、1240 px 下的受损位置、已验证记录数和另存入口。缺少发送回执仅说明录制中没有对应结算。恢复目标只供当前验证 ID 与源指纹使用，验证中不能重复发起，失败不复用旧报告。[工具测试](../../src/features/workbench/capture-tools.test.tsx)同时核对取消保留、目标冲突、授权晚到和来源切换。
 
 用 `cargo test --locked -p serial-workbench-host --test capture_recovery --test capture_integrity --test capture_api_host` 检查跨卷半记录。第一、二卷完整，第三卷被截断，第四卷保持完好。只另存前两条并核对可读字节区间、恢复副本的未完成状态及原指纹。查询与提交均拒绝占用目标和源目录内的目标，拒绝时保留原件及已有目标。用 `cargo test --locked -p serial-workbench-host --lib capture::` 检查复制中的源变化以及发布前撤销源读取或目标写入。 [跨卷与冲突](../../crates/host/tests/capture_integrity.rs) · [Host 入口](../../crates/host/tests/capture_api_host.rs)
 
