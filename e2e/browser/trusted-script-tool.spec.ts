@@ -546,6 +546,33 @@ const debugSource = [
   "}",
 ].join("\n");
 
+test("holding Enter on breakpoint controls cannot edit the script", async ({
+  page,
+}) => {
+  const dialog = await openScript(page, "ready");
+  const editor = dialog.getByRole("textbox", { name: "Source code" });
+  await editor.fill(debugSource);
+  await editor.press("Control+Home");
+  const lines = editor.locator(".cm-line");
+  for (const name of [
+    "Toggle breakpoint at cursor",
+    "Go to breakpoint on line 1",
+    "Remove breakpoint on line 1",
+  ]) {
+    await dialog.getByRole("button", { name }).focus();
+    await page.keyboard.down("Enter");
+    await expect(editor).toBeFocused();
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    expect(await lines.allTextContents()).toEqual(debugSource.split("\n"));
+  }
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(lines).toHaveCount(debugSource.split("\n").length + 2);
+  expect(await submitted(page)).toEqual({ native: [], generic: [] });
+});
+
 test("wide debugger confirms the exact breakpoints, steps, inspects a caller and continues", async ({
   page,
 }, info) => {
@@ -721,8 +748,21 @@ test("wide debugger confirms the exact breakpoints, steps, inspects a caller and
   await expect(dialog.getByRole("status")).toHaveText("Paused on line 5");
   await expect(watched).toContainText("number · 18");
   await expect(watch).toBeChecked();
-  await watch.uncheck();
+  const watchValue = variables.getByRole("checkbox", { name: "Watch value" });
+  await watchValue.check();
+  await dialog.screenshot({
+    path: info.outputPath("script-watched-values.png"),
+  });
+  await watched
+    .getByRole("checkbox", { name: "Stop watching next" })
+    .press("Space");
+  const remaining = watched.getByRole("checkbox", {
+    name: "Stop watching value",
+  });
+  await expect(remaining).toBeFocused({ timeout: 1500 });
+  await remaining.press("Space");
   await expect(watched).toBeHidden();
+  await expect(filter).toBeFocused({ timeout: 1500 });
   await page.evaluate(() => {
     window.workbenchFixture.holdNextDebugRead = true;
   });

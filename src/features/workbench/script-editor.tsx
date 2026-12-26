@@ -214,6 +214,8 @@ export function ScriptEditor({
   const container = useRef<HTMLDivElement>(null);
   const editor = useRef<EditorView | null>(null);
   const insertedFromMenu = useRef(false);
+  // 断点、诊断和片段按钮会把焦点交回源码，不能把按钮的长按续键写进草稿。
+  const editorKey = useRef<string | null>(null);
   const [lang] = useState(() => new Compartment());
   const [attrs] = useState(() => new Compartment());
   const [reports, setReports] = useState<Report[]>([]);
@@ -525,6 +527,19 @@ export function ScriptEditor({
           <div
             ref={container}
             className="script-source-editor"
+            onBlurCapture={() => {
+              editorKey.current = null;
+            }}
+            onKeyDownCapture={(event) => {
+              const key = event.nativeEvent;
+              if (key.key !== "Enter" && key.key !== " ") return;
+              if (key.isComposing || key.keyCode === 229) return;
+              if (!key.repeat) editorKey.current = key.key;
+              else if (editorKey.current !== key.key) {
+                event.preventDefault();
+                event.stopPropagation();
+              }
+            }}
             data-breakpoints-editable={Boolean(onToggleBreakpoint) && !readOnly}
           />
           {reports.length > 0 && (
