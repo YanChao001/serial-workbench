@@ -388,6 +388,8 @@ SEC-05 的候选 `90ade42b` 在 Windows x64、Linux x64、macOS arm64 和 macOS 
 
 ## 参数化与数据驱动（AUTO-09）
 
+在 375 × 440 窄窗使用长用例名，按住 Enter 展开「CSV 输入」，松开前不应反复开合。核对用例名换行且替换按钮完整。导入越界字节或无效 JSON 后，错误显示在对应入口附近，并保留原套件。核对失败路径、键盘焦点和零提交。编辑定义后旧导入提示消失，CSV 替换成功后焦点回到原按钮。打开有效 JSON 时先取消覆盖，核对原稿不变，再确认覆盖，展开 CSV 输入核对新用例可操作、旧入口消失。[#1520](https://github.com/YanChao001/serial-workbench/pull/1520)
+
 在「测试套件」载入「载入数据驱动示例」，展开「CSV 输入」。按住 Enter 切换到替换按钮，确认未打开文件选择器。松开后主动选择 CSV 替换用例数据。首行使用唯一的列名。用 `"data":{"csv":"Byte\\n83\\n84\\n","bindings":{"payload":{"column":"Byte","type":"u8"}}}` 为 `${payload}` 提供两轮输入。也可用 `"table":{"columns":["Byte"],"rows":[[83],[84]]}` 替换 `csv` 字段。绑定类型支持十六进制字节 `hex`、十进制字节 `u8`、编码成十六进制的 UTF-8 字节 `utf8` 和字面文本 `text`。每轮按序列中的模板位置验证转换结果。
 
 核对一份带表头、跨行引号字段的 UTF-8 CSV。结果应显示每条记录开始的物理行号，变量表从第 1 个数据行计数。让第一轮匹配、第二轮超时、第三轮跳过，核对面板、JUnit XML 和 HTML 的来源位置，以及前两轮的 Host 操作 ID。在最后一行设置越界字节，核对导入拒绝并保留原草稿。编辑定义时也应禁止运行无效套件。运行 `pnpm exec vitest run src/features/workbench/test-suite.test.ts` 和 `pnpm test:ui e2e/browser/test-suite.spec.ts --workers 1` 复验。真实串口对端按同一顺序核对实际字节、应答与报告，正式发行使用同一候选验收。
