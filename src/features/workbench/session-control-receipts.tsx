@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { formatSampleTime } from "./metric-format";
 import { TransmitWaitResult } from "./session-transmit-wait";
 import { QueuePurgeReceipt } from "./queue-purge";
 import { useSessionAnnouncement } from "./use-session-announcement";
@@ -76,6 +79,8 @@ export function describeControlReceipt(
   };
 }
 
+const RECENT_COUNT = 12;
+
 export function SessionControlReceipts({
   operations,
   labels,
@@ -84,9 +89,36 @@ export function SessionControlReceipts({
   labels: SessionControlsLabels;
 }) {
   const live = useSessionAnnouncement();
+  const [expanded, setExpanded] = useState(false);
+  const visible = expanded ? operations : operations.slice(0, RECENT_COUNT);
   return (
     <section aria-label={labels.receipt} className="space-y-3" aria-live={live}>
-      {operations.map((operation) => {
+      {operations.length === 0 && (
+        <p className="text-sm text-muted-foreground">{labels.emptyReceipts}</p>
+      )}
+      {operations.length > RECENT_COUNT && (
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs tabular-nums text-muted-foreground">
+            {visible.length} / {operations.length}
+          </span>
+          <Button
+            size="sm"
+            variant="outline"
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded ? labels.hideEarlierReceipts : labels.showEarlierReceipts}
+          </Button>
+        </div>
+      )}
+      {visible.map((operation) => {
+        const name = operationName(operation.actionId, labels.operationText);
+        const time = formatSampleTime(operation.acceptedAt);
+        const title = [name, time].join(" · ");
+        const control =
+          operation.result?.kind === "control"
+            ? describeControlReceipt(operation.result.value, labels).message
+            : undefined;
         const configuration =
           operation.result?.kind === "configuration"
             ? operation.result.value
@@ -104,19 +136,36 @@ export function SessionControlReceipts({
         return (
           <article
             key={operation.operationId}
-            className="space-y-2 border-t pt-2"
+            aria-label={title}
+            className="space-y-1 border-t pt-2 wrap-anywhere"
           >
-            <div className="flex items-center gap-2">
-              <span className="min-w-0 flex-1">
-                {operationName(operation.actionId, labels.operationText)}
+            <div className="flex items-center gap-2 text-xs">
+              <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
+                <time
+                  className="text-muted-foreground tabular-nums"
+                  dateTime={operation.acceptedAt}
+                  title={operation.acceptedAt}
+                >
+                  <span className="sr-only">
+                    {labels.operationText.detailFields.accepted}{" "}
+                  </span>
+                  {time}
+                </time>
+                <span className="font-medium">{name}</span>
+              </div>
+              <span
+                className={
+                  operation.state === "failed" ? "text-destructive" : undefined
+                }
+              >
+                {labels.operationText.states[operation.state]}
               </span>
-              <span>{labels.operationText.states[operation.state]}</span>
               <OperationDetails
                 operation={operation}
-                label={labels.details}
+                label={[labels.details, title].join(" · ")}
                 text={labels.operationText}
               >
-                <p className="text-xs">{labels.waitOutcome}</p>
+                {control && <p className="text-xs">{control}</p>}
                 {readback.length > 0 && (
                   <section
                     aria-label={labels.readback}
@@ -143,7 +192,7 @@ export function SessionControlReceipts({
             {configuration && (
               <table
                 aria-label={labels.configurationReceipt}
-                className="w-full text-xs"
+                className="w-full table-fixed text-xs"
               >
                 <thead>
                   <tr>
@@ -208,9 +257,9 @@ export function SessionControlReceipts({
                 </div>
               </dl>
             )}
-            {operation.result?.kind === "control" && (
+            {control && (
               <p aria-label={labels.controlReceipt} className="text-xs">
-                {describeControlReceipt(operation.result.value, labels).message}
+                {control}
               </p>
             )}
             {(operation.actionId === "tx.drain" ||

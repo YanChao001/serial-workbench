@@ -1047,9 +1047,13 @@ it("keeps a historical failed receipt readable without making it a current fault
   );
   expect(getUserLog()).toEqual([]);
   fireEvent.click(
-    within(receipts).getByRole("button", { name: controlLabels.details }),
+    within(receipts).getByRole("button", {
+      name: /^View details · Control lines · /,
+    }),
   );
-  const details = screen.getByRole("dialog", { name: controlLabels.details });
+  const details = screen.getByRole("dialog", {
+    name: /^View details · Control lines · /,
+  });
   expect(details).toHaveTextContent(controlLabels.operationText.states.failed);
   expect(details).not.toHaveTextContent(result.operationId);
   expect(details).not.toHaveTextContent("private device path");
@@ -1456,10 +1460,10 @@ it("shows requested configuration separately from unknown actual fields and real
   fireEvent.click(
     within(screen.getByRole("region", { name: "Receipt" })).getByRole(
       "button",
-      { name: controlLabels.details },
+      { name: /^View details · / },
     ),
   );
-  const detail = screen.getByRole("dialog", { name: controlLabels.details });
+  const detail = screen.getByRole("dialog", { name: /^View details · / });
   expect(detail).toHaveTextContent(
     controlLabels.operationText.states.succeeded,
   );
@@ -1584,7 +1588,7 @@ it("offers only queue entries executed on the same host and session generation",
         { ...item("epoch"), target: { ...target, sessionEpoch: "2" } },
         item("purged", "session.purge"),
         item("waiting", "tx.waitBoundary"),
-        item("valid-tx"),
+        { ...item("valid-tx"), acceptedAt: "2026-11-08T00:00:00.500Z" },
         item("valid-drain", "tx.drain"),
       ]}
     />,

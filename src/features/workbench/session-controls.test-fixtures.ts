@@ -125,8 +125,6 @@ export const controlLabels = {
   on: "On",
   off: "Off",
   inputSignalsUnavailable: "CTS / DSR / RI / CD sampling is unavailable",
-  waitOutcome:
-    "Stopping a wait leaves the line outcome unconfirmed; inspect the receipt.",
   requested: "Requested",
   actual: "Actual",
   unknown: "unknown",

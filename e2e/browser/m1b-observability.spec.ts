@@ -837,6 +837,98 @@ async function settleWait(
   }, outcome);
 }
 
+for (const zh of [true, false])
+  test(`session receipt history separates repeated controls and restores keyboard focus (${zh ? "zh" : "en"})`, async ({
+    page,
+  }, info) => {
+    const { words, dialog } = await openSampleControls(page, zh, false);
+    await page.setViewportSize({ width: zh ? 360 : 880, height: 600 });
+    const history = dialog.getByRole("tab").last();
+    await history.click();
+    const list = dialog.getByRole("region", {
+      name: words["workbench.tools.receipt"],
+      exact: true,
+    });
+    await expect(list).toHaveText(words["workbench.tools.emptyReceipts"]);
+    await dialog.screenshot({ path: info.outputPath("receipt-empty.png") });
+    await dialog.getByRole("tab").first().click();
+    for (let i = 0; i < 13; ++i) {
+      const key =
+        i === 0
+          ? "workbench.tools.rtsOff"
+          : i % 2
+            ? "workbench.tools.dtrOn"
+            : "workbench.tools.dtrOff";
+      const button = dialog.getByRole("button", {
+        name: words[key],
+        exact: true,
+      });
+      await button.click();
+      await expect(button).toBeEnabled();
+    }
+    const before = await page.evaluate(
+      () => window.workbenchFixture.invocations.length,
+    );
+    const recent = dialog.getByRole("combobox", {
+      name: words["workbench.tools.recentQueue"],
+    });
+    await recent.press("Enter");
+    const options = page.getByRole("option");
+    await expect(options).toHaveCount(12);
+    await expect(options.first()).toContainText("line-" + before);
+    await page.keyboard.press("Escape");
+    await history.click();
+    await expect(history).toContainText("13");
+    const items = list.getByRole("article");
+    await expect(items).toHaveCount(12);
+    await expect(items.first()).toContainText("DTR");
+    await expect(items.first().locator("time")).toHaveAttribute(
+      "datetime",
+      /01\.300Z$/,
+    );
+    await expect(list).not.toContainText("RTS");
+    const expand = list.getByRole("button", {
+      name: words["workbench.tools.showEarlierReceipts"],
+    });
+    await expect(expand).toHaveAttribute("aria-expanded", "false");
+    await dialog.screenshot({ path: info.outputPath("receipt-recent.png") });
+    const trigger = items.first().getByRole("button");
+    await trigger.focus();
+    await trigger.press("Enter");
+    const label = await trigger.getAttribute("aria-label");
+    expect(label).toContain(words["common.details"]);
+    expect(label).toContain(".300");
+    const detail = page.getByRole("dialog", { name: label!, exact: true });
+    await expect(detail).toBeVisible();
+    await expect(detail.locator("time").first()).toContainText(".300");
+    await expect(detail).toContainText("DTR");
+    await expect(detail).toContainText(words["workbench.tools.off"]);
+    await page.screenshot({ path: info.outputPath("receipt-details.png") });
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+    await expand.press("Enter");
+    const collapse = list.getByRole("button", {
+      name: words["workbench.tools.hideEarlierReceipts"],
+    });
+    await expect(collapse).toHaveAttribute("aria-expanded", "true");
+    await expect(collapse).toBeFocused();
+    await expect(items).toHaveCount(13);
+    await expect(items.last()).toContainText("RTS");
+    await items.last().getByRole("button").focus();
+    await expect(items.last()).toBeInViewport();
+    await dialog.screenshot({ path: info.outputPath("receipt-earlier.png") });
+    await collapse.press("Space");
+    await expect(expand).toBeFocused();
+    await expect(items).toHaveCount(12);
+    expect(
+      await list.evaluate((node) => node.scrollWidth <= node.clientWidth),
+    ).toBe(true);
+    await scan(page, '[data-panel-id="session-controls"]', info);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.invocations.length),
+    ).toBe(before);
+  });
+
 for (const zh of [false, true])
   test(`application queue wait cancels only its own wait in a read-only session (${zh ? "zh" : "en"})`, async ({
     page,

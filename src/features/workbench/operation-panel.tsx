@@ -1,3 +1,4 @@
+import { formatSampleTime } from "./metric-format";
 import { useId, useRef } from "react";
 import { operationDeviceLabel } from "./device-names";
 import { operationControlKey } from "@/lib/operation-cancel";
@@ -37,13 +38,6 @@ type PanelProps = {
   ) => Promise<unknown>;
   disabled?: boolean;
 };
-const submittedTime = new Intl.DateTimeFormat(undefined, {
-  hour12: false,
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-  fractionalSecondDigits: 3,
-});
 export function OperationPanel({
   operations,
   devices = [],
@@ -99,7 +93,6 @@ function TaskRow({
   const id = useId();
   const row = useRef<HTMLLIElement>(null);
   const text = labels.operationText;
-  const submitted = Date.parse(operation.acceptedAt);
   return (
     <li
       ref={row}
@@ -128,9 +121,7 @@ function TaskRow({
           title={operation.acceptedAt}
         >
           <span className="sr-only">{text.detailFields.accepted} </span>
-          {Number.isFinite(submitted)
-            ? submittedTime.format(submitted)
-            : operation.acceptedAt}
+          {formatSampleTime(operation.acceptedAt)}
         </time>
         <span>{targetName}</span>
       </div>

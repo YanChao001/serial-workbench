@@ -4168,6 +4168,10 @@ export async function seedWorkbenchFixture(
                     result: {
                       operation: {
                         ...sentOperation,
+                        acceptedAt: new Date(
+                          Date.parse(sentOperation.acceptedAt) +
+                            100 * fixture.invocations.length,
+                        ).toISOString(),
                         operationId,
                         rootOperationId: operationId,
                         actionId: call.actionId,

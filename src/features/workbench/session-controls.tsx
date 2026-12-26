@@ -150,7 +150,9 @@ export type SessionControlsLabels = Record<
   | "on"
   | "off"
   | "inputSignalsUnavailable"
-  | "waitOutcome"
+  | "emptyReceipts"
+  | "showEarlierReceipts"
+  | "hideEarlierReceipts"
   | "requested"
   | "actual"
   | "unknown"
@@ -405,8 +407,14 @@ function ControlsForm({
           },
     [hostId, session.sessionId, session.sessionEpoch],
   );
-  const targetOperations = operations.filter((operation) =>
-    matchesSessionOperation(operation, actionTarget),
+  // Host 按最后更新时间追加。回执和截止候选统一按受理时间倒序，同毫秒保留最近更新的项在前。
+  const targetOperations = useMemo(
+    () =>
+      operations
+        .filter((operation) => matchesSessionOperation(operation, actionTarget))
+        .reverse()
+        .sort((a, b) => Date.parse(b.acceptedAt) - Date.parse(a.acceptedAt)),
+    [operations, actionTarget],
   );
   const sessionOperations = targetOperations.filter((operation) =>
     [
@@ -835,7 +843,6 @@ function ControlsForm({
     dirty: mode === "parameters" && dirty,
     discard: () => setDraft(submitted),
   });
-  const receipts = sessionOperations.slice(0, 12);
   // 历史回执继续可读；只有本次用户请求的失败属于当前故障。
   const fault = error;
   const waiting =
@@ -1012,7 +1019,7 @@ function ControlsForm({
             <TabsList>
               <TabsTrigger value="controls">{labels.controlLines}</TabsTrigger>
               <TabsTrigger value="receipts">
-                {labels.receipt} ({receipts.length})
+                {labels.receipt} ({sessionOperations.length})
               </TabsTrigger>
             </TabsList>
             <TabsContent value="controls">
@@ -1258,7 +1265,10 @@ function ControlsForm({
               </div>
             </TabsContent>
             <TabsContent value="receipts">
-              <SessionControlReceipts operations={receipts} labels={labels} />
+              <SessionControlReceipts
+                operations={sessionOperations}
+                labels={labels}
+              />
             </TabsContent>
           </Tabs>
         )}
