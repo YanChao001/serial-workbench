@@ -6,7 +6,10 @@ import {
 import { formatHex } from "@serial-workbench/host-client";
 import { isOperationActive } from "@/lib/operation-state";
 import { ScheduleDestination } from "./schedule-destination";
-import { guardActionEnter } from "@/commands/guard-action-enter";
+import {
+  guardActionEnter,
+  guardControlActivation,
+} from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AutomationHexInput } from "./automation-hex-input";
@@ -38,6 +41,7 @@ type Run =
   | { phase: "idle" | "checking" | "starting" | "changed" }
   | { phase: "running"; admitted: Operation }
   | { phase: "unobserved"; admitted: Operation; code?: string }
+  | { phase: "reading"; id: string }
   | { phase: "finished"; id: string; result: RepeatSendResult }
   | { phase: "failed"; id?: string; code?: string; cancelled: boolean };
 
@@ -121,14 +125,13 @@ export function RepeatSendTool({
       ? { phase: "unobserved", admitted: pending.operation }
       : { phase: "idle" },
   );
-  const [cancelId, setCancelId] = useState<string>();
-  const [cancelError, setCancelError] = useState<string>();
+  const [stop, setStop] = useState<{ id: string; error?: string }>();
+  const statusField = useRef<HTMLDivElement>(null);
   const request = useRef<AbortController | null>(null);
   const stopRequest = useRef<AbortController | null>(null);
   useLayoutEffect(
     () => () => {
       request.current?.abort();
-      stopRequest.current?.abort();
     },
     [],
   );
@@ -138,10 +141,15 @@ export function RepeatSendTool({
     actionId,
   );
   const target = access?.target;
+  const settledId = "id" in run ? run.id : undefined;
   const active = target
     ? operations.reduce<Operation | undefined>(
         (last, op) =>
-          sameRepeatSend(op, target) && isOperationActive(op.state) ? op : last,
+          op.operationId !== settledId &&
+          sameRepeatSend(op, target) &&
+          isOperationActive(op.state)
+            ? op
+            : last,
         undefined,
       )
     : undefined;
@@ -157,7 +165,20 @@ export function RepeatSendTool({
     tracked && !isOperationActive(tracked.state)
       ? undefined
       : (tracked ?? active);
+  const activeId = current?.operationId;
+  const stopState = stop?.id === activeId ? stop : undefined;
+  const cancelling =
+    (stopState && !stopState.error) || current?.state === "cancel_requested";
+  // 任务终态可能先于停止回执到达。只撤销旧停止请求，不打断独立的结果读取。
+  useLayoutEffect(
+    () => () => {
+      stopRequest.current?.abort();
+      stopRequest.current = null;
+    },
+    [activeId],
+  );
   const busy =
+    run.phase === "reading" ||
     run.phase === "checking" ||
     run.phase === "starting" ||
     run.phase === "running" ||
@@ -212,6 +233,7 @@ export function RepeatSendTool({
     }
 
     // 终态已确认。此后读取结果文件失败也不能把任务当成仍在发送。
+    stopRequest.current?.abort();
     pending?.forget(id);
     if (completed.state !== "succeeded") {
       setRun({
@@ -222,6 +244,7 @@ export function RepeatSendTool({
       });
       return;
     }
+    setRun({ phase: "reading", id });
     try {
       const result = await readRepeatResult(
         operation,
@@ -255,9 +278,9 @@ export function RepeatSendTool({
     const controller = new AbortController();
     request.current = controller;
     const { signal } = controller;
+    statusField.current?.focus({ preventScroll: true });
     setRun({ phase: "checking" });
-    setCancelId(undefined);
-    setCancelError(undefined);
+    setStop(undefined);
     try {
       const input: HostInvocation = {
         actionId,
@@ -298,23 +321,27 @@ export function RepeatSendTool({
     }
   }
 
-  async function recheck() {
+  async function resumeObservation(scope: Access, operation: Operation) {
+    if (request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    try {
+      await observe(scope, operation, controller.signal);
+    } finally {
+      if (request.current === controller) request.current = null;
+    }
+  }
+
+  function recheck() {
     if (
       !access ||
       !tracked ||
-      request.current ||
-      stopRequest.current ||
       run.phase !== "unobserved" ||
       !sameRepeatSend(tracked, access.target)
     )
       return;
-    const controller = new AbortController();
-    request.current = controller;
-    try {
-      await observe(access, tracked, controller.signal);
-    } finally {
-      if (request.current === controller) request.current = null;
-    }
+    statusField.current?.focus({ preventScroll: true });
+    void resumeObservation(access, tracked);
   }
 
   async function cancel() {
@@ -322,29 +349,28 @@ export function RepeatSendTool({
       !access?.cancel ||
       !current ||
       stopRequest.current ||
-      current.operationId === cancelId
+      cancelling ||
+      !sameRepeatSend(current, access.target)
     )
       return;
     const controller = new AbortController();
     stopRequest.current = controller;
+    statusField.current?.focus({ preventScroll: true });
     const id = current.operationId;
-    setCancelId(id);
-    setCancelError(undefined);
+    setStop({ id });
     try {
       await access.cancel(current, controller.signal);
-      if (run.phase !== "running")
-        await observe(access, current, controller.signal);
+      if (!controller.signal.aborted) void resumeObservation(access, current);
     } catch (error) {
-      if (!controller.signal.aborted) {
-        setCancelId(undefined);
-        setCancelError(nativeErrorCode(error) ?? "INTERNAL");
-      }
+      if (!controller.signal.aborted)
+        setStop({ id, error: nativeErrorCode(error) ?? "INTERNAL" });
     } finally {
       if (stopRequest.current === controller) stopRequest.current = null;
     }
   }
 
   const changed = run.phase === "changed" && !current;
+  const taskId = activeId ?? tracked?.operationId ?? settledId;
   const progress = current?.progress;
   const jitterLimit =
     Math.max(
@@ -354,237 +380,255 @@ export function RepeatSendTool({
       ),
     ) || 0;
   return (
-    <section className="grid gap-3">
+    <section
+      className="workbench-tool-form workbench-tool-form-fixed min-w-0"
+      onKeyDownCapture={guardControlActivation}
+    >
       <ScheduleDestination
         access={access}
         restriction={blocked}
         changed={changed}
       />
-      {!actionId && (
-        <p className="text-sm text-muted-foreground">
-          {t("repeatSend.unavailable")}
-        </p>
-      )}
-      <AutomationHexInput
-        label={t("repeatSend.sendHex")}
-        error={prepared.errors?.send}
-        value={draft.send}
-        disabled={busy}
-        onChange={(value) => set("send", value)}
-      />
-      {draftBytes &&
-        draftBytes.length > 0 &&
-        draftBytes.length <= repeatSendFrameBytes && (
-          <div>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={busy}
-              onClick={() => set("send", formatHex(draftBytes))}
-            >
-              {t("repeatSend.useDraft")}
-            </Button>
-          </div>
-        )}
-      <div className="workbench-form-grid workbench-form-grid-pair">
-        {ms("periodMs", "repeatSend.period", repeatSendLimits.periodMs)}
-        {ms("count", "repeatSend.count", repeatSendLimits.count)}
-      </div>
-      <details className="group">
-        <summary className="cursor-pointer text-sm font-medium">
-          {t("repeatSend.conditions")}
-          {(prepared.errors?.startOn ||
-            prepared.errors?.stopOn ||
-            prepared.errors?.expect) && (
-            <span className="ml-2 text-destructive group-open:hidden">
-              {t("repeatSend.checkConditions")}
-            </span>
-          )}
-        </summary>
-        <div className="mt-2 grid gap-3">
-          <div className="workbench-form-grid workbench-form-grid-pair">
-            {ms(
-              "startDelayMs",
-              "repeatSend.initialDelay",
-              repeatSendLimits.startDelayMs,
-            )}
-            {ms("jitterMs", "repeatSend.jitter", [0, jitterLimit])}
-          </div>
-          <AutomationHexInput
-            label={t("repeatSend.startHex")}
-            error={prepared.errors?.startOn}
-            value={draft.startOn}
-            disabled={busy}
-            onChange={(value) => set("startOn", value)}
-          />
-          {draft.startOn.trim() &&
-            ms(
-              "startTimeoutMs",
-              "repeatSend.startTimeout",
-              repeatSendLimits.startTimeoutMs,
-            )}
-          <AutomationHexInput
-            label={t("repeatSend.stopHex")}
-            error={prepared.errors?.stopOn}
-            value={draft.stopOn}
-            disabled={busy}
-            onChange={(value) => set("stopOn", value)}
-          />
-          <AutomationHexInput
-            label={t("repeatSend.expectHex")}
-            error={prepared.errors?.expect}
-            value={draft.expect}
-            disabled={busy}
-            onChange={(value) => set("expect", value)}
-          />
-          {draft.expect.trim() &&
-            ms(
-              "responseTimeoutMs",
-              "repeatSend.replyTimeout",
-              repeatSendLimits.responseTimeoutMs,
-            )}
-        </div>
-      </details>
-      {prepared.send && (
-        <div className="rounded-md border px-3 py-2">
-          <p className="text-sm">
-            {t("repeatSend.preview", { count: prepared.send.length })}
+      <div className="workbench-tool-page grid min-w-0 flex-1 content-start">
+        {!actionId && (
+          <p className="text-sm text-muted-foreground">
+            {t("repeatSend.unavailable")}
           </p>
-          <code className="break-all">{formatHex(prepared.send)}</code>
-        </div>
-      )}
-      {prepared.problem === "timing" && (
-        <p className="text-sm text-destructive">
-          {t("repeatSend.invalidTiming")}
-        </p>
-      )}
-      <div
-        className="flex flex-wrap items-center gap-2"
-        onKeyDown={guardActionEnter}
-      >
-        <Button
-          type="button"
-          onClick={() => void start()}
-          size="sm"
-          disabled={
-            !access || !!blocked || !actionId || !prepared.params || busy
-          }
-        >
-          {t("repeatSend.start")}
-        </Button>
-        {access && run.phase === "unobserved" && (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => void recheck()}
-          >
-            {t("commandSequence.retryObservation")}
-          </Button>
         )}
-        {access?.cancel && current && (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={
-              current.operationId === cancelId ||
-              current.state === "cancel_requested"
-            }
-            onClick={() => void cancel()}
+        <AutomationHexInput
+          label={t("repeatSend.sendHex")}
+          error={prepared.errors?.send}
+          value={draft.send}
+          disabled={busy}
+          onChange={(value) => set("send", value)}
+        />
+        {draftBytes &&
+          draftBytes.length > 0 &&
+          draftBytes.length <= repeatSendFrameBytes && (
+            <div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={() => set("send", formatHex(draftBytes))}
+              >
+                {t("repeatSend.useDraft")}
+              </Button>
+            </div>
+          )}
+        <div className="workbench-form-grid workbench-form-grid-pair">
+          {ms("periodMs", "repeatSend.period", repeatSendLimits.periodMs)}
+          {ms("count", "repeatSend.count", repeatSendLimits.count)}
+        </div>
+        <details className="group">
+          <summary
+            className="cursor-pointer text-sm font-medium"
+            onKeyDown={guardActionEnter}
           >
-            {t("repeatSend.cancel")}
-          </Button>
+            {t("repeatSend.conditions")}
+            {(prepared.errors?.startOn ||
+              prepared.errors?.stopOn ||
+              prepared.errors?.expect) && (
+              <span className="ml-2 text-destructive group-open:hidden">
+                {t("repeatSend.checkConditions")}
+              </span>
+            )}
+          </summary>
+          <div className="mt-2 grid gap-3">
+            <div className="workbench-form-grid workbench-form-grid-pair">
+              {ms(
+                "startDelayMs",
+                "repeatSend.initialDelay",
+                repeatSendLimits.startDelayMs,
+              )}
+              {ms("jitterMs", "repeatSend.jitter", [0, jitterLimit])}
+            </div>
+            <AutomationHexInput
+              label={t("repeatSend.startHex")}
+              error={prepared.errors?.startOn}
+              value={draft.startOn}
+              disabled={busy}
+              onChange={(value) => set("startOn", value)}
+            />
+            {draft.startOn.trim() &&
+              ms(
+                "startTimeoutMs",
+                "repeatSend.startTimeout",
+                repeatSendLimits.startTimeoutMs,
+              )}
+            <AutomationHexInput
+              label={t("repeatSend.stopHex")}
+              error={prepared.errors?.stopOn}
+              value={draft.stopOn}
+              disabled={busy}
+              onChange={(value) => set("stopOn", value)}
+            />
+            <AutomationHexInput
+              label={t("repeatSend.expectHex")}
+              error={prepared.errors?.expect}
+              value={draft.expect}
+              disabled={busy}
+              onChange={(value) => set("expect", value)}
+            />
+            {draft.expect.trim() &&
+              ms(
+                "responseTimeoutMs",
+                "repeatSend.replyTimeout",
+                repeatSendLimits.responseTimeoutMs,
+              )}
+          </div>
+        </details>
+        {prepared.send && (
+          <div className="rounded-md border px-3 py-2">
+            <p className="text-sm">
+              {t("repeatSend.preview", { count: prepared.send.length })}
+            </p>
+            <code className="break-all">{formatHex(prepared.send)}</code>
+          </div>
+        )}
+        {prepared.problem === "timing" && (
+          <p className="text-sm text-destructive">
+            {t("repeatSend.invalidTiming")}
+          </p>
+        )}
+        {run.phase === "finished" && run.result.attempted.length > 0 && (
+          <details>
+            <summary
+              className="cursor-pointer text-sm"
+              onKeyDown={guardActionEnter}
+            >
+              <span>{t("repeatSend.receipts")}</span>
+              {" · "}
+              {t("commandSequence.lastRun")}
+            </summary>
+            <ul className="mt-2 max-h-40 space-y-1 overflow-auto text-sm">
+              {run.result.attempted.map(
+                ({ operationId, outcome, scheduledMs, startedMs }) => (
+                  <li key={operationId} className="break-all">
+                    {t("repeatSend.receipt", {
+                      scheduled: scheduledMs,
+                      started: startedMs,
+                    })}{" "}
+                    {t(`repeatSend.outcome.${outcome}`)} · {operationId}
+                  </li>
+                ),
+              )}
+            </ul>
+          </details>
         )}
       </div>
-      {cancelError && (
-        <p role="alert">{nativeErrorText({ code: cancelError }, t)}</p>
-      )}
-      <div role={changed ? undefined : "status"} className="grid gap-1 text-sm">
-        {run.phase === "checking" && <p>{t("calendar.preparing")}</p>}
-        {run.phase === "starting" && <p>{t("repeatSend.submitting")}</p>}
-        {run.phase === "unobserved" && (
-          <>
-            <p>{t("repeatSend.unobserved")}</p>
-            {run.code && <p>{nativeErrorText({ code: run.code }, t)}</p>}
-            <p className="wrap-anywhere text-muted-foreground">
-              {t("repeatSend.task", { id: run.admitted.operationId })}
+      <div className="workbench-tool-footer">
+        <div
+          role={changed ? undefined : "status"}
+          ref={statusField}
+          tabIndex={-1}
+          className="me-auto flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-1 text-sm wrap-anywhere not-empty:basis-52 max-h-[28dvh] overflow-y-auto"
+        >
+          {stopState?.error && (
+            <p className="text-destructive" role="alert">
+              {nativeErrorText({ code: stopState.error }, t)}
             </p>
-          </>
-        )}
-        {current && run.phase !== "unobserved" && (
-          <>
-            <p>
-              {t(
-                current.operationId === cancelId ||
-                  current.state === "cancel_requested"
-                  ? "repeatSend.cancelling"
-                  : "repeatSend.running",
-              )}
-            </p>
-            {progress?.total && (
+          )}
+          {run.phase === "checking" && <p>{t("calendar.preparing")}</p>}
+          {run.phase === "starting" && <p>{t("repeatSend.submitting")}</p>}
+          {run.phase === "reading" || (run.phase === "running" && !current) ? (
+            <p>{t("commandSequence.readingResult")}</p>
+          ) : null}
+          {run.phase === "unobserved" && (
+            <>
+              {cancelling && <p>{t("repeatSend.cancelling")}</p>}
+              <p>{t("repeatSend.unobserved")}</p>
+              {run.code && <p>{nativeErrorText({ code: run.code }, t)}</p>}
+            </>
+          )}
+          {current && run.phase !== "unobserved" && (
+            <>
               <p>
-                {t("repeatSend.progress", {
-                  completed: progress.completed,
-                  total: progress.total,
-                })}
+                {t(
+                  cancelling
+                    ? "repeatSend.cancelling"
+                    : current.state === "queued"
+                      ? "workbench.operation.queued"
+                      : "repeatSend.running",
+                )}
               </p>
-            )}
-            <p className="wrap-anywhere text-muted-foreground">
-              {t("repeatSend.task", { id: current.operationId })}
-            </p>
-          </>
-        )}
-        {run.phase === "failed" && (
-          <>
+              {progress?.total && (
+                <p>
+                  {t("repeatSend.progress", {
+                    completed: progress.completed,
+                    total: progress.total,
+                  })}
+                </p>
+              )}
+            </>
+          )}
+          {settledId && !current && run.phase !== "reading" && (
+            <span className="font-medium">{t("commandSequence.lastRun")}</span>
+          )}
+          {!current && run.phase === "failed" && (
             <p>
               {run.cancelled
                 ? t("repeatSend.cancelled")
                 : nativeErrorText({ code: run.code }, t)}
             </p>
-            {run.id && (
-              <p className="wrap-anywhere text-muted-foreground">
-                {t("repeatSend.task", { id: run.id })}
+          )}
+          {!current && run.phase === "finished" && (
+            <>
+              <p>{t(`repeatSend.outcome.${run.result.outcome}`)}</p>
+              <p>
+                {t("repeatSend.resultSummary", {
+                  completed: run.result.completed,
+                  skipped: run.result.skippedSlots,
+                })}
               </p>
+            </>
+          )}
+          {taskId && (
+            <p className="select-text text-xs wrap-anywhere text-muted-foreground">
+              {t("repeatSend.task", { id: taskId })}
+            </p>
+          )}
+        </div>
+        <div className="flex min-w-0 flex-wrap justify-end gap-2">
+          <Button
+            type="button"
+            onClick={() => void start()}
+            size="sm"
+            disabled={
+              !access || !!blocked || !actionId || !prepared.params || busy
+            }
+          >
+            {t("repeatSend.start")}
+          </Button>
+          {access &&
+            run.phase === "unobserved" &&
+            tracked &&
+            sameRepeatSend(tracked, access.target) && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={recheck}
+              >
+                {t("commandSequence.retryObservation")}
+              </Button>
             )}
-          </>
-        )}
-        {run.phase === "finished" && (
-          <>
-            <p>{t(`repeatSend.outcome.${run.result.outcome}`)}</p>
-            <p>
-              {t("repeatSend.resultSummary", {
-                completed: run.result.completed,
-                skipped: run.result.skippedSlots,
-              })}
-            </p>
-            <p className="wrap-anywhere text-muted-foreground">
-              {t("repeatSend.task", { id: run.id })}
-            </p>
-          </>
-        )}
+          {access?.cancel &&
+            current &&
+            sameRepeatSend(current, access.target) && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={cancelling}
+                onClick={() => void cancel()}
+              >
+                {t("repeatSend.cancel")}
+              </Button>
+            )}
+        </div>
       </div>
-      {run.phase === "finished" && run.result.attempted.length > 0 && (
-        <details>
-          <summary className="cursor-pointer text-sm">
-            {t("repeatSend.receipts")}
-          </summary>
-          <ul className="mt-2 max-h-40 space-y-1 overflow-auto text-sm">
-            {run.result.attempted.map(
-              ({ operationId, outcome, scheduledMs, startedMs }) => (
-                <li key={operationId} className="break-all">
-                  {t("repeatSend.receipt", {
-                    scheduled: scheduledMs,
-                    started: startedMs,
-                  })}{" "}
-                  {t(`repeatSend.outcome.${outcome}`)} · {operationId}
-                </li>
-              ),
-            )}
-          </ul>
-        </details>
-      )}
     </section>
   );
 }
