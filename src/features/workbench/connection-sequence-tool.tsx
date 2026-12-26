@@ -8,6 +8,7 @@ import {
   type Target,
 } from "@serial-workbench/contracts";
 import { parseHex } from "@serial-workbench/host-client";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { bytesToBase64 } from "@/lib/base64";
 import { isOperationActive } from "@/lib/operation-state";
 import { OptionsSelect } from "@/components/options-select";
@@ -84,6 +85,16 @@ function stepInput(step: StepDraft): ConnectionSequenceStep {
   }
 }
 
+// 步骤 key 仅用于编辑和移焦，不属于用户输入。
+function draftContent(draft: Draft) {
+  return JSON.stringify(draft, (name, value: unknown) =>
+    name === "key" ? undefined : value,
+  );
+}
+
+type InvalidField =
+  "line" | "milliseconds" | "hex" | "timeoutMs" | "beforeOpenMs";
+
 function draftPlan(draft: Draft, configuration: SerialConfiguration) {
   let row: number | undefined;
   try {
@@ -99,11 +110,38 @@ function draftPlan(draft: Draft, configuration: SerialConfiguration) {
       ),
     };
   } catch (error) {
-    const step =
-      error instanceof Error
-        ? /steps\[(\d+)\]/.exec(error.message)?.[1]
-        : undefined;
-    return { row: step === undefined ? row : Number(step) };
+    // HEX 解析可能先于编译失败。其余错误按编译器路径定位，不另设一套放行规则。
+    const path = error instanceof Error ? error.message : "";
+    const match = /steps\[(\d+)\]/.exec(path);
+    if (match) row = Number(match[1]);
+    if (row !== undefined) {
+      const step = draft.steps[row];
+      if (!step) return { invalid: true };
+      if (step.kind === "line")
+        return { row, field: "line" as const, line: step.line };
+      const field: InvalidField =
+        step.kind === "delay"
+          ? "milliseconds"
+          : path.endsWith(".timeoutMs")
+            ? "timeoutMs"
+            : "hex";
+      return { row, field };
+    }
+    if (path.endsWith("beforeOpenMs"))
+      return { field: "beforeOpenMs" as const };
+    if (!path.endsWith(" at steps")) return { invalid: true };
+    if (!draft.steps.length) return { empty: true };
+    const total = draft.steps.reduce(
+      (sum, step) =>
+        sum +
+        (step.kind === "delay"
+          ? integer(step.milliseconds)
+          : step.kind === "ready"
+            ? integer(step.timeoutMs)
+            : 0),
+      0,
+    );
+    return { total };
   }
 }
 
@@ -186,6 +224,38 @@ export default function ConnectionSequenceTool({
     focusTarget.current = undefined;
   }, [draft.steps]);
   const definition = input.definition;
+  const problemId = `${id}-problem`;
+  function validation(field: InvalidField, row?: number) {
+    if (input.field === field && input.row === row) {
+      return { "aria-invalid": true, "aria-describedby": problemId };
+    }
+  }
+  function problemText() {
+    switch (input.field) {
+      case "beforeOpenMs":
+        return t("workbench.integerRange", { min: 0, max: 30000 });
+      case "milliseconds":
+      case "timeoutMs":
+        return t("workbench.integerRange", { min: 1, max: 15000 });
+      case "line":
+        return t("connectionSequence.flowConflict", {
+          line: input.line.toUpperCase(),
+          flow: t(
+            input.line === "dtr"
+              ? "workbench.tools.dsrDtr"
+              : "workbench.tools.rtsCts",
+          ),
+        });
+      case "hex":
+        return t("connectionSequence.invalidHex");
+      default:
+        if (input.invalid) return t("connectionSequence.invalid");
+        return input.total !== undefined
+          ? t("connectionSequence.totalWait", { total: input.total })
+          : undefined;
+    }
+  }
+  const problem = problemText();
   const hostId = device?.hostId;
   const deviceId = device?.deviceId;
   const check = useMemo(() => {
@@ -326,10 +396,16 @@ export default function ConnectionSequenceTool({
         BigInt(item.sessionEpoch) > BigInt(inspectedEpoch),
     );
 
+  const dirty = useMemo(
+    () =>
+      draft !== confirmedDraft &&
+      draftContent(draft) !== draftContent(confirmedDraft),
+    [draft, confirmedDraft],
+  );
   useUnsavedWork({
     id,
     label: t("connectionSequence.title"),
-    dirty: !historical && draft !== confirmedDraft,
+    dirty: !historical && dirty,
     retainAfterUnmount: false,
     discard: () => setDraft(confirmedDraft),
   });
@@ -358,7 +434,10 @@ export default function ConnectionSequenceTool({
   }
 
   return (
-    <section className="workbench-tool-form workbench-tool-form-fixed workbench-connection-sequence text-sm">
+    <section
+      onKeyDownCapture={guardControlActivation}
+      className="workbench-tool-form workbench-tool-form-fixed workbench-connection-sequence text-sm"
+    >
       {!historical && (
         <div
           className="workbench-sequence-setup"
@@ -379,6 +458,7 @@ export default function ConnectionSequenceTool({
             {t("connectionSequence.beforeOpen")}
             <Input
               className="w-20 tabular-nums"
+              {...validation("beforeOpenMs")}
               value={draft.beforeOpenMs}
               inputMode="numeric"
               disabled={busy}
@@ -398,6 +478,11 @@ export default function ConnectionSequenceTool({
             <h3 className="text-sm font-medium">
               {t("connectionSequence.afterOpen")}
             </h3>
+            {input.empty && (
+              <p className="text-muted-foreground">
+                {t("connectionSequence.empty")}
+              </p>
+            )}
             <ol className="grid min-w-0 gap-2">
               {draft.steps.map((step, index) => (
                 <li
@@ -473,6 +558,7 @@ export default function ConnectionSequenceTool({
                           </label>
                           <OptionsSelect
                             id={`${id}-${step.key}-line`}
+                            {...validation("line", index)}
                             value={step.line}
                             options={[
                               { value: "dtr", label: "DTR" },
@@ -516,6 +602,7 @@ export default function ConnectionSequenceTool({
                       <label className="grid gap-1.5 text-sm">
                         {t("connectionSequence.delay")}
                         <Input
+                          {...validation("milliseconds", index)}
                           value={step.milliseconds}
                           inputMode="numeric"
                           disabled={busy}
@@ -533,6 +620,7 @@ export default function ConnectionSequenceTool({
                         {t("connectionSequence.hex")}
                         <Input
                           className="font-mono"
+                          {...validation("hex", index)}
                           value={step.hex}
                           disabled={busy}
                           onChange={(event) =>
@@ -545,6 +633,7 @@ export default function ConnectionSequenceTool({
                       <label className="grid gap-1.5 text-sm">
                         {t("connectionSequence.timeout")}
                         <Input
+                          {...validation("timeoutMs", index)}
                           value={step.timeoutMs}
                           inputMode="numeric"
                           disabled={busy}
@@ -558,11 +647,6 @@ export default function ConnectionSequenceTool({
                       </label>
                     )}
                   </div>
-                  {input.row === index && (
-                    <p className="text-sm text-destructive">
-                      {t("connectionSequence.invalidStep")}
-                    </p>
-                  )}
                 </li>
               ))}
             </ol>
@@ -575,14 +659,6 @@ export default function ConnectionSequenceTool({
           current?.state !== "succeeded" && (
             <p className="text-sm text-muted-foreground">
               {t("connectionSequence.closedDevice")}
-            </p>
-          )}
-        {!historical &&
-          !definition &&
-          input.row === undefined &&
-          draft !== emptyDraft && (
-            <p className="text-sm text-destructive">
-              {t("connectionSequence.invalidPlan")}
             </p>
           )}
         {(shown?.result || receipts.length > 0) && (
@@ -629,6 +705,21 @@ export default function ConnectionSequenceTool({
         )}
       </div>
       <div className="workbench-tool-footer workbench-sequence-actions">
+        {!historical && problem && (
+          <p
+            id={problemId}
+            aria-live="polite"
+            className="workbench-sequence-message text-destructive"
+          >
+            {input.row !== undefined &&
+              `${t("connectionSequence.step", { number: input.row + 1 })} · `}
+            {input.field === "beforeOpenMs" &&
+              `${t("connectionSequence.beforeOpen")} · `}
+            {input.field === "timeoutMs" &&
+              `${t("connectionSequence.timeout")} · `}
+            {problem}
+          </p>
+        )}
         {current && (
           <p role="status" className="workbench-sequence-message">
             {historical && resultDevice && `${resultDevice} · `}
