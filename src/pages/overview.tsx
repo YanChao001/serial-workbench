@@ -543,6 +543,10 @@ export default function Overview({
       pinned: t("workbench.pinned"),
       readOnly: t("workbench.readOnly"),
       takeover: t("workbench.takeover"),
+      takeoverEffect: (client) => t("workbench.takeoverEffect", { client }),
+      browserTakeoverEffect: (client) =>
+        t("workbench.browserTakeoverEffect", { client }),
+      emptyActivity: t("workbench.emptyActivity"),
       takeoverPort: (port) => t("workbench.takeoverPort", { port }),
       takeoverPending: t("workbench.takeoverPending"),
       browserTakeoverPending: t("workbench.browserTakeoverPending"),

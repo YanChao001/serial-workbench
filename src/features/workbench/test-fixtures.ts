@@ -179,6 +179,10 @@ export const labels: WorkbenchLabels = {
   noSession: "Select a device to open a session",
   readOnly: "Read only",
   takeover: "Take control",
+  takeoverEffect: (client) => "Revokes write access for " + client,
+  browserTakeoverEffect: (client) =>
+    "Asks to revoke write access for " + client,
+  emptyActivity: "No recent activity",
   takeoverPort: (port) => `Take control of ${port}`,
   takeoverPending: "Waiting for serial writes to settle…",
   browserTakeoverPending:

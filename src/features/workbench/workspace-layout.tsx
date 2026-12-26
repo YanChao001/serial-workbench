@@ -41,6 +41,7 @@ import type {
   HostActionCheckInput,
   HostContextValue,
 } from "@/providers/host-context";
+import { operationDeviceLabel } from "./device-names";
 import { ActivityNavigationContext } from "@/providers/commands-context";
 import { isEditableTarget } from "@/commands/shortcuts";
 import { nativeErrorCode } from "@/lib/native-error";
@@ -3467,7 +3468,16 @@ export function WorkspaceLayout({
   const receipt =
     takeoverReceipt?.scope === takeoverScope ? takeoverReceipt : undefined;
   const takeoverState = receipt?.state;
-  const takeoverPort = sessionDevice?.systemName;
+  const describeTarget = useMemo(
+    () =>
+      dialog === "activity"
+        ? operationDeviceLabel(state.devices, state.sessions)
+        : undefined,
+    [dialog, state.devices, state.sessions],
+  );
+  const takeoverPort = target
+    ? (describeTarget?.(target) ?? sessionDevice?.systemName)
+    : undefined;
   const browserTakeover = Boolean(host.connection?.browser);
   const canTakeover =
     !disabled &&
@@ -5027,22 +5037,7 @@ export function WorkspaceLayout({
                 }
                 onLocateQuery={locate}
                 currentActorId={host.connection?.attachment.actorId}
-                describeTarget={(operation) => {
-                  const targetSession = state.sessions.find(
-                    (value) =>
-                      value.sessionId ===
-                      (operation.target.sessionId ??
-                        operation.revealTarget.sessionId),
-                  );
-                  return state.devices.find(
-                    (value) =>
-                      value.deviceId ===
-                      (targetSession?.deviceId ??
-                        (operation.target.kind === "device"
-                          ? operation.target.id
-                          : undefined)),
-                  )?.systemName;
-                }}
+                describeTarget={describeTarget}
                 labels={labels}
                 following={following}
                 takeover={
@@ -5056,6 +5051,9 @@ export function WorkspaceLayout({
                               ? labels.requestTakeoverPort
                               : labels.takeoverPort)(takeoverPort)
                           : labels.takeover,
+                        effect: (browserTakeover
+                          ? labels.browserTakeoverEffect
+                          : labels.takeoverEffect)(mcpClient.name),
                         pendingLabel: browserTakeover
                           ? labels.browserTakeoverPending
                           : labels.takeoverPending,

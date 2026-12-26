@@ -844,6 +844,11 @@ export const en = {
   "workbench.noSession": "Select a device to open a session",
   "workbench.readOnly": "Read only",
   "workbench.takeover": "Take control",
+  "workbench.emptyActivity": "No matching activity",
+  "workbench.takeoverEffect":
+    "Pausing stops navigation only. Taking control revokes write access to this port for {client}.",
+  "workbench.browserTakeoverEffect":
+    "Pausing stops navigation only. Taking control requires desktop approval to revoke write access for {client}.",
   "workbench.takeoverPort": "Take control of {port}",
   "workbench.takeoverPending": "Waiting for serial writes to settle…",
   "workbench.browserTakeoverPending":

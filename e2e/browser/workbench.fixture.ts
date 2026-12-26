@@ -5,6 +5,7 @@ import { desktopStatusFixture } from "./desktop-status.fixture";
 import { TX_MAX_BYTES } from "../../packages/contracts/src/generated/types";
 import type {
   ActionSpec,
+  ActivitySummary,
   VerificationReport,
   BrowserAccessState,
   BrowserTakeoverRequest,
@@ -593,6 +594,7 @@ export async function seedWorkbenchFixture(
     watchSessionChanges = existingSessionEpoch !== undefined,
     plugin,
     pendingTakeover,
+    activities,
     lanOwner,
     nodeThemes = [],
     framing,
@@ -664,6 +666,7 @@ export async function seedWorkbenchFixture(
     existingSessionEpoch?: string;
     watchSessionChanges?: boolean;
     pendingTakeover?: BrowserTakeoverRequest;
+    activities?: ActivitySummary[];
     lanOwner?: { hostId: string; address: string; observedMonoNs?: string };
     nodeThemes?: FixtureNodeThemes;
     framing?: {
@@ -923,7 +926,7 @@ export async function seedWorkbenchFixture(
                 },
               ]
             : []),
-          ...(pendingTakeover
+          ...(pendingTakeover || activities
             ? [
                 {
                   scopeId: "host.activity",
@@ -1100,6 +1103,7 @@ export async function seedWorkbenchFixture(
     connectFailure: connectFailure ?? null,
     plugin,
     pendingTakeover,
+    activities,
     lanOwner,
     nodeThemes,
     framing,
@@ -1157,6 +1161,7 @@ export async function seedWorkbenchFixture(
       connectFailure,
       plugin,
       pendingTakeover,
+      activities,
       lanOwner,
       nodeThemes,
       framing,
@@ -3000,7 +3005,8 @@ export async function seedWorkbenchFixture(
                 throw new Error("Unexpected takeover");
               const target = args.target as Query["target"];
               fixture.lanTakeovers.push({ target, actorId: args.actorId });
-              applyLanControlResult();
+              if (!activities?.some((item) => item.actorId === args.actorId))
+                applyLanControlResult();
               const operationId = "takeover-" + fixture.lanTakeovers.length;
               return {
                 ...sentOperation,
@@ -6934,7 +6940,10 @@ export async function seedWorkbenchFixture(
                     },
                   };
                 }
-                if (scopeId === "host.activity" && pendingTakeover)
+                if (
+                  scopeId === "host.activity" &&
+                  (pendingTakeover || activities)
+                )
                   return {
                     ok: true,
                     result: {
@@ -6950,7 +6959,9 @@ export async function seedWorkbenchFixture(
                           scopeId,
                           position: "0",
                         },
-                        state: { items: [], pendingTakeover },
+                        state: pendingTakeover
+                          ? { items: activities ?? [], pendingTakeover }
+                          : { items: activities ?? [] },
                       },
                     },
                   };

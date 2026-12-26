@@ -5,6 +5,38 @@ import type { OperationSummary } from "@serial-workbench/contracts";
 import { ActivityPanel } from "./activity-panel";
 import { labels, operation } from "./test-fixtures";
 afterEach(cleanup);
+it("names the empty activity list and never starts takeover on a repeated or composing activation", () => {
+  const start = vi.fn();
+  render(
+    <ActivityPanel
+      labels={labels}
+      operations={[]}
+      onMcpChange={vi.fn()}
+      onLocateQuery={vi.fn()}
+      following={false}
+      onFollowChange={vi.fn()}
+      onLocate={vi.fn()}
+      takeover={{
+        start,
+        label: "Take over",
+        effect: "Affects bench",
+        pendingLabel: "Pending",
+      }}
+    />,
+  );
+  const button = screen.getByRole("button", {
+    name: "Take over",
+    description: "Affects bench",
+  });
+  expect(screen.getByText(labels.emptyActivity)).toBeVisible();
+  for (const key of ["Enter", " "]) {
+    expect(fireEvent.keyDown(button, { key, repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(button, { key, isComposing: true })).toBe(false);
+  }
+  expect(start).not.toHaveBeenCalled();
+  fireEvent.click(button);
+  expect(start).toHaveBeenCalledOnce();
+});
 it("shows readable activity details without exposing technical identities", async () => {
   const source = operation("ai");
   const summary: OperationSummary = {
