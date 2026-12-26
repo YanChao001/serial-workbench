@@ -44,9 +44,15 @@ export type CalendarPreview = {
   asOf: string;
   slots: string[] | "beyondWindow";
 };
+export type CalendarField = Exclude<keyof CalendarDraft, "hex" | "mode">;
 type Preparation =
   | { problem: "hex"; error: AutomationHexError; params?: never }
-  | { problem: "schedule"; params?: never }
+  | {
+      problem: "schedule";
+      invalid: CalendarField[];
+      error?: AutomationHexError;
+      params?: never;
+    }
   | {
       params: CalendarInput;
       size: number;
@@ -55,55 +61,80 @@ type Preparation =
       problem?: never;
     };
 
+function instant(value: string) {
+  try {
+    return parseCalendarInstant(value.trim());
+  } catch {
+    return undefined;
+  }
+}
+
+function cron(expression: string, timeZone: string) {
+  if (!expression || !timeZone) return;
+  try {
+    return compileCalendarSchedule({ kind: "cron", expression, timeZone });
+  } catch {
+    return undefined;
+  }
+}
+
 export function prepareCalendar(draft: CalendarDraft): Preparation {
   const { bytes, error } = parseAutomationHex(draft.hex);
-  if (!bytes) return { problem: "hex", error };
-  const bytesBase64 = bytesToBase64(bytes);
-  try {
-    if (draft.mode === "once") {
-      const atMs = parseCalendarInstant(draft.at.trim());
-      return {
-        size: bytes.length,
-        previewAt: new Date(atMs).toISOString(),
-        params: {
-          bytesBase64,
-          schedule: { kind: "once", at: draft.at.trim() },
-        },
-      };
-    }
-    const count = Number(draft.count);
-    if (!/^[1-9][0-9]?$/.test(draft.count) || count > calendarMaxRuns)
-      return { problem: "schedule" as const };
-    const schedule = {
-      kind: "cron",
-      expression: draft.expression.trim(),
-      timeZone: draft.timeZone.trim(),
-    };
-    const endAt = draft.endAt.trim();
-    const compiled = compileCalendarSchedule(schedule);
-    const endMs = parseCalendarInstant(endAt);
+  if (draft.mode === "once") {
+    const atMs = instant(draft.at);
+    if (atMs === undefined)
+      return { problem: "schedule", invalid: ["at"], error };
+    if (!bytes) return { problem: "hex", error };
     return {
       size: bytes.length,
-      previewAt: new Date(endMs).toISOString(),
-      preview(now) {
-        const asOf = new Date(now).toISOString();
-        if (endMs - now > calendarMaxPlanMs)
-          return { asOf, slots: "beyondWindow" };
-        const slots: string[] = [];
-        let cursor = now;
-        while (slots.length < Math.min(3, count)) {
-          const next = compiled.nextOccurrence(cursor, endMs);
-          if (next === undefined) break;
-          slots.push(new Date(next).toISOString());
-          cursor = next;
-        }
-        return { asOf, slots };
+      previewAt: new Date(atMs).toISOString(),
+      params: {
+        bytesBase64: bytesToBase64(bytes),
+        schedule: { kind: "once", at: draft.at.trim() },
       },
-      params: { bytesBase64, schedule, count, endAt },
     };
-  } catch {
-    return { problem: "schedule" as const };
   }
+  const count = Number(draft.count);
+  const schedule = {
+    kind: "cron",
+    expression: draft.expression.trim(),
+    timeZone: draft.timeZone.trim(),
+  };
+  const compiled = cron(schedule.expression, schedule.timeZone);
+  const endAt = draft.endAt.trim();
+  const endMs = instant(endAt);
+  const invalid: CalendarField[] = [];
+  if (!compiled) {
+    // 校验仍交给执行端的编译器，分别替换为有效字段以定位错误。
+    if (!cron(schedule.expression, "UTC")) invalid.push("expression");
+    if (!cron("* * * * *", schedule.timeZone)) invalid.push("timeZone");
+  }
+  if (endMs === undefined) invalid.push("endAt");
+  if (!/^[1-9][0-9]?$/.test(draft.count) || count > calendarMaxRuns)
+    invalid.push("count");
+  if (!compiled || endMs === undefined || invalid.length)
+    return { problem: "schedule", invalid, error };
+  if (!bytes) return { problem: "hex", error };
+  const bytesBase64 = bytesToBase64(bytes);
+  return {
+    size: bytes.length,
+    previewAt: new Date(endMs).toISOString(),
+    preview(now) {
+      const asOf = new Date(now).toISOString();
+      if (endMs - now > calendarMaxPlanMs)
+        return { asOf, slots: "beyondWindow" };
+      const slots: string[] = [];
+      let cursor = now;
+      while (slots.length < Math.min(3, count)) {
+        const next = compiled.nextOccurrence(cursor, endMs);
+        if (next === undefined) break;
+        slots.push(new Date(next).toISOString());
+        cursor = next;
+      }
+      return { asOf, slots };
+    },
+    params: { bytesBase64, schedule, count, endAt },
+  };
 }
 
 export function sameCalendar(operation: Operation, target: Target) {

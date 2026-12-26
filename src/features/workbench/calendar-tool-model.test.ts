@@ -48,3 +48,40 @@ it("applies the same skipped and repeated local times as the Host", () => {
     }),
   ).toEqual(["2026-11-01T05:30:00.000Z"]);
 });
+
+it("reports invalid calendar fields independently of the send frame", () => {
+  const result = prepareCalendar({
+    mode: "cron",
+    at: "",
+    hex: "A",
+    endAt: "2026-02-31T08:00:00Z",
+    expression: "* * * * *".padEnd(160) + "no",
+    timeZone: "UTC".padEnd(100) + "bad",
+    count: "33",
+  });
+  expect(result).toMatchObject({
+    problem: "schedule",
+    invalid: ["expression", "timeZone", "endAt", "count"],
+    error: "invalid",
+  });
+  expect(result.params).toBeUndefined();
+});
+
+it("only validates visible schedule fields and rejects a bad suffix after a valid time", () => {
+  const draft: CalendarDraft = {
+    mode: "once",
+    at: "2026-12-31T08:30:00+08:00",
+    count: "0",
+    timeZone: "unknown",
+    expression: "bad",
+    endAt: "bad",
+    hex: "FF",
+  };
+  expect(
+    prepareCalendar({ ...draft, at: draft.at.padEnd(35) + "junk" }),
+  ).toMatchObject({ problem: "schedule", invalid: ["at"] });
+  expect(prepareCalendar(draft).params?.schedule).toEqual({
+    kind: "once",
+    at: draft.at,
+  });
+});

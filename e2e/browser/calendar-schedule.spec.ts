@@ -114,6 +114,58 @@ test("a signed calendar plan previews an explicit UTC instant and submits on use
   });
 });
 
+test("calendar keeps the entire time or cron paste and never arms a valid prefix", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 440, height: 650 });
+  await seedWorkbenchFixture(page, { automation: { action, state: "ready" } });
+  await openSession(page);
+  const dialog = await openSchedule(page);
+  const text = (name: string) =>
+    dialog.getByRole("textbox", { name, exact: true });
+  const arm = dialog.getByRole("button", { name: "Arm schedule" });
+  const at = text("Run at (with UTC offset)");
+  await text("Bytes to send (HEX)").fill("01");
+  const longTime = once.padEnd(35) + "invalid";
+  await at.focus();
+  await page.keyboard.insertText(longTime);
+  await dialog.screenshot({ path: info.outputPath("calendar-time-paste.png") });
+  await expect(arm).toBeDisabled({ timeout: 1200 });
+  await expect(at).toHaveValue(longTime);
+  await expect(at).toHaveAccessibleDescription(/UTC offset/);
+  await at.fill(once);
+  await expect(arm).toBeEnabled();
+  await dialog.getByRole("radio", { name: "Repeat with cron" }).click();
+  const expr = text("Cron expression");
+  const zone = text("IANA time zone");
+  const endAt = text("End at (with UTC offset)");
+  const count = dialog.getByRole("spinbutton", { name: "Maximum attempts" });
+  const preview = dialog.getByRole("button", { name: "Preview times" });
+  await endAt.fill(end);
+  await zone.fill("UTC");
+  await expr.focus();
+  const longCron = "* * * * *".padEnd(160) + "extra";
+  await page.keyboard.insertText(longCron);
+  await expect(expr).toHaveValue(longCron);
+  await expect(expr).toHaveAccessibleDescription(/five|160/);
+  await expect(preview).toBeDisabled();
+  await expect(arm).toBeDisabled();
+  await zone.fill("UTC".padEnd(100) + "wrong");
+  await endAt.fill("2026-02-31T01:00:00Z");
+  await count.fill("33");
+  await expect(zone).toHaveAccessibleDescription(/IANA/);
+  await expect(endAt).toHaveAccessibleDescription(/UTC offset/);
+  await expect(count).toHaveAccessibleDescription(/1.*32/);
+  await dialog.screenshot({ path: info.outputPath("calendar-fields.png") });
+  await expr.fill("0 8 * * MON-FRI");
+  await zone.fill("Asia/Shanghai");
+  await endAt.fill(end);
+  await count.fill("2");
+  await expect(preview).toBeEnabled();
+  await expect(arm).toBeEnabled();
+  expect(await invocationCount(page, builtinCalendarTaskAction)).toBe(0);
+});
+
 test("cron previews show upcoming UTC slots without dispatching and clear on edits", async ({
   page,
 }) => {

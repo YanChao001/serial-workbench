@@ -3932,8 +3932,12 @@ export const en = {
   "calendar.noSlots": "No matching slot before or at the end time.",
   "calendar.beyondWindow": "The end time is more than 366 days away.",
   "calendar.previewEnd": "Until {at} · {bytes} B per slot",
-  "calendar.invalidSchedule":
-    "Check the time, UTC offset, cron fields, time zone, and attempt limit.",
+  "calendar.invalidTime":
+    "Enter a valid date and time with a UTC offset, e.g. 2026-12-31T08:30:00+08:00.",
+  "calendar.invalidCron":
+    "Use five cron fields (up to 160 characters), e.g. 15 8 * * MON-FRI.",
+  "calendar.invalidZone": "Enter an IANA time zone, e.g. Asia/Shanghai.",
+  "calendar.invalidCount": "Enter 1 to {max} attempts without leading zeros.",
   "calendar.arm": "Arm schedule",
   "calendar.stop": "Stop schedule",
   "calendar.checkAgain": "Check result again",
