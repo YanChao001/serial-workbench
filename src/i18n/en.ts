@@ -4283,6 +4283,15 @@ export const en = {
   "workbench.timeline.timeout": "Response timeout after write (ms)",
   "workbench.timeline.lateWindow": "Late window (ms)",
   "workbench.timeline.retry": "Read retries",
+  "workbench.timeline.serialWindow":
+    "Serial read retries need a late window of at least {min} ms.",
+  "workbench.timeline.waitLimit":
+    "Timeout and late window total {total} ms. The limit is {max} ms. Shorten either window or reduce retries.",
+  "workbench.timeline.retryCount": "Retries used {count} of {limit}",
+  "workbench.timeline.stop.partial_frame":
+    "Retries stopped due to an incomplete frame",
+  "workbench.timeline.stop.lease_budget":
+    "Too little time left for another retry",
   "workbench.timeline.invalidRequest":
     "Enter a complete, valid Modbus request in hex for this transport.",
   "workbench.timeline.submitted": "Initial request",

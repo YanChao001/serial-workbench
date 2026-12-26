@@ -987,6 +987,7 @@ function fixtureResult(
     ignoredFrames?: number;
     txSeq?: number;
     offset?: number;
+    retryStopped?: "partial_frame" | "lease_budget";
   } = {},
 ) {
   const { txSeq = 6, offset = 12, exceptionCode, ignoredFrames = 0 } = options;
@@ -1042,7 +1043,13 @@ function fixtureResult(
       }),
     },
   };
-  const body = Buffer.from(JSON.stringify({ ...attempt, attempts: [attempt] }));
+  const body = Buffer.from(
+    JSON.stringify({
+      ...attempt,
+      attempts: [attempt],
+      retryStopped: options.retryStopped,
+    }),
+  );
   return {
     fileRef,
     offset: "0",
@@ -1464,6 +1471,72 @@ function modbusCalls(page: Page, action: "transaction" | "slave.serve") {
     `swb.reference.modbus.${action}`,
   );
 }
+
+test("Modbus read retries respect the total window and explain an early stop", async ({
+  page,
+}, info) => {
+  const { view, dialog } = await openModbusTool(
+    page,
+    fixtureResult("timing-test", undefined, { retryStopped: "partial_frame" }),
+    false,
+    "zh",
+    "timeline",
+  );
+  await page.setViewportSize({ width: 420, height: 540 });
+  await view
+    .getByRole("button", { name: zhCN["workbench.modbus.example"] })
+    .click();
+  const timeout = view.getByRole("spinbutton", {
+    name: zhCN["workbench.timeline.timeout"],
+  });
+  const late = view.getByRole("spinbutton", {
+    name: zhCN["workbench.timeline.lateWindow"],
+  });
+  const retry = view.getByRole("combobox", {
+    name: zhCN["workbench.timeline.retry"],
+  });
+  const send = view.getByRole("button", {
+    name: zhCN["workbench.timeline.send"],
+  });
+  await retry.click();
+  await page.getByRole("option", { name: "2", exact: true }).click();
+  await late.fill("49");
+  await expect(late).toHaveAccessibleDescription(/50 ms/);
+  await expect(send).toBeDisabled();
+  await timeout.fill("1667");
+  await late.fill("3000");
+  await expect(timeout).toHaveAccessibleDescription(/4667 ms.*4666 ms/);
+  await expect(retry).toHaveAccessibleDescription(/4666 ms/);
+  await expect(send).toBeDisabled();
+  await late.press("Enter");
+  await expect(late).toBeFocused();
+  expect(await modbusCalls(page, "transaction")).toHaveLength(0);
+  await send.scrollIntoViewIfNeeded();
+  await dialog.screenshot({ path: info.outputPath("timing-limit.png") });
+  await auditAccessibility(page, info, "master-retry");
+  await timeout.fill("1666");
+  await expect(late).toHaveValue("3000");
+  await expect(send).toBeEnabled();
+  await timeout.press("Enter");
+  const report = view.getByRole("region", {
+    name: zhCN["workbench.timeline.result"],
+  });
+  const summary = report.getByRole("status");
+  await expect(summary).toContainText(
+    zhCN["workbench.timeline.stop.partial_frame"],
+  );
+  await expect(summary).toContainText("已重发 0 次，上限 2 次");
+  expect(await modbusCalls(page, "transaction")).toHaveLength(1);
+  await report.scrollIntoViewIfNeeded();
+  await dialog.screenshot({ path: info.outputPath("timing-stopped.png") });
+  await retry.click();
+  await page.getByRole("option", { name: "1", exact: true }).click();
+  await timeout.fill("5000");
+  await expect(send).toBeEnabled();
+  await expect(report).toContainText(zhCN["workbench.timeline.prior"]);
+  await expect(summary).toContainText("已重发 0 次，上限 2 次");
+  expect(await modbusCalls(page, "transaction")).toHaveLength(1);
+});
 
 test("Modbus registers watch confirmed values and write the selected register words", async ({
   page,
@@ -2590,6 +2663,7 @@ test("the Modbus master timeline uses the selected Host session and shows split 
   await expect(
     result.getByText("1199.000 ms · #6", { exact: true }),
   ).toBeVisible();
+  await expect(result.getByRole("status")).toContainText("Retries used 1 of 1");
   await expect(result.getByText("6.500 ms", { exact: true })).toBeVisible();
   await expect(result.getByText(clockId, { exact: true })).toHaveCount(2);
   await expect(result).toContainText(

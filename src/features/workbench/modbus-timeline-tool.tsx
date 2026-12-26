@@ -200,6 +200,7 @@ export default function ModbusTimelineTool({
       routing?: "gateway" | "direct";
       timeout: number;
       late: number;
+      retryLimit: number;
       latency?: { min: bigint; max: bigint; count: number };
     }
   >();
@@ -241,6 +242,19 @@ export default function ModbusTimelineTool({
   }, [request, transport]);
   const retries = frame?.canRetry ? retry : "0";
   const write = frame?.write;
+  const minLate = transport !== "tcp" && retries !== "0" ? 50 : 0;
+  // Match the bundled transaction action. Reserve 4 s for release and
+  // 4 s per send within the 30 s retry lease (scripts/modbus-transaction.test.mjs).
+  const maxWait = Math.floor((30_000 - 4000) / (Number(retries) + 1)) - 4000;
+  const totalWait = Number(timeout) + Number(late);
+  const shortWindow = minLate > 0 && late !== "" && Number(late) < minLate;
+  const overBudget = retries !== "0" && totalWait > maxWait;
+  const timingError = shortWindow
+    ? t("workbench.timeline.serialWindow", { min: minLate })
+    : overBudget
+      ? t("workbench.timeline.waitLimit", { total: totalWait, max: maxWait })
+      : undefined;
+  const timingHint = timingError ? `${id}-timing` : undefined;
   const draftKey = JSON.stringify([
     transport,
     transport === "tcp" ? routing : undefined,
@@ -284,7 +298,7 @@ export default function ModbusTimelineTool({
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!access.available || action.busy) return;
+    if (!access.available || action.busy || timingError) return;
     if (!frame) {
       setIssue(true);
       input.current?.focus();
@@ -359,11 +373,13 @@ export default function ModbusTimelineTool({
         ...(transport === "tcp" && { routing }),
         timeout: timeoutMs,
         late: lateMs,
+        retryLimit: Number(retries),
         latency,
       });
     });
   }
 
+  const lastAttempt = report?.attempts.at(-1);
   const axis = report
     ? timelineAxis(
         report.attempts,
@@ -469,6 +485,8 @@ export default function ModbusTimelineTool({
                     required
                     min={50}
                     max={5000}
+                    aria-invalid={overBudget || undefined}
+                    aria-describedby={overBudget ? timingHint : undefined}
                     value={timeout}
                     onChange={(event) => setTimeoutMs(event.target.value)}
                   />
@@ -482,7 +500,9 @@ export default function ModbusTimelineTool({
                     id={`${id}-late`}
                     type="number"
                     required
-                    min={transport !== "tcp" && retries !== "0" ? 50 : 0}
+                    min={minLate}
+                    aria-invalid={timingError ? true : undefined}
+                    aria-describedby={timingHint}
                     max={3000}
                     value={late}
                     onChange={(event) => setLate(event.target.value)}
@@ -495,6 +515,7 @@ export default function ModbusTimelineTool({
                   <OptionsSelect<"0" | "1" | "2">
                     id={`${id}-retry`}
                     disabled={!frame?.canRetry}
+                    aria-describedby={timingHint}
                     value={retries}
                     onValueChange={setRetry}
                     options={[
@@ -505,6 +526,11 @@ export default function ModbusTimelineTool({
                   />
                 </div>
               </div>
+            )}
+            {timingError && (
+              <p id={timingHint} role="status" className="text-destructive">
+                {timingError}
+              </p>
             )}
             {write && (
               <p
@@ -530,6 +556,7 @@ export default function ModbusTimelineTool({
                 ref={trigger}
                 onKeyDown={guardControlActivation}
                 type="submit"
+                disabled={Boolean(timingError)}
                 aria-haspopup={write ? "dialog" : undefined}
                 variant={frame?.broadcast ? "destructive" : "default"}
               >
@@ -612,23 +639,44 @@ export default function ModbusTimelineTool({
             <code className="block break-words">{report.requestHex}</code>
           </p>
           {!report.broadcast ? (
-            <p className="text-xs">
-              {t("workbench.timeline.deadline")} {report.timeout} ms ·{" "}
-              {t("workbench.timeline.lateWindow")} {report.late} ·{" "}
-              {t("workbench.timeline.timeouts")}{" "}
-              {
-                report.attempts.filter(
-                  (attempt) => attempt.outcome === "response_timeout",
-                ).length
-              }
-              /{report.attempts.length}
-              {" · "}
-              {t("workbench.timeline.lateCount")}{" "}
-              {
-                report.attempts.filter((attempt) => attempt.response?.late)
-                  .length
-              }
-            </p>
+            <div role="status" className="space-y-1 text-xs">
+              {lastAttempt && (
+                <span className="sr-only">
+                  {t(`workbench.timeline.outcome.${lastAttempt.outcome}`)}
+                </span>
+              )}
+              <p>
+                {t("workbench.timeline.deadline")} {report.timeout} ms ·{" "}
+                {t("workbench.timeline.lateWindow")} {report.late} ·{" "}
+                {t("workbench.timeline.timeouts")}{" "}
+                {
+                  report.attempts.filter(
+                    (attempt) => attempt.outcome === "response_timeout",
+                  ).length
+                }
+                /{report.attempts.length}
+                {" · "}
+                {t("workbench.timeline.lateCount")}{" "}
+                {
+                  report.attempts.filter((attempt) => attempt.response?.late)
+                    .length
+                }
+              </p>
+              {report.retryLimit > 0 && (
+                <p className="font-medium">
+                  {t("workbench.timeline.retryCount", {
+                    count: report.attempts.length - 1,
+                    limit: report.retryLimit,
+                  })}
+                  {report.retryStopped && (
+                    <>
+                      {" "}
+                      · {t(`workbench.timeline.stop.${report.retryStopped}`)}
+                    </>
+                  )}
+                </p>
+              )}
+            </div>
           ) : null}
           {report.turnaroundMs !== undefined ? (
             <p role="status">
