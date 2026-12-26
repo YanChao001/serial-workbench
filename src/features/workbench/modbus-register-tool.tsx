@@ -1,7 +1,10 @@
 import { useLayoutEffect, useId, useRef, useState } from "react";
 import { ContractValidationError } from "@serial-workbench/contracts";
 import { OptionsSelect } from "@/components/options-select";
-import { guardActionEnter } from "@/commands/guard-action-enter";
+import {
+  guardActionEnter,
+  guardControlActivation,
+} from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -22,6 +25,7 @@ import {
   registerOrders,
   registerRange,
   registerRequest,
+  registerWriteAddress,
   registerResult,
   selectRegisterWrite,
   type RegisterDraft,
@@ -33,6 +37,7 @@ import {
   type ModbusTransactionAccess,
 } from "./modbus-transaction";
 import { useSharedRegisterRead } from "./shared-register-read";
+import { ModbusRegisterReview } from "./modbus-register-review";
 import { StructuredFieldTable } from "./structured-field-table";
 
 const transports = ["rtu", "ascii", "tcp"] as const;
@@ -71,6 +76,8 @@ export default function ModbusRegisterTool({
   const [writeAddress, setWriteAddress] = useState<string>();
   const [writeValue, setWriteValue] = useState("");
   const writeValueInput = useRef<HTMLInputElement>(null);
+  const reviewTrigger = useRef<HTMLButtonElement>(null);
+  const [reviewing, setReviewing] = useState(false);
   const [panel, setPanel] = useState(false);
   const [limits, setLimits] = useState<InstrumentLimits>();
   const [follow, setFollow] = useState(false);
@@ -114,6 +121,18 @@ export default function ModbusRegisterTool({
           draft,
         )
       : undefined;
+  // 仅确认用户看过的线路、目标和草稿。实时收包推进游标时保留确认。
+  useLayoutEffect(() => {
+    setReviewing(false);
+  }, [
+    action.scope,
+    access.sourceName,
+    draft,
+    targetAddress,
+    writeValue,
+    canWrite,
+    action.busy,
+  ]);
   const scale =
     panel && index !== undefined ? registerScale(draft, limits) : undefined;
   const pending = write && decodeRegisterValue(write.words, draft);
@@ -233,7 +252,7 @@ export default function ModbusRegisterTool({
           const result = registerResult(draft, request, attempt, !!write);
           const submitted = write && {
             unit: range.unitId,
-            address: range.address + range.base + write.index * range.width,
+            address: registerWriteAddress(range, write) + range.base,
             value: valueText(decodeRegisterValue(write.words, draft)),
           };
           setLast({ result, write: submitted });
@@ -268,7 +287,10 @@ export default function ModbusRegisterTool({
   }
 
   const orders = registerOrders(draft.format);
-  const writeFunction = orders.length === 2 ? 6 : 16;
+  const writeCode = (write ? write.words.length === 1 : orders.length === 2)
+    ? "06"
+    : "16";
+  const wireWords = write?.words.map(wordText).join(" ");
   const numberInputs = [
     ["unit", "workbench.registers.unit"],
     ["address", "workbench.registers.address"],
@@ -283,6 +305,7 @@ export default function ModbusRegisterTool({
       onToggle={(event) => {
         if (!event.currentTarget.open) {
           stopWatching();
+          setReviewing(false);
           if (followOnly) setPanel(false);
           setFollow(false);
         }
@@ -579,9 +602,9 @@ export default function ModbusRegisterTool({
               {write && range ? (
                 <p className="text-muted-foreground">
                   {t("workbench.registers.writeWords", {
-                    address: range.address + write.index * range.width,
+                    address: registerWriteAddress(range, write),
                   })}{" "}
-                  <code>{write.words.map(wordText).join(" ")}</code>
+                  <code>{wireWords}</code>
                 </p>
               ) : writeValue ? (
                 <p className="text-muted-foreground">
@@ -591,14 +614,37 @@ export default function ModbusRegisterTool({
               <Button
                 type="button"
                 variant="outline"
+                ref={reviewTrigger}
                 disabled={!write}
-                onKeyDown={guardActionEnter}
-                onClick={() => write && run(false, write)}
+                aria-haspopup="dialog"
+                onKeyDown={guardControlActivation}
+                onClick={() => setReviewing(true)}
               >
-                {t("workbench.registers.write", {
-                  code: String(writeFunction).padStart(2, "0"),
-                })}
+                {t("workbench.registers.write", { code: writeCode })}
               </Button>
+              {reviewing &&
+                write &&
+                range &&
+                pending !== undefined &&
+                wireWords &&
+                !action.busy && (
+                  <ModbusRegisterReview
+                    access={access}
+                    draft={draft}
+                    unit={range.unitId}
+                    address={registerWriteAddress(range, write)}
+                    words={wireWords}
+                    code={writeCode}
+                    input={writeValue}
+                    value={valueText(pending)}
+                    trigger={reviewTrigger}
+                    cancel={() => setReviewing(false)}
+                    confirm={() => {
+                      setReviewing(false);
+                      run(false, write);
+                    }}
+                  />
+                )}
             </fieldset>
           ) : null}
           {mode === "watch" ? (

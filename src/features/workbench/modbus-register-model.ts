@@ -217,13 +217,20 @@ export function selectRegisterWrite(
   return words && { index, words };
 }
 
+export function registerWriteAddress(
+  range: RegisterRange,
+  write: RegisterWrite,
+) {
+  return range.address + write.index * range.width;
+}
+
 export function registerRequest(
   draft: RegisterDraft,
   range: RegisterRange,
   transactionId: number,
   write?: RegisterWrite,
 ) {
-  const address = range.address + (write ? write.index * range.width : 0);
+  const address = write ? registerWriteAddress(range, write) : range.address;
   const pdu = write
     ? write.words.length === 1
       ? { functionCode: 6, address, value: write.words[0] }

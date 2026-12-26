@@ -1058,7 +1058,9 @@ async function openRegisters(
   page: Page,
   result: ReturnType<typeof fixtureResult>,
   readOnly = false,
+  language: "zh" | "en" = "en",
 ) {
+  const t = language === "zh" ? zhCN : en;
   const manifest: unknown = JSON.parse(
     readFileSync(
       new URL(
@@ -1076,7 +1078,8 @@ async function openRegisters(
   if (!action) throw new Error("Missing Modbus catalog action");
   await page.setViewportSize({ width: 720, height: 650 });
   await seedWorkbenchFixture(page, {
-    language: "en",
+    language,
+    theme: language === "zh" ? "dark" : "light",
     readOnly,
     framing: {
       action,
@@ -1086,22 +1089,73 @@ async function openRegisters(
   });
   await page.goto("./#/");
   await page
-    .getByRole("button", { name: "Open Virtual serial", exact: true })
+    .getByRole("button", {
+      name: `${t["workbench.open"]} Virtual serial`,
+      exact: true,
+    })
     .click();
-  await page.getByRole("button", { name: en["workbench.tools.more"] }).click();
+  await page.getByRole("button", { name: t["workbench.tools.more"] }).click();
   await page
-    .getByRole("menuitem", { name: en["workbench.tools.framing"] })
+    .getByRole("menuitem", { name: t["workbench.tools.framing"] })
     .click();
   const dialog = page.getByRole("dialog", {
-    name: en["workbench.tools.framing"],
+    name: t["workbench.tools.framing"],
   });
-  const heading = dialog.getByText(en["workbench.registers.title"], {
+  const heading = dialog.getByText(t["workbench.registers.title"], {
     exact: true,
   });
   await heading.click();
   const view = heading.locator("..");
   return { view, dialog };
 }
+
+test("register review keeps rounded Float32 and a cancelled FC16 offline in a narrow window", async ({
+  page,
+}, info) => {
+  const { view } = await openRegisters(
+    page,
+    fixtureResult("register-review", { functionCode: 3, values: [0, 0] }),
+    false,
+    "zh",
+  );
+  await page.setViewportSize({ width: 420, height: 460 });
+  await view
+    .getByRole("combobox", { name: zhCN["workbench.registers.format"] })
+    .click();
+  await page
+    .getByRole("option", {
+      name: zhCN["workbench.registers.format.f32"],
+      exact: true,
+    })
+    .click();
+  const value = view.getByRole("textbox", {
+    name: zhCN["workbench.registers.writeValue"],
+  });
+  await value.fill("0.1");
+  const trigger = view.getByRole("button", { name: "核对写入 · FC16" });
+  await trigger.click();
+  const review = page.getByRole("dialog", { name: "写入保持寄存器 · FC16" });
+  const cancel = review.getByRole("button", { name: zhCN["common.cancel"] });
+  await expect(cancel).toBeFocused();
+  await expect(review).toContainText("Virtual serial · RTU · 单元 1");
+  await expect(review.getByText("0.1", { exact: true })).toBeVisible();
+  await expect(
+    review.getByText("0.10000000149011612", { exact: true }),
+  ).toBeVisible();
+  await expect(review).toContainText("3DCC CCCD");
+  await expect
+    .poll(() => review.evaluate((el) => el.scrollWidth - el.clientWidth))
+    .toBeLessThanOrEqual(1);
+  await expect(
+    review.getByRole("button", { name: zhCN["workbench.registers.confirm"] }),
+  ).toBeInViewport();
+  await page.screenshot({ path: info.outputPath("register-review-zh.png") });
+  await auditAccessibility(page, info, "register-review");
+  await cancel.click();
+  await expect(trigger).toBeFocused();
+  await expect(value).toHaveValue("0.1");
+  expect(await modbusCalls(page, "transaction")).toHaveLength(0);
+});
 
 test("register meters follow a second browser's reads without issuing transactions", async ({
   page,
@@ -1325,7 +1379,17 @@ test("Modbus registers watch confirmed values and write the selected register wo
   const floatValue = view.getByRole("textbox", {
     name: en["workbench.registers.writeValue"],
   });
-  const sendFloat = view.getByRole("button", { name: "Write value · FC16" });
+  const sendFloat = view.getByRole("button", { name: "Review write · FC16" });
+  const review = page.getByRole("dialog", {
+    name: "Write holding registers · FC16",
+  });
+  const confirm = review.getByRole("button", {
+    name: en["workbench.registers.confirm"],
+  });
+  async function confirmNextWrite() {
+    await sendFloat.click();
+    await confirm.click();
+  }
   await floatValue.fill("1e-50");
   await expect(sendFloat).toBeDisabled();
   await expect(
@@ -1453,7 +1517,19 @@ test("Modbus registers watch confirmed values and write the selected register wo
   await expect(secondValue).toHaveText("1");
   await repeatEnterAfterTab(page, slider, sendFloat);
   expect(await transactions()).toHaveLength(settledCount);
-  await page.keyboard.press("Enter");
+  await repeatEnterAfterTab(page, sendFloat, confirm);
+  await expect(review).toContainText("Virtual serial · RTU · Unit 1");
+  await expect(review).toContainText("103 · One-based · PDU 102");
+  await expect(review).toContainText("Unsigned 32-bit · CDAB");
+  await expect(review).toContainText("5678 1234");
+  await expect(review).toContainText("305419896");
+  expect(await transactions()).toHaveLength(settledCount);
+  await page.screenshot({ path: info.outputPath("register-review-en.png") });
+  await page.keyboard.press("Escape");
+  await expect(sendFloat).toBeFocused();
+  await expect(value).toHaveValue("305419896");
+  expect(await transactions()).toHaveLength(settledCount);
+  await confirmNextWrite();
   const receipt = view.getByText(en["workbench.registers.writeConfirmed"], {
     exact: false,
   });
@@ -1529,7 +1605,7 @@ test("Modbus registers watch confirmed values and write the selected register wo
       quantity: 2,
     }),
   );
-  await view.getByRole("button", { name: "Write value · FC16" }).click();
+  await confirmNextWrite();
   await expect(readback).toContainText("Awaiting FC03");
   await expect(readback).not.toContainText("Read (HEX)");
   expect(await transactions()).toHaveLength(settledCount + 4);
@@ -1560,7 +1636,7 @@ test("Modbus registers watch confirmed values and write the selected register wo
       { exceptionCode: 3 },
     ),
   );
-  await view.getByRole("button", { name: "Write value · FC16" }).click();
+  await confirmNextWrite();
   await expect(view.getByRole("status")).toContainText(/Device exception.*3/);
   await expect(readback).toHaveCount(0);
   expect(await transactions()).toHaveLength(settledCount + 7);
@@ -1572,7 +1648,7 @@ test("Modbus registers watch confirmed values and write the selected register wo
     (result) => window.workbenchFixture.setFramingResult(result),
     fixtureResult("register-timeout", undefined, { ignoredFrames: 2 }),
   );
-  await view.getByRole("button", { name: "Write value · FC16" }).click();
+  await confirmNextWrite();
   await expect(view.getByRole("status")).toHaveText(
     `${en["workbench.timeline.outcome.response_timeout"]} · ${en["workbench.timeline.ignored"]} 2`,
   );
@@ -1594,9 +1670,7 @@ test("Modbus registers watch confirmed values and write the selected register wo
   await page
     .getByRole("option", { name: en["workbench.registers.input"], exact: true })
     .click();
-  await expect(
-    view.getByRole("button", { name: "Write value · FC16" }),
-  ).toHaveCount(0);
+  await expect(sendFloat).toHaveCount(0);
   await expect(slider).toHaveCount(0);
   await watch.click();
   await expect(view.getByRole("status")).toContainText(/Device exception.*2/);

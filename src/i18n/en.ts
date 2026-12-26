@@ -4319,7 +4319,7 @@ export const en = {
   "workbench.instrument.confirmed": "Read confirmed",
   "workbench.instrument.adjust": "Adjust pending value",
   "workbench.instrument.hint":
-    "Adjusting the slider changes the draft only. Use Write value to submit.",
+    "Adjusting the slider changes the draft only. Review the write before sending.",
   "workbench.instrument.submitted":
     "Unit {unit} · Address {address} · Submitted {value}",
   "workbench.instrument.address": "Display address",
@@ -4360,7 +4360,13 @@ export const en = {
   "workbench.registers.invalidWrite":
     "Enter a value that fits the format and an aligned address in the selected range.",
   "workbench.registers.writeWords": "PDU address {address} · wire words (HEX)",
-  "workbench.registers.write": "Write value · FC{code}",
+  "workbench.registers.write": "Review write · FC{code}",
+  "workbench.registers.review": "Write holding registers · FC{code}",
+  "workbench.registers.destination": "{device} · {transport} · Unit {unit}",
+  "workbench.registers.epoch": "Epoch {epoch}",
+  "workbench.registers.entered": "Entered value",
+  "workbench.registers.encoded": "Encoded value",
+  "workbench.registers.confirm": "Write to device",
   "workbench.registers.readback": "Write verification",
   "workbench.registers.expectedWords": "Expected (HEX)",
   "workbench.registers.actualWords": "Read (HEX)",
