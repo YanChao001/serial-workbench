@@ -17,6 +17,8 @@ export type AppCommand = {
   /** 动态命令的纯文本标题；固定命令继续使用词典键。 */
   label?: string;
   description?: string;
+  /** 快速操作选中时的目标身份，独立于固定命令 ID 和快捷键绑定。 */
+  selectionScope?: string;
   group: CommandGroup;
   icon?: LucideIcon;
   keywords?: readonly string[];

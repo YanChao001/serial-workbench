@@ -1,8 +1,13 @@
-import { Command, defaultFilter } from "cmdk";
+import { useId, useState } from "react";
+import { Command, defaultFilter, useCommandState } from "cmdk";
 import { useWindowActionPending } from "@/hooks/use-window-action";
 import { PluginCommands } from "@/features/plugins/plugin-commands";
 import { SearchIcon } from "lucide-react";
-import { commandAvailable, type CommandGroup } from "@/commands/types";
+import {
+  commandAvailable,
+  type CommandGroup,
+  type AppCommand,
+} from "@/commands/types";
 import {
   formatShortcut,
   isImeKey,
@@ -48,6 +53,81 @@ function actionFilter(titles: Set<string>, localizedKeywords: Set<string>) {
       return 0;
     return defaultFilter(value, term, keywords);
   };
+}
+
+function ActionSearch({
+  enabled,
+}: {
+  enabled: ReadonlyMap<string, AppCommand>;
+}) {
+  const { t } = useI18n();
+  const noticeId = useId();
+  const selected = useCommandState((state) => state.value);
+  const current = enabled.get(selected);
+  // 只跟踪高亮项。命令撤销或同名命令换了目标时，列表的自动选中不能代替用户重选。
+  // undefined 表示无匹配，null 表示等待用户重新定位。
+  const [tracked, setTracked] = useState<AppCommand | null | undefined>(
+    current,
+  );
+  const previous = tracked && enabled.get(tracked.id);
+  const changed =
+    tracked === null ||
+    (!!tracked &&
+      (!previous || previous.selectionScope !== tracked.selectionScope));
+  const next = changed ? null : current;
+  if (next !== tracked) setTracked(next);
+  return (
+    <>
+      <div className="flex items-center border-b px-3 py-1 pr-10">
+        <div className="relative flex min-w-0 flex-1">
+          <SearchIcon
+            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+            aria-hidden="true"
+          />
+          <Command.Input
+            data-surface="transparent"
+            className="w-full min-w-0 bg-transparent pl-9 outline-none"
+            aria-label={t("commands.title")}
+            placeholder={t("commands.search")}
+            aria-describedby={changed ? noticeId : undefined}
+            onValueChange={() => {
+              if (changed) setTracked(undefined);
+            }}
+            onKeyDown={(event) => {
+              // 选词时保留输入法的默认行为，不把选词和导航键交给命令列表。
+              if (isImeKey(event.nativeEvent)) {
+                event.stopPropagation();
+                return;
+              }
+              if (
+                changed &&
+                ["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)
+              )
+                setTracked(undefined);
+              // 从标题栏按住回车打开面板，后续重复事件会落到搜索框。
+              if (
+                event.key === "Enter" &&
+                (changed || !isInitialShortcutPress(event.nativeEvent))
+              ) {
+                event.preventDefault();
+                event.stopPropagation();
+              }
+            }}
+          />
+        </div>
+      </div>
+
+      {changed && (
+        <p
+          id={noticeId}
+          role="status"
+          className="px-4 pt-2 text-xs text-muted-foreground"
+        >
+          {t("commands.selectionChanged")}
+        </p>
+      )}
+    </>
+  );
 }
 
 export default function CommandActions({
@@ -106,35 +186,15 @@ export default function CommandActions({
       className="flex flex-col"
     >
       <PluginCommands />
-      <div className="flex items-center border-b px-3 py-1 pr-10">
-        <div className="relative flex min-w-0 flex-1">
-          <SearchIcon
-            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-            aria-hidden="true"
-          />
-          <Command.Input
-            data-surface="transparent"
-            className="w-full min-w-0 bg-transparent pl-9 outline-none"
-            aria-label={t("commands.title")}
-            placeholder={t("commands.search")}
-            onKeyDown={(event) => {
-              // 选词时保留输入法的默认行为，不把选词和导航键交给命令列表。
-              if (isImeKey(event.nativeEvent)) {
-                event.stopPropagation();
-                return;
-              }
-              // 从标题栏按住回车打开面板，后续重复事件会落到搜索框。
-              if (
-                event.key === "Enter" &&
-                !isInitialShortcutPress(event.nativeEvent)
-              ) {
-                event.preventDefault();
-                event.stopPropagation();
-              }
-            }}
-          />
-        </div>
-      </div>
+      <ActionSearch
+        enabled={
+          new Map(
+            visible
+              .filter((command) => !command.unavailableReason)
+              .map((command) => [command.id, command]),
+          )
+        }
+      />
       <Command.List
         data-surface="transparent"
         className="max-h-[min(60dvh,24rem)] overflow-y-auto p-2"
@@ -154,7 +214,11 @@ export default function CommandActions({
               {items.map((command) => (
                 <Command.Item
                   // 可用性改变时重新登记选项，让仅剩的命令可用回车重试，保留已有选择。
-                  key={`${command.id}:${!!command.unavailableReason}`}
+                  key={JSON.stringify([
+                    command.id,
+                    !!command.unavailableReason,
+                    command.selectionScope,
+                  ])}
                   value={command.id}
                   disabled={!!command.unavailableReason}
                   keywords={[

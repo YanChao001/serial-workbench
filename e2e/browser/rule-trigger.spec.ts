@@ -1255,6 +1255,7 @@ for (const scenario of [
   "recheck",
   "quick-match",
   "quick-recheck",
+  "quick-change",
   "activate",
   "closing",
   "editing",
@@ -1331,8 +1332,14 @@ for (const scenario of [
       await search.fill("Virtual serial");
       await expect(ruleAction(en["ruleTrigger.armedShortcut"])).toBeVisible();
       await expect(ruleAction(en["ruleTrigger.latestShortcut"])).toHaveCount(0);
-      await page.keyboard.press("Escape");
-      await expect(draft).toBeFocused();
+      await expect(ruleAction(en["ruleTrigger.armedShortcut"])).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+      if (scenario !== "quick-change") {
+        await page.keyboard.press("Escape");
+        await expect(draft).toBeFocused();
+      }
     }
     await page.evaluate((fail) => {
       const fixture = window.workbenchFixture;
@@ -1340,6 +1347,26 @@ for (const scenario of [
       fixture.backgroundRuleAlertResult = "submitted";
       fixture.finishRuleNotification();
     }, interrupted);
+    if (scenario === "quick-change") {
+      await expect(ruleAction(en["ruleTrigger.armedShortcut"])).toHaveCount(0);
+      const replacement = ruleAction(en["ruleTrigger.latestShortcut"]);
+      await expect(replacement).toBeVisible();
+      await expect(search).toHaveAccessibleDescription(
+        en["commands.selectionChanged"],
+      );
+      await page.screenshot({ path: info.outputPath("quick-rule-change.png") });
+      await search.press("Enter");
+      await expect(palette).toBeVisible();
+      await expect(search).toBeFocused();
+      await expect(search).toHaveValue("Virtual serial");
+      await search.press("ArrowDown");
+      await expect(replacement).toHaveAttribute("aria-selected", "true");
+      await expect(palette.getByRole("status")).toHaveCount(0);
+      await page.keyboard.press("Escape");
+      await expect(draft).toBeFocused();
+      await expect(peer).toHaveAttribute("aria-selected", "true");
+      await expect(dialog).toBeHidden();
+    }
     const label = interrupted
       ? "Tray alert needs recheck"
       : "Notification rule matched";
