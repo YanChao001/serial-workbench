@@ -125,6 +125,62 @@ it("stops only this panel's BREAK and waits for the cleared terminal receipt", a
   ).toHaveLength(2);
 });
 
+it.each(["receipts", "new epoch"])(
+  "keeps a late BREAK result from taking focus in %s",
+  async (change) => {
+    const admitted: Operation = {
+      ...operation("pending-break"),
+      target,
+      actionId: "session.break",
+      state: "running",
+    };
+    const invoke = vi.fn().mockResolvedValue(admitted);
+    let finish!: (op: Operation) => void;
+    const waitForOperation = vi.fn(
+      () =>
+        new Promise<Operation>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const content = (sessionEpoch: string) => (
+      <SessionControls
+        mode="controls"
+        session={{ ...session(), sessionEpoch }}
+        target={{ ...target, sessionEpoch }}
+        operations={[]}
+        labels={controlLabels}
+        invoke={invoke}
+        watchActions={allowControlActions}
+        waitForOperation={waitForOperation}
+      />
+    );
+    const view = render(content("1"));
+    const send = screen.getByRole("button", {
+      name: controlLabels.finiteBreak,
+    });
+    send.focus();
+    fireEvent.click(send);
+    await waitFor(() => expect(waitForOperation).toHaveBeenCalledOnce());
+    if (change === "new epoch") view.rerender(content("2"));
+    else openReceipts();
+    const next =
+      change === "new epoch"
+        ? screen.getByLabelText(controlLabels.breakDuration)
+        : screen.getByRole("tab", { name: /^Receipt \(/ });
+    next.focus();
+    await act(async () =>
+      finish({ ...admitted, state: "cancelled", revision: "3" }),
+    );
+    expect(next).toHaveFocus();
+    expect(invoke).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    if (change === "new epoch")
+      expect(
+        screen.queryByText(controlLabels.operationText.states.cancelled),
+      ).toBeNull();
+  },
+);
+
 it("holds control buttons until the admitted operation actually finishes", async () => {
   const accepted = {
     ...operation(),
@@ -1692,7 +1748,7 @@ it.each([
   ["BREAK duration (ms)", "200", "Finite BREAK", "session.break"],
   ["Purge scope", "driver", "Purge queues", "session.purge"],
   ["Purge direction", "tx", "Purge queues", "session.purge"],
-  ["Drain · Write wait (ms)", "23", "Drain", "tx.drain"],
+  ["Drain timeout (ms)", "23", "Drain", "tx.drain"],
   ["Queue wait (ms)", "24", "Wait boundary", "tx.waitBoundary"],
   ["Through operation", "transmit-2", "Wait boundary", "tx.waitBoundary"],
 ])(

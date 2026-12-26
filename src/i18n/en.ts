@@ -1897,6 +1897,9 @@ export const en = {
   "workbench.tools.rtsOff": "RTS off",
   "workbench.tools.waitingLine": "Waiting for the device to confirm {action}.",
   "workbench.tools.flowOwnsLine": "Flow control owns this line",
+  "workbench.tools.drainTimeout": "Drain timeout (ms)",
+  "workbench.tools.invalidDuration":
+    "Enter 1–2147483647 ms as an integer without leading zeros.",
   "workbench.tools.breakDuration": "BREAK duration (ms)",
   "workbench.tools.stoppingBreak": "Stop requested. Waiting for BREAK release.",
   "workbench.tools.stopBreak": "Stop BREAK",

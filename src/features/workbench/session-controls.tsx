@@ -1,8 +1,13 @@
-import { guardActionEnter } from "@/commands/guard-action-enter";
+import {
+  guardActionEnter,
+  guardControlActivation,
+} from "@/commands/guard-action-enter";
 import { QueuePurge, purgeScopeLabel } from "./queue-purge";
 import { BaudTrialPanel } from "./baud-trial-panel";
 import type { BaudTrialAccess } from "./baud-trial";
 import {
+  type MouseEvent,
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -80,6 +85,8 @@ export type SessionControlsLabels = Record<
   | "rtsOn"
   | "rtsOff"
   | "flowOwnsLine"
+  | "drainTimeout"
+  | "invalidDuration"
   | "breakDuration"
   | "finiteBreak"
   | "stopBreak"
@@ -204,6 +211,44 @@ export function SessionControls(props: SessionControlsProps) {
       session={props.session}
     />
   ) : null;
+}
+
+function DurationField({
+  label,
+  value,
+  onChange,
+  error,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  error: string;
+}) {
+  const id = useId();
+  const invalid = !validDuration(value);
+  return (
+    <>
+      <label>
+        {label}
+        <Input
+          inputMode="numeric"
+          value={value}
+          aria-invalid={invalid}
+          aria-describedby={invalid ? id : undefined}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      </label>
+      {invalid && (
+        <p
+          id={id}
+          role="alert"
+          className="text-xs text-destructive wrap-anywhere"
+        >
+          {error}
+        </p>
+      )}
+    </>
+  );
 }
 
 function ControlsForm({
@@ -485,6 +530,34 @@ function ControlsForm({
         !value.error,
     );
   }
+  const returnAction = useRef<HTMLButtonElement | null>(null);
+  // 动作执行期间原按钮会禁用。只有焦点丢失时才交给停止按钮或原入口。
+  const focusAction = useCallback((button: HTMLButtonElement | null) => {
+    const origin = returnAction.current;
+    if (!origin?.isConnected || !button || button.matches(":disabled")) return;
+    const doc = origin.ownerDocument;
+    const active = doc.activeElement;
+    if (
+      active === doc.body ||
+      active === origin ||
+      active === origin.closest('[role="dialog"]')
+    )
+      button.focus();
+  }, []);
+  useLayoutEffect(() => {
+    if (busy) return;
+    focusAction(returnAction.current);
+    returnAction.current = null;
+  }, [busy, focusAction]);
+  function controlButton(action: ControlAction) {
+    return {
+      disabled: !canAct(action),
+      onClick: (event: MouseEvent<HTMLButtonElement>) => {
+        returnAction.current = event.currentTarget;
+        run(() => act(action));
+      },
+    };
+  }
   function lineLabel({ line, value }: ControlParams) {
     return labels[`${line}${value ? "On" : "Off"}`];
   }
@@ -677,6 +750,7 @@ function ControlsForm({
     isOperationActive(submittedOperation.state) && (
       <OperationActions
         operation={submittedOperation}
+        cancelRef={mode === "controls" ? focusAction : undefined}
         watchActions={watchActions}
         disabled={disabled}
         labels={{
@@ -721,7 +795,13 @@ function ControlsForm({
       >
         {fault ? <span role="alert">{labels.failure(fault.code)}</span> : null}
       </WorkbenchNotice>
-      <div className="workbench-tool-page flex-1 space-y-4">
+      <div
+        className={
+          mode === "controls"
+            ? "flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto"
+            : "workbench-tool-page flex-1 space-y-4"
+        }
+      >
         {session.readOnly && <p role="status">{labels.readOnly}</p>}
         {session.txGate !== "ready" && (
           <p role="status" id={`${id}-gate`}>
@@ -789,20 +869,24 @@ function ControlsForm({
           />
         )}
         {mode === "controls" && (
-          <Tabs defaultValue="controls" className="workbench-session-tools">
+          <Tabs
+            defaultValue="controls"
+            className="workbench-session-tools min-h-24 flex-1"
+            onKeyDownCapture={guardControlActivation}
+          >
             <TabsList>
               <TabsTrigger value="controls">{labels.controlLines}</TabsTrigger>
               <TabsTrigger value="receipts">
                 {labels.receipt} ({receipts.length})
               </TabsTrigger>
             </TabsList>
-            <TabsContent value="controls" className="space-y-4">
-              <>
+            <TabsContent value="controls">
+              <div className="grid min-w-0 gap-3">
                 <fieldset
+                  className="workbench-connection-fields"
                   disabled={blocked || busy}
-                  onKeyDown={guardActionEnter}
                 >
-                  <legend>{labels.controlLines}</legend>
+                  <legend className="sr-only">{labels.controlLines}</legend>
                   <div className="grid min-w-0 gap-2 @sm/workbench-tool:grid-cols-2">
                     {(["dtr", "rts"] as const).map((line) => (
                       <div
@@ -814,20 +898,10 @@ function ControlsForm({
                             key={String(value)}
                             size="sm"
                             variant="outline"
-                            disabled={
-                              !canAct({
-                                actionId: "session.control",
-                                params: { line, value },
-                              })
-                            }
-                            onClick={() =>
-                              run(() =>
-                                act({
-                                  actionId: "session.control",
-                                  params: { line, value },
-                                }),
-                              )
-                            }
+                            {...controlButton({
+                              actionId: "session.control",
+                              params: { line, value },
+                            })}
                           >
                             {lineLabel({ line, value })}
                           </Button>
@@ -838,6 +912,7 @@ function ControlsForm({
                   {(lineReceipts.dtr || lineReceipts.rts) && (
                     <section
                       aria-label={labels.lastLineReceipts}
+                      aria-live="polite"
                       className="mt-2 space-y-1 text-xs"
                     >
                       <h4 className="text-muted-foreground">
@@ -867,162 +942,126 @@ function ControlsForm({
                       {labels.flowOwnsLine}
                     </p>
                   )}
-                  <div className="workbench-form-fields mt-2">
-                    <label>
-                      {labels.breakDuration}
-                      <Input
-                        inputMode="numeric"
+                  <div className="workbench-session-actions mt-2">
+                    <div className="workbench-form-fields">
+                      <DurationField
+                        label={labels.breakDuration}
                         value={breakDuration}
-                        aria-invalid={!validDuration(breakDuration)}
-                        onChange={(event) =>
-                          setBreakDuration(event.target.value)
-                        }
+                        onChange={setBreakDuration}
+                        error={labels.invalidDuration}
                       />
-                    </label>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={
-                        !canAct({
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        {...controlButton({
                           actionId: "session.break",
                           params: { durationMs: breakDuration },
-                        })
-                      }
-                      onClick={() =>
-                        run(() =>
-                          act({
-                            actionId: "session.break",
-                            params: { durationMs: breakDuration },
-                          }),
-                        )
-                      }
-                    >
-                      {labels.finiteBreak}
-                    </Button>
-                    <label>
-                      {labels.purgeDirection}
-                      <OptionsSelect<PurgeParams["direction"]>
-                        label={labels.purgeDirection}
-                        value={direction}
-                        onValueChange={setDirection}
-                        disabled={blocked || busy}
-                        options={(["rx", "tx", "both"] as const).map(
-                          (value) => ({
-                            value,
-                            label: labels[value],
-                          }),
-                        )}
-                      />
-                    </label>
-                    <label>
-                      {labels.purgeScope}
-                      <OptionsSelect<PurgeParams["scope"]>
-                        label={labels.purgeScope}
-                        value={scope}
-                        onValueChange={setScope}
-                        disabled={blocked || busy}
-                        options={(
-                          ["application", "driver", "both"] as const
-                        ).map((value) => ({
-                          value,
-                          label: purgeScopeLabel(value, labels),
-                        }))}
-                      />
-                    </label>
-                    <QueuePurge
-                      port={portName || session.deviceId}
-                      host={hostId}
-                      revision={session.revision}
-                      params={{ direction, scope }}
-                      labels={labels}
-                      disabled={
-                        !canAct({
-                          actionId: "session.purge",
-                          params: { direction, scope },
-                        })
-                      }
-                      onConfirm={() =>
-                        run(() =>
-                          act({
-                            actionId: "session.purge",
-                            params: { direction, scope },
-                          }),
-                        )
-                      }
-                    />
-                    <label>
-                      {labels.drain} · {labels.writeWaitMs}
-                      <Input
-                        inputMode="numeric"
+                        })}
+                      >
+                        {labels.finiteBreak}
+                      </Button>
+                    </div>
+                    <div className="workbench-form-fields">
+                      <DurationField
+                        label={labels.drainTimeout}
                         value={writeWait}
-                        aria-invalid={!validDuration(writeWait)}
-                        onChange={(event) => setWriteWait(event.target.value)}
+                        onChange={setWriteWait}
+                        error={labels.invalidDuration}
                       />
-                    </label>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={
-                        !canAct({
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        {...controlButton({
                           actionId: "tx.drain",
                           params: { writeWaitMs: writeWait },
-                        })
-                      }
-                      onClick={() =>
-                        run(() =>
-                          act({
-                            actionId: "tx.drain",
-                            params: { writeWaitMs: writeWait },
-                          }),
-                        )
-                      }
-                    >
-                      {labels.drain}
-                    </Button>
-                    <label>
-                      {labels.throughOperation}
-                      <Input
-                        value={throughOperation}
-                        onChange={(event) =>
-                          setThroughOperation(event.target.value)
-                        }
-                      />
-                    </label>
-                    <label>
-                      {labels.queueWaitMs}
-                      <Input
-                        inputMode="numeric"
+                        })}
+                      >
+                        {labels.drain}
+                      </Button>
+                    </div>
+                    <div className="workbench-form-fields">
+                      <label>
+                        {labels.throughOperation}
+                        <Input
+                          value={throughOperation}
+                          onChange={(event) =>
+                            setThroughOperation(event.target.value)
+                          }
+                        />
+                      </label>
+                      <DurationField
+                        label={labels.queueWaitMs}
                         value={queueWait}
-                        aria-invalid={!validDuration(queueWait)}
-                        onChange={(event) => setQueueWait(event.target.value)}
+                        onChange={setQueueWait}
+                        error={labels.invalidDuration}
                       />
-                    </label>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={
-                        !canAct({
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        {...controlButton({
                           actionId: "tx.waitBoundary",
                           params: {
                             throughOperationId: throughOperation,
                             queueWaitMs: queueWait,
                           },
-                        })
-                      }
-                      onClick={() =>
-                        run(() =>
-                          act({
-                            actionId: "tx.waitBoundary",
-                            params: {
-                              throughOperationId: throughOperation,
-                              queueWaitMs: queueWait,
-                            },
-                          }),
-                        )
-                      }
-                    >
-                      {labels.waitBoundary}
-                    </Button>
+                        })}
+                      >
+                        {labels.waitBoundary}
+                      </Button>
+                    </div>
+                    <div className="workbench-form-fields">
+                      <label>
+                        {labels.purgeDirection}
+                        <OptionsSelect<PurgeParams["direction"]>
+                          label={labels.purgeDirection}
+                          value={direction}
+                          onValueChange={setDirection}
+                          disabled={blocked || busy}
+                          options={(["rx", "tx", "both"] as const).map(
+                            (value) => ({
+                              value,
+                              label: labels[value],
+                            }),
+                          )}
+                        />
+                      </label>
+                      <label>
+                        {labels.purgeScope}
+                        <OptionsSelect<PurgeParams["scope"]>
+                          label={labels.purgeScope}
+                          value={scope}
+                          onValueChange={setScope}
+                          disabled={blocked || busy}
+                          options={(
+                            ["application", "driver", "both"] as const
+                          ).map((value) => ({
+                            value,
+                            label: purgeScopeLabel(value, labels),
+                          }))}
+                        />
+                      </label>
+                      <QueuePurge
+                        port={portName || session.deviceId}
+                        host={hostId}
+                        revision={session.revision}
+                        params={{ direction, scope }}
+                        labels={labels}
+                        disabled={
+                          !canAct({
+                            actionId: "session.purge",
+                            params: { direction, scope },
+                          })
+                        }
+                        onConfirm={() =>
+                          run(() =>
+                            act({
+                              actionId: "session.purge",
+                              params: { direction, scope },
+                            }),
+                          )
+                        }
+                      />
+                    </div>
                   </div>
                 </fieldset>
                 {readQueue &&
@@ -1043,7 +1082,7 @@ function ControlsForm({
                   connected={!disabled && session.state === "open"}
                   labels={labels}
                 />
-              </>
+              </div>
             </TabsContent>
             <TabsContent value="receipts">
               <SessionControlReceipts operations={receipts} labels={labels} />
