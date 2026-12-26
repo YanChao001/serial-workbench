@@ -11,13 +11,23 @@
     <main>
       <header>
         <p id="connection" role="status">Connecting…</p>
-        <span id="clipped" hidden>Latest data only</span>
         <div class="controls">
           <button id="hold" type="button" disabled>Pause display</button>
           <button id="stop" type="button" disabled>Stop reading</button>
         </div>
+        <div class="details">
+          <span id="source"></span>
+          <span id="device" dir="auto"></span>
+          <span id="clipped" hidden>Latest data only</span>
+          <span id="pending" aria-live="polite"></span>
+        </div>
       </header>
-      <pre id="receive" aria-label="Serial data" tabindex="0"></pre>
+      <pre
+        id="receive"
+        aria-describedby="source device connection pending"
+        aria-label="Serial data"
+        tabindex="0"
+      ></pre>
     </main>
   </body>
 </html>

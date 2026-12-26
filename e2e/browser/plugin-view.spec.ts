@@ -75,7 +75,7 @@ test("paired plugin frame requests dismissal only on a fresh unhandled Escape", 
 });
 
 for (const scheme of ["dark", "light"] as const) {
-  test(`signed monitor renderer accepts scoped read-only batches in an opaque iframe (${scheme})`, async ({
+  test(`reference monitor renderer accepts scoped read-only batches in an opaque iframe (${scheme})`, async ({
     page,
   }, info) => checkMonitor(page, info, scheme));
   test(`paused display retains the selection while receiving bounded data (${scheme})`, async ({
@@ -84,6 +84,15 @@ for (const scheme of ["dark", "light"] as const) {
   test(`stopping the monitor preserves readable data and retires idle polling (${scheme})`, async ({
     page,
   }, info) => checkMonitor(page, info, scheme, "stop"));
+}
+
+for (const reason of ["epoch", "network"] as const) {
+  test(
+    "monitor retires a paused reader on " + reason + " failure",
+    async ({ page }, info) => {
+      await checkMonitor(page, info, "dark", reason);
+    },
+  );
 }
 
 test("offline SDK terminal ZIP opens the selected session and stops its reader", async ({
@@ -113,7 +122,7 @@ async function checkMonitor(
   page: Page,
   info: TestInfo,
   scheme: "dark" | "light",
-  finish: "reload" | "stop" | "hold" = "reload",
+  finish: "reload" | "stop" | "hold" | "network" | "epoch" = "reload",
   source: "reference" | "offline" = "reference",
 ) {
   if (finish === "stop") await page.clock.install();
@@ -129,6 +138,8 @@ async function checkMonitor(
   const session = fixtures.valid.find(
     (fixture) => fixture.name === "session-snapshot",
   )!.value as SessionSnapshot;
+  if (finish === "network")
+    session.deviceId = "adapter.".repeat(11) + "channel-02";
   const batch = fixtures.valid.find(
     (fixture) => fixture.name === "raw-source-batch",
   )!.value as RawBatch;
@@ -351,6 +362,104 @@ async function checkMonitor(
   await expect(page.getByRole("status")).toBeHidden();
   const frameBox = await page.locator("iframe").boundingBox();
   expect(frameBox).toEqual({ x: 0, y: 0, width: 360, height: 240 });
+  if (finish === "epoch" || finish === "network") {
+    const output = view.locator("#receive");
+    const hold = view.locator("#hold");
+    await hold.press("Enter");
+    await expect(view.getByRole("status")).toHaveText("已暂停显示，仍在读取");
+    if (finish === "network") {
+      await page.setViewportSize({ width: 285, height: 280 });
+      await changeShellLanguage("en");
+      const device = view.locator("#device");
+      await expect(device).toHaveText(session.deviceId);
+      await expect(device).toHaveAttribute("title", session.deviceId);
+      await view.locator("#stop").press("Tab");
+      await expect(device).toBeFocused();
+      await device.press("End");
+      await expect
+        .poll(() =>
+          device.evaluate(
+            (el) => el.scrollHeight - el.scrollTop - el.clientHeight,
+          ),
+        )
+        .toBeLessThan(2);
+      await expect(view.locator("#stop")).toBeInViewport({ ratio: 1 });
+      expect(
+        await view
+          .locator("html")
+          .evaluate((el) => el.scrollWidth - el.clientWidth),
+      ).toBe(0);
+      await page.screenshot({
+        path: info.outputPath("monitor-long-device-285.png"),
+      });
+      await page.setViewportSize({ width: 360, height: 240 });
+      await changeShellLanguage("zh-CN");
+      await expect(view.locator("html")).toHaveAttribute("lang", "zh-CN");
+    }
+    const box = await output.boundingBox();
+    dataReady = true;
+    await expect(view.locator("#pending")).toHaveText("有新数据");
+    await expect.poll(() => pulls).toBeGreaterThanOrEqual(5);
+    await expect(output).toBeEmpty();
+    expect(await output.boundingBox()).toEqual(box);
+    if (finish === "network") {
+      await page.route(shellOrigin + "/next.js", (route) => route.abort(), {
+        times: 1,
+      });
+      await expect(page.locator("iframe")).toHaveCount(0);
+      await expect(page.getByRole("status")).toContainText(
+        "视图已停止（CONNECTION）",
+      );
+      await expect(page.getByRole("status")).toContainText(
+        "从工作台重新打开视图",
+      );
+    } else {
+      const position = String(BigInt(overflow.cursor.position) + 1n);
+      const start = BigInt(byteStart) + BigInt(Buffer.byteLength(finalRead));
+      const wrong: RawBatch = {
+        ...batch,
+        previousCursor: overflow.cursor,
+        cursor: { ...overflow.cursor, position },
+        items: [
+          {
+            kind: "source",
+            event: {
+              ...item.event,
+              eventSeq: position,
+              sessionEpoch: String(BigInt(session.sessionEpoch) + 1n),
+              payload: {
+                ...item.event.payload,
+                byteStart: String(start),
+                byteEnd: String(start + 5n),
+                bytesBase64: Buffer.from("WRONG").toString("base64"),
+              },
+            },
+          },
+        ],
+      };
+      payloads.push({
+        frame: { ...frame, body: { ...frame.body, batch: wrong } },
+      });
+      await expect(view.getByRole("status")).toHaveText("监听已断开");
+      await expect(output).toBeEmpty();
+      await expect(view.locator("#stop")).toBeDisabled();
+      await expect(hold).toBeFocused();
+      await expect(view.locator("#pending")).toHaveText("有新数据");
+      await hold.press("Enter");
+      await expect(output).toBeFocused();
+      await expect(output).toHaveJSProperty(
+        "textContent",
+        `${rxLine}[TX] X\n[部分串口数据缺失]\n${afterGap}\n`,
+      );
+      await expect(hold).toBeDisabled();
+      await expect(view.locator("#pending")).toBeEmpty();
+      await page.screenshot({
+        path: info.outputPath("monitor-disconnected.png"),
+      });
+    }
+    await expect.poll(() => stops).toBe(1);
+    return;
+  }
   dataReady = true;
   await expect(view.locator("html")).toHaveAttribute("data-theme", scheme);
   await expect(view.locator("html")).toHaveCSS("color-scheme", scheme);
@@ -359,7 +468,12 @@ async function checkMonitor(
     `${rxLine}[TX] X\n[部分串口数据缺失]\n${afterGap}\n`,
   );
   await expect(view.getByRole("heading")).toHaveCount(0);
-  await expect(view.getByRole("status")).toBeHidden();
+  await expect(view.getByRole("status")).toHaveText("正在读取");
+  await expect(view.locator("#source")).toHaveText(
+    "会话 " + session.sessionId + " @ " + session.sessionEpoch,
+  );
+  await expect(view.locator("#device")).toHaveText(session.deviceId);
+  await page.screenshot({ path: info.outputPath("monitor-active.png") });
   await expect(view.locator("#receive img")).toHaveCount(0);
   expect(await view.locator("html").evaluate(() => globalThis.origin)).toBe(
     "null",
@@ -378,9 +492,13 @@ async function checkMonitor(
   if (finish === "hold") {
     const output = view.locator("#receive");
     const hold = view.getByRole("button", { name: "暂停显示" });
-    await hold.press("Space");
+    if (scheme === "dark") {
+      await hold.focus();
+      await page.keyboard.down("Enter");
+    } else await hold.press("Space");
     await expect(view.getByRole("status")).toHaveText("已暂停显示，仍在读取");
     const before = await output.textContent();
+    const frozenBox = await output.boundingBox();
     const selected = await output.evaluate((element) => {
       const range = document.createRange();
       range.selectNodeContents(element);
@@ -389,6 +507,15 @@ async function checkMonitor(
       return document.getSelection()?.toString();
     });
     expect(selected).toContain(afterGap);
+    if (scheme === "light") {
+      const toggle = view.locator("#hold");
+      await toggle.press("Enter");
+      await expect(view.getByRole("status")).toHaveText("正在读取");
+      expect(
+        await output.evaluate(() => document.getSelection()?.toString()),
+      ).toBe(selected);
+      await toggle.press("Space");
+    }
     const content = "A".repeat(512) + "\n";
     // 超限两码元，裁剪位置落在代理对中间，应跳过整个字符并保留同批余文。
     const tail = content.repeat(512).slice(0, 256 * 1024 - 5) + "END!";
@@ -431,7 +558,13 @@ async function checkMonitor(
     }
     const expected = start + payloads.length;
     await expect.poll(() => pulls).toBeGreaterThan(expected);
+    if (scheme === "dark") {
+      await page.keyboard.down("Enter");
+      await page.keyboard.up("Enter");
+    }
     await expect(output).toHaveJSProperty("textContent", before);
+    await expect(view.locator("#pending")).toHaveText("缓冲已截短");
+    expect(await output.boundingBox()).toEqual(frozenBox);
     expect(
       await output.evaluate(() => document.getSelection()?.toString()),
     ).toBe(selected);
@@ -440,6 +573,8 @@ async function checkMonitor(
     await changeShellLanguage("en");
     const latest = view.getByRole("button", { name: "Show latest" });
     await expect(latest).toBeFocused();
+    expect(await output.boundingBox()).toEqual(frozenBox);
+    await expect(view.locator("#pending")).toHaveText("Buffer clipped");
     const stopButton = view.getByRole("button", { name: "Stop reading" });
     await expect(stopButton).toBeInViewport({ ratio: 1 });
     expect((await latest.boundingBox())?.y).toEqual(
@@ -448,11 +583,35 @@ async function checkMonitor(
     await page.screenshot({ path: info.outputPath("terminal-paused-360.png") });
     await page.setViewportSize({ width: 1000, height: 600 });
     await expect(latest).toBeFocused();
+    for (const control of [latest, stopButton]) {
+      for (const options of [
+        { repeat: true },
+        { isComposing: true },
+        { keyCode: 229 },
+      ]) {
+        expect(
+          await control.evaluate(
+            (el, props) =>
+              el.dispatchEvent(
+                new KeyboardEvent("keydown", {
+                  key: "Enter",
+                  cancelable: true,
+                  bubbles: true,
+                  ...props,
+                }),
+              ),
+            options,
+          ),
+        ).toBe(false);
+      }
+    }
     if (scheme === "dark") {
       const check = await stopMonitor(view, "en");
       await check();
+      await expect(view.locator("#pending")).toHaveText("Buffer clipped");
     }
     await latest.press("Enter");
+    await expect(view.locator("#pending")).toBeEmpty();
     await expect(view.getByText("Latest data only")).toBeVisible();
     await expect(output).toBeInViewport();
     const actual = await output.textContent();

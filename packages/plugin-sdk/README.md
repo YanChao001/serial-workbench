@@ -191,7 +191,7 @@ pnpm plugin-sdk:pack .cache/http-demo .cache/http-demo.zip
 
 [首方 WebSocket 传输](./examples/reference-websocket/)实现设备客户端与单对端侦听，交付独立文本和二进制消息。示例使用固定消息预算与有界握手，等待套接字实际关闭。 [WebSocket 设备验收](../../docs/acceptance/network.md#websocket-设备net-03conn-12)
 
-[串口监听参考包](./examples/reference-terminal/) 提供带精确会话代次的只读视图，显示已连接串口的收发数据。收到会话快照后可选择「停止读取」，保留文本供核对和复制。重新打开视图可继续读取。编译、签名与原生管理验证见[终端参考包验收](../../docs/acceptance/extensions.md#终端参考包验收)。
+[串口监听参考包](./examples/reference-terminal/) 提供带精确会话代次的只读视图，显示已连接串口的收发数据。核对会话代次与设备后，可暂停显示以保留选区，后台仍在读取。「显示最新」切到缓冲末尾。「停止读取」会保留已收到的内容供复制，重新打开视图可继续读取。编译、签名与原生管理验证见[终端参考包验收](../../docs/acceptance/extensions.md#终端参考包验收)。
 
 [图表参考包](./examples/reference-chart/) 的签名解析器从调用方选定的事件游标读取 LF 或 CRLF 结尾的 ASCII 电压值，要求游标从完整样本边界开始。默认从事件 1 采集 3 个样本。每条记录最多 64 字节，每个任务最多 128 个样本。发布使用实际 RX 事件区间和半开字节范围，带单位 `V`。遇到缺口、超长帧或无效值时停止任务，已发表的样本仍可按生产 Operation 读取。桌面视图绘制成功任务的留存样本。离线示例可暂停显示，按原始样本序号切换通道分组，缩放时显示实际范围。暂停期间后台仍可接收数据，恢复后显示最新窗口。当前随包 0.1.3 的样本表最多显示五位小数，微伏值可能显示为零。签名与验收见[图表参考包后台采样](../../docs/acceptance/extensions.md#图表参考包后台采样)。
 
