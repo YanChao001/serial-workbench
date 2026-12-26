@@ -883,6 +883,10 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+/* 给开关超出轨道的点击区留出空间，避免弹层横向滚动。 */
+.workbench-display-options label > [data-slot="switch"] {
+  margin-inline-end: 0.25rem;
+}
 .workbench-number-controls,
 .workbench-number-values {
   display: grid;

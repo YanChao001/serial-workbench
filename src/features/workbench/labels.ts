@@ -408,6 +408,7 @@ export type WorkbenchLabels = {
   | "locationEvent"
   | "locationCopy"
   | "locationJump"
+  | "locationFrozen"
   | "locationFound"
   | "locationInvalid"
   | "locationUnavailable"

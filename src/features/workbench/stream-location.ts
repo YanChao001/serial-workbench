@@ -73,7 +73,7 @@ function unsignedDecimal(value: unknown): value is string {
 }
 
 function parseReference(value: string): string | undefined {
-  if (!value.startsWith(REFERENCE_PREFIX) || value.length > 4096) return;
+  if (!value.startsWith(REFERENCE_PREFIX)) return;
   try {
     const parsed: unknown = JSON.parse(value.slice(REFERENCE_PREFIX.length));
     if (!Array.isArray(parsed) || parsed.length !== 6) return;
@@ -175,7 +175,10 @@ export function findStreamLocation(
   kind: StreamLocationKind,
   input: string,
 ): StreamLocationResult {
+  if (input.length > 4096) return { kind: "invalid" };
   const value = input.trim();
+  if ((kind === "line" || kind === "packet") && value === "0")
+    return { kind: "invalid" };
   const reference = kind === "reference" ? parseReference(value) : undefined;
   if (kind === "reference" ? !reference : !unsignedDecimal(value))
     return { kind: "invalid" };

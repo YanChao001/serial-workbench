@@ -109,6 +109,14 @@ it("copies an exact event reference and rejects duplicate event numbers across s
   expect(
     findStreamLocation(numbers, "reference", 'SWB1 ["host","bad"]'),
   ).toEqual({ kind: "invalid" });
+  for (const kind of ["packet", "line"] as const)
+    expect(findStreamLocation(numbers, kind, "0")).toEqual({ kind: "invalid" });
+  expect(findStreamLocation(numbers, "reference", token.padEnd(4097))).toEqual({
+    kind: "invalid",
+  });
+  expect(findStreamLocation(numbers, "event", "7".padEnd(4097))).toEqual({
+    kind: "invalid",
+  });
   expect(findStreamLocation(numbers, "event", "18446744073709551616")).toEqual({
     kind: "invalid",
   });

@@ -465,6 +465,7 @@ export const labels: WorkbenchLabels = {
   longRecordPartial: "Partial data",
   longRecordPrevious: "Previous record page",
   longRecordNext: "Next record page",
+  locationFrozen: "Display frozen at the target",
   locationFound: "Located line",
   locationInvalid: "Invalid record location",
   locationUnavailable: "This record is unavailable in the current history.",

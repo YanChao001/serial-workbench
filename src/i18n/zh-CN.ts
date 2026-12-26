@@ -1257,6 +1257,7 @@ export const zhCN = {
   "workbench.longRecordPartial": "部分数据",
   "workbench.longRecordPrevious": "长记录上一页",
   "workbench.longRecordNext": "长记录下一页",
+  "workbench.locationFrozen": "已冻结显示，停留在目标记录",
   "workbench.locationFound": "已定位到行",
   "workbench.locationInvalid": "定位号格式无效",
   "workbench.locationUnavailable": "当前历史中没有这条记录。",
