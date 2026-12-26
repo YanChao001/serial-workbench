@@ -435,6 +435,20 @@ it("reads a paired-browser source only when the user submits the binary creation
   const consent = screen.getByRole("checkbox", { name: /blank MicroPython/ });
   const submit = screen.getByRole("button", { name: "Create device file" });
   await user.click(consent);
+  await user.type(path, "2");
+  expect(consent).not.toBeChecked();
+  await user.type(path, "{Backspace}");
+  await user.click(consent);
+  await user.upload(
+    input,
+    Object.assign(new File([source], "new.bin"), { arrayBuffer }),
+  );
+  expect(consent).not.toBeChecked();
+  await user.click(consent);
+  act(() => permissions.publish(permissions.subscriptions[0]!, () => false));
+  act(() => permissions.publish(permissions.subscriptions[0]!, () => true));
+  expect(consent).not.toBeChecked();
+  await user.click(consent);
   expect(arrayBuffer).not.toHaveBeenCalled();
   expect(invoke).not.toHaveBeenCalled();
   await user.click(submit);
@@ -464,163 +478,216 @@ it("reads a paired-browser source only when the user submits the binary creation
   await user.click(consent);
   await user.click(submit);
   await waitFor(() => expect(arrayBuffer).toHaveBeenCalledTimes(2));
+  act(() => permissions.publish(permissions.subscriptions[0]!, () => false));
+  act(() => permissions.publish(permissions.subscriptions[0]!, () => true));
+  await act(async () => finishRead(source.buffer));
+  expect(invoke).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(consent).toBeEnabled());
+  expect(consent).not.toBeChecked();
+  arrayBuffer.mockReturnValueOnce(
+    new Promise<ArrayBuffer>((resolve) => {
+      finishRead = resolve;
+    }),
+  );
+  await user.click(consent);
+  await user.click(submit);
+  await waitFor(() => expect(arrayBuffer).toHaveBeenCalledTimes(3));
   unmount();
   await act(async () => finishRead(source.buffer));
   expect(invoke).toHaveBeenCalledTimes(1);
 });
 
-it("requires exact selection, a fresh confirmation and current permission to delete a listed file", async () => {
-  const t = createTranslator(en);
-  const permissions = observeControlActions();
-  const invoke = vi.fn(async (call: HostInvocation) => ({
-    ...operation(call.actionId === deviceFilesList ? "list" : "delete"),
-    target,
-    actionId: call.actionId,
-    state: "queued" as const,
-  }));
-  const fileRead = vi.fn(async ({ fileRef }: FileReadParams) => {
-    const value =
-      fileRef.id === "list"
-        ? {
-            path: "/flash",
-            entries: [
-              { name: "logs", kind: "directory" },
-              { name: "wave.bin", kind: "file", size: "4" },
-            ],
-          }
-        : { path: "/flash/wave.bin", status: "deleted" };
-    const bytes = Buffer.from(
-      JSON.stringify({
-        outcome: "completed",
-        console: "restored",
-        ...value,
-      }),
-    );
-    return {
-      fileRef,
-      offset: "0",
-      nextOffset: String(bytes.length),
-      totalBytes: String(bytes.length),
-      atEnd: true,
-      bytesBase64: bytes.toString("base64"),
-      fingerprint: createHash("sha256").update(bytes).digest("hex"),
-    };
-  });
-  render(
-    <DeviceFilesTool
-      t={t}
-      deviceName="COM7"
-      operations={[]}
-      target={target}
-      disabled={false}
-      deleteAvailable
-      revision="5"
-      operationText={operationText(t, (error) => error ?? "Failed")}
-      readCursor={vi
-        .fn()
-        .mockResolvedValueOnce("16")
-        .mockResolvedValueOnce("55")}
-      host={{
-        invoke,
-        pickFile: vi.fn(),
-        watchActions: permissions.watchActions,
-        waitForOperation: vi.fn(async (accepted) => ({
-          ...accepted,
-          state: "succeeded",
-          result: {
-            kind: "reference",
-            value: {
-              resultRef: {
-                kind: "plugin_result",
-                hostId: target.hostId,
-                id: accepted.operationId,
-                revision: "1",
+it.each(["submit", "revoke", "unmount"])(
+  "requires a fresh path and current access through cursor resolution before deletion (%s)",
+  async (step) => {
+    const t = createTranslator(en);
+    const permissions = observeControlActions();
+    const invoke = vi.fn(async (call: HostInvocation) => ({
+      ...operation(call.actionId === deviceFilesList ? "list" : "delete"),
+      target,
+      actionId: call.actionId,
+      state: "queued" as const,
+    }));
+    const fileRead = vi.fn(async ({ fileRef }: FileReadParams) => {
+      const value =
+        fileRef.id === "list"
+          ? {
+              path: "/flash",
+              entries: [
+                { name: "logs", kind: "directory" },
+                { name: "wave.bin", kind: "file", size: "4" },
+              ],
+            }
+          : { path: "/flash/wave.bin", status: "deleted" };
+      const bytes = Buffer.from(
+        JSON.stringify({
+          outcome: "completed",
+          console: "restored",
+          ...value,
+        }),
+      );
+      return {
+        fileRef,
+        offset: "0",
+        nextOffset: String(bytes.length),
+        totalBytes: String(bytes.length),
+        atEnd: true,
+        bytesBase64: bytes.toString("base64"),
+        fingerprint: createHash("sha256").update(bytes).digest("hex"),
+      };
+    });
+    let finishCursor!: (cursor: string) => void;
+    const pendingCursor = new Promise<string>((resolve) => {
+      finishCursor = resolve;
+    });
+    const { unmount } = render(
+      <DeviceFilesTool
+        t={t}
+        deviceName="COM7"
+        operations={[]}
+        target={target}
+        disabled={false}
+        deleteAvailable
+        revision="5"
+        operationText={operationText(t, (error) => error ?? "Failed")}
+        readCursor={vi
+          .fn()
+          .mockResolvedValueOnce("16")
+          .mockReturnValueOnce(pendingCursor)}
+        host={{
+          invoke,
+          pickFile: vi.fn(),
+          watchActions: permissions.watchActions,
+          waitForOperation: vi.fn(async (accepted) => ({
+            ...accepted,
+            state: "succeeded",
+            result: {
+              kind: "reference",
+              value: {
+                resultRef: {
+                  kind: "plugin_result",
+                  hostId: target.hostId,
+                  id: accepted.operationId,
+                  revision: "1",
+                },
               },
             },
-          },
-        })),
-        readFile: fileRead,
-      }}
-    />,
-  );
-  act(() => permissions.publish(permissions.subscriptions[0]!, () => true));
-  const user = userEvent.setup();
-  const path = screen.getByRole("textbox", { name: "Device path" });
-  await user.clear(path);
-  await user.type(path, "/flash");
-  await user.click(screen.getByRole("checkbox", { name: /blank MicroPython/ }));
-  await user.click(screen.getByRole("button", { name: "List directory" }));
-  const action = await screen.findByRole("button", { name: "Delete wave.bin" });
-  expect(screen.queryByRole("button", { name: "Delete logs" })).toBeNull();
-  await user.click(action);
-  let dialog = within(
-    await screen.findByRole("dialog", { name: "Delete device file" }),
-  );
-  expect(dialog.getByText("/flash/wave.bin")).toBeVisible();
-  expect(dialog.getByText("Remove this file from COM7.")).toBeVisible();
-  const inputName = "Re-enter the device path";
-  await waitFor(() =>
-    expect(dialog.getByRole("textbox", { name: inputName })).toHaveFocus(),
-  );
-  await user.type(
-    dialog.getByRole("textbox", { name: inputName }),
-    "/Flash/wave.bin",
-  );
-  await user.click(dialog.getByRole("checkbox"));
-  expect(dialog.getByRole("button", { name: "Delete file" })).toBeDisabled();
-  await user.keyboard("{Escape}");
-  await waitFor(() => expect(action).toHaveFocus());
-  expect(invoke).toHaveBeenCalledTimes(1);
-  await user.click(action);
-  dialog = within(
-    await screen.findByRole("dialog", { name: "Delete device file" }),
-  );
-  const confirm = dialog.getByRole("button", { name: "Delete file" });
-  await user.type(
-    dialog.getByRole("textbox", { name: inputName }),
-    "/flash/wave.bin",
-  );
-  expect(confirm).toBeDisabled();
-  await user.click(dialog.getByRole("checkbox"));
-  expect(confirm).toBeEnabled();
-  act(() =>
-    permissions.publish(
-      permissions.subscriptions[0]!,
-      (input) => input.actionId !== deviceFilesDelete,
-    ),
-  );
-  expect(confirm).toBeDisabled();
-  expect(invoke).toHaveBeenCalledTimes(1);
-  act(() => permissions.publish(permissions.subscriptions[0]!, () => true));
-  await user.click(confirm);
-  const receipt = "Deleted /flash/wave.bin and verified its absence.";
-  expect(await screen.findByText(receipt)).toBeVisible();
-  expect(invoke).toHaveBeenNthCalledWith(
-    2,
-    {
-      actionId: deviceFilesDelete,
-      target,
-      expectedRevision: "5",
-      executionMode: "independent",
-      params: {
-        path: "/flash/wave.bin",
-        confirmedPath: "/flash/wave.bin",
-        idleConfirmed: true,
-        soleWriterConfirmed: true,
-        startEventSeq: "55",
+          })),
+          readFile: fileRead,
+        }}
+      />,
+    );
+    act(() => permissions.publish(permissions.subscriptions[0]!, () => true));
+    const user = userEvent.setup();
+    const path = screen.getByRole("textbox", { name: "Device path" });
+    await user.clear(path);
+    await user.type(path, "/flash");
+    await user.click(
+      screen.getByRole("checkbox", { name: /blank MicroPython/ }),
+    );
+    await user.click(screen.getByRole("button", { name: "List directory" }));
+    const action = await screen.findByRole("button", {
+      name: "Delete wave.bin",
+    });
+    expect(screen.queryByRole("button", { name: "Delete logs" })).toBeNull();
+    await user.click(action);
+    let dialog = within(
+      await screen.findByRole("dialog", { name: "Delete device file" }),
+    );
+    expect(dialog.getByText("/flash/wave.bin")).toBeVisible();
+    expect(dialog.getByText("Remove this file from COM7.")).toBeVisible();
+    const inputName = "Re-enter the device path";
+    await waitFor(() =>
+      expect(dialog.getByRole("textbox", { name: inputName })).toHaveFocus(),
+    );
+    await user.type(
+      dialog.getByRole("textbox", { name: inputName }),
+      "/Flash/wave.bin",
+    );
+    await user.click(dialog.getByRole("checkbox"));
+    expect(dialog.getByRole("button", { name: "Delete file" })).toBeDisabled();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(action).toHaveFocus());
+    expect(invoke).toHaveBeenCalledTimes(1);
+    await user.click(action);
+    dialog = within(
+      await screen.findByRole("dialog", { name: "Delete device file" }),
+    );
+    const confirm = dialog.getByRole("button", { name: "Delete file" });
+    await user.type(
+      dialog.getByRole("textbox", { name: inputName }),
+      "/flash/wave.bin",
+    );
+    expect(confirm).toBeDisabled();
+    await user.click(dialog.getByRole("checkbox"));
+    expect(confirm).toBeEnabled();
+    act(() =>
+      permissions.publish(
+        permissions.subscriptions[0]!,
+        (input) => input.actionId !== deviceFilesDelete,
+      ),
+    );
+    expect(confirm).toBeDisabled();
+    expect(invoke).toHaveBeenCalledTimes(1);
+    act(() => permissions.publish(permissions.subscriptions[0]!, () => true));
+    expect(confirm).toBeDisabled();
+    expect(dialog.getByRole("textbox", { name: inputName })).toHaveValue("");
+    expect(dialog.getByRole("checkbox")).not.toBeChecked();
+    await user.type(
+      dialog.getByRole("textbox", { name: inputName }),
+      "/flash/wave.bin",
+    );
+    await user.click(dialog.getByRole("checkbox"));
+    await user.click(confirm);
+    expect(invoke).toHaveBeenCalledTimes(1);
+    if (step === "revoke") {
+      act(() =>
+        permissions.publish(
+          permissions.subscriptions[0]!,
+          (input) => input.actionId !== deviceFilesDelete,
+        ),
+      );
+      act(() => permissions.publish(permissions.subscriptions[0]!, () => true));
+    }
+    if (step === "unmount") unmount();
+    await act(async () => finishCursor("55"));
+    if (step !== "submit") {
+      if (step === "revoke")
+        expect(
+          await screen.findByText("The file command was never sent."),
+        ).toBeVisible();
+      expect(invoke).toHaveBeenCalledTimes(1);
+      return;
+    }
+    const receipt = "Deleted /flash/wave.bin and verified its absence.";
+    expect(await screen.findByText(receipt)).toBeVisible();
+    expect(invoke).toHaveBeenNthCalledWith(
+      2,
+      {
+        actionId: deviceFilesDelete,
+        target,
+        expectedRevision: "5",
+        executionMode: "independent",
+        params: {
+          path: "/flash/wave.bin",
+          confirmedPath: "/flash/wave.bin",
+          idleConfirmed: true,
+          soleWriterConfirmed: true,
+          startEventSeq: "55",
+        },
       },
-    },
-    expect.any(AbortSignal),
-  );
-  expect(invoke).toHaveBeenCalledTimes(2);
-  act(() =>
-    permissions.publish(
-      permissions.subscriptions[0]!,
-      (input) => input.actionId !== deviceFilesDelete,
-    ),
-  );
-  expect(screen.queryByText(receipt)).toBeNull();
-});
+      expect.any(AbortSignal),
+    );
+    expect(invoke).toHaveBeenCalledTimes(2);
+    act(() =>
+      permissions.publish(
+        permissions.subscriptions[0]!,
+        (input) => input.actionId !== deviceFilesDelete,
+      ),
+    );
+    expect(screen.queryByText(receipt)).toBeNull();
+  },
+);
 
 it("rejects deletion receipts for another path and preserves prior absence", () => {
   const request = {

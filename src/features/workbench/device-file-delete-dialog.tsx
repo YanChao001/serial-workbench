@@ -16,6 +16,7 @@ import type { Translate } from "@/i18n/translate";
 export function DeviceFileDeleteDialog({
   path,
   deviceName,
+  destination,
   available,
   t,
   onClose,
@@ -23,6 +24,7 @@ export function DeviceFileDeleteDialog({
 }: {
   path: string;
   deviceName: string;
+  destination?: string;
   available: boolean;
   t: Translate;
   onClose(): void;
@@ -32,6 +34,10 @@ export function DeviceFileDeleteDialog({
   const input = useRef<HTMLInputElement>(null);
   const [confirmedPath, setConfirmedPath] = useState("");
   const [ready, setReady] = useState(false);
+  if (!available && (confirmedPath || ready)) {
+    setConfirmedPath("");
+    setReady(false);
+  }
   const canDelete = available && confirmedPath === path && ready;
 
   return (
@@ -48,8 +54,9 @@ export function DeviceFileDeleteDialog({
       >
         <DialogHeader>
           <DialogTitle>{t("workbench.deviceFiles.deleteTitle")}</DialogTitle>
-          <DialogDescription>
-            {t("workbench.deviceFiles.deleteDevice", { device: deviceName })}
+          <DialogDescription className="wrap-anywhere">
+            {destination ??
+              t("workbench.deviceFiles.deleteDevice", { device: deviceName })}
           </DialogDescription>
         </DialogHeader>
         <code className="min-w-0 select-text wrap-anywhere">{path}</code>
@@ -60,6 +67,7 @@ export function DeviceFileDeleteDialog({
             ref={input}
             autoComplete="off"
             spellCheck={false}
+            disabled={!available}
             value={confirmedPath}
             onChange={(event) => setConfirmedPath(event.currentTarget.value)}
           />
@@ -70,6 +78,7 @@ export function DeviceFileDeleteDialog({
         >
           <Checkbox
             id={field + "-ready"}
+            disabled={!available}
             checked={ready}
             onCheckedChange={(value) => setReady(value === true)}
           />

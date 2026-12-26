@@ -229,6 +229,7 @@ export default function TransferPanel({
             target={target}
             disabled={streamWriteDisabled}
             deviceName={deviceName}
+            destination={destination}
             initialMode={revealCreate ? "create" : undefined}
             deleteAvailable={available([deviceFilesDelete])}
             createSource={

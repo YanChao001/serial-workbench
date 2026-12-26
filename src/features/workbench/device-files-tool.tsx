@@ -1,10 +1,11 @@
-import { useId, useMemo, useRef, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 import {
   ContractValidationError,
   type Operation,
 } from "@serial-workbench/contracts";
 import { formatHex } from "@serial-workbench/host-client";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { matchesSessionOperation } from "@/lib/host-target";
 import { isOperationActive } from "@/lib/operation-state";
 import { Button } from "@/components/ui/button";
@@ -161,6 +162,20 @@ export function DeviceFilesTool(
   const canDelete = allowed(
     checks.find((check) => check.actionId === deviceFilesDelete),
   );
+  // 读取源文件或 RX 游标期间撤权，即使随即恢复也不能提交旧请求。
+  const [interrupted, setInterrupted] = useState(false);
+  const preparing = useRef<DeviceFilesRequest | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (
+      !canUse ||
+      mode !== selectionMode ||
+      active ||
+      (preparing.current?.kind === "delete" && !canDelete)
+    )
+      preparing.current = undefined;
+  }, [canUse, canDelete, active, mode, selectionMode]);
+  if (confirmed && (!canUse || active || selectionMode !== mode))
+    setConfirmed(false);
   const position = devicePosition(offset);
   const count = devicePosition(length);
   const validPath =
@@ -203,7 +218,14 @@ export function DeviceFilesTool(
     : canUse && selectionMode === mode;
   const current = reportVisible ? report : undefined;
 
+  function selectSource(file: File | SelectedFileResource) {
+    setSource(file);
+    setConfirmed(false);
+    setReport(undefined);
+  }
+
   function editPath(value: string, nextMode = mode) {
+    if (mode === "create") setConfirmed(false);
     setPath(value);
     setMode(nextMode);
     setOffset("0");
@@ -224,10 +246,7 @@ export function DeviceFilesTool(
     void work.run(async (signal) => {
       const file = await host.pickFile("source", signal);
       signal.throwIfAborted();
-      if (file) {
-        setSource(file);
-        setReport(undefined);
-      }
+      if (file) selectSource(file);
     });
   }
 
@@ -266,13 +285,15 @@ export function DeviceFilesTool(
 
   function start(selection: DeviceFilesRequest | undefined) {
     if (!selection || !target || disabled || busy) return;
-    if (selection.kind === "delete" ? !canDelete : !canUse || !confirmed)
+    if (!canUse || (selection.kind === "delete" ? !canDelete : !confirmed))
       return;
     if (selection.kind === "create" && !source) return;
     setConfirmed(false);
+    setInterrupted(false);
     setReport(undefined);
     setLastOperation(undefined);
     void work.run(async (signal) => {
+      preparing.current = selection;
       const { kind, ...range } = selection;
       const actionId = deviceFileActions[kind];
       const params =
@@ -282,8 +303,11 @@ export function DeviceFilesTool(
               bytesBase64: await readSource(source, selection.length, signal),
             }
           : range;
+      if (preparing.current !== selection) return setInterrupted(true);
       const startEventSeq = await readCursor(signal);
       signal.throwIfAborted();
+      if (preparing.current !== selection) return setInterrupted(true);
+      preparing.current = undefined;
       const accepted = await host.invoke(
         {
           actionId,
@@ -366,18 +390,25 @@ export function DeviceFilesTool(
         ? { ...request, offset: current.offset + current.bytes.length }
         : undefined;
 
-  const showOperation = operation && (active || !report);
+  const showOperation =
+    operation &&
+    (active || (!report && operation.state !== "succeeded" && !work.error));
   const pinFeedback =
     mode === "create" || (mode === "directory" && deletionOperation);
-  const feedback = (work.error ||
+  const feedback = (interrupted ||
+    work.error ||
     showOperation ||
     current?.kind === "failed" ||
     current?.kind === "create" ||
     current?.kind === "delete") && (
     <div className="grid min-w-0 basis-full gap-1 wrap-anywhere">
+      {interrupted && (
+        <p role="status">{t("workbench.deviceFiles.command.not_sent")}</p>
+      )}
       {work.error && <p role="alert">{work.error}</p>}
       {showOperation && (
         <p role="status">
+          {operationText.actions[operation.actionId] ?? label} ·{" "}
           {operation.error
             ? operationText.failure(operation.error.code)
             : operationText.states[operation.state]}
@@ -431,12 +462,17 @@ export function DeviceFilesTool(
   );
 
   return (
-    <div className="workbench-file-protocol grid min-w-0 gap-2" tabIndex={-1}>
+    <div
+      className="workbench-file-protocol grid min-w-0 gap-2"
+      tabIndex={-1}
+      onKeyDownCapture={guardControlActivation}
+    >
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <p className="min-w-0 wrap-anywhere font-medium">
-          {props.deviceName
-            ? `MicroPython · ${props.deviceName}`
-            : "MicroPython"}
+          {props.destination ??
+            (props.deviceName
+              ? `MicroPython · ${props.deviceName}`
+              : "MicroPython")}
         </p>
         <ToggleGroup
           type="single"
@@ -480,6 +516,8 @@ export function DeviceFilesTool(
             value={path}
             disabled={busy}
             aria-invalid={path.length > 0 && !validPath}
+            autoComplete="off"
+            spellCheck={false}
             onChange={(event) => editPath(event.currentTarget.value)}
           />
           <Button
@@ -542,10 +580,7 @@ export function DeviceFilesTool(
               onChange={(event) => {
                 const file = event.currentTarget.files?.item(0);
                 event.currentTarget.value = "";
-                if (file && !busy && canUse) {
-                  setSource(file);
-                  setReport(undefined);
-                }
+                if (file && !busy && canUse) selectSource(file);
               }}
             />
           )}
@@ -584,7 +619,10 @@ export function DeviceFilesTool(
           id={`${field}-ready`}
           checked={confirmed && canUse}
           disabled={busy || !canUse}
-          onCheckedChange={(value) => setConfirmed(value === true)}
+          onCheckedChange={(value) => {
+            setInterrupted(false);
+            setConfirmed(value === true);
+          }}
         />
         {t("workbench.deviceFiles.idle")}
       </label>
@@ -597,7 +635,7 @@ export function DeviceFilesTool(
               const entryPath = `${current.path === "/" ? "" : current.path}/${entry.name}`;
               return (
                 <li
-                  className="flex min-w-0 items-baseline gap-2 py-1"
+                  className="flex min-w-0 items-center gap-2 py-1"
                   key={`${entry.name}:${index}`}
                 >
                   {entry.kind === "other" ? (
@@ -609,7 +647,7 @@ export function DeviceFilesTool(
                       type="button"
                       size="sm"
                       variant="ghost"
-                      className="min-w-0 flex-1 !justify-start break-all whitespace-normal !px-2 text-left"
+                      className="!h-auto min-h-[var(--workbench-control-size)] min-w-0 flex-1 !justify-start break-all whitespace-normal !px-2 !py-1 text-left"
                       onClick={() =>
                         choosePath(
                           entryPath,
@@ -697,7 +735,7 @@ export function DeviceFilesTool(
               operation={operation}
               watchActions={host.watchActions}
               labels={{
-                operation: label,
+                operation: operationText.actions[operation.actionId] ?? label,
                 cancel: t("workbench.cancel"),
                 cancelRequested: operationText.states.cancel_requested,
               }}
@@ -712,7 +750,8 @@ export function DeviceFilesTool(
         <DeviceFileDeleteDialog
           path={pendingDeletion}
           deviceName={props.deviceName || "MicroPython"}
-          available={canDelete && !busy}
+          destination={props.destination}
+          available={canDelete && canUse && !busy}
           t={t}
           onClose={() => setPendingDeletion(undefined)}
           onDelete={deleteConfirmed}
