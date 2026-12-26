@@ -5,10 +5,12 @@ import { Info } from "lucide-react";
 import {
   Popover,
   PopoverContent,
+  PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import { nativeErrorCode } from "@/lib/native-error";
+import { formatSampleTime } from "./metric-format";
 import type { SessionControlsLabels } from "./session-controls";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import { WorkbenchNotice } from "./workbench-notice";
@@ -17,6 +19,7 @@ const inputLines = ["cts", "dsr", "ri", "cd"] as const;
 type Observation = {
   hostId: string;
   sample: SessionInputs;
+  snapshot?: SessionInputs;
   changes: Record<(typeof inputLines)[number], number>;
 };
 
@@ -100,7 +103,13 @@ export function SessionInputSamples({
                   previous.changes[line] +
                   Number(previous.sample[line] !== value[line]);
             }
-            return { hostId: current.hostId, sample: value, changes };
+            // 原始详情固定在打开时的样本，实时表格继续更新。清除观测时一并撤下快照。
+            return {
+              hostId: current.hostId,
+              sample: value,
+              changes,
+              snapshot: previous?.snapshot,
+            };
           });
           setError(undefined);
         }
@@ -132,7 +141,7 @@ export function SessionInputSamples({
     observation?.sample.sessionEpoch === epoch
       ? observation?.sample
       : undefined;
-  const sampledAt = current ? new Date(current.sampledAt) : undefined;
+  const snapshot = current ? observation?.snapshot : undefined;
   const unsupported = error === "UNSUPPORTED_CAPABILITY";
   const message = unsupported
     ? labels.inputSignalsUnavailable
@@ -143,8 +152,112 @@ export function SessionInputSamples({
       className="space-y-2"
       aria-busy={busy}
     >
-      <h3>{labels.inputSignals}</h3>
+      <div className="flex flex-wrap items-center justify-between gap-x-2">
+        <h3>{labels.inputSignals}</h3>
+        <div className="flex items-center gap-1 text-xs text-muted-foreground">
+          <time
+            className="tabular-nums"
+            dateTime={current?.sampledAt}
+            aria-label={labels.sampledAt}
+            title={labels.sampledAt}
+          >
+            {formatSampleTime(current?.sampledAt)}
+          </time>
+          <Popover
+            open={!!snapshot}
+            onOpenChange={(open) =>
+              setObservation(
+                (previous) =>
+                  previous && {
+                    ...previous,
+                    snapshot: open ? previous.sample : undefined,
+                  },
+              )
+            }
+          >
+            <PopoverTrigger asChild>
+              <WorkbenchIconButton
+                label={labels.details}
+                tooltip={labels.inputSnapshot}
+                disabled={!current}
+              >
+                <Info aria-hidden="true" />
+              </WorkbenchIconButton>
+            </PopoverTrigger>
+            <PopoverContent
+              align="end"
+              aria-label={labels.inputSnapshot}
+              className="workbench-detail-popover"
+            >
+              <PopoverTitle>
+                {labels.inputSnapshot} · {formatSampleTime(snapshot?.sampledAt)}
+              </PopoverTitle>
+              <Textarea
+                aria-label={labels.inputSignals}
+                value={JSON.stringify(snapshot, null, 2) ?? ""}
+                readOnly
+                className="workbench-log-details"
+              />
+            </PopoverContent>
+          </Popover>
+        </div>
+      </div>
+      <table
+        className="workbench-input-samples w-full table-fixed text-xs tabular-nums wrap-anywhere"
+        aria-label={labels.inputSignals}
+      >
+        <thead>
+          <tr>
+            <th scope="col" className="font-normal text-muted-foreground">
+              {labels.inputLine}
+            </th>
+            {inputLines.map((line) => (
+              <th scope="col" key={line} className="font-medium">
+                {line.toUpperCase()}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th
+              scope="row"
+              className="py-1 text-start font-normal text-muted-foreground"
+            >
+              {labels.inputStatus}
+            </th>
+            {inputLines.map((line) => (
+              <td
+                key={line}
+                className={
+                  current?.[line] ? "font-medium text-primary" : undefined
+                }
+              >
+                {current
+                  ? current[line]
+                    ? labels.on
+                    : labels.off
+                  : labels.unknown}
+              </td>
+            ))}
+          </tr>
+          <tr>
+            <th
+              scope="row"
+              className="text-start font-normal text-muted-foreground"
+            >
+              {labels.inputChanges}
+            </th>
+            {inputLines.map((line) => (
+              <td key={line}>
+                {current && observation ? observation.changes[line] : "—"}
+              </td>
+            ))}
+          </tr>
+        </tbody>
+      </table>
       <WorkbenchNotice
+        inline={unsupported}
         noticeKey={`session-inputs:${error ?? "none"}`}
         log={
           error
@@ -159,57 +272,15 @@ export function SessionInputSamples({
       >
         {error ? <span role="alert">{message}</span> : null}
       </WorkbenchNotice>
-      <dl className="grid grid-cols-4 gap-2 tabular-nums">
-        {inputLines.map((line) => (
-          <div key={line}>
-            <dt>{line.toUpperCase()}</dt>
-            <dd aria-label={line.toUpperCase()}>
-              {current
-                ? current[line]
-                  ? labels.on
-                  : labels.off
-                : labels.unknown}
-            </dd>
-            {current && observation && (
-              <dd
-                aria-label={`${line.toUpperCase()} · ${labels.inputChanges}`}
-                className="break-all text-xs text-muted-foreground"
-              >
-                {observation.changes[line]}
-              </dd>
-            )}
-          </div>
-        ))}
-      </dl>
-      {current && (
+      {unsupported || !read ? (
+        <p role="status" className="text-xs text-muted-foreground">
+          {labels.inputSignalsUnavailable}
+        </p>
+      ) : (
         <p className="text-xs text-muted-foreground">
-          {labels.inputChanges} · {labels.inputChangeHint}
+          {labels.inputChangeHint}
         </p>
       )}
-      <div className="flex h-8 items-center gap-2 text-xs text-muted-foreground">
-        <span>{labels.sampledAt}</span>
-        <time dateTime={current?.sampledAt} aria-label={labels.sampledAt}>
-          {sampledAt && Number.isFinite(sampledAt.getTime())
-            ? sampledAt.toLocaleTimeString(undefined, { hourCycle: "h23" })
-            : "—"}
-        </time>
-        <Popover>
-          <PopoverTrigger asChild>
-            <WorkbenchIconButton label={labels.details} disabled={!current}>
-              <Info aria-hidden="true" />
-            </WorkbenchIconButton>
-          </PopoverTrigger>
-          <PopoverContent align="end" className="workbench-detail-popover">
-            <Textarea
-              aria-label={labels.inputSignals}
-              value={JSON.stringify(current, null, 2) ?? ""}
-              readOnly
-              className="workbench-log-details"
-            />
-          </PopoverContent>
-        </Popover>
-      </div>
-      {(unsupported || !read) && <p>{labels.inputSignalsUnavailable}</p>}
     </section>
   );
 }

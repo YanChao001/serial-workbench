@@ -4,6 +4,7 @@ import {
   fireEvent,
   render,
   screen,
+  within,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { Toaster, toast } from "sonner";
@@ -57,11 +58,9 @@ it("counts changes per input only between consecutive successful samples", async
   );
   const mounted = render(panel(first.sessionEpoch));
   const values = () =>
-    ["CTS", "DSR", "RI", "CD"].map(
-      (line) =>
-        screen.getByLabelText(`${line} · ${controlLabels.inputChanges}`)
-          .textContent,
-    );
+    within(screen.getByRole("row", { name: /^Changes/ }))
+      .getAllByRole("cell")
+      .map((cell) => cell.textContent);
   const tick = () =>
     act(async () => {
       await vi.advanceTimersByTimeAsync(500);
@@ -74,11 +73,16 @@ it("counts changes per input only between consecutive successful samples", async
   expect(values()).toEqual(["1", "1", "0", "0"]);
   await tick();
   expect(values()).toEqual(["2", "1", "1", "1"]);
+  fireEvent.click(screen.getByRole("button", { name: controlLabels.details }));
+  expect(screen.getByRole("textbox")).toBeVisible();
   await tick();
+  expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   expect(
-    screen.queryByLabelText("CTS · Sampled changes"),
-  ).not.toBeInTheDocument();
+    screen.getByRole("button", { name: controlLabels.details }),
+  ).toBeDisabled();
+  expect(values()).toEqual(["—", "—", "—", "—"]);
   await tick();
+  expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   expect(values()).toEqual(["0", "0", "0", "0"]);
   await tick();
   expect(values()).toEqual(["1", "1", "0", "0"]);
@@ -133,7 +137,7 @@ it("shares one actual pending sample across rapid close and reopen cycles", asyn
       cd: true,
     });
   });
-  expect(screen.getByLabelText("CTS")).toHaveTextContent(controlLabels.on);
+  expect(screen.getAllByRole("cell")[0]).toHaveAccessibleName(controlLabels.on);
 });
 
 it("reports repeated input sampling failures once through the notification and serial log without adding a layout row", async () => {
@@ -196,6 +200,10 @@ it("keeps sampling time readable and reveals the exact timestamp and monotonic c
   expect(screen.getByLabelText(controlLabels.sampledAt)).toHaveTextContent(
     new Date(sample.sampledAt).toLocaleTimeString(undefined, {
       hourCycle: "h23",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      fractionalSecondDigits: 3,
     }),
   );
   expect(screen.queryByRole("textbox")).not.toBeInTheDocument();

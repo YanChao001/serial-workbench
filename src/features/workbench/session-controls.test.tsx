@@ -2054,9 +2054,9 @@ it("clears old input booleans on an unsupported result and retries only after ep
       await vi.advanceTimersByTimeAsync(500);
     });
     expect(screen.getByLabelText("Sampled at")).not.toHaveAttribute("dateTime");
-    expect(screen.getByLabelText("CTS")).toHaveTextContent(
-      controlLabels.unknown,
-    );
+    expect(
+      screen.getAllByRole("cell", { name: controlLabels.unknown }),
+    ).toHaveLength(4);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2000);
     });
@@ -2152,5 +2152,7 @@ it("discards a late old-epoch input sample and clears all booleans while disconn
     />,
   );
   expect(screen.getByLabelText("Sampled at")).not.toHaveAttribute("dateTime");
-  expect(screen.getByLabelText("CTS")).toHaveTextContent(controlLabels.unknown);
+  expect(
+    screen.getAllByRole("cell", { name: controlLabels.unknown }),
+  ).toHaveLength(4);
 });
