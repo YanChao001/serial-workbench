@@ -1893,19 +1893,29 @@
   overflow: auto;
   scrollbar-gutter: stable;
 }
-.workbench-device-list .ui-button {
+.workbench-dialog .workbench-serial-topology li {
+  border-bottom: 0;
+  padding-block: 0;
+}
+.workbench-serial-topology ul {
+  margin-block-start: var(--app-space-1);
+}
+.workbench-device-option.ui-button {
   position: relative;
   display: flex;
   width: 100%;
   justify-content: flex-start;
   padding-inline-start: 1rem;
 }
-.workbench-device-list [aria-pressed="true"] {
+.workbench-device-option:is([aria-pressed="true"], [aria-current="true"]) {
   color: var(--foreground);
   border-color: color-mix(in oklab, var(--primary) 60%, var(--border));
   background: color-mix(in oklab, var(--primary) 22%, var(--popover));
 }
-.workbench-device-list [aria-pressed="true"]::before {
+.workbench-device-option:is(
+    [aria-pressed="true"],
+    [aria-current="true"]
+  )::before {
   position: absolute;
   inset-block: 0.375rem;
   inset-inline-start: 0.375rem;
@@ -1914,7 +1924,7 @@
   background: var(--primary);
   content: "";
 }
-.workbench-device-list .ui-button:focus-visible {
+.workbench-device-option.ui-button:focus-visible {
   outline-offset: -1px;
 }
 .workbench-device-library [role="tabpanel"]:not([hidden]) {

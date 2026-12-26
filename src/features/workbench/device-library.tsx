@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentProps,
   type ReactNode,
 } from "react";
 import type {
@@ -179,6 +180,37 @@ function filterDevices(devices: readonly DeviceDescriptor[], query: string) {
         .toLowerCase();
       return words.every((word) => fields.includes(word));
     },
+  );
+}
+
+function DeviceOption({
+  device,
+  source,
+  ...props
+}: ComponentProps<typeof Button> & {
+  device: DeviceDescriptor;
+  source?: string;
+}) {
+  return (
+    <Button
+      {...props}
+      className={
+        source
+          ? "workbench-device-option h-auto flex-col items-start gap-0 py-1 text-left"
+          : "workbench-device-option"
+      }
+      size="sm"
+      variant="ghost"
+    >
+      <span className="min-w-0 max-w-full truncate" title={device.systemName}>
+        {device.systemName}
+      </span>{" "}
+      {source && (
+        <span className="max-w-full text-muted-foreground text-xs whitespace-normal wrap-anywhere">
+          {source}
+        </span>
+      )}
+    </Button>
   );
 }
 
@@ -525,8 +557,9 @@ function LibraryContent({
           ref={online}
           onFocusCapture={({ target }) => {
             focusedDevice.current =
-              target.closest(".workbench-device-list") ||
-              target === heading.current
+              target.closest(
+                ".workbench-device-list, .workbench-serial-topology",
+              ) || target === heading.current
                 ? target
                 : null;
           }}
@@ -549,68 +582,44 @@ function LibraryContent({
                 {devices.length ? labels.noMatchingDevices : labels.noDevices}
               </p>
             )}
-            {visibleDevices.map((device, index) => {
-              const source = sourceFor(device);
-              return (
-                <Button
-                  key={deviceKey(device)}
-                  className={
-                    source
-                      ? "h-auto flex-col items-start gap-0 py-1 text-left"
-                      : undefined
-                  }
-                  size="sm"
-                  variant="ghost"
-                  aria-label={
-                    source ? device.systemName + " " + source : undefined
-                  }
-                  aria-pressed={selectedDevice === device}
-                  ref={selectedDevice === device ? currentButton : undefined}
-                  tabIndex={selectedDevice === device ? 0 : -1}
-                  onKeyDown={(event) => {
-                    if (!plainNavigation(event)) return;
-                    let next: number;
-                    switch (event.key) {
-                      case "ArrowDown":
-                        next = index + 1;
-                        break;
-                      case "ArrowUp":
-                        next = index - 1;
-                        break;
-                      case "Home":
-                        next = 0;
-                        break;
-                      case "End":
-                        next = visibleDevices.length - 1;
-                        break;
-                      default:
-                        return;
-                    }
-                    event.preventDefault();
-                    const target = visibleDevices[next];
-                    const button =
-                      event.currentTarget.parentElement?.children.item(next);
-                    if (!target || !(button instanceof HTMLButtonElement))
+            {visibleDevices.map((device, index) => (
+              <DeviceOption
+                key={deviceKey(device)}
+                device={device}
+                source={sourceFor(device)}
+                aria-pressed={selectedDevice === device}
+                ref={selectedDevice === device ? currentButton : undefined}
+                tabIndex={selectedDevice === device ? 0 : -1}
+                onKeyDown={(event) => {
+                  if (!plainNavigation(event)) return;
+                  let next: number;
+                  switch (event.key) {
+                    case "ArrowDown":
+                      next = index + 1;
+                      break;
+                    case "ArrowUp":
+                      next = index - 1;
+                      break;
+                    case "Home":
+                      next = 0;
+                      break;
+                    case "End":
+                      next = visibleDevices.length - 1;
+                      break;
+                    default:
                       return;
-                    setActiveDevice(deviceKey(target));
-                    button.focus();
-                  }}
-                  onClick={() => setActiveDevice(deviceKey(device))}
-                >
-                  <span
-                    className="min-w-0 max-w-full truncate"
-                    title={device.systemName}
-                  >
-                    {device.systemName}
-                  </span>
-                  {source && (
-                    <span className="text-muted-foreground text-xs whitespace-normal wrap-anywhere">
-                      {source}
-                    </span>
-                  )}
-                </Button>
-              );
-            })}
+                  }
+                  event.preventDefault();
+                  const target = visibleDevices[next];
+                  const button =
+                    event.currentTarget.parentElement?.children.item(next);
+                  if (!target || !(button instanceof HTMLButtonElement)) return;
+                  setActiveDevice(deviceKey(target));
+                  button.focus();
+                }}
+                onClick={() => setActiveDevice(deviceKey(device))}
+              />
+            ))}
           </div>
           <div
             className="workbench-device-detail app-scroll-region"
@@ -635,7 +644,16 @@ function LibraryContent({
                 devices={visibleDevices}
                 selected={selectedDevice}
                 label={labels.serialTopology}
-                onSelect={(device) => setActiveDevice(deviceKey(device))}
+                renderPort={(device) => (
+                  <DeviceOption
+                    device={device}
+                    source={sourceFor(device)}
+                    aria-current={
+                      device === selectedDevice ? "true" : undefined
+                    }
+                    onClick={() => setActiveDevice(deviceKey(device))}
+                  />
+                )}
               />
             )}
           </div>

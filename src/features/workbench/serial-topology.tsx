@@ -1,12 +1,11 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { DeviceDescriptor } from "@serial-workbench/contracts";
-import { Button } from "@/components/ui/button";
 
 type Props = {
   devices: readonly DeviceDescriptor[];
   selected: DeviceDescriptor;
   label: string;
-  onSelect: (device: DeviceDescriptor) => void;
+  renderPort: (device: DeviceDescriptor) => ReactNode;
 };
 
 type Branch = { children: Map<string, Branch>; ports: DeviceDescriptor[] };
@@ -45,7 +44,12 @@ function buildTree(devices: Props["devices"], hostId: string) {
   return root;
 }
 
-export function SerialTopology({ devices, selected, label, onSelect }: Props) {
+export function SerialTopology({
+  devices,
+  selected,
+  label,
+  renderPort,
+}: Props) {
   const [open, setOpen] = useState(false);
   if (!segments(selected)) return null;
 
@@ -59,20 +63,7 @@ export function SerialTopology({ devices, selected, label, onSelect }: Props) {
           </li>
         ))}
         {node.ports.map((port) => (
-          <li key={port.deviceId}>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="max-w-full"
-              aria-current={port === selected ? "true" : undefined}
-              onClick={() => onSelect(port)}
-            >
-              <span className="truncate" title={port.systemName}>
-                {port.systemName}
-              </span>
-              {port === selected && <span aria-hidden="true">✓</span>}
-            </Button>
-          </li>
+          <li key={port.deviceId}>{renderPort(port)}</li>
         ))}
       </ul>
     );
@@ -80,7 +71,7 @@ export function SerialTopology({ devices, selected, label, onSelect }: Props) {
 
   return (
     <details
-      className="py-2 text-sm"
+      className="workbench-serial-topology py-2 text-sm"
       open={open}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
