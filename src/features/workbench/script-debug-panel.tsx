@@ -283,10 +283,19 @@ export function ScriptDebugDetails({
   const id = useId();
   const region = usePauseFocus(restoreFocus);
   const frame = pause.frames[pause.selectedFrame];
+  const filterId = id + "-filter";
+  function removeWatch(name: string, index: number) {
+    const neighbor =
+      index + 1 < variablesWatch.names.length ? index + 1 : index - 1;
+    document
+      .getElementById(neighbor < 0 ? filterId : id + "-watch-" + neighbor)
+      ?.focus();
+    variablesWatch.toggleName(name);
+  }
   return (
     <div
       ref={region}
-      className="grid min-w-0 gap-3 border-y border-border/70 py-3"
+      className="grid min-w-0 gap-3 border-t border-border/70 pt-3"
     >
       {failure !== undefined && (
         <p role="alert" className="wrap-anywhere text-sm text-destructive">
@@ -350,6 +359,7 @@ export function ScriptDebugDetails({
             {t("scriptDebug.variables")}
           </h3>
           <FrameVariables
+            filterId={filterId}
             key={pause.revision}
             variables={pause.variables}
             variablesWatch={variablesWatch}
@@ -362,7 +372,7 @@ export function ScriptDebugDetails({
             {t("scriptDebug.watched")}
           </h3>
           <ul className="max-h-40 overflow-y-auto text-xs">
-            {variablesWatch.names.map((name) => {
+            {variablesWatch.names.map((name, watchIndex) => {
               const current = pause.variables.filter(
                 (variable) => variable.name === name,
               );
@@ -373,19 +383,18 @@ export function ScriptDebugDetails({
                 >
                   <label className="flex min-w-0 items-start gap-2">
                     <Checkbox
+                      id={id + "-watch-" + watchIndex}
                       checked
+                      title={t("scriptDebug.removeWatch", { name })}
                       aria-label={t("scriptDebug.removeWatch", { name })}
-                      onCheckedChange={() => variablesWatch.toggleName(name)}
+                      onCheckedChange={() => removeWatch(name, watchIndex)}
                     />
                     <span className="min-w-0">{name}</span>
                   </label>
                   <div className="min-w-0 whitespace-pre-wrap">
                     {current.length
                       ? current.map((variable, index) => (
-                          <p key={index}>
-                            {variable.type} ·{" "}
-                            {previewValue(variable, t("scriptDebug.noValue"))}
-                          </p>
+                          <VariablePreview variable={variable} key={index} />
                         ))
                       : t("scriptDebug.notInSnapshot")}
                   </div>
@@ -399,17 +408,31 @@ export function ScriptDebugDetails({
   );
 }
 
-function previewValue(
-  { type, preview }: Pause["variables"][number],
-  unavailable: string,
-) {
-  return type === "string" ? JSON.stringify(preview) : preview || unavailable;
+function VariablePreview({
+  variable,
+}: {
+  variable: Pause["variables"][number];
+}) {
+  const { t } = useI18n();
+  const { type, preview } = variable;
+  return (
+    <p className="select-text wrap-anywhere whitespace-pre-wrap">
+      {type !== "unavailable" && (
+        <span className="text-muted-foreground">{type} · </span>
+      )}
+      {type === "string"
+        ? JSON.stringify(preview)
+        : preview || t("scriptDebug.noValue")}
+    </p>
+  );
 }
 
 function FrameVariables({
+  filterId,
   variables,
   variablesWatch,
 }: {
+  filterId: string;
   variables: Pause["variables"];
   variablesWatch: VariableWatch;
 }) {
@@ -425,6 +448,7 @@ function FrameVariables({
     <>
       <div className="flex min-w-0 items-center gap-2">
         <Input
+          id={filterId}
           type="search"
           className="h-8 flex-1 text-sm"
           aria-label={label}
@@ -460,7 +484,7 @@ function FrameVariables({
       {matches.length ? (
         <dl className="max-h-40 min-w-0 space-y-1 overflow-y-auto font-mono text-xs">
           {matches.map((variable, index) => {
-            const { name, type } = variable;
+            const { name } = variable;
             return (
               <div
                 key={index}
@@ -469,18 +493,16 @@ function FrameVariables({
                 <dt className="wrap-anywhere">
                   <label className="flex items-start gap-1">
                     <Checkbox
+                      title={t("scriptDebug.watch", { name })}
                       aria-label={t("scriptDebug.watch", { name })}
                       checked={variablesWatch.names.includes(name)}
                       onCheckedChange={() => variablesWatch.toggleName(name)}
                     />
                     <span className="min-w-0">{name}</span>
                   </label>
-                  {type !== "unavailable" && (
-                    <span className="block text-muted-foreground">{type}</span>
-                  )}
                 </dt>
-                <dd className="wrap-anywhere whitespace-pre-wrap text-muted-foreground">
-                  {previewValue(variable, t("scriptDebug.noValue"))}
+                <dd>
+                  <VariablePreview variable={variable} />
                 </dd>
               </div>
             );
