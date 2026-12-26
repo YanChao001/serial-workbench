@@ -70,6 +70,8 @@ export function workbenchToolLabels(t: Translate) {
     osQueueEmpty: t("workbench.tools.osQueueEmpty"),
     osQueueTimeout: t("workbench.tools.osQueueTimeout"),
     osQueueStopped: t("workbench.tools.osQueueStopped"),
+    osQueueUnavailable: t("workbench.tools.osQueueUnavailable"),
+    noQueueSample: t("workbench.operation.unsampled"),
     osQueueHint: t("workbench.tools.osQueueHint"),
     inputChanges: t("workbench.tools.inputChanges"),
     inputChangeHint: t("workbench.tools.inputChangeHint"),

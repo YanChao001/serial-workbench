@@ -252,7 +252,9 @@ export type WorkbenchFixture = {
   beforePluginList?: () => Promise<void>;
   resumePluginList?: () => void;
   queryInputs: Query[];
-  queueSample?: QueueStatus;
+  queueSample?: QueueStatus | "busy";
+  purgeGate?: Promise<void>;
+  releasePurge?: () => void;
   configureCheckDelayMs: number;
   configureAllowed: boolean;
   deniedReplayReads: string[];
@@ -4110,6 +4112,7 @@ export async function seedWorkbenchFixture(
                     !["application", "driver", "both"].includes(String(scope))
                   )
                     throw new Error("Unexpected queue purge");
+                  await fixture.purgeGate;
                   const operationId = "purge-" + fixture.invocations.length;
                   return {
                     ok: true,
@@ -6454,10 +6457,19 @@ export async function seedWorkbenchFixture(
                 };
               }
               if (query.actionId === "tx.queueStatus" && fixture.queueSample)
-                return {
-                  ok: true,
-                  result: { kind: "queue", value: fixture.queueSample },
-                };
+                return fixture.queueSample === "busy"
+                  ? {
+                      ok: false,
+                      error: {
+                        code: "HOST_BUSY",
+                        message: "HOST_BUSY",
+                        retryable: true,
+                      },
+                    }
+                  : {
+                      ok: true,
+                      result: { kind: "queue", value: fixture.queueSample },
+                    };
               if (query.actionId === "session.annotations")
                 return {
                   ok: true,

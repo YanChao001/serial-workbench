@@ -41,7 +41,7 @@ export function QueuePurge({
   params: PurgeParams;
   disabled: boolean;
   labels: Labels;
-  onConfirm: () => void;
+  onConfirm: (trigger: HTMLButtonElement | null) => void;
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
@@ -108,7 +108,7 @@ export function QueuePurge({
             disabled={!open}
             onClick={() => {
               setReview(undefined);
-              onConfirm();
+              onConfirm(trigger.current);
             }}
           >
             {labels.purge}

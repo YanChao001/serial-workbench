@@ -115,6 +115,8 @@ export type SessionControlsLabels = Record<
   | "osQueueTimeout"
   | "osQueueStopped"
   | "osQueueHint"
+  | "osQueueUnavailable"
+  | "noQueueSample"
   | "inputSignals"
   | "inputChanges"
   | "inputChangeHint"
@@ -546,7 +548,7 @@ function ControlsForm({
     );
   }
   const returnAction = useRef<HTMLButtonElement | null>(null);
-  // 动作执行期间原按钮会禁用。只有焦点丢失时才交给停止按钮或原入口。
+  // 原按钮禁用期间，嵌套确认框可能先把焦点交回控制页。用户已移到其他控件时保留新位置。
   const focusAction = useCallback((button: HTMLButtonElement | null) => {
     const origin = returnAction.current;
     if (!origin?.isConnected || !button || button.matches(":disabled")) return;
@@ -555,6 +557,7 @@ function ControlsForm({
     if (
       active === doc.body ||
       active === origin ||
+      active === origin.closest('[role="tabpanel"]') ||
       active === origin.closest('[role="dialog"]')
     )
       button.focus();
@@ -564,13 +567,15 @@ function ControlsForm({
     focusAction(returnAction.current);
     returnAction.current = null;
   }, [busy, focusAction]);
+  function runControl(action: ControlAction, origin: HTMLButtonElement | null) {
+    returnAction.current = origin;
+    run(() => act(action));
+  }
   function controlButton(action: ControlAction) {
     return {
       disabled: !canAct(action),
-      onClick: (event: MouseEvent<HTMLButtonElement>) => {
-        returnAction.current = event.currentTarget;
-        run(() => act(action));
-      },
+      onClick: (event: MouseEvent<HTMLButtonElement>) =>
+        runControl(action, event.currentTarget),
     };
   }
   function lineLabel({ line, value }: ControlParams) {
@@ -1072,12 +1077,13 @@ function ControlsForm({
                             params: { direction, scope },
                           })
                         }
-                        onConfirm={() =>
-                          run(() =>
-                            act({
+                        onConfirm={(origin) =>
+                          runControl(
+                            {
                               actionId: "session.purge",
                               params: { direction, scope },
-                            }),
+                            },
+                            origin,
                           )
                         }
                       />

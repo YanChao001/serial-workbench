@@ -124,7 +124,9 @@ it("keeps an active wait through renewal but clears it on read denial", async ()
   expect(subscription.inputs).toEqual([
     { actionId: "tx.queueStatus", target, params: {} },
   ]);
+  act(() => observer.publish(subscription, () => null));
   expect(start()).toBeDisabled();
+  expect(screen.getByText(labels.noQueueSample)).toBeInTheDocument();
   act(() => observer.publish(subscription, () => true));
   fireEvent.click(start());
   await advance(100);
@@ -144,11 +146,36 @@ it("keeps an active wait through renewal but clears it on read denial", async ()
   ).toBeEnabled();
   act(() => observer.publish(subscription, () => false));
   expect(start()).toBeDisabled();
+  expect(screen.getByText(labels.osQueueUnavailable)).toBeInTheDocument();
   expect(screen.queryByText("88 B")).not.toBeInTheDocument();
   act(() => observer.publish(subscription, () => true));
   await advance(5000);
   expect(start()).toBeEnabled();
+  expect(screen.getByText(labels.noQueueSample)).toBeInTheDocument();
   expect(read).toHaveBeenCalledOnce();
+});
+
+it("clears an old sample after a read error and retries only on request", async () => {
+  const read = vi
+    .fn<ReadQueue>()
+    .mockResolvedValueOnce(sample("38"))
+    .mockRejectedValueOnce({ code: "INTERNAL" })
+    .mockResolvedValueOnce(sample("0"));
+  mount(read);
+  fireEvent.click(start());
+  await advance(100);
+  expect(screen.getByText("38 B")).toBeInTheDocument();
+  await advance(5000);
+  expect(screen.queryByText("38 B")).not.toBeInTheDocument();
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    labels.failure("INTERNAL"),
+  );
+  expect(start()).toBeEnabled();
+  expect(read).toHaveBeenCalledTimes(2);
+  fireEvent.click(start());
+  await advance(1);
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(screen.getByText(labels.osQueueEmpty)).toBeInTheDocument();
 });
 
 it("retires a pending observation on epoch change or capability loss", async () => {
