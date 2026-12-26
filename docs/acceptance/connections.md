@@ -50,6 +50,8 @@
 
 只解析独立一行查询之后的第一行四字段应答。用 [Node 测试](../../scripts/scpi-identity.test.mjs)验证跨页、断档、配置变化、另一条命令和长度边界，用[模拟工作台](../../e2e/browser/scpi-identity.spec.ts)验证诊断不发送字节。[四目标 `90f7545d`](https://github.com/YanChao001/serial-workbench/actions/runs/50086689921) 的 [Host 联测](../../crates/host/tests/client_parity/scpi_identity.rs)已验证半行拒绝、完整应答和撤权。[Intel Mac `efcf37dd`](https://github.com/YanChao001/serial-workbench/actions/runs/50104350631) 修正安装等待后再次通过。异步上报可能穿插在查询和应答间，结果仅供人工核对，不用于自动重绑或烧录。真实仪器及不同厂商格式另验。
 
+[#1604](https://github.com/YanChao001/serial-workbench/pull/1604) [无头复验](../../e2e/browser/scpi-identity.spec.ts)覆盖身份、电压和电流。21 位事件号、前导零和分行数字均禁用读取，保留错误输入。合法序号按 Enter 读取一次，组字和按住不重复。历史查询跳过后续无关命令，撤权隐藏结果，未触发额外发送。
+
 **仪器直流读数。** SCPI Identity 0.2.0 在「诊断 → SCPI 直流测量」按已确认的 TX 查询留存应答。选择 `MEAS:VOLT:DC?` 或 `:MEASure:CURRent:DC?` 的发送事件，或用「最近匹配的查询」选择两类直流查询中最新的一笔，跳过身份查询与其他命令。核对电压、电流分别标为 V、A，科学计数法和末位零保持原样。核对首末 RX 序号，修改 TX 或撤权清空旧结果。测量对象取决于仪器接线，不能将仪器历史读数或 USB 描述符认作当前设备的实际供电值。
 
 运行 `node --test scripts/scpi-identity.test.mjs` 和 `pnpm test:ui e2e/browser/scpi-identity.spec.ts`。在 `remote-serial-scpi-measurement.log` 核对隔离 Host 对分段电压应答的先拒后读，写权限已撤回，只有一次测试查询。实机另核对接线、量程、仪器显示和采样时刻。

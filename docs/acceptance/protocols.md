@@ -513,4 +513,5 @@ PROTO-15 软件验收通过。候选 `212e6d3f` 的[Windows、Linux 和 Intel Ma
 
 - 让受控对端分段返回回显、注册状态和 `OK`，核对默认定位最后一步、前后切换、按行跳转和每行 RX 起止序号。未知行显示未确定，`ERROR` 显示错误，`CONNECT` 后停止解析。
 - 插入另一条发送、改变配置或制造数据缺口，应拒绝错误归因。修改序号或撤权清空旧结果。核对窄窗、键盘操作和零额外发送。
+- [#1604](https://github.com/YanChao001/serial-workbench/pull/1604) [无头回放](../../e2e/browser/at-state.spec.ts)未找到最近确认的 TX 时清除旧序号并禁用读取。Tab 直接进入当前行，上下键切换，Home / End 跳到首末行。深浅色均只突出当前行，错误状态保留文字。
 - 运行 `node --test scripts/at-state.test.mjs` 与 `pnpm test:ui e2e/browser/at-state.spec.ts`。四目标 remote-serial 用例 `host_at_state_replays_confirmed_exchange` 核对真实 Host 安装、授权、撤权与受控收发。安装版桌面与设备互通另验。
