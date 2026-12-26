@@ -2933,7 +2933,7 @@ export const en = {
   "workbench.tools.containerComplete": "Container complete",
   "workbench.tools.sourceContinuous": "Source continuous",
   "workbench.tools.recoverable": "Recoverable",
-  "workbench.tools.unsettledOperations": "Operations still running",
+  "workbench.tools.unsettledOperations": "Sends missing receipts",
   "workbench.tools.yes": "Yes",
   "workbench.tools.no": "No",
   "workbench.tools.encodingHelp": "Switch to HEX to inspect original bytes",

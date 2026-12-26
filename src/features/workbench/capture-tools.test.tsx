@@ -17,12 +17,8 @@ import userEvent from "@testing-library/user-event";
 import { defaults, type ActionSpec } from "@serial-workbench/contracts";
 import { CaptureTools } from "./capture-tools";
 import type { RedactionPreview } from "./capture-redaction-fields";
-import { operation } from "./test-fixtures";
-import {
-  selectedFile,
-  toolLabels,
-  verification,
-} from "./transfer-capture-test-helpers";
+import { operation, verification } from "./test-fixtures";
+import { selectedFile, toolLabels } from "./transfer-capture-test-helpers";
 afterEach(cleanup);
 beforeEach(() => {
   clearUserLog();
@@ -415,6 +411,66 @@ it("shows actual corrupt and discontinuous evidence then recovers only the verif
     expect.any(AbortSignal),
   );
 });
+it("retires recovery and all export targets on source replacement but not picker cancellation", async () => {
+  const file = (name: string) => ({
+    ...selectedFile,
+    name,
+    reference: { ...selectedFile.reference, id: name },
+  });
+  const pick = vi
+    .fn()
+    .mockResolvedValueOnce(selectedFile)
+    .mockResolvedValueOnce(file("recovery-A"))
+    .mockResolvedValueOnce(file("A.jsonl"))
+    .mockResolvedValueOnce(file("A.csv"))
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce(file("source-B"));
+  const verify = vi.fn().mockResolvedValue({
+    ...operation("proof"),
+    actionId: "capture.verify",
+    result: { kind: "capture_verification", value: verification },
+  });
+  const recover = vi.fn(),
+    onExport = vi.fn();
+  render(
+    <CaptureTools
+      contextKey="host:1"
+      watchActions={allowControlActions}
+      labels={toolLabels}
+      sessionRefs={[]}
+      pickFile={pick}
+      onVerify={verify}
+      onRecover={recover}
+      onExport={onExport}
+    />,
+  );
+  const user = userEvent.setup();
+  const button = (name: string) => screen.getByRole("button", { name });
+  const choose = () => user.click(button("Select capture source"));
+  await user.click(screen.getByRole("tab", { name: "Playback" }));
+  await choose();
+  await user.click(button("Verify capture"));
+  await user.click(button("Select capture target"));
+  await user.click(button("Select JSONL destination"));
+  await selectOption("Export format", "CSV");
+  await user.click(button("Select CSV destination"));
+  await choose();
+  expect(button("Save verified prefix as")).toBeEnabled();
+  expect(button("Export text as")).toBeEnabled();
+  await choose();
+  expect(screen.getByDisplayValue("source-B")).toBeVisible();
+  expect(screen.queryByLabelText("Container complete")).not.toBeInTheDocument();
+  expect(screen.queryByDisplayValue("A.csv")).not.toBeInTheDocument();
+  expect(button("Export text as")).toBeDisabled();
+  await selectOption("Export format", "JSONL");
+  expect(screen.queryByDisplayValue("A.jsonl")).not.toBeInTheDocument();
+  await user.click(button("Verify capture"));
+  expect(screen.queryByDisplayValue("recovery-A")).not.toBeInTheDocument();
+  await user.click(button("Save verified prefix as"));
+  await user.click(button("Export text as"));
+  expect(recover).not.toHaveBeenCalled();
+  expect(onExport).not.toHaveBeenCalled();
+});
 it("uses an explicitly picked destination for text export and sends selected read-only replay timing", async () => {
   const destination = {
     ...selectedFile,
@@ -730,8 +786,8 @@ it("tracks the actual verification operation and retains its report when recover
   fireEvent.click(screen.getByRole("button", { name: "Verify capture" }));
   await screen.findByText("Running");
   expect(
-    screen.getByRole("button", { name: "Save verified prefix as" }),
-  ).toBeDisabled();
+    screen.queryByRole("button", { name: "Save verified prefix as" }),
+  ).not.toBeInTheDocument();
   view.rerender(
     <CaptureTools
       watchActions={allowControlActions}
@@ -820,8 +876,8 @@ it("aborts verification and drops a late report when attachment generation chang
   expect(screen.queryByLabelText("Container complete")).not.toBeInTheDocument();
   await userEvent.setup().click(screen.getByRole("tab", { name: "Playback" }));
   expect(
-    screen.getByRole("button", { name: "Save verified prefix as" }),
-  ).toBeDisabled();
+    screen.queryByRole("button", { name: "Save verified prefix as" }),
+  ).not.toBeInTheDocument();
 });
 
 it("keeps source rights independent and invalidates replay timing and source reference grants", async () => {
@@ -1066,6 +1122,7 @@ it("observes a complete recovery token and selected destination without starting
     />,
   );
   expect(recoverButton()).toBeDisabled();
+  expect(screen.queryByDisplayValue(targetFile.name)).not.toBeInTheDocument();
   act(() => observer.publish(first, () => true));
   expect(recoverButton()).toBeDisabled();
   expect(recover).not.toHaveBeenCalled();

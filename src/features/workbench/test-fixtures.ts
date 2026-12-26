@@ -3,12 +3,26 @@ import type {
   Operation,
   StreamItem,
   TxOutcome,
+  VerificationReport,
 } from "@serial-workbench/contracts";
 import type { WorkbenchLabels } from "./labels";
 import { operationText } from "./operation-text";
 import { captureProvenanceLabels } from "./capture-provenance-labels";
 import { createTranslator } from "../../i18n/translate";
 import { en } from "../../i18n/en";
+
+export const verification: VerificationReport = {
+  verificationId: "verified-source",
+  sourceFingerprint: "a".repeat(64),
+  verifiedPrefix: "42",
+  volumeResults: [
+    { volumeId: "volume", status: "corrupt", verifiedPrefix: "42" },
+  ],
+  recoverable: true,
+  containerComplete: false,
+  sourceContinuous: false,
+  unsettledOperations: ["unsettled-tx"],
+};
 
 export const labels: WorkbenchLabels = {
   operationText: operationText(createTranslator(en), (code) =>
