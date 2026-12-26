@@ -20,6 +20,28 @@ import {
   type ProtocolBlockBytes,
 } from "./file-protocol-controls";
 
+// 活动定位不会主动聚焦页签，只滚动标签栏，保留正文和对话框焦点。
+function revealTransferMode(list: HTMLDivElement | null) {
+  if (!list) return;
+  const reveal = () => {
+    const tab = list.querySelector<HTMLElement>(
+      '[role="tab"][aria-selected="true"]',
+    );
+    if (!tab || !list.clientWidth) return;
+    const left = tab.offsetLeft;
+    const right = left + tab.offsetWidth;
+    if (left < list.scrollLeft) list.scrollLeft = left;
+    else if (right > list.scrollLeft + list.clientWidth)
+      list.scrollLeft = right - list.clientWidth;
+  };
+  reveal();
+  if (typeof ResizeObserver === "undefined") return;
+  const observer = new ResizeObserver(reveal);
+  observer.observe(list);
+  for (const tab of list.children) observer.observe(tab);
+  return () => observer.disconnect();
+}
+
 export function FileTransferModes({
   t,
   protocol,
@@ -66,7 +88,12 @@ export function FileTransferModes({
           : "raw"
       }
     >
-      <TabsList overflow="scroll" aria-label={t("workbench.xmodem.modes")}>
+      <TabsList
+        ref={revealTransferMode}
+        className="[&>button]:px-1"
+        overflow="scroll"
+        aria-label={t("workbench.xmodem.modes")}
+      >
         <TabsTrigger value="raw">{t("workbench.xmodem.raw")}</TabsTrigger>
         {protocol && <TabsTrigger value="xmodem">XMODEM</TabsTrigger>}
         {batch && <TabsTrigger value="ymodem">YMODEM</TabsTrigger>}

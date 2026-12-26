@@ -2602,6 +2602,9 @@ export const en = {
     "Could not return the serial port. Check the device and connect again.",
   "workbench.firmware.observeFailed":
     "Could not read the latest flashing status.",
+  "workbench.deviceFiles.checkActivity":
+    "List the directory again to check the file on the device.",
+  "workbench.deviceFiles.activity": "Host activity · {action} · {state}",
   "workbench.deviceFiles.tab": "Device files",
   "workbench.deviceFiles.directory": "Directory",
   "workbench.deviceFiles.fileRange": "File range",

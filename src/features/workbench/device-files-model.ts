@@ -1,5 +1,11 @@
-import { ContractValidationError } from "@serial-workbench/contracts";
+import {
+  ContractValidationError,
+  type Operation,
+  type OperationSummary,
+  type Target,
+} from "@serial-workbench/contracts";
 import { base64ToBytes, bytesToBase64 } from "@/lib/base64";
+import { sameTarget } from "@/lib/host-target";
 import { isRecord } from "@/lib/settings-model";
 import { parseU64 } from "@/lib/u64";
 
@@ -15,6 +21,36 @@ export const deviceFileActions = {
   create: deviceFilesCreate,
   delete: deviceFilesDelete,
 };
+
+const fileActionIds = new Set(Object.values(deviceFileActions));
+export function isDeviceFileAction(actionId: string) {
+  return fileActionIds.has(actionId);
+}
+
+export function deviceFileActivity(
+  id: string | undefined,
+  target: Target | undefined,
+  summaries: readonly OperationSummary[],
+  operations: readonly Operation[],
+) {
+  if (!id || target?.kind !== "session") return;
+  const summary = summaries.find((item) => item.operationId === id);
+  const detail = operations.find((item) => item.operationId === id);
+  const record =
+    summary && detail
+      ? (parseU64(detail.revision) ?? 0n) > (parseU64(summary.revision) ?? 0n)
+        ? detail
+        : summary
+      : (summary ?? detail);
+  if (
+    record &&
+    record.executionHostId === target.hostId &&
+    sameTarget(record.target, target) &&
+    isDeviceFileAction(record.actionId)
+  )
+    return record;
+}
+
 export const directoryPageLimit = 64;
 export const deviceReadLimit = 4096;
 export const deviceCreateLimit = 4096;

@@ -3,6 +3,7 @@ import { Trash2 } from "lucide-react";
 import {
   ContractValidationError,
   type Operation,
+  type OperationSummary,
 } from "@serial-workbench/contracts";
 import { formatHex } from "@serial-workbench/host-client";
 import { guardControlActivation } from "@/commands/guard-action-enter";
@@ -28,6 +29,7 @@ import {
   deviceFileActions,
   deviceFilesCreate,
   deviceFilesDelete,
+  isDeviceFileAction,
   deviceFilesList,
   deviceFilesRead,
   devicePosition,
@@ -42,6 +44,7 @@ import {
 } from "./device-files-model";
 import type { FileProtocolProps } from "./file-protocol-actions";
 import { formatByteSize } from "./metric-format";
+import { operationName } from "./operation-text";
 import { OperationActions } from "./operation-actions";
 import { useToolAction } from "./transfer-capture-actions";
 import { useToolActionAvailability } from "./use-tool-action-availability";
@@ -57,6 +60,7 @@ export function DeviceFilesTool(
     createSource?: CreateSourceAccess;
     deleteAvailable?: boolean;
     initialMode?: DeviceFilesMode;
+    activity?: Operation | OperationSummary;
   },
 ) {
   const {
@@ -75,12 +79,17 @@ export function DeviceFilesTool(
   const pathField = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const [selectionMode, setMode] = useState<DeviceFilesMode>(
-    props.initialMode ?? "directory",
+    props.initialMode ??
+      (props.activity?.actionId === deviceFilesRead
+        ? "read"
+        : props.activity?.actionId === deviceFilesCreate
+          ? "create"
+          : "directory"),
   );
   const canCreate = createSource !== undefined;
   const mode =
     selectionMode === "create" && !canCreate ? "directory" : selectionMode;
-  const [path, setPath] = useState("/");
+  const [path, setPath] = useState(mode === "directory" ? "/" : "");
   const [offset, setOffset] = useState("0");
   const [length, setLength] = useState("256");
   const [source, setSource] = useState<File | SelectedFileResource>();
@@ -95,9 +104,7 @@ export function DeviceFilesTool(
     .filter(
       (entry) =>
         matchesSessionOperation(entry, target) &&
-        Object.values(deviceFileActions).some(
-          (action) => action === entry.actionId,
-        ) &&
+        isDeviceFileAction(entry.actionId) &&
         isOperationActive(entry.state),
     )
     .at(-1);
@@ -408,7 +415,7 @@ export function DeviceFilesTool(
       {work.error && <p role="alert">{work.error}</p>}
       {showOperation && (
         <p role="status">
-          {operationText.actions[operation.actionId] ?? label} ·{" "}
+          {operationName(operation.actionId, operationText)} ·{" "}
           {operation.error
             ? operationText.failure(operation.error.code)
             : operationText.states[operation.state]}
@@ -504,6 +511,25 @@ export function DeviceFilesTool(
           )}
         </ToggleGroup>
       </div>
+      {props.activity && (
+        <div className="min-w-0 border-y py-1 wrap-anywhere" role="status">
+          <p>
+            {t("workbench.deviceFiles.activity", {
+              action: operationName(props.activity.actionId, operationText),
+              state: operationText.states[props.activity.state],
+            })}
+          </p>
+          <span className="font-mono text-xs select-text text-muted-foreground">
+            {props.activity.operationId}
+          </span>
+          {(props.activity.actionId === deviceFilesDelete ||
+            props.activity.actionId === deviceFilesCreate) && (
+            <p className="text-muted-foreground">
+              {t("workbench.deviceFiles.checkActivity")}
+            </p>
+          )}
+        </div>
+      )}
       <div className="workbench-form-row">
         <label htmlFor={`${field}-path`}>
           {t("workbench.deviceFiles.path")}
@@ -735,7 +761,7 @@ export function DeviceFilesTool(
               operation={operation}
               watchActions={host.watchActions}
               labels={{
-                operation: operationText.actions[operation.actionId] ?? label,
+                operation: operationName(operation.actionId, operationText),
                 cancel: t("workbench.cancel"),
                 cancelRequested: operationText.states.cancel_requested,
               }}

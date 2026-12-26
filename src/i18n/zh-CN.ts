@@ -2384,6 +2384,8 @@ export const zhCN = {
   "workbench.firmware.returned": "串口已交还",
   "workbench.firmware.returnFailed": "串口交还失败，请检查设备后手动连接。",
   "workbench.firmware.observeFailed": "暂时无法获取最新烧录状态。",
+  "workbench.deviceFiles.checkActivity": "要核实设备上的文件，请重新列目录。",
+  "workbench.deviceFiles.activity": "主机活动 · {action} · {state}",
   "workbench.deviceFiles.tab": "设备文件",
   "workbench.deviceFiles.directory": "目录",
   "workbench.deviceFiles.fileRange": "文件范围",
