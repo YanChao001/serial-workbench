@@ -355,6 +355,10 @@ Windows 已通过随机命名管道验证。[工作台用例](../../e2e/browser/
 
 ## 在线配置恢复（CONN-16）
 
+**在线编辑与还原。** [#1558](https://github.com/YanChao001/serial-workbench/pull/1558) 用 `pnpm test:ui e2e/browser/configuration-events.spec.ts` 核对端口和会话。原值 115200，本地输入 57600 后由另一视图更新为 38400，读取等待更新为 33 ms。保留本地波特率和外部等待值，底栏列出还原值 38400。在 380 × 425 窄窗填 0，错误关联输入框，还原与应用同排可见。还原后焦点回编辑字段，未改参或发送。中文深色场景在复核授权时撤权，保留草稿且不提交。
+
+[组件回归](../../src/features/workbench/session-controls.test.tsx)另验提交期间可继续编辑、还原暂不可用。部分成功只更新确认过的还原值，可展开参数回执对照请求与实际状态。配置修订更新后，迟到的旧回执不覆盖新值。
+
 [线路控制回归](../../src/features/workbench/session-controls.test.tsx)中分别模拟 DTR 请求开、实际关和 RTS 请求关、实际开。手动控制应提示一次「未应用」，回执保留请求值、实际值和 Host 的确认状态。值一致时不提示。再对照[无头批次](./automation.md#无头批次与退出契约auto-11auto-17)核对电平不符后零追加发送。
 
 沿用[配对浏览器联测](#自动重连conn-07)环境，将 `SWB_TEST_CONFIGURATION_BROWSER_OUTPUT` 设为另一个独立收据目录的绝对路径，运行 `cargo test --locked -p serial-workbench-host --test device_runtime_host paired_browser_reconnect::paired_browser_confirms_partial_configuration_from_ipc -- --ignored --exact --test-threads=1`。
