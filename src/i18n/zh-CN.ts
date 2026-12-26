@@ -1895,8 +1895,15 @@ export const zhCN = {
   "fixture.run": "打开并运行…",
   "fixture.export": "导出副本…",
   "fixture.originalData": "夹具文件包含原始录制字节。",
-  "fixture.invalidDefinition":
-    "请填写有效的时钟和种子，并在 JSON 断言中至少写一轮。",
+  "fixture.invalidClock":
+    "请输入 {min} 到 {max} 之间的十进制整数，不要添加前导零。",
+  "fixture.clockOverflow": "虚拟时钟将溢出，请减小起点或步长。",
+  "fixture.invalidAssertions":
+    "JSON 对象需包含 preambleBase64 和非空 turns 数组，每轮填写 requestBase64 与 responsesBase64。",
+  "fixture.invalidFrame": "{path} 需要非空、补位完整的 Base64。",
+  "fixture.budget":
+    "所有请求和响应合计最多 4096 帧，解码后总计不超过 512 KiB。",
+  "fixture.tooLong": "断言最多 4194304 个字符，完整定义不能超过 4 MiB。",
   "fixture.parserVersion": "当前应用缺少该夹具固定的解析器版本。",
   "fixture.sourceChanged": "录制事件与夹具摘要不一致。",
   "fixture.destinationExists": "请为夹具选择一个新文件名。",

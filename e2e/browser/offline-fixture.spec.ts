@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { repeatEnterAfterTab } from "./keyboard";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
 async function mockNative(page: Page) {
@@ -101,6 +102,50 @@ async function open(page: Page, language: "en" | "zh") {
   return page.getByRole("dialog", { name: title });
 }
 
+test("keeps an invalid suffix and requires a fresh press before opening a recording", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 540 });
+  const tool = await open(page, "en");
+  const create = tool.getByRole("button", { name: "Create from recording…" });
+  const seed = tool.getByRole("textbox", { name: "Seed" });
+  const assertions = tool.getByRole("textbox", { name: "Assertions (JSON)" });
+  const invalid = "184467440737095516159";
+  await seed.fill("");
+  await page.keyboard.insertText(invalid);
+  await expect(seed).toHaveValue(invalid);
+  await create.click();
+  await expect(seed).toBeFocused();
+  await expect(seed).toHaveAccessibleDescription(/18446744073709551615/);
+  await tool.screenshot({
+    path: info.outputPath("fixture-invalid-number.png"),
+  });
+  expect(
+    await assertions.evaluate(
+      (node) => node.scrollWidth <= node.clientWidth + 1,
+    ),
+  ).toBe(true);
+  await seed.fill("18446744073709551615");
+  const original = await assertions.inputValue();
+  await assertions.fill(original.replace("AQID", "?"));
+  await create.click();
+  await expect(assertions).toBeFocused();
+  await expect(assertions).toHaveAccessibleDescription(
+    /turns\[0\].requestBase64/,
+  );
+  await assertions.fill(original);
+  await repeatEnterAfterTab(page, assertions, create);
+  await expect(create).toBeEnabled();
+  expect(
+    await page.evaluate(() => {
+      const state: unknown = Reflect.get(window, "offlineFixtureTest");
+      return state && typeof state === "object"
+        ? Reflect.get(state, "requests")
+        : undefined;
+    }),
+  ).toEqual([]);
+});
+
 test("creates a fixture through the desktop bridge, retaining its draft when selection is cancelled", async ({
   page,
 }, info) => {
@@ -114,7 +159,8 @@ test("creates a fixture through the desktop bridge, retaining its draft when sel
   ).toBeFocused();
   await tick.fill("0");
   await create.click();
-  await expect(tool.getByRole("alert")).toContainText("Enter a valid clock");
+  await expect(tick).toBeFocused();
+  await expect(tick).toHaveAccessibleDescription(/1.*18446744073709551615/);
   await tick.fill("25");
   const draft = await assertions.inputValue();
   await create.click();
@@ -163,6 +209,9 @@ test("creates a fixture through the desktop bridge, retaining its draft when sel
     }),
   });
   await tool.screenshot({ path: info.outputPath("fixture-create-wide.png") });
+  await tick.fill("27");
+  await expect(tool.getByText("Fixture created", { exact: true })).toBeHidden();
+  await tick.fill("25");
   await tool.getByRole("button", { name: "Close view" }).click();
   await expect(tool).toBeHidden();
   await expect(
