@@ -30,6 +30,7 @@ import {
   type BroadcastDestination,
   type BroadcastRow,
 } from "./broadcast-send";
+import { useDraftInput } from "./use-draft-input";
 import { deviceLabelsById } from "./device-names";
 import { operationStateText } from "./operation-text";
 import { formatSerialLine } from "./serial-configuration";
@@ -74,6 +75,9 @@ export default function BroadcastSendTool({
   const { t } = useI18n();
   const stateText = operationStateText(t);
   const id = useId();
+  const editor = useDraftInput();
+  const targets = useRef<HTMLDivElement>(null);
+  const [replaced, setReplaced] = useState<string>();
   const [hex, setHex] = useState("");
   const [selected, setSelected] = useState<
     readonly { key: string; name: string; epoch: string }[]
@@ -217,11 +221,40 @@ export default function BroadcastSendTool({
     ready && !active && !unavailable.length && picked.length >= 2 && bytes,
   );
 
+  const reviewSelected =
+    needsReview &&
+    picked.some(({ session }) =>
+      rows.some(
+        ({ destination: { target }, phase }) =>
+          phase !== "notSent" &&
+          target.sessionId === session.sessionId &&
+          target.sessionEpoch === session.sessionEpoch,
+      ),
+    );
+  function confirmationHint() {
+    if (active) return;
+    if (!ready) return t("broadcastSend.unavailable");
+    if (unavailable.length)
+      return t("broadcastSend.blocked", {
+        selected: selected.length,
+        ready: picked.length,
+      });
+    if (candidates.length < 2) return t("broadcastSend.openTwo");
+    if (picked.length < 2) return t("broadcastSend.selectTwo");
+    if (!bytes) return issue ?? t("broadcastSend.enterBytes");
+    if (reviewSelected) return t("broadcastSend.review");
+  }
+  const hint = confirmationHint();
+
   useUnsavedWork({
     id,
     label: t("broadcastSend.title"),
-    dirty: dirty || (hex.length > 0 && rows.length > 0 && !attempted),
+    dirty:
+      replaced !== undefined ||
+      dirty ||
+      (hex.length > 0 && rows.length > 0 && !attempted),
     discard: () => {
+      setReplaced(undefined);
       setHex("");
       setSelected([]);
       setDirty(false);
@@ -276,6 +309,7 @@ export default function BroadcastSendTool({
     const oldest = memory.keys().next().value;
     if (oldest !== undefined && memory.size > 8) memory.delete(oldest);
     focusResults.current = true;
+    setReplaced(undefined);
     setRun(started);
     setDirty(false);
   }
@@ -308,11 +342,18 @@ export default function BroadcastSendTool({
         className="workbench-broadcast grid min-w-0 gap-3 [container-type:inline-size]"
       >
         <div className="grid min-w-0 gap-3 @min-[32rem]:grid-cols-2">
-          <div className="grid min-w-0 content-start gap-2">
-            <h3 className="text-sm font-medium">
+          <div
+            ref={targets}
+            tabIndex={-1}
+            className="grid min-w-0 content-start gap-2"
+          >
+            <h3 id={id + "-targets"} className="text-sm font-medium">
               {t("broadcastSend.targets")}
             </h3>
-            <ul className="grid max-h-60 gap-1 overflow-auto rounded-md border p-1 empty:hidden">
+            <ul
+              aria-labelledby={id + "-targets"}
+              className="grid max-h-60 gap-1 overflow-auto rounded-md border p-1 empty:hidden"
+            >
               {candidates.map(({ key, session, name }) => {
                 const checked = selected.some((item) => item.key === key);
                 return (
@@ -342,7 +383,9 @@ export default function BroadcastSendTool({
                         <span>{name}</span>
                         <span className="font-mono text-xs text-muted-foreground">
                           {formatSerialLine(session.configuration)} ·{" "}
-                          {session.sessionEpoch}
+                          {t("broadcastSend.generation", {
+                            epoch: session.sessionEpoch,
+                          })}
                         </span>
                       </span>
                     </label>
@@ -378,6 +421,15 @@ export default function BroadcastSendTool({
                   variant="outline"
                   className="justify-self-start"
                   onClick={() => {
+                    (
+                      targets.current?.querySelector<HTMLInputElement>(
+                        "input:checked",
+                      ) ??
+                      targets.current?.querySelector<HTMLInputElement>(
+                        "input",
+                      ) ??
+                      targets.current
+                    )?.focus();
                     setSelected(
                       picked.map(({ key, name, epoch }) => ({
                         key,
@@ -392,15 +444,13 @@ export default function BroadcastSendTool({
                 </Button>
               </div>
             )}
-            {candidates.length < 2 && (
-              <p className="text-sm">{t("broadcastSend.openTwo")}</p>
-            )}
           </div>
           <div className="grid min-w-0 content-start gap-2">
             <label htmlFor={id + "-hex"} className="text-sm font-medium">
               {t("broadcastSend.bytes")}
             </label>
             <Textarea
+              ref={editor}
               id={id + "-hex"}
               className="min-h-24 min-w-0 font-mono text-xs"
               spellCheck={false}
@@ -408,25 +458,39 @@ export default function BroadcastSendTool({
               aria-invalid={issue ? true : undefined}
               aria-describedby={issue ? id + "-error" : undefined}
               onChange={(event) => {
+                setReplaced(undefined);
                 setHex(event.target.value);
                 setDirty(true);
               }}
             />
-            {draftBytes &&
-              draftBytes.length > 0 &&
-              draftBytes.length <= TX_MAX_BYTES && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="justify-self-start"
-                  onClick={() => {
-                    setHex(formatHex(draftBytes));
-                    setDirty(true);
-                  }}
-                >
-                  {t("repeatSend.useDraft")}
-                </Button>
-              )}
+            {(replaced !== undefined ||
+              (draftBytes &&
+                draftBytes.length > 0 &&
+                draftBytes.length <= TX_MAX_BYTES)) && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="justify-self-start"
+                onClick={() => {
+                  if (replaced !== undefined) {
+                    setHex(replaced);
+                    setReplaced(undefined);
+                    editor.current?.focus();
+                  } else if (draftBytes) {
+                    const next = formatHex(draftBytes);
+                    if (hex === next) return;
+                    setReplaced(hex);
+                    setHex(next);
+                  }
+                }}
+              >
+                {t(
+                  replaced !== undefined
+                    ? "broadcastSend.undo"
+                    : "repeatSend.useDraft",
+                )}
+              </Button>
+            )}
             {bytes ? (
               <p className="font-mono text-xs wrap-anywhere">
                 {bytes.length > 64 && (
@@ -447,21 +511,37 @@ export default function BroadcastSendTool({
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" disabled={!canStart} onClick={start}>
+          <Button
+            size="sm"
+            disabled={!canStart}
+            aria-describedby={
+              issue && hint === issue ? id + "-error" : id + "-summary"
+            }
+            onClick={start}
+          >
             {t(
-              needsReview && !dirty && bytes
+              reviewSelected && !dirty && replaced === undefined && bytes
                 ? "broadcastSend.resend"
                 : "broadcastSend.confirm",
             )}
           </Button>
-          {bytes && (
-            <p className="text-sm tabular-nums">
-              {t("broadcastSend.preview", {
-                bytes: bytes.length,
-                ports: selected.length,
-              })}
-            </p>
-          )}
+          <div
+            id={id + "-summary"}
+            role="status"
+            className="grid min-w-0 flex-1 basis-48 gap-1 text-sm tabular-nums wrap-anywhere"
+          >
+            {bytes && !unavailable.length && (
+              <p>
+                {t("broadcastSend.preview", {
+                  bytes: bytes.length,
+                  ports: selected.length,
+                })}
+              </p>
+            )}
+            {hint && hint !== issue && (
+              <p className="text-muted-foreground">{hint}</p>
+            )}
+          </div>
         </div>
       </fieldset>
       {rows.length > 0 && (
