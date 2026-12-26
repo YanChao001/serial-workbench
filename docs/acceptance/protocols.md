@@ -357,6 +357,10 @@ PROTO-20 已通过软件验收。三种封装和八个功能码见[报文模板]
 
 `retryLimit` 可显式开启 1 或 2 次重发，仅用于 FC01—04 单播读取。串行重试要求 `lateResponseWaitMs` 至少 50 ms。所有尝试的发送终态和观察预算须适配 30 秒租约，并预留释放时间。每次只有完整发送且响应与迟到窗口内都未配对时才允许重发。写入、广播或超预算组合在获取租约前拒绝。既有匹配迟到帧、设备异常、来源变化或不完整帧会结束尝试。启用重试时 `attempts` 保留每个操作编号和结算结果，顶层返回最终尝试。TCP 重发递增并回绕事务 ID。串行重发后的帧可能来自之前任何一次尝试，保留 TX 和 RX 源时间并设置 `attemptAttribution: "indeterminate"`，省略 `elapsedNs`。
 
+**[主站写入核对](https://github.com/YanChao001/serial-workbench/pull/1489)。** 用受控虚拟会话复测。FC05、06、15、16 先核对设备、会话代次、单元、PDU 地址范围与实际写入值，默认聚焦取消。RTU 单元 0 的 FC16 向地址 102、103 写入 `0x1234`、`0xFFFF`，核对十进制 `4660`、`65535`。取消、长按回车移焦、换线路或撤权都不能提交。独立确认后仅提交一次，不重试。广播等待结束仅表示已发送并等待周转时间，不表示各设备已执行。
+
+TCP 单元 0 的 FC15 按直连模式核对事务 ID 65535，预览 1968 个线圈的写入值。从取消按 Shift+Tab 进入明细，按 End 可见最后一组地址 1964–1979。按 Esc 后焦点回到核对按钮，核对事务数为零。用 `pnpm test:ui e2e/browser/framing-tool.spec.ts -g "Modbus master|register review"` 和 `pnpm test src/features/workbench/modbus-transaction.test.tsx` 核对。
+
 工作台时序图保留本次首发 HEX、传输方式和 TCP 匹配规则。重试后的事务 ID 看各次标题。修改草稿和等待窗口，旧报告应保持原值且不再次发送。超时次数按本次全部尝试中的 `response_timeout` 计，迟到是其中的子集。发送未确认和来源变化不计为超时，广播只显示周转等待。超时不能证明线路丢包。
 
 向受控对端发 FC03，先返回不同事务 ID 的完整帧，再将本次响应拆成两块。报告应跳过第一帧，返回配对的字节区间、同一源时钟的 TX 完成及末段 RX 时间和各自精度。让设备异常超出主超时但仍在迟到窗口内时，结果仍为超时，异常与原始帧保存在 `lateResponse`，随后不再发送。让对端丢弃事务 ID 65535 的首发，并在收到事务 ID 0 的重发后连续返回两条响应。结果包含两个发送操作，跳过首发的迟到帧，并将第二条响应定位到本次精确字节范围。实际用例为 `native_automation_modbus_matches_owned_tx_and_reports_a_late_exception`，使用隔离 Host 和受控虚拟对端。另用 `node --test scripts/modbus-transaction.test.mjs` 验证 RTU、ASCII 的尝试归属、重试上限、半帧与租约预算。RTU 目前按支持的功能长度与 CRC 配帧，线路静默精度和真实设备继续专项验收。 [串行规范](https://www.modbus.org/file/secure/modbusoverserial.pdf) · [TCP 实现指南](https://www.modbus.org/file/secure/messagingimplementationguide.pdf)
