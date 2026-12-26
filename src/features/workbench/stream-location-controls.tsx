@@ -1,5 +1,9 @@
-import { useState } from "react";
-import { Copy, LocateFixed } from "lucide-react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
+import { Copy, LocateFixed, X } from "lucide-react";
+import {
+  guardActionEnter,
+  guardControlActivation,
+} from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -64,7 +68,14 @@ export function StreamRecordNumbers({
             variant="ghost"
             size="icon-xs"
             aria-label={labels.locationCopy}
-            title={labels.locationCopy}
+            title={
+              labels.locationCopy +
+              " · " +
+              labels.locationEvent +
+              " " +
+              first.locator[4]
+            }
+            onKeyDown={guardControlActivation}
             onClick={() => onCopy(streamLocationReference(first.locator))}
           >
             <Copy aria-hidden="true" />
@@ -78,6 +89,7 @@ export function StreamRecordNumbers({
 export function StreamLocationPopover({
   labels,
   showNumbers,
+  frozen,
   onShowNumbers,
   onOpenChange,
   onLocate,
@@ -87,6 +99,7 @@ export function StreamLocationPopover({
 }: {
   labels: WorkbenchLabels;
   showNumbers: boolean;
+  frozen: boolean;
   onShowNumbers: (show: boolean) => void;
   onOpenChange: (open: boolean) => void;
   onLocate: (
@@ -99,7 +112,19 @@ export function StreamLocationPopover({
 }) {
   const [kind, setKind] = useState<StreamLocationKind>("reference");
   const [input, setInput] = useState("");
-  const [result, setResult] = useState<ReturnType<typeof findStreamLocation>>();
+  const id = useId();
+  const field = useRef<HTMLInputElement>(null);
+  const feedback = useRef<HTMLDivElement>(null);
+  const [selection, setSelection] = useState<{
+    result: ReturnType<typeof findStreamLocation>;
+    bookmark?: string;
+  }>();
+  const result = selection?.result;
+  const bookmark = selection?.bookmark;
+  const invalid = result?.kind === "invalid" && !bookmark;
+  useLayoutEffect(() => {
+    if (selection) feedback.current?.scrollIntoView?.({ block: "nearest" });
+  }, [selection]);
   const choices = {
     reference: labels.locationReference,
     event: labels.locationEvent,
@@ -107,12 +132,57 @@ export function StreamLocationPopover({
     line: labels.locationLine,
   };
   const event = result?.kind === "found" ? result.event : undefined;
+  const details = result && (
+    <div className="grid min-w-0 gap-1" ref={feedback}>
+      <p
+        role="status"
+        id={id + "-status"}
+        className={
+          result.kind === "found"
+            ? "wrap-anywhere text-xs tabular-nums"
+            : "wrap-anywhere text-xs text-destructive"
+        }
+      >
+        {result.kind === "found" ? (
+          <>
+            {labels.locationFound} {result.row.line}
+            {event && " · " + labels.locationEvent + " " + event.locator[4]}
+            {event?.locator[5] != null &&
+              " · " + labels.offset + " " + event.locator[5]}
+            {frozen && (
+              <span className="block text-muted-foreground">
+                {labels.locationFrozen}
+              </span>
+            )}
+          </>
+        ) : (
+          {
+            invalid: labels.locationInvalid,
+            unavailable: labels.locationUnavailable,
+            ambiguous: labels.locationAmbiguous,
+          }[result.kind]
+        )}
+      </p>
+      {event && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="justify-self-start"
+          onClick={() => onCopy(streamLocationReference(event.locator))}
+        >
+          <Copy aria-hidden="true" />
+          {labels.locationCopy}
+        </Button>
+      )}
+    </div>
+  );
 
   return (
     <Popover
       onOpenChange={(open) => {
         onOpenChange(open);
-        setResult(undefined);
+        setSelection(undefined);
       }}
     >
       <PopoverTrigger asChild>
@@ -122,7 +192,13 @@ export function StreamLocationPopover({
       </PopoverTrigger>
       <PopoverContent
         aria-label={labels.streamLocation}
-        className="workbench-display-options w-80"
+        className="workbench-display-options w-80 grid-cols-[minmax(0,1fr)]"
+        onKeyDownCapture={guardControlActivation}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          field.current?.focus();
+          field.current?.select();
+        }}
         align="end"
       >
         <PopoverTitle>{labels.streamLocation}</PopoverTitle>
@@ -131,10 +207,10 @@ export function StreamLocationPopover({
           <Switch checked={showNumbers} onCheckedChange={onShowNumbers} />
         </label>
         <form
-          className="grid gap-2"
+          className="grid min-w-0 gap-2"
           onSubmit={(event) => {
             event.preventDefault();
-            setResult(onLocate(kind, input));
+            if (input.trim()) setSelection({ result: onLocate(kind, input) });
           }}
         >
           <label className="flex items-center justify-between gap-2">
@@ -147,7 +223,7 @@ export function StreamLocationPopover({
                 );
                 if (next) setKind(next);
                 setInput("");
-                setResult(undefined);
+                setSelection(undefined);
               }}
             >
               <SelectTrigger aria-label={labels.locationType} size="sm">
@@ -162,75 +238,69 @@ export function StreamLocationPopover({
               </SelectContent>
             </Select>
           </label>
-          <Input
-            value={input}
-            onChange={(event) => {
-              setInput(event.target.value);
-              setResult(undefined);
-            }}
-            aria-label={choices[kind]}
-            inputMode={kind === "reference" ? "text" : "numeric"}
-            placeholder={choices[kind]}
-            maxLength={4096}
-          />
-          <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" type="submit" disabled={!input.trim()}>
+          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-2">
+            <Input
+              ref={field}
+              onKeyDown={guardActionEnter}
+              aria-invalid={invalid || undefined}
+              aria-describedby={
+                result && !bookmark ? id + "-status" : undefined
+              }
+              value={input}
+              onChange={(event) => {
+                setInput(event.target.value);
+                setSelection(undefined);
+              }}
+              aria-label={choices[kind]}
+              inputMode={kind === "reference" ? "text" : "numeric"}
+              placeholder={choices[kind]}
+            />
+            <Button type="submit" disabled={!input.trim()}>
               {labels.locationJump}
             </Button>
-            {event && (
-              <Button
-                size="sm"
-                type="button"
-                variant="outline"
-                onClick={() => onCopy(streamLocationReference(event.locator))}
-              >
-                {labels.locationCopy}
-              </Button>
-            )}
           </div>
-          {result && (
-            <p role="status" className="text-muted-foreground text-xs">
-              {result.kind === "found" ? (
-                <>
-                  {labels.locationFound} {result.row.line}
-                  {event
-                    ? " · " + labels.locationEvent + " " + event.locator[4]
-                    : ""}
-                </>
-              ) : (
-                {
-                  invalid: labels.locationInvalid,
-                  unavailable: labels.locationUnavailable,
-                  ambiguous: labels.locationAmbiguous,
-                }[result.kind]
-              )}
-            </p>
-          )}
+          {!bookmark && details}
         </form>
         {bookmarks.length > 0 && (
           <section
             className="grid min-w-0 gap-2 border-t pt-2"
             aria-label={labels.contextBookmarks}
           >
-            <h3 className="text-sm font-medium">{labels.contextBookmarks}</h3>
-            <ul className="grid max-h-40 gap-1 overflow-y-auto">
-              {bookmarks.map(({ reference, event, time }) => (
+            <h3 className="text-sm font-medium">
+              {labels.contextBookmarks} · {bookmarks.length}
+            </h3>
+            <ul className="grid max-h-44 gap-1 overflow-y-auto p-1 -m-1">
+              {bookmarks.map(({ reference, event, time }, index) => (
                 <li
                   key={reference}
-                  className="flex flex-wrap items-center gap-1"
+                  className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1"
                 >
                   <Button
+                    id={id + "-bookmark-" + index}
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="min-w-0 flex-1 justify-start whitespace-normal"
-                    onClick={() => setResult(onLocate("reference", reference))}
+                    className="h-auto min-w-0 justify-start whitespace-normal py-1 aria-[current=location]:bg-accent aria-[current=location]:text-accent-foreground"
+                    aria-current={
+                      bookmark === reference && result?.kind === "found"
+                        ? "location"
+                        : undefined
+                    }
+                    onClick={() =>
+                      setSelection({
+                        bookmark: reference,
+                        result: onLocate("reference", reference),
+                      })
+                    }
                   >
                     <span className="grid min-w-0 text-left wrap-anywhere">
                       <span>
                         {labels.locationEvent} {event}
                       </span>
-                      <time className="font-mono text-xs" dateTime={time}>
+                      <time
+                        className="font-mono text-xs text-muted-foreground"
+                        dateTime={time}
+                      >
                         {time}
                       </time>
                     </span>
@@ -238,14 +308,27 @@ export function StreamLocationPopover({
                   <Button
                     type="button"
                     variant="ghost"
-                    size="sm"
-                    onClick={() => onRemoveBookmark(reference)}
+                    size="icon-sm"
+                    title={labels.contextRemoveBookmark}
+                    aria-label={labels.contextRemoveBookmark}
+                    aria-describedby={id + "-bookmark-" + index}
+                    onClick={(event) => {
+                      const row = event.currentTarget.closest("li");
+                      const neighbor =
+                        row?.nextElementSibling ?? row?.previousElementSibling;
+                      (
+                        neighbor?.querySelector("button") ?? field.current
+                      )?.focus();
+                      if (bookmark === reference) setSelection(undefined);
+                      onRemoveBookmark(reference);
+                    }}
                   >
-                    {labels.contextRemoveBookmark}
+                    <X aria-hidden="true" />
                   </Button>
                 </li>
               ))}
             </ul>
+            {bookmark && details}
           </section>
         )}
       </PopoverContent>

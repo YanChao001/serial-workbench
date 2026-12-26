@@ -2631,6 +2631,9 @@ test("HEX formatting restores a cross-line byte selection across case, grouping 
       }),
     )
     .toBe(true);
+  expect(
+    await menu.evaluate((node) => node.scrollWidth - node.clientWidth),
+  ).toBeLessThanOrEqual(1);
   await choose(page, "HEX bytes per line", "8");
   await choose(page, "HEX bytes per group", "4");
   await page.getByRole("switch", { name: "Lowercase HEX" }).click();

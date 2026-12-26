@@ -1,3 +1,4 @@
+import { holdEnter, repeatEnterAfterTab } from "./keyboard";
 import { expect, test, type Page } from "@playwright/test";
 import {
   fixtureDevice,
@@ -582,6 +583,147 @@ test("one displayed RX record keeps the original event of a byte selection insid
   await expect(bookmark).toContainText("2026-11-10T11:22:33.457Z");
   await bookmark.click();
   await expect(locations.getByRole("status")).toContainText("Event 4");
+});
+
+test("record location protects bookmarks and reports the exact selected event", async ({
+  page,
+}, info) => {
+  const { terminal, log, hex, menu } = await receive(page, false, true);
+  for (const start of [0, 6]) {
+    await hex.evaluate((element, offset) => {
+      const node = element.firstChild;
+      if (!node) throw new Error("Missing merged HEX row");
+      document.getSelection()?.setBaseAndExtent(node, offset, node, offset + 5);
+    }, start);
+    await log.press("Shift+F10");
+    await menu.getByRole("menuitem", { name: "Add time bookmark" }).click();
+  }
+  await page.setViewportSize({ width: 390, height: 590 });
+  const trigger = terminal.getByRole("button", { name: "Record location" });
+  await trigger.click();
+  const panel = page.getByRole("dialog", { name: "Record location" });
+  const list = panel.getByRole("region", { name: "Time bookmarks" });
+  const first = list.getByRole("button", { name: /^Event 3/ });
+  const second = list.getByRole("button", { name: /^Event 4/ });
+  await expect(first).toBeVisible();
+  await expect(second).toBeVisible();
+  expect(
+    await panel.evaluate((node) => node.scrollWidth - node.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  const input = panel.getByRole("textbox");
+  const remove = list.getByRole("button", { name: /Remove bookmark/ });
+  const status = panel.getByRole("status");
+  const type = panel.getByRole("combobox", { name: "Locate by" });
+  const copy = panel.getByRole("button", { name: "Copy event location" });
+  const copies = () =>
+    page.evaluate(() => window.workbenchFixture.copiedLanInfo);
+  await panel.screenshot({ path: info.outputPath("location-list.png") });
+  await expect(input).toBeFocused();
+  for (const row of [first, second]) {
+    await expect(row).toBeInViewport({ ratio: 1 });
+    expect(
+      await row.evaluate((el) => el.scrollHeight - el.clientHeight),
+    ).toBeLessThanOrEqual(1);
+  }
+  await type.click();
+  await page.getByRole("option", { name: "Event", exact: true }).click();
+  const tooLong = "3" + " ".repeat(4095) + "4";
+  await input.fill(tooLong);
+  await input.press("Enter");
+  await expect(input).toHaveValue(tooLong);
+  await expect(input).toHaveAttribute("aria-invalid", "true");
+  await expect(status).toHaveText(en["workbench.locationInvalid"]);
+  await expect(log.locator("[data-location-target]")).toHaveCount(0);
+  await input.fill("3");
+  await expect(input).not.toHaveAttribute("aria-invalid");
+  await expect(status).toHaveCount(0);
+  for (const flags of [
+    { repeat: true },
+    { isComposing: true },
+    { keyCode: 229 },
+  ]) {
+    expect(
+      await input.evaluate(
+        (node, flags) =>
+          node.dispatchEvent(
+            new KeyboardEvent("keydown", {
+              key: "Enter",
+              bubbles: true,
+              cancelable: true,
+              ...flags,
+            }),
+          ),
+        flags,
+      ),
+    ).toBe(false);
+  }
+  await expect(status).toHaveCount(0);
+  await input.press("Enter");
+  await expect(status).toContainText(
+    "Located line 1 · Event 3 · Byte offset 0",
+  );
+  await expect(status).toContainText(en["workbench.locationFrozen"]);
+  await second.click();
+  await expect(input).toHaveValue("3");
+  await expect(second).toHaveAttribute("aria-current", "location");
+  await expect(list.getByRole("status")).toContainText(
+    "Located line 1 · Event 4 · Byte offset 2",
+  );
+  await copy.focus();
+  await panel.screenshot({ path: info.outputPath("location-result.png") });
+  await holdEnter(page, copy);
+  expect(await copies()).toHaveLength(1);
+  expect((await copies())[0]).toMatch(/,"4","2"\]$/);
+  await repeatEnterAfterTab(page, first, remove.first());
+  await expect(remove).toHaveCount(2);
+  await expect(remove.first()).toHaveAccessibleDescription(/Event 3/);
+  await holdEnter(page, remove.first());
+  await expect(first).toHaveCount(0);
+  await expect(second).toBeFocused();
+  await expect(status).toHaveCount(0);
+  await remove.press("Enter");
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("3");
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("record location fits a narrow dark window with a Chinese bookmark", async ({
+  page,
+}, info) => {
+  const { terminal, hex, menu } = await receive(page, false, false, {
+    language: "zh",
+    theme: "dark",
+    port: "模拟串口",
+  });
+  await hex.click({ button: "right" });
+  await menu
+    .getByRole("menuitem", { name: zhCN["workbench.contextBookmark"] })
+    .click();
+  await page.setViewportSize({ width: 340, height: 480 });
+  const name = zhCN["workbench.streamLocation"];
+  await terminal.getByRole("button", { name }).click();
+  const panel = page.getByRole("dialog", { name });
+  const row = panel.getByRole("button", {
+    name: new RegExp("^" + zhCN["workbench.locationEvent"] + " 3"),
+  });
+  await row.press("Enter");
+  const copy = panel.getByRole("button", {
+    name: zhCN["workbench.locationCopy"],
+  });
+  await expect(copy).toBeInViewport({ ratio: 1 });
+  expect(
+    await panel.evaluate((node) => node.scrollWidth - node.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await panel.screenshot({ path: info.outputPath("location-zh.png") });
+  await panel
+    .getByRole("button", { name: zhCN["workbench.contextRemoveBookmark"] })
+    .press("Space");
+  await expect(panel.getByRole("textbox")).toBeFocused();
+  await expect(panel.getByRole("status")).toHaveCount(0);
 });
 
 test("a read-only record retains navigation without offering a write", async ({

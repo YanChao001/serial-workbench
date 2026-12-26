@@ -2296,6 +2296,7 @@ export function StreamView({
           <StreamLocationPopover
             labels={labels}
             showNumbers={showRecordNumbers}
+            frozen={!!frozen && !fixedPage}
             onShowNumbers={setShowRecordNumbers}
             onOpenChange={(open) => {
               setLocationOpen(open);

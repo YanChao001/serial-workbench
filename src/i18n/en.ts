@@ -1382,6 +1382,7 @@ export const en = {
   "workbench.longRecordPartial": "Partial data",
   "workbench.longRecordPrevious": "Previous record page",
   "workbench.longRecordNext": "Next record page",
+  "workbench.locationFrozen": "Display frozen at the target",
   "workbench.locationFound": "Located line",
   "workbench.locationInvalid": "Invalid record location",
   "workbench.locationUnavailable":

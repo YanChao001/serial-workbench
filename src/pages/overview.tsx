@@ -828,6 +828,7 @@ export default function Overview({
       longRecordPartial: t("workbench.longRecordPartial"),
       longRecordPrevious: t("workbench.longRecordPrevious"),
       longRecordNext: t("workbench.longRecordNext"),
+      locationFrozen: t("workbench.locationFrozen"),
       locationFound: t("workbench.locationFound"),
       locationInvalid: t("workbench.locationInvalid"),
       locationUnavailable: t("workbench.locationUnavailable"),
