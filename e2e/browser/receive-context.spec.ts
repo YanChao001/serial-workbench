@@ -1,24 +1,43 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
+  fixtureDevice,
   publishSessionChange,
   seedWorkbenchFixture,
 } from "./workbench.fixture";
+import { en } from "../../src/i18n/en";
+import { zhCN } from "../../src/i18n/zh-CN";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 
 async function receive(
   page: Page,
   readOnly = false,
   splitRecord: boolean | "message" = false,
+  preview?: { language: "zh"; theme: "dark"; port: string },
 ) {
+  const words = preview?.language === "zh" ? zhCN : en;
   await seedWorkbenchFixture(page, {
-    language: "en",
+    language: preview?.language ?? "en",
+    ...(preview
+      ? {
+          theme: preview.theme,
+          device: { ...fixtureDevice, systemName: preview.port },
+        }
+      : {}),
     sidebarCollapsed: true,
     manualSendReceipts: true,
     watchSessionChanges: true,
     readOnly,
   });
   await page.goto("./#/");
-  await page.getByRole("button", { name: "Open Virtual serial" }).click();
+  await page
+    .getByRole("button", {
+      name:
+        words["workbench.open"] +
+        " " +
+        (preview?.port ?? fixtureDevice.systemName),
+      exact: true,
+    })
+    .click();
   await expect
     .poll(() =>
       page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
@@ -83,7 +102,10 @@ async function receive(
     (items: unknown[]) => window.workbenchFixture.emitRaw(items),
     input as unknown[],
   );
-  const terminal = page.getByRole("region", { name: "Receive", exact: true });
+  const terminal = page.getByRole("region", {
+    name: words["workbench.terminal"],
+    exact: true,
+  });
   await terminal.getByRole("radio", { name: "HEX", exact: true }).click();
   const log = terminal.getByRole("log");
   const hex = log.locator("[data-direction=rx] [data-hex-source]");
@@ -100,7 +122,7 @@ async function receive(
     log,
     hex,
     selectFirstTwo,
-    menu: page.getByRole("menu", { name: "Receive actions" }),
+    menu: page.getByRole("menu", { name: words["workbench.receiveContext"] }),
   };
 }
 
@@ -209,6 +231,52 @@ test("receive row navigation targets the focused message despite a stale collaps
   );
 });
 
+test("short dark preview keeps a long target and dismisses without writing", async ({
+  page,
+}, info) => {
+  const port = "/dev/serial/by-id/" + "controller-".repeat(8) + "B";
+  const { log, selectFirstTwo, menu } = await receive(page, false, false, {
+    language: "zh",
+    theme: "dark",
+    port,
+  });
+  const draft = page.getByRole("textbox", {
+    name: zhCN["workbench.draft"],
+    exact: true,
+  });
+  await draft.fill("保留这段草稿");
+  await selectFirstTwo();
+  await log.press("Shift+F10");
+  await menu
+    .getByRole("menuitem", { name: zhCN["workbench.contextSend"] })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: zhCN["workbench.contextSend"],
+  });
+  await expect(dialog).toContainText(port);
+  await page.setViewportSize({ width: 360, height: 320 });
+  await expect(
+    dialog.getByRole("button", { name: zhCN["workbench.contextSendConfirm"] }),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(dialog.locator("pre")).toBeInViewport({ ratio: 1 });
+  await expect(dialog).toContainText("代次 1");
+  await expect(dialog).toContainText("RX [0, 2)");
+  expect(
+    await dialog.evaluate((node) => node.scrollWidth - node.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await dialog.screenshot({ path: info.outputPath("selection-zh.png") });
+  await page.keyboard.press("Escape");
+  await expect(log).toBeFocused();
+  await expect(draft).toHaveValue("保留这段草稿");
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.filter(
+        (item) => item.actionId === "session.tx",
+      ),
+    ),
+  ).toEqual([]);
+});
+
 test("receive context copies, previews exact selected bytes, and locates the original bookmarked record", async ({
   page,
 }, info) => {
@@ -249,6 +317,10 @@ test("receive context copies, previews exact selected bytes, and locates the ori
   const preview = page.getByRole("dialog", { name: "Preview send selection" });
   const confirm = preview.getByRole("button", { name: "Confirm send" });
   await expect(preview).toContainText("Virtual serial · 2 B · Event 3");
+  await expect(preview).toHaveAccessibleDescription(
+    /Host workbench-gui-host · Session session · Epoch 1/,
+  );
+  await expect(preview).toContainText("RX [0, 2)");
   await expect(preview.locator("pre")).toHaveAttribute("tabindex", "0");
   await expect(preview.locator('pre > code[data-language="text"]')).toHaveText(
     "4F 4B",
@@ -287,6 +359,9 @@ test("receive context copies, previews exact selected bytes, and locates the ori
     .poll(() => page.evaluate(() => window.workbenchFixture.sentBytes))
     .toEqual(["T0s="]);
   await expect(preview.getByRole("status")).toContainText("manual-tx-1");
+  await expect(
+    preview.getByRole("button", { name: "Close view", exact: true }),
+  ).toBeFocused();
   const write = await page.evaluate(() =>
     window.workbenchFixture.invocations
       .filter(({ actionId }) => actionId === "session.tx")
@@ -346,7 +421,7 @@ test("receive context copies, previews exact selected bytes, and locates the ori
 for (const outcome of ["unknown", "cancelled"] as const) {
   test(`selection send retains the ${outcome} receipt after admission`, async ({
     page,
-  }) => {
+  }, info) => {
     const { hex, selectFirstTwo, menu } = await receive(page);
     await page.evaluate((unknown) => {
       const fixture = window.workbenchFixture;
@@ -383,6 +458,14 @@ for (const outcome of ["unknown", "cancelled"] as const) {
         "Bytes not accepted by backend: [1, 2)",
       );
     }
+    await page.setViewportSize({ width: 360, height: 320 });
+    await preview.screenshot({
+      path: info.outputPath("selection-receipt.png"),
+    });
+    await expect(confirm).toBeInViewport({ ratio: 1 });
+    await expect(
+      preview.getByRole("button", { name: "Close view", exact: true }),
+    ).toBeInViewport({ ratio: 1 });
     await expect(preview).toContainText("manual-tx-1");
     await expect(preview).toContainText("No device acknowledgement provided");
     await expect(preview).not.toContainText(/Queued|Completed/);
@@ -478,6 +561,7 @@ test("one displayed RX record keeps the original event of a byte selection insid
   const preview = page.getByRole("dialog", { name: "Preview send selection" });
   await expect(preview.locator("pre")).toHaveText("0D 0A");
   await expect(preview).toContainText("Event 4");
+  await expect(preview).toContainText("RX [2, 4)");
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
     [],
   );

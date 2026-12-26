@@ -4386,6 +4386,7 @@ export function WorkspaceLayout({
                         session.revision,
                         turnaround.params,
                       ]),
+                      destination: historyDestination.target,
                       port: historyDestination.port,
                       send: (bytes, signal) =>
                         submitManualBytes(bytes, signal, session.revision),
