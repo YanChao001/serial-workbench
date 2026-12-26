@@ -24,7 +24,9 @@
 
 ## HEX 格式与数值解释（DISP-02、DISP-03）
 
-Windows Chromium 在同一选区切换大小写、分组、列宽和 ASCII，核对跨行正选与反选仍指向原始字节。按不同端序解释整数与浮点，保留真实地址。2026-12-13 两项[工作台回归](../../e2e/browser/receive-history.spec.ts)通过。[格式模型](../../src/features/workbench/stream-hex.test.ts)覆盖 1、2、4、8 字节分组、尾部不足一组和长偏移。[数值模型](../../src/features/workbench/stream-number.test.ts)覆盖有符号与无符号、四种进制、跨块缺口、负零、无穷大与 NaN。[PR #379](https://github.com/YanChao001/serial-workbench/pull/379)
+[#1562](https://github.com/YanChao001/serial-workbench/pull/1562) 在[工作台回归](../../e2e/browser/receive-history.spec.ts)中反选 `4B 0D 0A`，默认 16 位取 `4B 0D`，末尾 `0A` 单列。切换小端得到 `0D4B`，切到 8 位时端序禁用，恢复 16 位仍为小端。Esc 后核对选区方向、回焦与零发送。64 位二进制换行后选取结果仍为连续 64 位。切换大小写、分组、列宽和 ASCII 后，跨行正反选仍指向原始字节。
+
+[格式模型](../../src/features/workbench/stream-hex.test.ts)覆盖 1、2、4、8 字节分组、尾部不足一组和长偏移。[数值模型](../../src/features/workbench/stream-number.test.ts)覆盖有符号与无符号、四种进制、跨块缺口、负零、无穷大与 NaN。[PR #379](https://github.com/YanChao001/serial-workbench/pull/379)
 
 ## ANSI 与原始字节（DISP-06）
 
