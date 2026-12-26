@@ -2162,6 +2162,21 @@ test("copies and exports one HEX selection with exact offsets and explicit prese
       )
       .toBe(expected);
   };
+  const copyAction = panel.getByRole("button", { name: "Copy", exact: true });
+  const holdAcrossAction = async (action: Locator) => {
+    await panel.focus();
+    await page.keyboard.down("Enter");
+    try {
+      await action.focus();
+      await page.keyboard.down("Enter");
+    } finally {
+      await page.keyboard.up("Enter");
+    }
+  };
+  await holdAcrossAction(copyAction);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.copiedLanInfo),
+  ).toEqual([]);
   await choose(page, "Decoding", "UTF-8");
   await copy("A中B");
   await choose(page, "Decoding", "Latin-1");
@@ -2209,8 +2224,7 @@ test("copies and exports one HEX selection with exact offsets and explicit prese
 
   await page.setViewportSize({ width: 420, height: 600 });
   const save = panel.getByRole("button", {
-    name: "Save selection",
-    exact: true,
+    name: /^Save /,
   });
   const saved = () =>
     page.evaluate(() => window.workbenchFixture.savedTextExports.at(-1));
@@ -2220,6 +2234,8 @@ test("copies and exports one HEX selection with exact offsets and explicit prese
   expect(
     await panel.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
   ).toBe(true);
+  await holdAcrossAction(save);
+  expect(await saved()).toBeUndefined();
   await save.click();
   await expect(panel.getByRole("status")).toHaveText("Selection saved");
   const html = await saved();
@@ -2276,6 +2292,11 @@ test("copies and exports one HEX selection with exact offsets and explicit prese
   await trigger.click();
   await expect(panel).toContainText(`RX · ${large.length} B`);
   await choose(page, "Selection format", "SVG");
+  await expect(save).toHaveText("Save page 1/2");
+  await expect(panel).toContainText(en["workbench.selectionPreviewLimit"]);
+  await page.setViewportSize({ width: 360, height: 395 });
+  await expect(save).toBeInViewport({ ratio: 1 });
+  await panel.screenshot({ path: info.outputPath("byte-first-page.png") });
   await choose(page, "Image page", "2/2");
   await expect(
     panel.getByText(`2/2 · [${finalStart}, ${largeEnd})`),
@@ -2283,6 +2304,11 @@ test("copies and exports one HEX selection with exact offsets and explicit prese
   await expect(panel.locator("pre")).toHaveText('3C 26 3E 22\n|<&>"|');
   await save.click();
   await expect(panel.getByRole("status")).toHaveText("Selection saved");
+  await expect(panel).not.toContainText(en["workbench.selectionPreviewLimit"]);
+  await expect(save).toBeFocused();
+  await expect(save).toHaveText("Save page 2/2");
+  await expect(save).toBeInViewport({ ratio: 1 });
+  await panel.screenshot({ path: info.outputPath("byte-last-page.png") });
   const lastPageSvg = await saved();
   expect(lastPageSvg?.name).toBe(`serial-selection-rx-${largeStart}-p2.svg`);
   expect(lastPageSvg?.content).toContain('width="860" height="100"');
@@ -2297,6 +2323,10 @@ test("copies and exports one HEX selection with exact offsets and explicit prese
   );
   await save.click();
   await expect(panel.getByRole("status")).toHaveText("Selection saved");
+  await expect(save).toHaveText("Save all pages (2)");
+  await panel.screenshot({ path: info.outputPath("byte-all-pages.png") });
+  await expect(panel).toContainText(en["workbench.selectionPreviewLimit"]);
+  await expect(save).toBeInViewport({ ratio: 1 });
   const fullHtml = await saved();
   expect(fullHtml?.name).toBe(`serial-selection-rx-${largeStart}.html`);
   expect(fullHtml?.content).toContain(`1/2 · [${largeStart}, ${finalStart})`);

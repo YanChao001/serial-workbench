@@ -228,7 +228,7 @@ async function checkSelectionDownloads(page, first, second) {
     assert.ok(content.includes("3C 26 3E 22"));
     assert.ok(content.includes(themeMarkup));
     await expect(panel.getByRole("status")).toContainText(
-      /Selection saved|已保存选区/,
+      /Download requested|已请求下载/,
     );
     return expectedName;
   }
