@@ -511,6 +511,58 @@ test("device timeline pins the only RX before arrival of more data", async ({
   );
 });
 
+test("device timeline waits at a trailing gap and pins the first real RX after it", async ({
+  page,
+}, info) => {
+  const { dialog } = await openComparison(page, true, 41);
+  await page.setViewportSize({ width: 420, height: 710 });
+  await dialog.getByRole("button", { name: "设备时间轴", exact: true }).click();
+  const timeline = dialog.getByRole("region", { name: "设备时间轴" });
+  const group = timeline.getByRole("group", {
+    name: "Virtual serial",
+    exact: true,
+  });
+  const follow = timeline.getByRole("button", { name: "跟随最新" });
+  const cursor = group.getByRole("slider");
+  const gap = group.getByRole("button", { name: /固定缺口后首条/ });
+  await expect(group.getByText(/轨道末尾有接收缺口/)).toBeVisible();
+  await expect(gap).toHaveCount(0);
+  await expect(cursor).toHaveAttribute("aria-valuetext", "事件 40");
+  await dialog.screenshot({ path: info.outputPath("timeline-gap-wait.png") });
+  await appendRecords(page, 41, 5);
+  await expect(cursor).toHaveAttribute("aria-valuetext", "事件 46");
+  await expect(group.getByText(/轨道末尾有接收缺口/)).toHaveCount(0);
+  await expect(gap).toHaveAccessibleName("固定缺口后首条 · 事件 42");
+  await gap.press("Enter");
+  const release = group.getByRole("button", {
+    name: "取消固定 · 事件 42",
+    exact: true,
+  });
+  await expect(release).toBeFocused();
+  await expect(follow).toHaveAttribute("aria-pressed", "false");
+  await expect(cursor).toHaveAttribute("aria-valuetext", "事件 42");
+  await expect(group).toContainText("[82, 84)");
+  await appendRecords(page, 46, 3);
+  await expect(cursor).toHaveAttribute("aria-valuemax", "47");
+  await expect(cursor).toHaveAttribute("aria-valuetext", "事件 42");
+  await expect(release).toBeFocused();
+  expect(
+    await timeline.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await dialog.screenshot({ path: info.outputPath("timeline-gap-pinned.png") });
+  await auditAccessibility(page, info, "timeline-after-gap");
+  await release.press("Enter");
+  await expect(gap).toBeFocused();
+  await expect(follow).toHaveAttribute("aria-pressed", "true");
+  await expect(cursor).toHaveAttribute("aria-valuetext", "事件 49");
+  await gap.press("Enter");
+  await expect(cursor).toHaveAttribute("aria-valuetext", "事件 42");
+  await follow.press("Enter");
+  await expect(cursor).toHaveAttribute("aria-valuetext", "事件 49");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
 test("device timeline keeps a surviving pin and returns to the same comparison positions", async ({
   page,
 }, info) => {

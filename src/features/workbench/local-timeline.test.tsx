@@ -135,11 +135,11 @@ function setup() {
     sessionMetrics,
     generation: "1",
   };
-  const panel = (current?: typeof local) => (
+  const panel = (current?: typeof local, remoteLanes = lanes) => (
     <I18nContext.Provider value={{ language: "en", t }}>
       <LocalTimeline
         local={current}
-        lanes={lanes}
+        lanes={remoteLanes}
         remoteMetrics={remoteMetrics}
       />
     </I18nContext.Provider>
@@ -154,6 +154,81 @@ function setup() {
   };
 }
 
+it.each(["disconnect", "generation"])(
+  "keeps the remote pin and keyboard focus across a local %s",
+  (change) => {
+    const { local, panel, rerender, release, watchSession } = setup();
+    fireEvent.click(toggle());
+    const cursor = within(
+      screen.getByRole("group", { name: descriptor.systemName }),
+    ).getByRole("slider");
+    cursor.focus();
+    fireEvent.keyDown(cursor, { key: "Home" });
+    expect(cursor).toHaveAttribute("aria-valuenow", "0");
+    rerender(
+      panel(
+        change === "disconnect" ? undefined : { ...local, generation: "2" },
+      ),
+    );
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(localGroup()).toBeNull();
+    expect(screen.getByRole("slider")).toHaveAttribute("aria-valuenow", "0");
+    expect(cursor).toHaveFocus();
+    rerender(panel({ ...local, generation: "3" }));
+    expect(cursor).toHaveFocus();
+    expect(watchSession).toHaveBeenCalledTimes(1);
+  },
+);
+
+it("can resume following while a pinned lane has no retained RX", () => {
+  const { panel, local, rerender } = setup();
+  fireEvent.keyDown(screen.getByRole("slider"), { key: "Home" });
+  const remote = lane("remote");
+  rerender(panel(local, [{ ...remote, items: [], trimmed: true }]));
+  expect(screen.getByText(t("timeline.expired"))).toBeVisible();
+  const follow = screen.getByRole("button", { name: t("timeline.follow") });
+  expect(follow).toBeEnabled();
+  fireEvent.click(follow);
+  expect(screen.queryByText(t("timeline.expired"))).toBeNull();
+  rerender(panel(local, [remote]));
+  expect(screen.getByRole("slider")).toHaveAttribute("aria-valuenow", "1");
+});
+it("cycles only through real RX records after distinct gaps and never crosses an expired clock segment", () => {
+  const { local, panel, rerender } = setup();
+  const remote = lane("remote");
+  const gap = (id: number): StreamItem => ({
+    kind: "reader_gap",
+    gap: {
+      ...remote.source!,
+      reason: "network_loss",
+      missingEventRange: { start: String(id), end: String(id + 1) },
+      missingByteRanges: [],
+    },
+  });
+  const rx = (index: number, eventSeq: string): StreamItem => {
+    const item = remote.items[index];
+    if (item?.kind !== "source" || item.event.kind !== "rx")
+      throw new Error("Missing RX fixture");
+    return { ...item, event: { ...item.event, eventSeq } };
+  };
+  const records = [gap(1), gap(2), rx(0, "3"), gap(4), rx(1, "5"), gap(6)];
+  rerender(panel(local, [{ ...remote, items: records }]));
+  const cursor = screen.getByRole("slider");
+  fireEvent.click(
+    screen.getByRole("button", { name: "Next gap · Pin event 3" }),
+  );
+  expect(cursor).toHaveAttribute("aria-valuenow", "0");
+  fireEvent.click(
+    screen.getByRole("button", { name: "Next gap · Pin event 5" }),
+  );
+  expect(cursor).toHaveAttribute("aria-valuenow", "1");
+  expect(screen.getByText(t("timeline.waitAfterGap"))).toBeVisible();
+  const [reset] = timelineTracks([
+    { ...remote, items: [...records, rx(0, "7")] },
+  ]);
+  expect(reset?.gapStarts).toEqual([]);
+  expect(reset?.waitingAfterGap).toBe(false);
+});
 it("watches local RX only by request and keeps identical device, session and clock names separate", () => {
   const { watchSession, release, unmount } = setup();
   expect(watchSession).not.toHaveBeenCalled();
