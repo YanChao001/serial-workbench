@@ -1,4 +1,4 @@
-import { guardActionEnter } from "@/commands/guard-action-enter";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { isContextMenuShortcut } from "@/commands/shortcuts";
 import {
   useEffect,
@@ -12,6 +12,7 @@ import { ChevronRight } from "lucide-react";
 import type {
   Operation,
   RawEvent,
+  Target,
   TextEncoding,
 } from "@serial-workbench/contracts";
 import { formatHex } from "@serial-workbench/host-client";
@@ -51,11 +52,13 @@ import {
   SessionAnnotationDialog,
   type AnnotationSource,
 } from "./session-annotations";
+import { SessionIdentity } from "./session-identity";
 import { workbenchStatus } from "./stream-presentation";
 import { TxReceiptFacts } from "./tx-receipt-facts";
 
 export type StreamContextSend = {
   scope: string;
+  destination: Target;
   port: string;
   send: (bytes: Uint8Array, signal: AbortSignal) => Promise<Operation>;
   wait: HostContextValue["waitForOperation"];
@@ -263,6 +266,7 @@ export function StreamContextMenu({
           {children}
         </ContextMenuTrigger>
         <ContextMenuContent
+          onKeyDownCapture={guardControlActivation}
           aria-label={labels.receiveContext}
           aria-describedby={describedBy}
           onCloseAutoFocus={(event) => {
@@ -286,7 +290,7 @@ export function StreamContextMenu({
               {labels.contextCopyAs}{" "}
               <ChevronRight size={14} aria-hidden="true" />
             </ContextMenuSubTrigger>
-            <ContextMenuSubContent>
+            <ContextMenuSubContent onKeyDownCapture={guardControlActivation}>
               {STREAM_COPY_FORMATS.map((format) => (
                 <ContextMenuItem
                   key={format}
@@ -412,6 +416,8 @@ function SelectionSendDialog({
   onClose: () => void;
   restoreFocus: () => void;
 }) {
+  const close = useRef<HTMLButtonElement>(null);
+  const sample = spec.point.sample;
   const [result, setResult] = useState<Operation>();
   const [error, setError] = useState<"selection" | "write">();
   const [busy, setBusy] = useState(false);
@@ -428,6 +434,8 @@ function SelectionSendDialog({
 
   async function send() {
     if (!sender || !available || work.current) return;
+    // 确认后原按钮禁用，键盘焦点留在同一操作栏。
+    close.current?.focus({ preventScroll: true });
     const selected = confirmSource();
     if (!selected) {
       setError("selection");
@@ -461,55 +469,63 @@ function SelectionSendDialog({
       }}
     >
       <DialogContent
-        className="min-w-0 sm:max-w-lg"
+        className="min-w-0 grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-lg"
+        onKeyDownCapture={guardControlActivation}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           restoreFocus();
         }}
       >
-        <DialogHeader>
+        <DialogHeader className="max-h-[40dvh] min-w-0 overflow-y-auto">
           <DialogTitle>{labels.contextSend}</DialogTitle>
-          <DialogDescription className="wrap-anywhere">
-            {spec.target.port} · {spec.point.sample.bytes.length} B
-            {" · " +
-              labels.locationEvent +
-              " " +
-              spec.point.sample.anchor.event}
+          <DialogDescription asChild>
+            <div className="grid min-w-0 gap-1 wrap-anywhere">
+              <p className="font-medium text-foreground select-text">
+                {spec.target.port} · {sample.bytes.length} B ·{" "}
+                {labels.locationEvent} {sample.anchor.event}
+                {" · "}
+                {sample.direction} [{String(sample.offset)},{" "}
+                {String(sample.offset + BigInt(sample.bytes.length))})
+              </p>
+              <SessionIdentity target={spec.target.destination} />
+            </div>
           </DialogDescription>
         </DialogHeader>
-        {available && (
-          <CodeFrame
-            language="text"
-            className="max-h-44 rounded-md border p-2 whitespace-pre-wrap wrap-anywhere"
-          >
-            {formatHex(spec.point.sample.bytes)}
-          </CodeFrame>
-        )}
-        {!available && !busy && !result && !error && (
-          <p role="alert">{labels.contextSendUnavailable}</p>
-        )}
-        {busy && <p role="status">{labels.contextSending}</p>}
-        {result && (
-          <div role="status" className="grid min-w-0 gap-1 wrap-anywhere">
-            {!error && (!receipt || result.state !== "succeeded") && (
-              <p>{workbenchStatus(result.state, labels)}</p>
-            )}
-            {receipt && receipt.outcome !== result.state && (
-              <p>{workbenchStatus(receipt.outcome, labels)}</p>
-            )}
-            <code className="text-xs">{result.operationId}</code>
-            {receipt && <TxReceiptFacts receipt={receipt} labels={labels} />}
-          </div>
-        )}
-        {error && (
-          <p role="alert" className="text-destructive">
-            {error === "selection"
-              ? labels.selectionUnavailable
-              : labels.contextSendError}
-          </p>
-        )}
-        <DialogFooter onKeyDown={guardActionEnter}>
-          <DialogCancel>{labels.closeView}</DialogCancel>
+        <div className="-m-1 grid min-w-0 gap-2 overflow-y-auto p-1">
+          {!available && !busy && !result && !error && (
+            <p role="alert">{labels.contextSendUnavailable}</p>
+          )}
+          {busy && <p role="status">{labels.contextSending}</p>}
+          {result && (
+            <div role="status" className="grid min-w-0 gap-1 wrap-anywhere">
+              {!error && (!receipt || result.state !== "succeeded") && (
+                <p>{workbenchStatus(result.state, labels)}</p>
+              )}
+              {receipt && receipt.outcome !== result.state && (
+                <p>{workbenchStatus(receipt.outcome, labels)}</p>
+              )}
+              <code className="text-xs">{result.operationId}</code>
+              {receipt && <TxReceiptFacts receipt={receipt} labels={labels} />}
+            </div>
+          )}
+          {error && (
+            <p role="alert" className="text-destructive">
+              {error === "selection"
+                ? labels.selectionUnavailable
+                : labels.contextSendError}
+            </p>
+          )}
+          {available && error !== "selection" && (
+            <CodeFrame
+              language="text"
+              className="max-h-44 rounded-md border p-2 whitespace-pre-wrap wrap-anywhere"
+            >
+              {formatHex(sample.bytes)}
+            </CodeFrame>
+          )}
+        </div>
+        <DialogFooter className="flex-row flex-wrap justify-end">
+          <DialogCancel ref={close}>{labels.closeView}</DialogCancel>
           <Button
             disabled={!available || busy || !!result || error !== undefined}
             onClick={() => void send()}

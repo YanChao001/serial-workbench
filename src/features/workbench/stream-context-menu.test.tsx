@@ -12,6 +12,9 @@ import {
   type StreamContextPoint,
   type StreamContextSend,
 } from "./stream-context-menu";
+import { en } from "@/i18n/en";
+import { createTranslator } from "@/i18n/translate";
+import { I18nContext } from "@/providers/i18n-context";
 import { labels } from "./test-fixtures";
 
 afterEach(cleanup);
@@ -20,6 +23,13 @@ function renderMenu() {
   const viewport = createRef<HTMLDivElement>();
   const sender = {
     scope: "session:1",
+    destination: {
+      kind: "session",
+      hostId: "test-host",
+      id: "serial",
+      sessionId: "serial",
+      sessionEpoch: "1",
+    },
     port: "COM4",
     send: vi.fn(),
     wait: vi.fn(),
@@ -39,6 +49,9 @@ function renderMenu() {
     },
   } satisfies NonNullable<StreamContextPoint["bytes"]>;
   const read = vi.fn((): StreamContextPoint => ({ bytes: selection }));
+  const retained = vi.fn(
+    (): typeof selection.sample | undefined => selection.sample,
+  );
   const menu = (available: boolean, destination = sender) => (
     <StreamContextMenu
       viewport={viewport}
@@ -48,7 +61,7 @@ function renderMenu() {
       sender={available ? destination : undefined}
       sourceAvailable={available}
       read={read}
-      retained={() => (available ? selection.sample : undefined)}
+      retained={() => (available ? retained() : undefined)}
       onCopyFeedback={vi.fn()}
       onBookmark={vi.fn()}
       onSplit={vi.fn()}
@@ -56,8 +69,14 @@ function renderMenu() {
       <div ref={viewport} tabIndex={0} />
     </StreamContextMenu>
   );
-  const view = render(menu(true));
-  return { view, menu, read, sender, viewport };
+  const view = render(menu(true), {
+    wrapper: ({ children }) => (
+      <I18nContext.Provider value={{ language: "en", t: createTranslator(en) }}>
+        {children}
+      </I18nContext.Provider>
+    ),
+  });
+  return { view, menu, read, sender, viewport, retained };
 }
 
 it("reserves held Shift+F10 but leaves Ctrl+Shift+F10 available", () => {
@@ -96,7 +115,7 @@ it("keeps the target change hint after the original destination returns", async 
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
-it("does not activate either preview action with repeated or composing Enter", async () => {
+it("does not activate either preview action with repeated or composing Enter or Space", async () => {
   const { viewport } = renderMenu();
   fireEvent.contextMenu(viewport.current!);
   fireEvent.click(
@@ -106,17 +125,54 @@ it("does not activate either preview action with repeated or composing Enter", a
     name: labels.contextSend,
   });
   for (const name of [labels.closeView, labels.contextSendConfirm]) {
-    const button = within(dialog).getByRole("button", { name });
-    for (const modifiers of [
-      { repeat: true },
-      { isComposing: true },
-      { keyCode: 229 },
-    ])
-      expect(fireEvent.keyDown(button, { key: "Enter", ...modifiers })).toBe(
-        false,
-      );
-    expect(fireEvent.keyDown(button, { key: "Enter" })).toBe(true);
+    for (const key of ["Enter", " "]) {
+      const button = within(dialog).getByRole("button", { name });
+      for (const modifiers of [
+        { repeat: true },
+        { isComposing: true },
+        { keyCode: 229 },
+      ])
+        expect(fireEvent.keyDown(button, { key, ...modifiers })).toBe(false);
+      expect(fireEvent.keyDown(button, { key })).toBe(true);
+    }
   }
+});
+
+it("keeps the menu on a held key and removes an expired sample on confirmation", async () => {
+  const { viewport, sender, retained } = renderMenu();
+  fireEvent.contextMenu(viewport.current!);
+  for (const name of [
+    labels.contextSend,
+    labels.contextBookmark,
+    labels.contextSplit,
+  ]) {
+    const item = await screen.findByRole("menuitem", { name });
+    expect(fireEvent.keyDown(item, { key: "Enter", repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(item, { key: " ", isComposing: true })).toBe(
+      false,
+    );
+  }
+  expect(screen.queryByRole("dialog")).toBeNull();
+  fireEvent.click(screen.getByRole("menuitem", { name: labels.contextSend }));
+  const dialog = await screen.findByRole("dialog", {
+    name: labels.contextSend,
+  });
+  expect(dialog).toHaveTextContent("Host test-host · Session serial · Epoch 1");
+  retained.mockReturnValue(undefined);
+  const button = within(dialog).getByRole("button", {
+    name: labels.contextSendConfirm,
+  });
+  button.focus();
+  fireEvent.click(button);
+  expect(within(dialog).getByRole("alert")).toHaveTextContent(
+    labels.selectionUnavailable,
+  );
+  expect(dialog).not.toHaveTextContent("41 42");
+  expect(button).toBeDisabled();
+  expect(
+    within(dialog).getByRole("button", { name: labels.closeView }),
+  ).toHaveFocus();
+  expect(sender.send).not.toHaveBeenCalled();
 });
 
 it("requires a fresh selection after the same send target and source return", async () => {
