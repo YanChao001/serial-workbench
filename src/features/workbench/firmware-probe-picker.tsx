@@ -15,6 +15,7 @@ export function FirmwareProbePicker({
   value,
   onChange,
   scanLabel,
+  scanning,
   scanDisabled,
   onScan,
 }: {
@@ -24,10 +25,12 @@ export function FirmwareProbePicker({
   value: string;
   onChange: (value: string) => void;
   scanLabel: string;
-  scanDisabled?: boolean;
+  scanning: boolean;
+  scanDisabled: boolean;
   onScan: () => void;
 }) {
   const id = useId();
+  const blocked = scanning || scanDisabled;
   return (
     <div className="grid min-w-0 items-end gap-2 @sm:grid-cols-[minmax(0,1fr)_8.5rem]">
       <div className="grid min-w-0 gap-1">
@@ -55,8 +58,11 @@ export function FirmwareProbePicker({
         type="button"
         variant="outline"
         className="justify-self-start @sm:justify-self-stretch"
-        disabled={scanDisabled}
-        onClick={onScan}
+        aria-busy={scanning}
+        aria-disabled={blocked}
+        onClick={() => {
+          if (!blocked) onScan();
+        }}
       >
         {scanLabel}
       </Button>

@@ -415,9 +415,18 @@ for (const terminal of [
         ).toBe(0);
       }
       await expect(target).toBeDisabled();
-      await scan.click();
+      await scan.press("Enter");
       if (narrow) {
         await expect(panel.getByText("正在扫描 USB…")).toBeVisible();
+        await expect(scan).toBeFocused({ timeout: 1500 });
+        await expect(scan).toBeDisabled();
+        await expect(scan).toHaveAttribute("aria-busy", "true");
+        await page.keyboard.press("Enter");
+        await expect(target).toBeDisabled();
+        expect(
+          await page.evaluate(() => Reflect.get(window, "usbDfuFixture").scans),
+        ).toBe(1);
+        await panel.screenshot({ path: info.outputPath("dfu-scanning.png") });
         await panel.getByRole("combobox", { name: "烧录工具" }).click();
         await page
           .getByRole("option", { name: "Second DFU fixture 0.11" })
@@ -427,8 +436,15 @@ for (const terminal of [
           panel.getByText(/Some DFU devices could not be opened/),
         ).toBeVisible();
       }
-      await scan.click();
+      await scan.focus();
+      await page.keyboard.down("Enter");
       await expect(target).toBeEnabled();
+      await expect(scan).toBeFocused();
+      await page.keyboard.down("Enter");
+      await page.keyboard.up("Enter");
+      expect(
+        await page.evaluate(() => Reflect.get(window, "usbDfuFixture").scans),
+      ).toBe(2);
       if (narrow)
         await page.evaluate(() =>
           Reflect.get(window, "usbDfuFixture").releaseScan(),
