@@ -35,6 +35,7 @@ import {
   WorkbenchDialogExit,
   WorkbenchBeforeLeave,
 } from "./workbench-dialog-exit";
+import { operationDeviceLabel } from "./device-names";
 
 const OperationPanel = lazy(async () => ({
   default: (await import("./operation-panel")).OperationPanel,
@@ -306,6 +307,11 @@ export function WorkbenchPanels({
         read={readMetrics}
         readSession={readSessionMetrics}
         target={metricsTarget}
+        device={
+          metricsTarget
+            ? operationDeviceLabel(state.devices, state.sessions)(metricsTarget)
+            : undefined
+        }
         session={metricsSession}
         frameInspector={frameInspector}
         contextKey={observationKey}

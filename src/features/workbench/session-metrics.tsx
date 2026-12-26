@@ -5,7 +5,7 @@ import type { WorkbenchLabels } from "./labels";
 import { formatByteSize, formatElapsedTime } from "./metric-format";
 import { formatSerialLine } from "./serial-configuration";
 import { useMetricsReader } from "./use-metrics-reader";
-import { WorkbenchNotice } from "./workbench-notice";
+import { MetricSection } from "./metric-section";
 
 const counts = new Intl.NumberFormat();
 const lineReportLabels = [
@@ -20,12 +20,14 @@ export function SessionMetricsView({
   read,
   target,
   session,
+  device,
   frameInspector,
   labels,
 }: {
   read: HostContextValue["sessionMetrics"];
   target: Target;
   session?: SessionSnapshot;
+  device?: string;
   frameInspector?: ReactNode;
   labels: WorkbenchLabels;
 }) {
@@ -49,12 +51,8 @@ export function SessionMetricsView({
     },
     [read, hostId, target.id, sessionId, sessionEpoch],
   );
-  const { value, error } = useMetricsReader(readCurrent);
-  const failure = error ? labels.operationText.failure(error.code) : undefined;
-  const current =
-    value?.sessionId === sessionId && value?.sessionEpoch === sessionEpoch
-      ? value
-      : undefined;
+  const snapshot = useMetricsReader(readCurrent);
+  const current = snapshot.value;
   const reports = current?.lineErrorReports;
   const lineSession =
     session?.state === "open" &&
@@ -66,47 +64,16 @@ export function SessionMetricsView({
       ? session
       : undefined;
   return (
-    <section aria-label={labels.sessionMetrics} className="space-y-2">
-      <h3>{labels.sessionMetrics}</h3>
-      <WorkbenchNotice
-        noticeKey={JSON.stringify([
-          hostId,
-          sessionId,
-          sessionEpoch,
-          "metrics",
-          error?.code,
-        ])}
-        log={
-          failure
-            ? {
-                module: "serial",
-                level: "error",
-                code: error?.code,
-                message: failure,
-                context: labels.sessionMetrics,
-              }
-            : undefined
-        }
-      >
-        {failure ? (
-          <span role="alert">
-            {labels.sessionMetrics}: {failure}
-          </span>
-        ) : null}
-      </WorkbenchNotice>
-      {error && <p>{labels.metricUnavailable}</p>}
+    <MetricSection
+      name={labels.sessionMetrics}
+      device={device}
+      labels={labels}
+      source="serial"
+      scope={[hostId, sessionId, sessionEpoch]}
+      snapshot={snapshot}
+    >
       {current && (
-        <dl className="workbench-metrics-values">
-          <div>
-            <dt>{labels.observedAt}</dt>
-            <dd title={current.observedAt}>
-              <time dateTime={current.observedAt}>
-                {new Date(current.observedAt).toLocaleTimeString(undefined, {
-                  hourCycle: "h23",
-                })}
-              </time>
-            </dd>
-          </div>
+        <dl className="workbench-metrics-values workbench-session-values">
           {lineSession && (
             <div>
               <dt>{labels.lineSettings}</dt>
@@ -120,13 +87,13 @@ export function SessionMetricsView({
           {(
             [
               "connectionDuration",
-              "rxBytes",
-              "txAcceptedBytes",
-              "txUnknownBytes",
-              "rxReadErrors",
-              "txWriteErrors",
               "rxBytesPerSecond",
               "txAcceptedBytesPerSecond",
+              "rxBytes",
+              "txAcceptedBytes",
+              "rxReadErrors",
+              "txWriteErrors",
+              "txUnknownBytes",
             ] as const
           ).map((field) => {
             const raw =
@@ -147,13 +114,24 @@ export function SessionMetricsView({
                       ? formatByteSize(raw)
                       : counts.format(BigInt(raw));
             return (
-              <div key={field}>
+              <div
+                key={field}
+                className={
+                  field === "connectionDuration"
+                    ? "workbench-duration"
+                    : undefined
+                }
+              >
                 <dt>{labels[field]}</dt>
                 <dd title={raw ?? undefined}>{display}</dd>
               </div>
             );
           })}
           <div>
+            <dt>{labels.frameCounts}</dt>
+            <dd>{labels.metricUnavailable}</dd>
+          </div>
+          <div className="workbench-line-reports">
             <dt>{labels.lineErrors}</dt>
             <dd>
               {reports
@@ -176,13 +154,9 @@ export function SessionMetricsView({
               )}
             </dd>
           </div>
-          <div>
-            <dt>{labels.frameCounts}</dt>
-            <dd>{labels.metricUnavailable}</dd>
-          </div>
         </dl>
       )}
       {current && frameInspector}
-    </section>
+    </MetricSection>
   );
 }

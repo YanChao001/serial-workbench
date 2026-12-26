@@ -1745,6 +1745,12 @@ export const en = {
     "Transfer outcome unknown. Check which bytes the device received before resending to avoid duplicate writes.",
   "workbench.peerUnconfirmed": "No device acknowledgement provided",
   "workbench.peerConfirmed": "Device acknowledged",
+  "workbench.hostMetrics": "Host resources",
+  "workbench.metricWaiting":
+    "Waiting for new data. Showing the previous sample.",
+  "workbench.metricDenied":
+    "No read access. Updates resume when access is restored.",
+  "workbench.metricRetry": "No valid sample. Retrying automatically.",
   "workbench.sessionMetrics": "Serial session",
   "workbench.lineSettings": "Baud rate / format",
   "workbench.connectionDuration": "Current connection",

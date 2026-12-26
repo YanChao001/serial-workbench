@@ -15,6 +15,7 @@ import {
   publishSessionChange,
 } from "./workbench.fixture";
 import { en } from "../../src/i18n/en";
+import { zhCN } from "../../src/i18n/zh-CN";
 
 const captureTarget = {
   reference: {
@@ -788,9 +789,96 @@ test("unsupported input sampling displays unknown rather than inferred control-l
   await page.screenshot({ path: info.outputPath("inputs-unsupported.png") });
 });
 
+test("runtime status separates waiting, slow samples and current data on a narrow Chinese screen", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 360, height: 600 });
+  await seedWorkbenchFixture(page, {
+    observations,
+    language: "zh",
+    theme: "dark",
+    sidebarCollapsed: true,
+  });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: /Virtual serial/ })
+    .first()
+    .click();
+  const trigger = page
+    .locator(".workbench-stream-totals")
+    .getByRole("button", { name: zhCN["workbench.metrics"], exact: true });
+  const hold = () =>
+    page.evaluate(() => {
+      const fixture = window.workbenchFixture;
+      fixture.sessionMetricsGate = new Promise<void>((done) => {
+        fixture.resumeSessionMetrics = done;
+      });
+    });
+  const resume = () =>
+    page.evaluate(() => window.workbenchFixture.resumeSessionMetrics?.());
+  await hold();
+  await trigger.press("Enter");
+  const dialog = page.getByRole("dialog", {
+    name: zhCN["workbench.metrics"],
+    exact: true,
+  });
+  const session = dialog.getByRole("region", {
+    name: zhCN["workbench.sessionMetrics"],
+    exact: true,
+  });
+  const memory = metricValue(dialog, zhCN["workbench.rss"]);
+  const rate = metricValue(session, zhCN["workbench.rxBytesPerSecond"]);
+  await expect(memory).toHaveText("104.86 MB");
+  await dialog.screenshot({ path: info.outputPath("metrics-wait.png") });
+  await expect(session).toHaveAttribute("aria-busy", "true");
+  await expect(session.getByRole("status")).toBeVisible();
+  await expect(rate).toHaveCount(0);
+  await resume();
+  await expect(rate).toHaveText("222 B/s");
+  await expect(session).toHaveAttribute("aria-busy", "false");
+  await expect(
+    session.getByText("Virtual serial", { exact: true }),
+  ).toBeVisible();
+  await expect(rate).toBeInViewport();
+  await expect(
+    metricValue(session, zhCN["workbench.txAcceptedBytesPerSecond"]),
+  ).toBeInViewport();
+  await dialog.screenshot({ path: info.outputPath("metrics-active.png") });
+  await hold();
+  await expect(session.getByRole("status")).toHaveText(
+    zhCN["workbench.metricWaiting"],
+  );
+  await dialog.screenshot({ path: info.outputPath("metrics-delayed.png") });
+  await expect(rate).toHaveText("222 B/s");
+  await page.evaluate((sample) => {
+    window.workbenchFixture.sessionMetricsSample = {
+      ...sample,
+      rxBytesPerSecond: "567",
+    };
+  }, observations.metrics);
+  await resume();
+  await expect(rate).toHaveText("567 B/s");
+  await expect(session.getByRole("status")).toHaveCount(0);
+  const body = dialog.locator(".workbench-dialog-body");
+  expect(
+    await body.evaluate((node) => node.scrollWidth - node.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await body.press("End");
+  await expect(memory).toBeInViewport();
+  await dialog.screenshot({ path: info.outputPath("metrics-memory.png") });
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.filter(
+        (c) => c.actionId === "session.tx",
+      ),
+    ),
+  ).toEqual([]);
+});
 test("a narrow live footer opens runtime status on demand and restores keyboard focus", async ({
   page,
-}) => {
+}, info) => {
   await page.setViewportSize({ width: 440, height: 620 });
   await seedWorkbenchFixture(page, { sidebarCollapsed: true, observations });
   await page.goto("./#/");
@@ -879,10 +967,15 @@ test("a narrow live footer opens runtime status on demand and restores keyboard 
   await expect(queue).toHaveAttribute("title", "0 / 67108864");
   await expect(queue).toContainText("0 B / 67.11 MB");
   await expect(peak).toBeVisible();
-  await expect(session.locator("p")).toHaveText(
+  await expect(session.locator("p")).toContainText(
     en["workbench.metricUnavailable"],
   );
+  await expect(session.getByRole("status")).toContainText(
+    en["workbench.metricDenied"],
+  );
+  await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
   await expect(session.locator("p")).toBeVisible();
+  await dialog.screenshot({ path: info.outputPath("metrics-denied.png") });
   await expect(received).toHaveCount(0);
   await expect(rate).toHaveCount(0);
   await expect(line).toHaveCount(0);
@@ -907,9 +1000,11 @@ test("a narrow live footer opens runtime status on demand and restores keyboard 
   await expect(received).toHaveAttribute("title", "9007199254742443");
   await expect(memory).toHaveCount(0);
   await expect(queue).toHaveCount(0);
-  await expect(dialog.locator(".workbench-metrics > p")).toHaveText(
-    en["workbench.metricUnavailable"],
-  );
+  const hostStatus = dialog
+    .getByRole("region", { name: en["workbench.hostMetrics"] })
+    .locator("p");
+  await expect(hostStatus).toContainText(en["workbench.metricUnavailable"]);
+  await expect(hostStatus).toContainText(en["workbench.metricRetry"]);
   await page.evaluate((sample) => {
     window.workbenchFixture.hostMetricsSample = {
       ...sample,
@@ -920,7 +1015,7 @@ test("a narrow live footer opens runtime status on demand and restores keyboard 
   await expect(memory).toHaveAttribute("title", "110000000");
   await expect(rate).toBeVisible();
   await expect(rate).toHaveText("444 B/s");
-  await expect(dialog.locator(".workbench-metrics > p")).toHaveCount(0);
+  await expect(hostStatus).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(inspect).toBeFocused();
@@ -1055,6 +1150,20 @@ for (const theme of ["light", "dark"] as const)
     );
     const body = dialog.locator(".workbench-dialog-body");
     await expect(body).toBeFocused();
+    await expect(
+      metricValue(metrics, en["workbench.rxBytesPerSecond"]),
+    ).toBeInViewport();
+    const rx = await metricValue(
+      metrics,
+      en["workbench.rxBytesPerSecond"],
+    ).boundingBox();
+    const tx = await metrics
+      .getByText(en["workbench.txAcceptedBytesPerSecond"], { exact: true })
+      .boundingBox();
+    if (!rx || !tx) throw new Error("Both rate readings must be visible");
+    expect(Math.abs(rx.y - tx.y)).toBeLessThan(2);
+    expect(tx.x - rx.x - rx.width).toBeGreaterThanOrEqual(16);
+    await dialog.screenshot({ path: info.outputPath("runtime-first.png") });
     const shortcuts = [
       en["workbench.tools.inspectGaps"],
       en["workbench.capture"],
@@ -1080,6 +1189,8 @@ for (const theme of ["light", "dark"] as const)
     }
     await page.keyboard.press("Shift+Tab");
     await expect(body).toBeFocused();
+    // 内容能完整展示时，在同一弹窗缩短窗口验证键盘滚动。
+    await page.setViewportSize({ width: 880, height: 440 });
     expect(
       await body.evaluate(
         (element) => element.scrollHeight > element.clientHeight,
