@@ -92,6 +92,8 @@ export const controlLabels = {
   rtsOn: "RTS on",
   rtsOff: "RTS off",
   flowOwnsLine: "Flow control owns the corresponding line",
+  drainTimeout: "Drain timeout (ms)",
+  invalidDuration: "Enter 1–2147483647 ms without leading zeros.",
   breakDuration: "BREAK duration (ms)",
   finiteBreak: "Finite BREAK",
   stopBreak: "Stop BREAK",

@@ -47,6 +47,7 @@ import { validSerialConfiguration } from "./serial-configuration";
 import { Button } from "@/components/ui/button";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import { baudTrialAction } from "./baud-trial";
+import { SessionIdentity } from "./session-identity";
 import { SessionControls } from "./session-controls";
 import { MissingPortGuide } from "./missing-port-guide";
 import { DeviceLibrary } from "./device-library";
@@ -422,27 +423,45 @@ export function WorkbenchTools({
     );
   }
   if (tool === "controls" && !context.session) return null;
-  if (tool === "parameters" || tool === "controls")
+  if (tool === "parameters" || tool === "controls") {
+    const portName =
+      context.session &&
+      context.connectionDevice?.deviceId === context.session.deviceId &&
+      context.connectionDevice.hostId === context.target?.hostId
+        ? context.connectionDevice.systemName
+        : undefined;
     return (
       <>
-        {context.connectionDevice && (
-          <p className="mb-2 text-xs text-muted-foreground wrap-anywhere">
-            {connectionSummary(
-              context.connectionDevice,
-              context.session,
-              context.configuration,
-              t,
+        {(tool === "controls" || context.connectionDevice) && (
+          <div className="mb-2 max-h-[24dvh] shrink-0 overflow-y-auto text-xs wrap-anywhere">
+            {tool === "controls" && context.session && (
+              <div className="flex flex-wrap items-baseline gap-x-3">
+                <bdi className="font-medium select-text">
+                  {portName || context.session.deviceId}
+                </bdi>
+                {context.target?.sessionId === context.session.sessionId &&
+                  context.target.sessionEpoch ===
+                    context.session.sessionEpoch && (
+                    <SessionIdentity target={context.target} />
+                  )}
+              </div>
             )}
-          </p>
+            {context.connectionDevice &&
+              (tool === "parameters" || portName) && (
+                <p className="text-muted-foreground">
+                  {connectionSummary(
+                    context.connectionDevice,
+                    context.session,
+                    context.configuration,
+                    t,
+                  )}
+                </p>
+              )}
+          </div>
         )}
         {context.session ? (
           <SessionControls
-            portName={
-              context.connectionDevice?.deviceId === context.session.deviceId &&
-              context.connectionDevice.hostId === context.target?.hostId
-                ? context.connectionDevice.systemName
-                : undefined
-            }
+            portName={portName}
             baudTrial={
               tool === "parameters" &&
               connection &&
@@ -522,6 +541,7 @@ export function WorkbenchTools({
         )}
       </>
     );
+  }
   if (tool === "devices")
     return (
       <>

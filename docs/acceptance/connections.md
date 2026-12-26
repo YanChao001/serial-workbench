@@ -367,6 +367,10 @@ Windows 已通过随机命名管道验证。[工作台用例](../../e2e/browser/
 
 **配置投递。** 运行 `cargo test --locked -p serial-workbench-host --lib mailbox_configure -- --test-threads=1`。[受控设备队列](../../crates/host/src/device/sessions.rs)已满时返回 `HOST_BUSY`，已关闭时返回 `BACKEND_DISCONNECTED`，两者均为明确失败。满队列分别核对原本可写、待确认和控制状态未知的会话，内存与持久化快照、Raw 游标保持不变，原本可写的会话可再次显式发送。排队后在驱动调用前取消，应得到 `Cancelled`，配置回调未执行，原始数据、配置修订和发送权限不变。设备线程在关闭期间明确拒绝时也不产生配置边界。
 
+**控制面板的目标和操作。** [#1557](https://github.com/YanChao001/serial-workbench/pull/1557) 在英文宽窗与中文 360 × 580 窄窗核对端口、主机、会话和代次。滚到清理区时仍可切换回执页，清理与观察 OS 队列之间有分隔。时长填 0 时按钮禁用，输入框关联可读范围。长按 Enter 启动队列观察，不得立即停止或排空队列。受控样本从 37 B 变为 0 B 后自动停止观察。
+
+RTS 结算后焦点回到原按钮。发送定时 BREAK 后，停止可用时接收焦点，长按不会直接取消。单独按键请求停止后，收到清线终态前不得重新发送。焦点丢失时回到发送入口，期间转到回执页或切换会话代次则保留新位置。
+
 **控制线与清理确认（LINE-06、LINE-08、LINE-16）。** 运行 `pnpm test:ui e2e/browser/m1b-observability.spec.ts -g "control lines require|queue review|purging queues|stopping a finite BREAK|OS queue" --workers=1`。在 BREAK 时长框按住 Enter，Tab 或 Shift+Tab 移至 BREAK 或 RTS 时重复键不得调用 Host。松开重新按键只执行一次。
 
 清理确认默认聚焦取消，Esc 返回入口。按住回车进入确认后移到清理按钮，重复键不能清空队列。变为只读、换会话或修订号变化后原确认失效。窄窗复核中文「双向」与「应用 + 驱动」。只清驱动 TX 时应仅提交一次所选范围。用 [组件测试](../../src/features/workbench/session-controls.test.tsx) 检查部分完成的操作号、已知字节范围和未知标志分别显示。物理电平和驱动丢弃量另验。

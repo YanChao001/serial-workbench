@@ -39,6 +39,8 @@ export function workbenchToolLabels(t: Translate) {
     flowOwnsLine: t("workbench.tools.flowOwnsLine"),
     waitingLine: (action: string) =>
       t("workbench.tools.waitingLine", { action }),
+    drainTimeout: t("workbench.tools.drainTimeout"),
+    invalidDuration: t("workbench.tools.invalidDuration"),
     breakDuration: t("workbench.tools.breakDuration"),
     stoppingBreak: t("workbench.tools.stoppingBreak"),
     stopBreak: t("workbench.tools.stopBreak"),

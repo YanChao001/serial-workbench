@@ -341,7 +341,7 @@ const workbenchDialogSizes: Partial<
 > = {
   workspace: "workspace",
   parameters: "compact",
-  controls: "compact",
+  controls: "large",
   serialBridge: "compact",
   capture: "large",
   activity: "large",

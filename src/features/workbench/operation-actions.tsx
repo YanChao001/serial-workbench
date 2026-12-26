@@ -1,4 +1,4 @@
-﻿import { useMemo, useState } from "react";
+﻿import { useMemo, useState, type Ref } from "react";
 import type { Operation } from "@serial-workbench/contracts";
 import { Button } from "@/components/ui/button";
 import { guardControlActivation } from "@/commands/guard-action-enter";
@@ -23,6 +23,7 @@ export type OperationActionsProps = {
   formatError?: (code: string | undefined) => string;
   disabled?: boolean;
   describedBy?: string;
+  cancelRef?: Ref<HTMLButtonElement>;
   inTaskList?: boolean;
   onCancel?: (operationId: string, signal?: AbortSignal) => Promise<unknown>;
 };
@@ -39,6 +40,7 @@ function OperationActionsView({
   labels,
   disabled,
   describedBy,
+  cancelRef,
   inTaskList,
   onCancel,
   watchActions,
@@ -75,6 +77,7 @@ function OperationActionsView({
       <Button
         size="sm"
         variant="outline"
+        ref={canCancel ? cancelRef : undefined}
         aria-describedby={describedBy}
         onKeyDownCapture={guardControlActivation}
         disabled={!canCancel}

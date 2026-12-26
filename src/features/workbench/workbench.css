@@ -2605,6 +2605,38 @@
 .workbench-dialog-body .workbench-tool-form-fixed {
   height: 100%;
 }
+.workbench-session-tools > [role="tabpanel"] {
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  padding: 2px;
+}
+.workbench-session-tools fieldset + section {
+  border-top: 1px solid var(--border);
+  padding-top: var(--workbench-dialog-spacing);
+}
+.workbench-session-actions {
+  display: grid;
+  gap: var(--workbench-dialog-spacing);
+}
+.workbench-session-actions > .workbench-form-fields {
+  min-width: 0;
+  border-top: 1px solid var(--border);
+  padding-top: var(--workbench-dialog-spacing);
+}
+@container workbench-tool (min-width: 34rem) {
+  .workbench-session-actions > .workbench-form-fields {
+    grid-template-columns: minmax(0, 1fr) 11rem;
+    align-items: center;
+  }
+  .workbench-session-actions > .workbench-form-fields > :not(button) {
+    grid-column: 1;
+  }
+  .workbench-session-actions > .workbench-form-fields > button {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
 .workbench-connection-sequence {
   gap: var(--workbench-dialog-spacing);
 }

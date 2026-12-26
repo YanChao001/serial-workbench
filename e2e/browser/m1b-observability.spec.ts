@@ -14,6 +14,7 @@ import {
   observations,
   publishSessionChange,
 } from "./workbench.fixture";
+import { verification } from "../../src/features/workbench/test-fixtures";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 
@@ -456,6 +457,29 @@ test("control lines require a fresh Enter after leaving the duration field", asy
         )
         .map((c) => c.params),
     );
+  await expect(pulse).toBeEnabled();
+  await panel.screenshot({ path: test.info().outputPath("controls-wide.png") });
+  await expect(panel).toContainText("Virtual serial");
+  await expect(panel).toContainText(
+    "Host workbench-gui-host · Session session · Epoch 1",
+  );
+  expect(
+    await pulse.evaluate((button) =>
+      button.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          isComposing: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      ),
+    ),
+  ).toBe(false);
+  await duration.fill("0");
+  await expect(pulse).toBeDisabled();
+  await expect(duration).toHaveAccessibleDescription(/1.*2147483647/);
+  await duration.fill("100");
+  await expect(pulse).toBeEnabled();
   await duration.focus();
   await page.keyboard.down("Enter");
   await page.keyboard.press("Tab");
@@ -475,6 +499,7 @@ test("control lines require a fresh Enter after leaving the duration field", asy
   await expect(
     panel.getByRole("region", { name: en["workbench.tools.lastLineReceipts"] }),
   ).toContainText("RTS · Requested: Off");
+  await expect(rts).toBeFocused();
 });
 
 test("Chinese queue review keeps the scope distinct from direction on a narrow screen", async ({
@@ -502,6 +527,24 @@ test("Chinese queue review keeps the scope distinct from direction on a narrow s
     "应用 + 驱动",
   );
   const trigger = panel.getByRole("button", { name: "清理队列" });
+  await panel.screenshot({ path: info.outputPath("controls-narrow.png") });
+  await trigger.focus();
+  await expect(trigger).toBeInViewport();
+  const observe = panel.getByRole("button", {
+    name: zhCN["workbench.tools.osQueueWait"],
+  });
+  await expect(observe).toBeVisible();
+  const [purgeBox, observeBox] = await Promise.all([
+    trigger.boundingBox(),
+    observe.boundingBox(),
+  ]);
+  expect(observeBox!.y - purgeBox!.y - purgeBox!.height).toBeGreaterThanOrEqual(
+    8,
+  );
+  await expect(panel.getByRole("tab", { name: /回执/ })).toBeInViewport({
+    ratio: 1,
+  });
+  await panel.screenshot({ path: info.outputPath("controls-queues.png") });
   await trigger.click();
   const dialog = page.getByRole("dialog", { name: "清理队列中的数据？" });
   await expect(dialog).toContainText("RX + TX · 应用 + 驱动");
@@ -588,6 +631,7 @@ test("purging queues binds confirmation to the selected port, scope and revision
     .toEqual([
       { params: { direction: "tx", scope: "driver" }, expectedRevision: "3" },
     ]);
+  await expect(purge).toBeFocused();
   await panel.getByRole("tab", { name: /^Receipt/ }).click();
   await expect(panel).toContainText(
     "The driver did not report the discarded byte range.",
@@ -606,12 +650,20 @@ test("stopping a finite BREAK waits for the Host to confirm release", async ({
   const send = dialog.getByRole("button", {
     name: en["workbench.tools.finiteBreak"],
   });
-  await send.click();
+  await send.focus();
+  await page.keyboard.down("Enter");
   const stop = dialog.getByRole("button", {
     name: en["workbench.tools.stopBreak"],
   });
   await expect(stop).toBeInViewport({ ratio: 1 });
-  await stop.click();
+  await expect(stop).toBeFocused();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(stop).toBeEnabled();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.breakOperation?.state),
+  ).toBe("running");
+  await stop.press("Enter");
   await expect(stop).toBeDisabled();
   await expect(send).toBeDisabled();
   await expect
@@ -646,6 +698,7 @@ test("stopping a finite BREAK waits for the Host to confirm release", async ({
   });
   await expect(stop).toHaveCount(0);
   await expect(send).toBeEnabled();
+  await expect(send).toBeFocused();
   await dialog.getByRole("tab", { name: /^Receipt/ }).click();
   await expect(
     dialog.getByLabel("BREAK receipt").getByText("Confirmed", { exact: true }),
@@ -690,8 +743,11 @@ test("a read-only session observes the OS queue on demand and stops at zero with
   await expect.poll(inputCount).toBeGreaterThanOrEqual(2);
   expect(await reads()).toEqual([]);
 
-  await wait.click();
+  await wait.focus();
+  await page.keyboard.down("Enter");
   await expect(queue.getByText("37 B", { exact: true })).toBeVisible();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
   await expect(
     queue.getByRole("button", { name: en["workbench.tools.osQueueStop"] }),
   ).toBeEnabled();
@@ -1505,6 +1561,31 @@ test("capture limits send exact MiB bytes and replacement requires confirmation"
   const recoveryDestination = playback.getByRole("textbox", {
     name: en["workbench.tools.recoveryDestinationFile"],
   });
+  await expect(recoveryDestination).toHaveCount(0);
+  await page.evaluate(
+    ({ file, verification }) => {
+      window.workbenchFixture.captureSources = [
+        {
+          ...file,
+          reference: { ...file.reference, id: "capture-input" },
+          name: "source.swb",
+          mime: "application/octet-stream",
+        },
+      ];
+      window.workbenchFixture.captureVerification = verification;
+    },
+    { file: captureTarget, verification },
+  );
+  await playback
+    .getByRole("button", {
+      name: en["workbench.tools.selectCapture"],
+      exact: true,
+    })
+    .click();
+  await expect(recoveryDestination).toHaveCount(0);
+  await playback
+    .getByRole("button", { name: en["workbench.tools.verify"], exact: true })
+    .click();
   await expect(recoveryDestination).toHaveValue("");
   await playback
     .getByRole("button", {
