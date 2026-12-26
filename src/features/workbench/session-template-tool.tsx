@@ -13,10 +13,11 @@ import type {
   SerialConfiguration,
   SessionSnapshot,
 } from "@serial-workbench/contracts";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/providers/i18n";
-import { formatSerialLine } from "./serial-configuration";
+import { CONFIG_FIELDS, formatSerialLine } from "./serial-configuration";
 import { SampleProject, type ExampleTcp } from "./sample-project";
 import { sessionTemplates } from "./session-templates";
 import type { ModbusSlaveAccess } from "./modbus-server-tool";
@@ -71,14 +72,17 @@ export default function SessionTemplateTool({
 
   const canOpen = connection.canOpen && !missing;
   const { device } = connection;
+  const requested = { ...configuration, ...template.line };
   const destination = JSON.stringify([
     device?.hostId,
     device?.deviceId,
     device?.systemName,
     device?.fingerprint,
+    ...CONFIG_FIELDS.map((field) => requested[field]),
   ]);
   const openRevision = useRef(0);
-  // 确认期间换设备、进入重绑或关闭面板后，恢复原状态也不能复用旧点击。
+  const confirming = useRef<number | undefined>(undefined);
+  // 确认绑定实际提交的配置。设备、等待参数或资格一度改变后，旧点击失效。
   useLayoutEffect(
     () => () => {
       openRevision.current++;
@@ -87,10 +91,15 @@ export default function SessionTemplateTool({
   );
 
   async function openTemplate() {
-    if (!canOpen) return;
     const revision = openRevision.current;
-    if ((await beforeReplace()) && revision === openRevision.current)
-      connection.open({ ...configuration, ...template.line });
+    if (!canOpen || confirming.current === revision) return;
+    confirming.current = revision;
+    try {
+      if ((await beforeReplace()) && revision === openRevision.current)
+        connection.open(requested);
+    } finally {
+      if (confirming.current === revision) confirming.current = undefined;
+    }
   }
 
   function openPlugins(event: MouseEvent<HTMLAnchorElement>) {
@@ -126,13 +135,13 @@ export default function SessionTemplateTool({
   }
 
   return (
-    <section className="grid min-w-0 gap-3">
+    <section
+      className="grid min-w-0 gap-3"
+      onKeyDownCapture={guardControlActivation}
+    >
       <div className="grid gap-1.5">
-        <label className="text-sm" htmlFor={id}>
-          {t("sessionTemplate.label")}
-        </label>
         <OptionsSelect
-          id={id}
+          label={t("sessionTemplate.label")}
           value={selected}
           options={[
             { value: "stm32", label: t("sessionTemplate.stm32") },
@@ -150,20 +159,35 @@ export default function SessionTemplateTool({
             });
           }}
         />
-      </div>
-      <div className="grid gap-1 text-sm wrap-anywhere">
-        <p className="font-medium">
-          {device?.systemName ?? t("sessionTemplate.chooseDevice")}
-        </p>
-        <p className="text-muted-foreground">
+        <p className="text-sm text-muted-foreground wrap-anywhere">
           {t(`sessionTemplate.help.${selected}`)}
         </p>
       </div>
-      <dl className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-2">
+      <dl
+        id={id + "-lines"}
+        className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-2"
+      >
         {lineDetails(t("sessionTemplate.templateLine"), template.line)}
         {session &&
           lineDetails(t("sessionTemplate.currentLine"), session.configuration)}
       </dl>
+      {!session && connection.eligible && (
+        <p
+          id={id + "-waits"}
+          className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-sm tabular-nums text-muted-foreground"
+        >
+          <span>
+            {t("workbench.tools.readWait")} {requested.readWaitMs} ms
+          </span>
+          <span>
+            {t("workbench.tools.writeWait")} {requested.writeWaitMs} ms
+          </span>
+          <span>
+            {t("workbench.tools.reconnectBackoff")}{" "}
+            {requested.reconnectBackoffMs} ms
+          </span>
+        </p>
+      )}
       {missing && (
         <div className="grid gap-1 text-sm">
           <p role="status">{t("sessionTemplate.modbusMissing")}</p>
@@ -189,19 +213,32 @@ export default function SessionTemplateTool({
           {error}
         </p>
       )}
-      <Button
-        size="sm"
-        className="h-auto min-h-(--control-height) w-fit max-w-full py-1 whitespace-normal"
-        disabled={!canOpen}
-        aria-busy={connection.opening || undefined}
-        onClick={() => void openTemplate()}
-      >
-        {t(
-          connection.opening
-            ? "sessionTemplate.opening"
-            : "sessionTemplate.open",
-        )}
-      </Button>
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <p
+          className="min-w-0 text-sm font-medium wrap-anywhere"
+          id={id + "-target"}
+        >
+          {device?.systemName ?? t("sessionTemplate.chooseDevice")}
+        </p>
+        <Button
+          aria-describedby={[
+            `${id}-target`,
+            `${id}-lines`,
+            ...(!session && connection.eligible ? [`${id}-waits`] : []),
+          ].join(" ")}
+          size="sm"
+          className="h-auto min-h-(--control-height) w-fit max-w-full py-1 whitespace-normal"
+          disabled={!canOpen}
+          aria-busy={connection.opening || undefined}
+          onClick={() => void openTemplate()}
+        >
+          {t(
+            connection.opening
+              ? "sessionTemplate.opening"
+              : "sessionTemplate.open",
+          )}
+        </Button>
+      </div>
       {selected === "stm32" && (
         <div className="grid gap-1 border-t pt-3 text-sm">
           <p>{t("sessionTemplate.stm32Sample")}</p>

@@ -63,6 +63,12 @@ it("keeps one clipboard write in flight and discards feedback for an old port", 
 
 it.each([
   "blocked",
+  "waitChanged",
+  "waitRestored",
+  "lineOverridden",
+  "doubleClick",
+  "repeat",
+  "composition",
   "different",
   "fingerprint",
   "unmount",
@@ -99,6 +105,7 @@ it.each([
     const panel = (
       connection: SessionTemplateConnection,
       available = false,
+      current = configuration,
     ) => (
       <MemoryRouter>
         <I18nContext.Provider
@@ -106,7 +113,7 @@ it.each([
         >
           <SessionTemplateTool
             connection={{ ...connection, resumeModbus: leaving }}
-            configuration={configuration}
+            configuration={current}
             modbusAvailable={available}
             beforeReplace={beforeReplace}
           />
@@ -114,12 +121,38 @@ it.each([
       </MemoryRouter>
     );
     const view = render(panel(initial));
+    if (change === "repeat" || change === "composition") {
+      const button = screen.getByRole("button", { name: "Open with template" });
+      expect(
+        fireEvent.keyDown(button, {
+          key: "Enter",
+          repeat: change === "repeat",
+          isComposing: change === "composition",
+        }),
+      ).toBe(false);
+      expect(beforeReplace).not.toHaveBeenCalled();
+      return;
+    }
     fireEvent.click(
       leaving
         ? screen.getByRole("link", { name: "Manage plugins" })
         : screen.getByRole("button", { name: "Open with template" }),
     );
+    if (change === "doubleClick")
+      fireEvent.click(
+        screen.getByRole("button", { name: "Open with template" }),
+      );
     expect(beforeReplace).toHaveBeenCalledOnce();
+    if (change === "waitChanged" || change === "waitRestored") {
+      view.rerender(
+        panel(initial, false, { ...configuration, writeWaitMs: "900" }),
+      );
+      if (change === "waitRestored") view.rerender(panel(initial));
+    }
+    if (change === "lineOverridden")
+      view.rerender(
+        panel(initial, false, { ...configuration, baudRate: "57600" }),
+      );
     if (change === "unmount" || change === "plugin-unmount") view.unmount();
     if (change === "plugin-found") view.rerender(panel(initial, true));
     if (change === "blocked") {
@@ -145,7 +178,15 @@ it.each([
       );
     if (change === "unchanged") view.rerender(panel({ ...initial }));
     await act(async () => resolve(true));
-    expect(open).toHaveBeenCalledTimes(change === "unchanged" ? 1 : 0);
+    const accepted = ["unchanged", "doubleClick", "lineOverridden"].includes(
+      change,
+    );
+    expect(open).toHaveBeenCalledTimes(accepted ? 1 : 0);
+    if (accepted)
+      expect(open).toHaveBeenCalledWith({
+        ...configuration,
+        baudRate: "115200",
+      });
     expect(initial.close).toHaveBeenCalledTimes(
       change === "plugin-return" ? 1 : 0,
     );
