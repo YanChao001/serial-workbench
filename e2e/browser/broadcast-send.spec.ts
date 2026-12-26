@@ -6,7 +6,11 @@ import {
   publishSessionChange,
 } from "./workbench.fixture";
 
-async function prepareBroadcast(page: Page, language: "en" | "zh" = "en") {
+async function prepareBroadcast(
+  page: Page,
+  language: "en" | "zh" = "en",
+  draft?: string,
+) {
   const zh = language === "zh";
   const title = zh ? "多端口广播" : "Multi-port broadcast";
   await page.setViewportSize({ width: 1240, height: 800 });
@@ -58,6 +62,10 @@ async function prepareBroadcast(page: Page, language: "en" | "zh" = "en") {
     });
   }
 
+  if (draft)
+    await page
+      .getByRole("textbox", { name: "Send draft", exact: true })
+      .fill(draft);
   const panel = await openBroadcast();
   const first = panel.getByRole("checkbox", { name: /Virtual serial/ });
   const second = panel.getByRole("checkbox", { name: /Peer serial/ });
@@ -204,6 +212,37 @@ test("stopping one permission check keeps keyboard focus on that port and leaves
     ),
   ).toEqual(["second-session"]);
   await page.screenshot({ path: info.outputPath("broadcast-stopped.png") });
+});
+
+test("loading a send draft is reversible and never sends or changes the selection", async ({
+  page,
+}, info) => {
+  const { panel, first, second, editor, confirm } = await prepareBroadcast(
+    page,
+    "en",
+    "ABC",
+  );
+  await first.check();
+  await second.check();
+  await editor.fill("DE AD");
+  const load = panel.getByRole("button", { name: "Use bytes from send draft" });
+  await repeatEnterAfterTab(page, editor, load);
+  const previous = await editor.inputValue();
+  expect(previous.trim()).toBe("DE AD");
+  await load.press("Enter");
+  await expect(editor).toHaveValue("41 42 43");
+  const undo = panel.getByRole("button", { name: "Undo draft replacement" });
+  await expect(undo).toBeFocused();
+  await page.screenshot({ path: info.outputPath("broadcast-undo.png") });
+  await undo.press("Enter");
+  await expect(editor).toHaveValue(previous);
+  await expect(editor).toBeFocused();
+  await expect(confirm).toBeEnabled();
+  await expect(first).toBeChecked();
+  await expect(second).toBeChecked();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
 });
 
 test("closing during both permission checks prevents submissions even while deciding about the draft", async ({
@@ -355,11 +394,24 @@ test("broadcast identifies the unavailable selection and protects the complete d
   ).toBeInViewport();
   await expect(confirm).toBeDisabled();
   await expect(second).toBeChecked();
+  await expect(confirm).toHaveAccessibleDescription(
+    /已选 2 个端口，仅 1 个可写/,
+  );
   await page.screenshot({ path: info.outputPath("broadcast-selected-zh.png") });
   await publishSessionChange(page, 3);
   await expect(first).toBeChecked();
   await expect(confirm).toBeEnabled();
   await expect(editor).toHaveValue("AC F0");
+  await expect(confirm).toHaveAccessibleDescription(
+    /每端口 2 字节 · 已选 2 个端口/,
+  );
+  await publishSessionChange(page, 4, { readOnly: true });
+  const remove = panel.getByRole("button", { name: "移除不可用的选择" });
+  await remove.press("Enter");
+  await expect(second).toBeFocused();
+  await expect(second).toBeChecked();
+  await expect(confirm).toBeDisabled();
+  await expect(confirm).toHaveAccessibleDescription(/请打开至少两个可写会话/);
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
     [],
   );

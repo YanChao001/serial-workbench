@@ -3888,6 +3888,15 @@ export const en = {
   "broadcastSend.truncated": "First {count} bytes",
   "broadcastSend.targets": "Destination ports",
   "broadcastSend.resetTargets": "Remove unavailable selections",
+  "broadcastSend.blocked":
+    "{ready} of {selected} selected ports writable. Wait or remove unavailable ports.",
+  "broadcastSend.selectTwo": "Select at least two writable ports.",
+  "broadcastSend.enterBytes": "Enter the bytes to send.",
+  "broadcastSend.unavailable": "Sending is unavailable on this Host.",
+  "broadcastSend.review":
+    "This sends to all selected ports, including those that may already have received data.",
+  "broadcastSend.undo": "Undo draft replacement",
+  "broadcastSend.generation": "Generation {epoch}",
   "broadcastSend.openTwo": "Open two writable sessions to send a broadcast.",
   "broadcastSend.bytes": "Final bytes (HEX)",
   "broadcastSend.confirm": "Confirm and send in parallel",

@@ -154,7 +154,9 @@ it("blocks the entire selection while a port is configuring and uses its restore
   ui.update([a, { ...b, txGate: "configuration_pending" }]);
   expect(ui.confirm).toBeDisabled();
   expect(ui.reset()).toBeVisible();
-  expect(screen.getByText(ui.hint)).toBeVisible();
+  expect(ui.confirm).toHaveAccessibleDescription(
+    /1 of 2 selected ports writable/,
+  );
   fireEvent.click(ui.confirm);
   expect(ui.checkAction).not.toHaveBeenCalled();
   expect(ui.invoke).not.toHaveBeenCalled();
@@ -188,7 +190,11 @@ it("keeps a leased selection until explicitly removed even when another port is 
   expect(ui.confirm).toBeDisabled();
   fireEvent.click(ui.confirm);
   expect(ui.checkAction).not.toHaveBeenCalled();
+  expect(ui.confirm).toHaveAccessibleDescription(
+    /2 of 3 selected ports writable/,
+  );
   fireEvent.click(ui.reset()!);
+  expect(ui.checkbox(a)).toHaveFocus();
   expect(ui.reset()).toBeNull();
   expect(ui.confirm).toBeEnabled();
   ui.update([a, b, c]);
@@ -243,6 +249,10 @@ it("keeps stopped and unknown receipts and only rechecks the selected operation 
   await waitFor(() => expect(ui.confirm).toBeEnabled());
   expect(ui.waitForOperation).toHaveBeenCalledTimes(2);
   expect(ui.confirm).toHaveAccessibleName("Send again to all selected ports");
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "AA " } });
+  expect(ui.confirm).toHaveAccessibleDescription(
+    /all selected ports, including those that may already have received data/,
+  );
   expect(ui.query).not.toHaveBeenCalled();
   const stopped = screen.getByText("tx-Port-A").closest("li");
   const unknown = screen.getByText("tx-Port-B").closest("li");

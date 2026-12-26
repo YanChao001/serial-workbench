@@ -3541,6 +3541,15 @@ export const zhCN = {
   "broadcastSend.truncated": "前 {count} 字节",
   "broadcastSend.targets": "目标端口",
   "broadcastSend.resetTargets": "移除不可用的选择",
+  "broadcastSend.blocked":
+    "已选 {selected} 个端口，仅 {ready} 个可写。请等待恢复或移除不可用的选择。",
+  "broadcastSend.selectTwo": "请勾选至少两个可写端口。",
+  "broadcastSend.enterBytes": "请输入要发送的字节。",
+  "broadcastSend.unavailable": "当前 Host 暂时无法发送。",
+  "broadcastSend.review":
+    "本次将发往全部选中端口，部分端口可能已收到上次的数据。",
+  "broadcastSend.undo": "撤销草稿替换",
+  "broadcastSend.generation": "会话代次 {epoch}",
   "broadcastSend.openTwo": "请打开至少两个可写会话。",
   "broadcastSend.bytes": "最终发送字节（HEX）",
   "broadcastSend.confirm": "确认并行发送",
