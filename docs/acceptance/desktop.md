@@ -410,6 +410,10 @@ F1 搜索框按 ↑ 或 ↓ 跳到最后或第一个可改键按钮，越过列�
 
 ## 桌面诊断包（DIAG-06）
 
+[#1548](https://github.com/YanChao001/serial-workbench/pull/1548) 用 [诊断报告](../../e2e/browser/diagnostics-layout.spec.ts) 与 [运行环境](../../e2e/browser/runtime-settings.spec.ts) 核对设置页和独立路由，覆盖 380 px 英文大字号、410 px 中文和 1240 px 宽窗。按 PageDown 滚动长报告，Escape 返回原按钮。复制和保存与当前报告逐字一致，取消后按住 Enter 不再发起第二次保存，松开重按可再次选择。关闭诊断页后从帮助菜单独立采集，不触发保存。
+
+[报告状态用例](../../src/pages/diagnostics.test.tsx) 核对首次失败重试保留焦点，刷新时暂不可查看、复制和保存旧正文。刷新失败后摘要与详情都标记上一次报告。日志为空、不可用或已包含分别显示，偏好修订取自同一份报告。保存接口只返回是否成功，实际写入位置由原生专项核对。
+
 NET-08 与 SEC-05 的 Windows 无头回归使用合成 PFX、PIN 和私钥字段。修复前，脱敏和保存用例均复现凭据残留。修复后使用正式日志尾部采集、共用脱敏和原子写入，实际读取保存的 JSON，核对预览字节、公开 SHA-256 指纹和普通失败说明。PIN、PFX、私钥 Base64 与 PEM 正文均未出现。脱敏和诊断各 5 项通过。收据在 `.cache/device-tls/` 的 `tls-diagnostics-before-low-debug.log`、`tls-redaction-after.log` 和 `tls-diagnostics-after.log`。首次编译命中 Windows 页文件错误，复验对桌面和 Host 两个包设置了 `profile.test.package.*.debug=0`。
 
 合入候选保留了主线原有的分组 HEX 与 TLS 脱敏。6 项共享脱敏和 6 项桌面诊断库测试通过，使用实际日志尾部与原子保存核对公开指纹、预览字节、分组 HEX、令牌 PIN、PFX 和私钥。候选收据包含 `redaction.log`、`diagnostics.log`、Host 契约及原生绑定检查。 [交付 PR #125](https://github.com/YanChao001/serial-workbench/pull/125)
