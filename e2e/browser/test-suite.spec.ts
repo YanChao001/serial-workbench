@@ -18,21 +18,26 @@ const action = builtinAutomation.contributes.actions.find(
 if (!validateActionSpec(action))
   throw new Error("Missing built-in command-sequence action");
 
-async function openSuite(page: Page) {
+async function openSuite(page: Page, chinese = false) {
+  const title = chinese ? "测试套件" : "Test suites";
   await page.goto("./#/");
   await page
-    .getByRole("button", { name: "Open Virtual serial", exact: true })
+    .getByRole("button", {
+      name: chinese ? "打开 Virtual serial" : "Open Virtual serial",
+      exact: true,
+    })
     .click();
   await expect(
     page.getByRole("tab", { name: "Virtual serial", exact: true }),
   ).toBeVisible();
   await page
-    .getByRole("button", { name: "Workspace menu", exact: true })
+    .getByRole("button", {
+      name: chinese ? "工作区菜单" : "Workspace menu",
+      exact: true,
+    })
     .press("ArrowDown");
-  await page
-    .getByRole("menuitem", { name: "Test suites", exact: true })
-    .click();
-  return page.getByRole("dialog", { name: "Test suites", exact: true });
+  await page.getByRole("menuitem", { name: title, exact: true }).click();
+  return page.getByRole("dialog", { name: title, exact: true });
 }
 
 async function suiteCalls(page: Page) {
@@ -302,18 +307,42 @@ test("the workbench runs ordered cases and exports reports and trends from two a
   await run.click();
   await expect(
     results.getByRole("row", {
-      name: /Read two Failed response_timeout suite-case-4/,
+      name: /Read two Failed The expected reply timed out\. suite-case-4/,
     }),
   ).toBeVisible();
   await expect(
-    results.getByRole("row", { name: /Disabled Skipped configured_skip/ }),
+    results.getByRole("row", {
+      name: /Disabled Skipped Excluded by suite settings/,
+    }),
   ).toBeVisible();
 
+  await expect(
+    results.getByText("The expected reply timed out."),
+  ).toHaveAttribute("title", "response_timeout");
+  await expect(
+    results.getByRole("columnheader", { name: "Elapsed" }),
+  ).toBeVisible();
+  await expect(results.getByRole("row", { name: /Read two/ })).toContainText(
+    /\d+ ms/,
+  );
+  await expect(results.getByRole("row", { name: /Read two/ })).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(dialog.getByRole("status")).toBeFocused();
   await dialog.screenshot({ path: info.outputPath("suite-results-wide.png") });
   const history = dialog.getByRole("list", { name: "Run history" });
   await expect(history.getByRole("listitem")).toHaveCount(2);
   await expect(history).toContainText("2 of 3 cases passed");
-  await expect(history).toContainText("1 of 3 cases passed");
+  await expect(history.getByRole("listitem").first()).toContainText(
+    "1 of 3 cases passed",
+  );
+  await expect(history.locator("time").first()).toHaveText(
+    /\d{2}:\d{2}:\d{2}\.\d{3}$/,
+  );
+  await expect(history.locator("time").first()).toHaveAttribute(
+    "datetime",
+    /Z$/,
+  );
   const calls = await suiteCalls(page);
   expect(calls).toHaveLength(4);
   expect(calls.map(({ params }) => params.startEventSeq)).toEqual([
@@ -327,6 +356,22 @@ test("the workbench runs ordered cases and exports reports and trends from two a
       ({ params }) => JSON.parse(String(params.definition)).steps[0].hex,
     ),
   ).toEqual(["53", "54", "53", "54"]);
+
+  const offline = dialog.getByRole("button", {
+    name: "Offline response faults",
+  });
+  await offline.click();
+  await dialog.screenshot({
+    path: info.outputPath("suite-offline-after-run.png"),
+  });
+  await expect(results).toBeHidden({ timeout: 1000 });
+  await expect(history).toBeHidden();
+  await expect(
+    dialog.getByRole("button", { name: "Export JUnit XML" }),
+  ).toBeHidden();
+  await offline.click();
+  await expect(history.getByRole("listitem")).toHaveCount(2);
+  expect(await suiteCalls(page)).toHaveLength(4);
 
   const junit = dialog.getByRole("button", { name: "Export JUnit XML" });
   await input.press("Control+End");
@@ -370,6 +415,37 @@ test("the workbench runs ordered cases and exports reports and trends from two a
     .getByRole("menuitem", { name: "Test suites", exact: true })
     .click();
   await expect(history.getByRole("listitem")).toHaveCount(2);
+});
+
+test("Chinese narrow results keep a long case name, timeout and operation together", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 560 });
+  await seedWorkbenchFixture(page, {
+    language: "zh",
+    theme: "dark",
+    automation: { action, state: "ready", sequenceSuiteOutcomes: ["failed"] },
+  });
+  const dialog = await openSuite(page, true);
+  const name = "传感器_" + "UART".repeat(9);
+  const step = { kind: "send", hex: "53", expect: { hex: "53" } };
+  await dialog.getByRole("textbox", { name: "套件定义（JSON）" }).fill(
+    JSON.stringify({
+      version: 1,
+      name: "设备巡检",
+      cases: [{ name, sequence: { version: 1, steps: [step] } }],
+    }),
+  );
+  await dialog.getByRole("button", { name: "运行套件" }).click();
+  const result = dialog.getByRole("table", { name: "用例结果" });
+  await expect(result.getByText(name)).toBeVisible();
+  await expect(result.getByText("等待期望应答超时。")).toBeInViewport();
+  await expect(result.getByText("suite-case-1")).toBeInViewport();
+  expect(
+    await result.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  expect(await suiteCalls(page)).toHaveLength(1);
+  await dialog.screenshot({ path: info.outputPath("suite-results-zh.png") });
 });
 
 test("CSV rounds preserve physical lines, typed inputs and results after a failure", async ({
@@ -440,7 +516,7 @@ test("CSV rounds preserve physical lines, typed inputs and results after a failu
   ).toBeVisible();
   await expect(
     results.getByRole("row", {
-      name: /CSV line 4 Failed response_timeout suite-case-2/,
+      name: /CSV line 4 Failed The expected reply timed out\. suite-case-2/,
     }),
   ).toBeVisible();
   await expect(
@@ -641,6 +717,12 @@ test("stopping awaits the active Host operation before classifying cancellation 
   ).toBeVisible();
   await expect(status).toBeFocused({ timeout: 1000 });
   await expect(status).not.toBeEmpty();
+  await expect(
+    results.getByText("The previous case did not pass."),
+  ).toBeInViewport();
+  expect(
+    await dialog.evaluate((node) => node.scrollWidth - node.clientWidth),
+  ).toBeLessThanOrEqual(1);
   await results.scrollIntoViewIfNeeded();
   await expect(status).toBeInViewport({ ratio: 1 });
   await expect(run).toBeInViewport({ ratio: 1 });
@@ -675,7 +757,7 @@ for (const condition of [
         name:
           condition === "file protocol lease"
             ? /Echo 53 Unverified A file protocol took exclusive control/
-            : /Echo 53 Unverified scope_unverified/,
+            : /Echo 53 Unverified Could not verify the session or permission/,
       }),
     ).toBeVisible();
     await expect(
@@ -731,7 +813,7 @@ test("a confirmed write without an assertion cannot supply a later case's reply"
   ).toBeVisible();
   await expect(
     results.getByRole("row", {
-      name: /Read next Skipped previous_case_unresolved_replies/,
+      name: /Read next Skipped The previous case may still have a reply/,
     }),
   ).toBeVisible();
   await expect(run).toBeDisabled();
@@ -784,7 +866,9 @@ test("permission preflight denial does not poison the session's next suite run",
   await run.click();
   const results = dialog.getByRole("table", { name: "Case results" });
   await expect(
-    results.getByRole("row", { name: /Echo 53 Unverified scope_unverified/ }),
+    results.getByRole("row", {
+      name: /Echo 53 Unverified Could not verify the session or permission/,
+    }),
   ).toBeVisible();
   await expect(run).toBeEnabled();
   expect(await suiteCalls(page)).toHaveLength(0);
