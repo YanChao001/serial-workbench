@@ -3514,6 +3514,8 @@ export const zhCN = {
   "commandSequence.download": "下载 JSON",
   "commandSequence.retryObservation": "重新查询任务",
   "commandSequence.example": "载入示例",
+  "commandSequence.openRejected": "序列未载入，当前定义不变。",
+  "commandSequence.lastRun": "上次运行",
   "commandSequence.fileInvalid": "请选择不超过 32 KiB 的 UTF-8 JSON 文件。",
   "commandSequence.start": "运行序列",
   "commandSequence.cancel": "停止序列",

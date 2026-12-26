@@ -20,6 +20,7 @@ import {
   type ScheduleAccess,
 } from "./use-schedule-admission";
 import { useDraftInput } from "./use-draft-input";
+import { useFileActionFocus } from "./use-file-action-focus";
 import { ScheduleDestination } from "./schedule-destination";
 import {
   SuiteResponseFault,
@@ -191,22 +192,8 @@ export function TestSuiteTool({
     index?: number;
     path?: string;
   }>();
-  const importTrigger = useRef<HTMLElement | null>(null);
-  const importAlert = useRef<HTMLParagraphElement>(null);
-  useLayoutEffect(() => {
-    if (fileBusy || !importTrigger.current) return;
-    const trigger = importTrigger.current;
-    importTrigger.current = null;
-    const active = document.activeElement;
-    // 文件读取期间按钮可能失焦。用户已移至其他控件时保留其选择。
-    if (
-      active === trigger ||
-      active === document.body ||
-      active?.getAttribute("role") === "dialog"
-    ) {
-      (importAlert.current ?? trigger).focus();
-    }
-  });
+  const { triggerRef: importTrigger, alertRef: importAlert } =
+    useFileActionFocus(fileBusy);
   useEffect(() => {
     const controller = new AbortController();
     scope.current = controller;
