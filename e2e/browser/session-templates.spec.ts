@@ -40,7 +40,7 @@ async function selectTemplate(
 
 test("session templates preview locally and require an explicit serial open", async ({
   page,
-}) => {
+}, info) => {
   await seedWorkbenchFixture(page, {});
   await page.goto("./#/");
   const dialog = await openTemplates(page);
@@ -61,7 +61,22 @@ test("session templates preview locally and require an explicit serial open", as
   expect(
     await page.evaluate(() => window.workbenchFixture.connectRequests),
   ).toEqual([]);
-  await open.click();
+  await expect(open).toHaveAccessibleDescription(
+    /Virtual serial.*115200.*8N1.*Read wait 20 ms.*Write wait 1000 ms.*Reconnect delay 500 ms/,
+  );
+  await page.screenshot({ path: info.outputPath("template-open.png") });
+  await dialog
+    .getByRole("textbox", { name: en["sessionProject.port"] })
+    .focus();
+  await page.keyboard.down("Enter");
+  await open.focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(open).toBeFocused();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectRequests),
+  ).toEqual([]);
+  await open.press("Enter");
   await expect
     .poll(() => page.evaluate(() => window.workbenchFixture.connectRequests))
     .toEqual([
@@ -74,6 +89,9 @@ test("session templates preview locally and require an explicit serial open", as
             parity: "none",
             stopBits: "one",
             flowControl: "none",
+            readWaitMs: "20",
+            writeWaitMs: "1000",
+            reconnectBackoffMs: "500",
           }),
         },
       },
@@ -401,6 +419,14 @@ test("the short dark Chinese example keeps the AT transfer and bundled runtime i
     zhCN["sessionTemplate.at"],
     zhCN["sessionTemplate.label"],
   );
+  const open = dialog.getByRole("button", {
+    name: zhCN["sessionTemplate.open"],
+  });
+  await expect(open).toBeInViewport({ ratio: 1 });
+  await expect(open).toHaveAccessibleDescription(
+    /Virtual serial.*115200.*读取等待.*写入等待.*重连间隔/,
+  );
+  await page.screenshot({ path: info.outputPath("template-open-zh.png") });
   const example = dialog.getByRole("region", {
     name: zhCN["sessionProject.title"],
   });
