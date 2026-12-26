@@ -275,6 +275,12 @@ ARM64 运行时定向复验确认首方插件首次启动与重启后的登记�
 
 ## 文件传输进度（XFER-04）
 
+**任务筛选与详情。** [#1580](https://github.com/YanChao001/serial-workbench/pull/1580) 在[任务场景](../../e2e/browser/transfer-progress.spec.ts)用受控对端推送 13 条同名校验任务。360 像素中文深色和 960 像素英文浅色下，修改前进度更新把第 3 行移到第 13 行，详情移出视口。修改后进行中的两项靠前，同组按受理时间倒序。
+
+- 在筛选框按 ↓，按 Enter 打开首项。详情保留目标，进度从 10 B 到 20 B 再到 100 B。接收终态后仍留在原位，Esc 回到原按钮。焦点回到筛选框后恢复正常排序。
+- 依次查找一个目标和不存在的目标，筛选框纵坐标不变。Esc 先清空条件，再退出面板。无新增操作请求。
+- [组件回归](../../src/features/workbench/operation-panel.test.tsx)另验同毫秒乱序、组字、筛选后保留取消和回执、历史错误不重复报警、其他客户端停止时的回焦。
+
 **任务列表与停止。** [#1543](https://github.com/YanChao001/serial-workbench/pull/1543) 用 `pnpm test:ui e2e/browser/transfer-progress.spec.ts -g "task cancellation requires"` 打开虚拟设备，发送文件后从工作区菜单进入任务。420 px 英文浅色和 1240 px 中文深色均核对提交时间、设备、会话和代次。按住回车再用 Tab 移到取消，取消请求为零。松开后单独按一次只取消所选传输，焦点留在任务行。主机报告已请求停止时只显示一处等待状态，收到终态后再显示已停止，保留传输计数和回执入口。
 
 [任务行](../../src/features/workbench/operation-panel.test.tsx)和[取消控件](../../src/features/workbench/operation-actions.test.tsx)另验重连不借用新设备名、跨主机同号任务隔离、拒绝后原位重试和权限变化。
