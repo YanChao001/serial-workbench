@@ -45,6 +45,8 @@
 
 ## 单批 HTTP 推送（NET-05）
 
+[#1606](https://github.com/YanChao001/serial-workbench/pull/1606) [无头回归](../../e2e/browser/http-push.spec.ts)在 390 像素窗口核对 2048 字符地址和最大事件号，再各追加一位。超限、跨行、倒置区间及重试次数 `30` 必须定位到相应字段，不得按合法前缀预览或推送。到达范围末尾时仍提示其他字段错误。只改重试次数可沿用批次，须重新确认。改地址或事件范围则重新预览。
+
 **软件验收通过。** [四目标受控预检](https://github.com/YanChao001/serial-workbench/actions/runs/50583542942)对应代码候选 1f1ed972，覆盖 Windows x64、Linux x64 和两种架构的 macOS。匿名推送通过独立 Host 连接 HTTP 和 HTTPS 对端。Bearer 模式分别验证插件预检、失效批次拒绝和 Host 向 TLS 接收端实际提交。真实账号、实机及发行安装另验。
 
 [HTTP Push](../../packages/plugin-sdk/examples/reference-http-push/) 是按需市场插件。当前用合成字节和本机服务联测，未随应用安装。由操作者在启动 Host 前将 `SWB_HTTP_PUSH_URL` 设为接收地址，例如 `http://127.0.0.1:8765/rx`。只接受规范的 HTTPS 地址或环回 IP 的 HTTP 地址，不带用户信息、查询、片段或密钥。地址必须与配置逐字一致。
