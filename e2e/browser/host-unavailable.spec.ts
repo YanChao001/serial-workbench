@@ -236,6 +236,7 @@ async function safeText(page: Page) {
 
 async function storedConnectionFailure(
   page: Page,
+  info: TestInfo,
   labels: {
     menu: string;
     logs: string;
@@ -258,6 +259,34 @@ async function storedConnectionFailure(
     .getByRole("listitem")
     .filter({ hasText: labels.failed });
   await expect(entry).toHaveCount(1);
+  const chinese = labels.logs === zh.logs;
+  const search = dialog.getByRole("searchbox");
+  const clear = dialog.getByRole("button", {
+    name: chinese ? "清除筛选结果" : "Clear filtered entries",
+  });
+  await search.fill("not_a_real_log_code");
+  await expect(entry).toHaveCount(0);
+  await expect(clear).toBeDisabled();
+  await search.fill("host_start_failed");
+  await expect(entry).toHaveCount(1);
+  const rows = dialog.getByRole("log").getByRole("listitem");
+  await expect(rows).toHaveCount(1);
+  await expect(entry).not.toContainText("×2");
+  await dialog.screenshot({ path: info.outputPath("log-overview.png") });
+  const originalViewport = page.viewportSize();
+  await page.setViewportSize({ width: 410, height: 510 });
+  await expect(clear).toBeInViewport({ ratio: 1 });
+  const count = dialog.locator("output");
+  await expect(count).toHaveText("1 / 1");
+  expect((await count.boundingBox())!.height).toBeLessThanOrEqual(
+    (await clear.boundingBox())!.height,
+  );
+  expect(
+    await dialog
+      .getByRole("log")
+      .evaluate((log) => log.scrollWidth <= log.clientWidth),
+  ).toBe(true);
+  await dialog.screenshot({ path: info.outputPath("log-compact.png") });
   const details = entry.getByRole("button", {
     name: labels.details,
     exact: true,
@@ -275,8 +304,47 @@ async function storedConnectionFailure(
     /EXPLICIT_FIXTURE_SECRET|cargo run|C:\/private\/fixture-user/,
   );
   await safeText(page);
-  await text.press("Escape");
+  const expected = await text.inputValue();
+  const copy = page.getByRole("button", {
+    name: chinese ? "复制详情" : "Copy details",
+    exact: true,
+  });
+  await expect(copy).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: info.outputPath("log-details.png") });
+  await copy.press("Enter");
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.copiedLanInfo.at(-1)),
+    )
+    .toBe(expected);
+  await copy.press("Escape");
   await expect(text).toHaveCount(0);
+  await expect(details).toBeFocused();
+  await search.focus();
+  await page.keyboard.down("Enter");
+  await clear.focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(clear).toBeFocused();
+  await clear.press("Enter");
+  const cancel = page.getByRole("button", {
+    name: chinese ? "取消" : "Cancel",
+    exact: true,
+  });
+  await expect(cancel).toBeFocused();
+  await page.screenshot({ path: info.outputPath("log-clear.png") });
+  await cancel.press("Escape");
+  await expect(clear).toBeFocused();
+  await expect(entry).toHaveCount(1);
+  await clear.press("Enter");
+  await page
+    .getByRole("button", {
+      name: chinese ? "清除 1 条" : "Clear 1",
+      exact: true,
+    })
+    .press("Enter");
+  await expect(search).toBeFocused();
+  await expect(entry).toHaveCount(0);
   const close = dialog.getByRole("button", {
     name: labels.closeView,
     exact: true,
@@ -284,6 +352,7 @@ async function storedConnectionFailure(
   await close.focus();
   await close.press("Enter");
   await expect(dialog).toHaveCount(0);
+  if (originalViewport) await page.setViewportSize(originalViewport);
 }
 
 test("first Host failure keeps recovered Chinese drafts editable and exposes safe keyboard retry", async ({
@@ -386,7 +455,7 @@ test("first Host failure keeps recovered Chinese drafts editable and exposes saf
   await expect(
     page.getByRole("alert").filter({ hasText: zh.failed }),
   ).toHaveCount(0);
-  await storedConnectionFailure(page, zh);
+  await storedConnectionFailure(page, info, zh);
   await safeText(page);
   await evidence(page, info, "first-failure-chinese-880");
   const attempts = await page.evaluate(
@@ -668,7 +737,7 @@ test("an established Host losing its attachment preserves the current tab and dr
   // 消息栈在指针悬停时暂停关闭，移开鼠标后验证自然消失。
   await page.mouse.move(12, 12);
   await expect(connectionFailure).toHaveCount(0);
-  await storedConnectionFailure(page, {
+  await storedConnectionFailure(page, info, {
     menu: "Workspace menu",
     logs: "Logs",
     details: "View details",

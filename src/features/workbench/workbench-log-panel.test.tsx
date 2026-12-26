@@ -1,9 +1,11 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
   screen,
   within,
+  waitFor,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import {
@@ -15,7 +17,9 @@ import { I18nContext } from "@/providers/i18n-context";
 import { createTranslator } from "@/i18n/translate";
 import { en } from "@/i18n/en";
 import { clearUserLog, getUserLog, recordUserLog } from "@/lib/user-log";
+import { copyText } from "@/lib/clipboard";
 import { WorkbenchLogPanel } from "./workbench-log-panel";
+vi.mock("@/lib/clipboard", () => ({ copyText: vi.fn() }));
 afterEach(() => {
   cleanup();
   clearUserLog();
@@ -58,6 +62,98 @@ it("keeps retry in the current module's log details after the transient notifica
   expect(screen.queryByRole("button", { name: en["common.retry"] })).toBeNull();
 });
 
+it("keeps hidden entries and newly arrived faults when clearing a filtered snapshot", async () => {
+  const fault = {
+    module: "serial",
+    level: "error",
+    message: "Port busy",
+    code: "PORT_BUSY",
+    context: "COM14",
+  } as const;
+  const other = {
+    module: "settings",
+    level: "warning",
+    message: "Preferences unavailable",
+  } as const;
+  recordUserLog(fault);
+  recordUserLog(other);
+  render(
+    <I18nContext value={{ language: "en", t: createTranslator(en) }}>
+      <WorkbenchLogPanel />
+    </I18nContext>,
+  );
+  const filter = screen.getByRole("combobox", { name: en["logs.module"] });
+  fireEvent.keyDown(filter, { key: "ArrowDown" });
+  const choice = await screen.findByRole("option", { name: "Serial port" });
+  fireEvent.click(choice);
+  await waitFor(() => expect(filter).toHaveFocus());
+  expect(screen.queryByText(other.message)).toBeNull();
+  const clear = screen.getByRole("button", { name: /Clear/ });
+  fireEvent.click(clear);
+  expect(getUserLog()).toHaveLength(2);
+  const confirm = await screen.findByRole("button", { name: "Clear 1" });
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: en["common.cancel"] }),
+    ).toHaveFocus(),
+  );
+  act(() => recordUserLog({ ...fault, context: "COM15" }));
+  expect(confirm).toBeInTheDocument();
+  fireEvent.click(confirm);
+  expect(
+    getUserLog().map(({ message, context }) => context ?? message),
+  ).toEqual(["COM15", other.message]);
+});
+
+it("retains a repeated entry that changed during the clear confirmation", async () => {
+  const fault = { module: "serial", level: "error", message: "Busy" } as const;
+  recordUserLog(fault);
+  render(
+    <I18nContext value={{ language: "en", t: createTranslator(en) }}>
+      <WorkbenchLogPanel />
+    </I18nContext>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: en["logs.clear"] }));
+  const confirm = await screen.findByRole("button", { name: "Clear 1" });
+  act(() => recordUserLog(fault));
+  fireEvent.click(confirm);
+  expect(getUserLog()).toMatchObject([{ message: "Busy", count: 2 }]);
+});
+
+it("can retry a failed details copy without updating feedback for later occurrences", async () => {
+  const entry = {
+    module: "connection",
+    level: "error",
+    message: "Offline",
+  } as const;
+  recordUserLog(entry);
+  render(
+    <I18nContext value={{ language: "en", t: createTranslator(en) }}>
+      <WorkbenchLogPanel />
+    </I18nContext>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: en["common.details"] }));
+  const copy = await screen.findByRole("button", { name: en["logs.copy"] });
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  vi.mocked(copyText)
+    .mockRejectedValueOnce(new Error("Unavailable"))
+    .mockReturnValueOnce(pending);
+  fireEvent.click(copy);
+  await screen.findByText(en["workbench.copyFailed"]);
+  fireEvent.click(copy);
+  fireEvent.click(copy);
+  expect(copyText).toHaveBeenCalledTimes(2);
+  act(() => recordUserLog(entry));
+  await act(async () => finish());
+  expect(screen.queryByText(en["common.copied"])).toBeNull();
+  expect(
+    screen.getByRole("textbox", { name: en["logs.details"] }),
+  ).toHaveProperty("value", expect.stringContaining("Occurrences: 2"));
+});
+
 it("keeps module, local time and repeated fault counts readable while codes stay in copyable details", async () => {
   const fault = {
     module: "serial",
@@ -93,5 +189,8 @@ it("keeps module, local time and repeated fault counts readable while codes stay
   fireEvent.click(
     screen.getByRole("button", { name: "Clear this window’s log" }),
   );
+  expect(getUserLog()).toHaveLength(1);
+  const confirm = await screen.findByRole("button", { name: "Clear 1" });
+  fireEvent.click(confirm);
   expect(getUserLog()).toHaveLength(0);
 });
