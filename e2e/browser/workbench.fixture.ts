@@ -5129,6 +5129,33 @@ export async function seedWorkbenchFixture(
               }
               if (
                 request.method === "action.invoke" &&
+                request.params.actionId === "capture.export" &&
+                fixture.exportJsonlDestination
+              ) {
+                const id = "export-" + request.params.requestId;
+                return {
+                  ok: true,
+                  result: {
+                    operation: {
+                      ...sentOperation,
+                      operationId: id,
+                      rootOperationId: id,
+                      requestId: request.params.requestId,
+                      actionId: "capture.export",
+                      target: request.params.target,
+                      executionMode: request.params.executionMode,
+                      result: {
+                        kind: "reference",
+                        value: {
+                          resultRef: fixture.exportJsonlDestination.reference,
+                        },
+                      },
+                    },
+                  },
+                };
+              }
+              if (
+                request.method === "action.invoke" &&
                 request.params.actionId === "capture.verify" &&
                 fixture.captureVerification
               )
