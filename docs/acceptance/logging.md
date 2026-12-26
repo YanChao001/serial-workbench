@@ -133,7 +133,9 @@ Windows x64 实现候选 `9763e761d556fec079e85460b1f8887bec93fd25` 通过 65 �
 
 用 `cargo test --locked -p serial-workbench-host --lib capture::` 与 `cargo test --locked -p serial-workbench-host --test capture_api_host --test capture_integrity --test capture_storage_limits --test replay_readonly` 核对源身份、格式与权限。跨记录 UTF-8 样本包含主机读取、设备与采样时钟。对照源事件与 JSONL、CSV 中的序号、配置修订、字节范围和时钟，在缺口与断连处复核记录。续录保持历史格式与未知设备，已登记设备变化时拒绝写入。独立读盘按照清单检查设备登记和新卷格式。 [跨记录导出](../../crates/host/src/capture/text_export_tests.rs) · [独立录制格式](#独立录制格式)
 
-用 `pnpm test:ui e2e/browser/replay-layout.spec.ts` 打开回放详情，选择记录并读取跨多个分块的正文。在「录制来源」展开采样时钟，核对 64 位单调时间、分辨率、同步方式和来源设备。再选一条发送回执，核对接纳范围和设备确认。过程中比较弹层尺寸及收发区坐标，并检查没有原始 JSON、校验值或操作 ID。尾部查询使用同一来源详情。 [界面回归](../../e2e/browser/replay-layout.spec.ts)
+用 `pnpm test:ui e2e/browser/replay-layout.spec.ts` 打开回放详情，选择记录并读取跨多个分块的正文。在「录制来源」展开采样时钟，核对 64 位单调时间、分辨率、同步方式和来源设备。再选一条发送回执，核对接纳范围和设备确认。过程中比较弹层尺寸及收发区坐标，并检查没有原始 JSON、校验值或操作 ID。[界面回归](../../e2e/browser/replay-layout.spec.ts)
+
+[#1603](https://github.com/YanChao001/serial-workbench/pull/1603) 在[录制尾部](../../e2e/browser/capture-tail.spec.ts)与[回放详情](../../e2e/browser/replay-layout.spec.ts)按编号和类型选记录。正文未读取时不猜测类型。切换到读取缺口、大记录或回执不串用先前的时钟与字节。发送意图不显示结算，源事件回执与独立回执均按发送流绝对偏移展示。五字节请求分别核对全部接纳和仅接纳前两字节、后三字节结果未知，两种情况均未收到设备确认。[尾部组件](../../src/features/workbench/capture-tail-panel.test.tsx)与[回放组件](../../src/features/workbench/replay-panel.test.tsx)覆盖超过安全整数范围的偏移。
 
 Windows 短接回环沿用[已授权端口步骤](#原始字节日志log-01)。设置 `SWB_TEST_LOG13_LOOPBACK_PORT` 为已授权端口，设置 `SWB_TEST_LOG13_OUTPUT` 为未创建的本机绝对路径。运行 `cargo test --locked -p serial-workbench-host --test capture_api_host serial_loopback_capture::windows_serial_loopback_preserves_capture_provenance -- --ignored --exact --test-threads=1`。逐事件对照实录、只读回放及 JSONL 的设备 ID、RX/TX、序号、配置修订、主机读取时钟和独立的录制时间。设备与采样时钟由软件夹具核对，实体设备提供相应时钟时按其能力继续验收。 [实机录制与对照](../../crates/host/tests/support/serial_loopback_capture.rs)
 
