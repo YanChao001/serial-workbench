@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { auditAccessibility } from "./accessibility";
 import { repeatEnterAfterTab } from "./keyboard";
 import type { DerivedSample } from "@serial-workbench/contracts";
 import { validateActionSpec } from "../../packages/contracts/src/generated/validators.mjs";
@@ -66,7 +67,7 @@ async function openPanel(page: Page) {
   return page.getByRole("dialog", { name: "Rule triggers", exact: true });
 }
 
-async function startMonitor(page: Page) {
+async function openMonitorForm(page: Page) {
   const action = referenceAutomation.contributes.actions.find(
     (entry) => entry.actionId === monitor,
   );
@@ -110,6 +111,64 @@ async function startMonitor(page: Page) {
         window.workbenchFixture.invocations.filter((c) => c.actionId === id),
       monitor,
     );
+  return { dialog, start, calls };
+}
+
+test("editing the monitored rule invalidates the prior frame boundary confirmation", async ({
+  page,
+}, info) => {
+  const { dialog, start, calls } = await openMonitorForm(page);
+  const boundary = dialog.getByRole("checkbox", {
+    name: en["monitor.boundary"],
+  });
+  const below = dialog.getByRole("checkbox", {
+    name: en["workbench.alarm.below"],
+  });
+  const count = dialog.getByLabel("Consecutive samples");
+  const hysteresis = dialog.getByLabel("Hysteresis");
+  const limit = dialog.getByLabel("Alarm threshold");
+  await boundary.check();
+  await expect(start).toBeEnabled();
+  await below.press("Space");
+  await expect(below).toBeChecked();
+  await expect(dialog).toContainText("Recovery ≥ 13");
+  await expect(boundary).not.toBeChecked();
+  await expect(start).toBeDisabled();
+  await boundary.check();
+  await count.fill("10001");
+  await expect(boundary).not.toBeChecked();
+  await expect(start).toBeDisabled();
+  await dialog.screenshot({ path: info.outputPath("monitor-invalid.png") });
+  await expect(count).toHaveAccessibleDescription(/10,000/);
+  await expect(count).toHaveAttribute("aria-invalid", "true");
+  await expect(hysteresis).not.toHaveAttribute("aria-invalid", "true");
+  await count.fill("2");
+  await boundary.check();
+  const field = dialog.getByRole("combobox", {
+    name: en["workbench.alarm.field"],
+  });
+  await field.press("Enter");
+  await page.getByRole("option", { name: "voltage", exact: true }).click();
+  await expect(limit).toHaveValue("");
+  await expect(hysteresis).toHaveValue("0");
+  await expect(boundary).not.toBeChecked();
+  await limit.fill("8");
+  await expect(start).toBeDisabled();
+  await boundary.check();
+  await hysteresis.fill("-2");
+  await expect(start).toBeDisabled();
+  await expect(hysteresis).toHaveAttribute("aria-invalid", "true");
+  await expect(hysteresis).toHaveAccessibleDescription(/nonnegative/);
+  await auditAccessibility(page, info, "monitor-editing");
+  await expect(boundary).not.toBeChecked();
+  expect(await calls()).toEqual([]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+async function startMonitor(page: Page) {
+  const { dialog, start, calls } = await openMonitorForm(page);
   const lastCursor = () =>
     page.evaluate(
       () =>
@@ -156,6 +215,48 @@ async function startMonitor(page: Page) {
   });
   return { dialog, calls, lastCursor };
 }
+
+test("resumes a paused monitor and mutes alerts without losing keyboard focus or restarting", async ({
+  page,
+}, info) => {
+  const { dialog, calls } = await startMonitor(page);
+  await page.evaluate(() => {
+    window.workbenchFixture.automationObserveFailures = 1;
+  });
+  const paused = dialog.getByText(en["monitor.interrupted"], { exact: true });
+  await expect(paused).toBeVisible();
+  const retry = dialog.getByRole("button", { name: en["monitor.retry"] });
+  await retry.press("Enter");
+  const running = dialog.getByText(en["monitor.running"], { exact: true });
+  await expect(running).toBeVisible();
+  await expect(running).toBeFocused();
+  const mute = dialog.getByRole("button", { name: en["monitor.mute"] });
+  await mute.press("Enter");
+  await expect(mute).toBeHidden();
+  await expect(running).toBeFocused();
+  await expect(dialog.getByText(en["monitor.muted"])).toBeVisible();
+  await dialog.screenshot({ path: info.outputPath("monitor-muted.png") });
+  await page.evaluate((event) => {
+    window.workbenchFixture.monitorSamples = [event];
+  }, transition(true));
+  await expect(
+    dialog.getByRole("listitem").filter({ hasText: "RX [2, 4)" }),
+  ).toBeVisible();
+  expect(await calls()).toHaveLength(1);
+  const stop = dialog.getByRole("button", { name: en["monitor.stop"] });
+  await stop.press("Enter");
+  await waitForAutomationCancellation(page, "fixture-monitor");
+  await expect(
+    dialog.getByText(en["monitor.stopping"], { exact: true }),
+  ).toBeFocused();
+  await page.evaluate(() =>
+    window.workbenchFixture.finishAutomationCancellation(),
+  );
+  await expect(
+    dialog.getByText(en["monitor.stopped"], { exact: true }),
+  ).toBeVisible();
+  expect(await calls()).toHaveLength(1);
+});
 
 test("tests notification permission on demand without restarting the monitor or replaying the alarm", async ({
   page,

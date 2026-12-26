@@ -3406,6 +3406,7 @@ export const zhCN = {
   "monitor.retry": "恢复读取",
   "monitor.reset": "清除记录并重新设置",
   "monitor.mute": "关闭提示音和托盘提醒",
+  "monitor.muted": "本次监测的提示音和托盘提醒已关闭。",
   "monitor.gap": "部分事件无法读取，记录不完整。",
   "monitor.events": "最近 64 条变化，最新在前",
   "ruleTrigger.chart": "用工程图表字段生成通知",
