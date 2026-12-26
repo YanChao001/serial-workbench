@@ -50,6 +50,68 @@ export function profileLabel(profile: FirmwareProfile) {
   return toolLabel(profile) + " · " + toolIdentity(packageId, probeId);
 }
 
+export function FirmwareToolSelect({
+  id,
+  t,
+  value,
+  options,
+  disabled,
+  onSelect,
+}: {
+  id: string;
+  t: Translate;
+  value: string | undefined;
+  options: readonly { value: string; label: string; detail?: string }[];
+  disabled?: boolean;
+  onSelect: (key: string) => void;
+}) {
+  const fullLabel = (option: (typeof options)[number]) =>
+    option.detail ? `${option.label} · ${option.detail}` : option.label;
+  const current = options.find((item) => item.value === value);
+  return (
+    <>
+      <label htmlFor={id}>{t("workbench.firmware.recipe")}</label>
+      <Select
+        disabled={disabled}
+        value={current?.value ?? ""}
+        onValueChange={(key) => {
+          if (key) onSelect(key);
+        }}
+      >
+        <SelectTrigger
+          id={id}
+          title={current && fullLabel(current)}
+          className="w-full"
+          aria-describedby={
+            !current
+              ? id + "-unavailable"
+              : current.detail
+                ? id + "-identity"
+                : undefined
+          }
+        >
+          <SelectValue placeholder="—">{current?.label}</SelectValue>
+        </SelectTrigger>
+        <SelectContent className="max-w-(--radix-select-content-available-width)">
+          {options.map((item) => (
+            <SelectItem key={item.value} value={item.value}>
+              {fullLabel(item)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {current?.detail && (
+        <p
+          className="workbench-form-hint min-w-0 select-text text-xs text-muted-foreground wrap-anywhere"
+          id={id + "-identity"}
+        >
+          {current.detail}
+        </p>
+      )}
+    </>
+  );
+}
+
 export function FirmwareProfiles<Profile extends FirmwareProfile>({
   t,
   generation,
@@ -109,90 +171,78 @@ export function FirmwareProfiles<Profile extends FirmwareProfile>({
     setRevision((value) => value + 1);
   }
 
-  if (!profiles) return <p role="status">{t("workbench.firmware.loading")}</p>;
-  const refresh = (
-    <Button
-      type="button"
-      variant="outline"
-      onClick={reload}
-      className="justify-self-start @sm:justify-self-stretch"
-    >
-      {t("workbench.firmware.refresh")}
-    </Button>
-  );
-  if ("error" in profiles) {
-    const unsupported = [
-      "UNSUPPORTED_CAPABILITY",
-      "UNKNOWN_ACTION",
-      "ACTION_NOT_FOUND",
-    ].includes(profiles.error);
-    return (
-      <div className="grid justify-items-start gap-2">
-        <p role="status">
-          {unsupported ? unavailable : t("workbench.firmware.listFailed")}
-        </p>
-        {!unsupported && refresh}
-      </div>
+  const loading = !profiles;
+  const list = profiles && "value" in profiles ? profiles.value : [];
+  const error = profiles && "error" in profiles ? profiles.error : undefined;
+  const unsupported =
+    !!error &&
+    ["UNSUPPORTED_CAPABILITY", "UNKNOWN_ACTION", "ACTION_NOT_FOUND"].includes(
+      error,
     );
-  }
-
-  const list = profiles.value;
   const current = list.find((item) => profileKey(item.probe) === selected);
   const duplicates = duplicateToolLabels(list);
-  if (!list.length)
-    return (
-      <div className="grid gap-2">
-        <p role="status">{empty}</p>
-        <div className="flex flex-wrap gap-2">
-          <Button asChild variant="outline" size="sm">
-            <Link to="/plugins">{t("workbench.firmware.plugins")}</Link>
-          </Button>
-          {refresh}
-        </div>
-      </div>
-    );
-
+  const options = list.map((item) => ({
+    value: profileKey(item.probe),
+    label: toolLabel(item),
+    detail: duplicates.has(toolLabel(item))
+      ? toolIdentity(item.probe.packageId, item.probe.probeId)
+      : undefined,
+  }));
+  const message = loading
+    ? t("workbench.firmware.loading")
+    : unsupported
+      ? unavailable
+      : error
+        ? t("workbench.firmware.listFailed")
+        : empty;
   return (
     <div className="grid min-w-0 gap-3">
       <div className="grid min-w-0 items-end gap-2 @sm:grid-cols-[minmax(0,1fr)_8.5rem]">
-        <div className="grid min-w-0 gap-1">
-          <label htmlFor={id}>{t("workbench.firmware.recipe")}</label>
-          <Select
-            value={selected ?? ""}
-            onValueChange={(key) => {
-              if (key) setSelected(key);
-            }}
-          >
-            <SelectTrigger
+        <div className="grid min-w-0 grid-cols-1 gap-1">
+          {options.length ? (
+            <FirmwareToolSelect
               id={id}
-              className="w-full"
-              aria-describedby={!current ? id + "-unavailable" : undefined}
-            >
-              <SelectValue placeholder="—" />
-            </SelectTrigger>
-            <SelectContent>
-              {list.map((item) => (
-                <SelectItem
-                  key={profileKey(item.probe)}
-                  value={profileKey(item.probe)}
-                >
-                  {duplicates.has(toolLabel(item))
-                    ? profileLabel(item)
-                    : toolLabel(item)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+              t={t}
+              options={options}
+              value={selected}
+              onSelect={setSelected}
+            />
+          ) : (
+            <p role="status">{message}</p>
+          )}
         </div>
-        {refresh}
+        {!unsupported && (
+          <Button
+            type="button"
+            variant="outline"
+            aria-busy={loading}
+            aria-disabled={loading}
+            onClick={() => {
+              if (!loading) reload();
+            }}
+            className="justify-self-start @sm:justify-self-stretch"
+          >
+            {t("workbench.firmware.refresh")}
+          </Button>
+        )}
       </div>
-      {current ? (
-        children(current, host)
-      ) : (
-        <p role="status" id={id + "-unavailable"}>
-          {t("workbench.firmware.reselect")}
-        </p>
+      {!loading && !error && !list.length && (
+        <Button
+          asChild
+          variant="outline"
+          size="sm"
+          className="justify-self-start"
+        >
+          <Link to="/plugins">{t("workbench.firmware.plugins")}</Link>
+        </Button>
       )}
+      {current
+        ? children(current, host)
+        : list.length > 0 && (
+            <p role="status" id={id + "-unavailable"}>
+              {t("workbench.firmware.reselect")}
+            </p>
+          )}
     </div>
   );
 }

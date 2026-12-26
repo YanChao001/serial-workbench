@@ -77,6 +77,7 @@ type Fixture = {
   cancels: number;
   finish: boolean;
   removedProbeId?: string;
+  replaceArchive?: boolean;
   releaseChip?: () => void;
 };
 
@@ -159,6 +160,13 @@ for (const terminal of [
             }
             switch (command) {
               case "host_open_ocd_profiles":
+                if (data.replaceArchive)
+                  return {
+                    profiles: profiles.profiles.map((item) => ({
+                      ...item,
+                      probe: { ...item.probe, archiveSha256: "d".repeat(64) },
+                    })),
+                  };
                 return {
                   profiles: profiles.profiles.filter(
                     ({ probe }) => probe.probeId !== data.removedProbeId,
@@ -501,6 +509,21 @@ for (const terminal of [
       await page.getByRole("option", { name: replacementLabel }).click();
       await expect(warning).toHaveCount(0);
       await expect(flashTool).toContainText(replacementLabel);
+      await expect(scan).toBeEnabled();
+      await page.evaluate(() => {
+        (Reflect.get(window, "openOcdFixture") as Fixture).replaceArchive =
+          true;
+      });
+      const refresh = panel.getByRole("button", {
+        name: en["workbench.firmware.refresh"],
+        exact: true,
+      });
+      await refresh.press("Enter");
+      await expect(warning).toBeVisible();
+      await expect(refresh).toBeFocused();
+      await expect(scan).toHaveCount(0);
+      await flashTool.press("Enter");
+      await page.getByRole("option", { name: replacementLabel }).click();
       await expect(scan).toBeEnabled();
       await expect(target).toBeDisabled();
       await expect(choose).toHaveCount(0);

@@ -9,17 +9,11 @@ import { guardControlActivation } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import type { Translate } from "@/i18n/translate";
 import { nativeErrorCode } from "@/lib/native-error";
 import { hostFirmwareRecipes } from "@/lib/tauri";
 import {
+  FirmwareToolSelect,
   formatFlashAddress,
   readFlashAddress,
   useFirmwareFile,
@@ -443,30 +437,20 @@ function FirmwareForm({
           </div>
         </div>
         <div className="workbench-form-row">
-          <label htmlFor={id}>{t("workbench.firmware.recipe")}</label>
-          <Select
+          <FirmwareToolSelect
+            id={id}
+            t={t}
             disabled={unavailable}
-            value={selection.key ?? ""}
-            onValueChange={(key) => {
-              if (key) setSelection({ key });
-            }}
-          >
-            <SelectTrigger
-              id={id}
-              className="w-full"
-              aria-describedby={!recipe ? id + "-unavailable" : undefined}
-            >
-              <SelectValue placeholder="—" />
-            </SelectTrigger>
-            <SelectContent>
-              {list.recipes.map((item) => (
-                <SelectItem key={recipeKey(item)} value={recipeKey(item)}>
-                  {toolLabel(item)}
-                  {duplicates.has(toolLabel(item)) && " · " + recipeName(item)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            value={selection.key}
+            onSelect={(key) => setSelection({ key })}
+            options={list.recipes.map((item) => ({
+              value: recipeKey(item),
+              label: toolLabel(item),
+              detail: duplicates.has(toolLabel(item))
+                ? recipeName(item)
+                : undefined,
+            }))}
+          />
         </div>
       </div>
       {unavailable && (
