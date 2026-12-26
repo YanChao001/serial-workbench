@@ -3351,7 +3351,8 @@ export const zhCN = {
   "ruleTrigger.outcome.already_armed": "相同会话和条件的规则已武装。",
   "testSuite.title": "测试套件",
   "responseFault.title": "离线应答错误注入",
-  "responseFault.hint": "仅模拟预期应答，不发送数据。设备恢复状态未实测。",
+  "responseFault.hint":
+    "离线模拟中，不发送数据，设备恢复状态未实测。再次点击“离线应答错误注入”退出模拟。",
   "responseFault.empty": "请添加未跳过且设有预期应答的发送步骤。",
   "responseFault.sample": "应答样本",
   "responseFault.step": "第 {round} 轮 · {name} · 步骤 {step}",

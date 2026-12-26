@@ -16,7 +16,11 @@ import {
   type ScheduleAccess,
 } from "./use-schedule-admission";
 import { ScheduleDestination } from "./schedule-destination";
-import { SuiteResponseFault } from "./suite-response-fault";
+import {
+  SuiteResponseFault,
+  initialFaultSettings,
+  type ResponseFaultSettings,
+} from "./suite-response-fault";
 import { Textarea } from "@/components/ui/textarea";
 import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
 import { isRecord } from "@/lib/settings-model";
@@ -54,9 +58,23 @@ type Access = Pick<
     cancel: (accepted: Operation, signal: AbortSignal) => Promise<void>;
   };
 type Series = { key: string; reports: TestSuiteReport[] };
+type SuiteDraft = CommandSequenceDraft & { simulation?: ResponseFaultSettings };
+
+// 会话重建时继续离线模拟。只有套件内容变化才重置样本和参数。
+function replaceDefinition(draft: SuiteDraft, definition: string): SuiteDraft {
+  return {
+    ...draft,
+    definition,
+    simulation:
+      draft.simulation && draft.definition !== definition
+        ? initialFaultSettings
+        : draft.simulation,
+  };
+}
+
 export type TestSuiteWorkspace = TestSuiteSessions & {
-  draft: CommandSequenceDraft;
-  onDraftChange: Dispatch<SetStateAction<CommandSequenceDraft>>;
+  draft: SuiteDraft;
+  onDraftChange: Dispatch<SetStateAction<SuiteDraft>>;
   series: readonly Series[];
   onSeriesChange: Dispatch<SetStateAction<readonly Series[]>>;
 };
@@ -136,7 +154,12 @@ export function TestSuiteTool({
   const id = useId();
   const { definition, saved } = draft;
   const [progress, setProgress] = useState<TestSuiteReport>();
-  const [simulate, setSimulate] = useState(false);
+  const { simulation } = draft;
+  const simulate = !!simulation;
+  const setSimulation = (settings?: ResponseFaultSettings) =>
+    onDraftChange((previous) =>
+      previous === draft ? { ...previous, simulation: settings } : previous,
+    );
   const [busy, setBusy] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [fileBusy, setFileBusy] = useState(false);
@@ -191,7 +214,7 @@ export function TestSuiteTool({
   const report = busy ? progress : history.at(-1);
   const needsNewSession = unresolvedSessions.has(sessionKey);
   const setDefinition = (value: string) =>
-    onDraftChange((previous) => ({ ...previous, definition: value }));
+    onDraftChange((previous) => replaceDefinition(previous, value));
 
   useUnsavedWork({
     id,
@@ -360,7 +383,10 @@ export function TestSuiteTool({
       signal.throwIfAborted();
       compileTestSuite(definition);
       if ((await beforeReplace()) && !signal.aborted) {
-        onDraftChange({ definition, saved: definition });
+        onDraftChange((previous) => ({
+          ...replaceDefinition(previous, definition),
+          saved: definition,
+        }));
         setNotice(undefined);
       }
     } catch (error) {
@@ -420,7 +446,7 @@ export function TestSuiteTool({
       );
       onDraftChange((previous) =>
         previous.definition === selection.definition
-          ? { ...previous, definition: next }
+          ? replaceDefinition(previous, next)
           : previous,
       );
       setNotice(undefined);
@@ -545,10 +571,12 @@ export function TestSuiteTool({
           {t("testSuite.dataExample")}
         </Button>
         <Button
-          variant="outline"
+          variant={simulate ? "default" : "outline"}
           aria-pressed={simulate}
           disabled={busy || fileBusy || (!simulate && !parsed.suite)}
-          onClick={() => setSimulate(!simulate)}
+          onClick={() =>
+            setSimulation(simulate ? undefined : initialFaultSettings)
+          }
         >
           {t("responseFault.title")}
         </Button>
@@ -573,9 +601,16 @@ export function TestSuiteTool({
           </Button>
         )}
       </div>
-      {simulate && parsed.suite && (
+      {simulate && (
+        <p role="status" className="text-sm wrap-anywhere">
+          {t("responseFault.hint")}
+        </p>
+      )}
+      {simulation && parsed.suite && (
         <SuiteResponseFault
           key={key}
+          settings={simulation}
+          onChange={setSimulation}
           suite={parsed.suite}
           disabled={fileBusy}
           onSave={(json) => void save("response-fault.json", json)}
