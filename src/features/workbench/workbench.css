@@ -1472,7 +1472,8 @@
   --workbench-dialog-width: 45rem;
   --workbench-dialog-height: 32.5rem;
 }
-.workbench-dialog[data-workbench-size="large"] {
+.workbench-dialog[data-workbench-size="large"],
+.workbench-dialog:has(.workbench-diagnostics [data-firmware-symbols]) {
   --workbench-dialog-width: 48rem;
   --workbench-dialog-height: 36rem;
 }

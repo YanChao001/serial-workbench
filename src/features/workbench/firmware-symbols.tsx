@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -18,7 +19,7 @@ function FileChoice({
 }) {
   const input = useRef<HTMLInputElement>(null);
   return (
-    <div className="flex min-w-0 items-center gap-2">
+    <div className="grid min-w-0 grid-cols-[7rem_minmax(0,1fr)] items-center gap-2">
       <input
         ref={input}
         hidden
@@ -32,6 +33,7 @@ function FileChoice({
         }}
       />
       <Button
+        type="button"
         size="sm"
         variant="outline"
         aria-description={file?.name}
@@ -39,10 +41,25 @@ function FileChoice({
       >
         {label}
       </Button>
-      <span className="truncate font-mono text-xs" title={file?.name}>
+      <span
+        className="truncate font-mono text-xs select-text"
+        title={file?.name}
+      >
         {file?.name}
       </span>
     </div>
+  );
+}
+
+function SourceLocation({ file, line }: { file: string; line: number }) {
+  const split = Math.max(file.lastIndexOf("/"), file.lastIndexOf("\\")) + 1;
+  return (
+    <>
+      <span className="text-muted-foreground">{file.slice(0, split)}</span>
+      <span className="inline-block max-w-full font-medium">
+        {file.slice(split)}:{line}
+      </span>
+    </>
   );
 }
 
@@ -65,8 +82,12 @@ export function FirmwareSymbols({
   const [result, setResult] = useState<DecodeResult>();
   const active = useRef<Worker | null>(null);
   const action = useRef<HTMLButtonElement>(null);
+  const feedback = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (result) action.current?.scrollIntoView({ block: "start" });
+    const region = feedback.current;
+    if (!result || !region || document.activeElement !== action.current) return;
+    const first = region.querySelector("tbody tr") ?? region;
+    first.scrollIntoView({ block: "nearest" });
   }, [result]);
   useEffect(
     () => () => {
@@ -110,8 +131,14 @@ export function FirmwareSymbols({
   }
   const unknown = t("symbols.unknown");
   return (
-    <div className="min-w-0 text-sm wrap-anywhere">
-      <p>{t(record ? "symbols.inlineHelp" : "symbols.help")}</p>
+    <div
+      className="grid min-w-0 gap-2 text-sm wrap-anywhere"
+      data-firmware-symbols=""
+      onKeyDownCapture={guardControlActivation}
+    >
+      <p className="text-xs text-muted-foreground">
+        {t(record !== undefined ? "symbols.inlineHelp" : "symbols.help")}
+      </p>
       <FileChoice
         label={t("symbols.elf")}
         file={image}
@@ -121,108 +148,128 @@ export function FirmwareSymbols({
           setImage(file);
         }}
       />
-      {record === undefined && (
-        <div className="my-2 grid min-w-0 gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            {!paste && (
-              <FileChoice
-                label={t("symbols.record")}
-                file={file}
-                accept=".txt,.log,text/plain"
-                onSelect={(selected) => {
-                  reset();
-                  setFile(selected);
-                }}
-              />
-            )}
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                reset();
-                setPaste(!paste);
-              }}
-            >
-              {t(paste ? "symbols.useFile" : "symbols.paste")}
-            </Button>
-          </div>
-          {paste && (
-            <Textarea
-              aria-label={t("symbols.text")}
-              placeholder={t("symbols.text")}
-              className="w-full min-w-0 font-mono text-xs"
-              rows={4}
-              spellCheck={false}
-              autoCapitalize="off"
-              value={draft}
-              onChange={(event) => {
-                reset();
-                onDraftChange(event.currentTarget.value);
-              }}
-            />
-          )}
-        </div>
-      )}
-      <Button
-        size="sm"
-        ref={action}
-        disabled={!image || !hasRecord}
-        onClick={busy ? reset : run}
-      >
-        {busy ? t("common.cancel") : t("symbols.decode")}
-      </Button>
-      {result &&
-        ("error" in result ? (
-          <div role="alert" className="text-destructive">
-            {t(`symbols.${result.error}`)}
-            {result.error === "mismatch" && (
-              <div className="font-mono text-xs">
-                {t("symbols.expected")} {result.expected}
-                <br />
-                ELF SHA-256 {result.actual}
-              </div>
-            )}
-          </div>
+      {record === undefined &&
+        (paste ? (
+          <Textarea
+            aria-label={t("symbols.text")}
+            placeholder={t("symbols.text")}
+            className="w-full min-w-0 font-mono text-xs"
+            rows={4}
+            spellCheck={false}
+            autoCapitalize="off"
+            value={draft}
+            onChange={(event) => {
+              reset();
+              onDraftChange(event.currentTarget.value);
+            }}
+          />
         ) : (
-          <>
-            <p role="status">
-              {result.version} ·{" "}
-              {t("symbols.count", { count: result.rows.length })}
-            </p>
-            <code className="text-xs">ELF SHA-256 {result.actual}</code>
-            {result.lines !== "ok" && <p>{t(`symbols.${result.lines}`)}</p>}
-            <table
-              aria-label={t("symbols.decode")}
-              className="w-full table-fixed text-start text-xs"
-            >
-              <thead>
-                <tr>
-                  {(["address", "function", "location"] as const).map((key) => (
-                    <th className="py-1 text-start" scope="col" key={key}>
-                      {t(`symbols.${key}`)}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="font-mono">
-                {result.rows.map(({ address, symbol, source }, index) => (
-                  <tr key={index} className="border-t align-top">
-                    <td className="py-1">{address}</td>
-                    <td className="py-1 pe-2">
-                      {symbol
-                        ? symbol.name + " +0x" + symbol.offset.toString(16)
-                        : unknown}
-                    </td>
-                    <td className="py-1">
-                      {source ? source.file + ":" + source.line : unknown}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </>
+          <FileChoice
+            label={t("symbols.record")}
+            file={file}
+            accept=".txt,.log,text/plain"
+            onSelect={(selected) => {
+              reset();
+              setFile(selected);
+            }}
+          />
         ))}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          size="sm"
+          ref={action}
+          disabled={!image || !hasRecord}
+          onClick={busy ? reset : run}
+        >
+          {busy ? t("common.cancel") : t("symbols.decode")}
+        </Button>
+        {record === undefined && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              reset();
+              setPaste(!paste);
+            }}
+          >
+            {t(paste ? "symbols.useFile" : "symbols.paste")}
+          </Button>
+        )}
+      </div>
+      <div
+        ref={feedback}
+        className="grid min-w-0 gap-1 select-text empty:hidden"
+      >
+        {result &&
+          ("error" in result ? (
+            <div role="alert" className="grid min-w-0 gap-1 text-destructive">
+              {t(`symbols.${result.error}`)}
+              {result.error === "mismatch" && (
+                <div className="font-mono text-xs text-foreground">
+                  {t("symbols.expected")} {result.expected}
+                  <br />
+                  ELF SHA-256 {result.actual}
+                </div>
+              )}
+            </div>
+          ) : (
+            <>
+              <p role="status">
+                {result.version} ·{" "}
+                {t("symbols.count", { count: result.rows.length })}
+              </p>
+              <code className="block min-w-0 text-xs">
+                ELF SHA-256 {result.actual}
+              </code>
+              {result.lines !== "ok" && <p>{t(`symbols.${result.lines}`)}</p>}
+              <table
+                aria-label={t("symbols.decode")}
+                className="w-full table-fixed text-start text-xs"
+              >
+                <colgroup>
+                  <col className="w-[5.5rem]" />
+                  <col className="w-[35%]" />
+                  <col />
+                </colgroup>
+                <thead>
+                  <tr>
+                    {(["address", "function", "location"] as const).map(
+                      (key) => (
+                        <th className="py-1 text-start" scope="col" key={key}>
+                          {t(`symbols.${key}`)}
+                        </th>
+                      ),
+                    )}
+                  </tr>
+                </thead>
+                <tbody className="font-mono">
+                  {result.rows.map(({ address, symbol, source }, index) => (
+                    <tr key={index} className="border-t align-top">
+                      <td className="py-1 pe-1">{address}</td>
+                      <td className="py-1 pe-2">
+                        {symbol
+                          ? symbol.name + " +0x" + symbol.offset.toString(16)
+                          : unknown}
+                      </td>
+                      <td className="py-1">
+                        {source ? (
+                          <SourceLocation
+                            file={source.file}
+                            line={source.line}
+                          />
+                        ) : (
+                          unknown
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          ))}
+      </div>
     </div>
   );
 }
