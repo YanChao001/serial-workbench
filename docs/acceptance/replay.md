@@ -147,6 +147,8 @@ cargo test --locked -p serial-workbench-host --test capture_api_host raw_replay_
 
 ## 日志脱敏（LOG-07／SEC-02）
 
+**规则和样例边界。** [#1532](https://github.com/YanChao001/serial-workbench/pull/1532) 运行 `pnpm test:ui e2e/browser/workbench-tool-layout.spec.ts -g "capture tools"`。在 256 个 ASCII 字符后追加正则结尾符，核对完整保留。替换为 129 个 ASCII 字符、43 个中文字符或两行文本，均应提示对应字段，禁止开始录制。修正规则后输入超过 8192 个 UTF-8 字节或 64 行的样例，只阻止预览。核对 64 行末尾带换行仍可预览、切换样例后旧结果失效，开始录制仅提交当前规则。
+
 规则预览用真实 Host、客户端和独立 profile 复验。
 
 ```sh

@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -11,7 +12,8 @@ import type {
   CaptureRedactionRule,
 } from "@serial-workbench/contracts";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { preventEditorEnter } from "@/commands/guard-action-enter";
+import { useDraftInput } from "./use-draft-input";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { isRecord } from "@/lib/settings-model";
@@ -34,6 +36,10 @@ export type CaptureRedactionLabels = {
   run: string;
   result: string;
   replacements: (count: string) => string;
+  patternLimit: string;
+  replacementLimit: string;
+  sampleLimit: string;
+  fixRules: string;
   invalidRule: string;
 };
 
@@ -56,15 +62,33 @@ export function redactionRulesReady(rules: readonly RedactionRuleDraft[]) {
     rules.length <= maxRules &&
     rules.every(
       ({ pattern, replacement }) =>
-        pattern.length > 0 &&
-        !exceeds(pattern, maxPatternBytes) &&
-        !exceeds(replacement, maxReplacementBytes),
+        validPattern(pattern) && validReplacement(replacement),
     )
   );
 }
-
 function exceeds(text: string, maxBytes: number) {
-  return encoder.encode(text).length > maxBytes;
+  return text.length > maxBytes || encoder.encode(text).length > maxBytes;
+}
+
+function validPattern(pattern: string) {
+  return (
+    !!pattern && !exceeds(pattern, maxPatternBytes) && !/[\r\n]/.test(pattern)
+  );
+}
+// Host 的替换值允许制表符，其他控制字符会导致整条规则被拒绝。
+function validReplacement(text: string) {
+  return (
+    !exceeds(text, maxReplacementBytes) &&
+    !/\p{Cc}/u.test(text.replaceAll("\t", ""))
+  );
+}
+function validSample(text: string) {
+  if (!text || exceeds(text, 8192)) return false;
+  // 末尾换行归属上一行，和 Host split_inclusive 一致。
+  return (
+    text.replace(/\n$/, "").split("\n").length <= 64 &&
+    !/\p{Cc}/u.test(text.replace(/[\t\n]/g, ""))
+  );
 }
 
 export function redactionRuleIndex(reason: unknown): number | undefined {
@@ -102,10 +126,15 @@ export function CaptureRedactionFields({
 }) {
   const [tab, setTab] = useState("rules");
   const [sample, setSample] = useState("token=demo-123\n");
+  const id = useId();
+  const sampleRef = useDraftInput(tab === "preview");
+  const [pending, setPending] = useState(false);
+  const sampleInvalid = !validSample(sample);
+  const rulesReady = redactionRulesReady(rules);
+  const ready = rulesReady && !sampleInvalid && !disabled && !pending;
   const [result, setResult] = useState<CaptureRedactionPreviewResult>();
   const [error, setError] = useState<string>();
   const [invalidRule, setInvalidRule] = useState<number>();
-  const [pending, setPending] = useState(false);
   const inFlight = useRef<AbortController | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const focusRule = useRef<number | undefined>(undefined);
@@ -131,7 +160,7 @@ export function CaptureRedactionFields({
     setTab("rules");
   }, [rejectedRule, rules, disabled]);
   const focusPattern = useCallback(
-    (input: HTMLInputElement | null | undefined) => {
+    (input: HTMLTextAreaElement | null | undefined) => {
       if (!input || input.dataset.rulePattern !== String(focusRule.current))
         return;
       input.focus();
@@ -142,7 +171,7 @@ export function CaptureRedactionFields({
   useLayoutEffect(() => {
     if (tab !== "rules" || focusRule.current === undefined || disabled) return;
     focusPattern(
-      root.current?.querySelector<HTMLInputElement>(
+      root.current?.querySelector<HTMLTextAreaElement>(
         `[data-rule-pattern="${focusRule.current}"]`,
       ),
     );
@@ -167,13 +196,7 @@ export function CaptureRedactionFields({
     changeRules(rules.filter((_, index) => index !== position));
   }
   async function runPreview() {
-    if (
-      inFlight.current ||
-      disabled ||
-      !redactionRulesReady(rules) ||
-      !sample.length
-    )
-      return;
+    if (inFlight.current || !ready) return;
     resetPreview();
     const controller = new AbortController();
     inFlight.current = controller;
@@ -215,11 +238,14 @@ export function CaptureRedactionFields({
         >
           <TabsContent value="rules" className="workbench-form-fields">
             {rules.map((rule, position) => {
-              const patternTooLong = exceeds(rule.pattern, maxPatternBytes);
-              const replacementTooLong = exceeds(
-                rule.replacement,
-                maxReplacementBytes,
-              );
+              const patternError =
+                invalid === position
+                  ? labels.invalidRule
+                  : rule.pattern && !validPattern(rule.pattern)
+                    ? labels.patternLimit
+                    : undefined;
+              const replacementError = !validReplacement(rule.replacement);
+              const errorId = id + "-" + rule.id;
               return (
                 <div
                   key={rule.id}
@@ -229,37 +255,58 @@ export function CaptureRedactionFields({
                 >
                   <label className="workbench-form-row">
                     <span>{labels.pattern}</span>
-                    <Input
+                    <Textarea
                       ref={focusPattern}
                       data-rule-pattern={rule.id}
                       className="font-mono"
                       value={rule.pattern}
                       spellCheck={false}
-                      maxLength={maxPatternBytes}
-                      aria-invalid={invalid === position || patternTooLong}
+                      rows={patternError ? 2 : 1}
+                      wrap={patternError ? "soft" : "off"}
+                      onKeyDown={preventEditorEnter}
+                      aria-invalid={!!patternError}
+                      aria-describedby={
+                        patternError ? errorId + "-pattern" : undefined
+                      }
                       onChange={(event) =>
                         updateRule(rule.id, { pattern: event.target.value })
                       }
                     />
                   </label>
+                  {patternError && (
+                    <p
+                      role="alert"
+                      id={errorId + "-pattern"}
+                      className="text-sm text-destructive wrap-anywhere"
+                    >
+                      {patternError}
+                    </p>
+                  )}
                   <label className="workbench-form-row">
                     <span>{labels.replacement}</span>
-                    <Input
+                    <Textarea
                       className="font-mono"
                       value={rule.replacement}
                       spellCheck={false}
-                      maxLength={maxReplacementBytes}
-                      aria-invalid={replacementTooLong}
+                      rows={replacementError ? 2 : 1}
+                      wrap={replacementError ? "soft" : "off"}
+                      onKeyDown={preventEditorEnter}
+                      aria-invalid={replacementError}
+                      aria-describedby={
+                        replacementError ? errorId + "-replacement" : undefined
+                      }
                       onChange={(event) =>
                         updateRule(rule.id, { replacement: event.target.value })
                       }
                     />
                   </label>
-                  {(invalid === position ||
-                    patternTooLong ||
-                    replacementTooLong) && (
-                    <p role="alert" className="text-destructive">
-                      {labels.invalidRule}
+                  {replacementError && (
+                    <p
+                      role="alert"
+                      id={errorId + "-replacement"}
+                      className="text-sm text-destructive wrap-anywhere"
+                    >
+                      {labels.replacementLimit}
                     </p>
                   )}
                   <div className="workbench-toolbar justify-end">
@@ -299,7 +346,9 @@ export function CaptureRedactionFields({
               <Textarea
                 className="font-mono"
                 rows={4}
-                maxLength={8192}
+                ref={sampleRef}
+                aria-invalid={sampleInvalid}
+                aria-describedby={sampleInvalid ? id + "-sample" : undefined}
                 spellCheck={false}
                 value={sample}
                 onChange={(event) => {
@@ -308,13 +357,23 @@ export function CaptureRedactionFields({
                 }}
               />
             </label>
+            {sampleInvalid && (
+              <p
+                id={id + "-sample"}
+                role="alert"
+                className="text-sm text-destructive wrap-anywhere"
+              >
+                {labels.sampleLimit}
+              </p>
+            )}
+            {!rulesReady && (
+              <p className="text-sm text-muted-foreground">{labels.fixRules}</p>
+            )}
             <div className="workbench-toolbar">
               <Button
                 size="sm"
                 variant="outline"
-                disabled={
-                  pending || !redactionRulesReady(rules) || !sample.length
-                }
+                disabled={!ready}
                 onClick={() => void runPreview()}
               >
                 {labels.run}

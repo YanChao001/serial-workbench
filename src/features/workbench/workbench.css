@@ -1232,6 +1232,19 @@
   min-inline-size: 0;
   gap: 0.5rem;
 }
+.workbench-redaction-rule textarea {
+  min-block-size: var(--control-height);
+  block-size: var(--control-height);
+  line-height: calc(var(--control-height) - 2px);
+  padding: 0 var(--app-space-2);
+  resize: none;
+  overflow: hidden;
+}
+.workbench-redaction-rule textarea[aria-invalid="true"] {
+  block-size: auto;
+  max-block-size: 6rem;
+  overflow: auto;
+}
 .workbench-redaction-sample textarea {
   min-block-size: 6rem;
 }

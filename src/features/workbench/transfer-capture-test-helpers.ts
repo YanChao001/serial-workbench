@@ -87,6 +87,12 @@ export const toolLabels = {
     run: "Run preview",
     result: "Preview result",
     replacements: (count: string) => `Replacements: ${count}`,
+    patternLimit: "Use one non-empty expression, up to 256 UTF-8 bytes.",
+    replacementLimit:
+      "Use one line, up to 128 UTF-8 bytes. Only tabs may be control characters.",
+    sampleLimit:
+      "Enter up to 8192 UTF-8 bytes in 64 lines. Use only tabs and line breaks as control characters.",
+    fixRules: "Complete or correct the rules on the Edit rules tab.",
     invalidRule: "Invalid redaction rule",
   },
   selectTarget: "Select capture target",

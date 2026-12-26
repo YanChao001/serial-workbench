@@ -85,6 +85,18 @@ it("invalidates a late preview, focuses a rejected rule and submits current rule
   await user.click(screen.getByRole("tab", { name: redaction.preview }));
   const sample = screen.getByRole("textbox", { name: redaction.sample });
   const run = screen.getByRole("button", { name: redaction.run });
+  for (const text of [
+    "中".repeat(2731),
+    "x".repeat(8193),
+    "x\n".repeat(64) + "z",
+    "a\u0000b",
+  ]) {
+    fireEvent.change(sample, { target: { value: text } });
+    expect(run).toBeDisabled();
+    expect(sample).toHaveAttribute("aria-invalid", "true");
+  }
+  expect(preview).not.toHaveBeenCalled();
+  fireEvent.change(sample, { target: { value: "x\n".repeat(64) } });
   await user.click(run);
   expect(preview).toHaveBeenCalledOnce();
   fireEvent.change(sample, { target: { value: "token=changed\n" } });
@@ -99,6 +111,18 @@ it("invalidates a late preview, focuses a rejected rule and submits current rule
   });
   expect(expression).toHaveFocus();
   expect(expression).toHaveAttribute("aria-invalid", "true");
+  expect(expression).toHaveAccessibleDescription(redaction.invalidRule);
+  const replacement = screen.getByRole("textbox", {
+    name: redaction.replacement,
+  });
+  fireEvent.change(expression, { target: { value: "a".repeat(256) } });
+  fireEvent.change(replacement, { target: { value: "x".repeat(128) } });
+  await waitFor(() => expect(submit).toBeEnabled());
+  for (const value of ["多".repeat(43), "a\nb", "a\u0000b"]) {
+    fireEvent.change(replacement, { target: { value } });
+    expect(submit).toBeDisabled();
+  }
+  expect(start).not.toHaveBeenCalled();
   fireEvent.change(expression, { target: { value: "token=[^\\s]+" } });
   fireEvent.change(
     screen.getByRole("textbox", { name: redaction.replacement }),
