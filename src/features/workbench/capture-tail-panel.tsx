@@ -22,7 +22,7 @@ import {
 import { StreamView } from "./stream-view";
 import { CaptureDiagnosis } from "./capture-diagnosis";
 import { CaptureRedactedRecords } from "./capture-redacted-records";
-import { captureRecordItems } from "./capture-record-items";
+import { captureReceipt, captureRecordItems } from "./capture-record-items";
 import { CaptureProvenance } from "./capture-provenance";
 import type { WorkbenchLabels } from "./labels";
 import {
@@ -162,9 +162,7 @@ export function CaptureTailPanel({
       record.kind === "inline" ? [record.record] : [],
     ) ?? [];
   const unknownTx = records.some(
-    (record) =>
-      record.entry.kind === "tx_settlement" &&
-      record.entry.value.receipt.outcome === "unknown",
+    (record) => captureReceipt(record)?.outcome === "unknown",
   )
     ? `TX · ${labels.unknown}`
     : undefined;
@@ -251,10 +249,7 @@ export function CaptureTailPanel({
           <p className="px-3 text-xs">
             {labels.captureFirstRecord}: {value.firstRecord}
           </p>
-          <CaptureProvenance
-            records={value.records}
-            labels={labels.captureProvenance}
-          />
+          <CaptureProvenance records={value.records} labels={labels} />
           {!value.containerComplete || value.state === "incomplete" ? (
             <p role="status">{labels.capturePartial}</p>
           ) : null}
@@ -269,7 +264,7 @@ export function CaptureTailPanel({
           {records.map((record) =>
             record.entry.kind === "tx_settlement" ? (
               <p key={record.recordOrdinal}>
-                {labels.receipt}:{" "}
+                #{record.recordOrdinal} · {labels.receipt}:{" "}
                 {workbenchStatus(record.entry.value.receipt.outcome, labels)} [
                 {record.entry.value.receipt.byteStart},{" "}
                 {record.entry.value.receipt.byteEnd})

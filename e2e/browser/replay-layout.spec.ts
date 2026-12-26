@@ -963,7 +963,15 @@ test("attached replay keeps fixed receive and send rectangles through large-reco
     path: info.outputPath("replay-source-clock.png"),
   });
   await picker.click();
-  await page.getByRole("option", { name: "#30", exact: true }).click();
+  await expect(
+    page.getByRole("option", { name: "#0 · Received bytes", exact: true }),
+  ).toHaveCount(1);
+  await expect(
+    page.getByRole("option", { name: "#1 · Body not loaded", exact: true }),
+  ).toHaveCount(1);
+  await page
+    .getByRole("option", { name: "#30 · Transmit receipt", exact: true })
+    .click();
   await expect(details).toContainText("Transmit receipt");
   await expect(details).toContainText("Bytes accepted by backend: [30, 31)");
   await expect(details).not.toContainText(
@@ -1638,7 +1646,7 @@ for (const theme of ["light", "dark"] as const) {
 for (const paired of [true, false]) {
   test(`replay TX copies and bookmarks the ${paired ? "original intent" : "standalone receipt"}`, async ({
     page,
-  }) => {
+  }, info) => {
     const sent = "2026-11-08T05:06:07.123456789Z";
     const settled = "2026-11-10T10:00:02Z";
     const expected = paired ? sent : settled;
@@ -1678,6 +1686,44 @@ for (const paired of [true, false]) {
       await page.keyboard.press("Escape");
       await expect(trigger).toBeFocused();
     }
+    const recordDetails = panel.getByRole("button", {
+      name: en["workbench.captureProvenance.details"],
+      exact: true,
+    });
+    await recordDetails.click();
+    const details = page.getByRole("dialog", {
+      name: en["workbench.captureProvenance.details"],
+      exact: true,
+    });
+    const picker = details.getByRole("combobox", {
+      name: "Record",
+      exact: true,
+    });
+    if (paired) {
+      await expect(details).toContainText("Transmit intent");
+      await expect(details).not.toContainText("Bytes accepted by backend");
+      await picker.click();
+      await page
+        .getByRole("option", { name: "#2 · Transmit receipt", exact: true })
+        .click();
+      await expect(picker).toBeFocused();
+    }
+    await expect(details).toContainText(
+      paired ? en["workbench.accepted"] : en["workbench.unknown"],
+    );
+    await details.screenshot({ path: info.outputPath("source-receipt.png") });
+    await expect(details).toContainText(
+      paired
+        ? "Bytes accepted by backend: [0, 5)"
+        : "Bytes accepted by backend: [0, 2)",
+      { timeout: 1700 },
+    );
+    if (!paired)
+      await expect(details).toContainText("Bytes with unknown outcome: [2, 5)");
+    await expect(details).toContainText(en["workbench.peerUnconfirmed"]);
+    await expect(details).not.toContainText("file-transfer");
+    await page.keyboard.press("Escape");
+    await expect(recordDetails).toBeFocused();
     await expect(tx.locator("time")).toHaveAttribute(
       "title",
       paired ? "Host read · 1000 ns" : "Host read · 1 ns",

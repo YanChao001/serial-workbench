@@ -395,7 +395,7 @@ it.each([en, zhCN])(
       };
       return (
         <CaptureProvenance
-          labels={words}
+          labels={{ ...labels, captureProvenance: words }}
           records={[
             {
               kind: "inline",
@@ -429,6 +429,54 @@ it.each([en, zhCN])(
     expect(rows.queryByText(words.uncertainty)).not.toBeInTheDocument();
   },
 );
+
+it("keeps an event receipt's absolute ranges and unknown outcome visible in recording details", async () => {
+  const value = tail("A");
+  const source = txItem("tx", "9007199254740993", "unknown");
+  if (source.kind !== "source") throw new Error("Missing TX event");
+  value.records = [
+    {
+      kind: "inline",
+      record: {
+        recordOrdinal: "2",
+        entry: { kind: "event", value: source.event },
+      },
+    },
+  ];
+  const read = vi.fn().mockResolvedValue(value);
+  render(
+    <CaptureTailPanel
+      reference={ref}
+      scopeKey="event-tx"
+      ready
+      read={read}
+      watchActions={allowControlActions}
+      labels={labels}
+    />,
+  );
+  await screen.findByRole("status", { name: "TX · " + labels.unknown });
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: labels.captureTail + " · " + labels.expand,
+    }),
+  );
+  const details = within(
+    await screen.findByRole("dialog", { name: labels.captureTail }),
+  );
+  fireEvent.click(details.getByText(labels.captureProvenance.title));
+  expect(
+    details.getByText(
+      labels.acceptedBytes + ": [9007199254740993, 9007199254740995)",
+    ),
+  ).toBeVisible();
+  expect(
+    details.getByText(
+      labels.unknownBytes + ": [9007199254740995, 9007199254740998)",
+    ),
+  ).toBeVisible();
+  expect(details.getByText(labels.peerUnconfirmed)).toBeVisible();
+  expect(read).toHaveBeenCalledOnce();
+});
 
 it("keeps historical source identities, verified gaps and unknown TX settlement", async () => {
   const value = tail("A");
