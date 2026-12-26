@@ -319,6 +319,8 @@ FC01/02 的独立响应保留装有位值和填充的 `bitBytes`，FC03/04 响�
 
 随包动作 `swb.reference.fields.modbus` 接受 `transport` 和 `direction`。用 `mode:"encode"` 送入 `packet`，取回 `bytesBase64`，用 `mode:"decode"` 送入 `bytesBase64`，取回 `packet` 和 `broadcast`。运行 `node --test scripts/modbus-frame.test.mjs scripts/protocol-field-actions.test.mjs` 对照三个封装、八个功能码、异常和错误路径。原生启动用例仍核对具体会话读取授权，浏览器测试核对工作台预览与回读。
 
+在「比对请求与响应」中填入请求和响应，点「使用 Modbus 示例」。只填响应时应只提示替换响应。取消后核对两栏原文和焦点。先在 JSON 编辑框和 HEX 解码框保留不同的草稿。用解码结果替换 JSON、用生成报文替换 HEX，分别确认后核对目标输入框获得焦点。按住 Enter 确认不会追加换行，松开后在输入框内重新长按应能连续换行。主站用示例替换无效请求后，事务数仍为零。从站已有模拟写入时，取消换示例和取消恢复初始模型均须保留当前值。运行 `pnpm test:ui e2e/browser/framing-tool.spec.ts -g "Modbus"` 复测。
+
 工作台选择「比对请求与响应」并载入示例，核对匹配后修改 TCP 单元标识，确认默认网关模式报告单元不符，直连模式仍要求事务 ID 一致。核对非零位填充、读数量、写回显、异常码、串行广播和响应留空的状态。响应损坏时定位到响应输入。随包动作使用 `mode:"compare"`、`transport`、`requestBase64` 和可选 `responseBase64`，TCP 直连传 `unitRouting:"direct"`。固定 Node 的隔离 Host 用例 `native_node_bundled_protocol_registers_on_first_start_and_restart` 核对缺会话读取授权时拒绝，授权后从结果文件读回匹配的设备异常。实际事务仍要在设备场景定时等待。
 
 ## Modbus 从站模拟（PROTO-17、PROTO-20）
@@ -406,6 +408,8 @@ Float32 写入拒绝溢出和舍入成零的非零输入。核对 `1e-50` 禁用
 ## 协议模板目录（PROTO-04）
 
 打开「协议分帧 → 协议模板目录」。可组合搜索协议、版本或功能，例如 `RFC 1055`、`NMEA 0183`、`FC03`，再按角色和使用条件筛选。选中模板可查看能力说明和只读输入示例。点「打开工具」展开对应面板，焦点移到标题。按需选择对应格式、复制示例并粘贴，原有草稿不会被替换。
+
+**[替换示例](https://github.com/YanChao001/serial-workbench/pull/1488)。** Modbus、AT、NMEA、DMX512、S.Bus 和 MIDI 的工具内示例可直接填入空栏。已有不同内容时，核对会被替换的具体字段，默认聚焦取消。按 Esc 后原文、解析结果或错误提示保留，焦点回到示例按钮。重复加载同一示例不清除结果。AT 还要核对命令和数字结果格式。载入与取消都不发送。
 
 离线模板无需连接硬件。会话分析需要原始读取权限，主站事务和在线从站还需要可写会话与对应插件动作。缺少条件时可预览示例。入口可用性随当前会话更新，执行仍由目标工具和 Host 核验。
 
