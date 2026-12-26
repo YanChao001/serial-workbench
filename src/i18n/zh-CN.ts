@@ -3558,7 +3558,10 @@ export const zhCN = {
   "credential.confirmTarget": "{port} · 会话代次 {epoch}",
   "credential.name": "本机凭据名称",
   "credential.nameHint":
-    "输入确切名称。以字母或数字开头，可使用句点、下划线和短横线。",
+    "名称限 1–64 个字符，以英文字母或数字开头，后续还可使用句点、下划线和短横线。",
+  "credential.waitHint": "请输入 1 到 {max} 之间的整数，单位为毫秒。",
+  "credential.hexHint":
+    "请输入 1–256 个完整的 HEX 字节，含空格最多 1024 个字符。",
   "credential.create": "新建本机凭据",
   "credential.hex": "凭据字节（HEX）",
   "credential.save": "保存凭据",

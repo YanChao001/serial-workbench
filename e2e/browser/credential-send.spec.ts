@@ -1,9 +1,98 @@
+import { auditAccessibility } from "./accessibility";
 import { repeatEnterAfterTab } from "./keyboard";
 import { expect, test } from "@playwright/test";
 import { validateActionSpec } from "../../packages/contracts/src/generated/validators.mjs";
 import { session } from "../../src/features/workbench/test-fixtures";
 import { builtinAutomation } from "./json-fixtures";
 import { seedWorkbenchFixture } from "./workbench.fixture";
+
+test("credential review keeps the whole pasted value and cancels an unsent confirmation", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 380, height: 410 });
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    device: {
+      deviceId: "mock-credential",
+      hostId: "workbench-gui-host",
+      systemName: "TEST",
+      fingerprint: { transport: "serial", evidence: "unreliable" },
+      capabilities: session().capabilities,
+    },
+  });
+  await page.goto("./#/");
+  await page.getByRole("button", { name: "Open TEST", exact: true }).click();
+  const trigger = page.getByRole("button", {
+    name: "Send credential",
+    exact: true,
+  });
+  await trigger.press("Enter");
+  const dialog = page.getByRole("dialog");
+  const name = dialog.getByLabel("Local credential name");
+  const review = dialog.getByRole("button", { name: "Review send…" });
+  const timeout = dialog.getByLabel("Write timeout (ms)");
+  const prefix = "n".repeat(64);
+  await name.fill(prefix + "b");
+  await expect(name).toHaveValue(prefix + "b");
+  await expect(name).toHaveAccessibleDescription(/1–64/);
+  await expect(review).toBeDisabled();
+  await name.fill(prefix);
+  await timeout.fill("50000");
+  await expect(timeout).toHaveValue("50000");
+  await expect(timeout).toHaveAccessibleDescription(/5000/);
+  await expect(review).toBeDisabled();
+  await page.screenshot({ path: info.outputPath("credential-timeout.png") });
+  await timeout.fill("5000");
+  const create = dialog.getByRole("button", {
+    name: "Create local credential",
+  });
+  await create.click();
+  const hex = dialog.getByLabel("Credential bytes (HEX)");
+  const save = dialog.getByRole("button", { name: "Save credential" });
+  for (const invalid of [
+    "0",
+    "1G",
+    "  ",
+    "00".repeat(257),
+    "00  ".repeat(256) + "AA",
+  ]) {
+    await hex.fill(invalid);
+    await expect(hex).toHaveAttribute("aria-invalid", "true");
+    await expect(save).toBeDisabled();
+  }
+  await expect(hex).toHaveAccessibleDescription(/256/);
+  await expect(save).toBeInViewport({ ratio: 1 });
+  await auditAccessibility(page, info, "credential-invalid");
+  await page.screenshot({ path: info.outputPath("credential-invalid.png") });
+  await hex.fill("00  ".repeat(256));
+  await expect(save).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await trigger.press("Enter");
+  await expect(hex).toHaveCount(0);
+  await expect(name).toBeFocused();
+  await create.click();
+  await expect(hex).toHaveValue("");
+  await expect(save).toBeDisabled();
+  await dialog.getByRole("button", { name: "Back", exact: true }).click();
+  await review.click();
+  await expect(
+    dialog.getByRole("button", { name: "Back", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await trigger.press("Enter");
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue(prefix);
+  await expect(timeout).toHaveValue("5000");
+  expect(
+    await page.evaluate(() => [
+      window.workbenchFixture.credentialSaves,
+      window.workbenchFixture.credentialSends,
+      window.workbenchFixture.credentialWrites,
+    ]),
+  ).toEqual([[], [], []]);
+});
 
 for (const { narrow, unknown } of [
   { narrow: false, unknown: false },
@@ -126,6 +215,10 @@ for (const { narrow, unknown } of [
         await expect(confirmation.getByRole("alert")).toContainText(
           "Host 尚未确认是否接纳",
         );
+        await page.keyboard.press("Escape");
+        await expect(trigger).toBeFocused();
+        await trigger.press("Enter");
+        await expect(goBack).toBeFocused();
         await confirmation
           .getByRole("button", { name: "重查原请求", exact: true })
           .press("Enter");
@@ -397,6 +490,12 @@ test("requires both file and credential bindings and recovers the same confirmed
   await expect(review).toBeDisabled();
   await sequence.getByRole("button", { name: "Bind file for payload" }).click();
   await expect(sequence.getByText("Bound to replacement.bin")).toBeVisible();
+  const overflow = "n".repeat(65);
+  await binding.fill(overflow);
+  await expect(binding).toHaveValue(overflow);
+  await expect(binding).toHaveAccessibleDescription(/1–64/);
+  await expect(review).toBeDisabled();
+  await binding.fill("missing-login");
   await review.click();
   await expect(
     confirm.getByRole("button", { name: "Back", exact: true }),

@@ -31,7 +31,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { parseAutomationHex, type AutomationHexError } from "./automation-hex";
 import { AutomationHexInput } from "./automation-hex-input";
 import { Progress } from "@/components/ui/progress";
@@ -69,6 +68,7 @@ import {
   type SequencePreviewStep,
 } from "./command-sequence-inputs";
 import { credentialName } from "./credential-name";
+import { CredentialNameField } from "./credential-name-field";
 import {
   readSequenceResult,
   sameSequence,
@@ -1391,24 +1391,17 @@ export function CommandSequenceTool({
         {requiresCredentialExecution && credentialAccess && (
           <div className="grid gap-2 sm:grid-cols-2">
             {credentialSlots.map((slot) => (
-              <label className="grid gap-1 text-sm" key={slot}>
-                <span className="wrap-anywhere">
-                  {t("commandSequence.bindCredential", { slot })}
-                </span>
-                <Input
-                  value={credentialNames.get(slot) ?? ""}
-                  autoComplete="off"
-                  spellCheck={false}
-                  maxLength={64}
-                  disabled={busy}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    setCredentialNames((previous) =>
-                      new Map(previous).set(slot, value),
-                    );
-                  }}
-                />
-              </label>
+              <CredentialNameField
+                key={slot}
+                label={t("commandSequence.bindCredential", { slot })}
+                value={credentialNames.get(slot) ?? ""}
+                disabled={busy}
+                onChange={(value) =>
+                  setCredentialNames((previous) =>
+                    new Map(previous).set(slot, value),
+                  )
+                }
+              />
             ))}
           </div>
         )}
