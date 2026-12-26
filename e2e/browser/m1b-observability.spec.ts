@@ -1325,6 +1325,9 @@ test("capture limits send exact MiB bytes and replacement requires confirmation"
   await expect(options).toHaveAttribute("data-slot", "select-content");
   await options.getByRole("option", { name: "Replace", exact: true }).click();
   await expect(writeMode).toHaveText("Replace");
+  await expect(recordingFile).toHaveValue("");
+  await expect(begin).toBeDisabled();
+  await expect(start.getByRole("checkbox")).toBeDisabled();
   await start
     .getByRole("button", { name: "Select capture destination", exact: true })
     .click();
@@ -1366,6 +1369,12 @@ test("capture limits send exact MiB bytes and replacement requires confirmation"
   await dialog.getByRole("tab", { name: "Advanced", exact: true }).click();
   await capacity.fill("2.5");
   await expect(capacity).toHaveAttribute("aria-invalid", "true");
+  await expect(reserve).toHaveAttribute("aria-invalid", "false");
+  await expect(capacity).toHaveAccessibleDescription(/1.*17592186044415/);
+  await dialog.getByRole("tab", { name: "Recording", exact: true }).click();
+  await expect(begin).toHaveAccessibleDescription(/Advanced/);
+  await dialog.getByRole("tab", { name: "Advanced", exact: true }).click();
+  await dialog.screenshot({ path: info.outputPath("capture-capacity.png") });
   await expect(begin).toBeDisabled();
   await capacity.fill("2");
   await reserve.fill("1");
@@ -1384,6 +1393,14 @@ test("capture limits send exact MiB bytes and replacement requires confirmation"
     .getByRole("checkbox", { name: "Confirm replacement", exact: true })
     .check();
   await expect(begin).toBeEnabled();
+  await expect(start.getByRole("checkbox")).toHaveAccessibleDescription(
+    /explicit-ui-fixture.swb/,
+  );
+  await dialog.getByRole("tab", { name: "Advanced", exact: true }).click();
+  await expect(begin).toHaveAccessibleDescription(
+    /Replace.*explicit-ui-fixture.swb/,
+  );
+  await dialog.getByRole("tab", { name: "Recording", exact: true }).click();
   await start.scrollIntoViewIfNeeded();
   await page.screenshot({
     path: info.outputPath("capture-mib-replacement.png"),

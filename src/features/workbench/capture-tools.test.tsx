@@ -75,6 +75,10 @@ it("invalidates a late preview, focuses a rejected rule and submits current rule
     screen.getByRole("button", { name: toolLabels.selectTarget }),
   );
   await selectOption(toolLabels.writeMode, toolLabels.append);
+  expect(screen.queryByDisplayValue("payload.bin")).toBeNull();
+  await user.click(
+    screen.getByRole("button", { name: toolLabels.selectTarget }),
+  );
   await selectOption(toolLabels.contentType, toolLabels.redacted);
   const submit = screen.getByRole("button", { name: toolLabels.startCapture });
   expect(submit).toBeDisabled();
@@ -299,6 +303,15 @@ it("requires the current original fingerprint confirmation before a raw replace"
     screen.getByRole("button", { name: "Select capture target" }),
   );
   await screen.findByDisplayValue("payload.bin");
+  await selectOption("Write mode", toolLabels.replace);
+  expect(screen.queryByDisplayValue("payload.bin")).not.toBeInTheDocument();
+  expect(screen.getByRole("checkbox")).toBeDisabled();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Select capture target" }),
+  );
+  await screen.findByDisplayValue("payload.bin");
+  await selectOption("Write mode", toolLabels.append);
+  expect(screen.getByDisplayValue("payload.bin")).toBeVisible();
   await selectOption("Write mode", toolLabels.replace);
   await waitFor(() =>
     expect(readMetadata).toHaveBeenCalledWith(
@@ -1107,6 +1120,11 @@ it("gates capture start by exact target, write mode and source session epoch", a
   expect(button()).toBeDisabled();
   act(() => observer.publish(first, () => true));
   expect(button()).toBeDisabled();
+  expect(screen.queryByDisplayValue("payload.bin")).toBeNull();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Select capture target" }),
+  );
+  await screen.findByDisplayValue("payload.bin");
   const append = await waitFor(() => {
     const subscription = observer.subscriptions.at(-1)!;
     expect(subscription).not.toBe(first);
@@ -1249,12 +1267,7 @@ it("aborts metadata on attachment change and ignores a late snapshot", async () 
 it("offers independent integer MiB storage limits from Host defaults in Advanced", async () => {
   render(
     <CaptureTools
-      labels={{
-        ...toolLabels,
-        capacityMiB: "Capacity (MiB)",
-        reserveMiB: "Disk reserve (MiB)",
-        invalidLimits: "Enter valid limits",
-      }}
+      labels={toolLabels}
       sessionRefs={[]}
       contextKey="host:1"
       watchActions={allowControlActions}
@@ -1264,6 +1277,12 @@ it("offers independent integer MiB storage limits from Host defaults in Advanced
   await userEvent.setup().click(screen.getByRole("tab", { name: "Advanced" }));
   expect(screen.getByLabelText("Capacity (MiB)")).toHaveValue("1024");
   expect(screen.getByLabelText("Disk reserve (MiB)")).toHaveValue("128");
+  const input = screen.getByRole("textbox", { name: "Capacity (MiB)" });
+  const user = userEvent.setup();
+  await user.clear(input);
+  await user.paste("1\n2");
+  expect(input).toHaveValue("1 2");
+  expect(input).toHaveAttribute("aria-invalid", "true");
 });
 
 it("uses exact MiB bytes for both action checks and capture invocation and sends nothing for invalid limits", async () => {
@@ -1272,12 +1291,7 @@ it("uses exact MiB bytes for both action checks and capture invocation and sends
   render(
     <CaptureTools
       contextKey="host:1"
-      labels={{
-        ...toolLabels,
-        capacityMiB: "Capacity (MiB)",
-        reserveMiB: "Disk reserve (MiB)",
-        invalidLimits: "Enter valid limits",
-      }}
+      labels={toolLabels}
       sessionRefs={[{ hostId: "host", kind: "session", id: "session" }]}
       pickFile={async () => selectedFile}
       watchActions={observer.watchActions}
@@ -1316,6 +1330,13 @@ it("uses exact MiB bytes for both action checks and capture invocation and sends
     expect(
       screen.getByRole("button", { name: "Start capture" }),
     ).toBeDisabled();
+    expect(screen.getByLabelText("Capacity (MiB)")).toHaveAccessibleDescription(
+      /17592186044415/,
+    );
+    expect(screen.getByLabelText("Disk reserve (MiB)")).toHaveAttribute(
+      "aria-invalid",
+      "false",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Start capture" }));
   }
   expect(start).toHaveBeenCalledOnce();
@@ -1326,6 +1347,13 @@ it("uses exact MiB bytes for both action checks and capture invocation and sends
     fireEvent.change(screen.getByLabelText("Disk reserve (MiB)"), {
       target: { value: invalid },
     });
+    expect(
+      screen.getByLabelText("Disk reserve (MiB)"),
+    ).toHaveAccessibleDescription(/17592186044415/);
+    expect(screen.getByLabelText("Capacity (MiB)")).toHaveAttribute(
+      "aria-invalid",
+      "false",
+    );
     expect(
       screen.getByRole("button", { name: "Start capture" }),
     ).toBeDisabled();

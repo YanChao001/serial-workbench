@@ -1258,6 +1258,8 @@ for (const { width, height, language, theme, t } of [
     await page
       .getByRole("option", { name: t["workbench.tools.append"], exact: true })
       .click();
+    await expect(filename).toHaveValue("");
+    await expect(start).toBeDisabled();
     await browse.click();
     await expect(filename).toHaveValue(name);
     await expect

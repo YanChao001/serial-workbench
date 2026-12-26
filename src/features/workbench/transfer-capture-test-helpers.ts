@@ -110,8 +110,9 @@ export const toolLabels = {
   startCapture: "Start capture",
   capacityMiB: "Capacity (MiB)",
   reserveMiB: "Disk reserve (MiB)",
-  invalidLimits:
-    "Enter an integer MiB capacity greater than zero and reserve at least zero within the u64 byte range.",
+  invalidCapacity: "Enter whole MiB from 1 to 17592186044415.",
+  invalidReserve: "Enter whole MiB from 0 to 17592186044415.",
+  selectExisting: "Select an existing recording folder.",
   metadataSnapshot:
     "Replacement confirms this metadata snapshot; Host rejects a later fingerprint conflict.",
   verify: "Verify capture",

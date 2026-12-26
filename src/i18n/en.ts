@@ -1767,8 +1767,10 @@ export const en = {
   "workbench.tools.off": "Off",
   "workbench.tools.capacityMiB": "Capacity (MiB)",
   "workbench.tools.reserveMiB": "Disk reserve (MiB)",
-  "workbench.tools.invalidLimits":
-    "Enter an integer MiB capacity greater than zero and reserve at least zero within the u64 byte range.",
+  "workbench.tools.invalidCapacity":
+    "Enter whole MiB from 1 to 17592186044415.",
+  "workbench.tools.invalidReserve": "Enter whole MiB from 0 to 17592186044415.",
+  "workbench.tools.selectExisting": "Select an existing recording folder.",
   "workbench.tools.metadataSnapshot":
     "If the file changes before recording starts, select it again.",
   "workbench.metrics": "Runtime status",
