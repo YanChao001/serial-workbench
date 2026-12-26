@@ -139,6 +139,8 @@ pnpm test:ui e2e/browser/ansi-interactions.spec.ts e2e/browser/ansi-screen.spec.
 
 在 440 px 窗口打开具备会话指标权限的 Virtual Echo。底栏收发字节数统计当前显示的数据，冻结和过滤后仍按视图计算。用键盘聚焦底栏的「运行状态」，按 Enter 查看 Host 的会话累计量和速率，按 Escape 关闭并回到入口。未打开详情时不额外轮询。会话累计量跨重连保留。撤权、读取失败或指标来自其他 Host、实例或会话时，清除对应旧值并显示不可用。下一次有效采样应恢复显示。用 [m1b-observability](../../e2e/browser/m1b-observability.spec.ts) 核对窄窗、显示口径和焦点。
 
+**采样等待和读数时效。** [#1545](https://github.com/YanChao001/serial-workbench/pull/1545) 用 `pnpm test:ui e2e/browser/m1b-observability.spec.ts -g "runtime status|session metrics display|driver line reports"` 核对中英文和深浅色。360 px 中文窄窗分别挂起首次和后续会话采样。首次显示加载中，主机内存可独立读取。首个样本到达后，核对设备、更新时间和首屏收发速率。后续请求超过一个采样间隔时，将 222 B/s 标为上次采样，仍只等待原请求。返回 567 B/s 后提示消失。失败时清除对应读数。权限不足时原位说明授权后自动恢复，其他无效样本提示自动重试。同一故障连续采样只记一轮日志，不重复弹窗。核对关闭后的焦点。宽窗同时对照收发值，短窗用键盘滚动查看主机缓冲区峰值。
+
 **指标与排障（PERF-10）。** 在 440 px 窄窗从底栏打开「运行状态」，Tab 到「检查缺口」，Enter 应直接进入「丢数据」并聚焦问题选择框。核对[最近分帧页](../../e2e/browser/framing-tool.spec.ts)仍属于当前会话，撤销接收权限后隐藏快捷入口和旧统计。由诊断返回指标，再进入「录制」。360 px 下按钮换行，无横向溢出。「回放与修复」打开选源页，未选文件前校验不可用，不触发文件选择或写入。Escape 返回最初的底栏按钮。[局域网录制](../../e2e/browser/lan-access.spec.ts)不显示本机修复入口。
 
 **独立恢复。** 在上述窄窗中让 `session.metrics` 返回 `PERMISSION_DENIED`，旧累计量和 222 B/s 应消失，Host 内存仍显示 104.86 MB。恢复会话采样，同时让 `host.metrics` 返回其他实例的结果。会话显示新累计量和 444 B/s，Host 内存应清空并提示不可用。恢复正确实例后核对精确值 110,000,000 B，关闭弹窗后焦点回到底栏。此处使用受控响应。真实 Host 的[撤权与退出](./lan.md#多客户端写入仲裁net-11)另验累计字节。
