@@ -1,7 +1,4 @@
-import {
-  guardActionEnter,
-  guardControlActivation,
-} from "@/commands/guard-action-enter";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { QueuePurge, purgeScopeLabel } from "./queue-purge";
 import { BaudTrialPanel } from "./baud-trial-panel";
 import type { BaudTrialAccess } from "./baud-trial";
@@ -46,6 +43,7 @@ import {
   WorkbenchNotice,
 } from "./workbench-notice";
 import {
+  configurationValue,
   describeControlReceipt,
   SessionControlReceipts,
 } from "./session-control-receipts";
@@ -76,6 +74,9 @@ export type SessionControlsLabels = Record<
   | "applyConfiguration"
   | "cancelConfiguration"
   | "pendingConfigurationHint"
+  | "configurationBaseline"
+  | "invalidBaud"
+  | "baudTooLarge"
   | "resetConfiguration"
   | "invalidConfiguration"
   | "controlLines"
@@ -272,6 +273,8 @@ function ControlsForm({
   writeWaitLabels,
 }: SessionControlsProps & { session: SessionSnapshot }) {
   const id = useId();
+  const lastField = useRef<HTMLElement | null>(null);
+  const [lastReceipt, setLastReceipt] = useState<Operation>();
   const configurationRevision = useRef(session.configurationRevision);
   useLayoutEffect(() => {
     configurationRevision.current = session.configurationRevision;
@@ -338,7 +341,11 @@ function ControlsForm({
       !(mode === "parameters" && pendingConfiguration)) ||
     session.controlState === "unknown";
   const invalid = !validSerialConfiguration(draft);
-  const dirty = !sameSerialConfiguration(draft, submitted);
+  const changedFields = CONFIG_FIELDS.filter(
+    (field) => draft[field] !== submitted[field],
+  );
+  const dirty = changedFields.length > 0;
+  const baselineId = dirty ? id + "-baseline" : undefined;
   const hostId =
     target?.kind === "session" &&
     target.id === session.sessionId &&
@@ -403,6 +410,14 @@ function ControlsForm({
           entry.result.value.revision === session.configurationRevision,
       )
     : undefined;
+  const receiptToShow =
+    pendingReceipt ??
+    (!busy &&
+    lastReceipt?.result?.kind === "configuration" &&
+    BigInt(lastReceipt.result.value.revision) >=
+      BigInt(session.configurationRevision)
+      ? lastReceipt
+      : undefined);
   const inputs = useMemo<readonly HostActionCheckInput[]>(() => {
     if (!actionTarget || blocked) return [];
     const actions: ControlAction[] = [];
@@ -582,6 +597,7 @@ function ControlsForm({
       action.actionId === "session.configure" ||
       action.actionId === "session.break";
     setSubmittedId(undefined);
+    setLastReceipt(undefined);
     setError(undefined);
     try {
       const operation = await invoke(
@@ -677,6 +693,7 @@ function ControlsForm({
         // 其他控制操作也会推进会话修订号，只按配置修订号判断回执是否过期。
         if (BigInt(receipt.revision) < BigInt(configurationRevision.current))
           return terminal;
+        setLastReceipt(terminal);
         const applied = CONFIG_FIELDS.filter((field) => {
           const matches = receipt.fields.filter(
             (value) => value.field === field,
@@ -771,11 +788,7 @@ function ControlsForm({
     <section
       aria-label={labels.sessionControls}
       data-panel-id="session-controls"
-      className={
-        mode === "controls"
-          ? "workbench-tool-form workbench-tool-form-fixed"
-          : "workbench-tool-form"
-      }
+      className="workbench-tool-form workbench-tool-form-fixed"
       aria-busy={busy}
     >
       <h2 className="sr-only">{labels.sessionControls}</h2>
@@ -811,16 +824,16 @@ function ControlsForm({
         {submittedOperation?.state === "cancelled" && (
           <p role="status">{labels.operationText.states.cancelled}</p>
         )}
-        {showRecovery && (
+        {(showRecovery || receiptToShow) && (
           <div className="space-y-2 text-sm">
-            <p>{labels.pendingConfigurationHint}</p>
-            {pendingReceipt && (
+            {showRecovery && <p>{labels.pendingConfigurationHint}</p>}
+            {receiptToShow && (
               <details>
                 <summary className="cursor-pointer font-medium">
                   {labels.configurationReceipt}
                 </summary>
                 <SessionControlReceipts
-                  operations={[pendingReceipt]}
+                  operations={[receiptToShow]}
                   labels={labels}
                 />
               </details>
@@ -828,7 +841,13 @@ function ControlsForm({
           </div>
         )}
         {mode === "parameters" && (
-          <fieldset disabled={disabled || session.readOnly || trialHeld}>
+          <fieldset
+            disabled={disabled || session.readOnly || trialHeld}
+            onFocusCapture={(event) => {
+              if (event.target.matches('input,[role="combobox"]'))
+                lastField.current = event.target;
+            }}
+          >
             {configurable ? (
               <legend>{labels.configuration}</legend>
             ) : (
@@ -837,6 +856,11 @@ function ControlsForm({
               </p>
             )}
             <SerialConfigurationFields
+              validation={{
+                baud: labels.invalidBaud,
+                baudTooLarge: labels.baudTooLarge,
+                duration: labels.invalidDuration,
+              }}
               mode={configurable ? "all" : "waitMode"}
               driverOwnsRts={!!session.capabilities.driverRs485}
               id={id}
@@ -848,12 +872,6 @@ function ControlsForm({
               onWriteWaitModeChange={onWriteWaitModeChange}
               writeWaitLabels={writeWaitLabels}
             />
-            <p
-              className="workbench-configuration-validation"
-              role={configurable && invalid ? "alert" : undefined}
-            >
-              {configurable && invalid ? labels.invalidConfiguration : ""}
-            </p>
           </fieldset>
         )}
         {mode === "parameters" && configurable && actionTarget && baudTrial && (
@@ -1095,13 +1113,39 @@ function ControlsForm({
       )}
       {mode === "parameters" &&
         (configurable || dirty || submittedOperation) && (
-          <div className="workbench-tool-footer" onKeyDown={guardActionEnter}>
+          <div
+            className="workbench-tool-footer"
+            onKeyDownCapture={guardControlActivation}
+          >
+            {dirty && (
+              <p
+                className="me-auto min-w-0 flex-1 basis-full @lg/workbench-tool:basis-44 text-xs wrap-anywhere max-h-[12dvh] overflow-y-auto"
+                id={baselineId}
+                role="status"
+              >
+                <span className="text-muted-foreground">
+                  {labels.configurationBaseline}
+                </span>{" "}
+                {changedFields
+                  .map(
+                    (field) =>
+                      labels[field] +
+                      " " +
+                      configurationValue(field, submitted[field], labels),
+                  )
+                  .join(" · ")}
+              </p>
+            )}
             {cancelAction}
             <Button
               size="sm"
               variant="outline"
-              disabled={!dirty}
-              onClick={() => setDraft(submitted)}
+              disabled={!dirty || locallyBusy}
+              aria-describedby={baselineId}
+              onClick={() => {
+                setDraft(submitted);
+                lastField.current?.focus();
+              }}
             >
               {labels.resetConfiguration}
             </Button>
@@ -1109,7 +1153,12 @@ function ControlsForm({
               <Button
                 size="sm"
                 aria-describedby={
-                  session.txGate !== "ready" ? `${id}-gate` : undefined
+                  [
+                    baselineId,
+                    session.txGate !== "ready" ? `${id}-gate` : undefined,
+                  ]
+                    .filter(Boolean)
+                    .join(" ") || undefined
                 }
                 disabled={
                   (!dirty && !pendingConfiguration) ||

@@ -1,9 +1,84 @@
 /// <reference lib="dom" />
 import { expect, test } from "@playwright/test";
-import { seedWorkbenchFixture } from "./workbench.fixture";
+import { session } from "../../src/features/workbench/test-fixtures";
+import {
+  publishSessionChange,
+  seedWorkbenchFixture,
+} from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 import { zhCN } from "../../src/i18n/zh-CN";
 import { en } from "../../src/i18n/en";
+
+test("online edits keep the new session values available for a local reset", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    watchSessionChanges: true,
+    sidebarCollapsed: true,
+  });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "Open Virtual serial", exact: true })
+    .click();
+  const tool = page.getByRole("button", {
+    name: en["workbench.tools.parameters"],
+    exact: true,
+  });
+  await tool.click();
+  const dialog = page.getByRole("dialog", {
+    name: en["workbench.tools.parameters"],
+    exact: true,
+  });
+  const baud = dialog.getByRole("combobox", { name: "Baud rate" });
+  const reset = dialog.getByRole("button", { name: "Reset configuration" });
+  const apply = dialog.getByRole("button", { name: "Apply configuration" });
+  await expect(baud).toHaveValue("115200");
+  await baud.fill("57600");
+  await expect(apply).toBeEnabled();
+  await publishSessionChange(page, 2, {
+    configurationRevision: "2",
+    configuration: {
+      ...session().configuration,
+      baudRate: "38400",
+      readWaitMs: "33",
+    },
+  });
+  await expect(
+    dialog.getByLabel("Read wait (ms)", { exact: true }),
+  ).toHaveValue("33");
+  await expect(baud).toHaveValue("57600");
+  await dialog.screenshot({ path: info.outputPath("parameters-updated.png") });
+  await expect(dialog).toContainText("Virtual serial");
+  await expect(apply).toHaveAccessibleDescription(/Baud rate.*38400/);
+  await page.setViewportSize({ width: 380, height: 425 });
+  await baud.fill("0");
+  await expect(apply).toBeDisabled();
+  await expect(baud).toHaveAccessibleDescription(/positive|leading zeros/);
+  await expect(reset).toBeInViewport({ ratio: 1 });
+  await expect(apply).toBeInViewport({ ratio: 1 });
+  expect((await reset.boundingBox())!.y).toBeCloseTo(
+    (await apply.boundingBox())!.y,
+    0,
+  );
+  await dialog.screenshot({ path: info.outputPath("parameters-invalid.png") });
+  await reset.focus();
+  await page.keyboard.press("Enter");
+  await expect(baud).toHaveValue("38400");
+  await expect(baud).toBeFocused();
+  await expect(reset).toBeDisabled();
+  await expect(apply).toBeDisabled();
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.filter(
+        ({ actionId }) =>
+          actionId === "session.configure" || actionId === "session.tx",
+      ),
+    ),
+  ).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(tool).toBeFocused();
+});
 
 test("slow configuration observations keep the click usable and recheck its exact input", async ({
   page,
@@ -33,6 +108,13 @@ test("slow configuration observations keep the click usable and recheck its exac
     exact: true,
   });
   await expect(apply).toBeEnabled();
+  const dialog = page.getByRole("dialog", {
+    name: zhCN["workbench.tools.parameters"],
+    exact: true,
+  });
+  await dialog.screenshot({
+    path: test.info().outputPath("parameters-zh.png"),
+  });
   await page.evaluate(() => {
     window.workbenchFixture.configureAllowed = false;
   });
@@ -41,6 +123,9 @@ test("slow configuration observations keep the click usable and recheck its exac
   );
   await apply.click();
   await expect(apply).toBeDisabled();
+  await expect(
+    dialog.getByRole("combobox", { name: zhCN["workbench.tools.baudRate"] }),
+  ).toHaveValue("57600");
   await expect(page.getByRole("alert")).toContainText(
     zhCN["nativeError.permissionDenied"],
   );
