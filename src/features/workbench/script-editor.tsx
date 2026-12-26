@@ -420,8 +420,8 @@ export function ScriptEditor({
 
   return (
     <div className="grid min-w-0 gap-2 @container/script-source">
-      <div className="grid min-w-0 items-start gap-2 @min-[36rem]/script-source:grid-cols-[9rem_minmax(0,1fr)]">
-        <div className="hidden min-w-0 flex-col gap-1 @min-[36rem]/script-source:flex">
+      <div className="grid min-w-0 items-start gap-2 @min-[36rem]/script-source:grid-cols-[10rem_minmax(0,1fr)]">
+        <div className="hidden min-w-0 flex-col gap-1 border-e pe-2 @min-[36rem]/script-source:flex">
           <span className="px-2 text-sm font-medium">
             {t("scriptEditor.snippets")}
           </span>
@@ -430,7 +430,7 @@ export function ScriptEditor({
               key={snippet.id}
               size="sm"
               variant="ghost"
-              className="justify-start"
+              className="h-auto min-h-6 justify-start whitespace-normal text-start wrap-anywhere"
               disabled={disabled(snippet)}
               onClick={() => insertSnippet(snippet)}
             >
@@ -438,42 +438,42 @@ export function ScriptEditor({
             </Button>
           ))}
         </div>
-        <div className="@min-[36rem]/script-source:hidden">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button size="sm" variant="outline">
-                {t("scriptEditor.insert")}
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="start"
-              onCloseAutoFocus={(event) => {
-                if (!insertedFromMenu.current) return;
-                insertedFromMenu.current = false;
-                event.preventDefault();
-                editor.current?.focus();
-              }}
-            >
-              {scriptSnippets.map((snippet) => (
-                <DropdownMenuItem
-                  key={snippet.id}
-                  disabled={disabled(snippet)}
-                  onSelect={() => {
-                    insertedFromMenu.current = true;
-                    insertSnippet(snippet);
-                  }}
-                >
-                  {t(snippet.label)}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
         <div className="grid min-w-0 gap-1.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span id={labelId} className="text-sm font-medium">
+          <div className="flex flex-wrap items-center gap-2">
+            <span id={labelId} className="me-auto text-sm font-medium">
               {t("trustedScript.source")}
             </span>
+            <div className="@min-[36rem]/script-source:hidden">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button size="sm" variant="outline">
+                    {t("scriptEditor.insert")}
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  align="start"
+                  onCloseAutoFocus={(event) => {
+                    if (!insertedFromMenu.current) return;
+                    insertedFromMenu.current = false;
+                    event.preventDefault();
+                    editor.current?.focus();
+                  }}
+                >
+                  {scriptSnippets.map((snippet) => (
+                    <DropdownMenuItem
+                      key={snippet.id}
+                      disabled={disabled(snippet)}
+                      onSelect={() => {
+                        insertedFromMenu.current = true;
+                        insertSnippet(snippet);
+                      }}
+                    >
+                      {t(snippet.label)}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
             {scriptFrame && (
               <div className="flex flex-wrap items-center gap-1">
                 <span className="text-xs text-muted-foreground">

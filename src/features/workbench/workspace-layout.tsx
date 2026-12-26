@@ -351,6 +351,7 @@ const workbenchDialogSizes: Partial<
   sendHistory: "large",
   broadcastSend: "large",
   commandSequence: "large",
+  trustedScript: "comparison",
   testSuite: "large",
   ruleTrigger: "large",
   previousEpoch: "large",
