@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from "react";
-import { guardActionEnter } from "@/commands/guard-action-enter";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { Translate } from "@/i18n/translate";
@@ -23,7 +23,7 @@ type Props = {
   invalidRange: string;
   description: string;
   tool?: string;
-  includeFileLength?: boolean;
+  destination?: string;
   start: () => void;
 };
 
@@ -36,16 +36,31 @@ export function FirmwareReview({
   invalidRange,
   description,
   tool,
-  includeFileLength,
+  destination,
   start,
 }: Props) {
   const addressId = useId();
   const review = useRef<HTMLButtonElement>(null);
-  const [confirming, setConfirming] = useState(false);
+  const [reviewed, setReviewed] = useState<string>();
   const { file, picking } = filePicker;
   const rangeLabel = range
     ? formatFlashRange(range.start, range.end, addressDigits)
     : "—";
+  // 对话框只确认打开时的文件、目标和擦除范围，变更后必须重新核对。
+  const scope =
+    file && range && !picking
+      ? JSON.stringify([
+          file.reference,
+          file.name,
+          file.length,
+          description,
+          destination,
+          tool,
+          range.start,
+          range.end,
+        ])
+      : undefined;
+  if (reviewed !== undefined && reviewed !== scope) setReviewed(undefined);
   return (
     <>
       <FirmwareFilePicker t={t} {...filePicker} />
@@ -77,31 +92,27 @@ export function FirmwareReview({
         <Button
           type="button"
           ref={review}
-          onKeyDown={guardActionEnter}
-          disabled={!file || !range || picking}
-          onClick={() => setConfirming(true)}
+          onKeyDownCapture={guardControlActivation}
+          disabled={!scope}
+          onClick={() => setReviewed(scope)}
         >
           {t("workbench.firmware.review")}
         </Button>
       </div>
-      {confirming && file && range && (
+      {reviewed && reviewed === scope && file && range && (
         <FirmwareConfirmation
           t={t}
           description={description}
           tool={tool}
-          fileLabel={
-            includeFileLength
-              ? t("workbench.firmware.dfuFileLength", {
-                  name: file.name,
-                  bytes: file.length,
-                })
-              : file.name
-          }
+          destination={destination}
+          fileName={file.name}
+          fileBytes={file.length}
+          eraseBytes={range.end - range.start}
           range={rangeLabel}
           trigger={review}
-          close={() => setConfirming(false)}
+          close={() => setReviewed(undefined)}
           start={() => {
-            setConfirming(false);
+            setReviewed(undefined);
             start();
           }}
         />

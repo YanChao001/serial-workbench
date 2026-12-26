@@ -302,7 +302,6 @@ function OpenOcdConfirmedChip({
           id: chipId,
           uid: observed.siliconUid,
         })}
-        includeFileLength
         start={submit}
       />
     </div>

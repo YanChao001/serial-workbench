@@ -630,6 +630,21 @@ for (const scenario of [
         label(file.length + " 字节", file.length + " bytes"),
       );
       await expect(confirm).toContainText(file.name);
+      await expect(
+        confirm.getByText(label("擦除范围", "Erase range"), { exact: true }),
+      ).toBeVisible();
+      await expect(
+        confirm.getByText(label("文件大小", "File size"), { exact: true }),
+      ).toBeVisible();
+      const eraseBytes = wholeFlash ? 524288 : fixtureRecipe ? 4608 : 8192;
+      await expect(
+        confirm.getByText(label(eraseBytes + " 字节", eraseBytes + " bytes"), {
+          exact: true,
+        }),
+      ).toBeVisible();
+      await expect(confirm).toContainText(
+        chinese ? "会话 session · 代次 1" : "Session session · Epoch 1",
+      );
       await expect
         .poll(() =>
           confirm.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),

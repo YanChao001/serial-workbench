@@ -2538,7 +2538,7 @@ export const en = {
     "Start on a sector boundary and keep the firmware within writable Flash.",
   "workbench.firmware.dfuWarning":
     "This erases whole sectors on {device}. Keep the device connected until readback finishes.",
-  "workbench.firmware.dfuFileLength": "{name} ({bytes} bytes)",
+  "workbench.firmware.byteCount": "{bytes} bytes",
   "workbench.firmware.dfuReturned": "USB released. Device remains in DFU mode.",
   "workbench.firmware.dfuReturnFailed":
     "Readback matched. The device could not be confirmed after flashing.",
@@ -2576,7 +2576,7 @@ export const en = {
     "Choose an offset aligned to a {size}-byte sector and a nonempty image that fits the tool range.",
   "workbench.firmware.review": "Review flash",
   "workbench.firmware.warning":
-    "{tool} ({recipe}) will erase the range below and temporarily disconnect {device}. Firmware size is {bytes} bytes.",
+    "The serial port will disconnect temporarily. The tool will erase the range below before writing the firmware.",
   "workbench.firmware.start": "Start flash",
   "workbench.firmware.cancelFlash": "Cancel flash",
   "workbench.firmware.cancelPending": "Waiting for flashing to stop…",
