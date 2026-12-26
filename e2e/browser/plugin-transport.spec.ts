@@ -1685,6 +1685,57 @@ test("Chromium exchanges messages over the independent device WebSocket listener
   }
 });
 
+test("short WebSocket client reviews the normalized endpoint without echoing query parameters", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 360, height: 280 });
+  await seedWorkbenchFixture(page, { device: builtinWebsocket });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "Open WebSocket device", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "WebSocket device" });
+  const url = dialog.getByRole("textbox", { name: "Endpoint URL" });
+  const connect = dialog.getByRole("button", { name: "Connect", exact: true });
+  await url.fill("wss://user@device.example/data");
+  await url.press("Enter");
+  await expect(url).toHaveAttribute("aria-invalid", "true");
+  await expect(url).toBeFocused();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectRequests),
+  ).toEqual([]);
+  await url.fill("wss://DEVICE.example:443/test/../events?channel=sample");
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await page.screenshot({
+    path: info.outputPath("websocket-short-target.png"),
+  });
+  await expect(connect).toBeInViewport({ ratio: 1 });
+  await expect(
+    dialog.getByText("wss://device.example/events?… · Binary", { exact: true }),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(connect).toHaveAccessibleDescription(
+    "wss://device.example/events?… · Binary",
+  );
+  await expect(dialog.getByText(/channel=sample/)).toHaveCount(0);
+  await auditAccessibility(page, info, "ws-confirm");
+  await connect.click();
+  await expect(dialog).toBeHidden();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectRequests),
+  ).toEqual([
+    {
+      deviceId: builtinWebsocket.deviceId,
+      params: expect.objectContaining({
+        transportParams: {
+          role: "client",
+          sendType: "binary",
+          url: "wss://device.example/events?channel=sample",
+        },
+      }),
+    },
+  ]);
+});
+
 test("the wide WebSocket listener sends only its validated role parameters", async ({
   page,
 }, info) => {
@@ -1753,11 +1804,15 @@ test("the wide WebSocket listener sends only its validated role parameters", asy
   await role.click();
   await page.getByRole("option", { name: "Connect to device" }).click();
   await expect(url).toHaveValue("wss://device.example/data");
+  await expect(type).toHaveText("Binary");
   await expect(fingerprint).toHaveValue("A1".repeat(32));
   await role.click();
   await page.getByRole("option", { name: "Listen for a peer" }).click();
   await expect(port).toHaveValue("43100");
-
+  await expect(type).toHaveText("UTF-8 text");
+  await expect(listen).toHaveAccessibleDescription(
+    "ws://127.0.0.1:43100/device · UTF-8 text",
+  );
   const [roleBox, localBox, portBox, buttonBox] = await Promise.all(
     [role, local, port, listen].map((control) => control.boundingBox()),
   );
@@ -1922,8 +1977,22 @@ test("the narrow Chinese WSS client rejects an insecure URL and retains its fing
       },
     },
   ]);
+  await url.fill("wss://[::1]:43100/metrics");
+  await expect(feedback).toHaveCount(0);
+  await url.fill(secure);
+  await expect(feedback).toHaveCount(0);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectRequests),
+  ).toHaveLength(1);
   await dialog.getByRole("button", { name: "清除 CA 文件" }).press("Tab");
+  await expect(
+    dialog.getByRole("button", { name: zhCN["common.cancel"], exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(connect).toBeFocused();
+  await expect(connect).toHaveAccessibleDescription(
+    secure + " · " + zhCN["websocketConnection.binary"],
+  );
   await expect(connect).toBeInViewport({ ratio: 0.95 });
   await connect.press("Enter");
   await expect
@@ -2018,6 +2087,10 @@ for (const { platform, userAgent, label } of [
     await expect(chooseCa).toHaveAttribute("aria-label", "Choose CA file");
     await expect(chooseCa).toBeFocused();
     await chooseCa.press("Tab");
+    await expect(
+      dialog.getByRole("button", { name: en["common.cancel"], exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press("Tab");
     await expect(connect).toBeFocused();
     await connect.press("Enter");
     await expect
