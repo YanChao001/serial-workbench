@@ -3674,7 +3674,7 @@ export const en = {
   "testSuite.title": "Test suites",
   "responseFault.title": "Offline response faults",
   "responseFault.hint":
-    "Simulates expected replies only. No data is sent. Device recovery is untested.",
+    "Offline simulation is on. No data is sent. Device recovery is untested. Select “Offline response faults” again to exit.",
   "responseFault.empty": "Add an enabled send step with an expected reply.",
   "responseFault.sample": "Response sample",
   "responseFault.step": "{round} · {name} · Step {step}",

@@ -52,11 +52,31 @@ function parameter(value: string, max: number) {
     : undefined;
 }
 
+export type ResponseFaultSettings = {
+  choice: string;
+  kind: ResponseFault["kind"];
+  byte: string;
+  bit: string;
+  delay: string;
+};
+
+export const initialFaultSettings: ResponseFaultSettings = {
+  choice: "0",
+  kind: "flip",
+  byte: "0",
+  bit: "0",
+  delay: "0",
+};
+
 export function SuiteResponseFault({
+  settings,
+  onChange,
   suite,
   disabled,
   onSave,
 }: {
+  settings: ResponseFaultSettings;
+  onChange: (settings: ResponseFaultSettings) => void;
   suite: Suite;
   disabled: boolean;
   onSave: (json: string) => void;
@@ -64,11 +84,7 @@ export function SuiteResponseFault({
   const { t } = useI18n();
   const id = useId();
   const samples = useMemo(() => responseSamples(suite), [suite]);
-  const [choice, setChoice] = useState("0");
-  const [kind, setKind] = useState<ResponseFault["kind"]>("flip");
-  const [byte, setByte] = useState("0");
-  const [bit, setBit] = useState("0");
-  const [delay, setDelay] = useState("0");
+  const { choice, kind, byte, bit, delay } = settings;
   const picker = useRef<HTMLInputElement>(null);
   const [reading, setReading] = useState(false);
   const [issue, setIssue] = useState<"invalidFile" | "differentSample">();
@@ -137,23 +153,20 @@ export function SuiteResponseFault({
         return;
       }
       const { fault } = saved;
-      setChoice(String(index));
-      setKind(fault.kind);
-      setByte("byte" in fault ? String(fault.byte) : "0");
-      setBit(fault.kind === "flip" ? String(fault.bit) : "0");
-      setDelay(fault.kind === "delay" ? String(fault.milliseconds) : "0");
+      onChange({
+        choice: String(index),
+        kind: fault.kind,
+        byte: "byte" in fault ? String(fault.byte) : "0",
+        bit: fault.kind === "flip" ? String(fault.bit) : "0",
+        delay: fault.kind === "delay" ? String(fault.milliseconds) : "0",
+      });
     } catch {
       if (picker.current) setIssue("invalidFile");
     } finally {
       if (picker.current) setReading(false);
     }
   }
-  function input(
-    key: "byte" | "bit" | "delay",
-    value: string,
-    max: number,
-    set: (value: string) => void,
-  ) {
+  function input(key: "byte" | "bit" | "delay", value: string, max: number) {
     return (
       <label className="grid min-w-0 gap-1">
         {t(`responseFault.${key}Input`, { max })}
@@ -163,7 +176,9 @@ export function SuiteResponseFault({
           max={max}
           step={1}
           value={value}
-          onChange={(event) => set(event.currentTarget.value)}
+          onChange={(event) =>
+            onChange({ ...settings, [key]: event.currentTarget.value })
+          }
           aria-invalid={parameter(value, max) === undefined}
         />
       </label>
@@ -175,7 +190,6 @@ export function SuiteResponseFault({
       disabled={disabled || reading}
     >
       <legend>{t("responseFault.title")}</legend>
-      <p className="text-muted-foreground">{t("responseFault.hint")}</p>
       <input
         type="file"
         hidden
@@ -202,12 +216,14 @@ export function SuiteResponseFault({
         value={choice}
         onValueChange={(next) => {
           if (next) {
-            setChoice(next);
-            setByte(
-              kind === "checksum"
-                ? String((samples[Number(next)]?.expected.length ?? 1) - 1)
-                : "0",
-            );
+            onChange({
+              ...settings,
+              choice: next,
+              byte:
+                kind === "checksum"
+                  ? String((samples[Number(next)]?.expected.length ?? 1) - 1)
+                  : "0",
+            });
           }
         }}
       >
@@ -235,9 +251,13 @@ export function SuiteResponseFault({
             onValueChange={(next) => {
               const value = faults.find((v) => v === next);
               if (value) {
-                setKind(value);
-                if (value === "checksum") setByte(String(expected.length - 1));
-                if (value === "delay") setDelay(String(timeoutMs + 1));
+                onChange({
+                  ...settings,
+                  kind: value,
+                  byte:
+                    value === "checksum" ? String(expected.length - 1) : byte,
+                  delay: value === "delay" ? String(timeoutMs + 1) : delay,
+                });
               }
             }}
           >
@@ -254,10 +274,9 @@ export function SuiteResponseFault({
           </Select>
         </div>
         {(kind === "flip" || kind === "checksum") &&
-          input("byte", byte, expected.length - 1, setByte)}
-        {kind === "flip" && input("bit", bit, 7, setBit)}
-        {kind === "delay" &&
-          input("delay", delay, responseFaultMaxDelayMs, setDelay)}
+          input("byte", byte, expected.length - 1)}
+        {kind === "flip" && input("bit", bit, 7)}
+        {kind === "delay" && input("delay", delay, responseFaultMaxDelayMs)}
       </div>
       <p>{t("responseFault.expected", { ms: timeoutMs })}</p>
       <code className="wrap-anywhere">{formatHex(expected)}</code>

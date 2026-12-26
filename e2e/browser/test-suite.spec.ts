@@ -97,6 +97,55 @@ test("Chinese offline simulation uses the expanded CSV row without opening a por
   expect(await suiteCalls(page)).toEqual([]);
 });
 
+test("offline faults stay offline when the same port reconnects", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 640 });
+  await seedWorkbenchFixture(page, {
+    watchSessionChanges: true,
+    automation: { action, state: "ready" },
+  });
+  const dialog = await openSuite(page);
+  await dialog
+    .getByRole("button", { name: "Load example", exact: true })
+    .click();
+  const run = dialog.getByRole("button", { name: "Run suite", exact: true });
+  const toggle = dialog.getByRole("button", {
+    name: "Offline response faults",
+  });
+  const panel = dialog.getByRole("group", { name: "Offline response faults" });
+  await toggle.click();
+  await panel.getByRole("spinbutton", { name: /Bit \(/ }).fill("7");
+  await expect(panel).toContainText("+0 ms · D3");
+  await expect(run).toBeDisabled();
+  await publishSessionChange(page, 2, {
+    deviceId: "virtual:echo",
+    sessionEpoch: "2",
+  });
+  await expect(dialog).toContainText("session generation 2", { timeout: 3000 });
+  await dialog.screenshot({ path: info.outputPath("suite-reconnect.png") });
+  await expect(run).toBeDisabled({ timeout: 1000 });
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect(panel).toContainText("+0 ms · D3");
+  const editor = dialog.getByRole("textbox", {
+    name: "Test suite definition (JSON)",
+  });
+  const original = await editor.inputValue();
+  await editor.fill("{");
+  await expect(panel).toBeHidden();
+  await expect(run).toBeDisabled();
+  await expect(dialog.getByText(/Offline simulation is on/)).toBeVisible();
+  await editor.fill(original);
+  await expect(panel).toContainText("+0 ms · 52");
+  await expect(run).toBeDisabled();
+  await toggle.click();
+  await expect(run).toBeEnabled();
+  expect(await suiteCalls(page)).toEqual([]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("offline response faults preview the selected case without dispatching the suite", async ({
   page,
 }) => {
