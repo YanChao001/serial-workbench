@@ -1530,7 +1530,7 @@ export const en = {
     "Older events have left the local source cache. Merged text can still be visible. Record the session to retain the original events.",
   "workbench.historyTrimmed": "Cache trimmed",
   "workbench.disconnectHelp":
-    "Reconnect the device and explicitly reopen the session",
+    "Check the device connection before reopening the session.",
   "workbench.cancel": "Cancel",
   "workbench.status": "Status",
   "workbench.connected": "Connected",
@@ -1587,9 +1587,12 @@ export const en = {
   "workbench.accessLost": "Access revoked",
   "workbench.writeRestricted": "Sending restricted",
   "workbench.streamDenied":
-    "Read access lost. Received data has been cleared from this view.",
-  "workbench.streamPermissionHelp":
-    "Check the session permissions before reconnecting.",
+    "Read access is unavailable. Received data is hidden.",
+  "workbench.streamPermissionHelp": "Check read permission for this session.",
+  "workbench.streamCursorHelp":
+    "The stream position expired. Save the records you need before reopening the session.",
+  "workbench.streamStoppedHelp":
+    "Save the records you need and check the session status.",
   "workbench.streamUnavailable": "Live data stopped. Existing bytes are kept.",
   "workbench.errorDetails": "Error details",
   "workbench.bytes": "bytes",

@@ -1392,7 +1392,7 @@ export const zhCN = {
   "workbench.sourceTrimmedHint":
     "较早的事件已移出本地缓存，合并后的文本仍可能显示。需要保留原始事件时请开启录制。",
   "workbench.historyTrimmed": "缓存已裁剪",
-  "workbench.disconnectHelp": "重新连接设备后，手动打开会话",
+  "workbench.disconnectHelp": "请检查设备连接，再重新打开会话。",
   "workbench.cancel": "取消",
   "workbench.status": "状态",
   "workbench.connected": "已连接",
@@ -1444,8 +1444,11 @@ export const zhCN = {
   "workbench.sendNotAllowed": "当前会话或数据没有发送权限",
   "workbench.accessLost": "访问权限已收回",
   "workbench.writeRestricted": "发送受限",
-  "workbench.streamDenied": "已失去读取权限，当前视图的接收内容已清空。",
-  "workbench.streamPermissionHelp": "请核对会话权限后再连接。",
+  "workbench.streamDenied": "没有读取权限，已隐藏接收内容。",
+  "workbench.streamPermissionHelp": "请核对当前会话的读取权限。",
+  "workbench.streamCursorHelp":
+    "接收位置已失效。请先保存所需记录，再重新打开会话。",
+  "workbench.streamStoppedHelp": "请先保存所需记录，再检查会话状态。",
   "workbench.streamUnavailable": "实时数据已停止，已接收内容仍保留。",
   "workbench.errorDetails": "错误详情",
   "workbench.bytes": "字节",

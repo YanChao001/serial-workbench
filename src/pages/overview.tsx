@@ -987,6 +987,8 @@ export default function Overview({
       writeRestricted: t("workbench.writeRestricted"),
       streamDenied: t("workbench.streamDenied"),
       streamPermissionHelp: t("workbench.streamPermissionHelp"),
+      streamCursorHelp: t("workbench.streamCursorHelp"),
+      streamStoppedHelp: t("workbench.streamStoppedHelp"),
       streamUnavailable: t("workbench.streamUnavailable"),
       errorDetails: t("workbench.errorDetails"),
       unavailable: t("workbench.unavailable"),

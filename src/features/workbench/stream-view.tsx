@@ -548,7 +548,15 @@ export function StreamView({
       localMode ??
       terminalSettings?.receiveMode ??
       initialMode);
-  const readDenied = nativeErrorCode(error) === "PERMISSION_DENIED";
+  const streamCode = nativeErrorCode(error);
+  const readDenied = streamCode === "PERMISSION_DENIED";
+  const streamHelp = readDenied
+    ? labels.streamPermissionHelp
+    : streamCode === "CURSOR_EXPIRED"
+      ? labels.streamCursorHelp
+      : streamCode === "BACKEND_DISCONNECTED"
+        ? labels.disconnectHelp
+        : labels.streamStoppedHelp;
   const streamError = readDenied
     ? labels.streamDenied
     : labels.streamUnavailable;
@@ -3424,19 +3432,19 @@ export function StreamView({
       </div>
       <WorkbenchNotice
         inline={readDenied && readDenialInline}
-        noticeKey={`stream:${error?.message ?? ""}:${streamError}`}
+        noticeKey={`stream:${streamCode}:${error?.message ?? ""}:${streamHelp}`}
         log={{
           module: "display",
           level: "error",
           message: streamError,
-          code: nativeErrorCode(error),
+          code: streamCode,
         }}
       >
         {error && (
           <div className="workbench-stream-error" role="alert">
             <p>{streamError}</p>
-            <p>
-              {readDenied ? labels.streamPermissionHelp : labels.disconnectHelp}{" "}
+            <p className="flex items-start justify-between gap-2">
+              <span className="min-w-0">{streamHelp}</span>
               <NotificationDetails label={labels.errorDetails}>
                 {error.message}
               </NotificationDetails>

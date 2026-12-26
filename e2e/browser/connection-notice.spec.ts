@@ -96,9 +96,27 @@ for (const sample of [
       name: messages["workbench.errorDetails"],
       exact: true,
     });
-    await expect(trigger.locator("..")).toHaveText(
+    const help = notice.getByText(messages["workbench.streamCursorHelp"], {
+      exact: true,
+    });
+    await expect(help).toBeVisible();
+    await expect(notice).not.toContainText(
       messages["workbench.disconnectHelp"],
     );
+    const textBox = await help.boundingBox();
+    const buttonBox = await trigger.boundingBox();
+    expect(Math.abs(buttonBox!.y - textBox!.y)).toBeLessThan(3);
+    expect(buttonBox!.x).toBeGreaterThanOrEqual(
+      textBox!.x + textBox!.width - 1,
+    );
+    for (const key of [
+      { repeat: true },
+      { isComposing: true },
+      { keyCode: 229 },
+    ]) {
+      await trigger.dispatchEvent("keydown", { key: "Enter", ...key });
+      await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    }
     await expect(trigger).toHaveText("");
     await expect(trigger.locator('svg[aria-hidden="true"]')).toBeVisible();
     await expect(trigger).toHaveAttribute("aria-expanded", "false");
@@ -110,7 +128,12 @@ for (const sample of [
       await page.keyboard.press("Tab");
       await page.keyboard.press("Tab");
       await expect(trigger).toBeFocused();
-      await page.keyboard.press("Enter");
+      await page.keyboard.down("Enter");
+      try {
+        await page.keyboard.down("Enter");
+      } finally {
+        await page.keyboard.up("Enter");
+      }
     } else await trigger.click();
     await expect(trigger).toHaveAttribute("aria-expanded", "true");
     await expect(trigger.locator("svg")).toHaveCSS(

@@ -601,7 +601,7 @@ export const labels: WorkbenchLabels = {
   sourceTrimmed: "Source cache trimmed",
   sourceTrimmedHint: "Older events have left the local source cache.",
   historyTrimmed: "Cache trimmed",
-  disconnectHelp: "Reconnect the device and explicitly reopen the session",
+  disconnectHelp: "Check the device connection before reopening the session.",
   cancel: "Cancel",
   status: "Status",
   bytes: "bytes",
@@ -641,9 +641,11 @@ export const labels: WorkbenchLabels = {
   sendNotAllowed: "Sending is not permitted for this session or byte sequence",
   accessLost: "Access revoked",
   writeRestricted: "Sending restricted",
-  streamDenied:
-    "Read access lost. Received data has been cleared from this view.",
-  streamPermissionHelp: "Check the session permissions before reconnecting.",
+  streamDenied: "Read access is unavailable. Received data is hidden.",
+  streamPermissionHelp: "Check read permission for this session.",
+  streamCursorHelp:
+    "The stream position expired. Save the records you need before reopening the session.",
+  streamStoppedHelp: "Save the records you need and check the session status.",
   streamUnavailable: "Live data stopped. Existing bytes are kept.",
   errorDetails: "Error details",
   unavailable: "Host is unavailable",
