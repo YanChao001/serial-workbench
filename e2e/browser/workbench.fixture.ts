@@ -5,6 +5,7 @@ import { desktopStatusFixture } from "./desktop-status.fixture";
 import { TX_MAX_BYTES } from "../../packages/contracts/src/generated/types";
 import type {
   ActionSpec,
+  VerificationReport,
   BrowserAccessState,
   BrowserTakeoverRequest,
   LanAccessParams,
@@ -193,6 +194,9 @@ export type WorkbenchFixture = {
   setLanRecordingAllowed: (allowed: boolean) => void;
   failLanRecording: (reason?: "queue" | "manifest") => void;
   finishLanRecording: () => void;
+  captureVerification?: VerificationReport;
+  captureSources?: SelectedFileResource[];
+  exportJsonlDestination?: SelectedFileResource;
   failLanStatusRead?: boolean;
   setLanCaptureStorage: (
     storage: CaptureStatusResult["summary"]["storage"],
@@ -3101,6 +3105,13 @@ export async function seedWorkbenchFixture(
                 generation: String(args.generation),
                 captureNameHint: args.captureNameHint as CaptureNameHint | null,
               });
+              if (args.role === "captureSource" && fixture.captureSources)
+                return fixture.captureSources.shift() ?? null;
+              if (
+                args.role === "exportJsonlTarget" &&
+                fixture.exportJsonlDestination
+              )
+                return fixture.exportJsonlDestination;
               if (args.role === "captureSource" && captureSource)
                 return captureSource;
               if (args.role === "captureSource" && peerOperation)
@@ -5116,6 +5127,29 @@ export async function seedWorkbenchFixture(
                 });
                 return { ok: true, result: { operation: queued } };
               }
+              if (
+                request.method === "action.invoke" &&
+                request.params.actionId === "capture.verify" &&
+                fixture.captureVerification
+              )
+                return {
+                  ok: true,
+                  result: {
+                    operation: {
+                      ...sentOperation,
+                      operationId: "fixture-capture-verify",
+                      rootOperationId: "fixture-capture-verify",
+                      requestId: request.params.requestId,
+                      actionId: "capture.verify",
+                      target: request.params.target,
+                      executionMode: request.params.executionMode,
+                      result: {
+                        kind: "capture_verification",
+                        value: fixture.captureVerification,
+                      },
+                    },
+                  },
+                };
               if (
                 request.method === "action.invoke" &&
                 request.params.actionId === "capture.start"

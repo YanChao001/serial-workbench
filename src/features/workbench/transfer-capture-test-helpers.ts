@@ -1,23 +1,10 @@
 import type { SelectedFileResource } from "@/lib/tauri";
-import type { VerificationReport } from "@serial-workbench/contracts";
 import { labels as workbenchLabels } from "./test-fixtures";
 export const selectedFile: SelectedFileResource = {
   reference: { hostId: "host", kind: "file", id: "source", revision: "3" },
   name: "payload.bin",
   mime: "application/octet-stream",
   length: "9007199254740999",
-};
-export const verification: VerificationReport = {
-  verificationId: "verified-source",
-  sourceFingerprint: "a".repeat(64),
-  verifiedPrefix: "42",
-  volumeResults: [
-    { volumeId: "volume", status: "corrupt", verifiedPrefix: "42" },
-  ],
-  recoverable: true,
-  containerComplete: false,
-  sourceContinuous: false,
-  unsettledOperations: ["unsettled-tx"],
 };
 export const toolLabels = {
   operationText: workbenchLabels.operationText,

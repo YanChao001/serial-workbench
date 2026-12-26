@@ -6,7 +6,11 @@ import type {
 } from "@serial-workbench/contracts";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
-import { operation, session } from "../../src/features/workbench/test-fixtures";
+import {
+  operation,
+  session,
+  verification,
+} from "../../src/features/workbench/test-fixtures";
 import { defaults } from "./json-fixtures";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
@@ -1137,6 +1141,88 @@ for (const { width, height, language, theme, t } of [
     });
     await playbackTab.click();
     const playback = dialog.getByRole("tabpanel");
+    await page.evaluate(
+      ({ reference, name, verification }) => {
+        window.workbenchFixture.captureVerification = verification;
+        const file = (id: string, filename: string) => ({
+          reference: { ...reference, id },
+          name: filename,
+          length: "0",
+          mime: "application/octet-stream",
+        });
+        window.workbenchFixture.captureSources = [
+          file("source-A", "first.swbc"),
+          file("source-B", name),
+        ];
+        window.workbenchFixture.exportJsonlDestination = file(
+          "output-A",
+          "first.jsonl",
+        );
+      },
+      { reference, name, verification },
+    );
+    const chooseSource = playback.getByRole("button", {
+      name: t["workbench.tools.selectCapture"],
+      exact: true,
+    });
+    const output = playback.getByRole("textbox", {
+      name: t["workbench.tools.destinationFile"],
+      exact: true,
+    });
+    const recover = playback.getByRole("button", {
+      name: t["workbench.tools.recoverPrefix"],
+      exact: true,
+    });
+    await expect(recover).toHaveCount(0);
+    await chooseSource.click();
+    await playback
+      .getByRole("button", { name: t["workbench.tools.verify"], exact: true })
+      .click();
+    await expect(
+      playback.getByText(t["workbench.tools.recoveryVolumeCorrupt"], {
+        exact: false,
+      }),
+    ).toBeVisible();
+    await expect(recover).toBeDisabled();
+    await browse.click();
+    await expect(recover).toBeEnabled();
+    await recover.focus();
+    for (const key of [
+      "workbench.tools.verifiedPrefix",
+      "workbench.tools.recoveryFailedVolume",
+    ] as const)
+      await expect(
+        playback.getByText(t[key], { exact: true }),
+      ).toBeInViewport();
+    await dialog.screenshot({
+      path: info.outputPath("capture-recover-prefix.png"),
+    });
+    await playback
+      .getByRole("button", {
+        name: t["workbench.tools.selectJsonlTarget"],
+        exact: true,
+      })
+      .click();
+    await expect(output).toHaveValue("first.jsonl");
+    await chooseSource.press("Enter");
+    await expect(chooseSource).toBeFocused();
+    await expect(recover).toHaveCount(0);
+    await expect(output).toHaveValue("");
+    await expect(
+      dialog.getByRole("button", {
+        name: t["workbench.tools.exportText"],
+        exact: true,
+      }),
+    ).toBeDisabled();
+    expect(
+      await page.evaluate(() =>
+        window.workbenchFixture.invocations.filter(({ actionId }) =>
+          ["capture.export", "capture.recover", "replay.open"].includes(
+            actionId,
+          ),
+        ),
+      ),
+    ).toHaveLength(0);
     const format = playback.getByRole("combobox", {
       name: t["workbench.tools.exportFormat"],
       exact: true,
@@ -1214,6 +1300,12 @@ for (const { width, height, language, theme, t } of [
     ).toBeLessThanOrEqual(0.5);
     await expect(folder).toHaveAttribute("data-variant", "ghost");
     await format.focus();
+    await expect(
+      dialog.getByRole("button", {
+        name: t["workbench.tools.exportText"],
+        exact: true,
+      }),
+    ).toBeInViewport();
     await dialog.screenshot({
       path: info.outputPath("capture-playback-txt.png"),
     });

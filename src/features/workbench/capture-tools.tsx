@@ -27,6 +27,7 @@ import { OptionsSelect } from "@/components/options-select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { OperationDetails } from "./operation-details";
 import type { OperationText } from "./operation-text";
+import { isOperationActive } from "@/lib/operation-state";
 import { nativeErrorCode } from "@/lib/native-error";
 import { pasteSeparatedLines } from "./single-line-paste";
 import { parseU64, U64_MAX } from "@/lib/u64";
@@ -201,7 +202,11 @@ function CaptureToolsForm({
   }>();
   const rulesId = useId();
   const [target, setTarget] = useState<SelectedFileResource>();
-  const [recoveryTarget, setRecoveryTarget] = useState<SelectedFileResource>();
+  const [recoverySelection, setRecoverySelection] = useState<{
+    verificationId: string;
+    sourceFingerprint: string;
+    file: SelectedFileResource;
+  }>();
   const [exportTargets, setExportTargets] = useState<
     ReadonlyMap<string, SelectedFileResource>
   >(() => new Map());
@@ -287,8 +292,11 @@ function CaptureToolsForm({
     operations?.find(
       (value) => value.operationId === verificationOperation?.operationId,
     ) ?? verificationOperation;
+  const verifying =
+    !!currentVerification && isOperationActive(currentVerification.state);
   const report =
-    currentVerification?.result?.kind === "capture_verification"
+    currentVerification?.state === "succeeded" &&
+    currentVerification.result?.kind === "capture_verification"
       ? currentVerification.result.value
       : undefined;
   const currentResult =
@@ -400,6 +408,12 @@ function CaptureToolsForm({
       onRedactionPreview,
     ],
   );
+  const recoveryTarget =
+    report?.recoverable &&
+    recoverySelection?.verificationId === report.verificationId &&
+    recoverySelection.sourceFingerprint === report.sourceFingerprint
+      ? recoverySelection.file
+      : undefined;
   const recoverParams = useMemo(
     () =>
       recoveryTarget && report?.recoverable && !recoveryUsed
@@ -708,6 +722,8 @@ function CaptureToolsForm({
                       const selected = await pickFile("captureSource", signal);
                       if (!signal.aborted && selected) {
                         setSource(selected);
+                        setRecoverySelection(undefined);
+                        setExportTargets(new Map());
                         setVerificationOperation(undefined);
                         setResult(undefined);
                         setRecoveryUsed(false);
@@ -715,6 +731,184 @@ function CaptureToolsForm({
                     }))
                 }
               />
+              <label>
+                <span>{labels.replayMode}</span>
+                <OptionsSelect<ReplayMode>
+                  label={labels.replayMode}
+                  value={draft.replayMode}
+                  disabled={locked}
+                  onValueChange={(value) => {
+                    setDraft((current) => ({
+                      ...current,
+                      replayMode: value,
+                    }));
+                  }}
+                  options={[
+                    { value: "original_timing", label: labels.originalTiming },
+                    { value: "fastest", label: labels.fastest },
+                  ]}
+                />
+              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={
+                    verifying ||
+                    !verifyParams ||
+                    !onVerify ||
+                    !canAct("capture.verify")
+                  }
+                  onClick={() =>
+                    void action.run(async (signal) => {
+                      if (
+                        verifying ||
+                        !verifyParams ||
+                        !onVerify ||
+                        !canAct("capture.verify")
+                      )
+                        return;
+                      setVerificationOperation(undefined);
+                      setRecoverySelection(undefined);
+                      const operation = await onVerify(verifyParams, signal);
+                      if (!signal.aborted) {
+                        setVerificationOperation(operation);
+                        setRecoveryUsed(false);
+                      }
+                    })
+                  }
+                >
+                  {labels.verify}
+                </Button>
+                {currentVerification && (
+                  <p role="status">
+                    {labels.operationText.states[currentVerification.state]}
+                  </p>
+                )}
+              </div>
+              {currentVerification?.error && (
+                <p role="alert">
+                  {labels.operationText.failure(currentVerification.error.code)}
+                </p>
+              )}
+              {report && (
+                <div aria-label={labels.recoveryPreview} className="space-y-2">
+                  <dl className="workbench-capture-values">
+                    {report.mode === "redacted" && (
+                      <div>
+                        <dt>{labels.contentType}</dt>
+                        <dd>{labels.redacted}</dd>
+                      </div>
+                    )}
+                    {(
+                      [
+                        "containerComplete",
+                        "sourceContinuous",
+                        "recoverable",
+                      ] as const
+                    ).map((field) => (
+                      <div key={field}>
+                        <dt>{labels[field]}</dt>
+                        <dd aria-label={labels[field]}>
+                          {report[field] ? labels.yes : labels.no}
+                        </dd>
+                      </div>
+                    ))}
+                    <div>
+                      <dt>{labels.unsettledOperations}</dt>
+                      <dd>{report.unsettledOperations.length}</dd>
+                    </div>
+                    {firstFailedVolume && (
+                      <div>
+                        <dt>{labels.recoveryFailedVolume}</dt>
+                        <dd>
+                          {firstFailedVolume.volumeId} ·{" "}
+                          {firstFailedVolume.status === "missing"
+                            ? labels.recoveryVolumeMissing
+                            : labels.recoveryVolumeCorrupt}
+                        </dd>
+                      </div>
+                    )}
+                    <div>
+                      <dt>{labels.verifiedPrefix}</dt>
+                      <dd title={report.verifiedPrefix}>
+                        {new Intl.NumberFormat().format(
+                          BigInt(report.verifiedPrefix),
+                        )}{" "}
+                        {labels.operationText.records}
+                      </dd>
+                    </div>
+                  </dl>
+                  {report.recoverable && (
+                    <p>{labels.recoveryPreservesSource}</p>
+                  )}
+                  {recoveryError && (
+                    <p role="status">
+                      {labels.operationText.failure(
+                        nativeErrorCode(recoveryError),
+                      )}
+                    </p>
+                  )}
+                </div>
+              )}
+              {report?.recoverable && (
+                <>
+                  <WorkbenchFileField
+                    label={labels.recoveryDestinationFile}
+                    actionLabel={labels.selectTarget}
+                    filename={recoveryTarget?.name}
+                    disabled={locked}
+                    onChoose={
+                      pickFile &&
+                      (() =>
+                        void action.run(async (signal) => {
+                          const selected = await pickFile(
+                            "captureTarget",
+                            signal,
+                          );
+                          if (!signal.aborted && selected)
+                            setRecoverySelection({
+                              verificationId: report.verificationId,
+                              sourceFingerprint: report.sourceFingerprint,
+                              file: selected,
+                            });
+                        }))
+                    }
+                  />
+                  <div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={
+                        !recoverParams ||
+                        !onRecover ||
+                        !canAct("capture.recover")
+                      }
+                      onClick={() =>
+                        void action.run(async (signal) => {
+                          if (
+                            !recoverParams ||
+                            !onRecover ||
+                            !canAct("capture.recover")
+                          )
+                            return;
+                          const operation = await onRecover(
+                            recoverParams,
+                            signal,
+                          );
+                          if (!signal.aborted) {
+                            setResult(operation);
+                            setRecoveryUsed(true);
+                          }
+                        })
+                      }
+                    >
+                      {labels.recoverPrefix}
+                    </Button>
+                  </div>
+                </>
+              )}
+              <hr className="border-border" />
               <label>
                 <span>{labels.exportFormat}</span>
                 <OptionsSelect<string>
@@ -790,25 +984,10 @@ function CaptureToolsForm({
                 </>
               )}
               <WorkbenchFileField
-                label={labels.recoveryDestinationFile}
-                actionLabel={labels.selectTarget}
-                filename={recoveryTarget?.name}
-                disabled={locked}
-                onChoose={
-                  pickFile &&
-                  (() =>
-                    void action.run(async (signal) => {
-                      const selected = await pickFile("captureTarget", signal);
-                      if (!signal.aborted && selected)
-                        setRecoveryTarget(selected);
-                    }))
-                }
-              />
-              <WorkbenchFileField
                 label={labels.destinationFile}
                 actionLabel={exportPicker.label}
                 filename={exportTarget?.name}
-                disabled={locked}
+                disabled={locked || !source}
                 onChoose={
                   pickFile &&
                   (() =>
@@ -824,166 +1003,6 @@ function CaptureToolsForm({
                     }))
                 }
               />
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={
-                    !verifyParams || !onVerify || !canAct("capture.verify")
-                  }
-                  onClick={() =>
-                    void action.run(async (signal) => {
-                      if (
-                        !verifyParams ||
-                        !onVerify ||
-                        !canAct("capture.verify")
-                      )
-                        return;
-                      const operation = await onVerify(verifyParams, signal);
-                      if (!signal.aborted) {
-                        setVerificationOperation(operation);
-                        setRecoveryUsed(false);
-                      }
-                    })
-                  }
-                >
-                  {labels.verify}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={
-                    !recoverParams || !onRecover || !canAct("capture.recover")
-                  }
-                  onClick={() =>
-                    void action.run(async (signal) => {
-                      if (
-                        !recoverParams ||
-                        !onRecover ||
-                        !canAct("capture.recover")
-                      )
-                        return;
-                      const operation = await onRecover(recoverParams, signal);
-                      if (!signal.aborted) {
-                        setResult(operation);
-                        setRecoveryUsed(true);
-                      }
-                    })
-                  }
-                >
-                  {labels.recoverPrefix}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={
-                    !exportParams ||
-                    !(exporter ? onPluginExport : onExport) ||
-                    !canAct(exportActionId)
-                  }
-                  onClick={() =>
-                    void action.run(async (signal) => {
-                      if (!exportParams || !canAct(exportActionId)) return;
-                      const operation = exporter
-                        ? await onPluginExport?.(
-                            exporter.actionId,
-                            exportParams,
-                            signal,
-                          )
-                        : await onExport?.(exportParams, signal);
-                      if (!signal.aborted && operation) setResult(operation);
-                    })
-                  }
-                >
-                  {labels.exportText}
-                </Button>
-              </div>
-              {currentVerification && (
-                <p>{labels.operationText.states[currentVerification.state]}</p>
-              )}
-              {currentVerification?.error && (
-                <p role="alert">
-                  {labels.operationText.failure(currentVerification.error.code)}
-                </p>
-              )}
-              {report && (
-                <div aria-label={labels.recoveryPreview} className="space-y-2">
-                  <dl className="workbench-capture-values">
-                    {report.mode === "redacted" && (
-                      <div>
-                        <dt>{labels.contentType}</dt>
-                        <dd>{labels.redacted}</dd>
-                      </div>
-                    )}
-                    <div>
-                      <dt>{labels.verifiedPrefix}</dt>
-                      <dd title={report.verifiedPrefix}>
-                        {new Intl.NumberFormat().format(
-                          BigInt(report.verifiedPrefix),
-                        )}{" "}
-                        {labels.operationText.records}
-                      </dd>
-                    </div>
-                    {firstFailedVolume && (
-                      <div>
-                        <dt>{labels.recoveryFailedVolume}</dt>
-                        <dd>
-                          {firstFailedVolume.volumeId} ·{" "}
-                          {firstFailedVolume.status === "missing"
-                            ? labels.recoveryVolumeMissing
-                            : labels.recoveryVolumeCorrupt}
-                        </dd>
-                      </div>
-                    )}
-                    {(
-                      [
-                        "containerComplete",
-                        "sourceContinuous",
-                        "recoverable",
-                      ] as const
-                    ).map((field) => (
-                      <div key={field}>
-                        <dt>{labels[field]}</dt>
-                        <dd aria-label={labels[field]}>
-                          {report[field] ? labels.yes : labels.no}
-                        </dd>
-                      </div>
-                    ))}
-                    <div>
-                      <dt>{labels.unsettledOperations}</dt>
-                      <dd>{report.unsettledOperations.length}</dd>
-                    </div>
-                  </dl>
-                  {report.recoverable && (
-                    <p>{labels.recoveryPreservesSource}</p>
-                  )}
-                  {recoveryError && (
-                    <p role="status">
-                      {labels.operationText.failure(
-                        nativeErrorCode(recoveryError),
-                      )}
-                    </p>
-                  )}
-                </div>
-              )}
-              <label>
-                <span>{labels.replayMode}</span>
-                <OptionsSelect<ReplayMode>
-                  label={labels.replayMode}
-                  value={draft.replayMode}
-                  disabled={locked}
-                  onValueChange={(value) => {
-                    setDraft((current) => ({
-                      ...current,
-                      replayMode: value,
-                    }));
-                  }}
-                  options={[
-                    { value: "original_timing", label: labels.originalTiming },
-                    { value: "fastest", label: labels.fastest },
-                  ]}
-                />
-              </label>
             </div>
           </fieldset>
         </TabsContent>
@@ -1045,7 +1064,31 @@ function CaptureToolsForm({
         )}
         {page === "playback" ? (
           <>
-            {" "}
+            <Button
+              title={exportTarget?.name}
+              size="sm"
+              variant="outline"
+              disabled={
+                !exportParams ||
+                !(exporter ? onPluginExport : onExport) ||
+                !canAct(exportActionId)
+              }
+              onClick={() =>
+                void action.run(async (signal) => {
+                  if (!exportParams || !canAct(exportActionId)) return;
+                  const operation = exporter
+                    ? await onPluginExport?.(
+                        exporter.actionId,
+                        exportParams,
+                        signal,
+                      )
+                    : await onExport?.(exportParams, signal);
+                  if (!signal.aborted && operation) setResult(operation);
+                })
+              }
+            >
+              {labels.exportText}
+            </Button>
             <Button
               variant="outline"
               size="sm"

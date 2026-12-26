@@ -2683,7 +2683,7 @@ export const zhCN = {
   "workbench.tools.containerComplete": "容器完整",
   "workbench.tools.sourceContinuous": "来源连续",
   "workbench.tools.recoverable": "可恢复",
-  "workbench.tools.unsettledOperations": "操作仍在运行",
+  "workbench.tools.unsettledOperations": "缺少回执的发送",
   "workbench.tools.yes": "是",
   "workbench.tools.no": "否",
   "workbench.tools.encodingHelp": "切换到 HEX 检查原始字节",
