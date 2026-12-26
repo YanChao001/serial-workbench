@@ -19,7 +19,7 @@ export function useThresholdFields(
   channels: readonly { id: string; unit?: string }[],
   running: boolean,
   enabled = true,
-  continuous = false,
+  continuous?: { onEdit: () => void },
 ) {
   const { t } = useI18n();
   const id = useId();
@@ -52,6 +52,22 @@ export function useThresholdFields(
       recovery: invalid ? undefined : liveRecoveryBoundary(rule),
     };
   }, [enabled, selected, below, draft]);
+  const samples = Number(draft.consecutive);
+  const invalidInputs = {
+    limit: !draft.limit.trim() || !Number.isFinite(Number(draft.limit)),
+    hysteresis:
+      !draft.hysteresis.trim() ||
+      !Number.isFinite(Number(draft.hysteresis)) ||
+      Number(draft.hysteresis) < 0,
+    consecutive: !Number.isInteger(samples) || samples < 1 || samples > 10000,
+  };
+  const showError =
+    invalid &&
+    (!continuous ||
+      !!draft.limit ||
+      !rule?.field ||
+      invalidInputs.hysteresis ||
+      invalidInputs.consecutive);
   const unit = channels.find((channel) => channel.id === rule?.field)?.unit;
   const controls = rule && (
     <>
@@ -59,7 +75,10 @@ export function useThresholdFields(
         <Checkbox
           checked={below}
           disabled={running}
-          onCheckedChange={(value) => setBelow(value === true)}
+          onCheckedChange={(value) => {
+            continuous?.onEdit();
+            setBelow(value === true);
+          }}
         />
         {t("workbench.alarm.below")}
       </label>
@@ -70,6 +89,7 @@ export function useThresholdFields(
             value={rule.field}
             onValueChange={(value) => {
               if (!value || value === field) return;
+              continuous?.onEdit();
               setField(value);
               setDraft({
                 limit: "",
@@ -107,16 +127,18 @@ export function useThresholdFields(
             <Input
               type="number"
               disabled={running}
-              aria-label={
-                continuous && key === "limit" ? t("monitor.limit") : undefined
+              aria-invalid={(showError && invalidInputs[key]) || undefined}
+              aria-describedby={
+                showError && invalidInputs[key] ? id + "-error" : undefined
               }
               step={key === "consecutive" ? 1 : "any"}
               min={key === "limit" ? undefined : key === "hysteresis" ? 0 : 1}
               max={key === "consecutive" ? 10000 : undefined}
               value={draft[key]}
-              onChange={(event) =>
-                setDraft({ ...draft, [key]: event.currentTarget.value })
-              }
+              onChange={(event) => {
+                continuous?.onEdit();
+                setDraft({ ...draft, [key]: event.currentTarget.value });
+              }}
             />
           </label>
         ))}
@@ -141,7 +163,7 @@ export function useThresholdFields(
           )}
         </p>
       )}
-      {invalid && (!continuous || draft.limit || !rule.field) && (
+      {showError && (
         <p id={id + "-error"} role="alert" className="text-destructive">
           {field && !rule.field
             ? t("workbench.alarm.missingField", { field })

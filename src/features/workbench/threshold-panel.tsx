@@ -1,4 +1,10 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { WorkspaceChartBinding } from "@serial-workbench/contracts";
 import { guardActionEnter } from "@/commands/guard-action-enter";
 import { NotificationTestButton } from "@/components/notification-test-button";
@@ -48,7 +54,7 @@ function MonitorForm({
     source?.channels ?? [],
     false,
     true,
-    true,
+    { onEdit: () => confirm(false) },
   );
   if (
     !source ||
@@ -65,12 +71,7 @@ function MonitorForm({
       <p className="text-muted-foreground">
         {t("monitor.hint", { bytes: source.byteLength })}
       </p>
-      <fieldset
-        className="grid min-w-0 gap-2 text-sm"
-        onChange={() => confirm(false)}
-      >
-        {controls}
-      </fieldset>
+      <fieldset className="grid min-w-0 gap-2 text-sm">{controls}</fieldset>
       {over && <p role="alert">{t("ruleTrigger.chartTooLong")}</p>}
       <label className="flex items-center gap-2">
         <Checkbox
@@ -137,6 +138,12 @@ export function MonitorStatus({
 }) {
   const { t } = useI18n();
   const state = useSyncExternalStore(task.subscribe, task.snapshot);
+  const status = useRef<HTMLParagraphElement>(null);
+  // 操作会移除或禁用当前按钮。把焦点移到持续存在的状态行，不落到停止按钮。
+  function act(action: () => void) {
+    status.current?.focus();
+    action();
+  }
   const { rule } = task;
   const { phase, events } = state;
   useEffect(() => {
@@ -162,7 +169,14 @@ export function MonitorStatus({
         {t("workbench.alarm.hysteresis")} {rule.hysteresis} ·{" "}
         {t("workbench.alarm.consecutive")} {rule.consecutive}
       </p>
-      <p role="status">{t(`monitor.${phase}`)}</p>
+      <p
+        role="status"
+        tabIndex={-1}
+        ref={status}
+        className="rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
+      >
+        {t(`monitor.${phase}`)}
+      </p>
       {state.operationId && (
         <code className="text-xs text-muted-foreground">
           {state.operationId}
@@ -173,12 +187,19 @@ export function MonitorStatus({
           {nativeErrorText(state.error, t)}
         </p>
       )}
-      {state.soundFailed && <p>{t("workbench.alarm.soundUnavailable")}</p>}
-      {state.trayResult && (
+      {task.alerts && state.muted && !state.revoked && (
+        <p role="status" className="text-muted-foreground">
+          {t("monitor.muted")}
+        </p>
+      )}
+      {!state.muted && state.soundFailed && (
+        <p>{t("workbench.alarm.soundUnavailable")}</p>
+      )}
+      {!state.muted && state.trayResult && (
         <p>{t(`ruleTrigger.backgroundAlert.${state.trayResult}`)}</p>
       )}
       <div onKeyDown={guardActionEnter} className="flex flex-wrap gap-2">
-        {state.trayResult === "permissionRequired" && (
+        {!state.muted && state.trayResult === "permissionRequired" && (
           <NotificationTestButton key={state.operationId} />
         )}
         {active ? (
@@ -186,18 +207,22 @@ export function MonitorStatus({
             <Button
               variant="outline"
               size="sm"
-              onClick={task.stop}
+              onClick={() => act(task.stop)}
               disabled={phase === "stopping" || task.stopping()}
             >
               {t("monitor.stop")}
             </Button>
             {phase === "interrupted" && (
-              <Button size="sm" onClick={task.retry}>
+              <Button size="sm" onClick={() => act(task.retry)}>
                 {t("monitor.retry")}
               </Button>
             )}
             {task.alerts && !state.muted && (
-              <Button size="sm" variant="outline" onClick={task.mute}>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => act(task.mute)}
+              >
                 {t("monitor.mute")}
               </Button>
             )}

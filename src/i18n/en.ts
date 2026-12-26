@@ -3727,6 +3727,7 @@ export const en = {
   "monitor.retry": "Resume reading",
   "monitor.reset": "Clear and set up again",
   "monitor.mute": "Mute tone and tray alerts",
+  "monitor.muted": "Tone and tray alerts are off for this monitor.",
   "monitor.gap": "Some events are unavailable. The history is incomplete.",
   "monitor.events": "Latest 64 changes, newest first",
   "ruleTrigger.chart": "Create a notification from a workspace chart",
