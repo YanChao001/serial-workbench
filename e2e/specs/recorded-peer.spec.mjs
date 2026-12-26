@@ -100,18 +100,10 @@ describe(`${nativeFilePickerPlatform} native recorded peer`, () => {
       await input.setValue(bytes);
       await click(send);
     };
-    const noResponse = byText(
-      "p",
-      "No recorded response for this submission.",
-      peer,
-    );
-    await status(
-      "0 requests matched · 3 bytes left in the current request",
-    ).waitForDisplayed();
+    const noResponse = byText("p", "No recorded responses yet.", peer);
+    await status("Requests matched 0 · Remaining 3 B").waitForDisplayed();
     await submit("01");
-    const afterPrefix = status(
-      "0 requests matched · 2 bytes left in the current request",
-    );
+    const afterPrefix = status("Requests matched 0 · Remaining 2 B");
     await afterPrefix.waitForDisplayed();
     await noResponse.waitForDisplayed();
     await submit("FF");

@@ -1951,12 +1951,16 @@ export const zhCN = {
   "workbench.replayPeer.complete": "录制中的请求已全部匹配。",
   "workbench.replayPeer.hexInput": "输入 HEX",
   "workbench.replayPeer.invalidHex": "请输入完整的十六进制字节对。",
+  "workbench.replayPeer.limit": "本次最多可提交 {bytes} 字节。",
+  "workbench.replayPeer.reload": "重新读取进度",
+  "workbench.replayPeer.submitted":
+    "输入已接收，进度读取失败。请重新读取进度。",
   "workbench.replayPeer.submit": "提交到模拟对端",
   "workbench.replayPeer.progress":
     "已匹配 {turns} 次请求 · 当前请求还需 {bytes} 字节",
   "workbench.replayPeer.responses": "录制响应",
   "workbench.replayPeer.record": "RX · 录制序号 {ordinal}",
-  "workbench.replayPeer.noResponse": "本次提交没有录制响应。",
+  "workbench.replayPeer.noResponse": "暂无录制响应。",
   "workbench.startup.title": "连接与脚本",
   "workbench.startup.connections": "连接",
   "workbench.startup.noViews": "此工作区没有已保存的会话视图。",

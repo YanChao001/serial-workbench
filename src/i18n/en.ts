@@ -2138,13 +2138,15 @@ export const en = {
   "workbench.replayPeer.complete": "All recorded requests matched.",
   "workbench.replayPeer.hexInput": "Input HEX",
   "workbench.replayPeer.invalidHex": "Enter complete hexadecimal byte pairs.",
+  "workbench.replayPeer.limit": "Enter at most {bytes} B for this request.",
+  "workbench.replayPeer.reload": "Reload progress",
+  "workbench.replayPeer.submitted": "Input accepted. Couldn’t read progress.",
   "workbench.replayPeer.submit": "Send to simulated peer",
   "workbench.replayPeer.progress":
-    "{turns} requests matched · {bytes} bytes left in the current request",
+    "Requests matched {turns} · Remaining {bytes} B",
   "workbench.replayPeer.responses": "Recorded responses",
   "workbench.replayPeer.record": "RX · record {ordinal}",
-  "workbench.replayPeer.noResponse":
-    "No recorded response for this submission.",
+  "workbench.replayPeer.noResponse": "No recorded responses yet.",
   "workbench.startup.title": "Connections & scripts",
   "workbench.startup.connections": "Connections",
   "workbench.startup.noViews": "This workspace has no saved session views.",
