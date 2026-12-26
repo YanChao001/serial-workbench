@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { KeyRoundIcon } from "lucide-react";
 import { HostRequestError } from "@serial-workbench/host-client";
 import type { Target } from "@serial-workbench/contracts";
-import { guardActionEnter } from "@/commands/guard-action-enter";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -20,6 +20,7 @@ import { useI18n } from "@/providers/i18n";
 import { commandSequenceMaxWriteWaitMs } from "../../../packages/plugin-sdk/examples/reference-automation/command-sequence-model";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import { credentialName } from "./credential-name";
+import { CredentialNameField } from "./credential-name-field";
 
 type Destination = {
   target: Target;
@@ -51,6 +52,18 @@ function errorLabel(error: unknown) {
   }
 }
 
+// 与 serial_credentials::decode_hex 一致。只保存校验状态，不把内容复制到 React 状态。
+function checkHex(value: string) {
+  if (!value) return "empty";
+  if (value.length > 1024) return "invalid";
+  let digits = 0;
+  for (const char of value) {
+    if (/[0-9a-f]/i.test(char)) digits++;
+    else if (!/[ \t\r\n\f]/.test(char)) return "invalid";
+  }
+  return digits > 0 && digits <= 512 && digits % 2 === 0 ? "valid" : "invalid";
+}
+
 export function CredentialSendControl({
   destination,
   credential,
@@ -74,7 +87,8 @@ export function CredentialSendControl({
   const [retry, setRetry] = useState(false);
   const [notice, setNotice] = useState("");
   const [failure, setFailure] = useState("");
-  const [secretReady, setSecretReady] = useState(false);
+  const [hexState, setHexState] =
+    useState<ReturnType<typeof checkHex>>("empty");
   const secretInput = useRef<HTMLInputElement>(null);
   const nameInput = useRef<HTMLInputElement>(null);
   const back = useRef<HTMLButtonElement>(null);
@@ -120,12 +134,18 @@ export function CredentialSendControl({
 
   async function save() {
     const field = secretInput.current;
-    if (!destination || !nameValid || !field?.value) return;
+    if (
+      !destination ||
+      !nameValid ||
+      !field ||
+      checkHex(field.value) !== "valid"
+    )
+      return;
     const controller = start("saving");
     if (!controller) return;
     const hex = field.value;
     field.value = "";
-    setSecretReady(false);
+    setHexState("empty");
     try {
       await credential.save(
         { hostId: destination.target.hostId, name, hex },
@@ -225,9 +245,14 @@ export function CredentialSendControl({
   }
 
   function openChange(next: boolean) {
-    if (!next && secretInput.current) {
-      secretInput.current.value = "";
-      setSecretReady(false);
+    if (!next) {
+      if (secretInput.current) secretInput.current.value = "";
+      setHexState("empty");
+      if (!pending.current) {
+        setCreate(false);
+        // 尚未提交时退出即取消确认。已发出但未取得回执的请求必须沿用原请求号。
+        if (!retry) setConfirmation(undefined);
+      }
     }
     setOpen(next);
   }
@@ -244,18 +269,28 @@ export function CredentialSendControl({
           <KeyRoundIcon aria-hidden="true" />
         </WorkbenchIconButton>
       </DialogTrigger>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
+      <DialogContent
+        onKeyDownCapture={guardControlActivation}
+        className="sm:max-w-lg"
+      >
         <DialogHeader>
           <DialogTitle>
             {t(confirmation ? "credential.confirm" : "credential.title")}
           </DialogTitle>
-          <DialogDescription>
-            {confirmation
-              ? t("credential.confirmTarget", {
-                  port: confirmation.port,
-                  epoch: confirmation.intent.target.sessionEpoch ?? "",
-                })
-              : t("credential.nameHint")}
+          <DialogDescription className="wrap-anywhere">
+            {confirmation ? (
+              t("credential.confirmTarget", {
+                port: confirmation.port,
+                epoch: confirmation.intent.target.sessionEpoch ?? "",
+              })
+            ) : (
+              <>
+                {t("credential.target")} ·{" "}
+                <bdi className="font-mono">
+                  {destination?.port ?? t("credential.unavailable")}
+                </bdi>
+              </>
+            )}
           </DialogDescription>
         </DialogHeader>
         {confirmation ? (
@@ -279,56 +314,77 @@ export function CredentialSendControl({
             )}
           </div>
         ) : (
-          <div className="grid gap-3 text-sm">
-            <div className="grid items-end gap-3 sm:grid-cols-2">
-              <div className="grid gap-1">
-                <span>{t("credential.target")}</span>
-                <span className="wrap-anywhere font-mono">
-                  {destination?.port ?? t("credential.unavailable")}
-                </span>
-              </div>
-              <label className="grid gap-1" htmlFor={`${fieldId}-name`}>
-                <span>{t("credential.name")}</span>
-                <Input
-                  ref={nameInput}
-                  id={`${fieldId}-name`}
-                  value={name}
-                  maxLength={64}
-                  spellCheck={false}
-                  autoComplete="off"
-                  disabled={!!phase}
-                  onChange={(event) => setName(event.target.value)}
-                />
-              </label>
-            </div>
+          <div className="grid min-w-0 gap-3 text-sm">
+            <CredentialNameField
+              label={t("credential.name")}
+              inputRef={nameInput}
+              value={name}
+              disabled={!!phase}
+              onChange={(value) => {
+                setName(value);
+                setNotice("");
+                setFailure("");
+              }}
+            />
             {create ? (
-              <label className="grid gap-1" htmlFor={`${fieldId}-hex`}>
-                <span>{t("credential.hex")}</span>
+              <div className="grid min-w-0 gap-1">
+                <label htmlFor={`${fieldId}-hex`}>{t("credential.hex")}</label>
                 <Input
                   ref={secretInput}
                   id={`${fieldId}-hex`}
                   type="password"
                   autoComplete="new-password"
-                  maxLength={1024}
                   disabled={!!phase}
-                  onChange={(event) =>
-                    setSecretReady(event.target.value.length > 0)
-                  }
+                  aria-describedby={fieldId + "-hex-hint"}
+                  aria-invalid={hexState === "invalid" || undefined}
+                  onChange={(event) => {
+                    setHexState(checkHex(event.currentTarget.value));
+                    setFailure("");
+                  }}
                 />
-              </label>
+                <p
+                  id={fieldId + "-hex-hint"}
+                  className={
+                    hexState === "invalid"
+                      ? "text-xs text-destructive"
+                      : "text-xs text-muted-foreground"
+                  }
+                >
+                  {t("credential.hexHint")}
+                </p>
+              </div>
             ) : (
               <div className="grid items-end gap-3 sm:grid-cols-2">
-                <label className="grid gap-1" htmlFor={`${fieldId}-timeout`}>
-                  <span>{t("credential.wait")}</span>
+                <div className="grid min-w-0 gap-1">
+                  <label htmlFor={`${fieldId}-timeout`}>
+                    {t("credential.wait")}
+                  </label>
                   <Input
                     id={`${fieldId}-timeout`}
                     inputMode="numeric"
                     value={writeWait}
-                    maxLength={4}
                     disabled={!!phase}
-                    onChange={(event) => setWriteWait(event.target.value)}
+                    aria-invalid={!waitValid || undefined}
+                    aria-describedby={
+                      !waitValid ? fieldId + "-wait-hint" : undefined
+                    }
+                    onChange={(event) => {
+                      setWriteWait(event.currentTarget.value);
+                      setFailure("");
+                    }}
                   />
-                </label>
+                  {!waitValid && (
+                    <p
+                      id={fieldId + "-wait-hint"}
+                      role="alert"
+                      className="text-xs text-destructive"
+                    >
+                      {t("credential.waitHint", {
+                        max: commandSequenceMaxWriteWaitMs,
+                      })}
+                    </p>
+                  )}
+                </div>
                 <Button
                   type="button"
                   variant="outline"
@@ -355,7 +411,7 @@ export function CredentialSendControl({
             {failure}
           </p>
         )}
-        <DialogFooter onKeyDown={guardActionEnter}>
+        <DialogFooter className="flex-row flex-wrap justify-end">
           {confirmation ? (
             <>
               <Button
@@ -365,6 +421,7 @@ export function CredentialSendControl({
                 disabled={!!phase}
                 onClick={() => {
                   setConfirmation(undefined);
+                  setRetry(false);
                   setFailure("");
                 }}
               >
@@ -386,7 +443,7 @@ export function CredentialSendControl({
                 disabled={!!phase}
                 onClick={() => {
                   setCreate(false);
-                  setSecretReady(false);
+                  setHexState("empty");
                   setFailure("");
                 }}
               >
@@ -394,7 +451,9 @@ export function CredentialSendControl({
               </Button>
               <Button
                 type="button"
-                disabled={!destination || !nameValid || !secretReady || !!phase}
+                disabled={
+                  !destination || !nameValid || hexState !== "valid" || !!phase
+                }
                 onClick={() => void save()}
               >
                 {t("credential.save")}

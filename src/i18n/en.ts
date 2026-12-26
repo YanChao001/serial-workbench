@@ -3903,7 +3903,10 @@ export const en = {
   "credential.confirmTarget": "{port} · session {epoch}",
   "credential.name": "Local credential name",
   "credential.nameHint":
-    "Use the exact name. Names start with a letter or digit and can include periods, underscores and dashes.",
+    "Use 1–64 letters (A–Z, a–z) or digits. After the first character you can also use . _ -",
+  "credential.waitHint": "Enter a whole number from 1 to {max} ms.",
+  "credential.hexHint":
+    "Use 1–256 complete HEX bytes, up to 1,024 characters including spaces.",
   "credential.create": "Create local credential",
   "credential.hex": "Credential bytes (HEX)",
   "credential.save": "Save credential",
