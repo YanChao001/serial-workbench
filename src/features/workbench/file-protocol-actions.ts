@@ -9,7 +9,11 @@ import {
   type TransferReadbackRetryOutcome,
 } from "@serial-workbench/contracts";
 import { restorePickerFocus } from "./file-picker-focus";
-import { matchesSessionOperation } from "@/lib/host-target";
+import { followTransfer } from "./transfer-operation";
+import {
+  matchesOperationUpdate,
+  matchesSessionOperation,
+} from "@/lib/host-target";
 import { isOperationActive } from "@/lib/operation-state";
 import type { Translate } from "@/i18n/translate";
 import { readVerifiedFile } from "@/lib/host-reader";
@@ -54,6 +58,7 @@ export type FileProtocolProps = {
   >;
   operations: readonly Operation[];
   target?: Target;
+  destination?: string;
   disabled: boolean;
   revision?: string;
   operationText: OperationText;
@@ -90,14 +95,12 @@ export function useFileProtocolTask(
   const recent = session.filter((entry) =>
     actions[kind].includes(entry.actionId),
   );
-  const projected = submitted
-    ? recent.find((entry) => entry.operationId === submitted.operationId)
-    : recent.at(-1);
-  const operation =
-    projected &&
-    (!submitted || BigInt(projected.revision) >= BigInt(submitted.revision))
-      ? projected
-      : submitted;
+  const { operation, changed } = followTransfer(
+    submitted,
+    recent,
+    recent.at(-1),
+  );
+  if (operation && changed) setSubmitted(operation);
   const operationId = operation?.operationId;
   const active = operation && isOperationActive(operation.state);
   const waitingForPeer =
@@ -122,12 +125,15 @@ export function useFileProtocolTask(
       const settled = await host.waitForOperation(current, signal, "terminal");
       if (
         !matchesSessionOperation(settled, target) ||
-        settled.operationId !== key ||
+        !matchesOperationUpdate(settled, current) ||
+        isOperationActive(settled.state) ||
         signal.aborted
       )
         return;
       setSubmitted((previous) =>
-        previous && previous.operationId !== key ? previous : settled,
+        previous && !matchesOperationUpdate(settled, previous)
+          ? previous
+          : settled,
       );
       if (settled.state !== "succeeded") return;
       const reference =

@@ -129,7 +129,9 @@ test("raw file confirmation keeps the full source and ignores held Enter in a na
     ratio: 1,
   });
   await expect(
-    dialog.getByText(/目标 · Virtual serial · 会话 session · 代次 1/),
+    dialog
+      .getByRole("tabpanel", { name: "直接发送", exact: true })
+      .getByText(/目标 · Virtual serial · 会话 session · 代次 1/),
   ).toBeInViewport({ ratio: 1 });
   await expect(dialog.getByLabel("实际发送字节")).toHaveText("[0, 3) / 10");
   expect(

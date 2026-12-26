@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import {
   XMODEM_FILE_MAX_BYTES,
   YMODEM_BATCH_MAX_BYTES,
@@ -18,9 +18,8 @@ import {
 } from "./file-protocol-actions";
 import {
   FileProtocolBlockSize,
-  FileProtocolCancel,
+  ModemTransferForm,
   FileProtocolDirection,
-  FileProtocolStatus,
   type ProtocolDirection,
   type ProtocolBlockBytes,
 } from "./file-protocol-controls";
@@ -34,12 +33,13 @@ type Source = { file: SelectedFileResource; name: string };
 export function YmodemTransfer(props: FileProtocolProps) {
   const { t, disabled } = props;
   const id = useId();
+  const addSource = useRef<HTMLButtonElement>(null);
   const [direction, setDirection] = useState<ProtocolDirection>("send");
   const [blockBytes, setBlockBytes] = useState<ProtocolBlockBytes>("1024");
   const [sources, setSources] = useState<Source[]>([]);
   const [directory, setDirectory] = useState<SelectedFileResource>();
   const task = useFileProtocolTask(props, "ymodem");
-  const { busy, work } = task;
+  const { busy } = task;
   const sending = direction === "send";
   const names = sources.map(({ name }) => name.toLowerCase());
   const invalidNames = sources.map(({ name }) => {
@@ -95,7 +95,44 @@ export function YmodemTransfer(props: FileProtocolProps) {
   }
 
   return (
-    <div className="workbench-file-protocol grid min-w-0 gap-2">
+    <ModemTransferForm
+      props={props}
+      task={task}
+      label={label}
+      onStart={start}
+      disabled={!canStart}
+      summary={
+        sending && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              ref={addSource}
+              onClick={(event) =>
+                task.chooseFile("source", event.currentTarget, (file) =>
+                  setSources((previous) => [
+                    ...previous,
+                    { file, name: file.name },
+                  ]),
+                )
+              }
+              className="aria-disabled:opacity-50"
+              aria-disabled={busy}
+              disabled={sources.length >= YMODEM_BATCH_MAX_FILES}
+            >
+              {t("workbench.ymodem.addSource")}
+            </Button>
+            <span role="status" className="tabular-nums">
+              {t("workbench.ymodem.selected", {
+                count: sources.length,
+                limit: YMODEM_BATCH_MAX_FILES,
+                total: sizeLabel(total, batchLimit),
+              })}
+            </span>
+          </div>
+        )
+      }
+    >
       {disabled && <p role="status">{t("workbench.ymodem.unavailable")}</p>}
       <FileProtocolDirection
         t={t}
@@ -149,11 +186,17 @@ export function YmodemTransfer(props: FileProtocolProps) {
                     aria-label={t("workbench.ymodem.removeSource", {
                       name: file.name,
                     })}
-                    onClick={() =>
+                    onClick={(event) => {
+                      const row = event.currentTarget.closest("li");
+                      const adjacent =
+                        row?.nextElementSibling ?? row?.previousElementSibling;
+                      const focus =
+                        adjacent?.querySelector("input") ?? addSource.current;
                       setSources((previous) =>
                         previous.filter((_, entry) => entry !== index),
-                      )
-                    }
+                      );
+                      focus?.focus();
+                    }}
                   >
                     {t("workbench.ymodem.remove")}
                   </Button>
@@ -166,32 +209,6 @@ export function YmodemTransfer(props: FileProtocolProps) {
               {t("workbench.ymodem.invalidName")}
             </p>
           )}
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={(event) =>
-                task.chooseFile("source", event.currentTarget, (file) =>
-                  setSources((previous) => [
-                    ...previous,
-                    { file, name: file.name },
-                  ]),
-                )
-              }
-              className="aria-disabled:opacity-50"
-              aria-disabled={busy}
-              disabled={sources.length >= YMODEM_BATCH_MAX_FILES}
-            >
-              {t("workbench.ymodem.addSource")}
-            </Button>
-            <span role="status" className="tabular-nums">
-              {t("workbench.ymodem.selected", {
-                count: sources.length,
-                limit: YMODEM_BATCH_MAX_FILES,
-                total: sizeLabel(total, batchLimit),
-              })}
-            </span>
-          </div>
           {total !== undefined && !sizesValid && (
             <p>{t("workbench.ymodem.tooLarge")}</p>
           )}
@@ -220,14 +237,6 @@ export function YmodemTransfer(props: FileProtocolProps) {
           <p>{t("workbench.ymodem.directoryRules")}</p>
         </>
       )}
-      {work.error && <p role="alert">{work.error}</p>}
-      <FileProtocolStatus task={task} props={props} />
-      <div className="workbench-tool-footer flex flex-wrap items-center gap-2">
-        <Button type="button" onClick={start} disabled={!canStart}>
-          {label}
-        </Button>
-        <FileProtocolCancel task={task} props={props} label={label} />
-      </div>
-    </div>
+    </ModemTransferForm>
   );
 }

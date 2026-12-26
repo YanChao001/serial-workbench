@@ -1,10 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { guardControlActivation } from "@/commands/guard-action-enter";
 import { formatHex } from "@serial-workbench/host-client";
-import {
-  matchesOperationUpdate,
-  matchesSessionOperation,
-} from "@/lib/host-target";
+import { matchesSessionOperation } from "@/lib/host-target";
+import { followTransfer } from "./transfer-operation";
 import { isOperationActive } from "@/lib/operation-state";
 import {
   BROWSER_FILE_LIMIT,
@@ -208,37 +206,16 @@ function TransferOptionsForm({
         value.actionId === "transfer.file" &&
         matchesSessionOperation(value, target),
     ) ?? [];
-  // 上次的终态不能遮住同会话后来开始的任务，也不能把草稿样本当作另一任务的来源。
-  const updated =
-    previous &&
-    candidates.find(
-      (value) =>
-        matchesOperationUpdate(value, previous) &&
-        (isOperationActive(previous.state) || !isOperationActive(value.state)),
-    );
-  const latest = updated ?? previous;
-  const running = candidates.find(
-    (value) =>
-      value.operationId !== latest?.operationId &&
-      isOperationActive(value.state),
+  const { operation: current, changed } = followTransfer(
+    previous,
+    candidates,
+    browserSource || source ? undefined : candidates[0],
   );
-  const current =
-    latest && isOperationActive(latest.state)
-      ? latest
-      : (running ??
-        latest ??
-        (browserSource || source ? undefined : candidates[0]));
   const active = !!current && isOperationActive(current.state);
-  const fromDraft = current === latest && !!tracked?.fromDraft;
-  if (
-    current &&
-    (current === running ||
-      (updated &&
-        (updated.revision !== previous?.revision ||
-          updated.state !== previous?.state)))
-  ) {
+  const fromDraft =
+    !!tracked?.fromDraft && current?.operationId === previous?.operationId;
+  if (current && changed && (previous || active))
     setTracked({ operation: current, fromDraft });
-  }
   useToolDraft(
     draft,
     labels.draft,
@@ -704,7 +681,7 @@ function TransferOptionsForm({
         ) : null)}
       <div className="workbench-tool-footer">
         {destination && (
-          <p className="min-w-0 flex-1 text-sm font-medium text-balance wrap-anywhere">
+          <p className="min-w-0 flex-1 text-sm font-medium text-balance break-keep wrap-anywhere">
             {destination}
           </p>
         )}
