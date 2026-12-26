@@ -4,7 +4,18 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
-import { isRecord } from "@/lib/settings-model";
+import { U64_MAX } from "@/lib/u64";
+import {
+  guardActionEnter,
+  guardControlActivation,
+} from "@/commands/guard-action-enter";
+import { pasteSeparatedLines } from "./single-line-paste";
+import { useDraftInput } from "./use-draft-input";
+import {
+  clocks,
+  fixtureDefinition,
+  type FixtureIssue,
+} from "./offline-fixture-definition";
 import {
   offlineFixture,
   type OfflineFixtureIntent,
@@ -13,8 +24,6 @@ import {
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 
-const limit = 4 * 1024 * 1024;
-const maxU64 = 18_446_744_073_709_551_615n;
 const initial = {
   startNs: "1000",
   tickNs: "5",
@@ -28,50 +37,11 @@ const initial = {
     "}",
   ].join("\n"),
 };
-const clocks = ["startNs", "tickNs", "seed"] as const;
 const clockLabels = {
   startNs: "fixture.startNs",
   tickNs: "fixture.tickNs",
   seed: "fixture.seed",
 } as const;
-const assertKeys = new Set(["preambleBase64", "turns", "protocol"]);
-
-function fixtureDefinition(draft: typeof initial): string | undefined {
-  if (
-    clocks.some(
-      (key) =>
-        !/^(?:0|[1-9][0-9]{0,19})$/.test(draft[key]) ||
-        BigInt(draft[key]) > maxU64,
-    ) ||
-    draft.tickNs === "0"
-  ) {
-    return;
-  }
-  let assertions: unknown;
-  try {
-    assertions = JSON.parse(draft.assertions);
-  } catch {
-    return;
-  }
-  if (
-    !isRecord(assertions) ||
-    Object.keys(assertions).some((key) => !assertKeys.has(key)) ||
-    !Array.isArray(assertions.preambleBase64) ||
-    !Array.isArray(assertions.turns) ||
-    assertions.turns.length === 0
-  ) {
-    return;
-  }
-  const definition = JSON.stringify({
-    schemaVersion: 1,
-    virtualPort: "recorded",
-    clock: { startNs: draft.startNs, tickNs: draft.tickNs },
-    seed: draft.seed,
-    ...assertions,
-  });
-  if (new TextEncoder().encode(definition).length <= limit) return definition;
-}
-
 export default function OfflineFixtureTool() {
   const { t } = useI18n();
   const id = useId();
@@ -79,6 +49,8 @@ export default function OfflineFixtureTool() {
   const restore = useRef<HTMLButtonElement | null>(null);
   const active = useRef<symbol | null>(null);
   const [tab, setTab] = useState<"create" | "files">("create");
+  const editor = useDraftInput(tab === "create");
+  const [issue, setIssue] = useState<FixtureIssue>();
   const [draft, setDraft] = useState(initial);
   const [saved, setSaved] = useState(initial);
   const [busy, setBusy] = useState<OfflineFixtureIntent["kind"]>();
@@ -107,7 +79,13 @@ export default function OfflineFixtureTool() {
     }
   }, [busy]);
 
+  function validation(field: keyof typeof initial) {
+    if (issue?.field !== field) return;
+    return { "aria-invalid": true, "aria-describedby": id + "-issue" } as const;
+  }
   function change(key: keyof typeof initial, value: string) {
+    setIssue(undefined);
+    if (outcome?.kind === "created") setOutcome(undefined);
     setDraft((previous) => ({ ...previous, [key]: value }));
     setError(undefined);
     setCancelled(false);
@@ -120,12 +98,19 @@ export default function OfflineFixtureTool() {
     if (active.current) return false;
     let intent: OfflineFixtureIntent;
     if (mode === "create") {
-      const definition = fixtureDefinition(draft);
-      if (definition === undefined) {
-        setError(t("fixture.invalidDefinition"));
+      const checked = fixtureDefinition(draft);
+      if ("field" in checked) {
+        setIssue(checked);
+        setTab("create");
+        setError(undefined);
+        setCancelled(false);
+        if (trigger)
+          trigger.ownerDocument
+            .getElementById(id + "-" + checked.field)
+            ?.focus();
         return false;
       }
-      intent = { kind: "create", definition };
+      intent = { kind: "create", definition: checked.definition };
     } else {
       intent = { kind: mode };
     }
@@ -133,6 +118,8 @@ export default function OfflineFixtureTool() {
     const job = Symbol();
     active.current = job;
     restore.current = trigger ?? null;
+    setIssue(undefined);
+    setOutcome(undefined);
     setBusy(mode);
     setError(undefined);
     setCancelled(false);
@@ -188,6 +175,22 @@ export default function OfflineFixtureTool() {
     discard: () => setDraft(saved),
   });
 
+  const validationMessage = issue ? (
+    <p
+      id={id + "-issue"}
+      role="alert"
+      className="text-destructive wrap-anywhere"
+    >
+      {issue.issue === "invalidClock"
+        ? t("fixture.invalidClock", {
+            min: issue.field === "tickNs" ? 1 : 0,
+            max: String(U64_MAX),
+          })
+        : issue.issue === "invalidFrame"
+          ? t("fixture.invalidFrame", { path: issue.path ?? "" })
+          : t(`fixture.${issue.issue}`)}
+    </p>
+  ) : null;
   const notice = (
     <div className="min-w-0 flex-1 basis-28 text-xs">
       {error ? (
@@ -207,14 +210,21 @@ export default function OfflineFixtureTool() {
   );
 
   return (
-    <section className="grid min-w-0 gap-2" data-offline-fixture>
+    <section
+      className="grid min-w-0 gap-2"
+      data-offline-fixture
+      onKeyDownCapture={guardControlActivation}
+    >
       <ToggleGroup
         aria-label={t("fixture.title")}
         className="w-fit"
         type="single"
         value={tab}
         onValueChange={(value) => {
-          if (value === "create" || value === "files") setTab(value);
+          if (value !== "create" && value !== "files") return;
+          setTab(value);
+          setCancelled(false);
+          setError(undefined);
         }}
       >
         <ToggleGroupItem value="create" ref={first} disabled={!!busy}>
@@ -245,11 +255,16 @@ export default function OfflineFixtureTool() {
                   onChange={(event) => change(key, event.currentTarget.value)}
                   disabled={!!busy}
                   inputMode="numeric"
-                  maxLength={20}
+                  id={id + "-" + key}
+                  {...validation(key)}
+                  onPaste={(event) =>
+                    pasteSeparatedLines(event, (text) => change(key, text))
+                  }
                 />
               </label>
             ))}
           </div>
+          {issue?.field !== "assertions" && validationMessage}
           <label className="grid gap-1 text-sm">
             {t("fixture.assertions")}
             <Textarea
@@ -259,11 +274,14 @@ export default function OfflineFixtureTool() {
                 change("assertions", event.currentTarget.value)
               }
               disabled={!!busy}
-              maxLength={limit}
+              ref={editor}
+              id={id + "-assertions"}
+              {...validation("assertions")}
               spellCheck={false}
-              wrap="off"
+              wrap="soft"
             />
           </label>
+          {issue?.field === "assertions" && validationMessage}
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <Button
               disabled={!!busy}
@@ -298,7 +316,9 @@ export default function OfflineFixtureTool() {
         </div>
       )}
 
-      {outcome ? <FixtureReceipt outcome={outcome} /> : null}
+      {outcome && (tab === "create") === (outcome.kind === "created") ? (
+        <FixtureReceipt outcome={outcome} />
+      ) : null}
     </section>
   );
 }
@@ -355,7 +375,9 @@ function FixtureReceipt({ outcome }: { outcome: OfflineFixtureOutcome }) {
         </div>
       ) : null}
       <details className="min-w-0">
-        <summary className="cursor-pointer">{t("fixture.identity")}</summary>
+        <summary className="cursor-pointer" onKeyDown={guardActionEnter}>
+          {t("fixture.identity")}
+        </summary>
         <ul className="mt-1 grid min-w-0 gap-1 text-xs text-muted-foreground">
           <li>{t("fixture.version", { version: receipt.engineVersion })}</li>
           <li className="break-all font-mono">{receipt.sourceSha256}</li>

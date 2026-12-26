@@ -2075,8 +2075,17 @@ export const en = {
   "fixture.run": "Open and run…",
   "fixture.export": "Export a copy…",
   "fixture.originalData": "Fixture files include the original recording bytes.",
-  "fixture.invalidDefinition":
-    "Enter a valid clock, seed, and JSON assertions with at least one turn.",
+  "fixture.invalidClock":
+    "Enter a decimal integer from {min} to {max} without leading zeros.",
+  "fixture.clockOverflow":
+    "The clock would overflow. Reduce the start time or tick.",
+  "fixture.invalidAssertions":
+    "Use a JSON object with preambleBase64 and at least one turn containing requestBase64 and responsesBase64.",
+  "fixture.invalidFrame": "{path} requires non-empty, padded Base64.",
+  "fixture.budget":
+    "Use at most 4096 frames and 512 KiB of decoded data in total.",
+  "fixture.tooLong":
+    "Limit assertions to 4194304 characters and the complete definition to 4 MiB.",
   "fixture.parserVersion":
     "The parser version pinned by this fixture is unavailable.",
   "fixture.sourceChanged":
