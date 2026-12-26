@@ -15,6 +15,7 @@ import { fieldChartMdf4 } from "./field-chart-mdf4";
 import type { FramingInspection } from "./framing-anomalies-model";
 
 export function FieldChartMdf4({
+  scopeId,
   inspection,
   entries,
   start,
@@ -22,6 +23,7 @@ export function FieldChartMdf4({
   paired,
   replaySession,
 }: {
+  scopeId: string;
   inspection: FramingInspection;
   entries: readonly FieldChartFrame[];
   start: number;
@@ -158,12 +160,18 @@ export function FieldChartMdf4({
       <Button
         type="button"
         variant="outline"
+        size="sm"
+        aria-describedby={issue ? scopeId + " " + scopeId + "-issue" : scopeId}
         disabled={busy || Boolean(issue)}
         onClick={save}
       >
         {t("workbench.fieldChart.exportMdf4")}
       </Button>
-      {issue ? <p className="text-muted-foreground">{issue}</p> : null}
+      {issue ? (
+        <p id={scopeId + "-issue"} className="text-muted-foreground">
+          {issue}
+        </p>
+      ) : null}
       <div aria-live="polite">
         {status === "saved" ? t("workbench.fieldChart.mdf4Saved") : null}
       </div>

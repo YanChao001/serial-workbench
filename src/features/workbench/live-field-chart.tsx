@@ -17,7 +17,7 @@ import { getPlatform } from "@/lib/platform";
 import { isTauri } from "@/lib/tauri";
 import { useSessionAnnouncement } from "./use-session-announcement";
 import { useI18n } from "@/providers/i18n";
-import { fieldChartNumbers, fieldAxis } from "./field-chart-scale";
+import { fieldChartNumbers, fieldAxis, chartFrameX } from "./field-chart-scale";
 import {
   compileProtocolFieldDocument,
   type FieldDefinitionFormat,
@@ -33,7 +33,6 @@ import { isChartField } from "./field-chart-model";
 import {
   liveChartChannelLimit,
   liveChartWindow,
-  liveChartX,
   type LiveChartPreview,
   type LiveChartView,
 } from "./live-field-chart-model";
@@ -589,7 +588,7 @@ export function LiveFieldChart({
           <div className="grid min-w-0 gap-2 @[540px]:grid-cols-2">
             {preview.traces.map((trace, index) => {
               const x = (position: number) =>
-                liveChartX(position, preview.start, preview.end);
+                chartFrameX(position, preview.start, preview.end);
               const cursorX = x(frame.index);
               const marks =
                 alarm.history?.field === trace.id &&

@@ -4544,6 +4544,18 @@ export const zhCN = {
   "workbench.fieldChart.livePlot": "{field} 实时曲线",
   "workbench.fieldChart.liveOrigin":
     "事件 [{first}, {after}) · 字节 [{start}, {end})",
+  "workbench.fieldChart.invalidOffset":
+    "请输入 0 至 18446744073709551615 的整数，不加前导零。",
+  "workbench.fieldChart.invalidWidth": "帧长应为 1 至 4096 字节。",
+  "workbench.fieldChart.invalidCount": "请输入 1 至 {max} 的整数。",
+  "workbench.fieldChart.previousScan":
+    "帧数已改，当前仍显示上次扫描结果（请求 {count} 帧）。",
+  "workbench.fieldChart.firstMissing": "跳至首个缺口 · 第 {frame} 帧",
+  "workbench.fieldChart.missingHere": "缺失帧位",
+  "workbench.fieldChart.extent": "最小 {low} · 最大 {high}",
+  "workbench.fieldChart.exportOne": "导出第 {frame} 帧",
+  "workbench.fieldChart.exportExtent": "导出第 {first}–{last} 帧",
+  "workbench.fieldChart.plotExtent": "第 {first}–{last} 帧",
   "workbench.fieldChart.archiveRange": "录制范围",
   "workbench.fieldChart.rangeCount": "帧数（最多 {max}）",
   "workbench.fieldChart.plotRange": "绘制录制范围",

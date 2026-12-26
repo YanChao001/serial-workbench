@@ -5,6 +5,7 @@ import {
 import type { FieldReading } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-fields";
 import {
   chartValue,
+  missingFrameSlotsBetween,
   fieldChartSpans,
   sharesChartSegment,
   type FieldChartFrame,
@@ -41,27 +42,6 @@ const header = [
   ...readingColumns.map((column) => "primary_" + column),
   ...readingColumns.map((column) => "paired_" + column),
 ];
-
-function knownMissing(
-  previous: FieldChartFrame,
-  entry: FieldChartFrame,
-  frameWidth: number | undefined,
-) {
-  const left = previous.source;
-  const right = entry.source;
-  if (
-    !frameWidth ||
-    !left ||
-    !right ||
-    left.key !== right.key ||
-    left.revision !== right.revision ||
-    left.clock !== right.clock
-  )
-    return;
-  const gap = BigInt(entry.frame.byteStart) - BigInt(previous.frame.byteEnd);
-  const width = BigInt(frameWidth);
-  if (gap > 0n && gap % width === 0n) return String(gap / width);
-}
 
 function readingCells(
   entry: FieldChartFrame,
@@ -117,7 +97,7 @@ export function fieldChartCsv({
     const continuous = previous && sharesChartSegment(previous, entry);
     const missing = continuous
       ? "0"
-      : previous && knownMissing(previous, entry, fixedFrameWidth);
+      : previous && missingFrameSlotsBetween(previous, entry, fixedFrameWidth);
     const first = readingCells(entry, primary, recordOrdinals);
     const second = readingCells(entry, paired, recordOrdinals);
     const { frame, source } = entry;

@@ -28,6 +28,7 @@ export type ReplayChartColumns = {
   lastRecords: BigUint64Array;
   breaks: Uint8Array;
   length: number;
+  firstMissing?: number;
   completeFrames: number;
   checksumFailures: number;
   decodeFailures: number;
@@ -35,9 +36,11 @@ export type ReplayChartColumns = {
   boundary: boolean;
 };
 
-export function replayChartFrameCapacity(width: number) {
+export function replayChartFrameCapacity(width: number, anchor = 0n) {
   if (!Number.isInteger(width) || width < 1 || width > 4096) return 0;
+  if (anchor < 0n || anchor > U64_MAX) return 0;
   return Math.min(
+    Number((U64_MAX - anchor) / BigInt(width)),
     replayChartMaxFrames,
     Math.floor(replayChartMaxBytes / width),
   );
@@ -50,8 +53,7 @@ export function createReplayChartScan(input: ReplayChartInput) {
     anchor === undefined ||
     !Number.isInteger(count) ||
     count < 1 ||
-    count > replayChartFrameCapacity(width) ||
-    anchor + BigInt(width * count) > U64_MAX
+    count > replayChartFrameCapacity(width, anchor)
   )
     throw new Error("Invalid replay chart range");
   const document = compileProtocolFieldDocument(input.definition, input.format);
@@ -134,6 +136,11 @@ export function createReplayChartScan(input: ReplayChartInput) {
         breaks,
         length,
         completeFrames,
+        // 有完整来源的帧记录号从 1 开始。只查实际覆盖区间，校验失败仍保留来源。
+        firstMissing:
+          length > completeFrames
+            ? firstRecords.subarray(0, length).indexOf(0n)
+            : undefined,
         checksumFailures,
         decodeFailures,
         valid,

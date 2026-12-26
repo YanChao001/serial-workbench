@@ -76,6 +76,31 @@ test("live field chart shows a gap and a paused cursor in a narrow Chinese dark 
   await auditAccessibility(page, info, "live-zh-dark");
   await chart.getByRole("button", { name: "停止采样" }).click();
   await expect(plot).toHaveCount(0);
+  // 回到同一份已验证的帧，静态字段图不沿用实时采样的尾值和帧数。
+  await summary.click();
+  await dialog.getByText("字段曲线", { exact: true }).click();
+  const staticChart = dialog.getByRole("region", {
+    name: "字段曲线",
+    exact: true,
+  });
+  await staticChart
+    .getByRole("button", { name: "绘制字段", exact: true })
+    .click();
+  const trace = staticChart.getByRole("img", { name: "按帧顺序显示字段值" });
+  await expect(trace).toHaveAccessibleDescription(/\(V\).*24.*第 1 帧/);
+  await expect(staticChart.getByRole("status")).toHaveText("第 1 帧 · 24 V");
+  await expect(
+    staticChart.getByRole("checkbox", { name: /最近 32 帧|压缩曲线/ }),
+  ).toHaveCount(0);
+  await expect(
+    staticChart.getByRole("button", { name: "导出 CSV" }),
+  ).toHaveAccessibleDescription("导出第 1 帧");
+  await trace.evaluate((node) => node.scrollIntoView({ block: "center" }));
+  await dialog.screenshot({ path: info.outputPath("field-zh-dark.png") });
+  expect(
+    await staticChart.evaluate((node) => node.scrollWidth - node.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await auditAccessibility(page, info, "field-zh-dark");
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
     [],
   );

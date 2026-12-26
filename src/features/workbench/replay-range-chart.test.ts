@@ -11,6 +11,7 @@ import {
 } from "./replay-range-chart-reader";
 import {
   createReplayChartScan,
+  replayChartFrameCapacity,
   replayChartSegments,
   type ReplayChartInput,
 } from "./replay-range-chart-model";
@@ -117,12 +118,22 @@ it("keeps calibration and splits the replay trace at a failed checksum", () => {
     checksumFailures: 1,
     decodeFailures: 0,
   });
+  expect(result.firstMissing).toBeUndefined();
   expect(replayChartSegments(result, 0).segments).toEqual([
     [{ index: 0, value: 3 }],
     [{ index: 2, value: 5 }],
   ]);
 });
 
+it("bounds the displayed range by both the archive offset and the byte budget", () => {
+  const last = 18446744073709551615n;
+  expect(replayChartFrameCapacity(2, last - 5n)).toBe(2);
+  expect(replayChartFrameCapacity(2, last - 1n)).toBe(0);
+  expect(replayChartFrameCapacity(4096, origin)).toBe(16384);
+  expect(() =>
+    createReplayChartScan({ ...input, anchor: String(last - 5n), count: 3 }),
+  ).toThrow();
+});
 it("counts a missing slot separately from a failed float decode and a partial tail across pages", () => {
   const scan = createReplayChartScan({
     ...input,
@@ -148,6 +159,7 @@ it("counts a missing slot separately from a failed float decode and a partial ta
     decodeFailures: 1,
     boundary: false,
   });
+  expect(columns.firstMissing).toBe(2);
   expect([...columns.values]).toEqual([1, NaN, NaN, 2, NaN]);
   expect([...columns.firstRecords]).toEqual([1n, 1n, 0n, 3n, 0n]);
   expect([...columns.lastRecords]).toEqual([1n, 2n, 0n, 3n, 0n]);

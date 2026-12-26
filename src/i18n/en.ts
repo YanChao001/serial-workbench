@@ -4992,6 +4992,19 @@ export const en = {
   "workbench.fieldChart.livePlot": "Live trace for {field}",
   "workbench.fieldChart.liveOrigin":
     "Events [{first}, {after}) · Bytes [{start}, {end})",
+  "workbench.fieldChart.invalidOffset":
+    "Use 0–18446744073709551615 without leading zeros.",
+  "workbench.fieldChart.invalidWidth":
+    "Enter a frame length from 1 to 4096 bytes.",
+  "workbench.fieldChart.invalidCount": "Enter a whole number from 1 to {max}.",
+  "workbench.fieldChart.previousScan":
+    "Frame count changed. Showing the last scan (requested {count}).",
+  "workbench.fieldChart.firstMissing": "Jump to first gap · Frame {frame}",
+  "workbench.fieldChart.missingHere": "Missing frame slot",
+  "workbench.fieldChart.extent": "Min {low} · Max {high}",
+  "workbench.fieldChart.exportOne": "Export frame {frame}",
+  "workbench.fieldChart.exportExtent": "Export frames {first}–{last}",
+  "workbench.fieldChart.plotExtent": "Frames {first}–{last}",
   "workbench.fieldChart.archiveRange": "Recording range",
   "workbench.fieldChart.rangeCount": "Frame count (up to {max})",
   "workbench.fieldChart.plotRange": "Plot recording range",

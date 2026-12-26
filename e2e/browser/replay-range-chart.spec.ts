@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { auditAccessibility } from "./accessibility";
 import { checkChartSelection } from "./chart-selection";
 import type {
   ReplayReadResult,
@@ -139,13 +140,26 @@ test("recording range decodes a million paged frames and releases them on revoca
     .click();
 
   const dialog = page.getByRole("dialog", { name: "Replay field chart" });
-  await dialog
-    .getByRole("textbox", { name: "First frame byte offset" })
-    .fill(String(origin));
-  await dialog.getByRole("textbox", { name: "Frame length (bytes)" }).fill("2");
-  await dialog
-    .getByRole("button", { name: "Scan frames", exact: true })
-    .click();
+  const offset = dialog.getByRole("textbox", {
+    name: "First frame byte offset",
+  });
+  const width = dialog.getByRole("textbox", { name: "Frame length (bytes)" });
+  const analyze = dialog.getByRole("button", {
+    name: "Scan frames",
+    exact: true,
+  });
+  await width.fill("2");
+  await offset.fill("100000000000000000001");
+  await expect(offset).toHaveValue("100000000000000000001");
+  await expect(offset).toHaveAccessibleDescription(/18446744073709551615/);
+  await expect(analyze).toBeDisabled();
+  await offset.fill(String(origin));
+  await width.fill("10240");
+  await expect(width).toHaveValue("10240");
+  await expect(width).toHaveAccessibleDescription(/4096 bytes/);
+  await expect(analyze).toBeDisabled();
+  await width.fill("2");
+  await analyze.click();
   await dialog.getByRole("textbox", { name: "Field definition" }).fill(
     JSON.stringify({
       version: "1",
@@ -153,6 +167,7 @@ test("recording range decodes a million paged frames and releases them on revoca
       fields: [
         {
           id: "voltage",
+          unit: "mV",
           kind: "integer",
           byteOffset: 0,
           width: 2,
@@ -175,11 +190,18 @@ test("recording range decodes a million paged frames and releases them on revoca
       }),
     })
     .last();
-  await range.getByRole("textbox", { name: /Frame count/ }).fill(String(count));
+  const countInput = range.getByRole("textbox", { name: /Frame count/ });
+  const scan = range.getByRole("button", {
+    name: "Plot recording range",
+    exact: true,
+  });
+  await countInput.fill("10000001");
+  await expect(countInput).toHaveValue("10000001");
+  await expect(countInput).toHaveAccessibleDescription(/1 to 1,000,000/);
+  await expect(scan).toBeDisabled();
+  await countInput.fill(String(count));
 
-  await range
-    .getByRole("button", { name: "Plot recording range", exact: true })
-    .click();
+  await scan.click();
   await expect(range.getByRole("status")).toHaveText(
     "999,999 valid points / 1,000,000 positions",
     { timeout: 50_000 },
@@ -205,7 +227,7 @@ test("recording range decodes a million paged frames and releases them on revoca
     );
   }
   await expect(readout).toHaveAttribute("aria-live", "off");
-  await expectReading("Frame 2 · voltage · 1");
+  await expectReading("Frame 2 · voltage · 1 mV");
   await expect(
     range.getByText(`Record 1–2 · Bytes [${origin + 2n}, ${origin + 4n})`),
   ).toBeVisible();
@@ -240,22 +262,47 @@ test("recording range decodes a million paged frames and releases them on revoca
   await frame.press("Enter");
   await expect(frame).toHaveValue("");
   await expect(cursor).toBeFocused();
-  await expectReading("Frame 4,096 · voltage · 4,095");
+  await expectReading("Frame 4,096 · voltage · 4,095 mV");
   await page.keyboard.press("ArrowRight");
   await expect(plotWindow).toHaveValue("2");
-  await expectReading("Frame 4,097 · voltage · 4,096");
+  await expectReading("Frame 4,097 · voltage · 4,096 mV");
   await page.keyboard.press("ArrowLeft");
   await expect(plotWindow).toHaveValue("1");
   await expect(cursor).toBeFocused();
-  await expectReading("Frame 4,096 · voltage · 4,095");
+  await expectReading("Frame 4,096 · voltage · 4,095 mV");
 
+  await countInput.fill("128");
+  await expect(countInput).toHaveAccessibleDescription(
+    /Showing the last scan .*1,000,000/,
+  );
+  await expect(cursor).toHaveValue("4095");
+  await countInput.fill("10000001");
+  await countInput.press("Enter");
+  await expect(scan).toBeDisabled();
+  await expect(cursor).toHaveValue("4095");
+  await countInput.fill(String(count));
+  await expect(range.getByText(/Showing the last scan/)).toHaveCount(0);
+  await range
+    .getByRole("button", { name: "Jump to first gap · Frame 500,001" })
+    .click();
+  await expect(cursor).toBeFocused();
+  await expect(cursor).toHaveValue(String(gapIndex));
+  await expectReading("Frame 500,001 · voltage · Missing frame slot");
+  await expect(range.getByText(/Record .*Bytes/)).toHaveCount(0);
+  await expect(plot.locator("path[data-chart-gaps]")).toHaveCount(1);
+  await range.screenshot({ path: info.outputPath("first-gap.png") });
+  await cursor.press("ArrowLeft");
   await frame.fill(String(gapIndex + 1));
   await frame.press("Enter");
-  await expectReading(/^Frame 500,001 · voltage · No plotted value/);
+  await expectReading(/^Frame 500,001 · voltage · Missing frame slot/);
   await frame.fill(String(count));
   await jump.click();
   await expect(cursor).toBeFocused();
-  await expectReading("Frame 1,000,000 · voltage · 16,959");
+  await expectReading("Frame 1,000,000 · voltage · 16,959 mV");
+  await expect(plot.locator("path[data-chart-gaps]")).toHaveCount(0);
+  await expect(plot).toHaveAccessibleDescription(
+    /voltage \(mV\).*Min 16,384 · Max 16,959.*999,425–1,000,000/,
+  );
   const lastRecord = range.getByText(
     `Record ${total} · Bytes [${origin + BigInt(count * 2 - 2)}, ${origin + BigInt(count * 2)})`,
   );
@@ -263,11 +310,11 @@ test("recording range decodes a million paged frames and releases them on revoca
   await plotWindow.fill(String(Math.floor(gapIndex / 4096) + 1));
   await expect(range.getByRole("img").locator("polyline")).toHaveCount(2);
   await cursor.fill(String(gapIndex));
-  await expectReading(/^Frame 500,001 · voltage · No plotted value/);
+  await expectReading(/^Frame 500,001 · voltage · Missing frame slot/);
   await plotWindow.fill(String(Math.ceil(count / 4096)));
   await cursor.press("End");
   await expect(readout).toHaveAttribute("aria-live", "off");
-  await expectReading("Frame 1,000,000 · voltage · 16,959");
+  await expectReading("Frame 1,000,000 · voltage · 16,959 mV");
   await expect(missing).toBeVisible();
   await expect(lastRecord).toBeVisible();
   expect(await archiveReads()).toBe(reads);
@@ -285,6 +332,10 @@ test("recording range decodes a million paged frames and releases them on revoca
   await range.screenshot({
     path: info.outputPath("million-recording-range-narrow.png"),
   });
+  await auditAccessibility(page, info, "recording-range");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
   await page.setViewportSize({ width: 900, height: 660 });
 
   await page.evaluate(() =>
