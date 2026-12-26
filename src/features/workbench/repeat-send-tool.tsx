@@ -6,6 +6,7 @@ import {
 import { formatHex } from "@serial-workbench/host-client";
 import { isOperationActive } from "@/lib/operation-state";
 import { ScheduleDestination } from "./schedule-destination";
+import { ScheduleStatus } from "./schedule-status";
 import {
   guardActionEnter,
   guardControlActivation,
@@ -490,12 +491,7 @@ export function RepeatSendTool({
         )}
       </div>
       <div className="workbench-tool-footer">
-        <div
-          role={changed ? undefined : "status"}
-          ref={statusField}
-          tabIndex={-1}
-          className="me-auto flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-1 text-sm wrap-anywhere not-empty:basis-52 max-h-[28dvh] overflow-y-auto"
-        >
+        <ScheduleStatus statusRef={statusField} changed={changed}>
           {stopState?.error && (
             <p className="text-destructive" role="alert">
               {nativeErrorText({ code: stopState.error }, t)}
@@ -560,7 +556,7 @@ export function RepeatSendTool({
               {t("repeatSend.task", { id: taskId })}
             </p>
           )}
-        </div>
+        </ScheduleStatus>
         <div className="flex min-w-0 flex-wrap justify-end gap-2">
           <Button
             type="button"
