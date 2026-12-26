@@ -859,7 +859,17 @@ for (const scenario of [
         ).toBe(1);
         return;
       }
-      await expect(flashTool).toContainText(selectedLabel);
+      await expect(flashTool).toContainText(
+        `${selected.displayName} ${selected.toolVersion}`,
+      );
+      await expect(flashTool).toHaveAttribute("title", selectedLabel);
+      if (chinese) {
+        const identity = "reference.serial-fixture / board.flash";
+        await expect(flashTool).toHaveAccessibleDescription(identity);
+        await expect(
+          panel.locator("p").and(panel.getByText(identity, { exact: true })),
+        ).toBeVisible();
+      }
       await expect(filename).toHaveValue("");
       await expect(review).toBeDisabled();
       if (!wholeFlash) {

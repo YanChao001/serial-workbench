@@ -94,7 +94,8 @@ test("USB DFU preserves tool identity on reorder and requires reselection after 
   const tool = panel.getByRole("combobox", { name: "Flash tool" });
   const scan = panel.getByRole("button", { name: "Scan USB" });
   const refresh = panel.getByRole("button", { name: "Refresh", exact: true });
-  const prefix = `${profile.displayName} ${profile.toolVersion} · `;
+  const name = `${profile.displayName} ${profile.toolVersion}`;
+  const prefix = name + " · ";
   const first = prefix + "swb.reference.dfu-util / stm32-rom";
   const second = prefix + "swb.test.usb-dfu / flash";
   async function reorder(expected: string[]) {
@@ -108,16 +109,35 @@ test("USB DFU preserves tool identity on reorder and requires reselection after 
     await expect(tool).toBeFocused();
   }
 
-  await expect(tool).toHaveText(first);
+  async function expectTool(label: string) {
+    await expect(tool).toHaveText(name);
+    await expect(tool).toHaveAttribute("title", label);
+    await expect(tool).toHaveAccessibleDescription(label.slice(prefix.length));
+    await expect(
+      panel.getByText(label.slice(prefix.length), { exact: true }),
+    ).toBeVisible();
+  }
+  await expectTool(first);
+  await page.setViewportSize({ width: 375, height: 640 });
+  const selected = tool.locator('[data-slot="select-value"]');
+  expect(
+    await selected.evaluate(
+      (element) =>
+        element.scrollWidth <= element.clientWidth + 1 &&
+        element.scrollHeight <= element.clientHeight + 1,
+    ),
+  ).toBe(true);
+  await panel.screenshot({ path: info.outputPath("dfu-selected-tool.png") });
+  await page.setViewportSize({ width: 1280, height: 720 });
   await reorder([second, first]);
-  await expect(tool).toHaveText(first);
+  await expectTool(first);
   await tool.click();
   await expect(page.getByRole("listbox")).toBeVisible();
   await page.screenshot({ path: info.outputPath("dfu-matching-tools.png") });
   await page.getByRole("option", { name: second, exact: true }).click();
-  await expect(tool).toHaveText(second);
+  await expectTool(second);
   await reorder([first, second]);
-  await expect(tool).toHaveText(second);
+  await expectTool(second);
 
   await fixture.evaluate((state) => {
     state.tools.pop();
@@ -139,6 +159,29 @@ test("USB DFU preserves tool identity on reorder and requires reselection after 
   await expect
     .poll(() => fixture.evaluate((state) => state.scans))
     .toEqual([profile.probe]);
+  await fixture.evaluate((state) => {
+    const original = state.tools[0]!;
+    state.tools[0] = {
+      ...original,
+      probe: { ...original.probe, archiveSha256: "a".repeat(64) },
+    };
+  });
+  await refresh.press("Enter");
+  await expect(warning).toBeVisible();
+  await expect(refresh).toBeFocused();
+  await expect(scan).toHaveCount(0);
+  expect(await fixture.evaluate((state) => state.scans)).toEqual([
+    profile.probe,
+  ]);
+  await tool.click();
+  await page.getByRole("option", { name: profile.displayName }).click();
+  await scan.click();
+  await expect
+    .poll(() => fixture.evaluate((state) => state.scans))
+    .toEqual([
+      profile.probe,
+      { ...profile.probe, archiveSha256: "a".repeat(64) },
+    ]);
   await fixture.dispose();
 });
 

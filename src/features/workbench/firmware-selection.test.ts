@@ -22,6 +22,16 @@ const probe = {
 it("keeps the initial profile through reorder and requires a choice after removal", () => {
   const a = profileKey(probe);
   const b = profileKey({ ...probe, packageId: "other" });
+  const revision = { ...probe, expectedInstallRevision: "10" };
+  expect(profileKey(revision)).toBe(a);
+  expect(refreshedToolKey(a, [profileKey({ ...probe, toolId: "other" })])).toBe(
+    "",
+  );
+  expect(
+    refreshedToolKey(a, [
+      profileKey({ ...probe, archiveSha256: "c".repeat(64) }),
+    ]),
+  ).toBe("");
   expect(refreshedToolKey(undefined, [])).toBeUndefined();
   expect(refreshedToolKey(undefined, [a, b])).toBe(a);
   expect(refreshedToolKey(a, [b, a])).toBe(a);
@@ -137,6 +147,8 @@ it("remembers a USB profile without restoring device identity or installation au
       kind: input.kind,
       packageId: probe.packageId,
       probeId: probe.probeId,
+      toolId: probe.toolId,
+      archiveSha256: probe.archiveSha256,
     });
 });
 
@@ -179,7 +191,13 @@ it("keeps host profiles within the same host connection", () => {
   const job = {
     generation: "1",
     target: host,
-    selection: { kind: "dfu" as const, packageId: "package", probeId: "probe" },
+    selection: {
+      kind: "dfu" as const,
+      packageId: "package",
+      probeId: "probe",
+      toolId: probe.toolId,
+      archiveSha256: probe.archiveSha256,
+    },
   };
   expect(firmwareSelectionForTarget(job, "1", host)).toBe(job.selection);
   expect(firmwareSelectionForTarget(job, "2", host)).toBeUndefined();

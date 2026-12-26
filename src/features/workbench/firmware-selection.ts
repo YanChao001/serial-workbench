@@ -21,7 +21,7 @@ export type SerialFirmwareSelection = Pick<
   Pick<ToolHandoffParams, "packageId" | "archiveSha256">;
 export type FirmwareProfileSelection = Pick<
   UsbDfuTargetsParams,
-  "packageId" | "probeId"
+  "packageId" | "probeId" | "toolId" | "archiveSha256"
 >;
 
 type ToolSummary = { displayName: string; toolVersion: string };
@@ -63,7 +63,13 @@ export function duplicateToolLabels(tools: readonly ToolSummary[]) {
 }
 
 export function profileKey(probe: FirmwareProfileSelection) {
-  return JSON.stringify([probe.packageId, probe.probeId]);
+  // 安装修订会因其他包更新而变化。仅在同一归档、工具和配置仍可用时保留选择。
+  return JSON.stringify([
+    probe.packageId,
+    probe.probeId,
+    probe.toolId,
+    probe.archiveSha256,
+  ]);
 }
 
 // undefined 是首次加载，空值表示工具已移除，必须由操作者重新选择。
@@ -102,6 +108,8 @@ export function captureFirmwareSelection(
     kind: input.kind,
     packageId: probe.packageId,
     probeId: probe.probeId,
+    toolId: probe.toolId,
+    archiveSha256: probe.archiveSha256,
   };
 }
 
