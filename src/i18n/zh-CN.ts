@@ -5382,7 +5382,7 @@ export const zhCN = {
   "workbench.guide.currentEncoding": "当前接收编码",
   "workbench.guide.detectedEncoding": "候选编码",
   "workbench.guide.applyEncoding": "使用编码并查看文本",
-  "workbench.guide.latestSourceGap": "当前订阅最近一次源缺口（事件序号）",
+  "workbench.guide.latestSourceGap": "最近来源缺口 · 事件序号",
   "workbench.guide.readerOverflow": "读取队列溢出",
   "workbench.guide.captureOverflow": "录制队列溢出",
   "workbench.guide.capturePaused": "录制已暂停",
@@ -5391,12 +5391,12 @@ export const zhCN = {
   "workbench.guide.redactedGap": "数据已脱敏",
   "workbench.guide.purgedGap": "队列已清空",
   "workbench.guide.unknownLoss": "来源缺口原因未知",
-  "workbench.guide.latestReaderGap": "当前订阅最近一次读取缺口（事件序号）",
+  "workbench.guide.latestReaderGap": "最近读取缺口 · 事件序号",
   "workbench.guide.nextEvent": "下一个事件序号",
   "workbench.guide.readerGapDetected":
     "当前读端曾漏取事件。记录数只统计留存范围。",
-  "workbench.guide.readerGapBytes": "留存的读取缺口（字节）",
-  "workbench.guide.sourceGapBytes": "留存的来源缺口（字节）",
+  "workbench.guide.readerGapBytes": "读端缺失量",
+  "workbench.guide.sourceGapBytes": "来源缺失量",
   "workbench.guide.unknownGapBytes": "字节数未知",
   "workbench.guide.partialGapBytes": "另有未知范围",
   "workbench.guide.readerGapRecords": "读取缺口记录",
@@ -5404,8 +5404,7 @@ export const zhCN = {
   "workbench.guide.slaveTask": "最近核验的 Modbus 从站任务",
   "workbench.guide.sourceGapRecords": "来源缺口记录",
   "workbench.guide.noGap": "当前留存流没有记录缺口。请对照设备序号和运行指标。",
-  "workbench.guide.gapHelp":
-    "读取缺口表示当前读端漏取了记录。来源缺口由采集流报告。",
+  "workbench.guide.gapHelp": "最近缺口来自当前订阅，字节数只统计留存范围。",
   "workbench.guide.waitingReconnect": "等待重连",
   "workbench.reconnect.stop": "停止重连",
   "workbench.reconnect.stopping": "正在停止重连",
@@ -5466,7 +5465,7 @@ export const zhCN = {
   "workbench.diagnostics.streamFailed":
     "接收已停止，当前已显示的数据仍保留。检查会话访问权限或重新连接设备后恢复接收。",
   "workbench.diagnostics.gapDetected":
-    "原始数据流中有缺口。请核对原因，统计仅包括当前留存的记录。",
+    "采集端报告了缺口。记录数只统计留存范围。",
   "workbench.operation.connect": "连接设备",
   "workbench.operation.saveSettings": "保存设置",
   "workbench.operation.authorize": "确认访问权限",

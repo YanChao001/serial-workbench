@@ -1253,6 +1253,47 @@ test("driver line reports distinguish zero from missing data in a narrow window"
   await dialog.screenshot({ path: info.outputPath("driver-reports.png") });
 });
 
+test("Chinese gap guide keeps a narrow no-gap status and returns focus without sending", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 360, height: 560 });
+  await seedWorkbenchFixture(page, {
+    language: "zh",
+    theme: "dark",
+    sidebarCollapsed: true,
+    observations,
+  });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: /Virtual serial/ })
+    .first()
+    .click();
+  const trigger = page
+    .locator(".workbench-stream-totals")
+    .getByRole("button", { name: zhCN["workbench.metrics"], exact: true });
+  await trigger.press("Enter");
+  await page
+    .getByRole("button", { name: zhCN["workbench.tools.inspectGaps"] })
+    .press("Enter");
+  const guide = page.getByRole("dialog", {
+    name: zhCN["workbench.tools.diagnostics"],
+  });
+  await expect(guide.getByText(zhCN["workbench.guide.noGap"])).toBeInViewport();
+  await expect(
+    guide.getByRole("button", { name: zhCN["workbench.metrics"], exact: true }),
+  ).toBeInViewport();
+  expect(
+    await guide
+      .locator(".workbench-dialog-body")
+      .evaluate((node) => node.scrollWidth - node.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: info.outputPath("gap-zh.png") });
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
 test("runtime status links missing data, recording and manual verification without starting an action", async ({
   page,
 }, info) => {
@@ -1286,7 +1327,7 @@ test("runtime status links missing data, recording and manual verification witho
   ).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(
-    guide.getByRole("button", { name: en["workbench.diagnosisLoad"] }),
+    guide.getByRole("button", { name: en["workbench.tools.hex"], exact: true }),
   ).toBeFocused();
   await page.keyboard.press("Shift+Tab");
   await expect(

@@ -5920,8 +5920,7 @@ export const en = {
   "workbench.guide.currentEncoding": "Current receive encoding",
   "workbench.guide.detectedEncoding": "Encoding candidate",
   "workbench.guide.applyEncoding": "Use encoding and view text",
-  "workbench.guide.latestSourceGap":
-    "Latest source gap in this subscription (event sequence)",
+  "workbench.guide.latestSourceGap": "Latest source gap",
   "workbench.guide.readerOverflow": "Reader queue overflow",
   "workbench.guide.captureOverflow": "Capture queue overflow",
   "workbench.guide.capturePaused": "Capture paused",
@@ -5930,13 +5929,12 @@ export const en = {
   "workbench.guide.redactedGap": "Redacted data",
   "workbench.guide.purgedGap": "Queue cleared",
   "workbench.guide.unknownLoss": "Unknown source gap",
-  "workbench.guide.latestReaderGap":
-    "Latest gap in this subscription (event numbers)",
+  "workbench.guide.latestReaderGap": "Latest reader gap",
   "workbench.guide.nextEvent": "Next event",
   "workbench.guide.readerGapDetected":
     "This reader missed events. Counts cover only retained records.",
-  "workbench.guide.readerGapBytes": "Retained reader gaps (bytes)",
-  "workbench.guide.sourceGapBytes": "Retained source gaps (bytes)",
+  "workbench.guide.readerGapBytes": "Reader loss",
+  "workbench.guide.sourceGapBytes": "Source loss",
   "workbench.guide.unknownGapBytes": "Byte count unknown",
   "workbench.guide.partialGapBytes": "Other ranges unknown",
   "workbench.guide.readerGapRecords": "Reader gap records",
@@ -5946,7 +5944,7 @@ export const en = {
   "workbench.guide.noGap":
     "No gap is recorded in the retained stream. Compare the device sequence with runtime metrics.",
   "workbench.guide.gapHelp":
-    "A reader gap describes data this reader missed. A source gap was reported in the capture stream.",
+    "Latest gaps cover this subscription. Byte totals use retained records only.",
   "workbench.guide.waitingReconnect": "Waiting to retry",
   "workbench.reconnect.stop": "Stop reconnecting",
   "workbench.reconnect.stopping": "Stopping reconnect",
@@ -6013,7 +6011,7 @@ export const en = {
   "workbench.diagnostics.streamFailed":
     "Receiving stopped. Data already displayed is retained. Check session access or reconnect the device to resume.",
   "workbench.diagnostics.gapDetected":
-    "The source reported a gap. Check its cause. Counts cover only retained records.",
+    "The source reported a gap. Counts cover only retained records.",
   "workbench.operation.connect": "Connect device",
   "workbench.operation.saveSettings": "Save settings",
   "workbench.operation.authorize": "Confirm access",
