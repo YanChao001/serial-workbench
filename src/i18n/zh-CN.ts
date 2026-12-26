@@ -5274,14 +5274,14 @@ export const zhCN = {
   "symbols.inlineHelp":
     "选择原始构建的小端 ELF32 文件（≤64 MiB），在本地查找函数和源代码行。文件不会上传。",
   "symbols.help":
-    "本地解码小端 ELF32 可执行镜像（≤64 MiB）。文本记录（≤16 KiB）先填 ELF 的 SHA-256，再填 1 至 256 个链接地址，如 0x1014，以空格或换行分隔。文件不会上传。",
+    "本地解码小端 ELF32（≤64 MiB），文件不上传。记录（≤16 KiB）以 ELF 的 SHA-256 开头，后接 1 至 256 个链接地址（如 0x1014），用空格或换行分隔。",
   "symbols.elf": "固件 ELF",
   "symbols.record": "崩溃记录",
   "symbols.paste": "粘贴记录",
   "symbols.useFile": "使用记录文件",
   "symbols.text": "原始 ELF 的 SHA-256 和十六进制地址",
   "symbols.decode": "核对并解码",
-  "symbols.report": "请检查记录中的 SHA-256 和十六进制地址。",
+  "symbols.report": "请核对 SHA-256，并在其后填写 1 至 256 个十六进制地址。",
   "symbols.size": "请选择不超过 64 MiB 的 ELF 和不超过 16 KiB 的记录。",
   "symbols.image": "镜像不支持或已损坏，请选择未压缩的小端 ELF32 可执行文件。",
   "symbols.read": "无法读取文件或启动解码器。",

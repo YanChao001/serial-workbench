@@ -175,14 +175,28 @@ for (const language of ["en", "zh"] as const) {
     }
     async function decodeSample() {
       await selectElf(image);
-      await decode.click();
-      await expect(rows).toHaveCount(3);
+      await decode.focus();
+      await page.keyboard.down("Enter");
+      await page.keyboard.down("Enter");
+      await page.keyboard.up("Enter");
+      await expect(rows).toHaveCount(3, { timeout: 3000 });
+      await expect(decode).toBeFocused();
       await expect(rows.nth(1)).toContainText("increment +0x14");
       await expect(rows.nth(1)).toContainText("symbol-demo.c:2");
       await expect(rows.nth(2)).toContainText("sample +0x14");
       await expect(rows.nth(2)).toContainText("symbol-demo.c:6");
     }
     await decodeSample();
+    for (const region of [panel, symbols]) {
+      expect(
+        await region.evaluate(
+          (element) => element.scrollWidth - element.clientWidth,
+        ),
+      ).toBeLessThanOrEqual(1);
+    }
+    await page.screenshot({
+      path: info.outputPath("esp-backtrace-window.png"),
+    });
     await panel.screenshot({ path: info.outputPath("esp-backtrace.png") });
     await selectElf(Buffer.concat([image, Buffer.from([1])]));
     await expect(symbols).toHaveCount(0);

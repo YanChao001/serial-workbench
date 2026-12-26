@@ -5803,7 +5803,7 @@ export const en = {
   "symbols.inlineHelp":
     "Choose the original little-endian ELF32 file (up to 64 MiB) to look up functions and source lines. The file stays on this device.",
   "symbols.help":
-    "Decode locally with a little-endian ELF32 executable (≤64 MiB). The text record (≤16 KiB) starts with the ELF SHA-256 followed by 1–256 linked addresses such as 0x1014, separated by whitespace. No upload.",
+    "Decode a little-endian ELF32 file (≤64 MiB) locally. No uploads. Start the record (≤16 KiB) with the ELF SHA-256, then 1–256 linked addresses such as 0x1014 separated by whitespace.",
   "symbols.elf": "Firmware ELF",
   "symbols.record": "Crash record",
   "symbols.paste": "Paste record",
@@ -5811,7 +5811,7 @@ export const en = {
   "symbols.text": "Original ELF SHA-256 and hexadecimal addresses",
   "symbols.decode": "Verify and decode",
   "symbols.report":
-    "Check the SHA-256 and hexadecimal addresses in the record.",
+    "Check the SHA-256 and include 1–256 hexadecimal addresses after it.",
   "symbols.size": "Choose an ELF up to 64 MiB and a record up to 16 KiB.",
   "symbols.image":
     "Unsupported or damaged ELF. Use an uncompressed little-endian ELF32 executable.",

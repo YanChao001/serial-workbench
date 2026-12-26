@@ -51,7 +51,11 @@ for (const [language, sample] of [
         ? { width: 390, height: 720 }
         : { width: 1152, height: 840 },
     );
-    await seedWorkbenchFixture(page, { language, sidebarCollapsed: true });
+    await seedWorkbenchFixture(page, {
+      language,
+      theme: language === "zh" ? "dark" : "light",
+      sidebarCollapsed: true,
+    });
     await page.goto("./#/");
     await page
       .getByRole("button", { name: t["workbench.tools.more"], exact: true })
@@ -110,6 +114,10 @@ for (const [language, sample] of [
     await decodeRecord(digest);
     await expect(rows).toHaveCount(5);
     await expect(rows.nth(1)).toBeInViewport();
+    await expect(rows.last()).toBeInViewport({ ratio: 0.95 });
+    await expect(
+      dialog.getByRole("button", { name: t["symbols.elf"], exact: true }),
+    ).toBeInViewport({ ratio: 0.95 });
     await expect(rows.nth(1)).toContainText("increment +0x14");
     await expect(rows.nth(1)).toContainText("symbol-demo.c:2");
     await expect(rows.nth(2)).toContainText("symbol-demo.c:6");
@@ -121,11 +129,29 @@ for (const [language, sample] of [
       await dialog.evaluate((node) => node.scrollWidth - node.clientWidth),
     ).toBeLessThanOrEqual(1);
     await dialog.screenshot({ path: info.outputPath("symbols.png") });
+    if (language === "zh") {
+      await page.setViewportSize({ width: 375, height: 360 });
+      await decodeRecord(digest);
+      await expect(rows).toHaveCount(5);
+      await expect(rows.nth(1)).toBeInViewport();
+      await dialog.screenshot({ path: info.outputPath("symbols-short.png") });
+      await page.setViewportSize({ width: 390, height: 720 });
+    }
 
     const fromFile = await rows.allTextContents();
-    await dialog.getByRole("button", { name: t["symbols.paste"] }).click();
+    const paste = dialog.getByRole("button", { name: t["symbols.paste"] });
+    await paste.focus();
+    await page.keyboard.down("Enter");
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    await expect(
+      dialog.getByRole("button", { name: t["symbols.useFile"] }),
+    ).toBeFocused({ timeout: 1500 });
     await expect(rows).toHaveCount(0);
     const text = dialog.getByRole("textbox", { name: t["symbols.text"] });
+    await text.focus();
+    await text.press("Enter");
+    await expect(text).toHaveValue("\n");
     await text.fill("  \n ");
     await expect(decode).toBeDisabled();
     await text.fill(record(digest));
@@ -133,10 +159,47 @@ for (const [language, sample] of [
       await dialog.evaluate((node) => node.scrollWidth - node.clientWidth),
     ).toBeLessThanOrEqual(1);
     await dialog.screenshot({ path: info.outputPath("symbols-paste.png") });
-    await decode.click();
+    await decode.focus();
+    await page.keyboard.down("Enter");
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
     await expect(rows).toHaveCount(fromFile.length);
+    await expect(decode).toBeFocused();
     expect(await rows.allTextContents()).toEqual(fromFile);
 
+    if (language === "zh") {
+      const longName =
+        "controller-" + "debug-with-symbols-".repeat(5) + "v2.elf";
+      await (
+        await choose(t["symbols.elf"])
+      ).setFiles({
+        name: longName,
+        mimeType: "application/octet-stream",
+        buffer: image,
+      });
+      await expect(
+        dialog.getByRole("button", { name: t["symbols.elf"], exact: true }),
+      ).toHaveAccessibleDescription(longName);
+      const full = digest + "\n" + "0x1014 ".repeat(255) + "0x1040";
+      await text.fill(full);
+      await decode.click();
+      await expect(rows).toHaveCount(257);
+      await expect(rows.nth(1)).toBeInViewport();
+      await expect(rows.last()).toContainText("symbol-demo.c:6");
+      await rows.last().scrollIntoViewIfNeeded();
+      await expect(rows.last()).toBeInViewport();
+      expect(
+        await dialog.evaluate((node) => node.scrollWidth - node.clientWidth),
+      ).toBeLessThanOrEqual(1);
+      await text.fill(full + " 0x1014");
+      await expect(rows).toHaveCount(0);
+      await decode.click();
+      await expect(dialog.getByRole("alert")).toContainText(
+        t["symbols.report"],
+      );
+      await expect(rows).toHaveCount(0);
+      await dialog.screenshot({ path: info.outputPath("symbols-limit.png") });
+    }
     const other = await firmwareImage(
       sample === "symbol-demo" ? "symbol-demo-v5" : "symbol-demo",
     );
@@ -147,6 +210,7 @@ for (const [language, sample] of [
     await expect(alert).toContainText(t["symbols.mismatch"]);
     await expect(rows).toHaveCount(0);
 
+    await dialog.screenshot({ path: info.outputPath("symbols-mismatch.png") });
     // Valid trailing whitespace exceeds 16 KiB in UTF-8 but not in UTF-16 units.
     const oversized = record(digest) + "\u3000".repeat(5500);
     await text.fill(oversized);
