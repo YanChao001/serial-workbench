@@ -315,6 +315,8 @@ Windows COM5 的原生 Host 以 115200 8N1 单次发送 `03 01`。Raw 第 3 条�
 
 ## Modbus 报文模板（PROTO-04、PROTO-20）
 
+[#1598](https://github.com/YanChao001/serial-workbench/pull/1598) [分帧回归](../../e2e/browser/framing-tool.spec.ts)在宽窗并排比对请求与响应，窄窗按顺序上下排列。将有效样本用空格补至 1539 字符再追加非法字节，或在 24576 字符的 JSON 后继续输入。原文应保留，选中超限部分，不能用前缀生成结果。输入 `00 0X` 应选中 `X`，校验和错误可从对应字段读出。离线比对不发送。
+
 工作台「协议分帧」的「Modbus 报文」支持 RTU、ASCII、TCP，方向明确选择请求或响应。以读取 10 个保持寄存器的请求为例，报文 JSON 使用 `{"unitId":1,"pdu":{"functionCode":3,"address":0,"quantity":10}}`。RTU 预览为 `01 03 00 00 00 0A C5 CD`，ASCII 预览为 `:01030000000AF2` 后接 CRLF。添加 `"transactionId":1` 再构造 TCP，预览为 `00 01 00 00 00 06 01 03 00 00 00 0A`。用同一面板回读并核对单元号、零基地址、数量和事务 ID。 [Modbus 应用协议](https://www.modbus.org/file/secure/modbusprotocolspecification.pdf) · [串行规范](https://www.modbus.org/file/secure/modbusoverserial.pdf) · [TCP 实现指南](https://www.modbus.org/file/secure/messagingimplementationguide.pdf)
 
 FC01/02 的独立响应保留装有位值和填充的 `bitBytes`，FC03/04 响应给出 16 位 `values`。FC05 使用布尔值，FC06 使用单个寄存器值，FC15/16 请求使用 `values`，响应回显地址与数量。异常响应保留基础功能码和 `exceptionCode`。串行单元 0 只接受写请求，TCP 单元 0 按普通标识解析。验收逐项核对校验损坏、字节计数、FC15 填充位、范围超限、错误 MBAP 协议号和长度。实时主从、字序映射、迟到响应和重试按事务专项继续核验。
@@ -348,6 +350,8 @@ PROTO-17 已通过软件验收。主站按下节事务用例核对，三种封�
 先送分块 FC06，再在同一接收块附带 FC03。两次应答应由对端按原序收到，读取返回更新后的值，结果可查请求字节区间与发送确认。RTU 广播更新地址模型并保持静默。点击「请求停止」后核对操作真实取消与租约可重用。任务完成时回填返回的地址模型，取消时保留工作台上一次已收到的模型。运行 `node --test scripts/modbus-live-slave.test.mjs scripts/product-modbus.test.mjs` 校验组帧、广播、断档、发送不确定和签名归档，再用隔离 Host 原生用例与无头工作台验证授权、回执和入口。
 
 ## 多在途请求时序（PROTO-09）
+
+[#1598](https://github.com/YanChao001/serial-workbench/pull/1598) 把 1000 ms 改为 3 ms 后，报告保留原时限，界面提示重新分析。恢复原值后提示消失。提交 60001 ms 或超过 `u64` 的起始事件号时，焦点回到错误字段，保留上次快照。改正后按 Enter 可重新分析。
 
 在有原始读取权限的在线会话中打开「分帧与协议定义 → Modbus TCP · 已记录的事务」，选网关或直连，设置 1–60000 ms 的观察时限，点「分析快照」。此操作只读取已留存的原始数据，不发送请求。起始事件号留空取最新连续段（最多 512 个事件），也可从已知帧边界开始。超过 64 KiB 或 256 帧时缩小范围。末尾半帧单独提示。
 
