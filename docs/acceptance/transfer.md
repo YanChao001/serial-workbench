@@ -188,6 +188,10 @@ Windows 代码候选 `e2bf4acfe8e1a353c9a99b2a02f26bfe0372a0a0` 使用固定 Nod
 
 ## 设备文件工作台（XFER-06）
 
+[#1505](https://github.com/YanChao001/serial-workbench/pull/1505) 从「活动」定位设备文件操作，列目录和删除落在目录页，读取和新建分别落在文件范围和新建页。核对主机动作、状态和完整操作编号。主机活动完成不代表设备已写入或删除。历史记录不回填路径、不恢复确认、不重放请求，实际文件状态可重新列目录核实。
+
+运行 `pnpm test src/features/workbench/workspace-layout.test.tsx` 验证主机、执行主机、连接代次和动作可用性，重连后清除旧定位。运行 `pnpm test:ui e2e/browser/device-files.spec.ts e2e/browser/firmware.spec.ts` 核对四类定位均零调用、窄窗直达和窗口缩小时选中页签仍可见，以及键盘 End 与鼠标切换。
+
 Windows 代码候选 `2c92980b48d1a2c57a1d000fc4c9f328d5475411` 通过 234 项定向 Vitest、18 项无头 Chromium、类型检查和桌面与 Web 前端构建。截图及日志摘要见 `.cache/device-files-workbench/candidate-receipt.json`，其设备动作范围沿用签名 Host 的[读取专项](#micropython-设备文件读取xfer-06)。 [交付 PR #138](https://github.com/YanChao001/serial-workbench/pull/138)
 
 运行 `pnpm test:ui e2e/browser/device-files.spec.ts --workers=1`。英文 1240×790 宽窗从文件传输切到设备文件，确认选定会话、绝对路径、键盘确认与显式开始。中文深色 375×640 窄窗读取偏移 19 的 4 字节，确认 `00 04 FF 0A` 和实际范围显示在底栏上方。组件测试再核对选择文件后不发起新操作、路径重新获得焦点、使用新的 RX 游标，以及动作授权撤回后隐藏回执和禁用读取。
