@@ -277,9 +277,12 @@ it.each([
     const action = screen.getByRole("button", { name: button });
     fireEvent.click(action);
     const expected = requested
-      ? "DTR · Requested: On (Not applied) · Actual: Off · Confirmed"
-      : "RTS · Requested: Off (Not applied) · Actual: On · Confirmed";
-    expect(await screen.findByRole("alert")).toHaveTextContent(expected);
+      ? "DTR · Requested: On (Not applied) · Actual: Off · Confirmed value differs from request"
+      : "RTS · Requested: Off (Not applied) · Actual: On · Confirmed value differs from request";
+    const warning = requested
+      ? "DTR on · Not applied · Actual: Off"
+      : "RTS off · Not applied · Actual: On";
+    expect(await screen.findByRole("alert")).toHaveTextContent(warning);
     expect(
       screen.getByRole("region", { name: controlLabels.lastLineReceipts }),
     ).toHaveTextContent(expected);
@@ -299,12 +302,70 @@ it.each([
       expect.objectContaining({
         module: "serial",
         level: "warning",
-        message: expected,
+        message: warning,
         count: 1,
       }),
     ]);
   },
 );
+
+it("ignores a late DTR mismatch after switching session epochs", async () => {
+  const admitted: Operation = {
+    ...operation("retired-line"),
+    actionId: "session.control",
+    target,
+    state: "queued",
+  };
+  let finish!: (value: Operation) => void;
+  const waitForOperation = vi.fn(
+    () =>
+      new Promise<Operation>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const invoke = vi.fn().mockResolvedValue(admitted);
+  const content = (sessionEpoch: string, operations: Operation[] = []) => (
+    <SessionControls
+      mode="controls"
+      session={{ ...session(), sessionEpoch }}
+      target={{ ...target, sessionEpoch }}
+      operations={operations}
+      labels={controlLabels}
+      invoke={invoke}
+      watchActions={allowControlActions}
+      waitForOperation={waitForOperation}
+    />
+  );
+  const view = render(content("1"));
+  fireEvent.click(screen.getByRole("button", { name: "DTR on" }));
+  await waitFor(() => expect(waitForOperation).toHaveBeenCalledOnce());
+  view.rerender(content("2"));
+  const next = screen.getByRole("button", { name: "RTS off" });
+  next.focus();
+  const old: Operation = {
+    ...admitted,
+    state: "succeeded",
+    result: {
+      kind: "control",
+      value: {
+        line: "dtr",
+        requested: true,
+        actual: false,
+        status: "confirmed",
+      },
+    },
+  };
+  await act(async () => finish(old));
+  view.rerender(content("2", [old]));
+  expect(next).toHaveFocus();
+  expect(
+    screen.queryByRole("region", { name: controlLabels.lastLineReceipts }),
+  ).toBeNull();
+  expect(screen.getByRole("tab", { name: "Receipt (0)" })).toBeVisible();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(getUserLog()).toEqual([]);
+  expect(invoke).toHaveBeenCalledOnce();
+});
 
 it("keeps parameters separate from the connected controls and receipts", () => {
   const readInputs = vi.fn();
@@ -1571,12 +1632,55 @@ it("locks only the line owned by the current flow mode and releases it on change
         const button = screen.getByRole("button", { name: `${line} ${level}` });
         if (line === owned) {
           expect(button).toBeDisabled();
+          expect(button).toHaveAccessibleDescription(
+            line === "RTS" ? "RTS/CTS controls RTS." : "DSR/DTR controls DTR.",
+          );
           fireEvent.click(button);
-        } else expect(button).toBeEnabled();
+        } else {
+          expect(button).toBeEnabled();
+          expect(button).not.toHaveAttribute("aria-describedby");
+        }
       }
     }
     expect(invoke).not.toHaveBeenCalled();
   }
+});
+
+it("names both owners when the driver manages RTS and flow control manages DTR", () => {
+  const { invoke, props, rerender } = setup();
+  rerender(
+    <SessionControls
+      {...props}
+      waitForOperation={async (value) => value}
+      session={{
+        ...props.session,
+        configuration: {
+          ...props.session.configuration,
+          flowControl: "dsrDtr",
+        },
+        capabilities: {
+          ...props.session.capabilities,
+          driverRs485: {
+            rs422: false,
+            txRts: true,
+            afterRts: false,
+            beforeMs: 1,
+            afterMs: 2,
+            rxDuringTx: false,
+          },
+        },
+      }}
+    />,
+  );
+  for (const line of ["RTS", "DTR"]) {
+    const button = screen.getByRole("button", { name: line + " on" });
+    expect(button).toHaveAccessibleDescription(
+      line === "RTS" ? "Driver controls RTS." : "DSR/DTR controls DTR.",
+    );
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+  }
+  expect(invoke).not.toHaveBeenCalled();
 });
 
 it("disables read-only line controls and displays shared BREAK uncertainty", () => {

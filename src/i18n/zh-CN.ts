@@ -1753,7 +1753,8 @@ export const zhCN = {
   "workbench.tools.rtsOn": "置位 RTS",
   "workbench.tools.rtsOff": "复位 RTS",
   "workbench.tools.waitingLine": "正在等待设备确认{action}。",
-  "workbench.tools.flowOwnsLine": "该控制线由流控管理",
+  "workbench.tools.lineOwner": "{line} 由 {owner} 控制。",
+  "workbench.tools.controlMismatch": "确认值与请求不符",
   "workbench.tools.drainTimeout": "排空超时（毫秒）",
   "workbench.tools.invalidDuration":
     "请输入 1–2147483647 毫秒的整数，开头不能为 0。",

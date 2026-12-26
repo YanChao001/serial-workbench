@@ -1926,7 +1926,8 @@ export const en = {
   "workbench.tools.rtsOn": "RTS on",
   "workbench.tools.rtsOff": "RTS off",
   "workbench.tools.waitingLine": "Waiting for the device to confirm {action}.",
-  "workbench.tools.flowOwnsLine": "Flow control owns this line",
+  "workbench.tools.lineOwner": "{owner} controls {line}.",
+  "workbench.tools.controlMismatch": "Confirmed value differs from request",
   "workbench.tools.drainTimeout": "Drain timeout (ms)",
   "workbench.tools.invalidDuration":
     "Enter 1–2147483647 ms as an integer without leading zeros.",
