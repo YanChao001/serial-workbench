@@ -10,7 +10,7 @@ import {
   recordingReference,
   matchesRecording,
 } from "./capture-receipt";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { RotateCw } from "lucide-react";
 import { isOperationActive } from "@/lib/operation-state";
 import { Button } from "@/components/ui/button";
@@ -172,6 +172,11 @@ function LiveCaptureStatusView({
     />
   ) : props.noticeOnly ? null : (
     <div aria-busy={canRead && !failure} className="workbench-toolbar">
+      <span role="status">
+        {failure || !canRead
+          ? props.labels.captureStatusUnavailable
+          : props.labels.loading}
+      </span>
       <WorkbenchIconButton
         label={props.labels.retry}
         className={failure ? undefined : "invisible"}
@@ -321,7 +326,9 @@ function CaptureStatusView({
   const [conflict, setConflict] = useState(false);
   const [readFailure, setReadFailure] = useState<Failure>();
   const [stopFailure, setStopFailure] = useState<Failure>();
-  const [attempt, setAttempt] = useState(0);
+  const [retrying, setRetrying] = useState(false);
+  const statusRef = useRef<HTMLSpanElement>(null);
+  const lastKnownId = useId();
   const [busy, setBusy] = useState(false);
   const [stopRequested, setStopRequested] = useState(false);
   const [exactBytes, setExactBytes] = useState(false);
@@ -349,6 +356,7 @@ function CaptureStatusView({
   const summary = status.summary;
   const active =
     summary.state === "recording" || summary.state === "finalizing";
+  const stale = !!readFailure || (active && !!read && !canRead);
   const storage = !disabled && allowed(inputs[0]) ? summary.storage : undefined;
   const lowSpace = active && storage?.lowSpace === true;
   const warning = labels.captureStorage.lowSpace;
@@ -361,7 +369,12 @@ function CaptureStatusView({
       );
   }, [lowSpace, reference, warning]);
   useEffect(() => {
-    if (!canRead || !read || (!active && observed.current) || readFailure)
+    if (
+      !canRead ||
+      !read ||
+      (!active && observed.current) ||
+      (readFailure && !retrying)
+    )
       return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -381,6 +394,8 @@ function CaptureStatusView({
       try {
         const next = await read!(reference, controller.signal);
         if (!controller.signal.aborted) {
+          setReadFailure(undefined);
+          setRetrying(false);
           setConflict(false);
           observed.current = true;
           finished =
@@ -391,6 +406,7 @@ function CaptureStatusView({
       } catch (reason: unknown) {
         if (!controller.signal.aborted) {
           failed = true;
+          setRetrying(false);
           if (reason instanceof ContractValidationError) setConflict(true);
           setReadFailure(captureFailure(reason));
         }
@@ -411,13 +427,14 @@ function CaptureStatusView({
     }
     document.addEventListener("visibilitychange", visible);
     // 已有真实状态时先保留该快照，之后仅在可见期间顺序采样。
-    timer = setTimeout(() => void poll(), 1000);
+    if (retrying) void poll();
+    else timer = setTimeout(() => void poll(), 1000);
     return () => {
       controller.abort();
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", visible);
     };
-  }, [canRead, read, active, reference, value, attempt, readFailure]);
+  }, [canRead, read, active, reference, value, retrying, readFailure]);
   useEffect(
     () => () => {
       pending.current?.abort();
@@ -436,6 +453,7 @@ function CaptureStatusView({
     )
       return;
     const controller = new AbortController();
+    statusRef.current?.focus();
     pending.current = controller;
     setBusy(true);
     setStopFailure(undefined);
@@ -453,7 +471,22 @@ function CaptureStatusView({
   return (
     <section aria-label={labels.capture} className="grid gap-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span role="status" className="font-medium">
+        {stale ? (
+          <span
+            id={lastKnownId}
+            className="text-muted-foreground"
+            role="status"
+          >
+            {labels.captureLastKnown}
+          </span>
+        ) : null}
+        <span
+          ref={statusRef}
+          aria-describedby={stale ? lastKnownId : undefined}
+          tabIndex={-1}
+          role="status"
+          className="font-medium"
+        >
           {labels.captureStates[summary.state]}
         </span>
         {summary.mode === "redacted" && <span>{labels.captureRedacted}</span>}
@@ -553,27 +586,32 @@ function CaptureStatusView({
         <WorkbenchIconButton
           label={labels.retry}
           className={readFailure ? undefined : "invisible"}
-          disabled={!readFailure || !canRead}
+          disabled={!readFailure || !canRead || retrying}
+          aria-busy={retrying}
           onClick={() => {
-            setReadFailure(undefined);
-            setAttempt((current) => current + 1);
+            statusRef.current?.focus();
+            setRetrying(true);
           }}
         >
           <RotateCw aria-hidden="true" />
         </WorkbenchIconButton>
       </div>
-      {stopRequested && active ? (
+      {(busy || stopRequested) && active ? (
         <p role="status" className="text-muted-foreground">
           {labels.stopRequested}
         </p>
       ) : null}
       <CaptureFailureNotice
-        failure={readFailure}
+        failure={retrying ? undefined : readFailure}
         labels={labels}
         context={`read:${captureKey(reference)}`}
       />
       <CaptureFailureNotice
-        failure={stopFailure}
+        failure={
+          summary.state === "complete" && summary.containerComplete
+            ? undefined
+            : stopFailure
+        }
         labels={labels}
         context={`stop:${captureKey(reference)}`}
       />

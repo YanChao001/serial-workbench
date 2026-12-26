@@ -2843,13 +2843,43 @@ test("desktop capture starts on the shared Host, resumes tracking and opens the 
   });
   await page.setViewportSize({ width: 420, height: 780 });
   await expect(stop).toBeInViewport();
-  await stop.click();
+  await page.evaluate(() => {
+    window.workbenchFixture.failLanStatusRead = true;
+  });
+  const lastKnown = resumed.getByText("Last known status");
+  await expect(lastKnown).toBeVisible();
+  await expect(resumed.getByText("12.00 MB", { exact: true })).toHaveCount(2);
+  await expect(resumed).not.toContainText("Private status");
+  await page.screenshot({ path: info.outputPath("capture-status-stale.png") });
+  await page.evaluate(() => {
+    window.workbenchFixture.failLanStatusRead = false;
+  });
+  await resumed
+    .getByRole("button", { name: "Retry", exact: true })
+    .press("Enter");
+  await expect(lastKnown).toHaveCount(0);
+  const recordingState = resumed.getByText("Recording", { exact: true });
+  await expect(recordingState).toBeFocused();
+  await repeatEnterAfterTab(page, bytes, stop);
+  await expect(stop).toBeEnabled();
+  const stopCalls = () =>
+    page.evaluate(
+      () =>
+        window.workbenchFixture.invocations.filter(
+          ({ actionId }) => actionId === "capture.stop",
+        ).length,
+    );
+  expect(await stopCalls()).toBe(0);
+  await stop.press("Enter");
   await expect(
     resumed.getByText("Waiting for recording to stop"),
   ).toBeVisible();
   await expect(
     resumed.getByRole("button", { name: "Open recording" }),
   ).toHaveCount(0);
+  await expect.poll(stopCalls).toBe(1);
+  await expect(recordingState).toBeFocused();
+  await page.screenshot({ path: info.outputPath("capture-stop-pending.png") });
   await page.evaluate(() => window.workbenchFixture.finishLanRecording());
   const open = resumed.getByRole("button", { name: "Open recording" });
   await expect(open).toBeEnabled();

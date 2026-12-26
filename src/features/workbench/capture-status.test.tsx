@@ -92,6 +92,41 @@ it.each([
   },
 );
 
+it("keeps a sealed recording authoritative when the stop request fails late", async () => {
+  useClock();
+  const read = vi.fn().mockResolvedValue({
+    ...status,
+    summary: { ...status.summary, state: "complete", containerComplete: true },
+  });
+  let reject!: (reason: unknown) => void;
+  const stop = vi.fn(
+    () =>
+      new Promise<void>((_, fail) => {
+        reject = fail;
+      }),
+  );
+  render(
+    <CaptureStatus
+      watchActions={allowControlActions}
+      value={status}
+      read={read}
+      onStop={stop}
+      disabled={false}
+      labels={labels}
+    />,
+  );
+  const button = screen.getByRole("button", { name: labels.stopCapture });
+  button.focus();
+  fireEvent.click(button);
+  expect(button).toBeDisabled();
+  expect(screen.queryByText(labels.stopRequested)).toBeInTheDocument();
+  await tick(1000);
+  await act(async () => reject({ code: "IO" }));
+  expect(screen.getByText(labels.captureStates.complete)).toHaveFocus();
+  expect(screen.queryByText(labels.stopRequested)).not.toBeInTheDocument();
+  expect(toast.custom).not.toHaveBeenCalled();
+});
+
 it("shows readable distinct watermarks and waits for the actual final recording state after a stop receipt", async () => {
   useClock();
   const read = vi.fn().mockResolvedValue({
@@ -416,6 +451,7 @@ it("routes a failed initial read to one safe module notice and retries only afte
     },
   ]);
   expect(document.body).not.toHaveTextContent("private/path/secret");
+  expect(screen.getByText(labels.captureStatusUnavailable)).toBeVisible();
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   view.rerender(
     <LiveCaptureStatus {...props} reference={{ ...status.captureRef }} />,
@@ -530,7 +566,12 @@ it("pauses failed polling, keeps exact facts and logs a structured failure witho
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   await tick(5000);
   expect(read).toHaveBeenCalledOnce();
+  expect(screen.getByText("Last known status")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: labels.retry }));
+  expect(screen.getByText("Last known status")).toBeVisible();
+  await tick(0);
+  expect(screen.queryByText("Last known status")).not.toBeInTheDocument();
+  expect(screen.getByText(labels.captureStates.complete)).toHaveFocus();
   await tick(1000);
   expect(screen.getByText("1,234,567 records")).toHaveAttribute(
     "title",

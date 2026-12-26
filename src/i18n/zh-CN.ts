@@ -1046,6 +1046,8 @@ export const zhCN = {
   "workbench.captureStorage.reasonRecord": "已达到记录数量上限",
   "workbench.captureStorage.reasonCapacity": "已达到录制容量上限",
   "workbench.captureStorage.reasonReserve": "磁盘可用空间已触及录制预留阈值",
+  "workbench.captureStatusUnavailable": "暂时无法读取录制状态",
+  "workbench.captureLastKnown": "上次读取的状态",
   "workbench.stopRequested": "正在等待录制停止",
   "workbench.tasks": "任务",
   "sendHistory.title": "发送历史",

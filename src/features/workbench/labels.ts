@@ -58,6 +58,8 @@ export type WorkbenchLabels = {
   | "captureDenied"
   | "captureYes"
   | "captureNo"
+  | "captureStatusUnavailable"
+  | "captureLastKnown"
   | "stopRequested"
   | "retry"
   | "title"
