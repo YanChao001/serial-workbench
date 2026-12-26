@@ -1992,8 +1992,9 @@ export const en = {
     "Wait up to 5 s. Stopping the wait leaves transmission unchanged. Zero pending bytes do not confirm driver drain, delivery or a reply.",
   "workbench.tools.inputSignalsUnavailable":
     "CTS / DSR / RI / CD sampling is unavailable",
-  "workbench.tools.waitOutcome":
-    "Stopping a wait leaves the output outcome unconfirmed; inspect the receipt.",
+  "workbench.tools.emptyReceipts": "No control receipts for this session yet.",
+  "workbench.tools.showEarlierReceipts": "Show earlier receipts",
+  "workbench.tools.hideEarlierReceipts": "Hide earlier receipts",
   "workbench.tools.requested": "Requested",
   "workbench.tools.actual": "Effective",
   "workbench.tools.unknown": "Unknown",

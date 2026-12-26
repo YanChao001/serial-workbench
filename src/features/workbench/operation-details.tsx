@@ -7,7 +7,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { operationProgress, type OperationText } from "./operation-text";
-import { formatByteSize } from "./metric-format";
+import { formatByteSize, formatSampleTime } from "./metric-format";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 
 export function OperationDetails({
@@ -97,7 +97,10 @@ export function OperationDetails({
                   <dt>{title}</dt>
                   <dd>
                     <time dateTime={time}>
-                      {new Date(time).toLocaleString()}
+                      {new Date(time).toLocaleDateString()}{" "}
+                      <span className="inline-block">
+                        {formatSampleTime(time)}
+                      </span>
                     </time>
                   </dd>
                 </div>

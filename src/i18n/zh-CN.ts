@@ -1812,7 +1812,9 @@ export const zhCN = {
     "最多等待 5 秒。停止等待不影响发送。采样归零不代表驱动已排空、对端已收到或应答。",
   "workbench.tools.inputSignalsUnavailable":
     "暂不支持 CTS / DSR / RI / CD 采样",
-  "workbench.tools.waitOutcome": "停止等待后请按回执确认输出结果。",
+  "workbench.tools.emptyReceipts": "当前会话暂无控制回执。",
+  "workbench.tools.showEarlierReceipts": "显示更早回执",
+  "workbench.tools.hideEarlierReceipts": "收起更早回执",
   "workbench.tools.requested": "请求值",
   "workbench.tools.actual": "有效值",
   "workbench.tools.unknown": "未知",
