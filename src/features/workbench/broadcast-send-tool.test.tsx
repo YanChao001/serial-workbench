@@ -251,7 +251,10 @@ it("keeps stopped and unknown receipts and only rechecks the selected operation 
   expect(unknown).toHaveTextContent("1 bytes accepted · 1 bytes unconfirmed");
   expect(screen.queryByRole("button", { name: "Stop this port" })).toBeNull();
 
-  fireEvent.click(screen.getByRole("button", { name: "Check this receipt" }));
+  const recheck = screen.getByRole("button", { name: "Check this receipt" });
+  recheck.focus();
+  fireEvent.click(recheck);
+  expect(unknown).toHaveFocus();
   await waitFor(() => expect(ui.confirm).toBeEnabled());
   expect(ui.query).toHaveBeenCalledTimes(1);
   expect(ui.query.mock.calls[0]?.[0]).toMatchObject({

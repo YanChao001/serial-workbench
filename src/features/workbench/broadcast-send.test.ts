@@ -137,6 +137,47 @@ it("prevents a stopped preflight from sending and uses the returned operation fo
   );
 });
 
+it.each(["before", "after"] as const)(
+  "keeps the final write result when stopping fails %s settlement",
+  async (order) => {
+    const destinations = ["a", "b"].map(destination);
+    const write = deferred<Operation>();
+    const stop = deferred<void>();
+    const failure = { code: "PERMISSION_DENIED" };
+    const cancel = vi.fn(async () => {
+      await stop.promise;
+      throw failure;
+    });
+    const run = startBroadcast(destinations, Uint8Array.of(1), {
+      allowed: async () => true,
+      admit: async ({ target }) =>
+        target.id === "a"
+          ? receipt(destinations[0]!, "running")
+          : receipt(destinations[1]!, "succeeded"),
+      observe: () => write.promise,
+      cancel,
+    });
+    await vi.waitFor(() => expect(run.snapshot()[0]?.phase).toBe("waiting"));
+    run.stop(0);
+    if (order === "before") {
+      stop.resolve();
+      await vi.waitFor(() =>
+        expect(run.snapshot()[0]?.stopError).toBe(failure),
+      );
+    }
+    write.resolve(receipt(destinations[0]!, "succeeded"));
+    await vi.waitFor(() => expect(run.snapshot()[0]?.phase).toBe("done"));
+    stop.resolve();
+    await expect(cancel.mock.results[0]?.value).rejects.toBe(failure);
+    expect(run.snapshot()[0]?.stop).toBeUndefined();
+    expect(run.snapshot()[0]?.stopError).toBeUndefined();
+    expect(run.snapshot().map((row) => row.operation?.state)).toEqual([
+      "succeeded",
+      "succeeded",
+    ]);
+  },
+);
+
 it("clears a queued stop if admission returns a terminal write receipt", async () => {
   const destinations = ["a", "b"].map(destination);
   const accepted = deferred<Operation>();
