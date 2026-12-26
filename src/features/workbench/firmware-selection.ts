@@ -8,6 +8,7 @@ import type {
   UsbDfuTarget,
   UsbDfuTargetsParams,
 } from "@serial-workbench/contracts";
+import { firmwarePortReturn } from "./firmware-outcome";
 
 export type FirmwareInput =
   | { kind: "serial"; params: ToolHandoffParams }
@@ -136,8 +137,7 @@ export function firmwareSelectionForTarget(
     return;
   if (target.kind === "host") return job.selection;
   if (job.target.sessionEpoch === target.sessionEpoch) return job.selection;
-  const result = job.operation?.result;
-  const reopened = result?.kind === "tool_handoff" && result.value.reopened;
+  const reopened = firmwarePortReturn(job.operation)?.reopened;
   if (
     reopened &&
     reopened.sessionId === target.id &&

@@ -36,6 +36,9 @@ export async function checkReadbackReceipt(
   await expect(digest).toBeVisible();
   await expect(digest).toHaveText("a".repeat(64));
   if (terminal === "cancelled") {
+    await expect(
+      panel.getByText("设备内容可能已改变，请先核对再启动。"),
+    ).toBeVisible();
     for (const name of ["写入退出码", "读回退出码", "读回 SHA-256"])
       await expect(field(name)).toHaveCount(0);
     for (const row of [panel, details, digest])

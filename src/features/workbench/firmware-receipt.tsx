@@ -1,12 +1,12 @@
 import type { Operation } from "@serial-workbench/contracts";
 import type { Translate } from "@/i18n/translate";
+import { firmwarePortReturn } from "./firmware-outcome";
 import { formatFlashRange } from "./firmware-fields";
 import { dfuTargetLabel, toolIdentity } from "./firmware-selection";
 
 function receiptFields({ result }: Operation) {
   if (result?.kind === "tool_handoff") {
-    const { recipe, esptool, reopened, exitCode, ownershipUnconfirmed } =
-      result.value;
+    const { recipe, esptool, exitCode } = result.value;
     const image = recipe ?? esptool;
     return {
       tool: recipe && recipe.toolId + " " + recipe.toolVersion,
@@ -15,7 +15,6 @@ function receiptFields({ result }: Operation) {
       range: image && formatFlashRange(image.eraseStart, image.eraseEnd),
       firmwareSha256: image?.firmwareSha256,
       writeExitCode: exitCode,
-      epoch: !ownershipUnconfirmed ? reopened?.sessionEpoch : undefined,
     };
   }
   if (result?.kind === "usb_dfu_flash" || result?.kind === "open_ocd_flash") {
@@ -57,6 +56,7 @@ export function FirmwareReceipt({
   t: Translate;
 }) {
   const fields = receiptFields(operation);
+  const port = firmwarePortReturn(operation);
   const mismatch =
     fields?.readbackSha256 !== undefined &&
     fields.readbackSha256 !== fields.firmwareSha256;
@@ -72,10 +72,9 @@ export function FirmwareReceipt({
     [t("workbench.firmware.readbackDigest"), fields?.readbackSha256],
     [t("workbench.firmware.writeExit"), fields?.writeExitCode],
     [t("workbench.firmware.readbackExit"), fields?.readbackExitCode],
-    [
-      t("workbench.firmware.reopenedEpoch"),
-      operation.state === "unknown" ? undefined : fields?.epoch,
-    ],
+    [t("workbench.firmware.reopenedSession"), port?.reopened?.sessionId],
+    [t("workbench.firmware.reopenedEpoch"), port?.reopened?.sessionEpoch],
+    [t("workbench.firmware.returnError"), port?.error],
   ] as const;
   return (
     <>

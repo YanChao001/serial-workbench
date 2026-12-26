@@ -71,12 +71,16 @@ for (const scenario of [
   "replaced-archive",
   "unknown",
   "reserved",
+  "return-failed",
+  "both-failed",
   "narrow",
   "whole-flash",
   "binary-required",
   "format-unsupported",
 ]) {
   const unknown = scenario === "unknown" || scenario === "reserved";
+  const returnFailed =
+    scenario === "return-failed" || scenario === "both-failed";
   const chinese = scenario === "narrow";
   const replaced = scenario === "replaced-archive";
   const refreshing = scenario.startsWith("refresh-");
@@ -99,23 +103,25 @@ for (const scenario of [
     ? bossacSelection
     : recipes[fixtureRecipe ? 1 : 0]!;
   test(
-    replaced || scenario === "removed-recipe"
-      ? `a ${replaced ? "replaced package" : "missing flash recipe"} requires a new selection without restoring its offset`
-      : unknown
-        ? `serial firmware distinguishes ${scenario} ownership after loss of contact`
-        : wholeFlash
-          ? "BOSSA confirms the whole flash before submitting a four-byte image"
-          : chinese
-            ? "narrow firmware confirmation preserves scope through cancellation"
-            : binaryRequired
-              ? "esptool format rejection tells the user which firmware file to choose"
-              : formatUnsupported
-                ? "a signed recipe format rejection gives a readable file hint"
-                : scenario === "switch-recipe"
-                  ? "switching valid flash recipes clears the file and offset and ignores a late selection"
-                  : refreshing
-                    ? `refresh before flashing preserves reordered drafts and rejects a ${scenario === "refresh-replaced" ? "replaced" : "removed"} recipe`
-                    : "wide firmware confirmation submits the selected signed recipe and shows verified return",
+    returnFailed
+      ? `serial firmware reports port return failure after ${scenario === "both-failed" ? "tool failure" : "verified write"}`
+      : replaced || scenario === "removed-recipe"
+        ? `a ${replaced ? "replaced package" : "missing flash recipe"} requires a new selection without restoring its offset`
+        : unknown
+          ? `serial firmware distinguishes ${scenario} ownership after loss of contact`
+          : wholeFlash
+            ? "BOSSA confirms the whole flash before submitting a four-byte image"
+            : chinese
+              ? "narrow firmware confirmation preserves scope through cancellation"
+              : binaryRequired
+                ? "esptool format rejection tells the user which firmware file to choose"
+                : formatUnsupported
+                  ? "a signed recipe format rejection gives a readable file hint"
+                  : scenario === "switch-recipe"
+                    ? "switching valid flash recipes clears the file and offset and ignores a late selection"
+                    : refreshing
+                      ? `refresh before flashing preserves reordered drafts and rejects a ${scenario === "refresh-replaced" ? "replaced" : "removed"} recipe`
+                      : "wide firmware confirmation submits the selected signed recipe and shows verified return",
     async ({ page }, info) => {
       const label = (zh: string, en: string) => (chinese ? zh : en);
       const operationId = `firmware-receipt-${scenario}`;
@@ -338,19 +344,34 @@ for (const scenario of [
                   },
                 };
               const recipe = firmware.recipe;
+              const failedWrite = scenario === "both-failed";
+              const failedReturn = failedWrite || scenario === "return-failed";
               return {
                 ...admitted,
-                state: chinese ? "cancelled" : "succeeded",
+                state: failedReturn
+                  ? "failed"
+                  : chinese
+                    ? "cancelled"
+                    : "succeeded",
+                ...(failedReturn && {
+                  error: {
+                    code: failedWrite ? "TOOL_FAILED" : "REQUIRES_REBIND",
+                    message: "Fixture failed during handoff",
+                    retryable: false,
+                  },
+                }),
                 result: {
                   kind: "tool_handoff",
                   value: {
-                    ...(chinese ? {} : { exitCode: 0 }),
-                    reopened: {
-                      sessionId: admitted.target.id,
-                      sessionEpoch: "2",
-                      revision: "4",
-                      reused: false,
-                    },
+                    ...(chinese ? {} : { exitCode: failedWrite ? 7 : 0 }),
+                    ...(!failedReturn && {
+                      reopened: {
+                        sessionId: admitted.target.id,
+                        sessionEpoch: "2",
+                        revision: "4",
+                        reused: false,
+                      },
+                    }),
                     ownershipUnconfirmed: false,
                     recipe: {
                       packageId: firmware.packageId,
@@ -364,7 +385,10 @@ for (const scenario of [
                       eraseStart: recipe.confirmedEraseStart,
                       eraseEnd: recipe.confirmedEraseEnd,
                       processStarted: true,
-                      writeVerified: !chinese,
+                      writeVerified: !chinese && !failedWrite,
+                      ...(failedReturn && {
+                        reopenErrorCode: "REQUIRES_REBIND",
+                      }),
                       byteLength,
                     },
                   },
@@ -861,6 +885,40 @@ for (const scenario of [
         receipt.locator("dt").filter({ hasText: /Readback|读回/ }),
       ).toHaveCount(0);
       const exitCode = label("写入退出码", "Write exit code");
+      if (returnFailed) {
+        const failedWrite = scenario === "both-failed";
+        await expect(
+          panel.getByText("Could not return the serial port.", {
+            exact: false,
+          }),
+        ).toBeVisible();
+        await expect(panel.getByText("Serial port returned")).toHaveCount(0);
+        await expect(receipt.getByText(/Reopened session/)).toHaveCount(0);
+        await expect(
+          panel.getByText(failedWrite ? "TOOL_FAILED" : "Write verified", {
+            exact: true,
+          }),
+        ).toBeVisible();
+        await expect(field(exitCode)).toHaveText(failedWrite ? "7" : "0");
+        await expect(field("Port return error")).toHaveText("REQUIRES_REBIND");
+        await expect(
+          panel.getByText("REQUIRES_REBIND", { exact: true }),
+        ).toHaveCount(1);
+        await expect(
+          panel.getByText("Write verified", { exact: true }),
+        ).toHaveCount(failedWrite ? 0 : 1);
+        await panel.screenshot({
+          path: info.outputPath("firmware-return-error.png"),
+        });
+        return;
+      }
+      if (chinese)
+        await expect(
+          panel.getByText("设备内容可能已改变，请先核对再启动。"),
+        ).toBeVisible();
+      await expect(field(label("重开会话", "Reopened session"))).toHaveText(
+        "session",
+      );
       if (chinese)
         await expect(receipt.getByText(exitCode, { exact: true })).toHaveCount(
           0,
