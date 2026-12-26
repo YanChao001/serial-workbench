@@ -398,6 +398,8 @@ export const zhCN = {
   "plugins.reloadView": "重新加载视图",
   "plugins.viewConnecting": "正在连接插件视图…",
   "plugins.viewPreparing": "正在核对会话和插件资源…",
+  "plugins.chartPrecision":
+    "样本表最多显示 5 位小数，微伏级读数可能显示为 0 V。",
   "plugins.viewLoading": "正在加载插件视图…",
   "plugins.viewInterrupted": "插件数据读取中断，请检查连接后重试。",
   "plugins.viewDisconnected": "工作台已断开。请关闭视图后重新连接。",

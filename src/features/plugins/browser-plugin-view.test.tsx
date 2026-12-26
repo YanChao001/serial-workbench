@@ -287,6 +287,11 @@ it.each([
     send(stop);
     send(switching ? { frameId, localeUpdates: true } : frameId, [port]);
     await waitFor(() => expect(read).toHaveBeenCalledOnce());
+    if (legacy)
+      expect(
+        await screen.findByText(en["plugins.chartPrecision"]),
+      ).toBeVisible();
+    else expect(screen.queryByText(en["plugins.chartPrecision"])).toBeNull();
     expect(port.postMessage).toHaveBeenCalledWith({
       ok: true,
       result: {

@@ -23,7 +23,11 @@ const identity = "b".repeat(43);
 async function chartFixture(
   page: Page,
   load: typeof shippedChart = unsignedChart,
+  options: { dark?: boolean; desktop?: boolean } = {},
 ) {
+  const layout = options.desktop
+    ? await readFile("src-tauri/src/node_view/shell.css", "utf8")
+    : "";
   const [shell, fixturesText, assets] = await Promise.all([
     readFile("src-tauri/src/node_view/shell.js", "utf8"),
     readFile("packages/contracts/src/generated/fixtures.json", "utf8"),
@@ -93,7 +97,7 @@ async function chartFixture(
     const path = new URL(route.request().url()).pathname;
     if (path === "/shell.js")
       return route.fulfill({
-        contentType: "application/javascript",
+        contentType: "application/javascript; charset=utf-8",
         body: shell,
       });
     if (path === "/stop.js")
@@ -108,9 +112,9 @@ async function chartFixture(
     }
     return route.fulfill({
       contentType: "text/html",
-      body: `<!doctype html><html lang="en">
+      body: `<!doctype html><html lang="en"><meta charset="utf-8"><title>Plugin view</title><style>${layout}</style>
       <script defer src="shell.js"></script><body data-frame="${identity}"${load === shippedChart ? " data-chart-scale" : ""}><p role="status"></p><template>
-      <iframe sandbox="allow-scripts" title="Plugin view" style="width:760px;height:430px;border:0" data-src="${assetOrigin}/index.html#${identity}.en.light.locale"></iframe>
+      <iframe sandbox="allow-scripts" title="Plugin view" style="${options.desktop ? "" : "width:760px;height:430px;border:0"}" data-src="${assetOrigin}/index.html#${identity}.en.${options.dark ? "dark" : "light"}.locale"></iframe>
       </template></body></html>`,
     });
   });
@@ -287,6 +291,146 @@ for (const load of [shippedChart, unsignedChart]) {
     expect(await probe.evaluate((p) => p.reads())).toBe(visible);
     await probe.dispose();
   });
+}
+
+test("a paused chart keeps the same sample, statistics channel and gap scope when regrouped", async ({
+  page,
+}, info) => {
+  const { sample, read, open, payloads, pulls, session } = await chartFixture(
+    page,
+    unsignedChart,
+    { dark: true },
+  );
+  payloads.push(
+    read(
+      "0",
+      "0",
+      [1, 2, 3, 4].map((i) => sample(String(i), i)),
+    ),
+  );
+  const view = await open();
+  const frame = page.locator("iframe");
+  await frame.evaluate((e) => {
+    e.style.width = "340px";
+    e.style.height = "550px";
+  });
+  const channels = view.locator("#channels");
+  const follow = view.locator("#follow");
+  const cursor = view.locator("#cursor");
+  const stats = view.locator("#channel-stats");
+  const readout = view.locator("#readout");
+  await expect(view.locator("#source")).toContainText(
+    session.sessionId + " @ " + session.sessionEpoch,
+  );
+  await expect(follow).toBeEnabled();
+  await follow.focus();
+  await page.keyboard.down("Enter");
+  try {
+    await page.keyboard.down("Enter");
+  } finally {
+    await page.keyboard.up("Enter");
+  }
+  await expect(readout).toHaveText(/#4 /);
+  await channels.selectOption("2");
+  await expect(view.locator("#scope")).toHaveText("Paused · Cycles 1–2");
+  await expect(readout.locator("[data-anchor]")).toContainText("CH2 #4");
+  await expect(cursor).toHaveAccessibleName("Sample cursor");
+  await expect(cursor).toHaveAttribute("aria-valuetext", /CH1 #3.*CH2 #4/);
+  await expect(view.locator("#plot")).toBeInViewport({ ratio: 1 });
+  await frame.screenshot({ path: info.outputPath("paused-narrow.png") });
+  await view.locator("#statistics-label").click();
+  await stats.selectOption("1");
+  await channels.selectOption("3");
+  await expect(stats).toHaveValue("1");
+  await expect(view.locator("#statistics dd").first()).toHaveText("2 V");
+  await channels.selectOption("1");
+  await expect(readout).toContainText("#4 · 4 V");
+  await channels.selectOption("2");
+  await cursor.press("Home");
+  await channels.selectOption("1");
+  await expect(readout).toContainText("#2 · 2 V");
+  const n = pulls();
+  payloads.push(read("4", "6", [sample("7", 7)]));
+  await expect.poll(pulls).toBeGreaterThanOrEqual(n + 2);
+  await switchToChinese(page);
+  await expect(view.locator("html")).toHaveAttribute("lang", "zh-CN");
+  await expect(view.getByRole("status")).toHaveText("4 个样本");
+  await expect(view.locator("#statistics dd").last()).toHaveText("0 / 4 (0%)");
+  await expect(view.locator("#scope")).toHaveText("已暂停 · 序号 1–4");
+  await expect(readout).toContainText("#2 · 2 V");
+  await follow.click();
+  await expect(cursor).toBeDisabled();
+  await expect(view.getByRole("status")).toHaveText(
+    "5 个样本 · 早期数据已过期",
+  );
+  await expect(view.locator("#statistics dd").last()).toContainText("2 / 7");
+  payloads.push(
+    read(
+      "7",
+      "7",
+      Array.from({ length: 128 }, (_, i) => sample(String(i + 8), i)),
+    ),
+  );
+  await expect(view.getByRole("status")).toHaveText("128 个样本");
+  await expect(view.locator("#statistics dd").last()).toHaveText(
+    "0 / 128 (0%)",
+  );
+  await view.locator("#samples").click();
+  await expect(view.locator("#statistics-label")).toBeVisible();
+  expect(
+    await view
+      .locator("#values")
+      .evaluate((el) => el.closest("details")!.clientHeight),
+  ).toBeLessThan(270);
+  expect(
+    await view.locator("html").evaluate((el) => el.scrollWidth),
+  ).toBeLessThanOrEqual(340);
+});
+
+for (const load of [shippedChart, unsignedChart]) {
+  test(
+    "chart disconnect removes old values and reopening uses a new snapshot (" +
+      load.name +
+      ")",
+    async ({ page }, info) => {
+      await page.setViewportSize({ width: 520, height: 470 });
+      const { open, session, read, sample, payloads } = await chartFixture(
+        page,
+        load,
+        { desktop: true },
+      );
+      payloads.push(read("0", "0", [sample("1", 0.000001)]));
+      const view = await open();
+      const precision = page.locator("#chart-precision");
+      await expect(view.locator("#values td").last()).toHaveText(
+        load === shippedChart ? "0" : "0.000001",
+      );
+      if (load === shippedChart) {
+        await expect(precision).toHaveText(en["plugins.chartPrecision"]);
+        await switchToChinese(page);
+        await expect(precision).toContainText("微伏级读数");
+        await view.locator("#samples").click();
+        await expect(precision).toBeInViewport({ ratio: 1 });
+        await page.screenshot({
+          path: info.outputPath("shipped-precision.png"),
+        });
+      } else await expect(precision).toHaveCount(0);
+      const stopped = page.waitForRequest("**/stop.js?CONNECTION");
+      await page.route(shellOrigin + "/next.js", (route) => route.abort(), {
+        times: 1,
+      });
+      await stopped;
+      await expect(page.locator("iframe")).toHaveCount(0);
+      await expect(precision).toHaveCount(0);
+      await switchToChinese(page);
+      await expect(page.getByRole("status")).toContainText(
+        "请关闭此窗口，再从工作台重新打开视图。",
+      );
+      payloads.push({ snapshot: session }, read("0", "0", [sample("1", 42)]));
+      await page.reload();
+      await expect(view.locator("#values tr")).toHaveText(["142"]);
+    },
+  );
 }
 
 test("chart counts stay quiet while only the focused view announces gaps", async ({
@@ -621,6 +765,8 @@ test("a failed deferred draw stops the chart reader", async ({ page }) => {
     "Chart reading stopped",
   );
   await stopped;
+  await expect(view.locator("#scope")).toContainText("reopen the chart");
+  await expect(view.locator("#follow")).toBeDisabled();
   const count = pulls();
   await page.clock.runFor(500);
   expect(pulls()).toBe(count);
@@ -1111,6 +1257,11 @@ test("offline SDK chart ZIP plots its own parser output across locales", async (
   const readout = view.locator("#readout");
   const span = "[9007199254740993, 9007199254741000)";
   await expect(readout).toHaveText(`#1 · 12.5 V · Bytes ${span}`);
+  await view.locator("#cursor").press("End");
+  await view.locator("#channels").selectOption("2");
+  await view.locator("#channels").selectOption("1");
+  await expect(readout).toContainText("#4 · -0.000002 V");
+  await view.locator("#cursor").press("Home");
   await switchToChinese(page);
   await expect(plot).toHaveAccessibleName("按序号显示电压");
   await expect(readout).toHaveText(`#1 · 12.5 V · 字节 ${span}`);
@@ -1231,6 +1382,7 @@ test("interleaved ramp and sine share a cursor without shifting the missing chan
   await cursor.press("ArrowRight");
   await expect(readout).toContainText(/CH1.*#21.*11 V.*CH2.*#22.*7 V/);
   await view.locator("#zoom").selectOption("16");
+  await expect(view.locator("#scope")).toHaveText("Paused · Cycles 3–18");
   const zoomed = await draw(31);
   expect(zoomed.flatMap((p, i) => (p.start ? [i] : []))).toEqual([0, 16, 23]);
   await expect(cursor).toHaveValue("10");

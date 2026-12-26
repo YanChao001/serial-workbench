@@ -102,6 +102,7 @@ export function BrowserPluginView({
   const close = useRef<HTMLButtonElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const [attempt, retry] = useState(0);
+  const [legacyChart, setLegacyChart] = useState(false);
   const [phase, setPhase] = useState<ViewPhase>("plugins.viewConnecting");
   useEffect(() => {
     const frame = container?.querySelector("iframe");
@@ -186,6 +187,8 @@ export function BrowserPluginView({
         throw new PluginViewExpiredError("Plugin session changed");
 
       signal.throwIfAborted();
+      const needsChartHint =
+        view.packageId === "swb.builtin.chart" && prepared.version === "0.1.3";
       const frame = document.createElement("iframe");
       frame.setAttribute("sandbox", "allow-scripts");
       frame.referrerPolicy = "no-referrer";
@@ -294,6 +297,7 @@ export function BrowserPluginView({
               });
             }
             snapshotSent = true;
+            setLegacyChart(needsChartHint);
             setPhase("reading");
             if (prepared.feed === "derived") {
               await readBrowserViewDerived(
@@ -350,11 +354,7 @@ export function BrowserPluginView({
       frame.src = url.href;
       setPhase("plugins.viewLoading");
       container.append(frame);
-      if (
-        view.packageId === "swb.builtin.chart" &&
-        prepared.version === "0.1.3"
-      )
-        watchChartScale(frame, signal);
+      if (needsChartHint) watchChartScale(frame, signal);
     })().catch(fail);
 
     return () => {
@@ -392,6 +392,11 @@ export function BrowserPluginView({
               <XIcon aria-hidden="true" />
             </Button>
           </DialogClose>
+          {phase === "reading" && legacyChart && (
+            <p className="col-span-full text-xs text-muted-foreground">
+              {t("plugins.chartPrecision")}
+            </p>
+          )}
         </div>
         <div ref={body} className="app-scroll-dialog-body">
           {phase !== "reading" && (

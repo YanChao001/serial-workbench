@@ -28,6 +28,14 @@ body > [role="status"] {
   white-space: pre-line;
 }
 
+#chart-precision {
+  grid-area: 2/1;
+  margin: 0;
+  padding: 4px 12px;
+  font-size: 0.8rem;
+  border-top: 1px solid color-mix(in srgb, CanvasText 20%, Canvas);
+  overflow-wrap: anywhere;
+}
 iframe {
   grid-area: 1 / 1;
   width: 100%;

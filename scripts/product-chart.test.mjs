@@ -25,6 +25,8 @@ const source = "packages/plugin-sdk/examples/reference-chart/";
 const backendOptions = { platform: "node", target: "node26", format: "esm" };
 const viewOptions = { format: "iife", minify: true };
 const frozenView = "builtin-view-0.1.3.ts";
+const packagedCss = (version) =>
+  read(source + (version === "0.1.3" ? "builtin-view-0.1.3.css" : "view.css"));
 const readChart = () =>
   readShippedPackage("chart", source + "builtin-manifest.json");
 const read = (path) => readFileSync(new URL(path, root));
@@ -71,7 +73,7 @@ test("the bundled chart locks the shared implementation and a separate package i
   const reference = JSON.parse(read(source + "manifest.json"));
   assert.equal(manifest.id, "swb.builtin.chart");
   assert.equal(descriptor.viewHtmlSha256, sha256(read(source + "index.html")));
-  assert.equal(descriptor.viewCssSha256, sha256(read(source + "view.css")));
+  assert.equal(descriptor.viewCssSha256, sha256(packagedCss(manifest.version)));
   assert.deepEqual(manifest.permissions, reference.permissions);
   const registered = { actions: [], parsers: [], views: [] };
   register({
@@ -100,7 +102,7 @@ test("the bundled chart locks the shared implementation and a separate package i
     ["manifest.json", read(source + "builtin-manifest.json")],
     [manifest.main, backend],
     [manifest.webUi.entry, read(source + "index.html")],
-    ["ui/view.css", read(source + "view.css")],
+    ["ui/view.css", packagedCss(manifest.version)],
     ["ui/view.js", view],
   ]) {
     assert.ok(packaged(path)?.equals(expected), "chart.zip / " + path);
@@ -133,7 +135,10 @@ test("unsigned chart builds reproduce the documented output and include the curr
   assert.equal(view.parserVersion, manifest.version);
   assert.equal(view.parserId, manifest.contributes.parsers[0].actionId);
   assert.equal(sha256(view.html), descriptor.viewHtmlSha256);
-  assert.equal(sha256(view.css), descriptor.viewCssSha256);
+  assert.equal(view.css, read(source + "view.css").toString("utf8"));
+  if (manifest.version === "0.1.3")
+    assert.notEqual(sha256(view.css), descriptor.viewCssSha256);
+  else assert.equal(sha256(view.css), descriptor.viewCssSha256);
   assert.equal(backendDigest, descriptor.compiledModuleSha256);
   for (const file of [
     "sample-window.ts",
