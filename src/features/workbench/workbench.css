@@ -1290,6 +1290,54 @@
   align-items: center;
   gap: 0.5rem;
 }
+.workbench-activity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--workbench-dialog-spacing);
+  overflow-wrap: anywhere;
+}
+.workbench-activity .workbench-toolbar {
+  flex-wrap: wrap;
+}
+.workbench-takeover {
+  display: flex;
+  align-items: center;
+  gap: var(--workbench-dialog-spacing);
+  flex-wrap: wrap;
+  padding: var(--app-space-2);
+  background: var(--muted);
+  border-radius: var(--radius);
+}
+.workbench-takeover:focus-visible {
+  outline: 2px solid var(--ui-focus-color);
+  outline-offset: -2px;
+}
+.workbench-takeover > .ui-button {
+  max-inline-size: 100%;
+  height: auto;
+  white-space: normal;
+}
+.workbench-takeover > p {
+  flex: 1 1 15rem;
+  min-width: 0;
+}
+.workbench-activity > ol > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--app-space-1);
+}
+.workbench-activity > ol > li > :is(.workbench-toolbar, button) {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+.workbench-activity > ol > li:last-child {
+  border-bottom: 0;
+}
+.workbench-activity > ol:empty,
+.workbench-activity > .workbench-toolbar:has(> h2:only-child) {
+  display: none;
+}
 .workbench-operations,
 .workbench-operations > ul > li {
   display: grid;
@@ -1299,7 +1347,10 @@
 .workbench-operations {
   gap: var(--workbench-dialog-spacing);
 }
-.workbench-dialog[data-workbench-size]:has(.workbench-operations) {
+.workbench-dialog[data-workbench-size]:has(
+    .workbench-operations,
+    .workbench-activity
+  ) {
   --workbench-dialog-height: auto;
   max-height: min(36rem, calc(100dvh - 2 * var(--workbench-dialog-gutter)));
 }

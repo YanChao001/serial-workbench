@@ -3,7 +3,8 @@ import type {
   Operation,
   OperationSummary,
 } from "@serial-workbench/contracts";
-import { useState } from "react";
+import { guardControlActivation } from "@/commands/guard-action-enter";
+import { useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -55,6 +56,7 @@ export function ActivityPanel({
   takeover?: {
     label: string;
     pendingLabel: string;
+    effect: string;
     start: () => void;
     state?: "pending" | "done";
     detail?: string;
@@ -64,8 +66,10 @@ export function ActivityPanel({
   readInput?: OperationInputReader;
   canLocate?: (operation: OperationSummary) => boolean;
   currentActorId?: string;
-  describeTarget?: (operation: OperationSummary) => string | undefined;
+  describeTarget?: (target: OperationSummary["target"]) => string | undefined;
 }) {
+  const effectId = useId();
+  const feedback = useRef<HTMLDivElement>(null);
   const [showBackground, setShowBackground] = useState(false);
   const text = labels.operationText;
   const workerTasks = new Map<string, Operation>();
@@ -98,6 +102,7 @@ export function ActivityPanel({
       aria-label={labels.activity}
       data-panel-id="activity"
       className="workbench-activity"
+      onKeyDownCapture={guardControlActivation}
     >
       <div className="workbench-toolbar">
         <h2 className="sr-only">{labels.activity}</h2>
@@ -135,16 +140,6 @@ export function ActivityPanel({
             {following ? labels.pauseFollow : labels.follow}
           </Button>
         )}
-        {takeover && (
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={takeover.state === "pending"}
-            onClick={takeover.start}
-          >
-            {takeover.label}
-          </Button>
-        )}
         {scopedOperations.some((operation) =>
           isBackgroundOperation(operation.actionId),
         ) && (
@@ -158,117 +153,147 @@ export function ActivityPanel({
           </label>
         )}
       </div>
-      {takeover?.state && (
-        <p role="status" className="text-muted-foreground">
-          {takeover.state === "pending" ? (
-            takeover.pendingLabel
+      {takeover && (
+        <div className="workbench-takeover" ref={feedback} tabIndex={-1}>
+          <Button
+            size="sm"
+            variant="outline"
+            aria-describedby={effectId}
+            disabled={takeover.state === "pending"}
+            onClick={() => {
+              feedback.current?.focus({ preventScroll: true });
+              takeover.start();
+            }}
+          >
+            {takeover.label}
+          </Button>
+          {takeover.state ? (
+            <p role="status" className="text-muted-foreground" id={effectId}>
+              {takeover.state === "pending" ? (
+                takeover.pendingLabel
+              ) : (
+                <>
+                  <span>{labels.takeoverDone}</span>
+                  <span className="block text-xs [overflow-wrap:anywhere]">
+                    {takeover.detail}
+                  </span>
+                </>
+              )}
+            </p>
           ) : (
-            <>
-              <span>{labels.takeoverDone}</span>
-              <span className="block text-xs [overflow-wrap:anywhere]">
-                {takeover.detail}
-              </span>
-            </>
+            <p className="text-muted-foreground text-xs" id={effectId}>
+              {takeover.effect}
+            </p>
           )}
-        </p>
+        </div>
       )}
       {visible.length === 0 && observed.length === 0 && (
-        <p className="text-muted-foreground">{labels.emptyTasks}</p>
+        <p className="text-muted-foreground">{labels.emptyActivity}</p>
       )}
       <ol>
-        {observed.map((activity) => (
-          <li key={activity.activityId}>
-            <div>
-              <time dateTime={activity.observedAt}>
-                {new Date(activity.observedAt).toLocaleTimeString(undefined, {
-                  hourCycle: "h23",
-                })}
-              </time>
-              {" · "}
-              {activity.mcpClientId}
-              {" · "}
-              <span className="font-medium">
-                {operationName(activity.actionId, text)}
-              </span>
-              {activity.observations !== "1" && (
-                <span> ×{activity.observations}</span>
-              )}
-            </div>
-            {(canLocateQuery?.(activity) ??
-              !!activity.revealTarget.sessionId) && (
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => onLocateQuery(activity)}
-              >
-                {labels.locate}
-              </Button>
-            )}
-          </li>
-        ))}
-        {visible.map((operation) => (
-          <li key={operation.operationId}>
-            <div>
-              <time
-                dateTime={operation.acceptedAt}
-                title={operation.acceptedAt}
-              >
-                {new Date(operation.acceptedAt).toLocaleTimeString(undefined, {
-                  hourCycle: "h23",
-                })}
-              </time>{" "}
-              <span>
-                {operation.actorId === currentActorId
-                  ? text.thisClient
-                  : (clients.get(operation.actorId) ?? text.otherClient)}
-              </span>
-              {" · "}
-              {describeTarget?.(operation) && (
-                <span>{describeTarget(operation)} · </span>
-              )}
-              <span className="font-medium">
-                {operationName(operation.actionId, text)}
-              </span>
-            </div>
-            <div className="text-muted-foreground">
-              {text.states[operation.state]}
-              {operation.progress
-                ? ` · ${operationProgress(operation.progress, text)}`
-                : ""}
-            </div>
-            {operation.errorCode && <p>{text.failure(operation.errorCode)}</p>}
-            <div className="workbench-toolbar">
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={
-                  !(canLocate
-                    ? canLocate(operation)
-                    : operation.revealTarget.sessionId)
-                }
-                aria-label={`${labels.locate} ${operation.operationId}`}
-                onClick={() => onLocate(operation)}
-              >
-                {labels.locate}
-              </Button>
-              <OperationDetails
-                operation={operation}
-                observedOperation={workerTasks.get(operation.operationId)}
-                label={text.details}
-                text={text}
-              >
-                {readInput && (
-                  <OperationInputView
-                    operationId={operation.operationId}
-                    actionId={operation.actionId}
-                    read={readInput}
-                    labels={labels}
-                  />
+        {observed.map((activity) => {
+          const target = describeTarget?.(activity.target);
+          return (
+            <li key={activity.activityId}>
+              <div>
+                <time dateTime={activity.observedAt}>
+                  {new Date(activity.observedAt).toLocaleTimeString(undefined, {
+                    hourCycle: "h23",
+                  })}
+                </time>
+                {" · "}
+                {target && <>{target} · </>}
+                {activity.mcpClientId}
+                {" · "}
+                <span className="font-medium">
+                  {operationName(activity.actionId, text)}
+                </span>
+                {activity.observations !== "1" && (
+                  <span> ×{activity.observations}</span>
                 )}
-              </OperationDetails>
-            </div>
-          </li>
-        ))}
+              </div>
+              {(canLocateQuery?.(activity) ??
+                !!activity.revealTarget.sessionId) && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => onLocateQuery(activity)}
+                >
+                  {labels.locate}
+                </Button>
+              )}
+            </li>
+          );
+        })}
+        {visible.map((operation) => {
+          const target = describeTarget?.(operation.target);
+          return (
+            <li key={operation.operationId}>
+              <div>
+                <time
+                  dateTime={operation.acceptedAt}
+                  title={operation.acceptedAt}
+                >
+                  {new Date(operation.acceptedAt).toLocaleTimeString(
+                    undefined,
+                    {
+                      hourCycle: "h23",
+                    },
+                  )}
+                </time>{" "}
+                <span>
+                  {operation.actorId === currentActorId
+                    ? text.thisClient
+                    : (clients.get(operation.actorId) ?? text.otherClient)}
+                </span>
+                {" · "}
+                {target && <span>{target} · </span>}
+                <span className="font-medium">
+                  {operationName(operation.actionId, text)}
+                </span>
+              </div>
+              <div className="text-muted-foreground">
+                {text.states[operation.state]}
+                {operation.progress
+                  ? ` · ${operationProgress(operation.progress, text)}`
+                  : ""}
+              </div>
+              {operation.errorCode && (
+                <p>{text.failure(operation.errorCode)}</p>
+              )}
+              <div className="workbench-toolbar">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={
+                    !(canLocate
+                      ? canLocate(operation)
+                      : operation.revealTarget.sessionId)
+                  }
+                  aria-label={`${labels.locate} ${operation.operationId}`}
+                  onClick={() => onLocate(operation)}
+                >
+                  {labels.locate}
+                </Button>
+                <OperationDetails
+                  operation={operation}
+                  observedOperation={workerTasks.get(operation.operationId)}
+                  label={text.details}
+                  text={text}
+                >
+                  {readInput && (
+                    <OperationInputView
+                      operationId={operation.operationId}
+                      actionId={operation.actionId}
+                      read={readInput}
+                      labels={labels}
+                    />
+                  )}
+                </OperationDetails>
+              </div>
+            </li>
+          );
+        })}
       </ol>
     </section>
   );

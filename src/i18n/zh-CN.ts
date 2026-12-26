@@ -763,6 +763,11 @@ export const zhCN = {
   "workbench.noSession": "选择设备以打开会话",
   "workbench.readOnly": "只读",
   "workbench.takeover": "接管控制",
+  "workbench.emptyActivity": "暂无符合条件的活动",
+  "workbench.takeoverEffect":
+    "暂停跟随仅停止自动定位。接管将收回 {client} 在此串口的写入权限。",
+  "workbench.browserTakeoverEffect":
+    "暂停跟随仅停止自动定位。申请接管需经桌面确认，确认后将收回 {client} 在此串口的写入权限。",
   "workbench.takeoverPort": "接管 {port}",
   "workbench.takeoverPending": "正在等待当前串口的写入结算…",
   "workbench.browserTakeoverPending": "正在等待桌面确认及串口写入结算…",

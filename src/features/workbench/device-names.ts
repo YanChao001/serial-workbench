@@ -1,4 +1,8 @@
-import type { DeviceDescriptor } from "@serial-workbench/contracts";
+import type {
+  DeviceDescriptor,
+  Operation,
+  SessionSnapshot,
+} from "@serial-workbench/contracts";
 
 // 按完整目录区分同名目标。筛选、排序和暂时不可写都不应改变用户看到的来源。
 export function deviceNames(
@@ -25,6 +29,29 @@ export function deviceNames(
     return suffix ? title + " · " + suffix : title;
   }
   return { name, source, label };
+}
+
+// 历史活动与任务共用设备名。重连后的同号会话不能为旧代次提供名称。
+export function operationDeviceLabel(
+  devices: readonly DeviceDescriptor[],
+  sessions: readonly SessionSnapshot[],
+) {
+  const names = deviceNames(devices);
+  const bySession = new Map(sessions.map((s) => [s.sessionId, s]));
+  const byDevice = new Map(devices.map((d) => [d.deviceId, d]));
+  return (target: Operation["target"]) => {
+    const id =
+      target.sessionId ?? (target.kind === "session" ? target.id : undefined);
+    const session = id ? bySession.get(id) : undefined;
+    const deviceId =
+      target.kind === "device"
+        ? target.id
+        : session && session.sessionEpoch === target.sessionEpoch
+          ? session.deviceId
+          : undefined;
+    const device = deviceId ? byDevice.get(deviceId) : undefined;
+    return device?.hostId === target.hostId ? names.label(device) : undefined;
+  };
 }
 
 // 会话和设备来自同一 Host 的当前目录。

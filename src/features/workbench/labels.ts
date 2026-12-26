@@ -285,6 +285,7 @@ export type WorkbenchLabels = {
   | "emptyTasks"
   | "mcpClient"
   | "mcpUnbound"
+  | "emptyActivity"
   | "locate"
   | "follow"
   | "pauseFollow"
@@ -539,6 +540,8 @@ export type WorkbenchLabels = {
 > & {
     operationText: OperationText;
     takeoverDetail: (client: string, port: string, count: number) => string;
+    takeoverEffect: (client: string) => string;
+    browserTakeoverEffect: (client: string) => string;
     takeoverPort: (port: string) => string;
     requestTakeoverPort: (port: string) => string;
     captureStates: Record<CaptureState, string>;

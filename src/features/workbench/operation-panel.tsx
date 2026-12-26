@@ -1,5 +1,5 @@
 import { useId, useRef } from "react";
-import { deviceNames } from "./device-names";
+import { operationDeviceLabel } from "./device-names";
 import { operationControlKey } from "@/lib/operation-cancel";
 import type {
   DeviceDescriptor,
@@ -51,10 +51,7 @@ export function OperationPanel({
   ...props
 }: PanelProps) {
   const { labels } = props;
-  const names = deviceNames(devices);
-  const bySession = new Map(sessions.map((s) => [s.sessionId, s]));
-  const byDevice = new Map(devices.map((d) => [d.deviceId, d]));
-
+  const deviceLabel = operationDeviceLabel(devices, sessions);
   const tasks = operations.filter((operation) =>
     isBusinessTask(operation.actionId),
   );
@@ -72,21 +69,11 @@ export function OperationPanel({
       <ul>
         {tasks.map((operation) => {
           const { target } = operation;
-          const id =
-            target.sessionId ??
-            (target.kind === "session" ? target.id : undefined);
-          const session = id ? bySession.get(id) : undefined;
-          const device =
-            session && session.sessionEpoch === target.sessionEpoch
-              ? byDevice.get(session.deviceId)
-              : undefined;
-          const label =
-            device?.hostId === target.hostId ? names.label(device) : undefined;
           return (
             <TaskRow
               key={operationControlKey(operation)}
               operation={operation}
-              targetName={text.taskTarget(target, label)}
+              targetName={text.taskTarget(target, deviceLabel(target))}
               {...props}
             />
           );
