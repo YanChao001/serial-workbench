@@ -2028,7 +2028,7 @@ export const zhCN = {
   "workbench.experiment.views": "视图",
   "workbench.experiment.firmware": "固件版本",
   "workbench.experiment.invalidFirmware":
-    "版本使用 1 至 64 个字母、数字或 . - + _。",
+    "版本最多 64 个字符，可用英文字母、数字和 .-+_",
   "workbench.experiment.evidence": "随包资料",
   "workbench.experiment.parsers": "解析器插件",
   "workbench.experiment.recordingNumber": "录制 {number}",

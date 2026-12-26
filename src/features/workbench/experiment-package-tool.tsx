@@ -12,6 +12,7 @@ import type {
   SessionSnapshot,
   WorkspaceDocumentResult,
 } from "@serial-workbench/contracts";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { isOperationTerminal } from "@/lib/operation-state";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -26,6 +27,7 @@ import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import { FolderOpen } from "lucide-react";
 import { loadInstalledPlugins } from "../plugins/node-management";
+import { pasteSeparatedLines } from "./single-line-paste";
 import { WorkbenchFileField } from "./workbench-file-field";
 import { operationStateText } from "./operation-text";
 import { formatSerialLine } from "./serial-configuration";
@@ -101,7 +103,18 @@ export function ExperimentPackageTool({
     >
   >(new Map());
   const [operations, setOperations] = useState<string[]>([]);
-  const [firmware, setFirmware] = useState<Record<string, string>>({});
+  const firmwareId = useId();
+  const [firmware, setFirmware] = useState<ReadonlyMap<string, string>>(
+    () => new Map(),
+  );
+  function changeVersion(id: string, version: string) {
+    setFirmware((current) => {
+      const next = new Map(current);
+      if (version) next.set(id, version);
+      else next.delete(id);
+      return next;
+    });
+  }
   const [exportPreview, setExportPreview] = useState<{
     value: ExperimentPackage;
     params: ExperimentExportParams;
@@ -184,7 +197,7 @@ export function ExperimentPackageTool({
     setParsers([]);
     setRecordings([]);
     setOperations([]);
-    setFirmware({});
+    setFirmware(new Map());
     setExportPreview(undefined);
     setFile(undefined);
     setImportPreview(undefined);
@@ -202,7 +215,7 @@ export function ExperimentPackageTool({
         parsers.length ||
         recordings.length ||
         operations.length ||
-        Object.values(firmware).some(Boolean),
+        firmware.size,
       ),
     discard: () => {
       request.current?.abort();
@@ -250,9 +263,11 @@ export function ExperimentPackageTool({
           ))) &&
       isOperationTerminal(summary.state),
   );
-  const firmwareInvalid = Object.values(firmware).some(
-    (version) => version !== "" && !/^[a-z0-9_.+-]{1,64}$/i.test(version),
-  );
+  const invalidVersions = document.bindings.map(({ bindingId }) => {
+    const version = firmware.get(bindingId);
+    return version !== undefined && !/^[a-z0-9_.+-]{1,64}$/i.test(version);
+  });
+  const firmwareInvalid = invalidVersions.some(Boolean);
   const exportCurrent =
     exportPreview?.params.workspaceRevision === base.document.revision;
   const importCurrent =
@@ -292,9 +307,10 @@ export function ExperimentPackageTool({
   }
 
   function previewExport() {
+    if (firmwareInvalid) return;
     void run(async (signal) => {
       const configuration = document.bindings.flatMap((binding, index) => {
-        const version = firmware[binding.bindingId];
+        const version = firmware.get(binding.bindingId);
         return version ? [{ binding: index + 1, version }] : [];
       });
       const params: ExperimentExportParams = {
@@ -406,6 +422,7 @@ export function ExperimentPackageTool({
 
   return (
     <section
+      onKeyDownCapture={guardControlActivation}
       className="workbench-workspace-editor workbench-experiment"
       aria-label={t("workbench.experiment.title")}
     >
@@ -528,6 +545,9 @@ export function ExperimentPackageTool({
                     </div>
                     <ul aria-label={t("workbench.experiment.binding")}>
                       {document.bindings.map((binding, index) => {
+                        const issueId = invalidVersions[index]
+                          ? firmwareId + "-" + index
+                          : undefined;
                         const line = `${t("workbench.experiment.binding")} ${index + 1}`;
                         return (
                           <li key={binding.bindingId}>
@@ -543,27 +563,37 @@ export function ExperimentPackageTool({
                             <Input
                               aria-label={`${t("workbench.experiment.firmware")} · ${line}`}
                               disabled={locked}
-                              value={firmware[binding.bindingId] ?? ""}
+                              value={firmware.get(binding.bindingId) ?? ""}
                               placeholder="—"
-                              maxLength={64}
-                              onChange={(event) => {
-                                const version = event.currentTarget.value;
-                                setFirmware((current) => ({
-                                  ...current,
-                                  [binding.bindingId]: version,
-                                }));
-                              }}
+                              spellCheck={false}
+                              aria-invalid={!!issueId}
+                              aria-describedby={issueId}
+                              onPaste={(event) =>
+                                pasteSeparatedLines(event, (version) =>
+                                  changeVersion(binding.bindingId, version),
+                                )
+                              }
+                              onChange={(event) =>
+                                changeVersion(
+                                  binding.bindingId,
+                                  event.currentTarget.value,
+                                )
+                              }
                             />
+                            {issueId && (
+                              <p
+                                role="alert"
+                                id={issueId}
+                                className="col-span-full text-sm text-destructive"
+                              >
+                                {t("workbench.experiment.invalidFirmware")}
+                              </p>
+                            )}
                           </li>
                         );
                       })}
                     </ul>
                   </div>
-                )}
-                {firmwareInvalid && (
-                  <p role="alert">
-                    {t("workbench.experiment.invalidFirmware")}
-                  </p>
                 )}
               </section>
             </div>
