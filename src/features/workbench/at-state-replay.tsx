@@ -93,7 +93,7 @@ export function AtStateReplay({ steps }: { steps: Steps }) {
   return (
     <section
       aria-label={t("workbench.atTrace.title")}
-      className="min-w-0 space-y-2 tabular-nums"
+      className="col-span-full min-w-0 space-y-2 tabular-nums"
     >
       <div role="status" className="grid gap-1">
         <div className="flex flex-wrap items-baseline gap-2">
@@ -145,8 +145,36 @@ export function AtStateReplay({ steps }: { steps: Steps }) {
           <li key={step.line} className="relative ms-2 border-s ps-3">
             <button
               type="button"
+              data-slot="at-step"
+              tabIndex={i === index ? 0 : -1}
               aria-current={i === index ? "step" : undefined}
-              className="group flex w-full flex-wrap items-center gap-x-2 rounded-sm px-2 py-1.5 text-start text-xs hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-[current=step]:bg-accent aria-[current=step]:font-semibold aria-[current=step]:text-accent-foreground"
+              onKeyDown={(event) => {
+                const key = event.nativeEvent;
+                if (
+                  key.isComposing ||
+                  key.keyCode === 229 ||
+                  key.altKey ||
+                  key.ctrlKey ||
+                  key.metaKey ||
+                  key.shiftKey
+                )
+                  return;
+                const next =
+                  key.key === "ArrowDown"
+                    ? Math.min(steps.length - 1, i + 1)
+                    : key.key === "ArrowUp"
+                      ? Math.max(0, i - 1)
+                      : key.key === "Home"
+                        ? 0
+                        : key.key === "End"
+                          ? steps.length - 1
+                          : undefined;
+                if (next === undefined) return;
+                event.preventDefault();
+                select(next);
+                list.current?.children[next]?.querySelector("button")?.focus();
+              }}
+              className="group flex w-full cursor-pointer flex-wrap items-center gap-x-2 rounded-sm px-2 py-1.5 text-start text-xs hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-[current=step]:bg-primary/15 aria-[current=step]:font-semibold"
               onClick={() => select(i)}
             >
               <span

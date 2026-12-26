@@ -38,6 +38,7 @@ import { tags } from "@lezer/highlight";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { pasteSeparatedLines } from "./single-line-paste";
 import { allSessionHooks, sessionHooksSource } from "./script-session-hooks";
 import {
   DropdownMenu,
@@ -153,6 +154,8 @@ function SessionHookControls({
                 className="w-48 max-w-full"
                 value={start}
                 aria-invalid={!source}
+                aria-describedby={source ? undefined : id + "-event-error"}
+                onPaste={(event) => pasteSeparatedLines(event, setStart)}
                 onChange={(event) => setStart(event.target.value)}
               />
             </label>
@@ -172,8 +175,12 @@ function SessionHookControls({
             </Button>
           </div>
           {!source && (
-            <p role="alert" className="text-destructive">
-              {t("scriptEditor.eventInvalid")}
+            <p
+              role="alert"
+              id={id + "-event-error"}
+              className="text-destructive wrap-anywhere"
+            >
+              {t("workbench.eventInvalid")}
             </p>
           )}
           <p className="text-xs text-muted-foreground">

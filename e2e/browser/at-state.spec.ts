@@ -131,6 +131,7 @@ for (const failed of [false, true])
       await page.setViewportSize({ width: 440, height: 720 });
       await seedWorkbenchFixture(page, {
         language: "en",
+        theme: failed ? "dark" : "light",
         sidebarCollapsed: true,
         framing: {
           action,
@@ -159,10 +160,6 @@ for (const failed of [false, true])
           page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
         )
         .toBe(1);
-      await page.evaluate(
-        (event) => window.workbenchFixture.emitRaw([{ kind: "source", event }]),
-        tx,
-      );
       const name = en["workbench.tools.diagnostics"];
       await page
         .getByRole("button", { name: en["workbench.tools.more"], exact: true })
@@ -172,9 +169,30 @@ for (const failed of [false, true])
       const summary = dialog.getByText("AT state replay", { exact: true });
       await summary.click();
       const query = dialog.getByRole("textbox", { name: "Query TX event" });
-      await dialog.getByRole("button", { name: "Latest accepted TX" }).click();
-      await expect(query).toHaveValue("1");
       const read = dialog.getByRole("button", { name: "Read reply" });
+      const latest = dialog.getByRole("button", { name: "Latest accepted TX" });
+      await query.fill("99");
+      await latest.click();
+      await expect(
+        dialog.getByText(en["workbench.scpi.missing"]),
+      ).toBeVisible();
+      await summary
+        .locator("..")
+        .screenshot({ path: info.outputPath("at-missing.png") });
+      await expect(query).toHaveValue("");
+      await expect(query).toHaveAccessibleDescription(
+        en["workbench.scpi.missing"],
+      );
+      await expect(read).toBeDisabled();
+      await page.evaluate(
+        (event) => window.workbenchFixture.emitRaw([{ kind: "source", event }]),
+        tx,
+      );
+      await expect(async () => {
+        await latest.click();
+        await expect(query).toHaveValue("1", { timeout: 500 });
+      }).toPass({ timeout: 5000 });
+      await expect(query).not.toHaveAttribute("aria-describedby");
       await read.click();
       const trace = dialog.getByRole("region", {
         name: "AT state transitions",
@@ -194,6 +212,23 @@ for (const failed of [false, true])
         "Waiting",
       );
       await expect(trace.locator('[aria-current="step"]')).toHaveCount(1);
+      await page.mouse.move(1, 1);
+      const inactive = trace.locator("li button:not([aria-current])");
+      await expect(inactive).toHaveCount(2);
+      await expect
+        .poll(() =>
+          inactive.evaluateAll((rows) =>
+            rows.every(
+              (row) =>
+                getComputedStyle(row).backgroundColor === "rgba(0, 0, 0, 0)",
+            ),
+          ),
+        )
+        .toBe(true);
+      await expect(current).not.toHaveCSS(
+        "background-color",
+        "rgba(0, 0, 0, 0)",
+      );
       await trace.screenshot({ path: info.outputPath("at-state-replay.png") });
       for (const box of [trace, dialog])
         expect(
@@ -208,6 +243,31 @@ for (const failed of [false, true])
       );
       await next.click();
       await expect(current).toContainText("Line 2");
+      await expect(current).toHaveAttribute("tabindex", "0");
+      await next.press("Tab");
+      await expect(current).toBeFocused();
+      await current.press("End");
+      await expect(current).toContainText("Line 3");
+      await expect(current).toBeFocused();
+      await current.press("Home");
+      await expect(current).toContainText("Line 1");
+      await current.press("ArrowDown");
+      await expect(current).toContainText("Line 2");
+      await current.press("ArrowUp");
+      await expect(current).toContainText("Line 1");
+      await expect(current).toBeFocused();
+      await summary
+        .locator("..")
+        .evaluate((node) => node.scrollIntoView({ block: "center" }));
+      await summary
+        .locator("..")
+        .screenshot({ path: info.outputPath("at-navigation.png") });
+      await query.fill("0");
+      await expect(query).toHaveAccessibleDescription(
+        en["workbench.eventInvalid"],
+      );
+      await expect(read).toBeDisabled();
+      await expect(trace).toHaveCount(0);
       await query.fill("4");
       await expect(trace).toHaveCount(0);
       expect(

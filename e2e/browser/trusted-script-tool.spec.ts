@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { pasteLines } from "./automation-hex";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { validateActionSpec } from "../../packages/contracts/src/generated/validators.mjs";
 import { session } from "../../src/features/workbench/test-fixtures";
@@ -397,6 +398,10 @@ for (const narrow of [false, true]) {
     });
     await expect(error).toBeChecked();
     await expect(error).toBeDisabled();
+    await pasteLines(start, "3\n7");
+    await expect(start).toHaveValue("3 7");
+    await expect(start).toHaveAccessibleDescription(/18446744073709551615/);
+    await expect(insert).toBeDisabled();
     await start.fill("18446744073709551616");
     await expect(insert).toBeDisabled();
     await start.fill("37");

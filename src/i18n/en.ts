@@ -3130,7 +3130,7 @@ export const en = {
   "scriptEditor.onError": "Error",
   "scriptEditor.eventStart": "Start event sequence",
   "scriptEditor.insertEvents": "Insert event handlers",
-  "scriptEditor.eventInvalid":
+  "workbench.eventInvalid":
     "Enter an integer from 1 to 18446744073709551615 without leading zeros.",
   "scriptEditor.eventHint":
     "No data is sent. The template logs up to 32 entries and stops after 32 selected connect, receive or send events, or when the stream ends. Errors are always handled.",
