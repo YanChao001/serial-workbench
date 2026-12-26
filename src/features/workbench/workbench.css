@@ -1848,7 +1848,6 @@
   flex-wrap: wrap;
   gap: var(--app-space-1) var(--app-space-2);
 }
-.workbench-workspace-fields > label,
 .workbench-workspace-view-fields > label,
 .workbench-workspace-row,
 .workbench-workspace-configuration .workbench-form-row {

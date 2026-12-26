@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { WorkspaceView } from "@serial-workbench/contracts";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Textarea } from "@/components/ui/textarea";
+import { ChartEditDialog, ChartConfirmation } from "./chart-edit-dialog";
+import { maxDefinitionLength } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-field-document";
 import { useI18n } from "@/providers/i18n";
 import { liveChartChannelLimit } from "./live-field-chart-model";
 import { DashboardEditor } from "./dashboard-editor";
@@ -18,8 +19,9 @@ export default function WorkspaceChartEditor({
   onChange: (chart: WorkspaceView["chart"]) => void;
 }) {
   const { t } = useI18n();
-  const [invalid, setInvalid] = useState(false);
-  const [mismatch, setMismatch] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   const used = new Set(
     chart?.pages?.flatMap((page) => page.widgets.map((widget) => widget.field)),
   );
@@ -30,54 +32,103 @@ export default function WorkspaceChartEditor({
     [definition, format],
   );
   const stale = chart?.fields.some((field) => !channels.includes(field));
-  function bind(source: string) {
-    if (disabled) return;
+  function parse(source: string) {
     const json = workspaceChartFields(source, "json");
-    const available = json.length ? json : workspaceChartFields(source, "yaml");
-    const incompatible =
-      available.length > 0 && [...used].some((id) => !available.includes(id));
-    setMismatch(incompatible);
-    setInvalid(!available.length);
-    if (incompatible) return;
-    if (!available.length) return;
-    const retained = chart?.fields.filter((field) => available.includes(field));
-    onChange({
-      ...chart,
-      definition: source,
-      format: json.length ? "json" : "yaml",
-      fields: retained?.length ? retained : available.slice(0, 2),
-    });
+    return json.length
+      ? { format: "json" as const, available: json }
+      : {
+          format: "yaml" as const,
+          available: workspaceChartFields(source, "yaml"),
+        };
   }
+  function prepare(source: string) {
+    if (source.length > maxDefinitionLength)
+      return t("workbench.chartEditor.limit", { limit: maxDefinitionLength });
+    const { available, format } = parse(source);
+    if (!available.length) return t("workbench.chartEditor.invalid");
+    const missing = [...used].filter((id) => !available.includes(id));
+    if (missing.length)
+      return t("workbench.dashboardEditor.mismatch") + " " + missing.join(", ");
+    const retained = chart?.fields.filter((id) => available.includes(id));
+    return () =>
+      onChange({
+        ...chart,
+        definition: source,
+        format,
+        fields: retained?.length ? retained : available.slice(0, 2),
+      });
+  }
+  const edit = t(
+    chart ? "workbench.chartEditor.edit" : "workbench.chartEditor.create",
+  );
+  const remove = t("workbench.chartEditor.remove");
   return (
     <div className="mt-2 grid min-w-0 gap-2 text-xs">
-      <label className="grid min-w-0 gap-1">
-        {t("workbench.chartEditor.paste")}
-        <Textarea
-          rows={3}
-          spellCheck={false}
-          value={definition ?? ""}
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+        <Button
+          type="button"
+          ref={trigger}
+          variant="outline"
+          size="sm"
           disabled={disabled}
-          onChange={(event) => bind(event.currentTarget.value)}
-          onPaste={(event) => {
-            event.preventDefault();
-            bind(event.clipboardData.getData("text/plain"));
-          }}
+          onClick={() => setEditing(true)}
+        >
+          {edit}
+        </Button>
+        {chart && (
+          <>
+            <span className="text-muted-foreground">
+              {chart.format.toUpperCase()} · {chart.fields.length}/
+              {liveChartChannelLimit}
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="ms-auto"
+              disabled={disabled || !!chart.pages?.length}
+              onClick={() => setRemoving(true)}
+            >
+              {remove}
+            </Button>
+          </>
+        )}
+      </div>
+      {editing && (
+        <ChartEditDialog
+          title={edit}
+          description={t("workbench.chartEditor.paste")}
+          label={t("workbench.chartEditor.source")}
+          initial={definition ?? ""}
+          multiline
+          chart={chart}
+          disabled={disabled}
+          prepare={prepare}
+          action={t("workbench.chartEditor.apply")}
+          close={() => setEditing(false)}
+          afterApply={trigger}
         />
-      </label>
-      {invalid ? (
-        <p role="alert">{t("workbench.chartEditor.invalid")}</p>
-      ) : (
-        stale && <p role="alert">{t("workbench.chartEditor.stale")}</p>
       )}
-      {mismatch && (
-        <p role="alert">{t("workbench.dashboardEditor.mismatch")}</p>
+      {removing && chart && (
+        <ChartConfirmation
+          chart={chart}
+          title={remove}
+          description={t("workbench.chartEditor.removeBody", {
+            fields: chart.fields.join(", "),
+          })}
+          disabled={disabled || !!chart.pages?.length}
+          close={() => setRemoving(false)}
+          action={remove}
+          apply={() => onChange(undefined)}
+          afterApply={trigger}
+        />
       )}
+      {stale && <p role="alert">{t("workbench.chartEditor.stale")}</p>}
       {chart && (
         <>
           {!stale && (
-            <fieldset className="grid min-w-0 gap-1.5">
+            <fieldset className="flex min-w-0 flex-wrap gap-x-4 gap-y-1.5">
               <legend className="mb-1">
-                {chart.format.toUpperCase()} ·{" "}
                 {t("workbench.chartEditor.channels", {
                   count: liveChartChannelLimit,
                 })}
@@ -116,27 +167,13 @@ export default function WorkspaceChartEditor({
           <DashboardEditor
             chart={chart}
             disabled={disabled}
-            onChange={(next) => {
-              setMismatch(false);
-              onChange(next);
-            }}
+            onChange={onChange}
           />
           {!!chart.pages?.length && (
             <p className="text-muted-foreground">
               {t("workbench.dashboardEditor.blocked")}
             </p>
           )}
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={disabled || !!chart.pages?.length}
-            onClick={() => {
-              setInvalid(false);
-              onChange(undefined);
-            }}
-          >
-            {t("workbench.chartEditor.remove")}
-          </Button>
         </>
       )}
     </div>

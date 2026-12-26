@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
 import { expect, test } from "@playwright/test";
+import { auditAccessibility } from "./accessibility";
 import type {
   CommandLibraryReadResult,
   DashboardPage,
@@ -187,6 +188,129 @@ test("workspace chart fields create a one-shot notification only after review", 
   });
 });
 
+test("workspace chart edits keep incomplete text, confirm discard and bind only on apply", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 410, height: 720 });
+  await seedWorkbenchFixture(page, {
+    language: "zh",
+    theme: "dark",
+    workspace: {
+      ...meterWorkspace,
+      views: meterWorkspace.views.map((view) => ({
+        ...view,
+        name: "Meter-" + "A".repeat(48),
+      })),
+    },
+  });
+  await page.goto("./#/");
+  await page.getByRole("button", { name: "工作区", exact: true }).click();
+  const workspace = page.getByRole("dialog", { name: "工作区", exact: true });
+  const edit = workspace.getByRole("button", { name: "编辑字段定义" });
+  await workspace
+    .getByText("实时图表绑定 · current, voltage", { exact: true })
+    .click();
+  const viewLabel = workspace.getByText(/当前视图 · Meter-/);
+  await expect(viewLabel).toBeVisible();
+  expect(
+    await viewLabel.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await expect(edit).toBeVisible();
+  await viewLabel.evaluate((el) => el.scrollIntoView({ block: "start" }));
+  const dock = workspace.getByRole("checkbox", { name: "侧栏停靠在右侧" });
+  const caption = workspace.getByText("侧栏停靠在右侧", { exact: true });
+  const top = await dock.boundingBox();
+  const text = await caption.boundingBox();
+  if (!top || !text) throw new Error("Missing sidebar control");
+  expect(
+    Math.abs(top.y + top.height / 2 - (text.y + text.height / 2)),
+  ).toBeLessThan(2);
+  await page.screenshot({ path: info.outputPath("chart-view-label-zh.png") });
+  await edit.click();
+  const dialog = page.getByRole("dialog", { name: "编辑字段定义" });
+  const field = dialog.getByRole("textbox");
+  await expect(field).toBeFocused();
+  await field.fill("{");
+  await field.pressSequentially('"version"');
+  await expect(field).toHaveValue('{"version"');
+  const apply = dialog.getByRole("button", { name: "应用定义" });
+  await expect(apply).toBeDisabled();
+  await field.fill(definition.padEnd(16384, " ") + "!");
+  await expect(field).toHaveValue(definition.padEnd(16384, " ") + "!");
+  await expect(field).toHaveAccessibleDescription(/16384/);
+  await expect(apply).toBeDisabled();
+  await field.fill(definition.slice(0, -1));
+  await field.press("End");
+  await page.keyboard.insertText("}");
+  await expect(field).toHaveValue(definition);
+  // 模拟局部粘贴，不使用操作系统剪贴板。保留浏览器原生选区替换。
+  const allowPaste = await field.evaluate((node) => {
+    if (!(node instanceof HTMLTextAreaElement))
+      throw new Error("Missing definition editor");
+    const start = node.value.indexOf("current");
+    node.setSelectionRange(start, start + "current".length);
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", "temperature");
+    return node.dispatchEvent(
+      new ClipboardEvent("paste", {
+        bubbles: true,
+        cancelable: true,
+        clipboardData,
+      }),
+    );
+  });
+  expect(allowPaste).toBe(true);
+  await page.keyboard.insertText("temperature");
+  await expect(field).toHaveValue(definition.replace("current", "temperature"));
+  await expect(apply).toBeEnabled();
+  await page.screenshot({ path: info.outputPath("chart-definition-zh.png") });
+  await auditAccessibility(page, info, "chart-definition-zh");
+  await field.press("Escape");
+  const discard = page.getByRole("dialog", { name: "放弃本次编辑？" });
+  await expect(discard.getByRole("button", { name: "取消" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(field).toHaveValue(definition.replace("current", "temperature"));
+  await dialog.getByRole("button", { name: "取消" }).click();
+  await discard.getByRole("button", { name: "放弃修改" }).click();
+  await expect(edit).toBeFocused();
+  await edit.click();
+  await expect(field).toHaveValue(definition);
+  await field.fill(definition.replace("current", "temperature"));
+  await apply.click();
+  await expect(edit).toBeFocused();
+  await expect(
+    workspace.getByRole("checkbox", { name: "voltage", exact: true }),
+  ).toBeChecked();
+  await expect(
+    workspace.getByRole("checkbox", { name: "temperature", exact: true }),
+  ).not.toBeChecked();
+  await workspace.getByRole("button", { name: "添加仪表页" }).click();
+  const add = page.getByRole("dialog", { name: "添加仪表页" });
+  await add.getByRole("textbox").press("Enter");
+  await workspace.getByRole("button", { name: "添加控件" }).click();
+  await workspace
+    .getByText("仪表页", { exact: true })
+    .evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await expect(
+    workspace.getByRole("button", { name: "添加控件" }),
+  ).toBeInViewport({ ratio: 1 });
+  await page.screenshot({
+    path: info.outputPath("dashboard-zh.png"),
+    animations: "disabled",
+  });
+  await auditAccessibility(page, info, "dashboard-zh");
+  expect(
+    await workspace.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  expect(
+    await page.evaluate(() => [
+      window.workbenchFixture.workspaceWrites,
+      window.workbenchFixture.sentBytes,
+      window.workbenchFixture.connectCalls,
+    ]),
+  ).toEqual([[], [], []]);
+});
+
 test("dashboard keyboard edits keep focus and never repeat page or widget changes", async ({
   page,
 }) => {
@@ -213,27 +337,44 @@ test("dashboard keyboard edits keep focus and never repeat page or widget change
   }
 
   await holdEnter("Add dashboard page");
-  const name = editor.getByRole("textbox", { name: "Page name" });
+  const name = page.getByRole("textbox", { name: "Page name" });
   await expect(name).toBeFocused();
   await expect(name).toHaveValue("Page 1");
   await expect(button("2 · Page 2")).toHaveCount(0);
+  await name.fill("x".repeat(33));
+  await expect(name).toHaveValue("x".repeat(33));
+  await expect(name).toHaveAttribute("aria-invalid", "true");
+  await name.press("Enter");
+  await expect(name).toBeFocused();
+  await name.fill("");
   await page.keyboard.type("Supply");
   await expect(name).toHaveValue("Supply");
   await page.keyboard.press("Enter");
   await expect(button("1 · Supply")).toBeFocused();
+  await button("Rename page").press("Enter");
+  await expect(name).toHaveValue("Supply");
+  await name.fill("Supply A");
+  await name.press("Enter");
+  await expect(button("1 · Supply A")).toBeFocused();
 
   await button("Add widget").press("Enter");
-  await expect(button("Cell 1 · current · Value")).toBeFocused();
+  await expect(button("Cell 1 current Value")).toBeFocused();
   await page.keyboard.press("Enter");
   await editor.getByRole("combobox", { name: "Widget type" }).press("Enter");
   await page.getByRole("option", { name: "Trend", exact: true }).press("Enter");
   await holdEnter("Apply changes");
-  await expect(button("Cell 1 · current · Trend")).toBeFocused();
+  await expect(button("Cell 1 current Trend")).toBeFocused();
   await expect(button("Cell 2")).toBeVisible();
   await page.keyboard.press("Enter");
   await button("Delete widget").press("Enter");
   await expect(button("Cell 1")).toBeFocused();
   await button("Delete page").press("Enter");
+  const confirm = page.getByRole("dialog", {
+    name: "Delete page",
+    exact: true,
+  });
+  await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await confirm.getByRole("button", { name: "Delete page" }).press("Enter");
   await expect(button("Add dashboard page")).toBeFocused();
   await expect(name).toHaveCount(0);
   expect(
@@ -267,21 +408,35 @@ test("dashboard pages retain bindings after dragging, keyboard movement and relo
   }
   await openEditor();
   await button("Add dashboard page").click();
-  await editor.getByRole("textbox", { name: "Page name" }).fill("Supply");
-  await button("Rename page").click();
+  const newName = page.getByRole("textbox", { name: "Page name" });
+  await newName.fill("Supply");
+  await newName.press("Enter");
   await select("Channel", "voltage");
   await button("Add widget").click();
-  await button("Cell 1 · voltage · Value").dragTo(button("Cell 6"));
-  await button("Cell 6 · voltage · Value").press("ArrowRight");
-  await expect(button("Cell 7 · voltage · Value")).toBeFocused();
+  await button("Cell 1 voltage Value").dragTo(button("Cell 6"));
+  await button("Cell 6 voltage Value").press("ArrowRight");
+  await expect(button("Cell 7 voltage Value")).toBeFocused();
   await expect(
     editor.getByRole("checkbox", { name: "voltage", exact: true }),
   ).toBeDisabled();
   await button("Add dashboard page").click();
+  await newName.press("Enter");
   await select("Widget type", "Trend");
   await button("Add widget").click();
-  await expect(button("Cell 1 · current · Trend")).toBeVisible();
+  await expect(button("Cell 1 current Trend")).toBeVisible();
   await expect(button("Remove chart binding")).toBeDisabled();
+  await button("Delete page").click();
+  const review = page.getByRole("dialog", { name: "Delete page", exact: true });
+  await expect(review).toHaveAccessibleDescription(/2 · Page 2.*\(1\)/);
+  await expect(review.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(button("Delete page")).toBeFocused();
+  await expect(button("Cell 1 current Trend")).toBeVisible();
+  await editor
+    .getByText("Dashboard pages", { exact: true })
+    .evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await page.screenshot({ path: test.info().outputPath("dashboard-en.png") });
+  await auditAccessibility(page, test.info(), "dashboard-en");
   expect(
     await page.evaluate(() => window.workbenchFixture.workspaceWrites),
   ).toEqual([]);
@@ -304,13 +459,13 @@ test("dashboard pages retain bindings after dragging, keyboard movement and relo
   await page.reload();
   await openEditor();
   await button("1 · Supply").click();
-  await expect(button("Cell 7 · voltage · Value")).toBeVisible();
-  await button("Cell 7 · voltage · Value").scrollIntoViewIfNeeded();
+  await expect(button("Cell 7 voltage Value")).toBeVisible();
+  await button("Cell 7 voltage Value").scrollIntoViewIfNeeded();
   await page.screenshot({
     path: test.info().outputPath("dashboard-editor.png"),
   });
   await button("2 · Page 2").click();
-  await expect(button("Cell 1 · current · Trend")).toBeVisible();
+  await expect(button("Cell 1 current Trend")).toBeVisible();
   expect(
     await page.evaluate(() => window.workbenchFixture.connectCalls),
   ).toEqual([]);
@@ -1090,10 +1245,9 @@ test("exports a selected command and previews a configuration package before app
     exact: true,
   });
   await binding.click();
-  const chartInput = workspace.getByRole("textbox", {
-    name: /Paste a complete JSON/,
-  });
-  await expect(chartInput).toHaveValue(definition);
+  const edit = workspace.getByRole("button", { name: "Edit field definition" });
+  const dialog = page.getByRole("dialog", { name: "Edit field definition" });
+  const chartInput = dialog.getByRole("textbox");
   const voltage = workspace.getByRole("checkbox", {
     name: "voltage",
     exact: true,
@@ -1108,19 +1262,28 @@ test("exports a selected command and previews a configuration package before app
   await expect(
     workspace.getByText("Live chart binding · voltage", { exact: true }),
   ).toBeVisible();
-  await chartInput.fill("invalid");
+  await edit.click();
   await expect(chartInput).toHaveValue(definition);
+  await chartInput.fill("invalid");
+  await expect(chartInput).toHaveValue("invalid");
   await expect(
-    workspace.getByText(/The binding was left unchanged/),
+    dialog.getByText(/The binding was left unchanged/),
   ).toBeVisible();
   await chartInput.fill(definition.replace("voltage", "temperature"));
+  await dialog.getByRole("button", { name: "Apply definition" }).click();
   await expect(
     workspace.getByRole("checkbox", { name: "temperature", exact: true }),
   ).toBeChecked();
-  await chartInput.scrollIntoViewIfNeeded();
+  await edit.scrollIntoViewIfNeeded();
   await page.screenshot({ path: info.outputPath("chart-editor.png") });
   await workspace.getByRole("button", { name: "Remove chart binding" }).click();
-  await expect(chartInput).toHaveValue("");
+  await page
+    .getByRole("dialog", { name: "Remove chart binding" })
+    .getByRole("button", { name: "Remove chart binding" })
+    .click();
+  await expect(
+    workspace.getByRole("button", { name: "Add field definition" }),
+  ).toBeFocused();
   expect(await page.evaluate(() => window.configurationFixture.apply)).toEqual([
     {
       kind: "workspaceConfigurationImport",
