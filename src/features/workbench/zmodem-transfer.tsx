@@ -19,7 +19,7 @@ import {
   zmodemSend,
 } from "./file-protocol-actions";
 import {
-  ModemTransferForm,
+  FileProtocolForm,
   FileProtocolDirection,
   type ProtocolDirection,
 } from "./file-protocol-controls";
@@ -88,7 +88,7 @@ function NamedFileTransfer(
   }
 
   return (
-    <ModemTransferForm
+    <FileProtocolForm
       props={props}
       task={task}
       label={label}
@@ -212,6 +212,6 @@ function NamedFileTransfer(
         </>
       )}
       {tooLarge && <p role="status">{t(`workbench.${protocol}.tooLarge`)}</p>}
-    </ModemTransferForm>
+    </FileProtocolForm>
   );
 }

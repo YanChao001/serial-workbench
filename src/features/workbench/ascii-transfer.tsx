@@ -23,7 +23,7 @@ import {
   type FileProtocolProps,
   useFileProtocolTask,
 } from "./file-protocol-actions";
-import { ModemTransferForm } from "./file-protocol-controls";
+import { FileProtocolForm } from "./file-protocol-controls";
 
 // 与内置发送器的首个读块一致，避免为大文件在界面重复读取全文。
 const sampleLimit = 4096n;
@@ -85,7 +85,7 @@ export function AsciiTransfer(props: FileProtocolProps) {
   }
 
   return (
-    <ModemTransferForm
+    <FileProtocolForm
       props={props}
       task={task}
       label={label}
@@ -199,6 +199,6 @@ export function AsciiTransfer(props: FileProtocolProps) {
         </div>
       )}
       <p className="text-muted-foreground">{t("workbench.ascii.hint")}</p>
-    </ModemTransferForm>
+    </FileProtocolForm>
   );
 }

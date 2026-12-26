@@ -225,7 +225,68 @@ it("submits two eligible operation IDs and displays each digest under its own so
   await screen.findByText(
     "The peer acknowledged the 6 B retry. Receive a fresh device copy to verify it.",
   );
+  expect(enable).not.toBeChecked();
+  expect(
+    screen.queryByRole("textbox", { name: "Exact peer file name" }),
+  ).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Verify readback" })).toBeEnabled();
   expect(screen.getByText("12345678")).toBeVisible();
   expect(screen.getByText("87654321")).toBeVisible();
   expect(readCursor).not.toHaveBeenCalled();
+});
+
+it("revoking and restoring write access leaves the selected comparison read-only", async () => {
+  const t = createTranslator(en);
+  const send = { ...operation("sent"), actionId: kermitSend, target };
+  const copy = {
+    ...operation("copy"),
+    actionId: kermitReceive,
+    target,
+    acceptedAt: "2026-11-09T00:00:00Z",
+  };
+  const host = {
+    invoke: vi.fn(),
+    pickFile: vi.fn(),
+    waitForOperation: vi.fn(),
+    readFile: vi.fn(),
+    watchActions: allowControlActions,
+  };
+  const panel = (canRetry: boolean) => (
+    <TransferReadback
+      t={t}
+      host={host}
+      operations={[send, copy]}
+      target={target}
+      disabled={false}
+      canRetry={canRetry}
+      operationText={operationText(t, () => "Failed")}
+      readCursor={async () => "1"}
+    />
+  );
+  const view = render(panel(true));
+  const user = userEvent.setup();
+  for (const [label, id] of [
+    ["Kermit send", "sent"],
+    ["Device readback", "copy"],
+  ] as const) {
+    await user.click(screen.getByRole("combobox", { name: label }));
+    await user.click(screen.getByRole("option", { name: id }));
+  }
+  await user.click(screen.getByRole("checkbox"));
+  await user.type(
+    screen.getByRole("textbox", { name: "Exact peer file name" }),
+    "SOURCE.BIN",
+  );
+  expect(
+    screen.getByRole("button", { name: "Verify and allow one retry" }),
+  ).toBeEnabled();
+  view.rerender(panel(false));
+  expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  view.rerender(panel(true));
+  expect(screen.getByRole("checkbox")).not.toBeChecked();
+  expect(screen.getByRole("button", { name: "Verify readback" })).toBeEnabled();
+  expect(
+    screen.queryByRole("textbox", { name: "Exact peer file name" }),
+  ).not.toBeInTheDocument();
+  expect(host.invoke).not.toHaveBeenCalled();
 });

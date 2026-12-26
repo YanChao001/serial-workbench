@@ -7,7 +7,6 @@ import {
   type TransferReadbackRetryParams,
 } from "@serial-workbench/contracts";
 import { matchesSessionOperation } from "@/lib/host-target";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import {
@@ -27,10 +26,7 @@ import {
   type FileProtocolProps,
 } from "./file-protocol-actions";
 import { formatByteSize } from "./metric-format";
-import {
-  FileProtocolCancel,
-  FileProtocolStatus,
-} from "./file-protocol-controls";
+import { FileProtocolForm } from "./file-protocol-controls";
 
 function OperationSelect({
   label,
@@ -46,11 +42,22 @@ function OperationSelect({
   onChange: (value: string) => void;
 }) {
   const labelId = useId();
+  const suffixes = new Set<string>();
+  const duplicates = new Set<string>();
+  for (const { operationId } of operations) {
+    const suffix = operationId.slice(-8);
+    if (suffixes.has(suffix)) duplicates.add(suffix);
+    suffixes.add(suffix);
+  }
   return (
     <div className="grid min-w-0 gap-1">
       <span id={labelId}>{label}</span>
       <Select value={value} onValueChange={onChange} disabled={disabled}>
-        <SelectTrigger aria-labelledby={labelId} className="w-full">
+        <SelectTrigger
+          aria-labelledby={labelId}
+          title={value || undefined}
+          className="w-full"
+        >
           <SelectValue placeholder="—" />
         </SelectTrigger>
         <SelectContent>
@@ -63,7 +70,9 @@ function OperationSelect({
               {operation.progress
                 ? `${formatByteSize(operation.progress.completed)} · `
                 : ""}
-              {operation.operationId.slice(-8)}
+              {duplicates.has(operation.operationId.slice(-8))
+                ? operation.operationId
+                : operation.operationId.slice(-8)}
             </SelectItem>
           ))}
         </SelectContent>
@@ -84,9 +93,9 @@ export function TransferReadback(
   const [sendId, setSendId] = useState("");
   const [readbackId, setReadbackId] = useState("");
   const [algorithm, setAlgorithm] = useState<TransferDigestAlgorithm>("sha256");
-  const [allowRetry, setAllowRetry] = useState(false);
-  const [overwriteName, setOverwriteName] = useState("");
-  const retryEnabled = canRetry && allowRetry;
+  // undefined 表示只校验，空字符串表示已勾选、等待输入文件名。
+  const [overwriteName, setOverwriteName] = useState<string>();
+  const retryEnabled = overwriteName !== undefined;
   const completed = operations.filter(
     (operation) =>
       matchesSessionOperation(operation, target) &&
@@ -104,7 +113,11 @@ export function TransferReadback(
   const returned = receivers.find(
     ({ operationId }) => operationId === readbackId,
   );
+  if (retryEnabled && (!returned || !canRetry || disabled || task.busy))
+    setOverwriteName(undefined);
   const receipt =
+    send &&
+    returned &&
     task.readback?.sendOperationId === sendId &&
     task.readback.readbackOperationId === readbackId &&
     task.readback.algorithm === algorithm
@@ -117,13 +130,10 @@ export function TransferReadback(
   );
   const retry = receipt ? task.retry : undefined;
   const validOverwriteName =
+    retryEnabled &&
     overwriteName.length <= KERMIT_FILE_NAME_MAX_BYTES &&
     isYmodemFileName(overwriteName);
-
-  function resetRetry() {
-    setAllowRetry(false);
-    setOverwriteName("");
-  }
+  const invalidName = !!overwriteName && !validOverwriteName;
 
   function start() {
     if (!send || !returned || task.busy) return;
@@ -139,12 +149,22 @@ export function TransferReadback(
         comparison,
         overwriteName,
       } satisfies TransferReadbackRetryParams;
+      setOverwriteName(undefined);
       task.start(verifyReadbackRetry, params);
     }
   }
 
   return (
-    <div className="workbench-file-protocol grid min-w-0 gap-2">
+    <FileProtocolForm
+      props={props}
+      task={task}
+      label={action}
+      onStart={start}
+      showStatus={!task.readback || !!receipt}
+      disabled={
+        task.busy || !send || !returned || (retryEnabled && !validOverwriteName)
+      }
+    >
       {disabled && <p role="status">{t("workbench.readback.unavailable")}</p>}
       <div className="grid min-w-0 gap-2 sm:grid-cols-2">
         <OperationSelect
@@ -155,7 +175,7 @@ export function TransferReadback(
           onChange={(value) => {
             setSendId(value);
             setReadbackId("");
-            resetRetry();
+            setOverwriteName(undefined);
           }}
         />
         <OperationSelect
@@ -165,7 +185,7 @@ export function TransferReadback(
           disabled={task.busy || !receivers.length}
           onChange={(value) => {
             setReadbackId(value);
-            resetRetry();
+            setOverwriteName(undefined);
           }}
         />
       </div>
@@ -176,8 +196,13 @@ export function TransferReadback(
             value={algorithm}
             disabled={task.busy}
             onValueChange={(value) => {
-              if (value === "sha256" || value === "md5" || value === "crc32")
+              if (
+                value !== algorithm &&
+                (value === "sha256" || value === "md5" || value === "crc32")
+              ) {
                 setAlgorithm(value);
+                setOverwriteName(undefined);
+              }
             }}
           >
             <SelectTrigger aria-labelledby={algorithmId}>
@@ -197,8 +222,7 @@ export function TransferReadback(
               checked={retryEnabled}
               disabled={task.busy}
               onCheckedChange={(checked) => {
-                if (checked === true) setAllowRetry(true);
-                else resetRetry();
+                setOverwriteName(checked === true ? "" : undefined);
               }}
             />
             {t("workbench.readback.allowRetry")}
@@ -212,25 +236,30 @@ export function TransferReadback(
             <Input
               id={nameId}
               aria-describedby={retryHintId}
-              aria-invalid={overwriteName.length > 0 && !validOverwriteName}
+              aria-invalid={invalidName}
               className="max-w-sm"
               value={overwriteName}
               maxLength={KERMIT_FILE_NAME_MAX_BYTES}
               disabled={task.busy}
               onChange={(event) => setOverwriteName(event.currentTarget.value)}
             />
-            <p id={retryHintId} className="text-muted-foreground">
-              {t("workbench.readback.retryHint")}
+            <p
+              id={retryHintId}
+              className={
+                invalidName ? "text-destructive" : "text-muted-foreground"
+              }
+            >
+              {invalidName
+                ? t("workbench.kermit.invalidName", {
+                    max: KERMIT_FILE_NAME_MAX_BYTES,
+                  })
+                : t("workbench.readback.retryHint")}
             </p>
           </div>
         )}
       </div>
       {!returned && (
         <p className="text-muted-foreground">{t("workbench.readback.hint")}</p>
-      )}
-      {task.work.error && <p role="alert">{task.work.error}</p>}
-      {(!task.readback || receipt) && (
-        <FileProtocolStatus task={task} props={props} />
       )}
       {receipt && (
         <dl className="grid min-w-0 gap-2">
@@ -269,21 +298,6 @@ export function TransferReadback(
       {retry?.kind === "failed" && (
         <p role="alert">{props.operationText.failure(retry.errorCode)}</p>
       )}
-      <div className="workbench-tool-footer">
-        <Button
-          type="button"
-          onClick={start}
-          disabled={
-            task.busy ||
-            !send ||
-            !returned ||
-            (retryEnabled && !validOverwriteName)
-          }
-        >
-          {action}
-        </Button>
-        <FileProtocolCancel task={task} props={props} label={action} />
-      </div>
-    </div>
+    </FileProtocolForm>
   );
 }

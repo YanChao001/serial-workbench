@@ -84,7 +84,7 @@ export function FileProtocolBlockSize({
 
 type ProtocolTask = ReturnType<typeof useFileProtocolTask>;
 
-export function ModemTransferForm({
+export function FileProtocolForm({
   props,
   task,
   label,
@@ -92,6 +92,7 @@ export function ModemTransferForm({
   disabled,
   summary,
   alternate,
+  showStatus = true,
   children,
 }: {
   props: FileProtocolProps;
@@ -101,6 +102,7 @@ export function ModemTransferForm({
   disabled: boolean;
   summary?: ReactNode;
   alternate?: ReactNode;
+  showStatus?: boolean;
   children: ReactNode;
 }) {
   const action = task.operation?.actionId;
@@ -126,7 +128,7 @@ export function ModemTransferForm({
       </div>
       {!external && summary}
       {task.work.error && <p role="alert">{task.work.error}</p>}
-      {task.operation && (
+      {showStatus && task.operation && (
         <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
           <span className="font-medium">{operationLabel}</span>
           <FileProtocolStatus task={task} props={props} />
@@ -159,7 +161,7 @@ export function ModemTransferForm({
   );
 }
 
-export function FileProtocolStatus({
+function FileProtocolStatus({
   task,
   props,
 }: {
@@ -193,7 +195,7 @@ export function FileProtocolStatus({
   );
 }
 
-export function FileProtocolCancel({
+function FileProtocolCancel({
   task,
   props,
   label,

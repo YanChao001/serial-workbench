@@ -46,10 +46,20 @@ async function showRetryForm(page: Page, language: "en" | "zh") {
   });
   await name.fill("../SOURCE.BIN");
   await expect(name).toHaveAttribute("aria-invalid", "true");
+  await expect(name).toHaveAccessibleDescription(/ASCII/);
   await expect(start).toBeDisabled();
   await name.fill("SOURCE.BIN");
   await expect(start).toBeEnabled();
   await expect(start).toBeInViewport({ ratio: 1 });
+  await expect(
+    page
+      .getByRole("tabpanel", { name: chinese ? "校验" : "Verify", exact: true })
+      .getByText(
+        chinese
+          ? "目标 · Virtual serial · 会话 session · 代次 1"
+          : "Target · Virtual serial · Session session · Epoch 1",
+      ),
+  ).toBeInViewport({ ratio: 1 });
   return start;
 }
 
@@ -94,6 +104,50 @@ test("readback verification requires a Kermit transfer pair and fits a narrow lo
   });
 });
 
+test("changing the readback algorithm disarms a prepared peer overwrite", async ({
+  page,
+}) => {
+  const dialog = await openProtocolTransfer(page, { transferSource: source });
+  await dialog.getByRole("tab", { name: "Verify", exact: true }).click();
+  await showRetryForm(page, "en");
+  await dialog.getByRole("combobox", { name: "Digest algorithm" }).click();
+  await page.getByRole("option", { name: "CRC-32" }).click();
+  await expect(
+    dialog.getByRole("checkbox", { name: "Retry once on mismatch" }),
+  ).not.toBeChecked({ timeout: 2000 });
+  await expect(
+    dialog.getByRole("textbox", { name: "Exact peer file name" }),
+  ).toHaveCount(0);
+  await expect(
+    dialog.getByRole("button", { name: "Verify readback" }),
+  ).toBeEnabled();
+});
+
+test("readback operations with equal suffixes remain distinguishable", async ({
+  page,
+}) => {
+  const dialog = await openProtocolTransfer(page, { transferSource: source });
+  await dialog.getByRole("tab", { name: "Verify", exact: true }).click();
+  for (const id of ["one-20261226", "two-20261226"]) {
+    await page.evaluate(
+      (key) =>
+        window.workbenchFixture.emitFileProtocolCompletion(
+          key,
+          "swb.builtin.file-protocol.kermit-send",
+          "2026-11-08T00:00:00Z",
+        ),
+      id,
+    );
+  }
+  const chooser = dialog.getByRole("combobox", { name: "Kermit send" });
+  await chooser.click();
+  const options = page.getByRole("option");
+  await expect(options).toHaveCount(2);
+  expect(new Set(await options.allTextContents()).size).toBe(2);
+  await page.getByRole("option", { name: /two-20261226/ }).click();
+  await expect(chooser).toHaveAttribute("title", "two-20261226");
+});
+
 test("readback controls share the same row in a wide window", async ({
   page,
 }, testInfo) => {
@@ -131,6 +185,11 @@ test("readback controls share the same row in a wide window", async ({
         .filter(({ actionId }) => actionId.endsWith(".verify-readback-retry"))
         .map(({ params }) => params),
     );
+  await panel.getByRole("textbox", { name: "Exact peer file name" }).focus();
+  await page.keyboard.down("Enter");
+  await start.focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
   expect(await retries()).toEqual([]);
   await start.click();
   await expect.poll(retries).toEqual([
