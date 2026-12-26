@@ -145,7 +145,7 @@ export function FileTransferModes({
         <TabsContent
           value="ascii"
           forceMount
-          className="data-[state=inactive]:hidden"
+          className="min-h-0 data-[state=inactive]:hidden"
         >
           {textFile}
         </TabsContent>

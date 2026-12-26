@@ -2469,6 +2469,13 @@ export const zhCN = {
   "workbench.ascii.lineDelay": "行间等待（毫秒）",
   "workbench.ascii.hint":
     "请先让对端准备接收 7 位 ASCII 文本。此模式无对端确认。",
+  "workbench.ascii.sourceSize": "源文件 · {bytes} B",
+  "workbench.ascii.badSample":
+    "源文件偏移 {offset} 处有非 ASCII 字节。请选择 7 位 ASCII 文件。",
+  "workbench.ascii.partial":
+    "仅检查了前 {bytes} 字节。后续遇到非 ASCII 字节时停止，之前的内容可能已发出。",
+  "workbench.ascii.unchecked":
+    "无法预检源文件。遇到非 ASCII 字节时停止，之前的内容可能已发出。",
   "workbench.ascii.completed": "Host 已接受 {bytes} · 对端未确认",
   "workbench.ascii.invalidByte":
     "遇到非 ASCII 字节，停止于源文件偏移 {offset}。Host 已接受 {bytes} · 对端未确认。",

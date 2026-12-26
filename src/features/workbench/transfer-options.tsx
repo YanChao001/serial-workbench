@@ -14,7 +14,6 @@ import type {
   Target,
 } from "@serial-workbench/contracts";
 import type { SelectedFileResource } from "@/lib/tauri";
-import type { LanTransferSource } from "@/lib/generated/bindings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
@@ -22,7 +21,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatByteSize } from "./metric-format";
 import { nativeErrorCode } from "@/lib/native-error";
 import { parseU64, U64_MAX } from "@/lib/u64";
-import { decodeBytes } from "./stream-model";
+import { useTransferSample, type TransferSource } from "./use-transfer-sample";
 import { WorkbenchNotice } from "./workbench-notice";
 import { WorkbenchFileField } from "./workbench-file-field";
 import type { OperationText } from "./operation-text";
@@ -45,7 +44,6 @@ import type { ObserveFileTransfer } from "./use-manual-send-recording";
 import { useBrowserFileDrop } from "./use-browser-file-drop";
 
 const TRANSFER_SAMPLE_BYTES = 16n;
-type TransferSource = SelectedFileResource | LanTransferSource;
 
 export type TransferOptionsLabels = Record<
   | "transferOptions"
@@ -265,7 +263,11 @@ function TransferOptionsForm({
   const sample = useTransferSample(
     browserSource ?? source,
     validRange ? offset : undefined,
-    validRange ? length : undefined,
+    validRange
+      ? length < TRANSFER_SAMPLE_BYTES
+        ? length
+        : TRANSFER_SAMPLE_BYTES
+      : undefined,
     readSource,
     lanFileTransfer?.readSample,
   );
@@ -476,7 +478,7 @@ function TransferOptionsForm({
       ) : (
         sample !== undefined && (
           <TransferSample
-            hex={sample}
+            hex={sample && formatHex(sample)}
             offset={String(offset)}
             truncated={length > TRANSFER_SAMPLE_BYTES}
             labels={browserLabels}
@@ -756,89 +758,6 @@ function TransferOptionsForm({
       </WorkbenchNotice>
     </section>
   );
-}
-
-function useTransferSample(
-  source: File | TransferSource | undefined,
-  offset: bigint | undefined,
-  length: bigint | undefined,
-  readSource: TransferOptionsProps["readSource"],
-  readLanSample:
-    | NonNullable<TransferOptionsProps["lanFileTransfer"]>["readSample"]
-    | undefined,
-) {
-  const request = useMemo(
-    () => ({ source, offset, length, readSource, readLanSample }),
-    [source, offset, length, readSource, readLanSample],
-  );
-  const [sample, setSample] = useState<{
-    request: typeof request;
-    hex: string | null;
-  }>();
-  const pending = useRef(Promise.resolve());
-  useEffect(() => {
-    const { source, offset, length, readSource, readLanSample } = request;
-    if (!source || offset === undefined || !length) return;
-    let current = true;
-    const read = async () => {
-      if (!current) return;
-      let hex: string | null = null;
-      try {
-        const maxBytes =
-          length < TRANSFER_SAMPLE_BYTES ? length : TRANSFER_SAMPLE_BYTES;
-        if (source instanceof File) {
-          const start = Number(offset);
-          const bytes = await source
-            .slice(start, start + Number(maxBytes))
-            .arrayBuffer();
-          if (bytes.byteLength === Number(maxBytes))
-            hex = formatHex(new Uint8Array(bytes));
-        } else if ("ticket" in source) {
-          const encoded = await readLanSample?.(
-            source.ticket,
-            String(offset),
-            String(maxBytes),
-          );
-          if (encoded?.length === 4 * Math.ceil(Number(maxBytes) / 3)) {
-            const bytes = decodeBytes(encoded);
-            if (bytes.length === Number(maxBytes)) hex = formatHex(bytes);
-          }
-        } else if (readSource) {
-          const reference = source.reference;
-          const page = await readSource({
-            fileRef: reference,
-            offset: String(offset),
-            maxBytes: String(maxBytes),
-          });
-          const nextOffset = String(offset + maxBytes);
-          if (
-            page.fileRef.hostId === reference.hostId &&
-            page.fileRef.kind === reference.kind &&
-            page.fileRef.id === reference.id &&
-            page.fileRef.revision === reference.revision &&
-            page.offset === String(offset) &&
-            page.nextOffset === nextOffset &&
-            page.totalBytes === source.length &&
-            page.atEnd === (nextOffset === source.length) &&
-            page.bytesBase64.length === 4 * Math.ceil(Number(maxBytes) / 3)
-          ) {
-            const bytes = decodeBytes(page.bytesBase64);
-            if (bytes.length === Number(maxBytes)) hex = formatHex(bytes);
-          }
-        }
-      } catch {
-        // 样本读取失败时保留已选范围，发送仍由 Host 核对授权。
-      }
-      if (current) setSample({ request, hex });
-    };
-    // Host 读请求串行。浏览器直接读选区，不等过期的本地样本。
-    if (source instanceof File) void read();
-    else pending.current = pending.current.then(read);
-    return () => {
-      current = false;
-    };
-  }, [request]);
-  return sample?.request === request ? sample.hex : undefined;
 }
 
 function TransferSample({

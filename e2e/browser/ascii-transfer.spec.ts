@@ -1,12 +1,20 @@
 /// <reference lib="dom" />
+import { createHash } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { transferFileLocators } from "../transfer-file-locators";
 import { openProtocolTransfer, transferFile } from "./file-transfer.fixture";
 
+function content(bytes: Buffer) {
+  return {
+    bytesBase64: bytes.toString("base64"),
+    fingerprint: createHash("sha256").update(bytes).digest("hex"),
+  };
+}
+const sample = Buffer.from("CONF 1\nREAD?\r\nX");
 const source = transferFile(
   "ascii-source",
   "instrument-initialization.txt",
-  "15",
+  String(sample.length),
   "text/plain",
 );
 
@@ -16,6 +24,7 @@ test("ASCII separates raw transfer, validates pace and uses an explicit send", a
   await page.setViewportSize({ width: 1240, height: 780 });
   const dialog = await openProtocolTransfer(page, {
     transferSource: source,
+    transferSourceContent: content(sample),
   });
   const ascii = dialog.getByRole("tab", { name: "ASCII" });
   const raw = dialog.getByRole("tab", { name: "Raw" });
@@ -63,6 +72,15 @@ test("ASCII separates raw transfer, validates pace and uses an explicit send", a
         .filter(({ actionId }) => actionId.endsWith(".ascii-send"))
         .map(({ params }) => params),
     );
+  await expect(panel.getByText("Source file · 15 B")).toBeVisible();
+  await expect(
+    panel.getByText("Target · Virtual serial · Session session · Epoch 1"),
+  ).toBeInViewport({ ratio: 1 });
+  await rate.focus();
+  await page.keyboard.down("Enter");
+  await start.focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
   expect(await sends()).toEqual([]);
   await dialog.screenshot({ path: testInfo.outputPath("ascii-send-wide.png") });
   await start.click();
@@ -76,6 +94,63 @@ test("ASCII separates raw transfer, validates pace and uses an explicit send", a
   ]);
 });
 
+test("ASCII rejects a non-ASCII source byte before the first line can be sent", async ({
+  page,
+}, info) => {
+  const bytes = Buffer.of(65, 10, 66, 128, 67);
+  const dialog = await openProtocolTransfer(page, {
+    transferSource: { ...source, length: String(bytes.length) },
+    transferSourceContent: content(bytes),
+  });
+  await dialog.getByRole("tab", { name: "ASCII" }).click();
+  const panel = dialog.getByRole("tabpanel", { name: "ASCII" });
+  await panel.getByRole("button", { name: "Select source file" }).click();
+  await expect(panel.getByRole("textbox", { name: "Source file" })).toHaveValue(
+    source.name,
+  );
+  await expect(
+    panel.getByRole("button", { name: "Send with ASCII" }),
+  ).toBeDisabled({ timeout: 2500 });
+  await expect(panel.getByText(/non-ASCII byte.*offset 3/i)).toBeVisible();
+  await dialog.screenshot({ path: info.outputPath("ascii-invalid.png") });
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.filter(({ actionId }) =>
+        actionId.endsWith(".ascii-send"),
+      ),
+    ),
+  ).toEqual([]);
+});
+
+test("ASCII describes a partial check without claiming the whole large file is valid", async ({
+  page,
+}, info) => {
+  const bytes = Buffer.alloc(4097, 65);
+  bytes[4096] = 0x80;
+  await page.setViewportSize({ width: 375, height: 560 });
+  const dialog = await openProtocolTransfer(page, {
+    transferSource: { ...source, length: String(bytes.length) },
+    transferSourceContent: content(bytes),
+  });
+  await dialog.getByRole("tab", { name: "ASCII" }).click();
+  const panel = dialog.getByRole("tabpanel", { name: "ASCII" });
+  await panel.getByRole("button", { name: "Select source file" }).click();
+  await expect(panel.getByText(/Only the first 4096/)).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(
+    panel.getByRole("button", { name: "Send with ASCII" }),
+  ).toBeEnabled();
+  await dialog.screenshot({ path: info.outputPath("ascii-prefix.png") });
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.filter(({ actionId }) =>
+        actionId.endsWith(".ascii-send"),
+      ),
+    ),
+  ).toEqual([]);
+});
+
 test("ASCII settings and localized peer hint fit a narrow dark tool", async ({
   page,
 }, testInfo) => {
@@ -85,6 +160,7 @@ test("ASCII settings and localized peer hint fit a narrow dark tool", async ({
     language: "zh",
     theme: "dark",
     transferSource: { ...source, name },
+    transferSourceContent: content(sample),
   });
   await dialog.getByRole("tab", { name: "ASCII" }).click();
   const panel = dialog.getByRole("tabpanel", { name: "ASCII" });
@@ -92,6 +168,10 @@ test("ASCII settings and localized peer hint fit a narrow dark tool", async ({
   await expect(panel.getByRole("textbox", { name: "源文件" })).toHaveValue(
     name,
   );
+  await expect(
+    panel.getByText("目标 · Virtual serial · 会话 session · 代次 1"),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(panel.getByText("源文件 · 15 B")).toBeInViewport({ ratio: 1 });
   const form = panel.locator(".workbench-form-fields");
   const fields = await form
     .locator(
