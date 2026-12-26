@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { SessionSnapshot } from "@serial-workbench/contracts";
 import { session } from "../../src/features/workbench/test-fixtures";
 import { holdWorkbenchChunk } from "./hold-workbench-chunk";
+import { openProtocolTransfer, transferFile } from "./file-transfer.fixture";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
 async function openSerial(page: Page, watchSessionChanges = false) {
@@ -52,7 +53,16 @@ test("file pacing previews partial chunks and rejects Host limits before sending
   await expect(
     dialog.getByText("Chunks: 1 · Estimated pacing delay: 0 ms (excludes I/O)"),
   ).toBeVisible();
+  await dialog.screenshot({ path: test.info().outputPath("raw-general.png") });
   await dialog.getByRole("tab", { name: "Advanced", exact: true }).click();
+  await dialog.screenshot({ path: test.info().outputPath("raw-advanced.png") });
+  await expect(
+    dialog.getByText("payload.bin", { exact: true }),
+  ).toBeInViewport();
+  await expect(dialog.getByText(/Target · Virtual serial/)).toBeInViewport();
+  await expect(dialog.getByLabel("Beginning of selected bytes")).toBeInViewport(
+    { ratio: 1 },
+  );
   const field = (name: string) => dialog.getByLabel(name, { exact: true });
   for (const [label, max, desired] of [
     ["Chunk size (bytes)", 16384, "4"],
@@ -91,6 +101,48 @@ test("file pacing previews partial chunks and rejects Host limits before sending
       writeWaitMs: "1000",
     }),
   ]);
+});
+
+test("raw file confirmation keeps the full source and ignores held Enter in a narrow Chinese window", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 410, height: 530 });
+  const name = "board-rev.4-".repeat(8) + "sampling-a17.bin";
+  const dialog = await openProtocolTransfer(page, {
+    language: "zh",
+    theme: "dark",
+    transferSource: transferFile("fixed-source", name, "10"),
+  });
+  const send = dialog.getByRole("button", { name: "发送文件", exact: true });
+  await dialog.getByRole("button", { name: "选择源文件" }).click();
+  await expect(send).toBeEnabled();
+  await dialog.getByRole("tab", { name: "高级", exact: true }).click();
+  const field = dialog.getByLabel("长度（字节）", { exact: true });
+  await field.fill("3");
+  await expect(dialog.getByLabel("选区开头字节")).toHaveText("0: 00 FE 23");
+  await page.keyboard.down("Enter");
+  await send.focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(send).toBeEnabled();
+  await expect(dialog.getByText(name, { exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(
+    dialog.getByText(/目标 · Virtual serial · 会话 session · 代次 1/),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByLabel("实际发送字节")).toHaveText("[0, 3) / 10");
+  expect(
+    await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await dialog.screenshot({ path: info.outputPath("raw-name-410-zh.png") });
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.filter(
+        (c) => c.actionId === "transfer.file",
+      ),
+    ),
+  ).toEqual([]);
 });
 
 test("closing a loading transfer panel keeps the draft and only attaches drop handling on reopen", async ({
@@ -219,6 +271,15 @@ test("file transfer follows Host byte evidence and explicitly cancels the same o
   await expect(dialog.getByLabel("Bytes with unknown outcome")).toHaveText(
     "1 B",
   );
+  await page.setViewportSize({ width: 420, height: 540 });
+  await expect(dialog.getByRole("tab", { name: "Advanced" })).toHaveCount(0);
+  await expect(
+    dialog.getByRole("button", { name: "Cancel", exact: true }),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByText(/Target · Virtual serial/)).toBeInViewport({
+    ratio: 1,
+  });
+  await dialog.screenshot({ path: test.info().outputPath("raw-active.png") });
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect
     .poll(() =>
@@ -241,6 +302,16 @@ test("file transfer follows Host byte evidence and explicitly cancels the same o
   ).toBeVisible();
   await expect(bar).toHaveAttribute("aria-valuetext", "4 B / 10 B");
   await expect(dialog.getByLabel("Source bytes read")).toHaveText("8 B");
+  await expect(dialog.getByLabel("Chunk size (bytes)")).toHaveValue("2");
+  await expect(dialog.getByLabel("Bytes with unknown outcome")).toBeInViewport({
+    ratio: 1,
+  });
+  await dialog.screenshot({ path: test.info().outputPath("raw-stopped.png") });
+  await dialog.getByText("fixture-file-transfer", { exact: true }).click();
+  await expect(dialog.getByLabel("Chunk size (bytes)")).toBeInViewport({
+    ratio: 1,
+  });
+  await dialog.getByText("fixture-file-transfer", { exact: true }).click();
   await expect(dialog.getByLabel("Bytes with unknown outcome")).toHaveText(
     "0 B",
   );
@@ -287,6 +358,18 @@ test("a native drop previews one file at the source field and never submits unti
   await expect(sample).toHaveText("0: 00 FE 23 FF 01 02 03 04 05 06");
   await page.setViewportSize({ width: 420, height: 540 });
   await dialog.getByRole("tab", { name: "Advanced", exact: true }).click();
+  const length = dialog.getByLabel("Length (bytes)", { exact: true });
+  const confirm = dialog.getByRole("button", {
+    name: "Send file",
+    exact: true,
+  });
+  await length.fill("0");
+  await expect(length).toHaveAttribute("aria-invalid", "true");
+  await expect(confirm).toBeDisabled();
+  await expect(
+    dialog.getByText("Select at least one byte within the file."),
+  ).toBeVisible();
+  await length.fill("10");
   await dialog.getByLabel("Byte offset", { exact: true }).fill("1");
   await expect(dialog.getByLabel("Bytes to send", { exact: true })).toHaveCount(
     0,
@@ -297,6 +380,11 @@ test("a native drop previews one file at the source field and never submits unti
     "[1, 3) / 10",
   );
   await expect(sample).toHaveText("1: FE 23");
+  await expect(dialog.getByLabel("Write wait (ms)")).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(confirm).toBeInViewport({ ratio: 1 });
+  await dialog.screenshot({ path: test.info().outputPath("raw-drop-420.png") });
   expect(await sample.evaluate((node) => node.scrollWidth)).toBe(
     await sample.evaluate((node) => node.clientWidth),
   );

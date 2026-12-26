@@ -2554,7 +2554,7 @@ export const zhCN = {
   "workbench.tools.interChunkMs": "分块间隔（毫秒）",
   "workbench.tools.preview": "实际发送字节",
   "workbench.tools.sendFile": "发送文件",
-  "workbench.tools.invalidRange": "请输入所选文件内的有效范围",
+  "workbench.tools.invalidRange": "请在文件范围内选择至少 1 个字节。",
   "workbench.tools.pacing":
     "共 {chunks} 块 · 预计节流等待 {delayMs} 毫秒（不含读写耗时）",
   "workbench.tools.invalidTransferOptions":

@@ -288,7 +288,16 @@ export default function TransferPanel({
         }
         watchActions={watchActions}
         target={target}
-        contextKey={`${attachmentKey}:${session?.sessionId}:${session?.sessionEpoch}`}
+        contextKey={key}
+        destination={
+          target && session
+            ? t("workbench.replayTransmit.destination", {
+                device: deviceName,
+                session: session.sessionId,
+                epoch: session.sessionEpoch,
+              })
+            : undefined
+        }
         labels={labels}
         writeWaitMs={sendWaitMs(
           session?.configuration ?? defaults.serialConfiguration,

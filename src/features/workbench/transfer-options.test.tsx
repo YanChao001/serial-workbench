@@ -474,6 +474,64 @@ it("allows Native source selection while transfer rights are unknown and invalid
   expect(switched.stopped).toBe(true);
 });
 
+it("surfaces the next running operation without binding it to an older source or regressing its receipt", async () => {
+  const accepted = {
+    ...operation("first"),
+    target,
+    actionId: "transfer.file",
+    state: "running" as const,
+  };
+  const completed = { ...accepted, revision: "2", state: "succeeded" as const };
+  const next = { ...accepted, operationId: "second" };
+  const cancel = vi.fn().mockResolvedValue(undefined);
+  const props = {
+    target,
+    watchActions: allowControlActions,
+    contextKey: "raw",
+    labels: toolLabels,
+    writeWaitMs: "1000",
+    pickSource: async () => selectedFile,
+    onTransfer: vi.fn().mockResolvedValue(accepted),
+    onCancel: cancel,
+  };
+  const ui = render(<TransferOptions {...props} />);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Select source" }));
+  const send = screen.getByRole("button", { name: "Send file" });
+  await waitFor(() => expect(send).toBeEnabled());
+  await user.click(send);
+  await screen.findByText("first");
+  ui.rerender(<TransferOptions {...props} operations={[completed]} />);
+  expect(
+    screen.getByText(toolLabels.operationText.states.succeeded),
+  ).toBeVisible();
+  ui.rerender(<TransferOptions {...props} operations={[accepted]} />);
+  expect(
+    screen.getByText(toolLabels.operationText.states.succeeded),
+  ).toBeVisible();
+  ui.rerender(<TransferOptions {...props} operations={[completed, next]} />);
+  expect(screen.getByText("second")).toBeVisible();
+  expect(screen.queryByText(selectedFile.name)).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Send file" }),
+  ).not.toBeInTheDocument();
+  const stop = screen.getByRole("button", { name: toolLabels.cancel });
+  await waitFor(() => expect(stop).toBeEnabled());
+  await user.click(stop);
+  expect(cancel).toHaveBeenCalledExactlyOnceWith(next, expect.any(AbortSignal));
+  ui.rerender(
+    <TransferOptions
+      {...props}
+      operations={[completed, { ...next, state: "cancelled", revision: "2" }]}
+    />,
+  );
+  expect(screen.getByText("second")).toBeVisible();
+  expect(
+    screen.getByText(toolLabels.operationText.states.cancelled),
+  ).toBeVisible();
+  expect(screen.getByText(selectedFile.name)).toBeVisible();
+});
+
 it("resumes a monitored transfer for this session, cancels the exact operation, and shows its terminal evidence", async () => {
   const cancel = vi.fn().mockResolvedValue(undefined);
   const sent = {
@@ -600,6 +658,68 @@ it("keeps a late browser receipt and cancellation bound to the original session 
   expect(props.browserFile.send).not.toHaveBeenCalled();
 });
 
+it("waits for the matching browser sample and keeps the advanced preview bound to the current file range", async () => {
+  const file = new File([new Uint8Array([1, 2, 3, 4])], "delay.bin");
+  let resolve!: (bytes: ArrayBuffer) => void;
+  const delayed = file.slice();
+  vi.spyOn(delayed, "arrayBuffer").mockImplementation(
+    () =>
+      new Promise((done) => {
+        resolve = done;
+      }),
+  );
+  const read = vi.spyOn(file, "slice").mockReturnValueOnce(delayed);
+  const browserFile = {
+    hasPending: () => false,
+    recover: vi.fn(),
+    send: vi.fn(),
+  };
+  const { container } = render(
+    <TransferOptions
+      target={target}
+      destination="Virtual serial · session @ 1"
+      watchActions={allowControlActions}
+      contextKey="browser:1"
+      labels={toolLabels}
+      browserFile={browserFile}
+      browserTransferAvailable
+      writeWaitMs="1000"
+    />,
+  );
+  const user = userEvent.setup();
+  const send = screen.getByRole("button", { name: "Send file" });
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Select source" })).toBeEnabled(),
+  );
+  await user.upload(
+    container.querySelector<HTMLInputElement>('input[type="file"]')!,
+    file,
+  );
+  await screen.findByText(toolLabels.browserFile.samplePending);
+  expect(send).toBeDisabled();
+  fireEvent.click(send);
+  fireEvent.change(screen.getByLabelText("Length"), { target: { value: "0" } });
+  expect(screen.getByLabelText("Length")).toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+  expect(send).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("Offset"), { target: { value: "2" } });
+  fireEvent.change(screen.getByLabelText("Length"), { target: { value: "2" } });
+  const sample = await screen.findByLabelText(toolLabels.browserFile.sample);
+  expect(sample).toHaveTextContent("2: 03 04");
+  await user.click(screen.getByRole("tab", { name: "Advanced" }));
+  await act(async () => resolve(new Uint8Array([1, 2, 3, 4]).buffer));
+  expect(screen.getByLabelText(toolLabels.browserFile.sample)).toBe(sample);
+  expect(sample).toHaveTextContent("2: 03 04");
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(screen.getByText("Virtual serial · session @ 1")).toBeVisible();
+  expect(send).toBeEnabled();
+  for (const key of [{ repeat: true }, { isComposing: true }, { keyCode: 229 }])
+    expect(fireEvent.keyDown(send, { key: "Enter", ...key })).toBe(false);
+  expect(browserFile.send).not.toHaveBeenCalled();
+});
+
 it("shows browser local byte preview without uploading and lets the user cancel the handoff", async () => {
   const selected = new File([new Uint8Array([0, 255, 36, 123])], "browser.bin");
   const browserFile = {
@@ -641,6 +761,14 @@ it("shows browser local byte preview without uploading and lets the user cancel 
       screen.getByLabelText(toolLabels.browserFile.sample),
     ).toHaveTextContent("1: FF 24"),
   );
+  await user.click(screen.getByRole("tab", { name: "Advanced" }));
+  expect(screen.getByText("browser.bin")).toBeVisible();
+  expect(screen.getByLabelText(toolLabels.preview)).toHaveTextContent(
+    "[1, 3) / 4",
+  );
+  expect(
+    screen.getByLabelText(toolLabels.browserFile.sample),
+  ).toHaveTextContent("1: FF 24");
   expect(browserFile.send).not.toHaveBeenCalled();
   await user.click(screen.getByRole("button", { name: "Send file" }));
   expect(
