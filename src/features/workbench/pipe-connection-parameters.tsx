@@ -2,8 +2,7 @@ import { useId, useRef, useState } from "react";
 import type { OpenParams } from "@serial-workbench/contracts";
 import type { NodeRuntimePlatform } from "@/lib/generated/bindings";
 import { Input } from "@/components/ui/input";
-import { ConnectionForm } from "./connection-form";
-import { Button } from "@/components/ui/button";
+import { ConnectionActions, ConnectionForm } from "./connection-form";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import {
@@ -27,33 +26,41 @@ export function PipeConnectionParameters({
   const id = useId();
   const field = useRef<HTMLInputElement>(null);
   const [endpoint, setEndpoint] = useState("");
-  const [attempted, setAttempted] = useState(false);
-  const [submitted, setSubmitted] = useState<string>();
+  const [attempt, setAttempt] = useState<
+    "invalid" | { platform?: NodeRuntimePlatform }
+  >();
   const details = pipeEndpointDetails(endpoint);
   const path = details.kind === "unix";
   const valid = validPipeEndpoint(endpoint, localHostPlatform);
-  const overLimit =
-    details.length > (path ? pipeLimits.linux : pipeLimits.windows);
   const vars = { ...pipeLimits, count: details.length };
-  let issue = !opening && submitted === endpoint ? error : undefined;
   let hint = t("pipeConnection.hint");
   if (localHostPlatform === "win32") hint = t("pipeConnection.windows");
   else if (localHostPlatform) hint = t("pipeConnection.unix");
+  let issue: string | undefined;
   if (
     endpoint &&
     localHostPlatform &&
     path === (localHostPlatform === "win32")
   ) {
     issue = hint;
-  } else if (overLimit) {
+  } else if (path && localHostPlatform && localHostPlatform !== "win32") {
+    const mac = localHostPlatform === "darwin";
+    const limit = mac ? pipeLimits.macos : pipeLimits.linux;
+    const usage = t("pipeConnection.hostLimit", {
+      count: details.length,
+      platform: mac ? "macOS" : "Linux",
+      limit,
+    });
+    if (valid) hint = usage;
+    else if (details.length > limit) issue = usage;
+    else if (attempt === "invalid") issue = hint;
+  } else if (details.length > (path ? pipeLimits.linux : pipeLimits.windows)) {
     issue = t(
       path ? "pipeConnection.pathLimit" : "pipeConnection.nameLimit",
       vars,
     );
-  } else if (attempted && !details.valid) {
+  } else if (attempt === "invalid" && !details.valid) {
     issue = localHostPlatform ? hint : t("pipeConnection.invalid");
-  } else if (details.valid && !valid) {
-    issue = t("pipeConnection.linuxOnly", vars);
   } else if (path && details.valid) {
     hint = t(
       details.length > pipeLimits.macos
@@ -69,58 +76,68 @@ export function PipeConnectionParameters({
     retainAfterUnmount: false,
     discard: () => {
       setEndpoint("");
-      setAttempted(false);
-      setSubmitted(undefined);
+      setAttempt(undefined);
     },
   });
   function submit() {
-    setAttempted(true);
     if (!valid) {
+      setAttempt("invalid");
       field.current?.focus();
       return;
     }
-    setSubmitted(endpoint);
+    setAttempt({ platform: localHostPlatform });
     onSubmit({ endpoint });
   }
   return (
     <ConnectionForm
-      className="grid min-w-0 gap-3"
+      className="workbench-network-connection workbench-pipe-connection"
       busy={opening}
       onSubmit={submit}
     >
-      <label htmlFor={id} className="text-sm">
-        {t("pipeConnection.endpoint")}
-      </label>
-      <Input
-        id={id}
-        ref={field}
-        autoComplete="off"
-        spellCheck={false}
-        readOnly={opening}
-        className="font-mono"
-        value={endpoint}
-        onChange={(e) => setEndpoint(e.target.value)}
-        aria-invalid={!!issue || undefined}
-        aria-describedby={id + "-hint"}
-      />
-      <p
-        id={id + "-hint"}
-        className={
-          issue
-            ? "text-sm text-destructive wrap-anywhere"
-            : "text-sm text-muted-foreground"
+      <div className="workbench-network-fields grid content-start gap-1.5">
+        <label htmlFor={id} className="text-sm">
+          {t("pipeConnection.endpoint")}
+        </label>
+        <Input
+          id={id}
+          ref={field}
+          autoComplete="off"
+          spellCheck={false}
+          readOnly={opening}
+          className="font-mono"
+          value={endpoint}
+          onChange={(e) => {
+            setEndpoint(e.target.value);
+            if (attempt !== "invalid") setAttempt(undefined);
+          }}
+          aria-invalid={!!issue || undefined}
+          aria-describedby={id + "-hint"}
+        />
+        <p
+          id={id + "-hint"}
+          className={
+            issue
+              ? "text-sm text-destructive wrap-anywhere"
+              : "text-sm text-muted-foreground"
+          }
+          role={issue ? "alert" : undefined}
+        >
+          {issue ?? hint}
+        </p>
+      </div>
+      <ConnectionActions
+        button={t(opening ? "workbench.opening" : "workbench.open")}
+        opening={opening}
+        endpoint={valid ? endpoint : undefined}
+        error={
+          valid &&
+          attempt &&
+          attempt !== "invalid" &&
+          attempt.platform === localHostPlatform
+            ? error
+            : undefined
         }
-        role={issue ? "alert" : undefined}
-      >
-        {issue ?? hint}
-      </p>
-      <Button
-        type="submit"
-        aria-disabled={opening}
-        className="justify-self-end"
-      >
-        {t(opening ? "workbench.opening" : "workbench.open")}
-      </Button>
+      />
     </ConnectionForm>
   );
 }

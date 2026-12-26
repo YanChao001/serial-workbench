@@ -759,6 +759,80 @@ const pipe = {
   capabilities: networkCapabilities,
 };
 
+test("short Chinese local pipe reviews the exact path and clears a rejected attempt on edit", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1120, height: 760 });
+  await seedWorkbenchFixture(page, {
+    language: "zh",
+    device: pipe,
+    localHostPlatform: "linux",
+    connectFailure: { code: "DEVICE_BUSY", message: "busy", retryable: true },
+  });
+  await page.goto("./#/");
+  const opener = page.getByRole("button", {
+    name: zhCN["workbench.open"] + " " + zhCN["pipeConnection.title"],
+    exact: true,
+  });
+  await opener.press("Enter");
+  const dialog = page.getByRole("dialog", {
+    name: zhCN["pipeConnection.title"],
+  });
+  const field = dialog.getByRole("textbox");
+  const open = dialog.getByRole("button", {
+    name: zhCN["workbench.open"],
+    exact: true,
+  });
+  const alert = dialog.getByRole("alert");
+  const requests = () =>
+    page.evaluate(() => window.workbenchFixture.connectRequests);
+  await expect(field).toBeFocused();
+  const path = "/tmp/" + "界".repeat(27) + "  A.sock";
+  await field.fill(path);
+  await page.screenshot({ path: info.outputPath("pipe-wide.png") });
+  await page.setViewportSize({ width: 360, height: 265 });
+  await field.focus();
+  await page.screenshot({ path: info.outputPath("pipe-short.png") });
+  const preview = dialog.locator("code");
+  await expect(open).toHaveAccessibleDescription(path.replace("  ", " "));
+  await expect(preview).toHaveCSS("white-space", "break-spaces");
+  expect(await preview.textContent()).toBe(path);
+  await expect(field).toHaveAccessibleDescription(/94.*Linux.*107/);
+  await expect(open).toBeInViewport({ ratio: 1 });
+  expect(await requests()).toEqual([]);
+  await page.keyboard.down("Enter");
+  try {
+    await expect(alert).toHaveText(zhCN["nativeError.deviceBusy"]);
+    await page.keyboard.down("Enter");
+    await expect(field).toBeFocused();
+  } finally {
+    await page.keyboard.up("Enter");
+  }
+  await page.screenshot({ path: info.outputPath("pipe-busy.png") });
+  await expect(field).not.toHaveAttribute("aria-invalid", "true");
+  for (const item of [field, alert, open, preview])
+    await expect(item).toBeInViewport({ ratio: 1 });
+  await auditAccessibility(page, info, "pipe-retry");
+  await expect(field).toHaveValue(path);
+  expect(await requests()).toHaveLength(1);
+  await field.fill(path + "2");
+  await expect(alert).toHaveCount(0);
+  await field.fill(path);
+  await expect(alert).toHaveCount(0);
+  await page.evaluate(() => window.workbenchFixture.clearConnectFailure());
+  await field.press("Enter");
+  await expect(dialog).toBeHidden();
+  expect(await requests()).toEqual(
+    [1, 2].map(() => ({
+      deviceId: pipe.deviceId,
+      params: expect.objectContaining({ transportParams: { endpoint: path } }),
+    })),
+  );
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 const macPath = "/" + "界".repeat(34);
 for (const [platform, invalid, endpoint] of [
   ["win32", "/tmp/swb.sock", "swb-test"],
@@ -807,9 +881,17 @@ for (const [platform, invalid, endpoint] of [
     // 即使切换焦点时没有收到 compositionend，返回输入框后也应能正常确认。
     await field.dispatchEvent("compositionstart");
     await field.press("Tab");
+    const cancel = dialog.getByRole("button", {
+      name: en["common.cancel"],
+      exact: true,
+    });
+    await expect(cancel).toBeFocused();
+    await page.keyboard.press("Tab");
     await expect(
       dialog.getByRole("button", { name: "Open", exact: true }),
     ).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(cancel).toBeFocused();
     await page.keyboard.press("Shift+Tab");
     await expect(field).toBeFocused();
     await field.press("Enter");

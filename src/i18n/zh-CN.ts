@@ -5151,6 +5151,8 @@ export const zhCN = {
     "Windows 填管道名，如 swb-test。Linux 和 macOS 填绝对路径，如 /tmp/swb.sock。端点位于 Host 所在计算机。",
   "pipeConnection.invalid":
     "Unix 套接字填绝对路径。Windows 只填管道名，使用英文字母、数字、下划线或连字符，首字符之后可用点号。",
+  "pipeConnection.hostLimit":
+    "当前 {count} 个 UTF-8 字节，{platform} 上限 {limit} 字节。",
   "pipeConnection.pathLimit":
     "当前 {count} 个 UTF-8 字节，Host 上限为 macOS {macos} 字节、Linux {linux} 字节。",
   "pipeConnection.linuxOnly":

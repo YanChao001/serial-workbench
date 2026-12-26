@@ -1695,6 +1695,13 @@
 .workbench-dialog:has(.workbench-ble-connection) {
   --workbench-dialog-height: 32rem;
 }
+.workbench-dialog:has(.workbench-pipe-connection) {
+  --workbench-dialog-width: 32rem;
+  --workbench-dialog-height: 16rem;
+}
+.workbench-pipe-connection .workbench-tool-footer > code {
+  white-space: break-spaces;
+}
 .workbench-dialog:has(.workbench-tcp-connection) {
   --workbench-dialog-width: 32rem;
   --workbench-dialog-height: 18rem;
@@ -1719,6 +1726,7 @@
 @container workbench-tool (max-width: 28rem) {
   :is(
       .workbench-ble-connection,
+      .workbench-pipe-connection,
       .workbench-mqtt-connection,
       .workbench-udp-connection,
       .workbench-websocket-connection,
