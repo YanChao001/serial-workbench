@@ -1626,6 +1626,24 @@ test("folds long receive messages until requested and shows only one bounded pag
   await expect(nextPage).toBeDisabled();
   await expect(nextPage).toBeFocused();
   await page.setViewportSize(originalViewport);
+  const display = terminal.getByRole("button", {
+    name: "Display options",
+    exact: true,
+  });
+  await display.click();
+  await page.getByRole("button", { name: "Split", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(detail.getByRole("status")).toContainText("2/2");
+  await expect(detail.locator("pre").first()).toHaveText("中LONG-TAIL");
+  await expect(detail.locator("pre").last()).toHaveAttribute(
+    "data-hex-byte-start",
+    String(offset + 65536n),
+  );
+  await detail.screenshot({ path: info.outputPath("split-long.png") });
+
+  const [left, right] = await payloadBounds(detail.locator("pre"));
+  expect(right!.left).toBeGreaterThan(left!.right);
+  expect(right!.top).toBe(left!.top);
   await terminal.getByRole("radio", { name: "HEX", exact: true }).click();
   const hex = detail.locator("pre");
   await expect(hex).toContainText("B8 AD 4C 4F 4E 47");
@@ -3158,6 +3176,117 @@ test("Tab skips receive payloads and Enter reviews text and HEX in the current r
   await expect.poll(() => firstVisibleOffset(log)).toBe("0");
   await checkPosition();
   await auditAccessibility(page, info, "receive-review");
+});
+
+function payloadBounds(locator: Locator) {
+  return locator.evaluateAll((nodes) =>
+    nodes.map((node) => {
+      const { left, right, top, bottom } = node.getBoundingClientRect();
+      return { left, right, top, bottom };
+    }),
+  );
+}
+
+test("split view aligns raw text and HEX across records and keeps both readable when narrow", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1080, height: 680 });
+  await seedWorkbenchFixture(page, {
+    language: "zh",
+    theme: "dark",
+    sidebarCollapsed: true,
+  });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "打开 Virtual serial", exact: true })
+    .click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+    )
+    .toBe(1);
+  const samples = ["OK", "27.5 °C", "0123456789ABCDEF".repeat(4)];
+  let start = 0;
+  const item = workbenchStreamItems().find(
+    (entry) => entry.kind === "source" && entry.event.kind === "rx",
+  );
+  if (item?.kind !== "source") throw new Error("Missing RX fixture");
+  const data: unknown[] = samples.map((sample, index) => {
+    const bytes = Buffer.from(sample);
+    const payload = {
+      bytesBase64: bytes.toString("base64"),
+      byteStart: String(start),
+      byteEnd: String(start + bytes.length),
+    };
+    start += bytes.length;
+    return {
+      ...item,
+      event: {
+        ...item.event,
+        eventSeq: String(index + 1),
+        time: { ...item.event.time, sourceMonoNs: String(index * 200_000_000) },
+        payload,
+      },
+    };
+  });
+  await page.evaluate((items) => window.workbenchFixture.emitRaw(items), data);
+  const display = page.getByRole("button", {
+    name: zhCN["workbench.tools.displayOptions"],
+    exact: true,
+  });
+  const split = page.getByRole("button", {
+    name: zhCN["workbench.split"],
+    exact: true,
+  });
+  await display.click();
+  await holdEnter(page, split);
+  await expect(split).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await expect(display).toBeFocused();
+  const log = page.getByRole("log");
+  const rows = log.locator('[data-direction="rx"]');
+  await expect(rows).toHaveCount(3);
+  await log.screenshot({ path: info.outputPath("split-wide.png") });
+  const text = rows.locator(".workbench-payload:not([data-hex-source])");
+  const hex = rows.locator("[data-hex-source]");
+  const wideText = await payloadBounds(text);
+  const wideHex = await payloadBounds(hex);
+  await page.setViewportSize({ width: 368, height: 780 });
+  await log.screenshot({ path: info.outputPath("split-narrow.png") });
+  const narrowText = await payloadBounds(text);
+  const narrowHex = await payloadBounds(hex);
+  for (const [i, sample] of samples.entries()) {
+    expect(wideHex[i]!.left).toBe(wideHex[0]!.left);
+    expect(wideHex[i]!.left - wideText[i]!.right).toBeGreaterThanOrEqual(6);
+    expect(Math.abs(wideText[i]!.top - wideHex[i]!.top)).toBeLessThan(2);
+    expect(narrowHex[i]!.top).toBeGreaterThanOrEqual(narrowText[i]!.bottom);
+    expect(await text.nth(i).textContent()).toBe(sample);
+    expect(
+      (await hex.nth(i).textContent())?.replaceAll(" ", "").toLowerCase(),
+    ).toBe(Buffer.from(sample).toString("hex"));
+  }
+  expect(
+    await log.evaluate((node) => node.scrollWidth - node.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await display.click();
+  const ansi = page.getByRole("button", {
+    name: zhCN["workbench.ansiScreen"],
+    exact: true,
+  });
+  await ansi.click();
+  await expect(split).toHaveAttribute("aria-pressed", "false");
+  await split.press("Enter");
+  await expect(ansi).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.press("Escape");
+  await expect(hex.nth(1)).toHaveAttribute("data-hex-byte-start", "2");
+  await page
+    .getByRole("region", { name: zhCN["workbench.terminal"], exact: true })
+    .getByRole("radio", { name: "HEX", exact: true })
+    .click();
+  await expect(hex.nth(1)).toHaveAttribute("data-hex-byte-start", "2");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
 });
 
 test("receive text and HEX line layout preserve the raw bytes and their offset", async ({

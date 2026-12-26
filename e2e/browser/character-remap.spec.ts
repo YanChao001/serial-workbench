@@ -410,6 +410,19 @@ test("applied receive rules follow live RX, honour freeze, and locate untouched 
   await terminal.screenshot({
     path: info.outputPath("mapped-receive-narrow.png"),
   });
+  const split = page.getByRole("button", { name: "Split", exact: true });
+  await display.press("Enter");
+  await expect(split).toHaveAttribute("aria-pressed", "false");
+  await split.press("Enter");
+  await expect(split).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await expect(display).toBeFocused();
+  await mapped.click();
+  await expect(payload).toHaveText("a\nbd");
+  await display.press("Enter");
+  await expect(split).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.press("Escape");
+  await expect(display).toBeFocused();
   await original.click();
   const hexMode = terminal.getByRole("radio", { name: "HEX", exact: true });
   await expect(hexMode).toBeChecked();
