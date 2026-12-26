@@ -3222,6 +3222,8 @@ export const en = {
   "baudTrial.hint":
     "Keep the peer sending 0x55 (U) in 8N1. Each rate is monitored for about 500 ms. No test bytes are sent.",
   "baudTrial.rates": "Candidate rates",
+  "baudTrial.draft":
+    "Apply or reset the edited settings before starting a trial.",
   "baudTrial.format": "Apply 8N1 to the session before testing.",
   "baudTrial.invalid":
     "Enter 2–8 different whole numbers from 1 to 4000000, separated by commas.",

@@ -2951,6 +2951,7 @@ export const zhCN = {
   "baudTrial.hint":
     "请让对端按 8N1 持续发送 0x55（U）。每档监听约 500 毫秒，本机不发送测试字节。",
   "baudTrial.rates": "候选波特率",
+  "baudTrial.draft": "请先应用或还原修改的连接参数，再开始轮试。",
   "baudTrial.format": "请先将当前会话设为 8N1 并应用。",
   "baudTrial.invalid":
     "请输入 2 至 8 个不重复的整数，范围为 1 至 4000000，用逗号分隔。",
