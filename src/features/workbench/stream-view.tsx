@@ -343,6 +343,7 @@ export type StreamViewProps = {
   reading?: { positions: StreamReadings; scope: string; sessionId: string };
   keyboard?: AnsiKeyboardTarget;
   historyUsage?: ReceiveHistoryUsage;
+  otherHistoryUsage?: () => ReceiveHistoryUsage[];
   historyLimits?: Readonly<ReceiveHistory>;
   onHistoryLimitsChange?: (value: ReceiveHistory) => void;
   receiveIdleMs?: ReceiveIdleMs;
@@ -400,6 +401,7 @@ export function StreamView({
   keyboard,
   historyLimits,
   historyUsage,
+  otherHistoryUsage,
   onHistoryLimitsChange,
   receiveIdleMs,
   onReceiveIdleMsChange,
@@ -2854,6 +2856,7 @@ export function StreamView({
               {onHistoryLimitsChange && (
                 <ReceiveHistoryControls
                   usage={historyUsage}
+                  otherUsage={displayOpen ? otherHistoryUsage?.() : undefined}
                   value={historyLimits ?? DEFAULT_RECEIVE_HISTORY}
                   onChange={onHistoryLimitsChange}
                   labels={labels}

@@ -4452,7 +4452,16 @@ export function WorkspaceLayout({
                 isCapture || isReplay ? undefined : stream?.historyUsage
               }
               historyLimits={receiveHistory}
-              onHistoryLimitsChange={onReceiveHistoryChange}
+              otherHistoryUsage={() =>
+                Array.from(state.streams).flatMap(([id, view]) =>
+                  id !== sessionId && view.historyUsage
+                    ? [view.historyUsage]
+                    : [],
+                )
+              }
+              onHistoryLimitsChange={
+                isCapture || isReplay ? undefined : onReceiveHistoryChange
+              }
               receiveIdleMs={stream?.receiveIdleMs}
               highlightRules={highlightRules}
               onHighlightRulesChange={setHighlightRules}

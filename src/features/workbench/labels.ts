@@ -9,6 +9,7 @@ import type {
 /** Supplied by the application dictionary; components never choose a locale. */
 export type WorkbenchLabels = {
   captureProvenance: ReturnType<typeof captureProvenanceLabels>;
+  historyOtherSessions: (count: string) => string;
   historyTrimCount: (count: string) => string;
   replayComparison?: (count: number) => string;
   replayRecordRange: (total: string) => string;
@@ -217,6 +218,7 @@ export type WorkbenchLabels = {
   | "escapedDraftTooLong"
   | "receiveEncoding"
   | "historyRetention"
+  | "historyScope"
   | "historyRecords"
   | "historyCapacity"
   | "historyEviction"

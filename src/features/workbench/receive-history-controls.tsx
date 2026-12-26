@@ -21,11 +21,13 @@ const BYTE_OPTIONS = [1, 2, 4, 8, 16].map((size) => size * MIB);
 export function ReceiveHistoryControls({
   value,
   usage,
+  otherUsage = [],
   onChange,
   labels,
 }: {
   value: Readonly<ReceiveHistory>;
   usage?: ReceiveHistoryUsage;
+  otherUsage?: readonly ReceiveHistoryUsage[];
   onChange: (value: ReceiveHistory) => void;
   labels: WorkbenchLabels;
 }) {
@@ -39,7 +41,19 @@ export function ReceiveHistoryControls({
       </span>
     );
   }
-  function limitOption(limit: number, text: string, impact?: string) {
+  function limitOption(
+    limit: number,
+    text: string,
+    affected: (item: ReceiveHistoryUsage) => boolean,
+    current?: string,
+  ) {
+    const others = otherUsage.filter(affected).length;
+    const impact = [
+      current,
+      others ? labels.historyOtherSessions(others.toLocaleString()) : undefined,
+    ]
+      .filter(Boolean)
+      .join("\n");
     const hintId = id + "-trim-" + limit;
     return (
       <SelectItem
@@ -48,13 +62,13 @@ export function ReceiveHistoryControls({
         textValue={text}
         aria-describedby={impact ? hintId : undefined}
       >
-        <span className="flex flex-wrap items-baseline gap-x-2">
-          {text}
+        <span className="flex min-w-0 items-baseline gap-x-2 tabular-nums">
+          <span className="min-w-12 shrink-0">{text}</span>
           {impact && (
             <span
               id={hintId}
               aria-hidden="true"
-              className="max-w-48 text-xs text-muted-foreground whitespace-normal"
+              className="max-w-48 text-xs text-muted-foreground whitespace-pre-line"
             >
               {impact}
             </span>
@@ -72,6 +86,9 @@ export function ReceiveHistoryControls({
   return (
     <fieldset className="workbench-history-options">
       <legend>{labels.historyRetention}</legend>
+      <p id={id + "-scope"} className="text-xs">
+        {labels.historyScope}
+      </p>
       <div className="workbench-history-row">
         <Label htmlFor={`${id}-records`}>{labels.historyRecords}</Label>
         <Select
@@ -80,7 +97,11 @@ export function ReceiveHistoryControls({
             onChange({ ...value, maxRecords: Number(next) })
           }
         >
-          <SelectTrigger id={`${id}-records`} size="sm">
+          <SelectTrigger
+            id={`${id}-records`}
+            aria-describedby={id + "-scope"}
+            size="sm"
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -88,6 +109,7 @@ export function ReceiveHistoryControls({
               limitOption(
                 count,
                 count.toLocaleString(),
+                (item) => item.records > count,
                 usage && usage.records > count
                   ? labels.historyTrimCount(
                       (usage.records - count).toLocaleString(),
@@ -106,7 +128,11 @@ export function ReceiveHistoryControls({
             onChange({ ...value, maxBytes: Number(next) })
           }
         >
-          <SelectTrigger id={`${id}-bytes`} size="sm">
+          <SelectTrigger
+            id={`${id}-bytes`}
+            aria-describedby={id + "-scope"}
+            size="sm"
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -114,6 +140,7 @@ export function ReceiveHistoryControls({
               limitOption(
                 bytes,
                 (bytes / MIB).toLocaleString() + " MiB",
+                (item) => item.displayBytes > bytes || item.sourceBytes > bytes,
                 usage &&
                   (usage.displayBytes > bytes || usage.sourceBytes > bytes)
                   ? labels.historyWillTrim +
@@ -139,7 +166,11 @@ export function ReceiveHistoryControls({
             onChange({ ...value, preferWholeRecords: next === "whole" })
           }
         >
-          <SelectTrigger id={`${id}-eviction`} size="sm">
+          <SelectTrigger
+            id={`${id}-eviction`}
+            aria-describedby={id + "-scope"}
+            size="sm"
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -154,7 +185,7 @@ export function ReceiveHistoryControls({
         </p>
       )}
       {usage && (
-        <dl className="grid gap-1 text-xs tabular-nums">
+        <dl className="grid gap-2 text-xs tabular-nums [&_dd]:ml-auto [&_dd]:text-right">
           <div className="flex flex-wrap justify-between gap-x-2">
             <dt>{labels.historyDisplayUsage}</dt>
             <dd>

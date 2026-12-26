@@ -590,10 +590,13 @@ export const labels: WorkbenchLabels = {
   historyDisplayUsage: "Display records",
   historySourceUsage: "Source events",
   historyEvicted: "Trimmed so far:",
-  historyTrimCount: (count) => "Will remove " + count,
-  historyWillTrim: "Will trim",
+  historyScope:
+    "All sessions in this window share these limits. Lower limits can permanently trim live and frozen data.",
+  historyOtherSessions: (count) => "Other sessions affected: " + count,
+  historyTrimCount: (count) => "This session: remove " + count,
+  historyWillTrim: "This session: trim",
   historyHint:
-    "Limits apply to each serial port in this window. The oldest records are removed at either limit. Use recording to keep the full history.",
+    "Display and source caches drop their oldest data independently. Only the display groups reads by idle gap and combines sends with receipts. Clearing the view keeps cached data. Record to keep the full history.",
   sourceTrimmed: "Source cache trimmed",
   sourceTrimmedHint: "Older events have left the local source cache.",
   historyTrimmed: "Cache trimmed",
