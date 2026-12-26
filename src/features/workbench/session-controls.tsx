@@ -1,4 +1,11 @@
+import { matchesSessionOperation } from "@/lib/host-target";
 import { guardControlActivation } from "@/commands/guard-action-enter";
+import {
+  BoundaryField,
+  TransmitWaitResult,
+  transmitWaitMessage,
+  validBoundaryId,
+} from "./session-transmit-wait";
 import { QueuePurge, purgeScopeLabel } from "./queue-purge";
 import { BaudTrialPanel } from "./baud-trial-panel";
 import type { BaudTrialAccess } from "./baud-trial";
@@ -106,6 +113,22 @@ export type SessionControlsLabels = Record<
   | "drain"
   | "throughOperation"
   | "queueWaitMs"
+  | "recentQueue"
+  | "chooseBoundary"
+  | "invalidBoundaryId"
+  | "drainHint"
+  | "drainUnavailable"
+  | "boundaryHint"
+  | "cancelDrain"
+  | "cancelBoundary"
+  | "cancelWaitPending"
+  | "boundaryComplete"
+  | "boundaryCancelled"
+  | "boundaryTimeout"
+  | "drainComplete"
+  | "drainCancelled"
+  | "drainUnknown"
+  | "drainFailed"
   | "waitBoundary"
   | "osQueue"
   | "osQueueWait"
@@ -221,6 +244,7 @@ export function SessionControls(props: SessionControlsProps) {
 }
 
 function DurationField({
+  disabled = false,
   label,
   value,
   onChange,
@@ -229,6 +253,7 @@ function DurationField({
   label: string;
   value: string;
   onChange: (value: string) => void;
+  disabled?: boolean;
   error: string;
 }) {
   const id = useId();
@@ -238,6 +263,7 @@ function DurationField({
       <label>
         {label}
         <Input
+          disabled={disabled}
           inputMode="numeric"
           value={value}
           aria-invalid={invalid}
@@ -312,11 +338,18 @@ function ControlsForm({
   const [customWriteWait, setWriteWait] = useState<string>();
   const writeWait = customWriteWait ?? session.configuration.writeWaitMs;
   const [queueWait, setQueueWait] = useState("1000");
-  const [throughOperation, setThroughOperation] = useState("");
+  const [throughDraft, setThroughOperation] = useState("");
+  const throughOperation = throughDraft.trim();
   const [direction, setDirection] = useState<PurgeParams["direction"]>("both");
   const [scope, setScope] = useState<PurgeParams["scope"]>("both");
   const [locallyBusy, setBusy] = useState(false);
-  const [submittedId, setSubmittedId] = useState<string>();
+  const [showingReceipts, setShowingReceipts] = useState(false);
+  const [submittedControl, setSubmittedControl] = useState<
+    Pick<Operation, "operationId" | "actionId"> & {
+      wait?: Operation;
+      throughOperationId?: string;
+    }
+  >();
   const [lineReceipts, setLineReceipts] = useState<
     Partial<Record<ControlParams["line"], ControlReceipt>>
   >({});
@@ -338,11 +371,11 @@ function ControlsForm({
   }, []);
   const pendingConfiguration = session.txGate === "configuration_pending";
   const configurable = session.capabilities.configuration;
+  // 应用队列等待不写设备，Host 允许只读会话按独立授权等待。
+  const boundaryBlocked = trialHeld || disabled || session.state !== "open";
   const blocked =
-    trialHeld ||
-    disabled ||
+    boundaryBlocked ||
     session.readOnly ||
-    session.state !== "open" ||
     (session.txGate !== "ready" &&
       !(mode === "parameters" && pendingConfiguration)) ||
     session.controlState === "unknown";
@@ -372,21 +405,18 @@ function ControlsForm({
           },
     [hostId, session.sessionId, session.sessionEpoch],
   );
-  const sessionOperations = operations.filter(
-    (operation) =>
-      operation.target.hostId === actionTarget?.hostId &&
-      operation.target.kind === "session" &&
-      operation.target.id === session.sessionId &&
-      operation.target.sessionId === session.sessionId &&
-      operation.target.sessionEpoch === session.sessionEpoch &&
-      [
-        "session.configure",
-        "session.control",
-        "session.break",
-        "session.purge",
-        "tx.drain",
-        "tx.waitBoundary",
-      ].includes(operation.actionId),
+  const targetOperations = operations.filter((operation) =>
+    matchesSessionOperation(operation, actionTarget),
+  );
+  const sessionOperations = targetOperations.filter((operation) =>
+    [
+      "session.configure",
+      "session.control",
+      "session.break",
+      "session.purge",
+      "tx.drain",
+      "tx.waitBoundary",
+    ].includes(operation.actionId),
   );
   const busy =
     locallyBusy ||
@@ -394,18 +424,14 @@ function ControlsForm({
   const configurations =
     mode === "parameters"
       ? sessionOperations.filter(
-          (entry) =>
-            entry.actionId === "session.configure" &&
-            entry.executionHostId === actionTarget?.hostId,
+          (entry) => entry.actionId === "session.configure",
         )
       : [];
   // 取消只针对本面板接纳的操作，恢复依据当前配置修订，也适用于其他客户端的更改。
   const submittedOperation = sessionOperations.find(
     (entry) =>
-      entry.operationId === submittedId &&
-      entry.executionHostId === actionTarget?.hostId &&
-      entry.actionId ===
-        (mode === "controls" ? "session.break" : "session.configure"),
+      entry.operationId === submittedControl?.operationId &&
+      entry.actionId === submittedControl.actionId,
   );
   const showRecovery = mode === "parameters" && pendingConfiguration && !busy;
   const pendingReceipt = showRecovery
@@ -425,10 +451,10 @@ function ControlsForm({
       ? lastReceipt
       : undefined);
   const inputs = useMemo<readonly HostActionCheckInput[]>(() => {
-    if (!actionTarget || blocked) return [];
+    if (!actionTarget || boundaryBlocked) return [];
     const actions: ControlAction[] = [];
     if (mode === "parameters")
-      return invalid || !configurable
+      return blocked || invalid || !configurable
         ? []
         : [
             {
@@ -437,21 +463,26 @@ function ControlsForm({
               target: actionTarget,
             },
           ];
-    for (const line of ["dtr", "rts"] as const)
-      for (const value of [true, false])
-        actions.push({ actionId: "session.control", params: { line, value } });
-    if (validDuration(breakDuration))
-      actions.push({
-        actionId: "session.break",
-        params: { durationMs: breakDuration },
-      });
-    actions.push({ actionId: "session.purge", params: { direction, scope } });
-    if (validDuration(writeWait))
-      actions.push({
-        actionId: "tx.drain",
-        params: { writeWaitMs: writeWait },
-      });
-    if (throughOperation.trim() && validDuration(queueWait))
+    if (!blocked) {
+      for (const line of ["dtr", "rts"] as const)
+        for (const value of [true, false])
+          actions.push({
+            actionId: "session.control",
+            params: { line, value },
+          });
+      if (validDuration(breakDuration))
+        actions.push({
+          actionId: "session.break",
+          params: { durationMs: breakDuration },
+        });
+      actions.push({ actionId: "session.purge", params: { direction, scope } });
+      if (validDuration(writeWait))
+        actions.push({
+          actionId: "tx.drain",
+          params: { writeWaitMs: writeWait },
+        });
+    }
+    if (validBoundaryId(throughOperation) && validDuration(queueWait))
       actions.push({
         actionId: "tx.waitBoundary",
         params: {
@@ -473,6 +504,7 @@ function ControlsForm({
     queueWait,
     mode,
     blocked,
+    boundaryBlocked,
   ]);
   const [availability, setAvailability] = useState<{
     inputs: readonly HostActionCheckInput[];
@@ -501,7 +533,7 @@ function ControlsForm({
   } as const;
   function canAct(action: ControlAction) {
     if (
-      blocked ||
+      (action.actionId === "tx.waitBoundary" ? boundaryBlocked : blocked) ||
       busy ||
       !actionTarget ||
       availability?.inputs !== inputs ||
@@ -542,7 +574,7 @@ function ControlsForm({
         break;
       case "tx.waitBoundary":
         if (
-          !action.params.throughOperationId.trim() ||
+          !validBoundaryId(action.params.throughOperationId) ||
           !validDuration(action.params.queueWaitMs)
         )
           return false;
@@ -610,8 +642,10 @@ function ControlsForm({
     }
     const trackTerminal =
       action.actionId === "session.configure" ||
-      action.actionId === "session.break";
-    setSubmittedId(undefined);
+      action.actionId === "session.break" ||
+      action.actionId === "tx.waitBoundary" ||
+      action.actionId === "tx.drain";
+    setSubmittedControl(undefined);
     setLastReceipt(undefined);
     setError(undefined);
     try {
@@ -625,14 +659,18 @@ function ControlsForm({
         combined,
       );
       combined.throwIfAborted();
-      if (trackTerminal) setSubmittedId(operation.operationId);
+      if (trackTerminal)
+        setSubmittedControl({
+          operationId: operation.operationId,
+          actionId: action.actionId,
+        });
       else if (operation.error)
         throw {
           code: operation.error.code,
           operationId: operation.operationId,
           executionHostId: operation.executionHostId,
         };
-      // 取消接纳后仍要等清线或配置的真实终态。
+      // 取消接纳后仍要等控制操作的真实终态。
       const terminal = await waitForOperation(
         operation,
         combined,
@@ -643,14 +681,31 @@ function ControlsForm({
         !mounted.current ||
         terminal.operationId !== operation.operationId ||
         terminal.actionId !== action.actionId ||
-        terminal.executionHostId !== actionTarget.hostId ||
-        terminal.target.hostId !== actionTarget.hostId ||
-        terminal.target.kind !== actionTarget.kind ||
-        terminal.target.id !== actionTarget.id ||
-        terminal.target.sessionId !== actionTarget.sessionId ||
-        terminal.target.sessionEpoch !== actionTarget.sessionEpoch
+        !matchesSessionOperation(terminal, actionTarget)
       )
         throw { code: "INVALID_OPERATION_RESULT" };
+      if (
+        action.actionId === "tx.waitBoundary" ||
+        action.actionId === "tx.drain"
+      ) {
+        if (
+          action.actionId === "tx.waitBoundary" &&
+          terminal.result?.kind === "boundary" &&
+          terminal.result.value.throughOperationId !==
+            action.params.throughOperationId
+        )
+          throw { code: "INVALID_OPERATION_RESULT" };
+        // 超时回执可缺少 result。保留提交时的截止位置，不从可编辑草稿或历史记录猜测。
+        setSubmittedControl({
+          operationId: terminal.operationId,
+          actionId: terminal.actionId,
+          wait: terminal,
+          throughOperationId:
+            action.actionId === "tx.waitBoundary"
+              ? action.params.throughOperationId
+              : undefined,
+        });
+      }
       if (
         trackTerminal &&
         terminal.state === "cancelled" &&
@@ -783,7 +838,19 @@ function ControlsForm({
   const receipts = sessionOperations.slice(0, 12);
   // 历史回执继续可读；只有本次用户请求的失败属于当前故障。
   const fault = error;
+  const waiting =
+    submittedOperation?.actionId === "tx.waitBoundary" ||
+    submittedOperation?.actionId === "tx.drain";
+  const wait = submittedControl?.wait;
+  const waitMessage = wait && transmitWaitMessage(wait, labels);
+  const inlineFailure =
+    !!waitMessage &&
+    !!wait &&
+    fault?.eventKey === operationFailureKey(wait) &&
+    (wait.error?.code === "QUEUE_TIMEOUT" ||
+      wait.error?.code === "WRITE_TIMEOUT");
   const cancelAction = onCancelOperation &&
+    !wait &&
     submittedOperation &&
     isOperationActive(submittedOperation.state) && (
       <OperationActions
@@ -791,16 +858,34 @@ function ControlsForm({
         cancelRef={mode === "controls" ? focusAction : undefined}
         watchActions={watchActions}
         disabled={disabled}
-        labels={{
-          operation:
-            mode === "controls" ? labels.finiteBreak : labels.configuration,
-          cancel:
-            mode === "controls" ? labels.stopBreak : labels.cancelConfiguration,
-          cancelRequested:
-            mode === "controls"
-              ? labels.stoppingBreak
-              : labels.operationText.states.cancel_requested,
-        }}
+        labels={
+          waiting
+            ? {
+                operation:
+                  submittedOperation.actionId === "tx.drain"
+                    ? labels.drain
+                    : labels.waitBoundary,
+                cancel:
+                  submittedOperation.actionId === "tx.drain"
+                    ? labels.cancelDrain
+                    : labels.cancelBoundary,
+                cancelRequested: labels.cancelWaitPending,
+              }
+            : {
+                operation:
+                  mode === "controls"
+                    ? labels.finiteBreak
+                    : labels.configuration,
+                cancel:
+                  mode === "controls"
+                    ? labels.stopBreak
+                    : labels.cancelConfiguration,
+                cancelRequested:
+                  mode === "controls"
+                    ? labels.stoppingBreak
+                    : labels.operationText.states.cancel_requested,
+              }
+        }
         formatError={labels.failure}
         onCancel={(_, signal) => onCancelOperation(submittedOperation, signal)}
       />
@@ -816,13 +901,17 @@ function ControlsForm({
       <WorkbenchNotice
         noticeKey={`session-controls:${fault?.occurrence ?? "none"}`}
         eventKey={fault?.eventKey}
+        inline={inlineFailure}
         log={
           fault
             ? {
                 module: "serial",
                 level: "error",
                 code: fault.code,
-                message: labels.failure(fault.code),
+                message:
+                  inlineFailure && waitMessage
+                    ? waitMessage
+                    : labels.failure(fault.code),
               }
             : undefined
         }
@@ -836,13 +925,17 @@ function ControlsForm({
             : "workbench-tool-page grid content-start flex-1 gap-3"
         }
       >
-        {session.readOnly && <p role="status">{labels.readOnly}</p>}
+        {/* 已打开且有端口名时，控制页的连接摘要已标明只读。 */}
+        {session.readOnly &&
+          !(mode === "controls" && portName && session.state === "open") && (
+            <p role="status">{labels.readOnly}</p>
+          )}
         {session.txGate !== "ready" && (
           <p role="status" id={`${id}-gate`}>
             {labels.gates[session.txGate]}
           </p>
         )}
-        {submittedOperation?.state === "cancelled" && (
+        {!waiting && submittedOperation?.state === "cancelled" && (
           <p role="status">{labels.operationText.states.cancelled}</p>
         )}
         {(showRecovery || receiptToShow) && (
@@ -912,6 +1005,7 @@ function ControlsForm({
         {mode === "controls" && (
           <Tabs
             defaultValue="controls"
+            onValueChange={(value) => setShowingReceipts(value === "receipts")}
             className="workbench-session-tools min-h-24 flex-1"
             onKeyDownCapture={guardControlActivation}
           >
@@ -925,7 +1019,7 @@ function ControlsForm({
               <div className="grid min-w-0 gap-3">
                 <fieldset
                   className="workbench-connection-fields"
-                  disabled={blocked || busy}
+                  disabled={boundaryBlocked || busy}
                 >
                   <legend className="sr-only">{labels.controlLines}</legend>
                   <div className="grid min-w-0 items-start gap-2 @sm/workbench-tool:grid-cols-2">
@@ -999,6 +1093,7 @@ function ControlsForm({
                   <div className="workbench-session-actions mt-2">
                     <div className="workbench-form-fields">
                       <DurationField
+                        disabled={blocked || !session.capabilities.finiteBreak}
                         label={labels.breakDuration}
                         value={breakDuration}
                         onChange={setBreakDuration}
@@ -1015,8 +1110,13 @@ function ControlsForm({
                         {labels.finiteBreak}
                       </Button>
                     </div>
-                    <div className="workbench-form-fields">
+                    <div
+                      className="workbench-form-fields"
+                      role="group"
+                      aria-label={labels.drain}
+                    >
                       <DurationField
+                        disabled={blocked || !session.capabilities.drain}
                         label={labels.drainTimeout}
                         value={writeWait}
                         onChange={setWriteWait}
@@ -1025,6 +1125,7 @@ function ControlsForm({
                       <Button
                         size="sm"
                         variant="outline"
+                        aria-describedby={id + "-drain-hint"}
                         {...controlButton({
                           actionId: "tx.drain",
                           params: { writeWaitMs: writeWait },
@@ -1032,17 +1133,27 @@ function ControlsForm({
                       >
                         {labels.drain}
                       </Button>
+                      <p
+                        id={id + "-drain-hint"}
+                        className="workbench-wait-hint text-xs text-muted-foreground"
+                      >
+                        {session.capabilities.drain
+                          ? labels.drainHint
+                          : labels.drainUnavailable}
+                      </p>
                     </div>
-                    <div className="workbench-form-fields">
-                      <label>
-                        {labels.throughOperation}
-                        <Input
-                          value={throughOperation}
-                          onChange={(event) =>
-                            setThroughOperation(event.target.value)
-                          }
-                        />
-                      </label>
+                    <div
+                      className="workbench-form-fields"
+                      role="group"
+                      aria-label={labels.waitBoundary}
+                    >
+                      <BoundaryField
+                        operations={targetOperations}
+                        value={throughDraft}
+                        onChange={setThroughOperation}
+                        labels={labels}
+                        disabled={boundaryBlocked || busy}
+                      />
                       <DurationField
                         label={labels.queueWaitMs}
                         value={queueWait}
@@ -1052,6 +1163,7 @@ function ControlsForm({
                       <Button
                         size="sm"
                         variant="outline"
+                        aria-describedby={id + "-boundary-hint"}
                         {...controlButton({
                           actionId: "tx.waitBoundary",
                           params: {
@@ -1062,6 +1174,12 @@ function ControlsForm({
                       >
                         {labels.waitBoundary}
                       </Button>
+                      <p
+                        id={id + "-boundary-hint"}
+                        className="workbench-wait-hint text-xs text-muted-foreground"
+                      >
+                        {labels.boundaryHint}
+                      </p>
                     </div>
                     <div className="workbench-form-fields">
                       <label>
@@ -1147,6 +1265,23 @@ function ControlsForm({
       </div>
       {mode === "controls" && cancelAction && (
         <div className="workbench-tool-footer">{cancelAction}</div>
+      )}
+      {mode === "controls" && !showingReceipts && wait && waitMessage && (
+        <div className="workbench-tool-footer">
+          <div
+            className="min-w-0 flex-1 max-h-24 overflow-y-auto"
+            role="status"
+            aria-label={
+              wait.actionId === "tx.drain" ? labels.drain : labels.waitBoundary
+            }
+          >
+            <TransmitWaitResult
+              operation={wait}
+              labels={labels}
+              throughOperationId={submittedControl.throughOperationId}
+            />
+          </div>
+        </div>
       )}
       {mode === "parameters" &&
         (configurable || dirty || submittedOperation) && (

@@ -1561,6 +1561,117 @@ it("shows partial purge effects separately from unknown discarded ranges", () =>
   ).toBeVisible();
 });
 
+it("offers only queue entries executed on the same host and session generation", async () => {
+  const { props, rerender, invoke } = setup();
+  const item = (id: string, actionId = "session.tx"): Operation => ({
+    ...operation(id),
+    target,
+    actionId,
+  });
+  rerender(
+    <SessionControls
+      {...props}
+      waitForOperation={async (value) => value}
+      operations={[
+        {
+          ...item("execution", "tx.drain"),
+          state: "running",
+          executionHostId: "other",
+        },
+        { ...item("host"), target: { ...target, hostId: "other" } },
+        { ...item("id"), target: { ...target, id: "other" } },
+        { ...item("session"), target: { ...target, sessionId: "other" } },
+        { ...item("epoch"), target: { ...target, sessionEpoch: "2" } },
+        item("purged", "session.purge"),
+        item("waiting", "tx.waitBoundary"),
+        item("valid-tx"),
+        item("valid-drain", "tx.drain"),
+      ]}
+    />,
+  );
+  const user = userEvent.setup();
+  await user.click(
+    screen.getByRole("combobox", { name: controlLabels.recentQueue }),
+  );
+  const choices = await screen.findAllByRole("option");
+  expect(choices).toHaveLength(2);
+  expect(choices[0]).toHaveTextContent("valid-tx");
+  expect(choices[1]).toHaveTextContent("valid-drain");
+  await user.click(choices[1]!);
+  expect(screen.getByLabelText(controlLabels.throughOperation)).toHaveValue(
+    "valid-drain",
+  );
+  expect(invoke).not.toHaveBeenCalled();
+});
+
+it("checks only valid queue waits in read-only mode and honors revoked access", () => {
+  const { props, rerender, invoke } = setup({ ...session(), readOnly: true });
+  const observer = observeControlActions();
+  rerender(
+    <SessionControls
+      {...props}
+      waitForOperation={async (value) => value}
+      watchActions={observer.watchActions}
+    />,
+  );
+  const field = screen.getByLabelText(controlLabels.throughOperation);
+  const button = screen.getByRole("button", {
+    name: controlLabels.waitBoundary,
+  });
+  const id = "a".repeat(128);
+  for (const value of ["  ", id + "x", "bad/id"]) {
+    fireEvent.change(field, { target: { value } });
+    expect(field).toBeInvalid();
+    expect(button).toBeDisabled();
+  }
+  expect(observer.subscriptions).toHaveLength(0);
+  fireEvent.change(field, { target: { value: " " + id + " " } });
+  const active = observer.subscriptions.at(-1)!;
+  expect(active.inputs).toEqual([
+    {
+      actionId: "tx.waitBoundary",
+      params: { throughOperationId: id, queueWaitMs: "1000" },
+      target,
+    },
+  ]);
+  act(() => observer.publish(active, () => true));
+  expect(button).toBeEnabled();
+  expect(
+    screen.getByRole("button", { name: controlLabels.drain }),
+  ).toBeDisabled();
+  act(() => observer.publish(active, () => false));
+  expect(button).toBeDisabled();
+  fireEvent.click(button);
+  expect(invoke).not.toHaveBeenCalled();
+});
+
+it("does not claim another client's pending queue wait", () => {
+  const { props, rerender } = setup();
+  const cancel = vi.fn();
+  rerender(
+    <SessionControls
+      {...props}
+      waitForOperation={async (value) => value}
+      onCancelOperation={cancel}
+      operations={[
+        {
+          ...operation("other"),
+          actionId: "tx.waitBoundary",
+          target,
+          state: "running",
+        },
+      ]}
+    />,
+  );
+  expect(
+    screen.queryByRole("button", { name: controlLabels.cancelBoundary }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: controlLabels.drain }),
+  ).toBeDisabled();
+  expect(cancel).not.toHaveBeenCalled();
+});
+
 it("uses real typed control, finite BREAK, purge, drain and boundary actions", async () => {
   const { invoke } = setup();
   for (const name of [

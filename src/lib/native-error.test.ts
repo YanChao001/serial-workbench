@@ -81,6 +81,7 @@ describe("native error presentation", () => {
     ["FILE_PROTOCOL_CONFLICT", "nativeError.fileProtocolConflict"],
     ["HOST_BUSY", "nativeError.hostBusy"],
     ["DEV_RUNTIME_MISMATCH", "nativeError.devRuntimeMismatch"],
+    ["QUEUE_TIMEOUT", "nativeError.queueTimeout"],
     ["WRITE_TIMEOUT", "nativeError.writeTimeout"],
     ["READER_OVERFLOW", "nativeError.readerOverflow"],
     ["CAPTURE_IO_FAILED", "errors.IO"],

@@ -1,3 +1,4 @@
+import { TransmitWaitResult } from "./session-transmit-wait";
 import { QueuePurgeReceipt } from "./queue-purge";
 import { useSessionAnnouncement } from "./use-session-announcement";
 import type {
@@ -134,7 +135,11 @@ export function SessionControlReceipts({
                 )}
               </OperationDetails>
             </div>
-            {operation.error && <p>{labels.failure(operation.error.code)}</p>}
+            {operation.error &&
+              !(
+                operation.actionId === "tx.waitBoundary" &&
+                operation.error.code === "QUEUE_TIMEOUT"
+              ) && <p>{labels.failure(operation.error.code)}</p>}
             {configuration && (
               <table
                 aria-label={labels.configurationReceipt}
@@ -208,10 +213,9 @@ export function SessionControlReceipts({
                 {describeControlReceipt(operation.result.value, labels).message}
               </p>
             )}
-            {operation.result?.kind === "drained" && (
-              <p className="text-xs">
-                {controlStatus(operation.result.value.status, labels)}
-              </p>
+            {(operation.actionId === "tx.drain" ||
+              operation.actionId === "tx.waitBoundary") && (
+              <TransmitWaitResult operation={operation} labels={labels} />
             )}
             {operation.result?.kind === "purged" && (
               <QueuePurgeReceipt

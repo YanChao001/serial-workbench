@@ -273,7 +273,7 @@ export type WorkbenchFixture = {
     release: () => void;
   };
   sessionInputSample?: SessionInputs;
-  breakOperation?: Operation;
+  controlOperation?: Operation;
   sessionMetricsSample?: SessionMetrics | "denied";
   sessionMetricsGate?: Promise<void>;
   resumeSessionMetrics?: () => void;
@@ -4040,18 +4040,28 @@ export async function seedWorkbenchFixture(
                     },
                   };
                 }
-                if (call.actionId === "session.break" && observationProfile) {
+                if (
+                  observationProfile &&
+                  (call.actionId === "session.break" ||
+                    call.actionId === "tx.drain" ||
+                    call.actionId === "tx.waitBoundary")
+                ) {
                   if (
-                    currentSession.readOnly ||
+                    (currentSession.readOnly &&
+                      call.actionId !== "tx.waitBoundary") ||
                     call.target.sessionId !== currentSession.sessionId ||
                     call.target.sessionEpoch !== currentSession.sessionEpoch ||
                     call.expectedRevision !== currentSession.revision ||
                     call.executionMode !== "interactive" ||
-                    call.params.durationMs !== "60000"
+                    (call.actionId === "session.break" &&
+                      call.params.durationMs !== "60000")
                   )
-                    throw new Error("Unexpected finite BREAK");
-                  const operationId = "fixture-break";
-                  fixture.breakOperation = {
+                    throw new Error("Unexpected session control request");
+                  const operationId =
+                    call.actionId === "session.break"
+                      ? "fixture-break"
+                      : "fixture-wait-" + fixture.invocations.length;
+                  fixture.controlOperation = {
                     ...sentOperation,
                     operationId,
                     rootOperationId: operationId,
@@ -4066,17 +4076,17 @@ export async function seedWorkbenchFixture(
                   };
                   return {
                     ok: true,
-                    result: { operation: fixture.breakOperation },
+                    result: { operation: fixture.controlOperation },
                   };
                 }
                 if (
                   call.actionId === "operation.cancel" &&
-                  fixture.breakOperation?.state === "running" &&
+                  fixture.controlOperation?.state === "running" &&
                   call.target.kind === "operation" &&
-                  call.target.id === fixture.breakOperation.operationId
+                  call.target.id === fixture.controlOperation.operationId
                 ) {
-                  fixture.breakOperation = {
-                    ...fixture.breakOperation,
+                  fixture.controlOperation = {
+                    ...fixture.controlOperation,
                     state: "cancel_requested",
                     revision: "2",
                   };
@@ -4085,8 +4095,8 @@ export async function seedWorkbenchFixture(
                     result: {
                       operation: {
                         ...sentOperation,
-                        operationId: "cancel-break",
-                        rootOperationId: "cancel-break",
+                        operationId: "cancel-" + call.target.id,
+                        rootOperationId: "cancel-" + call.target.id,
                         actionId: call.actionId,
                         target: call.target,
                         requestId: call.requestId,
@@ -5451,14 +5461,15 @@ export async function seedWorkbenchFixture(
               fixture.queryInputs.push(query);
               if (
                 query.actionId === "operation.get" &&
-                fixture.breakOperation &&
-                query.params.operationId === fixture.breakOperation.operationId
+                fixture.controlOperation &&
+                query.params.operationId ===
+                  fixture.controlOperation.operationId
               )
                 return {
                   ok: true,
                   result: {
                     kind: "operation",
-                    value: { operation: fixture.breakOperation },
+                    value: { operation: fixture.controlOperation },
                   },
                 };
               if (
