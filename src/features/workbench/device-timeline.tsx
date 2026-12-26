@@ -52,7 +52,7 @@ export function DeviceTimeline({
       <div className="flex flex-wrap items-center gap-2">
         <Button
           size="sm"
-          disabled={!tracks.some((track) => track.samples.length)}
+          aria-disabled={!pin && !tracks.some((track) => track.samples.length)}
           variant={!pin ? "secondary" : "outline"}
           aria-pressed={!pin}
           onClick={() => setPin(undefined)}
@@ -129,6 +129,8 @@ export function DeviceTimeline({
           label,
           source,
           samples,
+          gapStarts,
+          waitingAfterGap,
           rows,
           axis,
           plot,
@@ -157,6 +159,11 @@ export function DeviceTimeline({
               ? undefined
               : candidate;
           const pinned = Boolean(sample && pin?.identity === identity);
+          const afterGap =
+            gapStarts.find((position) => position > index) ?? gapStarts[0];
+          const next = afterGap !== undefined ? samples[afterGap] : undefined;
+          const atOnlyGap =
+            pinned && gapStarts.length === 1 && index === afterGap;
           const time = (sample ?? last)?.event.time;
           const precision = time?.precision;
           const mark = sample && axis ? column(sample.time, axis) : undefined;
@@ -200,8 +207,32 @@ export function DeviceTimeline({
                 )}
               </div>
               {trimmed && <span>{t("liveCompare.trimmed")}</span>}
-              {rows.some((row) => row.kind === "gap") && (
-                <span>{t("liveCompare.gap")}</span>
+              {next && (
+                <div className="flex flex-wrap items-center gap-x-2">
+                  <span>{t("liveCompare.gap")}</span>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-auto max-w-full whitespace-normal"
+                    onClick={() =>
+                      setPin(
+                        atOnlyGap ? undefined : { identity, key: next.key },
+                      )
+                    }
+                  >
+                    {t(
+                      atOnlyGap
+                        ? "timeline.unpinGap"
+                        : gapStarts.length > 1
+                          ? "timeline.nextGap"
+                          : "timeline.afterGap",
+                      { event: next.event.eventSeq },
+                    )}
+                  </Button>
+                </div>
+              )}
+              {waitingAfterGap && (
+                <span role="status">{t("timeline.waitAfterGap")}</span>
               )}
               {rows.some((row) => row.kind === "configuration") && (
                 <span>{t("liveCompare.configuration")}</span>

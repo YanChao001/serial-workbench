@@ -3144,6 +3144,10 @@ export const zhCN = {
   "timeline.follow": "跟随最新",
   "timeline.cursor": "接收游标",
   "timeline.noMatch": "无匹配的接收记录",
+  "timeline.unpinGap": "取消固定 · 事件 {event}",
+  "timeline.afterGap": "固定缺口后首条 · 事件 {event}",
+  "timeline.nextGap": "下一处缺口 · 固定事件 {event}",
+  "timeline.waitAfterGap": "轨道末尾有接收缺口，等待下一条接收记录。",
   "timeline.help":
     "固定一条记录或移动滑块，比较同一时钟下的接收时间。红线标记缺口或配置变化。",
   "timeline.expired": "固定记录已移出当前窗口，请重新定位或跟随最新。",

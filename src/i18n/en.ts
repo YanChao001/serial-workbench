@@ -3434,6 +3434,11 @@ export const en = {
   "timeline.follow": "Follow latest",
   "timeline.cursor": "RX cursor",
   "timeline.noMatch": "No matching RX",
+  "timeline.unpinGap": "Unpin event {event}",
+  "timeline.afterGap": "Pin first RX after gap · Event {event}",
+  "timeline.nextGap": "Next gap · Pin event {event}",
+  "timeline.waitAfterGap":
+    "Receive gap at the end of this track. Waiting for the next RX.",
   "timeline.help":
     "Pin a record or move a slider to compare RX times on the same clock. Red marks a gap or configuration change.",
   "timeline.expired":

@@ -17,7 +17,10 @@ type Axis = { start: bigint; end: bigint };
 export function timelineSegment(rows: ReceiveComparisonRow[]) {
   const samples: Sample[] = [];
   let start = 0;
+  const gapStarts: number[] = [];
+  let waitingAfterGap = false;
   for (const [index, row] of rows.entries()) {
+    if (row.kind === "gap") waitingAfterGap = true;
     if (row.kind !== "rx") continue;
     const previous = samples.at(-1);
     if (
@@ -26,11 +29,24 @@ export function timelineSegment(rows: ReceiveComparisonRow[]) {
         breaksReceiveTiming(previous.event.time, row.event.time, undefined))
     ) {
       samples.length = 0;
+      gapStarts.length = 0;
+      waitingAfterGap = false;
       start = index;
+    }
+    // 连续缺口只定位一次，尾部缺口等待实际 RX，不使用缺口前的样本。
+    if (waitingAfterGap) {
+      gapStarts.push(samples.length);
+      waitingAfterGap = false;
     }
     samples.push(row);
   }
-  return { rows: rows.slice(start), samples, restarted: start > 0 };
+  return {
+    rows: rows.slice(start),
+    samples,
+    gapStarts,
+    waitingAfterGap,
+    restarted: start > 0,
+  };
 }
 
 export type TimelineLane = {

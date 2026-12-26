@@ -197,11 +197,6 @@ export default function LiveSessionComparison({
         <LocalTimeline
           remoteMetrics={remoteMetrics}
           local={attachment ? local : undefined}
-          key={
-            local
-              ? JSON.stringify(lanes.map((lane) => lane.identity))
-              : undefined
-          }
           lanes={lanes}
         />
       ) : (
