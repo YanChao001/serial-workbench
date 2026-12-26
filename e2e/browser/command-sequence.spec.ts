@@ -583,7 +583,8 @@ test("command sequence leaves an edited draft intact after an empty or invalid i
 
 test("a transient status read failure leaves task observation and stopping available", async ({
   page,
-}) => {
+}, info) => {
+  await page.setViewportSize({ width: 375, height: 420 });
   await seedWorkbenchFixture(page, { automation: { action, state: "held" } });
   await selectSerial(page);
   const dialog = await openSequence(page);
@@ -597,10 +598,36 @@ test("a transient status read failure leaves task observation and stopping avail
   const retry = dialog.getByRole("button", { name: "Check task again" });
   await expect(retry).toBeVisible();
   await expect(stop).toBeEnabled();
-  await retry.click();
+  const status = dialog.getByRole("status");
+  const target = dialog.getByText(/Destination Virtual serial/);
+  await dialog.screenshot({ path: info.outputPath("sequence-unobserved.png") });
+  await expect(status).toContainText("Task status is unconfirmed.");
+  await expect(status).not.toContainText("Command sequence is running.");
+  await expect(status).not.toContainText("Completed steps");
+  await expect(status).toBeFocused({ timeout: 1000 });
+  await expect(target).toBeInViewport({ ratio: 1, timeout: 1000 });
+  await expect(stop).toBeInViewport({ ratio: 1, timeout: 1000 });
+  await retry.focus();
+  await page.keyboard.down("Enter");
   await expect(retry).toBeHidden();
-  await expect(dialog.getByRole("status")).toContainText("Completed steps 1");
-  await stop.click();
+  await expect(status).toContainText("Completed steps 1");
+  await expect(status).toBeFocused({ timeout: 1000 });
+  await page.keyboard.press("Tab");
+  await expect(stop).toBeFocused();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.filter(
+        (c) => c.actionId === "operation.cancel",
+      ),
+    ),
+  ).toHaveLength(0);
+  await stop.press("Enter");
+  await expect(status).toContainText("Waiting for Host to stop");
+  await expect(stop).toBeInViewport({ ratio: 1 });
+  await dialog.screenshot({ path: info.outputPath("sequence-stopping.png") });
+  await expect(status).toBeFocused({ timeout: 1000 });
   await expect(dialog.getByRole("status")).toContainText(
     "Waiting for Host to stop the task",
   );

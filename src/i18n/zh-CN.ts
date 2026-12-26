@@ -3515,6 +3515,8 @@ export const zhCN = {
   "commandSequence.fileInvalid": "请选择不超过 32 KiB 的 UTF-8 JSON 文件。",
   "commandSequence.start": "运行序列",
   "commandSequence.cancel": "停止序列",
+  "commandSequence.unobserved": "暂时无法确认任务状态，请重新查询。",
+  "commandSequence.readingResult": "正在读取任务结果…",
   "commandSequence.running": "正在运行命令序列。",
   "commandSequence.completed": "命令序列已完成。",
   "commandSequence.progress": "已完成 {count} 步",

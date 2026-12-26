@@ -15,7 +15,11 @@ import {
 } from "@serial-workbench/contracts";
 import { formatHex, HostRequestError } from "@serial-workbench/host-client";
 import { isOperationActive } from "@/lib/operation-state";
-import { guardActionEnter } from "@/commands/guard-action-enter";
+import { useDraftInput } from "./use-draft-input";
+import {
+  guardActionEnter,
+  guardControlActivation,
+} from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -267,7 +271,10 @@ function Plan({
                   )}
                   {step.expect.onMatch && (
                     <details>
-                      <summary className="cursor-pointer">
+                      <summary
+                        className="cursor-pointer"
+                        onKeyDown={guardActionEnter}
+                      >
                         {t("commandSequence.previewMatch")}
                       </summary>
                       <Plan steps={step.expect.onMatch} />
@@ -275,7 +282,10 @@ function Plan({
                   )}
                   {step.expect.onTimeout && (
                     <details>
-                      <summary className="cursor-pointer">
+                      <summary
+                        className="cursor-pointer"
+                        onKeyDown={guardActionEnter}
+                      >
                         {t("commandSequence.previewTimeout")}
                       </summary>
                       <Plan steps={step.expect.onTimeout} />
@@ -330,6 +340,8 @@ export function CommandSequenceTool({
   const [credentialReview, setCredentialReview] = useState<CredentialReview>();
   const credentialBack = useRef<HTMLButtonElement>(null);
   const startButton = useRef<HTMLButtonElement>(null);
+  const statusField = useRef<HTMLDivElement>(null);
+  const editor = useDraftInput();
   const sequenceSelection = useRef<SequenceInputSelection | undefined>(
     undefined,
   );
@@ -368,7 +380,10 @@ export function CommandSequenceTool({
     sameCredentialDestination(submittedAssertions.target, access.target)
       ? submittedAssertions.assertions
       : undefined;
-  const [cancelling, setCancelling] = useState<string>();
+  const [stopRequest, setStopRequest] = useState<{
+    id: string;
+    failure?: string;
+  }>();
   const [notice, setNotice] = useState<string>();
   const [fileBusy, setFileBusy] = useState(false);
   const [uploadPercent, setUploadPercent] = useState<number>();
@@ -384,7 +399,6 @@ export function CommandSequenceTool({
     return () => {
       controller.abort();
       command.current?.abort();
-      stopping.current?.abort();
     };
   }, []);
 
@@ -514,6 +528,21 @@ export function CommandSequenceTool({
         sameSequence(operation, tracked.target),
     );
   const current = projected ?? tracked;
+  const activeId =
+    current && isOperationActive(current.state)
+      ? current.operationId
+      : undefined;
+  const stopState = stopRequest?.id === activeId ? stopRequest : undefined;
+  const cancelling =
+    (stopState && !stopState.failure) || current?.state === "cancel_requested";
+  // 重新查询可能先于停止请求返回终态，旧请求不得重启观察或覆盖后续任务。
+  useLayoutEffect(
+    () => () => {
+      stopping.current?.abort();
+      stopping.current = null;
+    },
+    [activeId],
+  );
   const busy =
     fileBusy ||
     run.phase === "starting" ||
@@ -622,12 +651,13 @@ export function CommandSequenceTool({
     )
       return;
     const controller = new AbortController();
+    if (!review) statusField.current?.focus({ preventScroll: true });
     command.current = controller;
     const { signal } = controller;
     const upload = new AbortController();
     setRun({ phase: "starting" });
     setNotice(undefined);
-    setCancelling(undefined);
+    setStopRequest(undefined);
     let submitted = review?.packet;
     try {
       // 复查已交接的上传只取原回执。新任务在各自的提交边界前响应目标变化和关闭。
@@ -752,21 +782,29 @@ export function CommandSequenceTool({
       !current ||
       !isOperationActive(current.state) ||
       stopping.current ||
-      cancelling === current.operationId
+      cancelling
     )
       return;
     const controller = new AbortController();
     stopping.current = controller;
-    setCancelling(current.operationId);
+    statusField.current?.focus({ preventScroll: true });
+    setStopRequest({ id: current.operationId });
     setNotice(undefined);
     try {
       await access.cancel(current, controller.signal);
       if (!controller.signal.aborted && !watchId)
-        setRun({ phase: "accepted", operation: current });
+        setRun((previous) =>
+          previous.phase === "failed" &&
+          previous.unobserved?.operationId === current.operationId
+            ? { phase: "accepted", operation: current }
+            : previous,
+        );
     } catch (error) {
       if (!controller.signal.aborted) {
-        setCancelling(undefined);
-        setNotice(nativeErrorText(error, t));
+        setStopRequest({
+          id: current.operationId,
+          failure: nativeErrorText(error, t),
+        });
       }
     } finally {
       if (stopping.current === controller) stopping.current = null;
@@ -998,394 +1036,549 @@ export function CommandSequenceTool({
         : "calendar.preparing",
   );
   return (
-    <section className="grid gap-4">
+    <section
+      className="workbench-tool-form workbench-tool-form-fixed min-w-0"
+      onKeyDownCapture={guardControlActivation}
+    >
       <ScheduleDestination
         access={access}
         restriction={restriction}
         changed={run.phase === "changed" && !current}
       />
-      {!actionId && (
-        <p className="text-sm text-muted-foreground">
-          {t("commandSequence.unavailable")}
-        </p>
-      )}
-      <div className="workbench-form-grid workbench-sequence-form">
-        <div className="grid min-w-0 content-start gap-2">
-          <label className="text-sm font-medium" htmlFor={id + "-definition"}>
-            {t("commandSequence.definition")}
-          </label>
-          <Textarea
-            id={id + "-definition"}
-            className="workbench-sequence-source font-mono text-xs"
-            spellCheck={false}
-            autoComplete="off"
-            disabled={busy}
-            aria-invalid={!!error}
-            aria-describedby={error ? id + "-error" : undefined}
-            value={definition}
-            onChange={(event) => setDefinition(event.currentTarget.value)}
-          />
-          {error && (
-            <div id={id + "-error"} className="text-sm text-destructive">
-              <p>
-                {error instanceof SequenceDefinitionLimitError
-                  ? t("commandSequence.tooLarge", {
-                      limit: commandSequenceMaxBytes / 1024,
-                    })
-                  : t("commandSequence.invalid", { path: error.path })}
-              </p>
-              <details className="text-xs">
-                <summary className="cursor-pointer">
-                  {t("commandSequence.details")}
-                </summary>
-                {error.message}
-              </details>
-            </div>
-          )}
-          <input
-            type="file"
-            accept=".json,application/json"
-            hidden
-            ref={localFile}
-            onChange={(event) => {
-              const file = event.currentTarget.files?.[0];
-              event.currentTarget.value = "";
-              if (file) void open(file);
-            }}
-          />
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
+      <div className="workbench-tool-page grid min-w-0 flex-1 content-start">
+        {!actionId && (
+          <p className="text-sm text-muted-foreground">
+            {t("commandSequence.unavailable")}
+          </p>
+        )}
+        <div className="workbench-form-grid workbench-sequence-form">
+          <div className="grid min-w-0 content-start gap-2">
+            <label className="text-sm font-medium" htmlFor={id + "-definition"}>
+              {t("commandSequence.definition")}
+            </label>
+            <Textarea
+              ref={editor}
+              id={id + "-definition"}
+              className="workbench-sequence-source font-mono text-xs"
+              spellCheck={false}
+              autoComplete="off"
               disabled={busy}
-              onClick={() => localFile.current?.click()}
-            >
-              {t("commandSequence.open")}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={busy || !plan}
-              onClick={() => void save()}
-            >
-              {t(native ? "commandSequence.save" : "commandSequence.download")}
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={busy}
-              onClick={() =>
-                void replaceDefinition(() => setDefinition(example))
-              }
-            >
-              {t("commandSequence.example")}
-            </Button>
-          </div>
-        </div>
-        <div
-          className="min-w-0 rounded-md border p-2"
-          aria-labelledby={id + "-preview"}
-        >
-          <h3 id={id + "-preview"} className="mb-3 text-sm font-medium">
-            {t("commandSequence.preview")}
-          </h3>
-          {inputs && (
-            <fieldset className="mb-3 grid min-w-0 gap-2 text-sm">
-              <legend className="mb-1 font-medium">
-                {t("commandSequence.inputs")}
-              </legend>
-              <p className="text-muted-foreground">
-                {t("commandSequence.inputsHelp")}
-              </p>
-              <input
-                type="file"
-                hidden
-                ref={inputFile}
+              aria-invalid={!!error}
+              aria-describedby={error ? id + "-error" : undefined}
+              value={definition}
+              onChange={(event) => setDefinition(event.currentTarget.value)}
+            />
+            {error && (
+              <div id={id + "-error"} className="text-sm text-destructive">
+                <p>
+                  {error instanceof SequenceDefinitionLimitError
+                    ? t("commandSequence.tooLarge", {
+                        limit: commandSequenceMaxBytes / 1024,
+                      })
+                    : t("commandSequence.invalid", { path: error.path })}
+                </p>
+                <details className="text-xs">
+                  <summary
+                    className="cursor-pointer"
+                    onKeyDown={guardActionEnter}
+                  >
+                    {t("commandSequence.details")}
+                  </summary>
+                  {error.message}
+                </details>
+              </div>
+            )}
+            <input
+              type="file"
+              accept=".json,application/json"
+              hidden
+              ref={localFile}
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = "";
+                if (file) void open(file);
+              }}
+            />
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
                 disabled={busy}
-                onChange={(event) => {
-                  const file = event.currentTarget.files?.[0];
-                  event.currentTarget.value = "";
-                  if (file) void bindInputFile(file);
-                  else inputSelection.current = undefined;
-                }}
-              />
-              <div className="grid max-h-60 gap-2 overflow-auto p-0.5">
-                {inputs.names.map((name) => {
-                  const value = values?.get(name);
-                  const fileError =
-                    inputFileError?.name === name &&
-                    inputFileError.definition === definition
-                      ? inputFileError.reason
-                      : undefined;
-                  return (
-                    <div key={name} className="grid min-w-0 gap-1">
-                      <AutomationHexInput
-                        masked
-                        label={name}
-                        value={value?.hex ?? ""}
-                        error={value?.error}
-                        disabled={busy}
-                        onChange={(hex) => setInputValue(name, { hex })}
-                      >
+                onClick={() => localFile.current?.click()}
+              >
+                {t("commandSequence.open")}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={busy || !plan}
+                onClick={() => void save()}
+              >
+                {t(
+                  native ? "commandSequence.save" : "commandSequence.download",
+                )}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={busy}
+                onClick={() =>
+                  void replaceDefinition(() => setDefinition(example))
+                }
+              >
+                {t("commandSequence.example")}
+              </Button>
+            </div>
+          </div>
+          <div
+            className="min-w-0 rounded-md border p-2"
+            aria-labelledby={id + "-preview"}
+          >
+            <h3 id={id + "-preview"} className="mb-3 text-sm font-medium">
+              {t("commandSequence.preview")}
+            </h3>
+            {inputs && (
+              <fieldset className="mb-3 grid min-w-0 gap-2 text-sm">
+                <legend className="mb-1 font-medium">
+                  {t("commandSequence.inputs")}
+                </legend>
+                <p className="text-muted-foreground">
+                  {t("commandSequence.inputsHelp")}
+                </p>
+                <input
+                  type="file"
+                  hidden
+                  ref={inputFile}
+                  disabled={busy}
+                  onChange={(event) => {
+                    const file = event.currentTarget.files?.[0];
+                    event.currentTarget.value = "";
+                    if (file) void bindInputFile(file);
+                    else inputSelection.current = undefined;
+                  }}
+                />
+                <div className="grid max-h-60 gap-2 overflow-auto p-0.5">
+                  {inputs.names.map((name) => {
+                    const value = values?.get(name);
+                    const fileError =
+                      inputFileError?.name === name &&
+                      inputFileError.definition === definition
+                        ? inputFileError.reason
+                        : undefined;
+                    return (
+                      <div key={name} className="grid min-w-0 gap-1">
+                        <AutomationHexInput
+                          masked
+                          label={name}
+                          value={value?.hex ?? ""}
+                          error={value?.error}
+                          disabled={busy}
+                          onChange={(hex) => setInputValue(name, { hex })}
+                        >
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            aria-disabled={busy || undefined}
+                            aria-label={t(
+                              "commandSequence.chooseInputFileFor",
+                              {
+                                name,
+                              },
+                            )}
+                            onClick={() => chooseInputFile(name)}
+                          >
+                            {t("workbench.tools.chooseConfigurationFile")}
+                          </Button>
+                        </AutomationHexInput>
+                        {value?.fileBytes !== undefined && (
+                          <p role="status" className="text-muted-foreground">
+                            {t("commandSequence.inputFileBound", {
+                              bytes: value.fileBytes,
+                            })}
+                          </p>
+                        )}
+                        {fileError && (
+                          <p
+                            role="status"
+                            className="text-destructive wrap-anywhere"
+                          >
+                            {fileError === "size"
+                              ? t("commandSequence.inputFileSize", {
+                                  max: commandSequenceFrameBytes,
+                                })
+                              : t("commandSequence.inputFileRead")}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+                {bindingError && (
+                  <p role="status" className="text-destructive wrap-anywhere">
+                    {t("commandSequence.inputsInvalid", {
+                      path: bindingError.path,
+                    })}
+                  </p>
+                )}
+              </fieldset>
+            )}
+            {requiredFiles.size > 0 && (
+              <fieldset className="mb-3 grid min-w-0 gap-2 text-sm">
+                <legend className="mb-1 font-medium">
+                  {t("commandSequence.sequenceFiles")}
+                </legend>
+                {!canChooseSequenceFile && (
+                  <p className="text-muted-foreground">
+                    {t("commandSequence.sequenceFileUnavailable")}
+                  </p>
+                )}
+                {browserSequence && (
+                  <input
+                    type="file"
+                    hidden
+                    ref={browserSequenceFile}
+                    onChange={(event) => {
+                      const file = event.currentTarget.files?.[0];
+                      event.currentTarget.value = "";
+                      const selection = sequenceSelection.current;
+                      sequenceSelection.current = undefined;
+                      if (
+                        !file ||
+                        !selection ||
+                        selection.definition !== activeDefinition.current ||
+                        command.current
+                      )
+                        return;
+                      const minimum = requiredFiles.get(selection.name);
+                      if (minimum !== undefined)
+                        keepSequenceFile(selection, file, minimum);
+                    }}
+                  />
+                )}
+                {Array.from(requiredFiles, ([name, minimum]) => (
+                  <div key={name} className="grid min-w-0 gap-1">
+                    <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                      <span className="font-mono wrap-anywhere">{name}</span>
+                      <div className="flex flex-wrap gap-1">
+                        {currentFiles?.has(name) && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            aria-label={t(
+                              "commandSequence.unbindSequenceFile",
+                              {
+                                name,
+                              },
+                            )}
+                            aria-disabled={busy}
+                            onClick={(event) => {
+                              if (
+                                busy ||
+                                fileRequest.current ||
+                                command.current
+                              )
+                                return;
+                              sequenceSelection.current = undefined;
+                              const choose =
+                                event.currentTarget.nextElementSibling;
+                              clearSequenceFile({ name, definition });
+                              if (choose instanceof HTMLButtonElement)
+                                choose.focus();
+                            }}
+                          >
+                            {t("commandSequence.unbindFile")}
+                          </Button>
+                        )}
                         <Button
                           type="button"
                           variant="outline"
                           size="sm"
-                          aria-disabled={busy || undefined}
-                          aria-label={t("commandSequence.chooseInputFileFor", {
+                          aria-disabled={!canChooseSequenceFile || busy}
+                          aria-label={t("commandSequence.bindSequenceFile", {
                             name,
                           })}
-                          onClick={() => chooseInputFile(name)}
+                          onClick={() => void bindSequenceFile(name, minimum)}
                         >
                           {t("workbench.tools.chooseConfigurationFile")}
                         </Button>
-                      </AutomationHexInput>
-                      {value?.fileBytes !== undefined && (
-                        <p role="status" className="text-muted-foreground">
-                          {t("commandSequence.inputFileBound", {
-                            bytes: value.fileBytes,
-                          })}
-                        </p>
-                      )}
-                      {fileError && (
+                      </div>
+                    </div>
+                    <p className="text-muted-foreground wrap-anywhere">
+                      {currentFiles?.has(name)
+                        ? t("commandSequence.sequenceFileBound", {
+                            name: currentFiles.get(name)?.name ?? "",
+                          })
+                        : t("commandSequence.sequenceFileRequired")}
+                    </p>
+                    {sequenceFileError?.name === name &&
+                      sequenceFileError.definition === definition && (
                         <p
                           role="status"
                           className="text-destructive wrap-anywhere"
                         >
-                          {fileError === "size"
-                            ? t("commandSequence.inputFileSize", {
-                                max: commandSequenceFrameBytes,
-                              })
-                            : t("commandSequence.inputFileRead")}
+                          {sequenceFileError.message}
                         </p>
                       )}
-                    </div>
-                  );
-                })}
+                  </div>
+                ))}
+                {tooManyBrowserBytes && (
+                  <p role="status" className="text-destructive">
+                    {t("commandSequence.browserFilesTooLarge")}
+                  </p>
+                )}
+              </fieldset>
+            )}
+            {plan ? (
+              <div
+                className="workbench-sequence-preview overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                tabIndex={0}
+                aria-labelledby={id + "-preview"}
+              >
+                <Plan steps={plan} inputPaths={inputs?.paths} />
               </div>
-              {bindingError && (
-                <p role="status" className="text-destructive wrap-anywhere">
-                  {t("commandSequence.inputsInvalid", {
-                    path: bindingError.path,
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                {t(
+                  error
+                    ? "commandSequence.previewInvalid"
+                    : "commandSequence.previewEmpty",
+                )}
+              </p>
+            )}
+          </div>
+        </div>
+        {requiresCredentialExecution && !credentialAccess && (
+          <p role="status" className="text-sm text-muted-foreground">
+            {t("commandSequence.credentialUnavailable")}
+          </p>
+        )}
+        {requiresCredentialExecution && credentialAccess && (
+          <div className="grid gap-2 sm:grid-cols-2">
+            {credentialSlots.map((slot) => (
+              <label className="grid gap-1 text-sm" key={slot}>
+                <span className="wrap-anywhere">
+                  {t("commandSequence.bindCredential", { slot })}
+                </span>
+                <Input
+                  value={credentialNames.get(slot) ?? ""}
+                  autoComplete="off"
+                  spellCheck={false}
+                  maxLength={64}
+                  disabled={busy}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setCredentialNames((previous) =>
+                      new Map(previous).set(slot, value),
+                    );
+                  }}
+                />
+              </label>
+            ))}
+          </div>
+        )}
+        {notice && (
+          <p className="text-sm text-destructive" role="alert">
+            {notice}
+          </p>
+        )}
+        {run.phase === "finished" && run.result.attempts.length > 0 && (
+          <details className="rounded-md border px-3 py-2 text-sm">
+            <summary className="cursor-pointer" onKeyDown={guardActionEnter}>
+              {t("commandSequence.receipts")}
+            </summary>
+            <ul className="grid gap-2 py-2">
+              {run.result.attempts.map((attempt) => {
+                const assertion = assertions?.get(attempt.path);
+                return (
+                  <li key={attempt.operationId} className="break-all">
+                    <p>
+                      <code>{attempt.path}</code> ·{" "}
+                      {t(`repeatSend.outcome.${attempt.outcome}`)}
+                    </p>
+                    <code className="text-xs text-muted-foreground">
+                      {attempt.operationId}
+                    </code>
+                    {assertion && (
+                      <p>
+                        {t("commandSequence.previewExpect", {
+                          ms: assertion.timeoutMs,
+                        })}{" "}
+                        <code>{formatHex(assertion.response)}</code>
+                      </p>
+                    )}
+                    {attempt.source && (
+                      <p>
+                        {t("commandSequence.rxRange", {
+                          start: attempt.source.byteStart,
+                          end: attempt.source.byteEnd,
+                        })}
+                      </p>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </details>
+        )}
+      </div>
+      <div className="workbench-tool-footer">
+        <div
+          role={run.phase === "changed" && !current ? undefined : "status"}
+          ref={statusField}
+          tabIndex={-1}
+          className="me-auto flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-1 text-sm wrap-anywhere not-empty:basis-52 max-h-[28dvh] overflow-y-auto"
+        >
+          {stopState?.failure && (
+            <p role="alert" className="text-destructive">
+              {stopState.failure}
+            </p>
+          )}
+          {uploadPercent !== undefined ? (
+            <Progress
+              value={uploadPercent}
+              aria-label={t("workbench.tools.browserFile.upload")}
+            />
+          ) : (
+            run.phase === "starting" && <p>{progressText}</p>
+          )}
+          {current && (
+            <>
+              <p>
+                {t(
+                  cancelling
+                    ? "repeatSend.cancelling"
+                    : unobserved
+                      ? "commandSequence.unobserved"
+                      : !activeId
+                        ? "commandSequence.readingResult"
+                        : current.state === "queued"
+                          ? "workbench.operation.queued"
+                          : "commandSequence.running",
+                )}
+              </p>
+              {!unobserved && current.progress && (
+                <p>
+                  {t("commandSequence.progress", {
+                    count: current.progress.completed,
                   })}
                 </p>
               )}
-            </fieldset>
+            </>
           )}
-          {requiredFiles.size > 0 && (
-            <fieldset className="mb-3 grid min-w-0 gap-2 text-sm">
-              <legend className="mb-1 font-medium">
-                {t("commandSequence.sequenceFiles")}
-              </legend>
-              {!canChooseSequenceFile && (
-                <p className="text-muted-foreground">
-                  {t("commandSequence.sequenceFileUnavailable")}
+          {run.phase === "failed" && (
+            <p>
+              {run.cancelled
+                ? t("repeatSend.cancelled")
+                : nativeErrorText({ code: run.code }, t)}
+            </p>
+          )}
+          {run.phase === "finished" && (
+            <>
+              <p>
+                {run.result.outcome === "completed"
+                  ? t("commandSequence.completed")
+                  : t(`repeatSend.outcome.${run.result.outcome}`)}
+              </p>
+              <p>
+                {t("commandSequence.progress", {
+                  count: run.result.completedSteps,
+                })}
+              </p>
+              {run.result.outcome === "transmit_unconfirmed" && (
+                <p>{t("commandSequence.writeStopped")}</p>
+              )}
+              {run.result.stoppedAt && (
+                <p>
+                  {t("commandSequence.stoppedAt", {
+                    path: run.result.stoppedAt,
+                  })}
                 </p>
               )}
-              {browserSequence && (
-                <input
-                  type="file"
-                  hidden
-                  ref={browserSequenceFile}
-                  onChange={(event) => {
-                    const file = event.currentTarget.files?.[0];
-                    event.currentTarget.value = "";
-                    const selection = sequenceSelection.current;
-                    sequenceSelection.current = undefined;
-                    if (
-                      !file ||
-                      !selection ||
-                      selection.definition !== activeDefinition.current ||
-                      command.current
-                    )
-                      return;
-                    const minimum = requiredFiles.get(selection.name);
-                    if (minimum !== undefined)
-                      keepSequenceFile(selection, file, minimum);
-                  }}
-                />
-              )}
-              {Array.from(requiredFiles, ([name, minimum]) => (
-                <div key={name} className="grid min-w-0 gap-1">
-                  <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-                    <span className="font-mono wrap-anywhere">{name}</span>
-                    <div className="flex flex-wrap gap-1">
-                      {currentFiles?.has(name) && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          aria-label={t("commandSequence.unbindSequenceFile", {
-                            name,
-                          })}
-                          aria-disabled={busy}
-                          onClick={(event) => {
-                            if (busy || fileRequest.current || command.current)
-                              return;
-                            sequenceSelection.current = undefined;
-                            const choose =
-                              event.currentTarget.nextElementSibling;
-                            clearSequenceFile({ name, definition });
-                            if (choose instanceof HTMLButtonElement)
-                              choose.focus();
-                          }}
-                        >
-                          {t("commandSequence.unbindFile")}
-                        </Button>
-                      )}
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        aria-disabled={!canChooseSequenceFile || busy}
-                        aria-label={t("commandSequence.bindSequenceFile", {
-                          name,
-                        })}
-                        onClick={() => void bindSequenceFile(name, minimum)}
-                      >
-                        {t("workbench.tools.chooseConfigurationFile")}
-                      </Button>
-                    </div>
-                  </div>
-                  <p className="text-muted-foreground wrap-anywhere">
-                    {currentFiles?.has(name)
-                      ? t("commandSequence.sequenceFileBound", {
-                          name: currentFiles.get(name)?.name ?? "",
-                        })
-                      : t("commandSequence.sequenceFileRequired")}
-                  </p>
-                  {sequenceFileError?.name === name &&
-                    sequenceFileError.definition === definition && (
-                      <p
-                        role="status"
-                        className="text-destructive wrap-anywhere"
-                      >
-                        {sequenceFileError.message}
-                      </p>
-                    )}
-                </div>
-              ))}
-              {tooManyBrowserBytes && (
-                <p role="status" className="text-destructive">
-                  {t("commandSequence.browserFilesTooLarge")}
-                </p>
-              )}
-            </fieldset>
+            </>
           )}
-          {plan ? (
-            <div
-              className="workbench-sequence-preview overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              tabIndex={0}
-              aria-labelledby={id + "-preview"}
-            >
-              <Plan steps={plan} inputPaths={inputs?.paths} />
-            </div>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              {t(
-                error
-                  ? "commandSequence.previewInvalid"
-                  : "commandSequence.previewEmpty",
-              )}
+          {(current ||
+            (run.phase === "finished" && run.operationId) ||
+            (run.phase === "failed" && run.operationId)) && (
+            <p className="select-text text-xs wrap-anywhere text-muted-foreground">
+              {t("repeatSend.task", {
+                id:
+                  current?.operationId ??
+                  (run.phase === "finished" || run.phase === "failed"
+                    ? (run.operationId ?? "")
+                    : ""),
+              })}
             </p>
           )}
         </div>
-      </div>
-      {requiresCredentialExecution && !credentialAccess && (
-        <p role="status" className="text-sm text-muted-foreground">
-          {t("commandSequence.credentialUnavailable")}
-        </p>
-      )}
-      {requiresCredentialExecution && credentialAccess && (
-        <div className="grid gap-2 sm:grid-cols-2">
-          {credentialSlots.map((slot) => (
-            <label className="grid gap-1 text-sm" key={slot}>
-              <span className="wrap-anywhere">
-                {t("commandSequence.bindCredential", { slot })}
-              </span>
-              <Input
-                value={credentialNames.get(slot) ?? ""}
-                autoComplete="off"
-                spellCheck={false}
-                maxLength={64}
-                disabled={busy}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setCredentialNames((previous) =>
-                    new Map(previous).set(slot, value),
-                  );
-                }}
-              />
-            </label>
-          ))}
-        </div>
-      )}
-      <div className="flex flex-wrap gap-2" onKeyDown={guardActionEnter}>
-        <Button
-          ref={startButton}
-          type="button"
-          size="sm"
-          disabled={
-            !access ||
-            !actionId ||
-            (!recoveryPending &&
-              (!!restriction ||
-                !credentialsReady ||
-                !runtimeDefinition ||
-                !filesReady)) ||
-            busy
-          }
-          onClick={() =>
-            requiresCredentialExecution && !recoveryPending
-              ? reviewCredentials()
-              : void start()
-          }
-        >
-          {t(
-            recoveryPending
-              ? "commandSequence.checkSubmission"
-              : requiresCredentialExecution && credentialAccess
-                ? "commandSequence.reviewCredentialRun"
-                : "commandSequence.start",
-          )}
-        </Button>
-        {uploadPercent !== undefined && (
+        <div className="flex min-w-0 flex-wrap justify-end gap-2">
           <Button
+            ref={startButton}
             type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => uploadCancellation.current?.abort()}
-          >
-            {t("workbench.tools.browserFile.cancelUpload")}
-          </Button>
-        )}
-        {access && unobserved && current && (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => setRun({ phase: "accepted", operation: current })}
-          >
-            {t("commandSequence.retryObservation")}
-          </Button>
-        )}
-        {access?.cancel && current && isOperationActive(current.state) && (
-          <Button
-            type="button"
-            variant="outline"
             size="sm"
             disabled={
-              cancelling === current.operationId ||
-              current.state === "cancel_requested"
+              !access ||
+              !actionId ||
+              (!recoveryPending &&
+                (!!restriction ||
+                  !credentialsReady ||
+                  !runtimeDefinition ||
+                  !filesReady)) ||
+              busy
             }
-            onClick={() => void cancel()}
+            onClick={() =>
+              requiresCredentialExecution && !recoveryPending
+                ? reviewCredentials()
+                : void start()
+            }
           >
-            {t("commandSequence.cancel")}
+            {t(
+              recoveryPending
+                ? "commandSequence.checkSubmission"
+                : requiresCredentialExecution && credentialAccess
+                  ? "commandSequence.reviewCredentialRun"
+                  : "commandSequence.start",
+            )}
           </Button>
-        )}
+          {uploadPercent !== undefined && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => uploadCancellation.current?.abort()}
+            >
+              {t("workbench.tools.browserFile.cancelUpload")}
+            </Button>
+          )}
+          {access && unobserved && current && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                statusField.current?.focus({ preventScroll: true });
+                setRun({ phase: "accepted", operation: current });
+              }}
+            >
+              {t("commandSequence.retryObservation")}
+            </Button>
+          )}
+          {access?.cancel && current && isOperationActive(current.state) && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!!cancelling}
+              onClick={() => void cancel()}
+            >
+              {t("commandSequence.cancel")}
+            </Button>
+          )}
+        </div>
       </div>
       <Dialog
         open={!!credentialReview}
@@ -1397,7 +1590,7 @@ export function CommandSequenceTool({
           <DialogContent
             className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg"
             initialFocusRef={credentialBack}
-            returnFocusRef={startButton}
+            returnFocusRef={busy ? statusField : startButton}
           >
             <DialogHeader>
               <DialogTitle>
@@ -1438,7 +1631,7 @@ export function CommandSequenceTool({
                 {progressText}
               </p>
             )}
-            <DialogFooter onKeyDown={guardActionEnter}>
+            <DialogFooter>
               <DialogCancel ref={credentialBack} disabled={busy}>
                 {t("credential.back")}
               </DialogCancel>
@@ -1457,124 +1650,6 @@ export function CommandSequenceTool({
           </DialogContent>
         )}
       </Dialog>
-      {notice && (
-        <p className="text-sm text-destructive" role="alert">
-          {notice}
-        </p>
-      )}
-      <div
-        role={run.phase === "changed" && !current ? undefined : "status"}
-        className="grid gap-1 text-sm"
-      >
-        {uploadPercent !== undefined ? (
-          <Progress
-            value={uploadPercent}
-            aria-label={t("workbench.tools.browserFile.upload")}
-          />
-        ) : (
-          run.phase === "starting" && <p>{progressText}</p>
-        )}
-        {current && (
-          <>
-            <p>
-              {t(
-                cancelling === current.operationId ||
-                  current.state === "cancel_requested"
-                  ? "repeatSend.cancelling"
-                  : "commandSequence.running",
-              )}
-            </p>
-            {current.progress && (
-              <p>
-                {t("commandSequence.progress", {
-                  count: current.progress.completed,
-                })}
-              </p>
-            )}
-          </>
-        )}
-        {run.phase === "failed" && (
-          <p>
-            {run.cancelled
-              ? t("repeatSend.cancelled")
-              : nativeErrorText({ code: run.code }, t)}
-          </p>
-        )}
-        {run.phase === "finished" && (
-          <>
-            <p>
-              {run.result.outcome === "completed"
-                ? t("commandSequence.completed")
-                : t(`repeatSend.outcome.${run.result.outcome}`)}
-            </p>
-            <p>
-              {t("commandSequence.progress", {
-                count: run.result.completedSteps,
-              })}
-            </p>
-            {run.result.outcome === "transmit_unconfirmed" && (
-              <p>{t("commandSequence.writeStopped")}</p>
-            )}
-            {run.result.stoppedAt && (
-              <p>
-                {t("commandSequence.stoppedAt", { path: run.result.stoppedAt })}
-              </p>
-            )}
-          </>
-        )}
-        {(current ||
-          (run.phase === "finished" && run.operationId) ||
-          (run.phase === "failed" && run.operationId)) && (
-          <p className="wrap-anywhere text-muted-foreground">
-            {t("repeatSend.task", {
-              id:
-                current?.operationId ??
-                (run.phase === "finished" || run.phase === "failed"
-                  ? (run.operationId ?? "")
-                  : ""),
-            })}
-          </p>
-        )}
-      </div>
-      {run.phase === "finished" && run.result.attempts.length > 0 && (
-        <details className="rounded-md border px-3 py-2 text-sm">
-          <summary className="cursor-pointer">
-            {t("commandSequence.receipts")}
-          </summary>
-          <ul className="grid gap-2 py-2">
-            {run.result.attempts.map((attempt) => {
-              const assertion = assertions?.get(attempt.path);
-              return (
-                <li key={attempt.operationId} className="break-all">
-                  <p>
-                    <code>{attempt.path}</code> ·{" "}
-                    {t(`repeatSend.outcome.${attempt.outcome}`)}
-                  </p>
-                  <code className="text-xs text-muted-foreground">
-                    {attempt.operationId}
-                  </code>
-                  {assertion && (
-                    <p>
-                      {t("commandSequence.previewExpect", {
-                        ms: assertion.timeoutMs,
-                      })}{" "}
-                      <code>{formatHex(assertion.response)}</code>
-                    </p>
-                  )}
-                  {attempt.source && (
-                    <p>
-                      {t("commandSequence.rxRange", {
-                        start: attempt.source.byteStart,
-                        end: attempt.source.byteEnd,
-                      })}
-                    </p>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </details>
-      )}
     </section>
   );
 }
