@@ -8,6 +8,7 @@ import type {
 } from "@serial-workbench/contracts";
 import { parseU64 } from "@/lib/u64";
 import { isOperationActive } from "@/lib/operation-state";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import type { WorkbenchLabels } from "./labels";
 import type {
@@ -201,6 +202,7 @@ export function CapturePanel({
     <section
       aria-label={labels.capture}
       data-panel-id="capture"
+      onKeyDownCapture={guardControlActivation}
       className="workbench-operations"
     >
       <h2 className="sr-only">{labels.capture}</h2>

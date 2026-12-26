@@ -58,6 +58,8 @@ export const labels: WorkbenchLabels = {
       disk_reserve: en["workbench.captureStorage.reasonReserve"],
     },
   },
+  captureStatusUnavailable: en["workbench.captureStatusUnavailable"],
+  captureLastKnown: en["workbench.captureLastKnown"],
   stopRequested: "Waiting for recording to stop",
   retry: "Retry",
   captureStates: {

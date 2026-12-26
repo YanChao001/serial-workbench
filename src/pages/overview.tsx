@@ -443,6 +443,8 @@ export default function Overview({
           disk_reserve: t("workbench.captureStorage.reasonReserve"),
         },
       },
+      captureStatusUnavailable: t("workbench.captureStatusUnavailable"),
+      captureLastKnown: t("workbench.captureLastKnown"),
       stopRequested: t("workbench.stopRequested"),
       retry: t("common.retry"),
       captureStates: {

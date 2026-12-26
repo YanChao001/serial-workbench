@@ -1159,6 +1159,8 @@ export const en = {
   "workbench.captureStorage.reasonCapacity": "Recording capacity limit reached",
   "workbench.captureStorage.reasonReserve":
     "Disk space reached the recording reserve threshold",
+  "workbench.captureStatusUnavailable": "Recording status unavailable",
+  "workbench.captureLastKnown": "Last known status",
   "workbench.stopRequested": "Waiting for recording to stop",
   "workbench.tasks": "Tasks",
   "sendHistory.title": "Send history",

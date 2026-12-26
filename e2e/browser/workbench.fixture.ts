@@ -193,6 +193,7 @@ export type WorkbenchFixture = {
   setLanRecordingAllowed: (allowed: boolean) => void;
   failLanRecording: (reason?: "queue" | "manifest") => void;
   finishLanRecording: () => void;
+  failLanStatusRead?: boolean;
   setLanCaptureStorage: (
     storage: CaptureStatusResult["summary"]["storage"],
   ) => void;
@@ -3830,6 +3831,15 @@ export async function seedWorkbenchFixture(
                       };
                     break;
                   case "capture.status":
+                    if (fixture.failLanStatusRead)
+                      return {
+                        ok: false,
+                        error: {
+                          code: "IO",
+                          message: "Private status I/O failure",
+                          retryable: true,
+                        },
+                      };
                     if (lanRecordingAllowed && lanRecordingOperation)
                       return {
                         ok: true,
