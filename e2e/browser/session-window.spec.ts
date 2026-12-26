@@ -166,20 +166,31 @@ test("window handoff preserves a workspace menu or device list", async ({
     .getByRole("button", { name: "Workspace menu", exact: true })
     .press("ArrowDown");
   const menu = page.getByRole("menu");
+  const background = page.locator(".app-shell");
   await expect(menu).toBeVisible();
+  await expect(background).toHaveJSProperty("inert", true);
   await offer("53", false);
   await expect(menu.locator(":focus")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
-  await page
-    .getByRole("combobox", { name: "Choose device", exact: true })
-    .click();
+  await expect(background).toHaveJSProperty("inert", false);
+  await expect(
+    page.getByRole("button", { name: "Workspace menu", exact: true }),
+  ).toBeFocused();
+  const selector = page.getByRole("combobox", {
+    name: "Choose device",
+    exact: true,
+  });
+  await selector.click();
   const list = page.getByRole("listbox");
   await expect(list).toBeVisible();
+  await expect(background).toHaveJSProperty("inert", true);
   await offer("54", false);
   await expect(list.locator(":focus")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(list).toBeHidden();
+  await expect(background).toHaveJSProperty("inert", false);
+  await expect(selector).toBeFocused();
   await offer("55", true);
   await expect(
     page.getByRole("tab", { name: "Virtual serial", exact: true }),
@@ -386,7 +397,8 @@ test("window handoff preserves a settings edit until a fresh request after rever
   await expect(family).toHaveValue("ui-monospace");
   const writes = () =>
     page.evaluate(() => window.workbenchFixture.settingsWrites);
-  await expect(page).toHaveURL(/#\/settings$/);
+  await expect(page).toHaveURL(/#\/settings\?focus=terminalTypography$/);
+  await expect(group).toBeFocused();
   const settingsUrl = page.url();
   const before = await writes();
   await family.fill("monospace");

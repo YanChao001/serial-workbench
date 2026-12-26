@@ -103,14 +103,15 @@ async function openSimulator(page: Page, language: "en" | "zh") {
   };
 }
 
-async function openWirelessMenu(page: Page) {
+async function openWirelessMenu(page: Page, language: "en" | "zh" = "en") {
+  const t = language === "zh" ? zhCN : en;
   await page
-    .getByRole("button", { name: "Workspace menu", exact: true })
+    .getByRole("button", { name: t["workbench.tools.more"], exact: true })
     .press("ArrowDown");
   await page
-    .getByRole("menuitem", { name: "Wireless serial" })
+    .getByRole("menuitem", { name: t["workbench.wireless.title"], exact: true })
     .press("ArrowRight");
-  await expect(page.getByText(en["workbench.wireless.spp"])).toBeVisible();
+  await expect(page.getByText(t["workbench.wireless.spp"])).toBeVisible();
 }
 
 function mappedPort(deviceId: string) {
@@ -529,6 +530,7 @@ for (const wireless of [true, false]) {
     const extra = page.getByRole(role, { name: "COM12", exact: true });
     await expect(extra).toBeEnabled();
     await expect(item).toBeDisabled();
+    await expect(item).not.toHaveAttribute("aria-current", "true");
     await expect(item).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(
@@ -645,6 +647,8 @@ test("wireless menu distinguishes mapped ports with the same system name", async
     page.getByRole("menuitem", { name, exact: true });
   await expect(item(first)).toBeInViewport();
   await expect(item(second)).toBeInViewport();
+  await expect(item(first)).toHaveAttribute("aria-current", "true");
+  await expect(item(second)).not.toHaveAttribute("aria-current", "true");
   await page.screenshot({
     path: info.outputPath("wireless-duplicate-mapped-ports.png"),
   });
@@ -682,71 +686,174 @@ test("wireless menu distinguishes mapped ports with the same system name", async
   await sendSample(page, "second-session");
 });
 
+for (const wireless of [true, false]) {
+  const surface = wireless ? "wireless menu" : "device selector";
+  for (const key of ["Enter", "Space"]) {
+    test(`${surface} requires a fresh ${key} press to change ports`, async ({
+      page,
+    }) => {
+      await seedWorkbenchFixture(page, {
+        device: mappedPort("mapped-a"),
+        secondDevice: mappedPort("mapped-b"),
+      });
+      await page.goto("./#/");
+      const selector = page.locator(".workbench-device-select");
+      if (wireless) {
+        await page
+          .getByRole("button", {
+            name: en["workbench.tools.more"],
+            exact: true,
+          })
+          .press("ArrowDown");
+        await page
+          .getByRole("menuitem", {
+            name: en["workbench.wireless.title"],
+            exact: true,
+          })
+          .focus();
+      } else await selector.focus();
+      const option = (id: string) =>
+        page.getByRole(wireless ? "menuitem" : "option", {
+          name: "COM11 · mapped-" + id,
+          exact: true,
+        });
+      await page.keyboard.down(key);
+      try {
+        await expect(option("a")).toBeFocused();
+        await page.keyboard.press("ArrowDown");
+        await expect(option("b")).toBeFocused();
+        await page.keyboard.down(key);
+      } finally {
+        await page.keyboard.up(key);
+      }
+      await expect(option("b")).toBeFocused();
+      await expect(selector).toHaveText("COM11 · mapped-a");
+      for (const ime of [{ isComposing: true }, { keyCode: 229 }]) {
+        await option("b").dispatchEvent("keydown", {
+          key: key === "Enter" ? "Enter" : " ",
+          code: key,
+          ...ime,
+        });
+        await expect(option("b")).toBeFocused();
+        await expect(selector).toHaveText("COM11 · mapped-a");
+      }
+      await page.keyboard.down(key);
+      try {
+        await expect(selector).toBeFocused();
+        await expect(selector).toHaveText("COM11 · mapped-b");
+        await page.keyboard.down(key);
+      } finally {
+        await page.keyboard.up(key);
+      }
+      await expect(selector).toHaveAttribute("aria-expanded", "false");
+      await expect(selector).toBeFocused();
+      await expect(
+        page.getByRole("button", {
+          name: "Open COM11 · mapped-b",
+          exact: true,
+        }),
+      ).toBeEnabled();
+      expect(
+        await page.evaluate(() => window.workbenchFixture.connectCalls),
+      ).toEqual([]);
+      expect(await writes(page)).toEqual([]);
+    });
+  }
+}
+
 test.describe("compact port picker", () => {
   test.use({
-    viewport: { width: 420, height: 360 },
     deviceScaleFactor: 2,
     reducedMotion: "reduce",
   });
 
-  test("shows both long port IDs before keyboard open", async ({
-    page,
-  }, info) => {
-    const prefix = "mapped-" + "a".repeat(36);
-    const first = prefix + "-A";
-    const second = prefix + "-B";
-    await seedWorkbenchFixture(page, {
-      sidebarCollapsed: true,
-      device: mappedPort(first),
-      secondDevice: mappedPort(second),
-    });
-    await page.goto("./#/");
-    const selector = page.locator(".workbench-device-select");
-    await selector.press("Enter");
-    for (const id of [first, second]) {
-      if (id === second) await page.keyboard.press("ArrowDown");
-      const option = page.getByRole("option", {
-        name: `COM11 · ${id}`,
-        exact: true,
+  for (const [wireless, language, width, height] of [
+    [false, "en", 420, 360],
+    [true, "en", 360, 520],
+    [true, "zh", 320, 480],
+  ] as const) {
+    test(`${wireless ? "wireless menu" : "device selector"} shows both long port IDs before keyboard open (${language})`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height });
+      const prefix = "mapped-" + "a".repeat(36);
+      const first = prefix + "-A";
+      const second = prefix + "-B";
+      await seedWorkbenchFixture(page, {
+        sidebarCollapsed: true,
+        language,
+        theme: language === "zh" ? "dark" : "light",
+        device: mappedPort(first),
+        secondDevice: mappedPort(second),
       });
-      await expect(option).toBeFocused();
-      await expect(option).toBeInViewport({ ratio: 1 });
-      // 无障碍名称即使被裁切也完整，另核对实际文字能否显示到末尾。
-      await expect
-        .poll(() =>
-          option.evaluate((row) => {
-            const box = row.getBoundingClientRect();
-            const nodes = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
-            const range = document.createRange();
-            while (nodes.nextNode()) {
-              range.selectNodeContents(nodes.currentNode);
-              const text = range.getBoundingClientRect();
-              if (
-                text.left < box.left - 1 ||
-                text.right > box.right + 1 ||
-                text.top < box.top - 1 ||
-                text.bottom > box.bottom + 1
-              )
-                return false;
-            }
-            return true;
-          }),
-        )
-        .toBe(true);
-    }
-    await page.screenshot({ path: info.outputPath("ports-expanded.png") });
-    await page.keyboard.press("Enter");
-    await expect(selector).toBeFocused();
-    await expect(selector).toHaveAccessibleDescription(`COM11 · ${second}`);
-    await page.screenshot({ path: info.outputPath("ports-selected.png") });
-    const calls = () =>
-      page.evaluate(() => window.workbenchFixture.connectCalls);
-    expect(await calls()).toEqual([]);
-    await page
-      .getByRole("button", { name: `Open COM11 · ${second}`, exact: true })
-      .press("Enter");
-    await expect.poll(calls).toEqual([second]);
-  });
+      await page.goto("./#/");
+      const selector = page.locator(".workbench-device-select");
+      if (wireless) {
+        await openWirelessMenu(page, language);
+        await page.screenshot({ path: info.outputPath("wireless-long.png") });
+      } else await selector.press("Enter");
+      for (const id of [first, second]) {
+        if (id === second) await page.keyboard.press("ArrowDown");
+        const option = page.getByRole(wireless ? "menuitem" : "option", {
+          name: `COM11 · ${id}`,
+          exact: true,
+        });
+        await expect(option).toBeFocused();
+        await expect(option).toBeInViewport({ ratio: 1 });
+        // 无障碍名称即使被裁切也完整，另核对实际文字能否显示到末尾。
+        await expect
+          .poll(() =>
+            option.evaluate((row) => {
+              const box = row.getBoundingClientRect();
+              const nodes = document.createTreeWalker(
+                row,
+                NodeFilter.SHOW_TEXT,
+              );
+              const range = document.createRange();
+              while (nodes.nextNode()) {
+                range.selectNodeContents(nodes.currentNode);
+                const text = range.getBoundingClientRect();
+                if (
+                  text.left < box.left - 1 ||
+                  text.right > box.right + 1 ||
+                  text.top < box.top - 1 ||
+                  text.bottom > box.bottom + 1
+                )
+                  return false;
+              }
+              return true;
+            }),
+          )
+          .toBe(true);
+      }
+      await page.screenshot({ path: info.outputPath("ports-expanded.png") });
+      await auditAccessibility(page, info, "port-picker");
+      await page.keyboard.press("Enter");
+      await expect(selector).toBeFocused();
+      await expect(selector).toHaveAccessibleDescription(`COM11 · ${second}`);
+      await page.screenshot({ path: info.outputPath("ports-selected.png") });
+      if (wireless) {
+        await openWirelessMenu(page, language);
+        const target = page.getByRole("menuitem", {
+          name: `COM11 · ${second}`,
+          exact: true,
+        });
+        await expect(target).toHaveAttribute("aria-current", "true");
+        await target.click();
+        await expect(selector).toBeFocused();
+      }
+      const calls = () =>
+        page.evaluate(() => window.workbenchFixture.connectCalls);
+      expect(await calls()).toEqual([]);
+      await page
+        .getByRole("button", {
+          name: `${language === "zh" ? "打开" : "Open"} COM11 · ${second}`,
+          exact: true,
+        })
+        .press("Enter");
+      await expect.poll(calls).toEqual([second]);
+    });
+  }
 });
 
 test("Chinese wireless menu identifies the simulator before any connection", async ({
