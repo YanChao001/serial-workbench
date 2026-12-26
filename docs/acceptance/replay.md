@@ -42,6 +42,8 @@ cargo test --locked -p serial-workbench-host --test capture_api_host physical_se
 
 ## 录制交互模拟（LOG-09）
 
+**提交和进度恢复。** [#1539](https://github.com/YanChao001/serial-workbench/pull/1539) 用 `pnpm test:ui e2e/browser/replay-layout.spec.ts -g "simulated peer"` 核对快捷操作和工作区菜单。初读失败允许先编辑，重新读取保留输入。残缺 HEX、超过本轮剩余字节和按住回车切到提交按钮均不提交。差异位置关联输入，修改后清除提示。成功回执清空本次输入，读取失败或响应范围不全时隐藏旧进度并禁用提交。重读核对原回执、保留下轮草稿并将焦点归还输入框。核对操作序列、录制序号、撤权隐藏和普通串口零写入。
+
 先封存一份连续单流 Raw 录制。在工作区菜单用「打开回放」检查被动查看，再用「模拟录制对端」选择同一录制。分别输入匹配前缀、包含错误字节的片段和正确的余下字节。核对前缀后的进度、错误位置及重试、匹配后的 RX 原始字节和录制序号。模拟标签单独显示输入与响应，关闭命令以模拟会话为目标。每次完整匹配返回该请求后的响应记录。初始状态可以包含首笔请求前的 RX。互动模拟接受完整、未脱敏和未恢复的单来源字节流，最多 4,096 条记录、512 KiB 原始请求与响应字节、4 MiB 编码记录及 8 MiB 录制目录。交互模式的原生选取在登记文件时执行目录上限。超限和无法确认连续性时使用被动回放查看已有记录。
 
 Host 专项用 `cargo test --locked -p serial-workbench-host --lib recorded_peer` 和 `cargo test --locked -p serial-workbench-host --test capture_api_host recorded_peer -- --test-threads=1`。用 Virtual Echo 的已确认 TX 与实际 RX 封存录制。用普通 `operation.get` 重查匹配、失败位置和幂等回执，对照 `replay.peer.state` 的累计字节和录制序号。提交多轮后用旧进度回执的范围重新核对早先的响应。核对第二调用者、旧修订、源文件变化和撤权。源内容撤权后由原所有者关闭并查询清理回执。取消先于效果提交时保留原位置并释放预留名额。普通发送须被拒绝，原设备 Raw 游标保持原值。准备桌面 `dist` 后，用 `cargo test --locked -p serial-workbench --lib capture_source_selection_registers_real_directory_and_replay_observes_revocation` 核对桌面桥拒绝超限目录、撤销后不重新授权和合格录制的登记。工作台用 `pnpm test:ui e2e/browser/replay-layout.spec.ts e2e/browser/capture-tail.spec.ts --workers=1`，覆盖宽窄窗、错误输入保留、模拟动作目标、超限后清除响应和撤权后关闭。

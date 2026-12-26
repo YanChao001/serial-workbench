@@ -2923,6 +2923,8 @@ async function seedRecordedPeer(page: Page) {
         allowed: true,
         eligible: true,
         tooLarge: false,
+        failNextRead: false,
+        omitResponses: false,
         invocations: [] as unknown[],
       };
       Reflect.set(window, "recordedPeerFixture", fixture);
@@ -2992,6 +2994,20 @@ async function seedRecordedPeer(page: Page) {
                     },
                   },
                 };
+              if (
+                call.actionId === "replay.peer.state" &&
+                fixture.failNextRead
+              ) {
+                fixture.failNextRead = false;
+                return {
+                  ok: false,
+                  error: {
+                    code: "IO",
+                    message: "Private recording path",
+                    retryable: true,
+                  },
+                };
+              }
               if (call.actionId === "replay.peer.state")
                 return {
                   ok: true,
@@ -3001,7 +3017,7 @@ async function seedRecordedPeer(page: Page) {
                       sessionId: snapshot.sessionId,
                       sessionEpoch: snapshot.sessionEpoch,
                       progress,
-                      responses,
+                      responses: fixture.omitResponses ? [] : responses,
                     },
                   },
                 };
@@ -3165,22 +3181,43 @@ async function seedRecordedPeer(page: Page) {
   );
 }
 
+async function failNextPeerRead(page: Page) {
+  await page.evaluate(() =>
+    Reflect.set(
+      Reflect.get(window, "recordedPeerFixture"),
+      "failNextRead",
+      true,
+    ),
+  );
+}
+
 test("quick actions open the simulated peer without serial writes", async ({
   page,
 }) => {
   await seedRecordedPeer(page);
+  await failNextPeerRead(page);
   await selectReplayCommand(page, "Simulate recorded peer");
+  const peer = page.getByRole("region", { name: "Recorded peer", exact: true });
+  const input = peer.getByRole("textbox");
+  await expect(peer.getByRole("alert")).toBeVisible();
+  await input.fill("01");
+  await expect(
+    peer.getByRole("button", { name: "Send to simulated peer" }),
+  ).toBeDisabled();
+  await peer.getByRole("button", { name: "Reload progress" }).press("Enter");
+  await expect(peer.getByRole("alert")).toHaveCount(0);
+  await expect(input).toHaveValue("01");
+  await expect(input).toBeFocused();
+  await expect(
+    peer.getByRole("button", { name: "Send to simulated peer" }),
+  ).toBeEnabled();
   await expect(
     page.getByRole("tab", {
       name: "Recorded peer · controller.swbc",
       exact: true,
     }),
   ).toHaveAttribute("aria-selected", "true");
-  await expect(
-    page
-      .getByRole("region", { name: "Recorded peer", exact: true })
-      .getByRole("textbox", { name: "Input HEX" }),
-  ).toBeVisible();
+  await expect(input).toHaveAccessibleName("Input HEX");
   await expect(page.locator(".workbench-send")).toHaveCount(0);
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
     [],
@@ -3213,15 +3250,62 @@ test("keeps interactive recorded sends on the simulated peer and clears response
     }),
   ).toBeVisible();
   await expect(page.locator(".workbench-send")).toHaveCount(0);
+  await input.fill("0");
+  await expect(send).toBeDisabled();
+  await expect(input).toHaveAccessibleDescription(/hexadecimal/);
+  await input.fill("01 02 03 04");
+  await expect(input).toHaveAccessibleDescription(/at most 3 B/);
+  await expect(send).toBeDisabled();
   await input.fill("01");
-  await send.click();
-  await expect(peer.getByRole("status")).toContainText("2 bytes left");
+  await repeatEnterAfterTab(page, input, send);
+  expect(
+    await page.evaluate(
+      () =>
+        Reflect.get(Reflect.get(window, "recordedPeerFixture"), "invocations")
+          .length,
+    ),
+  ).toBe(1);
+  await send.press("Enter");
+  await expect(peer.getByRole("status")).toContainText("Remaining 2 B");
+  await expect(input).toBeFocused();
   await input.fill("FF");
   await send.click();
   await expect(peer.getByRole("alert")).toContainText("differs at byte 2");
   await expect(input).toHaveValue("FF");
+  await expect(input).toHaveAccessibleDescription(/differs at byte 2/);
   await input.fill("02 03");
+  await expect(peer.getByRole("alert")).toHaveCount(0);
+  await failNextPeerRead(page);
   await send.click();
+  await expect(peer.getByRole("alert")).toContainText("Input accepted");
+  await expect(peer.getByRole("status")).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath("recorded-peer-reload.png") });
+  await expect(input).toHaveValue("");
+  await input.fill("04");
+  await expect(send).toBeDisabled();
+  const reload = peer.getByRole("button", { name: "Reload progress" });
+  await page.evaluate(() =>
+    Reflect.set(
+      Reflect.get(window, "recordedPeerFixture"),
+      "omitResponses",
+      true,
+    ),
+  );
+  await reload.press("Enter");
+  await expect(input).toBeFocused();
+  await expect(reload).toBeEnabled();
+  await expect(peer.getByRole("alert")).toContainText("Input accepted");
+  await expect(send).toBeDisabled();
+  await page.evaluate(() =>
+    Reflect.set(
+      Reflect.get(window, "recordedPeerFixture"),
+      "omitResponses",
+      false,
+    ),
+  );
+  await reload.press("Enter");
+  await expect(input).toHaveValue("04");
+  await input.clear();
   await expect(peer.getByText("DE AD", { exact: true })).toBeVisible();
   await expect(peer.getByText("RX · record 8", { exact: true })).toBeVisible();
   await expect(send).toBeDisabled();

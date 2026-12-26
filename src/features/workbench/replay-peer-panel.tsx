@@ -1,6 +1,15 @@
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   ContractValidationError,
+  TX_MAX_BYTES,
+  type ReplayPeerProgress,
   type ReplayPeerState,
   type Target,
 } from "@serial-workbench/contracts";
@@ -9,6 +18,7 @@ import {
   HostRequestError,
   parseHex,
 } from "@serial-workbench/host-client";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { base64ToBytes, bytesToBase64 } from "@/lib/base64";
@@ -103,6 +113,18 @@ function parseInput(text: string): Uint8Array | undefined {
   }
 }
 
+function sourceUnavailable(code: string | undefined) {
+  return (
+    code === "PERMISSION_DENIED" ||
+    code === "SOURCE_CHANGED" ||
+    code === "REFERENCE_CHANGED"
+  );
+}
+
+function blocksRead(code: string | undefined) {
+  return sourceUnavailable(code) || code === "REPLAY_PEER_LIMIT";
+}
+
 function PeerExchange({
   target,
   access,
@@ -112,9 +134,12 @@ function PeerExchange({
 }) {
   const { t } = useI18n();
   const id = useId();
+  const editor = useRef<HTMLTextAreaElement>(null);
+  const [edited, setEdited] = useState(false);
   const [input, setInput] = useState("");
   const [current, setCurrent] = useState<
-    { value: ReplayPeerState } | { error: unknown }
+    | { value: ReplayPeerState }
+    | { error: unknown; submitted?: ReplayPeerProgress }
   >();
   const updateState = useCallback((value: ReplayPeerState) => {
     setCurrent((previous) =>
@@ -138,11 +163,7 @@ function PeerExchange({
     }
     if (code === "REPLAY_PEER_COMPLETE")
       return t("workbench.replayPeer.complete");
-    if (
-      code === "PERMISSION_DENIED" ||
-      code === "SOURCE_CHANGED" ||
-      code === "REFERENCE_CHANGED"
-    )
+    if (sourceUnavailable(code))
       return t("workbench.replayPeer.sourceUnavailable");
     return nativeErrorText(error, t);
   }
@@ -162,21 +183,59 @@ function PeerExchange({
     return () => controller.abort();
   }, [read, target, updateState]);
 
+  async function reload(signal: AbortSignal, progress?: ReplayPeerProgress) {
+    try {
+      const latest = await read(target, signal);
+      signal.throwIfAborted();
+      if (
+        progress &&
+        (BigInt(progress.revision) > BigInt(latest.progress.revision) ||
+          BigInt(progress.responseStart) + BigInt(progress.responseCount) >
+            BigInt(latest.responses.length))
+      )
+        throw new ContractValidationError();
+      updateState(latest);
+    } catch (error) {
+      signal.throwIfAborted();
+      setCurrent({ error, submitted: progress });
+    }
+  }
+
   const state = current && "value" in current ? current.value : undefined;
+  const failed = current && "error" in current ? current : undefined;
+  const retryable = failed && !blocksRead(nativeErrorCode(failed.error));
+  const limit =
+    state && !state.progress.atEnd
+      ? Math.min(TX_MAX_BYTES, Number(state.progress.remainingRequestBytes))
+      : TX_MAX_BYTES;
   const bytes = useMemo(() => parseInput(input), [input]);
+  const mismatch = action.errorCode === "REPLAY_PEER_MISMATCH";
+  const issue = !bytes
+    ? t("workbench.replayPeer.invalidHex")
+    : bytes.length > limit
+      ? t("workbench.replayPeer.limit", { bytes: limit })
+      : mismatch && !edited
+        ? action.error
+        : undefined;
+  const canSubmit =
+    state && !state.progress.atEnd && !action.busy && bytes?.length && !issue;
+  const errorText = failed
+    ? retryable && failed.submitted
+      ? t("workbench.replayPeer.submitted")
+      : failureText(failed.error)
+    : !mismatch
+      ? action.error
+      : undefined;
   return (
     <div className="grid min-w-0 items-start gap-4 @min-[36rem]/recorded-peer:grid-cols-2">
       <form
         className="grid min-w-0 gap-2"
+        onKeyDownCapture={guardControlActivation}
         onSubmit={(event) => {
           event.preventDefault();
-          if (
-            !state ||
-            !bytes?.byteLength ||
-            state.progress.atEnd ||
-            action.busy
-          )
-            return;
+          if (!canSubmit || !bytes || !state) return;
+          editor.current?.focus();
+          setEdited(false);
           void action.run(async (signal) => {
             try {
               const accepted = await invoke(
@@ -191,34 +250,21 @@ function PeerExchange({
               );
               signal.throwIfAborted();
               const receipt = await waitForOperation(accepted, signal);
-              const latest = await read(target, signal);
               signal.throwIfAborted();
               if (receipt.result?.kind !== "replay_peer_progress")
                 throw new ContractValidationError();
-              const progress = receipt.result.value;
-              if (
-                BigInt(progress.revision) > BigInt(latest.progress.revision) ||
-                BigInt(progress.responseStart) +
-                  BigInt(progress.responseCount) >
-                  BigInt(latest.responses.length)
-              )
-                throw new ContractValidationError();
-              updateState(latest);
+              // 已确认的输入不能因后续读取失败而重新变为待提交草稿。
               setInput("");
+              await reload(signal, receipt.result.value);
             } catch (error: unknown) {
               signal.throwIfAborted();
               const code = nativeErrorCode(error);
-              if (
-                code === "PERMISSION_DENIED" ||
-                code === "SOURCE_CHANGED" ||
-                code === "REFERENCE_CHANGED" ||
-                code === "REPLAY_PEER_LIMIT"
-              )
-                setCurrent({ error });
-              else if (code === "REVISION_CONFLICT") {
-                const value = await read(target, signal);
-                signal.throwIfAborted();
-                updateState(value);
+              if (blocksRead(code)) setCurrent({ error });
+              else if (
+                code === "REVISION_CONFLICT" ||
+                code === "REPLAY_PEER_COMPLETE"
+              ) {
+                await reload(signal);
               }
               throw error;
             }
@@ -229,39 +275,59 @@ function PeerExchange({
           {t("workbench.replayPeer.hexInput")}
         </label>
         <Textarea
+          ref={editor}
           id={id + "-input"}
           value={input}
           className="min-h-24 font-mono text-sm"
           spellCheck={false}
-          aria-invalid={bytes === undefined}
-          disabled={action.busy}
-          onChange={(event) => setInput(event.target.value)}
+          aria-invalid={!!issue}
+          aria-describedby={issue ? id + "-issue" : undefined}
+          readOnly={action.busy}
+          onChange={(event) => {
+            setInput(event.target.value);
+            setEdited(true);
+          }}
         />
-        {bytes === undefined && (
-          <p className="text-sm text-destructive">
-            {t("workbench.replayPeer.invalidHex")}
+        {issue && (
+          <p
+            id={id + "-issue"}
+            role="alert"
+            className="text-sm text-destructive"
+          >
+            {issue}
           </p>
         )}
-        <Button
-          type="submit"
-          size="sm"
-          className="justify-self-start"
-          disabled={
-            !state || state.progress.atEnd || !bytes?.byteLength || action.busy
-          }
-        >
-          {t("workbench.replayPeer.submit")}
-        </Button>
-        {action.error && (
-          <p role="alert" className="text-sm text-destructive">
-            {action.error}
+        {errorText && (
+          <p
+            role="alert"
+            className={
+              retryable && failed.submitted
+                ? "text-sm"
+                : "text-sm text-destructive"
+            }
+          >
+            {errorText}
           </p>
         )}
-        {!action.error && current && "error" in current && (
-          <p role="alert" className="text-sm text-destructive">
-            {failureText(current.error)}
-          </p>
-        )}
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" size="sm" disabled={!canSubmit}>
+            {t("workbench.replayPeer.submit")}
+          </Button>
+          {retryable && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={action.busy}
+              onClick={() => {
+                editor.current?.focus();
+                void action.run((signal) => reload(signal, failed.submitted));
+              }}
+            >
+              {t("workbench.replayPeer.reload")}
+            </Button>
+          )}
+        </div>
         {!current && (
           <p role="status" className="text-sm text-muted-foreground">
             {t("workbench.replayPeer.loading")}
@@ -278,15 +344,15 @@ function PeerExchange({
           </p>
         )}
       </form>
-      <section
-        className="grid min-w-0 gap-2 rounded-md border p-3"
-        aria-labelledby={id + "-responses"}
-      >
-        <h3 id={id + "-responses"} className="text-sm font-medium">
-          {t("workbench.replayPeer.responses")}
-        </h3>
-        {state &&
-          (state.responses.length ? (
+      {state && (
+        <section
+          className="grid min-w-0 gap-2 rounded-md border p-3"
+          aria-labelledby={id + "-responses"}
+        >
+          <h3 id={id + "-responses"} className="text-sm font-medium">
+            {t("workbench.replayPeer.responses")}
+          </h3>
+          {state.responses.length ? (
             <ul className="grid max-h-48 gap-2 overflow-y-auto">
               {state.responses.map((response) => (
                 <li key={response.recordOrdinal} className="grid min-w-0 gap-1">
@@ -305,8 +371,9 @@ function PeerExchange({
             <p className="text-sm text-muted-foreground">
               {t("workbench.replayPeer.noResponse")}
             </p>
-          ))}
-      </section>
+          )}
+        </section>
+      )}
     </div>
   );
 }
