@@ -3702,6 +3702,11 @@ export const en = {
   "responseFault.export": "Export fault sample",
   "testSuite.dataExample": "Load data-driven example",
   "testSuite.csvInputs": "CSV inputs",
+  "testSuite.replaceCsv": "Replace CSV",
+  "testSuite.openRejected":
+    "Suite was not loaded. The current definition is unchanged.",
+  "testSuite.csvRejected":
+    "CSV was not replaced. The current suite is unchanged.",
   "testSuite.importCsv": "Replace CSV for {name}",
   "testSuite.invalidCsv":
     "Choose a UTF-8 CSV file within the suite size limit.",

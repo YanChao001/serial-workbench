@@ -9,7 +9,10 @@ import {
 } from "react";
 import type { Operation } from "@serial-workbench/contracts";
 import { ContractValidationError } from "@serial-workbench/contracts";
-import { guardControlActivation } from "@/commands/guard-action-enter";
+import {
+  guardActionEnter,
+  guardControlActivation,
+} from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { SequenceDefinitionLimitError } from "./sequence-definition";
 import {
@@ -59,6 +62,7 @@ type Access = Pick<
     cancel: (accepted: Operation, signal: AbortSignal) => Promise<void>;
   };
 type Series = { key: string; reports: TestSuiteReport[] };
+type CsvSelection = { index: number; definition: string };
 type SuiteDraft = CommandSequenceDraft & { simulation?: ResponseFaultSettings };
 
 // 会话重建时继续离线模拟。只有套件内容变化才重置样本和参数。
@@ -182,9 +186,27 @@ export function TestSuiteTool({
   const fileInput = useRef<HTMLInputElement>(null);
   const filePending = useRef(false);
   const csvInput = useRef<HTMLInputElement>(null);
-  const csvSelection = useRef<{ index: number; definition: string } | null>(
-    null,
-  );
+  const csvSelection = useRef<CsvSelection | null>(null);
+  const [importIssue, setImportIssue] = useState<{
+    index?: number;
+    path?: string;
+  }>();
+  const importTrigger = useRef<HTMLElement | null>(null);
+  const importAlert = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    if (fileBusy || !importTrigger.current) return;
+    const trigger = importTrigger.current;
+    importTrigger.current = null;
+    const active = document.activeElement;
+    // 文件读取期间按钮可能失焦。用户已移至其他控件时保留其选择。
+    if (
+      active === trigger ||
+      active === document.body ||
+      active?.getAttribute("role") === "dialog"
+    ) {
+      (importAlert.current ?? trigger).focus();
+    }
+  });
   useEffect(() => {
     const controller = new AbortController();
     scope.current = controller;
@@ -229,8 +251,10 @@ export function TestSuiteTool({
     wasRunning.current = busy;
   }, [busy]);
   const needsNewSession = unresolvedSessions.has(sessionKey);
-  const setDefinition = (value: string) =>
+  const setDefinition = (value: string) => {
+    setImportIssue(undefined);
     onDraftChange((previous) => replaceDefinition(previous, value));
+  };
 
   useUnsavedWork({
     id,
@@ -262,6 +286,7 @@ export function TestSuiteTool({
     const current = new AbortController();
     const signal = AbortSignal.any([current.signal, lifetime]);
     controller.current = current;
+    setImportIssue(undefined);
     setProgress(undefined);
     setInterrupted(false);
     setBusy(true);
@@ -385,35 +410,59 @@ export function TestSuiteTool({
     void execution.stop();
   }
 
-  async function open(file: File) {
+  async function open(file: File, selection?: CsvSelection) {
     const signal = scope.current?.signal;
-    if (!signal || controller.current || filePending.current) return;
-    if (!/\.json$/i.test(file.name) || file.size > testSuiteMaxBytes) {
-      setNotice(t("commandSequence.fileInvalid"));
+    if (
+      !signal ||
+      controller.current ||
+      filePending.current ||
+      (selection && selection.definition !== definition)
+    )
+      return;
+
+    const extension = selection ? /\.csv$/i : /\.json$/i;
+    importTrigger.current = document.getElementById(
+      selection ? id + "-csv-" + selection.index : id + "-open",
+    );
+    setNotice(undefined);
+    setImportIssue(undefined);
+    if (!extension.test(file.name) || file.size > testSuiteMaxBytes) {
+      setImportIssue({ index: selection?.index });
       return;
     }
     filePending.current = true;
     setFileBusy(true);
     try {
-      const definition = new TextDecoder("utf-8", { fatal: true }).decode(
+      const text = new TextDecoder("utf-8", { fatal: true }).decode(
         await file.arrayBuffer(),
       );
       signal.throwIfAborted();
-      compileTestSuite(definition);
-      if ((await beforeReplace()) && !signal.aborted) {
-        onDraftChange((previous) => ({
-          ...replaceDefinition(previous, definition),
-          saved: definition,
-        }));
-        setNotice(undefined);
+      if (selection) {
+        const next = replaceTestSuiteCsv(
+          selection.definition,
+          selection.index,
+          text,
+        );
+        onDraftChange((previous) =>
+          previous.definition === selection.definition
+            ? replaceDefinition(previous, next)
+            : previous,
+        );
+      } else {
+        compileTestSuite(text);
+        if ((await beforeReplace()) && !signal.aborted) {
+          onDraftChange((previous) => ({
+            ...replaceDefinition(previous, text),
+            saved: text,
+          }));
+        }
       }
     } catch (error) {
       if (!signal.aborted)
-        setNotice(
-          error instanceof CommandSequenceError
-            ? t("commandSequence.invalid", { path: error.path })
-            : t("commandSequence.fileInvalid"),
-        );
+        setImportIssue({
+          index: selection?.index,
+          path: error instanceof CommandSequenceError ? error.path : undefined,
+        });
     } finally {
       filePending.current = false;
       if (!signal.aborted) setFileBusy(false);
@@ -434,53 +483,6 @@ export function TestSuiteTool({
     }
   }
 
-  async function importCsv(
-    file: File,
-    selection: { index: number; definition: string },
-  ) {
-    const signal = scope.current?.signal;
-    if (
-      !signal ||
-      controller.current ||
-      filePending.current ||
-      selection.definition !== definition
-    )
-      return;
-    if (!/\.csv$/i.test(file.name) || file.size > testSuiteMaxBytes) {
-      setNotice(t("testSuite.invalidCsv"));
-      return;
-    }
-    filePending.current = true;
-    setFileBusy(true);
-    try {
-      const csv = new TextDecoder("utf-8", { fatal: true }).decode(
-        await file.arrayBuffer(),
-      );
-      signal.throwIfAborted();
-      const next = replaceTestSuiteCsv(
-        selection.definition,
-        selection.index,
-        csv,
-      );
-      onDraftChange((previous) =>
-        previous.definition === selection.definition
-          ? replaceDefinition(previous, next)
-          : previous,
-      );
-      setNotice(undefined);
-    } catch (error) {
-      if (!signal.aborted)
-        setNotice(
-          error instanceof CommandSequenceError
-            ? t("commandSequence.invalid", { path: error.path })
-            : t("testSuite.invalidCsv"),
-        );
-    } finally {
-      filePending.current = false;
-      if (!signal.aborted) setFileBusy(false);
-    }
-  }
-
   async function save(name: string, content: string) {
     const signal = scope.current?.signal;
     if (!signal || controller.current || filePending.current) return;
@@ -498,6 +500,28 @@ export function TestSuiteTool({
     }
   }
 
+  const importMessage = importIssue && (
+    <p
+      id={id + "-import-error"}
+      ref={importAlert}
+      tabIndex={-1}
+      role="alert"
+      className="text-sm text-destructive wrap-anywhere"
+    >
+      {t(
+        importIssue.index === undefined
+          ? "testSuite.openRejected"
+          : "testSuite.csvRejected",
+      )}{" "}
+      {importIssue.path
+        ? t("commandSequence.invalid", { path: importIssue.path })
+        : t(
+            importIssue.index === undefined
+              ? "commandSequence.fileInvalid"
+              : "testSuite.invalidCsv",
+          )}
+    </p>
+  );
   const changed = report?.cases.some((item) => item.reason === "scope_changed");
   const status = busy
     ? t(
@@ -588,13 +612,19 @@ export function TestSuiteTool({
             csvSelection.current = null;
             const file = event.currentTarget.files?.[0];
             event.currentTarget.value = "";
-            if (file && selection) void importCsv(file, selection);
+            if (file && selection) void open(file, selection);
           }}
         />
         <div className="flex flex-wrap gap-2">
           <Button
             variant="outline"
             disabled={busy || fileBusy}
+            id={id + "-open"}
+            aria-describedby={
+              importIssue && importIssue.index === undefined
+                ? id + "-import-error"
+                : undefined
+            }
             onClick={() => fileInput.current?.click()}
           >
             {t("commandSequence.open")}
@@ -631,6 +661,7 @@ export function TestSuiteTool({
             {t("responseFault.title")}
           </Button>
         </div>
+        {importIssue?.index === undefined && importMessage}
         {simulate && (
           <p role="status" className="text-sm wrap-anywhere">
             {t("responseFault.hint")}
@@ -647,23 +678,39 @@ export function TestSuiteTool({
           />
         )}
         {csvCases.length > 0 && (
-          <details>
-            <summary>{t("testSuite.csvInputs")}</summary>
-            <div className="mt-2 flex flex-wrap gap-2">
+          <details className="min-w-0">
+            <summary onKeyDown={guardActionEnter}>
+              {t("testSuite.csvInputs")}
+            </summary>
+            <ul className="grid min-w-0 divide-y px-4">
               {csvCases.map(({ index, name }) => (
-                <Button
-                  key={index}
-                  variant="outline"
-                  disabled={busy || fileBusy}
-                  onClick={() => {
-                    csvSelection.current = { index, definition };
-                    csvInput.current?.click();
-                  }}
-                >
-                  {t("testSuite.importCsv", { name })}
-                </Button>
+                <li key={index} className="grid min-w-0 gap-1 py-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="min-w-0 flex-1 text-sm wrap-anywhere">
+                      {name}
+                    </span>
+                    <Button
+                      id={id + "-csv-" + index}
+                      aria-describedby={
+                        importIssue?.index === index
+                          ? id + "-import-error"
+                          : undefined
+                      }
+                      variant="outline"
+                      aria-label={t("testSuite.importCsv", { name })}
+                      disabled={busy || fileBusy}
+                      onClick={() => {
+                        csvSelection.current = { index, definition };
+                        csvInput.current?.click();
+                      }}
+                    >
+                      {t("testSuite.replaceCsv")}
+                    </Button>
+                  </div>
+                  {importIssue?.index === index && importMessage}
+                </li>
               ))}
-            </div>
+            </ul>
           </details>
         )}
         {!busy && rounds > 0 && (

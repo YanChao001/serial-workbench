@@ -448,6 +448,101 @@ test("Chinese narrow results keep a long case name, timeout and operation togeth
   await dialog.screenshot({ path: info.outputPath("suite-results-zh.png") });
 });
 
+test("CSV replacement keeps the original draft, target and error visible in a narrow window", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 375, height: 440 });
+  await seedWorkbenchFixture(page, { automation: { action, state: "ready" } });
+  const dialog = await openSuite(page);
+  await dialog
+    .getByRole("button", { name: "Load data-driven example" })
+    .click();
+  const editor = dialog.getByRole("textbox", {
+    name: "Test suite definition (JSON)",
+  });
+  const name = "device_" + "0123456789".repeat(8);
+  const original = (await editor.inputValue()).replace("Echo payload", name);
+  await editor.fill(original);
+  const summary = dialog.getByText("CSV inputs", { exact: true });
+  const replace = dialog.getByRole("button", {
+    name: "Replace CSV for " + name,
+    exact: true,
+  });
+  await summary.focus();
+  await page.keyboard.down("Enter");
+  await expect(replace).toBeVisible();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(replace).toBeVisible({ timeout: 1000 });
+  await replace.scrollIntoViewIfNeeded();
+  await dialog.screenshot({ path: info.outputPath("suite-csv-narrow.png") });
+  await expect(replace).toBeInViewport({ ratio: 0.99, timeout: 1000 });
+  expect(
+    await replace.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  const chooser = page.waitForEvent("filechooser");
+  await replace.click();
+  await (
+    await chooser
+  ).setFiles({
+    name: "invalid.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("Byte\n12\n999\n"),
+  });
+  const error = dialog.getByRole("alert");
+  await expect(error).toContainText("$.cases[0].data.csv[3].payload");
+  await dialog.screenshot({ path: info.outputPath("suite-csv-error.png") });
+  await expect(error).toContainText("CSV was not replaced", { timeout: 1000 });
+  await expect(error).toBeFocused();
+  await expect(error).toBeInViewport({ ratio: 1, timeout: 1000 });
+  await page.keyboard.press("Shift+Tab");
+  await expect(replace).toBeFocused();
+  await expect(replace).toHaveAccessibleDescription(/CSV was not replaced/);
+  await expect(editor).toHaveValue(original);
+  await editor.fill(original + " ");
+  await expect(error).toBeHidden({ timeout: 1000 });
+  const openFile = dialog.getByRole("button", {
+    name: "Open JSON",
+    exact: true,
+  });
+  async function pickJson(content: string) {
+    const json = page.waitForEvent("filechooser");
+    await openFile.click();
+    await (
+      await json
+    ).setFiles({
+      name: "suite.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(content),
+    });
+  }
+  await pickJson("{}");
+  await expect(error).toContainText("Suite was not loaded");
+  await expect(error).toBeFocused();
+  await expect(editor).toHaveValue(original + " ");
+  await expect(openFile).toHaveAccessibleDescription(/Suite was not loaded/);
+  await editor.fill(original);
+  await expect(error).toBeHidden();
+  const replacement = original.replace(name, "replacement case");
+  const confirm = page.getByRole("dialog", { name: "Unfinished work" });
+  await pickJson(replacement);
+  await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(editor).toHaveValue(original);
+  await expect(openFile).toBeEnabled();
+  await pickJson(replacement);
+  await confirm.getByRole("button", { name: "Discard and continue" }).click();
+  await expect(editor).toHaveValue(replacement);
+  const newCase = dialog.getByRole("button", {
+    name: "Replace CSV for replacement case",
+    exact: true,
+  });
+  if (!(await newCase.isVisible())) await summary.click();
+  await expect(newCase).toBeEnabled();
+  await expect(newCase).toBeVisible();
+  await expect(replace).toHaveCount(0);
+  expect(await suiteCalls(page)).toHaveLength(0);
+});
+
 test("CSV rounds preserve physical lines, typed inputs and results after a failure", async ({
   page,
 }) => {
@@ -507,6 +602,9 @@ test("CSV rounds preserve physical lines, typed inputs and results after a failu
   await pickCsv('Byte,Note\r\n65,"row\r\none"\r\n66,two\r\n67,three\r\n');
   await expect(dialog.getByRole("alert")).toHaveCount(0);
   await expect(dialog.getByText("3 test rounds ready")).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Replace CSV for Echo payload" }),
+  ).toBeFocused();
   expect(await suiteCalls(page)).toHaveLength(0);
 
   await dialog.getByRole("button", { name: "Run suite" }).click();
