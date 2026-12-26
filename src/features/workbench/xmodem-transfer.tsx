@@ -1,7 +1,6 @@
 import { useId, useState, type ReactNode } from "react";
 import { XMODEM_FILE_MAX_BYTES } from "@serial-workbench/contracts";
 import { WorkbenchFileField } from "./workbench-file-field";
-import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { Translate } from "@/i18n/translate";
 import type { SelectedFileResource } from "@/lib/tauri";
@@ -14,6 +13,7 @@ import {
 } from "./file-protocol-actions";
 import {
   FileProtocolBlockSize,
+  FileProtocolInput,
   FileProtocolForm,
   FileProtocolDirection,
   type ProtocolDirection,
@@ -276,22 +276,27 @@ export function XmodemTransfer(props: FileProtocolProps) {
             {t("workbench.xmodem.expectedBytes")}
           </label>
           <div className="grid min-w-0 gap-1">
-            <Input
+            <FileProtocolInput
               id={id + "-length"}
               inputMode="numeric"
-              maxLength={8}
+
               value={expected}
               disabled={busy}
               aria-invalid={invalidLength}
               aria-describedby={id + "-hint"}
-              onChange={(event) => setExpected(event.target.value)}
+              onValueChange={setExpected}
             />
-            <p id={id + "-hint"}>
-              {t(
-                invalidLength
-                  ? "workbench.xmodem.invalidLength"
-                  : "workbench.xmodem.padding",
-              )}
+            <p
+              id={id + "-hint"}
+              className={
+                invalidLength ? "text-destructive wrap-anywhere" : undefined
+              }
+            >
+              {invalidLength
+                ? t("workbench.xmodem.invalidLength", {
+                    max: XMODEM_FILE_MAX_BYTES,
+                  })
+                : t("workbench.xmodem.padding")}
             </p>
           </div>
         </div>

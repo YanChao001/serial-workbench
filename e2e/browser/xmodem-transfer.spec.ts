@@ -1,6 +1,10 @@
 /// <reference lib="dom" />
 import { expect, test } from "@playwright/test";
-import { openProtocolTransfer, transferFile } from "./file-transfer.fixture";
+import {
+  checkProtocolInput,
+  openProtocolTransfer,
+  transferFile,
+} from "./file-transfer.fixture";
 
 test("XMODEM uses explicit start, keyboard tabs and a scoped save location", async ({
   page,
@@ -53,6 +57,7 @@ test("XMODEM uses explicit start, keyboard tabs and a scoped save location", asy
   const length = dialog.getByRole("textbox", {
     name: "Expected bytes (optional)",
   });
+  await checkProtocolInput(length, receive, "length");
   await length.fill("67108865");
   await expect(length).toHaveAttribute("aria-invalid", "true");
   await expect(receive).toBeDisabled();

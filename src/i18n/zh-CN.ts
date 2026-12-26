@@ -2366,6 +2366,7 @@ export const zhCN = {
   "workbench.readback.allowRetry": "不匹配时重传一次",
   "workbench.readback.verifyRetry": "校验并允许重传一次",
   "workbench.readback.overwriteName": "对端完整文件名",
+  "workbench.readback.retryTarget": "确认对端正在等待接收，并允许覆盖 {name}。",
   "workbench.readback.retryHint": "请在对端已等待接收且允许同名覆盖时使用。",
   "workbench.readback.retryUnavailable":
     "重传需要带最终确认的近期 Kermit 回读，以及原始的完整对端文件名。",
@@ -2603,7 +2604,7 @@ export const zhCN = {
   "workbench.zmodem.armExpired": "对端未在 60 秒内发起传输。",
   "workbench.zmodem.unavailable": "打开可写的字节流会话后使用 ZMODEM。",
   "workbench.zmodem.invalidName":
-    "请使用 ASCII 文件名，避开空格、路径和设备保留名。",
+    "请输入不超过 {max} 个字符的 ASCII 文件名，不含空格、路径和设备保留名。",
   "workbench.zmodem.prefix": "已有前缀（可选）",
   "workbench.zmodem.pickPrefix": "选择前缀文件",
   "workbench.zmodem.removePrefix": "移除前缀文件",
@@ -2631,7 +2632,7 @@ export const zhCN = {
   "workbench.ymodem.unknownSize": "大小未知，请重新选择文件。",
   "workbench.ymodem.excess": "{bytes}（超出 {excess} B）",
   "workbench.ymodem.invalidName":
-    "请使用互不重复的 ASCII 文件名，避开空格、路径和设备保留名。",
+    "各文件名不能重复。限 255 个 ASCII 字符，不含空格、路径和设备保留名。",
   "workbench.ymodem.invalidHeader": "对端发送了无效的 YMODEM 文件头。",
   "workbench.ymodem.tooLarge":
     "单个文件上限为 64 MiB，一批最多 32 个文件，总计 256 MiB。",
@@ -2652,7 +2653,8 @@ export const zhCN = {
   "workbench.xmodem.block128": "128 字节",
   "workbench.xmodem.block1024": "1024 字节",
   "workbench.xmodem.expectedBytes": "预计字节数（可选）",
-  "workbench.xmodem.invalidLength": "请输入文件大小上限内的整数。",
+  "workbench.xmodem.invalidLength":
+    "请输入 0 至 {max} 的整数字节数，不加前导零。",
   "workbench.xmodem.fileTooLarge": "XMODEM 文件上限为 64 MiB。",
   "workbench.xmodem.padding": "留空时保留最后一块的填充字节。",
   "workbench.xmodem.unavailable": "打开可写的字节流会话后使用 XMODEM。",

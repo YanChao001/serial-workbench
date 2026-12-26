@@ -6,7 +6,6 @@ import {
 } from "@serial-workbench/contracts";
 import { Button } from "@/components/ui/button";
 import { WorkbenchFileField } from "./workbench-file-field";
-import { Input } from "@/components/ui/input";
 import type { SelectedFileResource } from "@/lib/tauri";
 import { isYmodemFileName } from "../../../packages/plugin-sdk/examples/reference-file-protocol/ymodem.ts";
 import { parseU64 } from "@/lib/u64";
@@ -18,6 +17,7 @@ import {
 } from "./file-protocol-actions";
 import {
   FileProtocolBlockSize,
+  FileProtocolInput,
   FileProtocolForm,
   FileProtocolDirection,
   type ProtocolDirection,
@@ -160,16 +160,15 @@ export function YmodemTransfer(props: FileProtocolProps) {
                   </div>
                   <label className="grid min-w-0 gap-1">
                     <span>{t("workbench.ymodem.name")}</span>
-                    <Input
+                    <FileProtocolInput
                       value={name}
-                      maxLength={255}
+
                       disabled={busy}
                       aria-invalid={invalidNames[index]}
                       aria-describedby={
                         invalidNames[index] ? invalidNameHint : undefined
                       }
-                      onChange={(event) => {
-                        const name = event.target.value;
+                      onValueChange={(name) => {
                         setSources((previous) =>
                           previous.map((source, entry) =>
                             entry === index ? { ...source, name } : source,
@@ -205,7 +204,11 @@ export function YmodemTransfer(props: FileProtocolProps) {
             </ol>
           )}
           {invalidNames.some(Boolean) && (
-            <p id={invalidNameHint} role="status">
+            <p
+              className="text-destructive wrap-anywhere"
+              id={invalidNameHint}
+              role="status"
+            >
               {t("workbench.ymodem.invalidName")}
             </p>
           )}

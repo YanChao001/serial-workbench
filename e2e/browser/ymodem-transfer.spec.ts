@@ -1,6 +1,10 @@
 /// <reference lib="dom" />
 import { expect, test } from "@playwright/test";
-import { openProtocolTransfer, transferFile } from "./file-transfer.fixture";
+import {
+  checkProtocolInput,
+  openProtocolTransfer,
+  transferFile,
+} from "./file-transfer.fixture";
 
 test("YMODEM submits two ordered sources only after a valid explicit start", async ({
   page,
@@ -38,6 +42,7 @@ test("YMODEM submits two ordered sources only after a valid explicit start", asy
   await expect(names.nth(0)).toHaveValue("payload.bin");
   await expect(names.nth(1)).toHaveAttribute("aria-invalid", "true");
   await expect(start).toBeDisabled();
+  await checkProtocolInput(names.nth(1), start, 255);
   await names.nth(1).fill("empty.bin");
   await expect(start).toBeEnabled();
   await expect(start).toBeInViewport({ ratio: 1 });
