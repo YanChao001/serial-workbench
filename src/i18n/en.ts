@@ -2036,6 +2036,10 @@ export const en = {
   "workbench.replayTransmit.target": "Writable session",
   "workbench.replayTransmit.chooseTarget": "Select a writable session",
   "workbench.replayTransmit.rate": "Speed (bytes/s)",
+  "workbench.replayTransmit.rateInvalid":
+    "Enter a whole number from 1 to 16777216 bytes/s.",
+  "workbench.replayTransmit.rangeOrder":
+    "The end event must be greater than the first event.",
   "workbench.replayTransmit.range": "Recorded source range",
   "workbench.replayTransmit.hostId": "Source Host ID",
   "workbench.replayTransmit.sessionId": "Source session ID",
@@ -2043,7 +2047,7 @@ export const en = {
   "workbench.replayTransmit.eventStart": "First source event",
   "workbench.replayTransmit.eventEnd": "End event (exclusive)",
   "workbench.replayTransmit.rangeInvalid":
-    "Enter the source identity and a complete event range, or leave all range fields empty.",
+    "Use valid IDs and positive whole numbers for the epoch and events, or clear all fields.",
   "workbench.replayTransmit.finalBytes": "Final bytes",
   "workbench.replayTransmit.reselect":
     "The selected connection has changed or is unavailable. Select a writable session to generate a new preview.",
@@ -2065,6 +2069,8 @@ export const en = {
     "This range contains no confirmed TX bytes.",
   "workbench.replayTransmit.ambiguous":
     "The recording contains multiple TX sources. Select one source range.",
+  "workbench.replayTransmit.writeUnavailable":
+    "Preview only. Transmission is not authorized.",
   "workbench.replayTransmit.unwritable": "Select an open, writable session.",
   "fixture.title": "Offline fixture",
   "fixture.createTab": "Create",

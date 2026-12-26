@@ -1861,6 +1861,9 @@ export const zhCN = {
   "workbench.replayTransmit.target": "可写会话",
   "workbench.replayTransmit.chooseTarget": "请选择可写会话",
   "workbench.replayTransmit.rate": "速率（字节/秒）",
+  "workbench.replayTransmit.rateInvalid":
+    "请输入 1 至 16777216 之间的整数，单位为字节/秒。",
+  "workbench.replayTransmit.rangeOrder": "结束事件必须大于起始事件。",
   "workbench.replayTransmit.range": "录制源范围",
   "workbench.replayTransmit.hostId": "源 Host ID",
   "workbench.replayTransmit.sessionId": "源会话 ID",
@@ -1868,7 +1871,7 @@ export const zhCN = {
   "workbench.replayTransmit.eventStart": "起始源事件",
   "workbench.replayTransmit.eventEnd": "结束事件（不包含）",
   "workbench.replayTransmit.rangeInvalid":
-    "请填写完整的源身份和事件范围，或留空全部范围字段。",
+    "请填写有效的源 ID，代次和事件序号须为正整数，或清空全部范围字段。",
   "workbench.replayTransmit.finalBytes": "最终字节",
   "workbench.replayTransmit.reselect":
     "所选连接已变化或暂不可用。请选择可写会话并重新生成预览。",
@@ -1886,6 +1889,7 @@ export const zhCN = {
   "workbench.replayTransmit.empty": "所选范围内没有已确认的 TX 字节。",
   "workbench.replayTransmit.ambiguous":
     "录制包含多个 TX 来源。请明确选择一个源范围。",
+  "workbench.replayTransmit.writeUnavailable": "当前无发送权限，仅可查看预览。",
   "workbench.replayTransmit.unwritable": "请选择已打开且可写的会话。",
   "fixture.title": "离线录制夹具",
   "fixture.createTab": "创建",
