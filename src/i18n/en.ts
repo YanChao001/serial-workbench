@@ -4303,6 +4303,10 @@ export const en = {
   "workbench.instrument.follow": "Follow session reads · read only",
   "workbench.instrument.wait":
     "Waiting for a verified read of this unit and range. No requests are sent.",
+  "workbench.instrument.followHint":
+    "Read-only session. Open the instrument panel to follow session reads.",
+  "workbench.instrument.unverified":
+    "No verified value from the last session read. Waiting for the next matching read.",
   "workbench.instrument.shared":
     "Verified session read. Local controls are disabled.",
   "workbench.instrument.enable": "Instrument panel",
@@ -4330,8 +4334,8 @@ export const en = {
     "Enable the bundled Modbus master to use this session.",
   "workbench.registers.unit": "Unit identifier",
   "workbench.registers.table": "Register table",
-  "workbench.registers.holding": "Holding registers · FC03",
-  "workbench.registers.input": "Input registers · FC04",
+  "workbench.registers.holding": "Holding · FC03",
+  "workbench.registers.input": "Input · FC04",
   "workbench.registers.base": "Address base",
   "workbench.registers.zero": "Zero-based",
   "workbench.registers.one": "One-based",
@@ -4344,17 +4348,21 @@ export const en = {
   "workbench.registers.format.i32": "Signed 32-bit",
   "workbench.registers.format.f32": "Float32",
   "workbench.registers.order": "Wire byte order",
+  "workbench.registers.timeout": "Response timeout (ms)",
   "workbench.registers.interval": "Watch interval (ms)",
-  "workbench.registers.range": "PDU start {address} · {count} register words",
+  "workbench.registers.range": "PDU start {address} · Register words {count}",
   "workbench.registers.invalid":
     "Check the unit, address range, variable count and response timeout.",
   "workbench.registers.invalidInterval":
     "Set a watch interval from 250 to 60000 ms.",
   "workbench.registers.read": "Read once · FC{code}",
   "workbench.registers.watch": "Start watching",
-  "workbench.registers.watching": "Watching confirmed register values",
+  "workbench.registers.watching": "Watching registers",
+  "workbench.registers.reading": "Reading registers…",
+  "workbench.registers.writing": "Waiting for the write result…",
   "workbench.registers.stop": "Stop watching",
-  "workbench.registers.stopping": "Waiting for the current read to settle",
+  "workbench.registers.stopPending": "Stopping…",
+  "workbench.registers.stopping": "Waiting for the current read to finish.",
   "workbench.registers.writeAddress": "Write address",
   "workbench.registers.writeValue": "Value to write",
   "workbench.registers.invalidWrite":

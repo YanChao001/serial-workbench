@@ -51,11 +51,15 @@ export function useModbusAction(access: ModbusTransactionAccess) {
   ]);
   const [started, setStarted] = useState<string>();
   const pending = useRef<AbortController>(undefined);
-  useLayoutEffect(() => () => pending.current?.abort(), [scope]);
+  useLayoutEffect(() => {
+    setStarted(undefined);
+    return () => pending.current?.abort();
+  }, [scope]);
   return {
     scope,
     busy: action.busy,
     error: started === scope ? action.error : undefined,
+    clearError: () => setStarted(undefined),
     invalidate: () => pending.current?.abort(),
     run(task: (signal: AbortSignal, current: AbortSignal) => Promise<void>) {
       return action.run(async (signal) => {

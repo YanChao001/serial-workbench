@@ -1109,6 +1109,117 @@ async function openRegisters(
   return { view, dialog };
 }
 
+test("register watch keeps its PDU address through incomplete settings and settles a stopped read", async ({
+  page,
+}, info) => {
+  const result = fixtureResult("held-framing-operation", {
+    functionCode: 3,
+    values: [42],
+  });
+  const { view, dialog } = await openRegisters(page, result);
+  await page.setViewportSize({ width: 420, height: 535 });
+  const address = view.getByRole("spinbutton", {
+    name: en["workbench.registers.address"],
+    exact: true,
+  });
+  const unit = view.getByRole("spinbutton", {
+    name: en["workbench.registers.unit"],
+  });
+  const base = view.getByRole("combobox", {
+    name: en["workbench.registers.base"],
+  });
+  await address.fill("102");
+  await unit.press("ArrowDown");
+  await expect(unit).toHaveValue("1");
+  await unit.fill("");
+  await expect(unit).toHaveAttribute("aria-invalid", "true");
+  await base.click();
+  await page
+    .getByRole("option", { name: en["workbench.registers.one"], exact: true })
+    .click();
+  await expect(address).toHaveValue("103");
+  await expect(address).toHaveAttribute("max", "65536");
+  await unit.fill("1");
+  await expect(unit).not.toHaveAttribute("aria-invalid", "true");
+  await view
+    .locator("fieldset")
+    .first()
+    .evaluate((el) => el.scrollIntoView({ block: "center" }));
+  const table = view.getByRole("combobox", {
+    name: en["workbench.registers.table"],
+  });
+  await expect
+    .poll(() =>
+      table
+        .locator('[data-slot="select-value"]')
+        .evaluate((el) => el.scrollWidth - el.clientWidth),
+    )
+    .toBeLessThanOrEqual(1);
+  expect((await table.boundingBox())?.y).toBe((await base.boundingBox())?.y);
+  await dialog.screenshot({ path: info.outputPath("rebased-register.png") });
+  const watch = view.getByRole("button", {
+    name: en["workbench.registers.watch"],
+  });
+  const stop = view.getByRole("button", {
+    name: en["workbench.registers.stop"],
+  });
+  await page.evaluate(() => window.workbenchFixture.holdNextFraming());
+  await watch.press("Enter");
+  await expect(stop).toBeFocused();
+  const calls = () => modbusCalls(page, "transaction");
+  await expect.poll(async () => (await calls()).length).toBe(1);
+  const request = (await calls())[0]!;
+  expect(
+    decodeModbusFrame(
+      "rtu",
+      "request",
+      Buffer.from(String(request.params.requestBase64), "base64"),
+    ).packet.pdu,
+  ).toEqual({ functionCode: 3, address: 102, quantity: 1 });
+  await stop.press("Enter");
+  const stopping = view.getByRole("button", {
+    name: en["workbench.registers.stopPending"],
+  });
+  await expect(stopping).toBeDisabled();
+  await expect(stopping).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Enter");
+  await expect(stopping).toBeFocused();
+  const waiting = view.getByText(en["workbench.registers.stopping"]);
+  await waiting.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await expect(waiting).toBeInViewport({ ratio: 1 });
+  await dialog.screenshot({ path: info.outputPath("waiting-register.png") });
+  await page.evaluate((file) => {
+    const fixture = window.workbenchFixture;
+    const held = fixture.lastFramingOperation();
+    if (!held || held.state !== "running")
+      throw Error("Expected a pending register operation");
+    fixture.emitPeerOperations(
+      [
+        {
+          ...held,
+          state: "succeeded",
+          settledAt: held.acceptedAt,
+          result: {
+            kind: "reference",
+            value: { resultRef: { ...file.fileRef, kind: "plugin_result" } },
+          },
+        },
+      ],
+      file,
+    );
+  }, result);
+  await expect(view.getByRole("table")).toContainText("42");
+  await expect(watch).toBeEnabled();
+  await expect(watch).toBeFocused();
+  await expect(waiting).toHaveCount(0);
+  await expect
+    .poll(() => dialog.evaluate((el) => el.scrollWidth - el.clientWidth))
+    .toBeLessThanOrEqual(1);
+  await dialog.screenshot({ path: info.outputPath("stopped-register.png") });
+  await auditAccessibility(page, info, "stopped-register");
+  expect(await calls()).toHaveLength(1);
+});
+
 test("register review keeps rounded Float32 and a cancelled FC16 offline in a narrow window", async ({
   page,
 }, info) => {
@@ -1172,6 +1283,9 @@ test("register meters follow a second browser's reads without issuing transactio
       openRegisters(page, first),
       openRegisters(peer, first, true),
     ]);
+    await expect(
+      passive.getByText(en["workbench.instrument.followHint"]),
+    ).toBeVisible();
     for (const view of [primary, passive])
       await view.getByRole("checkbox", { name: "Instrument panel" }).check();
     const follow = passive.getByRole("checkbox", {
@@ -1311,6 +1425,12 @@ test("register meters follow a second browser's reads without issuing transactio
         passive.getByText(en["workbench.instrument.shared"]),
       ).toBeVisible();
     }
+    await passive
+      .getByRole("meter", meter)
+      .evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await peer.screenshot({
+      path: test.info().outputPath("register-follow.png"),
+    });
     const title = passive.getByText(en["workbench.registers.title"], {
       exact: true,
     });
@@ -1417,7 +1537,7 @@ test("Modbus registers watch confirmed values and write the selected register wo
     .getByRole("spinbutton", { name: en["workbench.registers.interval"] })
     .fill("250");
   await expect(
-    view.getByText("PDU start 100 · 4 register words", { exact: true }),
+    view.getByText("PDU start 100 · Register words 4", { exact: true }),
   ).toBeVisible();
   const watch = view.getByRole("button", {
     name: en["workbench.registers.watch"],
