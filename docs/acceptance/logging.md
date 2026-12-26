@@ -18,6 +18,8 @@ Windows x64 实现候选 `547f31de0220d1707d32000ee52ad45e44e3c893` 通过 `carg
 
 ## 结构化日志（LOG-03）
 
+**导出结果。** [#1540](https://github.com/YanChao001/serial-workbench/pull/1540) 用 `pnpm test:ui e2e/browser/workbench-tool-layout.spec.ts -g "capture tools"` 在 410、520 和 1240 px 先后选择两份 JSONL 目标。核对选定第二份文件时第一份的完成状态消失，两次导出均对应实际来源和目标，切换 TXT 后不沿用旧状态。用 `pnpm test src/features/workbench/capture-tools.test.tsx` 核对 TXT 方向变化与 SQLite 停用。用户主动切换格式保留各自的位置。当前插件退出时回到 JSONL，须重选文件，重新启用插件也不恢复旧目标。运行中不重复提交，其他主机的同号回执不能解锁，旧版本和近期任务列表淘汰不能让终态退回运行中。验证凭据更新后原恢复目标失效。
+
 **保存位置。** [#1535](https://github.com/YanChao001/serial-workbench/pull/1535) 在同一来源内分别记住 JSONL、CSV 的目标。重新选定来源后清空各格式的保存位置，切回旧格式仍需重选。仅选文件不发起导出、恢复或回放。运行 `pnpm test:ui e2e/browser/workbench-tool-layout.spec.ts -g "capture tools"` 复查中英文布局及底栏。
 
 在串口工作台的录制工具中打开「回放」，选择已封存的录制和导出位置。CSV、JSONL 随应用提供。安装并启用独立签名的 SQLite 录制导出插件后，同一格式菜单提供 SQLite。先选格式再选其对应的目标文件，切换格式时保留各自选过的位置。停用插件后先确认 SQLite 选项与目标消失，再导出 CSV 或 JSONL。 [录制工具检查](../../src/features/workbench/capture-tools.test.tsx)
