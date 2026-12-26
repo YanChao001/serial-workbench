@@ -125,10 +125,15 @@ export function useSharedRegisterRead(
       ? selectedRequest(feed, draft, target, configurationRevision)
       : undefined;
   const { parent, childId, sequence, transactionId, bytes } = request ?? {};
+  const instance = feed?.instanceEpoch;
+  const sourceKey = feed?.sourceKey;
   const [read, setRead] = useState<{
     parent: Operation;
     draft: RegisterDraft;
     revision: string;
+    instance?: string;
+    sourceKey?: string;
+    childId: string;
     sequence: string;
     result?: ReturnType<typeof registerResult>;
   }>();
@@ -167,6 +172,9 @@ export function useSharedRegisterRead(
             parent,
             draft,
             revision: configurationRevision,
+            instance,
+            sourceKey,
+            childId,
             sequence,
             result,
           });
@@ -174,6 +182,8 @@ export function useSharedRegisterRead(
     return () => controller.abort();
   }, [
     parent,
+    instance,
+    sourceKey,
     childId,
     sequence,
     transactionId,
@@ -185,10 +195,13 @@ export function useSharedRegisterRead(
   if (
     !read ||
     read.parent !== parent ||
+    read.instance !== instance ||
+    read.sourceKey !== sourceKey ||
+    read.childId !== childId ||
     read.draft !== draft ||
     read.revision !== configurationRevision ||
     read.sequence !== sequence
   )
     return;
-  return read.result;
+  return { result: read.result };
 }

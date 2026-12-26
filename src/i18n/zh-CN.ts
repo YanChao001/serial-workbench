@@ -3921,6 +3921,10 @@ export const zhCN = {
   "workbench.instrument.follow": "跟随会话读数（只读）",
   "workbench.instrument.wait":
     "等候当前单元及地址范围的可核验读数。此模式不发送请求。",
+  "workbench.instrument.followHint":
+    "当前会话只读。打开仪表面板可跟随会话读数。",
+  "workbench.instrument.unverified":
+    "上次会话读取没有可核验的值，等待下一次匹配的读取。",
   "workbench.instrument.shared": "已核对会话读数，本地控制已停用。",
   "workbench.instrument.enable": "仪表面板",
   "workbench.instrument.reading": "寄存器读数",
@@ -3958,15 +3962,19 @@ export const zhCN = {
   "workbench.registers.format.i32": "32 位有符号整数",
   "workbench.registers.format.f32": "32 位浮点数",
   "workbench.registers.order": "线缆字节顺序",
+  "workbench.registers.timeout": "响应超时（ms）",
   "workbench.registers.interval": "监视间隔（ms）",
   "workbench.registers.range": "PDU 起始地址 {address} · {count} 个寄存器字",
   "workbench.registers.invalid": "请检查单元号、地址范围、变量数和响应时限。",
   "workbench.registers.invalidInterval": "监视间隔须为 250 至 60000 ms。",
   "workbench.registers.read": "读取一次 · FC{code}",
   "workbench.registers.watch": "开始监视",
+  "workbench.registers.reading": "正在读取寄存器…",
+  "workbench.registers.writing": "正在等待写入结果…",
   "workbench.registers.watching": "正在监视寄存器读值",
   "workbench.registers.stop": "停止监视",
-  "workbench.registers.stopping": "等待当前读取结算",
+  "workbench.registers.stopPending": "正在停止…",
+  "workbench.registers.stopping": "等待当前读取完成。",
   "workbench.registers.writeAddress": "写入地址",
   "workbench.registers.writeValue": "待写入值",
   "workbench.registers.invalidWrite":

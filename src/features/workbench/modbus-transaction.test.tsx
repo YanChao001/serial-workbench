@@ -197,6 +197,42 @@ it("stops polling and ignores a read settling after a configuration change in th
   expect(reader).toHaveBeenCalledOnce();
 });
 
+it("shows the previous sample without a false success after a failed poll, then resets the error on edit", async () => {
+  const read = vi
+    .spyOn(transaction, "runModbusTransaction")
+    .mockResolvedValueOnce(matched(3))
+    .mockRejectedValueOnce(new Error("failed"))
+    .mockResolvedValue(matched());
+  registerPanel(access());
+  fireEvent.change(screen.getByLabelText(en["workbench.registers.interval"]), {
+    target: { value: "250" },
+  });
+  fireEvent.click(screen.getByRole("checkbox", { name: "Instrument panel" }));
+  fireEvent.click(screen.getByRole("button", { name: "Start watching" }));
+  expect(await screen.findByRole("alert")).toBeVisible();
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(screen.getByRole("table")).toHaveTextContent("42");
+  expect(screen.getByRole("table")).toHaveTextContent(
+    en["workbench.fieldTable.previous"],
+  );
+  expect(
+    screen.getByRole("region", { name: "Register reading" }),
+  ).toHaveTextContent(en["workbench.instrument.previous"]);
+  expect(screen.queryByText(/Matched response|Skipped frames/)).toBeNull();
+  fireEvent.change(screen.getByLabelText("Register address"), {
+    target: { value: "2" },
+  });
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByRole("table")).toBeNull();
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Read once · FC03" }));
+  });
+  expect(screen.getByRole("table")).toHaveTextContent(
+    en["workbench.fieldTable.confirmed"],
+  );
+  expect(read).toHaveBeenCalledTimes(3);
+});
+
 it("clears previous confirmed values and ends the interval between reads", async () => {
   const reader = vi
     .spyOn(transaction, "runModbusTransaction")
@@ -289,7 +325,8 @@ it("keeps the last accepted read and its confirmation when watching stops", asyn
   });
   fireEvent.click(screen.getByRole("button", { name: "Stop watching" }));
   expect(source.waitForOperation.mock.calls[0]?.[1]?.aborted).toBe(false);
-  expect(watch).toBeDisabled();
+  expect(watch).toHaveAttribute("aria-disabled", "true");
+  expect(screen.getByText(en["workbench.registers.stopping"])).toBeVisible();
   await act(async () => {
     release();
   });
@@ -684,6 +721,46 @@ function peerReport(seq: number, value: number) {
     JSON.stringify({ ...attempt, attempts: [attempt] }),
   );
 }
+
+it("rechecks identical operation IDs on a different source, explains lost evidence and recovers passively", async () => {
+  const source = access(false);
+  const feed = sessionRead(source, 6);
+  const read = vi
+    .spyOn(hostReader, "readVerifiedFile")
+    .mockResolvedValueOnce(peerReport(6, 75))
+    .mockRejectedValueOnce(new Error("not available"))
+    .mockResolvedValueOnce(peerReport(8, 96));
+  const tool = (entry: RegisterFeed, sourceKey: string) => (
+    <I18nContext.Provider value={language}>
+      <ModbusRegisterTool
+        access={{ ...source, followOnly: true, feed: { ...entry, sourceKey } }}
+      />
+    </I18nContext.Provider>
+  );
+  const panel = render(tool(feed, "first"));
+  fireEvent.click(screen.getByText(en["workbench.registers.title"]));
+  expect(screen.getByText(en["workbench.instrument.followHint"])).toBeVisible();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Instrument panel" }));
+  expect(await screen.findByRole("meter")).toHaveAttribute(
+    "aria-valuenow",
+    "75",
+  );
+  panel.rerender(tool(feed, "second"));
+  expect(screen.queryByRole("meter")).toBeNull();
+  expect(
+    await screen.findByText(en["workbench.instrument.unverified"]),
+  ).toBeVisible();
+  expect(screen.queryByRole("table")).toBeNull();
+  panel.rerender(tool(sessionRead(source, 8), "second"));
+  expect(await screen.findByRole("meter")).toHaveAttribute(
+    "aria-valuenow",
+    "96",
+  );
+  expect(screen.queryByText(en["workbench.instrument.unverified"])).toBeNull();
+  expect(read).toHaveBeenCalledTimes(3);
+  expect(source.invoke).not.toHaveBeenCalled();
+  expect(source.requireAllowed).not.toHaveBeenCalled();
+});
 
 it("follows verified peer reads without transmitting or applying stale, foreign or revoked evidence", async () => {
   const source = access();

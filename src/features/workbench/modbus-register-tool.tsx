@@ -20,10 +20,12 @@ import {
   decodeRegisterValue,
   initialRegisterDraft,
   registerFormats,
+  registerFields,
   registerIndex,
   registerScale,
   registerOrders,
   registerRange,
+  rebaseRegisterAddress,
   registerRequest,
   registerWriteAddress,
   registerResult,
@@ -83,7 +85,8 @@ export default function ModbusRegisterTool({
   const [follow, setFollow] = useState(false);
   const followOnly = access.followOnly === true;
   const watchingPeer = panel && (followOnly || (follow && access.available));
-  const shared = useSharedRegisterRead(access, draft, watchingPeer);
+  const peer = useSharedRegisterRead(access, draft, watchingPeer);
+  const shared = peer?.result;
   const [localConfirmed, setConfirmed] = useState<number[]>();
   const [readback, setReadback] = useState<{
     write: RegisterWrite;
@@ -94,21 +97,26 @@ export default function ModbusRegisterTool({
     result: ReturnType<typeof registerResult>;
     write?: { unit: number; address: number; value: string };
   }>();
+  const action = useModbusAction(access);
   const last = watchingPeer
     ? shared
       ? { result: shared, write: undefined }
       : undefined
-    : localLast;
+    : action.error
+      ? undefined
+      : localLast;
   const confirmed = watchingPeer ? shared?.words : localConfirmed;
   const canWrite = draft.table === "holding" && !followOnly && !watchingPeer;
-  const [mode, setMode] = useState<"single" | "watch" | "stopping">();
+  const [mode, setMode] = useState<
+    "reading" | "writing" | "watch" | "stopping"
+  >();
+  const monitoring = mode === "watch" || mode === "stopping";
   const monitor = useRef<AbortController>(undefined);
   const nextTransaction = useRef<number>(undefined);
   const latestAccess = useRef(access);
   useLayoutEffect(() => {
     latestAccess.current = access;
   }, [access]);
-  const action = useModbusAction(access);
   const range = registerRange(draft);
   const targetAddress = writeAddress ?? draft.address;
   const write = selectRegisterWrite(draft, range, targetAddress, writeValue);
@@ -183,6 +191,7 @@ export default function ModbusRegisterTool({
   }, [action.scope]);
 
   function change(patch: Partial<RegisterDraft>) {
+    action.clearError();
     setDraft((previous) => ({ ...previous, ...patch }));
     setLimits(undefined);
     setWriteAddress(undefined);
@@ -209,7 +218,7 @@ export default function ModbusRegisterTool({
       return;
     const polling = watch ? new AbortController() : undefined;
     monitor.current = polling;
-    setMode(watch ? "watch" : "single");
+    setMode(watch ? "watch" : write ? "writing" : "reading");
     setLast(undefined);
     if (write) setReadback(undefined);
     void action.run(async (signal, valid) => {
@@ -262,7 +271,7 @@ export default function ModbusRegisterTool({
           const words = result.words;
           if (words) {
             setConfirmed(words);
-            // Freeze the first valid local read, even when monitoring continues.
+            // 后续轮询只更新当前读数，保留首次有效回读的比对结果。
             setReadback((pending) =>
               pending && !pending.first
                 ? {
@@ -286,18 +295,69 @@ export default function ModbusRegisterTool({
     });
   }
 
+  const outcome = last ? (
+    <p
+      role={
+        monitoring && last.result.attempt.outcome === "matched"
+          ? undefined
+          : "status"
+      }
+    >
+      {last.write && last.result.attempt.outcome === "matched"
+        ? t("workbench.registers.writeConfirmed")
+        : t(`workbench.timeline.outcome.${last.result.attempt.outcome}`)}
+      {last.result.attempt.ignoredFrames ? (
+        <>
+          {" "}
+          · {t("workbench.timeline.ignored")}{" "}
+          <code>{last.result.attempt.ignoredFrames}</code>
+        </>
+      ) : null}
+      {last.result.attempt.response?.exceptionCode !== undefined ? (
+        <>
+          {" "}
+          · {t("workbench.timeline.exception")}{" "}
+          <code>{last.result.attempt.response.exceptionCode}</code>
+        </>
+      ) : null}
+      {last.result.attempt.response ? (
+        <>
+          {" "}
+          ·{" "}
+          {last.result.attempt.response.late
+            ? t("workbench.timeline.late")
+            : "RX"}{" "}
+          <code>
+            [{String(last.result.attempt.response.byteStart)},{" "}
+            {String(last.result.attempt.response.byteEnd)})
+          </code>
+        </>
+      ) : null}
+    </p>
+  ) : null;
   const orders = registerOrders(draft.format);
   const writeCode = (write ? write.words.length === 1 : orders.length === 2)
     ? "06"
     : "16";
   const wireWords = write?.words.map(wordText).join(" ");
-  const numberInputs = [
-    ["unit", "workbench.registers.unit"],
-    ["address", "workbench.registers.address"],
-    ["count", "workbench.registers.count"],
-    ["timeout", "workbench.timeline.timeout"],
-    ["interval", "workbench.registers.interval"],
-  ] as const;
+  const fields = registerFields(draft);
+  function numberField(key: keyof typeof fields) {
+    const { min, max, value } = fields[key];
+    return (
+      <label className="grid gap-1">
+        {t(`workbench.registers.${key}`)}
+        <Input
+          type="number"
+          step={1}
+          min={min}
+          max={max}
+          aria-invalid={value === undefined || undefined}
+          value={draft[key]}
+          onChange={(event) => change({ [key]: event.currentTarget.value })}
+        />
+      </label>
+    );
+  }
   return (
     <details
       data-protocol-tool="registers"
@@ -321,7 +381,10 @@ export default function ModbusRegisterTool({
         <p className="mt-2 text-sm">{t("workbench.registers.unavailable")}</p>
       ) : (
         <div className="mt-3 space-y-3 text-sm">
-          <fieldset disabled={action.busy} className="workbench-form-grid">
+          <fieldset
+            disabled={action.busy}
+            className="workbench-form-grid [--workbench-grid-field-min:9rem] [&>label]:content-end"
+          >
             <label className="grid gap-1">
               {t("workbench.modbus.transport")}
               <OptionsSelect
@@ -334,6 +397,7 @@ export default function ModbusRegisterTool({
                 onValueChange={(transport) => change({ transport })}
               />
             </label>
+            {numberField("unit")}
             {draft.transport === "tcp" ? (
               <label className="grid gap-1">
                 {t("workbench.modbus.routing")}
@@ -372,11 +436,13 @@ export default function ModbusRegisterTool({
                 onValueChange={(base) =>
                   change({
                     base,
-                    address: String((range?.address ?? 0) + Number(base)),
+                    address: rebaseRegisterAddress(draft, base),
                   })
                 }
               />
             </label>
+            {numberField("address")}
+            {numberField("count")}
             <label className="grid gap-1">
               {t("workbench.registers.format")}
               <OptionsSelect
@@ -400,20 +466,8 @@ export default function ModbusRegisterTool({
                 onValueChange={(order) => change({ order })}
               />
             </label>
-            {numberInputs.map(([key, label]) => (
-              <label key={key} className="grid gap-1">
-                {t(label)}
-                <Input
-                  type="number"
-                  step={1}
-                  min={0}
-                  value={draft[key]}
-                  onChange={(event) =>
-                    change({ [key]: event.currentTarget.value })
-                  }
-                />
-              </label>
-            ))}
+            {numberField("timeout")}
+            {numberField("interval")}
           </fieldset>
           {range ? (
             <p className="text-muted-foreground">
@@ -449,28 +503,46 @@ export default function ModbusRegisterTool({
               type="button"
               variant="outline"
               disabled={
-                !range ||
-                !access.available ||
-                range.interval === undefined ||
-                action.busy ||
-                watchingPeer
+                !monitoring &&
+                (!range ||
+                  !access.available ||
+                  range.interval === undefined ||
+                  action.busy ||
+                  watchingPeer)
               }
-              onKeyDown={guardActionEnter}
-              onClick={() => run(true)}
+              aria-disabled={mode === "stopping" || undefined}
+              onKeyDown={guardControlActivation}
+              onClick={() => (monitoring ? stopWatching() : run(true))}
             >
-              {t("workbench.registers.watch")}
+              {t(
+                mode === "stopping"
+                  ? "workbench.registers.stopPending"
+                  : monitoring
+                    ? "workbench.registers.stop"
+                    : "workbench.registers.watch",
+              )}
             </Button>
-            {mode === "watch" || mode === "stopping" ? (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={mode === "stopping"}
-                onClick={stopWatching}
-              >
-                {t("workbench.registers.stop")}
-              </Button>
-            ) : null}
           </div>
+          {mode && (
+            <p role="status" className="text-muted-foreground">
+              {t(
+                mode === "watch"
+                  ? "workbench.registers.watching"
+                  : `workbench.registers.${mode}`,
+              )}
+            </p>
+          )}
+          {action.error && !watchingPeer && (
+            <p role="alert" className="text-destructive">
+              {action.error}
+            </p>
+          )}
+          {!last?.write && outcome}
+          {followOnly && !panel && (
+            <p className="text-muted-foreground">
+              {t("workbench.instrument.followHint")}
+            </p>
+          )}
           <label className="flex w-fit items-center gap-2">
             <Checkbox
               checked={panel}
@@ -489,6 +561,7 @@ export default function ModbusRegisterTool({
                     disabled={followOnly || action.busy}
                     checked={followOnly || follow}
                     onCheckedChange={(v) => {
+                      action.clearError();
                       setFollow(v === true);
                       setReadback(undefined);
                       setLast(undefined);
@@ -503,7 +576,9 @@ export default function ModbusRegisterTool({
                   {t(
                     shared
                       ? "workbench.instrument.shared"
-                      : "workbench.instrument.wait",
+                      : peer
+                        ? "workbench.instrument.unverified"
+                        : "workbench.instrument.wait",
                   )}
                 </p>
               )}
@@ -546,8 +621,18 @@ export default function ModbusRegisterTool({
                   {t("workbench.registers.writeAddress")}
                   <Input
                     type="number"
-                    step={1}
-                    min={0}
+                    step={range?.width ?? 1}
+                    min={
+                      range ? range.address + range.base : fields.address.min
+                    }
+                    max={
+                      range
+                        ? range.address +
+                          range.base +
+                          range.quantity -
+                          range.width
+                        : fields.address.max
+                    }
                     value={targetAddress}
                     onChange={(event) =>
                       selectAddress(event.currentTarget.value)
@@ -647,17 +732,6 @@ export default function ModbusRegisterTool({
                 )}
             </fieldset>
           ) : null}
-          {mode === "watch" ? (
-            <p role="status">{t("workbench.registers.watching")}</p>
-          ) : null}
-          {mode === "stopping" ? (
-            <p role="status">{t("workbench.registers.stopping")}</p>
-          ) : null}
-          {action.error && !watchingPeer ? (
-            <p role="alert" className="text-destructive">
-              {action.error}
-            </p>
-          ) : null}
           {readback && !watchingPeer && (
             <div
               role="group"
@@ -700,48 +774,7 @@ export default function ModbusRegisterTool({
               {t("workbench.instrument.submitted", last.write)}
             </p>
           )}
-          {last ? (
-            <p
-              role={
-                mode === "watch" && last.result.attempt.outcome === "matched"
-                  ? undefined
-                  : "status"
-              }
-            >
-              {last.write && last.result.attempt.outcome === "matched"
-                ? t("workbench.registers.writeConfirmed")
-                : t(
-                    `workbench.timeline.outcome.${last.result.attempt.outcome}`,
-                  )}
-              {last.result.attempt.ignoredFrames ? (
-                <>
-                  {" "}
-                  · {t("workbench.timeline.ignored")}{" "}
-                  <code>{last.result.attempt.ignoredFrames}</code>
-                </>
-              ) : null}
-              {last.result.attempt.response?.exceptionCode !== undefined ? (
-                <>
-                  {" "}
-                  · {t("workbench.timeline.exception")}{" "}
-                  <code>{last.result.attempt.response.exceptionCode}</code>
-                </>
-              ) : null}
-              {last.result.attempt.response ? (
-                <>
-                  {" "}
-                  ·{" "}
-                  {last.result.attempt.response.late
-                    ? t("workbench.timeline.late")
-                    : "RX"}{" "}
-                  <code>
-                    [{String(last.result.attempt.response.byteStart)},{" "}
-                    {String(last.result.attempt.response.byteEnd)})
-                  </code>
-                </>
-              ) : null}
-            </p>
-          ) : null}
+          {last?.write && outcome}
           {range && confirmed ? (
             <div className="space-y-1">
               <p>{t("workbench.registers.lastRead")}</p>

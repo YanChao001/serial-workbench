@@ -10,6 +10,7 @@ import {
   encodeRegisterValue,
   initialRegisterDraft,
   registerRange,
+  rebaseRegisterAddress,
   registerIndex,
   registerScale,
   registerRequest,
@@ -18,6 +19,27 @@ import {
   type RegisterDraft,
 } from "./modbus-register-model";
 import type { TimelineAttempt } from "./modbus-timeline-model";
+
+test("rebases only a valid register address even while other settings are incomplete", () => {
+  const draft = {
+    ...initialRegisterDraft,
+    unit: "",
+    timeout: "",
+    count: "",
+    address: "102",
+  };
+  expect(rebaseRegisterAddress(draft, "1")).toBe("103");
+  expect(rebaseRegisterAddress({ ...draft, address: "65535" }, "1")).toBe(
+    "65536",
+  );
+  expect(
+    rebaseRegisterAddress({ ...draft, base: "1", address: "65536" }, "0"),
+  ).toBe("65535");
+  for (const address of ["", "0", "-1", "1.5", "65537"])
+    expect(rebaseRegisterAddress({ ...draft, base: "1", address }, "0")).toBe(
+      "",
+    );
+});
 
 test("compares FC06 and FC16 at the written wire offset, including one-based CDAB", () => {
   const single = { index: 1, words: [42] };

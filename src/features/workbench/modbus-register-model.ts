@@ -63,15 +63,41 @@ function decimalInteger(source: string, min: number, max: number) {
   return value >= min && value <= max ? value : undefined;
 }
 
+export function registerFields(draft: RegisterDraft) {
+  const base = Number(draft.base);
+  const tcp = draft.transport === "tcp";
+  const width = byteOrders[draft.order].length / 2;
+  function field(source: string, min: number, max: number) {
+    return { min, max, value: decimalInteger(source, min, max) };
+  }
+  return {
+    unit: field(draft.unit, tcp ? 0 : 1, tcp ? 255 : 247),
+    address: field(draft.address, base, 65535 + base),
+    count: field(draft.count, 1, Math.floor(125 / width)),
+    timeout: field(draft.timeout, 50, 5000),
+    interval: field(draft.interval, 250, 60000),
+  };
+}
+
+// 选址与单元号、超时和数量分别校验。切换基准不能把无效地址变成首地址。
+export function rebaseRegisterAddress(
+  draft: RegisterDraft,
+  next: RegisterDraft["base"],
+) {
+  const base = Number(draft.base);
+  const address = registerFields(draft).address.value;
+  return address === undefined ? "" : String(address - base + Number(next));
+}
+
 export function registerRange(draft: RegisterDraft) {
   const base = Number(draft.base);
-  const start = decimalInteger(draft.address, base, 65_535 + base);
-  const tcp = draft.transport === "tcp";
-  const unitId = decimalInteger(draft.unit, tcp ? 0 : 1, tcp ? 255 : 247);
+  const fields = registerFields(draft);
+  const start = fields.address.value;
+  const unitId = fields.unit.value;
   const width = byteOrders[draft.order].length / 2;
-  const count = decimalInteger(draft.count, 1, Math.floor(125 / width));
-  const timeout = decimalInteger(draft.timeout, 50, 5000);
-  const interval = decimalInteger(draft.interval, 250, 60_000);
+  const count = fields.count.value;
+  const timeout = fields.timeout.value;
+  const interval = fields.interval.value;
   if (
     start === undefined ||
     unitId === undefined ||
