@@ -3861,6 +3861,9 @@ export const en = {
   "commandSequence.fileInvalid": "Choose a UTF-8 JSON file up to 32 KiB.",
   "commandSequence.start": "Run sequence",
   "commandSequence.cancel": "Stop sequence",
+  "commandSequence.unobserved":
+    "Task status is unconfirmed. Check the task again.",
+  "commandSequence.readingResult": "Reading task result…",
   "commandSequence.running": "Command sequence is running.",
   "commandSequence.completed": "Command sequence completed.",
   "commandSequence.progress": "Completed steps {count}",

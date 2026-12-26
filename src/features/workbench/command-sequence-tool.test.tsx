@@ -110,6 +110,7 @@ function setup(credential = false) {
     run,
     invoke,
     readCursor,
+    waitForOperation: access.waitForOperation,
     cancel,
   };
 }
@@ -143,6 +144,39 @@ it.each([false, true])(
       expect(button("Run sequence")).toBeEnabled();
     }
     expect(ui.invoke).not.toHaveBeenCalled();
+    expect(ui.send).toHaveBeenCalledTimes(1);
+  },
+);
+
+it.each([true, false])(
+  "a late stop reply cannot reopen or overwrite an observed terminal state (success %s)",
+  async (success) => {
+    const ui = setup();
+    ui.bind();
+    ui.send.mockResolvedValue(accepted);
+    ui.waitForOperation
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockRejectedValueOnce({ operationState: "cancelled" });
+    let finishStop!: () => void;
+    ui.cancel.mockReturnValue(
+      new Promise<void>((resolve, reject) => {
+        finishStop = () =>
+          success ? resolve() : reject(new Error("late stop failure"));
+      }),
+    );
+    fireEvent.click(button("Run sequence"));
+    const retry = await screen.findByRole("button", {
+      name: "Check task again",
+    });
+    fireEvent.click(button("Stop sequence"));
+    fireEvent.click(retry);
+    await screen.findByText("Host confirmed that the task stopped.");
+    await act(async () => finishStop());
+    expect(ui.waitForOperation).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Host confirmed that the task stopped.",
+    );
     expect(ui.send).toHaveBeenCalledTimes(1);
   },
 );
