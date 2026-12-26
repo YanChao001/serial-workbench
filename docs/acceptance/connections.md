@@ -256,6 +256,7 @@ DTR 和 RTS 分别保留本次面板最近一次手动操作的回执。重新�
 
 **手动控制。** 适用于需要软件操作 RTS 的半双工适配器。若设备或驱动已自动换向，保持关闭。连接后在发送工具栏打开「RS-485」，启用单次发送控制，按适配器说明选择发送时的 RTS 状态，接收时取反。发送前、排空后的等待各为 0–1000 毫秒。仅影响本次会话的手动单发，包括发送框、接收区选中 HEX 字节后确认发送、发送历史重发一条。时延无效时，仍可复制或预览，不能发送。启用期间可预览多条历史，重发时只选一条。切换会话或重连后重新设置。普通键盘终端、脚本和文件传输不继承此设置。
 
+- [#1592](https://github.com/YanChao001/serial-workbench/pull/1592) 用[中文短窗](../../e2e/browser/rs485.spec.ts)在排空后输入 10001，保留原值并阻止发送。380 × 380 下错误完整显示在延时旁。Esc 后重开直接选中错误输入，键入 1000 可恢复。发送前输入 03 再开，焦点定位到发送前。长按 Enter 后退出不重开，零写入。[组件测试](../../src/features/workbench/rs485-settings.test.tsx)另验 RTS/CTS 占用时开关可操作并关联失效原因。
 - `pnpm test:ui e2e/browser/rs485.spec.ts` 核对窄窗、非法时延、低有效发送参数和关闭后的普通发送。缺 RTS、排空能力或使用 RTS/CTS 时不提供启用入口。
 - `cargo test --locked -p serial-workbench-host --test control_state rs485::` 用受控对端记录正反两种极性、时钟下限、写前取消、清线失败和排空失败。已写入的区间保持原样，结果未确认时暂停后续发送，重复请求不重发。
 - `cargo test --locked -p serial-workbench-host --lib rs485_dispatch_window` 对照两种超时。置线前超窗不能碰 RTS，置线后等待跨窗须恢复接收。两者均不写字节，回执应为 `TX_DISPATCH_WINDOW_MISSED`。
