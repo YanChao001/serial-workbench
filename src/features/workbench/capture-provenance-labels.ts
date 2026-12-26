@@ -35,6 +35,7 @@ export function captureProvenanceLabels(t: Translate) {
     monotonic: t("workbench.captureProvenance.monotonic"),
     precision: t("workbench.captureProvenance.precision"),
     sync: t("workbench.captureProvenance.sync"),
+    unsynced: t("timeline.unsynced"),
     offset: t("workbench.captureProvenance.offset"),
     uncertainty: t("workbench.captureProvenance.uncertainty"),
     roundTrip: t("workbench.captureProvenance.roundTrip"),

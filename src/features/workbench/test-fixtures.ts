@@ -454,6 +454,7 @@ export const labels: WorkbenchLabels = {
   contextBookmarked: en["workbench.contextBookmarked"],
   contextBookmarks: en["workbench.contextBookmarks"],
   contextRemoveBookmark: en["workbench.contextRemoveBookmark"],
+  contextRowTime: en["workbench.contextRowTime"],
   contextSplit: en["workbench.contextSplit"],
   locationShowNumbers: "Show record numbers",
   locationType: "Locate by",

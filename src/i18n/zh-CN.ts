@@ -1246,6 +1246,7 @@ export const zhCN = {
   "workbench.contextBookmarked": "已添加时间书签",
   "workbench.contextBookmarks": "时间书签",
   "workbench.contextRemoveBookmark": "移除书签",
+  "workbench.contextRowTime": "行时间详情",
   "workbench.contextSplit": "在此分屏",
   "workbench.locationShowNumbers": "显示记录编号",
   "workbench.locationType": "定位方式",
@@ -5013,7 +5014,7 @@ export const zhCN = {
   "workbench.tools.customUtc": "自定义 UTC",
   "workbench.tools.timePattern": "时间格式模板",
   "workbench.tools.timePatternHelp":
-    "可选 YYYY MM DD HH mm ss，各最多一次。用空格或 - / . : 分隔，精度作用于 ss。",
+    "最多 32 个字符。YYYY MM DD HH mm ss 各用一次或省略，可用空格或 - / . : 分隔。精度作用于 ss。",
   "workbench.tools.invalidTimePattern": "格式无效，暂用默认日期和时间。",
   "workbench.tools.timePrecision": "时间精度",
   "workbench.tools.durationUnit": "时间单位",

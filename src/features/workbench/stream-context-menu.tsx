@@ -10,6 +10,7 @@ import {
 } from "react";
 import { ChevronRight } from "lucide-react";
 import type {
+  EventTime,
   Operation,
   RawEvent,
   Target,
@@ -52,6 +53,7 @@ import {
   SessionAnnotationDialog,
   type AnnotationSource,
 } from "./session-annotations";
+import { SourceClockFacts } from "./capture-provenance";
 import { SessionIdentity } from "./session-identity";
 import { workbenchStatus } from "./stream-presentation";
 import { TxReceiptFacts } from "./tx-receipt-facts";
@@ -65,6 +67,7 @@ export type StreamContextSend = {
 };
 
 export type StreamContextPoint = {
+  rowTime?: EventTime;
   anchor?: StreamBookmark;
   message?: Extract<RawEvent, { kind: "rx" }>;
   bytes?: { range: StreamHexSelection; sample: LocatedStreamCopySample };
@@ -117,6 +120,10 @@ export function StreamContextMenu({
     anchor: StreamBookmark;
     source: Pick<AnnotationSource, "instanceEpoch" | "target">;
   }>();
+  const [clock, setClock] = useState<{
+    time: EventTime;
+    origin: HTMLElement | null;
+  }>();
   const [preview, setPreview] = useState<Preview>();
   const hintId = useId();
   const openingPreview = useRef(false);
@@ -134,6 +141,7 @@ export function StreamContextMenu({
     if (annotation && !sameSession) setAnnotation(undefined);
     if (!sourceAvailable) {
       copyGeneration.current++;
+      setClock(undefined);
       setContext(undefined);
     } else if (context?.sendScope && context.sendScope !== sender?.scope) {
       setContext({ ...context, sendScope: undefined });
@@ -330,6 +338,20 @@ export function StreamContextMenu({
           >
             {labels.contextSend}
           </ContextMenuItem>
+          {sourceAvailable && context?.rowTime && (
+            <ContextMenuItem
+              onSelect={() => {
+                if (!context.rowTime) return;
+                openingPreview.current = true;
+                setClock({
+                  time: context.rowTime,
+                  origin: returnTarget.current,
+                });
+              }}
+            >
+              {labels.contextRowTime}
+            </ContextMenuItem>
+          )}
           <ContextMenuItem
             disabled={!context?.anchor}
             onSelect={() => context?.anchor && onBookmark(context.anchor)}
@@ -378,6 +400,43 @@ export function StreamContextMenu({
           )}
         </ContextMenuContent>
       </ContextMenu>
+      {clock && sourceAvailable && (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setClock(undefined);
+          }}
+        >
+          <DialogContent
+            className="sm:max-w-lg"
+            onKeyDownCapture={guardControlActivation}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              const target =
+                clock.origin && viewport.current?.contains(clock.origin)
+                  ? clock.origin
+                  : viewport.current;
+              target?.focus({ preventScroll: true });
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>{labels.contextRowTime}</DialogTitle>
+              <DialogDescription>
+                {labels.captureProvenance.clock} ·{" "}
+                {
+                  labels.captureProvenance.timeSources[
+                    clock.time.precision.source
+                  ]
+                }
+              </DialogDescription>
+            </DialogHeader>
+            <SourceClockFacts
+              time={clock.time}
+              labels={labels.captureProvenance}
+            />
+          </DialogContent>
+        </Dialog>
+      )}
       {annotation && sameSession && annotations && onLocateAnnotation && (
         <SessionAnnotationDialog
           source={annotations}

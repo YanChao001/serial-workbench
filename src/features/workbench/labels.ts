@@ -401,6 +401,7 @@ export type WorkbenchLabels = {
   | "contextBookmarked"
   | "contextBookmarks"
   | "contextRemoveBookmark"
+  | "contextRowTime"
   | "contextSplit"
   | "locationShowNumbers"
   | "locationType"

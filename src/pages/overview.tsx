@@ -817,6 +817,7 @@ export default function Overview({
       contextBookmarked: t("workbench.contextBookmarked"),
       contextBookmarks: t("workbench.contextBookmarks"),
       contextRemoveBookmark: t("workbench.contextRemoveBookmark"),
+      contextRowTime: t("workbench.contextRowTime"),
       contextSplit: t("workbench.contextSplit"),
       locationShowNumbers: t("workbench.locationShowNumbers"),
       locationType: t("workbench.locationType"),

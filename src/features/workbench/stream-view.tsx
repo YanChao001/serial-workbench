@@ -114,6 +114,7 @@ import {
   compactStreamTime,
   compileTimePattern,
   defaultTimePattern,
+  MAX_TIME_PATTERN_LENGTH,
   type TimePattern,
   timeFormats,
   timeUnits,
@@ -556,6 +557,11 @@ export function StreamView({
     () => (customFormat ? compileTimePattern(patternText) : undefined),
     [customFormat, patternText],
   );
+  const patternError = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    if (displayOpen && customFormat && !timePattern)
+      patternError.current?.scrollIntoView?.({ block: "nearest" });
+  }, [displayOpen, customFormat, timePattern]);
   const [wallUnit, setWallUnit] = useState<StreamTimeUnit>("ms");
   const [durationUnit, setDurationUnit] = useState<StreamTimeUnit>("ns");
   const timeUnit = timeMode === "absolute" ? wallUnit : durationUnit;
@@ -1899,6 +1905,14 @@ export function StreamView({
     const root = viewport.current;
     if (!root || root.hidden || !(target instanceof Element)) return {};
     const clicked = target.closest<HTMLElement>("[data-stream-context-item]");
+    // 时间详情跟随显示行，合并行内的选区与书签仍按各自原事件处理。
+    const displayRow = visibleRows[Number(clicked?.dataset.streamRowIndex)];
+    const rowItem =
+      displayRow && displayed[projected[displayRow.displayIndex]!.itemIndex];
+    const rowTime =
+      rowItem?.kind === "source"
+        ? (rowItem.displayTime ?? rowItem.event.time)
+        : undefined;
     const selected = root.ownerDocument.getSelection();
     const range =
       selected?.rangeCount && !selected.isCollapsed
@@ -1914,7 +1928,7 @@ export function StreamView({
       : undefined;
     const sample = hex ? readCopySample(hex) : undefined;
     if (hex && sample)
-      return { anchor: sample.anchor, bytes: { range: hex, sample } };
+      return { rowTime, anchor: sample.anchor, bytes: { range: hex, sample } };
     const rangeRow = selectionInView
       ? range.startContainer.parentElement?.closest<HTMLElement>(
           "[data-stream-context-item]",
@@ -1936,6 +1950,7 @@ export function StreamView({
         ? (readLocationSources()?.(item.event) ?? [item.event])[0]
         : undefined;
     return {
+      rowTime,
       anchor: source && streamEventBookmark(source),
       message:
         !selectionInView &&
@@ -2470,6 +2485,7 @@ export function StreamView({
               align="end"
               className="workbench-display-options"
               aria-label={displayLabels?.displayOptions ?? labels.encodingHelp}
+              onKeyDownCapture={guardControlActivation}
               onCloseAutoFocus={(event) => {
                 if (openingHighlights.current) {
                   event.preventDefault();
@@ -2750,12 +2766,15 @@ export function StreamView({
                       <Input
                         id={id + "-pattern"}
                         value={patternText}
-                        maxLength={32}
                         spellCheck={false}
                         autoComplete="off"
                         className="font-mono"
                         aria-invalid={!timePattern}
-                        aria-describedby={id + "-pattern-help"}
+                        aria-describedby={
+                          timePattern
+                            ? id + "-pattern-help"
+                            : id + "-pattern-error " + id + "-pattern-help"
+                        }
                         onChange={(event) => setPatternText(event.target.value)}
                       />
                       <p
@@ -2765,8 +2784,19 @@ export function StreamView({
                         {presentationLabels.timePatternHelp}
                       </p>
                       {!timePattern && (
-                        <p role="status" className="text-xs text-destructive">
+                        <p
+                          role="status"
+                          ref={patternError}
+                          id={id + "-pattern-error"}
+                          className="text-xs text-destructive"
+                        >
                           {presentationLabels.invalidTimePattern}
+                          {patternText.length > MAX_TIME_PATTERN_LENGTH &&
+                            " (" +
+                              patternText.length +
+                              "/" +
+                              MAX_TIME_PATTERN_LENGTH +
+                              ")"}
                         </p>
                       )}
                     </div>

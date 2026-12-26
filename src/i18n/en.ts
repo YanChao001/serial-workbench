@@ -1372,6 +1372,7 @@ export const en = {
   "workbench.contextBookmarked": "Time bookmark saved",
   "workbench.contextBookmarks": "Time bookmarks",
   "workbench.contextRemoveBookmark": "Remove bookmark",
+  "workbench.contextRowTime": "Row timestamp",
   "workbench.contextSplit": "Split at this record",
   "workbench.locationShowNumbers": "Show record numbers",
   "workbench.locationType": "Locate by",
@@ -5518,7 +5519,7 @@ export const en = {
   "workbench.tools.customUtc": "Custom UTC",
   "workbench.tools.timePattern": "Time pattern",
   "workbench.tools.timePatternHelp":
-    "Use YYYY MM DD HH mm ss once each at most. Separate with spaces or - / . : and adjust precision with ss.",
+    "Up to 32 characters. Use YYYY MM DD HH mm ss once each at most, with optional spaces or - / . : between fields. Precision applies to ss.",
   "workbench.tools.invalidTimePattern":
     "Invalid pattern. Showing the default date and time.",
   "workbench.tools.timePrecision": "Time precision",
