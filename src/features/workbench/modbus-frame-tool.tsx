@@ -1,10 +1,13 @@
-import { useId, useState, type FormEvent } from "react";
+import { useId, useMemo, useState, type FormEvent } from "react";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { formatHex, parseHex } from "@serial-workbench/host-client";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
+import { changedDraft, ProtocolDraftButton } from "./protocol-draft-button";
+import { useDraftInput } from "./use-draft-input";
 import { ProtocolFieldError } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-fields";
 import {
   compareModbusExchange,
@@ -47,6 +50,37 @@ function sampleHex(input: string, path: string) {
   }
 }
 
+function frameExample(
+  transport: ModbusTransport,
+  direction: ModbusDirection,
+  mode: Mode,
+) {
+  const header = {
+    unitId: 1,
+    ...(transport === "tcp" ? { transactionId: 1 } : {}),
+  };
+  const request = {
+    ...header,
+    pdu: { functionCode: 3, address: 0, quantity: 2 },
+  };
+  const response = {
+    ...header,
+    pdu: { functionCode: 3, values: [0x1234, 0x5678] },
+  };
+  if (mode === "compare")
+    return {
+      input: formatHex(encodeModbusFrame(transport, "request", request)),
+      response: formatHex(encodeModbusFrame(transport, "response", response)),
+    };
+  const packet = direction === "request" ? request : response;
+  return {
+    input:
+      mode === "decode"
+        ? formatHex(encodeModbusFrame(transport, direction, packet))
+        : JSON.stringify(packet, null, 2),
+  };
+}
+
 export default function ModbusFrameTool() {
   const { t } = useI18n();
   const id = useId();
@@ -72,41 +106,16 @@ export default function ModbusFrameTool() {
     change({ mode, inputs: { ...draft.inputs, [mode]: input } });
   }
 
-  function showExample() {
-    const header = {
-      unitId: 1,
-      ...(draft.transport === "tcp" ? { transactionId: 1 } : {}),
-    };
-    const request = {
-      ...header,
-      pdu: { functionCode: 3, address: 0, quantity: 2 },
-    };
-    const response = {
-      ...header,
-      pdu: { functionCode: 3, values: [0x1234, 0x5678] },
-    };
-    if (draft.mode === "compare") {
-      change({
-        inputs: {
-          ...draft.inputs,
-          compare: formatHex(
-            encodeModbusFrame(draft.transport, "request", request),
-          ),
-          response: formatHex(
-            encodeModbusFrame(draft.transport, "response", response),
-          ),
-        },
-      });
-      return;
-    }
-    const packet = draft.direction === "request" ? request : response;
-    changeInput(
-      draft.mode,
-      draft.mode === "decode"
-        ? formatHex(encodeModbusFrame(draft.transport, draft.direction, packet))
-        : JSON.stringify(packet, null, 2),
-    );
-  }
+  const editor = useDraftInput();
+  const reply = useDraftInput(draft.mode === "compare");
+  const example = useMemo(
+    () => frameExample(draft.transport, draft.direction, draft.mode),
+    [draft.transport, draft.direction, draft.mode],
+  );
+  const packetText =
+    result?.kind === "decoded"
+      ? JSON.stringify(result.data.packet, null, 2)
+      : undefined;
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -148,15 +157,23 @@ export default function ModbusFrameTool() {
         });
       }
     } catch (error) {
-      if (error instanceof ProtocolFieldError) setIssue(error.path);
-      else if (error instanceof SyntaxError && draft.mode === "encode")
-        setIssue("packet.json");
-      else throw error;
+      const path =
+        error instanceof ProtocolFieldError
+          ? error.path
+          : error instanceof SyntaxError && draft.mode === "encode"
+            ? "packet.json"
+            : undefined;
+      if (!path) throw error;
+      setIssue(path);
+      (draft.mode === "compare" && path.startsWith("response.")
+        ? reply
+        : editor
+      ).current?.focus();
     }
   }
 
   const comparing = draft.mode === "compare";
-  const responseIssue = issue?.startsWith("response.") ?? false;
+  const responseIssue = comparing && issue?.startsWith("response.");
   const inputIssue = Boolean(issue) && !responseIssue;
   const inputLabel =
     draft.mode === "encode"
@@ -172,12 +189,16 @@ export default function ModbusFrameTool() {
         : "workbench.modbus.verify";
 
   return (
-    <details data-protocol-tool="modbus" className="space-y-3 border-t pt-3">
+    <details
+      data-protocol-tool="modbus"
+      onKeyDownCapture={guardControlActivation}
+      className="space-y-3 border-t pt-3"
+    >
       <summary className="cursor-pointer text-sm font-medium">
         {t("workbench.modbus.title")}
       </summary>
       <form className="space-y-3" onSubmit={submit}>
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap gap-2 [&>label]:min-w-0 [&>label]:grow">
           <label className="grid gap-1.5 text-sm" htmlFor={id + "-mode"}>
             {t("workbench.modbus.mode")}
             <OptionsSelect<Mode>
@@ -237,6 +258,7 @@ export default function ModbusFrameTool() {
         <label className="grid gap-1.5 text-sm" htmlFor={id + "-input"}>
           {t(inputLabel)}
           <Textarea
+            ref={editor}
             id={id + "-input"}
             className="min-h-20 font-mono text-xs"
             value={input}
@@ -255,6 +277,7 @@ export default function ModbusFrameTool() {
           <label className="grid gap-1.5 text-sm" htmlFor={id + "-response"}>
             {t("workbench.modbus.responseFrame")}
             <Textarea
+              ref={reply}
               id={id + "-response"}
               className="min-h-20 font-mono text-xs"
               value={draft.inputs.response}
@@ -295,9 +318,30 @@ export default function ModbusFrameTool() {
           <Button type="submit" disabled={!input.trim()}>
             {t(submitLabel)}
           </Button>
-          <Button type="button" variant="outline" onClick={showExample}>
-            {t("workbench.modbus.example")}
-          </Button>
+          <ProtocolDraftButton
+            label={t("workbench.modbus.example")}
+            affected={[
+              changedDraft(t(inputLabel), input, example.input),
+              example.response !== undefined &&
+                changedDraft(
+                  t("workbench.modbus.responseFrame"),
+                  draft.inputs.response,
+                  example.response,
+                ),
+            ]}
+            onApply={() => {
+              const response = example.response ?? draft.inputs.response;
+              if (input === example.input && draft.inputs.response === response)
+                return;
+              change({
+                inputs: {
+                  ...draft.inputs,
+                  [draft.mode]: example.input,
+                  response,
+                },
+              });
+            }}
+          />
         </div>
       </form>
       {result?.kind === "compared" ? (
@@ -311,7 +355,7 @@ export default function ModbusFrameTool() {
               : t(`workbench.modbus.result.${result.data.status}`)}
         </p>
       ) : null}
-      {result?.kind === "decoded" ? (
+      {result?.kind === "decoded" && packetText ? (
         <div className="space-y-2">
           <p role="status" className="text-sm">
             {t(
@@ -324,17 +368,20 @@ export default function ModbusFrameTool() {
             aria-label={t("workbench.modbus.packet")}
             className="max-h-52 overflow-auto rounded-md border p-2 text-xs"
           >
-            {JSON.stringify(result.data.packet, null, 2)}
+            {packetText}
           </pre>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() =>
-              changeInput("encode", JSON.stringify(result.data.packet, null, 2))
-            }
-          >
-            {t("workbench.modbus.edit")}
-          </Button>
+          <ProtocolDraftButton
+            label={t("workbench.modbus.edit")}
+            destination={editor}
+            affected={[
+              changedDraft(
+                t("workbench.modbus.packet"),
+                draft.inputs.encode,
+                packetText,
+              ),
+            ]}
+            onApply={() => changeInput("encode", packetText)}
+          />
         </div>
       ) : null}
       {result?.kind === "encoded" ? (
@@ -351,13 +398,18 @@ export default function ModbusFrameTool() {
           {result.ascii ? (
             <code className="block wrap-anywhere text-xs">{result.ascii}</code>
           ) : null}
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => changeInput("decode", result.hex)}
-          >
-            {t("workbench.modbus.verifyGenerated")}
-          </Button>
+          <ProtocolDraftButton
+            label={t("workbench.modbus.loadGenerated")}
+            destination={editor}
+            affected={[
+              changedDraft(
+                t("workbench.modbus.frame"),
+                draft.inputs.decode,
+                result.hex,
+              ),
+            ]}
+            onApply={() => changeInput("decode", result.hex)}
+          />
         </div>
       ) : null}
     </details>

@@ -13,6 +13,8 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
+import { changedDraft, ProtocolDraftButton } from "./protocol-draft-button";
+import { useDraftInput } from "./use-draft-input";
 import { ProtocolFieldError } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-fields";
 import {
   atLimits,
@@ -35,6 +37,7 @@ export default function AtTool({
 }) {
   const { t } = useI18n();
   const id = useId();
+  const transcript = useDraftInput();
   const [draft, setDraft] = useState(initial);
   const [result, setResult] = useState<ReturnType<typeof parseAtResponse>>();
   const [issue, setIssue] = useState<string>();
@@ -114,6 +117,7 @@ export default function AtTool({
         <label className="grid gap-1.5 text-sm" htmlFor={id + "-text"}>
           {t("workbench.at.text")}
           <Textarea
+            ref={transcript}
             id={id + "-text"}
             value={draft.text}
             maxLength={atLimits.text}
@@ -145,13 +149,30 @@ export default function AtTool({
           <Button type="submit" disabled={!draft.text.trim()}>
             {t("workbench.at.parse")}
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => change(example)}
-          >
-            {t("workbench.at.example")}
-          </Button>
+          <ProtocolDraftButton
+            label={t("workbench.at.example")}
+            affected={[
+              changedDraft(
+                t("workbench.at.command"),
+                draft.command,
+                example.command,
+              ),
+              changedDraft(t("workbench.at.text"), draft.text, example.text),
+              changedDraft(
+                t("workbench.at.format"),
+                draft.format,
+                example.format,
+              ),
+            ]}
+            onApply={() => {
+              if (
+                draft.command !== example.command ||
+                draft.text !== example.text ||
+                draft.format !== example.format
+              )
+                change(example);
+            }}
+          />
         </div>
       </form>
       {result ? (

@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,6 +12,8 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
+import { changedDraft, ProtocolDraftButton } from "./protocol-draft-button";
+import { useDraftInput } from "./use-draft-input";
 import { ProtocolFieldError } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-fields";
 import {
   nmeaLimits,
@@ -23,7 +25,7 @@ import { protocolSamples } from "./protocol-samples";
 export default function NmeaTool() {
   const { t } = useI18n();
   const id = useId();
-  const textarea = useRef<HTMLTextAreaElement>(null);
+  const textarea = useDraftInput();
   const [text, setText] = useState("");
   const [result, setResult] = useState<ReturnType<typeof parseNmeaText>>();
   const [issue, setIssue] = useState(false);
@@ -106,13 +108,20 @@ export default function NmeaTool() {
           <Button type="submit" disabled={!text.trim()}>
             {t("workbench.nmea.parse")}
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => changeText(protocolSamples.nmea)}
-          >
-            {t("workbench.nmea.example")}
-          </Button>
+          <ProtocolDraftButton
+            label={t("workbench.nmea.example")}
+            affected={[
+              changedDraft(
+                t("workbench.nmea.input"),
+                text,
+                protocolSamples.nmea,
+              ),
+            ]}
+            onApply={() => {
+              if (text !== protocolSamples.nmea)
+                changeText(protocolSamples.nmea);
+            }}
+          />
         </div>
       </form>
       {result && selected ? (

@@ -1,9 +1,11 @@
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { HexInputError, parseHex } from "@serial-workbench/host-client";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
+import { changedDraft, ProtocolDraftButton } from "./protocol-draft-button";
+import { useDraftInput } from "./use-draft-input";
 import { byteSpan, FrameSamplePicker } from "./frame-sample-picker";
 import type { FramingFrame } from "./framing-model";
 
@@ -38,7 +40,7 @@ export function HexSampleTool<Result>({
   const { t } = useI18n();
   const textLimit = limit * 4;
   const id = useId();
-  const input = useRef<HTMLTextAreaElement>(null);
+  const input = useDraftInput();
   const [text, setText] = useState("");
   const [result, setResult] = useState<Result>();
   const [issue, setIssue] = useState<string>();
@@ -111,15 +113,14 @@ export function HexSampleTool<Result>({
         <Button type="button" size="sm" onClick={parse}>
           {parseLabel}
         </Button>
-        <Button
-          type="button"
+        <ProtocolDraftButton
           size="sm"
-          variant="outline"
-          disabled={!!text}
-          onClick={() => change(sample)}
-        >
-          {exampleLabel}
-        </Button>
+          label={exampleLabel}
+          affected={[changedDraft(inputLabel, text, sample)]}
+          onApply={() => {
+            if (text !== sample) change(sample);
+          }}
+        />
       </div>
 
       {result !== undefined &&

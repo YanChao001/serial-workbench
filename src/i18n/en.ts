@@ -4432,13 +4432,15 @@ export const en = {
   "workbench.modbus.invalid": "Check {path} in the frame or packet.",
   "workbench.modbus.verify": "Verify frame",
   "workbench.modbus.build": "Preview frame",
+  "workbench.framing.replaceDraft":
+    "This will replace {fields}. No data will be sent to the device.",
   "workbench.modbus.example": "Use Modbus example",
   "workbench.modbus.broadcast":
     "Valid serial broadcast write. The unit does not send a response.",
   "workbench.modbus.verified": "The frame format and PDU are valid.",
   "workbench.modbus.edit": "Edit decoded packet",
   "workbench.modbus.generated": "Generated Modbus HEX",
-  "workbench.modbus.verifyGenerated": "Verify generated frame",
+  "workbench.modbus.loadGenerated": "Load HEX into decoder",
   "workbench.modbusServer.live.title": "Live Modbus slave",
   "workbench.modbusServer.live.duration": "Receive window (ms)",
   "workbench.modbusServer.live.limit": "Frame limit",

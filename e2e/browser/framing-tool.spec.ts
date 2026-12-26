@@ -2359,9 +2359,26 @@ test("the Modbus master timeline uses the selected Host session and shows split 
   );
   const transactions = () => modbusCalls(page, "transaction");
   expect(await transactions()).toHaveLength(0);
-  await timeline
-    .getByRole("button", { name: en["workbench.modbus.example"] })
+  const example = timeline.getByRole("button", {
+    name: en["workbench.modbus.example"],
+  });
+  const replace = page.getByRole("dialog", {
+    name: en["workbench.modbus.example"],
+  });
+  await example.click();
+  await expect(
+    replace.getByRole("button", { name: en["common.cancel"] }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(example).toBeFocused();
+  await expect(request).toHaveValue("00");
+  await expect(timeline.getByRole("alert")).toBeVisible();
+  await example.click();
+  await replace
+    .getByRole("button", { name: en["workbench.tools.confirmReplacement"] })
     .click();
+  await expect(example).toBeFocused();
+  expect(await transactions()).toHaveLength(0);
   await timeline
     .getByRole("combobox", { name: en["workbench.timeline.retry"] })
     .click();
@@ -3306,6 +3323,7 @@ test("Modbus frames verify RTU and construct ASCII and TCP without sending", asy
   await frame.fill("01 03 00 00 00 0A C5 CC");
   await verify.click();
   await expect(dialog.getByRole("alert")).toContainText("frame.crc");
+  await expect(frame).toBeFocused();
   await frame.fill("01 03 00 00 00 0A C5 CD");
   await verify.click();
   await expect(dialog.getByRole("status")).toHaveText(
@@ -3344,13 +3362,50 @@ test("Modbus frames verify RTU and construct ASCII and TCP without sending", asy
   );
   await build.click();
   await expect(generated).toHaveText("00 01 00 00 00 06 01 03 00 00 00 0A");
-  await dialog
-    .getByRole("button", { name: en["workbench.modbus.verifyGenerated"] })
-    .click();
+  const loadHex = dialog.getByRole("button", {
+    name: en["workbench.modbus.loadGenerated"],
+  });
+  const replacement = page.getByRole("dialog", {
+    name: en["workbench.modbus.loadGenerated"],
+  });
+  const confirm = { name: en["workbench.tools.confirmReplacement"] };
+  await loadHex.click();
+  await expect(replacement).toContainText(en["workbench.modbus.frame"]);
+  await page.keyboard.press("Escape");
+  await expect(loadHex).toBeFocused();
+  await expect(generated).toHaveText("00 01 00 00 00 06 01 03 00 00 00 0A");
+  await loadHex.click();
+  await replacement.getByRole("button", confirm).focus();
+  await page.keyboard.down("Enter");
+  try {
+    await expect(frame).toBeFocused();
+    await page.keyboard.down("Enter");
+  } finally {
+    await page.keyboard.up("Enter");
+  }
+  const loadedHex = "00 01 00 00 00 06 01 03 00 00 00 0A";
+  await expect(frame).toHaveValue(loadedHex, { timeout: 1800 });
+  await frame.press("Control+End");
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(frame).toHaveValue(loadedHex + "\n\n");
+  await frame.fill(loadedHex);
   await verify.click();
   await expect(dialog.getByLabel(en["workbench.modbus.packet"])).toContainText(
     '"transactionId": 1',
   );
+  const edit = dialog.getByRole("button", {
+    name: en["workbench.modbus.edit"],
+  });
+  const loadPacket = page.getByRole("dialog", {
+    name: en["workbench.modbus.edit"],
+  });
+  await edit.click();
+  await expect(loadPacket).toContainText(en["workbench.modbus.packet"]);
+  await loadPacket.getByRole("button", confirm).click();
+  await expect(packet).toBeFocused();
+  await expect(packet).toHaveValue(/"transactionId": 1/);
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
     [],
   );
@@ -3525,6 +3580,97 @@ test("the packet editor opens an authorized definition file and discards late re
   ).toEqual(Array(7).fill("protocolDefinitionSource"));
 });
 
+test("Modbus examples protect both comparison inputs and the response alone offline", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 540 });
+  await seedWorkbenchFixture(page, { language: "zh", theme: "dark" });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: zhCN["workbench.tools.more"] })
+    .click();
+  await page
+    .getByRole("menuitem", { name: zhCN["workbench.tools.framing"] })
+    .click();
+  const panel = page.getByRole("dialog", {
+    name: zhCN["workbench.tools.framing"],
+  });
+  await panel
+    .getByText(zhCN["workbench.modbus.title"], { exact: true })
+    .click();
+  const mode = panel.getByRole("combobox", {
+    name: zhCN["workbench.modbus.mode"],
+  });
+  await mode.click();
+  await page
+    .getByRole("option", { name: zhCN["workbench.modbus.compare"] })
+    .click();
+  const request = panel.getByRole("textbox", {
+    name: zhCN["workbench.modbus.requestFrame"],
+  });
+  const response = panel.getByRole("textbox", {
+    name: zhCN["workbench.modbus.responseFrame"],
+  });
+  const example = panel.getByRole("button", {
+    name: zhCN["workbench.modbus.example"],
+  });
+  const first = "01 03 00 00 00 0A C5 CD",
+    second = "01 83 02";
+  await request.fill(first);
+  await response.fill(second);
+  await example.click();
+  const review = page.getByRole("dialog", {
+    name: zhCN["workbench.modbus.example"],
+  });
+  const cancel = review.getByRole("button", { name: zhCN["common.cancel"] });
+  const confirm = review.getByRole("button", {
+    name: zhCN["workbench.tools.confirmReplacement"],
+  });
+  await expect(cancel).toBeFocused();
+  await expect(review).toContainText(zhCN["workbench.modbus.requestFrame"]);
+  await expect(review).toContainText(zhCN["workbench.modbus.responseFrame"]);
+  await auditAccessibility(page, info, "modbus-example-replace");
+  await page.screenshot({ path: info.outputPath("draft-replace.png") });
+  await page.keyboard.press("Escape");
+  await expect(request).toHaveValue(first);
+  await expect(response).toHaveValue(second);
+  await expect(example).toBeFocused();
+  await repeatEnterAfterTab(page, example, confirm);
+  await expect(confirm).toBeFocused();
+  await cancel.click();
+  await expect(example).toBeFocused();
+  await expect(request).toHaveValue(first);
+  await expect(response).toHaveValue(second);
+  await request.clear();
+  await example.click();
+  await expect(cancel).toBeFocused();
+  await expect(review).not.toContainText(zhCN["workbench.modbus.requestFrame"]);
+  await expect(review).toContainText(zhCN["workbench.modbus.responseFrame"]);
+  await confirm.click();
+  await expect(example).toBeFocused();
+  await expect(request).toHaveValue("01 03 00 00 00 02 C4 0B");
+  await expect(response).toHaveValue("01 03 04 12 34 56 78 81 07");
+  await panel
+    .getByRole("button", { name: zhCN["workbench.modbus.compare"] })
+    .click();
+  const match = panel.getByText(zhCN["workbench.modbus.result.matched"], {
+    exact: true,
+  });
+  await expect(match).toBeVisible();
+  await example.click();
+  await expect(review).toHaveCount(0);
+  await expect(match).toBeVisible();
+  await expect
+    .poll(() => panel.evaluate((el) => el.scrollWidth - el.clientWidth))
+    .toBeLessThanOrEqual(1);
+  await panel.screenshot({ path: info.outputPath("draft-filled.png") });
+  expect(await modbusCalls(page, "transaction")).toEqual([]);
+  expect(await modbusCalls(page, "slave.serve")).toEqual([]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("Modbus compares offline samples and keeps both drafts across operations", async ({
   page,
 }) => {
@@ -3594,6 +3740,7 @@ test("Modbus compares offline samples and keeps both drafts across operations", 
   await response.fill("00 01");
   await compare.click();
   await expect(response).toHaveAttribute("aria-invalid", "true");
+  await expect(response).toBeFocused();
   await expect(dialog.getByRole("alert")).toContainText(
     "response.frame.length",
   );
@@ -3653,9 +3800,35 @@ test("Modbus simulator retains a successful write across requests and resets to 
     dialog.getByText("The simulated server returned exception 2."),
   ).toBeVisible();
 
-  await dialog
-    .getByRole("button", { name: en["workbench.modbusServer.reset"] })
+  const sample = dialog.getByRole("button", {
+    name: en["workbench.modbusServer.example"],
+  });
+  const review = page.getByRole("dialog", {
+    name: en["workbench.modbusServer.example"],
+  });
+  await sample.click();
+  await expect(review).toContainText(en["workbench.modbusServer.current"]);
+  await expect(review).toContainText(en["workbench.modbus.requestFrame"]);
+  await review.getByRole("button", { name: en["common.cancel"] }).click();
+  await expect(sample).toBeFocused();
+  await expect(request).toHaveValue("00 03 00 00 00 06 01 03 00 05 00 01");
+  await expect(dialog.locator("pre")).toContainText("258");
+  const reset = dialog.getByRole("button", {
+    name: en["workbench.modbusServer.reset"],
+  });
+  await reset.click();
+  await page.keyboard.press("Escape");
+  await expect(reset).toBeFocused();
+  await expect(dialog.locator("pre")).toContainText("258");
+  await reset.click();
+  await page
+    .getByRole("dialog", { name: en["workbench.modbusServer.reset"] })
+    .getByRole("button", { name: en["workbench.tools.confirmReplacement"] })
     .click();
+  await expect(
+    dialog.getByRole("textbox", { name: en["workbench.modbusServer.model"] }),
+  ).toBeFocused();
+  expect(await modbusCalls(page, "slave.serve")).toHaveLength(0);
   await request.fill(read);
   await simulate.click();
   await expect(response).toHaveText("00 02 00 00 00 05 01 03 02 00 00");
@@ -3806,6 +3979,25 @@ test("protocol template catalog previews offline frames and preserves a draft on
   );
 });
 
+async function cancelSampleReplacement(
+  page: Page,
+  label: string,
+  ...fields: string[]
+) {
+  const button = page.getByRole("button", { name: label, exact: true });
+  await button.click();
+  const review = page.getByRole("dialog", { name: label, exact: true });
+  await expect(
+    review.getByRole("button", { name: en["common.cancel"] }),
+  ).toBeFocused();
+  for (const field of fields) await expect(review).toContainText(field);
+  await page.keyboard.press("Escape");
+  await expect(button).toBeFocused();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+}
+
 async function openChannelFrame(page: Page, protocol: "DMX512" | "S.Bus") {
   const dialog = await openProtocolCatalog(page);
   await dialog
@@ -3853,7 +4045,14 @@ test("DMX512 locates a data slot without counting the start code as a channel", 
     page,
     "DMX512",
   );
-  await decode("00 ".repeat(512) + "AB");
+  const frame = "00 ".repeat(512) + "AB";
+  await decode(frame);
+  await cancelSampleReplacement(
+    page,
+    en["workbench.channels.example"],
+    en["workbench.channels.input"],
+  );
+  await expect(input).toHaveValue(frame);
   await expect(rows).toHaveCount(32);
   await dialog
     .getByRole("combobox", { name: en["workbench.channels.group"] })
@@ -3884,12 +4083,18 @@ test("DMX512 locates a data slot without counting the start code as a channel", 
 test("S.Bus shows analog and digital channels with frame loss and failsafe flags", async ({
   page,
 }) => {
-  const { dialog, rows, decode, reject } = await openChannelFrame(
+  const { dialog, input, rows, decode, reject } = await openChannelFrame(
     page,
     "S.Bus",
   );
   const frame = "0F " + "FF ".repeat(22) + "0D 00";
   await decode(frame);
+  await cancelSampleReplacement(
+    page,
+    en["workbench.channels.example"],
+    en["workbench.channels.input"],
+  );
+  await expect(input).toHaveValue(frame);
   await expect(rows).toHaveCount(18);
   for (const [index, value] of [
     [0, "2047"],
@@ -3956,6 +4161,12 @@ test("MIDI 1.0 preserves running status across real-time bytes and rejects trunc
 
   await input.fill("F0 01 F8");
   await parse.click();
+  await cancelSampleReplacement(
+    page,
+    en["workbench.midi.example"],
+    en["workbench.midi.input"],
+  );
+  await expect(input).toHaveValue("F0 01 F8");
   await expect(dialog.getByRole("alert")).toBeVisible();
   await expect(results).toHaveCount(0);
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
@@ -3999,6 +4210,13 @@ test("NMEA verifies mixed samples and locates raw fields and checksum errors", a
   await expect(report.getByRole("status")).toHaveText(
     "GPGGA passed the XOR check (47).",
   );
+  const original = await input.inputValue();
+  await cancelSampleReplacement(
+    page,
+    en["workbench.nmea.example"],
+    en["workbench.nmea.input"],
+  );
+  await expect(input).toHaveValue(original);
   const latitude = report.getByRole("row").filter({ hasText: "latitude" });
   await expect(latitude).toContainText("48.1173 deg");
   await latitude
@@ -4067,6 +4285,10 @@ test("AT responses separate interleaved URCs, numeric results and SMS bodies", a
     en["workbench.at.kind.response"],
   );
   await expect(row("OK")).toContainText(en["workbench.at.kind.result"]);
+  await dialog
+    .getByRole("button", { name: en["workbench.at.example"] })
+    .click();
+  await expect(report).toBeVisible();
 
   await sample.fill('+CMT: "+123",,"26/11/24,08:00:00+32"\nOK');
   await parse.click();
@@ -4085,8 +4307,38 @@ test("AT responses separate interleaved URCs, numeric results and SMS bodies", a
   await expect(report.getByRole("status")).toHaveText(
     en["workbench.at.state.complete"],
   );
+  await cancelSampleReplacement(
+    page,
+    en["workbench.at.example"],
+    en["workbench.at.command"],
+    en["workbench.at.text"],
+    en["workbench.at.format"],
+  );
+  await expect(command).toHaveValue("AT");
+  await expect(sample).toHaveValue("2\n0");
+  await expect(
+    dialog.getByRole("combobox", { name: en["workbench.at.format"] }),
+  ).toHaveText(en["workbench.at.numeric"]);
   await expect(row("RING")).toContainText(en["workbench.at.kind.urc"]);
   await expect(row("OK")).toContainText(en["workbench.at.kind.result"]);
+  await dialog
+    .getByRole("button", { name: en["workbench.at.example"] })
+    .click();
+  const replace = page.getByRole("dialog", {
+    name: en["workbench.at.example"],
+  });
+  await expect(
+    replace.getByRole("button", { name: en["common.cancel"] }),
+  ).toBeFocused();
+  await replace.screenshot({ path: test.info().outputPath("at-confirm.png") });
+  await replace
+    .getByRole("button", { name: en["workbench.tools.confirmReplacement"] })
+    .click();
+  await expect(command).toHaveValue("AT+CREG?");
+  await expect(report).toHaveCount(0);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
 });
 
 function framingAction() {
