@@ -188,6 +188,15 @@ export function WorkbenchDialog({
         aria-describedby={undefined}
         closeLabel={closeLabel}
         onEscapeKeyDown={(event) => {
+          // 嵌套弹窗已经接管按键时，外层的捕获监听可能还在。
+          const owner =
+            event.target instanceof Element
+              ? event.target.closest('[role="dialog"],[role="alertdialog"]')
+              : null;
+          if (owner && owner !== content.current) {
+            event.preventDefault();
+            return;
+          }
           const focused = content.current?.ownerDocument.activeElement;
           if (
             focused &&

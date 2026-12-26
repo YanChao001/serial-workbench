@@ -4467,6 +4467,27 @@ export const en = {
   "workbench.modbus.edit": "Edit decoded packet",
   "workbench.modbus.generated": "Generated Modbus HEX",
   "workbench.modbus.loadGenerated": "Load HEX into decoder",
+  "workbench.modbusServer.serialUnit":
+    "RTU and ASCII require a model unitId from 1 to 247.",
+  "workbench.modbusServer.live.limits":
+    "Use whole numbers. Receive window 100–120000 ms, frame limit 1–64, reply delay 0–2000 ms.",
+  "workbench.modbusServer.live.review": "Review live slave",
+  "workbench.modbusServer.live.confirm": "Start live replies",
+  "workbench.modbusServer.live.scope": "Reply scope",
+  "workbench.modbusServer.live.allUnits":
+    "All unit IDs. Direct mode ignores the model unit ID.",
+  "workbench.modbusServer.live.onlyUnit": "Unit {unit} only",
+  "workbench.modbusServer.live.serial":
+    "Unit {unit}. Broadcast writes update the model without a reply.",
+  "workbench.modbusServer.live.model": "Model source",
+  "workbench.modbusServer.live.independent":
+    "Replies go to this session. Closing this panel does not stop the slave.",
+  "workbench.modbusServer.live.submitting":
+    "Checking access and submitting the start request",
+  "workbench.modbusServer.live.reading": "Slave finished. Verifying the report",
+  "workbench.modbusServer.live.previous":
+    "Session or access changed. Waiting for the previous task to finish without applying its result.",
+  "workbench.modbusServer.live.behavior": "Operation",
   "workbench.modbusServer.live.title": "Live Modbus slave",
   "workbench.modbusServer.live.duration": "Receive window (ms)",
   "workbench.modbusServer.live.limit": "Frame limit",
@@ -4475,6 +4496,7 @@ export const en = {
   "workbench.modbusServer.live.stop": "Request stop",
   "workbench.modbusServer.live.running":
     "Waiting for the Host to settle the slave",
+  "workbench.modbusServer.live.requestingStop": "Submitting the stop request",
   "workbench.modbusServer.live.stopping":
     "Stop requested, waiting for the Host",
   "workbench.modbusServer.live.cancelled": "The Host confirmed the stop",

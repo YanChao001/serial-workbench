@@ -649,6 +649,22 @@ test("an available Modbus slave action permits opening with the template without
   await selectTemplate(page, "Modbus slave");
   await dialog.getByRole("button", { name: "Use server example" }).click();
   await expect(start).toBeEnabled();
+  await start.click();
+  const review = page.getByRole("dialog", {
+    name: en["workbench.modbusServer.live.review"],
+  });
+  await expect(
+    review.getByRole("button", { name: en["common.cancel"] }),
+  ).toBeFocused();
+  await expect(review).toContainText("Virtual serial");
+  await expect(review).toContainText(
+    en["workbench.modbusServer.live.serial"].replace("{unit}", "1"),
+  );
+  await review.screenshot({
+    path: info.outputPath("template-slave-review.png"),
+  });
+  await page.keyboard.press("Escape");
+  await expect(start).toBeFocused();
   await expect(
     dialog.getByRole("button", { name: "Open with template" }),
   ).toBeDisabled();

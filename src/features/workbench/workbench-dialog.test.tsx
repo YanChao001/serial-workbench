@@ -53,6 +53,31 @@ function Example({
   );
 }
 
+it("leaves Escape to a nested confirmation while the tool still listens", async () => {
+  const user = userEvent.setup();
+  const closed = vi.fn();
+  const cancel = vi.fn();
+  render(
+    <Example closed={closed}>
+      <div
+        role="dialog"
+        aria-label="Reset model"
+        onKeyDown={(event) => {
+          if (event.key === "Escape") cancel();
+        }}
+      >
+        <button type="button">Cancel reset</button>
+      </div>
+    </Example>,
+  );
+  await user.click(screen.getByRole("button", { name: "Open tool" }));
+  await user.click(screen.getByRole("button", { name: "Cancel reset" }));
+  await user.keyboard("{Escape}");
+  expect(cancel).toHaveBeenCalledOnce();
+  expect(closed).not.toHaveBeenCalled();
+  expect(screen.getByRole("dialog", { name: "Tool" })).toBeVisible();
+});
+
 it("opens a read-only tool without an automatic tooltip and closes with one Escape", async () => {
   const user = userEvent.setup();
   const closed = vi.fn();
