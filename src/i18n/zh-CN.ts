@@ -5175,8 +5175,7 @@ export const zhCN = {
   "udpConnection.interfaceIndex": "请输入 IPv6 接口的数字索引。",
   "udpConnection.invalidHost":
     "请输入符合地址族和模式的 IP 地址。IPv6 链路本地地址需加 %索引。",
-  "udpConnection.invalidLocalAddress":
-    "请输入本机 IP 地址。定向广播需要指定本机 IPv4 地址。",
+  "udpConnection.invalidLocalAddress": "请输入与所选地址族一致的本机 IP 地址。",
   "udpConnection.invalidLocalPort": "请输入 0 至 65535 之间的端口。",
   "udpConnection.anyAddress": "留空时使用任意本机地址。",
   "udpConnection.directedInterface": "请输入目标网段上的本机 IPv4 地址。",

@@ -1,4 +1,8 @@
-import { useRef, type ReactNode } from "react";
+import { useId, useRef, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import { DialogCancel } from "@/components/ui/dialog";
+import { useI18n } from "@/providers/i18n";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { isImeKey } from "@/commands/shortcuts";
 import { dismissWorkbenchPopup } from "./workbench-dialog-exit";
 
@@ -24,6 +28,7 @@ export function ConnectionForm({ children, className, busy, onSubmit }: Props) {
     <form
       className={className}
       aria-busy={busy}
+      onKeyDownCapture={guardControlActivation}
       onCompositionStart={({ target }) => {
         // 弹窗在捕获阶段处理 Esc，组字期间让当前输入框先消费退出请求。
         composing.current = target;
@@ -48,5 +53,70 @@ export function ConnectionForm({ children, className, busy, onSubmit }: Props) {
     >
       {children}
     </form>
+  );
+}
+
+// 仅预览溢出时加入 Tab 顺序；同时观察换行后的内容和受限高度的容器。
+function trackPreviewOverflow(element: HTMLElement | null) {
+  if (!element) return;
+  const measure = () => {
+    if (element.scrollHeight > element.clientHeight) element.tabIndex = 0;
+    else element.removeAttribute("tabindex");
+  };
+  measure();
+  if (typeof ResizeObserver === "undefined") return;
+  const observer = new ResizeObserver(measure);
+  observer.observe(element);
+  if (element.firstElementChild) observer.observe(element.firstElementChild);
+  return () => observer.disconnect();
+}
+
+export function ConnectionActions({
+  endpoint,
+  opening,
+  button,
+  reviewHint,
+  error,
+}: {
+  endpoint?: string;
+  opening: boolean;
+  button: string;
+  reviewHint?: string;
+  error?: string;
+}) {
+  const id = useId();
+  const { t } = useI18n();
+  return (
+    <div className="grid min-w-0 gap-2">
+      {!opening && error ? (
+        <p role="alert" className="text-sm text-destructive wrap-anywhere">
+          {error}
+        </p>
+      ) : null}
+      <div className="workbench-tool-footer">
+        {endpoint && (
+          <code
+            ref={trackPreviewOverflow}
+            id={id + "-target"}
+            className="min-w-0 flex-1 max-h-[4.5em] overflow-auto text-xs wrap-anywhere"
+            dir="ltr"
+          >
+            <span className="block">{endpoint}</span>
+          </code>
+        )}
+        <DialogCancel disabled={opening}>{t("common.cancel")}</DialogCancel>
+        <Button
+          type="submit"
+          aria-disabled={opening}
+          aria-describedby={
+            [endpoint && id + "-target", reviewHint]
+              .filter(Boolean)
+              .join(" ") || undefined
+          }
+        >
+          {button}
+        </Button>
+      </div>
+    </div>
   );
 }

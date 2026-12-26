@@ -8,7 +8,7 @@ import type {
   SerialConfiguration,
 } from "@serial-workbench/contracts";
 import type { Translate } from "@/i18n/translate";
-import { formatTcpAddress } from "./tcp-port";
+import { formatSocketAddress } from "./socket-address";
 import { deviceNames } from "./device-names";
 import { uartDiscoveryFor } from "./uart-discovery";
 import { sameOpenDevice } from "./workspace-model";
@@ -239,7 +239,7 @@ export function connectedTcpAddress(
   )
     return;
   const { host, port } = target.client;
-  return formatTcpAddress(host, port);
+  return formatSocketAddress(host, port);
 }
 
 // 托管 PTY 的路径可复用。拓扑格式与 Host 的 pty_pair::topology 一致。

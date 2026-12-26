@@ -2,8 +2,8 @@ import { useId, useState } from "react";
 import type { OpenParams } from "@serial-workbench/contracts";
 import type { NodeRuntimePlatform } from "@/lib/generated/bindings";
 import { OptionsSelect } from "@/components/options-select";
-import { ConnectionForm } from "./connection-form";
-import { Button } from "@/components/ui/button";
+import { ConnectionForm, ConnectionActions } from "./connection-form";
+import { formatSocketAddress } from "./socket-address";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
@@ -44,10 +44,6 @@ function reviewEndpoint(params: Parameters<typeof udpEndpoint>[0]) {
   return endpoint;
 }
 
-function socketLabel(address: string, port: number | string) {
-  return (address.includes(":") ? "[" + address + "]" : address) + ":" + port;
-}
-
 export function UdpConnectionParameters({
   opening,
   localHostPlatform,
@@ -64,11 +60,9 @@ export function UdpConnectionParameters({
   const [family, setFamily] = useState<UdpFamily>(initial.family);
   const [mode, setMode] = useState<UdpMode>(initial.mode);
   const [drafts, setDrafts] = useState<Record<string, typeof defaults>>({});
-  const [attempted, setAttempted] = useState(false);
-  const [submitted, setSubmitted] = useState<string>();
+  const [attempted, setAttempted] = useState<"invalid" | "submitted">();
   const draftKey = family + "/" + mode;
   const fields = drafts[draftKey] ?? defaults;
-  const signature = JSON.stringify([draftKey, fields]);
   const params = {
     family,
     mode,
@@ -86,8 +80,29 @@ export function UdpConnectionParameters({
   };
   const endpoint = reviewEndpoint(params);
   const invalid = "error" in endpoint ? endpoint.error : undefined;
-  const hostError = !opening && submitted === signature ? error : undefined;
   const multicast = mode === "multicast";
+  const directed =
+    mode === "broadcast" &&
+    params.host !== "" &&
+    params.host !== "255.255.255.255";
+  const preview =
+    "error" in endpoint
+      ? undefined
+      : t("udpConnection.preview", {
+          local: formatSocketAddress(
+            endpoint.localAddress,
+            endpoint.localPort || t("udpConnection.auto"),
+          ),
+          destination: formatSocketAddress(endpoint.host, endpoint.port),
+        }) +
+        (multicast
+          ? " · " +
+            t("udpConnection.multicastInterface") +
+            " " +
+            fields.multicastInterface.trim()
+          : "");
+  const networkHint =
+    localHostPlatform === "darwin" ? id + "-network" : undefined;
 
   useUnsavedWork({
     id,
@@ -101,19 +116,17 @@ export function UdpConnectionParameters({
       setFamily(initial.family);
       setMode(initial.mode);
       setDrafts({});
-      setAttempted(false);
-      setSubmitted(undefined);
+      setAttempted(undefined);
     },
   });
 
   function submit(form: HTMLFormElement) {
-    setAttempted(true);
+    setAttempted(invalid ? "invalid" : "submitted");
     if (invalid) {
       const input = form.elements.namedItem(invalid);
       if (input instanceof HTMLInputElement) input.focus();
       return;
     }
-    setSubmitted(signature);
     onSubmit(params);
   }
 
@@ -124,7 +137,7 @@ export function UdpConnectionParameters({
     options?: { placeholder?: string; hint?: string; numeric?: boolean },
   ) {
     const inputId = id + "-" + name;
-    const failed = attempted && invalid === name;
+    const failed = attempted === "invalid" && invalid === name;
     return (
       <div className="grid min-w-0 gap-1.5">
         <label className="text-sm" htmlFor={inputId}>
@@ -150,6 +163,7 @@ export function UdpConnectionParameters({
           }
           onChange={(event) => {
             const value = event.currentTarget.value;
+            if (attempted === "submitted") setAttempted(undefined);
             setDrafts((current) => ({
               ...current,
               [draftKey]: { ...(current[draftKey] ?? defaults), [name]: value },
@@ -175,176 +189,153 @@ export function UdpConnectionParameters({
 
   return (
     <ConnectionForm
-      className="grid min-w-0 gap-3 pb-1"
+      className="workbench-network-connection workbench-udp-connection"
       busy={opening}
       onSubmit={submit}
     >
-      <div className="grid min-w-0 items-start gap-3 @sm/workbench-tool:grid-cols-2">
-        <div className="grid min-w-0 gap-1.5">
-          <label className="text-sm" htmlFor={id + "-family"}>
-            {t("udpConnection.family")}
-          </label>
-          <OptionsSelect<UdpFamily>
-            id={id + "-family"}
-            value={family}
-            className="w-full"
-            options={[
-              { value: "ipv4", label: "IPv4" },
-              { value: "ipv6", label: "IPv6" },
-            ]}
-            disabled={opening}
-            onValueChange={(next) => {
-              setFamily(next);
-              if (next === "ipv6" && mode === "broadcast") setMode("unicast");
-              setAttempted(false);
-            }}
-          />
+      <div className="workbench-network-fields grid content-start gap-3">
+        <div className="grid min-w-0 items-start gap-3 @sm/workbench-tool:grid-cols-2">
+          <div className="grid min-w-0 gap-1.5">
+            <label className="text-sm" htmlFor={id + "-family"}>
+              {t("udpConnection.family")}
+            </label>
+            <OptionsSelect<UdpFamily>
+              id={id + "-family"}
+              value={family}
+              className="w-full"
+              options={[
+                { value: "ipv4", label: "IPv4" },
+                { value: "ipv6", label: "IPv6" },
+              ]}
+              disabled={opening}
+              onValueChange={(next) => {
+                setFamily(next);
+                if (next === "ipv6" && mode === "broadcast") setMode("unicast");
+                setAttempted(undefined);
+              }}
+            />
+          </div>
+          <div className="grid min-w-0 gap-1.5">
+            <label className="text-sm" htmlFor={id + "-mode"}>
+              {t("udpConnection.mode")}
+            </label>
+            <OptionsSelect<UdpMode>
+              id={id + "-mode"}
+              value={mode}
+              className="w-full"
+              options={[
+                { value: "unicast", label: t("udpConnection.unicast") },
+                ...(family === "ipv4"
+                  ? [
+                      {
+                        value: "broadcast" as const,
+                        label: t("udpConnection.broadcast"),
+                      },
+                    ]
+                  : []),
+                { value: "multicast", label: t("udpConnection.multicast") },
+              ]}
+              disabled={opening}
+              onValueChange={(next) => {
+                setMode(next);
+                setAttempted(undefined);
+              }}
+            />
+          </div>
         </div>
-        <div className="grid min-w-0 gap-1.5">
-          <label className="text-sm" htmlFor={id + "-mode"}>
-            {t("udpConnection.mode")}
-          </label>
-          <OptionsSelect<UdpMode>
-            id={id + "-mode"}
-            value={mode}
-            className="w-full"
-            options={[
-              { value: "unicast", label: t("udpConnection.unicast") },
-              ...(family === "ipv4"
-                ? [
-                    {
-                      value: "broadcast" as const,
-                      label: t("udpConnection.broadcast"),
-                    },
-                  ]
-                : []),
-              { value: "multicast", label: t("udpConnection.multicast") },
-            ]}
-            disabled={opening}
-            onValueChange={(next) => {
-              setMode(next);
-              setAttempted(false);
-            }}
-          />
-        </div>
-      </div>
-      <fieldset className={endpointRow}>
-        <legend className="sr-only">{t("udpConnection.destination")}</legend>
-        {field(
-          "host",
-          t(
-            mode === "multicast"
-              ? "udpConnection.groupAddress"
-              : mode === "broadcast"
-                ? "udpConnection.broadcastAddress"
-                : "udpConnection.host",
-          ),
-          t("udpConnection.invalidHost"),
-          mode === "broadcast" ? { placeholder: "255.255.255.255" } : undefined,
-        )}
-        {field(
-          "port",
-          t("udpConnection.port"),
-          t("tcpConnection.invalidPort"),
-          { numeric: true },
-        )}
-      </fieldset>
-      <fieldset className={endpointRow}>
-        <legend className="sr-only">{t("udpConnection.binding")}</legend>
-        {multicast
-          ? field(
-              "multicastInterface",
-              t("udpConnection.multicastInterface"),
-              t(
-                family === "ipv6"
-                  ? "udpConnection.interfaceIndex"
-                  : "udpConnection.interfaceAddress",
-              ),
-              {
-                hint: t(
+        <fieldset className={endpointRow}>
+          <legend className="sr-only">{t("udpConnection.destination")}</legend>
+          {field(
+            "host",
+            t(
+              mode === "multicast"
+                ? "udpConnection.groupAddress"
+                : mode === "broadcast"
+                  ? "udpConnection.broadcastAddress"
+                  : "udpConnection.host",
+            ),
+            t("udpConnection.invalidHost"),
+            mode === "broadcast"
+              ? { placeholder: "255.255.255.255" }
+              : undefined,
+          )}
+          {field(
+            "port",
+            t("udpConnection.port"),
+            t("tcpConnection.invalidPort"),
+            { numeric: true },
+          )}
+        </fieldset>
+        <fieldset className={endpointRow}>
+          <legend className="sr-only">{t("udpConnection.binding")}</legend>
+          {multicast
+            ? field(
+                "multicastInterface",
+                t("udpConnection.multicastInterface"),
+                t(
                   family === "ipv6"
                     ? "udpConnection.interfaceIndex"
                     : "udpConnection.interfaceAddress",
                 ),
-                numeric: family === "ipv6",
-              },
-            )
-          : field(
-              "localAddress",
-              t("tcpConnection.bindAddress"),
-              t("udpConnection.invalidLocalAddress"),
-              {
-                hint: t(
-                  mode === "broadcast" &&
-                    params.host &&
-                    params.host !== "255.255.255.255"
+                {
+                  hint: t(
+                    family === "ipv6"
+                      ? "udpConnection.interfaceIndex"
+                      : "udpConnection.interfaceAddress",
+                  ),
+                  numeric: family === "ipv6",
+                },
+              )
+            : field(
+                "localAddress",
+                t("tcpConnection.bindAddress"),
+                t(
+                  directed
                     ? "udpConnection.directedInterface"
-                    : "udpConnection.anyAddress",
+                    : "udpConnection.invalidLocalAddress",
                 ),
-              },
-            )}
-        {field(
-          "localPort",
-          t("udpConnection.localPort"),
-          t(
-            multicast
-              ? "tcpConnection.invalidPort"
-              : "udpConnection.invalidLocalPort",
-          ),
-          {
-            numeric: true,
-            hint: t(
+                {
+                  hint: t(
+                    directed
+                      ? "udpConnection.directedInterface"
+                      : "udpConnection.anyAddress",
+                  ),
+                },
+              )}
+          {field(
+            "localPort",
+            t("udpConnection.localPort"),
+            t(
               multicast
-                ? "udpConnection.destinationPortDefault"
-                : "udpConnection.automaticPort",
+                ? "tcpConnection.invalidPort"
+                : "udpConnection.invalidLocalPort",
             ),
-          },
+            {
+              numeric: true,
+              hint: t(
+                multicast
+                  ? "udpConnection.destinationPortDefault"
+                  : "udpConnection.automaticPort",
+              ),
+            },
+          )}
+        </fieldset>
+        {networkHint && (
+          <p
+            id={networkHint}
+            className="text-sm text-muted-foreground wrap-anywhere"
+          >
+            {t("udpConnection.macNetwork")}
+          </p>
         )}
-      </fieldset>
-      {!("error" in endpoint) && (
-        <p className="text-sm wrap-anywhere tabular-nums" id={id + "-preview"}>
-          {t("udpConnection.preview", {
-            local: socketLabel(
-              endpoint.localAddress,
-              endpoint.localPort || t("udpConnection.auto"),
-            ),
-            destination: socketLabel(endpoint.host, endpoint.port),
-          })}
-          {multicast &&
-            " · " +
-              t("udpConnection.multicastInterface") +
-              " " +
-              fields.multicastInterface.trim()}
-        </p>
-      )}
-      {localHostPlatform === "darwin" ? (
-        <p
-          id={id + "-network"}
-          className="text-sm text-muted-foreground wrap-anywhere"
-        >
-          {t("udpConnection.macNetwork")}
-        </p>
-      ) : null}
-      {hostError ? (
-        <p role="alert" className="text-sm text-destructive wrap-anywhere">
-          {hostError}
-        </p>
-      ) : null}
-      <Button
-        type="submit"
-        aria-disabled={opening}
-        className="justify-self-end"
-        aria-describedby={
-          [
-            !invalid && id + "-preview",
-            localHostPlatform === "darwin" && id + "-network",
-          ]
-            .filter(Boolean)
-            .join(" ") || undefined
-        }
-      >
-        {t(opening ? "udpConnection.opening" : "udpConnection.open")}
-      </Button>
+      </div>
+      <ConnectionActions
+        opening={opening}
+        endpoint={preview}
+        error={attempted === "submitted" ? error : undefined}
+        reviewHint={networkHint}
+        button={t(opening ? "udpConnection.opening" : "udpConnection.open")}
+      />
     </ConnectionForm>
   );
 }

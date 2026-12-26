@@ -1707,6 +1707,14 @@
     --workbench-dialog-height: 22rem;
   }
 }
+.workbench-dialog:has(.workbench-udp-connection) {
+  --workbench-dialog-height: 26rem;
+}
+@container workbench-tool (max-width: 28rem) {
+  .workbench-udp-connection .workbench-tool-footer > code {
+    flex-basis: 100%;
+  }
+}
 .workbench-dialog-body:has(.workbench-network-connection) {
   display: grid;
   grid-template-rows: minmax(0, 1fr);

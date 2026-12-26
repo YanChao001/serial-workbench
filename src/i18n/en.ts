@@ -5695,7 +5695,7 @@ export const en = {
   "udpConnection.invalidHost":
     "Enter an IP address for the selected family and mode. Add %index to IPv6 link-local addresses.",
   "udpConnection.invalidLocalAddress":
-    "Enter a local IP address. Directed broadcast needs an explicit local IPv4 address.",
+    "Enter a local IP address for the selected address family.",
   "udpConnection.invalidLocalPort": "Enter a port from 0 to 65535.",
   "udpConnection.anyAddress": "Leave blank to use any local address.",
   "udpConnection.directedInterface":
