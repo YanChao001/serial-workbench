@@ -1003,7 +1003,7 @@ function WorkspaceEditorDraft({
           hidden={importOpen}
           className="workbench-workspace-fields"
         >
-          <label className="grid gap-1 text-sm">
+          <label className="workbench-workspace-row text-sm">
             {labels.workspaceName}
             <Input
               ref={workspaceNameInput}
@@ -1250,26 +1250,6 @@ function WorkspaceEditorDraft({
                       </span>
                     </div>
                   )}
-                  <details
-                    className="min-w-0 text-sm"
-                    open={chartOpen}
-                    onToggle={(event) => setChartOpen(event.currentTarget.open)}
-                  >
-                    <summary className="cursor-pointer wrap-anywhere">
-                      {labels.chartBinding ?? "Live chart binding"}
-                      {view.chart && " · " + view.chart.fields.join(", ")}
-                    </summary>
-                    {chartOpen && (
-                      <Suspense fallback={<span aria-busy="true">…</span>}>
-                        <WorkspaceChartEditor
-                          key={view.id}
-                          chart={view.chart}
-                          disabled={locked}
-                          onChange={(chart) => editView({ chart })}
-                        />
-                      </Suspense>
-                    )}
-                  </details>
                 </>
               )}
             </fieldset>
@@ -1311,6 +1291,34 @@ function WorkspaceEditorDraft({
               </fieldset>
             )}
           </div>
+          {view && (
+            <details
+              className="min-w-0 rounded-md border p-2 text-sm"
+              open={chartOpen}
+              onToggle={(event) => setChartOpen(event.currentTarget.open)}
+            >
+              <summary className="cursor-pointer wrap-anywhere">
+                <span className="font-medium">
+                  {labels.chartBinding ?? "Live chart binding"}
+                  {view.chart && " · " + view.chart.fields.join(", ")}
+                </span>
+                <span className="ms-2 inline-block max-w-full border-s ps-2 text-xs text-muted-foreground wrap-anywhere">
+                  {labels.currentView ?? labels.viewName} ·{" "}
+                  {byView.get(view.id)}
+                </span>
+              </summary>
+              {chartOpen && (
+                <Suspense fallback={<span aria-busy="true">…</span>}>
+                  <WorkspaceChartEditor
+                    key={view.id}
+                    chart={view.chart}
+                    disabled={locked}
+                    onChange={(chart) => editView({ chart })}
+                  />
+                </Suspense>
+              )}
+            </details>
+          )}
           <label className="flex items-center gap-2 text-sm">
             <Checkbox
               checked={draft.layout.sidebarRight === true}
@@ -1319,7 +1327,7 @@ function WorkspaceEditorDraft({
                 change(withSidebarDock(draft, checked === true));
               }}
             />
-            {t("workbench.dockRight")}
+            <span>{t("workbench.dockRight")}</span>
           </label>
           <FieldColumnsEditor
             layout={draft.layout}

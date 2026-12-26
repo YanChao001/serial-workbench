@@ -2160,7 +2160,27 @@ export const zhCN = {
     "图表定义或通道无效，请在工作区中更新视图。",
   "workbench.chartEditor.binding": "实时图表绑定",
   "workbench.chartEditor.paste":
-    "在此粘贴完整的 JSON 或 YAML 字段定义来替换绑定。",
+    "编辑或粘贴 JSON、YAML 字段定义。应用后会保留仍匹配的通道，保存工作区后生效。",
+  "workbench.chartEditor.create": "添加字段定义",
+  "workbench.chartEditor.edit": "编辑字段定义",
+  "workbench.chartEditor.apply": "应用定义",
+  "workbench.chartEditor.source": "字段定义（JSON / YAML）",
+  "workbench.chartEditor.limit":
+    "定义超出 {limit} 个 UTF-16 码元，请缩短后重试。",
+  "workbench.chartEditor.changed":
+    "图表绑定已更新。请复制需要保留的内容，关闭后重新编辑。",
+  "workbench.chartEditor.removeBody":
+    "将从当前视图移除字段定义和通道 {fields}。保存工作区后生效。",
+  "workbench.chartEditor.discardTitle": "放弃本次编辑？",
+  "workbench.chartEditor.discardBody":
+    "「{name}」尚未应用，放弃后这次输入将丢失。",
+  "workbench.dashboardEditor.nameHint": "输入仪表页名称，按 Enter 确认。",
+  "workbench.dashboardEditor.deleteBody":
+    "将从工作区草稿移除「{name}」及其中的 {count} 个控件。",
+  "workbench.dashboardEditor.changed": "格位内容已更新，请重新选择格位。",
+  "workbench.dashboardEditor.full": "格位已满，选择一个控件进行编辑。",
+  "workbench.dashboardEditor.invalidName":
+    "请输入 1 至 32 个 UTF-16 码元的名称，不能全为空白或包含控制字符。",
   "workbench.chartEditor.invalid":
     "请使用至少含一个数值字段的有效定义。已保留原绑定。",
   "workbench.chartEditor.stale":
@@ -2186,7 +2206,6 @@ export const zhCN = {
     "取消通道前请改绑或删除引用它的控件。移除图表绑定前请删除全部仪表页。",
   "workbench.dashboardEditor.mismatch":
     "新定义缺少仪表控件使用的通道，请先改绑或删除这些控件。",
-  "workbench.dashboardEditor.invalidName": "请输入不含控制字符的页面名称。",
   "workbench.chartEditor.remove": "移除图表绑定",
   "workbench.openSessionWindow": "在另一窗口打开",
   "workbench.sessionWindowFailed": "无法在另一窗口打开此会话。原标签保持不变。",

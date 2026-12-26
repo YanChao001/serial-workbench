@@ -35,12 +35,14 @@ function Editor({ initial }: { initial?: WorkspaceView["chart"] }) {
     </I18nContext.Provider>
   );
 }
-function paste(value: string) {
-  fireEvent.paste(screen.getByRole("textbox"), {
-    clipboardData: {
-      getData: (format: string) => (format === "text/plain" ? value : ""),
-    },
-  });
+function click(name: string) {
+  fireEvent.click(screen.getByRole("button", { name }));
+}
+function edit(value: string) {
+  fireEvent.change(screen.getByRole("textbox"), { target: { value } });
+}
+function apply() {
+  click("Apply definition");
 }
 function field(name: string) {
   return screen.getByRole("checkbox", { name });
@@ -48,7 +50,9 @@ function field(name: string) {
 
 it("binds only numeric fields, enforces one to four channels, and removes the binding", () => {
   render(<Editor />);
-  paste(definition);
+  click("Add field definition");
+  edit(definition);
+  apply();
   expect(screen.getAllByRole("checkbox")).toHaveLength(5);
   expect(field("v0")).toBeChecked();
   expect(field("v1")).toBeChecked();
@@ -56,15 +60,21 @@ it("binds only numeric fields, enforces one to four channels, and removes the bi
   expect(field("v1")).toBeDisabled();
   for (const name of ["v2", "v3", "v4"]) fireEvent.click(field(name));
   expect(field("v0")).toBeDisabled();
-  paste(definition);
+  click("Edit field definition");
+  edit(definition + " ");
+  apply();
   expect(field("v0")).not.toBeChecked();
   fireEvent.click(screen.getByRole("button", { name: "Remove chart binding" }));
-  expect(screen.getByRole("textbox")).toHaveValue("");
+  click("Remove chart binding");
+  expect(
+    screen.getByRole("button", { name: "Add field definition" }),
+  ).toBeVisible();
   expect(screen.queryByRole("checkbox")).toBeNull();
 });
 
 it("keeps the saved channels after invalid input and can replace them with YAML", () => {
   render(<Editor initial={{ definition, format: "json", fields: ["v4"] }} />);
+  click("Edit field definition");
   for (const input of [
     "{",
     JSON.stringify({
@@ -73,17 +83,20 @@ it("keeps the saved channels after invalid input and can replace them with YAML"
       fields: [{ id: "tag", kind: "bytes", width: 1, byteOffset: 0 }],
     }),
   ]) {
-    paste(input);
+    edit(input);
     expect(screen.getByRole("alert")).toHaveTextContent(
       en["workbench.chartEditor.invalid"],
     );
-    expect(field("v4")).toBeChecked();
-    expect(screen.getByRole("textbox")).toHaveValue(definition);
+    expect(
+      screen.getByRole("button", { name: "Apply definition" }),
+    ).toBeDisabled();
+    expect(screen.getByRole("textbox")).toHaveValue(input);
   }
-  paste(
+  edit(
     'version: "1"\nbyteLength: 1\nfields:\n  - {id: temp, kind: integer, byteOffset: 0, width: 1, order: big}',
   );
   expect(screen.queryByRole("alert")).toBeNull();
+  apply();
   expect(field("temp")).toBeChecked();
   expect(screen.getByText(/^YAML/)).toBeVisible();
 });
@@ -94,5 +107,6 @@ it("shows a stale imported binding without silently remapping it", () => {
     en["workbench.chartEditor.stale"],
   );
   expect(screen.queryByRole("checkbox")).toBeNull();
+  click("Edit field definition");
   expect(screen.getByRole("textbox")).toHaveValue(definition);
 });

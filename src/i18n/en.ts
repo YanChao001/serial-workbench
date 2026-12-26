@@ -2357,7 +2357,30 @@ export const en = {
     "The chart definition or its channels are invalid. Update the view in Workspace.",
   "workbench.chartEditor.binding": "Live chart binding",
   "workbench.chartEditor.paste":
-    "Paste a complete JSON or YAML field definition here to replace the binding.",
+    "Edit or paste JSON or YAML. Matching channels are retained. Save the workspace to persist changes.",
+  "workbench.chartEditor.create": "Add field definition",
+  "workbench.chartEditor.edit": "Edit field definition",
+  "workbench.chartEditor.apply": "Apply definition",
+  "workbench.chartEditor.source": "Field definition (JSON / YAML)",
+  "workbench.chartEditor.limit":
+    "The definition exceeds {limit} UTF-16 code units. Shorten it to continue.",
+  "workbench.chartEditor.changed":
+    "The chart binding changed. Copy any edits you need and reopen the editor.",
+  "workbench.chartEditor.removeBody":
+    "Remove the definition and channels {fields} from this view? Changes take effect when you save the workspace.",
+  "workbench.chartEditor.discardTitle": "Discard these edits?",
+  "workbench.chartEditor.discardBody":
+    "Your edits to {name} have not been applied and will be lost.",
+  "workbench.dashboardEditor.nameHint":
+    "Enter a dashboard page name and press Enter to confirm.",
+  "workbench.dashboardEditor.deleteBody":
+    "Remove “{name}” and its widgets ({count}) from the workspace draft?",
+  "workbench.dashboardEditor.changed":
+    "This cell changed. Select a cell again.",
+  "workbench.dashboardEditor.full":
+    "All cells are occupied. Select a widget to edit.",
+  "workbench.dashboardEditor.invalidName":
+    "Use 1–32 UTF-16 code units. Names cannot be blank or contain control characters.",
   "workbench.chartEditor.invalid":
     "Use a valid field definition with at least one numeric field. The binding was left unchanged.",
   "workbench.chartEditor.stale":
@@ -2383,8 +2406,6 @@ export const en = {
     "Rebind or delete widgets before removing their channels. Delete all pages before removing the chart binding.",
   "workbench.dashboardEditor.mismatch":
     "The new definition lacks channels used by dashboard widgets. Rebind or delete those widgets first.",
-  "workbench.dashboardEditor.invalidName":
-    "Enter a page name without control characters.",
   "workbench.chartEditor.remove": "Remove chart binding",
   "workbench.openSessionWindow": "Open in another window",
   "workbench.sessionWindowFailed":
