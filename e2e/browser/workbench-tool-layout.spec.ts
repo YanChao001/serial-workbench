@@ -12,6 +12,7 @@ import {
   verification,
 } from "../../src/features/workbench/test-fixtures";
 import { defaults } from "./json-fixtures";
+import { auditAccessibility } from "./accessibility";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
 for (const { width, language, theme, words } of [
@@ -810,6 +811,78 @@ async function openDeviceDirectory(page: Page) {
   });
   return { first, second, panel, kept, unplugged, search };
 }
+
+test("serial topology keeps duplicate ports distinct across filtering and replacement", async ({
+  page,
+}, info) => {
+  const { first, second, panel, search } = await openDeviceDirectory(page);
+  await page.setViewportSize({ width: 420, height: 600 });
+  const common = "serial-" + "a".repeat(51);
+  const port = (suffix: string): DeviceDescriptor => ({
+    ...first,
+    systemName: second.systemName,
+    deviceId: common + suffix,
+    manufacturer: "Adapter " + suffix,
+    fingerprint: {
+      transport: "serial",
+      evidence: "topology",
+      topologyPath:
+        "/sys/devices/pci0000:00/usb1/" +
+        "bridge/".repeat(7) +
+        "port-" +
+        suffix,
+    },
+  });
+  const a = port("A");
+  const b = port("B");
+  const publish = (devices: DeviceDescriptor[]) =>
+    page.evaluate(
+      (devices) => window.workbenchFixture.publishDeviceDirectory(devices),
+      devices,
+    );
+  await publish([a, b]);
+  const summary = panel.getByText(en["workbench.tools.serialTopology"], {
+    exact: true,
+  });
+  await summary.press("Enter");
+  const tree = summary.locator("xpath=parent::details");
+  const ports = tree.getByRole("button");
+  await expect(ports).toHaveCount(2);
+  await ports.last().focus();
+  await panel.screenshot({ path: info.outputPath("topology-ports.png") });
+  await expect(ports.first()).toHaveAccessibleName("COM5 " + a.deviceId);
+  await expect(ports.last()).toHaveAccessibleName("COM5 " + b.deviceId);
+  await expect(ports.last()).toBeInViewport({ ratio: 1 });
+  for (const element of [tree, ports.first(), ports.last()]) {
+    expect(
+      await element.evaluate((node) => node.scrollWidth - node.clientWidth),
+    ).toBeLessThanOrEqual(1);
+  }
+  await ports.last().press("Enter");
+  await expect(ports.last()).toHaveAttribute("aria-current", "true");
+  await expect(panel).toContainText("Adapter B");
+  await expect(ports.last()).toBeFocused();
+  await auditAccessibility(page, info, "device-topology");
+  await publish([b, a]);
+  await expect(ports.first()).toHaveAttribute("aria-current", "true");
+  await search.fill("port-B");
+  await expect(ports).toHaveCount(1);
+  await expect(ports.first()).toHaveAccessibleName("COM5 " + b.deviceId);
+  await search.fill("");
+  await expect(ports).toHaveCount(2);
+  await ports.first().focus();
+  await publish([a]);
+  await expect(ports).toHaveCount(1);
+  await expect(search).toBeFocused();
+  await expect(ports.first()).toHaveAccessibleName("COM5");
+  expect(
+    await page.evaluate(() => [
+      window.workbenchFixture.connectCalls,
+      window.workbenchFixture.connectRequests,
+      window.workbenchFixture.workspaceWrites,
+    ]),
+  ).toEqual([[], [], []]);
+});
 
 test("device filter waits for confirmed input before replacing the visible device", async ({
   page,
