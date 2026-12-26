@@ -22,6 +22,10 @@ test("the diagnostics route saves the exact dialog preview with settings mounted
   const visible = save.filter({ visible: true });
   await expect(visible).toBeEnabled();
   const panel = page.getByRole("region", { name: en["diagnostics.preview"] });
+  await expect(panel.locator("time")).toHaveAttribute(
+    "datetime",
+    "2026-10-28T00:00:00Z",
+  );
   const details = panel.locator("button[aria-haspopup=dialog]");
   await details.click();
   const report = page.getByRole("dialog").getByTestId("diagnostics-report");
@@ -31,13 +35,56 @@ test("the diagnostics route saves the exact dialog preview with settings mounted
   await page.keyboard.press("Escape");
   await expect(report).toHaveCount(0);
   await expect(details).toBeFocused();
-  await visible.click();
+  await panel
+    .getByRole("button", { name: en["diagnostics.copy"], exact: true })
+    .click();
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.copiedLanInfo))
+    .toEqual([text]);
+  await visible.focus();
+  await page.keyboard.down("Enter");
   await expect
     .poll(() => page.evaluate(() => window.workbenchFixture.savedDiagnostics))
     .toEqual([text]);
+  await expect(visible).toBeEnabled();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(visible).toBeFocused();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.savedDiagnostics),
+  ).toEqual([text]);
+  await visible.press("Enter");
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.savedDiagnostics))
+    .toEqual([text, text]);
+});
+
+test("the Help command collects a report while the diagnostics page is closed", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    language: "zh",
+    diagnosticLogs: "menu fixture",
+  });
+  await page.goto("./#/");
+  await page
+    .locator(".app-title-bar")
+    .getByRole("button", { name: zhCN["title.help"], exact: true })
+    .click();
+  await page
+    .getByRole("menuitem", { name: zhCN["commands.copyDiagnostics"] })
+    .press("Enter");
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.copiedLanInfo))
+    .toEqual([expect.stringContaining('"recentLogs": "menu fixture"')]);
+  await expect(page.getByTestId("diagnostics-save")).toHaveCount(0);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.savedDiagnostics),
+  ).toEqual([]);
 });
 
 const samples = [
+  { language: "en", theme: "dark", width: 380, height: 580, messages: en },
   { language: "zh", theme: "dark", width: 410, height: 460, messages: zhCN },
   { language: "en", theme: "light", width: 1240, height: 760, messages: en },
 ] as const;
@@ -52,6 +99,7 @@ for (const { language, theme, width, height, messages } of samples) {
       language,
       theme,
       sidebarCollapsed: true,
+      ...(width === 380 && { sharedSettings: { fontSize: "lg" as const } }),
       diagnosticLogs:
         "serial diagnostic ".repeat(30) + "X".repeat(1300) + "\n".repeat(80),
     });
@@ -75,6 +123,14 @@ for (const { language, theme, width, height, messages } of samples) {
     await expect(refresh).toBeEnabled();
     await expect(panel.getByText(messages["diagnostics.logs"])).toBeVisible();
 
+    await expect(
+      panel.getByText(messages["diagnostics.included"]),
+    ).toBeVisible();
+    await expect(panel.getByText("headless-fixture · x64")).toBeVisible();
+    await expect(panel.getByText("0.1.0 · Tauri 2.0.0")).toBeVisible();
+    expect(
+      await panel.evaluate((node) => node.scrollWidth - node.clientWidth),
+    ).toBeLessThanOrEqual(1);
     const geometry = await Promise.all([
       title.boundingBox(),
       copy.boundingBox(),
@@ -86,6 +142,9 @@ for (const { language, theme, width, height, messages } of samples) {
       throw new Error("Missing diagnostics geometry");
     if (width < 500) {
       expect(copyBox.y).toBeGreaterThan(heading.y + heading.height);
+      expect(Math.abs(copyBox.x - refreshBox.x)).toBeLessThan(1);
+      expect(Math.abs(saveBox.width - refreshBox.width)).toBeLessThan(1);
+      expect(Math.abs(saveBox.y - refreshBox.y)).toBeLessThan(1);
     } else {
       expect(Math.abs(copyBox.y - heading.y)).toBeLessThan(6);
       expect(copyBox.x).toBeGreaterThanOrEqual(heading.x + heading.width);

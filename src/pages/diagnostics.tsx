@@ -14,18 +14,76 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { NativePage, ResourceError } from "@/components/native-page";
+import { guardControlActivation } from "@/commands/guard-action-enter";
+import { NativePage, SurfaceState } from "@/components/native-page";
 
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/providers/i18n";
 import { useLatestTranslator } from "@/hooks/use-latest-translator";
 import { useNativeResource } from "@/hooks/use-native-resource";
-import { getDiagnosticsReport, saveDiagnosticsJson } from "@/lib/tauri";
+import {
+  getDiagnosticsReport,
+  saveDiagnosticsJson,
+  type DiagnosticsReport,
+} from "@/lib/tauri";
 import { copyText } from "@/lib/clipboard";
 import { nativeErrorText } from "@/lib/native-error";
 import { CodeBlock } from "@/components/code-block";
 import { RecoveryContent } from "./recovery";
+
+const actionClass =
+  "h-auto min-h-(--control-height) max-w-full py-1 wrap-anywhere whitespace-normal aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
+
+function ReportSummary({ report }: { report: DiagnosticsReport }) {
+  const { t } = useI18n();
+  const logs = report.recentLogs;
+  return (
+    <dl className="grid min-w-0 gap-x-3 gap-y-1 text-sm wrap-anywhere tabular-nums @min-[55rem]/report:grid-cols-[1.4fr_1fr_1fr_1fr_1fr] [&>div]:flex [&>div]:min-w-0 [&>div]:flex-wrap [&>div]:justify-between [&>div]:gap-x-2 @min-[55rem]/report:[&>div]:block [&_dt]:text-muted-foreground">
+      <div>
+        <dt>{t("diagnostics.collected")}</dt>
+        <dd>
+          <time dateTime={report.collectedAt}>
+            {report.collectedAt.replace("T", " ").replace("Z", " UTC")}
+          </time>
+        </dd>
+      </div>
+      <div>
+        <dt>{t("diagnostics.version")}</dt>
+        <dd>
+          {report.appVersion} · Tauri {report.tauriVersion}
+        </dd>
+      </div>
+      <div>
+        <dt>{t("diagnostics.system")}</dt>
+        <dd>
+          {report.platform} · {report.architecture}
+        </dd>
+      </div>
+      <div>
+        <dt>{t("diagnostics.preferences")}</dt>
+        <dd>
+          {report.configuration && report.settingsRevision !== null
+            ? t("diagnostics.revision", { revision: report.settingsRevision })
+            : t("diagnostics.notIncluded")}
+        </dd>
+      </div>
+      <div>
+        <dt>{t("diagnostics.logTail")}</dt>
+        <dd>
+          {t(
+            logs === null
+              ? "diagnostics.unavailable"
+              : logs
+                ? "diagnostics.included"
+                : "diagnostics.empty",
+          )}
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
 export function DiagnosticsContent() {
   const { t } = useI18n();
   const { search } = useLocation();
@@ -94,8 +152,9 @@ export function DiagnosticsContent() {
         role="region"
         aria-labelledby={reportHeading}
         className="@container/report min-w-0"
+        onKeyDownCapture={guardControlActivation}
       >
-        <CardHeader className="grid gap-3 @min-[44rem]/report:grid-cols-[minmax(0,1fr)_auto]">
+        <CardHeader className="grid gap-3 @min-[62rem]/report:grid-cols-[minmax(0,1fr)_auto]">
           <div className="grid min-w-0 gap-1">
             <CardTitle id={reportHeading} role="heading" aria-level={3}>
               {t("diagnostics.preview")}
@@ -104,10 +163,21 @@ export function DiagnosticsContent() {
               {t("diagnostics.logs")}
             </p>
           </div>
-          <div className="flex min-w-0 flex-wrap items-start gap-2 @min-[44rem]/report:justify-end">
+          <div className="grid min-w-0 grid-cols-2 gap-2 @min-[46rem]/report:flex @min-[46rem]/report:flex-wrap @min-[62rem]/report:justify-end">
+            <DialogTrigger asChild>
+              <Button
+                size="sm"
+                className={actionClass}
+                variant="outline"
+                disabled={!preview || loading}
+              >
+                <FileTextIcon />
+                {t("diagnostics.details")}
+              </Button>
+            </DialogTrigger>
             <Button
               size="sm"
-              className="h-auto min-h-(--control-height) max-w-full py-1 wrap-anywhere whitespace-normal aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+              className={actionClass}
               disabled={!data}
               aria-disabled={loading || sharing}
               onClick={() => void share("copy")}
@@ -117,7 +187,7 @@ export function DiagnosticsContent() {
             </Button>
             <Button
               size="sm"
-              className="h-auto min-h-(--control-height) max-w-full py-1 wrap-anywhere whitespace-normal aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+              className={actionClass}
               data-testid="diagnostics-save"
               variant="outline"
               disabled={!data}
@@ -127,51 +197,40 @@ export function DiagnosticsContent() {
               <DownloadIcon />
               {t("diagnostics.save")}
             </Button>
-            <DialogTrigger asChild>
-              <Button
-                size="sm"
-                className="h-auto min-h-(--control-height) max-w-full py-1 wrap-anywhere whitespace-normal"
-                variant="outline"
-                disabled={!preview}
-              >
-                <FileTextIcon />
-                {t("diagnostics.details")}
-              </Button>
-            </DialogTrigger>
             <Button
               size="sm"
-              className="h-auto min-h-(--control-height) max-w-full py-1 wrap-anywhere whitespace-normal aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+              className={actionClass}
               variant="outline"
-              disabled={!data}
               aria-disabled={loading || sharing}
               onClick={() => {
                 if (!loading && !running.current) void reload();
               }}
             >
               <RefreshCwIcon />
-              {t("diagnostics.refresh")}
+              {t(!data && error ? "common.retry" : "diagnostics.refresh")}
             </Button>
           </div>
         </CardHeader>
         <CardContent className="grid min-w-0 gap-3">
-          {loading && (
-            <p role="status" className="text-sm text-muted-foreground">
-              {t("common.loading")}
+          {!data && loading && (
+            <SurfaceState>{t("common.loading")}</SurfaceState>
+          )}
+          {data && loading && (
+            <p role="status" className="text-muted-foreground">
+              {t("diagnostics.refreshing")}
             </p>
           )}
-          <ResourceError
-            error={data ? null : error}
-            retry={() => void reload()}
-          />
-          {data && error ? (
-            <div
-              role="alert"
-              className="grid gap-1 rounded-lg border border-destructive/30 p-3 text-sm wrap-anywhere"
-            >
-              <p className="font-medium">{t("diagnostics.previousReport")}</p>
-              <p>{nativeErrorText(error, t)}</p>
-            </div>
+          {error ? (
+            <SurfaceState failed>
+              {data && (
+                <span className="block font-medium">
+                  {t("diagnostics.previousReport")}
+                </span>
+              )}
+              {nativeErrorText(error, t)}
+            </SurfaceState>
           ) : null}
+          {data && <ReportSummary report={data} />}
         </CardContent>
       </Card>
       {preview && (
@@ -181,6 +240,11 @@ export function DiagnosticsContent() {
         >
           <DialogHeader>
             <DialogTitle>{t("diagnostics.details")}</DialogTitle>
+            {error ? (
+              <p className="text-sm text-muted-foreground">
+                {t("diagnostics.previousReport")}
+              </p>
+            ) : null}
           </DialogHeader>
           <CodeBlock
             data-testid="diagnostics-report"
